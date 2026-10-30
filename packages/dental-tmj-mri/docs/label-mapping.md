@@ -1,0 +1,31 @@
+# Mapping external labels to the findings schema (provisional)
+
+There are no in-house annotators, so every training or test label comes from an external
+dataset. Each source uses its own vocabulary; this table states how it maps to the fields of
+`tmj_findings.schema.json`. Rows are provisional until a sample of each dataset is received;
+the importer of each dataset (stage 1) must check the mapping on real files and fail loudly on
+any unknown label value.
+
+| Source | Native label (as published) | Maps to | Notes |
+|---|---|---|---|
+| RDC/TMD Validation Project (Ahmad et al. 2009) | normal, ADD with reduction, ADD without reduction, disc not visible, indeterminate | `disc_closed.summary`: normal, ddwr, ddwor, not_visible, indeterminate | Same definitions as ours: the reference set for (а) |
+| | effusion absent / slight / frank (T2) | `effusion.rdc_tmd` | (б) |
+| | OA normal / indeterminate / OA on MRI and on CT | `osseous.djd_category` with `modality_basis` MRI_suspicion or CT | (в): CT is the reference |
+| | condylar translation less than / to / beyond apex | `condyle_mobility.translation_category` | |
+| Yu et al. 2024 | normal or ADD, closed and open mouth (image level) | closed: normal → `disc_closed.category` normal; ADD → displaced. Open, for joints displaced at closed mouth: normal → reduction yes; ADD → reduction no | Pair closed and open images of the same joint; otherwise only closed-mouth position is usable |
+| Lee et al. 2022 | ADD detection (details pending) | `disc_closed.category` displaced / normal | |
+| Dong et al. 2021 | ADDwR / ADDwoR confirmed by arthroscopy or surgery | `summary` ddwr / ddwor | Surgical reference: use as an external test, not for training |
+| TISC (Ju et al. 2026) | disc masks on PD slices; mouth-opening-limitation flag | disc segmentation target (stage а) | The MOL flag is clinical (< 40 mm) and is **not** a target: MRI does not determine the DDwoR subtype |
+| Ito et al. 2022 | disc masks (PD); patient / control | disc segmentation; control → normal | |
+| Liu et al. 2025 | masks of disc, condyle, glenoid fossa | segmentation targets | |
+| IXI, SynthRAD2025 (A, C), HaN-Seg | no TMJ labels | self-supervised pre-training; MR→CT for bone | NC/ND terms apply (data-licenses.md) |
+| Cevidanes TMJ OA CBCT | condylar OA progression (CBCT) | (в′) `osseous` on CBCT | verify licence |
+
+Rules for every importer:
+
+- Keep the native label next to the mapped one; store raw measurements where they exist.
+- Labels that do not map exactly (for example "ADD" without open-mouth information) map to the
+  narrowest field that is certain (`disc_closed.category = displaced`), never to a guess about
+  reduction.
+- For κ against a dataset's labels, `not_visible`, `indeterminate` and other excluded classes
+  are left out as in Ahmad et al. 2009 ("Data Analysis"), and the exclusions are reported.

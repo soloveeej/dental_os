@@ -1,0 +1,59 @@
+# What to ask data owners (technical content of the requests)
+
+The letters themselves are written in the «наукова робота» project. This file lists what
+each request must ask for, so that the received data pass stage-0 ingest without manual work.
+
+## Framing (from the answers of 2026-10-29)
+
+- Personal, non-commercial scientific research by a medical-college instructor (affiliation as
+  in the letters).
+- Processing on a rented cloud GPU; data deleted after training (ask for this permission
+  explicitly; if the DUA forbids cloud processing, the dataset is not used).
+- No redistribution, no re-identification attempts, citation as required.
+
+## Ask for these items in every request
+
+1. **Images:** de-identified DICOM *without private attributes*, or NIfTI. If DICOM, ask the
+   owner to apply the DICOM PS3.15 basic profile **with these options**, because the basic
+   profile alone removes what the module needs:
+   - *Clean Descriptors Option* — keeps `SeriesDescription` and `ProtocolName` (cleaned).
+     Under the basic profile both are removed, and mouth state (open/closed) is often written
+     only there.
+   - *Retain Patient Characteristics Option* — keeps `PatientAge` and `PatientSex` (needed for
+     the paediatric mode and subgroup metrics).
+   - *Retain Longitudinal Temporal Information* (or at least the order of acquisition) —
+     `AcquisitionTime` is removed under the basic profile and is the fallback for open/closed.
+2. **Technical tags per series** (also for NIfTI, as a table or JSON sidecar): vendor, model,
+   field strength, sequence name, TR, TE, TI, echo-train length, fat suppression, 2D/3D,
+   slice thickness, spacing between slices, pixel spacing, plane, mouth state, side.
+3. **Labels in their native format**, with the label dictionary (class names and values) and
+   which reader produced them.
+4. **Reference standard details**: number of readers, experience, calibration, consensus or
+   adjudication procedure, and the readers' own agreement (κ). The model's κ against a
+   reference cannot exceed that reference's reliability, so this number is needed to
+   interpret the acceptance criteria (docs/plan.md, "Validation").
+5. **Patient grouping**: a pseudonymous patient ID so that both joints and repeat visits of a
+   patient stay in one split.
+6. Optional: maximum assisted opening including vertical incisal overlap (mm) and the interval
+   between clinical examination and MRI, if recorded (DC/TMD subtype of DDwoR).
+
+## Per source
+
+| Source | Stage | Ask specifically | Realism |
+|---|---|---|---|
+| TISC (Ju et al. 2026, arXiv 2606.21177) | (а) disc segmentation | PD volumes + disc masks; MOL flag; train/test split | No availability statement; first contact the corresponding author |
+| Yu et al. 2024 (Front Physiol) | (а) ADD classification | 840 PD images with 4-class labels; hospital of origin | "without undue reservation" — best chance |
+| Lee et al. 2022 (Sci Rep) | (а) | PD images, ADD labels | Goes through the KHU-IRB |
+| Dong et al. 2021 (QIMS, Shanghai) | (а) validation with surgical reference | Pre-operative MRI + arthroscopy/surgery result per joint | No statement |
+| RDC/TMD Validation Project (Minnesota) | (а)(б)(в) | MRI (PD/T2, closed/open), CT, radiologist categories per Ahmad et al. 2009 | Unknown; the only cohort with CT reference for bone and calibrated readers |
+| Ito et al. 2022 (Sci Rep) | (а) few-shot | 217 PD images + disc masks | No statement |
+| Liu et al. 2025 (Stomatology) | (а) 3-structure segmentation | Masks of disc, condyle, fossa | Unknown |
+| Xu L et al. 2026 (J Clin Med) | (в) | — | Authors state they cannot release images; ask only for the code if useful |
+
+## Expected numbers (from docs/plan.md)
+
+To check the acceptance criteria on an external set with 80 % power (exact 95 % CI, joint
+level, before adjusting for two joints per patient): about **155 positive joints** for
+sensitivity ≥ 0.70 if the true value is 0.80, and about **310 negative joints** for
+specificity ≥ 0.95 if the true value is 0.98. Ask each cohort how many joints per category it
+can share.
