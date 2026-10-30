@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dental-tmj-mri.local/schemas/clinical_input.schema.json",
+  "title": "Optional clinical and instrumental input (schema only in v1)",
+  "description": "Answers 2026-10-29, question 6. Clinical data give the DC/TMD subtype of DDwoR; instrumental data are context and cross-checks only and never change an MRI finding. Data more than clinical_data_max_age_days (30) away from the MRI are ignored. Absolute dates are optional: interval_days_exam_to_mri is enough and avoids storing dates.",
+  "type": "object",
+  "required": ["schema_version", "pseudo_id"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "0.1.0"},
+    "pseudo_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+    "interval_days_exam_to_mri": {"type": ["integer", "null"], "description": "Exam date minus MRI date, in days"},
+    "dc_tmd_axis1": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pain_free_opening_mm": {"$ref": "#/$defs/mm"},
+        "max_unassisted_opening_mm": {"$ref": "#/$defs/mm"},
+        "max_assisted_opening_mm": {"$ref": "#/$defs/mm"},
+        "openings_include_vertical_incisal_overlap": {"type": ["boolean", "null"]},
+        "vertical_incisal_overlap_mm": {"$ref": "#/$defs/mm"},
+        "joint_sounds": {"$ref": "#/$defs/per_side_sounds"},
+        "locking_history": {"$ref": "#/$defs/per_side_locking"},
+        "pain_nrs_0_10": {"type": ["number", "null"], "minimum": 0, "maximum": 10},
+        "familiar_pain": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"L": {"type": ["boolean", "null"]}, "R": {"type": ["boolean", "null"]}}
+        },
+        "jfls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": {"enum": ["JFLS-8", "JFLS-20"]},
+            "score": {"type": ["number", "null"]}
+          }
+        }
+      }
+    },
+    "jaw_motion_analysis": {
+      "type": "object",
+      "description": "Zebris JMA / axiography / condylography exports. Parser added when a sample file exists.",
+      "additionalProperties": false,
+      "properties": {
+        "device": {"enum": ["zebris_jma", "axiograph", "condylograph", "other"]},
+        "export_format": {"type": ["string", "null"]},
+        "interval_days_to_mri": {"type": ["integer", "null"]},
+        "max_opening_mm": {"$ref": "#/$defs/mm"},
+        "max_protrusion_mm": {"$ref": "#/$defs/mm"},
+        "condylar_path": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"L": {"$ref": "#/$defs/condylar_path"}, "R": {"$ref": "#/$defs/condylar_path"}}
+        },
+        "bennett_angle_deg": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"L": {"type": ["number", "null"]}, "R": {"type": ["number", "null"]}}
+        },
+        "incisal_point_trajectory_ref": {"type": ["string", "null"]}
+      }
+    },
+    "emg": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interval_days_to_mri": {"type": ["integer", "null"]},
+        "masseter_rest_uv": {"$ref": "#/$defs/per_side_number"},
+        "masseter_clench_uv": {"$ref": "#/$defs/per_side_number"},
+        "temporalis_rest_uv": {"$ref": "#/$defs/per_side_number"},
+        "temporalis_clench_uv": {"$ref": "#/$defs/per_side_number"},
+        "asymmetry_index": {"type": ["number", "null"]}
+      }
+    },
+    "gnathography": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "interval_days_to_mri": {"type": ["integer", "null"]},
+        "opening_velocity_mm_s": {"type": ["number", "null"]},
+        "closing_velocity_mm_s": {"type": ["number", "null"]},
+        "trajectory_ref": {"type": ["string", "null"]}
+      }
+    },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "age_years": {"type": ["number", "null"], "minimum": 0},
+        "sex": {"enum": ["F", "M", "other", null]},
+        "orthodontic_appliances_present": {"type": ["boolean", "null"], "description": "Brackets cause susceptibility artefacts"}
+      }
+    }
+  },
+  "$defs": {
+    "mm": {"type": ["number", "null"], "minimum": 0},
+    "per_side_number": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"L": {"type": ["number", "null"]}, "R": {"type": ["number", "null"]}}
+    },
+    "sounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "click_opening": {"type": ["boolean", "null"]},
+        "click_closing": {"type": ["boolean", "null"]},
+        "crepitus": {"type": ["boolean", "null"]},
+        "patient_reported": {"type": ["boolean", "null"]}
+      }
+    },
+    "per_side_sounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"L": {"$ref": "#/$defs/sounds"}, "R": {"$ref": "#/$defs/sounds"}}
+    },
+    "locking": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "intermittent_locking": {"type": ["boolean", "null"]},
+        "closed_lock": {"type": ["boolean", "null"]},
+        "open_lock": {"type": ["boolean", "null"]}
+      }
+    },
+    "per_side_locking": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"L": {"$ref": "#/$defs/locking"}, "R": {"$ref": "#/$defs/locking"}}
+    },
+    "condylar_path": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "length_mm": {"type": ["number", "null"]},
+        "inclination_deg": {"type": ["number", "null"]}
+      }
+    }
+  }
+}

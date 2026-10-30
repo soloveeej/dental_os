@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv*/
+build/
+dist/
+
+# Data never enters the repository (PHI hygiene, licences).
+data/
+*.dcm
+*.nii
+*.nii.gz
+*.zip
+private/
+*_private.csv
+private_map.csv
+
+# Outputs
+runs/
+outputs/

@@ -1,0 +1,1068 @@
+{
+  "schema_version": "0.1.0",
+  "generated_at": "2026-10-30T12:00:00+00:00",
+  "software": {
+    "name": "dental-tmj-mri",
+    "version": "0.1.0",
+    "git_sha": null
+  },
+  "intended_use": "Research use only — not for clinical decision-making",
+  "disclaimer": {
+    "uk": "Результат автоматичного аналізу. Висновок формує лікар.",
+    "en": "Automated analysis result. The conclusion is made by the clinician."
+  },
+  "study": {
+    "pseudo_id": "SYNTH0001",
+    "acquired_at": null,
+    "patient_age_years": null,
+    "pediatric_mode": "unknown",
+    "scanner": {
+      "vendor": "siemens",
+      "model": "SYNTHETIC",
+      "field_T": 3.0,
+      "field_validated": true
+    },
+    "series_found": [
+      {
+        "series_ref": "se_0123456789ab",
+        "sequence_class": "PD",
+        "fat_suppressed": false,
+        "plane": "oblique_sagittal",
+        "side": "R",
+        "mouth_state": "closed",
+        "used_for": [
+          "disc_closed"
+        ]
+      }
+    ],
+    "quality": {
+      "status": "diagnostic",
+      "reasons": []
+    },
+    "ood_flags": []
+  },
+  "joints": [
+    {
+      "side": "R",
+      "laterality_confirmed": false,
+      "laterality_method": "geometry_relative",
+      "laterality_confidence": null,
+      "disc_closed": {
+        "status": "assessed",
+        "reasons": [
+          "param_pending:primary_reference_method"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [
+          {
+            "kind": "key_slice",
+            "series_ref": "se_0123456789ab",
+            "slice_index": 5,
+            "slice_role": "central",
+            "image_ref": null,
+            "description": null
+          }
+        ],
+        "rule_trace": [
+          {
+            "table": "disc_closed_slice",
+            "rule_id": "DCS-03",
+            "rule_status": "approved",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "inputs": {
+              "visibility": "visible",
+              "pb": "anterior",
+              "iz": "anterior"
+            },
+            "outputs": {
+              "category": "displaced",
+              "sagittal": "anterior"
+            },
+            "slice_role": "lateral"
+          },
+          {
+            "table": "disc_closed_slice",
+            "rule_id": "DCS-03",
+            "rule_status": "approved",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "inputs": {
+              "visibility": "visible",
+              "pb": "anterior",
+              "iz": "anterior"
+            },
+            "outputs": {
+              "category": "displaced",
+              "sagittal": "anterior"
+            },
+            "slice_role": "central"
+          },
+          {
+            "table": "disc_closed_slice",
+            "rule_id": "DCS-03",
+            "rule_status": "approved",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "inputs": {
+              "visibility": "visible",
+              "pb": "anterior",
+              "iz": "anterior"
+            },
+            "outputs": {
+              "category": "displaced",
+              "sagittal": "anterior"
+            },
+            "slice_role": "medial"
+          },
+          {
+            "table": "position_detail",
+            "rule_id": "PD-03",
+            "rule_status": "approved",
+            "source": "Tasaki et al. 1996; operational definition provisional",
+            "inputs": {
+              "pattern": "all_displaced",
+              "ml": "none",
+              "sagittal": "anterior"
+            },
+            "outputs": {
+              "detail": "anterior"
+            }
+          },
+          {
+            "table": "summary",
+            "rule_id": "SUM-04",
+            "rule_status": "approved",
+            "source": "Ahmad et al. 2009: anterior disc displacement with reduction",
+            "inputs": {
+              "closed": "displaced",
+              "sagittal": "anterior",
+              "ml": "none",
+              "reduction": "yes"
+            },
+            "outputs": {
+              "summary": "ddwr"
+            }
+          }
+        ],
+        "category": "displaced",
+        "summary": "ddwr",
+        "position_detail": "anterior",
+        "pb_angle_by_method": {
+          "slice_vertical": 48.0,
+          "condyle_eminence": 50.0,
+          "frankfort_perpendicular": null
+        },
+        "pb_clock_by_method": {
+          "slice_vertical": "10:24",
+          "condyle_eminence": "10:20",
+          "frankfort_perpendicular": null
+        },
+        "pb_criterion_by_method": {
+          "slice_vertical": "anterior",
+          "condyle_eminence": "anterior"
+        },
+        "pb_criterion": "anterior",
+        "iz_criterion": "anterior",
+        "reference_method": "consensus",
+        "drace_enzmann_within_10deg": false,
+        "per_slice": [
+          {
+            "slice_role": "lateral",
+            "series_ref": "se_0123456789ab",
+            "slice_index": 3,
+            "visibility": "visible",
+            "pb_angle_by_method": {
+              "slice_vertical": 48.0,
+              "condyle_eminence": 50.0,
+              "frankfort_perpendicular": null
+            },
+            "pb_criterion": "anterior",
+            "iz_criterion": "anterior",
+            "category": "displaced",
+            "rule_id": "DCS-03"
+          },
+          {
+            "slice_role": "central",
+            "series_ref": "se_0123456789ab",
+            "slice_index": 5,
+            "visibility": "visible",
+            "pb_angle_by_method": {
+              "slice_vertical": 48.0,
+              "condyle_eminence": 50.0,
+              "frankfort_perpendicular": null
+            },
+            "pb_criterion": "anterior",
+            "iz_criterion": "anterior",
+            "category": "displaced",
+            "rule_id": "DCS-03"
+          },
+          {
+            "slice_role": "medial",
+            "series_ref": "se_0123456789ab",
+            "slice_index": 7,
+            "visibility": "visible",
+            "pb_angle_by_method": {
+              "slice_vertical": 48.0,
+              "condyle_eminence": 50.0,
+              "frankfort_perpendicular": null
+            },
+            "pb_criterion": "anterior",
+            "iz_criterion": "anterior",
+            "category": "displaced",
+            "rule_id": "DCS-03"
+          }
+        ]
+      },
+      "disc_open": {
+        "status": "assessed",
+        "reasons": [
+          "translation_threshold_pending"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [
+          {
+            "kind": "key_slice",
+            "series_ref": "se_ba9876543210",
+            "slice_index": 5,
+            "slice_role": "central",
+            "image_ref": null,
+            "description": null
+          }
+        ],
+        "rule_trace": [
+          {
+            "table": "opening_adequacy",
+            "rule_id": "OA-04",
+            "rule_status": "approved",
+            "source": "Section 4.3 with assumption 1: opening judged from the image only; mm threshold not yet approved",
+            "inputs": {
+              "reaches_posterior_slope": "yes",
+              "translation": "param_pending"
+            },
+            "outputs": {
+              "adequate": "yes"
+            }
+          },
+          {
+            "table": "reduction_slice",
+            "rule_id": "RS-05",
+            "rule_status": "approved",
+            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at maximal opening",
+            "inputs": {
+              "closed": "displaced",
+              "adequate": "yes",
+              "iz_open": "between",
+              "disc_moves": "unknown"
+            },
+            "outputs": {
+              "reduction": "yes"
+            },
+            "slice_role": "lateral"
+          },
+          {
+            "table": "reduction_slice",
+            "rule_id": "RS-05",
+            "rule_status": "approved",
+            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at maximal opening",
+            "inputs": {
+              "closed": "displaced",
+              "adequate": "yes",
+              "iz_open": "between",
+              "disc_moves": "unknown"
+            },
+            "outputs": {
+              "reduction": "yes"
+            },
+            "slice_role": "central"
+          },
+          {
+            "table": "reduction_slice",
+            "rule_id": "RS-05",
+            "rule_status": "approved",
+            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at maximal opening",
+            "inputs": {
+              "closed": "displaced",
+              "adequate": "yes",
+              "iz_open": "between",
+              "disc_moves": "unknown"
+            },
+            "outputs": {
+              "reduction": "yes"
+            },
+            "slice_role": "medial"
+          },
+          {
+            "table": "ddwor_subtype",
+            "rule_id": "SUB-01",
+            "rule_status": "approved",
+            "source": "Only for DDwoR",
+            "inputs": {
+              "summary": "other",
+              "clinical": "absent",
+              "opening_below_limit": "unknown"
+            },
+            "outputs": {
+              "subtype": "not_applicable"
+            }
+          }
+        ],
+        "reduction": "yes",
+        "opening_adequate": "yes",
+        "opening_standardized": null,
+        "mouth_state_source": "description_tokens",
+        "ddwor_subtype": "not_applicable",
+        "per_slice": [
+          {
+            "slice_role": "lateral",
+            "series_ref": "se_ba9876543210",
+            "slice_index": 3,
+            "iz_open_criterion": "between",
+            "reduction": "yes",
+            "rule_id": "RS-05"
+          },
+          {
+            "slice_role": "central",
+            "series_ref": "se_ba9876543210",
+            "slice_index": 5,
+            "iz_open_criterion": "between",
+            "reduction": "yes",
+            "rule_id": "RS-05"
+          },
+          {
+            "slice_role": "medial",
+            "series_ref": "se_ba9876543210",
+            "slice_index": 7,
+            "iz_open_criterion": "between",
+            "reduction": "yes",
+            "rule_id": "RS-05"
+          }
+        ]
+      },
+      "direction": {
+        "status": "assessed",
+        "reasons": [],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [
+          {
+            "table": "position_detail",
+            "rule_id": "PD-03",
+            "rule_status": "approved",
+            "source": "Tasaki et al. 1996; operational definition provisional",
+            "inputs": {
+              "pattern": "all_displaced",
+              "ml": "none",
+              "sagittal": "anterior"
+            },
+            "outputs": {
+              "detail": "anterior"
+            }
+          }
+        ],
+        "sagittal_component": "anterior",
+        "ml_component": "none",
+        "extent": "complete",
+        "coronal_available": true
+      },
+      "morphology": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "category": "not_assessable"
+      },
+      "condyle_mobility": {
+        "status": "not_assessable",
+        "reasons": [
+          "param_pending:apex_tolerance_mm",
+          "param_pending:mobility_thresholds"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "translation_category": "not_assessable",
+        "mobility": "not_assessable",
+        "condyle_translation_mm": 14.2,
+        "apex_offset_mm": 0.4
+      },
+      "effusion": {
+        "status": "assessed",
+        "reasons": [],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [
+          {
+            "table": "effusion_grade",
+            "rule_id": "EG-03",
+            "rule_status": "approved",
+            "source": "Mapping Larheim -> RDC/TMD: our decision 2026-10-29 (assumption 7)",
+            "inputs": {
+              "sequence_ok": "yes",
+              "larheim": "moderate"
+            },
+            "outputs": {
+              "rdc_tmd": "slight",
+              "larheim": "moderate"
+            }
+          },
+          {
+            "table": "effusion_binary",
+            "rule_id": "EB-02",
+            "rule_status": "approved",
+            "source": "Westesson & Brooks 1992: more than one line of high T2 signal in the upper or lower joint space (criterion quoted by Igarashi & Kobayashi 2022; primary text not accessed)",
+            "inputs": {
+              "sequence_ok": "yes",
+              "more_than_line": "yes"
+            },
+            "outputs": {
+              "binary": "present"
+            }
+          }
+        ],
+        "rdc_tmd": "slight",
+        "larheim": "moderate",
+        "binary": "present",
+        "area_mm2": null,
+        "volume_mm3": null
+      },
+      "bone_marrow": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "category": "not_assessable",
+        "osteonecrosis_suspected": "unknown"
+      },
+      "osseous": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "findings": [],
+        "djd_category": "not_assessable",
+        "djd_grade": null,
+        "modality_basis": "not_applicable",
+        "cbct_recommended": "unknown"
+      },
+      "retrodiscal": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "signal": "not_assessable"
+      },
+      "condyle_fossa_position": {
+        "status": "assessed",
+        "reasons": [
+          "research_parameter"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "method": "pullinger_1985",
+        "research_parameter": true,
+        "per_slice": [
+          {
+            "slice_role": "central",
+            "anterior_space_mm": 2.1,
+            "posterior_space_mm": 3.4,
+            "index_pct": 23.64,
+            "category": "anterior"
+          }
+        ]
+      },
+      "lateral_pterygoid": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "category": "not_assessable"
+      },
+      "red_flags": [],
+      "dc_tmd_candidates": [
+        {
+          "diagnosis": "DDwR",
+          "subtype": null,
+          "basis": "MRI",
+          "confidence": null,
+          "note": "Intermittent locking is a clinical criterion; not assessed."
+        }
+      ],
+      "wilkes_imaging_estimate": {
+        "status": "not_implemented",
+        "stage": null,
+        "confidence": null,
+        "label": "imaging-based estimate"
+      },
+      "limitations": [
+        "opening_not_standardized_unknown",
+        "red_flags_not_assessed"
+      ],
+      "needs_review": true,
+      "review_reasons": [
+        "laterality_not_confirmed"
+      ]
+    },
+    {
+      "side": "L",
+      "laterality_confirmed": false,
+      "laterality_method": "geometry_relative",
+      "laterality_confidence": null,
+      "disc_closed": {
+        "status": "assessed",
+        "reasons": [
+          "param_pending:primary_reference_method"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [
+          {
+            "kind": "key_slice",
+            "series_ref": "se_00aa11bb22cc",
+            "slice_index": 5,
+            "slice_role": "central",
+            "image_ref": null,
+            "description": null
+          }
+        ],
+        "rule_trace": [
+          {
+            "table": "disc_closed_slice",
+            "rule_id": "DCS-03",
+            "rule_status": "approved",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "inputs": {
+              "visibility": "visible",
+              "pb": "anterior",
+              "iz": "anterior"
+            },
+            "outputs": {
+              "category": "displaced",
+              "sagittal": "anterior"
+            },
+            "slice_role": "lateral"
+          },
+          {
+            "table": "disc_closed_slice",
+            "rule_id": "DCS-03",
+            "rule_status": "approved",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "inputs": {
+              "visibility": "visible",
+              "pb": "anterior",
+              "iz": "anterior"
+            },
+            "outputs": {
+              "category": "displaced",
+              "sagittal": "anterior"
+            },
+            "slice_role": "central"
+          },
+          {
+            "table": "disc_closed_slice",
+            "rule_id": "DCS-03",
+            "rule_status": "approved",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "inputs": {
+              "visibility": "visible",
+              "pb": "anterior",
+              "iz": "anterior"
+            },
+            "outputs": {
+              "category": "displaced",
+              "sagittal": "anterior"
+            },
+            "slice_role": "medial"
+          },
+          {
+            "table": "position_detail",
+            "rule_id": "PD-07",
+            "rule_status": "approved",
+            "source": "Tasaki et al. 1996; section 4.4 rotational",
+            "inputs": {
+              "pattern": "all_displaced",
+              "ml": "medial",
+              "sagittal": "anterior"
+            },
+            "outputs": {
+              "detail": "rotational_anteromedial"
+            }
+          },
+          {
+            "table": "summary",
+            "rule_id": "SUM-05",
+            "rule_status": "approved",
+            "source": "Ahmad et al. 2009: anterior disc displacement without reduction",
+            "inputs": {
+              "closed": "displaced",
+              "sagittal": "anterior",
+              "ml": "medial",
+              "reduction": "no"
+            },
+            "outputs": {
+              "summary": "ddwor"
+            }
+          }
+        ],
+        "category": "displaced",
+        "summary": "ddwor",
+        "position_detail": "rotational_anteromedial",
+        "pb_angle_by_method": {
+          "slice_vertical": 70.0,
+          "condyle_eminence": 72.0,
+          "frankfort_perpendicular": null
+        },
+        "pb_clock_by_method": {
+          "slice_vertical": "9:40",
+          "condyle_eminence": "9:36",
+          "frankfort_perpendicular": null
+        },
+        "pb_criterion_by_method": {
+          "slice_vertical": "anterior",
+          "condyle_eminence": "anterior"
+        },
+        "pb_criterion": "anterior",
+        "iz_criterion": "anterior",
+        "reference_method": "consensus",
+        "drace_enzmann_within_10deg": false,
+        "per_slice": [
+          {
+            "slice_role": "lateral",
+            "series_ref": "se_00aa11bb22cc",
+            "slice_index": 3,
+            "visibility": "visible",
+            "pb_angle_by_method": {
+              "slice_vertical": 70.0,
+              "condyle_eminence": 72.0,
+              "frankfort_perpendicular": null
+            },
+            "pb_criterion": "anterior",
+            "iz_criterion": "anterior",
+            "category": "displaced",
+            "rule_id": "DCS-03"
+          },
+          {
+            "slice_role": "central",
+            "series_ref": "se_00aa11bb22cc",
+            "slice_index": 5,
+            "visibility": "visible",
+            "pb_angle_by_method": {
+              "slice_vertical": 70.0,
+              "condyle_eminence": 72.0,
+              "frankfort_perpendicular": null
+            },
+            "pb_criterion": "anterior",
+            "iz_criterion": "anterior",
+            "category": "displaced",
+            "rule_id": "DCS-03"
+          },
+          {
+            "slice_role": "medial",
+            "series_ref": "se_00aa11bb22cc",
+            "slice_index": 7,
+            "visibility": "visible",
+            "pb_angle_by_method": {
+              "slice_vertical": 70.0,
+              "condyle_eminence": 72.0,
+              "frankfort_perpendicular": null
+            },
+            "pb_criterion": "anterior",
+            "iz_criterion": "anterior",
+            "category": "displaced",
+            "rule_id": "DCS-03"
+          }
+        ]
+      },
+      "disc_open": {
+        "status": "assessed",
+        "reasons": [
+          "translation_threshold_pending"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [
+          {
+            "kind": "key_slice",
+            "series_ref": "se_33dd44ee55ff",
+            "slice_index": 5,
+            "slice_role": "central",
+            "image_ref": null,
+            "description": null
+          }
+        ],
+        "rule_trace": [
+          {
+            "table": "opening_adequacy",
+            "rule_id": "OA-04",
+            "rule_status": "approved",
+            "source": "Section 4.3 with assumption 1: opening judged from the image only; mm threshold not yet approved",
+            "inputs": {
+              "reaches_posterior_slope": "yes",
+              "translation": "param_pending"
+            },
+            "outputs": {
+              "adequate": "yes"
+            }
+          },
+          {
+            "table": "reduction_slice",
+            "rule_id": "RS-06",
+            "rule_status": "approved",
+            "source": "Section 4.3 DDwoR: intermediate zone stays anterior to the condyle",
+            "inputs": {
+              "closed": "displaced",
+              "adequate": "yes",
+              "iz_open": "anterior",
+              "disc_moves": "unknown"
+            },
+            "outputs": {
+              "reduction": "no"
+            },
+            "slice_role": "lateral"
+          },
+          {
+            "table": "reduction_slice",
+            "rule_id": "RS-06",
+            "rule_status": "approved",
+            "source": "Section 4.3 DDwoR: intermediate zone stays anterior to the condyle",
+            "inputs": {
+              "closed": "displaced",
+              "adequate": "yes",
+              "iz_open": "anterior",
+              "disc_moves": "unknown"
+            },
+            "outputs": {
+              "reduction": "no"
+            },
+            "slice_role": "central"
+          },
+          {
+            "table": "reduction_slice",
+            "rule_id": "RS-06",
+            "rule_status": "approved",
+            "source": "Section 4.3 DDwoR: intermediate zone stays anterior to the condyle",
+            "inputs": {
+              "closed": "displaced",
+              "adequate": "yes",
+              "iz_open": "anterior",
+              "disc_moves": "unknown"
+            },
+            "outputs": {
+              "reduction": "no"
+            },
+            "slice_role": "medial"
+          },
+          {
+            "table": "ddwor_subtype",
+            "rule_id": "SUB-03",
+            "rule_status": "approved",
+            "source": "DC/TMD: maximum assisted opening incl. vertical incisal overlap < 40 mm",
+            "inputs": {
+              "summary": "ddwor",
+              "clinical": "fresh",
+              "opening_below_limit": "yes"
+            },
+            "outputs": {
+              "subtype": "with_limited_opening"
+            }
+          }
+        ],
+        "reduction": "no",
+        "opening_adequate": "yes",
+        "opening_standardized": null,
+        "mouth_state_source": "description_tokens",
+        "ddwor_subtype": "with_limited_opening",
+        "per_slice": [
+          {
+            "slice_role": "lateral",
+            "series_ref": "se_33dd44ee55ff",
+            "slice_index": 3,
+            "iz_open_criterion": "anterior",
+            "reduction": "no",
+            "rule_id": "RS-06"
+          },
+          {
+            "slice_role": "central",
+            "series_ref": "se_33dd44ee55ff",
+            "slice_index": 5,
+            "iz_open_criterion": "anterior",
+            "reduction": "no",
+            "rule_id": "RS-06"
+          },
+          {
+            "slice_role": "medial",
+            "series_ref": "se_33dd44ee55ff",
+            "slice_index": 7,
+            "iz_open_criterion": "anterior",
+            "reduction": "no",
+            "rule_id": "RS-06"
+          }
+        ]
+      },
+      "direction": {
+        "status": "assessed",
+        "reasons": [],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [
+          {
+            "table": "position_detail",
+            "rule_id": "PD-07",
+            "rule_status": "approved",
+            "source": "Tasaki et al. 1996; section 4.4 rotational",
+            "inputs": {
+              "pattern": "all_displaced",
+              "ml": "medial",
+              "sagittal": "anterior"
+            },
+            "outputs": {
+              "detail": "rotational_anteromedial"
+            }
+          }
+        ],
+        "sagittal_component": "anterior",
+        "ml_component": "medial",
+        "extent": "complete",
+        "coronal_available": true
+      },
+      "morphology": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "category": "not_assessable"
+      },
+      "condyle_mobility": {
+        "status": "not_assessable",
+        "reasons": [
+          "param_pending:apex_tolerance_mm",
+          "param_pending:mobility_thresholds"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "translation_category": "not_assessable",
+        "mobility": "not_assessable",
+        "condyle_translation_mm": 9.0,
+        "apex_offset_mm": -4.0
+      },
+      "effusion": {
+        "status": "assessed",
+        "reasons": [],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [
+          {
+            "table": "effusion_grade",
+            "rule_id": "EG-04",
+            "rule_status": "approved",
+            "source": "Mapping Larheim -> RDC/TMD: our decision 2026-10-29 (assumption 7)",
+            "inputs": {
+              "sequence_ok": "yes",
+              "larheim": "marked"
+            },
+            "outputs": {
+              "rdc_tmd": "frank",
+              "larheim": "marked"
+            }
+          },
+          {
+            "table": "effusion_binary",
+            "rule_id": "EB-02",
+            "rule_status": "approved",
+            "source": "Westesson & Brooks 1992: more than one line of high T2 signal in the upper or lower joint space (criterion quoted by Igarashi & Kobayashi 2022; primary text not accessed)",
+            "inputs": {
+              "sequence_ok": "yes",
+              "more_than_line": "yes"
+            },
+            "outputs": {
+              "binary": "present"
+            }
+          }
+        ],
+        "rdc_tmd": "frank",
+        "larheim": "marked",
+        "binary": "present",
+        "area_mm2": null,
+        "volume_mm3": null
+      },
+      "bone_marrow": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "category": "not_assessable",
+        "osteonecrosis_suspected": "unknown"
+      },
+      "osseous": {
+        "status": "assessed",
+        "reasons": [
+          "mri_screening_only"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [
+          {
+            "table": "djd",
+            "rule_id": "DJ-05",
+            "rule_status": "approved",
+            "source": "Indeterminate: flattening and/or local subcortical sclerosis only (Ahmad et al. 2009)",
+            "inputs": {
+              "djd_feature": "no",
+              "indeterminate_feature": "yes",
+              "modality": "MRI"
+            },
+            "outputs": {
+              "category": "indeterminate",
+              "basis": "MRI_suspicion",
+              "cbct_recommended": "yes"
+            }
+          }
+        ],
+        "findings": [
+          {
+            "type": "flattening",
+            "location": "condyle",
+            "size_mm": null,
+            "visible_in_two_orientations": true,
+            "merged_with_erosion": false,
+            "evidence_ref": null
+          }
+        ],
+        "djd_category": "indeterminate",
+        "djd_grade": null,
+        "modality_basis": "MRI_suspicion",
+        "cbct_recommended": "yes"
+      },
+      "retrodiscal": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "signal": "not_assessable"
+      },
+      "condyle_fossa_position": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "method": "pullinger_1985",
+        "research_parameter": true,
+        "per_slice": []
+      },
+      "lateral_pterygoid": {
+        "status": "not_implemented",
+        "reasons": [
+          "no_model_yet"
+        ],
+        "confidence": null,
+        "validation_status": "research",
+        "needs_review": false,
+        "evidence": [],
+        "rule_trace": [],
+        "category": "not_assessable"
+      },
+      "red_flags": [],
+      "dc_tmd_candidates": [
+        {
+          "diagnosis": "DDwoR",
+          "subtype": "with_limited_opening",
+          "basis": "MRI",
+          "confidence": null,
+          "note": "Subtype needs clinical data (max assisted opening incl. vertical overlap)."
+        }
+      ],
+      "wilkes_imaging_estimate": {
+        "status": "not_implemented",
+        "stage": null,
+        "confidence": null,
+        "label": "imaging-based estimate"
+      },
+      "limitations": [
+        "opening_not_standardized_unknown",
+        "red_flags_not_assessed"
+      ],
+      "needs_review": true,
+      "review_reasons": [
+        "laterality_not_confirmed"
+      ]
+    }
+  ],
+  "red_flags_assessed": false,
+  "models": {},
+  "rules_version": "0.1.0",
+  "report_text": {
+    "uk": null,
+    "en": null
+  },
+  "review": {
+    "status": "pending",
+    "reviewer": null,
+    "edits": []
+  }
+}

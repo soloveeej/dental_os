@@ -1,0 +1,21 @@
+{
+  "schema_version": "0.1.0",
+  "pseudo_id": "SYNTH0001",
+  "interval_days_exam_to_mri": 12,
+  "dc_tmd_axis1": {
+    "max_unassisted_opening_mm": 30.0,
+    "max_assisted_opening_mm": 33.0,
+    "openings_include_vertical_incisal_overlap": true,
+    "vertical_incisal_overlap_mm": 3.0,
+    "locking_history": {
+      "L": {
+        "closed_lock": true
+      }
+    }
+  },
+  "history": {
+    "age_years": null,
+    "sex": null,
+    "orthodontic_appliances_present": false
+  }
+}
