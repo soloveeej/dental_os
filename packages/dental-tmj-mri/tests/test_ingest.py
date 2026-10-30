@@ -10,7 +10,7 @@ import numpy as np
 import pydicom
 import pytest
 
-from synthetic_dicom import SeriesSpec, StudySpec, VENDORS, standard_bilateral_study, write_series, write_study
+from synthetic_dicom import SeriesSpec, StudySpec, VENDORS, standard_bilateral_study, write_study
 from tmjmri.ingest import classify as C
 from tmjmri.ingest import tokens as T
 from tmjmri.ingest.dicomio import Frame, read_header
@@ -47,7 +47,7 @@ def test_sequence_tokens(text, cls):
 
 @pytest.mark.parametrize("text,fs", [
     ("PD_FS", True), ("t2fs", True), ("T2W_SPAIR", True), ("PDW SPIR", True), ("PD noFS", False),
-    ("Dixon W", True), ("PD_TSE", None),
+    ("Dixon W", True), ("T1 WATER", True), ("T1 W", None), ("PD_TSE", None),
 ])
 def test_fat_suppression_tokens(text, fs):
     assert T.fat_suppression_tokens(T.tokenize(text))[0] is fs
@@ -171,6 +171,66 @@ def test_bilateral_single_series_is_split(tmp_path):
     assert joints == {"L", "R"}
 
 
+def test_bilateral_series_needs_three_slices_on_each_joint(tmp_path):
+    # 2 + 2 slices: 4 in the series, but only 2 through each joint (answers: "< 3 slices
+    # through the condyle" -> not assessable).
+    study = StudySpec([SeriesSpec("PD SAG BOTH CLOSED", joint_x=-50.0, bilateral_second_x=50.0, plane="sagittal",
+                                  n_slices=2)])
+    write_study(study, tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    st = doc["studies"][0]
+    (s,) = st["series"]
+    assert s["side"]["value"] == "bilateral" and not s["qc"]["gates_failed"]
+    for j in st["joints"]:
+        gate = j["gates"]["disc_closed"]
+        assert gate["status"] == "not_assessable", j["side"]
+        assert "series_gate:fewer_than_3_slices_on_this_joint" in gate["reasons"]
+    assert st["quality"]["status"] == "nondiagnostic"
+
+
+def test_midline_coronal_showing_both_joints_serves_both(tmp_path):
+    # One coronal image 154 mm wide centred on the midline contains both joints: it must not be
+    # given one side by comparison with the sagittal slabs.
+    study = StudySpec([
+        SeriesSpec("PD SAG CLOSED", joint_x=-50.0, series_number=1),
+        SeriesSpec("PD SAG CLOSED", joint_x=50.0, series_number=2),
+        SeriesSpec("PD COR CLOSED", joint_x=0.0, plane="coronal", rows=256, cols=256, pixel_mm=0.6, series_number=3),
+    ])
+    write_study(study, tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    st = doc["studies"][0]
+    assert not validation_errors("series_inventory", doc)
+    cor = next(s for s in st["series"] if s["series_number"] == 3)
+    assert cor["side"]["value"] == "bilateral" and not cor["side"]["conflict"]
+    assert "both_joints_in_plane" in cor["qc"]["flags"]
+    for j in st["joints"]:
+        assert j["gates"]["direction_ml"]["status"] == "ok", j["side"]
+        assert cor["series_ref"] in j["series"]["closed_cor"]
+
+
+def test_one_sided_coronal_goes_to_the_nearer_joint(tmp_path):
+    study = StudySpec([
+        SeriesSpec("PD SAG CLOSED", joint_x=-50.0, series_number=1),
+        SeriesSpec("PD SAG CLOSED", joint_x=50.0, series_number=2),
+        SeriesSpec("PD COR CLOSED", joint_x=50.0, plane="coronal", series_number=3),   # 16 mm wide, left joint
+    ])
+    write_study(study, tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    st = doc["studies"][0]
+    cor = next(s for s in st["series"] if s["series_number"] == 3)
+    assert cor["side"]["value"] == "L" and cor["side"]["method"] == "geometry_relative"
+    gates = {j["side"]: j["gates"]["direction_ml"]["status"] for j in st["joints"]}
+    assert gates == {"L": "ok", "R": "not_assessable"}
+
+
+@pytest.mark.parametrize("age,mode", [("015Y", "yes"), ("045Y", "no"), (None, "unknown")])
+def test_pediatric_mode_from_age(tmp_path, age, mode):
+    study = StudySpec([SeriesSpec("PD_SAG_R_CLOSED")], age=age)
+    write_study(study, tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    assert doc["studies"][0]["pediatric_mode"] == mode
+
+
 def test_quality_gates_make_outputs_not_assessable(tmp_path):
     study = StudySpec([
         SeriesSpec("PD_SAG_R_CLOSED", thickness_mm=4.0, series_number=1),
@@ -204,13 +264,18 @@ def test_stir_and_field_flags(tmp_path):
 
 def test_inventory_contains_no_identifiers(tmp_path):
     secret_dir = tmp_path / "in" / "DOE_JANE_1970"
-    study = StudySpec([SeriesSpec("PD_SAG_R_CLOSED", series_number=1)], patient_id="SECRET-ID-777",
-                      patient_name="DOE^JANE")
+    # The description itself carries a name and a date (a failed "Clean Descriptors").
+    study = StudySpec([SeriesSpec("PD_SAG_R_CLOSED DOE JANE 01.02.1970", series_number=1,
+                                  extra={"ProtocolName": "TMJ DOE^JANE"})],
+                      patient_id="SECRET-ID-777", patient_name="DOE^JANE")
     write_study(study, secret_dir)
     doc, private = build_inventory(tmp_path / "in", salt="t")
-    text = json.dumps(doc, ensure_ascii=False)
+    text = json.dumps(doc, ensure_ascii=False).upper()
     for secret in ("DOE", "JANE", "SECRET-ID-777", study.study_uid, "1970"):
-        assert secret not in text, secret
+        assert secret.upper() not in text, secret
+    (s,) = doc["studies"][0]["series"]
+    assert s["description_tokens"] == ["closed", "pd", "r", "sag", "tmj"]
+    assert s["side"]["value"] == "R" and s["mouth"]["state"] == "closed"   # still usable
     assert any(study.study_uid == row["uid"] for row in private)   # mapping stays private
 
 

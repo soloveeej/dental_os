@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.1.0",
+  "schema_version": "0.1.1",
   "pseudo_id": "SYNTH0001",
   "interval_days_exam_to_mri": 12,
   "dc_tmd_axis1": {

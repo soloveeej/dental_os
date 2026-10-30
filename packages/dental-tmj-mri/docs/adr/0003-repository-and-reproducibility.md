@@ -7,7 +7,8 @@ Status: accepted (answers of 2026-10-29, question 4).
 - Repository `dental-tmj-mri` (private GitHub, per the answers), conventions of aligner-seg and
   dental-ct: `src/` layout, package `tmjmri`, CLI `tmjmri`, `tests/` with pytest markers
   (`slow`, `ocr`, `dcm2niix`), `docs/` with assumptions, ADRs and licences.
-- Python ≥ 3.10 (tested on 3.11 and 3.13). Direct dependencies pinned by range in
+- Python ≥ 3.11, as in the prompt's stack (tested on 3.11 and 3.13; changed from ≥ 3.10 on
+  2026-10-30 because 3.10 was never tested). Direct dependencies pinned by range in
   `pyproject.toml`; exact versions with hashes in `requirements-lock.txt` (generated with
   `uv pip compile --generate-hashes`, Python 3.11).
 - Stage 0 needs only numpy, pydicom ≥ 3, jsonschema, PyYAML (+ pillow and the tesseract binary
@@ -24,5 +25,5 @@ Status: accepted (answers of 2026-10-29, question 4).
 
 - The project-knowledge space keeps only a short state document and a pointer to the
   repository (knowledge was ~94 % full).
-- Until the GitHub repository exists, the code travels as an archive with a git bundle
-  (history preserved).
+- Until the GitHub repository exists, the code travels as a zip archive that contains the
+  `.git` directory (full history preserved).

@@ -25,7 +25,7 @@ def raw():
 
 # ---------------------------------------------------------------- loading / validation
 def test_packaged_rules_load_and_cover_every_combination(rules):
-    assert rules.version == "0.1.0"
+    assert rules.version == "0.1.1"
     rules.check()  # raises if any rule is unreachable
     for table in rules.tables.values():
         assert not table.rules[-1].when, f"{table.name}: last rule must be the default"
@@ -93,6 +93,22 @@ def test_decide_validates_inputs(rules):
         rules.decide("disc_closed_slice", visibility="visible", pb="normal")
     with pytest.raises(ValueError):
         rules.decide("disc_closed_slice", visibility="visible", pb="sideways", iz="between")
+
+
+# Prompt section 14: "every category has an 'indeterminate / not assessable' state".
+UNKNOWN_STATES = {"indeterminate", "not_assessable", "unknown", "not_visible"}
+# Domains that say where a value came from, not what was found.
+PROVENANCE_DOMAINS = {"modality_basis"}
+
+
+def test_every_output_category_has_a_reachable_unknown_state(rules):
+    for table in rules.tables.values():
+        for out, domain in table.outputs.items():
+            if domain in PROVENANCE_DOMAINS:
+                continue
+            assert UNKNOWN_STATES & set(rules.domain(domain)), f"{table.name}.{out} ({domain})"
+            produced = {rule.then[out] for rule in table.rules}
+            assert UNKNOWN_STATES & produced, f"{table.name}.{out}: no rule yields an unknown state"
 
 
 # ---------------------------------------------------------------- section 4.2 truth table
@@ -199,6 +215,9 @@ def test_position_detail(rules):
     assert pd("all_displaced", "not_assessable") == "not_assessable"
     assert pd("incomplete", "none") == "indeterminate"
     assert pd("all_normal", "none", "posterior") == "posterior"
+    # clinical-definitions 4.2/4.4: without a coronal series the detailed position is not assessable,
+    # also for a posterior disc (rules 0.1.1)
+    assert pd("all_normal", "not_assessable", "posterior") == "not_assessable"
 
 
 # ---------------------------------------------------------------- effusion / marrow / bone
@@ -253,10 +272,10 @@ def test_pb_criterion_boundaries(rules):
 
 
 def test_pb_consensus_without_primary_method(rules):
-    res = criteria.pb_consensus({"slice_vertical": 20.0, "condyle_eminence": 22.0, "frankfort_perpendicular": None}, rules)
+    res = criteria.pb_consensus({"slice_vertical": 20.0, "condyle_eminence_perpendicular": 22.0, "frankfort_perpendicular": None}, rules)
     assert res.criterion == "anterior" and res.method_used == "consensus"
     assert "param_pending:primary_reference_method" in res.reasons
-    res = criteria.pb_consensus({"slice_vertical": 14.0, "condyle_eminence": 17.0}, rules)
+    res = criteria.pb_consensus({"slice_vertical": 14.0, "condyle_eminence_line": 17.0}, rules)
     assert res.criterion == "method_conflict" and "reference_method_sensitive" in res.reasons
     res = criteria.pb_consensus({"slice_vertical": None}, rules)
     assert res.criterion == "not_identified"

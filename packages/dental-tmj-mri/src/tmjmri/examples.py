@@ -19,7 +19,7 @@ SYNTHETIC_ID = "SYNTH0001"
 
 
 def _angles(v: float, e: float | None = None) -> dict[str, float | None]:
-    return {"slice_vertical": v, "condyle_eminence": e if e is not None else v + 2.0,
+    return {"slice_vertical": v, "condyle_eminence_perpendicular": e if e is not None else v + 2.0,
             "frankfort_perpendicular": None}
 
 
@@ -72,7 +72,7 @@ def synthetic_study() -> dict:
 
 def synthetic_clinical_input() -> dict:
     return {
-        "schema_version": "0.1.0",
+        "schema_version": "0.1.1",
         "pseudo_id": SYNTHETIC_ID,
         "interval_days_exam_to_mri": 12,
         "dc_tmd_axis1": {"max_unassisted_opening_mm": 30.0, "max_assisted_opening_mm": 33.0,
@@ -85,7 +85,7 @@ def synthetic_clinical_input() -> dict:
 def build_examples(rules: RuleSet | None = None) -> dict[str, dict]:
     rules = rules or load_rules()
     joints = [assemble_joint(synthetic_ddwr_right(), rules), assemble_joint(synthetic_ddwor_left(), rules)]
-    findings = build_findings(synthetic_study(), joints, rules, models={}, now=FIXED_NOW)
+    findings = build_findings(synthetic_study(), joints, rules, models={}, now=FIXED_NOW, record_git_sha=False)
     flags = flags_from_findings(findings, now=FIXED_NOW)
     docs = {"tmj_findings": findings, "tmj_flags": flags, "clinical_input": synthetic_clinical_input()}
     validate("findings", findings)

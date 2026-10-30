@@ -88,14 +88,20 @@ to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive.
   `reference_method_sensitive`. The report always shows the angle and clock time per method
   (sensitivity to the method, prompt §4.2).
 - Comparison only: within ±10° of 12:00 = 95th percentile of normal `[verified: Drace &
-  Enzmann 1990]`; reported as `drace_enzmann_within_10deg`, never the primary criterion.
+  Enzmann 1990]`; reported as `drace_enzmann_within_10deg`, never the primary criterion. It is
+  computed with the slice-vertical reference; which vertical the 1990 paper used **потребує
+  перевірки**.
 
 **Summary per joint** (amendment 2026-10-29): `normal`, `ddwr`, `ddwor`, `not_visible`,
 `indeterminate` — the five diagnostic types of Ahmad et al. 2009 `[verified]` — plus
 `displaced_other` `[our rule]` for posterior, lateral and medial displacement (never counted
-as anterior disc displacement, always reviewed). A displaced disc whose reduction cannot be
+as anterior disc displacement, always reviewed), and `not_assessable` `[our rule, pending
+approval]` when no usable closed-mouth series exists (the "cannot be assessed" state that
+prompt §14 requires for every category). A displaced disc whose reduction cannot be
 assessed is `indeterminate`, never `ddwor`. A stuck disc gives `indeterminate` in the summary
-and `stuck` in `disc_open.reduction` `[our rule, pending approval]`.
+and `stuck` in `disc_open.reduction` `[our rule, pending approval]`. In κ for displacement,
+`not_visible`, `indeterminate` and "other" («інше») are excluded (amendment 2026-10-29,
+following the Data Analysis of Ahmad et al. 2009; see also `label-mapping.md`).
 
 **Detailed position** (Tasaki et al. 1996: "Eight different types of disk displacements …
 in addition to the superior disk position and a tenth indeterminate category" `[verified,
@@ -104,7 +110,8 @@ medial part, rotational anterolateral, rotational anteromedial, lateral, medial,
 plus indeterminate `[secondary: Savychuk et al. 2025]`. Operational criteria for posterior and
 sideways displacement were not found `[unverified]`; the corresponding rules are marked
 `provisional` and always reviewed. Without a coronal series the detailed position is
-`not_assessable` (prompt §6).
+`not_assessable` (prompt §6), also for a posterior disc (rules 0.1.1; the sagittal component
+and the summary still report it).
 
 ## 4.3 Open mouth (maximal opening)
 
@@ -112,7 +119,7 @@ sideways displacement were not found `[unverified]`; the corresponding rules are
 |---|---|
 | **reduction (DDwR)** | IZ between condyle and eminence; PB position not critical `[verified: Ahmad & Schiffman 2016, Table 2, web extract]` |
 | **no reduction (DDwoR)** | IZ stays anterior to the condylar head `[verified, same]` |
-| **stuck** | disc does not move while the condyle translates adequately — separate category; threshold `disc_motion_min_mm` `[PARAM]` |
+| **stuck** | disc does not move while the condyle translates adequately — separate category; threshold `disc_motion_min_mm` `[PARAM]` on the measured disc shift. While the threshold is pending, a stuck disc is never output and the reason `disc_motion_unknown` says that it was not excluded |
 | **not assessable** | opening inadequate or adequacy unknown; never replaced by "no reduction" |
 | **not applicable** | closed-mouth disc normal |
 
@@ -155,6 +162,10 @@ Categories `[verified: Ahmad et al. 2009]`: the condyle translated "(1) less tha
 - Hypo- / normal / hypermobility thresholds: `mobility_thresholds` `[PARAM]`. Section 4.6 names
   "condyle anterior of the apex" as hypermobility. Subluxation itself is a clinical diagnosis;
   MRI only shows hypermobility.
+- Consequence while `apex_tolerance_mm` is pending: the translation category is
+  `not_assessable`, so hypermobility and the subluxation candidate are never output. The
+  verified categories have no mm values; the band is needed only because the module measures
+  instead of looking (open question 5).
 
 ## 4.7 Joint effusion
 
@@ -239,7 +250,11 @@ Signal (increased on T2 — inflammation / hypervascularity; decreased — fibro
 (P − A) / (P + A) × 100, where P and A are the narrowest posterior and anterior joint spaces on
 the central sagittal slice perpendicular to the long axis of the condyle. Concentric within
 ±12 %; > +12 % condyle anterior; < −12 % posterior `[secondary: Paknahad et al. 2015 citing
-Pullinger et al. 1985; approved 2026-10-29]`. Reported per slice; always marked
+Pullinger et al. 1985; approved 2026-10-29]`. Citations as approved: Pullinger, Hollender,
+Solberg, Petersson, J Prosthet Dent 1985;53:706–713 (formula and limits, asymptomatic
+sample); Pullinger & Hollender, Oral Surg Oral Med Oral Pathol 1986;62:719–727 (comparison of measuring methods; doi:10.1016/0030-4220(86)90270-7);
+Pullinger, Solberg, Hollender, Guichet, J Prosthet Dent 1986;55:723–729 (TMD subgroups; doi:10.1016/0022-3913(86)90450-6). The
+ln(P/A) variant with ±0.25 is not mixed with this scale. Reported per slice; always marked
 `research_parameter`. Cautions: the method was developed on tomograms, not MRI; some later
 papers use the opposite sign (Xu et al. 2019: "anterior group (CD ≤ -12%)") — check the sign
 before comparing with literature.
@@ -284,10 +299,24 @@ radiologist.
    image) — confirm.
 5. `[PARAM]` values: `apex_tolerance_mm` (proposal 1.0 mm), `translation_min_mm`,
    `mobility_thresholds`, `disc_motion_min_mm`, `angle_uncertainty_deg`.
-6. Our rules pending approval: mixed visibility across slices → indeterminate; stuck disc →
-   summary indeterminate.
+6. Our rules pending approval: mixed visibility across slices → indeterminate; slices whose
+   closed disc is normal do not vote on reduction; stuck disc → summary indeterminate;
+   summary `not_assessable` when no usable closed-mouth series exists.
+7. Scope of v1 against §2 and §4 (our proposal, not yet approved): red flags are not screened
+   and every report says "not assessed" (§4.13 asks for a separate block routed to a
+   radiologist); no Wilkes estimate (§4.14); retrodiscal tissue (§4.10) not before stage (б);
+   lateral pterygoid (§4.12, optional) not scheduled. Confirm, or name what to schedule.
+8. Instrument data, usage rule 1 of the answers (question 6): the JMA condylar translation is
+   to be compared with the MRI category of §4.6. JMA reports a path length in mm, MRI a
+   category relative to the eminence apex, so a mapping is needed. Options: (a) compare JMA
+   path length with the MRI translation in mm, discrepancy above a tolerance `[PARAM]`;
+   (b) turn the JMA length into a category using the MRI distance from the closed-mouth
+   condyle to the eminence apex. Both are our proposals — **потребує перевірки**. Until
+   decided, no discrepancy flag is produced.
 
 ## Changelog
 
 - v1 (2026-10-30): first version; amendments of 2026-10-29 applied; literature check added
   (markers above).
+- v1, revision of 2026-10-30 (after the compliance audit): open questions 7–8 added; no
+  definition changed.

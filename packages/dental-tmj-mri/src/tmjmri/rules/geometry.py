@@ -26,7 +26,10 @@ import numpy as np
 
 ANTERIOR_LPS = np.array([0.0, -1.0, 0.0])
 SUPERIOR_LPS = np.array([0.0, 0.0, 1.0])
-REFERENCE_METHODS = ("frankfort_perpendicular", "slice_vertical", "condyle_eminence")
+# The condyle-eminence option is kept as two methods until the clinician says whether 12:00 is
+# the line itself or its perpendicular (open question 1); reports name the variant used.
+REFERENCE_METHODS = ("frankfort_perpendicular", "slice_vertical", "condyle_eminence_line",
+                     "condyle_eminence_perpendicular")
 
 
 class GeometryError(ValueError):

@@ -11,7 +11,7 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 
 ## Status: stage 0 (2026-10-30)
 
-Done, with tests (137 passing on Python 3.11 and 3.13):
+Done, with tests (153 passing on Python 3.11 with the locked versions and on 3.13):
 
 - **Clinical definitions v1** (`docs/clinical-definitions.md`) with the amendments of
   2026-10-29 and a literature check; open questions listed for the clinician.
@@ -21,13 +21,22 @@ Done, with tests (137 passing on Python 3.11 and 3.13):
 - **JSON Schemas** (draft 2020-12): findings, planner flags, clinical input, series inventory;
   a synthetic end-to-end example (`examples/`).
 - **Ingest** (`tmjmri inventory`): multivendor DICOM (classic and Enhanced MR) → sequence class,
-  fat suppression, plane/obliquity, side (tag + description + relative geometry; conflicts
-  block the report), mouth state, geometry gates, per-joint availability of each output;
-  dual-echo and Dixon series split into stacks; repeated positions flagged as dynamic.
-- **PHI audit** (`tmjmri phi-audit`) modelled on DICOM PS3.15 Annex E, optional OCR of
-  burned-in text; **conversion** to NIfTI with anonymised sidecars (`tmjmri convert`).
+  fat suppression, plane/obliquity, side (tag + description + relative geometry; coronal images
+  placed against the sagittal slabs; conflicts block the report), mouth state, geometry gates
+  (slices counted per joint), per-joint availability of each output, paediatric mode from age;
+  dual-echo and Dixon series split into stacks; repeated positions flagged as dynamic. Free
+  text is never copied: only vocabulary tokens of the descriptions are kept.
+- **Report assembly**: inventory → study block of the findings (`study_from_inventory`); a side
+  conflict raises `ReportBlocked`.
+- **PHI audit** (`tmjmri phi-audit`) modelled on DICOM PS3.15 Annex E, including retained
+  descriptors, optional OCR of burned-in text; **conversion** to NIfTI with technical-only
+  sidecars, localizers and large-FOV series skipped (`tmjmri convert`).
 
-Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′), viewer.
+Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′); report text,
+overlays and viewer (stage R, ADR-0007); image-based quality checks (motion, metal, SNR,
+cropped FOV); defacing; the instrument-data comparison rule; the protocol-audit tool for
+partner centres. Plan: `docs/plan.md`; gate status and the §14 self-check:
+`docs/gates/stage-0.md`.
 
 ## Install
 
@@ -45,7 +54,7 @@ Optional binaries: `tesseract` (OCR audit), `dcm2niix` (`pip install dcm2niix`).
 ```bash
 tmjmri inventory  <dicom_dir> --out inventory.json --private-map private_map.csv
 tmjmri phi-audit  <dicom_dir> --out phi_report.json [--allow dates,institution,device] [--ocr]
-tmjmri convert    <one_study_dir> --out nifti/
+tmjmri convert    <one_study_dir> --out nifti/ [--include-all]   # skips localizers and large FOV
 tmjmri rules-check
 tmjmri validate   findings|flags|clinical_input|series_inventory <file.json>
 tmjmri examples   --out examples/
@@ -76,7 +85,8 @@ src/tmjmri/
   examples.py   synthetic example documents
   cli.py
 docs/           assumptions, clinical definitions, data licences and requests, label mapping,
-                literature check, risk analysis, plan, adr/, inputs/ (verbatim prompt and answers)
+                literature check, risk analysis, plan, adr/, gates/ (gate records),
+                inputs/ (verbatim prompt and answers)
 tests/
 ```
 
@@ -90,11 +100,20 @@ tests/
 ## Known limitations
 
 - No image models yet: findings are produced from measurements, which are synthetic in tests.
-- Ingest heuristics were checked on synthetic studies for six vendors and on real Siemens and
-  Philips headers only; they must be re-checked on each received dataset.
+- The stage-0 acceptance criterion ("100 % of series classified correctly on the datasets of
+  question 1") cannot be tested until a dataset arrives.
+- Quality gates use header data only; motion, metal artefacts, low SNR and a cropped field of
+  view are not detected yet.
+- Ingest heuristics were checked on synthetic studies for six vendors (written together with
+  the vocabularies, so not an independent test) and on real Siemens and Philips headers only;
+  they must be re-checked on each received dataset (list: ADR-0004, "Engineering heuristics").
+- 3D isotropic series acquired in a plane other than (oblique) sagittal or coronal are not
+  reformatted yet.
 - Without descriptions, mouth state comes from acquisition order (low confidence, flagged).
 - Red flags are not assessed in v1, and every report says so.
-- Large-FOV series are flagged for face risk, not defaced.
+- Large-FOV series are flagged for face risk and not converted by default; there is no
+  defacing yet.
 - OCR is a screen with false positives and negatives; reports never contain the recognised text.
 - Open clinical questions (12:00 reference, Larheim grade names, effusion sequences, [PARAM]
-  values) are listed at the end of `docs/clinical-definitions.md`.
+  values, v1 scope, instrument-data rule) are listed at the end of
+  `docs/clinical-definitions.md`.

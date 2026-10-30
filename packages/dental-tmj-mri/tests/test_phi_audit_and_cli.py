@@ -40,6 +40,23 @@ def test_audit_dataset_codes():
     assert codes["institutionname_present"] == "info" and codes["studydate_present"] == "info"
 
 
+def test_audit_screens_retained_descriptors():
+    ds = Dataset()
+    ds.PatientName = "DOE^JANE"
+    ds.PatientID = "SECRET-ID-777"
+    ds.SeriesDescription = "PD SAG R closed Doe 01.02.1970"
+    ds.ProtocolName = "TMJ SECRET-ID-777 DOE^J"
+    codes = dict((c, s) for s, c in audit_dataset(ds, allow=set()))
+    assert codes["descriptor_contains_patient_name"] == "leak"
+    assert codes["descriptor_contains_patient_id"] == "check"
+    assert codes["descriptor_contains_date"] == "check"
+    assert codes["descriptor_contains_person_name_separator"] == "check"
+    clean = Dataset()
+    clean.PatientName = "SYNTH0001"
+    clean.SeriesDescription = "t2_tse_fs_sag_384 R closed"
+    assert not [c for _, c in audit_dataset(clean, allow=set()) if c.startswith("descriptor_")]
+
+
 def test_audit_folder_clean_vs_leaky(tmp_path):
     clean = StudySpec([SeriesSpec("PD_SAG_R_CLOSED", acq_time=None)], age=None)
     write_study(clean, tmp_path / "clean")
@@ -101,16 +118,28 @@ def test_cli_inventory_exit_code_on_side_conflict(tmp_path):
 
 @pytest.mark.dcm2niix
 @pytest.mark.skipif(shutil.which("dcm2niix") is None, reason="dcm2niix not installed")
-def test_convert_strips_identifiers(tmp_path):
-    study = StudySpec([SeriesSpec("PD_SAG_R_CLOSED", n_slices=5)], patient_name="DOE^JANE",
-                      patient_id="SECRET-ID-777")
+def test_convert_strips_identifiers(tmp_path, capsys):
+    # Identifiers in descriptors and institution survive dcm2niix "-ba y"; the allowlist removes them.
+    study = StudySpec([SeriesSpec("PD_SAG_R_CLOSED DOE 01.02.1970", n_slices=5, series_number=1,
+                                  extra={"ProtocolName": "TMJ DOE^JANE", "StudyDescription": "TMJ DOE",
+                                         "InstitutionName": "SYNTHETIC CLINIC"}),
+                       SeriesSpec("LOCALIZER", plane="localizer", series_number=2),
+                       SeriesSpec("PD_COR_WIDE", plane="coronal", rows=128, cols=128, pixel_mm=2.0, n_slices=3,
+                                  series_number=3)],
+                      patient_name="DOE^JANE", patient_id="SECRET-ID-777")
     write_study(study, tmp_path / "DOE_FOLDER")
     out = tmp_path / "nii"
     assert main(["convert", str(tmp_path / "DOE_FOLDER"), "--out", str(out)]) == 0
-    files = list(out.iterdir())
-    assert any(f.name.endswith(".nii.gz") for f in files)
+    printed = capsys.readouterr().out
+    assert "localizer x1" in printed and "large_fov_face_risk x1" in printed
+    files = [f for f in out.iterdir() if not f.name.startswith(".")]
+    niftis = [f for f in files if f.name.endswith(".nii.gz")]
+    assert len(niftis) == 1 and niftis[0].name.startswith("s1_")     # only the TMJ series
     for f in files:
         assert "DOE" not in f.name and "SECRET" not in f.name
         if f.suffix == ".json":
-            text = f.read_text()
-            assert "DOE" not in text and "SECRET-ID-777" not in text
+            text = f.read_text().upper()
+            for secret in ("DOE", "SECRET-ID-777", "1970", "SYNTHETIC CLINIC"):
+                assert secret not in text, secret
+            doc = json.loads(f.read_text())
+            assert doc["EchoTime"] and doc["MagneticFieldStrength"] == 3   # technical tags stay

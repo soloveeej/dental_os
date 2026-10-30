@@ -107,7 +107,7 @@ def test_missing_open_mouth_never_gives_ddwor(rules):
 def test_method_conflict_gives_indeterminate(rules):
     j = synthetic_ddwr_right()
     for s in j.closed_slices:
-        s.pb_angles = {"slice_vertical": 13.0, "condyle_eminence": 18.0}
+        s.pb_angles = {"slice_vertical": 13.0, "condyle_eminence_perpendicular": 18.0}
     out = _validate_joint(rules, j)
     assert out["disc_closed"]["category"] == "indeterminate"
     assert out["disc_closed"]["pb_criterion"] == "method_conflict"
@@ -124,7 +124,7 @@ def test_inadequate_opening_is_not_assessable_not_no(rules):
 
 def test_partial_lateral_displacement_and_no_coronal(rules):
     j = synthetic_ddwr_right()
-    j.closed_slices[1].pb_angles = _a = {"slice_vertical": 3.0, "condyle_eminence": 4.0}
+    j.closed_slices[1].pb_angles = _a = {"slice_vertical": 3.0, "condyle_eminence_perpendicular": 4.0}
     j.closed_slices[1].iz = "between"
     j.closed_slices[2].pb_angles = dict(_a)
     j.closed_slices[2].iz = "between"
@@ -141,7 +141,7 @@ def test_partial_lateral_displacement_and_no_coronal(rules):
 def test_normal_joint_without_open_series(rules):
     j = synthetic_ddwr_right()
     for s in j.closed_slices:
-        s.pb_angles = {"slice_vertical": 2.0, "condyle_eminence": -3.0}
+        s.pb_angles = {"slice_vertical": 2.0, "condyle_eminence_perpendicular": -3.0}
         s.iz = "between"
     j.open_slices = []
     out = _validate_joint(rules, j)
@@ -174,3 +174,83 @@ def test_duplicate_side_rejected(rules):
     j = A.assemble_joint(synthetic_ddwr_right(), rules)
     with pytest.raises(ValueError):
         A.build_findings(synthetic_study(), [j, j], rules)
+
+
+# ------------------------------------------------- compliance audit of 2026-10-30
+def test_pending_angle_uncertainty_and_disc_motion_are_visible(rules):
+    f = build_examples()["tmj_findings"]
+    left = f["joints"][1]
+    assert "param_pending:angle_uncertainty_deg" in left["disc_closed"]["reasons"]
+    assert "disc_motion_unknown" in left["disc_open"]["reasons"]
+    j = synthetic_ddwor_left()
+    j.disc_shift_mm = 0.4
+    out = _validate_joint(rules, j)
+    assert "param_pending:disc_motion_min_mm" in out["disc_open"]["reasons"]
+    assert out["disc_open"]["reduction"] == "no"          # never "stuck" from a pending threshold
+
+
+def test_stuck_disc_with_an_approved_motion_threshold(rules):
+    from importlib import resources
+
+    import yaml
+
+    from tmjmri.rules import RuleSet
+
+    raw = yaml.safe_load(resources.files("tmjmri.rules").joinpath("tmj_rules.yaml").read_text(encoding="utf-8"))
+    raw["params"]["disc_motion_min_mm"].update(value=2.0, status="approved", source="test only")
+    rs = RuleSet(raw)
+    j = synthetic_ddwr_right()
+    j.disc_shift_mm = 0.5
+    out = A.assemble_joint(j, rs)
+    assert out["disc_open"]["reduction"] == "stuck"
+    assert out["disc_closed"]["summary"] == "indeterminate"
+
+
+def test_ddwor_flag_points_to_the_open_mouth_slice():
+    flags = build_examples()["tmj_flags"]
+    left = flags["joints"][1]
+    assert left["ddwor"]["value"] is True
+    assert left["ddwor"]["evidence_ref"] == "se_33dd44ee55ff#5"
+
+
+def test_report_from_inventory_and_side_conflict_blocks_it(rules, tmp_path):
+    from synthetic_dicom import standard_bilateral_study, write_study
+    from tmjmri.ingest.inventory import build_inventory
+
+    spec, _ = standard_bilateral_study("philips")
+    write_study(spec, tmp_path / "ok")
+    inv, _ = build_inventory(tmp_path / "ok", salt="t")
+    (st,) = inv["studies"]
+    study = A.study_from_inventory(st, pseudo_id="SYNTH0002")
+    joints = [A.assemble_joint(synthetic_ddwr_right(), rules), A.assemble_joint(synthetic_ddwor_left(), rules)]
+    findings = A.build_findings(study, joints, rules, now=FIXED_NOW, inventory_study=st, record_git_sha=False)
+    assert not validation_errors("findings", findings)
+    assert study["scanner"]["vendor"] == "philips" and study["pediatric_mode"] == "no"
+    assert "red_flags_not_assessed" in study["limitations"]
+    assert any(s["used_for"] for s in study["series_found"])
+
+    left = next(s for s in spec.series if s.description == "PD_TSE_SAG_L_CLOSED")
+    left.description = "PD_TSE_SAG_R_CLOSED"           # side conflict
+    write_study(spec, tmp_path / "conflict")
+    inv2, _ = build_inventory(tmp_path / "conflict", salt="t")
+    (st2,) = inv2["studies"]
+    with pytest.raises(A.ReportBlocked):
+        A.study_from_inventory(st2, pseudo_id="SYNTH0002")
+    with pytest.raises(A.ReportBlocked):
+        A.build_findings(study, joints, rules, inventory_study=st2, record_git_sha=False)
+
+
+def test_git_sha_is_recorded_when_available(rules):
+    sha = A.detect_git_sha()
+    assert sha is None or len(sha) == 40
+    f = A.build_findings(synthetic_study(), [], rules, now=FIXED_NOW)
+    assert f["software"]["git_sha"] == sha
+
+
+def test_clinical_input_loader_uses_clinical_opening_only():
+    from tmjmri.examples import synthetic_clinical_input
+
+    doc = synthetic_clinical_input()
+    ctx = A.clinical_context_from_input(doc)
+    assert ctx.interval_days == 12 and ctx.max_assisted_opening_mm == 33.0 and ctx.includes_vertical_overlap
+    assert A.clinical_context_from_input({"schema_version": "0.1.1", "pseudo_id": "SYNTH0001"}) is None

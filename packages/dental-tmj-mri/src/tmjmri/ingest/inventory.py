@@ -17,7 +17,7 @@ from . import tokens as T
 from .dicomio import FileHeader, iter_candidate_files, read_header
 from .gates import joint_availability, series_gates
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
 
 
 def make_ref(prefix: str, value: str, salt: str) -> str:
@@ -70,6 +70,8 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str, stack_key: 
         strong.append((desc_side, "description"))
     centers = [C.frame_center(f) for f in frames]
     xs = [float(c[0]) for c in centers if c is not None]
+    extents = [e for e in (C.frame_x_extent(f) for f in frames) if e is not None]
+    x_extent = (min(e[0] for e in extents), max(e[1] for e in extents)) if extents else None
     subseries: list[dict[str, Any]] = []
     split = L.split_by_gap(xs, min_size=2) if not loc else None
     if split:
@@ -90,6 +92,7 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str, stack_key: 
     extra_confirm: list[str] = []
     if not loc and plane["label"] != "mixed" and n_pos and len(frames) > n_pos:
         flags = sorted(set(flags + ["repeated_positions"]))
+        # ours (ADR-0004): <= 3 positions repeated >= 2 times looks like a pseudo-dynamic series
         if n_pos <= 3 and len(frames) >= 2 * n_pos:
             if mouth["state"] == "unknown":
                 mouth = {"state": "cine", "method": "repeated_positions",
@@ -101,15 +104,16 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str, stack_key: 
     study_uid, series_uid = key
     base = series_uid or f"{study_uid}|{h0.series_number}|{h0.series_description}"
     return {
-        "_internal": {"headers": headers, "strong_side": strong, "xs": xs,
+        "_internal": {"headers": headers, "strong_side": strong, "xs": xs, "x_extent": x_extent,
                       "acq_key": h0.acquisition_key, "series_uid": series_uid, "study_uid": study_uid,
                       "age": h0.patient_age_years},
         "series_ref": make_ref("se", base + (f"|{stack_key}" if stack_key else ""), salt),
         "parent_series_ref": make_ref("se", base, salt) if stack_key else None,
         "stack_key": stack_key,
         "series_number": h0.series_number,
-        "description": h0.series_description,
-        "protocol_name": h0.protocol_name,
+        # Never the description itself: free text may hold a name or a date (PS3.15 Clean
+        # Descriptors is the data owner's job, and can fail). Only vocabulary tokens are kept.
+        "description_tokens": T.recognised_tokens(toks),
         "sop_class": C.sop_kind(h0),
         "n_files": len(headers),
         "n_frames": len(frames),
@@ -134,18 +138,53 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str, stack_key: 
     }
 
 
+def _relative_split(items: list[dict[str, Any]], relative: dict[str, str]) -> dict[str, float]:
+    """Larger x = patient left. Returns the mean x of each side's group (reference centres)."""
+    split = L.split_by_gap([r["geometry"]["center_lps_mm"][0] for r in items])
+    refs: dict[str, float] = {}
+    if split:
+        for idx, side in ((split[0], "R"), (split[1], "L")):
+            xs = [items[i]["geometry"]["center_lps_mm"][0] for i in idx]
+            for i in idx:
+                relative[items[i]["series_ref"]] = side
+            refs[side] = sum(xs) / len(xs)
+    return refs
+
+
 def _assign_sides(records: list[dict[str, Any]]) -> None:
-    """Relative geometry across the study, then resolve every series."""
+    """Relative geometry across the study, then resolve every series.
+
+    Sagittal series are compared with each other (each slab sits over one joint). A coronal
+    series is NOT put into that comparison: its slices are perpendicular to the left-right
+    axis, so one image can contain both joints. It is placed against the sagittal reference
+    centres instead: covering both centres -> usable for both joints (flag
+    `both_joints_in_plane`); otherwise the nearer joint, if clearly nearer.
+    """
     joint_series = [r for r in records if not r["is_localizer"] and not r["subseries"]
                     and r["plane"]["label"] not in ("axial", "oblique_axial", "mixed", "unknown")
                     and r["geometry"]["center_lps_mm"] is not None]
-    xs = [r["geometry"]["center_lps_mm"][0] for r in joint_series]
-    split = L.split_by_gap(xs)
+    sag = [r for r in joint_series if r["plane"]["label"] in ("sagittal", "oblique_sagittal")]
+    other = [r for r in joint_series if r["plane"]["label"] not in ("sagittal", "oblique_sagittal")]
     relative: dict[str, str] = {}
-    if split:
-        for idx, side in ((split[0], "R"), (split[1], "L")):
-            for i in idx:
-                relative[joint_series[i]["series_ref"]] = side
+    refs = _relative_split(sag, relative)
+    for r in records:  # slabs of bilateral sagittal series are references too
+        for ss in r["subseries"]:
+            if ss["side"] in ("R", "L") and ss["side"] not in refs:
+                refs[ss["side"]] = ss["center_lps_mm"][0]
+    if len(refs) == 2 and refs["R"] < refs["L"]:
+        for r in other:
+            ext = r["_internal"]["x_extent"]
+            if ext and ext[0] <= refs["R"] and ext[1] >= refs["L"]:
+                r["qc"]["flags"] = sorted(set(r["qc"]["flags"] + ["both_joints_in_plane"]))
+                if not r["_internal"]["strong_side"]:   # tag/description name a side: keep it
+                    relative[r["series_ref"]] = "bilateral"
+                continue
+            x = r["geometry"]["center_lps_mm"][0]
+            d_right, d_left = abs(x - refs["R"]), abs(x - refs["L"])
+            if abs(d_right - d_left) >= L.BILATERAL_GAP_MM / 2:
+                relative[r["series_ref"]] = "R" if d_right < d_left else "L"
+    else:
+        _relative_split(other, relative)   # no sagittal reference: coronal series among themselves
     for r in records:
         cands = list(r["_internal"]["strong_side"])
         if r["series_ref"] in relative:
@@ -222,7 +261,9 @@ def _study_summary(study_uid: str, records: list[dict[str, Any]], salt: str) -> 
              for j in joints) and len(joints) == 2:
         quality = {"status": "diagnostic", "reasons": []}
     else:
-        reasons = sorted({f"{j['side'].lower()}_{k}:{r}" for j in joints for k, g in j["gates"].items()
+        # one "gate:reason" pair per code; a nested code ("series_gate:x") keeps a dot instead
+        reasons = sorted({f"{j['side'].lower()}_{k}:{r.replace(':', '.')}" for j in joints
+                          for k, g in j["gates"].items()
                           if g["status"] != "ok" and k not in ("osseous", "translation") for r in g["reasons"]})
         quality = {"status": "limited", "reasons": reasons or ["single_joint"]}
     scanners = {(r["scanner"]["vendor"], r["scanner"]["model"], r["scanner"]["field_T"]) for r in records
@@ -235,11 +276,14 @@ def _study_summary(study_uid: str, records: list[dict[str, Any]], salt: str) -> 
         ood.update(f for f in r["qc"]["flags"] if f in ("field_strength_unvalidated", "vendor_unvalidated",
                                                          "field_strength_unknown"))
     ages = [r["_internal"]["age"] for r in records if r["_internal"]["age"] is not None]
+    # Section 4.14: under 18 -> paediatric mode; no age -> unknown (never assumed adult).
+    pediatric = "unknown" if not ages else ("yes" if ages[0] < 18 else "no")
     needs = sorted({f"{r['series_ref']}:{n}" for r in records for n in r["needs_confirmation"]})
     return {
         "study_ref": make_ref("st", study_uid, salt),
         "scanner": dict(first["scanner"]),
         "patient_age_years": round(ages[0], 1) if ages else None,
+        "pediatric_mode": pediatric,
         "series": records,
         "joints": joints,
         "laterality": {"conflict": conflict, "blocks_report": conflict, "notes": notes},
@@ -279,7 +323,8 @@ def build_inventory(root: str | Path, salt: str | None = None) -> tuple[dict[str
             rec = _series_record(key, stack_headers, salt, stack_key)
             by_study[key[0]].append(rec)
             private.append({"ref": rec["series_ref"], "kind": "series" if not stack_key else f"stack:{stack_key}",
-                            "uid": key[1], "first_file": str(stack_headers[0].path.relative_to(root))})
+                            "uid": key[1], "first_file": str(stack_headers[0].path.relative_to(root)),
+                            "files": [str(h.path.relative_to(root)) for h in stack_headers]})
 
     studies = []
     for study_uid, records in sorted(by_study.items()):
@@ -308,6 +353,6 @@ def build_inventory(root: str | Path, salt: str | None = None) -> tuple[dict[str
 def write_private_map(rows: list[dict[str, str]], path: str | Path, salt_note: str = "") -> None:
     """Identifiers (UIDs, relative paths). Keep on the clinic machine; never upload or commit."""
     with open(path, "w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=["ref", "kind", "uid", "first_file"])
+        w = csv.DictWriter(fh, fieldnames=["ref", "kind", "uid", "first_file"], extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)

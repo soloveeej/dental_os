@@ -45,6 +45,11 @@ DEVICE = ["StationName", "DeviceSerialNumber"]
 DATES = ["StudyDate", "SeriesDate", "AcquisitionDate", "ContentDate", "AcquisitionDateTime",
          "InstanceCreationDate", "StudyTime", "SeriesTime", "AcquisitionTime", "ContentTime"]
 CHARACTERISTICS = ["PatientAge", "PatientSex", "PatientSize", "PatientWeight"]
+# Kept only under the PS3.15 "Clean Descriptors" option, which the data owner must apply;
+# their text is screened because cleaning can fail.
+DESCRIPTORS = ["StudyDescription", "SeriesDescription", "ProtocolName", "PerformedProcedureStepDescription",
+               "ScheduledProcedureStepDescription"]
+_TEXT_DATE = re.compile(r"(?<!\d)(\d{1,2}[./-]\d{1,2}[./-](\d{4}|\d{2})|(19|20)\d{2}[./-]?[01]\d[./-]?[0-3]\d)(?!\d)")
 
 DUMMY_NAMES = {"", "^", "anonymous", "anon", "anonymized", "anonymised", "deidentified", "de-identified",
                "removed", "unknown", "patient", "x", "xx", "xxx", "none", "n/a"}
@@ -77,6 +82,28 @@ def classify_patient_name(value: Any) -> str | None:
     return "patient_name_present"
 
 
+def _descriptor_findings(ds) -> list[tuple[str, str]]:
+    """Identifiers inside retained descriptors (the values are never reported)."""
+    out: list[tuple[str, str]] = []
+    texts = [str(ds.get(kw) or "") for kw in DESCRIPTORS if _present(ds, kw)]
+    if not texts:
+        return out
+    words = {w.lower() for t in texts for w in re.split(r"[^0-9A-Za-zА-Яа-яІіЇїЄєҐґ]+", t) if w}
+    name = str(ds.get("PatientName") or "") if _present(ds, "PatientName") else ""
+    if name and classify_patient_name(name) == "patient_name_looks_real":
+        parts = {p.lower() for p in re.split(r"[\^\s]+", name) if len(p) >= 3}
+        if parts & words:
+            out.append(("leak", "descriptor_contains_patient_name"))
+    pid = str(ds.get("PatientID") or "").strip().lower() if _present(ds, "PatientID") else ""
+    if len(pid) >= 3 and any(pid in t.lower() for t in texts):
+        out.append(("check", "descriptor_contains_patient_id"))
+    if any(_TEXT_DATE.search(t) for t in texts):
+        out.append(("check", "descriptor_contains_date"))
+    if any("^" in t for t in texts):
+        out.append(("check", "descriptor_contains_person_name_separator"))
+    return out
+
+
 def audit_dataset(ds, allow: set[str]) -> list[tuple[str, str]]:
     """(severity, code) findings for one dataset."""
     out: list[tuple[str, str]] = []
@@ -86,6 +113,7 @@ def audit_dataset(ds, allow: set[str]) -> list[tuple[str, str]]:
             out.append(("leak", code))
         elif code:
             out.append(("check", code))
+    out += _descriptor_findings(ds)
     for kw in DIRECT:
         if _present(ds, kw):
             out.append(("leak", f"{kw.lower()}_present"))

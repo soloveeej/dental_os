@@ -7,7 +7,7 @@
   "required": ["schema_version", "pseudo_id"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": "0.1.0"},
+    "schema_version": {"const": "0.1.1"},
     "pseudo_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
     "interval_days_exam_to_mri": {"type": ["integer", "null"], "description": "Exam date minus MRI date, in days"},
     "dc_tmd_axis1": {
@@ -133,7 +133,8 @@
       "additionalProperties": false,
       "properties": {
         "length_mm": {"type": ["number", "null"]},
-        "inclination_deg": {"type": ["number", "null"]}
+        "inclination_deg": {"type": ["number", "null"]},
+        "trajectory_ref": {"type": ["string", "null"], "description": "Reference to the exported condylar-point trajectory of this side (answers, question 6); the file stays local"}
       }
     }
   }

@@ -9,13 +9,16 @@ measured is ``not_implemented`` (no model yet) or ``not_assessable`` (data missi
 from __future__ import annotations
 
 import datetime as _dt
+import re
+import subprocess
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from . import DISCLAIMER_EN, DISCLAIMER_UK, INTENDED_USE, __version__
 from .rules import RuleSet
 from .rules import aggregate, criteria
-from .rules.geometry import angle_to_clock
+from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
 SCHEMA_VERSION = "0.1.0"
 RESEARCH = "research"
@@ -67,7 +70,8 @@ class JointInput:
     reaches_posterior_slope: str = "unknown"
     translation_mm: float | None = None
     apex_offset_mm: float | None = None
-    disc_moves: str = "unknown"
+    disc_shift_mm: float | None = None          # disc displacement closed -> open (stuck disc, 4.3)
+    disc_moves: str = "unknown"                 # used only when disc_shift_mm is not measured
     coronal_available: bool = False
     ml_component: str = "not_assessable"
     effusion_assessed: bool = False
@@ -83,6 +87,26 @@ class JointInput:
     modality: str = "MRI"
     joint_spaces: list[JointSpace] = field(default_factory=list)
     clinical: ClinicalContext | None = None
+
+
+def clinical_context_from_input(doc: dict[str, Any]) -> ClinicalContext | None:
+    """Clinical context for the DDwoR subtype from a clinical_input.json document.
+
+    Usage rules of the answers (question 6): clinical opening gives the subtype (rule 2);
+    instrument data (JMA, EMG, gnathography) are not read here, so they can never change an
+    MRI finding (rule 3); the 30-day limit is applied in the rules (rule 4). Rule 1 (JMA
+    translation vs the MRI category) waits for a decision (clinical-definitions, question 8).
+    """
+    from .schemas import validate
+
+    validate("clinical_input", doc)
+    ax = doc.get("dc_tmd_axis1") or {}
+    if not ax:
+        return None
+    return ClinicalContext(interval_days=doc.get("interval_days_exam_to_mri"),
+                           max_assisted_opening_mm=ax.get("max_assisted_opening_mm"),
+                           includes_vertical_overlap=ax.get("openings_include_vertical_incisal_overlap"),
+                           vertical_overlap_mm=ax.get("vertical_incisal_overlap_mm"))
 
 
 # ---------------------------------------------------------------------------- helpers
@@ -184,11 +208,18 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         adequate = oa["adequate"]
         open_trace.append(_trace(oa))
         open_reasons += oa.reasons
+        if j.disc_shift_mm is not None:
+            disc_moves, dm_reasons = criteria.disc_motion(j.disc_shift_mm, rules)
+        else:
+            disc_moves, dm_reasons = j.disc_moves, []
+        if disc_moves == "unknown":
+            dm_reasons.append("disc_motion_unknown")   # a stuck disc is not excluded
+        open_reasons += dm_reasons
         votes: dict[str, str] = {}
         for s in j.open_slices:
             closed_here = closed_cats.get(s.role, closed_cat)
             d = rules.decide("reduction_slice", closed=closed_here, adequate=adequate,
-                             iz_open=s.iz_open, disc_moves=j.disc_moves)
+                             iz_open=s.iz_open, disc_moves=disc_moves)
             votes[s.role] = d["reduction"]
             open_trace.append(_trace(d, s.role))
             open_reasons += d.reasons
@@ -237,8 +268,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         "pb_criterion_by_method": pb_crit_by_method,
         "pb_criterion": pb_criterion_joint,
         "iz_criterion": central_iz,
-        "reference_method": ref_method if ref_method in ("frankfort_perpendicular", "slice_vertical",
-                                                         "condyle_eminence", "consensus") else "none",
+        "reference_method": ref_method if ref_method in REFERENCE_METHODS + ("consensus",) else "none",
         "drace_enzmann_within_10deg": criteria.drace_enzmann_within(sv, rules),
         "per_slice": per_slice_closed,
     })
@@ -375,12 +405,83 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     }
 
 
+class ReportBlocked(RuntimeError):
+    """The study must not get a report (prompt section 5: a side error is a critical defect)."""
+
+
+# needs_confirmation codes of the inventory that the reader must see as study limitations
+_INVENTORY_LIMITATIONS = {"mouth_state_inferred_from_order", "mouth_state_unknown", "side_from_absolute_position",
+                          "side_unknown", "dynamic_series", "repeated_acquisition", "sequence_class_conflict"}
+
+
+def study_from_inventory(inv_study: dict[str, Any], pseudo_id: str,
+                         acquired_at: str | None = None) -> dict[str, Any]:
+    """Findings `study` block from one study of `tmjmri inventory` (series_inventory schema).
+
+    Raises ReportBlocked when the inventory found a side conflict.
+    """
+    if inv_study["laterality"]["blocks_report"]:
+        raise ReportBlocked("side conflict: no report until the side is confirmed")
+    used: dict[str, set[str]] = {}
+    for j in inv_study["joints"]:
+        for group, refs in j["series"].items():
+            if group in ("present", "failed_gates", "mouth_unknown_sag"):
+                continue
+            for ref in refs:
+                used.setdefault(ref, set()).add(f"{j['side'].lower()}_{group}")
+    series_found = [{
+        "series_ref": s["series_ref"], "sequence_class": s["sequence"]["class"],
+        "fat_suppressed": s["fat_suppression"]["value"], "plane": s["plane"]["label"],
+        "side": s["side"]["value"], "mouth_state": s["mouth"]["state"],
+        "used_for": sorted(used.get(s["series_ref"], set())),
+    } for s in inv_study["series"] if not s["is_localizer"]]
+    limitations = {"red_flags_not_assessed"} | set(inv_study.get("ood_flags", []))
+    limitations |= {n for n in inv_study["laterality"]["notes"] if n != "side_conflict_blocks_report"}
+    limitations |= {item.split(":", 1)[1] for item in inv_study["needs_confirmation"]
+                    if item.split(":", 1)[1] in _INVENTORY_LIMITATIONS}
+    sc = inv_study["scanner"]
+    return {
+        "pseudo_id": pseudo_id,
+        "acquired_at": acquired_at,
+        "patient_age_years": inv_study.get("patient_age_years"),
+        "pediatric_mode": inv_study.get("pediatric_mode", "unknown"),
+        "scanner": {"vendor": sc["vendor"], "model": sc.get("model"), "field_T": sc["field_T"],
+                    "field_validated": sc["field_validated"]},
+        "series_found": series_found,
+        "quality": {"status": inv_study["quality"]["status"], "reasons": list(inv_study["quality"]["reasons"])},
+        "ood_flags": list(inv_study.get("ood_flags", [])),
+        "limitations": sorted(limitations),
+    }
+
+
+def detect_git_sha() -> str | None:
+    """Commit of the running code when it runs from a git checkout, else None."""
+    try:
+        res = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent), "rev-parse", "HEAD"],
+                             capture_output=True, text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    sha = res.stdout.strip()
+    return sha if res.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", sha) else None
+
+
 def build_findings(study: dict[str, Any], joints: list[dict[str, Any]], rules: RuleSet,
                    models: dict[str, str] | None = None, git_sha: str | None = None,
-                   now: _dt.datetime | None = None) -> dict[str, Any]:
+                   now: _dt.datetime | None = None, inventory_study: dict[str, Any] | None = None,
+                   record_git_sha: bool = True) -> dict[str, Any]:
+    """Assemble the report. With `inventory_study`, a side conflict blocks the report and every
+    joint must be one the inventory found."""
     sides = [j["side"] for j in joints]
     if len(sides) != len(set(sides)):
         raise ValueError("each side may appear only once")
+    if inventory_study is not None:
+        if inventory_study["laterality"]["blocks_report"]:
+            raise ReportBlocked("side conflict: no report until the side is confirmed")
+        known = {j["side"] for j in inventory_study["joints"]}
+        if not set(sides) <= known:
+            raise ValueError(f"joint side(s) {sorted(set(sides) - known)} not found by the inventory")
+    if git_sha is None and record_git_sha:
+        git_sha = detect_git_sha()
     now = now or _dt.datetime.now(_dt.timezone.utc)
     return {
         "schema_version": SCHEMA_VERSION,
@@ -412,6 +513,8 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
     for j in findings["joints"]:
         summary = j["disc_closed"]["summary"]
         ddwor = True if summary == "ddwor" else (False if summary in ("normal", "ddwr") else None)
+        # the open-mouth slice shows (non-)reduction; fall back to the closed-mouth slice
+        ddwor_block = j["disc_open"] if j["disc_open"].get("evidence") else j["disc_closed"]
         os_ = j["osseous"]
         basis = os_["modality_basis"]
         cbct_like = basis in ("CBCT", "CT")
@@ -427,7 +530,8 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
         joints.append({
             "side": j["side"],
             "laterality_confirmed": j["laterality_confirmed"],
-            "ddwor": flag(ddwor, "MRI" if ddwor is not None else "not_assessed", j["disc_closed"]),
+            "ddwor": flag(ddwor, "MRI" if ddwor is not None else "not_assessed",
+                          {**j["disc_closed"], "evidence": ddwor_block.get("evidence", [])}),
             "djd": flag(djd, obasis, os_),
             "resorption_suspected": flag(resorption, obasis, os_),
             "effusion_frank": flag(efr, "MRI" if efr is not None else "not_assessed", eff),

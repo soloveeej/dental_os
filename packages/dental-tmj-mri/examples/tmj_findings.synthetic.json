@@ -50,6 +50,7 @@
       "disc_closed": {
         "status": "assessed",
         "reasons": [
+          "param_pending:angle_uncertainty_deg",
           "param_pending:primary_reference_method"
         ],
         "confidence": null,
@@ -149,17 +150,17 @@
         "position_detail": "anterior",
         "pb_angle_by_method": {
           "slice_vertical": 48.0,
-          "condyle_eminence": 50.0,
+          "condyle_eminence_perpendicular": 50.0,
           "frankfort_perpendicular": null
         },
         "pb_clock_by_method": {
           "slice_vertical": "10:24",
-          "condyle_eminence": "10:20",
+          "condyle_eminence_perpendicular": "10:20",
           "frankfort_perpendicular": null
         },
         "pb_criterion_by_method": {
           "slice_vertical": "anterior",
-          "condyle_eminence": "anterior"
+          "condyle_eminence_perpendicular": "anterior"
         },
         "pb_criterion": "anterior",
         "iz_criterion": "anterior",
@@ -173,7 +174,7 @@
             "visibility": "visible",
             "pb_angle_by_method": {
               "slice_vertical": 48.0,
-              "condyle_eminence": 50.0,
+              "condyle_eminence_perpendicular": 50.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
@@ -188,7 +189,7 @@
             "visibility": "visible",
             "pb_angle_by_method": {
               "slice_vertical": 48.0,
-              "condyle_eminence": 50.0,
+              "condyle_eminence_perpendicular": 50.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
@@ -203,7 +204,7 @@
             "visibility": "visible",
             "pb_angle_by_method": {
               "slice_vertical": 48.0,
-              "condyle_eminence": 50.0,
+              "condyle_eminence_perpendicular": 50.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
@@ -216,6 +217,7 @@
       "disc_open": {
         "status": "assessed",
         "reasons": [
+          "disc_motion_unknown",
           "translation_threshold_pending"
         ],
         "confidence": null,
@@ -546,6 +548,7 @@
       "disc_closed": {
         "status": "assessed",
         "reasons": [
+          "param_pending:angle_uncertainty_deg",
           "param_pending:primary_reference_method"
         ],
         "confidence": null,
@@ -645,17 +648,17 @@
         "position_detail": "rotational_anteromedial",
         "pb_angle_by_method": {
           "slice_vertical": 70.0,
-          "condyle_eminence": 72.0,
+          "condyle_eminence_perpendicular": 72.0,
           "frankfort_perpendicular": null
         },
         "pb_clock_by_method": {
           "slice_vertical": "9:40",
-          "condyle_eminence": "9:36",
+          "condyle_eminence_perpendicular": "9:36",
           "frankfort_perpendicular": null
         },
         "pb_criterion_by_method": {
           "slice_vertical": "anterior",
-          "condyle_eminence": "anterior"
+          "condyle_eminence_perpendicular": "anterior"
         },
         "pb_criterion": "anterior",
         "iz_criterion": "anterior",
@@ -669,7 +672,7 @@
             "visibility": "visible",
             "pb_angle_by_method": {
               "slice_vertical": 70.0,
-              "condyle_eminence": 72.0,
+              "condyle_eminence_perpendicular": 72.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
@@ -684,7 +687,7 @@
             "visibility": "visible",
             "pb_angle_by_method": {
               "slice_vertical": 70.0,
-              "condyle_eminence": 72.0,
+              "condyle_eminence_perpendicular": 72.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
@@ -699,7 +702,7 @@
             "visibility": "visible",
             "pb_angle_by_method": {
               "slice_vertical": 70.0,
-              "condyle_eminence": 72.0,
+              "condyle_eminence_perpendicular": 72.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
@@ -712,6 +715,7 @@
       "disc_open": {
         "status": "assessed",
         "reasons": [
+          "disc_motion_unknown",
           "translation_threshold_pending"
         ],
         "confidence": null,
@@ -1055,7 +1059,7 @@
   ],
   "red_flags_assessed": false,
   "models": {},
-  "rules_version": "0.1.0",
+  "rules_version": "0.1.1",
   "report_text": {
     "uk": null,
     "en": null

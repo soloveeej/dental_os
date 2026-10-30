@@ -6,7 +6,20 @@ datasets only (`docs/data-licenses.md`). GPU from stage (а) on (RunPod); stage 
 Every stage ends at a gate: the clinician's confirmation.
 
 Effort is given in working sessions of this assistant (one session ≈ one long chat) plus GPU
-time; it depends mostly on when data owners answer.
+time. These are estimates, not commitments; they depend mostly on when data owners answer.
+
+## Mapping to the stages of the prompt (§13)
+
+| Prompt §13 | Here | Change and reason |
+|---|---|---|
+| 0 Discovery: questions, data and protocol audit, contracts and ethics, labelling guide v1, risk draft | Stage 0 | No contracts or ethics approval in v1 (answers, question 3). Labelling guide v1 = `clinical-definitions.md` + `label-mapping.md`, because there is no own labelling (question 2). The data audit is `tmjmri inventory` + `tmjmri phi-audit`, run on each dataset when it arrives. |
+| 1 Data pipeline: import, de-identification, series recognition, laterality, QC | Stage 0 (code) + stage 1 (per dataset) | The code was built in stage 0 because stages 0–1 are CPU work (question 4); each dataset is imported in stage 1. |
+| 2 Labelling + inter-reader study | Replaced | No readers (question 2): labels come from cohorts with their own expert labels; adjudication → ensemble of ≥ 3 models (ADR-0002); each cohort's inter-reader κ is requested instead. |
+| 3 Segmentation, landmarks, measurements | Stages (а), (б), (в), (в′) | Split by clinical output, in the approved order. |
+| 4 Classification, rule engine, report generator | Rule engine: stage 0. Classification: (а)–(в). Report generator: stage R | — |
+| 5 Clinician UI, human-in-the-loop, audit, formative usability (IEC 62366-1) | Stage R | One user. Usability feedback comes from the clinician's own reading, without extra hours (question 2). |
+| 6 External and prospective silent validation; CLAIM/TRIPOD+AI documentation; technical-documentation skeleton | Stage V | External = another centre or scanner within the cohorts. No certification file (assumption 11). |
+| 7 Supervised pilot, monitoring, change plan | Stage P | Personal use; monitoring and change control below. |
 
 ## Stages
 
@@ -14,18 +27,24 @@ time; it depends mostly on when data owners answer.
 
 - **Goal:** executable specification + multivendor DICOM ingest that needs no manual settings.
 - **Deliverables:** clinical definitions v1; assumptions; data licences and request content;
-  ADR-0001…0006; risk analysis draft; JSON Schemas (findings, flags, clinical input, series
+  ADR-0001…0007; risk analysis draft; JSON Schemas (findings, flags, clinical input, series
   inventory); rule engine (YAML decision tables) with truth-table tests; ingest (`tmjmri
   inventory`): sequence / fat suppression / plane / side / mouth state / geometry gates; PHI
-  audit with optional OCR; dcm2niix wrapper.
+  audit with optional OCR; dcm2niix wrapper; gate record `docs/gates/stage-0.md`.
 - **Gate:** (1) clinician approves clinical-definitions v1 and the open questions;
-  (2) "100 % of series of the datasets of question 1 classified correctly" — met on the
-  synthetic six-vendor set and parse-checked on real Siemens/Philips headers; **to be re-run on
-  each external dataset when it arrives** (the importer compares our classes with the
-  dataset's own metadata); (3) PHI audit: zero leaks on every dataset before upload.
+  (2) "100 % of series of the datasets of question 1 classified correctly" (answers,
+  question 5) — **not yet testable: no dataset has arrived**. So far checked only on
+  synthetic six-vendor studies, which were written together with the vocabularies (not an
+  independent test), and parse-checked on real Siemens/Philips headers; re-run on each
+  external dataset when it arrives (the importer compares our classes with the dataset's own
+  metadata);
+  (3) PHI audit: zero leaks on every dataset before upload. Status: `docs/gates/stage-0.md`.
 - **Risks:** real descriptions use spellings our vocabularies lack (mitigation: description is
   only one source; conflicts are flagged, not guessed); de-identified data without
-  descriptions or times (mitigation: request options in `docs/data-requests.md`).
+  descriptions or times (mitigation: request options in `docs/data-requests.md`); geometry-
+  only checks miss image problems (motion, metal, cropped FOV) until stage (а) — see
+  "Quality control" below.
+- **Effort:** 1 session (2026-10-29/30), CPU only.
 
 ### Stage 1 — data import and harmonisation
 
@@ -33,54 +52,155 @@ time; it depends mostly on when data owners answer.
   mapped labels.
 - **Deliverables:** one importer per dataset (format → NIfTI + JSON tech tags + mapped labels,
   `docs/label-mapping.md`), data cards, `tmjmri inventory` reports, PHI audit reports, DVC
-  tracking.
+  tracking; defacing (or exclusion) of series whose field of view shows the face, before any
+  upload (answers, question 4); splitting of Enhanced MR objects with per-frame echo times or
+  orientations if a dataset needs it; reformatting of 3D isotropic series acquired in another
+  plane to oblique-sagittal and oblique-coronal.
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
-- **Effort:** 1 session per dataset after its arrival.
+- **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
+  question 3); data come without descriptions or acquisition times (basic de-identification
+  profile) → mouth state only from acquisition order, low confidence; label definitions differ
+  between cohorts → map to the narrowest certain field (ADR-0002); burned-in text in images
+  (OCR screen only).
+- **Effort:** 1 session per dataset after its arrival; CPU.
 
 ### Stage (а) — disc position and reduction
 
 - **Goal:** for each joint: `disc_closed` (category, summary, Tasaki position, PB angle per
-  method, IZ position), `disc_open` (reduction, adequacy), translation in mm, evidence slices.
-- **Approach:** ROI detection of the condyle → segmentation of condyle, eminence/fossa and disc
-  (nnU-Net v2 2D/2.5D as baseline; foundation features à la TISC as the first alternative) →
+  method, IZ position), `disc_open` (reduction, adequacy), translation in mm, disc morphology,
+  evidence slices.
+- **Approach:** ROI detection of the condyle → disc localisation with foundation-model
+  features and prototypes as in TISC (first candidate, answers "Стійкість до апаратів") and
+  segmentation of condyle, eminence/fossa and disc masks (nnU-Net v2 2D/2.5D as baseline) →
   landmarks derived from masks (condylar centre and apex, PB–bilaminar junction, IZ, eminence
   apex) → measurements → rules. Ensemble of ≥ 3 models; disagreement → indeterminate.
+- **Deliverables:** trained ensemble with model cards (data hashes, licences, git SHA, seeds);
+  slice choice (central slice at the largest mediolateral condylar diameter + lateral and
+  medial thirds, §4.1); landmark and measurement code with tests, including a continuous IZ
+  measure in mm next to the IZ category (§4.2 asks for continuous values; its definition is
+  proposed to the clinician at this stage); disc shift between closed and open mouth (stuck
+  disc, `disc_motion_min_mm`); evidence slices with overlays; the image-based quality checks
+  listed under "Quality control"; external-set report (see "Validation").
 - **Data:** TISC, Yu 2024, Lee 2022, Validation Project, Ito 2022, Liu 2025 (train); Dong 2021
   surgical reference and another centre's data (external test).
 - **Gate (answers, question 2):** on an external set κ ≥ 0.78 (DDwR) and ≥ 0.94 (DDwoR) against
   that set's expert labels, sensitivity ≥ 0.70 and specificity ≥ 0.95 per diagnosis; until then
   outputs stay "research".
 - **Risks:** few labelled open-mouth pairs; label definitions differ between cohorts; the κ
-  ceiling (below).
+  ceiling (below); vendor shift (see "Robustness").
 - **Effort:** 3–5 sessions after data arrival; GPU ≈ 3 models × 4–8 h (A100) per training
   round, ≈ $20–45 at the pod price used for dental-ct ($1.79/h).
 
 ### Stage (б) — effusion and marrow
 
 - **Goal:** effusion (RDC/TMD and Larheim scales, binary, area/volume), marrow categories.
+- **Deliverables:** effusion segmentation and grade per scale with evidence slices; marrow
+  category as a description only (no diagnosis, answers question 5).
 - **Needs:** T2/T2 FS closed mouth (effusion); T2 FS or STIR + T1/PD (marrow); otherwise
-  not_assessable.
+  not_assessable. Effusion sequences are an open question (clinical-definitions, question 3).
 - **Gate:** κ ≥ 0.64 for effusion on an external set; marrow description only.
+- **Optional, if open question 7 schedules it:** retrodiscal tissue signal (§4.10).
+- **Risks:** Larheim grades are defined by reference images in the full text; grade names
+  pending (open question 2); few closed-mouth T2 FS series in the cohorts; no κ target for
+  marrow.
 - **Effort:** 2–3 sessions; GPU ≈ 10–20 h.
 
-### Stage (в) — bone on MRI (screening) and (в′) TMJ on CBCT
+### Stage (в) — bone on MRI (screening)
 
-- **(в):** flattening, local and generalized sclerosis, erosion, osteophyte, pseudocyst →
-  normal / indeterminate / DJD and grade; always "MRI screening, CBCT needed"; target
-  specificity ≥ 0.95 against CT (Validation Project), MR→CT pre-training on SynthRAD2025
-  centres A and C.
-- **(в′):** dental-ct extension: check that both condyles are in the CBCT field of view
-  (`tmj_cbct = not_in_fov` otherwise), condyle segmentation and the same DC/TMD bone criteria;
-  data: Cevidanes TMJ OA CBCT (public), SegRap2023 CT TMJ masks, TotalSegmentator mandible.
-- **Effort:** 3–4 sessions each.
+- **Goal:** flattening, local and generalized sclerosis, erosion, osteophyte, pseudocyst →
+  normal / indeterminate / DJD and grade; always "MRI screening, CBCT needed".
+- **Deliverables:** osseous findings per joint with evidence slices; `djd_category`,
+  `djd_grade`; MR→CT pre-training on SynthRAD2025 centres A and C.
+- **Gate:** specificity ≥ 0.95 against CT (Validation Project), answers question 5.
+- **Risks:** only 59 % of CT-detected OA is seen on MRI (Ahmad 2009, as quoted in the answers)
+  → low sensitivity is expected and stated; synthetic CT may invent bone detail (used for
+  pre-training only, never as evidence).
+- **Effort:** 3–4 sessions; GPU ≈ 10–20 h.
 
-### Report, viewer and flags
+### Stage (в′) — TMJ on CBCT (dental-ct extension)
 
-- JSON findings (schema done) + text UA/EN + key slices with overlays; `tmj_flags.json` for the
-  planner (schema and generator done; QA-layer hookup is v2).
-- Viewer: a light browser page (like the CBCT anonymiser) rather than a full OHIF deployment,
-  for one clinician; accept/reject per item; log kept locally, not used for training.
-- DICOM SEG / SR export: later, if another system needs it.
+- **Goal:** check that both condyles are in the CBCT field of view (`tmj_cbct = not_in_fov`
+  otherwise), condyle segmentation and the same DC/TMD bone criteria.
+- **Data:** Cevidanes TMJ OA CBCT (public), SegRap2023 CT TMJ masks (licence not found),
+  TotalSegmentator mandible.
+- **Gate:** no target was given in the answers — to be proposed when the data are known.
+- **Risks:** FOV of the clinician's CBCT unknown (assumption 9); licence gaps (SegRap2023).
+- **Effort:** 3–4 sessions.
+
+### Stage R — report, viewer, flags (prompt stages 4–5)
+
+- **Goal:** human-readable report (UA/EN) with key slices and overlays; a light viewer where
+  the clinician accepts or rejects each item; planner flags.
+- **Deliverables:** report generator (DC/TMD term in English + Ukrainian equivalent, glossary
+  approved by the clinician); overlays drawn on the original voxel grid; viewer page (ADR-0007);
+  local audit log; `tmj_flags.json` (schema and generator done; QA-layer hookup is v2).
+- **Gate:** every reported category traceable to its measurements and rule; each finding can be
+  confirmed or rejected from its evidence in about 10 seconds (answers, question 2).
+- **Risks:** automation bias (risk R8); terminology errors in translation; overlay misaligned
+  with the slice.
+- **Effort:** 2–3 sessions; CPU.
+
+### Stage V — external and silent validation (prompt stage 6)
+
+- **Goal:** performance per diagnosis on external sets, per vendor + field, with 95 % bootstrap
+  intervals by patient; then a silent phase on the clinician's own studies.
+- **Deliverables:** validation report (see "Validation: metrics and reporting"); error
+  analysis (folded or deformed disc, marked OA, artefacts, atypical protocols); calibration
+  (ECE, reliability diagrams); rejection share; subgroup results.
+- **Silent phase (proposal, needs the clinician's agreement):** the clinician records his own
+  reading first, then opens the module output; agreement is logged per item. This uses the
+  reading he does anyway, but the recording step is new.
+- **Gate:** the predefined criteria above; outputs that fail stay "research".
+- **Risks:** small external sets → wide intervals (sample sizes below); label-reliability
+  ceiling; spectrum bias of surgical cohorts.
+- **Effort:** 1–2 sessions per output; inference only.
+
+### Stage P — supervised personal use, monitoring, change control (prompt stage 7)
+
+- **Goal:** use as decision support by the clinician who reads the MRI himself.
+- **Deliverables:** monitoring per study (vendor / field / protocol from the inventory as drift
+  signals; share of not_assessable, indeterminate and needs_review; items rejected by the
+  clinician); change control: no automatic retraining — corrections become new label versions
+  only through a controlled update (prompt §7.9); re-validation after every model or rules
+  version; release notes.
+- **Gate:** the clinician's decision; the check of assumption 11 before any wider use.
+- **Risks:** drift to unseen scanners; silent performance drop (alert thresholds are [PARAM]).
+- **Effort:** ongoing.
+
+## Quality control: done in stage 0 and still missing
+
+Done: completeness per joint (closed/open pair, T2/T2 FS, coronal), geometry gates (pixel
+> 0.7 mm, slice > 3.5 mm, < 3 slices), plane and obliquity, side resolution with conflicts
+blocking the report, field strength flag (`field_strength_unvalidated` for 0.55 T and 7 T),
+study status diagnostic / limited / nondiagnostic.
+
+Still missing (need image analysis or thresholds measured on the datasets of question 1):
+
+| Check (prompt §6, answers) | Planned | Until then |
+|---|---|---|
+| Motion artefacts, low SNR → `needs_review` | Stage (а); thresholds from the datasets (answers) | Not checked; stated as a limitation |
+| Metal artefacts (braces) | Stage (а) image check | Not checked |
+| Eminence apex outside the FOV → translation not assessed | Stage (а) (needs the landmark) | Not checked |
+| ≥ 3 slices through the condyle | Stage (а) (condyle detection) | ≥ 3 slices per series, counted per joint in a bilateral series |
+| Slices perpendicular to the condylar long axis | Stage (а) | Obliquity 5–35° from the cardinal plane |
+| Fat suppression from subcutaneous fat signal | Stage (а) | Tags and descriptions |
+| Content-based sequence classifier | Stage (а) | Tags and descriptions; conflict → excluded |
+| Mouth state from condylar translation | Stage (а) | Descriptions; acquisition-order fallback (low confidence) |
+| Plane from description tokens when orientation is missing | Stage 1 if a dataset lacks orientation | Series without orientation are not used for plane-dependent outputs |
+| Defacing | Stage 1 | Large-FOV series flagged and kept off the cloud |
+
+## Section 4 items not scheduled yet (open question 7)
+
+Red-flag screening with a separate block routed to a radiologist (§4.13; until then every
+report says "not assessed"), the Wilkes imaging estimate (§4.14), retrodiscal tissue (§4.10)
+and the lateral pterygoid (§4.12, optional). They are placed into a stage once the clinician
+answers open question 7.
+
+## Tools for partner centres (not a data source in v1)
+
+Protocol-audit mode in the browser de-identifier (answers, question 1): reuse the ingest rules
+to tell a centre whether its TMJ protocol has closed/open pairs, T2 FS, coronal series and
+adequate thickness and pixel size. Not started; after stage 1.
 
 ## Architecture choices (proposal, decided at the stage-(а) gate)
 
@@ -92,7 +212,43 @@ time; it depends mostly on when data owners answer.
 | Landmarks | from masks (geometric) | heatmap regression needs landmark labels that no dataset has |
 | Uncertainty | ensemble disagreement + calibration (ECE) | MC dropout as a cheap addition |
 | Intensity | N4 + one standardisation for all sets (z-score in a joint mask or Nyúl) | — |
-| Grid | 0.4 × 0.4 × 2.0 mm for 2D series; 0.5 mm isotropic for 3D; left joints mirrored to the right canon; slices ordered lateral → medial | — |
+| Grid | 0.4 × 0.4 × 2.0 mm for 2D series; 0.5 mm isotropic for 3D; left joints mirrored to the right canon; slices ordered lateral → medial; crop to a standard window around the condyle after detection | — |
+
+Report, viewer, interoperability and deployment: ADR-0007.
+
+## Robustness across scanners (answers, "Стійкість до апаратів")
+
+- Training augmentations: gamma, multiplicative bias field, Rician noise, blur, resolution
+  degradation, PD ↔ T2 contrast shift, ghosting.
+- Self-supervised pre-training on IXI (three scanners, two field strengths) and on the
+  SynthRAD2025 centres the licence allows (A, C; not D).
+- Metrics reported per vendor + field strength.
+- Test-time augmentation used to set the indeterminate thresholds.
+
+## Validation: metrics and reporting
+
+- Segmentation: Dice, HD95, ASSD per class. Reference points: disc ≈ 0.70–0.77, condyle
+  ≈ 0.90 (prompt §9); Liu 2025 reports 0.77 / 0.85 / 0.66 for disc / condyle / fossa
+  (answers); goal: not worse than inter-reader agreement where a cohort reports it.
+- Landmarks: error in mm, target ≤ [PARAM] (prompt proposal 1–1.5 mm); angles in °, target
+  ≤ [PARAM].
+- Classification: sensitivity, specificity, PPV, NPV, AUC with 95 % intervals (bootstrap by
+  patient); κ model vs dataset labels next to the dataset's own inter-reader κ; confusion
+  matrix with a separate indeterminate / refusal column; ECE; refusal share; subgroups
+  (vendor, field, sex and age where given, displacement type, OA grade, artefacts).
+- Reporting guidelines (checked in PubMed on 2026-10-30):
+  - STARD-AI — Sounderajah et al., Nat Med 2025;31:3283–3289, doi:10.1038/s41591-025-03953-8 —
+    for diagnostic accuracy on external sets;
+  - CLAIM 2024 Update — Tejani et al., Radiol Artif Intell 2024;6:e240300,
+    doi:10.1148/ryai.240300 — for the imaging-AI method;
+  - TRIPOD+AI — Collins et al., BMJ 2024;385:e078378, doi:10.1136/bmj-2023-078378 — where a
+    model outputs a probability used as a prediction;
+  - DECIDE-AI — Vasey et al., Nat Med 2022;28:924–933, doi:10.1038/s41591-022-01772-9 — for the
+    silent and supervised-use phases;
+  - QUADAS-AI — for appraising the source cohorts; announced in Nat Med 2021;27:1663–1665
+    (doi:10.1038/s41591-021-01517-0), protocol in JMIR Res Protoc 2024;13:e58202
+    (doi:10.2196/58202); the final tool **потребує перевірки** (not found on 2026-10-30).
+- No accuracy claim without external-test data.
 
 ## Validation: sample sizes
 
@@ -117,6 +273,23 @@ inter-reader κ is requested (`docs/data-requests.md`).
 Two joints per patient are correlated: multiply by the design effect 1 + ρ (ρ = intra-patient
 correlation, unknown — [PARAM] for planning; e.g. ρ = 0.5 → × 1.5). Splits and bootstrap
 intervals are always by patient.
+
+## Research use now; what certification would add
+
+Assumption 11: personal, non-commercial use; not placed on the market; no certification is
+planned. The table answers prompt §10 ("what is done at MVP, what for certification").
+
+| Area | Done now (research use only) | Needed only before wider use or market placement |
+|---|---|---|
+| Intended use, labelling | README and every report: research use only + disclaimer | Qualification and classification (MDCG 2019-11; MDR rule 11), with a regulatory consultant |
+| Design documentation | ADRs, clinical definitions, schemas, plan, gate records | Design history file in an ISO 13485 quality system |
+| Risk management | Draft analysis in ISO 14971 structure (`risk-analysis.md`) | Full risk-management file (ISO 14971, ISO/TR 24971; AAMI/BSI 34971 for ML) |
+| Software life cycle | Tests, lock file, versioned rules, traceability rule → source | IEC 62304 software safety class determined and justified; IEC 82304-1 |
+| Usability | Evidence-first display (planned, stage R) | IEC 62366-1 formative and summative evaluation |
+| Security and privacy | PHI audit, salted references, no identifiers in logs or tests | IEC 81001-5-1; DPIA if personal data are processed |
+| Clinical evidence | Literature benchmarks; external-set validation | Clinical evaluation (MDCG 2020-1); prospective study |
+| AI management | Model cards, data hashes, seeds | GMLP principles, ISO/IEC 42001, change-control plan (PCCP analogue); EU AI Act if provided in the EU |
+| Ukraine | Not applicable (assumption 11) | Check the entry into force of CMU Resolution No. 759 of 10.06.2026 before widening use |
 
 ## Change from the plan of 2026-10-29
 

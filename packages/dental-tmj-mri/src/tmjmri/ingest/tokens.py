@@ -58,6 +58,26 @@ FS_COMBINED = re.compile(r"^(t1w?|t2w?|pdw?|tse|fse|frfse)fs$")
 GRE_TOKENS = {"gre", "fl2d", "fl3d", "flash", "spgr", "ffe", "t1ffe", "t2ffe", "fiesta", "trufi", "truefisp",
               "bffe", "medic", "merge", "swi", "vibe", "lava", "fisp", "ssfp", "t2star", "fl2d1", "fl3d1"}
 
+# ---------------------------------------------------------------- whitelist for outputs
+# Free text can hold a name or a date. Outputs therefore never copy a description; they keep
+# only tokens from the vocabularies of this module (plus plane and generic MR words).
+PLANE_TOKENS = {"sag", "sagittal", "cor", "coronal", "ax", "axial", "tra", "transversal", "obl", "oblique"}
+GENERIC_TOKENS = {"tmj", "atm", "se", "tse", "fse", "frfse", "ir", "tir", "haste", "space", "spc", "cube", "vista",
+                  "2d", "3d", "mpr", "hr", "dixon", "w", "f", "in", "opp", "water", "fat", "stir", "tirm", "flair"}
+
+
+def recognised_tokens(tokens: Iterable[str]) -> list[str]:
+    """Description tokens that belong to a known vocabulary (safe to write to an output)."""
+    vocab = (RIGHT | LEFT | BILATERAL | OPEN | CLOSED | CINE | INTERMEDIATE | LOCALIZER | FS_TOKENS
+             | NO_FS_TOKENS | GRE_TOKENS | PLANE_TOKENS | GENERIC_TOKENS)
+    prefixes = (RIGHT_PREFIX + LEFT_PREFIX + BILATERAL_PREFIX + OPEN_PREFIX + CLOSED_PREFIX + CINE_PREFIX)
+    keep = set()
+    for t in tokens:
+        if (t in vocab or t.startswith(prefixes) or FS_COMBINED.match(t)
+                or re.match(r"^(t1|t2|pd)(w|wi|fs|tse|fse|spair|spir|ffe|star)?$", t)):
+            keep.add(t)
+    return sorted(keep)
+
 
 def has_any(tokens: Iterable[str], vocab: set[str], prefixes: tuple[str, ...] = ()) -> list[str]:
     hits = []
@@ -108,9 +128,11 @@ def fat_suppression_tokens(tokens: list[str]) -> tuple[bool | None, list[str]]:
         return False, [f"desc:{t}" for t in neg]
     pos = [t for t in tokens if t in FS_TOKENS or FS_COMBINED.match(t) or "fatsat" in t or "spair" in t
            or t.startswith("spir") or "stir" in t or "tirm" in t]
-    dixon_water = "dixon" in tokens and any(t in ("w", "water") for t in tokens)
-    if dixon_water:
-        pos.append("dixon_water")
+    # answers 2026-10-29 list "water" itself as a fat-suppression token (Dixon water image or
+    # water excitation); a bare "w" counts only next to "dixon"
+    water = "water" in tokens or ("dixon" in tokens and "w" in tokens)
+    if water:
+        pos.append("water")
     if pos:
         return True, [f"desc:{t}" for t in pos]
     return None, []

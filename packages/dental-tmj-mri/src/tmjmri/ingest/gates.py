@@ -57,20 +57,31 @@ def _gate(ok: bool, reasons_if_not: list[str], limited: list[str] | None = None)
 def joint_availability(side: str, series: list[dict[str, Any]]) -> dict[str, Any]:
     """Which usable series exist for one joint and which outputs they allow."""
 
+    def side_slices_ok(s: dict) -> bool:
+        # A bilateral series must have >= MIN_SLICES on THIS joint, not in total (answers:
+        # "fewer than 3 slices through the condyle"; the condyle itself is found in stage (а)).
+        return all(ss["n_slices"] >= MIN_SLICES for ss in s.get("subseries", []) if ss["side"] == side)
+
     def usable(s: dict) -> bool:
         return (not s["is_localizer"] and not s["qc"]["gates_failed"] and s["sop_class"] in ("mr", "enhanced_mr")
-                and s["sequence"]["agreement"] != "conflict" and s["fat_suppression"]["dixon_component"] != "fat")
+                and s["sequence"]["agreement"] != "conflict" and s["fat_suppression"]["dixon_component"] != "fat"
+                and side_slices_ok(s))
 
     def on_side(s: dict) -> bool:
         if s["side"]["value"] == side:
             return True
-        return s["side"]["value"] == "bilateral" and any(ss["side"] == side for ss in s.get("subseries", []))
+        if s["side"]["value"] != "bilateral":
+            return False
+        if s.get("subseries"):
+            return any(ss["side"] == side for ss in s["subseries"])
+        return "both_joints_in_plane" in s["qc"]["flags"]   # e.g. one coronal image showing both joints
 
     present = [s for s in series if on_side(s) and not s["is_localizer"] and s["sop_class"] in ("mr", "enhanced_mr")]
     mine = [s for s in present if usable(s)]
     sag = [s for s in mine if s["plane"]["label"] in ("sagittal", "oblique_sagittal")]
     cor = [s for s in mine if s["plane"]["label"] in ("coronal", "oblique_coronal")]
-    failed_codes = sorted({f"series_gate:{c}" for s in present for c in s["qc"]["gates_failed"]})
+    failed_codes = sorted({f"series_gate:{c}" for s in present for c in s["qc"]["gates_failed"]}
+                          | {"series_gate:fewer_than_3_slices_on_this_joint" for s in present if not side_slices_ok(s)})
 
     def refs(items, cond) -> list[str]:
         return [s["series_ref"] for s in items if cond(s)]
@@ -88,7 +99,7 @@ def joint_availability(side: str, series: list[dict[str, Any]]) -> dict[str, Any
         "cine": refs(mine, lambda s: s["mouth"]["state"] == "cine"),
         "mouth_unknown_sag": refs(sag, lambda s: s["mouth"]["state"] == "unknown"),
         "present": refs(present, lambda s: True),
-        "failed_gates": refs(present, lambda s: bool(s["qc"]["gates_failed"])),
+        "failed_gates": refs(present, lambda s: bool(s["qc"]["gates_failed"]) or not side_slices_ok(s)),
     }
     open_confident = [s for s in sag if s["series_ref"] in groups["open_sag"] and s["mouth"]["method"] == "description_tokens"]
     disc_ok = bool(groups["closed_sag_pd_t1"])

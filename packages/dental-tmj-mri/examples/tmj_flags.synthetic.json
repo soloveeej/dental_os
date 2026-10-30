@@ -5,7 +5,7 @@
   "source": {
     "module": "dental-tmj-mri",
     "version": "0.1.0",
-    "rules_version": "0.1.0",
+    "rules_version": "0.1.1",
     "findings_ref": null
   },
   "intended_use": "Research use only — not for clinical decision-making",
@@ -16,7 +16,7 @@
       "ddwor": {
         "value": false,
         "confidence": null,
-        "evidence_ref": "se_0123456789ab#5",
+        "evidence_ref": "se_ba9876543210#5",
         "basis": "MRI",
         "validation_status": "research"
       },
@@ -48,7 +48,7 @@
       "ddwor": {
         "value": true,
         "confidence": null,
-        "evidence_ref": "se_00aa11bb22cc#5",
+        "evidence_ref": "se_33dd44ee55ff#5",
         "basis": "MRI",
         "validation_status": "research"
       },

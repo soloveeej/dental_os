@@ -50,7 +50,12 @@ def pb_consensus(angles_by_method: Mapping[str, float | None], rules: RuleSet) -
     per_method = {m: pb_criterion(a, rules) for m, a in angles_by_method.items() if a is not None}
     reasons: list[str] = []
     near = rules.param_or_none("angle_uncertainty_deg")
-    if near is not None:
+    if near is None:
+        # The near-threshold review cannot run without the approved uncertainty: say so,
+        # instead of silently skipping it (pending-[PARAM] convention, ADR-0005).
+        if per_method:
+            reasons.append("param_pending:angle_uncertainty_deg")
+    else:
         for a in angles_by_method.values():
             if a is not None and (abs(a - rules.param("pb_anterior_limit_deg")) < near
                                   or abs(a - rules.param("pb_posterior_limit_deg")) < near):
@@ -79,6 +84,21 @@ def drace_enzmann_within(angle_deg: float | None, rules: RuleSet) -> bool | None
     if angle_deg is None:
         return None
     return abs(angle_deg) <= rules.param("drace_enzmann_half_width_deg")
+
+
+def disc_motion(disc_shift_mm: float | None, rules: RuleSet) -> tuple[str, list[str]]:
+    """Does the disc move between closed and open mouth? (section 4.3, stuck disc).
+
+    "no" when the disc moves less than disc_motion_min_mm [PARAM]; while the parameter is
+    pending the answer is "unknown" with reason param_pending:disc_motion_min_mm.
+    """
+    if disc_shift_mm is None:
+        return "unknown", []
+    try:
+        minimum = rules.param("disc_motion_min_mm")
+    except ParamPending as exc:
+        return "unknown", [exc.reason]
+    return ("no" if disc_shift_mm < minimum else "yes"), []
 
 
 def translation_vs_min(translation_mm: float | None, rules: RuleSet) -> str:

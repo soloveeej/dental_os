@@ -1,9 +1,10 @@
 """Series-level classification: vendor, field strength, sequence class, fat suppression,
 plane/obliquity and localizer detection.
 
-The numeric limits in ``HEURISTICS`` are engineering heuristics from the answers of
-2026-10-29 (multivendor DICOM table). They are not clinical norms; they are validated on
-the datasets listed in docs/data-plan.md before the stage-0 gate is closed. Standard
+The numeric limits in ``HEURISTICS`` are engineering heuristics, not clinical norms. PD/T2/T1
+and STIR limits and the 5-35 deg obliquity come from the answers of 2026-10-29 (multivendor
+DICOM table); the others are ours and are listed in docs/adr/0004 ("Engineering
+heuristics"). All are re-checked on every dataset when it arrives (docs/plan.md, stage 1). Standard
 defined terms (DICOM PS3.3 C.8.3.1): ScanningSequence SE/IR/GR/EP/RM; ScanOptions FS =
 fat saturation; MRAcquisitionType 2D/3D.
 """
@@ -26,12 +27,17 @@ HEURISTICS: dict[str, Any] = {
     # 120-220 ms as given; 3 T STIR may use a longer TI because fat T1 lengthens with field
     # strength -> STIR outside this range is still found by description tokens and flagged.
     "stir_ti_ms": (120.0, 220.0),
+    # ours (ADR-0004): FLAIR nulls fluid with a long TI, far above any STIR TI
     "flair_ti_min_ms": 1500.0,
+    # ours (ADR-0004): 3D TSE (SPACE/CUBE/VISTA) PD uses shorter TR than 2D PD; marked "3d" in evidence
     "pd_3d": {"tr_min_ms": 900.0, "te_max_ms": 45.0},
     "oblique_deg": (5.0, 35.0),
     "validated_fields_T": (1.5, 3.0),
+    # ours (ADR-0004): nominal 1.5 T / 3 T scanners report e.g. 1.494 or 2.89 T
     "field_tolerance_T": 0.11,
 }
+# ours (ADR-0004): a localizer with images in several planes rarely has more than 15 frames
+LOCALIZER_MAX_MIXED_FRAMES = 15
 
 VENDORS = ("siemens", "ge", "philips", "canon", "united_imaging", "fujifilm")
 
@@ -232,7 +238,7 @@ def is_localizer(h: FileHeader, toks: list[str], plane_label: str, n_frames: int
         ev.append("tag:image_type_localizer")
     hits = T.is_localizer_tokens(toks)
     ev += [f"desc:{t}" for t in hits]
-    if plane_label == "mixed" and n_frames <= 15:
+    if plane_label == "mixed" and n_frames <= LOCALIZER_MAX_MIXED_FRAMES:
         ev.append("mixed_planes_few_frames")
     return bool(ev), ev
 
@@ -248,6 +254,19 @@ def frame_center(f: Frame) -> np.ndarray | None:
     return (np.array(f.ipp, dtype=float)
             + row_dir * dc * (f.columns - 1) / 2.0
             + col_dir * dr * (f.rows - 1) / 2.0)
+
+
+def frame_x_extent(f: Frame) -> tuple[float, float] | None:
+    """Lowest and highest patient x (LPS, + = left) reached by the image plane of one frame."""
+    if f.ipp is None or f.iop is None or f.pixel_spacing is None or not f.rows or not f.columns:
+        return None
+    row_dir, col_dir = np.array(f.iop[:3]), np.array(f.iop[3:])
+    dr, dc = f.pixel_spacing
+    ipp = np.array(f.ipp, dtype=float)
+    corners = [ipp + row_dir * dc * c + col_dir * dr * r
+               for r in (0, f.rows - 1) for c in (0, f.columns - 1)]
+    xs = [float(p[0]) for p in corners]
+    return min(xs), max(xs)
 
 
 def slice_positions(frames: list[Frame], tol_mm: float = 0.1) -> list[float]:

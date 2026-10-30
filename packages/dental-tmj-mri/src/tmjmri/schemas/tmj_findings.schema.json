@@ -70,10 +70,10 @@
   "$defs": {
     "tri": {"enum": ["yes", "no", "unknown"]},
     "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-    "reason": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(:[a-z0-9_]+)?$"},
+    "reason": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(:[a-z0-9_.]+)?$"},
     "mm": {"type": ["number", "null"]},
     "slice_role": {"enum": ["lateral", "central", "medial", "coronal", "other"]},
-    "reference_method": {"enum": ["frankfort_perpendicular", "slice_vertical", "condyle_eminence"]},
+    "reference_method": {"enum": ["frankfort_perpendicular", "slice_vertical", "condyle_eminence_line", "condyle_eminence_perpendicular"]},
     "pb_criterion": {"enum": ["anterior", "normal", "posterior", "not_identified", "method_conflict"]},
     "iz_criterion": {"enum": ["between", "anterior", "posterior", "not_identified"]},
     "disc_closed_category": {"enum": ["normal", "displaced", "indeterminate", "not_visible", "not_assessable"]},
@@ -179,7 +179,12 @@
             "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}}
           }
         },
-        "ood_flags": {"type": "array", "items": {"$ref": "#/$defs/reason"}}
+        "ood_flags": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "limitations": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/reason"},
+          "description": "Study-level limitations block (section 4.14), e.g. side or mouth state inferred, unvalidated field strength, red flags not assessed."
+        }
       }
     },
     "disc_closed": {
@@ -202,7 +207,7 @@
         },
         "pb_criterion": {"$ref": "#/$defs/pb_criterion"},
         "iz_criterion": {"$ref": "#/$defs/iz_criterion"},
-        "reference_method": {"enum": ["frankfort_perpendicular", "slice_vertical", "condyle_eminence", "consensus", "none"]},
+        "reference_method": {"enum": ["frankfort_perpendicular", "slice_vertical", "condyle_eminence_line", "condyle_eminence_perpendicular", "consensus", "none"]},
         "drace_enzmann_within_10deg": {"type": ["boolean", "null"], "description": "Comparison with Drace & Enzmann 1990 only; not the primary criterion."},
         "per_slice": {
           "type": "array",

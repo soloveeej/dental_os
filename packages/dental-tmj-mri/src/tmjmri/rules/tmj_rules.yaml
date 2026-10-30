@@ -16,7 +16,7 @@
 #   * flags    - reason codes attached to a decision; "needs_review" routes the item to
 #                the clinician.
 
-rules_version: "0.1.0"
+rules_version: "0.1.1"
 
 approval:
   status: draft
@@ -45,7 +45,7 @@ params:
   primary_reference_method:
     value: null
     status: pending
-    allowed: [frankfort_perpendicular, slice_vertical, condyle_eminence]
+    allowed: [frankfort_perpendicular, slice_vertical, condyle_eminence_line, condyle_eminence_perpendicular]
     note: >-
       Section 4.2 [PARAM]. While null, the posterior-band criterion is the consensus of all
       computable methods; any disagreement gives "method_conflict" (-> indeterminate).
@@ -80,7 +80,7 @@ params:
     unit: "%"
     status: approved
     approved_on: "2026-10-29"
-    source: "Pullinger, Hollender, Solberg, Petersson 1985, J Prosthet Dent 53:706-713 (confirmed via secondary sources)"
+    source: "Pullinger, Hollender, Solberg, Petersson 1985, J Prosthet Dent 53:706-713 (formula and limits, asymptomatic sample; confirmed via secondary sources). See also Pullinger & Hollender 1986, Oral Surg 62:719-727 (comparison of measuring methods) and Pullinger, Solberg, Hollender, Guichet 1986, J Prosthet Dent 55:723-729 (TMD subgroups)"
   djd_grade2_size_mm:
     value: 2.0
     unit: mm
@@ -247,17 +247,17 @@ tables:
     inputs: {pattern: sagittal_pattern, ml: ml_component, sagittal: sagittal_component}
     outputs: {detail: position_detail}
     rules:
+      - id: PD-02
+        when: {ml: not_assessable}
+        then: {detail: not_assessable}
+        flags: [no_coronal]
+        source: "Section 6: without a coronal series the direction is not assessable (clinical-definitions 4.2 and 4.4: the detailed position too)"
       - id: PD-01
         when: {sagittal: posterior}
         then: {detail: posterior}
         flags: [needs_review]
         status: provisional
         source: "Tasaki et al. 1996 (posterior); operational criterion needs verification"
-      - id: PD-02
-        when: {ml: not_assessable}
-        then: {detail: not_assessable}
-        flags: [no_coronal]
-        source: "Section 6: without a coronal series the direction is not assessable"
       - id: PD-03
         when: {pattern: all_displaced, ml: none}
         then: {detail: anterior}
@@ -527,6 +527,14 @@ tables:
         source: "Opening not recorded in a usable form"
 
 changelog:
+  - version: "0.1.1"
+    date: "2026-10-30"
+    change: >-
+      Compliance audit: PD-02 (no coronal series -> detailed position not_assessable) now comes
+      before PD-01, as clinical-definitions 4.2 and 4.4 say; before, a posterior disc got a
+      detailed position without a coronal series. primary_reference_method lists the
+      condyle-eminence option as two explicit variants (line / perpendicular) until open
+      question 1 is answered. Pullinger sources completed (1985 + both 1986 papers).
   - version: "0.1.0"
     date: "2026-10-30"
     change: "Literature check: EG-05 provisional (no 'extensive' grade found); pseudocyst 2 mm unverified; DCS-99 and EB-02 sources made precise."
