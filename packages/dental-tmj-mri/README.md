@@ -11,7 +11,7 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 
 ## Status: stage 0 (2026-10-30)
 
-Done, with tests (135 passing on Python 3.11 and 3.13):
+Done, with tests (137 passing on Python 3.11 and 3.13):
 
 - **Clinical definitions v1** (`docs/clinical-definitions.md`) with the amendments of
   2026-10-29 and a literature check; open questions listed for the clinician.
@@ -22,7 +22,8 @@ Done, with tests (135 passing on Python 3.11 and 3.13):
   a synthetic end-to-end example (`examples/`).
 - **Ingest** (`tmjmri inventory`): multivendor DICOM (classic and Enhanced MR) → sequence class,
   fat suppression, plane/obliquity, side (tag + description + relative geometry; conflicts
-  block the report), mouth state, geometry gates, per-joint availability of each output.
+  block the report), mouth state, geometry gates, per-joint availability of each output;
+  dual-echo and Dixon series split into stacks; repeated positions flagged as dynamic.
 - **PHI audit** (`tmjmri phi-audit`) modelled on DICOM PS3.15 Annex E, optional OCR of
   burned-in text; **conversion** to NIfTI with anonymised sidecars (`tmjmri convert`).
 

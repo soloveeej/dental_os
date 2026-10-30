@@ -71,6 +71,8 @@ class SeriesSpec:
     enhanced: bool = False
     spectral_suppression: str | None = None   # enhanced only
     bilateral_second_x: float | None = None   # second slab in the same series
+    echo_times: list[float] | None = None      # dual echo: every position written once per TE
+    repeat_positions: int = 1                  # >1: each position repeated (pseudo-dynamic / cine)
     patient: dict = field(default_factory=dict)
     extra: dict = field(default_factory=dict)
     pixel: np.ndarray | None = None
@@ -216,29 +218,37 @@ def write_series(spec: SeriesSpec, study: StudySpec, out: Path) -> list[Path]:
         ds.save_as(p, enforce_file_format=True)
         return [p]
     paths = []
-    for i, c in enumerate(centers):
-        ds = _base(spec, study, MR, series_uid)
-        ds.InstanceNumber = i + 1
-        ds.ImageOrientationPatient = row + col
-        ds.ImagePositionPatient = _ipp_for_center(c, row, col, spec)
-        ds.PixelSpacing = [spec.pixel_mm, spec.pixel_mm]
-        ds.SliceThickness = spec.thickness_mm
-        ds.ScanningSequence = spec.scanning_sequence
-        ds.SequenceVariant = spec.sequence_variant
-        if spec.scan_options:
-            ds.ScanOptions = spec.scan_options
-        ds.MRAcquisitionType = spec.mr_type
-        if spec.tr is not None:
-            ds.RepetitionTime = spec.tr
-        if spec.te is not None:
-            ds.EchoTime = spec.te
-        if spec.ti is not None:
-            ds.InversionTime = spec.ti
-        ds.EchoTrainLength = spec.etl
-        ds.PixelData = _pixels(spec)
-        p = out / f"s{spec.series_number:03d}_{i:03d}.dcm"
-        ds.save_as(p, enforce_file_format=True)
-        paths.append(p)
+    tes = spec.echo_times or [spec.te]
+    k = 0
+    for rep in range(spec.repeat_positions):
+        for te in tes:
+            for c in centers:
+                ds = _base(spec, study, MR, series_uid)
+                k += 1
+                ds.InstanceNumber = k
+                if spec.repeat_positions > 1:
+                    ds.AcquisitionTime = f"{101500 + rep:06d}"
+                    ds.TemporalPositionIdentifier = rep + 1
+                ds.ImageOrientationPatient = row + col
+                ds.ImagePositionPatient = _ipp_for_center(c, row, col, spec)
+                ds.PixelSpacing = [spec.pixel_mm, spec.pixel_mm]
+                ds.SliceThickness = spec.thickness_mm
+                ds.ScanningSequence = spec.scanning_sequence
+                ds.SequenceVariant = spec.sequence_variant
+                if spec.scan_options:
+                    ds.ScanOptions = spec.scan_options
+                ds.MRAcquisitionType = spec.mr_type
+                if spec.tr is not None:
+                    ds.RepetitionTime = spec.tr
+                if te is not None:
+                    ds.EchoTime = te
+                if spec.ti is not None:
+                    ds.InversionTime = spec.ti
+                ds.EchoTrainLength = spec.etl
+                ds.PixelData = _pixels(spec)
+                p = out / f"s{spec.series_number:03d}_{k:04d}.dcm"
+                ds.save_as(p, enforce_file_format=True)
+                paths.append(p)
     return paths
 
 

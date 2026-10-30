@@ -24,7 +24,29 @@ def make_ref(prefix: str, value: str, salt: str) -> str:
     return f"{prefix}_{hashlib.sha256((salt + '|' + value).encode('utf-8')).hexdigest()[:12]}"
 
 
-def _series_record(key: tuple, headers: list[FileHeader], salt: str) -> dict[str, Any]:
+def _stack_groups(headers: list[FileHeader]) -> list[tuple[str | None, list[FileHeader]]]:
+    """Split one series into stacks by echo time and Dixon component.
+
+    A dual-echo TSE (e.g. PD TE 17 ms + T2 TE 102 ms, the Validation Project protocol) or a
+    Dixon series (water / fat / in / opposed phase) holds several image sets in one series;
+    each is classified on its own. Enhanced MR objects with per-frame echo times are not split
+    yet (known limitation).
+    """
+    groups: dict[tuple, list[FileHeader]] = defaultdict(list)
+    for h in headers:
+        toks = T.tokenize(h.series_description)
+        te = None if h.te is None else int(round(h.te))
+        groups[(te, C.dixon_component(h.image_type, toks))].append(h)
+    if len(groups) <= 1:
+        return [(None, headers)]
+    out = []
+    for (te, dixon), hs in sorted(groups.items(), key=lambda kv: (kv[0][0] is None, kv[0][0] or 0, kv[0][1] or "")):
+        parts = ([f"te{te}"] if te is not None else []) + ([f"dixon_{dixon}"] if dixon else [])
+        out.append(("_".join(parts) or "stack", hs))
+    return out
+
+
+def _series_record(key: tuple, headers: list[FileHeader], salt: str, stack_key: str | None = None) -> dict[str, Any]:
     headers = sorted(headers, key=lambda h: (h.instance_number is None, h.instance_number or 0, str(h.path)))
     h0 = headers[0]
     frames = [f for h in headers for f in h.frames]
@@ -63,12 +85,28 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str) -> dict[str
              "evidence": mouth_ev,
              "confidence": "high" if mouth_state else "low"}
 
+    # Repeated slice positions: pseudo-dynamic / cine (few positions, many frames) or a repeat.
+    n_pos = geom["n_slices"]
+    extra_confirm: list[str] = []
+    if not loc and plane["label"] != "mixed" and n_pos and len(frames) > n_pos:
+        flags = sorted(set(flags + ["repeated_positions"]))
+        if n_pos <= 3 and len(frames) >= 2 * n_pos:
+            if mouth["state"] == "unknown":
+                mouth = {"state": "cine", "method": "repeated_positions",
+                         "evidence": [f"frames={len(frames)}", f"positions={n_pos}"], "confidence": "low"}
+            extra_confirm.append("dynamic_series")
+        else:
+            extra_confirm.append("repeated_acquisition")
+
     study_uid, series_uid = key
+    base = series_uid or f"{study_uid}|{h0.series_number}|{h0.series_description}"
     return {
         "_internal": {"headers": headers, "strong_side": strong, "xs": xs,
                       "acq_key": h0.acquisition_key, "series_uid": series_uid, "study_uid": study_uid,
                       "age": h0.patient_age_years},
-        "series_ref": make_ref("se", series_uid or f"{study_uid}|{h0.series_number}|{h0.series_description}", salt),
+        "series_ref": make_ref("se", base + (f"|{stack_key}" if stack_key else ""), salt),
+        "parent_series_ref": make_ref("se", base, salt) if stack_key else None,
+        "stack_key": stack_key,
         "series_number": h0.series_number,
         "description": h0.series_description,
         "protocol_name": h0.protocol_name,
@@ -91,7 +129,7 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str) -> dict[str
         "geometry": geom,
         "subseries": subseries,
         "qc": {"gates_failed": failed, "flags": flags + (["localizer"] if loc else [])},
-        "needs_confirmation": [],
+        "needs_confirmation": extra_confirm,
         "_loc_ev": loc_ev,
     }
 
@@ -237,10 +275,11 @@ def build_inventory(root: str | Path, salt: str | None = None) -> tuple[dict[str
 
     by_study: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for key, headers in sorted(groups.items(), key=lambda kv: kv[0]):
-        rec = _series_record(key, headers, salt)
-        by_study[key[0]].append(rec)
-        private.append({"ref": rec["series_ref"], "kind": "series", "uid": key[1],
-                        "first_file": str(headers[0].path.relative_to(root))})
+        for stack_key, stack_headers in _stack_groups(headers):
+            rec = _series_record(key, stack_headers, salt, stack_key)
+            by_study[key[0]].append(rec)
+            private.append({"ref": rec["series_ref"], "kind": "series" if not stack_key else f"stack:{stack_key}",
+                            "uid": key[1], "first_file": str(stack_headers[0].path.relative_to(root))})
 
     studies = []
     for study_uid, records in sorted(by_study.items()):

@@ -278,3 +278,35 @@ def test_real_headers_inventory_is_schema_valid(tmp_path):
     doc, _ = build_inventory(src, salt="t")
     assert not validation_errors("series_inventory", doc)
     assert doc["files"]["dicom"] >= 1
+
+
+# ------------------------------------------------------------------ stacks inside one series
+def test_dual_echo_series_is_split_into_pd_and_t2(tmp_path):
+    """Validation-Project-like dual echo: TR 2000 ms, TE 17 (PD) and 102 ms (T2) in one series."""
+    study = StudySpec([SeriesSpec("PD T2 SAG R CLOSED", tr=2000.0, te=None, echo_times=[17.0, 102.0])])
+    write_study(study, tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    assert not validation_errors("series_inventory", doc)
+    st = doc["studies"][0]
+    stacks = sorted(st["series"], key=lambda s: s["stack_key"])
+    assert [s["stack_key"] for s in stacks] == ["te102", "te17"]
+    by_key = {s["stack_key"]: s for s in stacks}
+    assert by_key["te17"]["sequence"]["class"] == "PD"
+    assert by_key["te102"]["sequence"]["class"] == "T2"
+    assert by_key["te17"]["parent_series_ref"] == by_key["te102"]["parent_series_ref"] is not None
+    assert all(s["geometry"]["n_slices"] == 7 for s in stacks)
+    (joint,) = st["joints"]
+    assert joint["gates"]["disc_closed"]["status"] == "ok"
+    assert joint["gates"]["effusion"]["status"] == "ok"
+
+
+def test_repeated_positions_are_flagged_as_dynamic(tmp_path):
+    study = StudySpec([SeriesSpec(None, n_slices=1, repeat_positions=6, series_number=1),
+                       SeriesSpec("PD_SAG_R_CLOSED", series_number=2)])
+    write_study(study, tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    cine = next(s for s in doc["studies"][0]["series"] if s["series_number"] == 1)
+    assert "repeated_positions" in cine["qc"]["flags"]
+    assert cine["mouth"] == {"state": "cine", "method": "repeated_positions",
+                             "evidence": ["frames=6", "positions=1"], "confidence": "low"}
+    assert "dynamic_series" in cine["needs_confirmation"]

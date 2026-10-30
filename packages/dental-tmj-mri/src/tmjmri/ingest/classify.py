@@ -146,20 +146,25 @@ def classify_sequence(h: FileHeader, toks: list[str]) -> dict[str, Any]:
     }
 
 
+def dixon_component(image_type: list[str], toks: list[str]) -> str | None:
+    it = set(image_type)
+    if "DIXON" not in it and "dixon" not in toks:
+        return None
+    if "WATER" in it or "W" in it:
+        return "water"
+    if "FAT" in it or "F" in it:
+        return "fat"
+    if "IN_PHASE" in it or "IP" in it:
+        return "in_phase"
+    if "OPPOSED_PHASE" in it or "OP" in it or "OUT_PHASE" in it:
+        return "opposed_phase"
+    return None
+
+
 def classify_fat_suppression(h: FileHeader, toks: list[str], seq_class: str) -> dict[str, Any]:
     ev: list[str] = []
     tag_value: bool | None = None
-    dixon = None
-    it = set(h.image_type)
-    if "DIXON" in it or "dixon" in toks:
-        if "WATER" in it or "W" in it:
-            dixon = "water"
-        elif "FAT" in it or "F" in it:
-            dixon = "fat"
-        elif "IN_PHASE" in it or "IP" in it:
-            dixon = "in_phase"
-        elif "OPPOSED_PHASE" in it or "OP" in it or "OUT_PHASE" in it:
-            dixon = "opposed_phase"
+    dixon = dixon_component(h.image_type, toks)
     if "FS" in h.scan_options:
         tag_value, ev = True, ev + ["tag:scan_options_fs"]
     sss = (h.spectrally_selected_suppression or "").upper()
@@ -245,9 +250,24 @@ def frame_center(f: Frame) -> np.ndarray | None:
             + col_dir * dr * (f.rows - 1) / 2.0)
 
 
+def slice_positions(frames: list[Frame], tol_mm: float = 0.1) -> list[float]:
+    """Distinct slice positions along the first frame's normal (repeated positions = dynamic or repeat)."""
+    normal = next((n for n in (frame_normal(f) for f in frames) if n is not None), None)
+    centers = [c for c in (frame_center(f) for f in frames) if c is not None]
+    if normal is None or not centers:
+        return []
+    d = sorted(float(np.dot(c, normal)) for c in centers)
+    distinct: list[float] = []
+    for v in d:
+        if not distinct or abs(v - distinct[-1]) > tol_mm:
+            distinct.append(v)
+    return distinct
+
+
 def geometry(frames: list[Frame], h: FileHeader) -> dict[str, Any]:
     f0 = frames[0] if frames else None
     centers = [c for c in (frame_center(f) for f in frames) if c is not None]
+    positions = slice_positions(frames)
     ps = list(f0.pixel_spacing) if f0 and f0.pixel_spacing else None
     rows, cols = (f0.rows, f0.columns) if f0 else (None, None)
     fov = [round(ps[0] * rows, 2), round(ps[1] * cols, 2)] if ps and rows and cols else None
@@ -257,7 +277,7 @@ def geometry(frames: list[Frame], h: FileHeader) -> dict[str, Any]:
         "pixel_spacing_mm": [round(v, 4) for v in ps] if ps else None,
         "slice_thickness_mm": f0.slice_thickness if f0 else None,
         "spacing_between_slices_mm": h.spacing_between_slices,
-        "n_slices": len(frames),
+        "n_slices": len(positions) if positions else len(frames),
         "rows": rows,
         "columns": cols,
         "fov_mm": fov,
