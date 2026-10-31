@@ -18,7 +18,11 @@ of a category (§7.5).
   combination has exactly one, intended, answer.
 - Numeric thresholds live in `params`; `status: pending` means [PARAM] not approved: the value
   must be null, and code asking for it gets `ParamPending` → the output is not_assessable with
-  `param_pending:<name>`.
+  `param_pending:<name>`. `provisional: true` marks an approved but preliminary value
+  (decision 2026-10-31). `features` hold switches for rules that exist but must not run yet
+  (the JMA comparison).
+- The SHA-256 of the configuration text is written into every report (`rules_sha256`), with
+  the list of provisional parameters.
 - Measurements become categories in `criteria.py` (tested functions using the params);
   slice-level → joint-level aggregation in `aggregate.py`; assembly into schema-valid findings
   in `assemble.py`, with the rule trace attached to each finding.

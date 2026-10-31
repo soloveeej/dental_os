@@ -103,7 +103,8 @@ def test_cli_inventory_phi_rules_validate_examples(tmp_path, capsys):
     assert main(["phi-audit", str(tmp_path / "in"), "--out", str(tmp_path / "phi.json"), "--allow", "dates"]) == 0
     assert main(["rules-check"]) == 0
     out = capsys.readouterr().out
-    assert "pending [PARAM]" in out and "apex_tolerance_mm" in out
+    assert "pending [PARAM]: none" in out and "provisional values:" in out and "apex_tolerance_mm" in out
+    assert "disabled rules: jma_comparison" in out and "sha256: " in out
     assert main(["examples", "--out", str(tmp_path / "ex")]) == 0
     for kind, name in (("findings", "tmj_findings"), ("flags", "tmj_flags"), ("clinical_input", "clinical_input")):
         assert main(["validate", kind, str(tmp_path / "ex" / f"{name}.synthetic.json")]) == 0

@@ -7,7 +7,7 @@
   "required": ["schema_version", "pseudo_id"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": "0.1.1"},
+    "schema_version": {"const": "0.2.0"},
     "pseudo_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
     "interval_days_exam_to_mri": {"type": ["integer", "null"], "description": "Exam date minus MRI date, in days"},
     "dc_tmd_axis1": {
@@ -134,6 +134,7 @@
       "properties": {
         "length_mm": {"type": ["number", "null"]},
         "inclination_deg": {"type": ["number", "null"]},
+        "max_opening_chord_mm": {"type": ["number", "null"], "minimum": 0, "description": "Distance between the start and the end of the condylar-point trajectory at maximal opening (a chord, not the path length); compared with the MRI chord (decision 2026-10-31, item 8)"},
         "trajectory_ref": {"type": ["string", "null"], "description": "Reference to the exported condylar-point trajectory of this side (answers, question 6); the file stays local"}
       }
     }

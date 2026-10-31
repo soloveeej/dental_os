@@ -1,14 +1,17 @@
 # Clinical decision rules of dental-tmj-mri.
 #
 # This file is the executable form of docs/clinical-definitions.md (section 4 of the
-# project prompt, with the amendments approved on 2026-10-29, see docs/adr/0006).
-# It is meant to be read and edited by the clinician. Every change must bump
-# rules_version and be recorded in the changelog at the bottom of this file.
+# project prompt, the amendments approved on 2026-10-29 and the decisions of 2026-10-31,
+# see docs/adr/0006 and docs/adr/0008). It is meant to be read and edited by the
+# clinician. Every change must bump rules_version and be recorded in the changelog at the
+# bottom of this file. Its SHA-256 is written into every report.
 #
 # How the engine reads it (src/tmjmri/rules/engine.py):
-#   * params   - numeric thresholds. status "pending" = [PARAM] not yet approved by the
-#                clinician; the value must stay null, and every output that needs it is
-#                reported as not_assessable with reason "param_pending:<name>".
+#   * params   - numeric thresholds and method choices. status "pending" = [PARAM] not yet
+#                approved: the value stays null and every output that needs it is reported
+#                as not_assessable with reason "param_pending:<name>". "provisional: true"
+#                = approved for v1 but preliminary (decision 2026-10-31, assumption 13).
+#   * features - switches for rules that exist but must not run yet.
 #   * domains  - the allowed values of every input and output.
 #   * tables   - decision tables. Rules are tried top to bottom; the first rule whose
 #                "when" matches wins. The last rule of every table is the default (no
@@ -16,15 +19,20 @@
 #   * flags    - reason codes attached to a decision; "needs_review" routes the item to
 #                the clinician.
 
-rules_version: "0.1.1"
+rules_version: "0.2.0"
 
 approval:
-  status: draft
-  approved_by: null
-  approved_on: null
+  status: approved_with_provisional_items
+  approved_by: clinician
+  approved_on: "2026-10-31"
   note: >-
-    Encodes clinical-definitions v1 including the amendments approved on 2026-10-29.
-    Open [PARAM] values are listed under params with status "pending".
+    Clinical-definitions v2: open questions 1-8 decided on 2026-10-31
+    (docs/inputs/decisions-2026-10-31.md). Values marked provisional and rules marked
+    provisional are preliminary; the secondary 12:00 method follows the decision text, which
+    differs from Shaefer et al. 2012 in where the perpendicular is drawn (confirmation asked).
+    Not addressed by the decisions and kept as our rules until confirmed: slices with a
+    normal closed disc do not vote on reduction; SUM-01 (summary not_assessable without a
+    usable closed-mouth series, required by prompt section 14).
 
 params:
   pb_anterior_limit_deg:
@@ -41,40 +49,84 @@ params:
     value: 10.0
     unit: deg
     status: approved
-    source: "Drace & Enzmann 1990: junction within 10 deg of vertical = 95th percentile of normal. Comparison output only."
+    source: "Drace & Enzmann 1990: junction within 10 deg of vertical = 95th percentile of normal. Separate flag beyond_drace_10deg only (decision 2026-10-31, item 1)."
   primary_reference_method:
-    value: null
-    status: pending
-    allowed: [frankfort_perpendicular, slice_vertical, condyle_eminence_line, condyle_eminence_perpendicular]
-    note: >-
-      Section 4.2 [PARAM]. While null, the posterior-band criterion is the consensus of all
-      computable methods; any disagreement gives "method_conflict" (-> indeterminate).
-  angle_uncertainty_deg:
-    value: null
+    value: condyle_centre_vertical
+    status: approved
+    allowed: [condyle_centre_vertical, eminence_slope_perpendicular, frankfort_perpendicular]
+    source: >-
+      Decision 2026-10-31, item 1: vertical through the condylar centre (centre of the circle
+      fitted to the superior contour of the head on the central slice; radius kept), angle to
+      the line from that centre to the posterior band / bilaminar zone junction. Method of
+      Drace & Enzmann 1990; Rammelsberg et al. 1997 take the vertical perpendicular to the
+      Frankfort plane. Without Frankfort landmarks in a TMJ field of view the vertical is the
+      S-I axis of the oblique-sagittal image (proxy, assumption 16).
+  secondary_reference_method:
+    value: eminence_slope_perpendicular
+    status: approved
+    allowed: [eminence_slope_perpendicular]
+    source: >-
+      Decision 2026-10-31, item 1: line from the 12:00 point of the fossa roof to the lowest
+      posterior point of the eminence base (Shaefer et al. 2012); reference = perpendicular to
+      that line. Used only for borderline angles and the reference_methods_disagree flag.
+      The decision draws the perpendicular through the condylar centre; Shaefer et al. 2012
+      draw it from the midpoint of that line and take its intersection with the superior
+      condylar surface as the reference point - clinician's confirmation asked.
+  secondary_construction:
+    value: through_condyle_centre
+    status: approved
+    provisional: true
+    allowed: [through_condyle_centre, segment_midpoint]
+    source: "Decision 2026-10-31, item 1 (through the condylar centre); segment_midpoint = Shaefer et al. 2012, section 2.1. Pending the clinician's confirmation of the difference."
+  secondary_anterior_limit_deg:
+    value: 0.0
     unit: deg
-    status: pending
-    note: "Results closer than this to +/-15 deg are flagged near_threshold (needs_review)."
+    status: approved
+    source: "Shaefer et al. 2012, section 2.4.1: 'An angle greater than zero degrees was recorded as anterior disc displacement' (decision 2026-10-31, item 1)"
+  angle_uncertainty_deg:
+    value: 5.0
+    unit: deg
+    status: approved
+    provisional: true
+    source: >-
+      Decision 2026-10-31, item 5: half-width of the borderline band around the 15 deg and
+      10 deg limits. 1 pixel (0.5 mm) tangential at a condylar radius of 5 mm is about
+      5.7 deg; to be replaced by the empirical spread of the ensemble when data exist.
+  lateral_variant_max_deg:
+    value: 30.0
+    unit: deg
+    status: approved
+    source: "Rammelsberg et al. 1997 (abstract verified): up to +15 deg on medial and +30 deg on lateral sections are normal variations. Decision 2026-10-31, item 1: flag only, worst case unchanged."
   apex_tolerance_mm:
-    value: null
+    value: 1.0
     unit: mm
-    status: pending
-    proposal: 1.0
-    proposal_basis: "Landmark error target proposed in prompt section 9 (1-1.5 mm): a measurement-precision band, not a clinical norm."
-    note: "Section 4.6: half-width of the 'to apex' band for condylar translation."
+    status: approved
+    provisional: true
+    pixel_multiple: 2
+    source: >-
+      Decision 2026-10-31, item 5: 1.0 mm, or 2 x PixelSpacing if larger. Delta = horizontal
+      distance between the highest point of the condylar head on the central open-mouth slice
+      and the eminence apex (lowest point); Delta < -tol -> less_than_apex. The rest of the
+      cell and its basis were cut off in the received table; implemented as |Delta| <= tol ->
+      to_apex, Delta > tol -> beyond_apex (confirmation asked).
   translation_min_mm:
-    value: null
+    value: 3.0
     unit: mm
-    status: pending
-    note: "Section 4.3: reduction is not assessable when condylar translation is below this value."
-  mobility_thresholds:
-    value: null
-    status: pending
-    note: "Section 4.6: hypo-/normal/hypermobility thresholds."
+    status: approved
+    provisional: true
+    source: "Decision 2026-10-31, item 5: displacement of the condylar centre closed -> open after rigid registration on the temporal bone (fossa + eminence); below it the series is not taken as open. Assumption: above the registration error (about 1 pixel), below any meaningful translation."
   disc_motion_min_mm:
-    value: null
+    value: 2.0
     unit: mm
-    status: pending
-    note: "Section 4.3 stuck disc: disc moves less than this between closed and open mouth while the condyle translates adequately."
+    status: approved
+    provisional: true
+    source: "Decision 2026-10-31, item 5: disc displacement relative to the temporal bone closed -> open; less, with condylar translation >= translation_min_mm, is a stuck-disc sign (item 6). Assumption: about 4 pixels."
+  jma_tolerance_mm:
+    value: 3.0
+    unit: mm
+    status: approved
+    provisional: true
+    source: "Decision 2026-10-31, items 5 and 8: tolerance between the MRI chord of condylar translation and the JMA chord at maximal opening. Assumption."
   pullinger_concentric_limit_pct:
     value: 12.0
     unit: "%"
@@ -99,6 +151,12 @@ params:
     approved_on: "2026-10-29"
     source: "docs/assumptions.md, assumption 10"
 
+features:
+  jma_comparison:
+    enabled: false
+    status: provisional
+    note: "Decision 2026-10-31, item 8: no flag until a JMA export parser and at least one real export exist."
+
 domains:
   # "yes"/"no" are quoted everywhere: unquoted, YAML 1.1 reads them as booleans.
   tri: ["yes", "no", unknown]
@@ -112,13 +170,17 @@ domains:
   position_detail: [superior, anterior, partial_anterior_lateral, partial_anterior_medial,
                     rotational_anterolateral, rotational_anteromedial, lateral, medial, posterior,
                     indeterminate, not_assessable]
+  translation_category: [less_than_apex, to_apex, beyond_apex, not_assessable]
+  opening_state: [not_open, less_than_apex, to_apex, beyond_apex, not_assessable]
   reduction: ["yes", "no", stuck, not_applicable, not_assessable]
-  translation_vs_min: [ge_min, lt_min, param_pending, unknown]
   summary: [normal, ddwr, ddwor, displaced_other, not_visible, indeterminate, not_assessable]
+  effusion_sequence: [reference, non_reference, none]
   effusion_larheim_input: [none_or_minimal, moderate, marked, extensive, unknown]
+  effusion_rdc_input: [absent, slight, frank, unknown]
   effusion_rdc_tmd: [absent, slight, frank, not_assessable]
   effusion_larheim: [none_or_minimal, moderate, marked, extensive, not_assessable]
   effusion_binary: [present, absent, not_assessable]
+  grading_basis: [reference_sequence, non_reference_sequence, not_applicable]
   marrow: [normal, edema, sclerosis, edema_and_sclerosis, not_assessable]
   imaging_modality: [MRI, CBCT, CT]
   djd_category: [normal, indeterminate, djd, not_assessable]
@@ -132,15 +194,16 @@ aggregation:
     method: worst_case
     order_worst_first: [displaced, indeterminate, normal]
     rules:
-      - "Any slice displaced -> displaced (Ahmad et al. 2009, Scoring criteria: worst case across slices)."
-      - "All evaluated slices not_visible -> not_visible."
-      - "Some slices not_visible, the rest normal -> indeterminate (a partial displacement cannot be excluded). Our rule, pending approval."
+      - "Displacement on any slice where the disc is identified -> displaced (Ahmad et al. 2009, Scoring criteria: worst case across slices; unchanged)."
+      - "normal only when the disc is identified and normal on at least one slice in each third of the joint (lateral, central, medial); otherwise indeterminate with reason incomplete_coverage (decision 2026-10-31, item 6; assumption 14)."
+      - "Disc not identified on any slice -> not_visible (decision 2026-10-31, item 6)."
+      - "The only displaced slice is the most lateral one with a primary angle <= lateral_variant_max_deg -> flag lateral_slice_normal_variant_possible; the category stays displaced (decision 2026-10-31, item 1; Rammelsberg et al. 1997)."
   reduction:
     method: worst_case
     order_worst_first: ["no", stuck, not_assessable, "yes", not_applicable]
     rules:
       - "Non-reduction on any displaced slice -> no reduction (Ahmad et al. 2009, Scoring criteria)."
-      - "Slices whose closed-mouth disc was normal are not_applicable and do not vote."
+      - "Slices whose closed-mouth disc was normal are not_applicable and do not vote (our rule; not addressed by the decisions of 2026-10-31, confirmation asked)."
   disc_morphology:
     method: best_case
     rules:
@@ -180,63 +243,74 @@ tables:
         source: "Any mixed combination -> indeterminate (amendment 2026-10-29; assumption 6). Ahmad & Schiffman 2016 Table 2 names one such case verbatim: posterior band anterior to 11:30 with the intermediate zone between condyle and eminence"
 
   opening_adequacy:
-    description: "Is the open-mouth series adequate to judge reduction? (section 4.3, assumption 1)"
-    inputs: {reaches_posterior_slope: tri, translation: translation_vs_min}
-    outputs: {adequate: tri}
+    description: "Opening judged from the image only (section 4.3 with assumption 1, decision 2026-10-31 item 4)."
+    inputs: {opened: tri, category: translation_category}
+    outputs: {opening: opening_state}
     rules:
       - id: OA-01
-        when: {reaches_posterior_slope: "no"}
-        then: {adequate: "no"}
-        source: "Section 4.3: condyle does not reach the posterior slope of the eminence"
+        when: {opened: "no"}
+        then: {opening: not_open}
+        flags: [translation_below_minimum]
+        source: "Decision 2026-10-31, item 4: condylar translation < translation_min_mm -> the series is not taken as open"
       - id: OA-02
-        when: {translation: lt_min}
-        then: {adequate: "no"}
-        source: "Section 4.3: translation below translation_min_mm"
+        when: {opened: unknown}
+        then: {opening: not_assessable}
+        flags: [translation_not_measured]
+        source: "Translation not measured: opening cannot be judged"
       - id: OA-03
-        when: {reaches_posterior_slope: "yes", translation: ge_min}
-        then: {adequate: "yes"}
-        source: "Section 4.3"
+        when: {category: less_than_apex}
+        then: {opening: less_than_apex}
+        source: "Decision 2026-10-31, item 4: opening adequacy = category of section 4.6"
       - id: OA-04
-        when: {reaches_posterior_slope: "yes", translation: param_pending}
-        then: {adequate: "yes"}
-        flags: [translation_threshold_pending]
-        source: "Section 4.3 with assumption 1: opening judged from the image only; mm threshold not yet approved"
+        when: {category: to_apex}
+        then: {opening: to_apex}
+        source: "Decision 2026-10-31, item 4"
+      - id: OA-05
+        when: {category: beyond_apex}
+        then: {opening: beyond_apex}
+        source: "Decision 2026-10-31, item 4"
       - id: OA-99
-        then: {adequate: unknown}
-        source: "Adequacy cannot be established"
+        then: {opening: not_assessable}
+        flags: [translation_category_not_assessable]
+        source: "Section 4.6 category not established"
 
   reduction_slice:
-    description: "Open-mouth disc behaviour on one slice (section 4.3)."
-    inputs: {closed: disc_closed_category, adequate: tri, iz_open: iz_criterion, disc_moves: tri}
+    description: "Open-mouth disc behaviour on one slice (section 4.3; decisions 2026-10-31 items 4 and 6)."
+    inputs: {closed: disc_closed_category, opening: opening_state, iz_open: iz_criterion, disc_moves: tri}
     outputs: {reduction: reduction}
     rules:
-      - id: RS-01
-        when: {closed: normal, disc_moves: ["yes", unknown]}
-        then: {reduction: not_applicable}
-        source: "Reduction applies to displaced discs only"
       - id: RS-02
         when: {closed: [indeterminate, not_visible, not_assessable]}
         then: {reduction: not_assessable}
         flags: [closed_position_not_established]
         source: "Reduction cannot be judged without an established closed-mouth position"
       - id: RS-03
-        when: {adequate: ["no", unknown]}
+        when: {opening: [not_open, not_assessable]}
         then: {reduction: not_assessable}
-        flags: [opening_inadequate_or_unknown]
-        source: "Section 4.3: never replace 'not assessable' with 'no reduction'"
+        flags: [opening_not_established]
+        source: "Section 4.3: never replace 'not assessable' with 'no reduction'; decision 2026-10-31 item 4: below translation_min_mm the series is not open"
       - id: RS-04
-        when: {disc_moves: "no"}
+        when: {disc_moves: "no", iz_open: posterior}
         then: {reduction: stuck}
-        flags: [needs_review]
-        source: "Section 4.3: stuck disc (adhesion) is a separate category"
+        flags: [needs_review, stuck_disc_suspected]
+        source: "Decision 2026-10-31, item 6: disc moves < disc_motion_min_mm relative to the temporal bone while the condyle translates >= translation_min_mm, AND at opening the intermediate zone lies behind the condyle"
+      - id: RS-01
+        when: {closed: normal}
+        then: {reduction: not_applicable}
+        source: "Reduction applies to displaced discs only"
       - id: RS-05
         when: {closed: displaced, iz_open: between}
         then: {reduction: "yes"}
-        source: "Section 4.3 DDwR: intermediate zone between condyle and eminence at maximal opening"
+        source: "Section 4.3 DDwR: intermediate zone between condyle and eminence at opening; decision 2026-10-31 item 4: valid also at submaximal opening"
       - id: RS-06
+        when: {closed: displaced, iz_open: anterior, opening: less_than_apex}
+        then: {reduction: "no"}
+        flags: [needs_review, non_reduction_may_reflect_submaximal_opening]
+        source: "Decision 2026-10-31, item 4: the image cannot tell 'did not open' from 'cannot open because of a lock'"
+      - id: RS-07
         when: {closed: displaced, iz_open: anterior}
         then: {reduction: "no"}
-        source: "Section 4.3 DDwoR: intermediate zone stays anterior to the condyle"
+        source: "Section 4.3 DDwoR: intermediate zone stays anterior to the condyle (an anteriorly displaced disc that stays anterior is DDwoR, not a stuck disc: decision 2026-10-31 item 6)"
       - id: RS-99
         then: {reduction: not_assessable}
         flags: [needs_review, open_mouth_disc_not_identified]
@@ -305,12 +379,12 @@ tables:
       - id: SUM-01
         when: {closed: not_assessable}
         then: {summary: not_assessable}
-        source: "No assessable closed-mouth series"
+        source: "No assessable closed-mouth series (the 'cannot be assessed' state required by prompt section 14)"
       - id: SUM-02
         when: {reduction: stuck}
         then: {summary: indeterminate}
-        flags: [needs_review, stuck_disc]
-        source: "Stuck disc has no place in the five summary types; reported in disc_open.reduction. Our rule, pending approval."
+        flags: [needs_review, stuck_disc_suspected]
+        source: "Decision 2026-10-31, item 6: stuck disc -> summary indeterminate + stuck_disc_suspected; disc_open.reduction = stuck"
       - id: SUM-03
         when: {sagittal: posterior}
         then: {summary: displaced_other}
@@ -354,58 +428,77 @@ tables:
         source: "Ahmad et al. 2009: indeterminate"
 
   effusion_grade:
-    description: "Effusion grades, both scales (section 4.7, amendment 2026-10-29)."
-    inputs: {sequence_ok: tri, larheim: effusion_larheim_input}
-    outputs: {rdc_tmd: effusion_rdc_tmd, larheim: effusion_larheim}
+    description: "Effusion grades (section 4.7; decisions 2026-10-31 items 2 and 3)."
+    inputs: {sequence: effusion_sequence, larheim: effusion_larheim_input, rdc_direct: effusion_rdc_input}
+    outputs: {rdc_tmd: effusion_rdc_tmd, larheim: effusion_larheim, basis: grading_basis}
     rules:
       - id: EG-01
-        when: {sequence_ok: ["no", unknown]}
-        then: {rdc_tmd: not_assessable, larheim: not_assessable}
-        flags: [sequence_missing_t2_closed]
-        source: "Effusion only on T2/T2 FS with closed mouth (Ahmad et al. 2009 protocol)"
+        when: {sequence: none}
+        then: {rdc_tmd: not_assessable, larheim: not_assessable, basis: not_applicable}
+        flags: [no_fluid_sensitive_closed_series]
+        source: "Decision 2026-10-31, item 3: effusion on a fluid-sensitive closed-mouth series (T2, T2 FS, STIR or PD FS); PD without fat suppression and T1 -> not assessable"
       - id: EG-02
-        when: {larheim: none_or_minimal}
-        then: {rdc_tmd: absent, larheim: none_or_minimal}
-        source: "Mapping Larheim -> RDC/TMD: our decision 2026-10-29 (assumption 7)"
+        when: {sequence: reference, larheim: none_or_minimal}
+        then: {rdc_tmd: absent, larheim: none_or_minimal, basis: reference_sequence}
+        source: "Larheim et al. 2001a grade names (decision 2026-10-31, item 2); mapping to RDC/TMD: assumption 7"
       - id: EG-03
-        when: {larheim: moderate}
-        then: {rdc_tmd: slight, larheim: moderate}
-        source: "Mapping Larheim -> RDC/TMD: our decision 2026-10-29 (assumption 7)"
+        when: {sequence: reference, larheim: moderate}
+        then: {rdc_tmd: slight, larheim: moderate, basis: reference_sequence}
+        source: "Larheim et al. 2001a; mapping: assumption 7"
       - id: EG-04
-        when: {larheim: marked}
-        then: {rdc_tmd: frank, larheim: marked}
-        source: "Mapping Larheim -> RDC/TMD: our decision 2026-10-29 (assumption 7)"
+        when: {sequence: reference, larheim: marked}
+        then: {rdc_tmd: frank, larheim: marked, basis: reference_sequence}
+        source: "Larheim et al. 2001a; mapping: assumption 7"
       - id: EG-05
-        when: {larheim: extensive}
-        then: {rdc_tmd: frank, larheim: extensive}
-        status: provisional
-        source: "Mapping Larheim -> RDC/TMD: our decision 2026-10-29 (assumption 7). Grade 'extensive' not found in accessible text: Larheim et al. 2001b grades none / minimal / moderate / marked - clinician decision pending"
+        when: {sequence: reference, larheim: extensive}
+        then: {rdc_tmd: frank, larheim: extensive, basis: reference_sequence}
+        source: "Larheim et al. 2001a four-grade scale with reference images, names as decided on 2026-10-31 (item 2); the abstract confirms the reference films, not the names; mapping: assumption 7"
+      - id: EG-06
+        when: {sequence: non_reference, rdc_direct: absent}
+        then: {rdc_tmd: absent, larheim: not_assessable, basis: non_reference_sequence}
+        flags: [larheim_needs_t2_or_t2_fs]
+        source: "Decision 2026-10-31, item 3: on STIR / PD FS only RDC levels and the binary value; Larheim reference images exist for T2 only"
+      - id: EG-07
+        when: {sequence: non_reference, rdc_direct: slight}
+        then: {rdc_tmd: slight, larheim: not_assessable, basis: non_reference_sequence}
+        flags: [larheim_needs_t2_or_t2_fs]
+        source: "Decision 2026-10-31, item 3"
+      - id: EG-08
+        when: {sequence: non_reference, rdc_direct: frank}
+        then: {rdc_tmd: frank, larheim: not_assessable, basis: non_reference_sequence}
+        flags: [larheim_needs_t2_or_t2_fs]
+        source: "Decision 2026-10-31, item 3"
       - id: EG-99
-        then: {rdc_tmd: not_assessable, larheim: not_assessable}
+        then: {rdc_tmd: not_assessable, larheim: not_assessable, basis: not_applicable}
         flags: [grade_not_determined]
         source: "Grade not determined"
 
   effusion_binary:
-    description: "Fallback binary criterion (Westesson & Brooks 1992), amendment 2026-10-29."
-    inputs: {sequence_ok: tri, more_than_line: tri}
+    description: "Binary effusion = RDC/TMD 'frank' (Ahmad et al. 2009); image criterion Westesson & Brooks 1992 (decision 2026-10-31, item 2)."
+    inputs: {rdc: effusion_rdc_tmd, more_than_line: tri}
     outputs: {binary: effusion_binary}
     rules:
       - id: EB-01
-        when: {sequence_ok: ["no", unknown]}
-        then: {binary: not_assessable}
-        flags: [sequence_missing_t2_closed]
-        source: "Effusion only on T2/T2 FS with closed mouth"
-      - id: EB-02
-        when: {more_than_line: "yes"}
+        when: {rdc: frank, more_than_line: "no"}
         then: {binary: present}
-        source: "Westesson & Brooks 1992: more than one line of high T2 signal in the upper or lower joint space (criterion quoted by Igarashi & Kobayashi 2022; primary text not accessed)"
+        flags: [needs_review, effusion_criteria_disagree]
+        source: "effusion_present = (rdc == frank); the operational image criterion disagrees"
+      - id: EB-02
+        when: {rdc: frank}
+        then: {binary: present}
+        source: "RDC/TMD image analysis (Ahmad et al. 2009): effusion present = frank (decision 2026-10-31, item 2)"
       - id: EB-03
-        when: {more_than_line: "no"}
+        when: {rdc: [absent, slight], more_than_line: "yes"}
         then: {binary: absent}
-        source: "Westesson & Brooks 1992"
+        flags: [needs_review, effusion_criteria_disagree]
+        source: "effusion_present = (rdc == frank); the operational image criterion (more than a line of signal) disagrees"
+      - id: EB-04
+        when: {rdc: [absent, slight]}
+        then: {binary: absent}
+        source: "RDC/TMD image analysis (Ahmad et al. 2009): absent or slight = not present"
       - id: EB-99
         then: {binary: not_assessable}
-        source: "Not determined"
+        source: "RDC/TMD grade not determined"
 
   marrow:
     description: "Condylar marrow (section 4.8). Description only, never a diagnosis."
@@ -415,8 +508,8 @@ tables:
       - id: MA-01
         when: {sequence_ok: ["no", unknown]}
         then: {category: not_assessable, osteonecrosis_suspected: unknown}
-        flags: [sequence_missing_fs_and_t1_or_pd]
-        source: "Section 4.8 needs T2 FS or STIR plus T1 or PD"
+        flags: [sequence_missing_for_marrow]
+        source: "Decision 2026-10-31, item 3: edema needs T2 FS, STIR or PD FS (T2 without fat suppression with reduced confidence); sclerosis needs PD or T1 without fat suppression plus T2"
       - id: MA-02
         when: {edema: "yes", sclerosis: "yes"}
         then: {category: edema_and_sclerosis, osteonecrosis_suspected: "yes"}
@@ -526,7 +619,49 @@ tables:
         then: {subtype: unknown}
         source: "Opening not recorded in a usable form"
 
+  radiologist_routing:
+    description: "In-scope findings that need a radiologist's reading (decision 2026-10-31, item 7). Routing of findings, not red-flag screening."
+    inputs: {loose_body: tri, large_effusion_with_marrow_change: tri, edema_and_sclerosis: tri}
+    outputs: {recommended: tri}
+    rules:
+      - id: RR-01
+        when: {loose_body: "yes"}
+        then: {recommended: "yes"}
+        flags: [loose_calcified_body]
+        source: "Decision 2026-10-31, item 7: free calcified bodies (an RDC/TMD image item)"
+      - id: RR-02
+        when: {large_effusion_with_marrow_change: "yes"}
+        then: {recommended: "yes"}
+        flags: [marked_or_extensive_effusion_with_marrow_change]
+        source: "Decision 2026-10-31, item 7: marked or extensive effusion together with a marrow signal change"
+      - id: RR-03
+        when: {edema_and_sclerosis: "yes"}
+        then: {recommended: "yes"}
+        flags: [marrow_edema_and_sclerosis]
+        source: "Decision 2026-10-31, item 7: edema + sclerosis"
+      - id: RR-04
+        when: {loose_body: "no", large_effusion_with_marrow_change: "no", edema_and_sclerosis: "no"}
+        then: {recommended: "no"}
+        source: "No routing finding"
+      - id: RR-99
+        then: {recommended: unknown}
+        source: "Some routing findings not assessed"
+
 changelog:
+  - version: "0.2.0"
+    date: "2026-10-31"
+    change: >-
+      Clinical-definitions v2 (decisions of 2026-10-31). Primary 12:00 method
+      condyle_centre_vertical, secondary eminence_slope_perpendicular for borderline angles
+      (band angle_uncertainty_deg = 5) and the reference_methods_disagree flag;
+      beyond_drace_10deg flag; lateral_slice_normal_variant_possible flag. normal needs all
+      three thirds covered. Opening adequacy = section 4.6 category; below translation_min_mm
+      the series is not open; non-reduction at submaximal opening is flagged. Stuck disc needs
+      no disc motion AND the intermediate zone behind the condyle at opening. Effusion on any
+      fluid-sensitive closed-mouth series, Larheim grades only on T2 / T2 FS, binary =
+      frank. Radiologist routing table. Params approved with provisional values;
+      mobility_thresholds removed (mobility = section 4.6 category). JMA comparison rule
+      present but disabled.
   - version: "0.1.1"
     date: "2026-10-30"
     change: >-

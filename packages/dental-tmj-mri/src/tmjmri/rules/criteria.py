@@ -38,59 +38,74 @@ class PbResult:
     angles: Mapping[str, float | None]
     reasons: tuple[str, ...]
     method_used: str
+    borderline: bool = False
+    beyond_drace_10deg: bool | None = None
 
 
-def pb_consensus(angles_by_method: Mapping[str, float | None], rules: RuleSet) -> PbResult:
-    """Combine the clock-angle methods (section 4.2: show sensitivity to the method).
-
-    * primary method approved -> its criterion; disagreement of others -> reason flag.
-    * primary method pending  -> consensus of the computable methods; any disagreement ->
-      "method_conflict" (the disc category then falls to indeterminate).
-    """
-    per_method = {m: pb_criterion(a, rules) for m, a in angles_by_method.items() if a is not None}
-    reasons: list[str] = []
-    near = rules.param_or_none("angle_uncertainty_deg")
-    if near is None:
-        # The near-threshold review cannot run without the approved uncertainty: say so,
-        # instead of silently skipping it (pending-[PARAM] convention, ADR-0005).
-        if per_method:
-            reasons.append("param_pending:angle_uncertainty_deg")
-    else:
-        for a in angles_by_method.values():
-            if a is not None and (abs(a - rules.param("pb_anterior_limit_deg")) < near
-                                  or abs(a - rules.param("pb_posterior_limit_deg")) < near):
-                reasons.append("near_threshold")
-                break
-    primary = rules.param_or_none("primary_reference_method")
-    if not per_method:
-        return PbResult("not_identified", per_method, dict(angles_by_method), tuple(reasons), "none")
-    distinct = set(per_method.values())
-    if primary is not None:
-        if primary not in per_method:
-            reasons.append("primary_method_not_computable")
-            return PbResult("not_identified", per_method, dict(angles_by_method), tuple(reasons), primary)
-        if len(distinct) > 1:
-            reasons.append("reference_method_sensitive")
-        return PbResult(per_method[primary], per_method, dict(angles_by_method), tuple(reasons), primary)
-    reasons.append("param_pending:primary_reference_method")
-    if len(distinct) > 1:
-        reasons.append("reference_method_sensitive")
-        return PbResult("method_conflict", per_method, dict(angles_by_method), tuple(reasons), "consensus")
-    return PbResult(distinct.pop(), per_method, dict(angles_by_method), tuple(reasons), "consensus")
-
-
-def drace_enzmann_within(angle_deg: float | None, rules: RuleSet) -> bool | None:
-    """Comparison criterion only: junction within +/-10 deg of 12:00 (Drace & Enzmann 1990)."""
-    if angle_deg is None:
+def _secondary_criterion(angle_deg: float | None, rules: RuleSet) -> str | None:
+    """Shaefer et al. 2012: an angle > secondary_anterior_limit_deg (0) = anterior displacement."""
+    if angle_deg is None or (isinstance(angle_deg, float) and math.isnan(angle_deg)):
         return None
-    return abs(angle_deg) <= rules.param("drace_enzmann_half_width_deg")
+    return "anterior" if angle_deg > rules.param("secondary_anterior_limit_deg") else "normal"
+
+
+def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet) -> PbResult:
+    """Posterior-band criterion on one slice (section 4.2; decision 2026-10-31, items 1 and 5).
+
+    * The primary method (condyle_centre_vertical) decides: anterior > +15 deg, posterior
+      < -15 deg, normal in between.
+    * Borderline band: within angle_uncertainty_deg of +-15 deg -> borderline, lower
+      confidence. At the anterior limit the secondary method (eminence slope perpendicular,
+      > 0 deg = anterior) is consulted: if the two fall on different sides, the slice is
+      "method_conflict" (-> indeterminate).
+    * Outside the band the secondary method only raises reference_methods_disagree.
+    * beyond_drace_10deg: |primary| > 10 deg (Drace & Enzmann 1990), a separate flag; within
+      the band around 10 deg it carries drace_borderline.
+    """
+    primary = rules.param("primary_reference_method")
+    secondary = rules.param("secondary_reference_method")
+    angles = dict(angles_by_method)
+    theta = angles.get(primary)
+    if isinstance(theta, float) and math.isnan(theta):
+        theta = None
+    per_method: dict[str, str] = {}
+    for method, value in angles.items():
+        if value is None:
+            continue
+        per_method[method] = (_secondary_criterion(value, rules) if method == secondary
+                              else pb_criterion(value, rules))
+    if theta is None:
+        return PbResult("not_identified", per_method, angles, ("primary_method_not_computable",), primary)
+    reasons: list[str] = []
+    criterion = pb_criterion(theta, rules)
+    band = rules.param("angle_uncertainty_deg")
+    ant, post = rules.param("pb_anterior_limit_deg"), rules.param("pb_posterior_limit_deg")
+    sec = _secondary_criterion(angles.get(secondary), rules)
+    primary_anterior = criterion == "anterior"
+    disagree = sec is not None and (sec == "anterior") != primary_anterior
+    borderline = abs(theta - ant) <= band or abs(theta - post) <= band
+    if borderline:
+        reasons.append("borderline")
+    if abs(theta - ant) <= band:
+        if sec is None:
+            reasons.append("secondary_method_not_computable")
+        elif disagree:
+            criterion = "method_conflict"
+            reasons.append("borderline_methods_disagree")
+    if disagree:
+        reasons.append("reference_methods_disagree")
+    drace = rules.param("drace_enzmann_half_width_deg")
+    beyond = abs(theta) > drace
+    if abs(abs(theta) - drace) <= band:
+        reasons.append("drace_borderline")
+    return PbResult(criterion, per_method, angles, tuple(reasons), primary, borderline, beyond)
 
 
 def disc_motion(disc_shift_mm: float | None, rules: RuleSet) -> tuple[str, list[str]]:
     """Does the disc move between closed and open mouth? (section 4.3, stuck disc).
 
-    "no" when the disc moves less than disc_motion_min_mm [PARAM]; while the parameter is
-    pending the answer is "unknown" with reason param_pending:disc_motion_min_mm.
+    Disc displacement relative to the temporal bone, closed -> open (decision 2026-10-31,
+    item 5): "no" below disc_motion_min_mm.
     """
     if disc_shift_mm is None:
         return "unknown", []
@@ -101,44 +116,69 @@ def disc_motion(disc_shift_mm: float | None, rules: RuleSet) -> tuple[str, list[
     return ("no" if disc_shift_mm < minimum else "yes"), []
 
 
-def translation_vs_min(translation_mm: float | None, rules: RuleSet) -> str:
-    try:
-        minimum = rules.param("translation_min_mm")
-    except ParamPending:
-        return "param_pending" if translation_mm is not None else "unknown"
+def opened(translation_mm: float | None, rules: RuleSet) -> str:
+    """Is the open-mouth series open at all? (decision 2026-10-31, item 4).
+
+    translation_mm = displacement of the condylar centre closed -> open after rigid
+    registration on the temporal bone (fossa + eminence). Below translation_min_mm the
+    series is not taken as open.
+    """
     if translation_mm is None:
         return "unknown"
-    return "ge_min" if translation_mm >= minimum else "lt_min"
+    return "yes" if translation_mm >= rules.param("translation_min_mm") else "no"
 
 
-def translation_category(apex_offset_mm: float | None, rules: RuleSet) -> tuple[str, list[str]]:
-    """Condylar position at maximal opening relative to the eminence apex (section 4.6).
+def translation_category(apex_offset_mm: float | None, rules: RuleSet,
+                         pixel_spacing_mm: float | None = None) -> tuple[str, list[str]]:
+    """Condylar position at opening relative to the eminence apex (section 4.6).
 
-    ``apex_offset_mm`` is signed along the anterior direction: < 0 behind the apex, > 0 in
-    front of it. Categories (Ahmad et al. 2009): less_than_apex / to_apex / beyond_apex.
+    ``apex_offset_mm`` (Delta) = horizontal distance between the highest point of the
+    condylar head on the central open-mouth slice and the eminence apex, + anterior.
+    Categories (Ahmad et al. 2009): less_than_apex / to_apex / beyond_apex, with the band
+    tol = max(apex_tolerance_mm, pixel_multiple x PixelSpacing) (decision 2026-10-31,
+    item 5).
     """
     if apex_offset_mm is None:
         return "not_assessable", ["apex_or_condyle_not_identified"]
     try:
-        tol = rules.param("apex_tolerance_mm")
+        tol = float(rules.param("apex_tolerance_mm"))
     except ParamPending as exc:
         return "not_assessable", [exc.reason]
+    reasons: list[str] = []
+    multiple = rules.params["apex_tolerance_mm"].get("pixel_multiple")
+    if multiple:
+        if pixel_spacing_mm is None:
+            reasons.append("pixel_spacing_unknown_minimum_tolerance_used")
+        else:
+            tol = max(tol, float(multiple) * pixel_spacing_mm)
     if apex_offset_mm < -tol:
-        return "less_than_apex", []
+        return "less_than_apex", reasons
     if apex_offset_mm > tol:
-        return "beyond_apex", []
-    return "to_apex", []
+        return "beyond_apex", reasons
+    return "to_apex", reasons
 
 
-def mobility(translation_cat: str, rules: RuleSet) -> tuple[str, list[str]]:
-    """Hypo/normal/hypermobility (section 4.6): thresholds are a pending [PARAM]."""
-    try:
-        rules.param("mobility_thresholds")
-    except ParamPending as exc:
-        return "not_assessable", [exc.reason]
-    # The mapping is written when the clinician approves the thresholds; until then an
-    # approved value must not silently produce a category.
-    return "not_assessable", ["mobility_mapping_not_implemented"]
+def jma_comparison(t_mri_chord_mm: float | None, t_jma_chord_mm: float | None,
+                   interval_days: int | None, rules: RuleSet) -> tuple[str, list[str]]:
+    """MRI vs JMA condylar translation (answers rule 1; decision 2026-10-31, item 8).
+
+    Both are chords: MRI = condylar-centre displacement closed -> open after registration on
+    the temporal bone; JMA = start-to-end distance of the condylar-point trajectory at
+    maximal opening of the same side. Instrument data never change an MRI finding.
+    """
+    if not rules.feature_enabled("jma_comparison"):
+        return "not_assessable", ["jma_comparison_not_enabled"]
+    if t_mri_chord_mm is None or t_jma_chord_mm is None:
+        return "not_assessable", ["translation_not_available"]
+    if clinical_freshness(interval_days, rules) != "fresh":
+        return "not_assessable", ["instrument_data_absent_or_older_than_limit"]
+    tol = rules.param("jma_tolerance_mm")
+    mri, jma = abs(t_mri_chord_mm), abs(t_jma_chord_mm)
+    if mri > jma + tol:
+        return "instrument_discrepancy", ["mri_translation_exceeds_recorded_maximum"]
+    if mri < jma - tol:
+        return "submaximal", ["mri_opening_submaximal_vs_jma"]
+    return "consistent", []
 
 
 def pullinger(posterior_mm: float | None, anterior_mm: float | None, rules: RuleSet) -> tuple[float | None, str]:

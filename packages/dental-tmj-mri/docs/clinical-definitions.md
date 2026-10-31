@@ -1,9 +1,12 @@
-# Clinical definitions and labelling guide — v1
+# Clinical definitions and labelling guide — v2
 
-Status: **draft for clinician approval** (stage-0 gate). Date: 2026-10-30.
+Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
+`docs/inputs/decisions-2026-10-31.md`, ADR-0008). Values and rules marked *provisional* are
+preliminary; the configuration hash is written into every report. Date: 2026-10-31.
 Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`), the amendments approved on
-2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`) and the literature check of
-2026-10-30 (`docs/literature-check-2026-10-30.md`).
+2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the decisions of 2026-10-31
+(`docs/adr/0008-clinical-decisions-2026-10-31.md`) and the literature checks of 2026-10-30 and
+2026-10-31 (`docs/literature-check-2026-10-30.md`).
 Executable form: `src/tmjmri/rules/tmj_rules.yaml` (decision tables; every rule carries its
 source). If this document and the YAML disagree, that is a defect.
 
@@ -13,9 +16,9 @@ which labels of external datasets are mapped (`docs/label-mapping.md`), and (3) 
 the clinician uses to confirm or reject each output in 10 seconds.
 
 **Markers.** `[verified]` verbatim from the primary source · `[secondary]` via a citing
-paper · `[unverified]` not found in accessible text · `[our rule]` our decision (approved or
-pending, as stated) · `[PARAM]` value awaiting clinician approval (null in the rules file; the
-dependent output is `not_assessable` with reason `param_pending:<name>`).
+paper · `[unverified]` not found in accessible text · `[decision 2026-10-31]` the clinician's
+decision · `[our rule]` our decision (approved or pending, as stated) · `[provisional]`
+approved preliminary value (assumption 13).
 
 Every categorical output has an `indeterminate` and/or `not_assessable` state; every output
 carries continuous measurements where they exist, the rule id that produced it, and
@@ -48,15 +51,23 @@ corrected coronal planes through the long axis of the condyle" `[verified: Mally
 
 Aggregation (amendment 2026-10-29) `[verified: Ahmad et al. 2009, "Scoring criteria"]`:
 
-- **Worst case** for displacement and for reduction: displacement on any slice = displaced;
-  non-reduction on any slice = no reduction.
+- **Worst case** for displacement and for reduction: displacement on any slice where the disc
+  is identified = displaced; non-reduction on any slice = no reduction.
 - **Exception 1, best case for deformity**: deformed in the closed-mouth position only = not
   deformed.
 - **Exception 2, condylar concentricity**: different impressions on different slices are all
   reported (per-slice list, not one value).
-- `[our rule, pending approval]` If some slices show no disc and the rest are normal, the
-  joint is `indeterminate` (a partial displacement cannot be excluded). Slices whose closed
-  disc is normal do not vote on reduction.
+- **Coverage** `[decision 2026-10-31, item 6; assumption 14]`: `normal` only when the disc is
+  identified and normal on at least one slice in each third (lateral, central, medial);
+  otherwise `indeterminate` with reason `incomplete_coverage`; disc identified on no slice →
+  `not_visible`.
+- **Lateral variant flag** `[decision 2026-10-31, item 1]`: if the only displaced slice is the
+  most lateral one and its angle is ≤ 30°, the flag `lateral_slice_normal_variant_possible` is
+  set; the category stays `displaced` (labels follow the worst-case rule). Basis: "disk
+  positions of up to +15 degrees on medial tomograms and +30 degrees on lateral tomograms
+  should be regarded as normal variations" `[verified: Rammelsberg et al. 1997, abstract]`.
+- `[our rule, not addressed on 2026-10-31]` Slices whose closed disc is normal do not vote on
+  reduction.
 
 ## 4.2 Disc position, closed mouth (maximal intercuspation)
 
@@ -71,37 +82,58 @@ Verification: normal, displaced and not-visible rows `[verified: Ahmad & Schiffm
 Table 2, via web extract — re-check against the PDF]`. The indeterminate row of that table
 names one mixed case verbatim: PB anterior to 11:30 with the IZ between condyle and eminence.
 Extending it to "any mixed combination" is assumption 6 `[our rule, approved 2026-10-29]`.
-Raw measurements are kept, so the categories can be re-mapped if the publisher's table says
-otherwise.
+The IZ criterion stays the mandatory second criterion: in Orsini et al. 1999 "the intermediate
+zone criterion was the criterion that most accurately reflected the condition of the joint"
+`[verified, abstract]`. Raw measurements are kept, so the categories can be re-mapped.
 
-**Clock geometry** (docs/adr/0001): 12:00 = 0°, 30 min = 15°, so 11:30 = +15° (anterior) and
+**Clock geometry** (ADR-0001): 12:00 = 0°, 30 min = 15°, so 11:30 = +15° (anterior) and
 12:30 = −15°. Angles are computed in patient coordinates (anterior = −y in DICOM LPS), so the
 sign does not depend on the joint side or on how a viewer flips the image. Boundaries: "anterior
-to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive.
-- Centre of the clock: centre of the condylar head; how it is found — `[PARAM]`.
-- 12:00 axis — `[PARAM]` `primary_reference_method`, one of: perpendicular to the Frankfort
-  horizontal (porion/orbitale are usually outside a TMJ field of view, then not computable);
-  vertical of the oblique-sagittal slice (patient superior projected into the slice); the line
-  condylar centre → eminence apex (**open question: is 12:00 the line itself or its
-  perpendicular?**). While the parameter is pending, the PB criterion is the consensus of all
-  computable methods and any disagreement gives `indeterminate` with reason
-  `reference_method_sensitive`. The report always shows the angle and clock time per method
-  (sensitivity to the method, prompt §4.2).
-- Comparison only: within ±10° of 12:00 = 95th percentile of normal `[verified: Drace &
-  Enzmann 1990]`; reported as `drace_enzmann_within_10deg`, never the primary criterion. It is
-  computed with the slice-vertical reference; which vertical the 1990 paper used **потребує
-  перевірки**.
+to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive. `[decision 2026-10-31, item 1]`:
+
+- **Primary method `condyle_centre_vertical`.** Centre of the clock = centre of the circle
+  fitted to the superior contour of the condylar head on the central slice (the radius is
+  kept); 12:00 = the vertical through it; the angle is measured to the line from the centre
+  to the PB / bilaminar-zone junction. This is the method of Drace & Enzmann 1990; Rammelsberg
+  et al. 1997 define the vertical as "perpendicular to the Frankfort plane" `[verified,
+  abstract]`. Porion and orbitale are outside a TMJ field of view, so the vertical is the S–I
+  axis of the oblique-sagittal image — a proxy whose head-tilt error is covered by
+  `angle_uncertainty_deg` (assumption 16). Rammelsberg et al. measured to the line "tangential
+  to the posterior-most aspect of the disk"; the DC/TMD criterion uses the PB junction.
+- **Secondary method `eminence_slope_perpendicular`** (Shaefer et al. 2012): a line from the
+  12:00 point of the fossa roof to the lowest posterior point of the eminence base; the
+  reference is the perpendicular to it; a PB angle > 0° anterior = anterior displacement.
+  Always computed and stored; used only for borderline angles and for the flag
+  `reference_methods_disagree`. Against arthralgia (58 joints): sensitivity 0.64 vs 0.94,
+  specificity 0.95 vs 0.36 for the 12:00 protocol `[verified: Shaefer et al. 2012, abstract
+  and full text]`. **Construction differs from the source:** the decision draws the
+  perpendicular through the condylar centre; Shaefer et al. draw it "from the midpoint of the
+  distance between the 12 o'clock position of the glenoid fossa and the most inferior
+  posterior point of the base of the articular eminence" and use "the point on the superior
+  surface of the condyle that intersects with" it as the reference `[verified, full text
+  §2.1]`. Both are implemented (`secondary_construction`, provisional: through the centre, as
+  decided); confirmation asked.
+- **Borderline band** `angle_uncertainty_deg` = 5° `[decision 2026-10-31, item 5;
+  provisional]`: a primary angle within 5° of ±15° is `borderline` (lower confidence, review).
+  Near +15° the secondary method is consulted: if the two fall on different sides of their
+  limits, the slice is `indeterminate` (`borderline_methods_disagree`). Outside the band a
+  disagreement only raises `reference_methods_disagree`. Near −15° no secondary comparison is
+  defined (Shaefer et al. define anterior displacement only) `[our reading]`.
+- **Drace & Enzmann 1990**: within ±10° of 12:00 = 95th percentile of normal `[verified]`;
+  reported as the separate flag `beyond_drace_10deg`, with `drace_borderline` inside the 5°
+  band; never the criterion.
 
 **Summary per joint** (amendment 2026-10-29): `normal`, `ddwr`, `ddwor`, `not_visible`,
 `indeterminate` — the five diagnostic types of Ahmad et al. 2009 `[verified]` — plus
 `displaced_other` `[our rule]` for posterior, lateral and medial displacement (never counted
-as anterior disc displacement, always reviewed), and `not_assessable` `[our rule, pending
-approval]` when no usable closed-mouth series exists (the "cannot be assessed" state that
-prompt §14 requires for every category). A displaced disc whose reduction cannot be
-assessed is `indeterminate`, never `ddwor`. A stuck disc gives `indeterminate` in the summary
-and `stuck` in `disc_open.reduction` `[our rule, pending approval]`. In κ for displacement,
-`not_visible`, `indeterminate` and "other" («інше») are excluded (amendment 2026-10-29,
-following the Data Analysis of Ahmad et al. 2009; see also `label-mapping.md`).
+as anterior disc displacement, always reviewed), and `not_assessable` when no usable
+closed-mouth series exists (the "cannot be assessed" state prompt §14 requires; `[our rule,
+not addressed on 2026-10-31]`). A displaced
+disc whose reduction cannot be assessed is `indeterminate`, never `ddwor`. A stuck disc gives
+`indeterminate` + `stuck_disc_suspected` in the summary and `stuck` in `disc_open.reduction`
+`[decision 2026-10-31, item 6]`. In κ for displacement, `not_visible`, `indeterminate` and
+"other" («інше») are excluded (amendment 2026-10-29, following the Data Analysis of Ahmad et
+al. 2009; see also `label-mapping.md`).
 
 **Detailed position** (Tasaki et al. 1996: "Eight different types of disk displacements …
 in addition to the superior disk position and a tenth indeterminate category" `[verified,
@@ -117,26 +149,26 @@ and the summary still report it).
 
 | Category | Criterion |
 |---|---|
-| **reduction (DDwR)** | IZ between condyle and eminence; PB position not critical `[verified: Ahmad & Schiffman 2016, Table 2, web extract]` |
-| **no reduction (DDwoR)** | IZ stays anterior to the condylar head `[verified, same]` |
-| **stuck** | disc does not move while the condyle translates adequately — separate category; threshold `disc_motion_min_mm` `[PARAM]` on the measured disc shift. While the threshold is pending, a stuck disc is never output and the reason `disc_motion_unknown` says that it was not excluded |
-| **not assessable** | opening inadequate or adequacy unknown; never replaced by "no reduction" |
-| **not applicable** | closed-mouth disc normal |
+| **reduction (DDwR)** | IZ between condyle and eminence; PB position not critical `[verified: Ahmad & Schiffman 2016, Table 2, web extract]`. Valid also at submaximal opening (`less_than_apex`) `[decision 2026-10-31, item 4]` |
+| **no reduction (DDwoR)** | IZ stays anterior to the condylar head `[verified, same]`. At `less_than_apex`: reported with `non_reduction_may_reflect_submaximal_opening` and review — the image cannot tell "did not open" from "cannot open because of a lock" `[decision 2026-10-31, item 4]` |
+| **stuck** | both: (a) the disc moves < `disc_motion_min_mm` (2.0 mm, provisional) relative to the temporal bone while the condyle translates ≥ `translation_min_mm`; (b) at opening the IZ lies behind the condyle, not between condyle and eminence. A disc displaced anteriorly at closed mouth that stays anterior is ordinary DDwoR `[decision 2026-10-31, item 6]` |
+| **not assessable** | the series is not open (condylar translation < `translation_min_mm` = 3.0 mm, provisional) or the opening category is not established; never replaced by "no reduction" |
+| **not applicable** | closed-mouth disc normal (unless stuck) |
 
-**Adequacy of opening.** §4.3 says reduction is not assessable when "the opening is not
-standardised". Assumption 1 says opening is never standardised and is judged from the image.
-Read together literally, reduction would always be not assessable. Implemented reading
-`[our rule — please confirm]`: opening is adequate when the condyle reaches at least the
-posterior slope of the eminence on the image, and (once approved) translation ≥
-`translation_min_mm` `[PARAM]`; `opening_standardized` is reported as `null` (unknown) and
-listed under limitations.
+**Adequacy of opening** `[decision 2026-10-31, item 4; assumption 1]`: opening is not
+standardised and its size in mm is unknown, so adequacy is judged from the image only, as the
+category of 4.6: `opening_adequacy` ∈ {`not_open`, `less_than_apex`, `to_apex`, `beyond_apex`,
+`not_assessable`}. Translation is the displacement of the condylar centre from closed to open
+mouth after rigid registration of the series on the temporal bone (fossa + eminence);
+`opening_standardized` is reported as `null` (unknown) and listed under limitations.
 
 **DDwoR subtype**: "for DD without reduction, an assisted opening measurement (including the
 amount of vertical incisal overlap) of < 40 mm yields the subtype of 'with limited opening,'
 while the measurement ≥ 40 mm yields the subtype of 'without limited opening'" `[verified:
-Schiffman et al. 2014]`. Clinical data only; without them (assumption 2) the subtype is
-`unknown`. Data more than 30 days from the MRI are ignored (assumption 10). Intermittent
-locking is a clinical criterion and is not assessed.
+Schiffman et al. 2014]`. The image never sets the subtype (`unknown` from MRI alone,
+decision 2026-10-31 item 4); clinical data, when they exist, give it (answers rule 2). Data
+more than 30 days from the MRI are ignored (assumption 10). Intermittent locking is a
+clinical criterion and is not assessed.
 
 ## 4.4 Direction of displacement
 
@@ -155,53 +187,58 @@ signs (bone-to-bone contact, disc not visualised). Not implemented before stage 
 ## 4.6 Condylar translation (open mouth)
 
 Categories `[verified: Ahmad et al. 2009]`: the condyle translated "(1) less than the apex,
-(2) to the apex, or (3) beyond the apex" of the articular eminence. Continuous outputs:
-`condyle_translation_mm` and `apex_offset_mm` (signed, + anterior of the apex).
-- Width of the "to the apex" band: `apex_tolerance_mm` `[PARAM]`; proposal 1.0 mm, based on the
-  landmark-error target of prompt §9 (measurement precision, not a clinical norm).
-- Hypo- / normal / hypermobility thresholds: `mobility_thresholds` `[PARAM]`. Section 4.6 names
-  "condyle anterior of the apex" as hypermobility. Subluxation itself is a clinical diagnosis;
-  MRI only shows hypermobility.
-- Consequence while `apex_tolerance_mm` is pending: the translation category is
-  `not_assessable`, so hypermobility and the subluxation candidate are never output. The
-  verified categories have no mm values; the band is needed only because the module measures
-  instead of looking (open question 5).
+(2) to the apex, or (3) beyond the apex" of the articular eminence.
+- Δ = horizontal distance between the highest point of the condylar head on the central
+  open-mouth slice and the eminence apex (its lowest point), + anterior. Δ < −tol →
+  `less_than_apex`; |Δ| ≤ tol → `to_apex`; Δ > tol → `beyond_apex`; tol =
+  `apex_tolerance_mm` = 1.0 mm, or 2 × PixelSpacing if larger `[decision 2026-10-31, item 5;
+  provisional]`. The received table was cut after "Δ < −tol → less_than_apex;" (its basis
+  too); the two other branches are implemented as the symmetric band — confirmation asked.
+- Mobility = this category; there are no mm thresholds (RDC/TMD gives categories without mm,
+  no validated mm thresholds exist) `[decision 2026-10-31, item 5]`. `condyle_translation_mm`
+  is reported as a number without classification. Section 4.6 names "condyle anterior of the
+  apex" (`beyond_apex`) as hypermobility. Subluxation itself is a clinical diagnosis; MRI only
+  shows hypermobility.
 
 ## 4.7 Joint effusion
 
-Assessed on T2 or T2 FS with closed mouth only, upper and lower joint spaces together
-`[verified: Ahmad et al. 2009 — effusion "rated as absent, slight, or frank"; open-mouth
-images were PD only]`. Without such a series: `not_assessable`. Two scales are kept
-(amendment 2026-10-29):
+Assessed on any **fluid-sensitive closed-mouth series** — T2, T2 FS, STIR or PD FS; PD without
+fat suppression and T1 → `not_assessable` `[decision 2026-10-31, item 3]`. Upper and lower
+joint spaces together. Basis: Larheim and the Validation Project graded on T2 at 1.5 T
+`[verified: Ahmad et al. 2009 — effusion "rated as absent, slight, or frank"; open-mouth images
+were PD only]`; frequency-selective fat-saturated T2 detected effusion more often than
+conventional T2 and agreed better with pain (κ 0.66 vs 0.56) `[verified: Tanaka et al. 2002,
+abstract]`; STIR and PD FS are fluid-sensitive by contrast physics, with no Larheim reference
+images.
 
-- **RDC/TMD**: absent / slight / frank; "effusion present" = frank only `[verified, Ahmad et al. 2009]`.
-- **Larheim**: as approved on 2026-10-29: none_or_minimal / moderate / marked / extensive,
-  mapped none_or_minimal → absent, moderate → slight, marked and extensive → frank (assumption 7).
-- Binary fallback: "more than one line of high signal in the upper or lower joint space on
-  T2" `[secondary: Igarashi & Kobayashi 2022 quoting Westesson & Brooks 1992]`.
+- **RDC/TMD**: absent / slight / frank `[verified, Ahmad et al. 2009]`.
+- **Larheim scale** `[decision 2026-10-31, item 2]`: none_or_minimal / moderate / marked /
+  extensive — the four-grade scale of Larheim et al. 2001a with reference images, **on T2 or
+  T2 FS only**. The 2001a abstract confirms grading "according to a set of reference films" and
+  defines effusion as fluid "that exceeded the maximum amount seen in a control group of
+  asymptomatic volunteers" `[verified, abstract]`; the grade names are not in the abstract
+  `[unverified]`. The none / minimal / moderate / marked scale of Larheim et al. 2001b is a
+  different scale; it is kept only as the definition of the effusion threshold. Mapping to
+  RDC/TMD: none_or_minimal → absent, moderate → slight, marked and extensive → frank
+  (assumption 7).
+- On STIR / PD FS only the RDC level and the binary value are given, with
+  `grading_basis = non_reference_sequence`.
+- **Binary**: `effusion_present = (rdc == frank)` — from the RDC/TMD image analysis (Ahmad et
+  al. 2009), not from DC/TMD 2014, where effusion is in no diagnostic algorithm `[decision
+  2026-10-31, item 2]`. The operational image criterion is Westesson & Brooks 1992, "more than
+  one line of high signal in the upper or lower joint space on T2" `[secondary: Igarashi &
+  Kobayashi 2022]`; disagreement between the two raises `effusion_criteria_disagree`.
 - Semi-quantitative area / volume when segmentation exists (stage б).
-
-**Discrepancies found on 2026-10-30 — decision needed** (the approved version stays in force
-until then; rule EG-05 is marked provisional):
-1. Larheim et al. 2001b grade the fluid as "none, minimal, moderate or marked"; marked =
-   "more than" the maximum seen in volunteers; volunteers had "none or minimal" (81 %) or
-   "moderate" (19 %) fluid `[verified, abstract]`. No grade "extensive" was found. The original
-   prompt §4.7 had exactly these four grades. Proposal: Larheim scale = none / minimal /
-   moderate / marked, mapping none, minimal → absent; moderate → slight; marked → frank.
-2. The DC/TMD-era image criteria define effusion as binary: present = "A bright signal in either
-   joint space that extends beyond the osseous contours of the fossa/articular eminence and/or
-   condyle and has a convex configuration in the anterior or posterior recesses"; absent = no
-   bright signal, or a signal that conforms to the contours `[verified: Ahmad & Schiffman 2016,
-   Table 2, web extract]`. Proposal: add it as the primary binary criterion and keep
-   Westesson & Brooks as a comparison.
 
 ## 4.8 Condylar bone marrow
 
-Needs a fluid-sensitive fat-suppressed series (T2 FS or STIR) plus T1 or PD. Categories
-normal / edema (increased T2 signal) / sclerosis (decreased PD and T2 signal) `[verified:
-Larheim et al. 2001b]` / edema + sclerosis. The combination is "the most reliable MRI sign of
-osteonecrosis", with positive predictive value 54 % `[verified: Larheim et al. 1999]`, so the
-output is only `osteonecrosis_suspected`. Description, never a diagnosis.
+Edema on T2 FS, STIR or PD FS (T2 without fat suppression: reduced confidence, flagged);
+sclerosis on PD or T1 without fat suppression (low signal) plus low signal on T2 `[decision
+2026-10-31, item 3]`. Categories normal / edema (increased T2 signal) / sclerosis (decreased PD
+and T2 signal) `[verified: Larheim et al. 2001b]` / edema + sclerosis. The combination is "the
+most reliable MRI sign of osteonecrosis", with positive predictive value 54 % `[verified:
+Larheim et al. 1999]`, so the output is only `osteonecrosis_suspected`. Description, never a
+diagnosis. With only one of the two bases, the other part is `unknown`.
 
 ## 4.9 Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)
 
@@ -243,7 +280,8 @@ shape. When CBCT of the same patient exists it is the reference (`modality_basis
 ## 4.10 Retrodiscal tissue
 
 Signal (increased on T2 — inflammation / hypervascularity; decreased — fibrosis,
-"pseudodisc"), signs of a tear of the posterior attachment. Not scheduled before stage (б).
+"pseudodisc"), signs of a tear of the posterior attachment. Not before stage (б) `[decision
+2026-10-31, item 7]`.
 
 ## 4.11 Condylar position in the fossa (research parameter)
 
@@ -261,58 +299,72 @@ before comparing with literature.
 
 ## 4.12 Lateral pterygoid muscle (optional)
 
-Atrophy / fatty infiltration / hypertrophy, qualitative. Not scheduled. A possible starting
-point is the TotalSegmentator `head_muscles` task (CT; MRI use unverified).
+Atrophy / fatty infiltration / hypertrophy, qualitative. Not planned `[decision 2026-10-31,
+item 7]`.
 
 ## 4.13 Red flags
 
 Mass, bone destruction, signs of inflammatory arthritis (contrast needed, especially in
 children — JIA), synovial chondromatosis (loose bodies), idiopathic condylar resorption,
-fracture, infection, parotid pathology in the field of view. **v1 does not screen for red flags**:
-every report says so (`red_flags_assessed: false`, limitation `red_flags_not_assessed`), so the
-absence of a flag can never be read as the absence of a finding. The clinician reads the whole
-study. When an anomaly detector exists, its output goes to a separate block routed to a
-radiologist.
+fracture, infection, parotid pathology in the field of view. **v1 does not screen for red
+flags** `[decision 2026-10-31, item 7]`. Every report carries the fixed block «Поза межами
+оцінки модуля: пухлини, інфекція, переломи, синовіальний хондроматоз, запальні артропатії,
+позасуглобові знахідки — потрібне читання всього дослідження рентгенологом» — static text,
+not a computed trigger (`out_of_scope_notice`), and `red_flags_assessed: false`.
+
+Separately, findings within the module's scope that need a consultation get «рекомендовано
+читання рентгенологом» (`radiologist_reading_recommended`): free calcified bodies (an RDC/TMD
+image item); marked or extensive effusion together with a marrow signal change; edema +
+sclerosis. This is routing of findings from stages (б) and (в), not screening. `[our reading]`
+On STIR / PD FS, where no Larheim grade is given, RDC `frank` stands for "marked or
+extensive" (the only Larheim grades that map to frank, assumption 7). The answer is `no` only
+when all three items are assessed and absent; otherwise `unknown`, with
+`not_assessed:<item>` reasons naming what is missing (loose bodies arrive with stage (в)).
 
 ## 4.14 Integrated output
 
 - DC/TMD candidates supported by imaging: DDwR; DDwoR (subtype only with clinical data); DJD
   (CT/CBCT; on MRI a suspicion); subluxation (clinical diagnosis; MRI shows hypermobility only).
-- Wilkes stage I–V only as "imaging-based estimate" (Wilkes 1989 includes clinical and surgical
-  criteria); not implemented in v1.
-- Confidence per item; a "limitations" block; the disclaimer "Результат автоматичного аналізу.
-  Висновок формує лікар." on every report.
+- Wilkes stage: not in v1; if ever, in v2 as "imaging component only", because the scale needs
+  clinical findings `[decision 2026-10-31, item 7]`.
+- Confidence per item; limitations blocks per study and per joint; the disclaimer
+  "Результат автоматичного аналізу. Висновок формує лікар." and the out-of-scope block on every
+  report.
 - Under 18 years: paediatric mode; adult osseous norms are not applied automatically. If age
   is unknown, `pediatric_mode = unknown`.
 - Acceptance targets for any diagnostic output: "sensitivity ≥ 0.70 and specificity ≥ 0.95"
   `[verified: Schiffman et al. 2014]`.
 
-## Open questions for the clinician (stage-0 gate)
+### Clinical and instrument data (answers, question 6)
 
-1. 12:00 reference (`primary_reference_method`) and the condylar-centre method; for the
-   condyle–eminence option: the line itself or its perpendicular?
-2. Effusion: Larheim grade names (none / minimal / moderate / marked instead of
-   none_or_minimal / … / extensive) and adding the DC/TMD binary definition (4.7).
-3. Effusion sequences: only T2 / T2 FS (answers 2026-10-29) or also PD FS and STIR (original
-   §4.7 and the quality-gate list)? Current rule: T2 / T2 FS only.
-4. Reading of §4.3 "opening not standardised" together with assumption 1 (adequacy from the
-   image) — confirm.
-5. `[PARAM]` values: `apex_tolerance_mm` (proposal 1.0 mm), `translation_min_mm`,
-   `mobility_thresholds`, `disc_motion_min_mm`, `angle_uncertainty_deg`.
-6. Our rules pending approval: mixed visibility across slices → indeterminate; slices whose
-   closed disc is normal do not vote on reduction; stuck disc → summary indeterminate;
-   summary `not_assessable` when no usable closed-mouth series exists.
-7. Scope of v1 against §2 and §4 (our proposal, not yet approved): red flags are not screened
-   and every report says "not assessed" (§4.13 asks for a separate block routed to a
-   radiologist); no Wilkes estimate (§4.14); retrodiscal tissue (§4.10) not before stage (б);
-   lateral pterygoid (§4.12, optional) not scheduled. Confirm, or name what to schedule.
-8. Instrument data, usage rule 1 of the answers (question 6): the JMA condylar translation is
-   to be compared with the MRI category of §4.6. JMA reports a path length in mm, MRI a
-   category relative to the eminence apex, so a mapping is needed. Options: (a) compare JMA
-   path length with the MRI translation in mm, discrepancy above a tolerance `[PARAM]`;
-   (b) turn the JMA length into a category using the MRI distance from the closed-mouth
-   condyle to the eminence apex. Both are our proposals — **потребує перевірки**. Until
-   decided, no discrepancy flag is produced.
+Rule 1 `[decision 2026-10-31, item 8]`: the MRI chord of condylar translation (condylar-centre
+displacement closed → open after registration on the temporal bone) is compared with the JMA
+chord — the distance between the start and the end of the condylar-point trajectory at maximal
+opening of the same side, not the curved path length. |T_mri| > |T_jma| + `jma_tolerance_mm`
+(3.0 mm, provisional) → `instrument_discrepancy`; |T_mri| < |T_jma| − tolerance →
+`opening_adequacy_vs_jma = submaximal` (no discrepancy; strengthens the caveat of 4.3);
+otherwise no flag. JMA no more than 30 days from the MRI; the kinematic condylar point differs
+from the anatomical centre, which the 3 mm tolerance covers. **Disabled** (no flag is produced)
+until a JMA export parser and at least one real export exist; the rule is provisional. Rules 2–4
+as in the answers: clinical opening gives the DDwoR subtype; instrument data never change an
+MRI finding; data older than 30 days are ignored.
+
+## Decisions of 2026-10-31 and questions raised by their check
+
+The eight open questions of v1 were decided on 2026-10-31 (ADR-0008). The check of the new
+sources (`literature-check-2026-10-30.md`, addendum of 2026-10-31) found:
+
+1. **Secondary method construction** (item 1): the decision draws the perpendicular through
+   the condylar centre; Shaefer et al. 2012 draw it from the midpoint of the fossa–eminence
+   line and take its intersection with the condylar surface. Both are implemented; the
+   decided one is active (provisional). Which one?
+2. **`apex_tolerance_mm` row cut off** (item 5): confirm |Δ| ≤ tol → `to_apex`, Δ > tol →
+   `beyond_apex`, and give the basis.
+3. **Tanaka et al. 2002 DOI**: the link in the decisions document (10.1259/dmfr/88397595) does
+   not resolve; PubMed gives doi:10.1038/sj.dmfr.4600713 (DMFR 31:305–312).
+4. Not addressed (two of our four rules in old question 6): slices whose closed disc is normal
+   do not vote on reduction; summary `not_assessable` when no usable closed-mouth series
+   exists (the state prompt §14 requires). Both stay in force until confirmed.
 
 ## Changelog
 
@@ -320,3 +372,5 @@ radiologist.
   (markers above).
 - v1, revision of 2026-10-30 (after the compliance audit): open questions 7–8 added; no
   definition changed.
+- v2 (2026-10-31): decisions on open questions 1–8 applied (4.1, 4.2, 4.3, 4.6, 4.7, 4.8,
+  4.10, 4.12, 4.13, 4.14, instrument data); new sources checked; rules 0.2.0.

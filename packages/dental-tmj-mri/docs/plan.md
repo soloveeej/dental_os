@@ -31,7 +31,8 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   inventory); rule engine (YAML decision tables) with truth-table tests; ingest (`tmjmri
   inventory`): sequence / fat suppression / plane / side / mouth state / geometry gates; PHI
   audit with optional OCR; dcm2niix wrapper; gate record `docs/gates/stage-0.md`.
-- **Gate:** (1) clinician approves clinical-definitions v1 and the open questions;
+- **Gate:** (1) clinician approves the clinical definitions — **done 2026-10-31** (v2,
+  ADR-0008; three follow-up points in clinical-definitions, last section);
   (2) "100 % of series of the datasets of question 1 classified correctly" (answers,
   question 5) — **not yet testable: no dataset has arrived**. So far checked only on
   synthetic six-vendor studies, which were written together with the vocabularies (not an
@@ -76,11 +77,14 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   apex) → measurements → rules. Ensemble of ≥ 3 models; disagreement → indeterminate.
 - **Deliverables:** trained ensemble with model cards (data hashes, licences, git SHA, seeds);
   slice choice (central slice at the largest mediolateral condylar diameter + lateral and
-  medial thirds, §4.1); landmark and measurement code with tests, including a continuous IZ
-  measure in mm next to the IZ category (§4.2 asks for continuous values; its definition is
-  proposed to the clinician at this stage); disc shift between closed and open mouth (stuck
-  disc, `disc_motion_min_mm`); evidence slices with overlays; the image-based quality checks
-  listed under "Quality control"; external-set report (see "Validation").
+  medial thirds, §4.1); landmarks for the decided 12:00 methods (superior condylar contour for
+  the circle fit; fossa-roof 12:00 point and lowest posterior point of the eminence base for
+  the secondary method; PB / bilaminar junction); rigid registration of closed and open series
+  on the temporal bone for the translation chord and the disc shift (`translation_min_mm`,
+  `disc_motion_min_mm`); a continuous IZ measure in mm next to the IZ category (§4.2 asks for
+  continuous values; its definition is proposed to the clinician at this stage); evidence
+  slices with overlays; the image-based quality checks listed under "Quality control";
+  external-set report (see "Validation").
 - **Data:** TISC, Yu 2024, Lee 2022, Validation Project, Ito 2022, Liu 2025 (train); Dong 2021
   surgical reference and another centre's data (external test).
 - **Gate (answers, question 2):** on an external set κ ≥ 0.78 (DDwR) and ≥ 0.94 (DDwoR) against
@@ -96,13 +100,16 @@ time. These are estimates, not commitments; they depend mostly on when data owne
 - **Goal:** effusion (RDC/TMD and Larheim scales, binary, area/volume), marrow categories.
 - **Deliverables:** effusion segmentation and grade per scale with evidence slices; marrow
   category as a description only (no diagnosis, answers question 5).
-- **Needs:** T2/T2 FS closed mouth (effusion); T2 FS or STIR + T1/PD (marrow); otherwise
-  not_assessable. Effusion sequences are an open question (clinical-definitions, question 3).
+- **Needs** (decision 2026-10-31, item 3): any fluid-sensitive closed-mouth series for
+  effusion (T2, T2 FS, STIR, PD FS; Larheim grades on T2 / T2 FS only); marrow edema on T2 FS,
+  STIR or PD FS, sclerosis on PD/T1 without FS + T2; otherwise not_assessable. Routing to a
+  radiologist for marked/extensive effusion with marrow change and for edema + sclerosis.
 - **Gate:** κ ≥ 0.64 for effusion on an external set; marrow description only.
-- **Optional, if open question 7 schedules it:** retrodiscal tissue signal (§4.10).
-- **Risks:** Larheim grades are defined by reference images in the full text; grade names
-  pending (open question 2); few closed-mouth T2 FS series in the cohorts; no κ target for
-  marrow.
+- **Candidate:** retrodiscal tissue signal (§4.10), not before this stage (decision
+  2026-10-31, item 7).
+- **Risks:** Larheim grades are defined by reference images in the full text (names as
+  decided, not in the abstract); few closed-mouth T2 FS series in the cohorts; no Larheim
+  reference for STIR / PD FS; no κ target for marrow.
 - **Effort:** 2–3 sessions; GPU ≈ 10–20 h.
 
 ### Stage (в) — bone on MRI (screening)
@@ -189,12 +196,12 @@ Still missing (need image analysis or thresholds measured on the datasets of que
 | Plane from description tokens when orientation is missing | Stage 1 if a dataset lacks orientation | Series without orientation are not used for plane-dependent outputs |
 | Defacing | Stage 1 | Large-FOV series flagged and kept off the cloud |
 
-## Section 4 items not scheduled yet (open question 7)
+## Section 4 scope of v1 (decision 2026-10-31, item 7)
 
-Red-flag screening with a separate block routed to a radiologist (§4.13; until then every
-report says "not assessed"), the Wilkes imaging estimate (§4.14), retrodiscal tissue (§4.10)
-and the lateral pterygoid (§4.12, optional). They are placed into a stage once the clinician
-answers open question 7.
+No red-flag screening: every report carries the fixed out-of-scope block, and in-scope findings
+that need a consultation are routed to a radiologist (stages б and в). No Wilkes estimate in
+v1 (possibly v2, "imaging component only"). Retrodiscal tissue not before stage (б). Lateral
+pterygoid not planned.
 
 ## Tools for partner centres (not a data source in v1)
 

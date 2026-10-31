@@ -58,8 +58,13 @@ def cmd_rules_check(args) -> int:
           f"{sum(len(t.rules) for t in rules.tables.values())} rules, all reachable, every input combination covered")
     pending = rules.pending_params()
     print("pending [PARAM]: " + (", ".join(pending) if pending else "none"))
+    prov_params = rules.provisional_params()
+    print("provisional values: " + (", ".join(prov_params) if prov_params else "none"))
     provisional = [r.id for t in rules.tables.values() for r in t.rules if r.status == "provisional"]
     print("provisional rules: " + (", ".join(provisional) if provisional else "none"))
+    disabled = [name for name in rules.features if not rules.feature_enabled(name)]
+    print("disabled rules: " + (", ".join(disabled) if disabled else "none"))
+    print(f"sha256: {rules.sha256}")
     return 0
 
 

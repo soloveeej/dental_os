@@ -231,6 +231,28 @@ def test_pediatric_mode_from_age(tmp_path, age, mode):
     assert doc["studies"][0]["pediatric_mode"] == mode
 
 
+@pytest.mark.parametrize("extra,effusion,marrow", [
+    # decision 2026-10-31, item 3
+    ([], ("not_assessable", ["no_fluid_sensitive_closed_series"]), ("not_assessable", ["marrow_sequences_missing"])),
+    ([SeriesSpec("STIR_SAG_R_CLOSED", scanning_sequence="IR\\SE", tr=4000, te=40, ti=150, series_number=2)],
+     ("limited", ["non_reference_sequence_only"]), ("limited", ["sclerosis_not_assessable"])),
+    ([SeriesSpec("PD_FS_SAG_R_CLOSED", scan_options="FS", series_number=2)],
+     ("limited", ["non_reference_sequence_only"]), ("limited", ["sclerosis_not_assessable"])),
+    ([SeriesSpec("T2_SAG_R_CLOSED", tr=3000, te=90, series_number=2)],
+     ("ok", []), ("limited", ["edema_on_t2_without_fat_suppression"])),
+    ([SeriesSpec("T2_FS_SAG_R_CLOSED", tr=3000, te=90, scan_options="FS", series_number=2)],
+     ("ok", []), ("ok", [])),                                  # PD without FS + T2 FS: both bases
+])
+def test_effusion_and_marrow_gates_follow_the_decided_sequences(tmp_path, extra, effusion, marrow):
+    study = StudySpec([SeriesSpec("PD_SAG_R_CLOSED", series_number=1)] + extra)
+    write_study(study, tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    (joint,) = doc["studies"][0]["joints"]
+    g = joint["gates"]
+    assert (g["effusion"]["status"], g["effusion"]["reasons"]) == effusion
+    assert (g["marrow"]["status"], g["marrow"]["reasons"]) == marrow
+
+
 def test_quality_gates_make_outputs_not_assessable(tmp_path):
     study = StudySpec([
         SeriesSpec("PD_SAG_R_CLOSED", thickness_mm=4.0, series_number=1),

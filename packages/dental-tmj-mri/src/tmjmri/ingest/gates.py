@@ -17,7 +17,9 @@ MIN_SLICES = 3
 LARGE_FOV_MM = 200.0
 
 DISC_SEQUENCES = ("PD", "T1")          # Mallya et al. 2022: PD or T1, closed and open mouth
-EFFUSION_SEQUENCES = ("T2",)           # T2 or T2 FS, closed mouth (Ahmad et al. 2009 protocol)
+# Decision 2026-10-31, item 3: effusion on any fluid-sensitive closed-mouth series (T2, T2 FS,
+# STIR, PD FS); Larheim grades only on T2 / T2 FS (the reference sequence).
+EFFUSION_REFERENCE = ("T2",)
 
 
 def series_gates(geom: dict[str, Any], seq: dict[str, Any], plane: dict[str, Any],
@@ -52,6 +54,23 @@ def _gate(ok: bool, reasons_if_not: list[str], limited: list[str] | None = None)
     if limited:
         return {"status": "limited", "reasons": limited}
     return {"status": "ok", "reasons": []}
+
+
+def _marrow_gate(groups: dict[str, list[str]]) -> dict[str, Any]:
+    """Decision 2026-10-31, item 3: edema on T2 FS, STIR or PD FS (T2 without fat suppression
+    with reduced confidence); sclerosis on PD or T1 without fat suppression plus T2."""
+    edema_fs = bool(groups["closed_fluid_fs"])
+    edema_any = edema_fs or bool(groups["closed_t2_no_fs"])
+    sclerosis = bool(groups["closed_t1_or_pd_no_fs"]) and bool(groups["closed_t2_any"])
+    if edema_fs and sclerosis:
+        return _gate(True, [])
+    if edema_any and sclerosis:
+        return _gate(True, [], ["edema_on_t2_without_fat_suppression"])
+    if edema_any:
+        return _gate(True, [], ["sclerosis_not_assessable"])
+    if sclerosis:
+        return _gate(True, [], ["edema_not_assessable"])
+    return _gate(False, ["marrow_sequences_missing"])
 
 
 def joint_availability(side: str, series: list[dict[str, Any]]) -> dict[str, Any]:
@@ -89,11 +108,17 @@ def joint_availability(side: str, series: list[dict[str, Any]]) -> dict[str, Any
     closed = lambda s: s["mouth"]["state"] == "closed"  # noqa: E731
     cls = lambda s: s["sequence"]["class"]  # noqa: E731
     fs = lambda s: s["fat_suppression"]["value"] is True  # noqa: E731
+    no_fs = lambda s: s["fat_suppression"]["value"] is False  # noqa: E731
+    fluid = lambda s: cls(s) in ("T2", "STIR") or (cls(s) == "PD" and fs(s))  # noqa: E731
+    joint_plane = sag + cor
     groups = {
         "closed_sag_pd_t1": refs(sag, lambda s: closed(s) and cls(s) in DISC_SEQUENCES),
-        "closed_sag_t2": refs(sag, lambda s: closed(s) and cls(s) in EFFUSION_SEQUENCES),
-        "closed_fluid_fs": refs(mine, lambda s: closed(s) and ((cls(s) == "T2" and fs(s)) or cls(s) == "STIR")),
-        "closed_t1_or_pd": refs(mine, lambda s: closed(s) and cls(s) in DISC_SEQUENCES),
+        "closed_t2_reference": refs(joint_plane, lambda s: closed(s) and cls(s) in EFFUSION_REFERENCE),
+        "closed_fluid_sensitive": refs(joint_plane, lambda s: closed(s) and fluid(s)),
+        "closed_fluid_fs": refs(mine, lambda s: closed(s) and (cls(s) == "STIR" or (cls(s) in ("T2", "PD") and fs(s)))),
+        "closed_t2_no_fs": refs(mine, lambda s: closed(s) and cls(s) == "T2" and not fs(s)),
+        "closed_t1_or_pd_no_fs": refs(mine, lambda s: closed(s) and cls(s) in DISC_SEQUENCES and no_fs(s)),
+        "closed_t2_any": refs(mine, lambda s: closed(s) and cls(s) == "T2"),
         "open_sag": refs(sag, lambda s: s["mouth"]["state"] == "open" and cls(s) in ("PD", "T1", "T2", "GRE")),
         "closed_cor": refs(cor, closed),
         "cine": refs(mine, lambda s: s["mouth"]["state"] == "cine"),
@@ -111,9 +136,9 @@ def joint_availability(side: str, series: list[dict[str, Any]]) -> dict[str, Any
         "translation": _gate(bool(groups["open_sag"]), ["no_open_mouth_sagittal"],
                              ["eminence_in_fov_not_checked"]),
         "direction_ml": _gate(bool(groups["closed_cor"]), ["no_coronal"]),
-        "effusion": _gate(bool(groups["closed_sag_t2"]), ["no_t2_closed"]),
-        "marrow": _gate(bool(groups["closed_fluid_fs"]) and bool(groups["closed_t1_or_pd"]),
-                        ["no_fluid_sensitive_fs_or_no_t1_pd"]),
+        "effusion": _gate(bool(groups["closed_fluid_sensitive"]), ["no_fluid_sensitive_closed_series"],
+                          None if groups["closed_t2_reference"] else ["non_reference_sequence_only"]),
+        "marrow": _marrow_gate(groups),
         "osseous": _gate(disc_ok, ["no_closed_pd_or_t1_sagittal"], ["mri_screening_only"]),
     }
     return {"side": side, "series": groups, "gates": gates}

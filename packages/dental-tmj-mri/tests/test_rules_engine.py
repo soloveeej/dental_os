@@ -25,21 +25,36 @@ def raw():
 
 # ---------------------------------------------------------------- loading / validation
 def test_packaged_rules_load_and_cover_every_combination(rules):
-    assert rules.version == "0.1.1"
+    assert rules.version == "0.2.0"
     rules.check()  # raises if any rule is unreachable
     for table in rules.tables.values():
         assert not table.rules[-1].when, f"{table.name}: last rule must be the default"
 
 
-def test_pending_params_are_null_and_raise(rules):
-    pending = rules.pending_params()
-    assert {"primary_reference_method", "apex_tolerance_mm", "translation_min_mm",
-            "mobility_thresholds", "disc_motion_min_mm", "angle_uncertainty_deg"} <= set(pending)
-    for name in pending:
-        assert rules.params[name]["value"] is None
-        with pytest.raises(ParamPending) as exc:
-            rules.param(name)
-        assert exc.value.reason == f"param_pending:{name}"
+def test_decided_params_are_approved_and_the_table_values_provisional(rules):
+    # decisions of 2026-10-31: no [PARAM] is pending; the values of the item-5 table are
+    # approved but preliminary (assumption 13); mobility has no mm thresholds any more
+    assert rules.pending_params() == []
+    assert {"angle_uncertainty_deg", "apex_tolerance_mm", "translation_min_mm", "disc_motion_min_mm",
+            "jma_tolerance_mm"} <= set(rules.provisional_params())
+    assert "mobility_thresholds" not in rules.params
+    assert rules.param("primary_reference_method") == "condyle_centre_vertical"
+    assert rules.param("secondary_reference_method") == "eminence_slope_perpendicular"
+    assert (rules.param("angle_uncertainty_deg"), rules.param("translation_min_mm"),
+            rules.param("disc_motion_min_mm"), rules.param("apex_tolerance_mm")) == (5.0, 3.0, 2.0, 1.0)
+    assert not rules.feature_enabled("jma_comparison")
+    assert len(rules.sha256) == 64
+
+
+def test_a_pending_param_is_null_and_raises(raw):
+    pending = copy.deepcopy(raw)
+    pending["params"]["apex_tolerance_mm"].update(value=None, status="pending")
+    pending["params"]["apex_tolerance_mm"].pop("provisional")
+    rs = RuleSet(pending)
+    with pytest.raises(ParamPending) as exc:
+        rs.param("apex_tolerance_mm")
+    assert exc.value.reason == "param_pending:apex_tolerance_mm"
+    assert criteria.translation_category(3.0, rs) == ("not_assessable", ["param_pending:apex_tolerance_mm"])
 
 
 def test_approved_params_have_sources(rules):
@@ -68,9 +83,17 @@ def test_shadowed_rule_is_rejected(raw):
 
 def test_pending_param_with_value_is_rejected(raw):
     bad = copy.deepcopy(raw)
-    bad["params"]["apex_tolerance_mm"]["value"] = 1.0  # a number without approval
+    bad["params"]["translation_min_mm"].update(status="pending", provisional=False)  # a number without approval
     with pytest.raises(RulesError, match="pending"):
         RuleSet(bad)
+
+
+def test_config_hash_follows_the_text(raw):
+    a, b = RuleSet(raw), RuleSet(copy.deepcopy(raw))
+    assert a.sha256 == b.sha256
+    changed = copy.deepcopy(raw)
+    changed["params"]["translation_min_mm"]["value"] = 3.5
+    assert RuleSet(changed).sha256 != a.sha256
 
 
 def test_rule_without_source_is_rejected(raw):
@@ -98,7 +121,7 @@ def test_decide_validates_inputs(rules):
 # Prompt section 14: "every category has an 'indeterminate / not assessable' state".
 UNKNOWN_STATES = {"indeterminate", "not_assessable", "unknown", "not_visible"}
 # Domains that say where a value came from, not what was found.
-PROVENANCE_DOMAINS = {"modality_basis"}
+PROVENANCE_DOMAINS = {"modality_basis", "grading_basis"}
 
 
 def test_every_output_category_has_a_reachable_unknown_state(rules):
@@ -137,32 +160,36 @@ def test_method_conflict_is_indeterminate(rules):
 
 # ---------------------------------------------------------------- section 4.3
 def test_reduction_never_substitutes_no_when_not_assessable(rules):
-    for adequate in ("no", "unknown"):
-        for iz in rules.domain("iz_criterion"):
-            d = rules.decide("reduction_slice", closed="displaced", adequate=adequate, iz_open=iz, disc_moves="unknown")
+    for opening in ("not_open", "not_assessable"):
+        for iz, moves in itertools.product(rules.domain("iz_criterion"), rules.domain("tri")):
+            d = rules.decide("reduction_slice", closed="displaced", opening=opening, iz_open=iz, disc_moves=moves)
             assert d["reduction"] == "not_assessable"
 
 
 def test_reduction_yes_no(rules):
-    assert rules.decide("reduction_slice", closed="displaced", adequate="yes", iz_open="between",
-                        disc_moves="unknown")["reduction"] == "yes"
-    assert rules.decide("reduction_slice", closed="displaced", adequate="yes", iz_open="anterior",
-                        disc_moves="unknown")["reduction"] == "no"
-    assert rules.decide("reduction_slice", closed="normal", adequate="yes", iz_open="between",
-                        disc_moves="unknown")["reduction"] == "not_applicable"
-    assert rules.decide("reduction_slice", closed="normal", adequate="yes", iz_open="between",
-                        disc_moves="no")["reduction"] == "stuck"
+    def red(closed, opening, iz, moves="yes"):
+        return rules.decide("reduction_slice", closed=closed, opening=opening, iz_open=iz, disc_moves=moves)
+
+    assert red("displaced", "to_apex", "between")["reduction"] == "yes"
+    assert red("displaced", "less_than_apex", "between")["reduction"] == "yes"      # valid at submaximal opening
+    assert red("displaced", "beyond_apex", "anterior")["reduction"] == "no"
+    d = red("displaced", "less_than_apex", "anterior")
+    assert d["reduction"] == "no" and "non_reduction_may_reflect_submaximal_opening" in d.flags and d.needs_review
+    assert red("normal", "to_apex", "between")["reduction"] == "not_applicable"
+    # decision 2026-10-31, item 6: stuck needs no disc motion AND the IZ behind the condyle
+    assert red("normal", "to_apex", "posterior", "no")["reduction"] == "stuck"
+    assert red("normal", "to_apex", "between", "no")["reduction"] == "not_applicable"
+    assert red("displaced", "to_apex", "anterior", "no")["reduction"] == "no"       # ordinary DDwoR
 
 
-def test_opening_adequacy_uses_image_only_while_mm_threshold_pending(rules):
-    tv = criteria.translation_vs_min(12.0, rules)
-    assert tv == "param_pending"
-    d = rules.decide("opening_adequacy", reaches_posterior_slope="yes", translation=tv)
-    assert d["adequate"] == "yes" and "translation_threshold_pending" in d.flags
-    d = rules.decide("opening_adequacy", reaches_posterior_slope="no", translation=tv)
-    assert d["adequate"] == "no"
-    d = rules.decide("opening_adequacy", reaches_posterior_slope="unknown", translation=tv)
-    assert d["adequate"] == "unknown"
+def test_opening_adequacy_is_the_section_4_6_category(rules):
+    assert criteria.opened(2.9, rules) == "no" and criteria.opened(3.0, rules) == "yes"
+    assert criteria.opened(None, rules) == "unknown"
+    for cat in ("less_than_apex", "to_apex", "beyond_apex"):
+        assert rules.decide("opening_adequacy", opened="yes", category=cat)["opening"] == cat
+    assert rules.decide("opening_adequacy", opened="no", category="beyond_apex")["opening"] == "not_open"
+    assert rules.decide("opening_adequacy", opened="unknown", category="to_apex")["opening"] == "not_assessable"
+    assert rules.decide("opening_adequacy", opened="yes", category="not_assessable")["opening"] == "not_assessable"
 
 
 # ---------------------------------------------------------------- summary
@@ -224,12 +251,31 @@ def test_position_detail(rules):
 def test_effusion_mapping_and_sequence_gate(rules):
     m = {"none_or_minimal": "absent", "moderate": "slight", "marked": "frank", "extensive": "frank"}
     for lar, rdc in m.items():
-        d = rules.decide("effusion_grade", sequence_ok="yes", larheim=lar)
-        assert d["rdc_tmd"] == rdc and d["larheim"] == lar
-    d = rules.decide("effusion_grade", sequence_ok="no", larheim="marked")
-    assert d["rdc_tmd"] == "not_assessable" and "sequence_missing_t2_closed" in d.flags
-    assert rules.decide("effusion_binary", sequence_ok="yes", more_than_line="yes")["binary"] == "present"
-    assert rules.decide("effusion_binary", sequence_ok="unknown", more_than_line="yes")["binary"] == "not_assessable"
+        d = rules.decide("effusion_grade", sequence="reference", larheim=lar, rdc_direct="unknown")
+        assert (d["rdc_tmd"], d["larheim"], d["basis"]) == (rdc, lar, "reference_sequence")
+    # STIR / PD FS: RDC levels only (decision 2026-10-31, item 3)
+    d = rules.decide("effusion_grade", sequence="non_reference", larheim="marked", rdc_direct="slight")
+    assert (d["rdc_tmd"], d["larheim"], d["basis"]) == ("slight", "not_assessable", "non_reference_sequence")
+    d = rules.decide("effusion_grade", sequence="none", larheim="marked", rdc_direct="frank")
+    assert d["rdc_tmd"] == "not_assessable" and "no_fluid_sensitive_closed_series" in d.flags
+    # binary = frank (Ahmad et al. 2009); Westesson & Brooks only cross-checks
+    assert rules.decide("effusion_binary", rdc="frank", more_than_line="yes")["binary"] == "present"
+    assert rules.decide("effusion_binary", rdc="slight", more_than_line="no")["binary"] == "absent"
+    d = rules.decide("effusion_binary", rdc="slight", more_than_line="yes")
+    assert d["binary"] == "absent" and "effusion_criteria_disagree" in d.flags
+    assert rules.decide("effusion_binary", rdc="not_assessable", more_than_line="yes")["binary"] == "not_assessable"
+
+
+def test_radiologist_routing(rules):
+    def rr(loose, big, combo):
+        return rules.decide("radiologist_routing", loose_body=loose, large_effusion_with_marrow_change=big,
+                            edema_and_sclerosis=combo)["recommended"]
+
+    assert rr("yes", "unknown", "unknown") == "yes"
+    assert rr("no", "yes", "no") == "yes"
+    assert rr("no", "no", "yes") == "yes"
+    assert rr("no", "no", "no") == "no"
+    assert rr("no", "unknown", "no") == "unknown"
 
 
 def test_marrow(rules):
@@ -271,28 +317,48 @@ def test_pb_criterion_boundaries(rules):
     assert criteria.pb_criterion(None, rules) == "not_identified"
 
 
-def test_pb_consensus_without_primary_method(rules):
-    res = criteria.pb_consensus({"slice_vertical": 20.0, "condyle_eminence_perpendicular": 22.0, "frankfort_perpendicular": None}, rules)
-    assert res.criterion == "anterior" and res.method_used == "consensus"
-    assert "param_pending:primary_reference_method" in res.reasons
-    res = criteria.pb_consensus({"slice_vertical": 14.0, "condyle_eminence_line": 17.0}, rules)
-    assert res.criterion == "method_conflict" and "reference_method_sensitive" in res.reasons
-    res = criteria.pb_consensus({"slice_vertical": None}, rules)
-    assert res.criterion == "not_identified"
+def test_pb_assess_primary_decides_secondary_checks_borderline(rules):
+    def pb(p, sec=None):
+        return criteria.pb_assess({"condyle_centre_vertical": p, "eminence_slope_perpendicular": sec}, rules)
+
+    r = pb(30.0, 12.0)
+    assert (r.criterion, r.borderline, r.method_used) == ("anterior", False, "condyle_centre_vertical")
+    assert r.beyond_drace_10deg is True and r.reasons == ()
+    r = pb(14.0, 3.0)                                    # band 10-20 deg, secondary anterior
+    assert r.criterion == "method_conflict" and {"borderline", "borderline_methods_disagree"} <= set(r.reasons)
+    r = pb(14.0, -3.0)                                   # band, both not anterior
+    assert r.criterion == "normal" and r.borderline and "reference_methods_disagree" not in r.reasons
+    r = pb(14.0)                                         # band, secondary not computable
+    assert r.criterion == "normal" and "secondary_method_not_computable" in r.reasons
+    r = pb(40.0, -1.0)                                   # outside the band: flag only
+    assert r.criterion == "anterior" and "reference_methods_disagree" in r.reasons
+    r = pb(-12.0)                                        # band around 12:30
+    assert r.criterion == "normal" and r.borderline
+    r = pb(8.0, -5.0)                                    # within 5 deg of the Drace 10 deg limit
+    assert r.beyond_drace_10deg is False and "drace_borderline" in r.reasons
+    r = pb(None, 20.0)                                   # the secondary never decides alone
+    assert r.criterion == "not_identified" and "primary_method_not_computable" in r.reasons
 
 
-def test_translation_category_pending_tolerance(rules):
-    cat, reasons = criteria.translation_category(3.0, rules)
-    assert cat == "not_assessable" and reasons == ["param_pending:apex_tolerance_mm"]
+def test_translation_category_with_pixel_dependent_tolerance(rules):
+    tc = criteria.translation_category
+    assert tc(-1.5, rules, 0.4)[0] == "less_than_apex"
+    assert tc(0.5, rules, 0.4)[0] == "to_apex"
+    assert tc(1.01, rules, 0.4)[0] == "beyond_apex"             # tol = max(1.0, 0.8) = 1.0
+    assert tc(1.01, rules, 0.6)[0] == "to_apex"                 # tol = max(1.0, 1.2) = 1.2
+    assert tc(1.5, rules) == ("beyond_apex", ["pixel_spacing_unknown_minimum_tolerance_used"])
+    assert tc(None, rules)[0] == "not_assessable"
 
 
-def test_translation_category_with_approved_tolerance(raw):
-    approved = copy.deepcopy(raw)
-    approved["params"]["apex_tolerance_mm"].update(value=1.0, status="approved", source="test")
-    rs = RuleSet(approved)
-    assert criteria.translation_category(-1.5, rs)[0] == "less_than_apex"
-    assert criteria.translation_category(0.5, rs)[0] == "to_apex"
-    assert criteria.translation_category(1.01, rs)[0] == "beyond_apex"
+def test_jma_comparison(raw, rules):
+    assert criteria.jma_comparison(10.0, 12.0, 5, rules) == ("not_assessable", ["jma_comparison_not_enabled"])
+    on = copy.deepcopy(raw)
+    on["features"]["jma_comparison"]["enabled"] = True
+    rs = RuleSet(on)
+    assert criteria.jma_comparison(16.0, 12.0, 5, rs)[0] == "instrument_discrepancy"   # > 12 + 3
+    assert criteria.jma_comparison(8.0, 12.0, 5, rs)[0] == "submaximal"                # < 12 - 3
+    assert criteria.jma_comparison(11.0, 12.0, 5, rs)[0] == "consistent"
+    assert criteria.jma_comparison(11.0, 12.0, 45, rs)[0] == "not_assessable"          # > 30 days
 
 
 def test_pullinger(rules):
@@ -316,15 +382,28 @@ def test_clinical_data_freshness_and_opening(rules):
 
 
 # ---------------------------------------------------------------- aggregation
-def test_disc_closed_aggregation_worst_case(rules):
-    agg = aggregate.disc_closed_joint
-    assert agg({"lateral": "displaced", "central": "normal", "medial": "normal"}, rules)[0] == "displaced"
-    assert agg({"lateral": "normal", "central": "normal", "medial": "normal"}, rules)[0] == "normal"
-    assert agg({"lateral": "not_visible", "central": "normal", "medial": "normal"}, rules) == (
-        "indeterminate", ["partially_not_visible"])
-    assert agg({"lateral": "not_visible", "central": "not_visible"}, rules)[0] == "not_visible"
-    assert agg({"central": "indeterminate", "medial": "normal"}, rules)[0] == "indeterminate"
-    assert agg({}, rules)[0] == "not_assessable"
+def test_disc_closed_aggregation_worst_case_and_coverage(rules):
+    def agg(**kw):
+        return aggregate.disc_closed_joint([(k.rstrip("0123456789"), v) for k, v in kw.items()], rules)
+
+    assert agg(lateral="displaced", central="normal", medial="normal")[0] == "displaced"
+    assert agg(lateral="displaced", central="not_visible")[0] == "displaced"     # where identified
+    assert agg(lateral="normal", central="normal", medial="normal") == ("normal", [])
+    # decision 2026-10-31, item 6: normal needs every third identified and normal
+    assert agg(lateral="not_visible", central="normal", medial="normal") == ("indeterminate", ["incomplete_coverage"])
+    assert agg(central="normal", medial="normal") == ("indeterminate", ["incomplete_coverage"])
+    assert agg(lateral="normal", lateral2="not_visible", central="normal", medial="normal")[0] == "normal"
+    assert agg(lateral="not_visible", central="not_visible")[0] == "not_visible"
+    assert agg(central="indeterminate", medial="normal")[0] == "indeterminate"
+    assert agg()[0] == "not_assessable"
+
+
+def test_lateral_variant_flag(rules):
+    lv = aggregate.lateral_variant_possible
+    assert lv([("lateral", "displaced", 25.0, 0), ("central", "normal", 2.0, None)], rules)
+    assert not lv([("lateral", "displaced", 35.0, 0), ("central", "normal", 2.0, None)], rules)
+    assert not lv([("lateral", "displaced", 25.0, 1), ("lateral", "normal", 2.0, 0)], rules)  # not the most lateral
+    assert not lv([("lateral", "displaced", 25.0, 0), ("central", "displaced", 20.0, None)], rules)
 
 
 def test_reduction_aggregation_worst_case(rules):

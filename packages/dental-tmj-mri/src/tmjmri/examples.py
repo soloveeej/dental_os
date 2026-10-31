@@ -19,7 +19,8 @@ SYNTHETIC_ID = "SYNTH0001"
 
 
 def _angles(v: float, e: float | None = None) -> dict[str, float | None]:
-    return {"slice_vertical": v, "condyle_eminence_perpendicular": e if e is not None else v + 2.0,
+    """Primary (condyle_centre_vertical) and secondary (eminence_slope_perpendicular) angles."""
+    return {"condyle_centre_vertical": v, "eminence_slope_perpendicular": e if e is not None else v - 10.0,
             "frankfort_perpendicular": None}
 
 
@@ -30,23 +31,28 @@ def synthetic_ddwr_right() -> JointInput:
         closed_slices=[ClosedSlice(r, "visible", _angles(48.0), "anterior", "se_0123456789ab", i)
                        for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         open_slices=[OpenSlice(r, "between", "se_ba9876543210", i) for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
-        mouth_state_source="description_tokens", reaches_posterior_slope="yes", translation_mm=14.2,
-        apex_offset_mm=0.4, coronal_available=True, ml_component="none",
-        effusion_assessed=True, t2_closed_available=True, larheim_grade="moderate", fluid_more_than_line="yes",
+        mouth_state_source="description_tokens", translation_mm=14.2, apex_offset_mm=0.4,
+        open_pixel_spacing_mm=0.5, disc_shift_mm=6.5, coronal_available=True, ml_component="none",
+        effusion_assessed=True, effusion_sequence="reference", larheim_grade="moderate", fluid_more_than_line="no",
         joint_spaces=[JointSpace("central", anterior_mm=2.1, posterior_mm=3.4)],
     )
 
 
 def synthetic_ddwor_left() -> JointInput:
-    """Anterior displacement that does not reduce (DDwoR); clinical opening 33 mm incl. overlap."""
+    """Anterior displacement that does not reduce (DDwoR) at submaximal opening; the disc barely
+    moves but stays anterior, so it is DDwoR and not a stuck disc (decision 2026-10-31, item 6);
+    marked effusion with marrow edema -> radiologist reading recommended (item 7); clinical
+    opening 33 mm incl. overlap."""
     return JointInput(
         side="L", laterality_method="geometry_relative",
         closed_slices=[ClosedSlice(r, "visible", _angles(70.0), "anterior", "se_00aa11bb22cc", i)
                        for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         open_slices=[OpenSlice(r, "anterior", "se_33dd44ee55ff", i) for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
-        mouth_state_source="description_tokens", reaches_posterior_slope="yes", translation_mm=9.0,
-        apex_offset_mm=-4.0, coronal_available=True, ml_component="medial",
-        effusion_assessed=True, t2_closed_available=True, larheim_grade="marked", fluid_more_than_line="yes",
+        mouth_state_source="description_tokens", translation_mm=9.0, apex_offset_mm=-4.0,
+        open_pixel_spacing_mm=0.5, disc_shift_mm=1.0, coronal_available=True, ml_component="medial",
+        effusion_assessed=True, effusion_sequence="reference", larheim_grade="marked", fluid_more_than_line="yes",
+        marrow_assessed=True, marrow_edema_sequence="fs_fluid", marrow_sclerosis_sequences_ok=True,
+        edema="yes", sclerosis="no",
         osseous_assessed=True,
         osseous_findings=[{"type": "flattening", "location": "condyle", "size_mm": None,
                            "visible_in_two_orientations": True, "merged_with_erosion": False, "evidence_ref": None}],
@@ -72,7 +78,7 @@ def synthetic_study() -> dict:
 
 def synthetic_clinical_input() -> dict:
     return {
-        "schema_version": "0.1.1",
+        "schema_version": "0.2.0",
         "pseudo_id": SYNTHETIC_ID,
         "interval_days_exam_to_mri": 12,
         "dc_tmd_axis1": {"max_unassisted_opening_mm": 30.0, "max_assisted_opening_mm": 33.0,

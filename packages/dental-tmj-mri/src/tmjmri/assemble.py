@@ -15,24 +15,26 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import DISCLAIMER_EN, DISCLAIMER_UK, INTENDED_USE, __version__
+from . import DISCLAIMER_EN, DISCLAIMER_UK, INTENDED_USE, OUT_OF_SCOPE_EN, OUT_OF_SCOPE_UK, __version__
 from .rules import RuleSet
 from .rules import aggregate, criteria
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
 RESEARCH = "research"
 
 
 # ----------------------------------------------------------------------------- inputs
 @dataclass
 class ClosedSlice:
-    role: str                                   # lateral | central | medial
+    role: str                                   # lateral | central | medial (third of the joint)
     visibility: str = "visible"                 # visible | not_visible
     pb_angles: dict[str, float | None] = field(default_factory=dict)
     iz: str = "not_identified"                  # between | anterior | posterior | not_identified
     series_ref: str | None = None
     slice_index: int | None = None
+    lateral_order: int | None = None            # 0 = most lateral slice of the joint
+    condyle_radius_mm: float | None = None      # circle fitted to the superior contour (decision 2026-10-31)
 
 
 @dataclass
@@ -56,6 +58,8 @@ class ClinicalContext:
     max_assisted_opening_mm: float | None = None
     includes_vertical_overlap: bool | None = None
     vertical_overlap_mm: float | None = None
+    jma_interval_days: int | None = None
+    jma_max_opening_chord_mm: float | None = None   # this joint's side
 
 
 @dataclass
@@ -67,19 +71,23 @@ class JointInput:
     closed_slices: list[ClosedSlice] = field(default_factory=list)
     open_slices: list[OpenSlice] = field(default_factory=list)
     mouth_state_source: str = "unknown"
-    reaches_posterior_slope: str = "unknown"
+    # condylar-centre displacement closed -> open after registration on the temporal bone
+    # (chord, mm; decision 2026-10-31 items 5 and 8)
     translation_mm: float | None = None
-    apex_offset_mm: float | None = None
-    disc_shift_mm: float | None = None          # disc displacement closed -> open (stuck disc, 4.3)
+    apex_offset_mm: float | None = None         # Delta of section 4.6, + anterior of the apex
+    open_pixel_spacing_mm: float | None = None  # for apex_tolerance_mm = max(1.0, 2 x pixel)
+    disc_shift_mm: float | None = None          # disc vs temporal bone, closed -> open (stuck disc)
     disc_moves: str = "unknown"                 # used only when disc_shift_mm is not measured
     coronal_available: bool = False
     ml_component: str = "not_assessable"
     effusion_assessed: bool = False
-    t2_closed_available: bool = False
-    larheim_grade: str = "unknown"
-    fluid_more_than_line: str = "unknown"
+    effusion_sequence: str = "none"             # reference (T2, T2 FS) | non_reference (STIR, PD FS) | none
+    larheim_grade: str = "unknown"              # read on reference sequences only
+    rdc_grade: str = "unknown"                  # read directly on non-reference sequences
+    fluid_more_than_line: str = "unknown"       # Westesson & Brooks 1992 image criterion
     marrow_assessed: bool = False
-    marrow_sequences_ok: bool = False
+    marrow_edema_sequence: str = "none"         # fs_fluid (T2 FS, STIR, PD FS) | non_fs_t2 | none
+    marrow_sclerosis_sequences_ok: bool = False # PD or T1 without FS + T2
     edema: str = "unknown"
     sclerosis: str = "unknown"
     osseous_assessed: bool = False
@@ -89,24 +97,31 @@ class JointInput:
     clinical: ClinicalContext | None = None
 
 
-def clinical_context_from_input(doc: dict[str, Any]) -> ClinicalContext | None:
-    """Clinical context for the DDwoR subtype from a clinical_input.json document.
+def clinical_context_from_input(doc: dict[str, Any], side: str | None = None) -> ClinicalContext | None:
+    """Clinical context from a clinical_input.json document.
 
-    Usage rules of the answers (question 6): clinical opening gives the subtype (rule 2);
-    instrument data (JMA, EMG, gnathography) are not read here, so they can never change an
-    MRI finding (rule 3); the 30-day limit is applied in the rules (rule 4). Rule 1 (JMA
-    translation vs the MRI category) waits for a decision (clinical-definitions, question 8).
+    Usage rules of the answers (question 6): clinical opening gives the DDwoR subtype (rule 2);
+    instrument data are context only and never change an MRI finding (rule 3); data more than
+    30 days from the MRI are ignored (rule 4). The JMA chord of ``side`` is read for rule 1,
+    which stays disabled until a JMA parser and a real export exist (decision 2026-10-31,
+    item 8).
     """
     from .schemas import validate
 
     validate("clinical_input", doc)
     ax = doc.get("dc_tmd_axis1") or {}
-    if not ax:
+    jma = doc.get("jaw_motion_analysis") or {}
+    chord = None
+    if side and jma:
+        chord = ((jma.get("condylar_path") or {}).get(side) or {}).get("max_opening_chord_mm")
+    if not ax and chord is None:
         return None
     return ClinicalContext(interval_days=doc.get("interval_days_exam_to_mri"),
                            max_assisted_opening_mm=ax.get("max_assisted_opening_mm"),
                            includes_vertical_overlap=ax.get("openings_include_vertical_incisal_overlap"),
-                           vertical_overlap_mm=ax.get("vertical_incisal_overlap_mm"))
+                           vertical_overlap_mm=ax.get("vertical_incisal_overlap_mm"),
+                           jma_interval_days=jma.get("interval_days_to_mri") if jma else None,
+                           jma_max_opening_chord_mm=chord)
 
 
 # ---------------------------------------------------------------------------- helpers
@@ -153,36 +168,44 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         review.append("laterality_not_confirmed")
 
     # ---------------------------------------------------------------- disc, closed mouth
-    closed_cats: dict[str, str] = {}
-    closed_sags: dict[str, str] = {}
+    slice_cats: list[tuple[str, str]] = []
+    slice_sags: dict[str, str] = {}
+    variant_rows: list[tuple[str, str, float | None, int | None]] = []
     per_slice_closed: list[dict] = []
     closed_trace: list[dict] = []
     closed_reasons: list[str] = []
     closed_review = False
     central_pb = None
-    for s in j.closed_slices:
+    primary = rules.param("primary_reference_method")
+    for i, s in enumerate(j.closed_slices):
         if s.visibility == "visible":
-            pb = criteria.pb_consensus(s.pb_angles, rules)
+            pb = criteria.pb_assess(s.pb_angles, rules)
         else:
-            pb = criteria.PbResult("not_identified", {}, dict(s.pb_angles), (), "none")
+            pb = criteria.PbResult("not_identified", {}, dict(s.pb_angles), (), primary)
         d = rules.decide("disc_closed_slice", visibility=s.visibility, pb=pb.criterion, iz=s.iz)
-        closed_cats[s.role] = d["category"]
-        closed_sags[s.role] = d["sagittal"]
+        slice_cats.append((s.role, d["category"]))
+        slice_sags[f"{s.role}#{i}"] = d["sagittal"]
+        variant_rows.append((s.role, d["category"], s.pb_angles.get(primary), s.lateral_order))
         closed_trace.append(_trace(d, s.role))
         closed_reasons += list(pb.reasons) + d.reasons
-        closed_review |= d.needs_review
+        closed_review |= d.needs_review or "borderline" in pb.reasons
         per_slice_closed.append({
             "slice_role": s.role, "series_ref": s.series_ref, "slice_index": s.slice_index,
             "visibility": s.visibility, "pb_angle_by_method": dict(s.pb_angles),
-            "pb_criterion": pb.criterion, "iz_criterion": s.iz, "category": d["category"], "rule_id": d.rule_id,
+            "pb_criterion": pb.criterion, "pb_borderline": pb.borderline, "iz_criterion": s.iz,
+            "condyle_radius_mm": s.condyle_radius_mm, "category": d["category"], "rule_id": d.rule_id,
         })
-        if s.role == "central":
+        if s.role == "central" and central_pb is None:
             central_pb = (pb, s)
 
     if j.closed_slices:
-        closed_cat, agg_reasons = aggregate.disc_closed_joint(closed_cats, rules)
-        sagittal = aggregate.sagittal_component_joint(closed_sags)
+        closed_cat, agg_reasons = aggregate.disc_closed_joint(slice_cats, rules)
+        sagittal = aggregate.sagittal_component_joint(slice_sags)
         closed_reasons += agg_reasons
+        closed_review |= "incomplete_coverage" in agg_reasons
+        if closed_cat == "displaced" and aggregate.lateral_variant_possible(variant_rows, rules):
+            closed_reasons.append("lateral_slice_normal_variant_possible")
+            closed_review = True
         closed_status = "assessed" if closed_cat != "not_assessable" else "not_assessable"
     else:
         closed_cat, sagittal = "not_assessable", "not_assessable"
@@ -190,24 +213,28 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         closed_status = "not_assessable"
 
     ml = j.ml_component if j.coronal_available else "not_assessable"
-    pattern = aggregate.sagittal_pattern(closed_cats)
+    pattern = aggregate.sagittal_pattern(aggregate.third_categories(slice_cats, rules))
     pdec = rules.decide("position_detail", pattern=pattern, ml=ml, sagittal=sagittal)
+
+    # ---------------------------------------------------------------- opening (4.3, 4.6)
+    tcat, treasons = (criteria.translation_category(j.apex_offset_mm, rules, j.open_pixel_spacing_mm)
+                      if j.open_slices else ("not_assessable", ["no_open_mouth_series"]))
+    is_open = criteria.opened(j.translation_mm, rules) if j.open_slices else "unknown"
 
     # ---------------------------------------------------------------- disc, open mouth
     open_trace: list[dict] = []
     open_reasons: list[str] = []
     per_slice_open: list[dict] = []
-    adequate = "unknown"
+    opening = "not_assessable"
     if not j.open_slices:
         reduction = "not_applicable" if closed_cat == "normal" else "not_assessable"
         open_reasons.append("no_open_mouth_series")
         open_status = "not_assessable" if reduction == "not_assessable" else "assessed"
     else:
-        tv = criteria.translation_vs_min(j.translation_mm, rules)
-        oa = rules.decide("opening_adequacy", reaches_posterior_slope=j.reaches_posterior_slope, translation=tv)
-        adequate = oa["adequate"]
+        oa = rules.decide("opening_adequacy", opened=is_open, category=tcat)
+        opening = oa["opening"]
         open_trace.append(_trace(oa))
-        open_reasons += oa.reasons
+        open_reasons += oa.reasons + treasons
         if j.disc_shift_mm is not None:
             disc_moves, dm_reasons = criteria.disc_motion(j.disc_shift_mm, rules)
         else:
@@ -216,11 +243,12 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
             dm_reasons.append("disc_motion_unknown")   # a stuck disc is not excluded
         open_reasons += dm_reasons
         votes: dict[str, str] = {}
-        for s in j.open_slices:
-            closed_here = closed_cats.get(s.role, closed_cat)
-            d = rules.decide("reduction_slice", closed=closed_here, adequate=adequate,
+        thirds = aggregate.third_categories(slice_cats, rules)
+        for i, s in enumerate(j.open_slices):
+            closed_here = thirds.get(s.role, closed_cat)
+            d = rules.decide("reduction_slice", closed=closed_here, opening=opening,
                              iz_open=s.iz_open, disc_moves=disc_moves)
-            votes[s.role] = d["reduction"]
+            votes[f"{s.role}#{i}"] = d["reduction"]
             open_trace.append(_trace(d, s.role))
             open_reasons += d.reasons
             per_slice_open.append({"slice_role": s.role, "series_ref": s.series_ref, "slice_index": s.slice_index,
@@ -236,7 +264,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     closed_review |= sdec.needs_review or pdec.needs_review
     closed_reasons += sdec.reasons + pdec.reasons
 
-    # DDwoR subtype (clinical data only)
+    # DDwoR subtype (clinical data only; imaging never sets it)
     clin = j.clinical
     freshness = criteria.clinical_freshness(clin.interval_days if clin else None, rules)
     below = (criteria.opening_below_limit(clin.max_assisted_opening_mm, clin.includes_vertical_overlap,
@@ -250,14 +278,14 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     # representative posterior-band values from the central slice
     pb_angles: dict[str, float | None] = {}
     pb_crit_by_method: dict[str, str] = {}
-    pb_criterion_joint, ref_method = "not_identified", "none"
+    pb_criterion_joint, ref_method, pb_borderline, beyond_drace = "not_identified", "none", None, None
     if central_pb:
         pb, s = central_pb
         pb_angles = dict(s.pb_angles)
         pb_crit_by_method = dict(pb.per_method)
         pb_criterion_joint, ref_method = pb.criterion, pb.method_used
+        pb_borderline, beyond_drace = pb.borderline, pb.beyond_drace_10deg
     central_iz = next((s.iz for s in j.closed_slices if s.role == "central"), "not_identified")
-    sv = pb_angles.get("slice_vertical")
     disc_closed = _meta(closed_status, closed_reasons, closed_review, closed_trace, _key_slices(j.closed_slices))
     disc_closed.update({
         "category": closed_cat,
@@ -267,17 +295,20 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         "pb_clock_by_method": {m: (angle_to_clock(a) if a is not None else None) for m, a in pb_angles.items()},
         "pb_criterion_by_method": pb_crit_by_method,
         "pb_criterion": pb_criterion_joint,
+        "pb_borderline": pb_borderline,
         "iz_criterion": central_iz,
-        "reference_method": ref_method if ref_method in REFERENCE_METHODS + ("consensus",) else "none",
-        "drace_enzmann_within_10deg": criteria.drace_enzmann_within(sv, rules),
+        "reference_method": ref_method if ref_method in REFERENCE_METHODS else "none",
+        "secondary_reference_method": rules.param("secondary_reference_method"),
+        "beyond_drace_10deg": beyond_drace,
         "per_slice": per_slice_closed,
     })
 
-    disc_open = _meta(open_status, open_reasons, any(t.get("rule_id") in ("RS-04", "RS-99") for t in open_trace),
+    disc_open = _meta(open_status, open_reasons,
+                      any(t.get("rule_id") in ("RS-04", "RS-06", "RS-99") for t in open_trace),
                       open_trace, _key_slices(j.open_slices))
     disc_open.update({
         "reduction": reduction,
-        "opening_adequate": adequate,
+        "opening_adequacy": opening,
         "opening_standardized": None,          # assumption 1: unknown
         "mouth_state_source": j.mouth_state_source,
         "ddwor_subtype": subdec["subtype"],
@@ -303,33 +334,40 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
                       "coronal_available": j.coronal_available})
 
     # ---------------------------------------------------------------- mobility (4.6)
-    tcat, treasons = criteria.translation_category(j.apex_offset_mm, rules) if j.open_slices else (
-        "not_assessable", ["no_open_mouth_series"])
-    mob, mreasons = criteria.mobility(tcat, rules)
-    condyle_mobility = _meta("assessed" if tcat != "not_assessable" else "not_assessable", treasons + mreasons)
-    condyle_mobility.update({"translation_category": tcat, "mobility": mob,
+    # Decision 2026-10-31, item 5: no mm thresholds; mobility = the section 4.6 category and
+    # translation_mm is reported as a number without classification.
+    condyle_mobility = _meta("assessed" if tcat != "not_assessable" else "not_assessable", treasons)
+    condyle_mobility.update({"translation_category": tcat, "mobility": tcat,
                              "condyle_translation_mm": j.translation_mm, "apex_offset_mm": j.apex_offset_mm})
 
     # ---------------------------------------------------------------- effusion (4.7)
     if not j.effusion_assessed:
-        effusion = _not_implemented(rdc_tmd="not_assessable", larheim="not_assessable", binary="not_assessable")
+        effusion = _not_implemented(rdc_tmd="not_assessable", larheim="not_assessable", binary="not_assessable",
+                                    grading_basis="not_applicable")
     else:
-        seq = "yes" if j.t2_closed_available else "no"
-        eg = rules.decide("effusion_grade", sequence_ok=seq, larheim=j.larheim_grade)
-        eb = rules.decide("effusion_binary", sequence_ok=seq, more_than_line=j.fluid_more_than_line)
-        status = "not_assessable" if eg["rdc_tmd"] == "not_assessable" and eb["binary"] == "not_assessable" else "assessed"
+        eg = rules.decide("effusion_grade", sequence=j.effusion_sequence, larheim=j.larheim_grade,
+                          rdc_direct=j.rdc_grade)
+        eb = rules.decide("effusion_binary", rdc=eg["rdc_tmd"], more_than_line=j.fluid_more_than_line)
+        status = "not_assessable" if eg["rdc_tmd"] == "not_assessable" else "assessed"
         effusion = _meta(status, eg.reasons + eb.reasons, eg.needs_review or eb.needs_review, [_trace(eg), _trace(eb)])
         effusion.update({"rdc_tmd": eg["rdc_tmd"], "larheim": eg["larheim"], "binary": eb["binary"],
-                         "area_mm2": None, "volume_mm3": None})
+                         "grading_basis": eg["basis"], "area_mm2": None, "volume_mm3": None})
 
     # ---------------------------------------------------------------- marrow (4.8)
     if not j.marrow_assessed:
         marrow = _not_implemented(category="not_assessable", osteonecrosis_suspected="unknown")
     else:
-        md = rules.decide("marrow", sequence_ok="yes" if j.marrow_sequences_ok else "no",
-                          edema=j.edema, sclerosis=j.sclerosis)
+        # decision 2026-10-31, item 3: edema on T2 FS / STIR / PD FS (T2 without FS: reduced
+        # confidence); sclerosis on PD or T1 without FS plus T2. A missing basis -> unknown.
+        edema_ok = j.marrow_edema_sequence in ("fs_fluid", "non_fs_t2")
+        scl_ok = j.marrow_sclerosis_sequences_ok
+        md = rules.decide("marrow", sequence_ok="yes" if (edema_ok or scl_ok) else "no",
+                          edema=j.edema if edema_ok else "unknown", sclerosis=j.sclerosis if scl_ok else "unknown")
+        mreasons = list(md.reasons)
+        if edema_ok and j.marrow_edema_sequence == "non_fs_t2":
+            mreasons.append("edema_on_t2_without_fat_suppression_reduced_confidence")
         marrow = _meta("assessed" if md["category"] != "not_assessable" else "not_assessable",
-                       md.reasons, md.needs_review, [_trace(md)])
+                       mreasons, md.needs_review, [_trace(md)])
         marrow.update({"category": md["category"], "osteonecrosis_suspected": md["osteonecrosis_suspected"]})
 
     # ---------------------------------------------------------------- osseous (4.9)
@@ -358,6 +396,42 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     else:
         condyle_fossa = _meta("not_implemented", ["no_model_yet"])
     condyle_fossa.update({"method": "pullinger_1985", "research_parameter": True, "per_slice": cfp_slices})
+
+    # ---------------------------------------------------------------- radiologist routing
+    # Decision 2026-10-31, item 7: routing of in-scope findings, not red-flag screening.
+    loose = ("yes" if any(f.get("type") == "loose_body" for f in osseous.get("findings", []))
+             else ("no" if osseous["status"] == "assessed" else "unknown"))
+    marrow_changed = marrow["category"] in ("edema", "sclerosis", "edema_and_sclerosis")
+    # marked/extensive on T2; on STIR / PD FS (no Larheim grade) the RDC level frank, which
+    # only marked and extensive map to (assumption 7)
+    large = (effusion["larheim"] in ("marked", "extensive")
+             or (effusion["larheim"] == "not_assessable" and effusion["rdc_tmd"] == "frank"))
+    if large and marrow_changed:
+        big = "yes"
+    elif (effusion["status"] == "assessed" and not large) or marrow["category"] == "normal":
+        big = "no"
+    else:
+        big = "unknown"
+    combo = ("yes" if marrow["category"] == "edema_and_sclerosis"
+             else ("no" if marrow["osteonecrosis_suspected"] == "no" else "unknown"))
+    routing_inputs = {"loose_body": loose, "large_effusion_with_marrow_change": big,
+                      "edema_and_sclerosis": combo}
+    rr = rules.decide("radiologist_routing", **routing_inputs)
+    routing_reasons = list(rr.reasons)
+    if rr["recommended"] == "unknown":
+        # say which routing items could not be assessed (no finding is implied)
+        routing_reasons += [f"not_assessed:{name}" for name, v in routing_inputs.items() if v == "unknown"]
+
+    # ---------------------------------------------------------------- instrument data (rule 1)
+    jma_result, jma_reasons = criteria.jma_comparison(
+        j.translation_mm, clin.jma_max_opening_chord_mm if clin else None,
+        clin.jma_interval_days if clin else None, rules)
+    instrument_check = {"comparison": "jma_chord_vs_mri_chord", "result": jma_result,
+                        "reasons": sorted(set(jma_reasons))}
+    if jma_result == "submaximal" and reduction == "no":
+        open_reasons_extra = ["non_reduction_may_reflect_submaximal_opening"]
+        disc_open["reasons"] = sorted(set(disc_open["reasons"] + open_reasons_extra))
+        disc_open["needs_review"] = True
 
     # ---------------------------------------------------------------- DC/TMD candidates (4.14)
     candidates: list[dict] = []
@@ -392,13 +466,16 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         "effusion": effusion,
         "bone_marrow": marrow,
         "osseous": osseous,
-        "retrodiscal": _not_implemented(signal="not_assessable"),
+        "retrodiscal": _meta("not_implemented", ["not_before_stage_b"], False) | {"signal": "not_assessable"},
         "condyle_fossa_position": condyle_fossa,
-        "lateral_pterygoid": _not_implemented(category="not_assessable"),
+        "lateral_pterygoid": _meta("not_implemented", ["not_planned"], False) | {"category": "not_assessable"},
         "red_flags": [],
         "dc_tmd_candidates": candidates,
-        "wilkes_imaging_estimate": {"status": "not_implemented", "stage": None, "confidence": None,
+        "wilkes_imaging_estimate": {"status": "not_in_v1", "stage": None, "confidence": None,
                                     "label": "imaging-based estimate"},
+        "radiologist_reading_recommended": rr["recommended"],
+        "routing_reasons": sorted(set(routing_reasons)),
+        "instrument_check": instrument_check,
         "limitations": sorted(set(limitations)),
         "needs_review": needs_review,
         "review_reasons": sorted(set(review)),
@@ -492,8 +569,11 @@ def build_findings(study: dict[str, Any], joints: list[dict[str, Any]], rules: R
         "study": study,
         "joints": joints,
         "red_flags_assessed": False,
+        "out_of_scope_notice": {"uk": OUT_OF_SCOPE_UK, "en": OUT_OF_SCOPE_EN},
         "models": dict(models or {}),
         "rules_version": rules.version,
+        "rules_sha256": rules.sha256,
+        "rules_provisional_params": rules.provisional_params(),
         "report_text": {"uk": None, "en": None},
         "review": {"status": "pending", "reviewer": None, "edits": []},
     }
@@ -541,7 +621,8 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
         "pseudo_id": findings["study"]["pseudo_id"],
         "generated_at": now.isoformat(timespec="seconds"),
         "source": {"module": "dental-tmj-mri", "version": findings["software"]["version"],
-                   "rules_version": findings["rules_version"], "findings_ref": None},
+                   "rules_version": findings["rules_version"], "rules_sha256": findings["rules_sha256"],
+                   "findings_ref": None},
         "intended_use": INTENDED_USE,
         "joints": joints,
     }

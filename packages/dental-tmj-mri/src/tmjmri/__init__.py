@@ -9,3 +9,10 @@ __version__ = "0.1.0"
 INTENDED_USE = "Research use only — not for clinical decision-making"
 DISCLAIMER_UK = "Результат автоматичного аналізу. Висновок формує лікар."
 DISCLAIMER_EN = "Automated analysis result. The conclusion is made by the clinician."
+# Fixed block on every report (decision 2026-10-31, item 7): static text, not a computed trigger.
+OUT_OF_SCOPE_UK = ("Поза межами оцінки модуля: пухлини, інфекція, переломи, синовіальний хондроматоз, "
+                   "запальні артропатії, позасуглобові знахідки — потрібне читання всього дослідження "
+                   "рентгенологом.")
+OUT_OF_SCOPE_EN = ("Outside the module's assessment: tumours, infection, fractures, synovial chondromatosis, "
+                   "inflammatory arthropathies, extra-articular findings — the whole study must be read by a "
+                   "radiologist.")

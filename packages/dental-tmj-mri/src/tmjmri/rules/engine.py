@@ -19,7 +19,9 @@ Design (docs/adr/0005-rule-engine.md):
 
 from __future__ import annotations
 
+import hashlib
 import itertools
+import json
 import re
 from dataclasses import dataclass, field
 from importlib import resources
@@ -117,10 +119,15 @@ def _as_str_list(value: Any, where: str) -> list[str]:
 class RuleSet:
     """A validated set of decision tables, parameters and domains."""
 
-    def __init__(self, data: Mapping[str, Any], origin: str = "<memory>"):
+    def __init__(self, data: Mapping[str, Any], origin: str = "<memory>", text: str | None = None):
         self.origin = origin
         if not isinstance(data, Mapping):
             raise RulesError(f"{origin}: top level must be a mapping")
+        # Hash of the configuration, written into every report (decision 2026-10-31): the
+        # file bytes when loaded from a file, else a canonical dump of the mapping.
+        payload = text if text is not None else json.dumps(data, sort_keys=True, ensure_ascii=False, default=str)
+        self.sha256: str = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        self.features: Mapping[str, Any] = data.get("features", {}) or {}
         for key in ("rules_version", "params", "domains", "tables"):
             if key not in data:
                 raise RulesError(f"{origin}: missing '{key}'")
@@ -150,6 +157,10 @@ class RuleSet:
                 raise RulesError(f"param '{name}': an approved param needs a source")
             if "allowed" in spec and spec["value"] is not None and spec["value"] not in spec["allowed"]:
                 raise RulesError(f"param '{name}': value {spec['value']!r} not in {spec['allowed']}")
+            if "provisional" in spec and not isinstance(spec["provisional"], bool):
+                raise RulesError(f"param '{name}': 'provisional' must be true or false")
+            if spec.get("provisional") and status != "approved":
+                raise RulesError(f"param '{name}': only an approved value can be provisional")
             params[name] = dict(spec)
         return params
 
@@ -274,6 +285,14 @@ class RuleSet:
     def pending_params(self) -> list[str]:
         return [n for n, s in self.params.items() if s["status"] == "pending"]
 
+    def provisional_params(self) -> list[str]:
+        """Approved values marked preliminary (decision 2026-10-31, assumption 13)."""
+        return [n for n, s in self.params.items() if s.get("provisional")]
+
+    def feature_enabled(self, name: str) -> bool:
+        spec = self.features.get(name) or {}
+        return bool(spec.get("enabled", False))
+
     def domain(self, name: str) -> tuple[str, ...]:
         return self.domains[name]
 
@@ -290,4 +309,4 @@ def load_rules(path: str | Path | None = None) -> RuleSet:
         data = yaml.safe_load(text)
     except yaml.YAMLError as exc:  # pragma: no cover - message passthrough
         raise RulesError(f"{origin}: YAML error: {exc}") from exc
-    return RuleSet(data, origin)
+    return RuleSet(data, origin, text=text)

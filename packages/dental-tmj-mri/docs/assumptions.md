@@ -1,7 +1,8 @@
 # Assumptions
 
-Source: the clinician's answers of 2026-10-29 (verbatim Ukrainian original in
-`docs/inputs/answers-2026-10-29.md`). By decision of the clinician this file contains exactly
+Source: the clinician's answers of 2026-10-29 (items 1–12, verbatim Ukrainian original in
+`docs/inputs/answers-2026-10-29.md`) and decisions of 2026-10-31 (items 13–16,
+`docs/inputs/decisions-2026-10-31.md`). By decision of the clinician this file contains exactly
 these items. Where no fact is available, the most cautious option is taken.
 
 1. Mouth opening is not standardised and its value in mm is unknown; the degree of opening
@@ -29,7 +30,17 @@ these items. Where no fact is available, the most cautious option is taken.
     of Ukraine Resolution No. 759 of 10.06.2026 and the EU AI Act do not apply; the date the
     regulation enters into force is to be checked before any widening of the user group.
 12. 0.55 T and 7 T are accepted without validation; 1.5 T and 3 T are the basis.
+13. The parameter values of the decision of 2026-10-31 (item 5 table: `apex_tolerance_mm`,
+    `translation_min_mm`, `disc_motion_min_mm`, `angle_uncertainty_deg`, `jma_tolerance_mm`)
+    are preliminary; they are marked `provisional: true` in the configuration, whose hash is
+    written into every report.
+14. `normal` requires the disc to be identified and normal on at least one slice in each third
+    of the joint (lateral, central, medial).
+15. The JMA comparison uses chords (MRI: condylar-centre displacement after registration on
+    the temporal bone; JMA: start-to-end distance of the condylar-point trajectory at maximal
+    opening) with a tolerance of 3 mm.
+16. The 12:00 vertical is the S–I axis of the oblique-sagittal image, as a proxy for the
+    perpendicular to the Frankfort horizontal.
 
-Open questions raised by the literature check of 2026-10-30 (for example the Larheim grade
-names in item 7) are tracked in `docs/clinical-definitions.md` §"Open questions" and in the
-stage-0 gate list of `docs/plan.md`, not here.
+Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
+(last section) and in the gate record `docs/gates/stage-0.md`, not here.

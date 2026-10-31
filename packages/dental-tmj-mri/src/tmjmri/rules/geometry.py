@@ -13,8 +13,18 @@ Because "anterior" is defined from the patient axis (-y) and not from screen lef
 the sign does not depend on the joint side or on how a viewer flips the image. This removes
 the classic error of reading "11:30" on an image displayed facing right.
 
-The three candidate 12:00 references of section 4.2 are implemented; which one is primary
-is a [PARAM] (rules param ``primary_reference_method``).
+12:00 references (decision 2026-10-31, item 1; rules params ``primary_reference_method`` and
+``secondary_reference_method``):
+
+* condyle_centre_vertical (primary): the S-I axis of the oblique-sagittal image (patient
+  superior projected into the slice) through the condylar centre, the centre of a circle
+  fitted to the superior contour of the condylar head. Proxy for the perpendicular to the
+  Frankfort plane (Rammelsberg et al. 1997), which needs landmarks outside a TMJ FOV.
+* eminence_slope_perpendicular (secondary): perpendicular to the line from the 12:00 point
+  of the fossa roof to the lowest posterior point of the eminence base (Shaefer et al.
+  2012). Two constructions: through the condylar centre (decision text) or from the
+  midpoint of that line, meeting the condylar surface (Shaefer et al. 2012, section 2.1).
+* frankfort_perpendicular: kept for studies whose field of view shows porion and orbitale.
 """
 
 from __future__ import annotations
@@ -26,10 +36,8 @@ import numpy as np
 
 ANTERIOR_LPS = np.array([0.0, -1.0, 0.0])
 SUPERIOR_LPS = np.array([0.0, 0.0, 1.0])
-# The condyle-eminence option is kept as two methods until the clinician says whether 12:00 is
-# the line itself or its perpendicular (open question 1); reports name the variant used.
-REFERENCE_METHODS = ("frankfort_perpendicular", "slice_vertical", "condyle_eminence_line",
-                     "condyle_eminence_perpendicular")
+REFERENCE_METHODS = ("condyle_centre_vertical", "eminence_slope_perpendicular", "frankfort_perpendicular")
+SECONDARY_CONSTRUCTIONS = ("through_condyle_centre", "segment_midpoint")
 
 
 class GeometryError(ValueError):
@@ -94,29 +102,83 @@ def frame_frankfort_perpendicular(
     return _frame_from_up(up, n)
 
 
-def frame_condyle_eminence(
-    normal: Sequence[float],
-    condyle_center: Sequence[float],
-    eminence_apex: Sequence[float],
-    mode: str,
-) -> tuple[np.ndarray, np.ndarray]:
-    """12:00 derived from the line condylar centre -> articular eminence apex.
+def fit_circle(points: Sequence[Sequence[float]], normal: Sequence[float]) -> tuple[np.ndarray, float]:
+    """Least-squares circle (Kasa fit) through contour points lying in one slice plane.
 
-    Section 4.2 names this option without saying whether 12:00 is perpendicular to the
-    line or the line itself, so ``mode`` must be given explicitly ("perpendicular" or
-    "line"); the clinician's choice is pending (docs/adr/0001).
+    Used for the condylar centre: points on the superior contour of the condylar head on
+    the central slice (decision 2026-10-31, item 1). Returns (centre in LPS mm, radius mm).
+    """
+    pts = np.asarray(points, dtype=float)
+    if pts.ndim != 2 or pts.shape[0] < 3:
+        raise GeometryError("a circle needs at least 3 contour points")
+    n = _unit(np.asarray(normal, dtype=float))
+    e1 = _unit(_in_plane(pts[-1] - pts[0], n))
+    e2 = np.cross(n, e1)
+    origin = pts.mean(axis=0)
+    u = (pts - origin) @ e1
+    v = (pts - origin) @ e2
+    a = np.column_stack([u, v, np.ones_like(u)])
+    rhs = u ** 2 + v ** 2
+    (cu, cv, c), *_ = np.linalg.lstsq(a, rhs, rcond=None)
+    cu, cv = cu / 2.0, cv / 2.0
+    r2 = c + cu ** 2 + cv ** 2
+    if r2 <= 0 or np.linalg.matrix_rank(a) < 3:
+        raise GeometryError("contour points are collinear")
+    return origin + cu * e1 + cv * e2, float(math.sqrt(r2))
+
+
+def frame_condyle_centre_vertical(normal: Sequence[float]) -> tuple[np.ndarray, np.ndarray]:
+    """Primary method: 12:00 = S-I axis of the oblique-sagittal image (proxy for the
+    perpendicular to the Frankfort plane, assumption 16). The angle is measured at the
+    fitted condylar centre."""
+    return frame_slice_vertical(normal)
+
+
+def frame_eminence_slope_perpendicular(
+    normal: Sequence[float],
+    fossa_roof_point: Sequence[float],
+    eminence_base_point: Sequence[float],
+    condyle_centre: Sequence[float],
+    condyle_radius_mm: float | None = None,
+    construction: str = "through_condyle_centre",
+) -> tuple[np.ndarray, np.ndarray]:
+    """Secondary method (Shaefer et al. 2012): reference perpendicular to the line from the
+    12:00 point of the fossa roof to the lowest posterior point of the eminence base.
+
+    * ``through_condyle_centre`` (decision 2026-10-31): 12:00 = that perpendicular, drawn
+      through the condylar centre, pointing superiorly.
+    * ``segment_midpoint`` (Shaefer et al. 2012, section 2.1): the perpendicular is drawn
+      from the midpoint of the line; the reference point is where it meets the superior
+      condylar surface (the fitted circle). 12:00 = direction from the condylar centre to
+      that point, so "posterior band anterior of the point" = angle > 0.
+
+    Returns (up, anterior) for :func:`clock_angle_deg` at the condylar centre.
     """
     n = np.asarray(normal, dtype=float)
-    line = _unit(_in_plane(np.asarray(eminence_apex, float) - np.asarray(condyle_center, float), n))
-    if mode == "perpendicular":
-        up = np.cross(n, line)
-        if float(np.dot(up, SUPERIOR_LPS)) < 0:
-            up = -up
-    elif mode == "line":
-        up = line
-    else:
-        raise GeometryError("mode must be 'perpendicular' or 'line'")
-    return _frame_from_up(up, n)
+    fossa = np.asarray(fossa_roof_point, dtype=float)
+    base = np.asarray(eminence_base_point, dtype=float)
+    centre = np.asarray(condyle_centre, dtype=float)
+    slope = _unit(_in_plane(base - fossa, n))
+    perp = np.cross(_unit(n), slope)
+    if float(np.dot(perp, SUPERIOR_LPS)) < 0:
+        perp = -perp
+    if construction == "through_condyle_centre":
+        return _frame_from_up(perp, n)
+    if construction != "segment_midpoint":
+        raise GeometryError(f"construction must be one of {SECONDARY_CONSTRUCTIONS}")
+    if condyle_radius_mm is None or condyle_radius_mm <= 0:
+        raise GeometryError("segment_midpoint needs the condylar radius")
+    mid = (fossa + base) / 2.0
+    # intersection of the line mid + s * perp with the circle |p - centre| = r (in plane)
+    d = _in_plane(mid - centre, n)
+    b = float(np.dot(d, perp))
+    c = float(np.dot(d, d)) - condyle_radius_mm ** 2
+    disc = b * b - c
+    if disc < 0:
+        raise GeometryError("the perpendicular from the midpoint does not meet the condyle")
+    s_hi = -b + math.sqrt(disc)                 # the superior intersection
+    point = centre + d + s_hi * perp
+    return _frame_from_up(point - centre, n)
 
 
 def clock_angle_deg(

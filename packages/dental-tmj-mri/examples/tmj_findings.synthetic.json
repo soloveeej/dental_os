@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.1.0",
+  "schema_version": "0.2.0",
   "generated_at": "2026-10-30T12:00:00+00:00",
   "software": {
     "name": "dental-tmj-mri",
@@ -49,10 +49,7 @@
       "laterality_confidence": null,
       "disc_closed": {
         "status": "assessed",
-        "reasons": [
-          "param_pending:angle_uncertainty_deg",
-          "param_pending:primary_reference_method"
-        ],
+        "reasons": [],
         "confidence": null,
         "validation_status": "research",
         "needs_review": false,
@@ -149,23 +146,25 @@
         "summary": "ddwr",
         "position_detail": "anterior",
         "pb_angle_by_method": {
-          "slice_vertical": 48.0,
-          "condyle_eminence_perpendicular": 50.0,
+          "condyle_centre_vertical": 48.0,
+          "eminence_slope_perpendicular": 38.0,
           "frankfort_perpendicular": null
         },
         "pb_clock_by_method": {
-          "slice_vertical": "10:24",
-          "condyle_eminence_perpendicular": "10:20",
+          "condyle_centre_vertical": "10:24",
+          "eminence_slope_perpendicular": "10:44",
           "frankfort_perpendicular": null
         },
         "pb_criterion_by_method": {
-          "slice_vertical": "anterior",
-          "condyle_eminence_perpendicular": "anterior"
+          "condyle_centre_vertical": "anterior",
+          "eminence_slope_perpendicular": "anterior"
         },
         "pb_criterion": "anterior",
+        "pb_borderline": false,
         "iz_criterion": "anterior",
-        "reference_method": "consensus",
-        "drace_enzmann_within_10deg": false,
+        "reference_method": "condyle_centre_vertical",
+        "secondary_reference_method": "eminence_slope_perpendicular",
+        "beyond_drace_10deg": true,
         "per_slice": [
           {
             "slice_role": "lateral",
@@ -173,12 +172,14 @@
             "slice_index": 3,
             "visibility": "visible",
             "pb_angle_by_method": {
-              "slice_vertical": 48.0,
-              "condyle_eminence_perpendicular": 50.0,
+              "condyle_centre_vertical": 48.0,
+              "eminence_slope_perpendicular": 38.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
+            "pb_borderline": false,
             "iz_criterion": "anterior",
+            "condyle_radius_mm": null,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -188,12 +189,14 @@
             "slice_index": 5,
             "visibility": "visible",
             "pb_angle_by_method": {
-              "slice_vertical": 48.0,
-              "condyle_eminence_perpendicular": 50.0,
+              "condyle_centre_vertical": 48.0,
+              "eminence_slope_perpendicular": 38.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
+            "pb_borderline": false,
             "iz_criterion": "anterior",
+            "condyle_radius_mm": null,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -203,12 +206,14 @@
             "slice_index": 7,
             "visibility": "visible",
             "pb_angle_by_method": {
-              "slice_vertical": 48.0,
-              "condyle_eminence_perpendicular": 50.0,
+              "condyle_centre_vertical": 48.0,
+              "eminence_slope_perpendicular": 38.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
+            "pb_borderline": false,
             "iz_criterion": "anterior",
+            "condyle_radius_mm": null,
             "category": "displaced",
             "rule_id": "DCS-03"
           }
@@ -216,10 +221,7 @@
       },
       "disc_open": {
         "status": "assessed",
-        "reasons": [
-          "disc_motion_unknown",
-          "translation_threshold_pending"
-        ],
+        "reasons": [],
         "confidence": null,
         "validation_status": "research",
         "needs_review": false,
@@ -238,25 +240,25 @@
             "table": "opening_adequacy",
             "rule_id": "OA-04",
             "rule_status": "approved",
-            "source": "Section 4.3 with assumption 1: opening judged from the image only; mm threshold not yet approved",
+            "source": "Decision 2026-10-31, item 4",
             "inputs": {
-              "reaches_posterior_slope": "yes",
-              "translation": "param_pending"
+              "opened": "yes",
+              "category": "to_apex"
             },
             "outputs": {
-              "adequate": "yes"
+              "opening": "to_apex"
             }
           },
           {
             "table": "reduction_slice",
             "rule_id": "RS-05",
             "rule_status": "approved",
-            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at maximal opening",
+            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at opening; decision 2026-10-31 item 4: valid also at submaximal opening",
             "inputs": {
               "closed": "displaced",
-              "adequate": "yes",
+              "opening": "to_apex",
               "iz_open": "between",
-              "disc_moves": "unknown"
+              "disc_moves": "yes"
             },
             "outputs": {
               "reduction": "yes"
@@ -267,12 +269,12 @@
             "table": "reduction_slice",
             "rule_id": "RS-05",
             "rule_status": "approved",
-            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at maximal opening",
+            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at opening; decision 2026-10-31 item 4: valid also at submaximal opening",
             "inputs": {
               "closed": "displaced",
-              "adequate": "yes",
+              "opening": "to_apex",
               "iz_open": "between",
-              "disc_moves": "unknown"
+              "disc_moves": "yes"
             },
             "outputs": {
               "reduction": "yes"
@@ -283,12 +285,12 @@
             "table": "reduction_slice",
             "rule_id": "RS-05",
             "rule_status": "approved",
-            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at maximal opening",
+            "source": "Section 4.3 DDwR: intermediate zone between condyle and eminence at opening; decision 2026-10-31 item 4: valid also at submaximal opening",
             "inputs": {
               "closed": "displaced",
-              "adequate": "yes",
+              "opening": "to_apex",
               "iz_open": "between",
-              "disc_moves": "unknown"
+              "disc_moves": "yes"
             },
             "outputs": {
               "reduction": "yes"
@@ -311,7 +313,7 @@
           }
         ],
         "reduction": "yes",
-        "opening_adequate": "yes",
+        "opening_adequacy": "to_apex",
         "opening_standardized": null,
         "mouth_state_source": "description_tokens",
         "ddwor_subtype": "not_applicable",
@@ -383,18 +385,15 @@
         "category": "not_assessable"
       },
       "condyle_mobility": {
-        "status": "not_assessable",
-        "reasons": [
-          "param_pending:apex_tolerance_mm",
-          "param_pending:mobility_thresholds"
-        ],
+        "status": "assessed",
+        "reasons": [],
         "confidence": null,
         "validation_status": "research",
         "needs_review": false,
         "evidence": [],
         "rule_trace": [],
-        "translation_category": "not_assessable",
-        "mobility": "not_assessable",
+        "translation_category": "to_apex",
+        "mobility": "to_apex",
         "condyle_translation_mm": 14.2,
         "apex_offset_mm": 0.4
       },
@@ -410,33 +409,36 @@
             "table": "effusion_grade",
             "rule_id": "EG-03",
             "rule_status": "approved",
-            "source": "Mapping Larheim -> RDC/TMD: our decision 2026-10-29 (assumption 7)",
+            "source": "Larheim et al. 2001a; mapping: assumption 7",
             "inputs": {
-              "sequence_ok": "yes",
-              "larheim": "moderate"
+              "sequence": "reference",
+              "larheim": "moderate",
+              "rdc_direct": "unknown"
             },
             "outputs": {
               "rdc_tmd": "slight",
-              "larheim": "moderate"
+              "larheim": "moderate",
+              "basis": "reference_sequence"
             }
           },
           {
             "table": "effusion_binary",
-            "rule_id": "EB-02",
+            "rule_id": "EB-04",
             "rule_status": "approved",
-            "source": "Westesson & Brooks 1992: more than one line of high T2 signal in the upper or lower joint space (criterion quoted by Igarashi & Kobayashi 2022; primary text not accessed)",
+            "source": "RDC/TMD image analysis (Ahmad et al. 2009): absent or slight = not present",
             "inputs": {
-              "sequence_ok": "yes",
-              "more_than_line": "yes"
+              "rdc": "slight",
+              "more_than_line": "no"
             },
             "outputs": {
-              "binary": "present"
+              "binary": "absent"
             }
           }
         ],
         "rdc_tmd": "slight",
         "larheim": "moderate",
-        "binary": "present",
+        "binary": "absent",
+        "grading_basis": "reference_sequence",
         "area_mm2": null,
         "volume_mm3": null
       },
@@ -472,7 +474,7 @@
       "retrodiscal": {
         "status": "not_implemented",
         "reasons": [
-          "no_model_yet"
+          "not_before_stage_b"
         ],
         "confidence": null,
         "validation_status": "research",
@@ -506,7 +508,7 @@
       "lateral_pterygoid": {
         "status": "not_implemented",
         "reasons": [
-          "no_model_yet"
+          "not_planned"
         ],
         "confidence": null,
         "validation_status": "research",
@@ -526,10 +528,22 @@
         }
       ],
       "wilkes_imaging_estimate": {
-        "status": "not_implemented",
+        "status": "not_in_v1",
         "stage": null,
         "confidence": null,
         "label": "imaging-based estimate"
+      },
+      "radiologist_reading_recommended": "unknown",
+      "routing_reasons": [
+        "not_assessed:edema_and_sclerosis",
+        "not_assessed:loose_body"
+      ],
+      "instrument_check": {
+        "comparison": "jma_chord_vs_mri_chord",
+        "result": "not_assessable",
+        "reasons": [
+          "jma_comparison_not_enabled"
+        ]
       },
       "limitations": [
         "opening_not_standardized_unknown",
@@ -547,10 +561,7 @@
       "laterality_confidence": null,
       "disc_closed": {
         "status": "assessed",
-        "reasons": [
-          "param_pending:angle_uncertainty_deg",
-          "param_pending:primary_reference_method"
-        ],
+        "reasons": [],
         "confidence": null,
         "validation_status": "research",
         "needs_review": false,
@@ -647,23 +658,25 @@
         "summary": "ddwor",
         "position_detail": "rotational_anteromedial",
         "pb_angle_by_method": {
-          "slice_vertical": 70.0,
-          "condyle_eminence_perpendicular": 72.0,
+          "condyle_centre_vertical": 70.0,
+          "eminence_slope_perpendicular": 60.0,
           "frankfort_perpendicular": null
         },
         "pb_clock_by_method": {
-          "slice_vertical": "9:40",
-          "condyle_eminence_perpendicular": "9:36",
+          "condyle_centre_vertical": "9:40",
+          "eminence_slope_perpendicular": "10:00",
           "frankfort_perpendicular": null
         },
         "pb_criterion_by_method": {
-          "slice_vertical": "anterior",
-          "condyle_eminence_perpendicular": "anterior"
+          "condyle_centre_vertical": "anterior",
+          "eminence_slope_perpendicular": "anterior"
         },
         "pb_criterion": "anterior",
+        "pb_borderline": false,
         "iz_criterion": "anterior",
-        "reference_method": "consensus",
-        "drace_enzmann_within_10deg": false,
+        "reference_method": "condyle_centre_vertical",
+        "secondary_reference_method": "eminence_slope_perpendicular",
+        "beyond_drace_10deg": true,
         "per_slice": [
           {
             "slice_role": "lateral",
@@ -671,12 +684,14 @@
             "slice_index": 3,
             "visibility": "visible",
             "pb_angle_by_method": {
-              "slice_vertical": 70.0,
-              "condyle_eminence_perpendicular": 72.0,
+              "condyle_centre_vertical": 70.0,
+              "eminence_slope_perpendicular": 60.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
+            "pb_borderline": false,
             "iz_criterion": "anterior",
+            "condyle_radius_mm": null,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -686,12 +701,14 @@
             "slice_index": 5,
             "visibility": "visible",
             "pb_angle_by_method": {
-              "slice_vertical": 70.0,
-              "condyle_eminence_perpendicular": 72.0,
+              "condyle_centre_vertical": 70.0,
+              "eminence_slope_perpendicular": 60.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
+            "pb_borderline": false,
             "iz_criterion": "anterior",
+            "condyle_radius_mm": null,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -701,12 +718,14 @@
             "slice_index": 7,
             "visibility": "visible",
             "pb_angle_by_method": {
-              "slice_vertical": 70.0,
-              "condyle_eminence_perpendicular": 72.0,
+              "condyle_centre_vertical": 70.0,
+              "eminence_slope_perpendicular": 60.0,
               "frankfort_perpendicular": null
             },
             "pb_criterion": "anterior",
+            "pb_borderline": false,
             "iz_criterion": "anterior",
+            "condyle_radius_mm": null,
             "category": "displaced",
             "rule_id": "DCS-03"
           }
@@ -715,12 +734,11 @@
       "disc_open": {
         "status": "assessed",
         "reasons": [
-          "disc_motion_unknown",
-          "translation_threshold_pending"
+          "non_reduction_may_reflect_submaximal_opening"
         ],
         "confidence": null,
         "validation_status": "research",
-        "needs_review": false,
+        "needs_review": true,
         "evidence": [
           {
             "kind": "key_slice",
@@ -734,27 +752,27 @@
         "rule_trace": [
           {
             "table": "opening_adequacy",
-            "rule_id": "OA-04",
+            "rule_id": "OA-03",
             "rule_status": "approved",
-            "source": "Section 4.3 with assumption 1: opening judged from the image only; mm threshold not yet approved",
+            "source": "Decision 2026-10-31, item 4: opening adequacy = category of section 4.6",
             "inputs": {
-              "reaches_posterior_slope": "yes",
-              "translation": "param_pending"
+              "opened": "yes",
+              "category": "less_than_apex"
             },
             "outputs": {
-              "adequate": "yes"
+              "opening": "less_than_apex"
             }
           },
           {
             "table": "reduction_slice",
             "rule_id": "RS-06",
             "rule_status": "approved",
-            "source": "Section 4.3 DDwoR: intermediate zone stays anterior to the condyle",
+            "source": "Decision 2026-10-31, item 4: the image cannot tell 'did not open' from 'cannot open because of a lock'",
             "inputs": {
               "closed": "displaced",
-              "adequate": "yes",
+              "opening": "less_than_apex",
               "iz_open": "anterior",
-              "disc_moves": "unknown"
+              "disc_moves": "no"
             },
             "outputs": {
               "reduction": "no"
@@ -765,12 +783,12 @@
             "table": "reduction_slice",
             "rule_id": "RS-06",
             "rule_status": "approved",
-            "source": "Section 4.3 DDwoR: intermediate zone stays anterior to the condyle",
+            "source": "Decision 2026-10-31, item 4: the image cannot tell 'did not open' from 'cannot open because of a lock'",
             "inputs": {
               "closed": "displaced",
-              "adequate": "yes",
+              "opening": "less_than_apex",
               "iz_open": "anterior",
-              "disc_moves": "unknown"
+              "disc_moves": "no"
             },
             "outputs": {
               "reduction": "no"
@@ -781,12 +799,12 @@
             "table": "reduction_slice",
             "rule_id": "RS-06",
             "rule_status": "approved",
-            "source": "Section 4.3 DDwoR: intermediate zone stays anterior to the condyle",
+            "source": "Decision 2026-10-31, item 4: the image cannot tell 'did not open' from 'cannot open because of a lock'",
             "inputs": {
               "closed": "displaced",
-              "adequate": "yes",
+              "opening": "less_than_apex",
               "iz_open": "anterior",
-              "disc_moves": "unknown"
+              "disc_moves": "no"
             },
             "outputs": {
               "reduction": "no"
@@ -809,7 +827,7 @@
           }
         ],
         "reduction": "no",
-        "opening_adequate": "yes",
+        "opening_adequacy": "less_than_apex",
         "opening_standardized": null,
         "mouth_state_source": "description_tokens",
         "ddwor_subtype": "with_limited_opening",
@@ -881,18 +899,15 @@
         "category": "not_assessable"
       },
       "condyle_mobility": {
-        "status": "not_assessable",
-        "reasons": [
-          "param_pending:apex_tolerance_mm",
-          "param_pending:mobility_thresholds"
-        ],
+        "status": "assessed",
+        "reasons": [],
         "confidence": null,
         "validation_status": "research",
         "needs_review": false,
         "evidence": [],
         "rule_trace": [],
-        "translation_category": "not_assessable",
-        "mobility": "not_assessable",
+        "translation_category": "less_than_apex",
+        "mobility": "less_than_apex",
         "condyle_translation_mm": 9.0,
         "apex_offset_mm": -4.0
       },
@@ -908,23 +923,25 @@
             "table": "effusion_grade",
             "rule_id": "EG-04",
             "rule_status": "approved",
-            "source": "Mapping Larheim -> RDC/TMD: our decision 2026-10-29 (assumption 7)",
+            "source": "Larheim et al. 2001a; mapping: assumption 7",
             "inputs": {
-              "sequence_ok": "yes",
-              "larheim": "marked"
+              "sequence": "reference",
+              "larheim": "marked",
+              "rdc_direct": "unknown"
             },
             "outputs": {
               "rdc_tmd": "frank",
-              "larheim": "marked"
+              "larheim": "marked",
+              "basis": "reference_sequence"
             }
           },
           {
             "table": "effusion_binary",
             "rule_id": "EB-02",
             "rule_status": "approved",
-            "source": "Westesson & Brooks 1992: more than one line of high T2 signal in the upper or lower joint space (criterion quoted by Igarashi & Kobayashi 2022; primary text not accessed)",
+            "source": "RDC/TMD image analysis (Ahmad et al. 2009): effusion present = frank (decision 2026-10-31, item 2)",
             "inputs": {
-              "sequence_ok": "yes",
+              "rdc": "frank",
               "more_than_line": "yes"
             },
             "outputs": {
@@ -935,21 +952,36 @@
         "rdc_tmd": "frank",
         "larheim": "marked",
         "binary": "present",
+        "grading_basis": "reference_sequence",
         "area_mm2": null,
         "volume_mm3": null
       },
       "bone_marrow": {
-        "status": "not_implemented",
-        "reasons": [
-          "no_model_yet"
-        ],
+        "status": "assessed",
+        "reasons": [],
         "confidence": null,
         "validation_status": "research",
         "needs_review": false,
         "evidence": [],
-        "rule_trace": [],
-        "category": "not_assessable",
-        "osteonecrosis_suspected": "unknown"
+        "rule_trace": [
+          {
+            "table": "marrow",
+            "rule_id": "MA-03",
+            "rule_status": "approved",
+            "source": "Larheim et al. 1999, 2001",
+            "inputs": {
+              "sequence_ok": "yes",
+              "edema": "yes",
+              "sclerosis": "no"
+            },
+            "outputs": {
+              "category": "edema",
+              "osteonecrosis_suspected": "no"
+            }
+          }
+        ],
+        "category": "edema",
+        "osteonecrosis_suspected": "no"
       },
       "osseous": {
         "status": "assessed",
@@ -996,7 +1028,7 @@
       "retrodiscal": {
         "status": "not_implemented",
         "reasons": [
-          "no_model_yet"
+          "not_before_stage_b"
         ],
         "confidence": null,
         "validation_status": "research",
@@ -1022,7 +1054,7 @@
       "lateral_pterygoid": {
         "status": "not_implemented",
         "reasons": [
-          "no_model_yet"
+          "not_planned"
         ],
         "confidence": null,
         "validation_status": "research",
@@ -1042,10 +1074,21 @@
         }
       ],
       "wilkes_imaging_estimate": {
-        "status": "not_implemented",
+        "status": "not_in_v1",
         "stage": null,
         "confidence": null,
         "label": "imaging-based estimate"
+      },
+      "radiologist_reading_recommended": "yes",
+      "routing_reasons": [
+        "marked_or_extensive_effusion_with_marrow_change"
+      ],
+      "instrument_check": {
+        "comparison": "jma_chord_vs_mri_chord",
+        "result": "not_assessable",
+        "reasons": [
+          "jma_comparison_not_enabled"
+        ]
       },
       "limitations": [
         "opening_not_standardized_unknown",
@@ -1053,13 +1096,27 @@
       ],
       "needs_review": true,
       "review_reasons": [
-        "laterality_not_confirmed"
+        "laterality_not_confirmed",
+        "non_reduction_may_reflect_submaximal_opening"
       ]
     }
   ],
   "red_flags_assessed": false,
+  "out_of_scope_notice": {
+    "uk": "Поза межами оцінки модуля: пухлини, інфекція, переломи, синовіальний хондроматоз, запальні артропатії, позасуглобові знахідки — потрібне читання всього дослідження рентгенологом.",
+    "en": "Outside the module's assessment: tumours, infection, fractures, synovial chondromatosis, inflammatory arthropathies, extra-articular findings — the whole study must be read by a radiologist."
+  },
   "models": {},
-  "rules_version": "0.1.1",
+  "rules_version": "0.2.0",
+  "rules_sha256": "d5ca9ebd7cad5ad6d861cfc42cb1c7514522c85becb4f8744994efd3c9c80bb4",
+  "rules_provisional_params": [
+    "secondary_construction",
+    "angle_uncertainty_deg",
+    "apex_tolerance_mm",
+    "translation_min_mm",
+    "disc_motion_min_mm",
+    "jma_tolerance_mm"
+  ],
   "report_text": {
     "uk": null,
     "en": null

@@ -36,6 +36,22 @@ Status per item: VERIFIED (primary, verbatim), PARTIAL, SECONDARY, NOT FOUND.
 | 27 | AAOMR/AAOP: PD or T1 closed and open mouth for suspected DD; T2 when effusion suspected; corrected sagittal and coronal | VERIFIED | Mallya et al. 2022 (co-published J Oral Facial Pain Headache 2023) |
 | 28 | TISC authors | CORRECTED | Ju D, Kim C, Jung S et al. (not "Lee C et al.") |
 
+## Addendum, 2026-10-31: sources of the clinician's decisions
+
+Same method (PubMed metadata and abstracts; PMC full text for Shaefer et al. 2012).
+
+| # | Item (decision 2026-10-31) | Status | Source and verbatim evidence |
+|---|---|---|---|
+| 29 | Vertical perpendicular to the Frankfort plane through the middle of the condyle; angle to the "posterior-most aspect of the disk" | VERIFIED (abstract) | Rammelsberg et al. 1997: "a line through the middle of the condyle and perpendicular to the Frankfort plane and a line through the same midpoint of the condyle and tangential to the posterior-most aspect of the disk" |
+| 30 | Up to +15° medial and +30° lateral = normal variation | VERIFIED (abstract) | Rammelsberg et al. 1997: "disk positions of up to +15 degrees on medial tomograms and +30 degrees on lateral tomograms should be regarded as normal variations" |
+| 31 | IZ = the most accurate single criterion | VERIFIED (abstract) | Orsini et al. 1999: "The intermediate zone criterion was the criterion that most accurately reflected the condition of the joint" |
+| 32 | Eminence-slope perpendicular reference; sensitivity 0.64 vs 0.94, specificity 0.95 vs 0.36 against arthralgia, 58 joints | VERIFIED (abstract, full text) | Shaefer et al. 2012: "sensitivity decreased 30% using the alternative versus the standard protocol (0.6389 versus 0.9444), while specificity increased 60% (0.9545 versus 0.3636)"; all subjects met ADDwR criteria |
+| 33 | Construction of the perpendicular | **DIFFERS from the decision** | Shaefer et al. 2012, §2.1: "The tangent for the slope of the eminence is determined by a line drawn between the 12 o'clock position of the glenoid fossa and the most inferior posterior point of the base of the articular eminence. The perpendicular line to this tangent is taken from the midpoint of the distance between [them]"; reference = "the point on the superior surface of the condyle that intersects with a plane perpendicular to the posterior slope". The decision draws it through the condylar centre. Decision rule: "An angle greater than zero degrees was recorded as anterior disc displacement" (§2.4.1) |
+| 34 | FS T2 detects effusion more often and agrees better with pain | VERIFIED (abstract) | Tanaka et al. 2002: detection rate "significantly greater"; κ 0.66 (FS) vs 0.56 (conventional) |
+| 35 | Tanaka et al. 2002 DOI | **CORRECTED** | The decisions document links 10.1259/dmfr/88397595, which did not resolve on 2026-10-31; PubMed: doi:10.1038/sj.dmfr.4600713 (resolves to DMFR 31(5):305) |
+| 36 | Larheim 2001a: reference films; effusion = more than the volunteers' maximum | VERIFIED (abstract) | "the amount of TMJ fluid was graded bilaterally according to a set of reference films"; effusion "defined as an amount of fluid that exceeded the maximum amount seen in a control group of asymptomatic volunteers" |
+| 37 | Larheim 2001a grade names none_or_minimal / moderate / marked / extensive | NOT FOUND (abstract has no names) | Clinician's decision; not contradicted |
+
 ## References
 
 - Ahmad M, Hollender L, Anderson Q, et al. Research diagnostic criteria for temporomandibular disorders (RDC/TMD): development of image analysis criteria and examiner reliability for image analysis. Oral Surg Oral Med Oral Pathol Oral Radiol Endod 2009;107:844–860. doi:10.1016/j.tripleo.2009.02.023. PMC3139469.
@@ -49,6 +65,10 @@ Status per item: VERIFIED (primary, verbatim), PARTIAL, SECONDARY, NOT FOUND.
 - Orsini MG, Kuboki T, Terada S, et al. Diagnostic value of 4 criteria to interpret temporomandibular joint normal disk position on magnetic resonance images. Oral Surg Oral Med Oral Pathol Oral Radiol Endod 1998;86:489–497. doi:10.1016/s1079-2104(98)90380-8.
 - Murakami S, Takahashi A, Nishiyama H, et al. Magnetic resonance evaluation of the temporomandibular joint disc position and configuration. Dentomaxillofac Radiol 1993;22:205–207. doi:10.1259/dmfr.22.4.8181648.
 - Westesson PL, Brooks SL. Temporomandibular joint: relationship between MR evidence of effusion and the presence of pain and disk displacement. AJR 1992;159:559–563. doi:10.2214/ajr.159.3.1503025.
+- Rammelsberg P, Pospiech PR, Jäger L, Pho Duc JM, Böhm AO, Gernet W. Variability of disk position in asymptomatic volunteers and patients with internal derangements of the TMJ. Oral Surg Oral Med Oral Pathol Oral Radiol Endod 1997;83:393–399. doi:10.1016/s1079-2104(97)90248-1. PMID 9084204.
+- Orsini MG, Kuboki T, Terada S, Matsuka Y, Yatani H, Yamashita A. Clinical predictability of temporomandibular joint disc displacement. J Dent Res 1999;78:650–660. doi:10.1177/00220345990780020401. PMID 10029463.
+- Shaefer JR, Riley CJ, Caruso P, Keith D. Analysis of criteria for MRI diagnosis of TMJ disc displacement and arthralgia. Int J Dent 2012;2012:283163. doi:10.1155/2012/283163. PMC3523517.
+- Tanaka T, Morimoto Y, Masumi S, Tominaga K, Ohba T. Utility of frequency-selective fat saturation T2-weighted MR images for the detection of joint effusion in the temporomandibular joint. Dentomaxillofac Radiol 2002;31:305–312. doi:10.1038/sj.dmfr.4600713. PMID 12203129.
 - Pullinger AG, Hollender L, Solberg WK, Petersson A. A tomographic study of mandibular condyle position in an asymptomatic population. J Prosthet Dent 1985;53:706–713. doi:10.1016/0022-3913(85)90029-0.
 - Pullinger A, Hollender L. Variation in condyle-fossa relationships according to different methods of evaluation in tomograms. Oral Surg Oral Med Oral Pathol 1986;62:719–727. doi:10.1016/0030-4220(86)90270-7. PMID 3467295 (metadata and abstract checked in PubMed on 2026-10-30: linear measurement of the closest anterior and posterior joint spaces had the greatest concordance with subjective evaluation).
 - Pullinger AG, Solberg WK, Hollender L, Guichet D. Tomographic analysis of mandibular condyle position in diagnostic subgroups of temporomandibular disorders. J Prosthet Dent 1986;55:723–729. doi:10.1016/0022-3913(86)90450-6. PMID 3459874 (metadata checked in PubMed on 2026-10-30; no abstract).

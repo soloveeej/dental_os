@@ -57,19 +57,64 @@ def test_clock_strings():
     assert g.clock_to_angle("12:30") == pytest.approx(-15.0)
 
 
-def test_frankfort_and_condyle_eminence_frames():
+def test_frankfort_frame():
     n = _oblique_sagittal_normal("R", 0.0)        # true sagittal: normal = +x
     porion = np.array([-50.0, 30.0, 0.0])
     orbitale = np.array([-50.0, -40.0, 0.0])      # FH horizontal in this synthetic head
     up, ant = g.frame_frankfort_perpendicular(n, porion, orbitale)
     assert up == pytest.approx(np.array([0.0, 0.0, 1.0]))
     assert ant == pytest.approx(np.array([0.0, -1.0, 0.0]))
-    center = np.array([-50.0, 0.0, 0.0])
-    apex = np.array([-50.0, -10.0, -5.0])          # eminence anterior-inferior of the condyle
-    up2, _ = g.frame_condyle_eminence(n, center, apex, "perpendicular")
-    assert up2[2] > 0 and float(np.dot(up2, apex - center)) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_condylar_centre_from_superior_contour():
+    # Decision 2026-10-31: centre of the circle fitted to the superior contour of the head.
+    n = _oblique_sagittal_normal("R", 0.0)
+    centre, r = np.array([-50.0, 2.0, -18.0]), 5.0
+    up, ant = g.frame_slice_vertical(n)
+    contour = [centre + r * (math.cos(math.radians(t)) * up + math.sin(math.radians(t)) * ant)
+               for t in range(-70, 71, 10)]        # upper arc only
+    c_fit, r_fit = g.fit_circle(contour, n)
+    assert c_fit == pytest.approx(centre, abs=1e-6) and r_fit == pytest.approx(r, abs=1e-6)
     with pytest.raises(g.GeometryError):
-        g.frame_condyle_eminence(n, center, apex, "unspecified")
+        g.fit_circle(contour[:2], n)
+
+
+def _eminence_scene():
+    """True sagittal right joint: fossa roof above, eminence base anterior-inferior."""
+    n = _oblique_sagittal_normal("R", 0.0)
+    centre = np.array([-50.0, 0.0, 0.0])
+    fossa = np.array([-50.0, 0.0, 8.0])            # 12:00 point of the fossa roof
+    base = np.array([-50.0, -8.0, 0.0])            # lowest posterior point of the eminence base
+    return n, centre, fossa, base
+
+
+def test_eminence_slope_perpendicular_through_centre():
+    n, centre, fossa, base = _eminence_scene()
+    up, ant = g.frame_eminence_slope_perpendicular(n, fossa, base, centre)
+    slope = base - fossa
+    assert float(np.dot(up, slope)) == pytest.approx(0.0, abs=1e-9) and up[2] > 0
+    # slope runs down and forward at 45 deg, so its perpendicular leans 45 deg forward:
+    # a posterior band straight above the centre is 45 deg BEHIND this reference
+    pb = centre + np.array([0.0, 0.0, 5.0])
+    assert g.clock_angle_deg(centre, pb, up, ant) == pytest.approx(-45.0)
+
+
+def test_eminence_slope_perpendicular_from_segment_midpoint():
+    # Shaefer et al. 2012, section 2.1: perpendicular from the midpoint, reference point where
+    # it meets the condylar surface; the angle differs from the through-centre construction.
+    n, _, fossa, base = _eminence_scene()
+    centre = np.array([-50.0, 3.0, -1.0])           # condyle seated posteriorly: off the bisector
+    up_c, ant_c = g.frame_eminence_slope_perpendicular(n, fossa, base, centre)
+    up_m, ant_m = g.frame_eminence_slope_perpendicular(n, fossa, base, centre, condyle_radius_mm=5.0,
+                                                       construction="segment_midpoint")
+    pb = centre + np.array([0.0, -1.0, 4.9])
+    a_c = g.clock_angle_deg(centre, pb, up_c, ant_c)
+    a_m = g.clock_angle_deg(centre, pb, up_m, ant_m)
+    assert abs(a_c - a_m) > 1.0                      # the two constructions are not equivalent
+    with pytest.raises(g.GeometryError):
+        g.frame_eminence_slope_perpendicular(n, fossa, base, centre, construction="segment_midpoint")
+    with pytest.raises(g.GeometryError):
+        g.frame_eminence_slope_perpendicular(n, fossa, base, centre, construction="other")
 
 
 def test_axial_slice_has_no_vertical_reference():

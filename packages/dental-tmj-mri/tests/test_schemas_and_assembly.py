@@ -53,36 +53,43 @@ def test_examples_are_valid_and_carry_disclaimers():
     assert f["intended_use"].startswith("Research use only")
     assert f["disclaimer"]["uk"] == "Результат автоматичного аналізу. Висновок формує лікар."
     assert f["red_flags_assessed"] is False
+    assert f["out_of_scope_notice"]["uk"].startswith("Поза межами оцінки модуля")
+    assert len(f["rules_sha256"]) == 64 and "angle_uncertainty_deg" in f["rules_provisional_params"]
     right, left = f["joints"]
     assert right["disc_closed"]["summary"] == "ddwr"
     assert right["disc_closed"]["position_detail"] == "anterior"
-    assert right["disc_closed"]["pb_clock_by_method"]["slice_vertical"] == "10:24"
+    assert right["disc_closed"]["reference_method"] == "condyle_centre_vertical"
+    assert right["disc_closed"]["pb_clock_by_method"]["condyle_centre_vertical"] == "10:24"
+    assert right["disc_closed"]["beyond_drace_10deg"] is True
+    assert right["disc_open"]["opening_adequacy"] == "to_apex"
+    # loose bodies come with stage (в) and the right marrow is not assessed in this example:
+    # routing cannot say "no" and names what is missing
+    assert right["radiologist_reading_recommended"] == "unknown"
+    assert right["routing_reasons"] == ["not_assessed:edema_and_sclerosis", "not_assessed:loose_body"]
     assert left["disc_closed"]["summary"] == "ddwor"
     assert left["disc_closed"]["position_detail"] == "rotational_anteromedial"
     assert left["disc_open"]["ddwor_subtype"] == "with_limited_opening"
-    assert left["effusion"]["rdc_tmd"] == "frank"
+    assert left["disc_open"]["opening_adequacy"] == "less_than_apex"
+    assert "non_reduction_may_reflect_submaximal_opening" in left["disc_open"]["reasons"]
+    assert left["effusion"]["rdc_tmd"] == "frank" and left["effusion"]["grading_basis"] == "reference_sequence"
+    assert left["radiologist_reading_recommended"] == "yes"
     assert left["osseous"]["djd_category"] == "indeterminate"
     assert left["osseous"]["modality_basis"] == "MRI_suspicion"
+    assert left["wilkes_imaging_estimate"]["status"] == "not_in_v1"
     # every joint needs review in v1: the side is never confirmed automatically
     for j in f["joints"]:
         assert j["needs_review"] and "laterality_not_confirmed" in j["review_reasons"]
         assert "red_flags_not_assessed" in j["limitations"]
         assert j["disc_closed"]["validation_status"] == "research"
         assert all(t["rule_id"] for t in j["disc_closed"]["rule_trace"])
+        assert j["instrument_check"]["result"] == "not_assessable"     # JMA rule disabled
     flags = docs["tmj_flags"]
     fr, fl = flags["joints"]
     assert fr["ddwor"]["value"] is False and fl["ddwor"]["value"] is True
     assert fl["effusion_frank"]["value"] is True
     assert fl["djd"]["value"] is None, "MRI absence of DJD must not become 'false'"
     assert fr["djd"]["basis"] == "not_assessed"
-
-
-def test_pending_params_show_up_as_reasons():
-    f = build_examples()["tmj_findings"]
-    mob = f["joints"][0]["condyle_mobility"]
-    assert mob["translation_category"] == "not_assessable"
-    assert "param_pending:apex_tolerance_mm" in mob["reasons"]
-    assert "param_pending:primary_reference_method" in f["joints"][0]["disc_closed"]["reasons"]
+    assert flags["source"]["rules_sha256"] == f["rules_sha256"]
 
 
 def _validate_joint(rules, joint_input):
@@ -95,6 +102,11 @@ def _validate_joint(rules, joint_input):
     return joint
 
 
+def _angles(primary, secondary=None):
+    return {"condyle_centre_vertical": primary, "eminence_slope_perpendicular": secondary,
+            "frankfort_perpendicular": None}
+
+
 def test_missing_open_mouth_never_gives_ddwor(rules):
     j = synthetic_ddwor_left()
     j.open_slices = []
@@ -104,30 +116,72 @@ def test_missing_open_mouth_never_gives_ddwor(rules):
     assert "reduction_not_assessable" in out["review_reasons"]
 
 
-def test_method_conflict_gives_indeterminate(rules):
+def test_borderline_angle_with_disagreeing_secondary_is_indeterminate(rules):
+    # decision 2026-10-31, item 5: 13 deg is within 5 deg of the 15 deg limit; the secondary
+    # method calls the disc anterior -> different sides of the threshold -> indeterminate
     j = synthetic_ddwr_right()
     for s in j.closed_slices:
-        s.pb_angles = {"slice_vertical": 13.0, "condyle_eminence_perpendicular": 18.0}
+        s.pb_angles = _angles(13.0, 4.0)
     out = _validate_joint(rules, j)
     assert out["disc_closed"]["category"] == "indeterminate"
     assert out["disc_closed"]["pb_criterion"] == "method_conflict"
-    assert "reference_method_sensitive" in out["disc_closed"]["reasons"]
+    assert out["disc_closed"]["pb_borderline"] is True
+    assert {"borderline", "borderline_methods_disagree", "reference_methods_disagree"} <= set(
+        out["disc_closed"]["reasons"])
 
 
-def test_inadequate_opening_is_not_assessable_not_no(rules):
-    j = synthetic_ddwor_left()
-    j.reaches_posterior_slope = "no"
+def test_borderline_angle_with_agreeing_secondary_keeps_the_primary(rules):
+    j = synthetic_ddwr_right()
+    for s in j.closed_slices:
+        s.pb_angles = _angles(17.0, 3.0)                 # both anterior
     out = _validate_joint(rules, j)
+    assert out["disc_closed"]["category"] == "displaced"
+    assert out["disc_closed"]["pb_borderline"] is True and "borderline" in out["disc_closed"]["reasons"]
+    assert out["disc_closed"]["needs_review"]
+
+
+def test_secondary_disagreement_outside_the_band_is_only_a_flag(rules):
+    j = synthetic_ddwr_right()
+    for s in j.closed_slices:
+        s.pb_angles = _angles(40.0, -2.0)                # primary clearly anterior, secondary not
+    out = _validate_joint(rules, j)
+    assert out["disc_closed"]["category"] == "displaced"
+    assert "reference_methods_disagree" in out["disc_closed"]["reasons"]
+    assert "borderline" not in out["disc_closed"]["reasons"]
+
+
+def test_opening_below_minimum_translation_is_not_open(rules):
+    j = synthetic_ddwor_left()
+    j.translation_mm = 2.0                               # < translation_min_mm (3.0)
+    out = _validate_joint(rules, j)
+    assert out["disc_open"]["opening_adequacy"] == "not_open"
     assert out["disc_open"]["reduction"] == "not_assessable"
     assert out["disc_closed"]["summary"] != "ddwor"
 
 
+def test_reduction_at_submaximal_opening_is_ddwr_without_caveat(rules):
+    j = synthetic_ddwr_right()
+    j.apex_offset_mm = -3.0                              # less_than_apex
+    out = _validate_joint(rules, j)
+    assert out["disc_open"]["opening_adequacy"] == "less_than_apex"
+    assert out["disc_closed"]["summary"] == "ddwr"
+    assert "non_reduction_may_reflect_submaximal_opening" not in out["disc_open"]["reasons"]
+
+
+def test_apex_tolerance_grows_with_pixel_size(rules):
+    j = synthetic_ddwr_right()
+    j.apex_offset_mm = 1.5
+    j.open_pixel_spacing_mm = 0.5                        # tol = max(1.0, 2 x 0.5) = 1.0
+    assert A.assemble_joint(j, rules)["condyle_mobility"]["mobility"] == "beyond_apex"
+    j.open_pixel_spacing_mm = 0.8                        # tol = 1.6
+    assert A.assemble_joint(j, rules)["condyle_mobility"]["mobility"] == "to_apex"
+
+
 def test_partial_lateral_displacement_and_no_coronal(rules):
     j = synthetic_ddwr_right()
-    j.closed_slices[1].pb_angles = _a = {"slice_vertical": 3.0, "condyle_eminence_perpendicular": 4.0}
-    j.closed_slices[1].iz = "between"
-    j.closed_slices[2].pb_angles = dict(_a)
-    j.closed_slices[2].iz = "between"
+    for s in j.closed_slices[1:]:
+        s.pb_angles = _angles(3.0, -8.0)
+        s.iz = "between"
     out = _validate_joint(rules, j)
     assert out["disc_closed"]["category"] == "displaced"          # worst case across slices
     assert out["disc_closed"]["position_detail"] == "partial_anterior_lateral"
@@ -138,15 +192,38 @@ def test_partial_lateral_displacement_and_no_coronal(rules):
     assert out["direction"]["status"] == "not_assessable"
 
 
-def test_normal_joint_without_open_series(rules):
+def test_lateral_slice_normal_variant_flag(rules):
+    # Rammelsberg et al. 1997 / decision item 1: only the most lateral slice displaced, <= 30 deg
+    j = synthetic_ddwr_right()
+    j.closed_slices[0].pb_angles = _angles(25.0, 12.0)
+    for s in j.closed_slices[1:]:
+        s.pb_angles = _angles(3.0, -8.0)
+        s.iz = "between"
+    out = _validate_joint(rules, j)
+    assert out["disc_closed"]["category"] == "displaced"           # worst case unchanged
+    assert "lateral_slice_normal_variant_possible" in out["disc_closed"]["reasons"]
+    j.closed_slices[0].pb_angles = _angles(35.0, 20.0)
+    out = _validate_joint(rules, j)
+    assert "lateral_slice_normal_variant_possible" not in out["disc_closed"]["reasons"]
+
+
+def test_normal_needs_all_three_thirds(rules):
     j = synthetic_ddwr_right()
     for s in j.closed_slices:
-        s.pb_angles = {"slice_vertical": 2.0, "condyle_eminence_perpendicular": -3.0}
+        s.pb_angles = _angles(2.0, -9.0)
         s.iz = "between"
     j.open_slices = []
     out = _validate_joint(rules, j)
     assert out["disc_closed"]["summary"] == "normal"
     assert out["disc_open"]["reduction"] == "not_applicable"
+    j.closed_slices[2].visibility = "not_visible"                  # medial third not identified
+    out = _validate_joint(rules, j)
+    assert out["disc_closed"]["category"] == "indeterminate"
+    assert "incomplete_coverage" in out["disc_closed"]["reasons"]
+    for s in j.closed_slices:
+        s.visibility = "not_visible"
+    out = _validate_joint(rules, j)
+    assert out["disc_closed"]["category"] == "not_visible"
 
 
 def test_no_closed_series_is_not_assessable(rules):
@@ -155,6 +232,17 @@ def test_no_closed_series_is_not_assessable(rules):
     out = _validate_joint(rules, j)
     assert out["disc_closed"]["summary"] == "not_assessable"
     assert out["disc_closed"]["status"] == "not_assessable"
+
+
+def test_effusion_on_non_reference_sequence(rules):
+    j = synthetic_ddwr_right()
+    j.effusion_sequence, j.rdc_grade, j.fluid_more_than_line = "non_reference", "frank", "yes"
+    out = _validate_joint(rules, j)
+    eff = out["effusion"]
+    assert (eff["rdc_tmd"], eff["larheim"], eff["binary"], eff["grading_basis"]) == (
+        "frank", "not_assessable", "present", "non_reference_sequence")
+    j.effusion_sequence = "none"
+    assert _validate_joint(rules, j)["effusion"]["rdc_tmd"] == "not_assessable"
 
 
 def test_schema_rejects_unknown_fields_and_values(rules):
@@ -177,33 +265,28 @@ def test_duplicate_side_rejected(rules):
 
 
 # ------------------------------------------------- compliance audit of 2026-10-30
-def test_pending_angle_uncertainty_and_disc_motion_are_visible(rules):
-    f = build_examples()["tmj_findings"]
-    left = f["joints"][1]
-    assert "param_pending:angle_uncertainty_deg" in left["disc_closed"]["reasons"]
-    assert "disc_motion_unknown" in left["disc_open"]["reasons"]
-    j = synthetic_ddwor_left()
-    j.disc_shift_mm = 0.4
-    out = _validate_joint(rules, j)
-    assert "param_pending:disc_motion_min_mm" in out["disc_open"]["reasons"]
-    assert out["disc_open"]["reduction"] == "no"          # never "stuck" from a pending threshold
-
-
-def test_stuck_disc_with_an_approved_motion_threshold(rules):
-    from importlib import resources
-
-    import yaml
-
-    from tmjmri.rules import RuleSet
-
-    raw = yaml.safe_load(resources.files("tmjmri.rules").joinpath("tmj_rules.yaml").read_text(encoding="utf-8"))
-    raw["params"]["disc_motion_min_mm"].update(value=2.0, status="approved", source="test only")
-    rs = RuleSet(raw)
+def test_disc_motion_and_stuck_disc(rules):
+    # decision 2026-10-31, item 6: an anteriorly displaced disc that barely moves and stays
+    # anterior is DDwoR, not a stuck disc
+    left = build_examples()["tmj_findings"]["joints"][1]
+    assert left["disc_open"]["reduction"] == "no" and left["disc_closed"]["summary"] == "ddwor"
     j = synthetic_ddwr_right()
-    j.disc_shift_mm = 0.5
-    out = A.assemble_joint(j, rs)
+    j.disc_shift_mm = None
+    out = _validate_joint(rules, j)
+    assert "disc_motion_unknown" in out["disc_open"]["reasons"]
+
+
+def test_stuck_disc_needs_no_motion_and_iz_behind_the_condyle(rules):
+    j = synthetic_ddwr_right()
+    j.disc_shift_mm = 0.5                                # < disc_motion_min_mm (2.0)
+    for s in j.open_slices:
+        s.iz_open = "posterior"                          # condyle passed under a disc that stayed
+    out = _validate_joint(rules, j)
     assert out["disc_open"]["reduction"] == "stuck"
     assert out["disc_closed"]["summary"] == "indeterminate"
+    assert "stuck_disc_suspected" in out["disc_open"]["reasons"]
+    j.translation_mm = 2.0                               # condyle did not translate enough
+    assert _validate_joint(rules, j)["disc_open"]["reduction"] == "not_assessable"
 
 
 def test_ddwor_flag_points_to_the_open_mouth_slice():
@@ -253,4 +336,8 @@ def test_clinical_input_loader_uses_clinical_opening_only():
     doc = synthetic_clinical_input()
     ctx = A.clinical_context_from_input(doc)
     assert ctx.interval_days == 12 and ctx.max_assisted_opening_mm == 33.0 and ctx.includes_vertical_overlap
-    assert A.clinical_context_from_input({"schema_version": "0.1.1", "pseudo_id": "SYNTH0001"}) is None
+    assert A.clinical_context_from_input({"schema_version": "0.2.0", "pseudo_id": "SYNTH0001"}) is None
+    doc["jaw_motion_analysis"] = {"device": "zebris_jma", "interval_days_to_mri": 8,
+                                  "condylar_path": {"L": {"length_mm": 15.2, "max_opening_chord_mm": 12.4}}}
+    ctx = A.clinical_context_from_input(doc, side="L")
+    assert ctx.jma_max_opening_chord_mm == 12.4 and ctx.jma_interval_days == 8
