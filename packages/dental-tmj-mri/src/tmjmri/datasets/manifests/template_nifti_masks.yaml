@@ -1,0 +1,36 @@
+# TEMPLATE for a cohort received as NIfTI volumes with segmentation masks (e.g. disc masks
+# on PD slices: TISC, Ito et al. 2022; disc/condyle/fossa: Liu et al. 2025). Mask values are
+# remapped to the module's structure codes (labels.MASK_VALUES); an unknown value stops the
+# import.
+manifest_version: "0.1.0"
+id: template_nifti_masks
+name: "TEMPLATE — NIfTI volumes with segmentation masks"
+status: template
+access: dua
+licence:
+  name: "Data-use agreement (fill in)"
+  non_commercial: true
+  no_derivatives: true
+  cloud_processing: unknown
+  verified_on: "2026-10-31"
+source:
+  format: nifti
+  include: ["images/*.nii.gz"]
+  path_regex: 'images/(?P<patient>[A-Za-z0-9]+)_(?P<side>[LR])\.nii\.gz$'
+  masks:
+    path_regex: '^images/(.+)\.nii\.gz$'
+    replace: 'masks/\1.nii.gz'
+    values: {"0": background, "1": disc}
+attributes:
+  patient: {from: regex, key: patient}
+  side: {from: regex, key: side, map: {L: L, R: R}}
+  mouth: {from: constant, value: closed}
+  sequence: {from: constant, value: PD}
+labels:
+  level: none
+splits:
+  seed: template-nifti-v1
+  ratios: {train: 0.7, val: 0.15, test: 0.15}
+  stratify: [center]
+face_policy: check
+use: [stage_a_disc_segmentation]

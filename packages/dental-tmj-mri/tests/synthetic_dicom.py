@@ -45,6 +45,7 @@ def axial_iop() -> tuple[list[float], list[float]]:
 class SeriesSpec:
     description: str | None
     joint_x: float = -50.0                   # LPS: right joint has negative x
+    joint_y: float = 0.0                     # LPS y of the slab centre (another visit: other scanner coordinates)
     side_tag: str | None = None
     plane: str = "oblique_sagittal"          # oblique_sagittal | sagittal | coronal | axial | localizer
     tilt_deg: float = 20.0
@@ -137,7 +138,7 @@ def _geometry(spec: SeriesSpec):
     xs = [spec.joint_x] + ([spec.bilateral_second_x] if spec.bilateral_second_x is not None else [])
     centers = []
     for x0 in xs:
-        base = np.array([x0, 0.0, -20.0])
+        base = np.array([x0, spec.joint_y, -20.0])
         for k in range(spec.n_slices):
             offset = (k - (spec.n_slices - 1) / 2.0) * spec.slice_gap_mm
             centers.append(base + offset * normal)

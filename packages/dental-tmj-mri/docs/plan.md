@@ -23,7 +23,7 @@ time. These are estimates, not commitments; they depend mostly on when data owne
 
 ## Stages
 
-### Stage 0 — discovery, ingest and quality control (this delivery)
+### Stage 0 — discovery, ingest and quality control (done 2026-10-29…31)
 
 - **Goal:** executable specification + multivendor DICOM ingest that needs no manual settings.
 - **Deliverables:** clinical definitions v1; assumptions; data licences and request content;
@@ -31,8 +31,10 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   inventory); rule engine (YAML decision tables) with truth-table tests; ingest (`tmjmri
   inventory`): sequence / fat suppression / plane / side / mouth state / geometry gates; PHI
   audit with optional OCR; dcm2niix wrapper; gate record `docs/gates/stage-0.md`.
-- **Gate:** (1) clinician approves the clinical definitions — **done 2026-10-31** (v2,
-  ADR-0008; three follow-up points in clinical-definitions, last section);
+- **Gate passed 2026-10-31** on the clinician's instruction to start stage 1 "according to
+  our plan" (`docs/gates/stage-0.md`, "Gate decision"). Criteria:
+  (1) clinician approves the clinical definitions — **done 2026-10-31** (v2,
+  ADR-0008; four follow-up points in clinical-definitions, last section);
   (2) "100 % of series of the datasets of question 1 classified correctly" (answers,
   question 5) — **not yet testable: no dataset has arrived**. So far checked only on
   synthetic six-vendor studies, which were written together with the vocabularies (not an
@@ -57,6 +59,15 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   upload (answers, question 4); splitting of Enhanced MR objects with per-frame echo times or
   orientations if a dataset needs it; reformatting of 3D isotropic series acquired in another
   plane to oblique-sagittal and oblique-coronal.
+- **Status 2026-11-01:** part A done — `tmjmri dataset import` with one manifest per dataset
+  (templates for DICOM + joint table, 2D exports + image labels, NIfTI + masks; IXI manifest),
+  data cards, stable patient-level splits, face check with defacing or exclusion, NIfTI header
+  scrubbing, a scan of every shareable file, reformatting given an axis, QA sheet (ADR-0009).
+  An independent review found 11 problems (3 blocking: face volumes kept with one or no known
+  joint, recomputable patient refs, DICOM photographs exported); all fixed and tested before
+  the first commit. DVC replaced by content hashes (decision requested). Enhanced MR per-frame
+  splitting: when a cohort needs it. Gate open until a labelled cohort arrives
+  (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
   question 3); data come without descriptions or acquisition times (basic de-identification
@@ -194,7 +205,7 @@ Still missing (need image analysis or thresholds measured on the datasets of que
 | Content-based sequence classifier | Stage (а) | Tags and descriptions; conflict → excluded |
 | Mouth state from condylar translation | Stage (а) | Descriptions; acquisition-order fallback (low confidence) |
 | Plane from description tokens when orientation is missing | Stage 1 if a dataset lacks orientation | Series without orientation are not used for plane-dependent outputs |
-| Defacing | Stage 1 | Large-FOV series flagged and kept off the cloud |
+| Defacing | Stage 1 — built (ADR-0009): cut plane from the joints of the same study, exclusion when the face cannot be placed | `tmjmri convert` (stage 0) is for local use only; anything that leaves the machine goes through `tmjmri dataset import` |
 
 ## Section 4 scope of v1 (decision 2026-10-31, item 7)
 

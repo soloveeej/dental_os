@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .ingest.convert import scrub_nifti_header as _scrub_nifti
+from .ingest.convert import scrub_sidecar as _scrub_sidecar  # one sidecar allowlist (ingest/convert.py)
 
 
 def _write_json(doc, out: Path) -> None:
@@ -88,40 +90,14 @@ def cmd_examples(args) -> int:
     return 0
 
 
-# Sidecar keys that may leave the machine: technical acquisition parameters only. dcm2niix
-# "-ba y" removes names, IDs and dates but keeps SeriesDescription, ProtocolName,
-# StudyDescription, ProcedureStepDescription, InstitutionName and AcquisitionTime (checked on
-# dcm2niix v1.0.20261029), so an allowlist is applied after conversion.
-SIDECAR_KEYS = {
-    "Modality", "MagneticFieldStrength", "ImagingFrequency", "Manufacturer", "ManufacturersModelName",
-    "SoftwareVersions", "MRAcquisitionType", "SeriesNumber", "AcquisitionNumber", "EchoNumber", "EchoTime",
-    "RepetitionTime", "InversionTime", "FlipAngle", "EchoTrainLength", "ScanningSequence", "SequenceVariant",
-    "ScanOptions", "SequenceName", "PulseSequenceType", "PulseSequenceName", "PulseSequenceDetails", "ImageType",
-    "ImageTypeText", "ImageOrientationPatientDICOM", "ImageOrientationText", "SliceThickness",
-    "SpacingBetweenSlices", "PixelBandwidth", "PhaseEncodingDirection", "InPlanePhaseEncodingDirectionDICOM",
-    "PhaseEncodingSteps", "PercentPhaseFOV", "PercentSampling", "AcquisitionMatrixPE", "ReconMatrixPE",
-    "BaseResolution", "ParallelReductionFactorInPlane", "ParallelAcquisitionTechnique", "PartialFourier",
-    "MultibandAccelerationFactor", "NonlinearGradientCorrection", "SpoilingState", "SAR", "MTState",
-    "WaterFatShift", "DwellTime", "EffectiveEchoSpacing", "TotalReadoutTime", "ReceiveCoilName",
-    "ReceiveCoilActiveElements", "CoilString", "BodyPartExamined", "ConversionSoftware",
-    "ConversionSoftwareVersion",
-}
-
-
-def _scrub_sidecar(path: Path) -> list[str]:
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    dropped = sorted(k for k in doc if k not in SIDECAR_KEYS)
-    path.write_text(json.dumps({k: v for k, v in doc.items() if k in SIDECAR_KEYS}, indent=2) + "\n",
-                    encoding="utf-8")
-    return dropped
-
-
 def cmd_convert(args) -> int:
-    """DICOM -> NIfTI + JSON sidecars that hold technical tags only.
+    """DICOM -> NIfTI + JSON sidecars that hold technical tags only (local use).
 
-    Localizers and large-FOV series (face risk) are not converted unless --include-all is
-    given (answers 2026-10-29, question 4: only NIfTI + JSON tech tags leave the machine, no
-    face in the field of view). Defacing is not implemented (docs/plan.md, stage 1).
+    Localizers and large-FOV series are not converted unless --include-all is given. This
+    stage-0 tool knows no joint reference, so it cannot place the face: for anything that
+    leaves the machine use `tmjmri dataset import`, which checks the face per volume and
+    defaces or excludes (ADR-0009). Every written file is scrubbed, also when a later series
+    fails to convert.
     """
     import os
     import tempfile
@@ -153,26 +129,40 @@ def cmd_convert(args) -> int:
     skipped: dict[str, int] = {}
     dropped_keys: set[str] = set()
     before = set(out.glob("*.json"))
-    for uid, files in sorted(files_by_uid.items()):
-        if uid in reason_by_uid and not args.include_all:
-            skipped[reason_by_uid[uid]] = skipped.get(reason_by_uid[uid], 0) + 1
-            continue
-        with tempfile.TemporaryDirectory(dir=out, prefix=".convert_") as tmp:
-            for i, rel in enumerate(sorted(set(files))):
-                src, dst = root / rel, Path(tmp) / f"f{i:05d}.dcm"
-                try:
-                    os.link(src, dst)
-                except OSError:
-                    shutil.copy2(src, dst)
-            # -f: never the default '%f_%p_%t_%s' (folder names and times can identify the
-            # patient); -ba y: anonymise the sidecar; -z i: internal zlib (no pigz needed).
-            cmd = [exe, "-b", "y", "-ba", "y", "-z", "i", "-f", "s%s_e%e", "-o", str(out), tmp]
-            res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        if res.returncode != 0:
-            print(f"dcm2niix failed with code {res.returncode}", file=sys.stderr)
-            return res.returncode
-    for js in sorted(set(out.glob("*.json")) - before):
-        dropped_keys.update(_scrub_sidecar(js))
+    before_nii = set(out.glob("*.nii.gz"))
+
+    def scrub_new() -> None:
+        for js in sorted(set(out.glob("*.json")) - before):
+            dropped_keys.update(_scrub_sidecar(js))
+            before.add(js)
+        for nii in sorted(set(out.glob("*.nii.gz")) - before_nii):
+            # dcm2niix writes AcquisitionTime into the NIfTI 'descrip' field even with -ba y
+            dropped_keys.update(f"nifti:{k}" for k in _scrub_nifti(nii))
+            before_nii.add(nii)
+
+    try:
+        for uid, files in sorted(files_by_uid.items()):
+            if uid in reason_by_uid and not args.include_all:
+                skipped[reason_by_uid[uid]] = skipped.get(reason_by_uid[uid], 0) + 1
+                continue
+            with tempfile.TemporaryDirectory(dir=out, prefix=".convert_") as tmp:
+                for i, rel in enumerate(sorted(set(files))):
+                    src, dst = root / rel, Path(tmp) / f"f{i:05d}.dcm"
+                    try:
+                        os.link(src, dst)
+                    except OSError:
+                        shutil.copy2(src, dst)
+                # -f: never the default '%f_%p_%t_%s' (folder names and times can identify the
+                # patient); -ba y: anonymise the sidecar; -z i: internal zlib (no pigz needed).
+                cmd = [exe, "-b", "y", "-ba", "y", "-z", "i", "-f", "s%s_e%e", "-o", str(out), tmp]
+                res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            scrub_new()
+            if res.returncode != 0:
+                print(f"dcm2niix failed with code {res.returncode} (files written so far are scrubbed)",
+                      file=sys.stderr)
+                return res.returncode
+    finally:
+        scrub_new()
     n = len(list(out.glob("*.nii.gz")))
     print(f"{n} NIfTI file(s) with technical sidecars in {out}")
     if skipped:
@@ -181,6 +171,73 @@ def cmd_convert(args) -> int:
     if dropped_keys:
         print("sidecar keys removed: " + ", ".join(sorted(dropped_keys)))
     return 0
+
+
+def cmd_dataset_list(args) -> int:
+    from .datasets.manifest import load_manifest, packaged_manifests
+
+    for name in packaged_manifests():
+        m = load_manifest(name)
+        print(f"{name}: {m.data['name']} [{m.status}, {m.data['access']}, face policy {m.data['face_policy']}]")
+    return 0
+
+
+def cmd_dataset_lint(args) -> int:
+    import yaml
+
+    from .datasets.labels import label_map_errors
+    from .datasets.manifest import manifest_errors
+
+    path = Path(args.manifest)
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    errs = manifest_errors(data)
+    if not errs:
+        errs = label_map_errors(data)
+    if errs:
+        print("\n".join(errs[:50]))
+        return 6
+    print(f"valid: {data['id']} ({data['source']['format']}, labels {data['labels']['level']})")
+    return 0
+
+
+def cmd_dataset_import(args) -> int:
+    """Exit codes: 0 ok, 1 PHI found in the output, 4 unmapped value, 5 not imported,
+    6 invalid manifest, 7 unexpected error. Nothing from the source is printed: messages
+    name fields, never values or paths (--debug shows the traceback on this machine)."""
+    from .assemble import detect_git_sha
+    from .datasets.importer import ImportBlocked, import_dataset
+    from .datasets.manifest import ManifestError, UnknownValue
+
+    salt = Path(args.salt_file).read_text(encoding="utf-8").strip() if args.salt_file else None
+    try:
+        res = import_dataset(args.manifest, args.source, args.out, convert=not args.no_convert, ocr=args.ocr,
+                             qa_sheet=not args.no_qa_sheet, git_sha=detect_git_sha(), salt=salt)
+    except UnknownValue as exc:
+        print(f"stopped: {exc.what} has a value the manifest does not map (no guessing). The value is in "
+              f"the local file <out>/<id>.import_error.private.txt; add it to the manifest map.", file=sys.stderr)
+        return 4
+    except ImportBlocked as exc:
+        print(f"not imported: {exc}", file=sys.stderr)
+        return 5
+    except ManifestError as exc:
+        print(str(exc), file=sys.stderr)
+        return 6
+    except Exception as exc:
+        if args.debug:
+            raise
+        print(f"import failed: {type(exc).__name__}. Details may contain source paths; rerun with --debug "
+              "on this machine to see them.", file=sys.stderr)
+        return 7
+    c = res.card
+    print(f"{c['dataset']['id']}: {c['counts']['items_kept']} kept / {c['counts']['items_excluded']} excluded items, "
+          f"{c['counts']['subjects']} subjects, {c['counts']['label_records']} label records")
+    print(f"face: kept {c['face']['kept']}, defaced {c['face']['defaced']}, excluded {c['face']['excluded']}; "
+          f"PHI in output {c['phi']['leaks']}; classified {c['classification_check']['classified_pct']} %")
+    print("splits: " + ", ".join(f"{k} {v}" for k, v in c['splits']['patients'].items()))
+    g = c["gate_stage1"]
+    print("stage-1 gate for this dataset: " + ("met" if g["met"] else "not met (" + ", ".join(g["reasons"]) + ")"))
+    print(f"shareable: {res.out_dir}   local only: {res.private_dir}")
+    return 1 if c["phi"]["leaks"] else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -206,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(func=cmd_rules_check)
 
     s = sub.add_parser("validate", help="validate a JSON file against a schema")
-    s.add_argument("kind", choices=["findings", "flags", "clinical_input", "series_inventory"])
+    s.add_argument("kind", choices=["findings", "flags", "clinical_input", "series_inventory", "data_card"])
     s.add_argument("file")
     s.set_defaults(func=cmd_validate)
 
@@ -214,12 +271,30 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", default="examples")
     s.set_defaults(func=cmd_examples)
 
-    s = sub.add_parser("convert", help="DICOM -> NIfTI + technical JSON sidecars (dcm2niix); skips localizers and large-FOV series")
+    s = sub.add_parser("convert", help="DICOM -> NIfTI + technical JSON sidecars for LOCAL use (dcm2niix); for the cloud use 'dataset import'")
     s.add_argument("root")
     s.add_argument("--out", required=True)
     s.add_argument("--include-all", action="store_true",
                    help="also convert localizers and large-FOV series (face risk: keep the result local)")
     s.set_defaults(func=cmd_convert)
+
+    s = sub.add_parser("dataset", help="stage 1: import an external dataset (manifest -> NIfTI, labels, splits, data card)")
+    dsub = s.add_subparsers(dest="dataset_command", required=True)
+    d = dsub.add_parser("list", help="packaged manifests")
+    d.set_defaults(func=cmd_dataset_list)
+    d = dsub.add_parser("lint", help="check a manifest file")
+    d.add_argument("manifest")
+    d.set_defaults(func=cmd_dataset_lint)
+    d = dsub.add_parser("import", help="import one dataset (exit 1 PHI in output, 4 unmapped value, 5 blocked, 6 bad manifest, 7 error)")
+    d.add_argument("manifest", help="manifest path or packaged id")
+    d.add_argument("source", help="folder with the dataset as received")
+    d.add_argument("--out", required=True, help="output root; <id>/ is shareable, <id>.private/ stays local")
+    d.add_argument("--no-convert", action="store_true", help="DICOM: checks only, no NIfTI (face not checked)")
+    d.add_argument("--ocr", action="store_true", help="screen pixels for burned-in text (tesseract)")
+    d.add_argument("--no-qa-sheet", action="store_true")
+    d.add_argument("--salt-file", help="reuse the secret salt of an earlier import (<id>.private/salt.txt) to keep its refs")
+    d.add_argument("--debug", action="store_true", help="show tracebacks (may contain source paths; local use only)")
+    d.set_defaults(func=cmd_dataset_import)
 
     args = p.parse_args(argv)
     return int(args.func(args) or 0)

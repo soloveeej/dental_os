@@ -6,6 +6,15 @@ independent review against `docs/inputs/prompt-v1.md` and the answers of 2026-10
 decisions of 2026-10-31 applied (ADR-0008). This file records the status at the gate; the plan
 is in `docs/plan.md`.
 
+## Gate decision (2026-10-31, 23:16)
+
+The clinician marked the plan document of 2026-10-29 as superseded and wrote «переходь до
+етапу 1 згідно нашого плану». Recorded as: **gate 0 passed**; the plan revision in
+`docs/plan.md` (stage mapping, stages R / V / P) approved as "our plan". Carried over, not
+decided: the four clinical follow-up points below, ADR-0007, the risk scales and the GitHub
+repository. Gate criterion (2) — 100 % of series classified on real data — is tested on each
+dataset in stage 1 (`docs/gates/stage-1.md`).
+
 ## Deliverables (prompt §13 stage 0, answers of 2026-10-29)
 
 | Deliverable | Where | Status |

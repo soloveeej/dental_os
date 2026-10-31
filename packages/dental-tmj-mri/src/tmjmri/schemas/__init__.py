@@ -14,6 +14,8 @@ SCHEMAS = {
     "flags": "tmj_flags.schema.json",
     "clinical_input": "clinical_input.schema.json",
     "series_inventory": "series_inventory.schema.json",
+    "dataset_manifest": "dataset_manifest.schema.json",
+    "data_card": "data_card.schema.json",
 }
 
 

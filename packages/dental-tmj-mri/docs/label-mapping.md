@@ -4,7 +4,8 @@ There are no in-house annotators, so every training or test label comes from an 
 dataset. Each source uses its own vocabulary; this table states how it maps to the fields of
 `tmj_findings.schema.json`. Rows are provisional until a sample of each dataset is received;
 the importer of each dataset (stage 1) must check the mapping on real files and fail loudly on
-any unknown label value.
+any unknown label value. Since stage 1 the mapping is written into the dataset's manifest
+(`src/tmjmri/datasets/manifests/`, ADR-0009) and applied by `tmjmri dataset import`.
 
 | Source | Native label (as published) | Maps to | Notes |
 |---|---|---|---|
@@ -29,3 +30,21 @@ Rules for every importer:
   reduction.
 - For κ against a dataset's labels, `not_visible`, `indeterminate` and other excluded classes
   are left out as in Ahmad et al. 2009 ("Data Analysis"), and the exclusions are reported.
+
+How the importer applies these rules (ADR-0009):
+
+- Label targets are limited to the rule domains: `disc_closed.category`, `disc_closed.summary`,
+  `disc_closed.position_detail`, `disc_open.iz_position` (IZ at open mouth: between / anterior /
+  posterior), `disc_open.reduction`, `condyle_mobility.translation_category`, `effusion.rdc_tmd`,
+  `effusion.larheim`, `effusion.binary`, `bone_marrow.category`, `osseous.djd_category`.
+- Image-level labels of closed and open mouth (Yu et al. 2024 row) give a joint-level reduction
+  only when the joint has exactly one labelled closed and one labelled open image: closed
+  normal → `not_applicable`; closed displaced + open IZ between → `yes`; + open IZ anterior →
+  `no`. Otherwise no reduction is derived and the reason is recorded.
+- Mask values are recoded to fixed structure codes: background 0, disc 1, condyle 2, fossa 3,
+  eminence 4, temporal bone 5, effusion 6, ignore 255. Only finite integer mask values are
+  accepted; a mask must lie on its image's grid (axis flips and permutations are reoriented
+  exactly, anything else excludes the item): labels are never resampled or rounded.
+- A clinical flag that is not a target (e.g. the TISC mouth-opening-limitation flag) is kept as
+  a native value only (`keep_only`); its values must still be listed in the map (each with no
+  target), so source free text never reaches the output and an unknown value stops the import.

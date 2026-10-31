@@ -9,9 +9,24 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 > Personal, non-commercial use (`docs/assumptions.md`, item 11). Private repository: no licence
 > is granted.
 
-## Status: stage 0 (2026-10-31)
+## Status: stage 1, part A (2026-11-01)
 
-Done, with tests (170 passing on Python 3.11 with the locked versions and on 3.13):
+Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
+everything that does not need data; its gate waits for the first labelled cohort
+(`docs/gates/stage-1.md`). Done, with tests (219 passing on Python 3.11 with the locked
+versions and on 3.13):
+
+- **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
+  for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
+  only MR objects with patient geometry; NIfTI + technical JSON with scrubbed headers, native
+  and mapped labels (unknown values stop the import), masks only exact, stable patient-level
+  splits with external centres held out, face check per volume against the joints of the same
+  study with defacing or exclusion, refs salted with a secret kept locally, a scan of every
+  shareable file, a data card with the stage-1 gate criteria, and a QA sheet; shareable and
+  private outputs kept apart. Checked by an independent review (11 problems found and fixed,
+  `docs/gates/stage-1.md`).
+- **Reformatting** of 3D series onto (oblique) sagittal / coronal planes given the condyle axis
+  (`ingest/reformat.py`).
 
 - **Clinical definitions v2** (`docs/clinical-definitions.md`), approved by the clinician on
   2026-10-31 (ADR-0008), with the amendments of 2026-10-29 and literature checks of 2026-10-30
@@ -40,9 +55,9 @@ Done, with tests (170 passing on Python 3.11 with the locked versions and on 3.1
 
 Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′); report text,
 overlays and viewer (stage R, ADR-0007); image-based quality checks (motion, metal, SNR,
-cropped FOV); defacing; the instrument-data comparison (implemented, disabled until a JMA
-parser and a real export exist); the protocol-audit tool for partner centres. Plan: `docs/plan.md`; gate status and the §14 self-check:
-`docs/gates/stage-0.md`.
+cropped FOV); the instrument-data comparison (implemented, disabled until a JMA parser and a
+real export exist); the protocol-audit tool for partner centres; an import of a real cohort
+(none received). Plan: `docs/plan.md`; gate records and §14 self-checks: `docs/gates/`.
 
 ## Install
 
@@ -60,14 +75,24 @@ Optional binaries: `tesseract` (OCR audit), `dcm2niix` (`pip install dcm2niix`).
 ```bash
 tmjmri inventory  <dicom_dir> --out inventory.json --private-map private_map.csv
 tmjmri phi-audit  <dicom_dir> --out phi_report.json [--allow dates,institution,device] [--ocr]
-tmjmri convert    <one_study_dir> --out nifti/ [--include-all]   # skips localizers and large FOV
+tmjmri convert    <one_study_dir> --out nifti/ [--include-all]   # LOCAL use: no face check
 tmjmri rules-check
-tmjmri validate   findings|flags|clinical_input|series_inventory <file.json>
+tmjmri validate   findings|flags|clinical_input|series_inventory|data_card <file.json>
 tmjmri examples   --out examples/
+tmjmri dataset list                                   # packaged manifests
+tmjmri dataset lint   <manifest.yaml>
+tmjmri dataset import <manifest.yaml|id> <source_dir> --out <out_dir> [--ocr] [--no-convert]
+                      [--salt-file <out_dir>/<id>.private/salt.txt]   # keep refs of an earlier import
 ```
 
-Exit codes: `inventory` 2 = side conflict (report blocked); `phi-audit` 1 = leaks found.
-`private_map.csv` contains UIDs and paths: keep it on the machine, never upload or commit it.
+Exit codes: `inventory` 2 = side conflict (report blocked); `phi-audit` 1 = leaks found;
+`dataset import` 1 = PHI found in the output, 4 = a value the manifest does not map (the value
+is written only to a local error note), 5 = not imported (licence, face policy, existing
+output), 6 = invalid manifest, 7 = unexpected error (only its type is printed; `--debug` shows
+the traceback on this machine).
+`private_map.csv` and `<out_dir>/<id>.private/` contain UIDs, paths, patient keys and the secret
+salt of the refs: keep them on the machine, never upload or commit them. Only `<out_dir>/<id>/`
+may go to the cloud GPU; the output of `tmjmri convert` may not (it is not face-checked).
 
 ## Tests
 
@@ -85,8 +110,11 @@ vendor headers come from files shipped with pydicom and nibabel.
 src/tmjmri/
   rules/        tmj_rules.yaml, engine.py, criteria.py, aggregate.py, geometry.py
   schemas/      *.schema.json + validation helper
-  ingest/       dicomio.py, tokens.py, classify.py, laterality.py, gates.py, inventory.py
-  deid/         audit.py (PHI audit, OCR)
+  ingest/       dicomio.py, tokens.py, classify.py, laterality.py, gates.py, inventory.py,
+                convert.py (dcm2niix, sidecar and header scrubbing), reformat.py
+  deid/         audit.py (PHI audit, OCR), face.py (face check, defacing)
+  datasets/     manifest.py, sources.py, labels.py, splits.py, importer.py, card.py, qa.py,
+                imageio.py, manifests/*.yaml
   assemble.py   measurements -> rules -> schema-valid findings and planner flags
   examples.py   synthetic example documents
   cli.py
@@ -99,28 +127,40 @@ tests/
 ## Data rules
 
 - No patient data, images, weights or private maps in the repository (`.gitignore`).
-- Outputs use salted hash references (`st_…`, `se_…`); nothing identifying is printed.
-- Before any cloud upload: `tmjmri phi-audit` with zero leaks; private tags removed; localizers
-  and large-FOV series excluded or defaced (`docs/data-licenses.md`).
+- Outputs use salted hash references (`st_…`, `se_…`, `pt_…`); the salt is random and secret;
+  nothing identifying is printed.
+- Before any cloud upload: only the shareable folder of `tmjmri dataset import` with zero PHI
+  in its output scan — private tags never copied, localizers and non-MR objects excluded,
+  volumes showing the face defaced or excluded, NIfTI headers scrubbed (ADR-0009,
+  `docs/data-licenses.md`). `tmjmri phi-audit` findings on the source go to the data owner.
 
 ## Known limitations
 
 - No image models yet: findings are produced from measurements, which are synthetic in tests.
-- The stage-0 acceptance criterion ("100 % of series classified correctly on the datasets of
-  question 1") cannot be tested until a dataset arrives.
+- The acceptance criterion "100 % of series classified correctly" (stage 0, re-checked in stage
+  1 per dataset) cannot be tested until a dataset arrives.
 - Quality gates use header data only; motion, metal artefacts, low SNR and a cropped field of
   view are not detected yet.
 - Ingest heuristics were checked on synthetic studies for six vendors (written together with
   the vocabularies, so not an independent test) and on real Siemens and Philips headers only;
   they must be re-checked on each received dataset (list: ADR-0004, "Engineering heuristics").
-- 3D isotropic series acquired in a plane other than (oblique) sagittal or coronal are not
-  reformatted yet.
+- 3D isotropic series can be reformatted onto true sagittal / coronal planes; oblique TMJ planes
+  need the condyle's long axis, measured in stage (а).
 - Without descriptions, mouth state comes from acquisition order (low confidence, flagged).
 - Red flags are not screened in v1 (decision 2026-10-31): every report says so and asks for a
   radiologist's reading of the whole study.
-- Large-FOV series are flagged for face risk and not converted by default; there is no
-  defacing yet.
+- `tmjmri convert` (stage 0) skips large-FOV series but is not face-checked: local use only.
+  `tmjmri dataset import` defaces a volume when the joints of the same study give a cut plane
+  and excludes it otherwise. The face rule's numbers are engineering heuristics (ADR-0009), to
+  be checked on the first real dataset.
+- No real cohort has been imported: the importer, the manifests' layouts and the 2D orientation
+  rule are tested on synthetic data only; IXI's file naming is unverified and its face policy
+  is undecided.
 - OCR is a screen with false positives and negatives; reports never contain the recognised text.
+  In `dataset import` a suspected item is excluded (texture can trigger it): the excluded items
+  stay on the local machine with a review sheet (`.private/qa_ocr_excluded.png`).
+- Splits are stable (patients added later never move) rather than exactly balanced; the balance
+  per stratum is in the data card. One person under two record numbers is not detectable.
 - Parameter values approved on 2026-10-31 are preliminary (`provisional`); four follow-up
   points (secondary 12:00 construction, a cut-off table row, one DOI, two of our rules the
   decisions did not address) are listed at the end of `docs/clinical-definitions.md`.

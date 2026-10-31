@@ -1,0 +1,47 @@
+# IXI: open brain MRI of ~600 healthy subjects (data-licenses.md). Use: self-supervised
+# pre-training for stage (а) (PD/T2/T1 contrast, condyle/fossa where the field of view
+# reaches them). No TMJ labels. The official page (checked 2026-10-31) names the archives
+# IXI-T1.tar, IXI-T2.tar, IXI-PD.tar and the sites and scanners below, but not the names of
+# the files inside: the regex is unverified until the first import (it fails loudly).
+manifest_version: "0.1.0"
+id: ixi
+name: "IXI — brain MRI of healthy subjects"
+version: "as downloaded from brain-development.org"
+status: unverified_layout
+access: open
+homepage: "https://brain-development.org/ixi-dataset/"
+citation: "IXI dataset, brain-development.org"
+licence:
+  name: "CC BY-SA 3.0"
+  url: "https://creativecommons.org/licenses/by-sa/3.0/"
+  quote: "This data is made available under the Creative Commons CC BY-SA 3.0 license."
+  non_commercial: false
+  no_derivatives: false
+  share_alike: true
+  cloud_processing: allowed
+  verified_on: "2026-10-31"
+  attribution: "Acknowledge the IXI dataset (brain-development.org)"
+source:
+  format: nifti
+  include: ["**/*.nii.gz"]
+  path_regex: 'IXI(?P<subject>\d{3})-(?P<site>HH|Guys|IOP)-\d{4}-(?P<contrast>T1|T2|PD)\.nii\.gz$'
+attributes:
+  patient: {from: regex, key: subject}
+  center: {from: regex, key: site, map: {HH: hammersmith, Guys: guys, IOP: iop}}
+  # "Hammersmith Hospital using a Philips 3T system", "Guy's Hospital using a Philips 1.5T
+  # system", "Institute of Psychiatry using a GE 1.5T system" (official page)
+  vendor: {from: regex, key: site, map: {HH: philips, Guys: philips, IOP: ge}}
+  field_T: {from: regex, key: site, map: {HH: 3.0, Guys: 1.5, IOP: 1.5}}
+  sequence: {from: regex, key: contrast, map: {T1: T1, T2: T2, PD: PD}}
+labels:
+  level: none
+splits:
+  seed: ixi-v1
+  ratios: {train: 0.9, val: 0.1}
+  stratify: [center]
+# Whole-head volumes: the face is in the field of view and there are no TMJ series to place
+# a cut plane. Decision requested (docs/gates/stage-1.md): the data are public and would be
+# downloaded straight to the cloud GPU, but the answers of 2026-10-29 ask for no face in any
+# volume in the cloud. Until decided the import refuses this dataset.
+face_policy: undecided
+use: [stage_a_self_supervised_pretraining]

@@ -1,0 +1,557 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dental-tmj-mri.local/schemas/data_card.schema.json",
+  "title": "Data card of one imported dataset",
+  "description": "Written by `tmjmri dataset import`. Holds no identifiers, paths or free text from the source; items are referred to by salted refs. ADR-0009.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "dataset",
+    "licence",
+    "obligations",
+    "import",
+    "counts",
+    "composition",
+    "classification_check",
+    "phi",
+    "face",
+    "labels",
+    "splits",
+    "exclusions",
+    "gate_stage1",
+    "intended_use",
+    "limitations"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "dataset": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "access",
+        "manifest_sha256",
+        "manifest_status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "access": {
+          "enum": [
+            "open",
+            "dua"
+          ]
+        },
+        "homepage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "citation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "manifest_status": {
+          "enum": [
+            "template",
+            "unverified_layout",
+            "verified_layout"
+          ]
+        }
+      }
+    },
+    "licence": {
+      "type": "object"
+    },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "import": {
+      "type": "object",
+      "required": [
+        "date",
+        "software",
+        "source_files",
+        "source_bytes",
+        "content_sha256",
+        "archives"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "software": {
+          "type": "object",
+          "required": [
+            "name",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "git_sha": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "source_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "content_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "archives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "status"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "verified",
+                  "mismatch",
+                  "not_present"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "subjects",
+        "items",
+        "items_kept",
+        "items_excluded",
+        "label_records"
+      ],
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "composition": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer"
+        }
+      }
+    },
+    "classification_check": {
+      "type": "object",
+      "required": [
+        "attributes",
+        "items_checked",
+        "items_fully_classified",
+        "classified_pct",
+        "mismatches"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "declared",
+              "agree",
+              "disagree",
+              "undetermined"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "items_checked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items_fully_classified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "classified_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "mismatches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "item_ref",
+              "attribute",
+              "declared",
+              "detected"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "item_ref": {
+                "$ref": "#/$defs/ref"
+              },
+              "attribute": {
+                "type": "string"
+              },
+              "declared": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "detected": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "phi": {
+      "type": "object",
+      "required": [
+        "leaks",
+        "method",
+        "findings",
+        "source_leak_findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "leaks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "method": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "count"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "severity": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "source_leak_findings": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Leak-severity findings of the DICOM audit of the SOURCE (the data owner's de-identification); the output is scanned separately and only output leaks count as leaks."
+        },
+        "ocr": {
+          "enum": [
+            "run",
+            "not_run"
+          ]
+        }
+      }
+    },
+    "face": {
+      "type": "object",
+      "required": [
+        "policy",
+        "kept",
+        "defaced",
+        "excluded",
+        "by_basis",
+        "cut_mm"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "enum": [
+            "check",
+            "public_source_exempt",
+            "undecided"
+          ]
+        },
+        "kept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "defaced": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_basis": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "cut_mm": {
+          "type": "number"
+        }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "required": [
+        "level",
+        "native_values",
+        "mapped_counts",
+        "derived"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "none",
+            "image",
+            "joint"
+          ]
+        },
+        "reader": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "native_values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "mapped_counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "derived": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "masks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "splits": {
+      "type": "object",
+      "required": [
+        "method",
+        "seed_sha256",
+        "ratios",
+        "patients",
+        "items",
+        "leakage_check"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "patient_hash_threshold"
+        },
+        "seed_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "ratios": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "stratify": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "external_test_centers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "patients": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "leakage_check": {
+          "enum": [
+            "pass",
+            "fail"
+          ]
+        },
+        "by_stratum": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reason",
+          "count"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "gate_stage1": {
+      "type": "object",
+      "required": [
+        "labelled_tmj_cohort",
+        "all_series_classified",
+        "zero_phi_leaks",
+        "met",
+        "reasons"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "labelled_tmj_cohort": {
+          "type": "boolean"
+        },
+        "all_series_classified": {
+          "type": "boolean"
+        },
+        "zero_phi_leaks": {
+          "type": "boolean"
+        },
+        "met": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "intended_use": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^[a-z]{2}_[0-9a-f]{12}$"
+    }
+  }
+}
