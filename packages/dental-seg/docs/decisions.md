@@ -1,0 +1,209 @@
+# Decision log
+
+Every decision has an ID, a date, who decided, the reason, and a status: **accepted** (decided by the user), **proposed** (Phase 0 default awaiting approval at the gate), **superseded**. A later phase may not change an earlier interface without a new entry here.
+
+## Recorded user decisions (from the project records, before Phase 0)
+
+### U-01 Product segmentation models (28.10.2026, user) — accepted
+Intra-oral scans use `teeth3ds_v1` (trained on Teeth3DS+ only); closed models with a base use `main_v1` (Teeth3DS+ + Poseidon3D), chosen by `ModelChooser`. The Poseidon3D-only model is no longer developed.
+
+### U-02 Teeth3DS+ for product development (28.10.2026, user) — accepted, letter to file
+The user reports that Udini granted full permission to use Teeth3DS+ for product development. The written confirmation is to be filed in `docs/licenses/` and attribution requirements checked.
+
+### U-03 Where data go (28–29.10.2026, user) — accepted
+Training and large-scale pre-labelling run on RunPod; only anonymised scans go to pods; `ids.csv` and `scans_private.csv` stay on the clinic Mac.
+
+### U-04 Numbering check flags only (28.10.2026) — accepted
+`InferConfig.renumber = "flag"`: applying the Viterbi renumbering changed 11 of 591 test scans, 8 of them for the worse.
+
+### U-05 Code 99 and fixed restorations (29.10.2026, user) — accepted
+Removable prostheses, healing abutments and scan bodies are labelled 99; fixed crowns and bridges carry position numbers; natural teeth under clasps keep their numbers; a prosthesis covering most of the arch gets the `deferred` tag.
+
+### U-06 Technician start (29.10 → 31.10.2026) — superseded
+Technician work was first postponed until external data were used; after the self-training result (U-07) the technician and the user's 20 test scans may start.
+
+### U-07 Self-trained v2 not adopted (30.10.2026) — accepted
+On the identical 591-scan list the student equals the teacher (mIoU 0.8865 vs 0.885); self-training on the unlabelled sets is considered exhausted; further gains need labelled data.
+
+### U-08 Official per-scan Teeth3DS+ split (31.10.2026) — accepted
+All comparisons use the official per-scan split (train 1107 / val 58 / test 591 after import) and paired per-scan comparison (`paired.py`).
+
+### U-09 Dataset permissions as stated by the user (28–31.10.2026) — accepted as statements, letters to file
+Permission recorded for the ditto datasets (including commercial use), Tsinghua, TeethAlign3D, STSR 2025, ProsthoObjects3D, 3DTeethLand and the Basel set. Scope for product use is recorded only for Teeth3DS+/3DTeethLand (Udini) and the ditto sets; see D-17.
+
+### U-10 Universal segmentation system (31.10.2026, user) — accepted
+The STL segmentation system covers all dental specialties; the master prompt v1.2 (1.11.2026) is the brief.
+
+## Phase 0 decisions (accepted at the Phase 0 gate on 1.11.2026; amendments in G-xx below)
+
+### D-01 Keep the v1 meaning of `instances` — accepted at the Phase 0 gate (1.11.2026)
+Finding: in v1 (labeler 1.1 `buildJson`, Teeth3DS+ JSON) `instances` is a per-vertex array of instance indices, while §4 describes per-instance records. Decision: `instances` stays the per-vertex array; instance records live in `teeth[]` and `objects[]`, linked by `instance_id` (= the per-vertex value). Reason: §4 requires the v1 keys to keep their meaning.
+
+### D-02 Label-status vocabulary — accepted at the Phase 0 gate (1.11.2026)
+Finding: §2 lists `auto | draft | reviewed`, but labeler 1.1 writes `draft | labeled | reviewed` (default `labeled`), and `prelabel` writes `auto`. Decision: `meta.status ∈ {auto, draft, labeled, reviewed}`; training accepts `labeled` and `reviewed`; every test scan must be `reviewed` (clinician); `auto` and `draft` never train without `--include-unreviewed`. To confirm against `io.label_status` in the archive.
+Amendment after the independent review (verified in the labeler source): `installMesh` sets the status to `labeled` and `applyJson` keeps only `draft | labeled | reviewed`, so a pre-label (`auto`) that a technician opens and saves without edits becomes `labeled`. Therefore CONV-11: `collect` downgrades to `auto` every `labeled` file with `edited_vertices = 0` and an active time below a threshold set from the calibration batch, and labeler 1.2 keeps `auto` until the technician chooses a status (C9).
+
+### D-03 Missing `face_labels` in v1 input — accepted at the Phase 0 gate (1.11.2026)
+Finding: labeler 1.1 output has no `face_labels`. Decision: v1 files without `face_labels` remain valid input (derived on read); every 2.0 document always writes `face_labels`.
+
+### D-04 `deferred` is a tag — accepted at the Phase 0 gate (1.11.2026)
+§5 says "status `deferred`"; in v1 it is a tag (labeler `TAGS`). Decision: it stays a tag. Its current meaning in labeler 1.1 is "primary or supernumerary teeth: deferred in the MVP", and per U-05 also "prosthesis covers most of the arch"; 2.0 adds a machine-readable reason next to the tag.
+
+### D-05 Null with a reason — accepted at the Phase 0 gate (1.11.2026)
+Every 2.0 field is present; a field without a value is `null` and its name appears in the `null_reasons` map of the containing object with a reason from a closed vocabulary (`docs/schema/README.md`). The validator enforces null ⇔ reason.
+
+### D-06 No timestamps or raw filenames in outputs — accepted at the Phase 0 gate (1.11.2026)
+2.0 documents carry hashes and runtime, not dates or source filenames; the clinic-internal audit log keeps the time. Finding: labeler 1.1 writes `meta.saved_at` (ISO date) and `meta.source_file` (anonymised name) into JSON that travels to the pod; proposal: `collect --zip` strips `saved_at` before packing (to check in the archive).
+
+### D-07 Vertex identity — accepted at the Phase 0 gate (1.11.2026)
+Only STL is welded (it has no shared vertices); indexed PLY and OBJ keep their vertex arrays exactly, so `labels` stay index-identical with the labeler (which rejects a label array of a different length) and with Teeth3DS+ JSON. Duplicate vertices in PLY/OBJ are handled on the working copy only.
+Amendment after review (verified in the labeler source): the labeler welds STL — and non-indexed PLY — itself with three.js `mergeVertices` (tolerance 1e-6, first-occurrence order). dental-seg welds STL by exact position in first-occurrence order; labels made on an STL are accepted only together with the labeler's own PLY (the "PLY + JSON" export), which then becomes the reference vertex array. CONV-07 includes an STL case.
+
+### D-08 Pair documents for occlusion and longitudinal results — accepted at the Phase 0 gate (1.11.2026)
+Per-scan documents are `dental-seg/2.0`; both-arch results are `dental-seg-occlusion/2.0` (upper + lower + bite transform) and two-visit results are `dental-seg-longitudinal/2.0`. The per-scan `occlusion` and `longitudinal` fields hold references (or null with a reason).
+
+### D-09 Large arrays in sidecars — accepted at the Phase 0 gate (1.11.2026)
+Per-vertex float arrays and per-instance index lists may be stored in a sidecar `.npz` referenced by path and SHA-256; inline arrays are allowed for small meshes. Per-instance membership defaults to "derived from `instances` / `face_labels`" to avoid duplication.
+
+### D-10 Supernumerary record — accepted at the Phase 0 gate (1.11.2026)
+Per-vertex code 2xx; the tooth record carries `code` = 2xx, `supernumerary = true`, `fdi = null` (reason `supernumerary`) and `nearest_fdi` = code − 200, so no consumer keyed by FDI can merge it with the real tooth. Per-tooth files and all cross-references use `instance_id`; pair documents use tooth codes (2xx allowed). Amended after review.
+
+### D-11 Position class of primary and supernumerary teeth — accepted at the Phase 0 gate (1.11.2026)
+`position` (1–16) of a primary tooth is the class of the corresponding permanent site (5x→1x, 6x→2x, 7x→3x, 8x→4x); of a supernumerary, the class of its nearest permanent position.
+
+### D-12 Requirements as data — accepted at the Phase 0 gate (1.11.2026)
+Requirement, edge-case and risk rows live in `docs/phase0/tools/*.py`; tables are generated and cross-checked by `build_docs.py`. IDs never change meaning; retired rows are marked, not reused.
+
+### D-13 Face-count range — accepted at the Phase 0 gate (1.11.2026)
+Below 20 000 or above 2 000 000 faces the scan is refused with `face_count_out_of_range`; the prompt does not specify the behaviour.
+
+### D-14 Unscored rows at a gate — accepted at the Phase 0 gate (1.11.2026)
+See thresholds T-22.
+
+### D-15 k-of-n tiers — accepted at the Phase 0 gate (1.11.2026)
+See thresholds T-19 and `docs/requirements/edge_cases.csv`. Amended after review: every row where a non-tooth could be labelled as a tooth is tier A; tier A allows 20 % flagged failures at any n; manifest identity is deterministic (tier D); scanner slices are scored by the slice-metric floor (tier M); unrepresentative synthetic proxies do not count toward n.
+
+### D-16 Handedness table not assumed — accepted at the Phase 0 gate (1.11.2026)
+The code-side table seen in labeler 1.1 (lower +x→Q4, −x→Q3; upper +x→Q2, −x→Q1; comment: mirrors `fdi.py`) is recorded as **unverified**. It matches the §2 worked example, but nothing relies on it until the Phase 1 data test (CONV-02) passes. The table lives in the versioned file `docs/schema/side_table.json` (`verified: false`); the validator reports position mismatches against it as warning W06 and makes them errors only after the table is marked verified.
+
+### D-17 Licence roles until letters are filed — accepted at the Phase 0 gate (1.11.2026)
+Product weights may use: Teeth3DS+ and 3DTeethLand (Udini permission for product development as stated by the user on 28.10; the letter must be filed before any release), Poseidon3D, ProsthoObjects3D and Basel (CC BY 4.0, attribution), Bite2Text and Bits2Bites (ditto permission including commercial use; check that it covers the Ferrara-owned sets). Existing exposure: the current product baselines `teeth3ds_v1` and `main_v1` are already trained on Teeth3DS+ and Poseidon3D, so filing the Udini letter and confirming the Poseidon3D licence are needed for models that already exist, not only for future ones. Tsinghua, TeethAlign3D and STSR train **research weights only** until a filed letter states product use. Clinic scans: product use after the lawyer confirms the legal basis for scans and pod transfer (Q6).
+
+### D-18 Bolton in Phase 3 — accepted at the Phase 0 gate (1.11.2026)
+§4 lists Bolton under occlusion outputs, but it needs both arches' widths, not a bite transform; it is built and tested with the arch metrics in Phase 3.
+
+### D-19 Curve of Wilson definition — accepted at the Phase 0 gate (1.11.2026)
+The prompt names the metric without a definition. A sourced definition is chosen in Phase 3 with the clinician; until then the field is null with reason `definition_pending`.
+
+### D-20 Minimal labeler update before Phase 6 — accepted at the Phase 0 gate (1.11.2026)
+Labeler 1.1 supports only 11–48, gingiva and 99 (primary codes are invalid in it). Phase 2 gates on objects, primary teeth, supernumeraries and tori would therefore stay unscored. Proposal: a labeler 1.2 in Phase 1–2 adds codes 51–85, 211–248, 100–104 and typed objects, keeping the PLY + JSON exchange format; the full review-loop work stays in Phase 6.
+
+### D-21 3DTeethLand evaluation and overlap — accepted at the Phase 0 gate (1.11.2026)
+The 100 test scans are hidden, so landmarks are evaluated on a patient-level held-out part of the 240 public scans and reported with both the official mAP/mAR and MRE/SDR. 3DTeethLand scans are Teeth3DS+ scans: any landmark-training scan that lies in the Teeth3DS+ official test list is excluded from training whenever the landmark model shares weights or features with segmentation, and the overlap is reported.
+
+### D-22 Deliverable language — accepted at the Phase 0 gate (1.11.2026)
+English code and repository documents; Ukrainian for technician-facing material and for reports to the user.
+
+### D-23 Tag `partial` vs scan flag `partial_scan` — accepted at the Phase 0 gate (1.11.2026)
+In v1 the tag `partial` means "a partially erupted tooth is present" (labeler 1.1). A partial or quadrant scan is marked by `scene.partial = true` and the flag `partial_scan`, never by the tag. Found in the review.
+
+### D-24 Sign conventions for tooth angles and movements — accepted at the Phase 0 gate (1.11.2026)
+Translations: + mesial, + buccal/facial, + extrusion. Tip (crown angulation): positive when the incisal or occlusal part of the crown long axis is mesial to the gingival part; torque (crown inclination): positive when the incisal or occlusal part of the crown is facial to the gingival part — Andrews' conventions (Am J Orthod 1972; to re-check against the paper in Phase 3). Rotation about the long axis: + = mesial edge facial (vestibular), − = mesial edge oral (G-18); reports give the sign with words.
+
+### D-25 Closed vocabulary of flag codes — accepted at the Phase 0 gate (1.11.2026)
+Flag codes come from the list in the schema (`FLAG_CODES` in `build_schema.py`); a new code needs an entry here, so consumers can route every flag.
+
+### D-26 Pseudonymous IDs contain a letter — accepted at the Phase 0 gate (1.11.2026)
+`id_patient` and the ID part of `scan_id` must contain at least one letter, so a raw (digit-only) card number can never pass as a pseudonym; importers prefix digit-only external IDs. Found in the review.
+
+## Phase 0 gate — user answers (1.11.2026, `docs/phase0/GATE.md`)
+
+### G-01 Where work runs (Q1) — accepted
+Development in this chat; the user attaches archives here; the clinic Mac is used only for steps that touch clinic data. No monthly GPU limit given: every pod run is approved separately with an hours estimate.
+
+### G-02 Starting code (Q2) — accepted
+Start from `aligner-seg-runpod.zip` (received 1.11.2026). The branch A archive will be sent if found; otherwise `draft` and `label-stats` are re-implemented.
+
+### G-03 Language (Q3) — accepted
+English code and repository documents; Ukrainian technician material and reports to the user (D-22).
+
+### G-04 Licence evidence (Q4) — accepted with detail
+D-17 holds. The Udini and ditto letters come first because the current models depend on them. Bite2Text and Bits2Bites count as covered only if the ditto letter names them (or "all datasets") together with commercial use; otherwise a one-sentence confirmation from their authors (including Ferrara) is needed.
+
+### G-05 Clinic labelling state (Q5) — accepted
+No clinic labels yet (default). If only one technician is available, the clinician labels the second copy of `batch_00_calib`. New exports: not stated.
+
+### G-06 Clinic scans stay on the Mac (Q6) — user's modification, supersedes the Q6 default
+Until the lawyer confirms the legal basis, clinic scans stay on the clinic Mac: pre-labelling and test evaluation on CPU only. They never go to a pod and enter no weights at all — product or research — because research weights are also trained on pods and the prompt (§8) allows the transfer only after the lawyer's confirmation. The question for the lawyer: do the consents already reviewed for photos cover anonymised scans and their transfer to a contractor (RunPod) for model training? Phase 1 needs only open datasets and is not blocked.
+
+### G-07 Clinic case types (Q7) — accepted
+The archive contains removable partial dentures, implants with abutments and partially edentulous areas (further types to be listed by the user). Types that are absent or have fewer than 20 scans stay `no_data` and their outputs are not claimed.
+
+### G-08 Colour, consumers, specialty order (Q8–Q10) — accepted defaults
+Geometry only (colour kept in archives); blocks 3–6 and `dental-ct` fusion first, then `photo-analysis`; orthodontics → prosthodontics/implantology → periodontics/restorative → pediatric → gnathology/aesthetics.
+
+### G-09 Bite frame of Primescan exports (Q11) — accepted with detail
+Until a shared frame is shown, separate upper/lower files are treated as unregistered. The user notes that the scanner workflow exports STL after the buccal bite has been registered in the model phase, so same-visit exports are probably in one frame; this is checked in Phase 1 on same-visit upper/lower pairs already in `anon_share` (on the Mac), provided `anonymize` keeps the coordinates.
+
+### G-10 ArchForm-style correction (Q12) — accepted
+In Phase 6; earlier if technicians in batches 00–01 often redraw whole teeth instead of correcting boundaries.
+
+### G-11 Thresholds (Q13) — accepted as starting values, with a split boundary-spill distance
+T-01…T-23 accepted as starting values. The boundary-spill distance is split (T-17): tooth–gingiva X_g = the technicians' 95th-percentile disagreement (provisional 1.0 mm); tooth–tooth X_t = 0.5 mm, or that disagreement if it is larger. The user's bar is no spill onto a neighbouring tooth: 1 mm at a contact is twice a typical anterior IPR (about 0.5 mm) and corrupts widths for Bolton and space analysis. Estimator rule and k-of-n tiers accepted. Reviewing clinicians: names not yet given; a reviewer never assesses scans they labelled; an external colleague may be involved.
+
+### G-12 Regulatory target (Q14) — accepted with detail (user-supplied, to confirm with a consultant)
+No target yet; documents kept per Technical Regulation №759 (medical devices; №758 covers in vitro diagnostics) and EU MDR. User's reading of the transition: the new regulations and the repeal of the 2013 acts apply from 31.12.2030; devices placed on the market under the old rules before 30.12.2030 are not restricted, so the 2013 rules apply on the Ukrainian market until the end of 2030. The device class may differ between the old and new rules — the first question for the regulatory consultant.
+
+### G-13 Deployment and performance hardware (Q15) — accepted
+Clinic Mac (cloud later); access limited to the clinic's doctors and technician; daily volume not stated. T-16 machines: CPU = the clinic Mac itself (not the VM inside the Claude app); GPU = A100 SXM on RunPod.
+
+### G-14 Least acceptable failure (Q16) — accepted
+Silent wrong numbering > boundary spill > missed object > refused scan.
+
+### G-15 First demonstration (Q17) — accepted
+First: the 600-scan comparison with the official code, then a demo on the 30 clinic test scans after clinician review. Deadline not stated. User's estimate: labelling the 30 test scans takes 5–8 technician hours plus a few clinician hours.
+
+### G-16 Sources and stable teeth (Q18) — accepted with an addition
+18.1: labeler source and project documents are copied into the repository. 18.2: no default list of stable lower teeth; the clinician declares them per pair, or bone via CBCT when available. Addition: after registration each declared-stable tooth shows its own residual; a tooth moving more than a threshold (set in Phase 3) raises flag `stable_tooth_moved` and the clinician reviews the choice.
+
+### G-17 Phase 0 conflicts (C1–C9) — accepted
+D-01…D-23, D-25 and D-26 accepted as proposed.
+
+### G-18 Rotation sign (C10) — accepted, completes D-24
+Rotation about the long axis: + = mesial edge facial (vestibular), − = mesial edge oral. Reports state the sign together with words, e.g. "+12°, mesial edge facial".
+
+
+## Phase 1 decisions (proposed 1.11.2026; to be accepted at the Phase 1 gate)
+
+### D-27 Schema 2.0 draft 2 — proposed
+Changes to the Phase 0 draft, all inside `2.0.0-draft.2`: flag codes `stable_tooth_moved` (G-16), `unusual_arch_size`, `arch_asymmetric`, `few_teeth`, `unmapped_v1_flag` (every aligner-seg free-text flag maps to a code, unknown text is kept under `unmapped_v1_flag`) and `weld_ambiguous` (D-33); nullable with a reason: `eruption`, `restoration`, `mesh.units_detected` and `mesh.scale_to_mm` (refusals), `scene.edentulous` and `edentulous.state` (Phase 1 does not assess edentulism, so it never writes an unverified "none"); mesh format `off`; unit `m` (D-28); `n_vertices`/`n_faces` may be 0 so that a refusal of an empty file is still a document; validator rule R24 (rescaled ⇔ a unit other than mm, and every rescale carries `rescaled_units`). Per-vertex and per-face arrays are checked with numpy against the same constraints as the JSON Schema (7.5 s → 0.05 s on a 44 k-vertex scan); the structural check sees the rest of the document unchanged.
+
+### D-28 Unit detection: millimetres first, ties refused — proposed
+Rule in `dentalseg/units.py`: an arch-sized reading in mm (20–130 mm) is mm; a crown-sized mm reading (3.5–20 mm) is refused (a die or crown scan in mm must not be rescaled ×10); otherwise the single other unit with an arch-sized reading is accepted, several (only cm vs inch can tie) are refused, never ranked. Metres are added to IN-06's list because aligner-seg's anonymiser already rescales metre files. Declared units (`--units`) override detection; every non-mm unit is flagged. Size alone recovers mm, µm and m always, inch below 50.8 mm and cm never — short of IN-06/T-13 (100 % recovery of cm and inch copies). A tie-break by segmenting under both scales was tried and rejected: at 1/2.54 scale teeth3ds_v1 still finds 9–11 "teeth" with confidence 0.85–0.89 on synthetic arches. Question for the gate: accept "declare cm/inch" for those files, or require another cue (scanner metadata) in Phase 2.
+
+### D-29 Candidate poses — proposed
+When aligner-seg's anterior cues disagree or the occlusal side is uncertain, the scan is also segmented in the flipped pose(s); the result with the highest plausibility (mean tooth confidence × 0.8 per arch-order flag × 0.9 if a label is split) wins if it leads by ≥ 0.05; otherwise the first pose is kept, the scan is deferred (`orientation_uncertain`). The score and the 0.05 margin are provisional engineering values, to be calibrated on the reviewed clinic test (IN-13).
+
+### D-30 Refusals are documents — proposed
+A face count outside 20 000–2 000 000 (D-13) and undetermined units produce a valid 2.0 document with every label 255, no teeth, units null with a reason and a flag of severity `refuse`; the v1 export maps 255 to 99, so a refused scan can never train or be scored as gingiva (NFR-21).
+
+### D-31 v1 export — proposed
+Codes down-mapped as OUT-06; `instances` labeler-style (rank of the code among the teeth present; 99 and down-mapped codes get 0, unlike aligner-seg's `instances_from_labels`, which also numbers 99); `face_labels` always written; meta carries status, `prosthesis_code` 99, producer, counts and the annotation fields — never dates or source file names.
+
+### D-32 Unchecked pre-labels never train (CONV-11) and no dates leave the clinic (D-06) — proposed
+`collect` treats a file with status `labeled` and `edited_vertices` = 0 as the model's pre-label (status `auto`, not collected) unless the technician spent at least `--min-active-seconds-unedited` on it; until that threshold is set from the calibration batch, every unedited file is downgraded. Files without `edited_vertices` (other tools) keep their status. `meta.saved_at` and `meta.source_file` are stripped from every JSON written to the training layout and to `_second_labels`. An unedited second labeller is not used as a calibration pair.
+
+### D-33 STL weld identity with the labeler — proposed (closes K-12 for scanner STL)
+Golden test against the labeler's own code path run with three.js 0.160.0 from npm (`tools/weld_golden.mjs`): binary and ASCII STL give identical vertex arrays and faces in both. The two rules differ only for distinct corners closer than about 2e-6 mm (three.js truncates x·1e6 + 0.5, numpy rounds); such pairs are counted and flagged `weld_ambiguous` (review), and the labeler's PLY export stays the reference for labels made on an STL (D-07).
+
+### D-34 Benchmark conventions — proposed
+`dentalseg bench` scores every scan of a named list (scans our import rejected are read from the dataset zips), records the list's sha256, and reports both our means and the 3DTeethSeg'22 aggregation as the official script computes it, with failed, missing and tooth-less predictions counted 0 / 0 / 0 (`docs/phase1/official-scorer.md`). "All numbers correct" is reported two ways (`all_gt_identified`: every GT tooth identified; `all_correct`: and no extra tooth), because the definition behind the published 87 % is not recorded. `compare` refuses different lists, bootstraps over patients and leaves TIA and all-correct margins "pending" until the replicate run (T-20). The official Teeth3DS+ split is per scan (a patient's upper jaw can be in training and the lower in testing, `alignerseg/splits.py`): benchmarks on it pass `--allow-patient-overlap` with that reason, names and content stay hard checks, and the summary adds the patient-clean subset. Finding of the leakage assertion: the import carved validation scans by scan, so teeth3ds_v1 and main_v1 had patients in both train and val (model selection only, not the test); from now on validation is carved by patient (`--val-by scan` reproduces the old split for the replicate run).
+
+### D-35 Branch A — proposed
+The branch A archive was not received (G-02). `label-stats` is re-implemented as `dentalseg label-stats` (counts per code, status, tag, jaw; no scan names; reads folders and zip parts) and covers PED-07. The classical `draft` command is not re-implemented: its algorithm is not recorded anywhere we can read, and `prelabel` (model pre-labels, status `auto`) covers the same need. Question for the gate: still needed?
+
+### D-36 Scene v0 and leakage fingerprint — proposed
+Scene v0 (IN-10): `closed_model` when the frame's occlusal cue came from the base (the cue ModelChooser uses), `partial` when the scan is not U-shaped (second / first principal extent < 0.55), flag `both_arches_in_file` when a second piece holds more than 5 % of the faces (the anonymiser's statistic). Impressions, edentulism and software processing are null with a reason. Leakage (NFR-02): train/val/test disjoint by name and patient, and by content — identical file bytes or the same pose-free descriptor (surface area and the three principal extents within a relative 1e-4). Re-meshed copies are not caught (KNOWN_ISSUES).
+
+### D-37 G-06 enforced in the scripts — proposed
+`scripts/runpod_clinic.sh` refuses to start (exit 3) unless `CLINIC_PODS_APPROVED=1` is set, which the user does only after the lawyer's confirmation is recorded here; `status`, `stop` and synthetic smoke runs still work. `alignerseg collect --zip` reminds that its archive stays on the clinic Mac. `docs/data-protocol.md` and `docs/runpod_clinic.md` carry the same notice. The Phase 1 gate script touches no clinic data.

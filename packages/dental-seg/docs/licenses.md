@@ -1,4 +1,38 @@
-# Ліцензії даних і коду
+# Datasets, licences and permissions (Phase 0 table)
+
+**Verification status.** Public licences are as recorded in the prompt (§8, verified 31.10–1.11.2026) and the project records. **No permission letter was seen in Phase 0**: every "permission" below is the user's statement recorded in the project (dates given). Product-weight roles follow D-17 (conservative until the letters are filed in `docs/licenses/`). The 51–85 label counts (§5 pediatric) were not run in Phase 0 because the data are only on pods (command in `docs/phase0/inventory.md` §15).
+
+| Dataset | Content | Public licence (recorded) | Written permission (recorded) | Product weights (D-17) | Research weights | Role in dental-seg | Open issues |
+|---|---|---|---|---|---|---|---|
+| Teeth3DS+ | 1 800 IOS, 900 patients; Primescan, TRIOS 3, iTero; FDI per vertex; official split 1 200 / 600 | CC BY-NC-ND 4.0 | Udini, for product development (user, 28.10) — letter not filed | yes per the user's statement; the letter must be filed before any release (existing exposure: `teeth3ds_v1` and `main_v1` are already trained on it) | yes | main supervised set; frozen benchmark | attribution text; 44 import failures; primary molars apparently labelled at premolar positions; 51–85 count pending |
+| 3DTeethLand | 340 Teeth3DS+ scans with landmarks (240 public, 100 hidden test) | as Teeth3DS+ (CC BY-NC-ND) | covered by the Udini permission (user, 31.10) — check the letter names the landmark data | yes, after the letter is filed | yes | landmark training and evaluation | hidden test; overlap with Teeth3DS+ splits (D-21) |
+| Poseidon3D | 200 closed digital models with base, per-face labels | CC BY 4.0 | not needed | yes, with attribution (existing exposure: `main_v1` is trained on it) | yes | closed-model training and test (34 test models) | confirm the licence with the authors (project note); excluded lower jaws |
+| ProsthoObjects3D | 608 IOS with fixed prosthetics; boxes for 1 189 objects; `MetaData.csv` | CC BY 4.0 | not needed | yes, with attribution | yes | weak object labels; prosthetic robustness tests | no tooth labels; 0 of 547 pseudo-labels accepted (30.10) |
+| Basel aligner set | 2 patients × 11 aligner stages, Primescan, crown segmentations | CC BY 4.0 | not needed | yes, with attribution | yes | longitudinal identity test | tiny; not downloaded yet |
+| Tsinghua pre/post | 1 060 pairs, 435 patients; tooth segmentation and landmarks | Zenodo CC0, but DUA academic only | granted (user, 31.10) — scope for product use not recorded | **no** until a filed letter states product use | yes | supervised training (research); processed-scan slice | "before" scans processed by iTero software, "after" are Align simulations — lawyer check before any product use |
+| Bite2Text | 1 000 patients, both arches + photos + occlusion reports | CC BY-NC-SA 4.0 | ditto datasets incl. commercial use (user, 28.10 and 31.10) | yes, for pseudo-labels per §8, once the letter is filed | yes | self-training pool; occlusion tests | no segmentation; first chunk of the archive lost; owner may be Ferrara, not Modena — check the letter covers it |
+| Bits2Bites | 200 pairs with occlusion classes | CC BY-NC-SA 4.0 | as Bite2Text | as Bite2Text | yes | occlusion-class tests | as Bite2Text |
+| TeethAlign3D | 837 cases, crown/tooth STL, alignment targets | page: free for non-commercial use; Zenodo record restricted | granted (user, 31.10) — scope not recorded | **no** until a filed letter states product use | yes | crown-width priors; block 3 | own 1–32 numbering; which side "left" denotes must be established from geometry before conversion |
+| STSR 2025 | 60 IOS with CBCT registration matrices + 640 unlabelled IOS | CC BY-NC-ND + DUA | granted (user, 31.10) — scope not recorded | **no** until a filed letter states product use | yes | fusion tests; self-training pool if allowed | no IOS labels |
+| Clinic archive (Primescan) | 192 anonymised scans / 66 patients; 115 train + 30 test selected | — | patients' photo consents reviewed by the lawyer (project record); legal basis for scans and pod transfer not yet confirmed | after the lawyer confirms scans and pod transfer (Q6) | after the same confirmation | decisive test and fine-tuning set | 36 patients identified by initials only; card number in source filenames (stays in the clinic) |
+
+## Attribution (CC BY sources) — text to finalise in Phase 7
+Poseidon3D, ProsthoObjects3D and the Basel set require attribution in `docs/licenses.md` and in the product's about screen; Teeth3DS+ attribution follows the Udini letter.
+
+## Rules (§8, §10)
+- Every training run writes its dataset manifest with licence and permission into `model_meta.licence_note`.
+- A source without a product-use flag trains only separate research weights; product models are never initialised from research weights.
+- Pseudo-labels from a dataset train product weights only when that dataset's manifest carries the product-use flag.
+
+## Gate decisions on data use (1.11.2026)
+- G-04: Udini and ditto letters are filed first; Bite2Text/Bits2Bites count as covered only if the ditto letter names them (or "all datasets") with commercial use, otherwise a one-sentence confirmation from their authors (including Ferrara) is needed.
+- G-06: until the lawyer confirms, clinic scans stay on the clinic Mac (pre-labelling and test evaluation on CPU), never go to a pod and enter no weights, product or research.
+- The official 3DTeethSeg'22 evaluation script has no licence file: it is run unchanged from its public repository on the pod to verify our re-implementation and to produce the official re-score; it is not copied into this repository.
+
+---
+
+# Earlier record from aligner-seg (Ukrainian, 26–29.10.2026, kept as written)
+
 
 Перевірено 26.10.2026, оновлено 29.10.2026 (самонавчання v2). Це не юридична консультація. Перед комерційним запуском варто, щоб юрист переглянув цей список.
 
