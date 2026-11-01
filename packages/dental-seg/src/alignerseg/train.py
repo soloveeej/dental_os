@@ -85,10 +85,14 @@ def _amp_settings(device: torch.device, amp: str):
     return True, torch.float16, _grad_scaler()
 
 
-def export_model(checkpoint, out_path) -> dict:
-    """Weights + metadata only (no optimizer state): what inference needs, ~3x smaller."""
+def export_model(checkpoint, out_path, licence_note: str | None = None) -> dict:
+    """Weights + metadata only (no optimizer state): what inference needs, ~3x smaller.
+    ``licence_note``: the dataset manifest with licences and permissions (NFR-05), stored as
+    ``meta["licence_note"]``; dental-seg copies it into the provenance of every document."""
     ck = torch.load(checkpoint, map_location="cpu", weights_only=False)
     slim = {k: ck[k] for k in ("model", "meta", "config", "epoch", "best_metric") if k in ck}
+    if licence_note:
+        slim["meta"] = dict(slim.get("meta") or {}, licence_note=str(licence_note)[:1000])
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     torch.save(slim, out_path)
     return {"epoch": int(ck.get("epoch", -1)) + 1, "best_metric": float(ck.get("best_metric", float("nan")))}

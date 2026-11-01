@@ -1,0 +1,238 @@
+"""Benchmark harness (Phase 1 gate, CONV-09, T-07, NFR-04).
+
+* Per-scan scores on a fixed, named scan list (``per_scan.csv``), with the list's sha256 recorded so that
+  two runs can only be compared on identical lists (``compare.py``).
+* Scans come from a folder of mesh + labels pairs (the import output) or, when a listed scan is not
+  there, straight from the dataset zips - so scans our import rejected (orientation or side checks) are
+  still scored, as the challenge scores them (T-07: "orientation failures counted as failures").
+* ``summary.json`` holds our means over the scored scans and the 3DTeethSeg'22 aggregation computed the
+  way the official script does it (docs/phase1/official-scorer.md): every listed scan counts, a missing,
+  failed or tooth-less prediction counts 0 / 0 / 0, and TSA / exp(-TLA) / TIR are plain means over scans.
+* ``reproduce`` compares a summary with published numbers within T-REPRO.
+
+Modes: ``baseline`` runs the predictor as aligner-seg's ``evaluate`` does; ``dentalseg`` adds the
+candidate-pose check (IN-13), so the two can be compared scan by scan.
+"""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+from alignerseg.evaluate import score_scan
+from alignerseg.fdi import normalize_jaw
+from alignerseg.io import MESH_EXTS, load_mesh, read_labels_json
+
+T_REPRO = {"miou": 0.002, "tooth_identification": 0.003}
+PUBLISHED = {   # docs/thresholds.md, baseline column (teeth3ds_v1 on the 591 accepted Teeth3DS+ test scans)
+    "teeth3ds_v1@t3d-test-591": {"miou": 0.885, "tooth_identification": 0.965, "boundary_assd_mm": 0.163,
+                                 "boundary_hd95_mm": 1.09, "challenge_score": 0.971},
+}
+METRICS = ("miou", "tooth_miou", "accuracy", "tooth_identification", "all_gt_identified", "all_correct",
+           "boundary_assd_mm", "boundary_hd95_mm", "TSA", "exp_neg_TLA", "TIR", "seconds")
+
+
+def list_sha256(names) -> str:
+    return hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
+
+
+def read_list(path) -> list[str]:
+    return [x for x in Path(path).read_text(encoding="utf-8").split() if x]
+
+
+# ------------------------------------------------------------------ where the scans come from
+def scan_sources(data_roots=(), zips=()) -> dict:
+    """{name: ("pair", mesh_path, labels_path) | ("zip", obj_ref, json_ref)}; folders win over zips."""
+    out = {}
+    for root in data_roots or ():
+        for js in sorted(Path(root).rglob("*.json")):
+            if js.stem in out:
+                continue
+            for ext in MESH_EXTS:
+                m = js.with_suffix(ext)
+                if m.exists():
+                    out[js.stem] = ("pair", m, js)
+                    break
+    if zips:
+        from alignerseg.teeth3ds import index_sources
+
+        for name, refs in index_sources(zips).items():
+            if name not in out and "obj" in refs and "json" in refs:
+                out[name] = ("zip", refs["obj"], refs["json"])
+    return out
+
+
+def load_scan(src):
+    """(V, F, gt dict with labels / instances / jaw, source kind)."""
+    kind = src[0]
+    if kind == "pair":
+        m = load_mesh(src[1])
+        return m.vertices, m.faces, read_labels_json(src[2]), kind
+    from alignerseg.teeth3ds import parse_obj, read_member
+
+    V, F = parse_obj(read_member(src[1]))
+    d = json.loads(read_member(src[2]))
+    inst = d.get("instances")
+    gt = {"labels": np.asarray(d.get("labels", []), dtype=np.int64), "jaw": d.get("jaw"),
+          "instances": np.asarray(inst, dtype=np.int64) if inst is not None else None}
+    return V, F, gt, kind
+
+
+# ------------------------------------------------------------------ scoring
+def score_row(V, F, gt, pred_labels) -> dict:
+    s = score_scan(V, F, gt["labels"], pred_labels, gt.get("instances"))
+    pred = np.asarray(pred_labels)
+    n_pred = len({int(c) for c in np.unique(pred) if 0 < c < 99})
+    s["n_pred_teeth"] = n_pred
+    s["no_valid_pred_tooth"] = int(n_pred == 0)   # the official script cannot score this scan (cdist error)
+    s["all_gt_identified"] = float(s["tooth_identification"] == 1.0) if np.isfinite(s["tooth_identification"]) else float("nan")
+    s["all_correct"] = float(s["all_gt_identified"] == 1.0 and not s["extra"]) if np.isfinite(s["all_gt_identified"]) else float("nan")
+    return s
+
+
+def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=print) -> list[dict]:
+    """Score ``predictor`` on every listed scan; a scan that cannot be read or predicted is a row with
+    ``failed`` = 1 (never a silent drop)."""
+    from .pipeline import predict_with_candidates
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for k, name in enumerate(names, 1):
+        row = {"name": name, "failed": 0, "error": ""}
+        if name not in sources:
+            row.update(failed=1, error="scan not found")
+            rows.append(row)
+            log(f"[{k}/{len(names)}] {name}: not found")
+            continue
+        try:
+            V, F, gt, kind = load_scan(sources[name])
+            jaw = normalize_jaw(gt.get("jaw") or name.rsplit("_", 1)[1].rstrip("0123456789"))
+            t0 = time.time()
+            if mode == "dentalseg":
+                res, n_poses, uncertain, chosen = predict_with_candidates(predictor, V, F, jaw, name)
+                row.update(candidate_poses=n_poses, orientation_uncertain=int(uncertain), pose=chosen)
+            else:
+                res = predictor.predict(V, F, jaw, name)
+            row["seconds"] = time.time() - t0
+            row.update(source=kind, jaw=jaw)
+            row.update(score_row(V, F, gt, res["labels"]))
+            q = res["report"].get("orientation", {})
+            row.update(front_checks_agree=int(bool(q.get("front_checks_agree", True))),
+                       occlusal_method=q.get("occlusal_method", ""), needs_review=int(bool(res["report"].get("needs_review"))),
+                       flags=" | ".join(map(str, res["report"].get("flags", [])))[:500])
+        except Exception as exc:   # noqa: BLE001 - one bad scan must not stop the benchmark
+            row.update(failed=1, error=f"{type(exc).__name__}: {str(exc)[:200]}")
+        rows.append(row)
+        if row["failed"]:
+            log(f"[{k}/{len(names)}] {name}: FAILED {row['error']}")
+        else:
+            log(f"[{k}/{len(names)}] {name}: mIoU {row['miou']:.3f} TIA {row['tooth_identification']:.3f} "
+                f"({row['seconds']:.1f}s, {row['source']})")
+    write_rows(rows, out / "per_scan.csv")
+    return rows
+
+
+def write_rows(rows, path) -> None:
+    cols = []
+    for r in rows:
+        cols += [c for c in r if c not in cols]
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def _finite(rows, key):
+    vals = []
+    for r in rows:
+        try:
+            v = float(r.get(key))
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(v):
+            vals.append(v)
+    return vals
+
+
+def summarize_bench(rows: list[dict], names, list_name: str = "") -> dict:
+    scored = [r for r in rows if not int(r.get("failed") or 0)]
+    s = {"list": list_name, "n_listed": len(names), "list_sha256": list_sha256(names),
+         "n_scored": len(scored), "n_failed": len(rows) - len(scored),
+         "failed": sorted(r["name"] for r in rows if int(r.get("failed") or 0))}
+    for m in METRICS:
+        vals = _finite(scored, m)
+        s[m] = float(np.mean(vals)) if vals else float("nan")
+    s["challenge_score"] = float(np.mean([s["TSA"], s["exp_neg_TLA"], s["TIR"]]))
+    # 3DTeethSeg'22 as the official script aggregates: every listed scan; failed, missing or tooth-less = 0
+    by = {r["name"]: r for r in rows}
+    off = {"TSA": [], "exp_neg_TLA": [], "TIR": []}
+    zeroed = []
+    for n in names:
+        r = by.get(n)
+        bad = r is None or int(r.get("failed") or 0) or int(r.get("no_valid_pred_tooth") or 0)
+        if bad:
+            zeroed.append(n)
+        for k in off:
+            off[k].append(0.0 if bad else float(r[k]))
+    o = {k: float(np.mean(v)) if v else float("nan") for k, v in off.items()}
+    o["score"] = float(np.mean([o["TSA"], o["exp_neg_TLA"], o["TIR"]]))
+    o["zeroed_scans"] = zeroed
+    o["note"] = ("official aggregation: plain means over every listed scan; a missing or failed prediction "
+                 "and a prediction without any tooth (the official script stops on it) count 0 / 0 / 0")
+    s["official"] = o
+    return s
+
+
+def reproduce(summary: dict, key: str, published: dict = PUBLISHED, tol: dict = T_REPRO) -> dict:
+    """Published value vs this run: within T-REPRO for mIoU and TIA; the others are reported."""
+    pub = published[key]
+    out = {}
+    for m, v in pub.items():
+        got = summary.get(m)
+        row = {"published": v, "now": got, "delta": None if got is None else got - v}
+        if m in tol:
+            # published values carry 3 decimals: allow their rounding (0.0005) on top of the tolerance
+            row["tolerance"] = tol[m]
+            row["pass"] = got is not None and abs(got - v) <= tol[m] + 0.0005
+        out[m] = row
+    out["passed"] = all(r.get("pass", True) for r in out.values() if isinstance(r, dict))
+    return out
+
+
+def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
+    out = Path(out_dir)
+    (out / "summary.json").write_text(json.dumps(summary | ({"reproduce": repro} if repro else {}), indent=1))
+    lines = [f"# Benchmark: {summary['list']} ({summary['n_scored']} of {summary['n_listed']} scans scored)", "",
+             f"List sha256 `{summary['list_sha256'][:16]}…`; failed: {summary['n_failed']}", "",
+             "| Metric | Mean over scored scans |", "| --- | --- |"]
+    for m in METRICS:
+        lines.append(f"| {m} | {summary[m]:.4f} |")
+    o = summary["official"]
+    lines += ["", f"3DTeethSeg'22, official aggregation over all {summary['n_listed']} listed scans: TSA {o['TSA']:.4f}, "
+              f"exp(-TLA) {o['exp_neg_TLA']:.4f}, TIR {o['TIR']:.4f}, score **{o['score']:.4f}**; "
+              f"scored as 0: {len(o['zeroed_scans'])}.", ""]
+    if summary.get("leakage"):
+        lk = summary["leakage"]
+        lines += [f"Leakage assertion against `{lk['checked_against']}`: names and content disjoint; "
+                  f"{lk['test_scans_whose_patient_is_in_training']} listed scans have a patient with another scan "
+                  "in training" + (f" (allowed: {lk['patient_overlap_allowed']})." if lk["patient_overlap_allowed"] else "."), ""]
+    if summary.get("patient_clean"):
+        pc = summary["patient_clean"]
+        lines += [f"Patient-clean subset ({pc['n_scored']} of {pc['n_listed']} scans scored, no scan of the patient in "
+                  f"training): mIoU {pc['miou']:.4f}, TIA {pc['tooth_identification']:.4f}, all GT identified "
+                  f"{pc['all_gt_identified']:.4f}, ASSD {pc['boundary_assd_mm']:.4f} mm.", ""]
+    if repro:
+        lines += ["## Reproduction of published numbers (T-REPRO)", "", "| Metric | Published | Now | Δ | Pass |",
+                  "| --- | --- | --- | --- | --- |"]
+        for m, r in repro.items():
+            if isinstance(r, dict):
+                lines.append(f"| {m} | {r['published']} | {r['now']:.4f} | {r['delta']:+.4f} | "
+                             f"{'yes' if r.get('pass') else ('no' if 'pass' in r else 'report')} |")
+        lines += ["", f"Reproduced: **{'yes' if repro['passed'] else 'no'}**", ""]
+    (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")

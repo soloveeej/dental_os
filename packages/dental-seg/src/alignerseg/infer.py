@@ -87,11 +87,11 @@ class Predictor:
         return acc / len(passes)
 
     def predict(self, V: np.ndarray, F: np.ndarray, jaw: str, name: str = "scan",
-                flip_occlusal: bool = False) -> dict:
+                flip_occlusal: bool = False, flip_anterior: bool = False) -> dict:
         jaw = normalize_jaw(jaw)
         t0 = time.time()
         timings = {}
-        prep = prepare_mesh(V, F, self.prep_cfg, flip_occlusal=flip_occlusal)
+        prep = prepare_mesh(V, F, self.prep_cfg, flip_occlusal=flip_occlusal, flip_anterior=flip_anterior)
         frame = prep["frame"]
         Vd, Fd = prep["vertices"].astype(np.float64), prep["faces"].astype(np.int64)
         timings["prepare_s"] = time.time() - t0
@@ -214,11 +214,11 @@ class ModelChooser:
         self.intraoral, self.base, self.names = intraoral, base, names
         self.cfg = intraoral.cfg
 
-    def predict(self, V, F, jaw, name="scan", flip_occlusal=False) -> dict:
-        res = self.intraoral.predict(V, F, jaw, name, flip_occlusal)
+    def predict(self, V, F, jaw, name="scan", flip_occlusal=False, flip_anterior=False) -> dict:
+        res = self.intraoral.predict(V, F, jaw, name, flip_occlusal, flip_anterior)
         used = self.names[0]
         if self.base is not None and res["report"].get("orientation", {}).get("occlusal_method") == "base":
-            res = self.base.predict(V, F, jaw, name, flip_occlusal)
+            res = self.base.predict(V, F, jaw, name, flip_occlusal, flip_anterior)
             used = self.names[1]
         res["report"]["model"] = used
         return res

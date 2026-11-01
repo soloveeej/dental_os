@@ -225,7 +225,12 @@ def official_split(split_dir) -> dict | None:
 
 
 def make_split(names: list[str], split_dir=None, val_frac: float = 0.05, test_frac: float = 0.33,
-               seed: int = 42) -> tuple[dict, str]:
+               seed: int = 42, val_by: str = "patient") -> tuple[dict, str]:
+    """Train / val / test. ``val_by="patient"`` (default since dental-seg Phase 1) keeps both jaws of a
+    patient in one subset; ``"scan"`` reproduces the split of the runs before it (teeth3ds_v1, main_v1),
+    whose validation scans could share a patient with training scans (leakage found by NFR-02)."""
+    if val_by not in ("patient", "scan"):
+        raise ValueError(f"val_by must be 'patient' or 'scan', not {val_by!r}")
     rng = np.random.default_rng(seed)
     assign = official_split(split_dir)
     source = "official Teeth3DS split"
@@ -237,8 +242,14 @@ def make_split(names: list[str], split_dir=None, val_frac: float = 0.05, test_fr
         test_p = set(patients[:n_test])
         assign = {n: ("test" if n.rsplit("_", 1)[0] in test_p else "train") for n in names}
     train = sorted(n for n in names if assign.get(n, "train") == "train")
-    rng.shuffle(train)
-    val = set(train[: max(1, int(round(val_frac * len(train))))])
+    if val_by == "scan":
+        rng.shuffle(train)
+        val = set(train[: max(1, int(round(val_frac * len(train))))])
+    else:
+        pats = sorted({n.rsplit("_", 1)[0] for n in train})
+        rng.shuffle(pats)
+        val_p = set(pats[: max(1, int(round(val_frac * len(pats))))])
+        val = {n for n in train if n.rsplit("_", 1)[0] in val_p}
     split = {"train": [], "val": [], "test": []}
     for n in sorted(names):
         s = assign.get(n, "train")
@@ -249,7 +260,7 @@ def make_split(names: list[str], split_dir=None, val_frac: float = 0.05, test_fr
 # ------------------------------------------------------------------ main entry
 
 def import_teeth3ds(sources, out_dir, report_dir, split_dir=None, workers: int = 4,
-                    limit: int | None = None, render: bool = True) -> dict:
+                    limit: int | None = None, render: bool = True, val_by: str = "patient") -> dict:
     out_dir, report_dir = Path(out_dir), Path(report_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -272,13 +283,13 @@ def import_teeth3ds(sources, out_dir, report_dir, split_dir=None, workers: int =
         w = csv.DictWriter(fh, fieldnames=["name", "reasons"], extrasaction="ignore")
         w.writeheader()
         w.writerows(excluded)
-    split, source = make_split(accepted, split_dir)
+    split, source = make_split(accepted, split_dir, val_by=val_by)
     with open(report_dir / "split.json", "w") as fh:
         json.dump(split, fh, indent=1)
     reasons = Counter(re.sub(r"[0-9 ,]+", " ", r["reasons"].split(";")[0]).strip()[:80] for r in excluded)
     summary = {"scans_found": len(names), "accepted": len(accepted), "excluded": len(excluded),
                "upper": sum(n.endswith("_upper") for n in accepted), "lower": sum(n.endswith("_lower") for n in accepted),
-               "split": {k: len(v) for k, v in split.items()}, "split_source": source,
+               "split": {k: len(v) for k, v in split.items()}, "split_source": source, "val_by": val_by,
                "occlusal_method": dict(Counter(r.get("occlusal_method") or "error" for r in rows)),
                "top_exclusion_reasons": dict(reasons.most_common(6)),
                "license": "Teeth3DS+ CC BY-NC-ND 4.0; product use under Udini's permission of 28.10.2026"}

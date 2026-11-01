@@ -38,15 +38,17 @@ def make_split(names, val_frac: float = 0.1, test_frac: float = 0.1, seed: int =
     return split
 
 
-def split_from_teeth3ds(split_dir, names, val_frac: float = 0.05, seed: int = 42) -> dict:
+def split_from_teeth3ds(split_dir, names, val_frac: float = 0.05, seed: int = 42, val_by: str = "patient") -> dict:
     """The official Teeth3DS split exactly as ``import-teeth3ds`` makes it: the lists are per scan
     (a patient's upper jaw can be in training and the lower in testing), validation scans come out of
     training. teeth3ds_v1 was trained on this split, so its test scans (591) are ones it never saw.
     Grouping by patient instead (as before 31.10.2026) moved 364 of its training scans into the test
-    set and made a model started from it look better than it is."""
+    set and made a model started from it look better than it is.
+    Validation is carved by patient since dental-seg Phase 1 (D-34); ``val_by="scan"`` reproduces the
+    split of teeth3ds_v1 / main_v1."""
     from .teeth3ds import make_split as official_split
 
-    split, _ = official_split(sorted(set(names)), split_dir, val_frac=val_frac, seed=seed)
+    split, _ = official_split(sorted(set(names)), split_dir, val_frac=val_frac, seed=seed, val_by=val_by)
     return split
 
 

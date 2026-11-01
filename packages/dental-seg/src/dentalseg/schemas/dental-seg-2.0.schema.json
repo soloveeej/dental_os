@@ -1,0 +1,2630 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "dental-seg-2.0.schema.json",
+ "title": "dental-seg per-scan result 2.0 (Phase 0 draft)",
+ "description": "One document per arch scan. v1 keys labels, instances, face_labels, meta.status, meta.prosthesis_code keep their v1 meaning (D-01..D-03). Geometry in the input frame, mm. Semantic rules beyond JSON Schema are enforced by validate.py (rules R01..R18).",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "schema_draft",
+  "scan_id",
+  "id_patient",
+  "jaw",
+  "labels",
+  "instances",
+  "face_labels",
+  "object_instances",
+  "face_instances",
+  "face_object_instances",
+  "tags",
+  "meta",
+  "mesh",
+  "frames",
+  "scene",
+  "per_vertex",
+  "teeth",
+  "objects",
+  "regions",
+  "arch",
+  "edentulous",
+  "occlusion",
+  "longitudinal",
+  "quality",
+  "provenance",
+  "null_reasons"
+ ],
+ "properties": {
+  "schema": {
+   "const": "dental-seg/2.0"
+  },
+  "schema_draft": {
+   "type": "string"
+  },
+  "scan_id": {
+   "$ref": "#/$defs/scan_id"
+  },
+  "id_patient": {
+   "type": "string",
+   "pattern": "^(?=.*[A-Za-z])[A-Za-z0-9]{4,40}$"
+  },
+  "jaw": {
+   "enum": [
+    "upper",
+    "lower"
+   ]
+  },
+  "labels": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/label_code"
+   }
+  },
+  "instances": {
+   "$ref": "#/$defs/int_array"
+  },
+  "face_labels": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/label_code"
+   }
+  },
+  "object_instances": {
+   "$ref": "#/$defs/int_array"
+  },
+  "face_instances": {
+   "$ref": "#/$defs/int_array"
+  },
+  "face_object_instances": {
+   "$ref": "#/$defs/int_array"
+  },
+  "tags": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "bridge",
+     "implant",
+     "denture",
+     "partial",
+     "attachments",
+     "retainer",
+     "deferred"
+    ]
+   },
+   "uniqueItems": true
+  },
+  "meta": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "enum": [
+      "auto",
+      "draft",
+      "labeled",
+      "reviewed"
+     ]
+    },
+    "prosthesis_code": {
+     "const": 99
+    },
+    "producer": {
+     "type": "object",
+     "properties": {
+      "tool": {
+       "type": "string"
+      },
+      "version": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "tool",
+      "version"
+     ],
+     "additionalProperties": false
+    },
+    "deferred_reason": {
+     "anyOf": [
+      {
+       "enum": [
+        "primary_or_supernumerary",
+        "prosthesis_covers_arch",
+        "orientation_uncertain",
+        "other"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "annotation": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "labeler": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 24
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "active_seconds": {
+         "anyOf": [
+          {
+           "type": "number",
+           "minimum": 0
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "edited_vertices": {
+         "anyOf": [
+          {
+           "type": "integer",
+           "minimum": 0
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "tool_version": {
+         "anyOf": [
+          {
+           "type": "string",
+           "maxLength": 16
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "null_reasons": {
+         "$ref": "#/$defs/null_reasons"
+        }
+       },
+       "required": [
+        "labeler",
+        "active_seconds",
+        "edited_vertices",
+        "tool_version",
+        "null_reasons"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "status",
+    "prosthesis_code",
+    "producer",
+    "deferred_reason",
+    "annotation",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "mesh": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "enum": [
+      "stl",
+      "ply",
+      "obj",
+      "off",
+      "3mf"
+     ]
+    },
+    "units_detected": {
+     "anyOf": [
+      {
+       "enum": [
+        "mm",
+        "cm",
+        "inch",
+        "um",
+        "m"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "scale_to_mm": {
+     "anyOf": [
+      {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rescaled": {
+     "type": "boolean"
+    },
+    "n_vertices": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "n_faces": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "welded": {
+     "type": "boolean"
+    },
+    "vertex_map": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/array_store"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "components": {
+     "type": "object",
+     "properties": {
+      "count": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "dropped": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "faces": {
+          "type": "integer"
+         },
+         "reason": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "faces",
+         "reason"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "count",
+      "dropped"
+     ],
+     "additionalProperties": false
+    },
+    "added_geometry": {
+     "type": "object",
+     "properties": {
+      "faces": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "file": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/file_ref"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "faces",
+      "file"
+     ],
+     "additionalProperties": false
+    },
+    "colour_present": {
+     "type": "boolean"
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "format",
+    "units_detected",
+    "scale_to_mm",
+    "rescaled",
+    "n_vertices",
+    "n_faces",
+    "welded",
+    "vertex_map",
+    "components",
+    "added_geometry",
+    "colour_present",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "frames": {
+   "type": "object",
+   "properties": {
+    "to_canonical": {
+     "$ref": "#/$defs/mat4"
+    },
+    "from_canonical": {
+     "$ref": "#/$defs/mat4"
+    },
+    "side_table_version": {
+     "type": "string"
+    },
+    "orientation": {
+     "type": "object",
+     "properties": {
+      "method": {
+       "type": "string"
+      },
+      "cues": {
+       "type": "array",
+       "minItems": 2,
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "agrees": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "name",
+         "agrees"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "cues_agree": {
+       "type": "boolean"
+      },
+      "candidate_poses": {
+       "type": "integer",
+       "minimum": 1
+      },
+      "uncertain": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "method",
+      "cues",
+      "cues_agree",
+      "candidate_poses",
+      "uncertain"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "to_canonical",
+    "from_canonical",
+    "side_table_version",
+    "orientation"
+   ],
+   "additionalProperties": false
+  },
+  "scene": {
+   "type": "object",
+   "properties": {
+    "scene_type": {
+     "enum": [
+      "open_scan",
+      "closed_model",
+      "impression",
+      "both_arches",
+      "bite_scan",
+      "partial",
+      "edentulous",
+      "mixed"
+     ]
+    },
+    "edentulous": {
+     "anyOf": [
+      {
+       "enum": [
+        "none",
+        "partial",
+        "complete"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "partial": {
+     "type": "boolean"
+    },
+    "processed_by_software": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "scene_type",
+    "edentulous",
+    "partial",
+    "processed_by_software",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "per_vertex": {
+   "type": "object",
+   "properties": {
+    "probability": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/array_store"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "uncertain": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/array_store"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "probability",
+    "uncertain",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "teeth": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/tooth"
+   }
+  },
+  "objects": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/object"
+   }
+  },
+  "regions": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "enum": [
+       100,
+       101,
+       102,
+       103,
+       104
+      ]
+     },
+     "name": {
+      "enum": [
+       "base",
+       "palate",
+       "soft_tissue",
+       "artifact",
+       "torus_exostosis"
+      ]
+     },
+     "face_count": {
+      "type": "integer",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "code",
+     "name",
+     "face_count"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "arch": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/arch"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "edentulous": {
+   "$ref": "#/$defs/edentulous"
+  },
+  "occlusion": {
+   "anyOf": [
+    {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/file_ref"
+     },
+     "minItems": 1
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "longitudinal": {
+   "anyOf": [
+    {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/file_ref"
+     },
+     "minItems": 1
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "quality": {
+   "type": "object",
+   "properties": {
+    "confidence_scan": {
+     "$ref": "#/$defs/confidence"
+    },
+    "bad_scan_definition": {
+     "type": "object",
+     "properties": {
+      "spill_gingival_mm": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "spill_interproximal_mm": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "provisional": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "spill_gingival_mm",
+      "spill_interproximal_mm",
+      "provisional"
+     ],
+     "additionalProperties": false
+    },
+    "flags": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/flag"
+     }
+    },
+    "repairs": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "op": {
+        "type": "string"
+       },
+       "count": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "op",
+       "count"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "auto_fixes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "op": {
+        "type": "string"
+       },
+       "detail": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "op",
+       "detail"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "confidence_scan",
+    "bad_scan_definition",
+    "flags",
+    "repairs",
+    "auto_fixes"
+   ],
+   "additionalProperties": false
+  },
+  "provenance": {
+   "type": "object",
+   "properties": {
+    "input_sha256": {
+     "$ref": "#/$defs/sha256"
+    },
+    "code_version": {
+     "type": "string"
+    },
+    "model": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "sha256": {
+         "$ref": "#/$defs/sha256"
+        },
+        "licence_note": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "name",
+        "sha256",
+        "licence_note"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "config_sha256": {
+     "$ref": "#/$defs/sha256"
+    },
+    "runtime_s": {
+     "type": "number",
+     "minimum": 0
+    },
+    "device": {
+     "enum": [
+      "cpu",
+      "gpu"
+     ]
+    },
+    "seed": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "input_sha256",
+    "code_version",
+    "model",
+    "config_sha256",
+    "runtime_s",
+    "device",
+    "seed",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "null_reasons": {
+   "$ref": "#/$defs/null_reasons"
+  }
+ },
+ "$defs": {
+  "vec3": {
+   "type": "array",
+   "items": {
+    "type": "number"
+   },
+   "minItems": 3,
+   "maxItems": 3
+  },
+  "mat3": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/vec3"
+   },
+   "minItems": 3,
+   "maxItems": 3
+  },
+  "mat4": {
+   "type": "array",
+   "minItems": 4,
+   "maxItems": 4,
+   "items": {
+    "type": "array",
+    "items": {
+     "type": "number"
+    },
+    "minItems": 4,
+    "maxItems": 4
+   }
+  },
+  "prob": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1
+  },
+  "label_code": {
+   "enum": [
+    0,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    51,
+    52,
+    53,
+    54,
+    55,
+    61,
+    62,
+    63,
+    64,
+    65,
+    71,
+    72,
+    73,
+    74,
+    75,
+    81,
+    82,
+    83,
+    84,
+    85,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    211,
+    212,
+    213,
+    214,
+    215,
+    216,
+    217,
+    218,
+    221,
+    222,
+    223,
+    224,
+    225,
+    226,
+    227,
+    228,
+    231,
+    232,
+    233,
+    234,
+    235,
+    236,
+    237,
+    238,
+    241,
+    242,
+    243,
+    244,
+    245,
+    246,
+    247,
+    248,
+    255
+   ]
+  },
+  "scan_id": {
+   "type": "string",
+   "pattern": "^(?=[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*_)[A-Za-z0-9]{4,40}_(upper|lower)[0-9]*$"
+  },
+  "tooth_code": {
+   "enum": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    51,
+    52,
+    53,
+    54,
+    55,
+    61,
+    62,
+    63,
+    64,
+    65,
+    71,
+    72,
+    73,
+    74,
+    75,
+    81,
+    82,
+    83,
+    84,
+    85,
+    211,
+    212,
+    213,
+    214,
+    215,
+    216,
+    217,
+    218,
+    221,
+    222,
+    223,
+    224,
+    225,
+    226,
+    227,
+    228,
+    231,
+    232,
+    233,
+    234,
+    235,
+    236,
+    237,
+    238,
+    241,
+    242,
+    243,
+    244,
+    245,
+    246,
+    247,
+    248
+   ]
+  },
+  "fdi": {
+   "enum": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    51,
+    52,
+    53,
+    54,
+    55,
+    61,
+    62,
+    63,
+    64,
+    65,
+    71,
+    72,
+    73,
+    74,
+    75,
+    81,
+    82,
+    83,
+    84,
+    85
+   ]
+  },
+  "null_reasons": {
+   "type": "object",
+   "propertyNames": {
+    "pattern": "^[a-z0-9_.]+$"
+   },
+   "additionalProperties": {
+    "enum": [
+     "not_applicable",
+     "single_arch_document",
+     "no_bite_transform",
+     "lower_arch_only",
+     "upper_arch_only",
+     "not_visible",
+     "not_detected",
+     "not_reliable_from_geometry",
+     "not_derivable_from_scan",
+     "requires_cbct",
+     "requires_both_arches",
+     "requires_colour_model",
+     "requires_landmarks",
+     "definition_pending",
+     "not_implemented_in_this_version",
+     "low_confidence",
+     "partial_scan",
+     "edentulous_site",
+     "no_data_for_dentition",
+     "not_calibrated",
+     "not_requested",
+     "scan_deferred",
+     "no_previous_visit",
+     "no_objects_of_this_type",
+     "supernumerary"
+    ]
+   }
+  },
+  "sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "rel_path": {
+   "type": "string",
+   "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$"
+  },
+  "file_ref": {
+   "type": "object",
+   "properties": {
+    "file": {
+     "$ref": "#/$defs/rel_path"
+    },
+    "sha256": {
+     "$ref": "#/$defs/sha256"
+    }
+   },
+   "required": [
+    "file",
+    "sha256"
+   ],
+   "additionalProperties": false
+  },
+  "int_array": {
+   "type": "array",
+   "items": {
+    "type": "integer",
+    "minimum": 0
+   }
+  },
+  "array_store": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "encoding": {
+       "const": "inline"
+      },
+      "data": {
+       "type": "array"
+      }
+     },
+     "required": [
+      "encoding",
+      "data"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "encoding": {
+       "const": "sidecar"
+      },
+      "file": {
+       "$ref": "#/$defs/rel_path"
+      },
+      "key": {
+       "type": "string"
+      },
+      "sha256": {
+       "$ref": "#/$defs/sha256"
+      }
+     },
+     "required": [
+      "encoding",
+      "file",
+      "key",
+      "sha256"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "metric": {
+   "type": "object",
+   "properties": {
+    "value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unit": {
+     "enum": [
+      "mm",
+      "deg",
+      "mm2",
+      "mm3",
+      "ratio",
+      "percent"
+     ]
+    },
+    "status": {
+     "anyOf": [
+      {
+       "enum": [
+        "measured",
+        "estimated"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "definition": {
+     "type": "string",
+     "pattern": "^MP-[A-Z0-9-]+$"
+    },
+    "landmarks": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "ci95": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "value",
+    "unit",
+    "status",
+    "definition",
+    "landmarks",
+    "ci95",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "confidence": {
+   "type": "object",
+   "properties": {
+    "value": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/prob"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "calibrated": {
+     "type": "boolean"
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "value",
+    "calibrated",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "polyline": {
+   "type": "object",
+   "properties": {
+    "points": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/vec3"
+     },
+     "minItems": 2
+    },
+    "closed": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "points",
+    "closed"
+   ],
+   "additionalProperties": false
+  },
+  "axis": {
+   "type": "object",
+   "properties": {
+    "point": {
+     "$ref": "#/$defs/vec3"
+    },
+    "direction": {
+     "$ref": "#/$defs/vec3"
+    }
+   },
+   "required": [
+    "point",
+    "direction"
+   ],
+   "additionalProperties": false
+  },
+  "landmark": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "pattern": "^L[0-9]+$"
+    },
+    "family": {
+     "enum": [
+      "mesial",
+      "distal",
+      "inner",
+      "outer",
+      "facial_axis",
+      "cusp",
+      "incisal_edge_mid",
+      "central_fossa",
+      "marginal_ridge_mesial",
+      "marginal_ridge_distal",
+      "cervical_zenith"
+     ]
+    },
+    "name": {
+     "anyOf": [
+      {
+       "enum": [
+        "mesio_buccal",
+        "disto_buccal",
+        "mesio_lingual",
+        "disto_lingual",
+        "buccal",
+        "lingual",
+        "canine_tip"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "position": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/vec3"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "confidence": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/prob"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "provenance": {
+     "anyOf": [
+      {
+       "enum": [
+        "measured",
+        "estimated"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "id",
+    "family",
+    "name",
+    "position",
+    "confidence",
+    "provenance",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "flag": {
+   "type": "object",
+   "properties": {
+    "code": {
+     "enum": [
+      "numbering_uncertain",
+      "orientation_uncertain",
+      "possibly_mirrored",
+      "jaw_label_conflict",
+      "face_count_out_of_range",
+      "partial_scan",
+      "palatal_reference_low_confidence",
+      "processed_scan",
+      "low_tooth_confidence",
+      "low_scan_confidence",
+      "split_label",
+      "arch_order_violation",
+      "rescaled_units",
+      "impression_detected",
+      "both_arches_in_file",
+      "chart_conflict",
+      "chirality_conflict",
+      "no_teeth_detected",
+      "prosthesis_covers_arch",
+      "repair_applied",
+      "component_dropped",
+      "supernumerary_suspected",
+      "transposition_suspected",
+      "ectopic_tooth",
+      "primary_permanent_ambiguous",
+      "fused_or_geminated",
+      "margin_interpolated",
+      "object_on_tooth",
+      "scan_deferred",
+      "possible_artifact",
+      "low_object_confidence",
+      "stable_tooth_moved",
+      "unusual_arch_size",
+      "arch_asymmetric",
+      "few_teeth",
+      "unmapped_v1_flag",
+      "weld_ambiguous"
+     ]
+    },
+    "target": {
+     "oneOf": [
+      {
+       "const": "scan"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "tooth": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "required": [
+        "tooth"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "object": {
+         "type": "integer",
+         "minimum": 1
+        }
+       },
+       "required": [
+        "object"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "severity": {
+     "enum": [
+      "info",
+      "review",
+      "refuse"
+     ]
+    },
+    "reason": {
+     "type": "string",
+     "maxLength": 300
+    }
+   },
+   "required": [
+    "code",
+    "target",
+    "severity",
+    "reason"
+   ],
+   "additionalProperties": false
+  },
+  "margin_segment": {
+   "type": "object",
+   "properties": {
+    "points": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/vec3"
+     },
+     "minItems": 2
+    },
+    "visibility": {
+     "enum": [
+      "visible",
+      "obscured",
+      "interpolated"
+     ]
+    }
+   },
+   "required": [
+    "points",
+    "visibility"
+   ],
+   "additionalProperties": false
+  },
+  "tooth": {
+   "type": "object",
+   "properties": {
+    "instance_id": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "code": {
+     "$ref": "#/$defs/tooth_code"
+    },
+    "fdi": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/fdi"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "nearest_fdi": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/fdi"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "position": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 16
+    },
+    "dentition": {
+     "enum": [
+      "permanent",
+      "primary"
+     ]
+    },
+    "eruption": {
+     "anyOf": [
+      {
+       "enum": [
+        "erupted",
+        "partially_erupted",
+        "unerupted_visible"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "restoration": {
+     "anyOf": [
+      {
+       "enum": [
+        "none",
+        "filling_estimated",
+        "inlay_onlay",
+        "veneer",
+        "full_crown",
+        "implant_crown",
+        "pontic",
+        "temporary_crown",
+        "prepared",
+        "endocrown",
+        "access_cavity",
+        "root_remnant",
+        "fragment"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "supernumerary": {
+     "type": "boolean"
+    },
+    "mesial_direction": {
+     "enum": [
+      "+x",
+      "-x"
+     ]
+    },
+    "confidence": {
+     "$ref": "#/$defs/confidence"
+    },
+    "centroid": {
+     "$ref": "#/$defs/vec3"
+    },
+    "obb": {
+     "type": "object",
+     "properties": {
+      "center": {
+       "$ref": "#/$defs/vec3"
+      },
+      "axes": {
+       "$ref": "#/$defs/mat3"
+      },
+      "half_extents": {
+       "$ref": "#/$defs/vec3"
+      }
+     },
+     "required": [
+      "center",
+      "axes",
+      "half_extents"
+     ],
+     "additionalProperties": false
+    },
+    "crown_mesh": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/file_ref"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "closed_crown": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/file_ref"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "mesiodistal_width_mm": {
+     "$ref": "#/$defs/metric"
+    },
+    "crown_height_mm": {
+     "$ref": "#/$defs/metric"
+    },
+    "frame": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "origin": {
+         "$ref": "#/$defs/vec3"
+        },
+        "axes": {
+         "$ref": "#/$defs/mat3"
+        },
+        "method": {
+         "type": "string"
+        },
+        "crown_based": {
+         "const": true
+        }
+       },
+       "required": [
+        "origin",
+        "axes",
+        "method",
+        "crown_based"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "surfaces": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/array_store"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "gingival_margin": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/polyline"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "zenith": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/vec3"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "contacts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "neighbour_instance_id": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "points": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/vec3"
+        }
+       },
+       "gap_mm": {
+        "$ref": "#/$defs/metric"
+       }
+      },
+      "required": [
+       "neighbour_instance_id",
+       "points",
+       "gap_mm"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "landmarks": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/landmark"
+     }
+    },
+    "long_axis_crown": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "point": {
+         "$ref": "#/$defs/vec3"
+        },
+        "direction": {
+         "$ref": "#/$defs/vec3"
+        },
+        "crown_based": {
+         "const": true
+        }
+       },
+       "required": [
+        "point",
+        "direction",
+        "crown_based"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "preparation": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "margin": {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/margin_segment"
+         },
+         "minItems": 1
+        },
+        "insertion_axis": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/vec3"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "undercut_map": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/file_ref"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "reduction_map": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/file_ref"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "null_reasons": {
+         "$ref": "#/$defs/null_reasons"
+        }
+       },
+       "required": [
+        "margin",
+        "insertion_axis",
+        "undercut_map",
+        "reduction_map",
+        "null_reasons"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "covered_by_objects": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "flags": {
+     "type": "array",
+     "items": {
+      "enum": [
+       "numbering_uncertain",
+       "orientation_uncertain",
+       "possibly_mirrored",
+       "jaw_label_conflict",
+       "face_count_out_of_range",
+       "partial_scan",
+       "palatal_reference_low_confidence",
+       "processed_scan",
+       "low_tooth_confidence",
+       "low_scan_confidence",
+       "split_label",
+       "arch_order_violation",
+       "rescaled_units",
+       "impression_detected",
+       "both_arches_in_file",
+       "chart_conflict",
+       "chirality_conflict",
+       "no_teeth_detected",
+       "prosthesis_covers_arch",
+       "repair_applied",
+       "component_dropped",
+       "supernumerary_suspected",
+       "transposition_suspected",
+       "ectopic_tooth",
+       "primary_permanent_ambiguous",
+       "fused_or_geminated",
+       "margin_interpolated",
+       "object_on_tooth",
+       "scan_deferred",
+       "possible_artifact",
+       "low_object_confidence",
+       "stable_tooth_moved",
+       "unusual_arch_size",
+       "arch_asymmetric",
+       "few_teeth",
+       "unmapped_v1_flag",
+       "weld_ambiguous"
+      ]
+     }
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "instance_id",
+    "code",
+    "fdi",
+    "nearest_fdi",
+    "position",
+    "dentition",
+    "eruption",
+    "restoration",
+    "supernumerary",
+    "mesial_direction",
+    "confidence",
+    "centroid",
+    "obb",
+    "crown_mesh",
+    "closed_crown",
+    "mesiodistal_width_mm",
+    "crown_height_mm",
+    "frame",
+    "surfaces",
+    "gingival_margin",
+    "zenith",
+    "contacts",
+    "landmarks",
+    "long_axis_crown",
+    "preparation",
+    "covered_by_objects",
+    "flags",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "object": {
+   "type": "object",
+   "properties": {
+    "object_id": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "type": {
+     "enum": [
+      "scan_body",
+      "healing_abutment",
+      "implant_abutment",
+      "bracket",
+      "wire",
+      "band",
+      "button",
+      "attachment",
+      "bonded_retainer",
+      "tad",
+      "fixed_appliance",
+      "removable_prosthesis",
+      "removable_appliance",
+      "retraction_cord",
+      "bite_material",
+      "other"
+     ]
+    },
+    "subtype": {
+     "anyOf": [
+      {
+       "enum": [
+        "rpe_hyrax",
+        "transpalatal_arch",
+        "lingual_arch",
+        "nance",
+        "quad_helix",
+        "fixed_space_maintainer",
+        "other"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "attached_to_teeth": {
+     "type": "array",
+     "items": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "bbox": {
+     "type": "object",
+     "properties": {
+      "min": {
+       "$ref": "#/$defs/vec3"
+      },
+      "max": {
+       "$ref": "#/$defs/vec3"
+      }
+     },
+     "required": [
+      "min",
+      "max"
+     ],
+     "additionalProperties": false
+    },
+    "axis": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/axis"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "confidence": {
+     "$ref": "#/$defs/confidence"
+    },
+    "mesh": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/file_ref"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "object_id",
+    "type",
+    "subtype",
+    "attached_to_teeth",
+    "bbox",
+    "axis",
+    "confidence",
+    "mesh",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "arch": {
+   "type": "object",
+   "properties": {
+    "protocol_version": {
+     "type": "string"
+    },
+    "occlusal_plane_functional": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "point": {
+         "$ref": "#/$defs/vec3"
+        },
+        "normal": {
+         "$ref": "#/$defs/vec3"
+        },
+        "landmarks": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "point",
+        "normal",
+        "landmarks"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "occlusal_plane_anatomical": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "point": {
+         "$ref": "#/$defs/vec3"
+        },
+        "normal": {
+         "$ref": "#/$defs/vec3"
+        },
+        "landmarks": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "required": [
+        "point",
+        "normal",
+        "landmarks"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "arch_curve": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "fit": {
+         "type": "string"
+        },
+        "points": {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/vec3"
+         },
+         "minItems": 2
+        }
+       },
+       "required": [
+        "fit",
+        "points"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dental_midline": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/vec3"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "widths": {
+     "type": "object",
+     "properties": {
+      "intercanine": {
+       "$ref": "#/$defs/metric"
+      },
+      "interpremolar": {
+       "$ref": "#/$defs/metric"
+      },
+      "intermolar": {
+       "$ref": "#/$defs/metric"
+      }
+     },
+     "required": [
+      "intercanine",
+      "interpremolar",
+      "intermolar"
+     ],
+     "additionalProperties": false
+    },
+    "arch_depth": {
+     "$ref": "#/$defs/metric"
+    },
+    "arch_perimeter": {
+     "$ref": "#/$defs/metric"
+    },
+    "sum_md_widths": {
+     "$ref": "#/$defs/metric"
+    },
+    "space_analysis": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "segment": {
+        "enum": [
+         "right_posterior",
+         "anterior",
+         "left_posterior"
+        ]
+       },
+       "available": {
+        "$ref": "#/$defs/metric"
+       },
+       "required": {
+        "$ref": "#/$defs/metric"
+       },
+       "discrepancy": {
+        "$ref": "#/$defs/metric"
+       }
+      },
+      "required": [
+       "segment",
+       "available",
+       "required",
+       "discrepancy"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "crowding_mm": {
+     "$ref": "#/$defs/metric"
+    },
+    "spacing_mm": {
+     "$ref": "#/$defs/metric"
+    },
+    "little_irregularity_mm": {
+     "$ref": "#/$defs/metric"
+    },
+    "curve_of_spee": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "left": {
+         "$ref": "#/$defs/metric"
+        },
+        "right": {
+         "$ref": "#/$defs/metric"
+        },
+        "mean": {
+         "$ref": "#/$defs/metric"
+        },
+        "molars_used": {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/fdi"
+         }
+        },
+        "incisor_point": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/vec3"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "null_reasons": {
+         "$ref": "#/$defs/null_reasons"
+        }
+       },
+       "required": [
+        "left",
+        "right",
+        "mean",
+        "molars_used",
+        "incisor_point",
+        "null_reasons"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "curve_of_wilson": {
+     "$ref": "#/$defs/metric"
+    },
+    "tooth_angles": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "instance_id": {
+        "type": "integer",
+        "minimum": 1
+       },
+       "rotation_deg": {
+        "$ref": "#/$defs/metric"
+       },
+       "tip_deg": {
+        "$ref": "#/$defs/metric"
+       },
+       "torque_deg": {
+        "$ref": "#/$defs/metric"
+       }
+      },
+      "required": [
+       "instance_id",
+       "rotation_deg",
+       "tip_deg",
+       "torque_deg"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "symmetry": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "pair": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/fdi"
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "difference_mm": {
+        "$ref": "#/$defs/metric"
+       }
+      },
+      "required": [
+       "pair",
+       "difference_mm"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "leeway_inputs": {
+     "anyOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "protocol_version",
+    "occlusal_plane_functional",
+    "occlusal_plane_anatomical",
+    "arch_curve",
+    "dental_midline",
+    "widths",
+    "arch_depth",
+    "arch_perimeter",
+    "sum_md_widths",
+    "space_analysis",
+    "crowding_mm",
+    "spacing_mm",
+    "little_irregularity_mm",
+    "curve_of_spee",
+    "curve_of_wilson",
+    "tooth_angles",
+    "symmetry",
+    "leeway_inputs",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "edentulous": {
+   "type": "object",
+   "properties": {
+    "state": {
+     "anyOf": [
+      {
+       "enum": [
+        "none",
+        "partial",
+        "complete"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ridge_crest": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/polyline"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ridge_profile": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/file_ref"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "saddles": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "from_site": {
+        "$ref": "#/$defs/fdi"
+       },
+       "to_site": {
+        "$ref": "#/$defs/fdi"
+       },
+       "length_mm": {
+        "$ref": "#/$defs/metric"
+       }
+      },
+      "required": [
+       "from_site",
+       "to_site",
+       "length_mm"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "kennedy": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "class": {
+         "anyOf": [
+          {
+           "enum": [
+            "I",
+            "II",
+            "III",
+            "IV"
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "modifications": {
+         "anyOf": [
+          {
+           "type": "integer",
+           "minimum": 0
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "status": {
+         "const": "estimated"
+        },
+        "assumptions": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         },
+         "minItems": 1
+        },
+        "override": {
+         "anyOf": [
+          {
+           "enum": [
+            "I",
+            "II",
+            "III",
+            "IV"
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "null_reasons": {
+         "$ref": "#/$defs/null_reasons"
+        }
+       },
+       "required": [
+        "class",
+        "modifications",
+        "status",
+        "assumptions",
+        "override",
+        "null_reasons"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "surveying": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "path_of_insertion": {
+         "$ref": "#/$defs/vec3"
+        },
+        "survey_line": {
+         "anyOf": [
+          {
+           "$ref": "#/$defs/file_ref"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "undercut_maps": {
+         "type": "object",
+         "properties": {
+          "0.25": {
+           "anyOf": [
+            {
+             "$ref": "#/$defs/file_ref"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "0.5": {
+           "anyOf": [
+            {
+             "$ref": "#/$defs/file_ref"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "0.75": {
+           "anyOf": [
+            {
+             "$ref": "#/$defs/file_ref"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         },
+         "required": [
+          "0.25",
+          "0.5",
+          "0.75"
+         ],
+         "additionalProperties": false
+        },
+        "guide_plane_candidates": {
+         "type": "array",
+         "items": {
+          "type": "object"
+         }
+        },
+        "null_reasons": {
+         "$ref": "#/$defs/null_reasons"
+        }
+       },
+       "required": [
+        "path_of_insertion",
+        "survey_line",
+        "undercut_maps",
+        "guide_plane_candidates",
+        "null_reasons"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "denture_landmarks": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "enum": [
+         "incisive_papilla",
+         "midpalatal_raphe",
+         "rugae_region",
+         "foveae_palatinae",
+         "tuberosity_left",
+         "tuberosity_right",
+         "hamular_notch_left",
+         "hamular_notch_right",
+         "retromolar_pad_left",
+         "retromolar_pad_right",
+         "buccal_shelf_left",
+         "buccal_shelf_right",
+         "mylohyoid_ridge_left",
+         "mylohyoid_ridge_right",
+         "vestibular_depth",
+         "frenal_attachments"
+        ]
+       },
+       "geometry": {
+        "oneOf": [
+         {
+          "$ref": "#/$defs/vec3"
+         },
+         {
+          "$ref": "#/$defs/polyline"
+         }
+        ]
+       },
+       "confidence": {
+        "$ref": "#/$defs/prob"
+       },
+       "provenance": {
+        "enum": [
+         "measured",
+         "estimated"
+        ]
+       }
+      },
+      "required": [
+       "name",
+       "geometry",
+       "confidence",
+       "provenance"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "vibrating_line": {
+     "type": "null"
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "state",
+    "ridge_crest",
+    "ridge_profile",
+    "saddles",
+    "kennedy",
+    "surveying",
+    "denture_landmarks",
+    "vibrating_line",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

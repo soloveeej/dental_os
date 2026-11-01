@@ -502,6 +502,15 @@ cmd_pipeline() {
   if [ "$MODE" = "prelabel" ]; then prelabel_pipeline; else train_pipeline; fi
 }
 
+# G-06 (Phase 0 gate, 1.11.2026): clinic scans stay on the clinic Mac and go to no pod, not even for
+# research weights, until the lawyer confirms the consents cover it. Synthetic smoke runs are allowed.
+case " $* " in *" status "*|*" stop "*) G06_CHECK=0 ;; *) G06_CHECK=1 ;; esac
+if [ "$G06_CHECK" = 1 ] && [ "${SMOKE:-0}" != 1 ] && [ "${CLINIC_PODS_APPROVED:-0}" != 1 ]; then
+  echo "Скани клініки не передаються на под, доки юрист не підтвердив згоди (рішення G-06)."
+  echo "Коли підтвердження буде і користувач його занесе в docs/decisions.md, запуск: CLINIC_PODS_APPROVED=1 bash $0"
+  exit 3
+fi
+
 case "${1:-start}" in
   start) cmd_start ;;
   status) cmd_status ;;

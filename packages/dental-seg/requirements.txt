@@ -4,5 +4,6 @@ scipy>=1.10
 trimesh>=4.0
 fast-simplification>=0.1.7
 pyyaml>=6.0
+jsonschema>=4.18
 matplotlib>=3.7
 pytest>=7

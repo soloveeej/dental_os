@@ -62,14 +62,15 @@ def transfer_labels(src_points: np.ndarray, src_labels: np.ndarray, dst_points: 
 def prepare_mesh(V: np.ndarray, F: np.ndarray, cfg: PrepConfig,
                  vertex_classes: np.ndarray | None = None,
                  face_classes: np.ndarray | None = None,
-                 flip_occlusal: bool = False):
+                 flip_occlusal: bool = False, flip_anterior: bool = False):
     """Clean, orient and decimate one scan.
 
     Returns a dict with the decimated canonical mesh (``vertices``, ``faces``), per-face
     ``labels`` (classes, IGNORE where unknown, or None), the ``frame`` and bookkeeping.
     """
     Vc, Fc, vmap, fmap = clean_mesh(V, F, cfg.min_component_faces, cfg.min_component_frac)
-    frame = estimate_frame(Vc, Fc, crown_frac=cfg.crown_frac, flip_occlusal=flip_occlusal)
+    frame = estimate_frame(Vc, Fc, crown_frac=cfg.crown_frac, flip_occlusal=flip_occlusal,
+                           flip_anterior=flip_anterior)
     Vcan = frame.apply(Vc)
     Vd, Fd = decimate(Vcan, Fc, cfg.target_faces)
     labels = None

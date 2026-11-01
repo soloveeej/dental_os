@@ -40,4 +40,9 @@ def test_official_split_is_per_scan_like_the_import(tmp_path):
     sp = split_from_teeth3ds(tmp_path, names, val_frac=0.2, seed=42)
     assert sorted(sp["test"]) == ["P1_lower", "P5_lower", "P5_upper"]
     assert "P1_upper" in sp["train"] + sp["val"]           # the other jaw of a test patient stays in training
-    assert len(sp["val"]) == 1 and len(sp["train"]) == 6
+    # validation is carved by patient since dental-seg Phase 1 (D-34): both jaws of one patient, none in train
+    val_patients = {n.rsplit("_", 1)[0] for n in sp["val"]}
+    assert len(val_patients) == 1 and not val_patients & {n.rsplit("_", 1)[0] for n in sp["train"]}
+    assert len(sp["train"]) + len(sp["val"]) == 7
+    legacy = split_from_teeth3ds(tmp_path, names, val_frac=0.2, seed=42, val_by="scan")
+    assert len(legacy["val"]) == 1 and len(legacy["train"]) == 6        # the split teeth3ds_v1 was trained on

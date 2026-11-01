@@ -1,0 +1,165 @@
+"""Paired per-scan comparison of two benchmark runs: ``compare.md`` (NFR-04, T-20, T-21).
+
+* The scan lists must be identical (same names; the 30.10.2026 lesson: a "gain" measured on 955 scans,
+  364 of them in the teacher's training set, against the teacher's 591). Different lists raise.
+* For every metric: mean paired difference (positive = candidate better, also where lower is better),
+  95 % confidence interval from a bootstrap that resamples patients (both jaws and every visit of a
+  patient move together: they are not independent), and the T-21 verdicts:
+  not worse <=> CI lower bound > -margin; better <=> CI lower bound > 0.
+* Margins (T-20): starting values mIoU 0.003 and ASSD 0.01 mm; TIA and all-numbers-correct have none
+  until the replicate run sets them - their verdict is then "margin pending", never "pass".
+* Slices with fewer than 20 scans are marked indicative and never pass or fail on their own.
+* ``calibrate_margins`` proposes margins from a replicate run (same model, second seed): each margin must
+  exceed the seed-to-seed difference; the proposal goes to the user (thresholds are the user's decision).
+"""
+
+from __future__ import annotations
+
+import csv
+import math
+from pathlib import Path
+
+import numpy as np
+
+from alignerseg.splits import patient_of
+
+from .bench import list_sha256
+
+METRICS = {   # name -> +1 higher is better, -1 lower is better
+    "miou": 1, "tooth_identification": 1, "all_gt_identified": 1, "all_correct": 1,
+    "boundary_assd_mm": -1, "boundary_hd95_mm": -1, "TSA": 1, "exp_neg_TLA": 1, "TIR": 1,
+}
+START_MARGINS = {"miou": 0.003, "boundary_assd_mm": 0.01}     # T-20 starting values
+MIN_SLICE_N = 20
+
+
+class ListMismatch(ValueError):
+    """Candidate and baseline were not evaluated on the same scans."""
+
+
+def read_per_scan(path) -> dict:
+    with open(path, newline="") as fh:
+        return {r["name"]: r for r in csv.DictReader(fh)}
+
+
+def _num(x):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(v) else v
+
+
+def cluster_bootstrap(diffs: dict, n_boot: int = 5000, seed: int = 0) -> tuple[float, float, float]:
+    """``diffs``: name -> difference. Mean over scans and a 95 % percentile CI resampling patients."""
+    by_p = {}
+    for name, d in diffs.items():
+        by_p.setdefault(patient_of(name), []).append(d)
+    groups = list(by_p.values())
+    sums = np.array([sum(g) for g in groups], dtype=np.float64)
+    counts = np.array([len(g) for g in groups], dtype=np.float64)
+    mean = float(sums.sum() / counts.sum())
+    if len(groups) < 2:
+        return mean, float("nan"), float("nan")
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(groups), size=(n_boot, len(groups)))
+    boot = sums[idx].sum(1) / counts[idx].sum(1)
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    return mean, float(lo), float(hi)
+
+
+def compare(baseline_csv, candidate_csv, margins: dict | None = None, n_boot: int = 5000, seed: int = 0,
+            eps: float = 1e-9, slice_key: str | None = "jaw") -> dict:
+    base, cand = read_per_scan(baseline_csv), read_per_scan(candidate_csv)
+    if set(base) != set(cand):
+        only_b, only_c = sorted(set(base) - set(cand)), sorted(set(cand) - set(base))
+        raise ListMismatch(f"scan lists differ: {len(only_b)} only in the baseline (e.g. {only_b[:3]}), "
+                           f"{len(only_c)} only in the candidate (e.g. {only_c[:3]})")
+    margins = dict(START_MARGINS if margins is None else margins)
+    names = sorted(base)
+    failed = sorted(n for n in names if int(base[n].get("failed") or 0) or int(cand[n].get("failed") or 0))
+    res = {"n": len(names), "list_sha256": list_sha256(names), "patients": len({patient_of(n) for n in names}),
+           "failed_in_either": failed, "metrics": {}, "slices": {}, "per_scan": []}
+    for m, sign in METRICS.items():
+        diffs = {}
+        for n in names:
+            if n in failed:
+                continue
+            a, b = _num(base[n].get(m)), _num(cand[n].get(m))
+            if a is not None and b is not None:
+                diffs[n] = sign * (b - a)
+        if not diffs:
+            continue
+        mean, lo, hi = cluster_bootstrap(diffs, n_boot, seed)
+        arr = np.array(list(diffs.values()))
+        mg = margins.get(m)
+        r = {"n": len(diffs), "mean": mean, "lo": lo, "hi": hi, "better": int((arr > eps).sum()),
+             "worse": int((arr < -eps).sum()), "margin": mg,
+             "baseline": float(np.mean([_num(base[n][m]) for n in diffs])),
+             "candidate": float(np.mean([_num(cand[n][m]) for n in diffs]))}
+        r["not_worse"] = None if mg is None or not np.isfinite(lo) else bool(lo > -mg)
+        r["better_ci"] = bool(np.isfinite(lo) and lo > 0)
+        res["metrics"][m] = r
+    if slice_key:
+        for val in sorted({base[n].get(slice_key, "") for n in names} - {""}):
+            sub = [n for n in names if base[n].get(slice_key) == val and n not in failed]
+            d = {n: _num(cand[n]["miou"]) - _num(base[n]["miou"]) for n in sub
+                 if _num(cand[n].get("miou")) is not None and _num(base[n].get("miou")) is not None}
+            if d:
+                mean, lo, hi = cluster_bootstrap(d, n_boot, seed)
+                res["slices"][f"{slice_key}={val}"] = {"n": len(d), "metric": "miou", "mean": mean, "lo": lo, "hi": hi,
+                                                       "indicative": len(d) < MIN_SLICE_N}
+    for n in names:
+        row = {"name": n}
+        for m, sign in METRICS.items():
+            a, b = _num(base[n].get(m)), _num(cand[n].get(m))
+            row[m] = None if a is None or b is None else sign * (b - a)
+        row["failed"] = n in failed
+        res["per_scan"].append(row)
+    return res
+
+
+def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0) -> dict:
+    """Seed-to-seed difference of two runs of the same recipe: per metric the largest |CI bound| of
+    the paired difference; a margin must lie above it (proposal for the user, T-20)."""
+    r = compare(run1_csv, run2_csv, margins={}, n_boot=n_boot, seed=seed, slice_key=None)
+    out = {}
+    for m, v in r["metrics"].items():
+        noise = max(abs(v["lo"]), abs(v["hi"])) if np.isfinite(v["lo"]) else float("nan")
+        start = START_MARGINS.get(m)
+        out[m] = {"seed_to_seed_mean": v["mean"], "ci": [v["lo"], v["hi"]], "noise_bound": noise,
+                  "start_margin": start,
+                  "start_margin_above_noise": None if start is None else bool(start > noise)}
+    return out
+
+
+def _fmt(x, nd=4):
+    return "—" if x is None or (isinstance(x, float) and not np.isfinite(x)) else f"{x:+.{nd}f}"
+
+
+def write_compare_md(res: dict, path, baseline_name: str, candidate_name: str) -> None:
+    L = [f"# compare: {candidate_name} vs {baseline_name}", "",
+         f"Identical scan lists: **yes** ({res['n']} scans, {res['patients']} patients, list sha256 "
+         f"`{res['list_sha256'][:16]}…`). Failed in either run (left out of the differences): "
+         f"{len(res['failed_in_either'])}.", "",
+         "Differences are candidate − baseline, signed so that positive = candidate better. 95 % CI: bootstrap "
+         "over patients. Not worse: CI lower bound > −margin; better: CI lower bound > 0 (T-21).", "",
+         "| Metric | Baseline | Candidate | Δ mean | 95 % CI | Margin | Not worse | Better | Scans better / worse |",
+         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for m, r in res["metrics"].items():
+        nw = "margin pending" if r["margin"] is None else ("yes" if r["not_worse"] else "**no**")
+        L.append(f"| {m} | {r['baseline']:.4f} | {r['candidate']:.4f} | {_fmt(r['mean'])} | "
+                 f"{_fmt(r['lo'])} … {_fmt(r['hi'])} | {r['margin'] if r['margin'] is not None else '—'} | {nw} | "
+                 f"{'yes' if r['better_ci'] else 'no'} | {r['better']} / {r['worse']} |")
+    if res["slices"]:
+        L += ["", "## Slices (mIoU)", "", "| Slice | n | Δ mean | 95 % CI | |", "| --- | --- | --- | --- | --- |"]
+        for k, s in res["slices"].items():
+            L.append(f"| {k} | {s['n']} | {_fmt(s['mean'])} | {_fmt(s['lo'])} … {_fmt(s['hi'])} | "
+                     f"{'indicative (n < 20)' if s['indicative'] else ''} |")
+    L += ["", "## Per-scan deltas (worst mIoU change first)", "",
+          "| Scan | mIoU | TIA | all correct | ASSD mm | |", "| --- | --- | --- | --- | --- | --- |"]
+    rows = sorted(res["per_scan"], key=lambda r: (r["miou"] is None, r["miou"] if r["miou"] is not None else 0))
+    for r in rows:
+        L.append(f"| {r['name']} | {_fmt(r['miou'])} | {_fmt(r['tooth_identification'])} | "
+                 f"{_fmt(r['all_correct'], 0)} | {_fmt(r['boundary_assd_mm'])} | {'failed' if r['failed'] else ''} |")
+    Path(path).write_text("\n".join(L) + "\n", encoding="utf-8")

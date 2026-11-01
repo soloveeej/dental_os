@@ -1,0 +1,345 @@
+#!/usr/bin/env bash
+# dental-seg Phase 1 gate on RunPod - one command, safe to re-run. Evaluation only: no clinic data, no
+# training (unless REPLICATE=1). Teeth3DS+ (CC BY-NC-ND 4.0) is used under Udini's permission of 28.10.2026.
+#
+#   cd /workspace && bash dental-seg/scripts/runpod_phase1_gate.sh          # start, or re-attach
+#   bash dental-seg/scripts/runpod_phase1_gate.sh status | stop | restart
+#   SMOKE=1 bash scripts/runpod_phase1_gate.sh _pipeline                    # local test on synthetic data (CPU)
+#
+# Steps: 1 environment  2 self-tests  3 Teeth3DS+ data + official split  4 import + checks  5 scan lists
+# 6 leakage assertion (patient + content)  7 side-to-quadrant table measured (CONV-02)  8 teeth3ds_v1 on all
+# 600 official test scans (baseline harness; official aggregation, T-07)  9 the 591 accepted scans from the same
+# predictions: reproduction of the published numbers (CONV-09, T-REPRO)  10 the same model through the dental-seg
+# pipeline (candidate poses, IN-13) + compare.md  11 label counts (PED-07)  12 [REPLICATE=1] retrain with a
+# second seed and propose margins (T-20)  13 results archive (reports only, no scans).
+#
+# Settings: WORKSPACE=/workspace, DATA_DIR=$WORKSPACE/teeth3ds-data (shared with runpod_teeth3ds.sh: the zips
+# are reused), OSF=0 (use zips already in $DATA_DIR/zips), PED_ROOTS="dir1 dir2" (more labelled data to count),
+# REPLICATE=1 with SEED=43 and REPL_BUDGET_MIN=360 (the stored teeth3ds_v1 config: time budget 360 min, seed 42;
+# run it on the same GPU type as the original run, RTX A6000, so that the budget buys the same epochs).
+set -Eeuo pipefail
+
+CODE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SELF="$CODE/scripts/runpod_phase1_gate.sh"
+WS="${WORKSPACE:-/workspace}"
+RUN="${RUN_DIR:-$WS/phase1-gate-run}"
+DATA="${DATA_DIR:-$WS/teeth3ds-data}"
+LOG="$RUN/run.log"
+PIDF="$RUN/run.pid"
+SMOKE="${SMOKE:-0}"
+OSF="${OSF:-1}"
+OSF_NODE="${OSF_NODE:-xctdy}"
+SPLIT_URL="${SPLIT_URL:-https://raw.githubusercontent.com/abenhamadou/3DTeethSeg_MICCAI_Challenges/main/dataset/Teeth3DS_split}"
+REPLICATE="${REPLICATE:-0}"
+SEED="${SEED:-43}"
+REPL_BUDGET_MIN="${REPL_BUDGET_MIN:-360}"
+PED_ROOTS="${PED_ROOTS:-}"
+PY="${PYTHON:-python3}"
+AS="$PY -m alignerseg.cli"
+DS="$PY -m dentalseg.cli"
+CKPT="$CODE/models/teeth3ds_v1.pt"
+RESULT="$WS/results_phase1_gate.zip"
+mkdir -p "$RUN" "$DATA"
+
+running_pid() {
+  [ -f "$PIDF" ] || return 1
+  local pid; pid="$(cat "$PIDF")"
+  kill -0 "$pid" 2>/dev/null && echo "$pid"
+}
+
+show_log() {
+  echo "--- журнал (Ctrl+C закриває лише перегляд, запуск продовжиться) ---"
+  tail -n 40 --pid="$1" -f "$LOG" || true
+}
+
+cmd_start() {
+  if pid="$(running_pid)"; then
+    echo "Запуск уже йде (процес $pid). Показую журнал."
+    show_log "$pid"
+    return
+  fi
+  if [ -f "$RUN/.done_13" ]; then
+    echo "Попередній запуск завершено: $RESULT"
+    echo "Почати знову (дані збережуться): bash $SELF restart"
+    return
+  fi
+  echo "Стартую у фоні. Журнал: $LOG"
+  rm -f "$PIDF"
+  setsid nohup bash "$SELF" _pipeline >>"$LOG" 2>&1 </dev/null &
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$PIDF" ] && break; sleep 1; done
+  show_log "$(cat "$PIDF")"
+}
+
+cmd_status() {
+  if pid="$(running_pid)"; then
+    echo "Працює (процес $pid), крок: $(cat "$RUN/.current_step" 2>/dev/null || echo '?')"
+    grep -E '^\[(step|[0-9]+/[0-9]+)' "$LOG" | tail -n 3 || true
+  elif [ -f "$RUN/.done_13" ]; then
+    echo "Завершено. Результати: $RESULT"
+  else
+    echo "Не запущено. Останні рядки журналу:"
+    tail -n 8 "$LOG" 2>/dev/null || echo "(журналу ще немає)"
+  fi
+}
+
+cmd_stop() {
+  if pid="$(running_pid)"; then
+    kill -TERM -- "-$(ps -o pgid= "$pid" | tr -d ' ')" 2>/dev/null || kill -TERM "$pid"
+    echo "Зупинено. Повторний запуск продовжить з того ж місця."
+  else
+    echo "Нічого не запущено."
+  fi
+}
+
+cmd_restart() {
+  if pid="$(running_pid)"; then
+    cmd_stop
+    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  fi
+  if [ -d "$RUN" ]; then
+    local k=1
+    while [ -e "$RUN.prev$k" ]; do k=$((k + 1)); done
+    mv "$RUN" "$RUN.prev$k"
+    echo "Попередній запуск перенесено в $RUN.prev$k"
+  fi
+  mkdir -p "$RUN"
+  cmd_start
+}
+
+step() { echo "$1" >"$RUN/.current_step"; echo; echo "[step $1] $2   ($(date '+%H:%M:%S'))"; }
+is_done() { [ -f "$RUN/.done_$1" ]; }
+mark_done() { touch "$RUN/.done_$1"; }
+
+package() {  # $1 = output zip
+  "$PY" - "$RUN" "$1" <<'PYEOF'
+import sys, zipfile
+from pathlib import Path
+run, out = Path(sys.argv[1]), Path(sys.argv[2])
+skip_dirs = {"__pycache__", "train"}
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    for p in sorted(run.rglob("*")):
+        rel = p.relative_to(run)
+        if p.is_dir() or rel.name.startswith(".") or rel.name == "run.pid" or skip_dirs & set(rel.parts):
+            continue
+        if p.suffix in (".pt", ".ply", ".obj", ".stl", ".npz"):
+            continue                                    # no models or scans in the results
+        z.write(p, Path("results_phase1_gate") / rel)
+print(f"{out} ({out.stat().st_size / 1e6:.1f} MB)")
+PYEOF
+}
+
+on_error() {
+  trap - ERR
+  echo
+  echo "=================================================================="
+  echo "ПОМИЛКА на кроці $(cat "$RUN/.current_step" 2>/dev/null || echo '?') (рядок $1 скрипта)."
+  echo -n "Звіт для діагностики: "
+  package "${RESULT%.zip}_FAILED.zip" || true
+  echo "Завантажте цей файл (JupyterLab: права кнопка -> Download) і надішліть у чат."
+  echo "=================================================================="
+  exit 1
+}
+
+fetch_split() {  # official Teeth3DS split files -> $DATA/split (OSF first, then the GitHub copy)
+  mkdir -p "$DATA/split"
+  local have; have=$(ls "$DATA"/split/{training,testing}_{upper,lower}.txt 2>/dev/null | wc -l)
+  [ "$have" = 4 ] && return 0
+  "$PY" -c "from alignerseg.teeth3ds import fetch_split_osf; fetch_split_osf('$DATA/split', node='$OSF_NODE')" \
+    || "$PY" - "$SPLIT_URL" "$DATA/split" <<'PYEOF'
+import sys, urllib.request
+from pathlib import Path
+base, out = sys.argv[1].rstrip("/"), Path(sys.argv[2])
+for name in ("training_upper", "training_lower", "testing_upper", "testing_lower"):
+    dest = out / f"{name}.txt"
+    if dest.exists() and dest.stat().st_size > 0:
+        continue
+    with urllib.request.urlopen(f"{base}/{name}.txt", timeout=60) as r:
+        text = r.read().decode("utf-8")
+    if len(text.split()) < 10:
+        raise SystemExit(f"{name}.txt looks empty")
+    dest.write_text(text)
+PYEOF
+}
+
+cmd_pipeline() {
+  echo $$ >"$PIDF"
+  trap 'on_error $LINENO' ERR
+  local t0 nw dev
+  t0=$(date +%s)
+  nw=$(( $(nproc) > 2 ? $(nproc) - 1 : 1 )); [ "$nw" -gt 24 ] && nw=24
+  dev=cuda; [ "$SMOKE" = 1 ] && dev=cpu
+  echo "=================================================================="
+  echo "dental-seg Phase 1 gate (SMOKE=$SMOKE, REPLICATE=$REPLICATE)"
+  echo "Teeth3DS+: CC BY-NC-ND 4.0; використання — за дозволом Udini (28.10.2026). Даних клініки тут немає."
+  echo "=================================================================="
+
+  step 1 "Середовище"
+  if ! "$PY" -c "import dentalseg, alignerseg, torch, scipy, trimesh, jsonschema" 2>/dev/null; then
+    "$PY" -m pip install -q -e "$CODE[dev]" 2>&1 | grep -v -i warning || true
+    "$PY" -c "import dentalseg" 2>/dev/null || "$PY" -m pip install -q --break-system-packages -e "$CODE[dev]"
+    "$PY" -c "import dentalseg, alignerseg, torch, scipy, trimesh, jsonschema"
+  fi
+  {
+    nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv 2>/dev/null || echo "no nvidia-smi"
+    "$PY" -c "import sys, torch, dentalseg; print('python', sys.version.split()[0], '| torch', torch.__version__, '| cuda', torch.cuda.is_available(), '| dental-seg', dentalseg.__version__)"
+    echo "cpus $(nproc) | workers $nw"
+    sha256sum "$CKPT" "$CODE/models/main_v1.pt" 2>/dev/null || true
+  } | tee "$RUN/env.txt"
+  if [ "$SMOKE" != 1 ]; then
+    "$PY" -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" \
+      || { echo "GPU не знайдено: оберіть под з GPU."; false; }
+  fi
+
+  step 2 "Самоперевірка коду (автотести)"
+  if ! is_done 2; then
+    OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}" "$PY" -m pytest -q -m "not slow" -p no:cacheprovider "$CODE/tests" \
+      | tail -n 3 | tee "$RUN/tests.txt"
+    mark_done 2
+  fi
+
+  step 3 "Дані Teeth3DS+"
+  if ! is_done 3; then
+    if [ "$SMOKE" = 1 ]; then
+      $AS synth --format teeth3ds-zip --patients 6 --spacing 0.7 --seed 5 --out "$DATA"
+    elif [ ! -f "$DATA/zips/.complete" ]; then
+      if [ "$OSF" = 1 ]; then
+        $AS teeth3ds-download --out "$DATA/zips" --split-out "$DATA/split" --node "$OSF_NODE" --max-gb "${OSF_MAX_GB:-30}"
+        touch "$DATA/zips/.complete"
+      else
+        ls "$DATA"/zips/*.zip >/dev/null 2>&1 || { echo "У $DATA/zips немає zip-частин Teeth3DS+."; false; }
+      fi
+    fi
+    [ "$SMOKE" = 1 ] || fetch_split
+    sha256sum "$DATA"/zips/*.zip "$DATA"/split/*.txt | sed "s#$DATA/##" >"$RUN/data_sha256.txt"
+    mark_done 3
+  fi
+
+  step 4 "Імпорт Teeth3DS+ і перевірки (як у навчанні teeth3ds_v1)"
+  if ! is_done 4; then
+    rm -rf "$DATA/raw"
+    # --val-by scan: the split teeth3ds_v1 was trained on (its val may share patients with train; D-34)
+    $AS import-teeth3ds --src "$DATA"/zips/*.zip --out "$DATA/raw" --report "$RUN/import" \
+      --split-dir "$DATA/split" --workers "$nw" --min-accept 0.85 --val-by scan
+    touch "$DATA/raw/.complete"
+    mark_done 4
+  fi
+
+  step 5 "Списки сканів"
+  if ! is_done 5; then
+    $DS official-lists --split-dir "$DATA/split" --out "$RUN/lists" --import-split "$RUN/import/split.json"
+    cat "$RUN/lists/official_train.txt" "$RUN/lists/official_test.txt" >"$RUN/lists/all.txt"
+    mark_done 5
+  fi
+
+  step 6 "Перевірка витоку: пацієнти і вміст (NFR-02)"
+  if ! is_done 6; then
+    mkdir -p "$RUN/leakage"
+    "$PY" - "$RUN/lists" "$RUN/import/split.json" "$RUN/leakage" <<'PYEOF'
+import json, sys
+from pathlib import Path
+d, imp, out = Path(sys.argv[1]), json.load(open(sys.argv[2])), Path(sys.argv[3])
+json.dump({"train": imp["train"] + imp["val"], "test": imp["test"]}, open(out / "eval_split.json", "w"))
+json.dump({"train": d.joinpath("official_train.txt").read_text().split(),
+           "test": d.joinpath("official_test.txt").read_text().split()}, open(out / "official_split.json", "w"))
+PYEOF
+    # hard: the model's training scans (train + val) and the test scans share no name and no content
+    $DS check-leakage --split "$RUN/leakage/eval_split.json" --subsets train,test --data-root "$DATA/raw" \
+      --index "$RUN/leakage/index.csv" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+      | tee "$RUN/leakage/eval_split.txt"
+    # reported, not blocking: patients across subsets in the official lists and in the training split
+    $DS check-leakage --split "$RUN/leakage/official_split.json" --subsets train,test \
+      | tee "$RUN/leakage/official_split.txt" || true
+    $DS check-leakage --split "$RUN/import/split.json" | tee "$RUN/leakage/import_split.txt" || true
+    mark_done 6
+  fi
+
+  step 7 "Таблиця сторін на розмічених сканах (CONV-02)"
+  if ! is_done 7; then
+    mkdir -p "$RUN/handedness"
+    $DS verify-handedness --list "$RUN/lists/all.txt" --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip \
+      --out "$RUN/handedness" --workers "$nw" | tee "$RUN/handedness/summary.txt" || true
+    mark_done 7
+  fi
+
+  step 8 "teeth3ds_v1 на всіх офіційних тестових сканах (як evaluate)"
+  if ! is_done 8; then
+    $DS bench --checkpoint "$CKPT" --device "$dev" --list "$RUN/lists/official_test.txt" \
+      --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip --out "$RUN/bench_test_all" \
+      --train-split "$RUN/import/split.json" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+      | tail -n 25
+    mark_done 8
+  fi
+
+  step 9 "Відтворення опублікованих чисел на 591 прийнятому скані (T-REPRO)"
+  if ! is_done 9; then
+    local pub=(--published teeth3ds_v1@t3d-test-591); [ "$SMOKE" = 1 ] && pub=()
+    $DS summarize --per-scan "$RUN/bench_test_all/per_scan.csv" --list "$RUN/lists/accepted_test.txt" \
+      --out "$RUN/bench_test_accepted" "${pub[@]}" || echo "  НЕ ВІДТВОРЕНО: див. bench_test_accepted/summary.md"
+    mark_done 9
+  fi
+
+  step 10 "Та сама модель через конвеєр dental-seg (кандидатні пози) + compare.md"
+  if ! is_done 10; then
+    $DS bench --checkpoint "$CKPT" --device "$dev" --list "$RUN/lists/official_test.txt" --mode dentalseg \
+      --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip --out "$RUN/bench_test_all_dentalseg" | tail -n 8
+    $DS compare "$RUN/bench_test_all/per_scan.csv" "$RUN/bench_test_all_dentalseg/per_scan.csv" \
+      --out "$RUN/compare_dentalseg_vs_baseline.md" --baseline-name "teeth3ds_v1 (aligner-seg)" \
+      --candidate-name "teeth3ds_v1 (dental-seg candidate poses)" | head -n 20
+    mark_done 10
+  fi
+
+  step 11 "Підрахунок кодів розмітки (PED-07)"
+  if ! is_done 11; then
+    mkdir -p "$RUN/label_stats"
+    $DS label-stats "$DATA"/zips/*.zip --out "$RUN/label_stats/teeth3ds_codes.csv" | tee "$RUN/label_stats/teeth3ds.txt"
+    for r in $PED_ROOTS; do
+      [ -e "$r" ] || { echo "  немає $r"; continue; }
+      $DS label-stats "$r" --out "$RUN/label_stats/$(basename "$r")_codes.csv" | tee "$RUN/label_stats/$(basename "$r").txt"
+    done
+    mark_done 11
+  fi
+
+  step 12 "Повтор навчання з іншим seed і пропозиція меж (T-20)"
+  if [ "$REPLICATE" = 1 ] && ! is_done 12; then
+    local extra=()
+    [ "$SMOKE" = 1 ] && extra=(train.epochs=2 train.batch_size=2 train.amp=none data.target_faces=3000
+                              features.k_large=64 train.log_every=0 train.warmup_epochs=1)
+    if [ ! -f "$RUN/model_seed$SEED.pt" ]; then
+      local faces=16000; [ "$SMOKE" = 1 ] && faces=3000
+      [ -f "$DATA/processed/index.csv" ] || $AS preprocess --data-root "$DATA/raw" --out "$DATA/processed" --faces "$faces" --workers "$nw"
+      $AS train --config "$CODE/configs/meshsegnet_teeth3ds_personal.yaml" \
+        "data.processed_dirs=['$DATA/processed']" "data.split_file=$RUN/import/split.json" \
+        "train.out_dir=$RUN/train" "train.num_workers=$nw" "train.seed=$SEED" \
+        "train.time_budget_minutes=$REPL_BUDGET_MIN" "train.max_minutes=$((REPL_BUDGET_MIN + 60))" "${extra[@]}"
+      $AS export-model --checkpoint "$RUN/train/best.pt" --out "$RUN/model_seed$SEED.pt" \
+        --licence-note "Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's permission of 28.10.2026); seed replicate of teeth3ds_v1 for margin calibration (T-20), not a product model"
+    fi
+    $DS bench --checkpoint "$RUN/model_seed$SEED.pt" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
+      --data-root "$DATA/raw" --out "$RUN/bench_test_accepted_seed$SEED" --train-split "$RUN/import/split.json" \
+      --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" | tail -n 8
+    $DS calibrate-margins "$RUN/bench_test_accepted/per_scan.csv" "$RUN/bench_test_accepted_seed$SEED/per_scan.csv" \
+      --out "$RUN/margins_proposal.json"
+    mark_done 12
+  fi
+
+  step 13 "Архів результатів"
+  package "$RESULT"
+  mark_done 13
+  trap - ERR
+  echo
+  echo "=================================================================="
+  echo "ГОТОВО за $(( ($(date +%s) - t0) / 60 )) хв. Результати: $RESULT"
+  grep -E "^Reproduced|^3DTeethSeg" "$RUN/bench_test_accepted/summary.md" "$RUN/bench_test_all/summary.md" 2>/dev/null || true
+  grep -E "^(upper|lower|CONV-02)" "$RUN/handedness/summary.txt" 2>/dev/null || true
+  echo "1) JupyterLab: права кнопка на results_phase1_gate.zip -> Download  2) надішліть його в чат  3) зупиніть под."
+  echo "=================================================================="
+}
+
+case "${1:-start}" in
+  start) cmd_start ;;
+  status) cmd_status ;;
+  stop) cmd_stop ;;
+  restart) cmd_restart ;;
+  _pipeline) cmd_pipeline ;;
+  *) echo "usage: $0 [start|status|stop|restart]"; exit 2 ;;
+esac

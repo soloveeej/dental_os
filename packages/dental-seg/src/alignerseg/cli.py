@@ -99,7 +99,7 @@ def _cmd_import_teeth3ds(a):
 
     try:
         s = import_teeth3ds(a.src, a.out, a.report, split_dir=a.split_dir, workers=a.workers,
-                            limit=a.limit, render=not a.no_render)
+                            limit=a.limit, render=not a.no_render, val_by=a.val_by)
     except ImportError_ as exc:
         print(f"IMPORT FAILED: {exc}")
         sys.exit(2)
@@ -305,7 +305,7 @@ def _cmd_train(a):
 def _cmd_export_model(a):
     from .train import export_model
 
-    info = export_model(a.checkpoint, a.out)
+    info = export_model(a.checkpoint, a.out, licence_note=a.licence_note)
     print(f"wrote {a.out} (epoch {info['epoch']}, best val mIoU {info['best_metric']:.4f})")
 
 
@@ -386,7 +386,8 @@ def _cmd_collect(a):
 
     sel = read_selection(a.selection) if a.selection else None
     rows = collect_labels(a.returned, a.anon, a.out, prelabel_dir=a.prelabels, selection_rows=sel,
-                          report_dir=a.report, log=print if a.verbose else (lambda *x: None))
+                          report_dir=a.report, log=print if a.verbose else (lambda *x: None),
+                          min_active_seconds_unedited=a.min_active_seconds_unedited)
     ok = [r for r in rows if not r.get("error")]
     rep = Path(a.report or a.out)
     print(f"collected {len(ok)} labelled scans -> {a.out}; not accepted: {len(rows) - len(ok)}; "
@@ -398,7 +399,8 @@ def _cmd_collect(a):
         from .collect import zip_folder
 
         zp = zip_folder(a.out)
-        print(f"archive for the pod: {zp} ({zp.stat().st_size / 1e9:.2f} GB)")
+        print(f"archive: {zp} ({zp.stat().st_size / 1e9:.2f} GB) - stays on the clinic Mac until the lawyer "
+              "confirms that the consents cover a transfer to a pod (G-06)")
 
 
 def _cmd_evaluate(a):
@@ -553,6 +555,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--limit", type=int)
     s.add_argument("--no-render", action="store_true")
     s.add_argument("--min-accept", type=float, default=0.8)
+    s.add_argument("--val-by", choices=["patient", "scan"], default="patient",
+                   help="validation scans chosen by patient (default) or by scan (reproduces the split of "
+                        "teeth3ds_v1 / main_v1, whose val could share patients with train)")
     s.set_defaults(func=_cmd_import_teeth3ds)
 
     s = sub.add_parser("import-poseidon3d",
@@ -696,6 +701,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("export-model", help="checkpoint -> weights-only model file for inference")
     s.add_argument("--checkpoint", required=True)
     s.add_argument("--out", required=True)
+    s.add_argument("--licence-note", help="dataset manifest with licences / permissions -> meta.licence_note (NFR-05)")
     s.set_defaults(func=_cmd_export_model)
 
     def add_infer_args(s):
@@ -776,6 +782,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--report", help="folder for collect_report.csv / collect_summary.md (default: --out)")
     s.add_argument("--zip", action="store_true",
                    help="also write <out>.zip for the pod (scans + labels + test_patients.txt)")
+    s.add_argument("--min-active-seconds-unedited", type=float, default=None,
+                   help="a 'labeled' file with no edited vertex counts as a technician's check only after "
+                        "this many active seconds (set from the calibration batch; default: never, CONV-11)")
     s.add_argument("--verbose", action="store_true")
     s.set_defaults(func=_cmd_collect)
 

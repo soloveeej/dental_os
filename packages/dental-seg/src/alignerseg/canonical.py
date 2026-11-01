@@ -165,7 +165,10 @@ def occlusal_direction(V: np.ndarray, F: np.ndarray, rng: np.random.Generator) -
 
 def estimate_frame(V: np.ndarray, F: np.ndarray, crown_frac: float = 0.35,
                    flip_occlusal: bool = False, max_points: int = 20000,
-                   n_symmetry_points: int = 3000, seed: int = 0) -> CanonicalFrame:
+                   n_symmetry_points: int = 3000, seed: int = 0,
+                   flip_anterior: bool = False) -> CanonicalFrame:
+    """``flip_occlusal`` / ``flip_anterior`` force the opposite occlusal side / anterior end, so a
+    caller can evaluate the candidate poses when the cues disagree (dental-seg orientation check)."""
     V = np.asarray(V, dtype=np.float64)
     rng = np.random.default_rng(seed)
     z, quality = occlusal_direction(V, F, rng)
@@ -213,13 +216,19 @@ def estimate_frame(V: np.ndarray, F: np.ndarray, crown_frac: float = 0.35,
         quality.setdefault("warnings", []).append(
             "could not find incisors on the symmetry axis; front taken from the arch shape")
     quality["front_checks_agree"] = bool(sign == shape_sign)
+    if flip_anterior:
+        sign = -sign
+        quality["flipped_anterior"] = True
+    if flip_occlusal:
+        quality["flipped_occlusal"] = True
     ydir2 = sign * axis
     xdir2 = np.array([ydir2[1], -ydir2[0]])  # rotate -90 deg so that x = y cross z
     yaxis = ydir2[0] * e1 + ydir2[1] * e2
     xaxis = xdir2[0] * e1 + xdir2[1] * e2
     R = np.stack([xaxis, yaxis, z])
-    if np.linalg.det(R) < 0:  # safety: keep a proper rotation
+    if np.linalg.det(R) < 0:  # safety: keep a proper rotation (cannot happen by construction)
         R[0] = -R[0]
+        quality.setdefault("warnings", []).append("frame was left-handed and x was flipped (bug guard)")
     center = c0 + offset * (nrm[0] * e1 + nrm[1] * e2)
     xy = (top - center) @ R[:2].T
     width = float(np.ptp(xy[:, 0]))

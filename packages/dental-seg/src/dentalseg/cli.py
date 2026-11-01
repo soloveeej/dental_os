@@ -1,0 +1,367 @@
+"""dentalseg command line (Phase 1). The aligner-seg commands stay available as ``alignerseg``."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+
+
+def _predictor(a):
+    from alignerseg.infer import ModelChooser, Predictor
+
+    from .pipeline import model_info
+
+    pred = Predictor(a.checkpoint, device=a.device)
+    meta = model_info(pred, a.checkpoint)
+    if getattr(a, "checkpoint_base", None):
+        pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device),
+                            (Path(a.checkpoint).stem, Path(a.checkpoint_base).stem))
+        meta["name"] = f"{meta['name']}+{Path(a.checkpoint_base).stem}"
+    return pred, meta
+
+
+def cmd_predict(a):
+    from alignerseg.io import MESH_EXTS
+
+    from .pipeline import predict_scan
+
+    pred, meta = _predictor(a)
+    src = Path(a.input)
+    files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix.lower() in MESH_EXTS)
+    bad = 0
+    for f in files:
+        try:
+            doc = predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=a.scan_id if len(files) == 1 else None,
+                               model_meta=meta, config={"units": a.units, "device": a.device}, device=a.device,
+                               units=a.units)
+        except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
+            bad += 1
+            print(f"x {f.stem}: {type(exc).__name__}: {exc}")
+            continue
+        flags = doc["quality"]["flags"]
+        refused = [x["code"] for x in flags if x["severity"] == "refuse"]
+        print(f"{'REFUSED' if refused else 'ok':8s} {doc['scan_id']}: {len(doc['teeth'])} teeth, "
+              f"{len(flags)} flags" + (f" ({', '.join(refused)})" if refused else ""))
+    return 1 if bad else 0
+
+
+def cmd_validate(a):
+    from .validate import validate
+
+    bad = 0
+    for f in a.files:
+        errs, warns = validate(json.loads(Path(f).read_text(encoding="utf-8")))
+        print(f"{f}: {'OK' if not errs else errs[:5]}" + (f"  warnings: {warns[:5]}" if warns else ""))
+        bad += bool(errs)
+    return 1 if bad else 0
+
+
+def cmd_export_v1(a):
+    from .document import to_v1
+    from .validate import validate
+
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for f in a.files:
+        doc = json.loads(Path(f).read_text(encoding="utf-8"))
+        errs, _ = validate(doc)
+        if errs:
+            print(f"x {f}: not a valid 2.0 document: {errs[:3]}")
+            return 1
+        (out / f"{doc['scan_id']}.json").write_text(json.dumps(to_v1(doc)), encoding="utf-8")
+        print(f"ok {doc['scan_id']} -> {out / (doc['scan_id'] + '.json')}")
+    return 0
+
+
+def cmd_import_v1(a):
+    from alignerseg.io import load_mesh
+
+    from .document import from_v1, sha256_file, write
+
+    mesh = load_mesh(a.mesh)
+    v1 = json.loads(Path(a.labels).read_text(encoding="utf-8"))
+    sid = a.scan_id or Path(a.mesh).stem
+    doc = from_v1(v1, mesh.vertices, mesh.faces, scan_id=sid, mesh_format=Path(a.mesh).suffix.lstrip(".").lower(),
+                  welded=Path(a.mesh).suffix.lower() == ".stl", input_sha256=sha256_file(a.mesh))
+    write(doc, a.out, v1=False)
+    print(f"ok {sid}: {len(doc['teeth'])} teeth, status {doc['meta']['status']}")
+    return 0
+
+
+def cmd_check_leakage(a):
+    from .leakage import build_index, find_leakage, load_split, read_index, write_index
+
+    split = load_split(a.split)
+    subsets = [s for s in a.subsets.split(",") if s]
+    names = sorted({n for s in subsets for n in split.get(s, [])})
+    prints = None
+    if a.index and Path(a.index).exists():
+        prints = read_index(a.index)
+    elif a.data_root:
+        prints = {}
+        for root in a.data_root:
+            prints.update({k: v for k, v in build_index(root, names).items() if k not in prints})
+        if a.index:
+            write_index(prints, a.index)
+    from .leakage import patient_overlaps
+
+    problems = find_leakage(split, prints, subsets, allow_patient_overlap=bool(a.allow_patient_overlap))
+    counts = {s: len(split.get(s, [])) for s in subsets}
+    content = f"content checked on {len(prints)} scans" if prints else "content NOT checked (no data root / index)"
+    print(f"split {counts}; {content}")
+    ov = patient_overlaps(split, subsets)
+    if ov:
+        pairs = {}
+        for ss in ov.values():
+            pairs[" + ".join(ss)] = pairs.get(" + ".join(ss), 0) + 1
+        print(f"patients with scans in more than one subset: {len(ov)} ({pairs})"
+              + (f" - allowed: {a.allow_patient_overlap}" if a.allow_patient_overlap else ""))
+    for p in problems[:50]:
+        print("  LEAK:", p)
+    print("leakage: NONE" if not problems else f"leakage: {len(problems)} problem(s) - the job must not start")
+    return 1 if problems else 0
+
+
+def _sources(a):
+    from .bench import scan_sources
+
+    return scan_sources(a.data_root or (), a.zips or ())
+
+
+def cmd_bench(a):
+    from .bench import bench, read_list, reproduce, summarize_bench, write_summary
+    from .leakage import assert_no_leakage, load_split
+
+    from .leakage import patient_overlaps
+
+    names = read_list(a.list)
+    clean = None
+    if a.train_split:          # NFR-02: the evaluated list must not overlap the model's training data
+        split = load_split(a.train_split)
+        ev = {"train": split.get("train", []) + split.get("val", []), "test": names}
+        assert_no_leakage(ev, allow_patient_overlap=bool(a.allow_patient_overlap))
+        seen = set(patient_overlaps(ev, ("train", "test")))
+        clean = [n for n in names if n.rsplit("_", 1)[0] not in seen]
+    pred, meta = _predictor(a)
+    rows = bench(pred, names, _sources(a), a.out, mode=a.mode)
+    s = summarize_bench(rows, names, list_name=Path(a.list).stem)
+    s["model"] = meta
+    s["mode"] = a.mode
+    if clean is not None:
+        s["leakage"] = {"checked_against": Path(a.train_split).name, "patient_overlap_allowed": a.allow_patient_overlap,
+                        "test_scans_whose_patient_is_in_training": len(names) - len(clean)}
+        if a.allow_patient_overlap and len(clean) < len(names):
+            sub = summarize_bench([r for r in rows if r["name"] in set(clean)], clean, "patient-clean subset")
+            s["patient_clean"] = {k: sub[k] for k in ("n_listed", "n_scored", "miou", "tooth_identification",
+                                                      "all_gt_identified", "all_correct", "boundary_assd_mm")}
+    repro = reproduce(s, a.published) if a.published else None
+    write_summary(s, a.out, repro)
+    print((Path(a.out) / "summary.md").read_text(encoding="utf-8"))
+    return 0 if repro is None or repro["passed"] else 2
+
+
+def cmd_summarize(a):
+    import csv
+
+    from .bench import read_list, reproduce, summarize_bench, write_summary
+
+    names = read_list(a.list)
+    with open(a.per_scan, newline="") as fh:
+        rows = [r for r in csv.DictReader(fh) if r["name"] in set(names)]
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    from .bench import write_rows
+
+    write_rows(rows, out / "per_scan.csv")
+    s = summarize_bench(rows, names, list_name=Path(a.list).stem)
+    s["derived_from"] = str(Path(a.per_scan).parent.name)
+    repro = reproduce(s, a.published) if a.published else None
+    write_summary(s, out, repro)
+    print((out / "summary.md").read_text(encoding="utf-8"))
+    return 0 if repro is None or repro["passed"] else 2
+
+
+def cmd_compare(a):
+    from .compare import ListMismatch, compare, write_compare_md
+
+    margins = json.loads(Path(a.margins).read_text()) if a.margins else None
+    try:
+        res = compare(a.baseline, a.candidate, margins=margins)
+    except ListMismatch as exc:
+        print(f"refused: {exc}")
+        return 1
+    write_compare_md(res, a.out, a.baseline_name or Path(a.baseline).parent.name,
+                     a.candidate_name or Path(a.candidate).parent.name)
+    print(Path(a.out).read_text(encoding="utf-8").split("## Per-scan")[0])
+    return 0
+
+
+def cmd_calibrate_margins(a):
+    from .compare import calibrate_margins
+
+    out = calibrate_margins(a.run1, a.run2)
+    Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    for m, v in out.items():
+        print(f"{m}: seed-to-seed {v['seed_to_seed_mean']:+.4f}, CI {v['ci'][0]:+.4f} … {v['ci'][1]:+.4f}; "
+              f"start margin {v['start_margin']} " + ("" if v["start_margin"] is None else
+                                                      ("above noise" if v["start_margin_above_noise"] else "BELOW noise")))
+    return 0
+
+
+def cmd_verify_handedness(a):
+    from .bench import read_list
+    from .handedness import run
+
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    s = run(read_list(a.list), _sources(a), out / "handedness.csv", workers=a.workers)
+    (out / "handedness.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+    for jaw in ("upper", "lower"):
+        j = s[jaw]
+        print(f"{jaw}: {j['agree']} of {j['checked']} checked scans agree with the table "
+              f"({j['unchecked_cues_disagree']} not checked: cues disagree); centrals disagree: {len(j['centrals_disagree'])}")
+    print("CONV-02:", "PASS" if s["conv02_pass"] else "NOT PASSED", "(the table's 'verified' flag is changed by the user only)")
+    return 0 if s["conv02_pass"] else 2
+
+
+def cmd_label_stats(a):
+    from .labelstats import label_stats, summary_lines, write_stats
+
+    s = label_stats(a.roots)
+    for line in summary_lines(s):
+        print(line)
+    if a.out:
+        write_stats(s, a.out)
+    return 0
+
+
+def cmd_official_lists(a):
+    from alignerseg.teeth3ds import official_split
+
+    assign = official_split(a.split_dir)
+    if not assign:
+        print("official split files not found")
+        return 1
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    for subset in ("train", "test"):
+        names = sorted(n for n, s in assign.items() if s == subset)
+        (out / f"official_{subset}.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+        print(f"official {subset}: {len(names)} scans -> {out / f'official_{subset}.txt'}")
+    if a.import_split:
+        sp = json.loads(Path(a.import_split).read_text())
+        names = sorted(sp.get("test", []))
+        (out / "accepted_test.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+        print(f"accepted test (import): {len(names)} scans -> {out / 'accepted_test.txt'}")
+    return 0
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="dentalseg", description=f"dental-seg {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def model_args(s):
+        s.add_argument("--checkpoint", required=True, help="intraoral model (e.g. models/teeth3ds_v1.pt)")
+        s.add_argument("--checkpoint-base", help="model for closed models with a base (e.g. models/main_v1.pt)")
+        s.add_argument("--device", default="auto")
+
+    def data_args(s):
+        s.add_argument("--data-root", action="append", help="folder(s) of mesh + labels JSON pairs")
+        s.add_argument("--zips", nargs="*", help="dataset zip parts (scans missing from --data-root)")
+
+    s = sub.add_parser("predict", help="segment scans -> dental-seg 2.0 JSON + aligner-seg v1 JSON")
+    s.add_argument("input", help="mesh file or folder")
+    s.add_argument("--out", required=True)
+    s.add_argument("--jaw", choices=["upper", "lower"])
+    s.add_argument("--scan-id", help="anonymised ID_upper / ID_lower (single file only)")
+    s.add_argument("--units", default="auto", choices=["auto", "mm", "cm", "inch", "um", "m"])
+    model_args(s)
+    s.set_defaults(func=cmd_predict)
+
+    s = sub.add_parser("validate", help="validate dental-seg 2.0 documents")
+    s.add_argument("files", nargs="+")
+    s.set_defaults(func=cmd_validate)
+
+    s = sub.add_parser("export-v1", help="2.0 documents -> aligner-seg v1 labels JSON")
+    s.add_argument("files", nargs="+")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_export_v1)
+
+    s = sub.add_parser("import-v1", help="v1 labels JSON + its mesh -> 2.0 document")
+    s.add_argument("labels")
+    s.add_argument("--mesh", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--scan-id")
+    s.set_defaults(func=cmd_import_v1)
+
+    s = sub.add_parser("check-leakage", help="train / val / test disjoint by patient and content (NFR-02)")
+    s.add_argument("--split", required=True)
+    s.add_argument("--subsets", default="train,val,test")
+    s.add_argument("--data-root", action="append", help="folder(s) with the scans (content check)")
+    s.add_argument("--index", help="fingerprint CSV: read if it exists, else written")
+    s.add_argument("--allow-patient-overlap", metavar="REASON",
+                   help="benchmark on an official per-scan split only (D-34); names and content stay hard checks")
+    s.set_defaults(func=cmd_check_leakage)
+
+    s = sub.add_parser("bench", help="per-scan scores on a fixed scan list (+ official aggregation)")
+    s.add_argument("--list", required=True, help="text file: one scan name per line")
+    s.add_argument("--out", required=True)
+    s.add_argument("--mode", default="baseline", choices=["baseline", "dentalseg"])
+    s.add_argument("--published", help="published numbers to reproduce, e.g. teeth3ds_v1@t3d-test-591")
+    s.add_argument("--train-split", help="the model's training split.json (leakage assertion before the run)")
+    s.add_argument("--allow-patient-overlap", metavar="REASON",
+                   help="official per-scan benchmark split only (D-34): also reports the patient-clean subset")
+    model_args(s)
+    data_args(s)
+    s.set_defaults(func=cmd_bench)
+
+    s = sub.add_parser("summarize", help="summary of a sub-list of an existing bench run (same predictions)")
+    s.add_argument("--per-scan", required=True)
+    s.add_argument("--list", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--published", help="published numbers to reproduce, e.g. teeth3ds_v1@t3d-test-591")
+    s.set_defaults(func=cmd_summarize)
+
+    s = sub.add_parser("compare", help="paired per-scan comparison of two bench runs -> compare.md")
+    s.add_argument("baseline", help="per_scan.csv of the baseline")
+    s.add_argument("candidate", help="per_scan.csv of the candidate")
+    s.add_argument("--out", required=True)
+    s.add_argument("--margins", help="JSON {metric: margin}; default: T-20 starting values")
+    s.add_argument("--baseline-name")
+    s.add_argument("--candidate-name")
+    s.set_defaults(func=cmd_compare)
+
+    s = sub.add_parser("calibrate-margins", help="seed-to-seed noise of a replicate run (T-20 proposal)")
+    s.add_argument("run1")
+    s.add_argument("run2")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_calibrate_margins)
+
+    s = sub.add_parser("verify-handedness", help="measure the side-to-quadrant table on labelled scans (CONV-02)")
+    s.add_argument("--list", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--workers", type=int, default=1)
+    data_args(s)
+    s.set_defaults(func=cmd_verify_handedness)
+
+    s = sub.add_parser("label-stats", help="codes, statuses and tags of labelled data (PED-07); counts only")
+    s.add_argument("roots", nargs="+")
+    s.add_argument("--out", help="per-code CSV")
+    s.set_defaults(func=cmd_label_stats)
+
+    s = sub.add_parser("official-lists", help="scan lists from the official Teeth3DS+ split files")
+    s.add_argument("--split-dir", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--import-split", help="split.json of import-teeth3ds (accepted test scans)")
+    s.set_defaults(func=cmd_official_lists)
+
+    a = p.parse_args(argv)
+    return a.func(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

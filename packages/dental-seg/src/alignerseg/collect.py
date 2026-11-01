@@ -41,6 +41,44 @@ REPORT_FIELDS = ["name", "patient", "jaw", "subset", "calib", "status", "labeler
                  "model_wrong_numbers", "model_missed", "model_extra", "boundary_mm", "changed_pct",
                  "warnings", "error", "source"]
 _STATUS_RANK = {"reviewed": 3, "labeled": 2, "draft": 1, "": 0, "auto": -1}
+# meta keys that never travel to the pod: the save date and the labeler's source file name (D-06, IN-25)
+_PRIVATE_META = ("saved_at", "source_file")
+
+
+def effective_status(meta: dict, min_active_seconds_unedited: float | None = None) -> tuple[str, str]:
+    """(status used by collect, note). Labeler 1.1 writes 'labeled' for a pre-label that was only opened
+    and saved, so such a file is treated as the model's pre-label (CONV-11, D-02): status 'labeled' with
+    ``edited_vertices`` = 0 becomes 'auto' unless the technician spent at least
+    ``min_active_seconds_unedited`` on it. None (not calibrated yet) downgrades every unedited file.
+    A file without ``edited_vertices`` (other tools, older labelers) keeps its status."""
+    meta = meta or {}
+    status = str(meta.get("status", "") or "")
+    ev = meta.get("edited_vertices")
+    if status != "labeled" or ev in (None, ""):
+        return status, ""
+    try:
+        edited = int(ev)
+    except (TypeError, ValueError):
+        return status, ""
+    if edited > 0:
+        return status, ""
+    secs = meta.get("active_seconds")
+    if min_active_seconds_unedited is not None and secs not in (None, ""):
+        try:
+            if float(secs) >= float(min_active_seconds_unedited):
+                return status, ""
+        except (TypeError, ValueError):
+            pass
+    return "auto", ("saved as 'labeled' without a single edited vertex: treated as the model's pre-label "
+                    "(CONV-11); edit it, or have the clinician mark it 'reviewed'")
+
+
+def public_copy(d: dict) -> dict:
+    """The labels JSON without the meta keys that must not leave the clinic (D-06)."""
+    out = dict(d)
+    if isinstance(out.get("meta"), dict):
+        out["meta"] = {k: v for k, v in out["meta"].items() if k not in _PRIVATE_META}
+    return out
 
 README = """Пакет {batch}: {n} скан(и/ів).
 
@@ -296,9 +334,12 @@ def _find_mesh(anon: Path, name: str) -> Path | None:
 
 
 def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_rows=None,
-                   report_dir=None, log=print) -> list[dict]:
+                   report_dir=None, log=print, min_active_seconds_unedited: float | None = None) -> list[dict]:
     """Collect returned labels into ``out_dir``; writes collect_report.csv / collect_summary.md
-    into ``report_dir`` (default: ``out_dir``) and returns the report rows."""
+    into ``report_dir`` (default: ``out_dir``) and returns the report rows.
+
+    Unedited 'labeled' files count as model pre-labels (``effective_status``, CONV-11); the save date
+    and source file name are stripped from every JSON written to ``out_dir`` (D-06)."""
     from .evaluate import score_scan
 
     anon, out = Path(anon_dir), Path(out_dir)
@@ -307,7 +348,12 @@ def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_row
     rep_dir.mkdir(parents=True, exist_ok=True)
     sel = {r["name"]: r for r in (selection_rows or [])}
     subs: dict[str, list] = {}
+    notes = {}
     for name, d, origin in iter_returned(returned):
+        st, note = effective_status(d.get("meta") or {}, min_active_seconds_unedited)
+        if note:
+            d = dict(d, meta=dict(d.get("meta") or {}, status=st))
+            notes[id(d)] = note
         subs.setdefault(name, []).append((d, origin))
     rows, calib_pairs, extra_rows = [], [], []
     for name in sorted(subs):
@@ -331,7 +377,7 @@ def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_row
         row["jaw"] = jaw or ""
         mesh_path = _find_mesh(anon, name)
         if row["status"] == "auto":
-            row["error"] = "this is the model's pre-label (status 'auto'), not a technician's file"
+            row["error"] = notes.get(id(d)) or "this is the model's pre-label (status 'auto'), not a technician's file"
         elif jaw is None:
             row["error"] = "jaw unknown"
         elif jaw_from_name(name) and jaw_from_name(name) != jaw:
@@ -389,7 +435,7 @@ def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_row
                                 "tooth_identification": s["tooth_identification"]})
             extra = out / "_second_labels"
             extra.mkdir(exist_ok=True)
-            (extra / f"{name}__{calib_pairs[-1]['b'] or 'b'}.json").write_text(json.dumps(o))
+            (extra / f"{name}__{calib_pairs[-1]['b'] or 'b'}.json").write_text(json.dumps(public_copy(o)))
         # into the training layout
         dst = out / patient_of(name)
         dst.mkdir(parents=True, exist_ok=True)
@@ -399,7 +445,7 @@ def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_row
                 os.link(mesh_path, target)        # same disk: no second copy of the scan
             except OSError:
                 shutil.copyfile(mesh_path, target)
-        (dst / f"{name}.json").write_text(json.dumps(d))
+        (dst / f"{name}.json").write_text(json.dumps(public_copy(d)))
         row["warnings"] = "; ".join(warnings)
         log(f"[ok] {name}: {row['status'] or 'no status'}, {len(teeth)} teeth"
             + (f", model mIoU {row['model_miou']:.3f}" if "model_miou" in row else ""))

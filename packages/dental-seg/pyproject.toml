@@ -3,9 +3,9 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "alignerseg"
-version = "0.1.0"
-description = "Tooth segmentation and FDI labeling of intraoral scans for clear aligner treatment planning"
+name = "dental-seg"
+version = "0.2.0.dev0"
+description = "Segmentation and anatomical annotation of dental surface scans (dentalseg) on the aligner-seg core (alignerseg)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -15,6 +15,7 @@ dependencies = [
   "fast-simplification>=0.1.7",
   "pyyaml>=6.0",
   "matplotlib>=3.7",
+  "jsonschema>=4.18",
 ]
 
 [project.optional-dependencies]
@@ -26,9 +27,13 @@ dev = ["pytest>=7"]
 
 [project.scripts]
 alignerseg = "alignerseg.cli:main"
+dentalseg = "dentalseg.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"dentalseg.schemas" = ["*.json", "*.csv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
