@@ -19,7 +19,7 @@ Report: `docs/phase1/PHASE1_REPORT_uk.md`.
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses (`docs/requirements/`, overlay `P1` in
   `docs/phase0/tools/reqdata.py`), decisions D-27…D-38, `docs/phase1/` (archive check, official scorer),
-  `KNOWN_ISSUES.md` K-01…K-21. An independent code review found ten problems; all fixed with regression
+  `KNOWN_ISSUES.md` K-01…K-23. An independent code review found ten problems; all fixed with regression
   tests (D-38, `tests/dentalseg/test_ds_safety.py`).
 
 ## Gate answers (1.11.2026, G-19…G-24) — implemented
@@ -27,7 +27,11 @@ Pod runs approved (the replicate must differ from teeth3ds_v1 only in the seed: 
 fixed 76 epochs; half-margin rule); cm/inch refused unless stated (`units_declared`, `refusals.csv`); branch A
 `draft` not restored; gates on the official split with the patient-clean subset always next to it; unedited
 files never train, the doctor checks 2–3 per delivery (`doctor_review_sample.csv`); jaw contradiction flag from
-crown widths (CONV-04 v0, no renumbering).
+crown widths (CONV-04 v0, no renumbering). Refinement D-39: `teeth3ds_v1.pt` records only its best epoch (76), so
+the replicate first checks the original run's `metrics.csv` (when still on the pod volume) and does not train if
+the original's epoch count differs; it also refuses to train if a train/val scan lacks its preprocessed file or the
+preprocessed data differ from the original run's. A failed pre-check skips the replicate and still packages the gate
+results; every replicate file and training folder carries its seed (`SEED=44` never resumes seed 43).
 
 ## Open
 - Results of the pod runs (the user starts them: `docs/runpod_phase1_gate.md`).
@@ -36,11 +40,11 @@ crown widths (CONV-04 v0, no renumbering).
 
 ## Decisions
 `docs/decisions.md`: U-01…U-10; D-01…D-26 accepted at the Phase 0 gate; G-01…G-18 gate answers;
-D-27…D-38 proposed in Phase 1; G-19…G-24 Phase 1 gate answers.
+D-27…D-38 proposed in Phase 1; G-19…G-24 Phase 1 gate answers; D-39 (replicate pre-checks: original epochs, training data; missing values in the margin proposal).
 
 ## Next step
-1. The user runs `scripts/runpod_phase1_gate.sh` on a GPU pod (approved, G-19) and sends back `results_phase1_gate.zip`.
+1. The user runs `REPLICATE=1 bash scripts/runpod_phase1_gate.sh` on a GPU pod (both runs approved, G-19; ≈2–3 h + ≈6–8 h) and sends back `results_phase1_gate.zip`.
 2. Fill the report with the numbers: reproduction (T-REPRO), 600-scan official score (T-07), CONV-02 measurement,
    PED-07 counts, compare.md of the candidate-pose pipeline; on the user's decision set `verified: true` in
    the side table (`docs/phase0/tools/build_schema.py` SIDE_TABLE → regenerate).
-3. Replicate: `replicate_check.json` valid → `margins_proposal.json` (another seed if `another_seed_needed`) → user approves T-20 → Phase 1 gate closed → Phase 2, starting with CONV-04.
+3. Replicate: `replicate_check_seed43.json` valid → `margins_proposal_seed43.json` (another seed, `SEED=44`, if `another_seed_needed`) → user approves T-20 → Phase 1 gate closed → Phase 2, starting with CONV-04.

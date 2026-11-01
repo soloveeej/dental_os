@@ -45,23 +45,129 @@ def _metrics(path, lrs):
             w.writerow([i, lr])
 
 
+LAMBDA_SRC = ("        if step < warm:\n            return (step + 1) / max(warm, 1)\n"
+              "        total = plan[\"epochs\"] * steps_per_epoch\n"
+              "        prog = min(1.0, (step - warm) / max(total - warm, 1))\n"
+              "        return floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * prog))\n")
+
+
+def _train_lrs(planned, epochs, shrink_from=None, spe=9, warmup_epochs=2, lr=1e-3, min_lr=1e-5):
+    """End-of-epoch learning rates of alignerseg.train: the same lambda and LambdaLR stepping; with
+    ``shrink_from`` the plan starts there and the time budget shrinks it to ``planned`` after epoch 2."""
+    import math
+
+    import torch
+
+    plan = {"epochs": shrink_from or planned}
+    steps_per_epoch, warm, floor = spe, int(warmup_epochs * spe), min_lr / lr
+
+    def lr_lambda(step):
+        if step < warm:
+            return (step + 1) / max(warm, 1)
+        total = plan["epochs"] * steps_per_epoch
+        prog = min(1.0, (step - warm) / max(total - warm, 1))
+        return floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * prog))
+
+    p = torch.nn.Parameter(torch.zeros(1))
+    opt = torch.optim.SGD([p], lr=lr)
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
+    out = []
+    for e in range(1, epochs + 1):
+        for _ in range(spe):
+            opt.step()
+            sched.step()
+        out.append(sched.get_last_lr()[0])
+        if shrink_from and e == 2:
+            plan["epochs"] = planned
+    return out
+
+
+def test_fixed_epochs_repeat_the_budget_shortened_schedule_exactly():
+    import inspect
+
+    from alignerseg import train as tr
+
+    assert LAMBDA_SRC in inspect.getsource(tr.train)          # tripwire: the schedule mirrored here is train.py's
+    orig = _train_lrs(76, 76, shrink_from=400)                # teeth3ds_v1: 400 planned, shrunk to 76 after epoch 2
+    assert _train_lrs(76, 76) == orig                         # the replicate: 76 from the start
+    assert orig[-1] == pytest.approx(1e-5, rel=1e-9) and rp._at_floor(orig[-1], 1e-5)
+    assert not rp._at_floor(_train_lrs(77, 76)[-1], 1e-5)     # one epoch short of its plan: about 4 % above
+    assert not rp._at_floor(_train_lrs(400, 399)[-1], 1e-5)
+
+
 def test_replicate_check_before_and_after_training(tmp_path):
     split = tmp_path / "split.json"
     split.write_text(json.dumps({"train": [f"S{i}" for i in range(1107)], "val": [f"V{i}" for i in range(58)], "test": []}))
     assert rp.check(split, 1107, 58)["valid"]
     bad = rp.check(split, 1100, 58)
     assert not bad["valid"] and "train has 1107" in bad["problems"][0]
-    lrs = [1e-3 * (1 + np.cos(np.pi * k / 76)) / 2 for k in range(76)]
-    _metrics(tmp_path / "orig" / "metrics.csv", lrs)
-    _metrics(tmp_path / "run" / "metrics.csv", lrs)
-    ok = rp.check(split, 1107, 58, run_dir=tmp_path / "run", expect_epochs=76, orig_metrics=tmp_path / "orig" / "metrics.csv")
-    assert ok["valid"] and ok["epochs"] == 76 and ok["lr_schedule"]["epochs_differing"] == []
+    lrs = _train_lrs(76, 76, shrink_from=400)
+    orig = tmp_path / "orig" / "metrics.csv"
+    _metrics(orig, lrs)
+    # before training: the original's own metrics.csv confirms 76 epochs to the end of the schedule
+    before = rp.check(split, 1107, 58, expect_epochs=76, orig_metrics=orig, min_lr=1e-5)
+    assert before["valid"] and before["original_run"]["epochs"] == 76 and before["original_run"]["schedule_finished"]
+    _metrics(tmp_path / "o77" / "metrics.csv", _train_lrs(77, 77, shrink_from=400))
+    b77 = rp.check(split, 1107, 58, expect_epochs=76, orig_metrics=tmp_path / "o77" / "metrics.csv", min_lr=1e-5)
+    assert not b77["valid"] and "set REPL_EPOCHS=77" in b77["problems"][0]
+    _metrics(tmp_path / "ostop" / "metrics.csv", _train_lrs(80, 76, shrink_from=400))     # stopped by max_minutes
+    bstop = rp.check(split, 1107, 58, expect_epochs=76, orig_metrics=tmp_path / "ostop" / "metrics.csv", min_lr=1e-5)
+    assert not bstop["valid"] and "before the end of its learning-rate schedule" in bstop["problems"][0]
+    assert rp.check(split, 1107, 58, expect_epochs=76, min_lr=1e-5)["original_run"] == "original metrics.csv not on the volume"
+    # after training
+    _metrics(tmp_path / "run" / "metrics.csv", _train_lrs(76, 76))
+    ok = rp.check(split, 1107, 58, run_dir=tmp_path / "run", expect_epochs=76, orig_metrics=orig, min_lr=1e-5)
+    assert ok["valid"] and ok["epochs"] == 76 and ok["schedule_finished"] and ok["lr_schedule"]["epochs_differing"] == []
     _metrics(tmp_path / "short" / "metrics.csv", lrs[:70])
-    short = rp.check(split, 1107, 58, run_dir=tmp_path / "short", expect_epochs=76)
+    short = rp.check(split, 1107, 58, run_dir=tmp_path / "short", expect_epochs=76, min_lr=1e-5)
     assert not short["valid"] and "70 epochs trained" in short["problems"][0]
+    assert "stopped before the end" in short["problems"][1]
     _metrics(tmp_path / "other" / "metrics.csv", [x * 1.01 for x in lrs])
-    other = rp.check(split, 1107, 58, run_dir=tmp_path / "other", expect_epochs=76, orig_metrics=tmp_path / "orig" / "metrics.csv")
+    other = rp.check(split, 1107, 58, run_dir=tmp_path / "other", expect_epochs=76, orig_metrics=orig)
     assert not other["valid"] and "learning rate differs" in other["problems"][0]
+    # a row lost at a pod restart neither shifts the comparison nor changes the epoch count
+    rows = list(csv.DictReader(open(tmp_path / "run" / "metrics.csv")))
+    (tmp_path / "gap").mkdir()
+    with open(tmp_path / "gap" / "metrics.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["epoch", "lr"])
+        w.writeheader()
+        w.writerows(r for r in rows if r["epoch"] != "40")
+    gap = rp.check(split, 1107, 58, run_dir=tmp_path / "gap", expect_epochs=76, orig_metrics=orig, min_lr=1e-5)
+    assert gap["valid"] and gap["epochs"] == 76 and gap["lr_schedule"]["compared_epochs"] == 75
+
+
+def _index(path, names, faces=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["name", "jaw", "mesh_path", "labels_path", "n_faces_raw", "n_faces",
+                                           "ignored_faces", "arch_width", "symmetry_mm", "warnings"])
+        w.writeheader()
+        for n in names:
+            w.writerow({"name": n, "jaw": "lower", "mesh_path": f"{path.parent}/{n}.npz", "labels_path": f"/raw/{n}.json",
+                        "n_faces_raw": 200000, "n_faces": (faces or {}).get(n, 16000), "ignored_faces": 0,
+                        "arch_width": 52.3, "symmetry_mm": 0.41, "warnings": ""})
+
+
+def test_replicate_inputs_must_be_complete_and_identical(tmp_path):
+    train, val, test = [f"T{i:07d}_lower" for i in range(10)], ["V0000000_lower", "V0000001_lower"], ["X0000000_lower"]
+    split = tmp_path / "split.json"
+    split.write_text(json.dumps({"train": train, "val": val, "test": test}))
+    proc = tmp_path / "processed"
+    proc.mkdir()
+    for n in train + val + test:
+        (proc / f"{n}.npz").write_bytes(b"")
+    _index(proc / "index.csv", train + val + test)
+    _index(tmp_path / "orig" / "preprocess" / "index.csv", train + val + test, faces={"X0000000_lower": 15990})
+    r = rp.check(split, processed_dir=proc, orig_index=tmp_path / "orig" / "preprocess" / "index.csv")
+    assert r["valid"] and r["inputs"]["identical_to_original"] is True        # a test scan does not train
+    assert rp.check(split, processed_dir=proc)["inputs"]["identical_to_original"].startswith("original preprocess")
+    _index(tmp_path / "o2" / "index.csv", train + val, faces={train[3]: 15990})
+    r = rp.check(split, processed_dir=proc, orig_index=tmp_path / "o2" / "index.csv")
+    assert not r["valid"] and "of 1 train/val scans differ" in r["problems"][0]
+    (proc / f"{train[0]}.npz").unlink()                    # alignerseg.train would skip it with a warning only
+    r = rp.check(split, processed_dir=proc)
+    assert not r["valid"] and r["problems"] == ["1 train scans have no preprocessed file: training would skip them"]
+    assert main(["replicate-check", "--split", str(split), "--processed", str(proc), "--out", str(tmp_path / "c.json")]) == 2
 
 
 def _runs(tmp_path, shift):
@@ -92,6 +198,18 @@ def test_margin_proposal_and_the_half_margin_rule(tmp_path):
     assert m["miou"]["another_seed_needed"] is True
     m = cp.calibrate_margins(a, b, n_boot=1000, replicate_check={"valid": False})
     assert m["_recipe"]["valid"] is False and m["miou"]["proposed_margin"] is None
+    # a value missing in either run (no boundary without a predicted tooth) is not seed noise: no proposal
+    for victim, run in ((a, "run1"), (b, "run2")):
+        a, b = _runs(tmp_path, 0.0)
+        rows = list(csv.DictReader(open(victim)))
+        rows[5]["boundary_assd_mm"] = "nan"
+        with open(victim, "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        m = cp.calibrate_margins(a, b, n_boot=500, replicate_check={"valid": True})
+        assert m["boundary_assd_mm"]["proposed_margin"] is None and m["boundary_assd_mm"]["missing_values"][run]
+        assert m["miou"]["proposed_margin"] == 0.003                      # other metrics are unaffected
 
 
 # ------------------------------------------------------------------ G-22 patient-clean subset

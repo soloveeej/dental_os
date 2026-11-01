@@ -185,10 +185,12 @@ def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0, rep
         start = START_MARGINS.get(m)
         floor = 0.001 if m not in BINARY_METRICS else max(0.001, 1.0 / max(v["n"], 1))   # never a zero margin
         proposed = (math.ceil(max(noise, start or 0.0, floor) * 1000 - 1e-9) / 1000) if np.isfinite(noise) else None
-        valid = bool(clean and recipe_ok and not v["candidate_failures"] and proposed is not None)
+        # a value missing in either run (e.g. no boundary when no tooth was predicted) is not seed noise either
+        missing = {"run1": v["baseline_missing"], "run2": v["candidate_missing"]}
+        valid = bool(clean and recipe_ok and not missing["run1"] and not missing["run2"] and proposed is not None)
         out[m] = {"seed_to_seed_mean": v["mean"], "ci": [v["lo"], v["hi"]], "noise_bound": noise,
                   "start_margin": start, "proposed_margin": proposed if valid else None, "n": v["n"],
-                  "missing_values": v["candidate_failures"], "proposal_valid": valid,
+                  "missing_values": missing, "proposal_valid": valid,
                   "start_margin_above_noise": None if start is None else bool(start > noise),
                   "another_seed_needed": (bool(abs(v["mean"]) > proposed / 2) if valid else None)}
     return out

@@ -17,7 +17,8 @@
 # are reused), OSF=0 (use zips already in $DATA_DIR/zips), PED_ROOTS="dir1 dir2" (more labelled data to count),
 # REPLICATE=1 with SEED=43: the config stored in teeth3ds_v1.pt with only the seed changed, a fixed epoch count
 # (REPL_EPOCHS=76) instead of the time budget, and the same split (REPL_TRAIN_N=1107, REPL_VAL_N=58); checked
-# before training and afterwards (epochs; per-epoch learning rate against ORIG_RUN/train/metrics.csv if present).
+# before training (split; every train/val scan preprocessed; with ORIG_RUN on the volume, the same preprocessed
+# data and the original's epoch count) and afterwards (epochs, schedule finished, per-epoch learning rate).
 set -Eeuo pipefail
 
 CODE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -63,9 +64,15 @@ cmd_start() {
     return
   fi
   if [ -f "$RUN/.done_13" ]; then
-    echo "Попередній запуск завершено: $RESULT"
-    echo "Почати знову (дані збережуться): bash $SELF restart"
-    return
+    if [ "$REPLICATE" = 1 ] && [ ! -f "$RUN/.done_12_seed$SEED" ]; then
+      # the gate itself is done: only the replicate for this seed runs, then the results are packaged again
+      echo "Гейт уже виконано: запускаю лише повтор із seed $SEED (крок 12) і нове пакування результатів."
+      rm -f "$RUN/.done_13"
+    else
+      echo "Попередній запуск завершено: $RESULT"
+      echo "Почати знову (дані збережуться): bash $SELF restart"
+      return
+    fi
   fi
   echo "Стартую у фоні. Журнал: $LOG"
   rm -f "$PIDF"
@@ -127,12 +134,14 @@ package() {  # $1 = output zip
 import sys, zipfile
 from pathlib import Path
 run, out = Path(sys.argv[1]), Path(sys.argv[2])
-skip_dirs = {"__pycache__", "train"}
+skip_dirs = {"__pycache__"}
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for p in sorted(run.rglob("*")):
         rel = p.relative_to(run)
         if p.is_dir() or rel.name.startswith(".") or rel.name == "run.pid" or skip_dirs & set(rel.parts):
             continue
+        if rel.parts[0].startswith("train") and rel.name not in ("metrics.csv", "config.yaml"):
+            continue                                    # training folders: only the log and the config
         if p.suffix in (".pt", ".ply", ".obj", ".stl", ".npz"):
             continue                                    # no models or scans in the results
         z.write(p, Path("results_phase1_gate") / rel)
@@ -177,7 +186,7 @@ PYEOF
 cmd_pipeline() {
   echo $$ >"$PIDF"
   trap 'on_error $LINENO' ERR
-  local t0 nw dev
+  local t0 nw dev repl_note=""
   t0=$(date +%s)
   nw=$(( $(nproc) > 2 ? $(nproc) - 1 : 1 )); [ "$nw" -gt 24 ] && nw=24
   dev=cuda; [ "$SMOKE" = 1 ] && dev=cpu
@@ -323,7 +332,10 @@ PYEOF
   fi
 
   step 12 "Повтор навчання з іншим seed і пропозиція меж (T-20)"
-  if [ "$REPLICATE" = 1 ] && ! is_done 12; then
+  # every file of a replicate carries its seed, so a further seed (SEED=44, when another_seed_needed) gets
+  # its own training folder - never a resume from another seed's checkpoint - and its own reports
+  local S="seed$SEED"
+  if [ "$REPLICATE" = 1 ] && ! is_done "12_$S"; then
     # G-19: the replicate differs from teeth3ds_v1 only in the seed - same split (--val-by scan, 1107/58),
     # the checkpoint's own config, the same learning-rate schedule and a fixed epoch count (no time budget)
     local epochs="$REPL_EPOCHS" expect=(--expect-train "$REPL_TRAIN_N" --expect-val "$REPL_VAL_N") extra=() faces=16000
@@ -332,27 +344,46 @@ PYEOF
       extra=(train.batch_size=2 train.amp=none data.target_faces=3000 features.k_large=64 train.log_every=0
              train.warmup_epochs=1 train.num_workers=1)
     fi
-    $DS replicate-check --split "$RUN/import/split.json" "${expect[@]}" --orig-split "$ORIG_RUN/import/split.json" \
-      --out "$RUN/replicate_check_before.json" \
-      || { echo "  Поділ не той, на якому навчено teeth3ds_v1: повтор не запускаю (G-19)."; false; }
-    if [ ! -f "$RUN/model_seed$SEED.pt" ]; then
-      [ -f "$DATA/processed/index.csv" ] || $AS preprocess --data-root "$DATA/raw" --out "$DATA/processed" --faces "$faces" --workers "$nw"
-      $DS replicate-config --checkpoint "$CKPT" --seed "$SEED" --epochs "$epochs" --processed "$DATA/processed" \
-        --split "$RUN/import/split.json" --out-dir "$RUN/train" --out "$RUN/replicate.yaml"
-      $AS train --config "$RUN/replicate.yaml" "${extra[@]}"
-      $AS export-model --checkpoint "$RUN/train/best.pt" --out "$RUN/model_seed$SEED.pt" \
-        --licence-note "Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, docs/licenses.md); seed replicate of teeth3ds_v1 for margin calibration (T-20), not a product model"
+    # training data: the original run's preprocessed files are reused when still on the volume
+    if [ ! -f "$DATA/processed/index.csv" ]; then
+      echo "preprocessed training data: made by this run (none on the volume)" >"$RUN/replicate_inputs.txt"
+      $AS preprocess --data-root "$DATA/raw" --out "$DATA/processed" --faces "$faces" --workers "$nw"
+    elif [ ! -f "$RUN/replicate_inputs.txt" ]; then
+      echo "preprocessed training data: reused from the volume" >"$RUN/replicate_inputs.txt"
     fi
-    report "$RUN/replicate_check.txt" $DS replicate-check --split "$RUN/import/split.json" "${expect[@]}" \
-      --orig-split "$ORIG_RUN/import/split.json" --run-dir "$RUN/train" --expect-epochs "$epochs" \
-      --orig-metrics "$ORIG_RUN/train/metrics.csv" --out "$RUN/replicate_check.json"
-    $DS bench --checkpoint "$RUN/model_seed$SEED.pt" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
-      --data-root "$DATA/raw" --out "$RUN/bench_test_accepted_seed$SEED" --train-split "$RUN/import/split.json" \
-      --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
-      --leakage-index "$RUN/leakage/index.csv" | tail -n 8
-    $DS calibrate-margins "$RUN/bench_test_accepted/per_scan.csv" "$RUN/bench_test_accepted_seed$SEED/per_scan.csv" \
-      --replicate-check "$RUN/replicate_check.json" --out "$RUN/margins_proposal.json"
-    mark_done 12
+    cat "$RUN/replicate_inputs.txt"
+    # before training: the split, every train/val scan prepared (training skips missing ones silently) and,
+    # if the original run folder is still on the volume, the same preprocessed data and an original that
+    # really trained $epochs epochs to the end of its schedule (the checkpoint keeps only the best epoch)
+    local rcheck=(--split "$RUN/import/split.json" "${expect[@]}" --orig-split "$ORIG_RUN/import/split.json"
+                  --expect-epochs "$epochs" --orig-metrics "$ORIG_RUN/train/metrics.csv" --checkpoint "$CKPT"
+                  --processed "$DATA/processed" --orig-index "$ORIG_RUN/preprocess/index.csv")
+    local rc=0
+    $DS replicate-check "${rcheck[@]}" --out "$RUN/replicate_check_before_$S.json" || rc=$?
+    [ "$rc" = 0 ] || [ "$rc" = 2 ] || { echo "  replicate-check впав (код $rc)"; false; }
+    if [ "$rc" = 2 ]; then
+      # not a pure seed replicate: no training; the gate results (steps 1-11) are packaged as usual, and a
+      # re-run with the corrected setting (e.g. REPL_EPOCHS) repeats only this step
+      repl_note="Повтор ($S) НЕ запущено: рецепт не той, з яким навчено teeth3ds_v1 (див. replicate_check_before_$S.json; G-19). Результати гейту від цього не залежать."
+      echo "  $repl_note"
+    else
+      if [ ! -f "$RUN/model_$S.pt" ]; then
+        $DS replicate-config --checkpoint "$CKPT" --seed "$SEED" --epochs "$epochs" --processed "$DATA/processed" \
+          --split "$RUN/import/split.json" --out-dir "$RUN/train_$S" --out "$RUN/replicate_$S.yaml"
+        $AS train --config "$RUN/replicate_$S.yaml" "${extra[@]}"
+        $AS export-model --checkpoint "$RUN/train_$S/best.pt" --out "$RUN/model_$S.pt" \
+          --licence-note "Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, docs/licenses.md); seed replicate of teeth3ds_v1 for margin calibration (T-20), not a product model"
+      fi
+      report "$RUN/replicate_check_$S.txt" $DS replicate-check "${rcheck[@]}" --run-dir "$RUN/train_$S" \
+        --out "$RUN/replicate_check_$S.json"
+      $DS bench --checkpoint "$RUN/model_$S.pt" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
+        --data-root "$DATA/raw" --out "$RUN/bench_test_accepted_$S" --train-split "$RUN/import/split.json" \
+        --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+        --leakage-index "$RUN/leakage/index.csv" | tail -n 8
+      $DS calibrate-margins "$RUN/bench_test_accepted/per_scan.csv" "$RUN/bench_test_accepted_$S/per_scan.csv" \
+        --replicate-check "$RUN/replicate_check_$S.json" --out "$RUN/margins_proposal_$S.json"
+      mark_done "12_$S"
+    fi
   fi
 
   step 13 "Архів результатів"
@@ -363,6 +394,7 @@ PYEOF
   echo "=================================================================="
   echo "ГОТОВО за $(( ($(date +%s) - t0) / 60 )) хв. Результати: $RESULT"
   grep -E "^Reproduced|^3DTeethSeg" "$RUN/bench_test_accepted/summary.md" "$RUN/bench_test_all/summary.md" 2>/dev/null || true
+  [ -z "$repl_note" ] || echo "$repl_note"
   grep -E "^(upper|lower|CONV-02)" "$RUN/handedness/summary.txt" 2>/dev/null || true
   echo "1) JupyterLab: права кнопка на results_phase1_gate.zip -> Download  2) надішліть його в чат  3) зупиніть под."
   echo "=================================================================="

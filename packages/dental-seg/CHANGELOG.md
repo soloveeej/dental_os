@@ -44,6 +44,15 @@ flag `units_declared` and the refusal journal `refusals.csv`; patient-clean subs
 `compare --clean-list` with open questions; `collect --review-per-batch` (doctor's sample of unedited files);
 `jaw_label_conflict` from crown widths (CONV-04 v0, no renumbering).
 
+After the gate answers (D-39): `replicate-check` reads the original run's `metrics.csv` before training and
+stops unless the original trained exactly the requested epochs to the end of its schedule (`--checkpoint`
+gives the floor `min_lr`); the replicate's own schedule must finish; epochs compared by number;
+`calibrate-margins` proposes no margin for a metric with a value missing in either run; every train/val
+scan of the replicate must have its preprocessed file, matching the original run's `preprocess/index.csv`
+when it is on the volume. A failed pre-check skips the replicate and still packages the gate results; every
+replicate file and training folder carries its seed, so `SEED=44` never resumes seed 43's checkpoint; with the
+gate done, `REPLICATE=1` without `restart` runs only the replicate.
+
 Tests: see the Phase 1 report for counts; new tests under `tests/dentalseg/` and
 `tests/test_collect_conv11.py`; golden STL weld arrays from three.js 0.160.0 in `tests/data/weld/`
 (`tools/weld_golden.mjs`).

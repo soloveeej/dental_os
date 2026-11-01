@@ -7,9 +7,12 @@ the configuration stored in the baseline checkpoint with a fixed epoch count and
 
 In aligner-seg the budget shrinks the planned epochs once, after the two warm-up epochs, and the cosine
 then runs over the planned count; warm-up does not depend on the plan. A run with the same planned count
-from the start therefore has the same learning rate at every step. ``check`` verifies the recipe before
-training (split) and after it (epochs, and the per-epoch learning rate against the original run's
-``metrics.csv`` when that file is still on the pod volume).
+from the start therefore has the same learning rate at every step. The exported checkpoint keeps only the
+best epoch (76 for teeth3ds_v1, validated every epoch), not the planned count, so ``check`` verifies the
+recipe before training (split; every train/val scan preprocessed, and the same preprocessed data as the
+original's; and, when the original run's ``metrics.csv`` is still on the pod volume, that the original
+trained exactly that many epochs to the end of its schedule) and after it (epochs, the replicate's schedule
+finished, and the learning rate of every epoch against the original's).
 """
 
 from __future__ import annotations
@@ -59,9 +62,84 @@ def _rows(path) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
+def _lr_by_epoch(path) -> dict[int, float]:
+    """{epoch: learning rate at the end of that epoch} from a metrics.csv (keyed by the epoch column, so a
+    row lost at a pod restart cannot shift the comparison)."""
+    out = {}
+    for r in _rows(path):
+        try:
+            out[int(float(r["epoch"]))] = float(r["lr"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return out
+
+
+def _at_floor(lr: float, min_lr: float) -> bool:
+    """The cosine reaches min_lr exactly at the end of the planned last epoch; one epoch earlier it is still
+    about 4 % above it for a 76-epoch plan (0.15 % for 400), so 1e-6 relative separates a finished schedule
+    from a run stopped before the end of its plan."""
+    return abs(lr - min_lr) <= 1e-6 * abs(min_lr)
+
+
+INDEX_DATA_COLUMNS = ("jaw", "n_faces_raw", "n_faces", "ignored_faces", "arch_width", "symmetry_mm")
+
+
+def _index_rows(path) -> dict[str, tuple]:
+    """{scan: the data-describing columns of preprocess/index.csv} (paths and warning texts left out)."""
+    return {r.get("name", ""): tuple(r.get(k, "") for k in INDEX_DATA_COLUMNS) for r in _rows(path)}
+
+
+def _inputs(sp: dict, processed_dir, orig_index, problems: list) -> dict:
+    """Training silently skips split scans without a preprocessed file (alignerseg.train.resolve_files), so
+    a replicate on a thinner set would still show a 1107/58 split: every train/val scan must have its .npz,
+    and, when the original run's copy of preprocess/index.csv is on the volume, the same preprocessed data."""
+    pdir = Path(processed_dir)
+    have = {p.stem for p in pdir.glob("*.npz")}
+    want = {k: list(sp.get(k, [])) for k in ("train", "val")}
+    inp = {"npz_files": len(have)}
+    for k, names in want.items():
+        lost = sorted(set(names) - have)
+        inp[f"{k}_without_file"] = len(lost)
+        if lost:
+            problems.append(f"{len(lost)} {k} scans have no preprocessed file: training would skip them")
+    idx = pdir / "index.csv"
+    if orig_index and Path(orig_index).exists() and idx.exists():
+        a, b = _index_rows(orig_index), _index_rows(idx)
+        diff = sorted(n for n in set(want["train"]) | set(want["val"]) if a.get(n) != b.get(n))
+        inp["identical_to_original"] = not diff
+        inp["scans_differing"] = len(diff)
+        if diff:
+            problems.append(f"the preprocessed data of {len(diff)} train/val scans differ from the original "
+                            "run's (preprocess/index.csv)")
+    else:
+        inp["identical_to_original"] = "original preprocess/index.csv not on the volume"
+    return inp
+
+
+def _min_lr_of(run_dir) -> float | None:
+    p = Path(run_dir) / "config.yaml"
+    if not p.exists():
+        return None
+    import yaml
+
+    try:
+        return float(yaml.safe_load(p.read_text())["train"]["min_lr"])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def check(split_file, expect_train: int | None = None, expect_val: int | None = None, orig_split=None,
-          run_dir=None, expect_epochs: int | None = None, epoch_tolerance: int = 1, orig_metrics=None) -> dict:
-    """Is the replicate a pure seed replicate? ``run_dir`` None = before training (split only)."""
+          run_dir=None, expect_epochs: int | None = None, epoch_tolerance: int = 1, orig_metrics=None,
+          min_lr: float | None = None, processed_dir=None, orig_index=None) -> dict:
+    """Is the replicate a pure seed replicate?
+
+    ``run_dir`` None = before training: the split; with ``processed_dir``, that every train/val scan has
+    its preprocessed file and (with ``orig_index``) the same preprocessed data as the original run; and,
+    when the original run's metrics.csv is still on the volume, that the original trained exactly
+    ``expect_epochs`` epochs to the end of its learning-rate schedule (``min_lr`` = its floor) - so a wrong
+    recipe stops the replicate before hours of training. After training also: epochs, the replicate's own
+    schedule finished, and the learning rate of every epoch against the original's.
+    """
     sp = json.loads(Path(split_file).read_text())
     res = {"split": {"train": len(sp.get("train", [])), "val": len(sp.get("val", []))}, "problems": []}
     if expect_train is not None and res["split"]["train"] != expect_train:
@@ -76,20 +154,44 @@ def check(split_file, expect_train: int | None = None, expect_val: int | None = 
             res["problems"].append("train/val lists differ from the original run's split.json")
     else:
         res["split"]["identical_to_original"] = "original split.json not on the volume: counts compared only"
+    if processed_dir is not None:
+        res["inputs"] = _inputs(sp, processed_dir, orig_index, res["problems"])
+
+    orig = _lr_by_epoch(orig_metrics) if orig_metrics and Path(orig_metrics).exists() else None
+    if orig:
+        last = max(orig)
+        res["original_run"] = {"epochs": last, "rows": len(orig), "last_lr": orig[last],
+                               "schedule_finished": _at_floor(orig[last], min_lr) if min_lr is not None else None,
+                               "epochs_without_row": sorted(set(range(1, last + 1)) - set(orig))[:10]}
+        if res["original_run"]["schedule_finished"] is False:
+            res["problems"].append(f"the original run stopped before the end of its learning-rate schedule (last lr "
+                                   f"{orig[last]:.3g}, floor {min_lr:.3g}): its planned epoch count is unknown")
+        if run_dir is None and expect_epochs is not None and last != expect_epochs:
+            res["problems"].append(f"the original run trained {last} epochs, the replicate is set to {expect_epochs}: "
+                                   f"set REPL_EPOCHS={last} if that run is the baseline")
+    else:
+        res["original_run"] = "original metrics.csv not on the volume"
+
     if run_dir is not None:
-        rows = _rows(Path(run_dir) / "metrics.csv")
-        epochs = len(rows)
+        rep = _lr_by_epoch(Path(run_dir) / "metrics.csv")
+        epochs = max(rep) if rep else 0
         res["epochs"] = epochs
         if expect_epochs is not None and abs(epochs - expect_epochs) > epoch_tolerance:
             res["problems"].append(f"{epochs} epochs trained, the baseline had {expect_epochs} (tolerance ±{epoch_tolerance})")
-        if orig_metrics and Path(orig_metrics).exists():
-            orig = _rows(orig_metrics)
-            n = min(len(orig), len(rows))
-            bad = [i + 1 for i in range(n)
-                   if abs(float(orig[i]["lr"]) - float(rows[i]["lr"])) > 1e-6 * max(abs(float(orig[i]["lr"])), 1e-12)]
-            res["lr_schedule"] = {"compared_epochs": n, "original_epochs": len(orig), "epochs_differing": bad[:10]}
-            if len(orig) != len(rows):
-                res["problems"].append(f"the original run trained {len(orig)} epochs, the replicate {len(rows)}")
+        floor = _min_lr_of(run_dir)
+        floor = min_lr if floor is None else floor
+        if rep and floor is not None:
+            res["schedule_finished"] = _at_floor(rep[epochs], floor)
+            if not res["schedule_finished"]:
+                res["problems"].append(f"the replicate stopped before the end of its learning-rate schedule "
+                                       f"(last lr {rep[epochs]:.3g}, floor {floor:.3g})")
+        if orig:
+            common = sorted(set(orig) & set(rep))
+            bad = [e for e in common if abs(orig[e] - rep[e]) > 1e-6 * max(abs(orig[e]), 1e-12)]
+            res["lr_schedule"] = {"compared_epochs": len(common), "original_epochs": max(orig),
+                                  "epochs_differing": bad[:10]}
+            if max(orig) != epochs:
+                res["problems"].append(f"the original run trained {max(orig)} epochs, the replicate {epochs}")
             if bad:
                 res["problems"].append(f"learning rate differs from the original at {len(bad)} epochs (first: {bad[0]})")
         else:

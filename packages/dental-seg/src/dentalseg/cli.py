@@ -286,8 +286,11 @@ def cmd_calibrate_margins(a):
     for m, v in out.items():
         if m.startswith("_"):
             continue
+        miss = v["missing_values"]
         print(f"{m}: seed-to-seed {v['seed_to_seed_mean']:+.4f}, CI {v['ci'][0]:+.4f} … {v['ci'][1]:+.4f}; "
               f"proposed margin {v['proposed_margin']}"
+              + (f"; no proposal: value missing in run 1 for {len(miss['run1'])} scans, in run 2 for "
+                 f"{len(miss['run2'])}" if miss["run1"] or miss["run2"] else "")
               + ("; ANOTHER SEED NEEDED (difference > half the margin)" if v["another_seed_needed"] else ""))
     return 0
 
@@ -308,12 +311,17 @@ def cmd_replicate_config(a):
 
 
 def cmd_replicate_check(a):
-    from .replicate import check
+    from .replicate import check, stored_config
 
+    min_lr = float(stored_config(a.checkpoint)["train"]["min_lr"]) if a.checkpoint else None
     res = check(a.split, a.expect_train, a.expect_val, a.orig_split, a.run_dir, a.expect_epochs,
-                a.epoch_tolerance, a.orig_metrics)
+                a.epoch_tolerance, a.orig_metrics, min_lr=min_lr, processed_dir=a.processed, orig_index=a.orig_index)
     Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
+    o = res["original_run"]
     print(f"split train/val {res['split']['train']}/{res['split']['val']}"
+          + (f"; preprocessed data identical to the original: {res['inputs']['identical_to_original']}"
+             if "inputs" in res else "")
+          + (f"; original run {o['epochs']} epochs" if isinstance(o, dict) else f"; {o}")
           + (f"; epochs {res['epochs']}" if "epochs" in res else "")
           + ("; recipe repeated" if res["valid"] else "; NOT a pure seed replicate: " + "; ".join(res["problems"])))
     return 0 if res["valid"] else 2
@@ -473,6 +481,9 @@ def main(argv=None) -> int:
     s.add_argument("--expect-epochs", type=int)
     s.add_argument("--epoch-tolerance", type=int, default=1)
     s.add_argument("--orig-metrics", help="the baseline run's metrics.csv, if still available")
+    s.add_argument("--checkpoint", help="the baseline checkpoint: its stored min_lr tells whether a schedule ran to the end")
+    s.add_argument("--processed", help="preprocessed training data: every train/val scan must have its file")
+    s.add_argument("--orig-index", help="the baseline run's copy of preprocess/index.csv, if still available")
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_replicate_check)
 
