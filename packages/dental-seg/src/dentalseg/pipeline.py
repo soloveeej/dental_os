@@ -59,6 +59,27 @@ def predict_with_candidates(model, V, F, jaw: str, name: str):
     return scored[0][3], len(cands), False, scored[0][2]
 
 
+def jaw_check(res: dict, jaw: str):
+    """CONV-04 v0 (G-24): the jaw the crown widths fit better (``alignerseg.pseudo.jaw_from_widths``: upper
+    central incisors are about 1.7 times wider than lower ones) against the stated jaw. Positional classes do
+    not depend on the stated jaw, so the check is independent of it. A contradiction is a flag; numbers are
+    never changed. The function's own thresholds (cost ratio >= 2) are not calibrated for this use yet.
+    Returns (flag or None, the function's answer)."""
+    from alignerseg.pseudo import jaw_from_widths
+
+    if "decimated" not in res:
+        return None, {}
+    try:
+        g = jaw_from_widths(res)
+    except Exception:  # noqa: BLE001 - a failed check is no check, never a crash
+        return None, {}
+    if g.get("jaw") and g["jaw"] != jaw:
+        return ({"code": "jaw_label_conflict", "target": "scan", "severity": "review",
+                 "reason": f"crown widths fit the {g['jaw']} jaw better (cost ratio {g['ratio']}) but the scan is "
+                           f"named {jaw}; numbers not changed - check the name and the quadrants"}, g)
+    return None, g
+
+
 def model_info(predictor, checkpoint) -> dict:
     meta = getattr(predictor, "meta", {}) or {}
     note = str(meta.get("licence_note") or "not recorded in the checkpoint; see docs/licenses.md")
@@ -114,9 +135,15 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     instance_of = {c: k for k, c in enumerate(codes, start=1)}
     rep = res["report"]
     flags = dm.map_v1_flags(rep.get("flags", []), instance_of)
-    if ud.rescaled:
+    if units != "auto":       # G-20: a unit stated by the user is a separate scale factor with a QA flag
+        flags.append({"code": "units_declared", "target": "scan", "severity": "review",
+                      "reason": f"unit stated by the user: {ud.unit} (scale {ud.scale_to_mm:g} to mm), not detected"})
+    elif ud.rescaled:
         flags.append({"code": "rescaled_units", "target": "scan", "severity": "review",
                       "reason": f"coordinates read as {ud.unit} ({ud.reason}) and converted to mm"})
+    jflag, _ = jaw_check(res, jaw)
+    if jflag:
+        flags.append(jflag)
     if chosen != "as_estimated":
         flags.append({"code": "orientation_uncertain", "target": "scan", "severity": "review",
                       "reason": f"cues disagreed; the {chosen.replace('_', ' ')} pose was more plausible"})

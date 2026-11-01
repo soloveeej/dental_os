@@ -61,7 +61,7 @@ def cmd_predict(a):
     if unlike:
         print(f"note: {unlike} of {len(files)} names do not look like anonymiser IDs (8 capitals/digits + jaw); "
               "outputs carry the name, so make sure it is a pseudonym (K-21)")
-    bad = 0
+    bad = n_refused = 0
     for k, f in enumerate(files, 1):
         try:
             doc = predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=a.scan_id if len(files) == 1 else None,
@@ -72,10 +72,29 @@ def cmd_predict(a):
             print(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
             continue
         flags = doc["quality"]["flags"]
-        refused = [x["code"] for x in flags if x["severity"] == "refuse"]
+        refused = [x for x in flags if x["severity"] == "refuse"]
         print(f"{'REFUSED' if refused else 'ok':8s} {doc['scan_id']}: {len(doc['teeth'])} teeth, "
-              f"{len(flags)} flags" + (f" ({', '.join(refused)})" if refused else ""))
+              f"{len(flags)} flags" + (f" ({', '.join(x['code'] for x in refused)})" if refused else ""))
+        if refused:
+            _log_refusals(a.out, doc["scan_id"], refused)
+            n_refused += 1
+    if n_refused:
+        print(f"refused: {n_refused} of {len(files)} (logged in {Path(a.out) / 'refusals.csv'})")
     return 1 if bad else 0
+
+
+def _log_refusals(out_dir, scan_id: str, flags) -> None:
+    """G-20: every refusal is counted in a journal next to the outputs (anonymised id, code, reason)."""
+    import csv
+
+    path = Path(out_dir) / "refusals.csv"
+    new = not path.exists()
+    with open(path, "a", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        if new:
+            w.writerow(["scan_id", "code", "reason"])
+        for f in flags:
+            w.writerow([scan_id, f["code"], f["reason"]])
 
 
 def cmd_validate(a):
@@ -205,9 +224,10 @@ def cmd_bench(a):
                         "patient_overlap_allowed": a.allow_patient_overlap,
                         "test_scans_whose_patient_is_in_training": len(names) - len(clean)}
         if a.allow_patient_overlap and len(clean) < len(names):
-            sub = summarize_bench([r for r in rows if r["name"] in set(clean)], clean, "patient-clean subset")
-            s["patient_clean"] = {k: sub[k] for k in ("n_listed", "n_scored", "miou", "tooth_identification",
-                                                      "all_gt_identified", "all_correct", "boundary_assd_mm")}
+            from .bench import clean_stats
+
+            s["patient_clean"] = clean_stats(rows, clean)
+            (Path(a.out) / "patient_clean.txt").write_text("\n".join(clean) + "\n", encoding="utf-8")
     repro = reproduce(s, a.published) if a.published else None
     write_summary(s, a.out, repro)
     print((Path(a.out) / "summary.md").read_text(encoding="utf-8"))
@@ -239,8 +259,9 @@ def cmd_compare(a):
     from .compare import ListMismatch, compare, write_compare_md
 
     margins = json.loads(Path(a.margins).read_text()) if a.margins else None
+    clean = Path(a.clean_list).read_text(encoding="utf-8").split() if a.clean_list else None
     try:
-        res = compare(a.baseline, a.candidate, margins=margins)
+        res = compare(a.baseline, a.candidate, margins=margins, clean_names=clean)
     except ListMismatch as exc:
         print(f"refused: {exc}")
         return 1
@@ -253,8 +274,11 @@ def cmd_compare(a):
 def cmd_calibrate_margins(a):
     from .compare import calibrate_margins
 
-    out = calibrate_margins(a.run1, a.run2)
+    chk = json.loads(Path(a.replicate_check).read_text()) if a.replicate_check else None
+    out = calibrate_margins(a.run1, a.run2, replicate_check=chk)
     Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    if chk is not None and not out["_recipe"]["valid"]:
+        print("the replicate did not repeat the recipe (replicate_check.json): no margin is proposed from it")
     fails = out["_failures"]
     if fails["run1_only"] or fails["run2_only"]:
         print(f"FAILED scans in one run only: run 1 {len(fails['run1_only'])}, run 2 {len(fails['run2_only'])} - "
@@ -263,9 +287,36 @@ def cmd_calibrate_margins(a):
         if m.startswith("_"):
             continue
         print(f"{m}: seed-to-seed {v['seed_to_seed_mean']:+.4f}, CI {v['ci'][0]:+.4f} … {v['ci'][1]:+.4f}; "
-              f"start margin {v['start_margin']} " + ("" if v["start_margin"] is None else
-                                                      ("above noise" if v["start_margin_above_noise"] else "BELOW noise")))
+              f"proposed margin {v['proposed_margin']}"
+              + ("; ANOTHER SEED NEEDED (difference > half the margin)" if v["another_seed_needed"] else ""))
     return 0
+
+
+def cmd_replicate_config(a):
+    import yaml
+
+    from .replicate import replicate_config
+
+    cfg, diff = replicate_config(a.checkpoint, a.seed, a.epochs, a.processed, a.split, a.out_dir)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    Path(a.out).with_suffix(".diff.json").write_text(json.dumps(diff, indent=1, default=str), encoding="utf-8")
+    print(f"replicate config -> {a.out}; differences from the stored config of {Path(a.checkpoint).name}:")
+    for k, (old, new) in diff.items():
+        print(f"  {k}: {old!r} -> {new!r}")
+    return 0
+
+
+def cmd_replicate_check(a):
+    from .replicate import check
+
+    res = check(a.split, a.expect_train, a.expect_val, a.orig_split, a.run_dir, a.expect_epochs,
+                a.epoch_tolerance, a.orig_metrics)
+    Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
+    print(f"split train/val {res['split']['train']}/{res['split']['val']}"
+          + (f"; epochs {res['epochs']}" if "epochs" in res else "")
+          + ("; recipe repeated" if res["valid"] else "; NOT a pure seed replicate: " + "; ".join(res["problems"])))
+    return 0 if res["valid"] else 2
 
 
 def cmd_verify_handedness(a):
@@ -391,6 +442,7 @@ def main(argv=None) -> int:
     s.add_argument("candidate", help="per_scan.csv of the candidate")
     s.add_argument("--out", required=True)
     s.add_argument("--margins", help="JSON {metric: margin}; default: T-20 starting values")
+    s.add_argument("--clean-list", help="patient_clean.txt of the bench run: the same comparison on that subset (G-22)")
     s.add_argument("--baseline-name")
     s.add_argument("--candidate-name")
     s.set_defaults(func=cmd_compare)
@@ -399,7 +451,30 @@ def main(argv=None) -> int:
     s.add_argument("run1")
     s.add_argument("run2")
     s.add_argument("--out", required=True)
+    s.add_argument("--replicate-check", help="replicate_check.json: no proposal unless the recipe was repeated")
     s.set_defaults(func=cmd_calibrate_margins)
+
+    s = sub.add_parser("replicate-config", help="training config of a seed replicate, from the checkpoint's own config")
+    s.add_argument("--checkpoint", required=True)
+    s.add_argument("--seed", type=int, required=True)
+    s.add_argument("--epochs", type=int, required=True, help="fixed epoch count of the baseline run (no time budget)")
+    s.add_argument("--processed", required=True)
+    s.add_argument("--split", required=True)
+    s.add_argument("--out-dir", required=True, help="training output folder")
+    s.add_argument("--out", required=True, help="YAML to write (a .diff.json lists every change)")
+    s.set_defaults(func=cmd_replicate_config)
+
+    s = sub.add_parser("replicate-check", help="is the replicate a pure seed replicate? (split; epochs and LR after training)")
+    s.add_argument("--split", required=True)
+    s.add_argument("--expect-train", type=int)
+    s.add_argument("--expect-val", type=int)
+    s.add_argument("--orig-split", help="the baseline run's split.json, if still available")
+    s.add_argument("--run-dir", help="training output folder (omit before training)")
+    s.add_argument("--expect-epochs", type=int)
+    s.add_argument("--epoch-tolerance", type=int, default=1)
+    s.add_argument("--orig-metrics", help="the baseline run's metrics.csv, if still available")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_replicate_check)
 
     s = sub.add_parser("verify-handedness", help="measure the side-to-quadrant table on labelled scans (CONV-02)")
     s.add_argument("--list", required=True)

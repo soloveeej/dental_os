@@ -29,7 +29,8 @@ Errors (rules beyond JSON Schema):
   R21 scan_id jaw suffix matches `jaw`
   R22 orientation: disagreeing cues need >= 2 candidate poses; `uncertain` needs flag orientation_uncertain
   R23 Kennedy class IV has no modification spaces
-  R24 units: rescaled <=> units_detected is set and not mm; a rescale carries flag rescaled_units (IN-06)
+  R24 units: rescaled <=> units_detected is set and not mm; a rescale carries flag rescaled_units, or
+      units_declared when the user stated the unit (IN-06, G-20)
 Warnings:
   W06 position vs the side-to-quadrant table and table version. A warning while side_table.json says
       verified = false (CONV-02 pending); an error once the table is verified.
@@ -254,8 +255,8 @@ def semantic_scan(doc):
     mesh = doc["mesh"]
     if mesh["rescaled"] != (mesh["units_detected"] not in (None, "mm")):
         e.append(("R24", "mesh.rescaled does not match units_detected"))
-    if mesh["rescaled"] and "rescaled_units" not in flag_codes(doc):
-        e.append(("R24", "rescaled scan without flag rescaled_units"))
+    if mesh["rescaled"] and not {"rescaled_units", "units_declared"} & flag_codes(doc):
+        e.append(("R24", "rescaled scan without flag rescaled_units or units_declared"))
     if doc["frames"]["side_table_version"] != SIDE["version"]:
         w.append(("W06", f"side_table_version {doc['frames']['side_table_version']!r} is not {SIDE['version']!r}"))
     to_c, from_c = doc["frames"]["to_canonical"], doc["frames"]["from_canonical"]

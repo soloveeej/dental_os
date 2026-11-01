@@ -34,6 +34,7 @@ METRICS = {   # name -> +1 higher is better, -1 lower is better
     "boundary_assd_mm": -1, "boundary_hd95_mm": -1, "TSA": 1, "exp_neg_TLA": 1, "TIR": 1,
 }
 START_MARGINS = {"miou": 0.003, "boundary_assd_mm": 0.01}     # T-20 starting values
+BINARY_METRICS = {"all_gt_identified", "all_correct"}           # per-scan 0/1: one scan is the smallest step
 MIN_SLICE_N = 20
 
 
@@ -73,14 +74,28 @@ def cluster_bootstrap(diffs: dict, n_boot: int = 5000, seed: int = 0) -> tuple[f
 
 
 def compare(baseline_csv, candidate_csv, margins: dict | None = None, n_boot: int = 5000, seed: int = 0,
-            eps: float = 1e-9, slice_key: str | None = "jaw") -> dict:
+            eps: float = 1e-9, slice_key: str | None = "jaw", clean_names=None) -> dict:
+    """Paired comparison on the full list; with ``clean_names`` (the patient-clean subset of the benchmark)
+    the same comparison on that subset too (G-22): the gate is decided on the full official list, and a
+    subset result worse than the margin becomes an open question in the report."""
     base, cand = read_per_scan(baseline_csv), read_per_scan(candidate_csv)
     if set(base) != set(cand):
         only_b, only_c = sorted(set(base) - set(cand)), sorted(set(cand) - set(base))
         raise ListMismatch(f"scan lists differ: {len(only_b)} only in the baseline (e.g. {only_b[:3]}), "
                            f"{len(only_c)} only in the candidate (e.g. {only_c[:3]})")
     margins = dict(START_MARGINS if margins is None else margins)
-    names = sorted(base)
+    res = _paired(base, cand, sorted(base), margins, n_boot, seed, eps, slice_key)
+    if clean_names is not None:
+        keep = sorted(set(clean_names) & set(base))
+        sub = _paired(base, cand, keep, margins, n_boot, seed, eps, None) if keep else None
+        res["clean"] = sub
+        res["open_questions"] = ([f"patient-clean subset: {m} not 'not worse' ({sub['metrics'][m]['n']} scans)"
+                                  for m in sub["not_worse_failed"]] if sub else [])
+    return res
+
+
+def _paired(base: dict, cand: dict, names: list, margins: dict, n_boot: int, seed: int, eps: float,
+            slice_key: str | None) -> dict:
 
     def failed(row):
         return bool(int(row.get("failed") or 0))
@@ -148,21 +163,34 @@ def compare(baseline_csv, candidate_csv, margins: dict | None = None, n_boot: in
     return res
 
 
-def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0) -> dict:
-    """Seed-to-seed difference of two runs of the same recipe: per metric the largest |CI bound| of
-    the paired difference; a margin must lie above it (proposal for the user, T-20)."""
+def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0, replicate_check: dict | None = None) -> dict:
+    """Seed-to-seed difference of two runs of the same recipe (T-20, G-19). Per metric: the paired mean
+    difference with its patient-bootstrap CI; the proposed margin is the larger of the starting value and
+    the largest |CI bound|, rounded up to 0.001 (never below 0.001, nor below one scan for per-scan 0/1
+    metrics); and, by the user's rule, another seed is needed before T-20
+    is approved when |mean difference| exceeds half the proposed margin. Nothing is proposed from a pair
+    with failed scans or from a replicate that did not repeat the recipe (``replicate_check``)."""
+    import math
+
     r = compare(run1_csv, run2_csv, margins={}, n_boot=n_boot, seed=seed, slice_key=None)
+    recipe_ok = True if replicate_check is None else bool(replicate_check.get("valid"))
     out = {"_failures": {"run1_only": r["failed_in_baseline_only"], "run2_only": r["failed_in_candidate_only"],
                          "both": r["failed_in_both"],
-                         "note": "failed scans are not seed noise: a margin from a run with failures is not proposed"}}
+                         "note": "failed scans are not seed noise: a margin from a run with failures is not proposed"},
+           "_recipe": {"checked": replicate_check is not None, "valid": recipe_ok,
+                       "note": "the replicate must differ from the baseline only in the training seed (G-19)"}}
     clean = not (r["failed_in_baseline_only"] or r["failed_in_candidate_only"])
     for m, v in r["metrics"].items():
         noise = max(abs(v["lo"]), abs(v["hi"])) if np.isfinite(v["lo"]) else float("nan")
         start = START_MARGINS.get(m)
+        floor = 0.001 if m not in BINARY_METRICS else max(0.001, 1.0 / max(v["n"], 1))   # never a zero margin
+        proposed = (math.ceil(max(noise, start or 0.0, floor) * 1000 - 1e-9) / 1000) if np.isfinite(noise) else None
+        valid = bool(clean and recipe_ok and not v["candidate_failures"] and proposed is not None)
         out[m] = {"seed_to_seed_mean": v["mean"], "ci": [v["lo"], v["hi"]], "noise_bound": noise,
-                  "start_margin": start, "n": v["n"], "missing_values": v["candidate_failures"],
-                  "proposal_valid": bool(clean and not v["candidate_failures"]),
-                  "start_margin_above_noise": None if start is None else bool(start > noise)}
+                  "start_margin": start, "proposed_margin": proposed if valid else None, "n": v["n"],
+                  "missing_values": v["candidate_failures"], "proposal_valid": valid,
+                  "start_margin_above_noise": None if start is None else bool(start > noise),
+                  "another_seed_needed": (bool(abs(v["mean"]) > proposed / 2) if valid else None)}
     return out
 
 
@@ -188,6 +216,21 @@ def write_compare_md(res: dict, path, baseline_name: str, candidate_name: str) -
         L.append(f"| {m} | {r['n']} / {r['n_listed']} | {r['baseline']:.4f} | {r['candidate']:.4f} | {_fmt(r['mean'])} | "
                  f"{_fmt(r['lo'])} … {_fmt(r['hi'])} | {r['margin'] if r['margin'] is not None else '—'} | {nw} | "
                  f"{'yes' if r['better_ci'] else 'no'} | {r['better']} / {r['worse']} |")
+    if "clean" in res:
+        c = res["clean"]
+        L += ["", "## Patient-clean subset (G-22)", ""]
+        if c is None:
+            L.append("No scan of the list is patient-clean.")
+        else:
+            L += [f"{c['n']} scans, {c['patients']} patients with no scan in training. The gate is decided on the full "
+                  "official list above; a metric that is not 'not worse' here is an open question for the report.", "",
+                  "| Metric | n | Baseline | Candidate | Δ mean | 95 % CI | Not worse |", "| --- | --- | --- | --- | --- | --- | --- |"]
+            for m, r in c["metrics"].items():
+                nw = ("**no**" if r["not_worse"] is False else "margin pending" if r["not_worse"] is None else "yes")
+                L.append(f"| {m} | {r['n']} | {r['baseline']:.4f} | {r['candidate']:.4f} | {_fmt(r['mean'])} | "
+                         f"{_fmt(r['lo'])} … {_fmt(r['hi'])} | {nw} |")
+        if res.get("open_questions"):
+            L += ["", "**Open questions:** " + "; ".join(res["open_questions"]) + "."]
     if res["slices"]:
         L += ["", "## Slices (mIoU)", "", "| Slice | n | Δ mean | 95 % CI | |", "| --- | --- | --- | --- | --- |"]
         for k, s in res["slices"].items():

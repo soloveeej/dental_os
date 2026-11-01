@@ -129,8 +129,12 @@ def test_declared_units_rescale_and_flag(jaw, tmp_path):
     doc = pl.predict_scan(m, d / "BBBBBBBB_lower.ply", tmp_path, units="cm")
     assert validate(doc)[0] == []
     assert doc["mesh"]["units_detected"] == "cm" and doc["mesh"]["scale_to_mm"] == 10.0 and doc["mesh"]["rescaled"]
-    flag = next(f for f in doc["quality"]["flags"] if f["code"] == "rescaled_units")
-    assert flag["severity"] == "review" and "declared" in flag["reason"]
+    codes = [f["code"] for f in doc["quality"]["flags"]]
+    assert "units_declared" in codes and "rescaled_units" not in codes          # G-20: one flag per fact
+    flag = next(f for f in doc["quality"]["flags"] if f["code"] == "units_declared")
+    assert flag["severity"] == "review" and "stated by the user: cm (scale 10 to mm)" in flag["reason"]
+    mm = pl.predict_scan(m, d / "AAAAAAAA_lower.ply", tmp_path / "mm", units="mm")
+    assert not mm["mesh"]["rescaled"] and "units_declared" in [f["code"] for f in mm["quality"]["flags"]]
     t = doc["teeth"][0]
     assert np.allclose(t["centroid"], V[fdi == t["code"]].mean(0), atol=1e-3)     # coordinates back in mm
 

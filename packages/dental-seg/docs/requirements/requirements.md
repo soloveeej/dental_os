@@ -4,7 +4,7 @@ Generated from `docs/phase0/tools/reqdata.py` by `build_docs.py`; do not edit by
 
 **204 requirements**: 167 from §2–§5 and §1/§7–§10 (NFR), 37 edge-case rows (§6). Safety-relevant (S): 85; privacy/licence (P): 7. Priority: MVP 141, deferrable 63.
 
-Status: assumed 1, blocked 3, by_design 1, done 11, no_data 32, open 120, partial 19, v1 17. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
+Status: assumed 1, blocked 3, by_design 1, done 12, no_data 32, open 119, partial 19, v1 17. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
 
 Status legend: **v1** exists in aligner-seg (checked against the archive in Phase 1 where a note starts with 'P1:'); **done** built in Phase 1, its test passes (the note cites it); **partial** built, but the acceptance still needs data, a pod run or an answer (named in the note); **open** to build, test defined; **assumed** contains a non-safety assumption awaiting an answer; **blocked** waits for the archive, data or an answer (for safety-relevant rows nothing is assumed meanwhile); **no_data** no test data yet, stays unscored; **by_design** output is null/estimated by design.
 
@@ -17,7 +17,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | CONV-01 | 1 | MVP | S | Canonical arch frame: +z occlusal, +y anterior, origin at the arch centroid; 16 positional classes per arch mapped to FDI with the jaw, so one model serves both jaws. | unit tests pass | synthetic | v1 | A1 |
 | CONV-02 | 1 | MVP | S | Side-to-quadrant table per jaw established from labelled scans (sign of canonical x of 11 vs 21 and 31 vs 41), written into docs/conventions.md and unit-tested; never derived from the prompt or from code comments alone. | 100 % of checked scans agree with the table; disagreements listed | available | partial | A1, Q4 |
 | CONV-03 | 1 | MVP | S | A jaw-label swap maps quadrants 1<->3 and 2<->4 through the production mapping function; the jaw-swap test exercises that function, not a copy of the table. | pass | synthetic | partial | CONV-02 |
-| CONV-04 | 1 | MVP | S | A run-time jaw label that contradicts the geometry raises a flag (jaw_label_conflict); never a silent remap. | 0 silent remaps (EC-24) | synthetic | open | IN-23 |
+| CONV-04 | 1 | MVP | S | A run-time jaw label that contradicts the geometry raises a flag (jaw_label_conflict); never a silent remap. | 0 silent remaps (EC-24) | synthetic | partial | IN-23 |
 | CONV-05 | 1 | MVP | S | Lower-jaw orientation failures (44 of 1800 Teeth3DS+ scans failed side/order checks, 41 lower; excluded Poseidon3D lower jaws) investigated scan by scan; fixed only by heuristic changes, never by a global sign flip; the list stays in the risk register until closed. | every listed scan fixed or flagged orientation_uncertain | available | open | A1 |
 | CONV-06 | 1 | MVP | S | Code 99 (removable prostheses, healing abutments, scan bodies): IGNORE in training, accepted by collect, skipped by evaluate.score_scan; fixed crowns and bridges carry position numbers; teeth under clasps keep their numbers. | pass | partial | v1 | A1 |
 | CONV-07 | 1 | MVP |  | v1 JSON compatibility: labels and instances per vertex, face_labels, meta.status, tag deferred; unreviewed auto labels never train without --include-unreviewed. | identical v1 view after round-trip | available | v1 | C1, C2, C3 |
@@ -35,7 +35,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | IN-03 | 1 | MVP |  | OBJ with optional MTL/texture; vertices without faces kept; own parser preserves file vertex order. | labels align with file order | available | v1 |  |
 | IN-04 | 7 | DEF |  | 3MF input (optional). | round-trip | synthetic | open |  |
 | IN-05 | 1 | MVP |  | ZIP exports from scanner software read without unpacking (__MACOSX skipped). | pass | synthetic | v1 |  |
-| IN-06 | 1 | MVP | S | Units detected by comparing candidate scales (mm, cm, inch, um) against dental dimensions (arch 35-75 mm wide incl. primary dentitions, crowns 3.5-13 mm) and deciding on the ratio between candidates; every rescale flagged. | 100 % recovered (T-13) | synthetic | partial |  |
+| IN-06 | 1 | MVP | S | Units detected by comparing candidate scales (mm, cm, inch, um) against dental dimensions (arch 35-75 mm wide incl. primary dentitions, crowns 3.5-13 mm) and deciding on the ratio between candidates; every rescale flagged. | 100 % recovered (T-13) | synthetic | done |  |
 | IN-07 | 1 | MVP |  | Meshes of 20 000 to 2 000 000 faces accepted; outside the range the scan is refused with flag face_count_out_of_range. | pass | synthetic | done | D-13 |
 | IN-08 | 1 | MVP | S | Repairs, hole filling and decimation run on a working copy; every result is projected back to the original face indices and vertex array; added geometry is reported separately, never inside original-index arrays. | exact index identity | synthetic | open |  |
 | IN-09 | 2 | DEF |  | Per-source test slices: Primescan/Omnicam, TRIOS 3/4/5, iTero (software-processed), Medit, Carestream/Dexis, Planmeca, Shining 3D; lab scanners; plaster and impression scans; CBCT-derived crowns. | no slice below T-01 slice floor (n >= 20); smaller slices indicative | partial | no_data | Q4, Q5 |

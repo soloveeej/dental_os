@@ -1425,7 +1425,8 @@
       "arch_asymmetric",
       "few_teeth",
       "unmapped_v1_flag",
-      "weld_ambiguous"
+      "weld_ambiguous",
+      "units_declared"
      ]
     },
     "target": {
@@ -1873,7 +1874,8 @@
        "arch_asymmetric",
        "few_teeth",
        "unmapped_v1_flag",
-       "weld_ambiguous"
+       "weld_ambiguous",
+       "units_declared"
       ]
      }
     },

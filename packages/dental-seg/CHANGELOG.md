@@ -38,6 +38,12 @@ failures and missing values as worse and exits 2 on a failed not-worse test; `be
 `--leakage-index`; no guessed label status on import; core `predict`/`evaluate` write status `auto`;
 no raw file names in messages; R12 finds dates next to "_"; scoring on the v1 view; gate-script fixes.
 
+Phase 1 gate answers (G-19…G-24): seed replicate from the checkpoint's own config with fixed epochs
+(`replicate-config`, `replicate-check`, half-margin rule in `calibrate-margins`, never a zero margin);
+flag `units_declared` and the refusal journal `refusals.csv`; patient-clean subset with CIs in `bench` and
+`compare --clean-list` with open questions; `collect --review-per-batch` (doctor's sample of unedited files);
+`jaw_label_conflict` from crown widths (CONV-04 v0, no renumbering).
+
 Tests: see the Phase 1 report for counts; new tests under `tests/dentalseg/` and
 `tests/test_collect_conv11.py`; golden STL weld arrays from three.js 0.160.0 in `tests/data/weld/`
 (`tools/weld_golden.mjs`).

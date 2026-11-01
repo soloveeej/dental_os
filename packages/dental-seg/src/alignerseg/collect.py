@@ -333,8 +333,40 @@ def _find_mesh(anon: Path, name: str) -> Path | None:
     return hits[0] if hits else None
 
 
+def _batch_of(origin: str, returned) -> str:
+    """Which delivery a returned file came from: its zip, or its first folder under ``returned``."""
+    container = str(origin).split("::", 1)[0]
+    p, root = Path(container), Path(returned)
+    if p.suffix.lower() == ".zip":
+        return p.stem
+    try:
+        rel = p.relative_to(root)
+    except ValueError:
+        return p.parent.name or "-"
+    return rel.parts[0] if len(rel.parts) > 1 else (root.stem or "-")
+
+
+def doctor_review_sample(unedited: list[dict], per_batch: int = 3) -> list[dict]:
+    """G-23: of the unedited training files (treated as pre-labels by CONV-11), up to ``per_batch`` per delivery
+    go to the doctor to check the technician; test scans are all reviewed anyway and are not sampled. The
+    choice is deterministic (sha1 of the name) so that a re-run picks the same files."""
+    import hashlib
+
+    by = {}
+    for r in unedited:
+        if r.get("subset") in ("test", "held_out"):
+            continue
+        by.setdefault(r["batch"], []).append(r)
+    out = []
+    for b in sorted(by):
+        rows = sorted(by[b], key=lambda r: hashlib.sha1(r["name"].encode()).hexdigest())
+        out += rows[:per_batch]
+    return out
+
+
 def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_rows=None,
-                   report_dir=None, log=print, min_active_seconds_unedited: float | None = None) -> list[dict]:
+                   report_dir=None, log=print, min_active_seconds_unedited: float | None = None,
+                   review_per_batch: int = 3) -> list[dict]:
     """Collect returned labels into ``out_dir``; writes collect_report.csv / collect_summary.md
     into ``report_dir`` (default: ``out_dir``) and returns the report rows.
 
@@ -355,7 +387,7 @@ def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_row
             d = dict(d, meta=dict(d.get("meta") or {}, status=st))
             notes[id(d)] = note
         subs.setdefault(name, []).append((d, origin))
-    rows, calib_pairs, extra_rows = [], [], []
+    rows, calib_pairs, extra_rows, unedited = [], [], [], []
     for name in sorted(subs):
         # several submissions: calibration pairs (two labellers) or re-saves (keep the newest)
         cands = sorted(subs[name], key=lambda t: (_STATUS_RANK.get(str((t[0].get("meta") or {}).get("status", "")), 0),
@@ -378,6 +410,9 @@ def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_row
         mesh_path = _find_mesh(anon, name)
         if row["status"] == "auto":
             row["error"] = notes.get(id(d)) or "this is the model's pre-label (status 'auto'), not a technician's file"
+            if id(d) in notes:
+                unedited.append({"name": name, "batch": _batch_of(origin, returned), "subset": row["subset"],
+                                 "labeler": row["labeler"]})
         elif jaw is None:
             row["error"] = "jaw unknown"
         elif jaw_from_name(name) and jaw_from_name(name) != jaw:
@@ -451,6 +486,19 @@ def collect_labels(returned, anon_dir, out_dir, prelabel_dir=None, selection_row
             + (f", model mIoU {row['model_miou']:.3f}" if "model_miou" in row else ""))
         rows.append(row)
     _write_report(rep_dir, rows, calib_pairs, sel, extra_rows)
+    sample = doctor_review_sample(unedited, review_per_batch)
+    with open(rep_dir / "doctor_review_sample.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["name", "batch", "labeler"], extrasaction="ignore")
+        w.writeheader()
+        w.writerows(sample)
+    if unedited:
+        n_test = sum(1 for r in unedited if r.get("subset") in ("test", "held_out"))
+        with open(rep_dir / "collect_summary.md", "a", encoding="utf-8") as fh:
+            fh.write(f"\n## Збережені без правок ({len(unedited)})\n\n"
+                     f"У навчання не йдуть (CONV-11). Лікарю на перевірку техніка: {len(sample)} "
+                     f"(до {review_per_batch} з кожного пакета, `doctor_review_sample.csv`); тестові ({n_test}) "
+                     "лікар переглядає всі. Решта чекає калібрування порогу активного часу.\n")
+        log(f"[i] unedited files: {len(unedited)}; doctor's sample: {len(sample)} (doctor_review_sample.csv)")
     if sel:   # the training upload carries its own test list (split --test-list)
         test_p = sorted({r.get("patient") or patient_of(n) for n, r in sel.items()
                          if r.get("subset") in ("test", "held_out")})

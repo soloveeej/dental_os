@@ -77,7 +77,7 @@ FLAG_CODES = [
     "transposition_suspected", "ectopic_tooth", "primary_permanent_ambiguous", "fused_or_geminated",
     "margin_interpolated", "object_on_tooth", "scan_deferred", "possible_artifact", "low_object_confidence",
     "stable_tooth_moved", "unusual_arch_size", "arch_asymmetric", "few_teeth", "unmapped_v1_flag",
-    "weld_ambiguous",
+    "weld_ambiguous", "units_declared",
 ]
 SIDE_TABLE = {"version": "conv-draft-0", "verified": False,
               "source": "labeler 1.1 QUAD (comment: mirrors fdi.py); verify on labelled scans (CONV-02)",

@@ -142,6 +142,11 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             if gt.get("original_instances_differ") is not None:
                 row["gt_instances_differ_from_original"] = gt["original_instances_differ"]
             row.update(score_row(V, F, gt, res["labels"]))
+            from .pipeline import jaw_check
+
+            _, g = jaw_check(res, jaw)          # CONV-04 v0: how the width check behaves on correctly named scans
+            row.update(jaw_from_widths=g.get("jaw") or "", jaw_widths_best=g.get("best") or "",
+                       jaw_widths_ratio=g.get("ratio") if g.get("ratio") is not None else "")
             q = res["report"].get("orientation", {})
             row.update(front_checks_agree=int(bool(q.get("front_checks_agree", True))),
                        occlusal_method=q.get("occlusal_method", ""), needs_review=int(bool(res["report"].get("needs_review"))),
@@ -192,6 +197,12 @@ def summarize_bench(rows: list[dict], names, list_name: str = "") -> dict:
         if len(vals) < len(scored):
             s["n_missing"][m] = len(scored) - len(vals)     # e.g. ASSD of a scan without any predicted tooth
     s["challenge_score"] = float(np.mean([s["TSA"], s["exp_neg_TLA"], s["TIR"]]))
+    jw = [r for r in scored if "jaw_from_widths" in r]
+    if jw:   # stated jaw is the dataset's jaw: agree = a swapped name would be caught, conflict = false alarm
+        s["jaw_width_check"] = {"scans": len(jw),
+                                "agree": sum(1 for r in jw if r["jaw_from_widths"] == r.get("jaw")),
+                                "unsure": sum(1 for r in jw if not r["jaw_from_widths"]),
+                                "conflict": sum(1 for r in jw if r["jaw_from_widths"] and r["jaw_from_widths"] != r.get("jaw"))}
     diffs = [int(r["gt_instances_differ_from_original"]) for r in scored
              if str(r.get("gt_instances_differ_from_original", "")) not in ("", "None")]
     if diffs:
@@ -214,6 +225,35 @@ def summarize_bench(rows: list[dict], names, list_name: str = "") -> dict:
                  "and a prediction without any tooth (the official script stops on it) count 0 / 0 / 0")
     s["official"] = o
     return s
+
+
+CLEAN_METRICS = ("miou", "tooth_identification", "all_gt_identified", "all_correct", "boundary_assd_mm")
+
+
+def clean_stats(rows: list[dict], clean_names, n_boot: int = 5000, seed: int = 0) -> dict:
+    """Patient-clean subset (no scan of the patient in training): scan and patient counts, and per metric the
+    mean with a 95 % CI from a bootstrap over patients (G-22: always reported next to the official rows)."""
+    from alignerseg.splits import patient_of
+
+    from .compare import cluster_bootstrap
+
+    keep = set(clean_names)
+    sub = [r for r in rows if r["name"] in keep and not int(r.get("failed") or 0)]
+    out = {"n_listed": len(keep), "n_scans": len(sub), "n_patients": len({patient_of(r["name"]) for r in sub}),
+           "n_failed": sum(1 for r in rows if r["name"] in keep and int(r.get("failed") or 0)), "metrics": {}}
+    for m in CLEAN_METRICS:
+        vals = {}
+        for r in sub:
+            try:
+                v = float(r.get(m))
+            except (TypeError, ValueError):
+                continue
+            if np.isfinite(v):
+                vals[r["name"]] = v
+        if vals:
+            mean, lo, hi = cluster_bootstrap(vals, n_boot, seed)
+            out["metrics"][m] = {"mean": mean, "lo": lo, "hi": hi, "n": len(vals)}
+    return out
 
 
 def reproduce(summary: dict, key: str, published: dict = PUBLISHED, tol: dict = T_REPRO) -> dict:
@@ -254,9 +294,17 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
                   "in training" + (f" (allowed: {lk['patient_overlap_allowed']})." if lk["patient_overlap_allowed"] else "."), ""]
     if summary.get("patient_clean"):
         pc = summary["patient_clean"]
-        lines += [f"Patient-clean subset ({pc['n_scored']} of {pc['n_listed']} scans scored, no scan of the patient in "
-                  f"training): mIoU {pc['miou']:.4f}, TIA {pc['tooth_identification']:.4f}, all GT identified "
-                  f"{pc['all_gt_identified']:.4f}, ASSD {pc['boundary_assd_mm']:.4f} mm.", ""]
+        lines += [f"## Patient-clean subset (no scan of the patient in training; reported next to the official rows, "
+                  f"G-22)", "", f"{pc['n_scans']} scans scored of {pc['n_listed']} ({pc['n_patients']} patients, "
+                  f"{pc['n_failed']} failed). 95 % CI: bootstrap over patients.", "",
+                  "| Metric | n | Mean | 95 % CI |", "| --- | --- | --- | --- |"]
+        for m, v in pc["metrics"].items():
+            lines.append(f"| {m} | {v['n']} | {v['mean']:.4f} | {v['lo']:.4f} … {v['hi']:.4f} |")
+        lines.append("")
+    if summary.get("jaw_width_check"):
+        j = summary["jaw_width_check"]
+        lines += [f"Jaw check from crown widths (CONV-04 v0) on {j['scans']} correctly named scans: agrees {j['agree']} "
+                  f"(a swapped name would be flagged), unsure {j['unsure']}, contradicts {j['conflict']} (false alarms).", ""]
     if repro:
         lines += ["## Reproduction of published numbers (T-REPRO)", "", "| Metric | Published | Now | Δ | Pass |",
                   "| --- | --- | --- | --- | --- |"]

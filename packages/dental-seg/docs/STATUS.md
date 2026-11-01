@@ -3,7 +3,7 @@
 Read this file first in every session; update it before the session ends.
 
 ## Phase
-**Phase 1 — Core and compatibility: local work done, gate run pending** (1 Nov 2026). The Phase 0 gate
+**Phase 1 — Core and compatibility: local work done, gate answers implemented, pod run pending** (1 Nov 2026). The Phase 0 gate
 was approved on 1.11.2026 (answers in `docs/phase0/GATE.md`, decisions G-01…G-18). Phase 1 code, tests
 and documents are in place; the gate condition (baselines reproduce their published numbers through the
 new harness) needs a pod run that the user must approve (G-01): `scripts/runpod_phase1_gate.sh`,
@@ -22,22 +22,25 @@ Report: `docs/phase1/PHASE1_REPORT_uk.md`.
   `KNOWN_ISSUES.md` K-01…K-21. An independent code review found ten problems; all fixed with regression
   tests (D-38, `tests/dentalseg/test_ds_safety.py`).
 
-## Open questions (for the Phase 1 gate; details in the report)
-1. Approve the pod run of the gate (and, separately, the seed replicate).
-2. cm / inch files: "declare the unit" acceptable, or another cue in Phase 2 (K-13, D-28)?
-3. Branch A `draft` still needed (D-35)? Send the branch A archive if found.
-4. Teeth3DS+ benchmark on the official per-scan split, reported next to a patient-clean subset (D-34)?
-5. CONV-11 before the threshold is calibrated: unedited files never train (D-32)?
-Still open from the Phase 0 gate: the facts left blank in `docs/phase0/GATE.md` (GPU hours per month,
-clinic case types, export volume, reviewers, deadline); lawyer's answer on clinic scans (G-06).
+## Gate answers (1.11.2026, G-19…G-24) — implemented
+Pod runs approved (the replicate must differ from teeth3ds_v1 only in the seed: 1107/58 split, stored config,
+fixed 76 epochs; half-margin rule); cm/inch refused unless stated (`units_declared`, `refusals.csv`); branch A
+`draft` not restored; gates on the official split with the patient-clean subset always next to it; unedited
+files never train, the doctor checks 2–3 per delivery (`doctor_review_sample.csv`); jaw contradiction flag from
+crown widths (CONV-04 v0, no renumbering).
+
+## Open
+- Results of the pod runs (the user starts them: `docs/runpod_phase1_gate.md`).
+- Still open from the Phase 0 gate: the facts left blank in `docs/phase0/GATE.md` (GPU hours per month,
+  clinic case types, export volume, reviewers, deadline); lawyer's answer on clinic scans (G-06).
 
 ## Decisions
 `docs/decisions.md`: U-01…U-10; D-01…D-26 accepted at the Phase 0 gate; G-01…G-18 gate answers;
-D-27…D-38 proposed in Phase 1.
+D-27…D-38 proposed in Phase 1; G-19…G-24 Phase 1 gate answers.
 
 ## Next step
-1. After approval: run `scripts/runpod_phase1_gate.sh` on a GPU pod; the user sends back `results_phase1_gate.zip`.
+1. The user runs `scripts/runpod_phase1_gate.sh` on a GPU pod (approved, G-19) and sends back `results_phase1_gate.zip`.
 2. Fill the report with the numbers: reproduction (T-REPRO), 600-scan official score (T-07), CONV-02 measurement,
    PED-07 counts, compare.md of the candidate-pose pipeline; on the user's decision set `verified: true` in
    the side table (`docs/phase0/tools/build_schema.py` SIDE_TABLE → regenerate).
-3. Replicate run → propose the T-20 margins → user approves → Phase 1 gate closed → Phase 2.
+3. Replicate: `replicate_check.json` valid → `margins_proposal.json` (another seed if `another_seed_needed`) → user approves T-20 → Phase 1 gate closed → Phase 2, starting with CONV-04.

@@ -15,8 +15,9 @@
 #
 # Settings: WORKSPACE=/workspace, DATA_DIR=$WORKSPACE/teeth3ds-data (shared with runpod_teeth3ds.sh: the zips
 # are reused), OSF=0 (use zips already in $DATA_DIR/zips), PED_ROOTS="dir1 dir2" (more labelled data to count),
-# REPLICATE=1 with SEED=43 and REPL_BUDGET_MIN=360 (the stored teeth3ds_v1 config: time budget 360 min, seed 42;
-# run it on the same GPU type as the original run, RTX A6000, so that the budget buys the same epochs).
+# REPLICATE=1 with SEED=43: the config stored in teeth3ds_v1.pt with only the seed changed, a fixed epoch count
+# (REPL_EPOCHS=76) instead of the time budget, and the same split (REPL_TRAIN_N=1107, REPL_VAL_N=58); checked
+# before training and afterwards (epochs; per-epoch learning rate against ORIG_RUN/train/metrics.csv if present).
 set -Eeuo pipefail
 
 CODE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -32,7 +33,10 @@ OSF_NODE="${OSF_NODE:-xctdy}"
 SPLIT_URL="${SPLIT_URL:-https://raw.githubusercontent.com/abenhamadou/3DTeethSeg_MICCAI_Challenges/main/dataset/Teeth3DS_split}"
 REPLICATE="${REPLICATE:-0}"
 SEED="${SEED:-43}"
-REPL_BUDGET_MIN="${REPL_BUDGET_MIN:-360}"
+REPL_EPOCHS="${REPL_EPOCHS:-76}"         # epochs of the teeth3ds_v1 run (G-19); fixed, not a time budget
+REPL_TRAIN_N="${REPL_TRAIN_N:-1107}"     # its train / val split (--val-by scan)
+REPL_VAL_N="${REPL_VAL_N:-58}"
+ORIG_RUN="${ORIG_RUN:-$WS/teeth3ds-run}"  # the original run folder, if still on the volume (exact checks)
 PED_ROOTS="${PED_ROOTS:-}"
 PY="${PYTHON:-python3}"
 AS="$PY -m alignerseg.cli"
@@ -298,8 +302,10 @@ PYEOF
       --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip --out "$RUN/bench_test_all_dentalseg" \
       --train-split "$RUN/import/split.json" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
       --leakage-index "$RUN/leakage/index.csv" | tail -n 8
+    local clean=()      # G-22: the patient-clean subset is always compared next to the official list
+    [ -s "$RUN/bench_test_all/patient_clean.txt" ] && clean=(--clean-list "$RUN/bench_test_all/patient_clean.txt")
     report "$RUN/compare_dentalseg_vs_baseline.txt" $DS compare "$RUN/bench_test_all/per_scan.csv" \
-      "$RUN/bench_test_all_dentalseg/per_scan.csv" --out "$RUN/compare_dentalseg_vs_baseline.md" \
+      "$RUN/bench_test_all_dentalseg/per_scan.csv" --out "$RUN/compare_dentalseg_vs_baseline.md" "${clean[@]}" \
       --baseline-name "teeth3ds_v1 (aligner-seg)" --candidate-name "teeth3ds_v1 (dental-seg candidate poses)" >/dev/null
     head -n 20 "$RUN/compare_dentalseg_vs_baseline.txt"
     mark_done 10
@@ -318,25 +324,34 @@ PYEOF
 
   step 12 "Повтор навчання з іншим seed і пропозиція меж (T-20)"
   if [ "$REPLICATE" = 1 ] && ! is_done 12; then
-    local extra=()
-    [ "$SMOKE" = 1 ] && extra=(train.epochs=2 train.batch_size=2 train.amp=none data.target_faces=3000
-                              features.k_large=64 train.log_every=0 train.warmup_epochs=1)
+    # G-19: the replicate differs from teeth3ds_v1 only in the seed - same split (--val-by scan, 1107/58),
+    # the checkpoint's own config, the same learning-rate schedule and a fixed epoch count (no time budget)
+    local epochs="$REPL_EPOCHS" expect=(--expect-train "$REPL_TRAIN_N" --expect-val "$REPL_VAL_N") extra=() faces=16000
+    if [ "$SMOKE" = 1 ]; then
+      epochs=2; expect=(); faces=3000
+      extra=(train.batch_size=2 train.amp=none data.target_faces=3000 features.k_large=64 train.log_every=0
+             train.warmup_epochs=1 train.num_workers=1)
+    fi
+    $DS replicate-check --split "$RUN/import/split.json" "${expect[@]}" --orig-split "$ORIG_RUN/import/split.json" \
+      --out "$RUN/replicate_check_before.json" \
+      || { echo "  Поділ не той, на якому навчено teeth3ds_v1: повтор не запускаю (G-19)."; false; }
     if [ ! -f "$RUN/model_seed$SEED.pt" ]; then
-      local faces=16000; [ "$SMOKE" = 1 ] && faces=3000
       [ -f "$DATA/processed/index.csv" ] || $AS preprocess --data-root "$DATA/raw" --out "$DATA/processed" --faces "$faces" --workers "$nw"
-      $AS train --config "$CODE/configs/meshsegnet_teeth3ds_personal.yaml" \
-        "data.processed_dirs=['$DATA/processed']" "data.split_file=$RUN/import/split.json" \
-        "train.out_dir=$RUN/train" "train.num_workers=$nw" "train.seed=$SEED" \
-        "train.time_budget_minutes=$REPL_BUDGET_MIN" "train.max_minutes=$((REPL_BUDGET_MIN + 60))" "${extra[@]}"
+      $DS replicate-config --checkpoint "$CKPT" --seed "$SEED" --epochs "$epochs" --processed "$DATA/processed" \
+        --split "$RUN/import/split.json" --out-dir "$RUN/train" --out "$RUN/replicate.yaml"
+      $AS train --config "$RUN/replicate.yaml" "${extra[@]}"
       $AS export-model --checkpoint "$RUN/train/best.pt" --out "$RUN/model_seed$SEED.pt" \
         --licence-note "Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, docs/licenses.md); seed replicate of teeth3ds_v1 for margin calibration (T-20), not a product model"
     fi
+    report "$RUN/replicate_check.txt" $DS replicate-check --split "$RUN/import/split.json" "${expect[@]}" \
+      --orig-split "$ORIG_RUN/import/split.json" --run-dir "$RUN/train" --expect-epochs "$epochs" \
+      --orig-metrics "$ORIG_RUN/train/metrics.csv" --out "$RUN/replicate_check.json"
     $DS bench --checkpoint "$RUN/model_seed$SEED.pt" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
       --data-root "$DATA/raw" --out "$RUN/bench_test_accepted_seed$SEED" --train-split "$RUN/import/split.json" \
       --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
       --leakage-index "$RUN/leakage/index.csv" | tail -n 8
     $DS calibrate-margins "$RUN/bench_test_accepted/per_scan.csv" "$RUN/bench_test_accepted_seed$SEED/per_scan.csv" \
-      --out "$RUN/margins_proposal.json"
+      --replicate-check "$RUN/replicate_check.json" --out "$RUN/margins_proposal.json"
     mark_done 12
   fi
 

@@ -387,7 +387,8 @@ def _cmd_collect(a):
     sel = read_selection(a.selection) if a.selection else None
     rows = collect_labels(a.returned, a.anon, a.out, prelabel_dir=a.prelabels, selection_rows=sel,
                           report_dir=a.report, log=print if a.verbose else (lambda *x: None),
-                          min_active_seconds_unedited=a.min_active_seconds_unedited)
+                          min_active_seconds_unedited=a.min_active_seconds_unedited,
+                          review_per_batch=a.review_per_batch)
     ok = [r for r in rows if not r.get("error")]
     rep = Path(a.report or a.out)
     print(f"collected {len(ok)} labelled scans -> {a.out}; not accepted: {len(rows) - len(ok)}; "
@@ -785,6 +786,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--min-active-seconds-unedited", type=float, default=None,
                    help="a 'labeled' file with no edited vertex counts as a technician's check only after "
                         "this many active seconds (set from the calibration batch; default: never, CONV-11)")
+    s.add_argument("--review-per-batch", type=int, default=3,
+                   help="unedited training files per delivery sent to the doctor to check the technician (G-23)")
     s.add_argument("--verbose", action="store_true")
     s.set_defaults(func=_cmd_collect)
 
