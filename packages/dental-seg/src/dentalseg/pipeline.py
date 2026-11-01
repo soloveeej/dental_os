@@ -12,7 +12,6 @@ and undetermined units (IN-06) give a valid 2.0 document with labels 255 and a f
 
 from __future__ import annotations
 
-import re
 import time
 from pathlib import Path
 
@@ -28,7 +27,6 @@ from .units import declared, detect_units
 
 PLAUSIBILITY_MARGIN = 0.05
 FACE_RANGE = (20_000, 2_000_000)
-SCAN_ID = re.compile(r"^(?=[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*_)[A-Za-z0-9]{4,40}_(upper|lower)[0-9]*$")   # schema, D-26
 
 
 def plausibility(res: dict) -> float:
@@ -63,7 +61,7 @@ def predict_with_candidates(model, V, F, jaw: str, name: str):
 
 def model_info(predictor, checkpoint) -> dict:
     meta = getattr(predictor, "meta", {}) or {}
-    note = str(meta.get("licence_note") or "not recorded in the checkpoint; see docs/licenses.md")[:300]
+    note = str(meta.get("licence_note") or "not recorded in the checkpoint; see docs/licenses.md")
     return {"name": Path(checkpoint).stem, "sha256": dm.sha256_file(checkpoint), "licence_note": note}
 
 
@@ -86,10 +84,8 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     mesh_path = Path(mesh_path)
     t0 = time.time()
     scan_id = scan_id or mesh_path.stem
-    m = SCAN_ID.match(scan_id)
-    if not m:
-        raise ValueError("the scan id must be <ID>_upper or <ID>_lower (+ visit number) with an anonymised ID "
-                         "of 4-40 letters and digits, at least one letter (D-26); anonymise the file or pass --scan-id")
+    dm.check_scan_id(scan_id)
+    m = dm.SCAN_ID_RE.match(scan_id)
     jaw = jaw or m.group(1)
     if jaw != m.group(1):
         raise ValueError(f"the jaw given ({jaw}) contradicts the scan id ({m.group(1)}); CONV-04 will turn this "

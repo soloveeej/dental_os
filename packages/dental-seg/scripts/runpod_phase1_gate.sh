@@ -107,6 +107,14 @@ cmd_restart() {
 }
 
 step() { echo "$1" >"$RUN/.current_step"; echo; echo "[step $1] $2   ($(date '+%H:%M:%S'))"; }
+# report() runs a check whose exit code 2 is a finding to report (leakage found, CONV-02 not passed,
+# a metric not "not worse"); its output goes to $1 and the screen; any other failure stops the run.
+report() {
+  local out="$1" rc=0; shift
+  "$@" >"$out" 2>&1 || rc=$?
+  cat "$out"
+  [ "$rc" = 0 ] || [ "$rc" = 2 ] || { echo "  команда впала (код $rc): $*"; return "$rc"; }
+}
 is_done() { [ -f "$RUN/.done_$1" ]; }
 mark_done() { touch "$RUN/.done_$1"; }
 
@@ -142,7 +150,8 @@ on_error() {
 
 fetch_split() {  # official Teeth3DS split files -> $DATA/split (OSF first, then the GitHub copy)
   mkdir -p "$DATA/split"
-  local have; have=$(ls "$DATA"/split/{training,testing}_{upper,lower}.txt 2>/dev/null | wc -l)
+  local have=0 f
+  for f in "$DATA"/split/{training,testing}_{upper,lower}.txt; do [ -s "$f" ] && have=$((have + 1)); done
   [ "$have" = 4 ] && return 0
   "$PY" -c "from alignerseg.teeth3ds import fetch_split_osf; fetch_split_osf('$DATA/split', node='$OSF_NODE')" \
     || "$PY" - "$SPLIT_URL" "$DATA/split" <<'PYEOF'
@@ -194,6 +203,7 @@ cmd_pipeline() {
   if ! is_done 2; then
     OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}" "$PY" -m pytest -q -m "not slow" -p no:cacheprovider "$CODE/tests" \
       | tail -n 3 | tee "$RUN/tests.txt"
+    (cd "$CODE" && "$PY" -m dentalseg.validate --self-test tests/data/schema | tail -n 1 | tee -a "$RUN/tests.txt")
     mark_done 2
   fi
 
@@ -247,17 +257,16 @@ PYEOF
       --index "$RUN/leakage/index.csv" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
       | tee "$RUN/leakage/eval_split.txt"
     # reported, not blocking: patients across subsets in the official lists and in the training split
-    $DS check-leakage --split "$RUN/leakage/official_split.json" --subsets train,test \
-      | tee "$RUN/leakage/official_split.txt" || true
-    $DS check-leakage --split "$RUN/import/split.json" | tee "$RUN/leakage/import_split.txt" || true
+    report "$RUN/leakage/official_split.txt" $DS check-leakage --split "$RUN/leakage/official_split.json" --subsets train,test
+    report "$RUN/leakage/import_split.txt" $DS check-leakage --split "$RUN/import/split.json"
     mark_done 6
   fi
 
   step 7 "Таблиця сторін на розмічених сканах (CONV-02)"
   if ! is_done 7; then
     mkdir -p "$RUN/handedness"
-    $DS verify-handedness --list "$RUN/lists/all.txt" --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip \
-      --out "$RUN/handedness" --workers "$nw" | tee "$RUN/handedness/summary.txt" || true
+    report "$RUN/handedness/summary.txt" $DS verify-handedness --list "$RUN/lists/all.txt" --data-root "$DATA/raw" \
+      --zips "$DATA"/zips/*.zip --out "$RUN/handedness" --workers "$nw"
     mark_done 7
   fi
 
@@ -266,25 +275,33 @@ PYEOF
     $DS bench --checkpoint "$CKPT" --device "$dev" --list "$RUN/lists/official_test.txt" \
       --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip --out "$RUN/bench_test_all" \
       --train-split "$RUN/import/split.json" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
-      | tail -n 25
+      --leakage-index "$RUN/leakage/index.csv" | tail -n 25
     mark_done 8
   fi
 
   step 9 "Відтворення опублікованих чисел на 591 прийнятому скані (T-REPRO)"
   if ! is_done 9; then
-    local pub=(--published teeth3ds_v1@t3d-test-591); [ "$SMOKE" = 1 ] && pub=()
+    local pub=(--published teeth3ds_v1@t3d-test-591) rc=0; [ "$SMOKE" = 1 ] && pub=()
     $DS summarize --per-scan "$RUN/bench_test_all/per_scan.csv" --list "$RUN/lists/accepted_test.txt" \
-      --out "$RUN/bench_test_accepted" "${pub[@]}" || echo "  НЕ ВІДТВОРЕНО: див. bench_test_accepted/summary.md"
+      --out "$RUN/bench_test_accepted" "${pub[@]}" || rc=$?
+    if [ "$rc" = 2 ]; then
+      echo "  НЕ ВІДТВОРЕНО: див. bench_test_accepted/summary.md (запуск триває, рішення — на гейті)"
+    elif [ "$rc" != 0 ]; then
+      false
+    fi
     mark_done 9
   fi
 
   step 10 "Та сама модель через конвеєр dental-seg (кандидатні пози) + compare.md"
   if ! is_done 10; then
     $DS bench --checkpoint "$CKPT" --device "$dev" --list "$RUN/lists/official_test.txt" --mode dentalseg \
-      --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip --out "$RUN/bench_test_all_dentalseg" | tail -n 8
-    $DS compare "$RUN/bench_test_all/per_scan.csv" "$RUN/bench_test_all_dentalseg/per_scan.csv" \
-      --out "$RUN/compare_dentalseg_vs_baseline.md" --baseline-name "teeth3ds_v1 (aligner-seg)" \
-      --candidate-name "teeth3ds_v1 (dental-seg candidate poses)" | head -n 20
+      --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip --out "$RUN/bench_test_all_dentalseg" \
+      --train-split "$RUN/import/split.json" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+      --leakage-index "$RUN/leakage/index.csv" | tail -n 8
+    report "$RUN/compare_dentalseg_vs_baseline.txt" $DS compare "$RUN/bench_test_all/per_scan.csv" \
+      "$RUN/bench_test_all_dentalseg/per_scan.csv" --out "$RUN/compare_dentalseg_vs_baseline.md" \
+      --baseline-name "teeth3ds_v1 (aligner-seg)" --candidate-name "teeth3ds_v1 (dental-seg candidate poses)" >/dev/null
+    head -n 20 "$RUN/compare_dentalseg_vs_baseline.txt"
     mark_done 10
   fi
 
@@ -312,11 +329,12 @@ PYEOF
         "train.out_dir=$RUN/train" "train.num_workers=$nw" "train.seed=$SEED" \
         "train.time_budget_minutes=$REPL_BUDGET_MIN" "train.max_minutes=$((REPL_BUDGET_MIN + 60))" "${extra[@]}"
       $AS export-model --checkpoint "$RUN/train/best.pt" --out "$RUN/model_seed$SEED.pt" \
-        --licence-note "Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's permission of 28.10.2026); seed replicate of teeth3ds_v1 for margin calibration (T-20), not a product model"
+        --licence-note "Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, docs/licenses.md); seed replicate of teeth3ds_v1 for margin calibration (T-20), not a product model"
     fi
     $DS bench --checkpoint "$RUN/model_seed$SEED.pt" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
       --data-root "$DATA/raw" --out "$RUN/bench_test_accepted_seed$SEED" --train-split "$RUN/import/split.json" \
-      --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" | tail -n 8
+      --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+      --leakage-index "$RUN/leakage/index.csv" | tail -n 8
     $DS calibrate-margins "$RUN/bench_test_accepted/per_scan.csv" "$RUN/bench_test_accepted_seed$SEED/per_scan.csv" \
       --out "$RUN/margins_proposal.json"
     mark_done 12

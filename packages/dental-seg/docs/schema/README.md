@@ -41,5 +41,5 @@ rescale always carries flag `rescaled_units`. Transforms must be rigid (R10). Th
 as the schema (D-27): about 0.05 s for a 44 k-vertex scan instead of 7.5 s.
 
 Self-test: `python3 -m dentalseg.validate --self-test tests/data/schema` — 5 valid examples pass without
-errors or warnings; 36 invalid examples are each caught on exactly the rule in their file name (I07 as
-warning W06).
+errors or warnings; 38 invalid examples are each caught on exactly the rule in their file name (I07 as
+warning W06). The self-test also runs inside pytest (`tests/dentalseg/test_ds_safety.py`).

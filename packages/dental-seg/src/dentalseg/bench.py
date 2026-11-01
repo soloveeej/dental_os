@@ -47,7 +47,8 @@ def read_list(path) -> list[str]:
 
 # ------------------------------------------------------------------ where the scans come from
 def scan_sources(data_roots=(), zips=()) -> dict:
-    """{name: ("pair", mesh_path, labels_path) | ("zip", obj_ref, json_ref)}; folders win over zips."""
+    """{name: ("pair", mesh_path, labels_path[, original_json_ref]) | ("zip", obj_ref, json_ref)}; folders win
+    over zips. A pair that also exists in the zips keeps the original JSON for the instance diagnostic."""
     out = {}
     for root in data_roots or ():
         for js in sorted(Path(root).rglob("*.json")):
@@ -62,8 +63,12 @@ def scan_sources(data_roots=(), zips=()) -> dict:
         from alignerseg.teeth3ds import index_sources
 
         for name, refs in index_sources(zips).items():
-            if name not in out and "obj" in refs and "json" in refs:
+            if "obj" not in refs or "json" not in refs:
+                continue
+            if name not in out:
                 out[name] = ("zip", refs["obj"], refs["json"])
+            elif out[name][0] == "pair":
+                out[name] = out[name][:3] + (refs["json"],)
     return out
 
 
@@ -72,7 +77,15 @@ def load_scan(src):
     kind = src[0]
     if kind == "pair":
         m = load_mesh(src[1])
-        return m.vertices, m.faces, read_labels_json(src[2]), kind
+        gt = read_labels_json(src[2])
+        if len(src) > 3:          # does the import's label-derived instance array equal the original one?
+            from alignerseg.teeth3ds import read_member
+
+            orig = json.loads(read_member(src[3])).get("instances")
+            mine = gt.get("instances")
+            gt["original_instances_differ"] = (None if orig is None or mine is None or len(orig) != len(mine)
+                                               else int(np.any(np.asarray(orig) != np.asarray(mine))))
+        return m.vertices, m.faces, gt, kind
     from alignerseg.teeth3ds import parse_obj, read_member
 
     V, F = parse_obj(read_member(src[1]))
@@ -85,8 +98,13 @@ def load_scan(src):
 
 # ------------------------------------------------------------------ scoring
 def score_row(V, F, gt, pred_labels) -> dict:
-    s = score_scan(V, F, gt["labels"], pred_labels, gt.get("instances"))
-    pred = np.asarray(pred_labels)
+    """Scores on the v1 view of both labellings (OUT-06): regions 100-102/104 count as gingiva, 103, 255 and
+    supernumerary 2xx as 99, which ``score_scan`` leaves out - so 2.0 ground truth is never scored as teeth."""
+    from .document import v1_codes
+
+    gt_v1 = v1_codes(gt["labels"])
+    pred = v1_codes(pred_labels)
+    s = score_scan(V, F, gt_v1, pred, gt.get("instances"))
     n_pred = len({int(c) for c in np.unique(pred) if 0 < c < 99})
     s["n_pred_teeth"] = n_pred
     s["no_valid_pred_tooth"] = int(n_pred == 0)   # the official script cannot score this scan (cdist error)
@@ -121,6 +139,8 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
                 res = predictor.predict(V, F, jaw, name)
             row["seconds"] = time.time() - t0
             row.update(source=kind, jaw=jaw)
+            if gt.get("original_instances_differ") is not None:
+                row["gt_instances_differ_from_original"] = gt["original_instances_differ"]
             row.update(score_row(V, F, gt, res["labels"]))
             q = res["report"].get("orientation", {})
             row.update(front_checks_agree=int(bool(q.get("front_checks_agree", True))),
@@ -165,10 +185,17 @@ def summarize_bench(rows: list[dict], names, list_name: str = "") -> dict:
     s = {"list": list_name, "n_listed": len(names), "list_sha256": list_sha256(names),
          "n_scored": len(scored), "n_failed": len(rows) - len(scored),
          "failed": sorted(r["name"] for r in rows if int(r.get("failed") or 0))}
+    s["n_missing"] = {}
     for m in METRICS:
         vals = _finite(scored, m)
         s[m] = float(np.mean(vals)) if vals else float("nan")
+        if len(vals) < len(scored):
+            s["n_missing"][m] = len(scored) - len(vals)     # e.g. ASSD of a scan without any predicted tooth
     s["challenge_score"] = float(np.mean([s["TSA"], s["exp_neg_TLA"], s["TIR"]]))
+    diffs = [int(r["gt_instances_differ_from_original"]) for r in scored
+             if str(r.get("gt_instances_differ_from_original", "")) not in ("", "None")]
+    if diffs:
+        s["gt_instances_differ_from_original"] = {"checked": len(diffs), "differ": int(sum(diffs))}
     # 3DTeethSeg'22 as the official script aggregates: every listed scan; failed, missing or tooth-less = 0
     by = {r["name"]: r for r in rows}
     off = {"TSA": [], "exp_neg_TLA": [], "TIR": []}
@@ -192,7 +219,8 @@ def summarize_bench(rows: list[dict], names, list_name: str = "") -> dict:
 def reproduce(summary: dict, key: str, published: dict = PUBLISHED, tol: dict = T_REPRO) -> dict:
     """Published value vs this run: within T-REPRO for mIoU and TIA; the others are reported."""
     pub = published[key]
-    out = {}
+    out = {"_failures": {"n_failed": summary.get("n_failed", 0), "n_missing": summary.get("n_missing", {}),
+                         "note": "the published run had no failed scan; any failure fails the reproduction"}}
     for m, v in pub.items():
         got = summary.get(m)
         row = {"published": v, "now": got, "delta": None if got is None else got - v}
@@ -201,7 +229,8 @@ def reproduce(summary: dict, key: str, published: dict = PUBLISHED, tol: dict = 
             row["tolerance"] = tol[m]
             row["pass"] = got is not None and abs(got - v) <= tol[m] + 0.0005
         out[m] = row
-    out["passed"] = all(r.get("pass", True) for r in out.values() if isinstance(r, dict))
+    out["passed"] = (all(r.get("pass", True) for k, r in out.items() if isinstance(r, dict) and not k.startswith("_"))
+                     and not summary.get("n_failed"))
     return out
 
 
@@ -209,7 +238,8 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
     out = Path(out_dir)
     (out / "summary.json").write_text(json.dumps(summary | ({"reproduce": repro} if repro else {}), indent=1))
     lines = [f"# Benchmark: {summary['list']} ({summary['n_scored']} of {summary['n_listed']} scans scored)", "",
-             f"List sha256 `{summary['list_sha256'][:16]}…`; failed: {summary['n_failed']}", "",
+             f"List sha256 `{summary['list_sha256'][:16]}…`; failed: {summary['n_failed']}; missing values "
+             f"(left out of the means below, zero in the official aggregation): {summary.get('n_missing') or 'none'}", "",
              "| Metric | Mean over scored scans |", "| --- | --- |"]
     for m in METRICS:
         lines.append(f"| {m} | {summary[m]:.4f} |")
@@ -219,7 +249,7 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
               f"scored as 0: {len(o['zeroed_scans'])}.", ""]
     if summary.get("leakage"):
         lk = summary["leakage"]
-        lines += [f"Leakage assertion against `{lk['checked_against']}`: names and content disjoint; "
+        lines += [f"Leakage assertion against `{lk['checked_against']}`: {lk['checked']}; "
                   f"{lk['test_scans_whose_patient_is_in_training']} listed scans have a patient with another scan "
                   "in training" + (f" (allowed: {lk['patient_overlap_allowed']})." if lk["patient_overlap_allowed"] else "."), ""]
     if summary.get("patient_clean"):
@@ -231,8 +261,10 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
         lines += ["## Reproduction of published numbers (T-REPRO)", "", "| Metric | Published | Now | Δ | Pass |",
                   "| --- | --- | --- | --- | --- |"]
         for m, r in repro.items():
-            if isinstance(r, dict):
+            if isinstance(r, dict) and not m.startswith("_"):
                 lines.append(f"| {m} | {r['published']} | {r['now']:.4f} | {r['delta']:+.4f} | "
                              f"{'yes' if r.get('pass') else ('no' if 'pass' in r else 'report')} |")
-        lines += ["", f"Reproduced: **{'yes' if repro['passed'] else 'no'}**", ""]
+        fl = repro.get("_failures", {})
+        lines += ["", f"Failed scans: {fl.get('n_failed', 0)}; missing values: {fl.get('n_missing') or 'none'}.",
+                  "", f"Reproduced: **{'yes' if repro['passed'] else 'no'}**", ""]
     (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")

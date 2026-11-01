@@ -8,6 +8,10 @@
   not worse <=> CI lower bound > -margin; better <=> CI lower bound > 0.
 * Margins (T-20): starting values mIoU 0.003 and ASSD 0.01 mm; TIA and all-numbers-correct have none
   until the replicate run sets them - their verdict is then "margin pending", never "pass".
+* A scan the candidate fails on (crash, or a metric missing / NaN where the baseline has a value) is a
+  candidate failure: it is listed and the candidate is "worse" on every metric, whatever the other
+  scans show - a failure is never dropped from the comparison. A scan failed in both runs is listed and
+  left out; one failed only in the baseline is listed.
 * Slices with fewer than 20 scans are marked indicative and never pass or fail on their own.
 * ``calibrate_margins`` proposes margins from a replicate run (same model, second seed): each margin must
   exceed the seed-to-seed difference; the proposal goes to the user (thresholds are the user's decision).
@@ -77,32 +81,56 @@ def compare(baseline_csv, candidate_csv, margins: dict | None = None, n_boot: in
                            f"{len(only_c)} only in the candidate (e.g. {only_c[:3]})")
     margins = dict(START_MARGINS if margins is None else margins)
     names = sorted(base)
-    failed = sorted(n for n in names if int(base[n].get("failed") or 0) or int(cand[n].get("failed") or 0))
+
+    def failed(row):
+        return bool(int(row.get("failed") or 0))
+
+    both = sorted(n for n in names if failed(base[n]) and failed(cand[n]))
+    cand_only = sorted(n for n in names if failed(cand[n]) and not failed(base[n]))
+    base_only = sorted(n for n in names if failed(base[n]) and not failed(cand[n]))
     res = {"n": len(names), "list_sha256": list_sha256(names), "patients": len({patient_of(n) for n in names}),
-           "failed_in_either": failed, "metrics": {}, "slices": {}, "per_scan": []}
+           "failed_in_both": both, "failed_in_candidate_only": cand_only, "failed_in_baseline_only": base_only,
+           "metrics": {}, "slices": {}, "per_scan": []}
+    skip = set(both) | set(cand_only) | set(base_only)
     for m, sign in METRICS.items():
-        diffs = {}
+        diffs, cand_missing, base_missing = {}, [], []
         for n in names:
-            if n in failed:
+            if n in skip:
                 continue
             a, b = _num(base[n].get(m)), _num(cand[n].get(m))
             if a is not None and b is not None:
                 diffs[n] = sign * (b - a)
-        if not diffs:
+            elif a is not None:
+                cand_missing.append(n)
+            elif b is not None:
+                base_missing.append(n)
+        if not diffs and not cand_missing:
             continue
-        mean, lo, hi = cluster_bootstrap(diffs, n_boot, seed)
-        arr = np.array(list(diffs.values()))
         mg = margins.get(m)
-        r = {"n": len(diffs), "mean": mean, "lo": lo, "hi": hi, "better": int((arr > eps).sum()),
-             "worse": int((arr < -eps).sum()), "margin": mg,
-             "baseline": float(np.mean([_num(base[n][m]) for n in diffs])),
-             "candidate": float(np.mean([_num(cand[n][m]) for n in diffs]))}
-        r["not_worse"] = None if mg is None or not np.isfinite(lo) else bool(lo > -mg)
-        r["better_ci"] = bool(np.isfinite(lo) and lo > 0)
+        if diffs:
+            mean, lo, hi = cluster_bootstrap(diffs, n_boot, seed)
+            arr = np.array(list(diffs.values()))
+        else:
+            mean = lo = hi = float("nan")
+            arr = np.zeros(0)
+        n_fail = len(cand_only) + len(cand_missing)
+        r = {"n": len(diffs), "n_listed": len(names), "mean": mean, "lo": lo, "hi": hi,
+             "better": int((arr > eps).sum()), "worse": int((arr < -eps).sum()) + n_fail, "margin": mg,
+             "candidate_failures": n_fail, "candidate_missing": cand_missing, "baseline_missing": base_missing,
+             "baseline": float(np.mean([_num(base[n][m]) for n in diffs])) if diffs else float("nan"),
+             "candidate": float(np.mean([_num(cand[n][m]) for n in diffs])) if diffs else float("nan")}
+        if n_fail:
+            r["not_worse"] = False
+        elif mg is None or not np.isfinite(lo):
+            r["not_worse"] = None
+        else:
+            r["not_worse"] = bool(lo > -mg)
+        r["better_ci"] = bool(not n_fail and np.isfinite(lo) and lo > 0)
         res["metrics"][m] = r
+    res["not_worse_failed"] = sorted(m for m, r in res["metrics"].items() if r["not_worse"] is False)
     if slice_key:
         for val in sorted({base[n].get(slice_key, "") for n in names} - {""}):
-            sub = [n for n in names if base[n].get(slice_key) == val and n not in failed]
+            sub = [n for n in names if base[n].get(slice_key) == val and n not in skip]
             d = {n: _num(cand[n]["miou"]) - _num(base[n]["miou"]) for n in sub
                  if _num(cand[n].get("miou")) is not None and _num(base[n].get("miou")) is not None}
             if d:
@@ -114,7 +142,8 @@ def compare(baseline_csv, candidate_csv, margins: dict | None = None, n_boot: in
         for m, sign in METRICS.items():
             a, b = _num(base[n].get(m)), _num(cand[n].get(m))
             row[m] = None if a is None or b is None else sign * (b - a)
-        row["failed"] = n in failed
+        row["failed"] = ("both" if n in both else "candidate" if n in cand_only else
+                         "baseline" if n in base_only else "")
         res["per_scan"].append(row)
     return res
 
@@ -123,12 +152,16 @@ def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0) -> 
     """Seed-to-seed difference of two runs of the same recipe: per metric the largest |CI bound| of
     the paired difference; a margin must lie above it (proposal for the user, T-20)."""
     r = compare(run1_csv, run2_csv, margins={}, n_boot=n_boot, seed=seed, slice_key=None)
-    out = {}
+    out = {"_failures": {"run1_only": r["failed_in_baseline_only"], "run2_only": r["failed_in_candidate_only"],
+                         "both": r["failed_in_both"],
+                         "note": "failed scans are not seed noise: a margin from a run with failures is not proposed"}}
+    clean = not (r["failed_in_baseline_only"] or r["failed_in_candidate_only"])
     for m, v in r["metrics"].items():
         noise = max(abs(v["lo"]), abs(v["hi"])) if np.isfinite(v["lo"]) else float("nan")
         start = START_MARGINS.get(m)
         out[m] = {"seed_to_seed_mean": v["mean"], "ci": [v["lo"], v["hi"]], "noise_bound": noise,
-                  "start_margin": start,
+                  "start_margin": start, "n": v["n"], "missing_values": v["candidate_failures"],
+                  "proposal_valid": bool(clean and not v["candidate_failures"]),
                   "start_margin_above_noise": None if start is None else bool(start > noise)}
     return out
 
@@ -140,15 +173,19 @@ def _fmt(x, nd=4):
 def write_compare_md(res: dict, path, baseline_name: str, candidate_name: str) -> None:
     L = [f"# compare: {candidate_name} vs {baseline_name}", "",
          f"Identical scan lists: **yes** ({res['n']} scans, {res['patients']} patients, list sha256 "
-         f"`{res['list_sha256'][:16]}…`). Failed in either run (left out of the differences): "
-         f"{len(res['failed_in_either'])}.", "",
+         f"`{res['list_sha256'][:16]}…`). Failed only in the candidate: **{len(res['failed_in_candidate_only'])}**"
+         f" (each makes the candidate worse on every metric); only in the baseline: "
+         f"{len(res['failed_in_baseline_only'])}; in both (left out): {len(res['failed_in_both'])}.", "",
+         ("**Not worse failed on: " + ", ".join(res["not_worse_failed"]) + "**" if res["not_worse_failed"]
+          else "No metric failed its not-worse test (metrics without a margin are pending)."), "",
          "Differences are candidate − baseline, signed so that positive = candidate better. 95 % CI: bootstrap "
          "over patients. Not worse: CI lower bound > −margin; better: CI lower bound > 0 (T-21).", "",
-         "| Metric | Baseline | Candidate | Δ mean | 95 % CI | Margin | Not worse | Better | Scans better / worse |",
-         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+         "| Metric | n compared / listed | Baseline | Candidate | Δ mean | 95 % CI | Margin | Not worse | Better | Scans better / worse |",
+         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for m, r in res["metrics"].items():
-        nw = "margin pending" if r["margin"] is None else ("yes" if r["not_worse"] else "**no**")
-        L.append(f"| {m} | {r['baseline']:.4f} | {r['candidate']:.4f} | {_fmt(r['mean'])} | "
+        nw = ("**no** (candidate failures)" if r["candidate_failures"] else
+              "margin pending" if r["not_worse"] is None else ("yes" if r["not_worse"] else "**no**"))
+        L.append(f"| {m} | {r['n']} / {r['n_listed']} | {r['baseline']:.4f} | {r['candidate']:.4f} | {_fmt(r['mean'])} | "
                  f"{_fmt(r['lo'])} … {_fmt(r['hi'])} | {r['margin'] if r['margin'] is not None else '—'} | {nw} | "
                  f"{'yes' if r['better_ci'] else 'no'} | {r['better']} / {r['worse']} |")
     if res["slices"]:
@@ -161,5 +198,6 @@ def write_compare_md(res: dict, path, baseline_name: str, candidate_name: str) -
     rows = sorted(res["per_scan"], key=lambda r: (r["miou"] is None, r["miou"] if r["miou"] is not None else 0))
     for r in rows:
         L.append(f"| {r['name']} | {_fmt(r['miou'])} | {_fmt(r['tooth_identification'])} | "
-                 f"{_fmt(r['all_correct'], 0)} | {_fmt(r['boundary_assd_mm'])} | {'failed' if r['failed'] else ''} |")
+                 f"{_fmt(r['all_correct'], 0)} | {_fmt(r['boundary_assd_mm'])} | "
+                 f"{('failed: ' + r['failed']) if r['failed'] else ''} |")
     Path(path).write_text("\n".join(L) + "\n", encoding="utf-8")

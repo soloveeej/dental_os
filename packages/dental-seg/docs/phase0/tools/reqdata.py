@@ -572,7 +572,7 @@ P1 = {
     "IN-21": ("done", "P1: to_canonical and its inverse in every document (validator R10 checks the inverse)."),
     "IN-25": ("partial", "P1: validator R12 (no dates), collect strips saved_at/source_file (D-32), bench output has counts and public IDs only; the automated privacy scan of every artefact (NFR-07) is not built yet."),
     "OUT-01": ("done", "P1: dentalseg.document.build + to_v1 (tests/dentalseg/test_ds_document.py)."),
-    "OUT-02": ("done", "P1: schemas packaged in src/dentalseg/schemas; reference parser dentalseg.validate (self-test 5 valid / 36 invalid)."),
+    "OUT-02": ("done", "P1: schemas packaged in src/dentalseg/schemas; reference parser dentalseg.validate (self-test 5 valid / 38 invalid, run inside pytest)."),
     "OUT-03": ("done", "P1: validator R09 (null <=> reason) on every built document."),
     "OUT-04": ("partial", "P1: labels per vertex and face_labels per face; STL vertex_map not yet written."),
     "OUT-05": ("done", "P1: codes checked against label_codes.csv / schema enum (fast path in validate)."),

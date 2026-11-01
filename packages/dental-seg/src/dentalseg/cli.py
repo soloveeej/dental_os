@@ -10,6 +10,29 @@ from pathlib import Path
 from . import __version__
 
 
+def _ref(path, k=None, n=None) -> str:
+    """How a file is named in messages: its stem only when it is an anonymised scan id (CLAUDE.md rule 7)."""
+    from .document import SCAN_ID_RE
+
+    path = Path(path)
+    if SCAN_ID_RE.match(path.stem):
+        return path.stem
+    return f"file {k} of {n} ({path.suffix.lower()})" if k else f"a {path.suffix.lower() or 'file'} file"
+
+
+def _safe(exc, *paths) -> str:
+    """An error message with the given paths and their names removed."""
+    from .privacy import scrub
+
+    msg = str(exc)
+    for p in paths:
+        if p:
+            for x in (str(p), str(Path(p).resolve()), Path(p).name, Path(p).stem):
+                if x:
+                    msg = msg.replace(x, "<file>")
+    return f"{type(exc).__name__}: {scrub(msg)}"
+
+
 def _predictor(a):
     from alignerseg.infer import ModelChooser, Predictor
 
@@ -30,17 +53,23 @@ def cmd_predict(a):
     from .pipeline import predict_scan
 
     pred, meta = _predictor(a)
+    import re
+
     src = Path(a.input)
     files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix.lower() in MESH_EXTS)
+    unlike = sum(1 for f in files if not re.match(r"^[A-Z0-9]{8}_(upper|lower)\d*$", a.scan_id or f.stem))
+    if unlike:
+        print(f"note: {unlike} of {len(files)} names do not look like anonymiser IDs (8 capitals/digits + jaw); "
+              "outputs carry the name, so make sure it is a pseudonym (K-21)")
     bad = 0
-    for f in files:
+    for k, f in enumerate(files, 1):
         try:
             doc = predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=a.scan_id if len(files) == 1 else None,
                                model_meta=meta, config={"units": a.units, "device": a.device}, device=a.device,
                                units=a.units)
         except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
             bad += 1
-            print(f"x {f.stem}: {type(exc).__name__}: {exc}")
+            print(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
             continue
         flags = doc["quality"]["flags"]
         refused = [x["code"] for x in flags if x["severity"] == "refuse"]
@@ -55,7 +84,7 @@ def cmd_validate(a):
     bad = 0
     for f in a.files:
         errs, warns = validate(json.loads(Path(f).read_text(encoding="utf-8")))
-        print(f"{f}: {'OK' if not errs else errs[:5]}" + (f"  warnings: {warns[:5]}" if warns else ""))
+        print(f"{_ref(f)}: {'OK' if not errs else errs[:5]}" + (f"  warnings: {warns[:5]}" if warns else ""))
         bad += bool(errs)
     return 1 if bad else 0
 
@@ -70,7 +99,7 @@ def cmd_export_v1(a):
         doc = json.loads(Path(f).read_text(encoding="utf-8"))
         errs, _ = validate(doc)
         if errs:
-            print(f"x {f}: not a valid 2.0 document: {errs[:3]}")
+            print(f"x {_ref(f)}: not a valid 2.0 document: {errs[:3]}")
             return 1
         (out / f"{doc['scan_id']}.json").write_text(json.dumps(to_v1(doc)), encoding="utf-8")
         print(f"ok {doc['scan_id']} -> {out / (doc['scan_id'] + '.json')}")
@@ -82,12 +111,18 @@ def cmd_import_v1(a):
 
     from .document import from_v1, sha256_file, write
 
-    mesh = load_mesh(a.mesh)
-    v1 = json.loads(Path(a.labels).read_text(encoding="utf-8"))
-    sid = a.scan_id or Path(a.mesh).stem
-    doc = from_v1(v1, mesh.vertices, mesh.faces, scan_id=sid, mesh_format=Path(a.mesh).suffix.lstrip(".").lower(),
-                  welded=Path(a.mesh).suffix.lower() == ".stl", input_sha256=sha256_file(a.mesh))
-    write(doc, a.out, v1=False)
+    try:
+        mesh = load_mesh(a.mesh)
+        v1 = json.loads(Path(a.labels).read_text(encoding="utf-8"))
+        sid = a.scan_id or Path(a.mesh).stem
+        doc = from_v1(v1, mesh.vertices, mesh.faces, scan_id=sid,
+                      mesh_format=Path(a.mesh).suffix.lstrip(".").lower(),
+                      welded=Path(a.mesh).suffix.lower() == ".stl", input_sha256=sha256_file(a.mesh),
+                      status_if_missing=a.status)
+        write(doc, a.out, v1=False)
+    except Exception as exc:  # noqa: BLE001 - no raw names in the message
+        print(f"x {_ref(a.mesh)}: {_safe(exc, a.mesh, a.labels)}")
+        return 1
     print(f"ok {sid}: {len(doc['teeth'])} teeth, status {doc['meta']['status']}")
     return 0
 
@@ -123,7 +158,7 @@ def cmd_check_leakage(a):
     for p in problems[:50]:
         print("  LEAK:", p)
     print("leakage: NONE" if not problems else f"leakage: {len(problems)} problem(s) - the job must not start")
-    return 1 if problems else 0
+    return 2 if problems else 0
 
 
 def _sources(a):
@@ -140,19 +175,34 @@ def cmd_bench(a):
 
     names = read_list(a.list)
     clean = None
+    sources = _sources(a)
+    checked = ""
     if a.train_split:          # NFR-02: the evaluated list must not overlap the model's training data
+        from .leakage import prints_for, read_index
+
         split = load_split(a.train_split)
         ev = {"train": split.get("train", []) + split.get("val", []), "test": names}
-        assert_no_leakage(ev, allow_patient_overlap=bool(a.allow_patient_overlap))
+        prints = None
+        if a.leakage_index:    # content too: the index of the training scans + fingerprints of the listed ones
+            prints = prints_for(ev["train"] + names, sources, read_index(a.leakage_index))
+            missing = [n for n in ev["train"] + names if n not in prints]
+            if missing:
+                raise SystemExit(f"leakage: no fingerprint for {len(missing)} scans (e.g. {missing[:3]}); "
+                                 "the content check cannot be complete")
+        assert_no_leakage(ev, prints, allow_patient_overlap=bool(a.allow_patient_overlap))
+        parts = ["names"] + ([] if a.allow_patient_overlap else ["patients"]) + (["content"] if prints else [])
+        checked = (", ".join(parts) + " disjoint" + ("" if prints else "; content NOT checked (no --leakage-index)")
+                   + (f"; {len(prints)} fingerprints" if prints else ""))
         seen = set(patient_overlaps(ev, ("train", "test")))
         clean = [n for n in names if n.rsplit("_", 1)[0] not in seen]
     pred, meta = _predictor(a)
-    rows = bench(pred, names, _sources(a), a.out, mode=a.mode)
+    rows = bench(pred, names, sources, a.out, mode=a.mode)
     s = summarize_bench(rows, names, list_name=Path(a.list).stem)
     s["model"] = meta
     s["mode"] = a.mode
     if clean is not None:
-        s["leakage"] = {"checked_against": Path(a.train_split).name, "patient_overlap_allowed": a.allow_patient_overlap,
+        s["leakage"] = {"checked_against": Path(a.train_split).name, "checked": checked,
+                        "patient_overlap_allowed": a.allow_patient_overlap,
                         "test_scans_whose_patient_is_in_training": len(names) - len(clean)}
         if a.allow_patient_overlap and len(clean) < len(names):
             sub = summarize_bench([r for r in rows if r["name"] in set(clean)], clean, "patient-clean subset")
@@ -197,7 +247,7 @@ def cmd_compare(a):
     write_compare_md(res, a.out, a.baseline_name or Path(a.baseline).parent.name,
                      a.candidate_name or Path(a.candidate).parent.name)
     print(Path(a.out).read_text(encoding="utf-8").split("## Per-scan")[0])
-    return 0
+    return 2 if res["not_worse_failed"] else 0
 
 
 def cmd_calibrate_margins(a):
@@ -205,7 +255,13 @@ def cmd_calibrate_margins(a):
 
     out = calibrate_margins(a.run1, a.run2)
     Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    fails = out["_failures"]
+    if fails["run1_only"] or fails["run2_only"]:
+        print(f"FAILED scans in one run only: run 1 {len(fails['run1_only'])}, run 2 {len(fails['run2_only'])} - "
+              "no margin proposal from this pair")
     for m, v in out.items():
+        if m.startswith("_"):
+            continue
         print(f"{m}: seed-to-seed {v['seed_to_seed_mean']:+.4f}, CI {v['ci'][0]:+.4f} … {v['ci'][1]:+.4f}; "
               f"start margin {v['start_margin']} " + ("" if v["start_margin"] is None else
                                                       ("above noise" if v["start_margin_above_noise"] else "BELOW noise")))
@@ -296,6 +352,8 @@ def main(argv=None) -> int:
     s.add_argument("--mesh", required=True)
     s.add_argument("--out", required=True)
     s.add_argument("--scan-id")
+    s.add_argument("--status", choices=["auto", "draft", "labeled", "reviewed"],
+                   help="only for a file without meta.status: who made the labels (never guessed)")
     s.set_defaults(func=cmd_import_v1)
 
     s = sub.add_parser("check-leakage", help="train / val / test disjoint by patient and content (NFR-02)")
@@ -315,6 +373,8 @@ def main(argv=None) -> int:
     s.add_argument("--train-split", help="the model's training split.json (leakage assertion before the run)")
     s.add_argument("--allow-patient-overlap", metavar="REASON",
                    help="official per-scan benchmark split only (D-34): also reports the patient-clean subset")
+    s.add_argument("--leakage-index", help="fingerprints of the training scans (check-leakage --index): adds the "
+                                           "content check; listed scans missing from it are fingerprinted here")
     model_args(s)
     data_args(s)
     s.set_defaults(func=cmd_bench)

@@ -780,6 +780,10 @@ def invalid_examples(lower, upper, edent, occl, longi):
     mut("I28_compact_date_in_output", "R12", lower,
         lambda d: d["quality"]["flags"][0].__setitem__("reason", "export 20990115 low confidence"))
     mut("I29_digit_only_patient_id", "SCHEMA", lower, lambda d: d.__setitem__("id_patient", "1234567"))
+    mut("I34_date_after_underscore", "R12", lower,
+        lambda d: d["quality"]["flags"][0].__setitem__("reason", "model teeth3ds_v2_2026-11-15 low confidence"))
+    mut("I35_scanner_timestamp", "R12", lower,
+        lambda d: d["quality"]["flags"][0].__setitem__("reason", "from demo_20941031093000_UpperJaw"))
     mut("I30_kennedy_iv_with_modification", "R23", upper, lambda d: (
         d["scene"].__setitem__("edentulous", "partial"), d["edentulous"].__setitem__("state", "partial"),
         d["edentulous"].__setitem__("kennedy", {"class": "IV", "modifications": 1, "status": "estimated",

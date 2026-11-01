@@ -45,17 +45,48 @@ class ScanPrint:
         return np.array([self.area, *self.extents], dtype=np.float64)
 
 
+def print_from_mesh(name: str, V, F, sha256: str) -> ScanPrint:
+    """Fingerprint of a mesh already in memory (``sha256``: of the bytes it was read from)."""
+    V = np.asarray(V, dtype=np.float64)
+    F = np.asarray(F, dtype=np.int64)
+    a = float(0.5 * np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1).sum())
+    C = V - V.mean(0)
+    _, vecs = np.linalg.eigh(C.T @ C)                 # all vertices: independent of the vertex order
+    ext = tuple(float(np.ptp(C @ vecs[:, k])) for k in (2, 1, 0))
+    return ScanPrint(name, sha256, a, ext)
+
+
 def scan_print(path, name: str | None = None) -> ScanPrint:
     from .document import sha256_file
 
     path = Path(path)
     m = load_mesh(path)
-    V, F = m.vertices, m.faces
-    a = float(0.5 * np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1).sum())
-    C = V - V.mean(0)
-    _, vecs = np.linalg.eigh(C.T @ C)                 # all vertices: independent of the vertex order
-    ext = tuple(float(np.ptp(C @ vecs[:, k])) for k in (2, 1, 0))
-    return ScanPrint(name or path.stem, sha256_file(path), a, ext)
+    return print_from_mesh(name or path.stem, m.vertices, m.faces, sha256_file(path))
+
+
+def prints_for(names, sources: dict, prints: dict | None = None) -> dict:
+    """Fingerprints for ``names``: taken from ``prints`` (an index) where present, otherwise computed from
+    ``sources`` (``bench.scan_sources``: import folders or dataset zips). Names found nowhere are skipped."""
+    import hashlib
+
+    from .bench import load_scan
+
+    out = dict(prints or {})
+    for n in names:
+        if n in out or n not in sources:
+            continue
+        src = sources[n]
+        if src[0] == "pair":
+            from .document import sha256_file
+
+            sha = sha256_file(src[1])
+        else:
+            from alignerseg.teeth3ds import read_member
+
+            sha = hashlib.sha256(read_member(src[1])).hexdigest()
+        V, F, _, _ = load_scan(src)
+        out[n] = print_from_mesh(n, V, F, sha)
+    return out
 
 
 def build_index(data_root, names, out_csv=None) -> dict:

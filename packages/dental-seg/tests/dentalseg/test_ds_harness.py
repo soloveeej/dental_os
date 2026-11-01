@@ -198,7 +198,7 @@ def test_cli_smoke(dataset, tmp_path, capsys):
     root, gt, names, lst = dataset
     split = tmp_path / "split.json"
     split.write_text(json.dumps({"train": ["GOOD0000_lower"], "val": [], "test": ["GOOD0000_upper"]}))
-    assert main(["check-leakage", "--split", str(split)]) == 1            # same patient in train and test
+    assert main(["check-leakage", "--split", str(split)]) == 2            # same patient in train and test (a finding)
     split.write_text(json.dumps({"train": ["SWAP0000_lower"], "val": [], "test": ["GOOD0000_upper"]}))
     assert main(["check-leakage", "--split", str(split), "--data-root", str(root / "raw"),
                  "--index", str(tmp_path / "idx.csv")]) == 0

@@ -151,7 +151,8 @@ def evaluate(checkpoint, processed_dirs, split_file, subset: str, out_dir, infer
                    "gain": num.get("gain"), "margin": num.get("margin"), "features": feats}
             dump.write(json.dumps(rec) + "\n")
             dump.flush()
-        write_labels_json(out / "predictions" / f"{name}.json", res["labels"], jaw, name)
+        write_labels_json(out / "predictions" / f"{name}.json", res["labels"], jaw, name,
+                          meta={"status": "auto"})                # model output: never trains unreviewed
         keep[name] = (res["canonical_vertices"], mesh.faces, gt["labels"], res["labels"], jaw)
         note = f"  renumbered (mIoU {alt['miou']:.3f} before)" if row["renumbered"] else ""
         print(f"[{k}/{len(names)}] {name}: mIoU {row['miou']:.3f}  teeth id {row['tooth_identification']:.3f}"

@@ -22,6 +22,7 @@ from alignerseg.splits import patient_of
 
 from . import __version__
 from . import conventions as cv
+from .privacy import scrub
 from .validate import validate
 
 SCHEMA = "dental-seg/2.0"
@@ -29,6 +30,29 @@ SCHEMA_DRAFT = "2.0.0-draft.2"
 SPILL_GINGIVAL_MM = 1.0        # T-17 X_g, provisional until the calibration batch is labelled twice
 SPILL_INTERPROXIMAL_MM = 0.5   # T-17 X_t (G-11)
 _V1_DOWN = {100: 0, 101: 0, 102: 0, 104: 0, 103: 99, 255: 99}
+# the schema's scan_id pattern (D-26): an anonymised ID of letters and digits with at least one letter
+SCAN_ID_RE = re.compile(r"^(?=[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*_)[A-Za-z0-9]{4,40}_(upper|lower)[0-9]*$")
+
+
+def check_scan_id(scan_id: str) -> None:
+    """Raise without echoing the value: a rejected id may be a raw file name with a patient's name."""
+    if not isinstance(scan_id, str) or not SCAN_ID_RE.match(scan_id):
+        raise ValueError("the scan id must be <ID>_upper or <ID>_lower (+ visit number) with an anonymised ID of "
+                         "4-40 letters and digits, at least one letter (D-26); anonymise the file or pass --scan-id")
+    from .privacy import has_date
+
+    if has_date(scan_id):
+        raise ValueError("the scan id contains a date (D-06); anonymise the file or pass --scan-id")
+
+
+def v1_codes(labels) -> np.ndarray:
+    """Vectorised ``v1_code``: 2.0 codes -> aligner-seg v1 codes (OUT-06)."""
+    a = np.asarray(labels, dtype=np.int64).copy()
+    out = a.copy()
+    for k, v in _V1_DOWN.items():
+        out[a == k] = v
+    out[(a >= 200) & (a < 255)] = 99
+    return out
 
 
 class DocumentInvalid(ValueError):
@@ -128,10 +152,10 @@ def map_v1_flags(flags: list[str], instance_of_code: dict) -> list[dict]:
             tg = "scan"
             if target == "tooth" and int(m.group(1)) in instance_of_code:
                 tg = {"tooth": instance_of_code[int(m.group(1))]}
-            out.append({"code": code, "target": tg, "severity": "review", "reason": text})
+            out.append({"code": code, "target": tg, "severity": "review", "reason": scrub(text)})
             break
         else:
-            out.append({"code": "unmapped_v1_flag", "target": "scan", "severity": "review", "reason": text})
+            out.append({"code": "unmapped_v1_flag", "target": "scan", "severity": "review", "reason": scrub(text)})
     return out
 
 
@@ -154,7 +178,9 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
           config: dict | None = None, input_sha256: str | None = None, runtime_s: float = 0.0,
           device: str = "cpu", seed: int | None = None, crown_files: dict | None = None,
           scene_type: str = "open_scan", partial: bool = False) -> dict:
-    """Assemble and validate a dental-seg 2.0 document (geometry already in millimetres)."""
+    """Assemble and validate a dental-seg 2.0 document (geometry already in millimetres). Free text from
+    outside (flag reasons, auto-fixes, model name and licence note) is scrubbed of dates (D-06)."""
+    check_scan_id(scan_id)
     V = np.asarray(V, dtype=np.float64)
     F = np.asarray(F, dtype=np.int64)
     labels = np.asarray(labels, dtype=np.int64)
@@ -174,7 +200,9 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
     obj_mask_v, obj_mask_f = labels == cv.OBJECT, face_labels == cv.OBJECT
     oinst = obj_mask_v.astype(np.int64)
     foinst = obj_mask_f.astype(np.int64)
-    flags = list(flags or [])
+    flags = [dict(f, reason=scrub(f.get("reason", ""))) for f in (flags or [])]
+    if model is not None:
+        model = dict(model, name=scrub(model.get("name", ""), 120), licence_note=scrub(model.get("licence_note", ""), 1000))
     tooth_flags = {k: [] for k in iid.values()}
     for f in flags:
         if isinstance(f["target"], dict) and "tooth" in f["target"]:
@@ -272,7 +300,7 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
         "quality": {"confidence_scan": {"value": None, "calibrated": False, "null_reasons": {"value": "not_calibrated"}},
                     "bad_scan_definition": {"spill_gingival_mm": SPILL_GINGIVAL_MM,
                                             "spill_interproximal_mm": SPILL_INTERPROXIMAL_MM, "provisional": True},
-                    "flags": flags, "repairs": [], "auto_fixes": [{"op": "aligner-seg", "detail": str(x)[:300]}
+                    "flags": flags, "repairs": [], "auto_fixes": [{"op": "aligner-seg", "detail": scrub(x)}
                                                                   for x in auto_fixes]},
         "provenance": {"input_sha256": input_sha256 or "0" * 64, "code_version": __version__,
                        "model": model, "config_sha256": sha256_json(config or {}), "runtime_s": float(runtime_s),
@@ -307,16 +335,28 @@ def to_v1(doc: dict) -> dict:
 
 
 def from_v1(v1: dict, V, F, *, scan_id: str, frame=None, mesh_format: str = "ply", welded: bool = False,
-            input_sha256: str | None = None) -> dict:
-    """A v1 labels JSON (labeler, prelabel or Teeth3DS+) and its mesh -> 2.0 (face labels derived if absent, D-03)."""
+            input_sha256: str | None = None, status_if_missing: str | None = None,
+            min_active_seconds_unedited: float | None = None) -> dict:
+    """A v1 labels JSON (labeler, prelabel or Teeth3DS+) and its mesh -> 2.0 (face labels derived if absent, D-03).
+
+    The status is never guessed: a file without ``meta.status`` (aligner-seg ``predict`` before Phase 1, plain
+    datasets) needs ``status_if_missing``; an unedited ``labeled`` file becomes ``auto`` as in ``collect``
+    (CONV-11, D-32)."""
+    from alignerseg.collect import effective_status
     from alignerseg.fdi import normalize_jaw
 
+    check_scan_id(scan_id)
     jaw = normalize_jaw(v1.get("jaw") or jaw_from_name(scan_id) or "")
     labels = np.asarray(v1["labels"], dtype=np.int64)
     if len(labels) != len(V):
         raise ValueError(f"{len(labels)} labels for {len(V)} vertices")
-    meta = v1.get("meta") or {}
-    status = str(meta.get("status") or "labeled")
+    meta = v1.get("meta") if isinstance(v1.get("meta"), dict) else {}
+    if not str(meta.get("status") or ""):
+        if status_if_missing is None:
+            raise ValueError("the labels file has no meta.status: state whether it holds human labels (labeled, "
+                             "reviewed) or model output (auto)")
+        meta = dict(meta, status=status_if_missing)
+    status, _ = effective_status(meta, min_active_seconds_unedited)
     if status not in ("auto", "draft", "labeled", "reviewed"):
         raise ValueError(f"unknown label status {status!r}")
     ann = None

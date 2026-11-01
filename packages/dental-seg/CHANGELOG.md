@@ -33,6 +33,11 @@ Changes in the aligner-seg core:
 - `canonical.estimate_frame(..., flip_anterior=False)`, passed through `prepare_mesh`,
   `Predictor.predict` and `ModelChooser.predict`; the determinant guard reports itself in the warnings.
 
+After the independent review (D-38): dates scrubbed from outside text; `compare` counts candidate
+failures and missing values as worse and exits 2 on a failed not-worse test; `bench` content check via
+`--leakage-index`; no guessed label status on import; core `predict`/`evaluate` write status `auto`;
+no raw file names in messages; R12 finds dates next to "_"; scoring on the v1 view; gate-script fixes.
+
 Tests: see the Phase 1 report for counts; new tests under `tests/dentalseg/` and
 `tests/test_collect_conv11.py`; golden STL weld arrays from three.js 0.160.0 in `tests/data/weld/`
 (`tools/weld_golden.mjs`).

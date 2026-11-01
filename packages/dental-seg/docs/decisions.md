@@ -207,3 +207,17 @@ Scene v0 (IN-10): `closed_model` when the frame's occlusal cue came from the bas
 
 ### D-37 G-06 enforced in the scripts — proposed
 `scripts/runpod_clinic.sh` refuses to start (exit 3) unless `CLINIC_PODS_APPROVED=1` is set, which the user does only after the lawyer's confirmation is recorded here; `status`, `stop` and synthetic smoke runs still work. `alignerseg collect --zip` reminds that its archive stays on the clinic Mac. `docs/data-protocol.md` and `docs/runpod_clinic.md` carry the same notice. The Phase 1 gate script touches no clinic data.
+
+### D-38 Changes after the independent review of Phase 1 — proposed
+The review (a separate agent reading the code, not the conclusions) reproduced ten problems; all are fixed and each has a regression test (`tests/dentalseg/test_ds_safety.py`):
+1. Text from outside the builder (model name, licence note, messages of the core) is scrubbed of dates before it enters a document (`dentalseg/privacy.py`); a dated licence note no longer makes every prediction fail.
+2. `compare`: a scan the candidate fails on, or a value it lacks, makes the candidate worse on every metric (before: silently dropped, so a crashing candidate could pass); failures of the baseline only are listed; `compare` exits 2 when a metric is not "not worse"; no margin proposal from a replicate pair with failures; any failed scan fails a reproduction; summaries count missing values.
+3. `bench --train-split` checks content when given `--leakage-index` (the listed scans missing from the index are fingerprinted) and states in the summary which checks ran; the gate script passes the index to every bench run.
+4. A v1 file without `meta.status` is never assumed human-labelled on import (`--status` must say so); an unedited `labeled` file becomes `auto` on import as in `collect`; the core's `predict` and `evaluate` now write `meta.status = auto` into their labels JSON.
+5. Messages never repeat a file name that is not an anonymised scan id; scan ids with separators or dates are refused before anything is written.
+6. Rule R12 finds dates next to "_" and scanner timestamps (`2026-11-15`, `20261031093000`); two invalid examples added (38 in all).
+7. The harness scores the v1 view of both labellings, so 2.0 region and unknown codes in ground truth are never counted as teeth.
+8. `docs/phase1/official-scorer.md` corrected: accepted scans carry label-derived ground-truth instances (as in the published run); the gate run measures whether the originals differ.
+9. Tests for the CLI paths (bench, summarize, official-lists, calibrate-margins, verify-handedness, predict, export-v1, import-v1) and the schema self-test inside pytest.
+10. Gate script: the split-file count no longer trips the error trap, a crash of `summarize`/`compare`/`verify-handedness`/`check-leakage` stops the run while their findings (exit code 2) are reported, and the step-10 bench has the leakage assertion.
+Not changed: CONV-04 (a scan whose name says the wrong jaw is numbered in the wrong quadrants without a flag) stays open for Phase 2.

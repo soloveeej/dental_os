@@ -36,10 +36,10 @@ merged instances with mixed labels) differed by at most 0 for TLA, TSA and TIR a
 | # | Case | Official | `official_3dteethseg` / old `evaluate` | dental-seg harness (`dentalseg bench`) |
 |---|---|---|---|---|
 | 1 | No valid predicted tooth in a scan | the run aborts (`cdist` error) | exp(-TLA) ≈ 0, TIR 0, TSA computed | counted 0 / 0 / 0 in the official aggregation and listed (`no_valid_pred_tooth`) |
-| 2 | GT instance with mixed labels | assertion error | smallest label taken | unchanged; Teeth3DS+ GT is expected to be clean (not yet checked on all 1800) |
+| 2 | GT instance with mixed labels | assertion error | smallest label taken | unchanged; for accepted scans invisible (instances re-derived from labels, row 5); the diagnostic of row 5 shows whether any original instance array differs |
 | 3 | No GT teeth | crash | exp(-TLA) = 1, TIR 0 | unchanged (does not occur in Teeth3DS+) |
 | 4 | Predicted instances | the submitted `instances` | rebuilt from labels (one per FDI code) | same as ours; equal to the official input when the exporter writes `instances_from_labels` (aligner-seg `write_labels_json` and the dental-seg v1 export do) |
-| 5 | GT instances | always the GT `instances` | derived from labels if missing | the GT JSON `instances` are passed through |
+| 5 | GT instances | always the GT `instances` | derived from labels if missing | as read: for the 591 scans our import accepted, the import rewrote them from the labels (`teeth3ds.py`, `instances_from_labels`), exactly what the published numbers used; for the 9 rejected scans (read from the zips) the original ones. `per_scan.csv` records for every accepted scan whether the original GT instances differ from the label-derived ones (`gt_instances_differ_from_original`), so the effect is measured in the gate run, not assumed |
 | 6 | Label 99 | no special rule | zeroed on both sides | unchanged; the predictor never emits 99 |
 | 7 | Which scans count | every GT scan; a missing one counts 0 | only scans in both the split and the processed index; a crash aborts | every listed scan; scans our import rejected are read from the zips; a failure is a row and counts 0 |
 | 8 | NaN | `np.mean` returns NaN | non-finite values skipped | our means skip them; the official aggregation has none (zeros instead) |

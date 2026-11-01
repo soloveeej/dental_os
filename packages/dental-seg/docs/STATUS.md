@@ -18,8 +18,9 @@ Report: `docs/phase1/PHASE1_REPORT_uk.md`.
 - Tests: `python3 -m pytest -q -p no:cacheprovider tests` (result in the Phase 1 report); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses (`docs/requirements/`, overlay `P1` in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-36, `docs/phase1/` (archive check, official scorer),
-  `KNOWN_ISSUES.md` K-01…K-20.
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-38, `docs/phase1/` (archive check, official scorer),
+  `KNOWN_ISSUES.md` K-01…K-21. An independent code review found ten problems; all fixed with regression
+  tests (D-38, `tests/dentalseg/test_ds_safety.py`).
 
 ## Open questions (for the Phase 1 gate; details in the report)
 1. Approve the pod run of the gate (and, separately, the seed replicate).
@@ -32,7 +33,7 @@ clinic case types, export volume, reviewers, deadline); lawyer's answer on clini
 
 ## Decisions
 `docs/decisions.md`: U-01…U-10; D-01…D-26 accepted at the Phase 0 gate; G-01…G-18 gate answers;
-D-27…D-36 proposed in Phase 1.
+D-27…D-38 proposed in Phase 1.
 
 ## Next step
 1. After approval: run `scripts/runpod_phase1_gate.sh` on a GPU pod; the user sends back `results_phase1_gate.zip`.

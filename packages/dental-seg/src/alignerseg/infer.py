@@ -236,5 +236,5 @@ def predict_file(predictor: Predictor, mesh_path, jaw: str | None, out_dir, crow
     mesh = load_mesh(mesh_path)
     res = predictor.predict(mesh.vertices, mesh.faces, jaw, mesh_path.stem, flip_occlusal)
     export_prediction(out_dir, mesh_path.stem, mesh.vertices, mesh.faces, res, crowns=crowns,
-                      render=render)
+                      render=render, meta={"status": "auto"})   # model output: never trains unreviewed
     return res

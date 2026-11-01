@@ -49,11 +49,7 @@ SCHEMAS = {
     "dental-seg-longitudinal/2.0": "dental-seg-longitudinal-2.0.schema.json",
 }
 SIDE = json.loads((HERE / "side_table.json").read_text(encoding="utf-8"))
-DATE_RES = [re.compile(r"\b(19|20)\d{2}[-/.](0[1-9]|1[0-2])[-/.](0[1-9]|[12]\d|3[01])"),
-            re.compile(r"\b(0[1-9]|[12]\d|3[01])\.(0[1-9]|1[0-2])\.(19|20)\d{2}\b"),
-            re.compile(r"\b(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\b"),
-            re.compile(r"\b1[4-9]\d{8}\b"),
-            re.compile(r"\d{2}:\d{2}:\d{2}")]
+from .privacy import DATE_RES, has_date  # noqa: E402,F401 - one set of date patterns (R12, scrub)
 TOL = 1e-6
 
 
@@ -134,7 +130,7 @@ def check_dates(node, errors, path="$"):
         for i, v in enumerate(node):
             check_dates(v, errors, f"{path}[{i}]")
     elif isinstance(node, str) and not re.fullmatch(r"[0-9a-f]{64}", node):
-        if any(r.search(node) for r in DATE_RES):
+        if has_date(node):
             errors.append(("R12", f"date or time in {path}"))
 
 
