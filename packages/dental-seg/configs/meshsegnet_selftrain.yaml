@@ -1,0 +1,41 @@
+# Intraoral model v2 by self-training: Teeth3DS+ (real labels) + scans without tooth labels that the
+# teacher (models/teeth3ds_v1.pt) labelled where it was sure (pseudo.py): ProsthoObjects3D (CC BY 4.0,
+# Tehran University of Medical Sciences; boxes of scan bodies, healing abutments and crowns check the
+# labels), Bite2Text and Bits2Bites (UNIMORE / University of Ferrara, CC BY-NC-SA 4.0), STSR 2025
+# (Hangzhou Dianzi University, CC BY-NC-ND), the last three under the permissions the project owner
+# reported on 29.10.2026; Teeth3DS+ under Udini's permission (28.10.2026).
+# Fine-tuned from the teacher. Run with scripts/runpod_selftrain.sh, which sets the data folders,
+# the merged split (pseudo-labelled scans only in "train"; validation = Teeth3DS+) and the start model.
+experiment: meshsegnet_selftrain
+data:
+  processed_dirs: []
+  split_file: null
+  target_faces: 16000
+  max_faces: null
+features:
+  coord_scale_mm: 20.0
+  radius_small_mm: 1.5
+  radius_large_mm: 3.0
+  k_small: 32
+  k_large: 96
+augment:
+  mirror_prob: 0.5
+model:
+  name: meshsegnet
+  dropout: 0.5
+train:
+  epochs: 60                # upper bound; time_budget_minutes shortens it to fit
+  time_budget_minutes: 300
+  max_minutes: 380
+  batch_size: 4
+  lr: 0.0003                # fine-tuning: a third of the from-scratch rate
+  min_lr: 0.00001
+  weight_decay: 0.0001
+  warmup_epochs: 1
+  num_workers: 16
+  amp: bf16
+  out_dir: runs/selftrain
+  save_every: 0
+  init_checkpoint: models/teeth3ds_v1.pt
+logging:
+  wandb: false

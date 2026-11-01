@@ -1,0 +1,39 @@
+# Stage 1: base model on the open Poseidon3D dataset (CC BY 4.0).
+# On RunPod everything below is run by scripts/runpod_first_run.sh, which also downloads and
+# imports the data and overrides the paths. Manual equivalent:
+#
+# alignerseg import-poseidon3d --src poseidon3d.zip --out data/raw/poseidon3d --report runs/import
+# alignerseg preprocess --data-root data/raw/poseidon3d --out data/processed/poseidon3d --faces 16000 --workers 8
+# alignerseg train --config configs/meshsegnet_pretrain.yaml data.split_file=runs/import/split.json
+experiment: meshsegnet_pretrain
+data:
+  processed_dirs: [data/processed/poseidon3d]
+  split_file: data/splits/pretrain.json
+  target_faces: 16000
+  max_faces: null          # set e.g. 12000 if the GPU runs out of memory
+features:
+  coord_scale_mm: 20.0
+  radius_small_mm: 1.5
+  radius_large_mm: 3.0
+  k_small: 32
+  k_large: 96
+augment:
+  mirror_prob: 0.5         # left-right mirror (side classes swapped): twice the variety
+model:
+  name: meshsegnet
+  dropout: 0.5
+train:
+  epochs: 400              # upper bound; time_budget_minutes shortens it to fit
+  time_budget_minutes: 70  # fit the run (and the learning-rate schedule) into this time
+  max_minutes: 100         # hard stop, resumable
+  batch_size: 4
+  lr: 0.001
+  weight_decay: 0.0001
+  warmup_epochs: 3
+  num_workers: 8
+  amp: bf16
+  out_dir: runs/meshsegnet_pretrain
+  save_every: 0
+logging:
+  wandb: false             # true + `wandb login` to follow runs in the browser
+  wandb_project: aligner-seg

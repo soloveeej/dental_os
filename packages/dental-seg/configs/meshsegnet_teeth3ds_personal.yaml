@@ -1,0 +1,35 @@
+# Model trained on Teeth3DS+ alone (first run, 28.10.2026 -> models/teeth3ds_v1.pt).
+# Teeth3DS+ public licence: CC BY-NC-ND 4.0; this project uses it under the permission Udini gave
+# the project owner on 28.10.2026 (keep the written permission with the project documents).
+# Run with scripts/runpod_teeth3ds.sh; the main model is trained with scripts/runpod_main.sh.
+experiment: meshsegnet_teeth3ds_personal
+data:
+  processed_dirs: [data/processed/teeth3ds]
+  split_file: runs/teeth3ds/import/split.json
+  target_faces: 16000
+  max_faces: null
+features:
+  coord_scale_mm: 20.0
+  radius_small_mm: 1.5
+  radius_large_mm: 3.0
+  k_small: 32
+  k_large: 96
+augment:
+  mirror_prob: 0.5
+model:
+  name: meshsegnet
+  dropout: 0.5
+train:
+  epochs: 400              # upper bound; time_budget_minutes shortens it to fit
+  time_budget_minutes: 240
+  max_minutes: 300
+  batch_size: 4
+  lr: 0.001
+  weight_decay: 0.0001
+  warmup_epochs: 2
+  num_workers: 16
+  amp: bf16
+  out_dir: runs/teeth3ds_personal
+  save_every: 0
+logging:
+  wandb: false

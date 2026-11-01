@@ -1,0 +1,10 @@
+data/
+runs/
+__pycache__/
+*.egg-info/
+*.npz
+*.pt
+*.log
+.pytest_cache/
+# never commit the anonymisation mapping table
+*mapping*.csv

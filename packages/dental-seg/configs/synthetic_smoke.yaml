@@ -1,0 +1,24 @@
+# Pipeline smoke test on synthetic scans (CPU friendly, a few minutes).
+# alignerseg synth --out data/synth --patients 50
+# alignerseg preprocess --data-root data/synth --out data/processed/synth --faces 4000
+# alignerseg split --processed data/processed/synth --out data/splits/synth.json
+# alignerseg train --config configs/synthetic_smoke.yaml
+experiment: synthetic_smoke
+data:
+  processed_dirs: [data/processed/synth]
+  split_file: data/splits/synth.json
+  target_faces: 4000
+features:
+  radius_small_mm: 1.5
+  radius_large_mm: 3.0
+  k_small: 32
+  k_large: 64
+train:
+  epochs: 15
+  batch_size: 2
+  lr: 0.001
+  warmup_epochs: 1
+  num_workers: 2
+  amp: none
+  out_dir: runs/synthetic_smoke
+  log_every: 10
