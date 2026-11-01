@@ -61,8 +61,11 @@
 
 ## Запуск
 
-Под із GPU, щонайменше 30 ГБ вільного місця в `/workspace` (той самий том, що й для запуску Teeth3DS+:
-zip-частини з `/workspace/teeth3ds-data/zips` використаються повторно).
+Найкраще — под, на якому навчали teeth3ds_v1, якщо його лише зупинено (Stop): на ньому вже є Teeth3DS+
+(`/workspace/teeth3ds-data`) і тека оригінального запуску (`/workspace/teeth3ds-run`). Новий под: RTX A6000
+(той самий тип GPU, що й в оригіналу), шаблон Runpod PyTorch, диск тому щонайменше 60 ГБ, On-Demand (не Spot:
+перерваний под зупинить навчання). На новий под варто покласти й архів результатів оригінального запуску
+`results_teeth3ds_personal_20261028_0628.zip`: з ним повтор звіряється з оригіналом, як на старому поді.
 
 Обидва погоджені запуски однією командою (спершу гейт, потім повтор із seed 43):
 
@@ -70,13 +73,21 @@ zip-частини з `/workspace/teeth3ds-data/zips` використаютьс
 cd /workspace && python3 -m zipfile -e dental-seg-phase1.zip /workspace && REPLICATE=1 bash /workspace/dental-seg/scripts/runpod_phase1_gate.sh
 ```
 
+Новий под з архівом оригіналу:
+
+```bash
+cd /workspace && python3 -m zipfile -e dental-seg-phase1.zip /workspace && python3 -m zipfile -e results_teeth3ds_personal_20261028_0628.zip /workspace && ORIG_RUN=/workspace/results_teeth3ds_personal REPLICATE=1 bash /workspace/dental-seg/scripts/runpod_phase1_gate.sh
+```
+
 Лише гейт — та сама команда без `REPLICATE=1`.
 
-- Статус: `bash /workspace/dental-seg/scripts/runpod_phase1_gate.sh status`
-- Зупинити: `... stop`. Запуск тією самою командою продовжить з того ж місця (навчання повтору — з
-  останньої збереженої епохи).
-- Повтор окремо, коли гейт уже виконано: `REPLICATE=1 bash /workspace/dental-seg/scripts/runpod_phase1_gate.sh`
-  (без `restart`: виконані кроки не повторюються). Ще один seed: `SEED=44 REPLICATE=1 bash …`.
+- Статус: `bash /workspace/dental-seg/scripts/runpod_phase1_gate.sh status`; журнал: `tail -n 30 -f /workspace/phase1-gate-run/run.log`.
+- Зупинити: `... stop`. Продовжити (і після Stop/Start пода): `REPLICATE=1 bash /workspace/dental-seg/scripts/runpod_phase1_gate.sh`
+  (з тим самим `ORIG_RUN=…`, якщо його задавали) — виконані кроки пропускаються, навчання повтору продовжується
+  з останньої збереженої епохи; якщо запуск іще йде, команда лише покаже журнал. Повну команду з розпакуванням
+  вдруге не запускайте: вона перезаписує код, що саме виконується.
+- Повтор окремо, коли гейт уже виконано: та сама команда продовження (без `restart`: виконані кроки не
+  повторюються). Ще один seed: `SEED=44 REPLICATE=1 bash …`.
 - Почати все заново: `... restart` (тека попереднього запуску переноситься в `phase1-gate-run.prevN`,
   усі кроки виконуються знову).
 - Якщо OSF недоступний: покладіть `data_part_1.zip` … `data_part_7.zip` у `/workspace/teeth3ds-data/zips` і
