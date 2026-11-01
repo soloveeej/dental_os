@@ -25,7 +25,7 @@ def raw():
 
 # ---------------------------------------------------------------- loading / validation
 def test_packaged_rules_load_and_cover_every_combination(rules):
-    assert rules.version == "0.2.0"
+    assert rules.version == "0.3.0"
     rules.check()  # raises if any rule is unreachable
     for table in rules.tables.values():
         assert not table.rules[-1].when, f"{table.name}: last rule must be the default"
@@ -348,6 +348,16 @@ def test_translation_category_with_pixel_dependent_tolerance(rules):
     assert tc(1.01, rules, 0.6)[0] == "to_apex"                 # tol = max(1.0, 1.2) = 1.2
     assert tc(1.5, rules) == ("beyond_apex", ["pixel_spacing_unknown_minimum_tolerance_used"])
     assert tc(None, rules)[0] == "not_assessable"
+
+
+def test_apex_band_is_symmetric_and_inclusive(rules):
+    # Decision 2026-11-01, item 3(б): |Delta| <= tol -> to_apex, Delta > tol -> beyond_apex,
+    # Delta < -tol -> less_than_apex (the row the received table had cut off).
+    tc = criteria.translation_category
+    for pixel, tol in ((0.4, 1.0), (0.75, 1.5)):                 # tol = max(1.0, 2 x pixel)
+        assert tc(tol, rules, pixel)[0] == tc(-tol, rules, pixel)[0] == "to_apex"
+        assert tc(tol + 1e-6, rules, pixel)[0] == "beyond_apex"
+        assert tc(-tol - 1e-6, rules, pixel)[0] == "less_than_apex"
 
 
 def test_jma_comparison(raw, rules):

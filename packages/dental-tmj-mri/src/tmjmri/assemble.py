@@ -299,6 +299,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         "iz_criterion": central_iz,
         "reference_method": ref_method if ref_method in REFERENCE_METHODS else "none",
         "secondary_reference_method": rules.param("secondary_reference_method"),
+        "secondary_construction": rules.param("secondary_construction"),
         "beyond_drace_10deg": beyond_drace,
         "per_slice": per_slice_closed,
     })

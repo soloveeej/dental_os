@@ -55,7 +55,7 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   mapped labels.
 - **Deliverables:** one importer per dataset (format → NIfTI + JSON tech tags + mapped labels,
   `docs/label-mapping.md`), data cards, `tmjmri inventory` reports, PHI audit reports, DVC
-  tracking; defacing (or exclusion) of series whose field of view shows the face, before any
+  tracking (replaced by content hashes, decision 2026-11-01); defacing (or exclusion) of series whose field of view shows the face, before any
   upload (answers, question 4); splitting of Enhanced MR objects with per-frame echo times or
   orientations if a dataset needs it; reformatting of 3D isotropic series acquired in another
   plane to oblique-sagittal and oblique-coronal.
@@ -65,9 +65,13 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   scrubbing, a scan of every shareable file, reformatting given an axis, QA sheet (ADR-0009).
   An independent review found 11 problems (3 blocking: face volumes kept with one or no known
   joint, recomputable patient refs, DICOM photographs exported); all fixed and tested before
-  the first commit. DVC replaced by content hashes (decision requested). Enhanced MR per-frame
-  splitting: when a cohort needs it. Gate open until a labelled cohort arrives
-  (`docs/gates/stage-1.md`).
+  the first commit. Decisions of 2026-11-01 (ADR-0010) applied: DVC replaced by content
+  hashes with four conditions (source archive, date and importer commit in the data card;
+  reproducible re-import; salt in a key store apart from the data; dataset hash in every model
+  card); IXI only as TMJ crops from a confirmed joint localization, blocked until one exists.
+  A second independent review of these changes found 13 problems; all fixed and tested.
+  Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a labelled cohort
+  arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
   question 3); data come without descriptions or acquisition times (basic de-identification
@@ -86,7 +90,8 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   segmentation of condyle, eminence/fossa and disc masks (nnU-Net v2 2D/2.5D as baseline) →
   landmarks derived from masks (condylar centre and apex, PB–bilaminar junction, IZ, eminence
   apex) → measurements → rules. Ensemble of ≥ 3 models; disagreement → indeterminate.
-- **Deliverables:** trained ensemble with model cards (data hashes, licences, git SHA, seeds);
+- **Deliverables:** trained ensemble with model cards (dataset hashes via
+  `integrity.dataset_reference` and `model_card.schema.json`, licences, git SHA, seeds);
   slice choice (central slice at the largest mediolateral condylar diameter + lateral and
   medial thirds, §4.1); landmarks for the decided 12:00 methods (superior condylar contour for
   the circle fit; fossa-roof 12:00 point and lowest posterior point of the eminence base for

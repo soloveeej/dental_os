@@ -20,16 +20,21 @@ the classic error of reading "11:30" on an image displayed facing right.
   superior projected into the slice) through the condylar centre, the centre of a circle
   fitted to the superior contour of the condylar head. Proxy for the perpendicular to the
   Frankfort plane (Rammelsberg et al. 1997), which needs landmarks outside a TMJ FOV.
-* eminence_slope_perpendicular (secondary): perpendicular to the line from the 12:00 point
-  of the fossa roof to the lowest posterior point of the eminence base (Shaefer et al.
-  2012). Two constructions: through the condylar centre (decision text) or from the
-  midpoint of that line, meeting the condylar surface (Shaefer et al. 2012, section 2.1).
+* eminence_slope_perpendicular (secondary, Shaefer et al. 2012): (a) the line from the 12:00
+  point of the fossa roof to the lowest posterior point of the eminence base, (b) the
+  perpendicular to it, (c) the line to the posterior band; the angle between (b) and (c)
+  (sections 2.1 and 2.4.1). Construction ``segment_midpoint`` (active, decision
+  2026-11-01): (b) is drawn from the midpoint of (a) and the angle is measured at the
+  reference point where (b) meets the superior surface of the condyle. Construction
+  ``through_condyle_centre`` (decision 2026-10-31, superseded): (b) through the condylar
+  centre, angle measured there. Both return a :class:`ClockFrame`.
 * frankfort_perpendicular: kept for studies whose field of view shows porion and orbitale.
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import Sequence
 
 import numpy as np
@@ -42,6 +47,22 @@ SECONDARY_CONSTRUCTIONS = ("through_condyle_centre", "segment_midpoint")
 
 class GeometryError(ValueError):
     """The requested reference frame cannot be built from the given geometry."""
+
+
+@dataclass(frozen=True)
+class ClockFrame:
+    """Where and against what a clock angle is measured: ``vertex`` (LPS mm), ``up`` = 12:00
+    and ``anterior`` (in-plane unit vectors)."""
+
+    vertex: np.ndarray
+    up: np.ndarray
+    anterior: np.ndarray
+
+    def angle_deg(self, point: Sequence[float]) -> float:
+        """Signed angle of ``point`` at the vertex: 0 = 12:00, positive = anterior. A point
+        closer to the vertex than the landmark precision (about one pixel) has no meaningful
+        angle; the caller (stage (а), which knows the pixel size) treats it as not assessable."""
+        return clock_angle_deg(self.vertex, point, self.up, self.anterior)
 
 
 def _unit(v: np.ndarray) -> np.ndarray:
@@ -139,46 +160,62 @@ def frame_eminence_slope_perpendicular(
     fossa_roof_point: Sequence[float],
     eminence_base_point: Sequence[float],
     condyle_centre: Sequence[float],
+    *,
+    construction: str,
     condyle_radius_mm: float | None = None,
-    construction: str = "through_condyle_centre",
-) -> tuple[np.ndarray, np.ndarray]:
-    """Secondary method (Shaefer et al. 2012): reference perpendicular to the line from the
-    12:00 point of the fossa roof to the lowest posterior point of the eminence base.
+) -> ClockFrame:
+    """Secondary method (Shaefer et al. 2012). Line (a) runs from the 12:00 point of the fossa
+    roof to the lowest posterior point of the eminence base; (b) is perpendicular to (a);
+    12:00 = (b) pointing superiorly; the posterior band is measured from the returned vertex
+    (an angle > 0 = anterior of (b)).
 
-    * ``through_condyle_centre`` (decision 2026-10-31): 12:00 = that perpendicular, drawn
-      through the condylar centre, pointing superiorly.
-    * ``segment_midpoint`` (Shaefer et al. 2012, section 2.1): the perpendicular is drawn
-      from the midpoint of the line; the reference point is where it meets the superior
-      condylar surface (the fitted circle). 12:00 = direction from the condylar centre to
-      that point, so "posterior band anterior of the point" = angle > 0.
+    * ``segment_midpoint`` (Shaefer et al. 2012, sections 2.1 and 2.4.1; active, decision
+      2026-11-01): (b) is drawn from the midpoint of (a); the vertex is the reference point
+      where (b) meets the superior surface of the condyle (the circle fitted to the superior
+      contour, so the radius is needed).
+    * ``through_condyle_centre`` (decision 2026-10-31, superseded): (b) through the condylar
+      centre, which is the vertex.
 
-    Returns (up, anterior) for :func:`clock_angle_deg` at the condylar centre.
+    ``construction`` has no default: the caller passes the rules param
+    ``secondary_construction`` (see ``criteria.secondary_frame``).
+
+    Refused as not constructible (no numeric threshold involved): a slice without a vertical
+    direction; an eminence base that is not anterior and inferior of the fossa point (the
+    posterior slope descends anteriorly, so (b) pointing superiorly is then well defined); a
+    perpendicular that misses the condyle or meets it only at or below the level of the
+    condylar centre (not its superior surface).
     """
-    n = np.asarray(normal, dtype=float)
+    n = _unit(np.asarray(normal, dtype=float))
     fossa = np.asarray(fossa_roof_point, dtype=float)
     base = np.asarray(eminence_base_point, dtype=float)
     centre = np.asarray(condyle_centre, dtype=float)
-    slope = _unit(_in_plane(base - fossa, n))
-    perp = np.cross(_unit(n), slope)
-    if float(np.dot(perp, SUPERIOR_LPS)) < 0:
-        perp = -perp
+    vertical, anterior = frame_slice_vertical(n)       # in-plane image S-I and A-P axes
+    s_ant = float(np.dot(base - fossa, anterior))
+    s_sup = float(np.dot(base - fossa, vertical))
+    if not (s_ant > 0 and s_sup < 0):
+        raise GeometryError("the eminence base point must lie anterior and inferior of the fossa point")
+    perp = _unit(-s_sup * anterior + s_ant * vertical)  # (b): perpendicular to (a), pointing superiorly
     if construction == "through_condyle_centre":
-        return _frame_from_up(perp, n)
+        up, ant = _frame_from_up(perp, n)
+        return ClockFrame(centre, up, ant)
     if construction != "segment_midpoint":
         raise GeometryError(f"construction must be one of {SECONDARY_CONSTRUCTIONS}")
     if condyle_radius_mm is None or condyle_radius_mm <= 0:
         raise GeometryError("segment_midpoint needs the condylar radius")
     mid = (fossa + base) / 2.0
-    # intersection of the line mid + s * perp with the circle |p - centre| = r (in plane)
-    d = _in_plane(mid - centre, n)
+    # The circle lies in the slice through the centre; work with the projections into it.
+    d = _in_plane(mid - centre, n)               # midpoint relative to the centre, in plane
     b = float(np.dot(d, perp))
     c = float(np.dot(d, d)) - condyle_radius_mm ** 2
     disc = b * b - c
     if disc < 0:
         raise GeometryError("the perpendicular from the midpoint does not meet the condyle")
-    s_hi = -b + math.sqrt(disc)                 # the superior intersection
-    point = centre + d + s_hi * perp
-    return _frame_from_up(point - centre, n)
+    t_sup = -b + math.sqrt(disc)                 # the superior of the two intersections
+    reference_point = centre + d + t_sup * perp
+    if float(np.dot(reference_point - centre, vertical)) <= 0:
+        raise GeometryError("the perpendicular meets the condyle at or below its centre, not on its superior surface")
+    up, ant = _frame_from_up(perp, n)
+    return ClockFrame(reference_point, up, ant)
 
 
 def clock_angle_deg(

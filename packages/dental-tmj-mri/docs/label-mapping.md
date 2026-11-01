@@ -44,7 +44,8 @@ How the importer applies these rules (ADR-0009):
 - Mask values are recoded to fixed structure codes: background 0, disc 1, condyle 2, fossa 3,
   eminence 4, temporal bone 5, effusion 6, ignore 255. Only finite integer mask values are
   accepted; a mask must lie on its image's grid (axis flips and permutations are reoriented
-  exactly, anything else excludes the item): labels are never resampled or rounded.
+  exactly, anything else excludes the item): labels are never resampled or rounded. Where the
+  image is defaced, its mask is set to `ignore` beyond the same cut plane.
 - A clinical flag that is not a target (e.g. the TISC mouth-opening-limitation flag) is kept as
   a native value only (`keep_only`); its values must still be listed in the map (each with no
   target), so source free text never reaches the output and an unknown value stops the import.

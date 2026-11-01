@@ -40,8 +40,9 @@ splits:
   ratios: {train: 0.9, val: 0.1}
   stratify: [center]
 # Whole-head volumes: the face is in the field of view and there are no TMJ series to place
-# a cut plane. Decision requested (docs/gates/stage-1.md): the data are public and would be
-# downloaded straight to the cloud GPU, but the answers of 2026-10-29 ask for no face in any
-# volume in the cloud. Until decided the import refuses this dataset.
-face_policy: undecided
+# a cut plane. Decision 2026-11-01, item 1 (option б): no exemption for public data; IXI is
+# imported only as crops of the TMJ regions, once a joint localization exists (any method,
+# not necessarily the stage-(а) model) and the QA sheet confirms it. Until then the import
+# refuses this dataset.
+face_policy: crop_to_joints
 use: [stage_a_self_supervised_pretraining]

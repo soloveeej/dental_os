@@ -19,20 +19,19 @@
 #   * flags    - reason codes attached to a decision; "needs_review" routes the item to
 #                the clinician.
 
-rules_version: "0.2.0"
+rules_version: "0.3.0"
 
 approval:
   status: approved_with_provisional_items
   approved_by: clinician
-  approved_on: "2026-10-31"
+  approved_on: "2026-11-01"
   note: >-
-    Clinical-definitions v2: open questions 1-8 decided on 2026-10-31
-    (docs/inputs/decisions-2026-10-31.md). Values marked provisional and rules marked
-    provisional are preliminary; the secondary 12:00 method follows the decision text, which
-    differs from Shaefer et al. 2012 in where the perpendicular is drawn (confirmation asked).
-    Not addressed by the decisions and kept as our rules until confirmed: slices with a
-    normal closed disc do not vote on reduction; SUM-01 (summary not_assessable without a
-    usable closed-mouth series, required by prompt section 14).
+    Clinical-definitions v2.1: open questions 1-8 decided on 2026-10-31
+    (docs/inputs/decisions-2026-10-31.md); the four follow-up points resolved on 2026-11-01
+    (docs/inputs/decisions-2026-11-01.md): secondary 12:00 method with the construction of
+    Shaefer et al. 2012; apex_tolerance_mm branches and basis; Tanaka et al. 2002 DOI;
+    "slices with a normal closed disc do not vote on reduction" and SUM-01 approved. Values
+    marked provisional and rules marked provisional are preliminary.
 
 params:
   pb_anterior_limit_deg:
@@ -66,18 +65,24 @@ params:
     status: approved
     allowed: [eminence_slope_perpendicular]
     source: >-
-      Decision 2026-10-31, item 1: line from the 12:00 point of the fossa roof to the lowest
-      posterior point of the eminence base (Shaefer et al. 2012); reference = perpendicular to
-      that line. Used only for borderline angles and the reference_methods_disagree flag.
-      The decision draws the perpendicular through the condylar centre; Shaefer et al. 2012
-      draw it from the midpoint of that line and take its intersection with the superior
-      condylar surface as the reference point - clinician's confirmation asked.
+      Decision 2026-10-31, item 1: tangent to the posterior slope of the eminence = line from
+      the 12:00 point of the fossa roof to the lowest posterior point of the eminence base
+      (Shaefer et al. 2012); reference = perpendicular to that line, built as
+      secondary_construction says. Used only for borderline angles and the
+      reference_methods_disagree flag.
   secondary_construction:
-    value: through_condyle_centre
+    value: segment_midpoint
     status: approved
-    provisional: true
-    allowed: [through_condyle_centre, segment_midpoint]
-    source: "Decision 2026-10-31, item 1 (through the condylar centre); segment_midpoint = Shaefer et al. 2012, section 2.1. Pending the clinician's confirmation of the difference."
+    allowed: [segment_midpoint, through_condyle_centre]
+    source: >-
+      Decision 2026-11-01, item 3(а): construction of Shaefer et al. 2012, sections 2.1 and
+      2.4.1 (full text verified): the perpendicular is drawn from the midpoint of the
+      fossa-eminence line; the reference point is where it meets the superior surface of the
+      condyle; the angle between the perpendicular and line (c) is measured there. Line (c)
+      runs from the reference point to the posterior band / bilaminar zone junction - our
+      reading of "the tangent to the posterior band" (the same landmark as the primary
+      method). through_condyle_centre (decision 2026-10-31: perpendicular through the condylar
+      centre, angle at the centre) is superseded and kept only as an option.
   secondary_anterior_limit_deg:
     value: 0.0
     unit: deg
@@ -106,9 +111,11 @@ params:
     source: >-
       Decision 2026-10-31, item 5: 1.0 mm, or 2 x PixelSpacing if larger. Delta = horizontal
       distance between the highest point of the condylar head on the central open-mouth slice
-      and the eminence apex (lowest point); Delta < -tol -> less_than_apex. The rest of the
-      cell and its basis were cut off in the received table; implemented as |Delta| <= tol ->
-      to_apex, Delta > tol -> beyond_apex (confirmation asked).
+      and the eminence apex (lowest point); Delta < -tol -> less_than_apex, |Delta| <= tol ->
+      to_apex, Delta > tol -> beyond_apex (branches confirmed on 2026-11-01, item 3(б): the
+      received table had cut the row at the bars of |Delta|). Basis: about 2 pixels of
+      localisation error of the top of the condylar head and of the eminence apex -
+      assumption (decision 2026-11-01).
   translation_min_mm:
     value: 3.0
     unit: mm
@@ -203,7 +210,7 @@ aggregation:
     order_worst_first: ["no", stuck, not_assessable, "yes", not_applicable]
     rules:
       - "Non-reduction on any displaced slice -> no reduction (Ahmad et al. 2009, Scoring criteria)."
-      - "Slices whose closed-mouth disc was normal are not_applicable and do not vote (our rule; not addressed by the decisions of 2026-10-31, confirmation asked)."
+      - "Slices whose closed-mouth disc was normal are not_applicable and do not vote (our rule; approved on 2026-11-01, item 3(г))."
   disc_morphology:
     method: best_case
     rules:
@@ -379,7 +386,7 @@ tables:
       - id: SUM-01
         when: {closed: not_assessable}
         then: {summary: not_assessable}
-        source: "No assessable closed-mouth series (the 'cannot be assessed' state required by prompt section 14)"
+        source: "No assessable closed-mouth series (the 'cannot be assessed' state required by prompt section 14; our rule, approved on 2026-11-01, item 3(г))"
       - id: SUM-02
         when: {reduction: stuck}
         then: {summary: indeterminate}
@@ -648,6 +655,15 @@ tables:
         source: "Some routing findings not assessed"
 
 changelog:
+  - version: "0.3.0"
+    date: "2026-11-01"
+    change: >-
+      Follow-up decisions of 2026-11-01 (item 3): secondary 12:00 method uses the construction
+      of Shaefer et al. 2012 (perpendicular from the midpoint of the fossa-eminence line,
+      angle measured at the reference point where it meets the superior surface of the
+      condyle); secondary_construction is no longer provisional. apex_tolerance_mm: branches
+      confirmed, basis recorded (about 2 pixels of localisation error, assumption, still
+      provisional). The no-vote rule for normal closed slices and SUM-01 approved.
   - version: "0.2.0"
     date: "2026-10-31"
     change: >-

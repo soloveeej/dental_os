@@ -164,6 +164,7 @@
         "iz_criterion": "anterior",
         "reference_method": "condyle_centre_vertical",
         "secondary_reference_method": "eminence_slope_perpendicular",
+        "secondary_construction": "segment_midpoint",
         "beyond_drace_10deg": true,
         "per_slice": [
           {
@@ -676,6 +677,7 @@
         "iz_criterion": "anterior",
         "reference_method": "condyle_centre_vertical",
         "secondary_reference_method": "eminence_slope_perpendicular",
+        "secondary_construction": "segment_midpoint",
         "beyond_drace_10deg": true,
         "per_slice": [
           {
@@ -1107,10 +1109,9 @@
     "en": "Outside the module's assessment: tumours, infection, fractures, synovial chondromatosis, inflammatory arthropathies, extra-articular findings — the whole study must be read by a radiologist."
   },
   "models": {},
-  "rules_version": "0.2.0",
-  "rules_sha256": "d5ca9ebd7cad5ad6d861cfc42cb1c7514522c85becb4f8744994efd3c9c80bb4",
+  "rules_version": "0.3.0",
+  "rules_sha256": "9e944da04e7ddf66d5cddcd1d108a58ee05fcf4c15d53125738b0b91cf22cc2f",
   "rules_provisional_params": [
-    "secondary_construction",
     "angle_uncertainty_deg",
     "apex_tolerance_mm",
     "translation_min_mm",

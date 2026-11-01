@@ -204,14 +204,15 @@ def cmd_dataset_import(args) -> int:
     """Exit codes: 0 ok, 1 PHI found in the output, 4 unmapped value, 5 not imported,
     6 invalid manifest, 7 unexpected error. Nothing from the source is printed: messages
     name fields, never values or paths (--debug shows the traceback on this machine)."""
-    from .assemble import detect_git_sha
     from .datasets.importer import ImportBlocked, import_dataset
     from .datasets.manifest import ManifestError, UnknownValue
+    from .datasets.provenance import git_state
 
-    salt = Path(args.salt_file).read_text(encoding="utf-8").strip() if args.salt_file else None
+    git_sha, git_dirty = git_state()
     try:
         res = import_dataset(args.manifest, args.source, args.out, convert=not args.no_convert, ocr=args.ocr,
-                             qa_sheet=not args.no_qa_sheet, git_sha=detect_git_sha(), salt=salt)
+                             qa_sheet=not args.no_qa_sheet, git_sha=git_sha, git_dirty=git_dirty,
+                             key_dir=args.key_dir, archives=args.archive, received=args.received)
     except UnknownValue as exc:
         print(f"stopped: {exc.what} has a value the manifest does not map (no guessing). The value is in "
               f"the local file <out>/<id>.import_error.private.txt; add it to the manifest map.", file=sys.stderr)
@@ -236,8 +237,25 @@ def cmd_dataset_import(args) -> int:
     print("splits: " + ", ".join(f"{k} {v}" for k, v in c['splits']['patients'].items()))
     g = c["gate_stage1"]
     print("stage-1 gate for this dataset: " + ("met" if g["met"] else "not met (" + ", ".join(g["reasons"]) + ")"))
+    print(f"dataset sha256 (files.sha256): {c['import']['outputs_sha256']}")
     print(f"shareable: {res.out_dir}   local only: {res.private_dir}")
+    if res.key_file is not None:
+        print(f"refs key: {res.key_file} (keep it and back it up; do not delete it with the data)")
     return 1 if c["phi"]["leaks"] else 0
+
+
+def cmd_dataset_verify(args) -> int:
+    """Exit 0 when every file matches files.sha256 and the data card, 1 otherwise."""
+    from .datasets.integrity import DatasetIntegrityError, verify_dataset
+
+    try:
+        v = verify_dataset(args.folder)
+    except DatasetIntegrityError as exc:
+        print(f"not verified: {exc}", file=sys.stderr)
+        return 1
+    print(f"{v['dataset_id']}: {v['files']} files verified; dataset sha256 {v['dataset_sha256']}; "
+          f"manifest sha256 {v['manifest_sha256']}; stage-1 gate met: {v['gate_stage1_met']}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -263,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(func=cmd_rules_check)
 
     s = sub.add_parser("validate", help="validate a JSON file against a schema")
-    s.add_argument("kind", choices=["findings", "flags", "clinical_input", "series_inventory", "data_card"])
+    s.add_argument("kind", choices=["findings", "flags", "clinical_input", "series_inventory", "data_card", "model_card"])
     s.add_argument("file")
     s.set_defaults(func=cmd_validate)
 
@@ -292,9 +310,17 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--no-convert", action="store_true", help="DICOM: checks only, no NIfTI (face not checked)")
     d.add_argument("--ocr", action="store_true", help="screen pixels for burned-in text (tesseract)")
     d.add_argument("--no-qa-sheet", action="store_true")
-    d.add_argument("--salt-file", help="reuse the secret salt of an earlier import (<id>.private/salt.txt) to keep its refs")
+    d.add_argument("--archive", action="append", metavar="FILE",
+                   help="archive (zip/tar) or file the source was received as (repeatable); its checksum and size go "
+                        "into the data card, every source file must be found in it, its name stays local"),
+    d.add_argument("--received", metavar="YYYY-MM-DD", help="date the source was received")
+    d.add_argument("--key-dir", help="key store for the secret salt of the refs, outside the data folders "
+                                     "(default: $TMJMRI_KEY_DIR or ~/.local/share/tmjmri/keys)")
     d.add_argument("--debug", action="store_true", help="show tracebacks (may contain source paths; local use only)")
     d.set_defaults(func=cmd_dataset_import)
+    d = dsub.add_parser("verify", help="check an imported dataset folder against files.sha256 and its data card")
+    d.add_argument("folder")
+    d.set_defaults(func=cmd_dataset_verify)
 
     args = p.parse_args(argv)
     return int(args.func(args) or 0)

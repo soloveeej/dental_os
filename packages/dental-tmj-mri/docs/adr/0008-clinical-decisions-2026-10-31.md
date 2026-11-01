@@ -22,4 +22,6 @@ provisional (assumption 13); the configuration hash is written into every report
 - Four points went back to the clinician (clinical-definitions, last section): the
   secondary construction, the cut-off table row, the Tanaka DOI, and two of our rules of old
   question 6 that the decisions did not address (slices with a normal closed disc do not vote
-  on reduction; summary `not_assessable` without a usable closed-mouth series).
+  on reduction; summary `not_assessable` without a usable closed-mouth series). All four were
+  decided on 2026-11-01 (ADR-0010, item 3; rules 0.3.0): the construction of Shaefer et al.
+  2012 replaces the one of item 1.

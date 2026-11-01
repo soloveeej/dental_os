@@ -94,10 +94,16 @@
       "required": [
         "date",
         "software",
+        "options",
+        "received",
+        "received_archives",
         "source_files",
         "source_bytes",
         "content_sha256",
-        "archives"
+        "source_coverage",
+        "archives",
+        "outputs_files",
+        "outputs_sha256"
       ],
       "additionalProperties": false,
       "properties": {
@@ -109,7 +115,11 @@
           "type": "object",
           "required": [
             "name",
-            "version"
+            "version",
+            "git_sha",
+            "git_dirty",
+            "package_sha256",
+            "environment"
           ],
           "properties": {
             "name": {
@@ -122,7 +132,98 @@
               "type": [
                 "string",
                 "null"
-              ]
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "git_dirty": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "true = uncommitted changes in the package, so git_sha does not describe the code that ran"
+            },
+            "package_sha256": {
+              "$ref": "#/$defs/sha256",
+              "description": "SHA-256 over the source files of the running tmjmri package (independent of git)."
+            },
+            "environment": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": "Tool versions (informational; explain a difference between imports)."
+            }
+          }
+        },
+        "options": {
+          "type": "object",
+          "required": [
+            "convert",
+            "ocr",
+            "qa_sheet"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "convert": {
+              "type": "boolean"
+            },
+            "ocr": {
+              "type": "boolean"
+            },
+            "qa_sheet": {
+              "type": "boolean"
+            }
+          }
+        },
+        "received": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "Date the source was received (decision 2026-11-01, item 2)."
+        },
+        "received_archives": {
+          "type": "array",
+          "description": "What the source was received as (archives or plain files), with checksums (decision 2026-11-01, item 2). File names are free text and stay in <id>.private/received_files.csv; the card shows a label and, when the checksum matches one the manifest declares, the manifest's name.",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "sha256",
+              "bytes",
+              "kind",
+              "declared_name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "^received_[0-9]+$"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "enum": [
+                  "zip",
+                  "tar",
+                  "file"
+                ]
+              },
+              "declared_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           }
         },
@@ -136,6 +237,25 @@
         },
         "content_sha256": {
           "$ref": "#/$defs/sha256"
+        },
+        "source_coverage": {
+          "type": "object",
+          "required": [
+            "files",
+            "covered"
+          ],
+          "additionalProperties": false,
+          "description": "Source files whose content matches a received file or archive member.",
+          "properties": {
+            "files": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "covered": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         },
         "archives": {
           "type": "array",
@@ -152,12 +272,20 @@
               "status": {
                 "enum": [
                   "verified",
-                  "mismatch",
-                  "not_present"
+                  "not_received"
                 ]
               }
             }
-          }
+          },
+          "description": "Archives with checksums declared by the manifest, matched by checksum against the received files."
+        },
+        "outputs_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputs_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 of files.sha256 (content hashes of every shareable file except the data card and the QA sheets; provenance.json included): the dataset hash a model records."
         }
       }
     },
@@ -330,7 +458,7 @@
         "policy": {
           "enum": [
             "check",
-            "public_source_exempt",
+            "crop_to_joints",
             "undecided"
           ]
         },

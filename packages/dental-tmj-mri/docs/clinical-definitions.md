@@ -1,12 +1,13 @@
-# Clinical definitions and labelling guide — v2
+# Clinical definitions and labelling guide — v2.1
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
-`docs/inputs/decisions-2026-10-31.md`, ADR-0008). Values and rules marked *provisional* are
-preliminary; the configuration hash is written into every report. Date: 2026-10-31.
-Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`), the amendments approved on
-2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the decisions of 2026-10-31
-(`docs/adr/0008-clinical-decisions-2026-10-31.md`) and the literature checks of 2026-10-30 and
-2026-10-31 (`docs/literature-check-2026-10-30.md`).
+`docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
+2026-11-01 (`docs/inputs/decisions-2026-11-01.md`, ADR-0010). Values and rules marked
+*provisional* are preliminary; the configuration hash is written into every report. Date:
+2026-11-01. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`), the
+amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
+decisions of 2026-10-31 and 2026-11-01 (ADR-0008, ADR-0010) and the literature checks of
+2026-10-30 and 2026-10-31 (`docs/literature-check-2026-10-30.md`).
 Executable form: `src/tmjmri/rules/tmj_rules.yaml` (decision tables; every rule carries its
 source). If this document and the YAML disagree, that is a defect.
 
@@ -16,9 +17,9 @@ which labels of external datasets are mapped (`docs/label-mapping.md`), and (3) 
 the clinician uses to confirm or reject each output in 10 seconds.
 
 **Markers.** `[verified]` verbatim from the primary source · `[secondary]` via a citing
-paper · `[unverified]` not found in accessible text · `[decision 2026-10-31]` the clinician's
-decision · `[our rule]` our decision (approved or pending, as stated) · `[provisional]`
-approved preliminary value (assumption 13).
+paper · `[unverified]` not found in accessible text · `[decision 2026-10-31]`,
+`[decision 2026-11-01]` the clinician's decision · `[our rule]` our decision (approved or
+pending, as stated) · `[provisional]` approved preliminary value (assumption 13).
 
 Every categorical output has an `indeterminate` and/or `not_assessable` state; every output
 carries continuous measurements where they exist, the rule id that produced it, and
@@ -66,7 +67,7 @@ Aggregation (amendment 2026-10-29) `[verified: Ahmad et al. 2009, "Scoring crite
   set; the category stays `displaced` (labels follow the worst-case rule). Basis: "disk
   positions of up to +15 degrees on medial tomograms and +30 degrees on lateral tomograms
   should be regarded as normal variations" `[verified: Rammelsberg et al. 1997, abstract]`.
-- `[our rule, not addressed on 2026-10-31]` Slices whose closed disc is normal do not vote on
+- `[our rule, approved 2026-11-01]` Slices whose closed disc is normal do not vote on
   reduction.
 
 ## 4.2 Disc position, closed mouth (maximal intercuspation)
@@ -100,19 +101,22 @@ to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive. `[decision 2026-10-
   axis of the oblique-sagittal image — a proxy whose head-tilt error is covered by
   `angle_uncertainty_deg` (assumption 16). Rammelsberg et al. measured to the line "tangential
   to the posterior-most aspect of the disk"; the DC/TMD criterion uses the PB junction.
-- **Secondary method `eminence_slope_perpendicular`** (Shaefer et al. 2012): a line from the
-  12:00 point of the fossa roof to the lowest posterior point of the eminence base; the
-  reference is the perpendicular to it; a PB angle > 0° anterior = anterior displacement.
-  Always computed and stored; used only for borderline angles and for the flag
-  `reference_methods_disagree`. Against arthralgia (58 joints): sensitivity 0.64 vs 0.94,
-  specificity 0.95 vs 0.36 for the 12:00 protocol `[verified: Shaefer et al. 2012, abstract
-  and full text]`. **Construction differs from the source:** the decision draws the
-  perpendicular through the condylar centre; Shaefer et al. draw it "from the midpoint of the
-  distance between the 12 o'clock position of the glenoid fossa and the most inferior
-  posterior point of the base of the articular eminence" and use "the point on the superior
-  surface of the condyle that intersects with" it as the reference `[verified, full text
-  §2.1]`. Both are implemented (`secondary_construction`, provisional: through the centre, as
-  decided); confirmation asked.
+- **Secondary method `eminence_slope_perpendicular`** (Shaefer et al. 2012), construction of
+  the source `[decision 2026-11-01, item 3(а); verified: Shaefer et al. 2012, full text §2.1
+  and §2.4.1]`: (a) the tangent to the posterior slope of the eminence = the line from the
+  12:00 point of the fossa roof to the lowest posterior point of the eminence base; (b) the
+  perpendicular to it, drawn "from the midpoint of the distance between" these two points;
+  the reference point is "the point on the superior surface of the condyle that intersects"
+  with (b) (on the fitted circle); (c) the line from the reference point to the PB /
+  bilaminar-zone junction. The angle between (b) and (c), measured at the reference point,
+  > 0° anterior = anterior displacement ("An angle greater than zero degrees was recorded as
+  anterior disc displacement"). Line (c) ends at the same landmark as the primary method
+  `[our reading: Shaefer et al. draw "the tangent to the posterior band"]`. Always computed and
+  stored; used only for borderline angles and for the flag `reference_methods_disagree`.
+  Against arthralgia (58 joints): sensitivity 0.64 vs 0.94, specificity 0.95 vs 0.36 for the
+  12:00 protocol `[verified: Shaefer et al. 2012, abstract and full text]`. The construction
+  of 2026-10-31 (perpendicular through the condylar centre, angle measured there) is
+  superseded; it stays selectable in `secondary_construction` but is not used.
 - **Borderline band** `angle_uncertainty_deg` = 5° `[decision 2026-10-31, item 5;
   provisional]`: a primary angle within 5° of ±15° is `borderline` (lower confidence, review).
   Near +15° the secondary method is consulted: if the two fall on different sides of their
@@ -128,7 +132,7 @@ to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive. `[decision 2026-10-
 `displaced_other` `[our rule]` for posterior, lateral and medial displacement (never counted
 as anterior disc displacement, always reviewed), and `not_assessable` when no usable
 closed-mouth series exists (the "cannot be assessed" state prompt §14 requires; `[our rule,
-not addressed on 2026-10-31]`). A displaced
+approved 2026-11-01]`). A displaced
 disc whose reduction cannot be assessed is `indeterminate`, never `ddwor`. A stuck disc gives
 `indeterminate` + `stuck_disc_suspected` in the summary and `stuck` in `disc_open.reduction`
 `[decision 2026-10-31, item 6]`. In κ for displacement, `not_visible`, `indeterminate` and
@@ -192,8 +196,10 @@ Categories `[verified: Ahmad et al. 2009]`: the condyle translated "(1) less tha
   open-mouth slice and the eminence apex (its lowest point), + anterior. Δ < −tol →
   `less_than_apex`; |Δ| ≤ tol → `to_apex`; Δ > tol → `beyond_apex`; tol =
   `apex_tolerance_mm` = 1.0 mm, or 2 × PixelSpacing if larger `[decision 2026-10-31, item 5;
-  provisional]`. The received table was cut after "Δ < −tol → less_than_apex;" (its basis
-  too); the two other branches are implemented as the symmetric band — confirmation asked.
+  branches confirmed: decision 2026-11-01, item 3(б); provisional]`. Basis: about 2 pixels of
+  localisation error of the top of the condylar head and of the eminence apex — an
+  assumption `[decision 2026-11-01]`. (The table received on 2026-10-31 had lost this row
+  because the bars of |Δ| were read as cell borders.)
 - Mobility = this category; there are no mm thresholds (RDC/TMD gives categories without mm,
   no validated mm thresholds exist) `[decision 2026-10-31, item 5]`. `condyle_translation_mm`
   is reported as a number without classification. Section 4.6 names "condyle anterior of the
@@ -352,19 +358,20 @@ MRI finding; data older than 30 days are ignored.
 ## Decisions of 2026-10-31 and questions raised by their check
 
 The eight open questions of v1 were decided on 2026-10-31 (ADR-0008). The check of the new
-sources (`literature-check-2026-10-30.md`, addendum of 2026-10-31) found:
+sources (`literature-check-2026-10-30.md`, addendum of 2026-10-31) raised four points, all
+resolved by the clinician on 2026-11-01 (`docs/inputs/decisions-2026-11-01.md`, item 3;
+ADR-0010):
 
-1. **Secondary method construction** (item 1): the decision draws the perpendicular through
-   the condylar centre; Shaefer et al. 2012 draw it from the midpoint of the fossa–eminence
-   line and take its intersection with the condylar surface. Both are implemented; the
-   decided one is active (provisional). Which one?
-2. **`apex_tolerance_mm` row cut off** (item 5): confirm |Δ| ≤ tol → `to_apex`, Δ > tol →
-   `beyond_apex`, and give the basis.
-3. **Tanaka et al. 2002 DOI**: the link in the decisions document (10.1259/dmfr/88397595) does
-   not resolve; PubMed gives doi:10.1038/sj.dmfr.4600713 (DMFR 31:305–312).
-4. Not addressed (two of our four rules in old question 6): slices whose closed disc is normal
-   do not vote on reduction; summary `not_assessable` when no usable closed-mouth series
-   exists (the state prompt §14 requires). Both stay in force until confirmed.
+1. **Secondary method construction**: the construction of Shaefer et al. 2012 (perpendicular
+   from the midpoint of the fossa–eminence line; reference point = its intersection with the
+   condylar surface) is active (4.2).
+2. **`apex_tolerance_mm`**: symmetric band as implemented — |Δ| ≤ tol → `to_apex`, Δ > tol →
+   `beyond_apex`; basis about 2 pixels of localisation error, an assumption, provisional (4.6).
+3. **Tanaka et al. 2002 DOI**: corrected to 10.1038/sj.dmfr.4600713 (DMFR 31:305–312); the
+   link in the decisions document (10.1259/dmfr/88397595) did not resolve.
+4. **Two of our rules of old question 6**: slices whose closed disc is normal do not vote on
+   reduction (4.1); summary `not_assessable` when no usable closed-mouth series exists (4.2) —
+   both approved.
 
 ## Changelog
 
@@ -374,3 +381,6 @@ sources (`literature-check-2026-10-30.md`, addendum of 2026-10-31) found:
   definition changed.
 - v2 (2026-10-31): decisions on open questions 1–8 applied (4.1, 4.2, 4.3, 4.6, 4.7, 4.8,
   4.10, 4.12, 4.13, 4.14, instrument data); new sources checked; rules 0.2.0.
+- v2.1 (2026-11-01): the four follow-up points resolved (4.1, 4.2, 4.6, Tanaka DOI): the
+  secondary 12:00 method uses the construction of Shaefer et al. 2012; apex tolerance
+  branches confirmed and its basis recorded; two of our rules approved; rules 0.3.0.

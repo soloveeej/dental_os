@@ -183,9 +183,9 @@ def test_refs_use_a_secret_salt_and_can_be_kept_across_imports(tmp_path):
     subjects = json.loads((res.out_dir / "splits.json").read_text())["subjects"]
     public = f"{data['id']}|{data['splits']['seed']}"
     assert make_ref("pt", "A01", public) not in subjects                  # not recomputable from the manifest
-    salt = (res.private_dir / "salt.txt").read_text().strip()
+    salt = res.key_file.read_text().strip()                               # kept in the key store
     assert len(salt) == 32 and make_ref("pt", "A01", salt) in subjects
-    again = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out2", salt=salt)
+    again = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out2")
     assert json.loads((again.out_dir / "splits.json").read_text())["subjects"] == subjects
 
 

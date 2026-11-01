@@ -16,6 +16,7 @@ SCHEMAS = {
     "series_inventory": "series_inventory.schema.json",
     "dataset_manifest": "dataset_manifest.schema.json",
     "data_card": "data_card.schema.json",
+    "model_card": "model_card.schema.json",
 }
 
 

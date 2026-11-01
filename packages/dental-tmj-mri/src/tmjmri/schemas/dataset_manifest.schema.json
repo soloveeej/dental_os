@@ -463,9 +463,10 @@
     "face_policy": {
       "enum": [
         "check",
-        "public_source_exempt",
+        "crop_to_joints",
         "undecided"
-      ]
+      ],
+      "description": "check: face check per volume, defacing or exclusion (ADR-0009, decision 5). crop_to_joints: whole-head data imported only as crops of the TMJ regions from a joint localization confirmed on the QA sheet; blocked while no such localization exists (decision 2026-11-01, item 1). undecided: blocked. Public data are not exempt."
     },
     "use": {
       "type": "array",

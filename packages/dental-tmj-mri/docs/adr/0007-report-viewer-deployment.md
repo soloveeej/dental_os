@@ -1,7 +1,8 @@
 # ADR-0007: Report, viewer, interoperability and deployment
 
-Status: **proposed** (2026-10-30); decided at the stage-R gate. Nothing here is built yet
-except the JSON schemas and the planner-flag generator.
+Status: **accepted** by the clinician on 2026-11-01 (`docs/inputs/decisions-2026-11-01.md`,
+item 4; proposed 2026-10-30). Nothing here is built yet except the JSON schemas and the
+planner-flag generator; the rest is built in stage R.
 
 ## Context
 
@@ -18,9 +19,9 @@ studies (key stays in the clinic, defacing for head MRI) or in the browser; no P
 receiving system is named; corrections are not a source of training data without a controlled
 process (prompt §7.9).
 
-## Decision (proposal)
+## Decision
 
-| Topic | Proposal for v1 | Alternative from the prompt | Reason |
+| Topic | v1 | Alternative from the prompt | Reason |
 |---|---|---|---|
 | Machine-readable report | `tmj_findings.json` (schema done) with measurements, rule trace, confidence, limitations | DICOM SR TID 1500 in v1 | No system consumes SR; all values are already in the JSON, so SR can be generated later without a schema change |
 | Human-readable report | HTML/PDF in Ukrainian and English, DC/TMD term + Ukrainian equivalent (`clinical-definitions.md`, Terminology), key slices as PNG with overlays | — | As asked |

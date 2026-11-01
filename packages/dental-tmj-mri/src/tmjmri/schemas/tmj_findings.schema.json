@@ -221,6 +221,7 @@
         "iz_criterion": {"$ref": "#/$defs/iz_criterion"},
         "reference_method": {"enum": ["condyle_centre_vertical", "eminence_slope_perpendicular", "frankfort_perpendicular", "none"], "description": "Primary 12:00 method that decided (decision 2026-10-31, item 1)."},
         "secondary_reference_method": {"enum": ["eminence_slope_perpendicular"], "description": "Used only for borderline angles and the reference_methods_disagree flag."},
+            "secondary_construction": {"enum": ["segment_midpoint", "through_condyle_centre"], "description": "segment_midpoint = Shaefer et al. 2012: perpendicular from the midpoint of the fossa-eminence line, angle measured where it meets the superior condylar surface (decision 2026-11-01)."},
         "pb_borderline": {"type": ["boolean", "null"], "description": "Primary angle within angle_uncertainty_deg of +-15 deg (central slice)."},
         "beyond_drace_10deg": {"type": ["boolean", "null"], "description": "|primary angle| > 10 deg (Drace & Enzmann 1990); a separate flag, never the criterion."},
         "per_slice": {

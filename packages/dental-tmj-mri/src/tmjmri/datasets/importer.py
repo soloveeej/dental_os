@@ -8,10 +8,16 @@ check (declared vs detected) -> scan of the shareable output for anything identi
 data card with the stage-1 gate criteria -> QA sheet.
 
 Shareable output: <out>/<id>/ (images, masks, items.jsonl, labels.jsonl, splits.json,
-data_card.json/.md, inventory.json, qa/). Local only: <out>/<id>.private/ (secret salt, map
-from refs to source paths and patient keys, source checksums) and, after an unmapped value,
-<out>/<id>.import_error.private.txt. The output is written to a partial folder and renamed at
+inventory.json, qa/, files.sha256, data_card.json/.md). Local only: <out>/<id>.private/ (map
+from refs to source paths and patient keys, source checksums, OCR review copies) and, after an
+unmapped value, <out>/<id>.import_error.private.txt. The secret salt of the refs lives in the
+key store (keys.py), apart from both. The output is written to a partial folder and renamed at
 the end, so a failed import never looks complete.
+
+Reproducibility (decision 2026-11-01, item 2): the data files carry no time; files.sha256
+lists every shareable file except the data card, and its hash is the dataset hash that models
+record. Re-importing the same source with the same key store, manifest and importer commit
+gives the same files.sha256 and the same split.
 """
 
 from __future__ import annotations
@@ -21,8 +27,9 @@ import datetime as _dt
 import hashlib
 import json
 import re
-import secrets
 import shutil
+import tarfile
+import zipfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,7 +40,9 @@ import numpy as np
 from .. import __version__
 from ..deid import face as F
 from ..ingest.convert import SIDECAR_KEYS
+from . import keys as K
 from . import labels as LB
+from . import provenance as PV
 from . import splits as SP
 from . import sources as SRC
 from .imageio import LPS_RAS, load_nifti, nifti_header_facts, save_nifti
@@ -59,14 +68,7 @@ class ImportResult:
     out_dir: Path
     private_dir: Path
     card: dict[str, Any]
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    key_file: Path | None = None
 
 
 def hash_sources(root: Path, rels: list[str]) -> tuple[list[str], int, str]:
@@ -74,19 +76,46 @@ def hash_sources(root: Path, rels: list[str]) -> tuple[list[str], int, str]:
     for rel in rels:
         p = root / rel
         total += p.stat().st_size
-        lines.append(f"{_sha256_file(p)}  {rel}")
+        lines.append(f"{PV.sha256_file(p)}  {rel}")
     content = hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
     return lines, total, content
 
 
-def _archives(root: Path, manifest: Manifest) -> list[dict[str, str]]:
-    out = []
-    for a in manifest.data["source"].get("archives") or []:
-        cands = [root / a["name"], root.parent / a["name"]]
-        found = next((c for c in cands if c.is_file()), None)
-        status = "not_present" if found is None else ("verified" if _sha256_file(found) == a["sha256"] else "mismatch")
-        out.append({"name": a["name"], "status": status})
-    return out
+def _declared_archives(manifest: Manifest, received: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Archives with a checksum declared by the manifest (e.g. published by the data owner),
+    matched by checksum (a renamed download still matches; a different file never does)."""
+    got = {r["sha256"] for r in received}
+    return [{"name": a["name"], "status": "verified" if a["sha256"] in got else "not_received"}
+            for a in manifest.data["source"].get("archives") or []]
+
+
+def _card_received(manifest: Manifest, received: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Received files as the shareable card shows them: no file names (free text), only a
+    label, the checksum, the size, the kind and the manifest's own name when declared."""
+    declared = {a["sha256"]: a["name"] for a in manifest.data["source"].get("archives") or []}
+    return [{"label": r["label"], "sha256": r["sha256"], "bytes": r["bytes"], "kind": r["kind"],
+             "declared_name": declared.get(r["sha256"])} for r in received]
+
+
+def _lock_down(folder: Path) -> None:
+    """Local-only folder: owner access only (it holds patient keys and source paths)."""
+    folder.chmod(0o700)
+    for p in folder.rglob("*"):
+        if p.is_symlink():
+            continue
+        p.chmod(0o700 if p.is_dir() else 0o600)
+
+
+def _received_date(value: str | None, today: _dt.date) -> str | None:
+    if value is None:
+        return None
+    try:
+        day = _dt.date.fromisoformat(value)
+    except ValueError:
+        raise ImportBlocked("--received must be a date YYYY-MM-DD") from None
+    if day > today + _dt.timedelta(days=1):   # one day of slack: the UTC date lags east of Greenwich
+        raise ImportBlocked("--received is in the future")
+    return day.isoformat()
 
 
 def _obligations(manifest: Manifest) -> list[str]:
@@ -259,10 +288,12 @@ def _joint_refs(items: list[SRC.Item]) -> dict[tuple, F.JointReference | None]:
     return {k: F.joint_reference(v) for k, v in per_key.items()}
 
 
-def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_image: int) -> dict[str, Any]:
+def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_image: int,
+              spacing_known: bool = True) -> dict[str, Any]:
     data, aff, _ = load_nifti(path)
-    risk = F.face_risk(data.shape, aff, ref, n_dims_image=n_dims_image)
-    act = F.decide(risk, ref, policy)
+    risk = F.face_risk(data.shape, aff, ref, n_dims_image=n_dims_image, spacing_known=spacing_known)
+    # a 2D image is never defaced (no joint geometry to place a cut): kept or excluded
+    act = F.decide(risk, ref if n_dims_image == 3 else None, policy)
     info = {"risk": risk["risk"], "basis": risk["basis"], "anterior_reach_mm": risk["anterior_reach_mm"],
             "action": act["action"], "reason": act["reason"], "voxels_zeroed": 0}
     if act["action"] == "deface":
@@ -324,7 +355,10 @@ def mask_on_image_grid(mask: np.ndarray, m_aff: np.ndarray, img_shape: tuple, im
     return moved
 
 
-def _write_mask(it: SRC.Item, root: Path, dest: Path, manifest: Manifest, image: Path) -> set[str]:
+def _write_mask(it: SRC.Item, root: Path, dest: Path, manifest: Manifest, image: Path,
+                deface_ref: F.JointReference | None = None) -> set[str]:
+    """Recode the mask onto its image's grid. When the image was defaced, the mask is cut at
+    the same plane (set to ``ignore``), so no label outlines the face."""
     values = manifest.data["source"]["masks"]["values"]
     img, img_aff, _ = load_nifti(image)
     if manifest.format == "nifti":
@@ -338,15 +372,15 @@ def _write_mask(it: SRC.Item, root: Path, dest: Path, manifest: Manifest, image:
         raise UnknownValue("masks/values", "non_integer_or_non_finite_mask_values")
     m = mask_on_image_grid(m, m_aff, img.shape, img_aff)
     out = np.zeros(m.shape, dtype=np.uint8)
-    present: set[str] = set()
     for native in np.unique(m):
         key = str(int(native))
         if key not in values:
             raise UnknownValue("masks/values", key)
-        structure = values[key]
-        out[m == native] = LB.MASK_VALUES[structure]
-        if structure not in ("background", "ignore"):
-            present.add(structure)
+        out[m == native] = LB.MASK_VALUES[values[key]]
+    if deface_ref is not None:
+        out, _ = F.deface(out, img_aff, deface_ref, fill=LB.MASK_VALUES["ignore"])
+    present = {name for name, code in LB.MASK_VALUES.items()
+               if name not in ("background", "ignore") and bool((out == code).any())}
     target = dest / "masks" / it.subject_ref / f"{it.item_ref}_mask.nii.gz"
     save_nifti(target, out, img_aff)
     return present
@@ -472,15 +506,31 @@ def _composition(items: list[SRC.Item]) -> dict[str, dict[str, int]]:
 # ------------------------------------------------------------------------------- main
 def import_dataset(manifest_ref: str | Path, source: str | Path, out: str | Path, *, convert: bool = True,
                    ocr: bool = False, qa_sheet: bool = True, now: _dt.datetime | None = None,
-                   git_sha: str | None = None, salt: str | None = None) -> ImportResult:
-    """Import one dataset. `salt`: reuse the secret of an earlier import (its .private/salt.txt)
-    to keep the same refs; by default a new random secret is drawn and kept in .private."""
+                   git_sha: str | None = None, git_dirty: bool | None = None, salt: str | None = None,
+                   key_dir: str | Path | None = None, archives: list[str | Path] | None = None,
+                   received: str | None = None) -> ImportResult:
+    """Import one dataset.
+
+    * ``archives``/``received``: the archive(s) the source was unpacked from and the date they
+      were received; recorded with their checksums (the stage-1 gate needs both).
+    * ``git_sha``/``git_dirty``: commit of the importer; unknown or uncommitted changes leave
+      the gate unmet.
+    * The salt of the refs comes from the key store (``key_dir``, default
+      :func:`keys.default_key_dir`) and is created there on first import. ``salt`` overrides
+      it (tests).
+    """
     m = load_manifest(manifest_ref)
     errs = LB.label_map_errors(m.data)
     if errs:
         raise ManifestError("label map is not valid:\n  " + "\n  ".join(errs[:30]))
     if m.data["face_policy"] == "undecided":
         raise ImportBlocked("face policy of this dataset is undecided (decision requested): not imported")
+    if m.data["face_policy"] == "crop_to_joints":
+        # Decision 2026-11-01, item 1: whole-head data only as crops of the TMJ regions, from a
+        # joint localization confirmed on the QA sheet. No localization exists yet, so the
+        # crop path is not built and the dataset stays blocked.
+        raise ImportBlocked("this dataset is imported only as TMJ crops from a joint localization confirmed "
+                            "on the QA sheet (decision 2026-11-01); no localization exists yet: not imported")
     if m.data["licence"]["cloud_processing"] == "forbidden":
         raise ImportBlocked("the licence forbids cloud processing: dataset not used (answers, question 3)")
     root, out_root = Path(source), Path(out)
@@ -489,38 +539,73 @@ def import_dataset(manifest_ref: str | Path, source: str | Path, out: str | Path
     dest, private = out_root / m.id, out_root / f"{m.id}.private"
     if dest.exists() or private.exists():
         raise ImportBlocked(f"output for '{m.id}' exists already: remove it or choose another --out")
+    stamp = now or _dt.datetime.now(_dt.timezone.utc)
+    received_on = _received_date(received, stamp.date())
+    try:
+        received_files = PV.received_items(archives)
+    except FileNotFoundError:
+        raise ImportBlocked("an --archive file was not found") from None
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile, tarfile.TarError) as exc:
+        raise ImportBlocked(f"an --archive file could not be read ({type(exc).__name__})") from None
+    key_file = None
+    if salt is None:
+        kdir = Path(key_dir).expanduser() if key_dir else K.default_key_dir()
+        try:
+            K.check_apart(kdir, root, out_root)
+            salt, _ = K.salt_for(m.id, kdir)
+        except K.KeyStoreError as exc:
+            raise ImportBlocked(str(exc)) from None
+        key_file = kdir / f"{m.id}.salt"
     tmp, tmp_private = out_root / f".{m.id}.partial", out_root / f".{m.id}.private.partial"
     for p in (tmp, tmp_private):
         if p.exists():
             shutil.rmtree(p)
     tmp.mkdir(parents=True)
-    tmp_private.mkdir(parents=True)
+    tmp_private.mkdir(parents=True, mode=0o700)
     error_file = out_root / f"{m.id}.import_error.private.txt"
     error_file.unlink(missing_ok=True)
     try:
-        card = _run(m, root, tmp, tmp_private, convert=convert, ocr=ocr, qa_sheet=qa_sheet, now=now,
-                    git_sha=git_sha, salt=salt or secrets.token_hex(16))
+        card = _run(m, root, tmp, tmp_private, convert=convert, ocr=ocr, qa_sheet=qa_sheet, now=stamp,
+                    git_sha=git_sha, git_dirty=git_dirty, salt=salt, received_on=received_on,
+                    received_files=received_files)
+        _lock_down(tmp_private)
     except BaseException as exc:
         shutil.rmtree(tmp, ignore_errors=True)
         shutil.rmtree(tmp_private, ignore_errors=True)
         if isinstance(exc, UnknownValue):
             # local only: the operator needs the value to extend the manifest map
             error_file.write_text(f"{exc.what}\t{exc.value!r}\n", encoding="utf-8")
+            error_file.chmod(0o600)
         raise
     tmp.rename(dest)
     tmp_private.rename(private)
-    return ImportResult(dest, private, card)
+    return ImportResult(dest, private, card, key_file)
 
 
 def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, ocr: bool, qa_sheet: bool,
-         now: _dt.datetime | None, git_sha: str | None, salt: str) -> dict[str, Any]:
+         now: _dt.datetime, git_sha: str | None, git_dirty: bool | None, salt: str, received_on: str | None,
+         received_files: list[dict[str, Any]]) -> dict[str, Any]:
     from ..schemas import validate
 
-    (private / "salt.txt").write_text(salt + "\n", encoding="utf-8")
     rels_all = SRC.list_files(root, None, None)
     lines, nbytes, content = hash_sources(root, rels_all)
     (private / "checksums.sha256").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    archives = _archives(root, m)
+    archives = _declared_archives(m, received_files)
+    received_archives = _card_received(m, received_files)
+    # every source file must come from what was received (an archive member or a plain file)
+    members = set().union(*(r["members"] for r in received_files)) if received_files else set()
+    uncovered = [line.split("  ", 1)[1] for line in lines if line.split("  ", 1)[0] not in members]
+    coverage = {"files": len(lines), "covered": len(lines) - len(uncovered)}
+    with open(private / "received_files.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["label", "file_name", "sha256", "bytes", "kind"])
+        for r in received_files:
+            w.writerow([r["label"], r["name"], r["sha256"], r["bytes"], r["kind"]])
+    if received_files and uncovered:
+        (private / "source_files_not_received.txt").write_text("\n".join(uncovered) + "\n", encoding="utf-8")
+    options = {"convert": convert, "ocr": ocr, "qa_sheet": qa_sheet}
+    environment = PV.environment(dcm2niix=m.format == "dicom_tree" and convert, ocr=ocr)
+    package_sha256 = PV.package_sha256()
 
     skipped: dict[str, int] = {}
     inventory = None
@@ -562,9 +647,10 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
                 it.excluded = f"conversion_failed:{type(exc).__name__.lower()}"
                 paths = []
             n_dims = 2 if m.format == "image_2d" else 3
+            spacing_known = m.format != "image_2d" or bool(m.data["orientation_2d"].get("pixel_spacing_mm"))
             infos = []
             for p in paths:
-                info = _face_one(p, refs.get(_ref_key(it)), policy, n_dims)
+                info = _face_one(p, refs.get(_ref_key(it)), policy, n_dims, spacing_known)
                 infos.append(info)
                 face_basis[info["basis"]] += 1
                 if info["action"] == "exclude":
@@ -587,7 +673,8 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
                 ocr_excluded += 1
             if it.mask_rel and it_out and not it.excluded:
                 try:
-                    mask_counts.update(_write_mask(it, root, dest, m, dest / it_out[0]))
+                    cut = refs.get(_ref_key(it)) if face and face["action"] == "deface" else None
+                    mask_counts.update(_write_mask(it, root, dest, m, dest / it_out[0], deface_ref=cut))
                     it_out.append(f"masks/{it.subject_ref}/{it.item_ref}_mask.nii.gz")
                 except MaskMismatch as exc:
                     _remove_outputs(dest, it_out)
@@ -642,6 +729,7 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
     (dest / "splits.json").write_text(json.dumps({"subjects": dict(sorted(subjects.items())),
                                                   "summary": split_summary}, indent=2) + "\n", encoding="utf-8")
     if inventory is not None:
+        inventory.pop("generated_at", None)   # no time in the data files; the card has the date
         validate("series_inventory", inventory)
         (dest / "inventory.json").write_text(json.dumps(inventory, ensure_ascii=False, indent=2) + "\n",
                                              encoding="utf-8")
@@ -677,7 +765,8 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
     if m.data["labels"]["level"] != "none":
         limitations.append("opening_adequacy_not_in_labels")
 
-    def card_doc(output_findings: list[dict[str, Any]], qa_note: str | None) -> dict[str, Any]:
+    def card_doc(output_findings: list[dict[str, Any]], qa_note: str | None,
+                 outputs: tuple[int, str] = (0, "0" * 64)) -> dict[str, Any]:
         leaks = sum(f["count"] for f in output_findings)
         reasons = []
         if not labelled:
@@ -688,12 +777,26 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
             reasons.append("output_phi_leaks")
         if m.format == "image_2d" and not ocr:
             reasons.append("burned_in_text_not_screened")
+        if m.format == "image_2d" and not m.data["orientation_2d"]["verified"]:
+            # the QA sheet check confirms the declared orientation and that the images show the
+            # TMJ region, not a face (a 2D slice is never defaced)
+            reasons.append("qa_sheet_not_verified")
         if m.format == "dicom_tree" and not convert:
             reasons.append("dry_run_face_not_checked")
         if notes.get("patient_id_missing_study_used"):
             reasons.append("patient_grouping_uncertain")
         if split_summary["leakage_check"] != "pass":
             reasons.append("split_leakage")
+        if not received_archives or not received_on:
+            reasons.append("source_archive_not_recorded")
+        elif coverage["covered"] < coverage["files"]:
+            reasons.append("source_not_from_received_files")
+        if archives and any(r["declared_name"] is None for r in received_archives):
+            reasons.append("received_file_not_declared_by_manifest")
+        if not git_sha or git_dirty is None:
+            reasons.append("importer_commit_unknown")
+        elif git_dirty:
+            reasons.append("importer_uncommitted_changes")
         findings = output_findings + source_findings
         if ocr_excluded:
             findings = findings + [{"code": "output:burned_in_text_items_excluded", "count": ocr_excluded,
@@ -705,10 +808,15 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
                         "citation": m.data.get("citation"), "manifest_sha256": m.sha256, "manifest_status": m.status},
             "licence": m.data["licence"],
             "obligations": _obligations(m),
-            "import": {"date": (now or _dt.datetime.now(_dt.timezone.utc)).isoformat(timespec="seconds"),
-                       "software": {"name": "dental-tmj-mri", "version": __version__, "git_sha": git_sha},
+            "import": {"date": now.isoformat(timespec="seconds"),
+                       "software": {"name": "dental-tmj-mri", "version": __version__, "git_sha": git_sha,
+                                    "git_dirty": git_dirty, "package_sha256": package_sha256,
+                                    "environment": environment},
+                       "options": options,
+                       "received": received_on, "received_archives": received_archives,
                        "source_files": len(rels_all), "source_bytes": nbytes, "content_sha256": content,
-                       "archives": archives},
+                       "source_coverage": coverage,
+                       "archives": archives, "outputs_files": outputs[0], "outputs_sha256": outputs[1]},
             "counts": {"subjects": len({it.subject_key for it in items}),
                        "items": len(items) + sum(skipped.values()),
                        "items_kept": sum(1 for it in items if not it.excluded),
@@ -752,17 +860,22 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
         except Exception as exc:  # the QA sheet never decides an import
             qa_note = f"qa_sheet_failed:{type(exc).__name__.lower()}"
 
-    # write the card, scan everything shareable (the card included), then write the final card
+    # provenance.json (what defines the import) -> files.sha256 (dataset hash) -> data card;
+    # everything shareable is scanned and the three are rewritten until the findings settle
     from .card import render_markdown
 
     secret = _secret_strings(root, m, items)
-    card = card_doc([], qa_note)
-    for _ in range(2):
+    findings: list[dict[str, Any]] = []
+    for _ in range(3):
+        PV.write_provenance(dest, card_doc(findings, qa_note))
+        card = card_doc(findings, qa_note, PV.write_file_hashes(dest))
         validate("data_card", card)
         (dest / "data_card.json").write_text(json.dumps(card, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (dest / "data_card.md").write_text(render_markdown(card), encoding="utf-8")
-        card = card_doc(_scan_output(dest, secret), qa_note)
-    validate("data_card", card)
-    (dest / "data_card.json").write_text(json.dumps(card, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (dest / "data_card.md").write_text(render_markdown(card), encoding="utf-8")
+        new = _scan_output(dest, secret)
+        if new == findings:
+            break
+        findings = new
+    else:
+        raise RuntimeError("output scan did not settle")
     return card

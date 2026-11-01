@@ -11,7 +11,7 @@ Legend: **NC** = non-commercial only; **DUA** = data-use agreement / request to 
 
 | Dataset | What it gives us | Licence and terms (verified) | Use in this project |
 |---|---|---|---|
-| **IXI** — brain-development.org/ixi-dataset | ~600 healthy subjects; T1, T2, PD, MRA, DWI; NIfTI. Hammersmith Philips 3 T, Guy's Philips 1.5 T, IOP GE 1.5 T | "This data is made available under the Creative Commons CC BY-SA 3.0 license." Acknowledge the source. | Self-supervised pre-training, PD contrast, condyle/fossa localisation where the FOV reaches the TMJ. Share-alike applies to redistributed derivatives. Whole-head volumes with faces: face policy undecided (decision requested, ADR-0009); manifest `ixi` refuses the import until then. |
+| **IXI** — brain-development.org/ixi-dataset | ~600 healthy subjects; T1, T2, PD, MRA, DWI; NIfTI. Hammersmith Philips 3 T, Guy's Philips 1.5 T, IOP GE 1.5 T | "This data is made available under the Creative Commons CC BY-SA 3.0 license." Acknowledge the source. | Self-supervised pre-training, PD contrast, condyle/fossa localisation where the FOV reaches the TMJ. Share-alike applies to redistributed derivatives. Whole-head volumes with faces: no exemption for public data; imported only as TMJ crops from a joint localization confirmed on the QA sheet (decision 2026-11-01, ADR-0010); manifest `ixi` (`face_policy: crop_to_joints`) refuses the import until such a localization exists. |
 | **SynthRAD2025** — Zenodo 14918089 / 14918213, synthrad2025.grand-challenge.org/data, arXiv 2502.17609 | 890 MRI–CT pairs (340 head-and-neck), .mha, faces defaced | "Data from centers A, B, C, and E is provided under a CC-BY-NC 4.0 International license"; centre D only under a "Limited Use License Center D" valid for the challenge, data "must be deleted" when it ends | **NC.** Use centres A (Philips Ingenia, T1w TFE Dixon) and C (Siemens Avanto, T1w TSE) for head-and-neck MR→CT (stage в). **Exclude centre D** (Siemens Skyra/Prisma Vibe Dixon): our use is not the challenge. |
 | **HaN-Seg** — Zenodo 7442914 | 42 patients, CT + T1 MR (GE Optima MR450w), NRRD; OAR masks on CT incl. mandible; no TMJ structure | CC BY-NC-ND 4.0; citing Podobnik et al., Med Phys 2023 is mandatory | **NC, no derivatives may be shared.** Optional CT/MR mandible pre-training; never redistribute adapted data or masks. |
 | **SegRap2023** — segrap2023.grand-challenge.org | 200 nasopharyngeal-carcinoma patients, 400 CT (Siemens); OARs include "Temporomandibular joint left/right" and mandible | **Licence NOT FOUND.** "Participants should use the data only by themselves"; "Redistribution or transfer of data or data links are not allowed." After the challenge the training set "can be accessed without any requirement" | Candidate for the CBCT/CT TMJ module (в′). Read the end-user agreement before download. |
@@ -38,7 +38,11 @@ content of each request is in `docs/data-requests.md`.
 ## Rules for every dataset
 
 - Record the exact version, download date, checksum and licence text in the data card of the
-  imported set (stage 1: `tmjmri dataset import` writes them; ADR-0009).
+  imported set (stage 1: `tmjmri dataset import --archive <file> --received <date>` writes the
+  archive's size and SHA-256 — its file name stays local — the date, how many source files were
+  found in it and the importer commit; ADR-0009, ADR-0010). Where the publisher gives checksums,
+  put them in the manifest (`source.archives`): a received file that matches none keeps the gate
+  unmet.
 - No redistribution; no attempt at re-identification; attribution as each licence requires.
 - NC datasets (SynthRAD2025, HaN-Seg, Radiopaedia, DUA cohorts) bind every derivative model to
   non-commercial use. Keep a per-model list of the data it was trained on (model card).

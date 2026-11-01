@@ -15,6 +15,10 @@ decided: the four clinical follow-up points below, ADR-0007, the risk scales and
 repository. Gate criterion (2) — 100 % of series classified on real data — is tested on each
 dataset in stage 1 (`docs/gates/stage-1.md`).
 
+**Carried-over items decided on 2026-11-01** (ADR-0010): the four follow-up points (rules
+0.3.0, clinical-definitions v2.1); ADR-0007 accepted; risk scales approved as preliminary; the
+clinician creates the GitHub repository.
+
 ## Deliverables (prompt §13 stage 0, answers of 2026-10-29)
 
 | Deliverable | Where | Status |

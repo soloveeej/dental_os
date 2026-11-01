@@ -1,8 +1,8 @@
 # ADR-0009: Stage-1 data import — manifests, data cards, splits, face handling
 
-Status: accepted for implementation (2026-10-31). Engineering decisions of stage 1; the
-points marked **decision requested** go to the clinician at the stage-1 gate
-(`docs/gates/stage-1.md`). No clinical definition is changed.
+Status: accepted for implementation (2026-10-31); the two points that went to the clinician
+(IXI face policy, content hashes instead of DVC) decided on 2026-11-01 (ADR-0010). Engineering
+decisions of stage 1. No clinical definition is changed.
 
 ## Context
 
@@ -44,20 +44,28 @@ series; DVC tracking.
    a volume reaching no more than 35 mm anterior to the joints; with both joints known, a slab
    (≤ 60 mm along its slice axis) that does not cross the midline; with one joint known, a
    sagittal slab lying over that joint. Everything else that reaches forward is defaced by
-   zeroing every voxel anterior to the cut plane (condyle, fossa and eminence kept). Without a
-   joint reference the face cannot be placed and the volume is excluded. A single 2D image is
-   not a face risk. Public whole-head data: per-manifest `face_policy`; `undecided` blocks the
-   import.
+   zeroing every voxel anterior to the cut plane (condyle, fossa and eminence kept); its mask
+   is cut at the same plane (set to `ignore`), so no label outlines the face. Without a joint
+   reference the face cannot be placed and the volume is excluded. A single 2D image is not
+   defaced: with a declared pixel size, an image wider than the stage-0 large-FOV limit
+   (200 mm) is excluded; in every case a 2D dataset passes the gate only after its QA sheet
+   was checked (`orientation_2d.verified`: orientation and TMJ-region content). No dataset is
+   exempt, public ones included (decision 2026-11-01).
+   Whole-head data without TMJ series (IXI) take `face_policy: crop_to_joints`: imported only
+   as crops of the TMJ regions from a joint localization the QA sheet confirms; the import is
+   blocked until such a localization exists, and the crop path is built then. `undecided`
+   blocks the import.
 6. **Clean headers.** Every output NIfTI is rewritten with blank text fields and no
    extensions. Check of 2026-10-31: dcm2niix (v1.0.20261029) writes `Time=<AcquisitionTime>`
    into the NIfTI `descrip` field even with `-ba y`; the stage-0 `tmjmri convert` now scrubs
    it too.
 7. **Outputs.** `<out>/<id>/` is shareable (NIfTI + technical JSON, masks, items, labels,
-   splits, data card, inventory, QA sheet); `<out>/<id>.private/` holds a random secret salt
-   for the refs (reuse it with `--salt-file` to keep refs across imports), the map from refs to
-   source paths and patient keys, the per-file checksums and the review sheet of OCR-excluded
-   items, and stays where the import ran. The import writes to a partial folder and renames it
-   at the end; after an unmapped value only a local error note is left.
+   splits, inventory, QA sheet, `provenance.json`, `files.sha256`, data card);
+   `<out>/<id>.private/` (owner-only: folder 0700, files 0600) holds the map from refs to
+   source paths and patient keys, the per-file checksums of the source, the names of the
+   received files and the review sheet of OCR-excluded items, and stays where the import ran. The secret salt of the
+   refs is in the key store, apart from both (decision 8). The import writes to a partial
+   folder and renames it at the end; after an unmapped value only a local error note is left.
 7a. **What counts as a PHI leak**: the shareable output is scanned after writing — NIfTI header
    text, sidecar keys outside the allowlist, and any source string (patient keys, file and
    folder names, metadata-table cells outside the manifest vocabulary) in any shareable file or
@@ -71,11 +79,41 @@ series; DVC tracking.
    anything else excludes the item, labels are never resampled). With `--ocr` the written
    pixels are screened and a suspected item is excluded; a 2D dataset passes the gate only after
    this screen.
-8. **Content hashes instead of DVC** — **decision requested** (deviation from the plan). The
-   data card records the dataset content hash (SHA-256 over per-file hashes) and the manifest
-   hash; model cards will cite them. Reason: one user and no shared remote, and data-use
-   agreements may require deleting the data after training, which conflicts with keeping
-   copies in a DVC remote. DVC can be added when a remote exists.
+8. **Content hashes instead of DVC** — accepted on 2026-11-01 with four conditions
+   (ADR-0010, item 2). Reason: one user and no shared remote, and data-use agreements may
+   require deleting the data after training, which conflicts with keeping copies in a DVC
+   remote. DVC can be added when a remote exists.
+   - The data card records the source: what it was received as (`--archive`: zip/tar archives
+     or plain files; label, kind, size, SHA-256 — file names are free text and stay in
+     `.private/received_files.csv`; a manifest-declared name is shown when the checksum
+     matches one the manifest declares), the date received (`--received`), the content hash
+     of the unpacked files and how many of them were found among the received archive members
+     or files; and the importer commit with its state and a hash of the package source
+     (`git_sha`, `git_dirty`, `package_sha256`). Gate reasons: `source_archive_not_recorded`,
+     `source_not_from_received_files`, `received_file_not_declared_by_manifest`,
+     `importer_commit_unknown` (no commit, or the package is not a tracked part of the
+     checkout, e.g. an installed copy), `importer_uncommitted_changes` (any change or untracked
+     file under the package, whatever the local git settings).
+   - Data files carry no time; `provenance.json` holds what defines the import (dataset and
+     manifest hash, licence, received files, date, coverage, importer, options, gate);
+     `files.sha256` lists content hashes (`.gz` decompressed, `.png` as decoded pixels, so
+     another zlib build gives the same list) of every shareable file except the data card and
+     the QA sheets, provenance included; its SHA-256 is the dataset hash. Tool versions are in
+     the data card (they explain a difference, they do not define the data). A re-import of
+     the same source with the same key store, manifest and commit gives the same
+     `files.sha256` and split (tested for 2D, NIfTI and DICOM sources on different days).
+   - The salt of the refs lives in a key store (`datasets/keys.py`: `--key-dir`,
+     `$TMJMRI_KEY_DIR`, default `~/.local/share/tmjmri/keys`; one file per dataset). Refused:
+     a key folder inside the source, the output or the code repository, or one holding the
+     data (compared by path and by device and inode); a key folder or salt file others can
+     read or write; a salt file that is a link. `*.salt` is git-ignored.
+   - Every model card lists the datasets it used by dataset hash, manifest hash and splits
+     (`model_card.schema.json`). `integrity.dataset_reference` verifies the folder first —
+     every file against `files.sha256`, no links, the data card against `provenance.json` —
+     and refuses a dataset whose gate is not met unless the model explicitly accepts the open
+     reason (only `no_tmj_labels`, e.g. for pre-training; recorded in the card).
+     `integrity.verify_model_card` checks a model card against the dataset folders;
+     `tmjmri dataset verify` checks a folder.
 9. **Reformatting** of 3D isotropic series (`ingest/reformat.py`): trilinear resampling onto
    planes in patient coordinates; oblique-sagittal / oblique-coronal need the condyle's long
    axis, which stage (а) measures — no population angle is assumed; true sagittal / coronal now.
@@ -99,13 +137,12 @@ series; DVC tracking.
 | Split ratios 0.7 / 0.15 / 0.15 | templates | ours |
 | 12 images per QA sheet | `datasets/qa.py` | ours |
 
-## Decisions requested
+## Decided on 2026-11-01 (ADR-0010)
 
-1. **IXI face policy.** IXI volumes are public whole-head scans with faces and no TMJ series to
-   place a cut plane; they would be downloaded straight to the pod. Options: (a) exempt public
-   data from the face rule; (b) use IXI only after stage (а) can crop to the TMJ region; (c) not
-   use IXI. Until decided the import refuses it.
-2. **DVC** replaced by content hashes (decision 8).
+1. **IXI face policy**: option (b) — IXI only as TMJ crops from a joint localization confirmed
+   on the QA sheet (any method, not necessarily the stage-(а) model); no exemption for public
+   data; blocked until then (decision 5).
+2. **DVC replaced by content hashes**, with four conditions (decision 8).
 
 ## Independent review (2026-11-01)
 
@@ -116,6 +153,15 @@ seed, and non-MR DICOM objects (photographs, screen captures) being exported. Al
 before the first commit of stage 1 (decisions 4, 5, 7, 7a, 7b above; `tmjmri convert` now
 scrubs files also when a later series fails) and each has a regression test in
 `tests/test_datasets_review.py`.
+
+A second independent review (2026-11-01) checked the changes for the decisions of that day
+(ADR-0010). It confirmed the Shaefer construction against an independent 2D implementation
+(3,881 random oblique cases) and found 13 problems, the most serious: the received archive's
+file name (free text) reached the shareable data card; the data card was not covered by the
+dataset hash, so a forged card passed verification; an installed copy of the package or a git
+setting hiding untracked files could be reported as a clean commit; any file was accepted as
+"the archive"; masks were not cut where their image was defaced. All are fixed (decisions 5, 7
+and 8 above) with tests in `tests/test_datasets_provenance.py` and `tests/test_clock_geometry.py`.
 
 ## Consequences
 

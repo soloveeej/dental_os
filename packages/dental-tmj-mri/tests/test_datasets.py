@@ -7,6 +7,7 @@ import csv
 import gzip
 import json
 import shutil
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,7 @@ from tmjmri.datasets import labels as LB
 from tmjmri.datasets import splits as SP
 from tmjmri.datasets.imageio import LPS_RAS, affine_2d, load_nifti, save_nifti, voxel_to_patient
 from tmjmri.datasets.importer import ImportBlocked, import_dataset
-from tmjmri.datasets.manifest import UnknownValue, load_manifest, manifest_errors, packaged_manifests
+from tmjmri.datasets.manifest import ManifestError, UnknownValue, load_manifest, manifest_errors, packaged_manifests
 from tmjmri.deid import face as F
 from tmjmri.ingest import reformat as RF
 from tmjmri.schemas import validation_errors
@@ -31,6 +32,19 @@ def _manifest(name: str, **changes) -> dict:
     data = copy.deepcopy(load_manifest(name).data)
     data.update(changes)
     return data
+
+
+def _prov(tmp: Path, src: Path) -> dict:
+    """What a gate-passing import must record (decision 2026-11-01, item 2): the archive the
+    source came from (here a zip of the synthetic source, as a data owner would send it), the
+    date it was received and a clean importer commit."""
+    arc = tmp / f"{src.name}_received.zip"
+    if not arc.exists():
+        with zipfile.ZipFile(arc, "w") as zf:
+            for f in sorted(src.rglob("*")):
+                if f.is_file():
+                    zf.write(f, "delivery/" + f.relative_to(src).as_posix())
+    return {"archives": [arc], "received": "2026-11-01", "git_sha": "a" * 40, "git_dirty": False}
 
 
 def _write_manifest(tmp: Path, data: dict) -> Path:
@@ -216,7 +230,11 @@ def test_without_joint_reference_the_face_cannot_be_placed_and_the_volume_is_exc
     assert F.decide(r, None, "check")["action"] == "exclude"
     shape, aff = _slab([-50.0, 10.0, -20.0], [1.0, 0.3, 0.0])            # even a TMJ slab: no reference, no upload
     assert F.decide(F.face_risk(shape, aff, None), None, "check")["action"] == "exclude"
-    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2)["risk"] == "no"
+    half = np.diag([0.5, 0.5, 1.0, 1.0])
+    assert F.face_risk((256, 256, 1), half, None, n_dims_image=2)["risk"] == "no"           # 128 mm: a TMJ image
+    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2)["basis"] == "large_fov_2d"   # 256 mm
+    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2,
+                       spacing_known=False)["basis"] == "single_2d_slice_fov_unknown"
 
 
 def test_one_known_joint_keeps_only_a_sagittal_slab_over_it():
@@ -310,7 +328,7 @@ def _image2d_manifest(tmp_path: Path, dataset_id: str) -> Path:
 def test_import_2d_cohort_end_to_end(tmp_path):
     src = tmp_path / "src"
     _image2d_cohort(src)
-    res = import_dataset(_image2d_manifest(tmp_path, "synth_2d"), src, tmp_path / "out")
+    res = import_dataset(_image2d_manifest(tmp_path, "synth_2d"), src, tmp_path / "out", **_prov(tmp_path, src))
     card = res.card
     assert not validation_errors("data_card", card)
     assert card["counts"]["items_kept"] == 12 and card["counts"]["subjects"] == 3
@@ -319,7 +337,7 @@ def test_import_2d_cohort_end_to_end(tmp_path):
     assert card["classification_check"]["classified_pct"] == 100.0
     g = card["gate_stage1"]
     assert g["labelled_tmj_cohort"] and g["zero_phi_leaks"] and not g["met"]
-    assert g["reasons"] == ["burned_in_text_not_screened"]
+    assert g["reasons"] == ["burned_in_text_not_screened", "qa_sheet_not_verified"]
     assert "orientation_2d_not_verified" in card["limitations"]
     assert "pixel_spacing_unknown_mm_outputs_not_assessable" in card["limitations"]
     items = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
@@ -376,7 +394,7 @@ def test_import_nifti_with_masks(tmp_path):
     src = tmp_path / "src"
     _nifti_cohort(src)
     data = _manifest("template_nifti_masks", id="synth_nifti", status="unverified_layout")
-    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out")
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
     card = res.card
     assert card["counts"]["items_kept"] == 4 and card["labels"]["masks"] == {"disc": 4}
     assert card["face"]["kept"] == 4 and card["face"]["by_basis"] == {"joint_reference": 4}
@@ -398,8 +416,17 @@ def test_unknown_mask_value_stops_the_import(tmp_path):
 def test_import_is_blocked_for_undecided_face_policy_forbidden_cloud_and_existing_output(tmp_path):
     src = tmp_path / "src"
     _nifti_cohort(src)
-    with pytest.raises(ImportBlocked, match="face policy"):
+    # IXI (decision 2026-11-01, item 1): only TMJ crops from a confirmed joint localization
+    with pytest.raises(ImportBlocked, match="TMJ crops"):
         import_dataset("ixi", src, tmp_path / "out")
+    data = _manifest("template_nifti_masks", id="synth_undecided", face_policy="undecided")
+    with pytest.raises(ImportBlocked, match="undecided"):
+        import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out")
+    data = _manifest("template_nifti_masks", id="synth_exempt", face_policy="public_source_exempt")
+    with pytest.raises(ManifestError):                     # no exemption for public data
+        import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out")
+    with pytest.raises(ValueError):
+        F.decide({"risk": "yes", "basis": "x"}, None, "public_source_exempt")
     data = _manifest("template_nifti_masks", id="synth_forbidden")
     data["licence"]["cloud_processing"] = "forbidden"
     with pytest.raises(ImportBlocked, match="forbids cloud"):
@@ -434,7 +461,7 @@ def _dicom_manifest(tmp_path: Path, **split_changes) -> Path:
 def test_import_dicom_dry_run_checks_without_conversion(tmp_path):
     src = tmp_path / "src"
     _dicom_cohort(src)
-    res = import_dataset(_dicom_manifest(tmp_path), src, tmp_path / "out", convert=False)
+    res = import_dataset(_dicom_manifest(tmp_path), src, tmp_path / "out", convert=False, **_prov(tmp_path, src))
     card = res.card
     assert card["counts"]["subjects"] == 2 and card["exclusions"] == [{"reason": "localizer", "count": 2}]
     assert card["classification_check"]["classified_pct"] == 100.0
@@ -449,7 +476,8 @@ def test_import_dicom_dry_run_checks_without_conversion(tmp_path):
 def test_import_dicom_end_to_end_with_external_centre(tmp_path):
     src = tmp_path / "src"
     _dicom_cohort(src)
-    res = import_dataset(_dicom_manifest(tmp_path, external_test_centers=["centre_b"]), src, tmp_path / "out")
+    res = import_dataset(_dicom_manifest(tmp_path, external_test_centers=["centre_b"]), src, tmp_path / "out",
+                         **_prov(tmp_path, src))
     card = res.card
     assert card["gate_stage1"]["met"], card["gate_stage1"]
     assert card["face"]["kept"] == 16 and card["face"]["defaced"] == 0 and card["face"]["excluded"] == 0
@@ -477,8 +505,11 @@ def test_stage0_convert_scrubs_the_nifti_description(tmp_path):
         assert gzip.decompress(f.read_bytes())[148:228].strip(b"\0 ") == b""
 
 
-def test_cli_dataset_commands(tmp_path, capsys):
+def test_cli_dataset_commands(tmp_path, capsys, monkeypatch):
     from tmjmri.cli import main
+    from tmjmri.datasets import provenance
+
+    monkeypatch.setattr(provenance, "git_state", lambda: ("a" * 40, False))
 
     assert main(["dataset", "list"]) == 0
     assert "template_dicom_cohort" in capsys.readouterr().out
@@ -489,6 +520,12 @@ def test_cli_dataset_commands(tmp_path, capsys):
     _nifti_cohort(src)
     assert main(["dataset", "import", "ixi", str(src), "--out", str(tmp_path / "o")]) == 5
     good = _manifest("template_nifti_masks", id="cli_nifti")
-    assert main(["dataset", "import", str(_write_manifest(tmp_path, good)), str(src), "--out", str(tmp_path / "o")]) == 0
+    arc = _prov(tmp_path, src)["archives"][0]
+    assert main(["dataset", "import", str(_write_manifest(tmp_path, good)), str(src), "--out", str(tmp_path / "o"),
+                 "--archive", str(arc), "--received", "2026-11-01"]) == 0
     out = capsys.readouterr().out
     assert "stage-1 gate for this dataset: met" in out and "A01" not in out
+    assert main(["dataset", "verify", str(tmp_path / "o" / "cli_nifti")]) == 0
+    assert "files verified" in capsys.readouterr().out
+    (tmp_path / "o" / "cli_nifti" / "labels.jsonl").write_text("changed\n", encoding="utf-8")
+    assert main(["dataset", "verify", str(tmp_path / "o" / "cli_nifti")]) == 1

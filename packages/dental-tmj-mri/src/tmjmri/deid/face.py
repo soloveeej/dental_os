@@ -27,6 +27,7 @@ import numpy as np
 
 from ..datasets.imageio import corners, slice_normal
 from ..ingest.classify import plane_of_normal
+from ..ingest.gates import LARGE_FOV_MM
 
 FACE_CUT_MM = 35.0   # ours (ADR-0009): cut plane distance anterior to the joint reference
 SLAB_MAX_MM = 60.0   # ours (ADR-0009): a TMJ slab (e.g. 16 slices x 3.5 mm = 52.5 mm) is thinner
@@ -77,11 +78,21 @@ def joint_reference(items: list[dict[str, Any]]) -> JointReference | None:
 
 
 def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | None,
-              n_dims_image: int = 3) -> dict[str, Any]:
-    """Return {risk: yes|no|unknown, basis, anterior_reach_mm} for one volume."""
+              n_dims_image: int = 3, spacing_known: bool = True) -> dict[str, Any]:
+    """Return {risk: yes|no|unknown, basis, anterior_reach_mm} for one volume.
+
+    A single 2D slice cannot be rendered as a face and TMJ datasets hold lateral slices; but a
+    2D export with a declared pixel size wider than the stage-0 large-FOV limit may be a
+    whole-head slice (risk "yes"). Without a pixel size the QA sheet check decides (the
+    importer keeps the stage-1 gate unmet until it is done)."""
     if n_dims_image == 2:
-        # A single 2D slice cannot be rendered as a face; TMJ datasets hold lateral slices.
-        return {"risk": "no", "basis": "single_2d_slice", "anterior_reach_mm": None}
+        if spacing_known:
+            a = np.asarray(affine, dtype=float)
+            fov = max(float(np.linalg.norm(a[:3, 0])) * shape[0], float(np.linalg.norm(a[:3, 1])) * shape[1])
+            if fov > LARGE_FOV_MM:
+                return {"risk": "yes", "basis": "large_fov_2d", "anterior_reach_mm": None}
+            return {"risk": "no", "basis": "single_2d_slice", "anterior_reach_mm": None}
+        return {"risk": "no", "basis": "single_2d_slice_fov_unknown", "anterior_reach_mm": None}
     if ref is None:
         return {"risk": "unknown", "basis": "no_joint_reference", "anterior_reach_mm": None}
     a = np.asarray(affine, dtype=float)
@@ -108,8 +119,9 @@ def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | 
 
 
 def deface(data: np.ndarray, affine: np.ndarray, ref: JointReference,
-           cut_mm: float = FACE_CUT_MM) -> tuple[np.ndarray, int]:
-    """Zero every voxel whose centre lies more than cut_mm anterior to the joint reference."""
+           cut_mm: float = FACE_CUT_MM, fill: int | float = 0) -> tuple[np.ndarray, int]:
+    """Set every voxel whose centre lies more than cut_mm anterior to the joint reference to
+    ``fill`` (0 for images; the ``ignore`` code for the masks of a defaced image)."""
     a = np.asarray(affine, dtype=float)
     out = np.array(data, copy=True)
     cut_y = ref.y - cut_mm
@@ -123,14 +135,15 @@ def deface(data: np.ndarray, affine: np.ndarray, ref: JointReference,
         if mask.any():
             sl = vol[:, :, k]
             zeroed += int(mask.sum())
-            sl[mask] = 0
+            sl[mask] = fill
     return out, zeroed
 
 
 def decide(risk: dict[str, Any], ref: JointReference | None, policy: str) -> dict[str, Any]:
-    """Action for one volume: keep, deface or exclude (never upload a face)."""
-    if policy == "public_source_exempt":
-        return {"action": "keep", "reason": "public_source_exempt"}
+    """Action for one volume: keep, deface or exclude (never upload a face). No policy exempts
+    a dataset, public ones included (decision 2026-11-01, item 1)."""
+    if policy != "check":
+        raise ValueError(f"face policy {policy!r} has no per-volume rule")
     if risk["risk"] == "no":
         return {"action": "keep", "reason": f"no_face_risk:{risk['basis']}"}
     if risk["risk"] == "yes" and ref is not None:

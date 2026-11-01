@@ -5,8 +5,8 @@
   "source": {
     "module": "dental-tmj-mri",
     "version": "0.1.0",
-    "rules_version": "0.2.0",
-    "rules_sha256": "d5ca9ebd7cad5ad6d861cfc42cb1c7514522c85becb4f8744994efd3c9c80bb4",
+    "rules_version": "0.3.0",
+    "rules_sha256": "9e944da04e7ddf66d5cddcd1d108a58ee05fcf4c15d53125738b0b91cf22cc2f",
     "findings_ref": null
   },
   "intended_use": "Research use only — not for clinical decision-making",

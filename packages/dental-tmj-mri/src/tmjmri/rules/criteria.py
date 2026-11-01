@@ -42,6 +42,19 @@ class PbResult:
     beyond_drace_10deg: bool | None = None
 
 
+def secondary_frame(rules: RuleSet, normal: Sequence[float], fossa_roof_point: Sequence[float],
+                    eminence_base_point: Sequence[float], condyle_centre: Sequence[float],
+                    condyle_radius_mm: float | None):
+    """Frame of the secondary 12:00 method with the construction the rules choose
+    (param secondary_construction; Shaefer et al. 2012, decision 2026-11-01). The posterior
+    band angle is ``frame.angle_deg(pb_junction)``, measured at ``frame.vertex``."""
+    from .geometry import frame_eminence_slope_perpendicular
+
+    return frame_eminence_slope_perpendicular(normal, fossa_roof_point, eminence_base_point, condyle_centre,
+                                              construction=rules.param("secondary_construction"),
+                                              condyle_radius_mm=condyle_radius_mm)
+
+
 def _secondary_criterion(angle_deg: float | None, rules: RuleSet) -> str | None:
     """Shaefer et al. 2012: an angle > secondary_anterior_limit_deg (0) = anterior displacement."""
     if angle_deg is None or (isinstance(angle_deg, float) and math.isnan(angle_deg)):

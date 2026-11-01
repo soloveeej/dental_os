@@ -15,6 +15,13 @@ def _counts(d: dict[str, Any]) -> str:
     return ", ".join(f"{k}: {v}" for k, v in d.items()) or "—"
 
 
+def _commit(sw: dict[str, Any]) -> str:
+    if not sw.get("git_sha"):
+        return "unknown"
+    state = {False: "clean", True: "uncommitted changes"}.get(sw.get("git_dirty"), "state unknown")
+    return f"{sw['git_sha']} ({state})"
+
+
 def render_markdown(card: dict[str, Any]) -> str:
     ds, lic, imp = card["dataset"], card["licence"], card["import"]
     gate = card["gate_stage1"]
@@ -37,11 +44,25 @@ def render_markdown(card: dict[str, Any]) -> str:
         "Obligations: " + (", ".join(card["obligations"]) or "—"),
         "",
         "## Import",
-        _table([("Date", imp["date"]), ("Software", f"{imp['software']['name']} {imp['software']['version']}"
-                                         + (f" ({imp['software']['git_sha'][:12]})" if imp['software'].get('git_sha') else "")),
+        _table([("Date", imp["date"]), ("Software", f"{imp['software']['name']} {imp['software']['version']}"),
+                ("Importer commit", _commit(imp["software"])),
+                ("Package sha256", imp["software"]["package_sha256"]),
+                ("Options", _counts(imp["options"])),
+                ("Received", imp.get("received") or "not recorded"),
+                ("Received files", "; ".join(
+                    f"{a['label']}: {a['kind']}, {a['bytes']} bytes, sha256 {a['sha256']}"
+                    + (f", declared as {a['declared_name']}" if a.get("declared_name") else "")
+                    for a in imp["received_archives"]) or "not recorded"),
                 ("Source files", imp["source_files"]), ("Source bytes", imp["source_bytes"]),
-                ("Content sha256", imp["content_sha256"]),
-                ("Archives", _counts({a["name"]: a["status"] for a in imp["archives"]}))], ("Field", "Value")),
+                ("Source content sha256", imp["content_sha256"]),
+                ("Source files found in the received files",
+                 f"{imp['source_coverage']['covered']} of {imp['source_coverage']['files']}"),
+                ("Archives declared by the manifest", _counts({a["name"]: a["status"] for a in imp["archives"]})),
+                ("Dataset sha256 (files.sha256)", f"{imp['outputs_sha256']} ({imp['outputs_files']} files)"),
+                ("Tools", _counts({k: v for k, v in imp["software"]["environment"].items() if v}))],
+               ("Field", "Value")),
+        "",
+        "File names of the received files are kept locally (`<id>.private/received_files.csv`).",
         "",
         "## Counts and composition",
         _table(list(card["counts"].items()), ("Count", "Value")),

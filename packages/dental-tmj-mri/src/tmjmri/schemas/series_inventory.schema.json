@@ -6,7 +6,6 @@
   "type": "object",
   "required": [
     "schema_version",
-    "generated_at",
     "software",
     "files",
     "studies",
@@ -19,7 +18,8 @@
     },
     "generated_at": {
       "type": "string",
-      "format": "date-time"
+      "format": "date-time",
+      "description": "Written by `tmjmri inventory`; left out of the copy inside an imported dataset, whose data card holds the import date."
     },
     "software": {
       "type": "object",

@@ -1,7 +1,7 @@
 # ADR-0001: Clock-face angle in patient coordinates
 
 Status: accepted (2026-10-30); 12:00 reference decided by the clinician on 2026-10-31
-(ADR-0008, item 1). The construction of the secondary method awaits confirmation.
+(ADR-0008, item 1); construction of the secondary method decided on 2026-11-01 (ADR-0010).
 
 ## Context
 
@@ -25,10 +25,12 @@ displaced disc into a normal one.
   (assumption 16). It alone decides the posterior-band criterion.
 - **Secondary method `eminence_slope_perpendicular`** (Shaefer et al. 2012): perpendicular to
   the line from the 12:00 point of the fossa roof to the lowest posterior point of the
-  eminence base (`frame_eminence_slope_perpendicular`); > 0° anterior = anterior
-  displacement. Two constructions: `through_condyle_centre` (the decision text, active) and
-  `segment_midpoint` (Shaefer et al. 2012, §2.1: from the midpoint of that line, reference
-  point on the condylar surface). Used only within the borderline band and for
+  eminence base (`frame_eminence_slope_perpendicular`, which returns the vertex together with
+  the frame); > 0° anterior = anterior displacement. Active construction `segment_midpoint`
+  (decision 2026-11-01; Shaefer et al. 2012, §2.1 and §2.4.1): the perpendicular from the
+  midpoint of that line; the angle is measured at the reference point where it meets the
+  superior surface of the condyle. `through_condyle_centre` (decision 2026-10-31, angle at the
+  centre) is superseded and kept as an option. Used only within the borderline band and for
   `reference_methods_disagree`.
 - **Borderline band** `angle_uncertainty_deg` (5°, provisional): near +15° a disagreement
   between the methods across their limits → `method_conflict` → disc `indeterminate`.
