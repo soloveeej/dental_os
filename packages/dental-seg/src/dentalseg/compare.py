@@ -108,7 +108,7 @@ def _paired(base: dict, cand: dict, names: list, margins: dict, n_boot: int, see
            "metrics": {}, "slices": {}, "per_scan": []}
     skip = set(both) | set(cand_only) | set(base_only)
     for m, sign in METRICS.items():
-        diffs, cand_missing, base_missing = {}, [], []
+        diffs, cand_missing, base_missing, both_missing = {}, [], [], []
         for n in names:
             if n in skip:
                 continue
@@ -119,6 +119,8 @@ def _paired(base: dict, cand: dict, names: list, margins: dict, n_boot: int, see
                 cand_missing.append(n)
             elif b is not None:
                 base_missing.append(n)
+            else:
+                both_missing.append(n)
         if not diffs and not cand_missing:
             continue
         mg = margins.get(m)
@@ -132,6 +134,7 @@ def _paired(base: dict, cand: dict, names: list, margins: dict, n_boot: int, see
         r = {"n": len(diffs), "n_listed": len(names), "mean": mean, "lo": lo, "hi": hi,
              "better": int((arr > eps).sum()), "worse": int((arr < -eps).sum()) + n_fail, "margin": mg,
              "candidate_failures": n_fail, "candidate_missing": cand_missing, "baseline_missing": base_missing,
+             "both_missing": both_missing,
              "baseline": float(np.mean([_num(base[n][m]) for n in diffs])) if diffs else float("nan"),
              "candidate": float(np.mean([_num(cand[n][m]) for n in diffs])) if diffs else float("nan")}
         if n_fail:
@@ -163,31 +166,40 @@ def _paired(base: dict, cand: dict, names: list, margins: dict, n_boot: int, see
     return res
 
 
-def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0, replicate_check: dict | None = None) -> dict:
+def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0, replicate_check: dict | None = None,
+                      environments: tuple[dict, dict] | None = None) -> dict:
     """Seed-to-seed difference of two runs of the same recipe (T-20, G-19). Per metric: the paired mean
     difference with its patient-bootstrap CI; the proposed margin is the larger of the starting value and
     the largest |CI bound|, rounded up to 0.001 (never below 0.001, nor below one scan for per-scan 0/1
     metrics); and, by the user's rule, another seed is needed before T-20
     is approved when |mean difference| exceeds half the proposed margin. Nothing is proposed from a pair
-    with failed scans or from a replicate that did not repeat the recipe (``replicate_check``)."""
+    with failed scans (in either run or both), for a metric with a value missing in either run or both, from a
+    replicate that did not repeat the recipe (``replicate_check``), or from two bench runs whose code, library
+    versions, device or mode differ (``environments``: their summary.json "environment" records), since any
+    of these would be counted as seed noise."""
     import math
+
+    from .bench import same_environment
 
     r = compare(run1_csv, run2_csv, margins={}, n_boot=n_boot, seed=seed, slice_key=None)
     recipe_ok = True if replicate_check is None else bool(replicate_check.get("valid"))
+    env_ok, env_diff = (True, {}) if environments is None else same_environment(*environments)
     out = {"_failures": {"run1_only": r["failed_in_baseline_only"], "run2_only": r["failed_in_candidate_only"],
                          "both": r["failed_in_both"],
                          "note": "failed scans are not seed noise: a margin from a run with failures is not proposed"},
            "_recipe": {"checked": replicate_check is not None, "valid": recipe_ok,
-                       "note": "the replicate must differ from the baseline only in the training seed (G-19)"}}
-    clean = not (r["failed_in_baseline_only"] or r["failed_in_candidate_only"])
+                       "note": "the replicate must differ from the baseline only in the training seed (G-19)"},
+           "_environment": {"checked": environments is not None, "same": env_ok, "differences": env_diff,
+                            "note": "both runs must be scored by the same code, libraries, device and mode"}}
+    clean = not (r["failed_in_baseline_only"] or r["failed_in_candidate_only"] or r["failed_in_both"])
     for m, v in r["metrics"].items():
         noise = max(abs(v["lo"]), abs(v["hi"])) if np.isfinite(v["lo"]) else float("nan")
         start = START_MARGINS.get(m)
         floor = 0.001 if m not in BINARY_METRICS else max(0.001, 1.0 / max(v["n"], 1))   # never a zero margin
         proposed = (math.ceil(max(noise, start or 0.0, floor) * 1000 - 1e-9) / 1000) if np.isfinite(noise) else None
-        # a value missing in either run (e.g. no boundary when no tooth was predicted) is not seed noise either
-        missing = {"run1": v["baseline_missing"], "run2": v["candidate_missing"]}
-        valid = bool(clean and recipe_ok and not missing["run1"] and not missing["run2"] and proposed is not None)
+        # a value missing in either run or both (e.g. no boundary when no tooth was predicted) is not seed noise
+        missing = {"run1": v["baseline_missing"], "run2": v["candidate_missing"], "both": v["both_missing"]}
+        valid = bool(clean and recipe_ok and env_ok and not any(missing.values()) and proposed is not None)
         out[m] = {"seed_to_seed_mean": v["mean"], "ci": [v["lo"], v["hi"]], "noise_bound": noise,
                   "start_margin": start, "proposed_margin": proposed if valid else None, "n": v["n"],
                   "missing_values": missing, "proposal_valid": valid,

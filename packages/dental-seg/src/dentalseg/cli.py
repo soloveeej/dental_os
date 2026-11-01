@@ -219,6 +219,9 @@ def cmd_bench(a):
     s = summarize_bench(rows, names, list_name=Path(a.list).stem)
     s["model"] = meta
     s["mode"] = a.mode
+    from .bench import environment
+
+    s["environment"] = environment(a.device, a.mode)       # code, libraries, device: runs compared for seed noise
     if clean is not None:
         s["leakage"] = {"checked_against": Path(a.train_split).name, "checked": checked,
                         "patient_overlap_allowed": a.allow_patient_overlap,
@@ -275,24 +278,41 @@ def cmd_calibrate_margins(a):
     from .compare import calibrate_margins
 
     chk = json.loads(Path(a.replicate_check).read_text()) if a.replicate_check else None
-    out = calibrate_margins(a.run1, a.run2, replicate_check=chk)
+    envs = None
+    if a.env1 or a.env2:
+        if not (a.env1 and a.env2):
+            raise SystemExit("--env1 and --env2 go together (the two runs' summary.json)")
+        envs = tuple(json.loads(Path(p).read_text(encoding="utf-8")) for p in (a.env1, a.env2))
+    out = calibrate_margins(a.run1, a.run2, replicate_check=chk, environments=envs)
     Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
     if chk is not None and not out["_recipe"]["valid"]:
         print("the replicate did not repeat the recipe (replicate_check.json): no margin is proposed from it")
+    if not out["_environment"]["same"]:
+        print(f"the two runs were scored with different code, libraries, device or mode "
+              f"({sorted(out['_environment']['differences'])}): no margin is proposed from them")
     fails = out["_failures"]
-    if fails["run1_only"] or fails["run2_only"]:
-        print(f"FAILED scans in one run only: run 1 {len(fails['run1_only'])}, run 2 {len(fails['run2_only'])} - "
-              "no margin proposal from this pair")
+    if fails["run1_only"] or fails["run2_only"] or fails["both"]:
+        print(f"FAILED scans: run 1 only {len(fails['run1_only'])}, run 2 only {len(fails['run2_only'])}, both "
+              f"{len(fails['both'])} - no margin proposal from this pair")
     for m, v in out.items():
         if m.startswith("_"):
             continue
         miss = v["missing_values"]
         print(f"{m}: seed-to-seed {v['seed_to_seed_mean']:+.4f}, CI {v['ci'][0]:+.4f} … {v['ci'][1]:+.4f}; "
               f"proposed margin {v['proposed_margin']}"
-              + (f"; no proposal: value missing in run 1 for {len(miss['run1'])} scans, in run 2 for "
-                 f"{len(miss['run2'])}" if miss["run1"] or miss["run2"] else "")
+              + (f"; no proposal: value missing for {len(miss['run1'])} scans in run 1 only, {len(miss['run2'])} in "
+                 f"run 2 only, {len(miss['both'])} in both" if any(miss.values()) else "")
               + ("; ANOTHER SEED NEEDED (difference > half the margin)" if v["another_seed_needed"] else ""))
     return 0
+
+
+def cmd_same_environment(a):
+    from .bench import same_environment
+
+    same, diff = same_environment(*(json.loads(Path(p).read_text(encoding="utf-8")) for p in (a.summary_a, a.summary_b)))
+    print("same environment" if same else "different environment: " + "; ".join(f"{k}: {v[0]} vs {v[1]}"
+                                                                              for k, v in diff.items()))
+    return 0 if same else 2
 
 
 def cmd_replicate_config(a):
@@ -300,7 +320,11 @@ def cmd_replicate_config(a):
 
     from .replicate import replicate_config
 
-    cfg, diff = replicate_config(a.checkpoint, a.seed, a.epochs, a.processed, a.split, a.out_dir)
+    try:
+        cfg, diff = replicate_config(a.checkpoint, a.seed, a.epochs, a.processed, a.split, a.out_dir)
+    except ValueError as exc:
+        print(f"replicate-config: {exc}")
+        return 2
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
     Path(a.out).with_suffix(".diff.json").write_text(json.dumps(diff, indent=1, default=str), encoding="utf-8")
@@ -311,11 +335,12 @@ def cmd_replicate_config(a):
 
 
 def cmd_replicate_check(a):
-    from .replicate import check, stored_config
+    from .replicate import baseline_info, check
 
-    min_lr = float(stored_config(a.checkpoint)["train"]["min_lr"]) if a.checkpoint else None
+    base = baseline_info(a.checkpoint) if a.checkpoint else None
     res = check(a.split, a.expect_train, a.expect_val, a.orig_split, a.run_dir, a.expect_epochs,
-                a.epoch_tolerance, a.orig_metrics, min_lr=min_lr, processed_dir=a.processed, orig_index=a.orig_index)
+                a.epoch_tolerance, a.orig_metrics, processed_dir=a.processed, orig_index=a.orig_index,
+                baseline=base, previous_attempt=a.previous_attempt, seed=a.seed)
     Path(a.out).write_text(json.dumps(res, indent=1), encoding="utf-8")
     o = res["original_run"]
     print(f"split train/val {res['split']['train']}/{res['split']['val']}"
@@ -460,7 +485,16 @@ def main(argv=None) -> int:
     s.add_argument("run2")
     s.add_argument("--out", required=True)
     s.add_argument("--replicate-check", help="replicate_check.json: no proposal unless the recipe was repeated")
+    s.add_argument("--env1", help="summary.json of run 1's bench: no proposal unless both runs share code, "
+                                  "libraries, device and mode")
+    s.add_argument("--env2", help="summary.json of run 2's bench")
     s.set_defaults(func=cmd_calibrate_margins)
+
+    s = sub.add_parser("same-environment", help="were two bench runs scored with the same code, libraries, "
+                                                "device and mode? (exit 2 if not)")
+    s.add_argument("summary_a")
+    s.add_argument("summary_b")
+    s.set_defaults(func=cmd_same_environment)
 
     s = sub.add_parser("replicate-config", help="training config of a seed replicate, from the checkpoint's own config")
     s.add_argument("--checkpoint", required=True)
@@ -481,7 +515,10 @@ def main(argv=None) -> int:
     s.add_argument("--expect-epochs", type=int)
     s.add_argument("--epoch-tolerance", type=int, default=1)
     s.add_argument("--orig-metrics", help="the baseline run's metrics.csv, if still available")
-    s.add_argument("--checkpoint", help="the baseline checkpoint: its stored min_lr tells whether a schedule ran to the end")
+    s.add_argument("--checkpoint", help="the baseline checkpoint: its config gives the schedule the runs must follow, its "
+                                        "best epoch identifies the original run's metrics.csv")
+    s.add_argument("--previous-attempt", help="before training: this seed's training folder, if an attempt already started")
+    s.add_argument("--seed", type=int, help="the replicate's seed (must differ from the baseline's)")
     s.add_argument("--processed", help="preprocessed training data: every train/val scan must have its file")
     s.add_argument("--orig-index", help="the baseline run's copy of preprocess/index.csv, if still available")
     s.add_argument("--out", required=True)

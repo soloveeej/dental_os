@@ -31,7 +31,10 @@ crown widths (CONV-04 v0, no renumbering). Refinement D-39: `teeth3ds_v1.pt` rec
 the replicate first checks the original run's `metrics.csv` (when still on the pod volume) and does not train if
 the original's epoch count differs; it also refuses to train if a train/val scan lacks its preprocessed file or the
 preprocessed data differ from the original run's. A failed pre-check skips the replicate and still packages the gate
-results; every replicate file and training folder carries its seed (`SEED=44` never resumes seed 43).
+results; every replicate file and training folder carries its seed (`SEED=44` never resumes seed 43). An independent
+review of the replicate path found seven problems, all fixed (D-39 items 7–12): the original folder is identified by
+the checkpoint's best epoch and val mIoU, the whole learning-rate schedule is checked before and after training,
+and the baseline is re-scored when the code or hardware of its bench differs from the replicate's.
 
 ## Open
 - Results of the pod runs (the user starts them: `docs/runpod_phase1_gate.md`).
@@ -40,7 +43,7 @@ results; every replicate file and training folder carries its seed (`SEED=44` ne
 
 ## Decisions
 `docs/decisions.md`: U-01…U-10; D-01…D-26 accepted at the Phase 0 gate; G-01…G-18 gate answers;
-D-27…D-38 proposed in Phase 1; G-19…G-24 Phase 1 gate answers; D-39 (replicate pre-checks: original epochs, training data; missing values in the margin proposal).
+D-27…D-38 proposed in Phase 1; G-19…G-24 Phase 1 gate answers; D-39 (replicate checks, per-seed files, margin refusals; items 7–12 after an independent review of the replicate path).
 
 ## Next step
 1. The user runs `REPLICATE=1 bash scripts/runpod_phase1_gate.sh` on a GPU pod (both runs approved, G-19; ≈2–3 h + ≈6–8 h) and sends back `results_phase1_gate.zip`.

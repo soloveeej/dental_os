@@ -41,6 +41,48 @@ def list_sha256(names) -> str:
     return hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
 
 
+ENVIRONMENT_KEYS = ("code_sha256", "torch", "numpy", "device", "mode")
+
+
+def code_sha256() -> str:
+    """sha256 over the source of both packages (paths and contents), so two bench runs can show that the
+    same inference, post-processing and scoring code produced them."""
+    import alignerseg
+    import dentalseg
+
+    h = hashlib.sha256()
+    for pkg in (alignerseg, dentalseg):
+        root = Path(pkg.__file__).resolve().parent
+        for p in sorted(root.rglob("*.py")):
+            if "__pycache__" in p.parts:
+                continue
+            h.update(f"{pkg.__name__}/{p.relative_to(root).as_posix()}".encode() + b"\0" + p.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def environment(device: str = "auto", mode: str = "baseline") -> dict:
+    """What produced a bench run besides the model (D-39): runs compared for seed noise must share it."""
+    import torch
+
+    from alignerseg.train import pick_device
+
+    dev = pick_device(device)
+    name = torch.cuda.get_device_name(dev) if dev.type == "cuda" else dev.type
+    return {"code_sha256": code_sha256(), "torch": torch.__version__, "numpy": np.__version__, "device": name,
+            "mode": mode}
+
+
+def same_environment(summary_a: dict, summary_b: dict) -> tuple[bool, dict]:
+    """(same?, {key: [a, b]} for every differing key) of two summary.json records; a summary without an
+    environment record (older runs) never counts as the same."""
+    ea, eb = summary_a.get("environment"), summary_b.get("environment")
+    if not isinstance(ea, dict) or not isinstance(eb, dict):
+        return False, {"environment": ["recorded" if isinstance(ea, dict) else "not recorded",
+                                       "recorded" if isinstance(eb, dict) else "not recorded"]}
+    diff = {k: [ea.get(k), eb.get(k)] for k in ENVIRONMENT_KEYS if ea.get(k) != eb.get(k)}
+    return not diff, diff
+
+
 def read_list(path) -> list[str]:
     return [x for x in Path(path).read_text(encoding="utf-8").split() if x]
 

@@ -38,6 +38,7 @@ REPL_EPOCHS="${REPL_EPOCHS:-76}"         # epochs of the teeth3ds_v1 run (G-19);
 REPL_TRAIN_N="${REPL_TRAIN_N:-1107}"     # its train / val split (--val-by scan)
 REPL_VAL_N="${REPL_VAL_N:-58}"
 ORIG_RUN="${ORIG_RUN:-$WS/teeth3ds-run}"  # the original run folder, if still on the volume (exact checks)
+[ "$ORIG_RUN" = none ] && ORIG_RUN="$RUN/.no-original-run"   # ORIG_RUN=none: go without it
 PED_ROOTS="${PED_ROOTS:-}"
 PY="${PYTHON:-python3}"
 AS="$PY -m alignerseg.cli"
@@ -84,7 +85,7 @@ cmd_start() {
 cmd_status() {
   if pid="$(running_pid)"; then
     echo "Працює (процес $pid), крок: $(cat "$RUN/.current_step" 2>/dev/null || echo '?')"
-    grep -E '^\[(step|[0-9]+/[0-9]+)' "$LOG" | tail -n 3 || true
+    grep -E '^\[(step|epoch|[0-9]+/[0-9]+)' "$LOG" | tail -n 3 || true     # epoch lines: replicate training
   elif [ -f "$RUN/.done_13" ]; then
     echo "Завершено. Результати: $RESULT"
   else
@@ -352,18 +353,21 @@ PYEOF
       echo "preprocessed training data: reused from the volume" >"$RUN/replicate_inputs.txt"
     fi
     cat "$RUN/replicate_inputs.txt"
-    # before training: the split, every train/val scan prepared (training skips missing ones silently) and,
-    # if the original run folder is still on the volume, the same preprocessed data and an original that
-    # really trained $epochs epochs to the end of its schedule (the checkpoint keeps only the best epoch)
+    # before training: the split, every train/val scan prepared (training skips missing ones silently); with
+    # the original run folder on the volume (identified by the checkpoint's best epoch and val mIoU), the same
+    # preprocessed data and an original whose learning rate followed a fixed $epochs-epoch schedule; no earlier
+    # attempt of this seed with another plan (a resume would mix two schedules); a seed other than the baseline's
     local rcheck=(--split "$RUN/import/split.json" "${expect[@]}" --orig-split "$ORIG_RUN/import/split.json"
-                  --expect-epochs "$epochs" --orig-metrics "$ORIG_RUN/train/metrics.csv" --checkpoint "$CKPT"
-                  --processed "$DATA/processed" --orig-index "$ORIG_RUN/preprocess/index.csv")
+                  --expect-epochs "$epochs" --epoch-tolerance 0 --orig-metrics "$ORIG_RUN/train/metrics.csv"
+                  --checkpoint "$CKPT" --processed "$DATA/processed" --orig-index "$ORIG_RUN/preprocess/index.csv"
+                  --seed "$SEED")
     local rc=0
-    $DS replicate-check "${rcheck[@]}" --out "$RUN/replicate_check_before_$S.json" || rc=$?
+    $DS replicate-check "${rcheck[@]}" --previous-attempt "$RUN/train_$S" --out "$RUN/replicate_check_before_$S.json" \
+      || rc=$?
     [ "$rc" = 0 ] || [ "$rc" = 2 ] || { echo "  replicate-check впав (код $rc)"; false; }
     if [ "$rc" = 2 ]; then
       # not a pure seed replicate: no training; the gate results (steps 1-11) are packaged as usual, and a
-      # re-run with the corrected setting (e.g. REPL_EPOCHS) repeats only this step
+      # re-run with the corrected setting (e.g. REPL_EPOCHS, ORIG_RUN) repeats only this step
       repl_note="Повтор ($S) НЕ запущено: рецепт не той, з яким навчено teeth3ds_v1 (див. replicate_check_before_$S.json; G-19). Результати гейту від цього не залежать."
       echo "  $repl_note"
     else
@@ -371,17 +375,43 @@ PYEOF
         $DS replicate-config --checkpoint "$CKPT" --seed "$SEED" --epochs "$epochs" --processed "$DATA/processed" \
           --split "$RUN/import/split.json" --out-dir "$RUN/train_$S" --out "$RUN/replicate_$S.yaml"
         $AS train --config "$RUN/replicate_$S.yaml" "${extra[@]}"
-        $AS export-model --checkpoint "$RUN/train_$S/best.pt" --out "$RUN/model_$S.pt" \
+        # the model file marks training as done, so it appears only complete (export, then rename)
+        $AS export-model --checkpoint "$RUN/train_$S/best.pt" --out "$RUN/model_$S.pt.part" \
           --licence-note "Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, docs/licenses.md); seed replicate of teeth3ds_v1 for margin calibration (T-20), not a product model"
+        mv -f "$RUN/model_$S.pt.part" "$RUN/model_$S.pt"
       fi
-      report "$RUN/replicate_check_$S.txt" $DS replicate-check "${rcheck[@]}" --run-dir "$RUN/train_$S" \
-        --out "$RUN/replicate_check_$S.json"
+      local post=0
+      $DS replicate-check "${rcheck[@]}" --run-dir "$RUN/train_$S" --out "$RUN/replicate_check_$S.json" \
+        >"$RUN/replicate_check_$S.txt" 2>&1 || post=$?
+      cat "$RUN/replicate_check_$S.txt"
+      [ "$post" = 0 ] || [ "$post" = 2 ] || { echo "  replicate-check впав (код $post)"; false; }
       $DS bench --checkpoint "$RUN/model_$S.pt" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
         --data-root "$DATA/raw" --out "$RUN/bench_test_accepted_$S" --train-split "$RUN/import/split.json" \
         --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
         --leakage-index "$RUN/leakage/index.csv" | tail -n 8
-      $DS calibrate-margins "$RUN/bench_test_accepted/per_scan.csv" "$RUN/bench_test_accepted_$S/per_scan.csv" \
-        --replicate-check "$RUN/replicate_check_$S.json" --out "$RUN/margins_proposal_$S.json"
+      # run 1 must be scored by the same code, libraries, device and mode as the replicate (step 8 may come
+      # from an earlier pod or code version, e.g. for SEED=44): otherwise teeth3ds_v1 is scored again here
+      local base="$RUN/bench_test_accepted"
+      if ! $DS same-environment "$RUN/bench_test_all/summary.json" "$RUN/bench_test_accepted_$S/summary.json"; then
+        echo "  teeth3ds_v1 оцінено іншим кодом або на іншому залізі: оцінюю його ще раз у цьому запуску"
+        base="$RUN/bench_test_accepted_baseline_$S"
+        [ -f "$base/summary.json" ] && $DS same-environment "$base/summary.json" "$RUN/bench_test_accepted_$S/summary.json" \
+          || $DS bench --checkpoint "$CKPT" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
+               --data-root "$DATA/raw" --out "$base" --train-split "$RUN/import/split.json" \
+               --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+               --leakage-index "$RUN/leakage/index.csv" | tail -n 8
+      fi
+      local env1="$base/summary.json"
+      [ "$base" = "$RUN/bench_test_accepted" ] && env1="$RUN/bench_test_all/summary.json"
+      $DS calibrate-margins "$base/per_scan.csv" "$RUN/bench_test_accepted_$S/per_scan.csv" \
+        --replicate-check "$RUN/replicate_check_$S.json" --env1 "$env1" --env2 "$RUN/bench_test_accepted_$S/summary.json" \
+        --out "$RUN/margins_proposal_$S.json"
+      if [ "$post" = 2 ]; then
+        repl_note="Повтор ($S) не рахується для меж: див. replicate_check_$S.json. Наступна спроба — з іншим seed: SEED=$((SEED + 1)) REPLICATE=1 bash $SELF"
+      elif grep -q '"another_seed_needed": true' "$RUN/margins_proposal_$S.json"; then
+        repl_note="Різниця між seed більша за половину межі (margins_proposal_$S.json): перед затвердженням T-20 потрібен ще один seed — SEED=$((SEED + 1)) REPLICATE=1 bash $SELF"
+      fi
+      [ -z "$repl_note" ] || echo "  $repl_note"
       mark_done "12_$S"
     fi
   fi

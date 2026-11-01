@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import yaml
 
 from alignerseg.fdi import NUM_CLASSES, class_to_fdi
 from alignerseg.geometry import vertex_to_face_labels
@@ -36,13 +37,13 @@ def test_replicate_config_changes_only_seed_epochs_budget_and_paths():
     assert cfg["augment"] == stored["augment"] and cfg["features"] == stored["features"]
 
 
-def _metrics(path, lrs):
+def _metrics(path, lrs, val=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["epoch", "lr"])
+        w.writerow(["epoch", "lr"] + (["val_miou"] if val else []))
         for i, lr in enumerate(lrs, 1):
-            w.writerow([i, lr])
+            w.writerow([i, lr] + ([val[i - 1]] if val else []))
 
 
 LAMBDA_SRC = ("        if step < warm:\n            return (step + 1) / max(warm, 1)\n"
@@ -51,9 +52,10 @@ LAMBDA_SRC = ("        if step < warm:\n            return (step + 1) / max(warm
               "        return floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * prog))\n")
 
 
-def _train_lrs(planned, epochs, shrink_from=None, spe=9, warmup_epochs=2, lr=1e-3, min_lr=1e-5):
+def _train_lrs(planned, epochs, shrink_from=None, spe=9, warmup_epochs=2, lr=1e-3, min_lr=1e-5, shrink_after=2):
     """End-of-epoch learning rates of alignerseg.train: the same lambda and LambdaLR stepping; with
-    ``shrink_from`` the plan starts there and the time budget shrinks it to ``planned`` after epoch 2."""
+    ``shrink_from`` the plan starts there and the time budget shrinks it to ``planned`` after epoch
+    ``shrink_after`` (2 = two epochs after the start of an uninterrupted run; 3 = resumed after epoch 1)."""
     import math
 
     import torch
@@ -77,7 +79,7 @@ def _train_lrs(planned, epochs, shrink_from=None, spe=9, warmup_epochs=2, lr=1e-
             opt.step()
             sched.step()
         out.append(sched.get_last_lr()[0])
-        if shrink_from and e == 2:
+        if shrink_from and e == shrink_after:
             plan["epochs"] = planned
     return out
 
@@ -93,6 +95,93 @@ def test_fixed_epochs_repeat_the_budget_shortened_schedule_exactly():
     assert orig[-1] == pytest.approx(1e-5, rel=1e-9) and rp._at_floor(orig[-1], 1e-5)
     assert not rp._at_floor(_train_lrs(77, 76)[-1], 1e-5)     # one epoch short of its plan: about 4 % above
     assert not rp._at_floor(_train_lrs(400, 399)[-1], 1e-5)
+    # the pure mirror used by replicate-check gives the same numbers as the LambdaLR run
+    assert rp.expected_lrs(76, 9, 2, 1e-3, 1e-5) == dict(enumerate(_train_lrs(76, 76), 1))
+    assert rp.steps_per_epoch(1107, 4) == 276 and rp.steps_per_epoch(3, 4) == 1      # drop_last only above one batch
+    late = _train_lrs(76, 76, shrink_from=400, shrink_after=3)        # original resumed after epoch 1
+    assert [e for e, (x, y) in enumerate(zip(late, orig), 1) if x != y] == [3]
+
+
+BASE_CFG = {"train": {"batch_size": 4, "warmup_epochs": 2, "lr": 1e-3, "min_lr": 1e-5, "seed": 42, "epochs": 400},
+            "data": {"train_subsets": ["train"]}}
+BEST = 0.8944047657468123
+
+
+def _val(n, best_at, best=BEST):
+    """A validation curve whose maximum ``best`` is at epoch ``best_at``."""
+    return [best - 0.001 * abs(best_at - e) - (0.0005 if e > best_at else 0) for e in range(1, n + 1)]
+
+
+def _split_1107(tmp_path):
+    split = tmp_path / "split.json"
+    split.write_text(json.dumps({"train": [f"S{i:07d}_lower" for i in range(1107)],
+                                 "val": [f"V{i:07d}_lower" for i in range(58)], "test": []}))
+    return split
+
+
+def test_the_original_run_must_be_the_baselines_and_follow_a_fixed_plan(tmp_path):
+    split = _split_1107(tmp_path)
+    base = {"config": BASE_CFG, "best_epoch": 76, "best_metric": BEST}
+    orig = tmp_path / "orig" / "metrics.csv"
+    _metrics(orig, _train_lrs(76, 76, shrink_from=400, spe=276), _val(76, 76))
+    ok = rp.check(split, 1107, 58, expect_epochs=76, orig_metrics=orig, baseline=base, seed=43)
+    assert ok["valid"] and ok["original_is_baseline_run"] and ok["original_run"]["fixed_plan_schedule"]
+    # a later, unrelated run in the same folder (80 epochs, best 0.9012 at 78): not used as the reference
+    foreign = tmp_path / "foreign" / "metrics.csv"
+    _metrics(foreign, _train_lrs(80, 80, shrink_from=400, spe=276), _val(80, 78, best=0.9012))
+    r = rp.check(split, 1107, 58, expect_epochs=76, orig_metrics=foreign, baseline=base)
+    assert not r["valid"] and len(r["problems"]) == 1 and "not the run that produced the baseline" in r["problems"][0]
+    assert "ORIG_RUN" in r["problems"][0] and r["original_run"].startswith("not used")
+    # the baseline's run was resumed in its first epochs: the budget shrank the plan one epoch late
+    late = tmp_path / "late" / "metrics.csv"
+    _metrics(late, _train_lrs(76, 76, shrink_from=400, spe=276, shrink_after=3), _val(76, 76))
+    r = rp.check(split, 1107, 58, expect_epochs=76, orig_metrics=late, baseline=base)
+    assert not r["valid"] and "does not follow a fixed 76-epoch schedule (1 epochs differ, first 3)" in r["problems"][0]
+    # 77 planned and trained, best at 76: a fixed 77-epoch replicate repeats it
+    o77 = tmp_path / "o77" / "metrics.csv"
+    _metrics(o77, _train_lrs(77, 77, shrink_from=400, spe=276), _val(77, 76))
+    r = rp.check(split, 1107, 58, expect_epochs=76, orig_metrics=o77, baseline=base)
+    assert r["problems"] == ["the original run trained 77 epochs, the replicate is set to 76: set REPL_EPOCHS=77"]
+    assert rp.check(split, 1107, 58, expect_epochs=77, orig_metrics=o77, baseline=base)["valid"]
+    # the baseline's own seed, and a previous attempt of this seed with another plan
+    assert "SEED=42 is the baseline's own seed" in rp.check(split, baseline=base, seed=42)["problems"][0]
+    prev = tmp_path / "train_seed43"
+    prev.mkdir()
+    (prev / "config.yaml").write_text(yaml.safe_dump({"train": dict(BASE_CFG["train"], epochs=76, seed=43),
+                                                      "data": BASE_CFG["data"]}))
+    r = rp.check(split, expect_epochs=77, baseline=base, previous_attempt=prev, seed=43)
+    assert not r["valid"] and "would mix two learning-rate schedules" in r["problems"][0]
+    assert rp.check(split, expect_epochs=76, baseline=base, previous_attempt=prev, seed=43)["valid"]
+
+
+@pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
+def test_replicate_config_refuses_the_baselines_own_seed(tmp_path):
+    with pytest.raises(ValueError, match="baseline's own seed"):
+        rp.replicate_config(CKPT, 42, 76, "/p", "/s.json", "/o")
+    assert main(["replicate-config", "--checkpoint", str(CKPT), "--seed", "42", "--epochs", "76", "--processed", "/p",
+                 "--split", "/s.json", "--out-dir", "/o", "--out", str(tmp_path / "r.yaml")]) == 2
+    assert not (tmp_path / "r.yaml").exists()
+
+
+def test_after_training_the_replicate_must_follow_its_fixed_plan(tmp_path):
+    split = _split_1107(tmp_path)
+    base = {"config": BASE_CFG, "best_epoch": 76, "best_metric": BEST}
+    run = tmp_path / "train_seed43"
+    run.mkdir()
+    (run / "config.yaml").write_text(yaml.safe_dump({"train": dict(BASE_CFG["train"], epochs=7, seed=43),
+                                                     "data": BASE_CFG["data"]}))
+    exp6, exp7 = rp.expected_lrs(6, 276, 2, 1e-3, 1e-5), rp.expected_lrs(7, 276, 2, 1e-3, 1e-5)
+    _metrics(run / "metrics.csv", [exp7[e] for e in range(1, 8)])
+    ok = rp.check(split, run_dir=run, expect_epochs=7, epoch_tolerance=0, baseline=base)
+    assert ok["valid"] and ok["fixed_plan_schedule"] and ok["schedule_finished"]
+    # stopped after 3 epochs of a 6-epoch plan, resumed with 7: the first epochs ran another cosine
+    _metrics(run / "metrics.csv", [exp6[e] for e in (1, 2, 3)] + [exp7[e] for e in (4, 5, 6, 7)])
+    r = rp.check(split, run_dir=run, expect_epochs=7, epoch_tolerance=0, baseline=base)
+    assert not r["valid"] and "does not follow its fixed 7-epoch schedule (1 epochs differ, first 3" in r["problems"][0]
+    # a model left from a 7-epoch run checked against 8: no tolerance when the count is fixed
+    _metrics(run / "metrics.csv", [exp7[e] for e in range(1, 8)])
+    assert "7 epochs trained, the baseline had 8" in rp.check(split, run_dir=run, expect_epochs=8, epoch_tolerance=0,
+                                                              baseline=base)["problems"][0]
 
 
 def test_replicate_check_before_and_after_training(tmp_path):
@@ -210,6 +299,52 @@ def test_margin_proposal_and_the_half_margin_rule(tmp_path):
         m = cp.calibrate_margins(a, b, n_boot=500, replicate_check={"valid": True})
         assert m["boundary_assd_mm"]["proposed_margin"] is None and m["boundary_assd_mm"]["missing_values"][run]
         assert m["miou"]["proposed_margin"] == 0.003                      # other metrics are unaffected
+
+
+def _rewrite(path, rows):
+    with open(path, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
+def test_no_margin_from_failures_or_gaps_in_both_runs_or_different_environments(tmp_path):
+    from dentalseg.bench import environment, same_environment
+
+    a, b = _runs(tmp_path, 0.0)
+    ra, rb = list(csv.DictReader(open(a))), list(csv.DictReader(open(b)))
+    ra[3]["failed"] = rb[3]["failed"] = "1"                 # the same scan failed in both runs
+    _rewrite(a, ra)
+    _rewrite(b, rb)
+    m = cp.calibrate_margins(a, b, n_boot=300, replicate_check={"valid": True})
+    assert m["_failures"]["both"] == [ra[3]["name"]] and m["miou"]["proposed_margin"] is None
+    a, b = _runs(tmp_path, 0.0)
+    ra, rb = list(csv.DictReader(open(a))), list(csv.DictReader(open(b)))
+    ra[7]["boundary_assd_mm"] = rb[7]["boundary_assd_mm"] = "nan"     # no boundary in either run
+    _rewrite(a, ra)
+    _rewrite(b, rb)
+    m = cp.calibrate_margins(a, b, n_boot=300, replicate_check={"valid": True})
+    assert m["boundary_assd_mm"]["proposed_margin"] is None and m["boundary_assd_mm"]["missing_values"]["both"]
+    assert m["miou"]["proposed_margin"] == 0.003
+    env = environment("cpu", "baseline")
+    assert set(env) == {"code_sha256", "torch", "numpy", "device", "mode"} and env["device"] == "cpu"
+    assert env["code_sha256"] == environment("cpu", "baseline")["code_sha256"]
+    s1, s2 = {"environment": env}, {"environment": dict(env, device="NVIDIA RTX A6000")}
+    assert same_environment(s1, dict(s1)) == (True, {})
+    assert same_environment(s1, s2) == (False, {"device": ["cpu", "NVIDIA RTX A6000"]})
+    assert same_environment(s1, {"model": {}})[0] is False                       # an older summary without a record
+    a, b = _runs(tmp_path, 0.0)
+    m = cp.calibrate_margins(a, b, n_boot=300, replicate_check={"valid": True}, environments=(s1, s2))
+    assert m["_environment"]["same"] is False and m["miou"]["proposed_margin"] is None
+    m = cp.calibrate_margins(a, b, n_boot=300, replicate_check={"valid": True}, environments=(s1, s1))
+    assert m["_environment"]["same"] is True and m["miou"]["proposed_margin"] == 0.003
+    for name, summ in (("s1.json", s1), ("s2.json", s2)):
+        (tmp_path / name).write_text(json.dumps(summ))
+    assert main(["same-environment", str(tmp_path / "s1.json"), str(tmp_path / "s1.json")]) == 0
+    assert main(["same-environment", str(tmp_path / "s1.json"), str(tmp_path / "s2.json")]) == 2
+    assert main(["calibrate-margins", str(a), str(b), "--out", str(tmp_path / "m.json"),
+                 "--env1", str(tmp_path / "s1.json"), "--env2", str(tmp_path / "s2.json")]) == 0
+    assert json.loads((tmp_path / "m.json").read_text())["miou"]["proposed_margin"] is None
 
 
 # ------------------------------------------------------------------ G-22 patient-clean subset

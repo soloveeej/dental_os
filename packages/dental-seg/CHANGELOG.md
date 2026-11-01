@@ -53,6 +53,15 @@ when it is on the volume. A failed pre-check skips the replicate and still packa
 replicate file and training folder carries its seed, so `SEED=44` never resumes seed 43's checkpoint; with the
 gate done, `REPLICATE=1` without `restart` runs only the replicate.
 
+After an independent review of the replicate path (D-39, items 7–12): the original run folder is used only if its
+`metrics.csv` carries the checkpoint's best epoch and val mIoU; the whole learning-rate schedule is checked
+(`replicate.expected_lrs`): the original must follow a fixed plan, the replicate its own; an earlier attempt of
+the seed with another plan, the baseline's own seed and a different epoch count (tolerance 0) are refused; the
+model file is written atomically; bench summaries record their environment (code sha256, torch, numpy,
+device, mode), `same-environment` compares two, `calibrate-margins --env1/--env2` refuses different ones and the
+gate script re-scores the baseline when they differ; failures and gaps in both runs also block a margin; the
+closing message names an invalid replicate or `another_seed_needed` with the next seed's command.
+
 Tests: see the Phase 1 report for counts; new tests under `tests/dentalseg/` and
 `tests/test_collect_conv11.py`; golden STL weld arrays from three.js 0.160.0 in `tests/data/weld/`
 (`tools/weld_golden.mjs`).
