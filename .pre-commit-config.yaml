@@ -1,0 +1,17 @@
+# Install once per clone:  uv run pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+        exclude: '\.(stl|ply|obj|u32|f32|png)$'
+  - repo: local
+    hooks:
+      - id: guard-private-files
+        name: block patient data, datasets, weights and identifier tables
+        entry: python3 scripts/guard_private_files.py
+        language: system
+        pass_filenames: true

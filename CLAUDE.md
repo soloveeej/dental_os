@@ -1,0 +1,25 @@
+# dental_os — working rules for Claude
+
+1. **Read first:** this file, `docs/architecture.md`, then the `CLAUDE.md` and `docs/STATUS.md` of the
+   package you work in (today `packages/dental-seg` has both). A package's own rules win inside that
+   package. Resume from files, not from memory; update the package's `STATUS.md` before the session ends.
+2. **Never rename** import names, CLI names or package directories (`alignerseg`, `dentalseg`,
+   `dentalct`, `dentalceph`, `tmjmri`). Never restructure an imported package in the same commit that
+   imports it.
+3. **Dependency direction** is fixed in `docs/architecture.md`; no backwards edge, ever. `dental-ceph`
+   and `dental-tmj-mri` never feed `dental-seg`/`dental-ct` code or weights.
+4. **Privacy:** no raw filenames, card numbers, dates or patient identifiers in code, tests, logs,
+   reports, previews, docs, commit messages or model metadata. `ids.csv`, `*_private.csv`,
+   `*mapping*.csv` never leave the clinic Mac. Clinical data, datasets and weights stay outside git
+   (`.gitignore`, `scripts/guard_private_files.py`); test fixtures are synthetic.
+5. **Licences:** every training run writes its dataset manifest into the model metadata; non-commercial
+   sources train only separate research weights; record every model file in `models/registry.yaml`.
+6. **Never invent** clinical thresholds, norms, dataset facts or licence terms; mark unknowns and ask.
+   A check not run is "not run", never "passed"; show commands and outputs.
+7. **Pods:** every GPU run is approved by the user with an hours estimate. Pod scripts run from the
+   package directory (`packages/<name>`); pods receive open datasets only.
+8. **Commits:** prefix the scope (`seg:`, `ct:`, `ceph:`, `tmj:`, `root:`); one package per commit
+   unless a contract change touches several; run the affected package's tests before committing.
+9. **Commands:** `uv sync --all-packages`; `uv run pytest tests`;
+   `uv run pytest packages/dental-seg/tests -m "not slow"`; `uv run pytest packages/dental-ct/tests`;
+   `uv run pre-commit install` once per clone.

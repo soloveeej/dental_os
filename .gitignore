@@ -1,0 +1,34 @@
+# --- Clinical data, datasets and model weights never enter git ---------------
+# (see docs/architecture.md, "Data and weights"; enforced by scripts/guard_private_files.py)
+data/
+runs/
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.nii
+*.nii.gz
+*.dcm
+*.zip
+*.stl
+*.ply
+*.obj
+# small synthetic fixtures inside a package's tests are allowed
+!**/tests/data/**
+
+# --- Identifier tables of the clinic: never, anywhere -------------------------
+ids.csv
+*_private.csv
+*mapping*.csv
+test_patients.txt
+
+# --- Python / tooling ---------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+.env
+.DS_Store

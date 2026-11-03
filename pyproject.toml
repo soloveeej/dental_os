@@ -1,0 +1,29 @@
+[project]
+name = "dental-os"
+version = "0.0.0"
+description = "Dental diagnostic and treatment planning OS - monorepo of the analysis modules and the planner (personal, non-commercial)"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest>=7",
+  "pre-commit>=3",
+]
+
+[tool.uv]
+# The root is not a package: it only holds the workspace and the shared tooling.
+package = false
+# One resolution for the whole repository. torch is an optional extra of the ML
+# packages (`train`), so a plain `uv sync --all-packages` installs no torch; on a
+# GPU pod install the package's extra. A package that cannot share this
+# resolution must be excluded from the workspace and get its own environment.
+constraint-dependencies = ["torch>=2.2"]
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.pytest.ini_options]
+# Root-level tests only (repository guards). Each package keeps its own pytest
+# configuration: run them as `pytest packages/<name>/tests`.
+testpaths = ["tests"]

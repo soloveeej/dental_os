@@ -1,0 +1,36 @@
+# Registry of model weights. The files themselves never enter git (see docs/architecture.md).
+# Verify a copy with:  sha256sum <file>   (must equal `sha256` below).
+# `lives_at` is the path the package's scripts expect (gitignored) or the owner's archive copy.
+
+models:
+  - id: dental-seg/teeth3ds_v1
+    file: teeth3ds_v1.pt
+    package: dental-seg
+    sha256: 001fe09d8d3135549b66c378ab6398c63d77cac1a116886760c93d0fcaba6436
+    bytes: 7221003
+    trained_on: Teeth3DS+ only (official split 1107/58, best epoch 76; run of 28.10.2026)
+    role: product baseline for open intraoral scans; frozen baseline of the dental-seg Phase 1 gate
+    licence_note: Teeth3DS+ under the written permission from Udini for product development (see packages/dental-seg/docs/licenses.md)
+    lives_at:
+      - packages/dental-seg/models/teeth3ds_v1.pt   # gitignored; expected by the pod scripts and `--checkpoint-base`
+      - ~/Downloads/dental-seg-phase1.zip:dental-seg/models/teeth3ds_v1.pt
+      - ~/Downloads/aligner-seg-runpod.zip:aligner-seg/models/teeth3ds_v1.pt
+
+  - id: dental-seg/main_v1
+    file: main_v1.pt
+    package: dental-seg
+    sha256: 86b78e2ec2a4fa331be8ff794ac7aa721ea47caeaeb13dafbb4ed665d5786cef
+    bytes: 7212171
+    trained_on: Teeth3DS+ + Poseidon3D (closed/printed models with a base; run of 28.10.2026)
+    role: product model for plaster/printed models with a base (`ModelChooser`)
+    licence_note: Teeth3DS+ (Udini permission) + Poseidon3D (CC BY 4.0, attribution in packages/dental-seg/docs/licenses.md)
+    lives_at:
+      - packages/dental-seg/models/main_v1.pt
+      - ~/Downloads/dental-seg-phase1.zip:dental-seg/models/main_v1.pt
+      - ~/Downloads/aligner-seg-runpod.zip:aligner-seg/models/main_v1.pt
+
+# Training outputs still only on the owner's Mac (~/Downloads) and/or the pod volumes, not yet
+# registered here - add an entry with sha256 when a model file is extracted from them:
+#   results_main_20261028_1108.zip, results_teeth3ds_personal_20261028_0628.zip,
+#   results_selftrain_20261030_0910.zip (dental-seg); the ToothFairy3 CBCT run of dental-ct
+#   (model_ct_tf3_*.zip) - status to be confirmed by the owner.
