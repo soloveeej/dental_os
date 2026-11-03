@@ -333,11 +333,16 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
         lk = summary["leakage"]
         lines += [f"Leakage assertion against `{lk['checked_against']}`: {lk['checked']}; "
                   f"{lk['test_scans_whose_patient_is_in_training']} listed scans have a patient with another scan "
-                  "in training" + (f" (allowed: {lk['patient_overlap_allowed']})." if lk["patient_overlap_allowed"] else "."), ""]
+                  "in training" + (f" (allowed: {lk['patient_overlap_allowed']})." if lk["patient_overlap_allowed"] else ".")]
+        if lk.get("test_scans_with_same_content_in_training"):
+            lines.append(f"{lk['test_scans_with_same_content_in_training']} listed scans have the same content under "
+                         f"another name in training (allowed: {lk.get('content_duplicates_allowed')}; "
+                         "`same_content_in_training.txt`); they are outside the patient-clean subset.")
+        lines.append("")
     if summary.get("patient_clean"):
         pc = summary["patient_clean"]
-        lines += [f"## Patient-clean subset (no scan of the patient in training; reported next to the official rows, "
-                  f"G-22)", "", f"{pc['n_scans']} scans scored of {pc['n_listed']} ({pc['n_patients']} patients, "
+        lines += [f"## Patient-clean subset (no scan of the patient in training, IDs with the same scan content counting "
+                  f"as one patient; reported next to the official rows, G-22, G-25)", "", f"{pc['n_scans']} scans scored of {pc['n_listed']} ({pc['n_patients']} patients, "
                   f"{pc['n_failed']} failed). 95 % CI: bootstrap over patients.", "",
                   "| Metric | n | Mean | 95 % CI |", "| --- | --- | --- | --- |"]
         for m, v in pc["metrics"].items():

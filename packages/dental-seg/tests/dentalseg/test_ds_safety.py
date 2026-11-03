@@ -193,6 +193,37 @@ def test_bench_content_check_catches_a_renamed_copy(arch, tmp_path, capsys):
 
 
 @pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
+def test_bench_counts_an_allowed_copy_and_keeps_it_out_of_the_clean_subset(arch, tmp_path):
+    """G-25: an official split holding the same scan under two IDs is benchmarked only with the explicit
+    allowance; the copy is counted, listed and outside the patient-clean subset, together with its other jaw."""
+    d, V, F, fdi = arch
+    root = tmp_path / "raw"
+    # TESTAAAA_lower and COPYCCCC_lower are the same scan; the other two differ in size, so in content
+    for name, scale in (("TESTAAAA_lower", 1.0), ("TESTAAAA_upper", 1.02), ("COPYCCCC_lower", 1.0),
+                        ("OTHERBBB_lower", 0.98)):
+        (root / name).mkdir(parents=True)
+        save_ply(root / name / f"{name}.ply", V * scale, F)
+        write_labels_json(root / name / f"{name}.json", fdi, "lower", name.split("_")[0])
+    (tmp_path / "split.json").write_text(json.dumps({"train": ["COPYCCCC_lower"], "val": [], "test": []}))
+    (tmp_path / "list.txt").write_text("TESTAAAA_lower\nTESTAAAA_upper\nOTHERBBB_lower\n")
+    (tmp_path / "idx.csv").write_text("name,sha256,area_mm2,e1,e2,e3\n")
+    common = ["bench", "--checkpoint", str(CKPT), "--device", "cpu", "--list", str(tmp_path / "list.txt"),
+              "--data-root", str(root), "--train-split", str(tmp_path / "split.json"),
+              "--leakage-index", str(tmp_path / "idx.csv"), "--allow-patient-overlap", "per-scan split"]
+    from dentalseg.leakage import LeakageError
+
+    with pytest.raises(LeakageError, match="identical files"):
+        main(common + ["--out", str(tmp_path / "refused")])
+    assert main(common + ["--out", str(tmp_path / "b"), "--allow-content-duplicates", "official split, G-25"]) == 0
+    s = json.loads((tmp_path / "b" / "summary.json").read_text())
+    assert s["leakage"]["test_scans_with_same_content_in_training"] == 1
+    assert s["leakage"]["content_duplicates_allowed"] == "official split, G-25"
+    assert (tmp_path / "b" / "same_content_in_training.txt").read_text().split() == ["TESTAAAA_lower"]
+    assert (tmp_path / "b" / "patient_clean.txt").read_text().split() == ["OTHERBBB_lower"]
+    assert "same content under another name in training" in (tmp_path / "b" / "summary.md").read_text()
+
+
+@pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
 def test_cli_bench_summarize_lists_handedness_margins_and_v1_round_trip(tmp_path, capsys):
     rng = np.random.default_rng(8)
     root = tmp_path / "raw"

@@ -40,6 +40,10 @@ REPL_VAL_N="${REPL_VAL_N:-58}"
 ORIG_RUN="${ORIG_RUN:-$WS/teeth3ds-run}"  # the original run folder, if still on the volume (exact checks)
 [ "$ORIG_RUN" = none ] && ORIG_RUN="$RUN/.no-original-run"   # ORIG_RUN=none: go without it
 PED_ROOTS="${PED_ROOTS:-}"
+# the official Teeth3DS+ split is per scan (D-34) and holds the same scan under two IDs (G-25): both are
+# allowed for the benchmark lists only, recorded, and reported next to the official rows
+ALLOW=(--allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)"
+       --allow-content-duplicates "official Teeth3DS+ split holds the same scan under two IDs (G-25)")
 PY="${PYTHON:-python3}"
 AS="$PY -m alignerseg.cli"
 DS="$PY -m dentalseg.cli"
@@ -214,11 +218,14 @@ cmd_pipeline() {
   fi
 
   step 2 "Самоперевірка коду (автотести)"
-  if ! is_done 2; then
+  local code_now
+  code_now="$("$PY" -c 'from dentalseg.bench import code_sha256; print(code_sha256())')"
+  if ! is_done 2 || [ "$(cat "$RUN/.done_2" 2>/dev/null)" != "$code_now" ]; then
+    is_done 2 && echo "  код змінився після попереднього запуску автотестів: запускаю їх знову"
     OMP_NUM_THREADS="${OMP_NUM_THREADS:-8}" "$PY" -m pytest -q -m "not slow" -p no:cacheprovider "$CODE/tests" \
       | tail -n 3 | tee "$RUN/tests.txt"
     (cd "$CODE" && "$PY" -m dentalseg.validate --self-test tests/data/schema | tail -n 1 | tee -a "$RUN/tests.txt")
-    mark_done 2
+    echo "$code_now" >"$RUN/.done_2"           # the tests passed for exactly this code
   fi
 
   step 3 "Дані Teeth3DS+"
@@ -266,10 +273,14 @@ json.dump({"train": imp["train"] + imp["val"], "test": imp["test"]}, open(out / 
 json.dump({"train": d.joinpath("official_train.txt").read_text().split(),
            "test": d.joinpath("official_test.txt").read_text().split()}, open(out / "official_split.json", "w"))
 PYEOF
-    # hard: the model's training scans (train + val) and the test scans share no name and no content
+    # hard: the model's training scans (train + val) and the test scans share no name and, apart from the
+    # duplicates of the official split itself (G-25: allowed, listed, outside the patient-clean subset), no content
     $DS check-leakage --split "$RUN/leakage/eval_split.json" --subsets train,test --data-root "$DATA/raw" \
-      --index "$RUN/leakage/index.csv" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+      --index "$RUN/leakage/index.csv" "${ALLOW[@]}" --duplicates-out "$RUN/leakage/duplicate_groups.csv" \
       | tee "$RUN/leakage/eval_split.txt"
+    # G-25: every group of the same scan under other IDs, its subsets, and how the copies' labels differ
+    report "$RUN/leakage/duplicates.txt" $DS duplicate-labels --index "$RUN/leakage/index.csv" \
+      --split "$RUN/import/split.json" --data-root "$DATA/raw" --out "$RUN/leakage/duplicates.csv"
     # reported, not blocking: patients across subsets in the official lists and in the training split
     report "$RUN/leakage/official_split.txt" $DS check-leakage --split "$RUN/leakage/official_split.json" --subsets train,test
     report "$RUN/leakage/import_split.txt" $DS check-leakage --split "$RUN/import/split.json"
@@ -288,7 +299,7 @@ PYEOF
   if ! is_done 8; then
     $DS bench --checkpoint "$CKPT" --device "$dev" --list "$RUN/lists/official_test.txt" \
       --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip --out "$RUN/bench_test_all" \
-      --train-split "$RUN/import/split.json" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+      --train-split "$RUN/import/split.json" "${ALLOW[@]}" \
       --leakage-index "$RUN/leakage/index.csv" | tail -n 25
     mark_done 8
   fi
@@ -310,7 +321,7 @@ PYEOF
   if ! is_done 10; then
     $DS bench --checkpoint "$CKPT" --device "$dev" --list "$RUN/lists/official_test.txt" --mode dentalseg \
       --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip --out "$RUN/bench_test_all_dentalseg" \
-      --train-split "$RUN/import/split.json" --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+      --train-split "$RUN/import/split.json" "${ALLOW[@]}" \
       --leakage-index "$RUN/leakage/index.csv" | tail -n 8
     local clean=()      # G-22: the patient-clean subset is always compared next to the official list
     [ -s "$RUN/bench_test_all/patient_clean.txt" ] && clean=(--clean-list "$RUN/bench_test_all/patient_clean.txt")
@@ -387,7 +398,7 @@ PYEOF
       [ "$post" = 0 ] || [ "$post" = 2 ] || { echo "  replicate-check впав (код $post)"; false; }
       $DS bench --checkpoint "$RUN/model_$S.pt" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
         --data-root "$DATA/raw" --out "$RUN/bench_test_accepted_$S" --train-split "$RUN/import/split.json" \
-        --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+        "${ALLOW[@]}" \
         --leakage-index "$RUN/leakage/index.csv" | tail -n 8
       # run 1 must be scored by the same code, libraries, device and mode as the replicate (step 8 may come
       # from an earlier pod or code version, e.g. for SEED=44): otherwise teeth3ds_v1 is scored again here
@@ -398,7 +409,7 @@ PYEOF
         [ -f "$base/summary.json" ] && $DS same-environment "$base/summary.json" "$RUN/bench_test_accepted_$S/summary.json" \
           || $DS bench --checkpoint "$CKPT" --device "$dev" --list "$RUN/lists/accepted_test.txt" \
                --data-root "$DATA/raw" --out "$base" --train-split "$RUN/import/split.json" \
-               --allow-patient-overlap "official Teeth3DS+ split is per scan (D-34)" \
+               "${ALLOW[@]}" \
                --leakage-index "$RUN/leakage/index.csv" | tail -n 8
       fi
       local env1="$base/summary.json"

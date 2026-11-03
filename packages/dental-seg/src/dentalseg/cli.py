@@ -161,9 +161,10 @@ def cmd_check_leakage(a):
             prints.update({k: v for k, v in build_index(root, names).items() if k not in prints})
         if a.index:
             write_index(prints, a.index)
-    from .leakage import patient_overlaps
+    from .leakage import content_groups, cross_subset_duplicates, patient_overlaps
 
-    problems = find_leakage(split, prints, subsets, allow_patient_overlap=bool(a.allow_patient_overlap))
+    problems = find_leakage(split, prints, subsets, allow_patient_overlap=bool(a.allow_patient_overlap),
+                            allow_content_duplicates=bool(a.allow_content_duplicates))
     counts = {s: len(split.get(s, [])) for s in subsets}
     content = f"content checked on {len(prints)} scans" if prints else "content NOT checked (no data root / index)"
     print(f"split {counts}; {content}")
@@ -174,6 +175,27 @@ def cmd_check_leakage(a):
             pairs[" + ".join(ss)] = pairs.get(" + ".join(ss), 0) + 1
         print(f"patients with scans in more than one subset: {len(ov)} ({pairs})"
               + (f" - allowed: {a.allow_patient_overlap}" if a.allow_patient_overlap else ""))
+    if prints:
+        groups = content_groups(names, prints)
+        dups = cross_subset_duplicates(split, prints, subsets)
+        if groups:
+            print(f"same content under different names: {len(groups)} groups ({sum(map(len, groups))} scans), "
+                  f"{len(dups)} pairs across subsets"
+                  + (f" - allowed: {a.allow_content_duplicates}" if a.allow_content_duplicates else ""))
+        if a.allow_content_duplicates:
+            for x, sx, y, sy, kind in dups[:50]:
+                print(f"  allowed duplicate: {kind}: {x} ({sx}) and {y} ({sy})")
+        if a.duplicates_out:
+            where = {n: s for s in subsets for n in split.get(s, [])}
+            import csv as _csv
+
+            Path(a.duplicates_out).parent.mkdir(parents=True, exist_ok=True)
+            with open(a.duplicates_out, "w", newline="", encoding="utf-8") as fh:
+                w = _csv.writer(fh)
+                w.writerow(["group", "name", "subset", "sha256"])
+                for k, g in enumerate(groups, 1):
+                    for n in g:
+                        w.writerow([k, n, where.get(n, ""), prints[n].sha256])
     for p in problems[:50]:
         print("  LEAK:", p)
     print("leakage: NONE" if not problems else f"leakage: {len(problems)} problem(s) - the job must not start")
@@ -186,11 +208,27 @@ def _sources(a):
     return scan_sources(a.data_root or (), a.zips or ())
 
 
+def cmd_duplicate_labels(a):
+    from .duplicates import duplicate_labels, summarize, write
+    from .leakage import load_split, read_index
+
+    rows = duplicate_labels(read_index(a.index), load_split(a.split), _sources(a))
+    write(rows, a.out)
+    s = summarize(rows)
+    Path(a.out).with_suffix(".json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+    d = s["tooth_vertex_disagreement"]
+    print(f"same content under different names: {s['groups']} groups, {s['scans']} scans; across subsets "
+          f"{s['groups_across_subsets']}; test scans with a copy in another subset: "
+          f"{len(s['test_scans_with_a_copy_elsewhere'])}; groups whose copies carry other tooth numbers: "
+          f"{s['groups_with_other_tooth_numbers']}"
+          + (f"; tooth-vertex disagreement between copies: median {d['median']:.3f}, max {d['max']:.3f} "
+             f"({s['copies_compared']} copies)" if d else ""))
+    return 0
+
+
 def cmd_bench(a):
     from .bench import bench, read_list, reproduce, summarize_bench, write_summary
     from .leakage import assert_no_leakage, load_split
-
-    from .leakage import patient_overlaps
 
     names = read_list(a.list)
     clean = None
@@ -208,12 +246,19 @@ def cmd_bench(a):
             if missing:
                 raise SystemExit(f"leakage: no fingerprint for {len(missing)} scans (e.g. {missing[:3]}); "
                                  "the content check cannot be complete")
-        assert_no_leakage(ev, prints, allow_patient_overlap=bool(a.allow_patient_overlap))
-        parts = ["names"] + ([] if a.allow_patient_overlap else ["patients"]) + (["content"] if prints else [])
+        assert_no_leakage(ev, prints, allow_patient_overlap=bool(a.allow_patient_overlap),
+                          allow_content_duplicates=bool(a.allow_content_duplicates))
+        parts = (["names"] + ([] if a.allow_patient_overlap else ["patients"])
+                 + (["content"] if prints and not a.allow_content_duplicates else []))
         checked = (", ".join(parts) + " disjoint" + ("" if prints else "; content NOT checked (no --leakage-index)")
+                   + ("; same-content duplicates allowed and counted" if prints and a.allow_content_duplicates else "")
                    + (f"; {len(prints)} fingerprints" if prints else ""))
-        seen = set(patient_overlaps(ev, ("train", "test")))
-        clean = [n for n in names if n.rsplit("_", 1)[0] not in seen]
+        from .leakage import clean_test_scans, cross_subset_duplicates
+
+        # G-22/G-25: IDs that share a scan's content count as one patient, so the clean subset has no copies
+        clean = clean_test_scans(ev, prints)
+        dup_tests = sorted({n for x, sx, y, sy, _ in cross_subset_duplicates(ev, prints, ("train", "test"))
+                            for n, sn in ((x, sx), (y, sy)) if sn == "test"}) if prints else []
     pred, meta = _predictor(a)
     rows = bench(pred, names, sources, a.out, mode=a.mode)
     s = summarize_bench(rows, names, list_name=Path(a.list).stem)
@@ -225,8 +270,12 @@ def cmd_bench(a):
     if clean is not None:
         s["leakage"] = {"checked_against": Path(a.train_split).name, "checked": checked,
                         "patient_overlap_allowed": a.allow_patient_overlap,
+                        "content_duplicates_allowed": a.allow_content_duplicates,
+                        "test_scans_with_same_content_in_training": len(dup_tests),
                         "test_scans_whose_patient_is_in_training": len(names) - len(clean)}
-        if a.allow_patient_overlap and len(clean) < len(names):
+        if dup_tests:
+            (Path(a.out) / "same_content_in_training.txt").write_text("\n".join(dup_tests) + "\n", encoding="utf-8")
+        if (a.allow_patient_overlap or a.allow_content_duplicates) and len(clean) < len(names):
             from .bench import clean_stats
 
             s["patient_clean"] = clean_stats(rows, clean)
@@ -447,7 +496,20 @@ def main(argv=None) -> int:
     s.add_argument("--index", help="fingerprint CSV: read if it exists, else written")
     s.add_argument("--allow-patient-overlap", metavar="REASON",
                    help="benchmark on an official per-scan split only (D-34); names and content stay hard checks")
+    s.add_argument("--allow-content-duplicates", metavar="REASON",
+                   help="benchmark on an official split that itself holds the same scan under two names only "
+                        "(Teeth3DS+, G-25); the duplicates are listed, names stay a hard check")
+    s.add_argument("--duplicates-out", help="CSV of every group of same-content scans (group, name, subset, sha256)")
     s.set_defaults(func=cmd_check_leakage)
+
+    s = sub.add_parser("duplicate-labels", help="same-content scans under different names and how their labels "
+                                                "compare (G-25)")
+    s.add_argument("--index", required=True, help="fingerprint CSV written by check-leakage")
+    s.add_argument("--split", required=True, help="split.json whose subsets label the rows")
+    s.add_argument("--data-root", action="append", help="folder(s) with mesh + labels pairs")
+    s.add_argument("--zips", nargs="*", help="dataset zip parts, for scans not in the folders")
+    s.add_argument("--out", required=True, help="CSV, one row per scan of every group; a .json summary goes next to it")
+    s.set_defaults(func=cmd_duplicate_labels)
 
     s = sub.add_parser("bench", help="per-scan scores on a fixed scan list (+ official aggregation)")
     s.add_argument("--list", required=True, help="text file: one scan name per line")
@@ -455,6 +517,9 @@ def main(argv=None) -> int:
     s.add_argument("--mode", default="baseline", choices=["baseline", "dentalseg"])
     s.add_argument("--published", help="published numbers to reproduce, e.g. teeth3ds_v1@t3d-test-591")
     s.add_argument("--train-split", help="the model's training split.json (leakage assertion before the run)")
+    s.add_argument("--allow-content-duplicates", metavar="REASON",
+                   help="official split that itself holds the same scan under two names only (Teeth3DS+, G-25): "
+                        "counted and kept out of the patient-clean subset instead of refused")
     s.add_argument("--allow-patient-overlap", metavar="REASON",
                    help="official per-scan benchmark split only (D-34): also reports the patient-clean subset")
     s.add_argument("--leakage-index", help="fingerprints of the training scans (check-leakage --index): adds the "

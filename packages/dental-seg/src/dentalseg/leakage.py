@@ -12,6 +12,11 @@ Run before every training and evaluation job; the job refuses to start when this
   pose-free geometric descriptor - surface area and the three principal extents - agrees within a
   relative tolerance of 1e-4 (about 0.5 mm2 of area and 0.01 mm of extent on an arch). Re-meshed or
   decimated copies are not caught by this; that needs shape matching (KNOWN_ISSUES).
+  A benchmark whose official split itself holds the same scan under two names (Teeth3DS+: 23 groups among
+  the 1756 accepted scans, 12 test scans with a copy in training; G-25) may allow these duplicates
+  explicitly, with the reason recorded: they are then reported (``content_groups``, ``duplicate-labels``)
+  rather than refused, and the patient-clean subset treats the IDs of one content as one patient
+  (``clean_test_scans``). Training jobs and our own splits keep the hard check.
 """
 
 from __future__ import annotations
@@ -127,10 +132,79 @@ def patient_overlaps(split: dict, subsets=("train", "val", "test")) -> dict:
     return {p: sorted(ss) for p, ss in sorted(pat.items()) if len(ss) > 1}
 
 
+def _content_pairs(names, prints: dict):
+    """(a, b, kind) for every pair of the given scans with the same content: "identical files" (equal sha256)
+    or "same geometry" (pose-free descriptor equal within DESCRIPTOR_RTOL). a < b."""
+    items = [(n, prints[n]) for n in sorted(names) if n in prints]
+    by_sha = {}
+    for n, sp in items:
+        by_sha.setdefault(sp.sha256, []).append(n)
+    for group in by_sha.values():
+        for a, b in combinations(group, 2):
+            yield a, b, "identical files"
+    if items:
+        D = np.stack([sp.descriptor() for _, sp in items])
+        order = np.argsort(D[:, 0])
+        for i_pos, i in enumerate(order):
+            for j in order[i_pos + 1:]:
+                if D[j, 0] > D[i, 0] * (1 + DESCRIPTOR_RTOL):
+                    break
+                (a, pa), (b, pb) = items[i], items[j]
+                if pa.sha256 == pb.sha256:
+                    continue
+                if np.all(np.abs(D[i] - D[j]) <= DESCRIPTOR_RTOL * np.maximum(np.abs(D[i]), 1e-9)):
+                    a, b = sorted([a, b])
+                    yield a, b, "same geometry"
+
+
+def _union_find():
+    parent = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(x, y):
+        rx, ry = find(x), find(y)
+        if rx != ry:
+            parent[max(rx, ry)] = min(rx, ry)
+    return find, union
+
+
+def content_groups(names, prints: dict) -> list[list[str]]:
+    """Groups (two or more scans) of the same content under different names, each sorted, by first name."""
+    find, union = _union_find()
+    seen = set()
+    for a, b, _ in _content_pairs(names, prints):
+        union(a, b)
+        seen.update((a, b))
+    groups = {}
+    for n in seen:
+        groups.setdefault(find(n), []).append(n)
+    return sorted(sorted(g) for g in groups.values())
+
+
+def clean_test_scans(split: dict, prints: dict | None = None, train_subsets=("train",), test_subset="test") -> list[str]:
+    """Test scans none of whose patient's scans is in training, where scans of the same content under other
+    names make their IDs one patient (a patient re-published under a second ID is still the same patient)."""
+    find, union = _union_find()
+    names = [n for s in (*train_subsets, test_subset) for n in split.get(s, [])]
+    if prints:
+        for a, b, _ in _content_pairs(names, prints):
+            union(patient_of(a), patient_of(b))
+    trained = {find(patient_of(n)) for s in train_subsets for n in split.get(s, [])}
+    return [n for n in split.get(test_subset, []) if find(patient_of(n)) not in trained]
+
+
 def find_leakage(split: dict, prints: dict | None = None, subsets=("train", "val", "test"),
-                 allow_patient_overlap: bool = False) -> list[str]:
+                 allow_patient_overlap: bool = False, allow_content_duplicates: bool = False) -> list[str]:
     """Problems that make ``split`` leak (empty list = clean). ``prints``: name -> ScanPrint.
-    ``allow_patient_overlap``: only for a benchmark whose official split is per scan (D-34)."""
+    ``allow_patient_overlap``: only for a benchmark whose official split is per scan (D-34).
+    ``allow_content_duplicates``: only for a benchmark whose official split itself holds the same scan under
+    two names (Teeth3DS+, G-25); names stay a hard check, and the duplicates are reported, not hidden."""
     subsets = [s for s in subsets if s in split]
     where = {}
     problems = []
@@ -142,34 +216,22 @@ def find_leakage(split: dict, prints: dict | None = None, subsets=("train", "val
     if not allow_patient_overlap:
         for p, ss in patient_overlaps(split, subsets).items():
             problems.append(f"patient {p} is in {' and '.join(ss)}")
-    if prints:
-        items = [(n, where[n], prints[n]) for n in sorted(where) if n in prints]
-        by_sha = {}
-        for n, s, sp in items:
-            by_sha.setdefault(sp.sha256, []).append((n, s))
-        for group in by_sha.values():
-            for (a, sa), (b, sb) in combinations(group, 2):
-                if sa != sb:
-                    problems.append(f"identical files: {a} ({sa}) and {b} ({sb})")
-        if items:
-            D = np.stack([sp.descriptor() for _, _, sp in items])
-            order = np.argsort(D[:, 0])
-            for i_pos, i in enumerate(order):
-                for j in order[i_pos + 1:]:
-                    if D[j, 0] > D[i, 0] * (1 + DESCRIPTOR_RTOL):
-                        break
-                    (a, sa, pa), (b, sb, pb) = items[i], items[j]
-                    if sa == sb or pa.sha256 == pb.sha256:
-                        continue
-                    if np.all(np.abs(D[i] - D[j]) <= DESCRIPTOR_RTOL * np.maximum(np.abs(D[i]), 1e-9)):
-                        (a, sa), (b, sb) = sorted([(a, sa), (b, sb)])
-                        problems.append(f"same geometry: {a} ({sa}) and {b} ({sb})")
+    if prints and not allow_content_duplicates:
+        for a, b, kind in _content_pairs(where, prints):
+            if where[a] != where[b]:
+                problems.append(f"{kind}: {a} ({where[a]}) and {b} ({where[b]})")
     return problems
 
 
+def cross_subset_duplicates(split: dict, prints: dict, subsets=("train", "val", "test")) -> list[tuple]:
+    """(a, subset of a, b, subset of b, kind) for every pair of the same content in different subsets."""
+    where = {n: s for s in subsets for n in split.get(s, [])}
+    return [(a, where[a], b, where[b], kind) for a, b, kind in _content_pairs(where, prints) if where[a] != where[b]]
+
+
 def assert_no_leakage(split: dict, prints: dict | None = None, subsets=("train", "val", "test"),
-                      allow_patient_overlap: bool = False) -> None:
-    problems = find_leakage(split, prints, subsets, allow_patient_overlap)
+                      allow_patient_overlap: bool = False, allow_content_duplicates: bool = False) -> None:
+    problems = find_leakage(split, prints, subsets, allow_patient_overlap, allow_content_duplicates)
     if problems:
         raise LeakageError(f"{len(problems)} leakage problem(s): " + "; ".join(problems[:10]))
 

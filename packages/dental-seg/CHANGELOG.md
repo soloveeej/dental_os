@@ -62,6 +62,12 @@ device, mode), `same-environment` compares two, `calibrate-margins --env1/--env2
 gate script re-scores the baseline when they differ; failures and gaps in both runs also block a margin; the
 closing message names an invalid replicate or `another_seed_needed` with the next seed's command.
 
+After the first gate run on the pod (G-25, 3.11.2026): Teeth3DS+ holds the same scan under two IDs (23 groups,
+12 test scans with a copy in training). `check-leakage` and `bench --allow-content-duplicates REASON` list these
+instead of refusing them, for official benchmark lists only; the patient-clean subset counts IDs of one content as
+one patient; `duplicate-labels` reports every group and how its copies' labels differ; the gate script passes
+the allowance, writes the reports in step 6 and re-runs its self-tests when the code changed.
+
 Tests: see the Phase 1 report for counts; new tests under `tests/dentalseg/` and
 `tests/test_collect_conv11.py`; golden STL weld arrays from three.js 0.160.0 in `tests/data/weld/`
 (`tools/weld_golden.mjs`).

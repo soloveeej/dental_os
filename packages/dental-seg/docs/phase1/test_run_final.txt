@@ -1,5 +1,5 @@
-Command (repository root, 1.11.2026, Linux, Python 3.13, 2 CPU cores), after the Phase 1 gate answers, D-39 and
-the fixes from the independent review of the replicate path:
+Command (repository root, 3.11.2026, Linux, Python 3.13, 2 CPU cores), after the Phase 1 gate answers, D-39, the
+fixes from the independent review of the replicate path and G-25 (the same scan under two IDs in Teeth3DS+):
   python3 -m pytest -q -p no:cacheprovider tests
 
 Output without the progress dots:
@@ -7,11 +7,11 @@ Output without the progress dots:
 tests/test_poseidon3d.py: 22 warnings
 tests/test_teeth3ds.py: 2 warnings
 tests/test_tsinghua.py: 3 warnings
-  /usr/local/lib/python3.13/multiprocessing/popen_fork.py:73: DeprecationWarning: This process (pid=7842) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  /usr/local/lib/python3.13/multiprocessing/popen_fork.py:73: DeprecationWarning: This process (pid=1289) is multi-threaded, use of fork() may lead to deadlocks in the child.
     self.pid = os.fork()
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-328 passed, 27 warnings in 406.45s (0:06:46)
+332 passed, 27 warnings in 472.18s (0:07:52)
 TESTS_EXIT 0
 ok   I01_fdi19_in_labels__SCHEMA.json: labels/4: 19 is not a label code
 ok   I02_supernumerary_255_as_tooth__SCHEMA.json: teeth/1/code: 255 is not one of [11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48, 51, 52, 53, 5
@@ -57,7 +57,7 @@ SELFTEST_EXIT 0
 Schema self-test: python3 -m dentalseg.validate --self-test tests/data/schema
   5 valid examples passed, 38 invalid examples caught on their own rule
 Requirement docs: python3 -I docs/phase0/tools/build_docs.py -> all checks passed
-Gate script, synthetic smoke runs (SMOKE=1, CPU, about 9 min for a full run):
+Gate script, synthetic smoke runs (SMOKE=1, CPU, about 9-10 min for a full run; repeated after G-25: EXIT 0):
   REPLICATE=1 ... _pipeline -> EXIT 0 (all 13 steps; seed 43 trained in its own folder, recipe checked before and
     after training, learning rate of every epoch equal to the fixed-plan schedule computed from the config,
     same bench environment as step 8, closing message names another_seed_needed with the next seed's command)
@@ -66,3 +66,6 @@ Gate script, synthetic smoke runs (SMOKE=1, CPU, about 9 min for a full run):
     teeth3ds_v1 scored again in that run, margins from two runs with the same environment, EXIT 0
   earlier on 1.11.2026 (same script logic): wrong original epoch count (fake ORIG_RUN) -> replicate skipped
     before training and gate results packaged, EXIT 0; matching ORIG_RUN -> identical split, data and LR, EXIT 0
+G-25 on the real fingerprint index of the first pod run (3.11.2026): check-leakage with the allowance -> exit 0,
+  23 groups (50 scans), 13 cross-subset pairs listed; without it -> exit 2; patient-clean test scans 226
+  (227 by ID alone)
