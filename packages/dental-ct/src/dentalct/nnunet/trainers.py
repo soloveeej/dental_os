@@ -1,0 +1,206 @@
+"""nnU-Net v2 trainers for dental CBCT.
+
+This module is self-contained (it imports only nnunetv2 and torch) because ``dentalct
+install-trainers`` copies it into nnU-Net's trainer folder, where nnU-Net finds trainers by class
+name for training *and* inference.
+
+* ``nnUNetTrainer_DentalNoLR`` - no mirroring along the patient left-right axis, neither as
+  augmentation nor as test-time augmentation.  Left/right decides FDI quadrants and canal/sinus
+  sides; the ToothFairy2 winners found this the single most important change.  Volumes must be in
+  LPS orientation (``dentalct`` export guarantees it), so the left-right axis is array axis 2.
+  Also: optional time budget (the epoch count is fitted to the budget after a few epochs and the
+  learning-rate schedule follows), optional wall-clock stop for one session, and no full final
+  validation for fold "all" (it would re-predict every training case).
+* ``nnUNetTrainer_DentalNoLR_FT`` - fine-tuning from a previous model, all weights including the
+  output layers, lower learning rate, 300 epochs by default.
+
+Environment variables:
+  DENTALCT_MAX_EPOCHS        epochs (default 1000, fine-tuning 300)
+  DENTALCT_TIME_BUDGET_H     total training hours; 0 = no budget
+  DENTALCT_SESSION_HOURS     stop this session after N hours, resumable with --c
+  DENTALCT_ITERS_PER_EPOCH   iterations per epoch (smoke tests)
+  DENTALCT_VAL_ITERS         validation iterations per epoch (smoke tests)
+  DENTALCT_FINAL_VALIDATION  1 = run nnU-Net's full validation even for fold "all"
+  DENTALCT_INIT_CHECKPOINT   fine-tuning: checkpoint to start from
+  DENTALCT_FT_LR             fine-tuning: initial learning rate (default 1e-3)
+"""
+
+import json
+import os
+import time
+from os.path import isfile, join
+
+import numpy as np
+import torch
+from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
+
+LR_ARRAY_AXIS = 2  # x axis of SimpleITK (z, y, x) arrays of LPS volumes = patient right -> left
+STATE_FILE = "dentalct_state.json"
+
+
+def _env_int(name, default):
+    v = os.environ.get(name, "")
+    return int(v) if v.strip() else default
+
+
+def _env_float(name, default):
+    v = os.environ.get(name, "")
+    return float(v) if v.strip() else default
+
+
+class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
+    default_epochs = 1000
+
+    def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict,
+                 device: torch.device = torch.device("cuda")):
+        super().__init__(plans, configuration, fold, dataset_json, device)
+        self.num_epochs = _env_int("DENTALCT_MAX_EPOCHS", self.default_epochs)
+        it = _env_int("DENTALCT_ITERS_PER_EPOCH", 0)
+        if it > 0:
+            self.num_iterations_per_epoch = it
+        vit = _env_int("DENTALCT_VAL_ITERS", 0)
+        if vit > 0:
+            self.num_val_iterations_per_epoch = vit
+        self.dentalct_budget_s = _env_float("DENTALCT_TIME_BUDGET_H", 0.0) * 3600.0
+        self.dentalct_session_s = _env_float("DENTALCT_SESSION_HOURS", 0.0) * 3600.0
+        self.dentalct_state = {"elapsed_s": 0.0, "planned_epochs": None, "epoch_times": []}
+
+    # ---------------------------------------------------------------- mirroring
+    def dentalct_lr_axis(self, dim: int):
+        tf = list(self.plans_manager.transpose_forward)
+        ax = tf.index(LR_ARRAY_AXIS)
+        if dim == 2:
+            ax -= 1          # 2D configurations see the last two axes only
+        return ax if ax >= 0 else None
+
+    def configure_rotation_dummyDA_mirroring_and_inital_patch_size(self):
+        rot, dummy_2d, initial_ps, mirror_axes = \
+            super().configure_rotation_dummyDA_mirroring_and_inital_patch_size()
+        dim = len(self.configuration_manager.patch_size)
+        lr = self.dentalct_lr_axis(dim)
+        axes = tuple(a for a in (mirror_axes or ()) if a != lr) or None
+        self.inference_allowed_mirroring_axes = axes
+        self.print_to_log_file(f"dentalct: mirroring allowed on axes {axes}, "
+                               f"left-right axis {lr} excluded")
+        return rot, dummy_2d, initial_ps, axes
+
+    # ---------------------------------------------------------------- budget
+    def _state_path(self):
+        return join(self.output_folder, STATE_FILE)
+
+    def _load_state(self):
+        if self.current_epoch > 0 and isfile(self._state_path()):
+            with open(self._state_path()) as fh:
+                self.dentalct_state.update(json.load(fh))
+            planned = self.dentalct_state.get("planned_epochs")
+            if planned:
+                self.num_epochs = min(self.num_epochs, int(planned))
+                self.lr_scheduler.max_steps = self.num_epochs
+
+    def _save_state(self):
+        if self.local_rank == 0:
+            os.makedirs(self.output_folder, exist_ok=True)
+            with open(self._state_path(), "w") as fh:
+                json.dump(self.dentalct_state, fh)
+
+    def _after_epoch(self, seconds: float, session_start: float) -> bool:
+        """Book-keeping after an epoch; returns False when this session should stop."""
+        st = self.dentalct_state
+        st["elapsed_s"] += seconds
+        st["epoch_times"] = (st["epoch_times"] + [round(seconds, 2)])[-50:]
+        if self.dentalct_budget_s > 0 and st["planned_epochs"] is None and len(st["epoch_times"]) >= 6:
+            t_epoch = float(np.median(st["epoch_times"][1:]))
+            remaining = max(0.0, self.dentalct_budget_s - st["elapsed_s"])
+            planned = int(min(self.num_epochs, self.current_epoch + max(1, int(remaining // t_epoch))))
+            st["planned_epochs"] = planned
+            if planned < self.num_epochs:
+                self.num_epochs = planned
+                self.lr_scheduler.max_steps = planned
+            self.print_to_log_file(
+                f"dentalct: {t_epoch:.1f} s per epoch, budget {self.dentalct_budget_s / 3600:.1f} h "
+                f"-> {self.num_epochs} epochs in total")
+        self._save_state()
+        if self.dentalct_session_s > 0 and time.time() - session_start > self.dentalct_session_s:
+            if self.current_epoch < self.num_epochs:
+                self.save_checkpoint(join(self.output_folder, "checkpoint_latest.pth"))
+                self.print_to_log_file("dentalct: session time is up; checkpoint saved, resume with --c")
+                return False
+        return True
+
+    def run_training(self):
+        session_start = time.time()
+        self.on_train_start()
+        self._load_state()
+        while self.current_epoch < self.num_epochs:
+            t0 = time.time()
+            self.on_epoch_start()
+            self.on_train_epoch_start()
+            train_outputs = []
+            for _ in range(self.num_iterations_per_epoch):
+                train_outputs.append(self.train_step(next(self.dataloader_train)))
+            self.on_train_epoch_end(train_outputs)
+            with torch.no_grad():
+                self.on_validation_epoch_start()
+                val_outputs = []
+                for _ in range(self.num_val_iterations_per_epoch):
+                    val_outputs.append(self.validation_step(next(self.dataloader_val)))
+                self.on_validation_epoch_end(val_outputs)
+            self.on_epoch_end()
+            if not self._after_epoch(time.time() - t0, session_start):
+                self._stop_dataloaders()
+                raise SystemExit(0)
+        self.on_train_end()
+
+    def _stop_dataloaders(self):
+        for dl in (getattr(self, "dataloader_train", None), getattr(self, "dataloader_val", None)):
+            if dl is not None and hasattr(dl, "_finish"):
+                try:
+                    dl._finish()
+                except Exception:
+                    pass
+
+    def perform_actual_validation(self, save_probabilities: bool = False):
+        if self.fold == "all" and os.environ.get("DENTALCT_FINAL_VALIDATION", "0") != "1":
+            self.print_to_log_file("dentalct: fold 'all' - full validation skipped "
+                                   "(set DENTALCT_FINAL_VALIDATION=1 to run it)")
+            return
+        return super().perform_actual_validation(save_probabilities)
+
+
+class nnUNetTrainer_DentalNoLR_FT(nnUNetTrainer_DentalNoLR):
+    default_epochs = 300
+
+    def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict,
+                 device: torch.device = torch.device("cuda")):
+        super().__init__(plans, configuration, fold, dataset_json, device)
+        self.initial_lr = _env_float("DENTALCT_FT_LR", 1e-3)
+
+    def on_train_start(self):
+        super().on_train_start()
+        if self.current_epoch == 0:
+            self._load_init_weights()
+
+    def _load_init_weights(self):
+        path = os.environ.get("DENTALCT_INIT_CHECKPOINT", "")
+        if not path:
+            raise RuntimeError("DENTALCT_INIT_CHECKPOINT is not set: fine-tuning needs a starting model")
+        ckpt = torch.load(path, map_location=self.device, weights_only=False)
+        src = ckpt["network_weights"]
+        mod = self.network.module if self.is_ddp else self.network
+        mod = getattr(mod, "_orig_mod", mod)
+        dst = mod.state_dict()
+        loaded, skipped = 0, []
+        for k, v in dst.items():
+            sk = k if k in src else ("module." + k if "module." + k in src else None)
+            if sk is not None and src[sk].shape == v.shape:
+                dst[k] = src[sk]
+                loaded += 1
+            else:
+                skipped.append(k)
+        if loaded < 0.9 * len(dst):
+            raise RuntimeError(f"only {loaded}/{len(dst)} tensors match {path}: different network? "
+                               "Fine-tuning needs the plans of the starting model "
+                               "(nnUNetv2_move_plans_between_datasets).")
+        mod.load_state_dict(dst)
+        self.print_to_log_file(f"dentalct: initialised {loaded}/{len(dst)} tensors from {path}; "
+                               f"not matched: {skipped[:10]}")

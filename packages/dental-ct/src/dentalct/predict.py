@@ -1,0 +1,195 @@
+"""CBCT segmentation inference: a CBCT/CT volume -> FDI-coded label map on the analysis grid.
+
+The volume is reoriented to LPS, its grey scale is mapped onto the model's reference (the training
+data's HU landmarks), it is resampled to the model spacing, cropped to the head, normalised the way
+nnU-Net normalised the training data and run through nnU-Net's sliding window.  Logits are reduced
+to a label map straight away; when (classes x voxels) in float16 would exceed the budget
+(DENTALCT_MAX_LOGITS_GB, by default 40 % of the free memory - the 77-class model on a large CBCT),
+the volume is predicted in overlapping slabs, so a full CBCT runs on a laptop or in the chat
+container without a GPU.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import SimpleITK as sitk
+
+from . import labels as L
+from .io import array_to_image, image_info, read_image, write_image, write_json
+from .preprocess import prepare_volume, resample
+
+
+@dataclass
+class SegResult:
+    image: sitk.Image          # LPS, standardised grey scale, model spacing - the analysis grid
+    labels: sitk.Image         # FDI-coded uint8 on the same grid
+    info: dict = field(default_factory=dict)
+
+
+def _normalise(arr: np.ndarray, model) -> np.ndarray:
+    a = arr.astype(np.float32, copy=True)
+    scheme = model.norm_scheme
+    p = model.norm_props
+    if scheme == "CTNormalization":
+        np.clip(a, p["percentile_00_5"], p["percentile_99_5"], out=a)
+        a -= p["mean"]
+        a /= max(p["std"], 1e-8)
+    elif scheme in ("ZScoreNormalization", "ZScore"):
+        a -= a.mean()
+        a /= max(a.std(), 1e-8)
+    elif scheme in ("NoNormalization",):
+        pass
+    elif scheme in ("RescaleTo01Normalization",):
+        a -= a.min()
+        a /= max(a.max(), 1e-8)
+    else:
+        raise ValueError(f"normalisation {scheme} is not supported")
+    return a
+
+
+def head_bbox(arr: np.ndarray, spacing_zyx, threshold: float = -400.0, margin_mm: float = 4.0):
+    """Bounding box of non-air voxels (soft tissue and denser) with a margin."""
+    m = arr > threshold
+    if not m.any():
+        return tuple(slice(0, s) for s in arr.shape)
+    idx = [np.where(m.any(axis=tuple(j for j in range(3) if j != i)))[0] for i in range(3)]
+    out = []
+    for i, ix in enumerate(idx):
+        pad = int(np.ceil(margin_mm / spacing_zyx[i]))
+        out.append(slice(max(0, ix[0] - pad), min(arr.shape[i], ix[-1] + pad + 1)))
+    return tuple(out)
+
+
+def _free_memory_gb() -> float | None:
+    try:
+        with open("/proc/meminfo") as fh:
+            for line in fh:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 1e6
+    except OSError:
+        pass
+    return None
+
+
+def logits_budget_voxels(n_classes: int, gb: float | None = None) -> int:
+    """Voxels whose float16 logits fit in the budget: DENTALCT_MAX_LOGITS_GB, else 40 % of the
+    free memory (2 GB when unknown)."""
+    if gb is None:
+        env = os.environ.get("DENTALCT_MAX_LOGITS_GB")
+        free = _free_memory_gb()
+        gb = float(env) if env else (0.4 * free if free else 2.0)
+    return max(1, int(gb * 1e9 / (2 * max(int(n_classes), 1))))
+
+
+def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int,
+                  log=print) -> np.ndarray:
+    """Class index per voxel of ``data`` (1, Z, Y, X).  ``predict_logits(part) -> (C, z, y, x)``.
+    Too large for the budget: overlapping slabs along the first axis (a quarter patch of context
+    on each side, kept parts never overlap), each reduced to indices before the next one."""
+    import torch
+
+    def run(part):
+        with torch.no_grad():
+            logits = predict_logits(part)
+        idx = torch.argmax(logits, dim=0).to(torch.uint8).numpy()
+        del logits
+        return idx
+
+    Z = data.shape[1]
+    plane = int(np.prod(data.shape[2:]))
+    if Z * plane <= max_voxels:
+        return run(data)
+    margin = max(1, patch0 // 4)
+    core = max(max_voxels // plane - 2 * margin, max(1, patch0 // 2))   # beyond the budget only if it must
+    starts = list(range(0, Z, core))
+    log(f"[predict] {len(starts)} slabs of {core} slices (+{margin} context) to stay within memory")
+    out = np.zeros(data.shape[1:], dtype=np.uint8)
+    for s0 in starts:
+        e0 = min(Z, s0 + core)
+        a, b = max(0, s0 - margin), min(Z, e0 + margin)
+        idx = run(np.ascontiguousarray(data[:, a:b]))
+        out[s0:e0] = idx[s0 - a:e0 - a]
+    return out
+
+
+def segment(img: sitk.Image, model, roi: bool = True, log=print) -> SegResult:
+    import torch
+
+    t0 = time.time()
+    info: dict = {"model": model.source, "model_kind": model.kind, "folds": model.folds,
+                  "input": image_info(img), "warnings": []}
+    air = (model.intensity_reference or {}).get("air", -1000.0) or -1000.0
+    prep = prepare_volume(img, reference=model.intensity_reference, standardize=True)
+    info["preprocess"] = prep.info
+    info["warnings"] += prep.info.get("warnings", [])
+    image = prep.image
+    sp_xyz = tuple(model.spacing_zyx[::-1])
+    if not np.allclose(image.GetSpacing(), sp_xyz, rtol=0.01):
+        image = resample(image, sp_xyz, default_value=air)
+    arr = sitk.GetArrayFromImage(image)
+    box = head_bbox(arr, model.spacing_zyx) if roi else tuple(slice(0, s) for s in arr.shape)
+    sub = _normalise(arr[box], model)
+    tf = model.transpose_forward
+    data = np.ascontiguousarray(sub.transpose(tf))[None]
+    info["grid"] = {"spacing_xyz": list(sp_xyz), "size_xyz": list(image.GetSize()),
+                    "roi_zyx": [[s.start, s.stop] for s in box]}
+    log(f"[predict] volume {list(arr.shape)} -> region {list(sub.shape)}, "
+        f"spacing {sp_xyz[0]:.2f} mm, model {model.kind} ({len(model.folds)} fold(s))")
+    t1 = time.time()
+    n_classes = int(np.count_nonzero(model.index_to_value)) + 1
+    try:
+        patch0 = int(model.predictor.configuration_manager.patch_size[0])
+    except AttributeError:
+        patch0 = 128
+    idx = predict_index(lambda part: model.predictor.predict_logits_from_preprocessed_data(
+        torch.from_numpy(part)), data, patch0, logits_budget_voxels(n_classes), log=log)
+    inv = np.argsort(tf)
+    idx = idx.transpose(inv)
+    full = np.zeros(arr.shape, dtype=np.uint8)
+    full[box] = model.index_to_value[idx]
+    labels = array_to_image(full, image)
+    info["seconds"] = {"preprocess": round(t1 - t0, 1), "network": round(time.time() - t1, 1)}
+    present = [int(v) for v in np.unique(full) if v]
+    info["present"] = present
+    log(f"[predict] network {time.time() - t1:.0f} s; classes found: {len(present)}")
+    return SegResult(image, labels, info)
+
+
+def class_volumes(lbl: np.ndarray, spacing_xyz) -> dict[int, float]:
+    vox = float(np.prod(spacing_xyz))
+    vals, counts = np.unique(lbl, return_counts=True)
+    return {int(v): round(float(c) * vox, 1) for v, c in zip(vals, counts) if v}
+
+
+def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi: bool = True,
+                     postprocess: bool = True, log=print) -> dict:
+    """Segment one volume and write ``<case>_image.nii.gz``, ``<case>_labels.nii.gz`` and
+    ``<case>_segmentation.json`` to ``out_dir``."""
+    from .postprocess import postprocess_labels
+
+    input_path = Path(input_path)
+    case_id = case_id or input_path.name.split(".")[0]
+    out = Path(out_dir)
+    img = read_image(input_path)
+    res = segment(img, model, roi=roi, log=log)
+    lbl = res.labels
+    if postprocess:
+        lbl, rep = postprocess_labels(lbl, res.image, log=log)
+        res.info["postprocess"] = rep
+    arr = sitk.GetArrayFromImage(lbl)
+    res.info["volumes_mm3"] = {L.label_name(k): v for k, v in
+                               class_volumes(arr, lbl.GetSpacing()).items()}
+    res.info["teeth"] = [int(v) for v in np.unique(arr) if L.is_tooth(v)]
+    res.info["pulp"] = [int(v) - L.PULP_OFFSET for v in np.unique(arr) if L.is_pulp(v)]
+    write_image(res.image, out / f"{case_id}_image.nii.gz")
+    write_image(lbl, out / f"{case_id}_labels.nii.gz")
+    (out / "dentalct_colors.ctbl").write_text(
+        L.slicer_color_table(values=[int(v) for v in model.index_to_value if v]), encoding="utf-8")
+    write_json(out / f"{case_id}_segmentation.json", res.info)
+    return {"image": str(out / f"{case_id}_image.nii.gz"),
+            "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info}

@@ -1,0 +1,401 @@
+"""dentalct - CBCT segmentation and analysis for the clinic.
+
+    dentalct anonymize export/ anon/ --mapping clinic_private/ids.csv
+    dentalct fetch-ditto --out /workspace/ct-data/zips/toothfairy3   # ToothFairy3, your ditto account
+    dentalct import-dataset --source toothfairy2 --src ToothFairy2/ --raw nnUNet_raw --purpose product
+    dentalct predict anon/ABCD1234_cbct.nii.gz --model model.zip --out cases/ABCD1234
+    dentalct analyze --image cases/ABCD1234/ABCD1234_image.nii.gz --labels ... --scan scans/ --out ...
+    dentalct run anon/ABCD1234_cbct.nii.gz --model model.zip --scan pred_scans/ --out cases/ABCD1234
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+def _log(*a):
+    print(*a, flush=True)
+
+
+# ----------------------------------------------------------------------------------------------
+
+def cmd_anonymize(a):
+    from .anonymize import anonymize_cbct, list_series
+
+    if a.list:
+        list_series(a.src)
+        return 0
+    rows = anonymize_cbct(a.src, a.dst, a.mapping, pairs_csv=a.pairs, private_csv=a.private,
+                          dry_run=a.dry_run)
+    ok = [r for r in rows if r.get("file")]
+    _log(f"done: {len(ok)} volume(s) in {a.dst}; ID table: {a.mapping} (keep it in the clinic)")
+    return 0 if ok else 1
+
+
+def cmd_fetch_ditto(a):
+    from . import fetch
+
+    args = ["ditto", "--page", a.page, "--out", a.out, "--connections", str(a.connections)]
+    if a.name:
+        args += ["--name", a.name]
+    if a.url:
+        args += ["--url", a.url]
+    if a.debug_dir:
+        args += ["--debug-dir", a.debug_dir]
+    return fetch.main(args)
+
+
+def cmd_phantom(a):
+    import numpy as np
+
+    from .io import write_image
+    from .synthetic import (PhantomConfig, ios_crowns, make_phantom, random_rigid,
+                            write_dicom_series, write_ios_crowns)
+
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    ph = make_phantom(PhantomConfig(spacing=a.spacing, seed=a.seed))
+    write_image(ph.raw(), out / "PHANTOM_cbct.nii.gz")
+    write_image(ph.labels, out / "PHANTOM_labels.nii.gz")
+    (out / "PHANTOM_truth.json").write_text(json.dumps(ph.truth, indent=1, default=float))
+    if a.dicom:
+        write_dicom_series(ph.raw(), out / "dicom" / "PHANTOM")
+    if a.scan:
+        T = random_rigid(np.random.default_rng(a.seed + 1))
+        write_ios_crowns(ios_crowns(ph, transform=T), out / "scan", "PHANTOM")
+        (out / "scan" / "true_transform_cbct_to_scan.json").write_text(json.dumps(T.tolist()))
+    _log(f"phantom written to {out}")
+    return 0
+
+
+def cmd_phantom_dataset(a):
+    from .synthetic import write_toothfairy2_like
+
+    version = 3 if a.like == "toothfairy3" else 2
+    p = write_toothfairy2_like(a.out, n=a.n, spacing=a.spacing, version=version)
+    _log(f"synthetic ToothFairy{version}-like dataset: {p}")
+    return 0
+
+
+def cmd_import(a):
+    from .datasets import build_dataset, make_splits, read_clinic_labels, read_nnunet_dataset
+
+    if a.schema is None:                    # ToothFairy3 keeps its 77 classes unless asked otherwise
+        a.schema = "v2-tf3" if a.source == "toothfairy3" else "v1"
+    if a.source in ("toothfairy2", "toothfairy3", "synthetic"):
+        cases = read_nnunet_dataset(a.src, a.source, v2=a.schema != "v1")
+    elif a.source == "clinic":
+        if not a.labels:
+            raise SystemExit("--labels is required for clinic data")
+        cases = read_clinic_labels(a.src, a.labels, v2=a.schema != "v1")
+    else:
+        raise SystemExit(f"unknown source {a.source}")
+    if a.limit:
+        cases = cases[: a.limit]
+    res = build_dataset(cases, a.raw, a.purpose, dataset_id=a.dataset_id, schema_name=a.schema,
+                        workers=a.workers, ignore_value=a.ignore_value, fix_flips=a.fix_flips,
+                        target_spacing=a.spacing)
+    test = Path(a.test_list).read_text().split() if a.test_list else None
+    sp = make_splits(res["folder"], n_val=a.n_val, val_full_fov=a.n_val_full, test_ids=test)
+    _log(f"splits: train {len(sp['train'])}, val {len(sp['val'])}, test {len(sp['test'])}")
+    print(json.dumps({"folder": res["folder"], "ok": res["ok"], "failed": res["failed"]}))
+    return 0 if res["ok"] else 1
+
+
+def cmd_write_splits(a):
+    from .datasets import write_nnunet_splits
+
+    p = write_nnunet_splits(a.dataset, a.preprocessed)
+    _log(f"wrote {p}")
+    return 0
+
+
+def cmd_install_trainers(a):
+    from .nnunet.install import install_trainers
+
+    _log(f"trainers installed: {install_trainers()}")
+    return 0
+
+
+def cmd_export_model(a):
+    from .nnunet.model import export_model
+
+    meta = json.loads(Path(a.meta).read_text()) if a.meta else None
+    p = export_model(a.results, a.out, folds=a.folds, fp16=not a.fp32, extra_meta=meta)
+    _log(f"model exported: {p} ({p.stat().st_size / 1e6:.0f} MB)")
+    return 0
+
+
+def _load_model(a):
+    from .nnunet.model import load_model
+
+    return load_model(a.model, device=a.device, folds=a.folds, use_mirroring=a.tta,
+                      tile_step_size=a.step, allow_pickle=a.allow_pickle, threads=a.threads)
+
+
+def cmd_predict(a):
+    from .mesh import export_meshes
+    from .predict import run_segmentation
+
+    from .anonymize import _looks_like_dicom
+    from .io import is_volume_file
+
+    model = _load_model(a)
+    inputs = [Path(a.input)]
+    if inputs[0].is_dir():
+        files = [p for p in inputs[0].rglob("*") if p.is_file()]
+        if not any(_looks_like_dicom(p) for p in files[:50]):     # a folder of NIfTI volumes
+            inputs = sorted(p for p in inputs[0].iterdir() if p.is_file() and is_volume_file(p))
+    for inp in inputs:
+        cid = a.case_id or inp.name.split(".")[0].replace("_cbct", "")
+        out = Path(a.out) if len(inputs) == 1 else Path(a.out) / cid
+        r = run_segmentation(inp, model, out, case_id=cid, roi=not a.no_roi,
+                             postprocess=not a.no_postprocess, log=_log)
+        if a.meshes:
+            import SimpleITK as sitk
+            export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", cid)
+        _log(f"{cid}: {len(r['info']['teeth'])} teeth -> {out}")
+    return 0
+
+
+def _analyze(image_path, labels_path, out, case_id, scans, renumber, figures, seg_info=None):
+    import SimpleITK as sitk
+
+    from .analysis import analyze_case
+    from .analysis.pipeline import planner_export, to_json
+    from .fusion import fuse, renumber_from_scan
+    from .io import write_image, write_json
+    from .report import build_report
+
+    from .preprocess import prepare_labels, prepare_volume
+
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    # LPS + HU-like grey scale (no-op for volumes written by `predict`)
+    prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True)
+    image = prep.image
+    labels = prepare_labels(sitk.ReadImage(str(labels_path)), image)
+    fusion = None
+    if scans and renumber:
+        # first pass only to get the numbering from the scan
+        fusion0 = fuse(labels, scans, out / "fusion", case_id, analysis=None, per_tooth=False, log=_log)
+        labels, changes = renumber_from_scan(labels, fusion0)
+        if changes:
+            _log(f"[fusion] CBCT teeth renumbered from the scan: {changes}")
+            write_image(labels, out / f"{case_id}_labels_scan_numbering.nii.gz")
+    result = analyze_case(image, labels, case_id, log=_log)
+    if scans:
+        fusion = fuse(labels, scans, out / "fusion", case_id, analysis=result, log=_log)
+    write_json(out / f"{case_id}_analysis.json", to_json(result))
+    write_json(out / f"{case_id}_planner.json", to_json(planner_export(result)))
+    rep = build_report(result, out / f"{case_id}_report.html", fusion=fusion, seg_info=seg_info,
+                       figures=figures)
+    _log(f"report: {rep}")
+    return result, fusion
+
+
+def cmd_analyze(a):
+    cid = a.case_id or Path(a.image).name.split(".")[0].replace("_image", "").replace("_cbct", "")
+    _analyze(a.image, a.labels, a.out, cid, a.scan, a.renumber_from_scan, not a.no_figures)
+    return 0
+
+
+def cmd_run(a):
+    from .predict import run_segmentation
+
+    model = _load_model(a)
+    cid = a.case_id or Path(a.input).name.split(".")[0].replace("_cbct", "")
+    out = Path(a.out)
+    r = run_segmentation(a.input, model, out, case_id=cid, roi=not a.no_roi, log=_log)
+    if a.meshes:
+        import SimpleITK as sitk
+
+        from .mesh import export_meshes
+        export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", cid)
+    _analyze(r["image"], r["labels"], out, cid, a.scan, a.renumber_from_scan, not a.no_figures,
+             seg_info=r["info"])
+    return 0
+
+
+def cmd_evaluate(a):
+    from .evaluate import evaluate_folder
+
+    s = evaluate_folder(a.pred, a.gt, a.out, index_coded=a.index_coded, schema_name=a.schema,
+                        surface=not a.no_surface, apex=not a.no_apex, log=_log)
+    print(json.dumps({k: v for k, v in s.items() if k != "classes"}, indent=1))
+    return 0
+
+
+def cmd_meshes(a):
+    import SimpleITK as sitk
+
+    from .mesh import export_meshes
+
+    cid = a.case_id or Path(a.labels).name.split(".")[0].replace("_labels", "")
+    files = export_meshes(sitk.ReadImage(a.labels), a.out, cid)
+    _log(f"{len(files)} meshes written to {a.out}")
+    return 0
+
+
+def cmd_colors(a):
+    from .labels import get_schema, slicer_color_table
+
+    Path(a.out).write_text(slicer_color_table(get_schema(a.schema)), encoding="utf-8")
+    _log(f"colour table: {a.out}")
+    return 0
+
+
+# ----------------------------------------------------------------------------------------------
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="dentalct", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("anonymize", help="clinic DICOM exports -> anonymised NIfTI")
+    s.add_argument("src")
+    s.add_argument("dst")
+    s.add_argument("--mapping", required=True, help="ID table shared with aligner-seg (stays in the clinic)")
+    s.add_argument("--pairs", help="CSV cbct_case,scan_case for manual pairing")
+    s.add_argument("--private", help="private CSV with names/dates (default: next to --mapping)")
+    s.add_argument("--list", action="store_true", help="only list what the export contains")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(func=cmd_anonymize)
+
+    s = sub.add_parser("fetch-ditto", help="download ToothFairy3/2 from ditto.ing.unimore.it with your "
+                                           "account (DITTO_USER / DITTO_PASSWORD or a prompt); the "
+                                           "portal e-mails the download link: then run again with --url")
+    s.add_argument("--page", default="https://ditto.ing.unimore.it/toothfairy3/")
+    s.add_argument("--out", required=True, help="folder for the archive")
+    s.add_argument("--name", help="archive file name (default: as the portal names it)")
+    s.add_argument("--url", help="the download link from the portal's e-mail, or the archive's address")
+    s.add_argument("--connections", type=int, default=4)
+    s.add_argument("--debug-dir", help="save the pages seen (secrets masked) when no archive is found")
+    s.set_defaults(func=cmd_fetch_ditto)
+
+    s = sub.add_parser("phantom", help="synthetic CBCT + labels (+ DICOM, + scan crowns) for dry runs")
+    s.add_argument("out")
+    s.add_argument("--spacing", type=float, default=0.4)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--dicom", action="store_true")
+    s.add_argument("--scan", action="store_true")
+    s.set_defaults(func=cmd_phantom)
+
+    s = sub.add_parser("phantom-dataset", help="ToothFairy-like dataset of phantoms (pipeline dry runs)")
+    s.add_argument("out")
+    s.add_argument("--n", type=int, default=4)
+    s.add_argument("--spacing", type=float, default=1.0)
+    s.add_argument("--like", choices=["toothfairy2", "toothfairy3"], default="toothfairy2")
+    s.set_defaults(func=cmd_phantom_dataset)
+
+    s = sub.add_parser("import-dataset", help="labelled dataset -> nnU-Net raw dataset (licence-checked)")
+    s.add_argument("--source", required=True, choices=["toothfairy2", "toothfairy3", "clinic", "synthetic"])
+    s.add_argument("--src", required=True, help="dataset folder (with dataset.json) or clinic images")
+    s.add_argument("--labels", help="clinic: folder with corrected label maps")
+    s.add_argument("--raw", required=True, help="nnUNet_raw folder")
+    s.add_argument("--purpose", required=True, choices=["product", "personal"])
+    s.add_argument("--dataset-id", type=int)
+    s.add_argument("--schema", default=None, choices=["v1", "v2-tf3"],
+                   help="label schema (default: v2-tf3 for toothfairy3, v1 otherwise)")
+    s.add_argument("--workers", type=int, default=4)
+    s.add_argument("--spacing", type=float, default=0.3)
+    s.add_argument("--ignore-value", type=int, help="label value meaning 'not annotated'")
+    s.add_argument("--fix-flips", action="store_true", help="flip volumes whose anatomy contradicts the header")
+    s.add_argument("--n-val", type=int, default=20)
+    s.add_argument("--n-val-full", type=int, default=6, help="validation cases with full field of view")
+    s.add_argument("--test-list", help="file with case IDs held out for testing")
+    s.add_argument("--limit", type=int)
+    s.set_defaults(func=cmd_import)
+
+    s = sub.add_parser("write-splits", help="splits.json -> nnU-Net splits_final.json")
+    s.add_argument("--dataset", required=True)
+    s.add_argument("--preprocessed", required=True)
+    s.set_defaults(func=cmd_write_splits)
+
+    s = sub.add_parser("install-trainers", help="copy the dental trainers into nnU-Net")
+    s.set_defaults(func=cmd_install_trainers)
+
+    s = sub.add_parser("export-model", help="trained nnU-Net folder -> compact model zip")
+    s.add_argument("--results", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--folds", nargs="+")
+    s.add_argument("--fp32", action="store_true")
+    s.add_argument("--meta", help="JSON with extra metadata (validation metrics, data, licence)")
+    s.set_defaults(func=cmd_export_model)
+
+    def model_args(s):
+        s.add_argument("--model", required=True, help="model zip / nnU-Net folder / DentalSegmentator zip")
+        s.add_argument("--device", default="cpu")
+        s.add_argument("--folds", nargs="+")
+        s.add_argument("--tta", action="store_true", help="mirroring test-time augmentation (slower)")
+        s.add_argument("--step", type=float, default=0.5, help="sliding-window step (fraction of patch)")
+        s.add_argument("--threads", type=int)
+        s.add_argument("--allow-pickle", action="store_true",
+                       help="open a checkpoint with full pickle (only files from a trusted source)")
+        s.add_argument("--no-roi", action="store_true")
+
+    s = sub.add_parser("predict", help="segment CBCT volume(s)")
+    s.add_argument("input")
+    s.add_argument("--out", required=True)
+    s.add_argument("--case-id")
+    s.add_argument("--no-postprocess", action="store_true")
+    s.add_argument("--meshes", action="store_true")
+    model_args(s)
+    s.set_defaults(func=cmd_predict)
+
+    def analysis_args(s):
+        s.add_argument("--scan", nargs="+", help="aligner-seg prediction folder(s) of the same patient")
+        s.add_argument("--renumber-from-scan", action="store_true",
+                       help="take FDI numbers from the scan where they disagree with the CBCT")
+        s.add_argument("--no-figures", action="store_true")
+
+    s = sub.add_parser("analyze", help="measurements, fusion and report for a segmented CBCT")
+    s.add_argument("--image", required=True)
+    s.add_argument("--labels", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--case-id")
+    analysis_args(s)
+    s.set_defaults(func=cmd_analyze)
+
+    s = sub.add_parser("run", help="predict + analyze + fusion + report")
+    s.add_argument("input")
+    s.add_argument("--out", required=True)
+    s.add_argument("--case-id")
+    s.add_argument("--meshes", action="store_true")
+    model_args(s)
+    analysis_args(s)
+    s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("evaluate", help="metrics of predictions against reference labels")
+    s.add_argument("--pred", required=True)
+    s.add_argument("--gt", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--index-coded", action="store_true", help="files hold nnU-Net indices (schema)")
+    s.add_argument("--schema", default="v1")
+    s.add_argument("--no-surface", action="store_true")
+    s.add_argument("--no-apex", action="store_true")
+    s.set_defaults(func=cmd_evaluate)
+
+    s = sub.add_parser("meshes", help="STL per structure from a label map")
+    s.add_argument("--labels", required=True)
+    s.add_argument("--out", required=True)
+    s.add_argument("--case-id")
+    s.set_defaults(func=cmd_meshes)
+
+    s = sub.add_parser("colors", help="3D Slicer colour table for FDI-coded label maps")
+    s.add_argument("out")
+    s.add_argument("--schema", default="v2-tf3", choices=["v1", "v2-tf3"])
+    s.set_defaults(func=cmd_colors)
+    return p
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

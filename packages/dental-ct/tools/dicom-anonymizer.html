@@ -1,0 +1,436 @@
+<title>Знеособлювач КПКТ</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: one working column like a lab worksheet - three numbered steps, each a ruled panel */
+:root{
+  --bg:#f3f5f6; --surface:#ffffff; --ink:#15212b; --muted:#5a6772; --line:#d5dde2;
+  --accent:#0d6b84; --accent-ink:#ffffff; --ok:#1d7a4f; --warn:#a15c07; --bad:#b3261e; --chip:#e7eef1;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1418; --surface:#151d23; --ink:#e2e9ee; --muted:#9aa8b3; --line:#2a353d;
+  --accent:#4cb3d0; --accent-ink:#06222b; --ok:#57c08b; --warn:#e3a14a; --bad:#f2847b; --chip:#1d2830; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1418; --surface:#151d23; --ink:#e2e9ee; --muted:#9aa8b3; --line:#2a353d;
+  --accent:#4cb3d0; --accent-ink:#06222b; --ok:#57c08b; --warn:#e3a14a; --bad:#f2847b; --chip:#1d2830; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 40px}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1{font:600 30px/1.15 var(--display);letter-spacing:.01em;margin:0;text-wrap:balance}
+.lead{color:var(--muted);margin:6px 0 0;max-width:62ch}
+.privacy{display:flex;gap:10px;align-items:flex-start;background:var(--chip);border-radius:8px;padding:10px 12px;font-size:13.5px;color:var(--ink)}
+.privacy b{font-weight:600}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.step h2{font:600 17px/1.2 var(--display);letter-spacing:.02em;margin:0;display:flex;gap:10px;align-items:baseline}
+.step h2 .n{font:500 12px var(--mono);color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:1px 7px}
+.step[aria-disabled="true"]{opacity:.55}
+.drop{border:1.5px dashed var(--line);border-radius:8px;padding:18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.drop.over{border-color:var(--accent);background:var(--chip)}
+.drop p{margin:0;color:var(--muted);font-size:14px;min-width:0}
+button,.btn{font:500 14px var(--body);border-radius:7px;padding:9px 14px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,label.pick:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+label.pick{position:relative;display:inline-flex}
+label.pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:13px;color:var(--muted)}
+.field input[type=text]{font:500 16px var(--mono);padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);max-width:280px}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--muted);font-size:12.5px}
+td.num{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:13px}
+.pill{display:inline-block;font:500 11.5px var(--mono);padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted)}
+.pill.vol{color:var(--ok)}.pill.skip{color:var(--warn)}
+.who{font-family:var(--mono);font-size:13px;background:var(--chip);padding:1px 6px;border-radius:5px}
+.bar{height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.status{font-size:14px;margin:0}
+.status.ok{color:var(--ok)}.status.bad{color:var(--bad)}.status.warn{color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+details{font-size:13.5px;color:var(--muted)}
+details summary{cursor:pointer;color:var(--ink)}
+details code{font-family:var(--mono);font-size:12.5px}
+.taglist{columns:2;column-gap:24px;margin:8px 0 0;padding-left:18px}
+@media (max-width:520px){.taglist{columns:1}h1{font-size:26px}}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Знеособлювач КПКТ</h1>
+    <p class="lead">Готує DICOM-експорт КПКТ із Sidexis чи іншої програми до передачі в аналіз: прибирає ім'я, дати, лікаря, заклад і приватні поля, а знімок залишає без змін.</p>
+  </header>
+  <div class="privacy" role="note"><svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" style="flex:none;margin-top:2px"><rect x="1.5" y="7.5" width="13" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 7.5V5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span><b>Файли не залишають ваш комп'ютер.</b> Сторінка читає їх у браузері й складає новий архів; на сервер нічого не надсилається.</span></div>
+
+  <section class="step" id="s1">
+    <h2><span class="n">1</span>Тека з експортом одного пацієнта</h2>
+    <div class="drop" id="drop">
+      <p id="dropText">Оберіть теку, яку Sidexis створив під час експорту в DICOM (одна тека — один пацієнт).</p>
+      <label class="pick btn" for="dir">Обрати теку<input id="dir" type="file" webkitdirectory directory multiple></label>
+    </div>
+    <p class="hint" id="scanInfo"></p>
+  </section>
+
+  <section class="step" id="s2" aria-disabled="true">
+    <h2><span class="n">2</span>Перевірка й код справи</h2>
+    <p class="hint" id="patientLine">Тут з'явиться, чий знімок у теці, щоб ви переконалися, що обрали правильного пацієнта.</p>
+    <div class="tablewrap"><table id="seriesTable" hidden>
+      <thead><tr><th></th><th>Серія</th><th>Файлів</th><th>Розмір кадру</th><th>Апарат</th></tr></thead>
+      <tbody></tbody></table></div>
+    <div class="field">
+      <label for="code">Код справи — той самий, що у сканів Primescan (наприклад, номер картки)</label>
+      <input id="code" type="text" autocomplete="off" spellcheck="false" maxlength="32" placeholder="demo">
+    </div>
+    <p class="hint">Код замінить ім'я та ID пацієнта всередині файлів. Не вписуйте сюди прізвище.</p>
+  </section>
+
+  <section class="step" id="s3" aria-disabled="true">
+    <h2><span class="n">3</span>Знеособити й зберегти</h2>
+    <div class="row"><button id="run" disabled>Знеособити</button><button id="save" class="ghost" disabled hidden>Зберегти архів</button><a id="fallback" class="btn" hidden>Зберегти архів</a></div>
+    <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+    <p class="status" id="status" aria-live="polite"></p>
+  </section>
+
+  <details>
+    <summary>Що саме прибирається</summary>
+    <ul class="taglist">
+      <li>Пацієнт: ім'я, ID (замінюються кодом), дата народження, стать, вік, адреса, телефон, коментарі <code>(0010,xxxx)</code></li>
+      <li>Лікарі й оператори <code>(0008,0090)</code> <code>(0008,1050)</code> <code>(0008,1070)</code></li>
+      <li>Заклад, відділення, станція, серійний номер апарата <code>(0008,0080)</code> <code>(0018,1000)</code></li>
+      <li>Дати й час дослідження, серії, отримання <code>(0008,0020–0033)</code></li>
+      <li>Номер звернення, ID дослідження, описи <code>(0008,0050)</code> <code>(0020,0010)</code></li>
+      <li>Усі приватні поля виробника (непарні групи)</li>
+      <li>UID дослідження, серії, кадру й зображень — нові, узгоджені між собою</li>
+      <li>Будь-яке інше текстове поле, де трапляється ім'я пацієнта</li>
+    </ul>
+    <p>Залишаються: піксельні дані, розмір вокселя, орієнтація, апарат і параметри знімання. У файлах ставиться позначка <code>(0012,0062) Patient Identity Removed = YES</code>. Скриншоти й звіти з текстом на зображенні пропускаються.</p>
+  </details>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/dcmjs@0.29.13/build/dcmjs.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+/* DICOM de-identification for CBCT exports, shared by tools/dicom-anonymizer.html and the Node test.
+ * Pixel data is left untouched (any transfer syntax).  Removed: patient, physician, institution,
+ * device-serial, date/time and free-text fields, all private tags, PHI sequences.  Replaced: patient
+ * name/ID by the case code, every UID by a new 2.25.<random> UID (consistently within one run). */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.AnonCore = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  // tags as GGGGEEEE (dcmjs dictionary keys)
+  const REMOVE = [
+    "00100030", "00100032", "00100040", "00101010", "00101020", "00101030", "00101000", "00101001",
+    "00101002", "00101005", "00101040", "00101060", "00102154", "00102160", "00102180", "001021B0",
+    "001021F0", "00104000", "00101090", "00100050", "00100101", "00100102", "00102297", "00102299",
+    "00080080", "00080081", "00080082", "00081040", "00080090", "00080092", "00080094", "00080096",
+    "00081048", "00081049", "00081050", "00081052", "00081060", "00081062", "00081070", "00081072",
+    "00321032", "00321033", "00080050", "00200010", "00081030", "0008103E", "00081010", "00181000",
+    "00080020", "00080021", "00080022", "00080023", "0008002A", "00080030", "00080031", "00080032",
+    "00080033", "00080012", "00080013", "00400244", "00400245", "00400250", "00400251", "00400253",
+    "00400254", "00400280", "00321060", "00380010", "00380300", "00380500", "00400006", "00402016",
+    "00402017", "00081120", "00400275", "00081111", "00081110", "00081140", "00081250", "00080201",
+    "00181030", "00181400", "00204000", "00284000", "00081084", "00101080", "00101081", "00380400",
+    "00102110", "00321070", "00400241", "00400242", "00400243", "00400010", "00400011", "00180010",
+    "00080014", "04000561", "00120062", "00120063",
+  ];
+  const UID_TAGS = ["0020000D", "0020000E", "00080018", "00200052", "00081155", "0020000E"];
+
+  function newUid() {
+    // 2.25.<128-bit random as decimal>
+    const bytes = new Uint8Array(16);
+    (typeof crypto !== "undefined" && crypto.getRandomValues ? crypto : require("crypto").webcrypto)
+      .getRandomValues(bytes);
+    let n = 0n;
+    for (const b of bytes) n = (n << 8n) + BigInt(b);
+    return "2.25." + n.toString();
+  }
+
+  function strValues(el) {
+    if (!el || !el.Value) return [];
+    return el.Value.map((v) => (typeof v === "object" && v !== null && v.Alphabetic) ? v.Alphabetic : v)
+      .filter((v) => typeof v === "string");
+  }
+
+  function scrub(dict, uidMap, secrets, stats, depth) {
+    for (const tag of Object.keys(dict)) {
+      const group = parseInt(tag.substring(0, 4), 16);
+      const el = dict[tag];
+      if (group % 2 === 1) { delete dict[tag]; stats.privateRemoved++; continue; }
+      if (REMOVE.includes(tag)) { delete dict[tag]; stats.removed++; continue; }
+      if (el.vr === "UI" && el.Value && UID_TAGS.includes(tag)) {
+        el.Value = el.Value.map((u) => { if (!uidMap[u]) uidMap[u] = newUid(); return uidMap[u]; });
+        stats.uids++;
+        continue;
+      }
+      if (el.vr === "SQ" && Array.isArray(el.Value)) {
+        for (const item of el.Value) if (item && typeof item === "object") scrub(item, uidMap, secrets, stats, depth + 1);
+        continue;
+      }
+      if (tag === "00100010" || tag === "00100020") continue;           // replaced afterwards
+      if (["PN", "LO", "SH", "LT", "ST", "UT", "DA", "DT", "TM", "AE", "UC"].includes(el.vr)) {
+        const vals = strValues(el);
+        if (vals.some((v) => secrets.some((s) => s && v.toUpperCase().includes(s)))) {
+          delete dict[tag];
+          stats.leaksRemoved++;
+        } else if (el.vr === "PN" && depth === 0 && tag !== "00100010") {
+          delete dict[tag];
+          stats.removed++;
+        }
+      }
+    }
+  }
+
+  function secretsOf(dict) {
+    const out = [];
+    for (const t of ["00100010", "00100020", "00100030", "00101000", "00101001"]) {
+      for (const v of strValues(dict[t])) {
+        for (const part of String(v).split(/[\^\s,]+/)) if (part.length >= 3) out.push(part.toUpperCase());
+      }
+    }
+    return out.filter((s) => !/^\d{1,4}$/.test(s));
+  }
+
+  /** De-identify one DICOM file.  Returns {buffer, info} or null when it is not DICOM. */
+  function anonymizeFile(dcmjs, arrayBuffer, caseCode, uidMap, keepSecretsFrom) {
+    const u8 = new Uint8Array(arrayBuffer);
+    if (u8.length < 132 || String.fromCharCode(u8[128], u8[129], u8[130], u8[131]) !== "DICM") return null;
+    const dcm = dcmjs.data.DicomMessage.readFile(arrayBuffer, { ignoreErrors: true });
+    const dict = dcm.dict;
+    const info = {
+      study: strValues(dict["0020000D"])[0] || "",
+      series: strValues(dict["0020000E"])[0] || "",
+      modality: strValues(dict["00080060"])[0] || "",
+      rows: dict["00280010"] && dict["00280010"].Value ? dict["00280010"].Value[0] : 0,
+      cols: dict["00280011"] && dict["00280011"].Value ? dict["00280011"].Value[0] : 0,
+      frames: dict["00280008"] && dict["00280008"].Value ? parseInt(dict["00280008"].Value[0]) : 1,
+      burnedIn: (strValues(dict["00280301"])[0] || "").toUpperCase() === "YES",
+      sopClass: strValues(dict["00080016"])[0] || "",
+    };
+    const secrets = (keepSecretsFrom || []).concat(secretsOf(dict));
+    const stats = { removed: 0, privateRemoved: 0, uids: 0, leaksRemoved: 0 };
+    scrub(dict, uidMap, secrets, stats, 0);
+    dict["00100010"] = { vr: "PN", Value: [{ Alphabetic: caseCode }] };
+    dict["00100020"] = { vr: "LO", Value: [caseCode] };
+    dict["00120062"] = { vr: "CS", Value: ["YES"] };                 // Patient Identity Removed
+    dict["00120063"] = { vr: "LO", Value: ["dental-ct browser anonymizer; pixel data unchanged"] };
+    const meta = dcm.meta;
+    if (meta["00020003"] && meta["00020003"].Value) {
+      const sop = strValues(dict["00080018"])[0];
+      meta["00020003"].Value = [sop || newUid()];
+    }
+    for (const t of Object.keys(meta)) {
+      if (["00020016", "00020100", "00020102"].includes(t)) delete meta[t];  // source AE / private info
+    }
+    const out = dcm.write();
+    return { buffer: out, info, stats, secrets };
+  }
+
+  return { anonymizeFile, newUid, REMOVE };
+});
+
+</script>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const st = { files: [], series: new Map(), folder: "", dropFolder: "", blob: null, downloads: null, name: "" };
+  let dlPromise = null;
+  if (window.claude && typeof window.claude.use === "function") {
+    dlPromise = window.claude.use("downloads").then((d) => { st.downloads = d; if (d) $("save").hidden = false; return d; }).catch(() => null);
+  }
+
+  function setStep(n) {
+    ["s1", "s2", "s3"].forEach((id, i) => $(id).setAttribute("aria-disabled", i + 1 > n ? "true" : "false"));
+  }
+  function status(text, kind) { const s = $("status"); s.textContent = text; s.className = "status " + (kind || ""); }
+  function progress(f) { $("bar").style.width = Math.round(f * 100) + "%"; }
+  const val = (d, t) => { const e = d[t]; if (!e || !e.Value || !e.Value.length) return ""; const v = e.Value[0]; return (v && typeof v === "object" && v.Alphabetic) ? v.Alphabetic : String(v); };
+
+  async function header(file) {
+    const head = await file.slice(0, 132).arrayBuffer();
+    const u8 = new Uint8Array(head);
+    if (u8.length < 132 || String.fromCharCode(u8[128], u8[129], u8[130], u8[131]) !== "DICM") return null;
+    const opts = { ignoreErrors: true, untilTag: "7FE00010", includeUntilTagValue: false };
+    try {   // headers are small: try the first 256 KB, then the whole file
+      return dcmjs.data.DicomMessage.readFile(await file.slice(0, 262144).arrayBuffer(), opts).dict;
+    } catch (e) {
+      try { return dcmjs.data.DicomMessage.readFile(await file.arrayBuffer(), opts).dict; } catch (e2) { return null; }
+    }
+  }
+
+  async function scan(fileList) {
+    st.files = Array.from(fileList).filter((f) => !/^\./.test(f.name));
+    st.series.clear(); st.blob = null;
+    $("save").disabled = true; $("fallback").hidden = true; progress(0); status("");
+    if (!st.files.length) return;
+    const rel = st.files[0].webkitRelativePath || st.dropFolder || "";
+    st.folder = rel.split("/")[0] || "";
+    $("scanInfo").textContent = "Читаю заголовки…";
+    let dicom = 0, names = new Set(), done = 0;
+    for (const f of st.files) {
+      const d = await header(f);
+      done++;
+      if (done % 40 === 0) { $("scanInfo").textContent = `Читаю заголовки: ${done} з ${st.files.length}`; await new Promise((r) => setTimeout(r)); }
+      if (!d) continue;
+      const sop = val(d, "00080016");
+      if (sop === "1.2.840.10008.1.3.10") continue;                // DICOMDIR
+      dicom++;
+      const key = val(d, "0020000E") || "?";
+      if (!st.series.has(key)) {
+        st.series.set(key, { files: [], modality: val(d, "00080060"), rows: +val(d, "00280010") || 0,
+          cols: +val(d, "00280011") || 0, frames: parseInt(val(d, "00280008")) || 1,
+          maker: (val(d, "00080070") + " " + val(d, "00081090")).trim(), desc: val(d, "0008103E"),
+          burned: val(d, "00280301").toUpperCase() === "YES" });
+      }
+      st.series.get(key).files.push(f);
+      const n = val(d, "00100010"); if (n) names.add(n.replace(/\^/g, " ").trim());
+    }
+    st.name = [...names].join(", ");
+    $("scanInfo").textContent = `${st.files.length} файлів у теці «${st.folder}», з них DICOM: ${dicom}; серій: ${st.series.size}.`;
+    renderSeries();
+  }
+
+  function isVolume(s) { return !s.burned && !["SR", "PR", "KO", "DOC"].includes(s.modality) && (s.files.length >= 20 || s.frames >= 20); }
+
+  function renderSeries() {
+    const tb = $("seriesTable").querySelector("tbody");
+    tb.textContent = "";
+    let i = 0;
+    for (const [key, s] of st.series) {
+      i++;
+      const tr = document.createElement("tr");
+      const vol = isVolume(s);
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.checked = vol; cb.id = "ser" + i; cb.dataset.key = key;
+      cb.setAttribute("aria-label", "Включити серію " + i);
+      const td0 = document.createElement("td"); td0.appendChild(cb); tr.appendChild(td0);
+      const td1 = document.createElement("td");
+      const pill = document.createElement("span"); pill.className = "pill " + (vol ? "vol" : "skip");
+      pill.textContent = vol ? "3D-том" : (s.burned ? "текст на зображенні" : "2D / інше");
+      td1.append(pill, " ", (s.modality || "") + (s.desc ? " · " + s.desc : ""));
+      tr.appendChild(td1);
+      const td2 = document.createElement("td"); td2.className = "num"; td2.textContent = s.frames > 1 ? `${s.files.length} (${s.frames} кадрів)` : s.files.length; tr.appendChild(td2);
+      const td3 = document.createElement("td"); td3.className = "num"; td3.textContent = `${s.cols}×${s.rows}`; tr.appendChild(td3);
+      const td4 = document.createElement("td"); td4.textContent = s.maker || "—"; tr.appendChild(td4);
+      tb.appendChild(tr);
+    }
+    $("seriesTable").hidden = st.series.size === 0;
+    const pl = $("patientLine");
+    pl.textContent = "";
+    if (st.name) { pl.append("Пацієнт у файлах: "); const w = document.createElement("span"); w.className = "who"; w.textContent = st.name; pl.append(w, ". Після знеособлення цього імені в архіві не буде."); }
+    else pl.textContent = st.series.size ? "Ім'я пацієнта у файлах не знайдено." : "DICOM-файлів у теці не знайдено. Перевірте, що експортували саме DICOM.";
+    if (!$("code").value && /^[A-Za-z0-9_-]{1,32}$/.test(st.folder)) $("code").value = st.folder;
+    setStep(st.series.size ? 3 : 1);
+    validate();
+  }
+
+  function codeOk() {
+    const c = $("code").value.trim();
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(c)) return false;
+    const parts = st.name.toUpperCase().split(/[\s,]+/).filter((p) => p.length >= 3);
+    return !parts.some((p) => c.toUpperCase().includes(p));
+  }
+  function validate() {
+    const any = [...document.querySelectorAll("#seriesTable input[type=checkbox]")].some((c) => c.checked);
+    const ok = codeOk();
+    $("run").disabled = !(any && ok);
+    if (!ok && $("code").value.trim()) status("Код: лише латинські літери, цифри, «-» або «_», без прізвища пацієнта.", "warn");
+    else if (!$("status").classList.contains("ok")) status("");
+  }
+
+  async function run() {
+    const code = $("code").value.trim();
+    const keys = [...document.querySelectorAll("#seriesTable input[type=checkbox]")].filter((c) => c.checked).map((c) => c.dataset.key);
+    const files = keys.flatMap((k) => st.series.get(k).files.map((f) => [k, f]));
+    $("run").disabled = true; $("save").disabled = true; $("fallback").hidden = true; st.blob = null;
+    const zip = new JSZip();
+    const uidMap = {}; const seriesNo = new Map(keys.map((k, i) => [k, i + 1]));
+    const counters = new Map(); let leaks = 0, skipped = 0, n = 0;
+    const secrets = st.name.toUpperCase().split(/[\s,]+/).filter((p) => p.length >= 3);
+    try {
+      for (const [k, f] of files) {
+        const ab = await f.arrayBuffer();
+        const r = AnonCore.anonymizeFile(dcmjs, ab, code, uidMap, secrets);
+        n++;
+        if (!r) { skipped++; continue; }
+        leaks += r.stats.leaksRemoved;
+        const c = (counters.get(k) || 0) + 1; counters.set(k, c);
+        zip.file(`${code}_cbct/S${seriesNo.get(k)}/IM${String(c).padStart(5, "0")}.dcm`, r.buffer);
+        if (n % 20 === 0) { progress(0.8 * n / files.length); status(`Знеособлено ${n} з ${files.length} файлів…`); await new Promise((res) => setTimeout(res)); }
+      }
+      status("Складаю архів…");
+      st.blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } },
+        (m) => progress(0.8 + 0.2 * m.percent / 100));
+      // self-check: the patient's name must not occur anywhere in the archive's DICOM files
+      let found = 0;
+      if (secrets.length) {
+        const sample = Object.values(zip.files).filter((z) => !z.dir).slice(0, 25);
+        for (const z of sample) {
+          const txt = new TextDecoder("latin1").decode(await z.async("uint8array")).toUpperCase();
+          if (secrets.some((s) => txt.includes(s))) found++;
+        }
+      }
+      progress(1);
+      const mb = (st.blob.size / 1048576).toFixed(0);
+      if (found) { status(`Увага: у ${found} файлах лишився фрагмент імені. Архів не зберігайте, надішліть цей випадок у чат описом.`, "bad"); st.blob = null; return; }
+      status(`Готово: ${n - skipped} файлів, архів ${mb} МБ. Імені пацієнта в перевірених файлах немає.`, "ok");
+      await dlPromise;
+      if (st.downloads) { $("save").disabled = false; }
+      else {
+        const a = $("fallback"); a.href = URL.createObjectURL(st.blob); a.download = `${code}_cbct_anon.zip`; a.hidden = false;
+      }
+    } catch (e) {
+      status("Не вдалося обробити файли: " + (e && e.message ? e.message : e) + ". Спробуйте ще раз або надішліть опис помилки в чат.", "bad");
+    } finally { validate(); }
+  }
+
+  async function save() {
+    if (!st.blob || !st.downloads) return;
+    const code = $("code").value.trim();
+    try {
+      await st.downloads.save({ filename: `${code}_cbct_anon.zip`, data: st.blob });
+      status(`Збережено: ${code}_cbct_anon.zip. Його можна прикріпити в чат.`, "ok");
+    } catch (e) {
+      const c = e && e.code;
+      if (c === "declined") status("Збереження скасовано. Натисніть «Зберегти архів», коли будете готові.", "warn");
+      else if (c === "rate_limited") status("Вікно збереження вже відкрите. Завершіть його й спробуйте ще раз.", "warn");
+      else { status("Тут не вдається зберегти файл. Відкрийте цю сторінку як файл на комп'ютері (tools/dicom-anonymizer.html).", "bad"); $("save").disabled = true; }
+    }
+  }
+
+  $("dir").addEventListener("change", (e) => scan(e.target.files));
+  $("code").addEventListener("input", validate);
+  $("seriesTable").addEventListener("change", validate);
+  $("run").addEventListener("click", run);
+  $("save").addEventListener("click", save);
+  const drop = $("drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", async (e) => {
+    e.preventDefault(); drop.classList.remove("over");
+    const items = [...(e.dataTransfer.items || [])].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    const out = [];
+    async function walk(entry, path) {
+      if (entry.isFile) { const f = await new Promise((r, j) => entry.file(r, j)); out.push(f); }
+      else if (entry.isDirectory) {
+        const rd = entry.createReader(); let batch;
+        do { batch = await new Promise((r, j) => rd.readEntries(r, j)); for (const ch of batch) await walk(ch, path + entry.name + "/"); } while (batch.length);
+      }
+    }
+    st.dropFolder = items.length === 1 && items[0].isDirectory ? items[0].name : "";
+    for (const it of items) await walk(it, "");
+    scan(out);
+  });
+  setStep(1);
+})();
+</script>

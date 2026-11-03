@@ -1,0 +1,440 @@
+"""Anonymise clinic CBCT exports (Sidexis or any DICOM export) into NIfTI volumes.
+
+The rules match aligner-seg's scan anonymiser, so that a patient's CBCT and Primescan scans carry the
+same ID:
+
+* every case gets a random 8-character ID (not derived from the name, so it cannot be reversed);
+  the shared ID table - the very same mapping CSV aligner-seg writes - must STAY IN THE CLINIC;
+* a CBCT reuses the ID of a scan case when (a) its case folder has the same name as the scan case,
+  (b) its DICOM PatientID equals a scan case name (patient number), or (c) a manual pairs CSV says so;
+* only voxels and geometry leave: the NIfTI has no DICOM header; device and acquisition parameters
+  go to a shareable manifest; names, dates and UIDs go to a private CSV that stays in the clinic;
+* several CBCTs of one patient: the shareable manifest gets only the days between them.
+
+Expected input: one folder (or zip) per patient/case with the DICOM export inside, e.g.
+    export/demo/<any DICOM layout>      export/demob.zip
+A folder that itself holds the DICOM files is treated as one case named after the folder.
+NIfTI / NRRD / MHA files already converted elsewhere (e.g. in 3D Slicer) are accepted as well.
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import hashlib
+import re
+import secrets
+import shutil
+import string
+import tempfile
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import SimpleITK as sitk
+
+from .io import (DicomSeries, dicom_dates, dicom_tech_info, find_dicom_series, image_info,
+                 is_volume_file, read_dicom_volume, strip_volume_ext, write_image)
+
+_ALPHABET = string.ascii_uppercase + string.digits
+MAPPING_FIELDS = ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"]   # aligner-seg
+PRIVATE_FIELDS = ["anon_id", "tag", "file", "case", "patient_id", "patient_name", "study_date",
+                  "study_uid", "series_uid", "source", "sha256", "anonymized_at"]
+MANIFEST_FIELDS = ["anon_id", "tag", "file", "manufacturer", "model", "kvp", "tube_current_ma",
+                   "exposure_time_ms", "spacing_mm", "size_xyz", "fov_mm", "pixel_type",
+                   "days_from_first_cbct", "paired_with_scans", "warnings"]
+
+
+class AnonymizeError(RuntimeError):
+    pass
+
+
+def new_id(used: set) -> str:
+    while True:
+        cid = "".join(secrets.choice(_ALPHABET) for _ in range(8))
+        if cid not in used:
+            used.add(cid)
+            return cid
+
+
+def norm_key(s: str) -> str:
+    """Case names and patient numbers compared without case, spaces and separators."""
+    return re.sub(r"[\s_\-\.]+", "", str(s)).strip().lower()
+
+
+# ----------------------------------------------------------------------------------------------
+# Finding cases
+# ----------------------------------------------------------------------------------------------
+
+@dataclass
+class CaseSource:
+    key: str                  # case name (folder / zip / file stem) - private
+    path: Path
+    kind: str                 # "dicom_dir" | "zip" | "volume"
+
+
+def _looks_like_dicom(p: Path) -> bool:
+    try:
+        with open(p, "rb") as fh:
+            head = fh.read(132)
+        return len(head) >= 132 and head[128:132] == b"DICM"
+    except OSError:
+        return False
+
+
+def discover_cases(src: str | Path) -> list[CaseSource]:
+    src = Path(src)
+    if not src.exists():
+        raise FileNotFoundError(src)
+    if src.is_file():
+        if src.suffix.lower() == ".zip":
+            return [CaseSource(src.stem, src, "zip")]
+        if is_volume_file(src):
+            return [CaseSource(strip_volume_ext(src.name), src, "volume")]
+        raise AnonymizeError(f"{src}: expected a folder, a zip or a NIfTI/NRRD/MHA file")
+    top_files = [p for p in src.iterdir() if p.is_file()]
+    top_dirs = sorted(p for p in src.iterdir() if p.is_dir() and not p.name.startswith("."))
+    direct_dicom = [p for p in top_files if p.name.upper() == "DICOMDIR" or _looks_like_dicom(p)]
+    cases: list[CaseSource] = []
+    if direct_dicom:
+        # DICOM files directly in the folder: the folder is one case (sub-folders belong to it)
+        return [CaseSource(src.name, src, "dicom_dir")]
+    for p in sorted(top_files):
+        if p.suffix.lower() == ".zip":
+            cases.append(CaseSource(p.stem, p, "zip"))
+        elif is_volume_file(p):
+            cases.append(CaseSource(strip_volume_ext(p.name), p, "volume"))
+    for d in top_dirs:
+        cases.append(CaseSource(d.name, d, "dicom_dir"))
+    return cases
+
+
+def _safe_extract(zpath: Path, out: Path) -> None:
+    with zipfile.ZipFile(zpath) as z:
+        for info in z.infolist():
+            name = info.filename
+            if name.startswith("/") or ".." in Path(name).parts:
+                raise AnonymizeError(f"{zpath.name}: unsafe path in archive: {name!r}")
+        z.extractall(out)
+
+
+# ----------------------------------------------------------------------------------------------
+# Volumes inside one case
+# ----------------------------------------------------------------------------------------------
+
+@dataclass
+class FoundVolume:
+    series: DicomSeries | None
+    path: Path | None                        # for already-converted volumes
+    header: object = None
+    study_uid: str = ""
+    study_date: str = ""
+    warnings: list[str] = field(default_factory=list)
+
+
+def _volume_series(series: list[DicomSeries]) -> list[DicomSeries]:
+    out = []
+    for s in series:
+        hdr = s.first_header
+        frames = int(getattr(hdr, "NumberOfFrames", 1) or 1) if hdr is not None else 1
+        modality = str(getattr(hdr, "Modality", "")).upper() if hdr is not None else ""
+        burned = str(getattr(hdr, "BurnedInAnnotation", "")).upper() if hdr is not None else ""
+        if modality in ("SR", "PR", "KO", "DOC", "OT") and frames <= 1:
+            continue
+        if burned == "YES":
+            continue                          # screenshots / reports with text in the pixels
+        if s.n_files >= 20 or frames >= 20:
+            out.append(s)
+    return out
+
+
+def _series_size(s: DicomSeries) -> int:
+    hdr = s.first_header
+    frames = int(getattr(hdr, "NumberOfFrames", 1) or 1) if hdr is not None else 1
+    rows = int(getattr(hdr, "Rows", 0) or 0) if hdr is not None else 0
+    cols = int(getattr(hdr, "Columns", 0) or 0) if hdr is not None else 0
+    return max(s.n_files, frames) * max(rows * cols, 1)
+
+
+def volumes_in_folder(folder: Path) -> list[FoundVolume]:
+    """One volume per study: the largest 3D series of each StudyInstanceUID, oldest study first."""
+    series = _volume_series(find_dicom_series(folder))
+    by_study: dict[str, list[DicomSeries]] = {}
+    for s in series:
+        uid = str(getattr(s.first_header, "StudyInstanceUID", "") or "") if s.first_header else ""
+        by_study.setdefault(uid or s.series_uid, []).append(s)
+    found = []
+    for uid, lst in by_study.items():
+        best = max(lst, key=_series_size)
+        dates = dicom_dates(best.first_header)
+        fv = FoundVolume(best, None, best.first_header, uid, dates.get("StudyDate", ""))
+        if len(lst) > 1:
+            fv.warnings.append(f"{len(lst)} 3D series in one study; the largest was taken")
+        found.append(fv)
+    found.sort(key=lambda f: (f.study_date or "99999999", f.study_uid))
+    return found
+
+
+def _to_storage_type(img: sitk.Image) -> sitk.Image:
+    """Integer volumes are stored as int16 when they fit (half the size of float)."""
+    arr_min, arr_max = _min_max(img)
+    pid = img.GetPixelID()
+    is_int = pid in (sitk.sitkInt8, sitk.sitkUInt8, sitk.sitkInt16, sitk.sitkUInt16,
+                     sitk.sitkInt32, sitk.sitkUInt32, sitk.sitkInt64, sitk.sitkUInt64)
+    if not is_int:
+        arr = sitk.GetArrayViewFromImage(img)
+        if np.allclose(arr[:: max(1, arr.shape[0] // 8)], np.round(arr[:: max(1, arr.shape[0] // 8)])):
+            is_int = True
+    if is_int and -32768 <= arr_min and arr_max <= 32767:
+        return sitk.Cast(img, sitk.sitkInt16)
+    return sitk.Cast(img, sitk.sitkFloat32)
+
+
+def _min_max(img: sitk.Image) -> tuple[float, float]:
+    f = sitk.MinimumMaximumImageFilter()
+    f.Execute(img)
+    return f.GetMinimum(), f.GetMaximum()
+
+
+def _hash_files(files: list[str]) -> str:
+    h = hashlib.sha256()
+    for f in sorted(files):
+        with open(f, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    return h.hexdigest()
+
+
+# ----------------------------------------------------------------------------------------------
+# Tables
+# ----------------------------------------------------------------------------------------------
+
+def _read_csv(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    with open(path, newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _append_csv(path: Path, fields: list[str], rows: list[dict],
+                key: tuple[str, ...] = ("anon_id", "sha256")) -> None:
+    """Append rows, skipping rows whose ``key`` columns are already in the file (re-runs)."""
+    seen = {tuple(r.get(k, "") for k in key) for r in _read_csv(path)}
+    rows = [r for r in rows if tuple(str(r.get(k, "")) for k in key) not in seen]
+    if not rows:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    existing_header = None
+    if path.exists() and path.stat().st_size > 0:
+        with open(path, newline="", encoding="utf-8") as fh:
+            existing_header = next(csv.reader(fh), None)
+    if existing_header and existing_header != fields:
+        missing = [f for f in fields if f not in existing_header]
+        if missing:
+            raise AnonymizeError(f"{path.name} has different columns ({existing_header}); "
+                                 f"missing {missing}")
+        fields = existing_header
+    with open(path, "a", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+        if not existing_header:
+            w.writeheader()
+        w.writerows(rows)
+
+
+def _check_private_location(dst: Path, *private: Path) -> None:
+    d = dst.resolve()
+    for p in private:
+        if p is None:
+            continue
+        pr = p.resolve()
+        if d == pr.parent or d in pr.parents:
+            raise AnonymizeError(f"keep {p.name} outside the folder you are going to share ({dst})")
+
+
+# ----------------------------------------------------------------------------------------------
+# Main entry
+# ----------------------------------------------------------------------------------------------
+
+def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
+                   dry_run: bool = False, log=print) -> list[dict]:
+    """Anonymise every CBCT case under ``src`` into ``dst``.  Returns the manifest rows."""
+    src, dst, mapping_csv = Path(src), Path(dst), Path(mapping_csv)
+    private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
+    _check_private_location(dst, mapping_csv, private_csv)
+    if not dry_run:
+        dst.mkdir(parents=True, exist_ok=True)
+
+    mapping = _read_csv(mapping_csv)
+    known = {r["case"]: r["anon_id"] for r in mapping if r.get("case")}
+    known_norm = {norm_key(r["case"]): r["anon_id"] for r in mapping if r.get("case")}
+    scan_cases = {norm_key(r["case"]) for r in mapping if r.get("jaw", "").lower() in
+                  ("upper", "lower") or r.get("jaw", "").lower().startswith("unknown")}
+    used = {r["anon_id"] for r in mapping}
+    pairs = {}
+    if pairs_csv:
+        for r in _read_csv(Path(pairs_csv)):
+            a = r.get("cbct_case") or r.get("cbct") or ""
+            b = r.get("scan_case") or r.get("case") or ""
+            if a and b:
+                pairs[norm_key(a)] = b
+    private_rows = _read_csv(private_csv)
+    first_date: dict[str, str] = {}
+    for r in private_rows:
+        d = r.get("study_date", "")
+        if d and (r["anon_id"] not in first_date or d < first_date[r["anon_id"]]):
+            first_date[r["anon_id"]] = d
+
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    manifest, map_rows, priv_rows = [], [], []
+    for case in discover_cases(src):
+        tmp = None
+        try:
+            root = case.path
+            if case.kind == "zip":
+                tmp = Path(tempfile.mkdtemp(prefix="dentalct_zip_"))
+                _safe_extract(case.path, tmp)
+                root = tmp
+            if case.kind == "volume":
+                vols = [FoundVolume(None, case.path)]
+            else:
+                vols = volumes_in_folder(root)
+                vol_files = [p for p in root.rglob("*") if p.is_file() and is_volume_file(p)]
+                if not vols and vol_files:
+                    vols = [FoundVolume(None, p) for p in sorted(vol_files)]
+            if not vols:
+                log(f"[skip] {case.key}: no 3D volume found (only 2D images, reports or nothing)")
+                manifest.append({"anon_id": "", "tag": "", "file": "",
+                                 "warnings": "no 3D volume found"})
+                continue
+
+            # ----- which ID?
+            pid = ""
+            if vols[0].header is not None:
+                pid = dicom_dates(vols[0].header).get("PatientID", "")
+            how = ""
+            if case.key in known:
+                anon, how = known[case.key], "same case name"
+            elif norm_key(case.key) in known_norm:
+                anon, how = known_norm[norm_key(case.key)], "same case name"
+            elif norm_key(case.key) in pairs and norm_key(pairs[norm_key(case.key)]) in known_norm:
+                anon, how = known_norm[norm_key(pairs[norm_key(case.key)])], "pairs table"
+            elif pid and norm_key(pid) in scan_cases:
+                anon, how = known_norm[norm_key(pid)], "DICOM PatientID = scan case"
+            else:
+                anon = new_id(used)
+            known[case.key] = anon
+            known_norm[norm_key(case.key)] = anon
+            paired = norm_key(case.key) in scan_cases or how in ("pairs table",
+                                                                 "DICOM PatientID = scan case")
+
+            existing_tags = {r["tag"] for r in private_rows + priv_rows if r["anon_id"] == anon
+                             and r.get("case") != case.key}
+            for k, fv in enumerate(vols):
+                tag = "cbct"
+                n = 1 + k + len([t for t in existing_tags if t.startswith("cbct")])
+                if n > 1:
+                    tag = f"cbct{n}"
+                out_name = f"{anon}_{tag}.nii.gz"
+                warnings = list(fv.warnings)
+                if fv.series is not None:
+                    img = read_dicom_volume(fv.series)
+                    tech = dicom_tech_info(fv.header)
+                    dates = dicom_dates(fv.header)
+                    sha = _hash_files(fv.series.files)
+                    source = str(fv.series.folder if tmp is None else case.path)
+                    series_uid = fv.series.series_uid
+                else:
+                    img = sitk.ReadImage(str(fv.path))
+                    tech, dates = {}, {}
+                    sha = _hash_files([str(fv.path)])
+                    source = str(fv.path)
+                    series_uid = ""
+                if img.GetDimension() != 3:
+                    raise AnonymizeError(f"{case.key}: expected a 3D volume")
+                img = _to_storage_type(img)
+                info = image_info(img)
+                if min(info["spacing_mm"]) < 0.05 or max(info["spacing_mm"]) > 2.0:
+                    warnings.append(f"unusual voxel size {info['spacing_mm']} mm")
+                if max(info["fov_mm"]) > 200:
+                    warnings.append("large field of view: the face is in the volume, "
+                                    "never publish it")
+                study_date = dates.get("StudyDate", "")
+                days = ""
+                if study_date:
+                    first = first_date.get(anon)
+                    if first is None or study_date < first:
+                        first_date[anon] = first = study_date
+                    try:
+                        days = str((dt.datetime.strptime(study_date, "%Y%m%d")
+                                    - dt.datetime.strptime(first, "%Y%m%d")).days)
+                    except ValueError:
+                        days = ""
+                if not dry_run:
+                    write_image(img, dst / out_name)
+                log(f"[ok] {case.key} -> {out_name}  ({how or 'new ID'}; "
+                    f"{info['size_xyz']} vox, {info['spacing_mm']} mm)")
+                manifest.append({
+                    "anon_id": anon, "tag": tag, "file": out_name,
+                    "manufacturer": tech.get("Manufacturer", ""),
+                    "model": tech.get("ManufacturerModelName", ""),
+                    "kvp": tech.get("KVP", ""), "tube_current_ma": tech.get("XRayTubeCurrent", ""),
+                    "exposure_time_ms": tech.get("ExposureTime", ""),
+                    "spacing_mm": ";".join(f"{s:g}" for s in info["spacing_mm"]),
+                    "size_xyz": ";".join(str(s) for s in info["size_xyz"]),
+                    "fov_mm": ";".join(f"{s:g}" for s in info["fov_mm"]),
+                    "pixel_type": img.GetPixelIDTypeAsString(),
+                    "days_from_first_cbct": days, "paired_with_scans": "yes" if paired else "",
+                    "warnings": "; ".join(warnings)})
+                map_rows.append({"anon_id": anon, "jaw": tag, "case": case.key, "source": source,
+                                 "sha256": sha, "anonymized_at": now})
+                priv_rows.append({"anon_id": anon, "tag": tag, "file": out_name, "case": case.key,
+                                  "patient_id": dates.get("PatientID", ""),
+                                  "patient_name": dates.get("PatientName", ""),
+                                  "study_date": study_date,
+                                  "study_uid": dates.get("StudyInstanceUID", ""),
+                                  "series_uid": series_uid, "source": source, "sha256": sha,
+                                  "anonymized_at": now})
+        except Exception as exc:  # noqa: BLE001 - one bad export must not stop the batch
+            log(f"[error] {case.key}: {exc}")
+            manifest.append({"anon_id": "", "tag": "", "file": "", "warnings": f"error: {exc}"})
+        finally:
+            if tmp is not None:
+                shutil.rmtree(tmp, ignore_errors=True)
+
+    if not dry_run:
+        _append_csv(mapping_csv, MAPPING_FIELDS, map_rows)
+        _append_csv(private_csv, PRIVATE_FIELDS, priv_rows)
+        old = _read_csv(dst / "manifest_cbct.csv")
+        keep = [r for r in old if r.get("file") and r["file"] not in {m["file"] for m in manifest}]
+        with open(dst / "manifest_cbct.csv", "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=MANIFEST_FIELDS, extrasaction="ignore")
+            w.writeheader()
+            w.writerows(keep + [m for m in manifest if m.get("file")])
+    return manifest
+
+
+def list_series(src, log=print) -> None:
+    """Print what an export contains, without writing anything (and without patient fields)."""
+    for case in discover_cases(src):
+        root, tmp = case.path, None
+        try:
+            if case.kind == "zip":
+                tmp = Path(tempfile.mkdtemp(prefix="dentalct_zip_"))
+                _safe_extract(case.path, tmp)
+                root = tmp
+            if case.kind == "volume":
+                img = sitk.ReadImage(str(case.path))
+                log(f"{case.key}: volume file {image_info(img)['size_xyz']}")
+                continue
+            all_series = find_dicom_series(root)
+            vols = _volume_series(all_series)
+            log(f"{case.key}: {len(all_series)} DICOM series, {len(vols)} 3D")
+            for s in all_series:
+                t = dicom_tech_info(s.first_header)
+                mark = "3D" if s in vols else "--"
+                log(f"   [{mark}] {s.n_files} files, {t.get('Modality', '?')}, "
+                    f"{t.get('Manufacturer', '')} {t.get('ManufacturerModelName', '')}")
+        finally:
+            if tmp is not None:
+                shutil.rmtree(tmp, ignore_errors=True)

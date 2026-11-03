@@ -1,0 +1,436 @@
+"""Post-processing of predicted label maps (FDI-coded, analysis grid).
+
+* small islands removed per class (cut-offs in mm3; tune them on validation predictions);
+* a tooth label split into pieces keeps its largest piece; a piece touching another tooth goes to
+  that tooth, a loose small piece is removed;
+* the single DentalSegmentator canal class is split into left and right;
+* DentalSegmentator's unnumbered upper/lower teeth are split into teeth and numbered by arch order
+  (marked in the report: numbering from the scan, when available, wins - see fusion.py);
+* numbered teeth are checked for side and arch order; contradictions become review flags;
+* schema v2 (ToothFairy3 classes): every pulp piece is given to the tooth around it (pulp 100 + FDI
+  of that tooth), small canal pieces are kept, a loose small pulp piece is dropped.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import SimpleITK as sitk
+from scipy import ndimage
+
+from . import labels as L
+from .geometry import TYPICAL_MD, Arch, fit_plane, mask_points, unit
+
+STRUCT26 = np.ones((3, 3, 3), dtype=bool)
+
+# Islands smaller than this (mm3) are removed; the largest component of a class is always kept.
+MIN_MM3 = {L.MANDIBLE: 300.0, L.MAXILLA: 300.0, L.CANAL_LEFT: 4.0, L.CANAL_RIGHT: 4.0,
+           L.CANAL_UNSIDED: 4.0, L.SINUS_LEFT: 300.0, L.SINUS_RIGHT: 300.0, L.PHARYNX: 300.0,
+           L.BRIDGE: 8.0, L.CROWN: 8.0, L.IMPLANT: 8.0, L.INCISIVE_CANAL_LEFT: 2.0,
+           L.INCISIVE_CANAL_RIGHT: 2.0, L.LINGUAL_CANAL: 1.0, L.NASOPALATINE_CANAL: 2.0,
+           L.MENTAL_FORAMEN: 2.0}
+PULP_MIN_MM3 = 1.0           # pulp pieces (thin canals break up at 0.3 mm) are kept down to this
+LOOSE_PULP_MAX_MM3 = 3.0     # a pulp piece with no tooth around it is dropped below this
+KEEP_LARGEST_ONLY = {L.SINUS_LEFT, L.SINUS_RIGHT}
+TOOTH_PIECE_MIN_MM3 = 20.0
+
+
+def _components(mask: np.ndarray):
+    lab, n = ndimage.label(mask, structure=STRUCT26)
+    if n == 0:
+        return lab, np.zeros(0, dtype=np.int64)
+    sizes = np.bincount(lab.ravel())[1:]
+    return lab, sizes
+
+
+def clean_components(lbl: np.ndarray, spacing_zyx, min_mm3: dict | None = None,
+                     max_examined: int = 60) -> tuple[np.ndarray, dict]:
+    """Per class: keep the largest component; drop small islands in bulk; examine the larger extra
+    pieces of teeth one by one (on their own bounding boxes) - fast even for noisy maps."""
+    vox = float(np.prod(spacing_zyx))
+    cut = dict(MIN_MM3)
+    cut.update(min_mm3 or {})
+    out = lbl.copy()
+    rep = {"removed_mm3": {}, "tooth_pieces_moved": [], "tooth_pieces_removed": 0,
+           "tooth_split": []}
+    objs = ndimage.find_objects(out)
+    for v in [int(x) for x in np.unique(out) if x]:
+        sl = objs[v - 1] if v - 1 < len(objs) else None
+        if sl is None:
+            continue
+        sl = tuple(slice(max(0, s.start - 1), min(n, s.stop + 1)) for s, n in zip(sl, out.shape))
+        sub = out[sl]
+        lab, sizes = _components(sub == v)
+        n = len(sizes)
+        if n <= 1:
+            continue
+        order = np.argsort(sizes)[::-1]
+        drop = np.zeros(n + 1, dtype=bool)
+        is_tooth = L.is_tooth(v)
+        threshold = TOOTH_PIECE_MIN_MM3 if is_tooth else cut.get(v, PULP_MIN_MM3 if L.is_pulp(v) else 10.0)
+        examine = []
+        for rank, ci in enumerate(order[1:], start=1):
+            mm3 = sizes[ci] * vox
+            if is_tooth:
+                if mm3 < threshold or rank > max_examined:
+                    drop[ci + 1] = True
+                else:
+                    examine.append(ci + 1)
+            elif v in KEEP_LARGEST_ONLY or mm3 < threshold:
+                drop[ci + 1] = True
+        removed = float(sizes[drop[1:]].sum() * vox)
+        if is_tooth and drop.any():
+            # small loose pieces of a tooth label: give each to the tooth it touches most, in one
+            # vectorised pass (noisy maps can have thousands of them), else drop it
+            pieces = np.where(drop[lab], lab, 0)
+            grown = ndimage.grey_dilation(pieces, footprint=STRUCT26)
+            ring = (grown > 0) & (pieces == 0)
+            nb = sub[ring].astype(np.int64)
+            pid = grown[ring]
+            ok = np.isin(nb, L.PERMANENT_FDI + L.DECIDUOUS_FDI) & (nb != v)
+            target = np.zeros(n + 1, dtype=np.int64)
+            if ok.any():
+                counts = np.zeros((n + 1, 256), dtype=np.int32)
+                np.add.at(counts, (pid[ok], nb[ok]), 1)
+                has = counts.max(1) > 0
+                target[has] = counts[has].argmax(1)
+            moved = drop & (target > 0)
+            sub[drop[lab]] = target[lab][drop[lab]]
+            rep["tooth_pieces_removed"] += int((drop & ~moved).sum())
+            for c in np.where(moved)[0][:20]:
+                rep["tooth_pieces_moved"].append([v, int(target[c]), round(float(sizes[c - 1] * vox), 1)])
+        elif removed:
+            rep["removed_mm3"][L.label_name(v)] = round(rep["removed_mm3"].get(L.label_name(v), 0)
+                                                         + removed, 1)
+            sub[drop[lab]] = 0
+        if examine:
+            boxes = ndimage.find_objects(lab)
+            for c in examine:
+                b = boxes[c - 1]
+                b = tuple(slice(max(0, s.start - 1), min(nn, s.stop + 1)) for s, nn in zip(b, sub.shape))
+                comp = lab[b] == c
+                ring = ndimage.binary_dilation(comp, STRUCT26) & ~comp
+                neigh = sub[b][ring]
+                neigh = neigh[(neigh != v) & np.isin(neigh, L.PERMANENT_FDI + L.DECIDUOUS_FDI)]
+                mm3 = round(float(comp.sum() * vox), 1)
+                if neigh.size:
+                    tgt = int(np.bincount(neigh).argmax())
+                    sub[b][comp] = tgt
+                    rep["tooth_pieces_moved"].append([v, tgt, mm3])
+                else:
+                    rep["tooth_split"].append([v, mm3])
+        out[sl] = sub
+    return out, rep
+
+
+def assign_pulp(lbl: np.ndarray, spacing_zyx) -> tuple[np.ndarray, dict]:
+    """Every pulp piece belongs to the tooth around it: its label becomes 100 + that tooth's FDI
+    (a wrong pulp number cannot survive next to a correct tooth number); a small piece with no
+    tooth around it is dropped.  Vectorised per pulp class - noisy maps have thousands of specks."""
+    vox = float(np.prod(spacing_zyx))
+    out = lbl.copy()
+    rep = {"pulp_relabelled": [], "pulp_dropped_mm3": 0.0}
+    tooth_lut = np.zeros(256, dtype=bool)
+    tooth_lut[list(L.PERMANENT_FDI + L.DECIDUOUS_FDI)] = True
+    objs = ndimage.find_objects(out)
+    for v in [int(x) for x in np.unique(out) if L.is_pulp(x)]:
+        sl = objs[v - 1] if v - 1 < len(objs) else None
+        if sl is None:
+            continue
+        sl = tuple(slice(max(0, s.start - 1), min(n, s.stop + 1)) for s, n in zip(sl, out.shape))
+        sub = out[sl]
+        lab, n = ndimage.label(sub == v, structure=STRUCT26)
+        if n == 0:
+            continue
+        sizes = np.bincount(lab.ravel(), minlength=n + 1)
+        grown = ndimage.grey_dilation(lab, footprint=STRUCT26)
+        ring = (grown > 0) & (lab == 0)
+        nb = sub[ring].astype(np.int64)
+        cid = grown[ring].astype(np.int64)
+        ok = tooth_lut[nb]
+        host = np.zeros(n + 1, dtype=np.int64)
+        if ok.any():
+            # most frequent tooth label around each piece, without an (n x 256) table
+            keys, counts = np.unique(cid[ok] * 256 + nb[ok], return_counts=True)
+            comp, tooth = keys // 256, keys % 256
+            order = np.lexsort((-counts, comp))
+            comp, tooth = comp[order], tooth[order]
+            first = np.r_[True, comp[1:] != comp[:-1]]
+            host[comp[first]] = tooth[first]
+        target = np.full(n + 1, v, dtype=np.int64)
+        has = host > 0
+        target[has] = L.PULP_OFFSET + host[has]
+        loose = ~has & (sizes * vox < LOOSE_PULP_MAX_MM3)
+        loose[0] = False
+        target[loose] = 0
+        target[0] = 0
+        change = target != v
+        change[0] = False
+        if change.any():
+            m = change[lab]
+            sub[m] = target[lab][m].astype(sub.dtype)
+            moved = np.where(has & change)[0]
+            for c in moved[: max(0, 40 - len(rep["pulp_relabelled"]))]:
+                rep["pulp_relabelled"].append([v - L.PULP_OFFSET, int(host[c]), round(float(sizes[c] * vox), 1)])
+            rep["pulp_dropped_mm3"] += float(sizes[loose].sum() * vox)
+        out[sl] = sub
+    rep["pulp_dropped_mm3"] = round(rep["pulp_dropped_mm3"], 1)
+    return out, rep
+
+
+# ----------------------------------------------------------------------------------------------
+# Midline and sides
+# ----------------------------------------------------------------------------------------------
+
+def midline_x(lbl: np.ndarray, img: sitk.Image) -> float | None:
+    """x (LPS) of the dental midline: between the central incisors, else mean of paired teeth,
+    else the mandible centre."""
+    def cx(values):
+        m = np.isin(lbl, values)
+        if not m.any():
+            return None
+        return float(mask_points(m, img, max_points=20000)[:, 0].mean())
+    for a, b in ((11, 21), (31, 41)):
+        xa, xb = cx([a]), cx([b])
+        if xa is not None and xb is not None:
+            return 0.5 * (xa + xb)
+    pairs = []
+    for f in L.PERMANENT_FDI:
+        g = L.mirror_fdi(f)
+        if f < g:
+            xa, xb = cx([f]), cx([g])
+            if xa is not None and xb is not None:
+                pairs.append(0.5 * (xa + xb))
+    if pairs:
+        return float(np.median(pairs))
+    for v in (L.MANDIBLE, L.LOWER_TEETH_UNNUMBERED, L.UPPER_TEETH_UNNUMBERED, L.MAXILLA):
+        x = cx([v])
+        if x is not None:
+            return x
+    return None
+
+
+def split_unsided_canal(lbl: np.ndarray, img: sitk.Image) -> tuple[np.ndarray, dict]:
+    m = lbl == L.CANAL_UNSIDED
+    if not m.any():
+        return lbl, {}
+    x0 = midline_x(lbl, img)
+    out = lbl.copy()
+    lab, n = ndimage.label(m, structure=STRUCT26)
+    for c in range(1, n + 1):
+        comp = lab == c
+        x = mask_points(comp, img, max_points=5000)[:, 0].mean()
+        out[comp] = L.CANAL_LEFT if (x0 is None or x > x0) else L.CANAL_RIGHT
+    return out, {"canal_split_midline_x": x0, "canal_components": int(n)}
+
+
+# ----------------------------------------------------------------------------------------------
+# Unnumbered teeth (DentalSegmentator): instances + arch-order numbering
+# ----------------------------------------------------------------------------------------------
+
+def split_teeth_instances(mask: np.ndarray, spacing_zyx, core_mm: float = 1.4,
+                          min_core_mm3: float = 12.0, min_tooth_mm3: float = 60.0) -> np.ndarray:
+    """Touching teeth -> instances: cores where the mask is thicker than ``core_mm`` from its
+    surface, grown back by watershed on the distance map; tiny pieces merged into neighbours."""
+    from skimage.segmentation import watershed
+
+    if not mask.any():
+        return np.zeros(mask.shape, dtype=np.int32)
+    vox = float(np.prod(spacing_zyx))
+    dist = ndimage.distance_transform_edt(mask, sampling=spacing_zyx)
+    cores, n = ndimage.label(dist > core_mm, structure=STRUCT26)
+    if n == 0:
+        cores, n = ndimage.label(mask, structure=STRUCT26)
+    sizes = np.bincount(cores.ravel())
+    for c in range(1, n + 1):
+        if sizes[c] * vox < min_core_mm3:
+            cores[cores == c] = 0
+    inst = watershed(-dist, cores, mask=mask)
+    # merge small instances into the neighbour they share most boundary with (smallest first,
+    # each examined on its own bounding box)
+    for _ in range(200):
+        counts = np.bincount(inst.ravel())
+        small = [i for i in np.argsort(counts) if i > 0 and 0 < counts[i] and counts[i] * vox < min_tooth_mm3]
+        if not small:
+            break
+        i = int(small[0])
+        b = ndimage.find_objects((inst == i).astype(np.uint8))[0]
+        b = tuple(slice(max(0, s.start - 1), min(n, s.stop + 1)) for s, n in zip(b, inst.shape))
+        sub = inst[b]
+        comp = sub == i
+        ring = ndimage.binary_dilation(comp, STRUCT26) & ~comp
+        neigh = sub[ring]
+        neigh = neigh[(neigh > 0) & (neigh != i)]
+        sub[comp] = int(np.bincount(neigh).argmax()) if neigh.size else 0
+    return inst
+
+
+def _dental_plane(points_by_tooth: dict, jaw: str):
+    """Approximate occlusal frame for one jaw: normal (towards the occlusal side), left, posterior."""
+    tips = np.array([p for p in points_by_tooth.values()])
+    c, n = fit_plane(tips) if len(tips) >= 3 else (tips.mean(0), np.array([0, 0, 1.0]))
+    if n[2] < 0:
+        n = -n
+    post = np.array([0, 1.0, 0])
+    post = unit(post - n * (post @ n))
+    left = unit(np.cross(post, n))
+    occlusal = -n if jaw == "upper" else n
+    return c, n, left, post, occlusal
+
+
+def number_by_arch(inst: np.ndarray, img: sitk.Image, jaw: str) -> tuple[dict[int, int], list[str]]:
+    """Instance id -> FDI by arch order: positions from the midline outwards on each side, fitted
+    to typical crown widths (dynamic programming, missing teeth allowed)."""
+    flags = []
+    ids = [int(i) for i in np.unique(inst) if i]
+    if not ids:
+        return {}, flags
+    sp = np.array(img.GetSpacing())[::-1]
+    vox = float(np.prod(sp))
+    cent, vol = {}, {}
+    for i in ids:
+        pts = mask_points(inst == i, img, max_points=4000)
+        cent[i] = pts.mean(0)
+        vol[i] = float((inst == i).sum() * vox)
+    c, n, left, post, _ = _dental_plane(cent, jaw)
+    xy = {i: np.array([(cent[i] - c) @ left, (cent[i] - c) @ post]) for i in ids}
+    if len(ids) < 3:
+        flags.append("fewer than 3 teeth: numbering by side only")
+        out = {}
+        for i in ids:
+            q = (2 if jaw == "upper" else 3) if xy[i][0] > 0 else (1 if jaw == "upper" else 4)
+            out[i] = q * 10 + 1
+        return out, flags
+    arch = Arch(np.array([xy[i] for i in ids]), weights=[vol[i] for i in ids])
+    s_of = {i: float(arch.project(xy[i][None])[0][0]) for i in ids}
+    widths = TYPICAL_MD[jaw]
+    expected = {}
+    acc = 0.0
+    for p in range(1, 9):
+        expected[p] = acc + widths[p] / 2
+        acc += widths[p]
+    big = np.median([v for v in vol.values()]) if vol else 1.0
+    out: dict[int, int] = {}
+    for side in ("right", "left"):
+        members = sorted([i for i in ids if (s_of[i] > 0) == (side == "left")], key=lambda i: abs(s_of[i]))
+        if not members:
+            continue
+        q = {"upper": {"right": 1, "left": 2}, "lower": {"right": 4, "left": 3}}[jaw][side]
+        best = None
+        for scale in np.linspace(0.85, 1.2, 15):
+            # DP over (member k, position p): cost of assigning member k to position p
+            m = len(members)
+            if m > 8:
+                break
+            INF = 1e18
+            cost = np.full((m + 1, 9), INF)
+            back = np.zeros((m + 1, 9), dtype=int)
+            cost[0, 0] = 0.0
+            for k in range(1, m + 1):
+                i = members[k - 1]
+                s = abs(s_of[i])
+                for p in range(1, 9):
+                    e = expected[p] * scale
+                    c_pos = ((s - e) / 2.5) ** 2
+                    molar_like = vol[i] > 1.45 * big
+                    c_vol = 2.0 if (molar_like and p <= 3) or (not molar_like and p >= 6 and
+                                                                vol[i] < 0.6 * big) else 0.0
+                    prev = cost[k - 1, :p]
+                    j = int(np.argmin(prev))
+                    if prev[j] < INF:
+                        cost[k, p] = prev[j] + c_pos + c_vol
+                        back[k, p] = j
+            p_end = int(np.argmin(cost[m, 1:])) + 1
+            total = cost[m, p_end]
+            if best is None or total < best[0]:
+                pos = []
+                p = p_end
+                for k in range(m, 0, -1):
+                    pos.append(p)
+                    p = back[k, p]
+                best = (total, list(reversed(pos)), scale)
+        if best is None:
+            flags.append(f"{side} {jaw}: more than 8 tooth pieces, numbering skipped")
+            continue
+        for i, p in zip(members, best[1]):
+            out[i] = q * 10 + p
+    flags.append(f"{jaw} teeth numbered by arch order (verify, or number from the scan)")
+    return out, flags
+
+
+def number_unnumbered_teeth(lbl: np.ndarray, img: sitk.Image) -> tuple[np.ndarray, dict]:
+    out = lbl.copy()
+    rep = {"flags": [], "numbered": {}}
+    sp = np.array(img.GetSpacing())[::-1]
+    for value, jaw in ((L.UPPER_TEETH_UNNUMBERED, "upper"), (L.LOWER_TEETH_UNNUMBERED, "lower")):
+        m = lbl == value
+        if not m.any():
+            continue
+        inst = split_teeth_instances(m, sp)
+        mapping, flags = number_by_arch(inst, img, jaw)
+        rep["flags"] += flags
+        used = set()
+        for i, fdi in mapping.items():
+            if fdi in used:
+                rep["flags"].append(f"duplicate number {fdi}: left unnumbered")
+                continue
+            used.add(fdi)
+            out[inst == i] = fdi
+        rep["numbered"][jaw] = sorted(used)
+    return out, rep
+
+
+# ----------------------------------------------------------------------------------------------
+# Checks on numbered teeth
+# ----------------------------------------------------------------------------------------------
+
+def check_numbering(lbl: np.ndarray, img: sitk.Image, side_tol_mm: float = 2.5) -> list[str]:
+    flags = []
+    teeth = [int(v) for v in np.unique(lbl) if L.is_tooth(v)]
+    if len(teeth) < 3:
+        return flags
+    x0 = midline_x(lbl, img)
+    cent = {f: mask_points(lbl == f, img, max_points=3000).mean(0) for f in teeth}
+    if x0 is not None:
+        for f in teeth:
+            dx = cent[f][0] - x0
+            want_left = L.side_of(f) == "left"
+            if (want_left and dx < -side_tol_mm) or (not want_left and dx > side_tol_mm):
+                flags.append(f"{f}: on the {'right' if dx < 0 else 'left'} side of the midline")
+    for jaw in ("upper", "lower"):
+        js = [f for f in teeth if L.jaw_of(f) == jaw and not L.position(f) == 8]
+        for side in ("left", "right"):
+            ss = sorted([f for f in js if L.side_of(f) == side], key=L.position)
+            if len(ss) < 3 or x0 is None:
+                continue
+            # posterior teeth sit further back (+y in LPS) than anterior ones
+            ys = [cent[f][1] for f in ss]
+            for a, b, ya, yb in zip(ss, ss[1:], ys, ys[1:]):
+                if yb < ya - 2.0 and L.position(b) >= 4:
+                    flags.append(f"{a}/{b}: arch order looks reversed")
+    upper = [cent[f][2] for f in teeth if L.jaw_of(f) == "upper"]
+    lower = [cent[f][2] for f in teeth if L.jaw_of(f) == "lower"]
+    if upper and lower and np.median(upper) < np.median(lower):
+        flags.append("upper teeth lie below lower teeth: check orientation or numbering")
+    return flags
+
+
+def postprocess_labels(lbl_img: sitk.Image, image: sitk.Image | None = None,
+                       min_mm3: dict | None = None, log=print) -> tuple[sitk.Image, dict]:
+    ref = image if image is not None else lbl_img
+    arr = sitk.GetArrayFromImage(lbl_img).astype(np.uint8)
+    sp = np.array(lbl_img.GetSpacing())[::-1]
+    rep: dict = {}
+    arr, rep["components"] = clean_components(arr, sp, min_mm3)
+    if np.any(arr > L.PULP_OFFSET):
+        arr, rep["pulp"] = assign_pulp(arr, sp)
+    arr, rep["canal"] = split_unsided_canal(arr, ref)
+    if np.isin(arr, L.UNNUMBERED_TEETH).any():
+        arr, rep["numbering"] = number_unnumbered_teeth(arr, ref)
+        arr, more = clean_components(arr, sp, min_mm3)
+        rep["components_after_numbering"] = more
+    rep["numbering_flags"] = check_numbering(arr, ref)
+    for f in rep["numbering_flags"]:
+        log(f"[check] {f}")
+    out = sitk.GetImageFromArray(arr)
+    out.CopyInformation(lbl_img)
+    return out, rep

@@ -1,0 +1,254 @@
+import json
+
+import numpy as np
+import pytest
+import SimpleITK as sitk
+
+from dentalct import labels as L
+from dentalct.datasets import (LicenceError, build_dataset, make_splits, read_nnunet_dataset,
+                               write_nnunet_splits)
+from dentalct.preprocess import flip_axes
+from dentalct.synthetic import PhantomConfig, make_phantom
+
+TF2_NAMES = {0: "background", 1: "Lower Jawbone", 2: "Upper Jawbone", 3: "Left Inferior Alveolar Canal",
+             4: "Right Inferior Alveolar Canal", 5: "Left Maxillary Sinus", 6: "Right Maxillary Sinus",
+             7: "Pharynx", 8: "Bridge", 9: "Crown", 10: "Implant"}
+
+
+def _tf2_labels():
+    names = dict(TF2_NAMES)
+    q_words = {1: "Upper Right", 2: "Upper Left", 3: "Lower Left", 4: "Lower Right"}
+    pos_words = {1: "Central Incisor", 2: "Lateral Incisor", 3: "Canine", 4: "First Premolar",
+                 5: "Second Premolar", 6: "First Molar", 7: "Second Molar",
+                 8: "Third Molar (Wisdom Tooth)"}
+    for v in range(11, 49):
+        q, p = divmod(v, 10)
+        names[v] = f"{q_words[q]} {pos_words[p]}" if 1 <= p <= 8 else f"NA_{v}"
+    return {n: v for v, n in names.items()}
+
+
+@pytest.fixture(scope="module")
+def tf2_like(tmp_path_factory):
+    root = tmp_path_factory.mktemp("tf2") / "Dataset112_ToothFairy2"
+    (root / "imagesTr").mkdir(parents=True)
+    (root / "labelsTr").mkdir()
+    for i, cid in enumerate(["F001", "P002", "P003", "P004"]):
+        ph = make_phantom(PhantomConfig(spacing=1.0, seed=i))
+        img, lbl = ph.hu, ph.labels
+        if cid == "P004":       # voxels mirrored, header unchanged: must be caught
+            arr = flip_axes(sitk.GetArrayFromImage(lbl), {"lr_flipped": True})
+            l2 = sitk.GetImageFromArray(arr)
+            l2.CopyInformation(lbl)
+            lbl = l2
+        sitk.WriteImage(sitk.Cast(img, sitk.sitkInt16), str(root / "imagesTr" / f"{cid}_0000.mha"))
+        sitk.WriteImage(lbl, str(root / "labelsTr" / f"{cid}.mha"))
+    (root / "dataset.json").write_text(json.dumps({"channel_names": {"0": "CT"}, "labels": _tf2_labels(),
+                                                   "numTraining": 4, "file_ending": ".mha"}))
+    return root
+
+
+def test_build_product_dataset(tf2_like, tmp_path):
+    cases = read_nnunet_dataset(tf2_like, "toothfairy2")
+    assert {c.meta["fov"] for c in cases} == {"full", "partial"}
+    res = build_dataset(cases, tmp_path, "product", workers=1, log=lambda *a: None)
+    out = tmp_path / "Dataset501_DentalCTv1"
+    assert res["ok"] == 3 and res["failed"] == 1
+    assert res["failed_cases"][0][0] == "P004" and "anatomy" in res["failed_cases"][0][1]
+    dj = json.loads((out / "dataset.json").read_text())
+    assert sorted(dj["labels"].values()) == list(range(43))
+    assert dj["dentalct"]["purpose"] == "product"
+    assert dj["dentalct"]["intensity_reference"]["air"] < -800
+    lbl = sitk.GetArrayFromImage(sitk.ReadImage(str(out / "labelsTr" / "F001.nii.gz")))
+    assert lbl.max() <= 42 and len(np.unique(lbl)) > 25
+    img = sitk.ReadImage(str(out / "imagesTr" / "F001_0000.nii.gz"))
+    assert np.allclose(np.array(img.GetDirection()).reshape(3, 3), np.eye(3))
+    sp = make_splits(out, n_val=1, val_full_fov=1)
+    assert len(sp["val"]) == 1 and len(sp["train"]) == 2
+    p = write_nnunet_splits(out, tmp_path / "pre")
+    assert json.loads(p.read_text())[0]["val"] == sp["val"]
+    # fixing flips on request
+    res2 = build_dataset(cases, tmp_path / "b", "product", workers=1, fix_flips=True,
+                         log=lambda *a: None)
+    assert res2["ok"] == 4
+
+
+def test_non_commercial_refused_for_product(tf2_like, tmp_path, monkeypatch):
+    from dentalct import datasets as D
+
+    monkeypatch.setitem(D.SOURCES, "nc_test", D.Source("nc_test", "NC test set", "CC BY-NC-SA 4.0", False))
+    cases = read_nnunet_dataset(tf2_like, "nc_test")
+    with pytest.raises(LicenceError):
+        build_dataset(cases, tmp_path, "product", workers=1, log=lambda *a: None)
+    res = build_dataset(cases[:1], tmp_path, "personal", workers=1, log=lambda *a: None)
+    assert "personal" in res["folder"] and "Dataset601" in res["folder"]
+
+
+def test_toothfairy3_product_dataset_with_rpi_volume(tmp_path):
+    """ToothFairy3 goes into the product (owners' permission), schema v2 with pulp.  Every case is
+    stored in RPI (voxels rotated against the header) and gets the authors' fix; a case stored
+    upside down on top of that is still put right by anatomy."""
+    from dentalct.datasets import SOURCES
+    from dentalct.synthetic import write_toothfairy2_like
+
+    root = write_toothfairy2_like(tmp_path / "tf3", n=2, spacing=1.2, ending=".nii.gz", version=3)
+    img_p, lbl_p = root / "imagesTr" / "P001_0000.nii.gz", root / "labelsTr" / "P001.nii.gz"
+    flips = {"si_flipped": True}
+    for path in (img_p, lbl_p):
+        im = sitk.ReadImage(str(path))
+        arr = flip_axes(sitk.GetArrayFromImage(im), flips)
+        out = sitk.GetImageFromArray(arr)
+        out.CopyInformation(im)
+        sitk.WriteImage(out, str(path))
+    assert SOURCES["toothfairy3"].commercial and "permission" in SOURCES["toothfairy3"].permission
+    cases = read_nnunet_dataset(root, "toothfairy3", v2=True)
+    logs = []
+    res = build_dataset(cases, tmp_path / "raw", "product", schema_name="v2-tf3", workers=1,
+                        fix_flips=True, log=logs.append)
+    assert res["ok"] == 2 and "Dataset502_DentalCTv2tf3" in res["folder"]
+    assert any("authors' orientation fix" in m for m in logs)
+    assert any("orientation fixed by anatomy" in m and "si in 1 of 2" in m for m in logs)
+    assert SOURCES["toothfairy3"].raw_flip_axes == (1, 2)
+    out = tmp_path / "raw" / "Dataset502_DentalCTv2tf3"
+    dj = json.loads((out / "dataset.json").read_text())
+    assert len(dj["labels"]) == 78 and dj["dentalct"]["schema"] == "dentalct-v2-tf3"
+    assert "permission" in dj["dentalct"]["sources"]["toothfairy3"]["permission"]
+    ref = sitk.GetArrayFromImage(sitk.ReadImage(str(out / "labelsTr" / "F000.nii.gz")))
+    fixed = sitk.GetArrayFromImage(sitk.ReadImage(str(out / "labelsTr" / "P001.nii.gz")))
+    fdi = L.SCHEMA_V2_TF3.to_fdi(fixed)
+    assert any(L.is_pulp(v) for v in np.unique(fdi))
+    from dentalct.preprocess import check_label_orientation
+    img = sitk.ReadImage(str(out / "imagesTr" / "P001_0000.nii.gz"))
+    assert not any(check_label_orientation(fdi, img).values())
+    assert ref.shape == fixed.shape
+
+
+def test_pulp_merged_into_tooth_in_v1(tmp_path):
+    root = tmp_path / "tf3"
+    (root / "imagesTr").mkdir(parents=True)
+    (root / "labelsTr").mkdir()
+    ph = make_phantom(PhantomConfig(spacing=1.0))
+    lbl = sitk.GetArrayFromImage(ph.labels).astype(np.uint8)
+    core = np.zeros_like(lbl, dtype=bool)
+    from scipy import ndimage
+    core = ndimage.binary_erosion(lbl == 11, iterations=1)
+    lbl[core] = 111
+    li = sitk.GetImageFromArray(lbl)
+    li.CopyInformation(ph.labels)
+    from dentalct.synthetic import rpi_like     # stored like the real ToothFairy3
+    sitk.WriteImage(rpi_like(sitk.Cast(ph.hu, sitk.sitkInt16)), str(root / "imagesTr" / "S001_0000.nii.gz"))
+    sitk.WriteImage(rpi_like(li), str(root / "labelsTr" / "S001.nii.gz"))
+    names = _tf2_labels()
+    names["Upper Right Central Incisor Pulp"] = 111
+    (root / "dataset.json").write_text(json.dumps({"channel_names": {"0": "CT"}, "labels": names,
+                                                   "file_ending": ".nii.gz"}))
+    res = build_dataset(read_nnunet_dataset(root, "toothfairy3"), tmp_path / "raw", "personal",
+                        workers=1, log=lambda *a: None)
+    out = sitk.GetArrayFromImage(sitk.ReadImage(str(next((tmp_path / "raw").rglob("labelsTr/S001.nii.gz")))))
+    idx11 = L.SCHEMA_V1.to_index(np.array([11], dtype=np.uint8))[0]
+    assert res["ok"] == 1
+    assert (out == idx11).sum() >= (lbl == 11).sum() + (lbl == 111).sum() - 5
+
+
+def test_toothfairy3_orientation_does_not_depend_on_anatomy(tmp_path):
+    """The authors' fix is applied to every ToothFairy3 case, so a case whose anatomy cannot judge
+    front and back (no incisors, as in a cropped volume) still comes out the right way round."""
+    from dentalct.synthetic import write_toothfairy2_like
+
+    root = write_toothfairy2_like(tmp_path / "tf3", n=1, spacing=1.2, ending=".nii.gz", version=3)
+    lbl_p = root / "labelsTr" / "F000.nii.gz"
+    im = sitk.ReadImage(str(lbl_p))
+    arr = sitk.GetArrayFromImage(im)
+    incisors = [v for v in L.PERMANENT_FDI if L.position(v) <= 2]
+    arr[np.isin(arr, incisors + [L.PULP_OFFSET + v for v in incisors])] = 0
+    out_im = sitk.GetImageFromArray(arr)
+    out_im.CopyInformation(im)
+    sitk.WriteImage(out_im, str(lbl_p))
+    logs = []
+    res = build_dataset(read_nnunet_dataset(root, "toothfairy3", v2=True), tmp_path / "raw", "product",
+                        schema_name="v2-tf3", workers=1, fix_flips=True, log=logs.append)
+    assert res["ok"] == 1
+    out = tmp_path / "raw" / "Dataset502_DentalCTv2tf3"
+    manifest = (out / "manifest.csv").read_text()
+    assert "unsure:ap_flipped" in manifest and "flipped:" not in manifest.replace("unsure:ap_flipped", "")
+    assert any("could not judge" in m and "ap in 1 of 1" in m for m in logs)
+    fdi = L.SCHEMA_V2_TF3.to_fdi(sitk.GetArrayFromImage(sitk.ReadImage(str(out / "labelsTr" / "F000.nii.gz"))))
+    canines = [v for v in L.PERMANENT_FDI if L.position(v) == 3]
+    molars = [v for v in L.PERMANENT_FDI if L.position(v) in (6, 7)]
+    y_canine = np.argwhere(np.isin(fdi, canines))[:, 1].mean()
+    y_molar = np.argwhere(np.isin(fdi, molars))[:, 1].mean()
+    assert y_canine < y_molar            # LPS: +y is posterior, canines in front of the molars
+
+
+def _without_incisors(path):
+    im = sitk.ReadImage(str(path))
+    arr = sitk.GetArrayFromImage(im)
+    incisors = [v for v in L.PERMANENT_FDI if L.position(v) <= 2]
+    arr[np.isin(arr, incisors + [L.PULP_OFFSET + v for v in incisors])] = 0
+    out_im = sitk.GetImageFromArray(arr)
+    out_im.CopyInformation(im)
+    sitk.WriteImage(out_im, str(path))
+
+
+def test_unjudged_cases_follow_their_set(tmp_path, monkeypatch):
+    """The real ToothFairy3 download: after the authors' fix every case anatomy could judge was
+    upside down and back to front.  A case without incisors (front/back cannot be judged) must be
+    turned like the rest of its set instead of being kept as the header says - once."""
+    import csv
+    from dentalct import datasets
+    from dentalct.synthetic import write_toothfairy2_like
+
+    monkeypatch.setattr(datasets, "SET_VOTE_MIN_JUDGED", 2)
+    root = write_toothfairy2_like(tmp_path / "tf3", n=6, spacing=1.2, ending=".nii.gz", version=3)
+    for p in list((root / "imagesTr").glob("*.nii.gz")) + list((root / "labelsTr").glob("*.nii.gz")):
+        im = sitk.ReadImage(str(p))           # RPI as before, plus upside down and back to front
+        turned = sitk.GetImageFromArray(np.ascontiguousarray(sitk.GetArrayFromImage(im)[::-1, ::-1, :]))
+        turned.CopyInformation(im)
+        sitk.WriteImage(turned, str(p))
+    _without_incisors(root / "labelsTr" / "P005.nii.gz")
+    out = tmp_path / "raw" / "Dataset502_DentalCTv2tf3"
+    canines = [v for v in L.PERMANENT_FDI if L.position(v) == 3]
+    molars = [v for v in L.PERMANENT_FDI if L.position(v) in (6, 7)]
+    upper = [v for v in L.PERMANENT_FDI if L.jaw_of(v) == "upper"]
+    lower = [v for v in L.PERMANENT_FDI if L.jaw_of(v) == "lower"]
+
+    def check_all():
+        for cid in ("F000", "P001", "F002", "P003", "F004", "P005"):
+            fdi = L.SCHEMA_V2_TF3.to_fdi(sitk.GetArrayFromImage(
+                sitk.ReadImage(str(out / "labelsTr" / f"{cid}.nii.gz"))))
+            at = lambda vals, axis: np.argwhere(np.isin(fdi, vals))[:, axis].mean()   # noqa: E731
+            assert at(canines, 1) < at(molars, 1), cid        # LPS: +y posterior
+            assert at(upper, 0) > at(lower, 0), cid            # LPS: +z superior
+
+    for run in (1, 2):                      # the second run converts nothing and flips nothing again
+        logs = []
+        res = datasets.build_dataset(read_nnunet_dataset(root, "toothfairy3", v2=True), tmp_path / "raw",
+                                     "product", schema_name="v2-tf3", workers=1, fix_flips=True,
+                                     log=logs.append)
+        assert res["ok"] == 6
+        rows = {r["case_id"]: r for r in csv.DictReader(open(out / "manifest.csv", encoding="utf-8"))}
+        assert rows["P005"]["flags"].count("set_flipped:ap_flipped") == 1
+        assert "unsure:ap_flipped" in rows["P005"]["flags"]
+        assert all("ap_flipped" in r["flags"] and "si_flipped" in r["flags"] for r in rows.values())
+        assert any("flipped like the rest of their set" in m and "ap in 1 of 6" in m for m in logs)
+        assert not any("kept as the header says" in m for m in logs)
+        note = any("by set: P ap: 1 unjudged cases flipped like the set (anatomy flipped 2 of 2" in m
+                   for m in logs)
+        assert note == (run == 1)
+        check_all()
+
+
+def test_set_vote_needs_enough_judged_cases(tmp_path):
+    """With too few judged cases in the set the unjudged case keeps the header's orientation."""
+    from dentalct import datasets
+    from dentalct.synthetic import write_toothfairy2_like
+
+    root = write_toothfairy2_like(tmp_path / "tf3", n=2, spacing=1.2, ending=".nii.gz", version=3)
+    _without_incisors(root / "labelsTr" / "P001.nii.gz")
+    logs = []
+    res = datasets.build_dataset(read_nnunet_dataset(root, "toothfairy3", v2=True), tmp_path / "raw",
+                                 "product", schema_name="v2-tf3", workers=1, fix_flips=True,
+                                 log=logs.append)
+    assert res["ok"] == 2
+    assert any("kept as the header says" in m and "ap in 1 of 2" in m for m in logs)
+    assert any("by set: P ap: only 0 judged cases" in m for m in logs)
+    assert datasets.case_set("ToothFairy3P_0123") == "ToothFairy3P_" and datasets.case_set("F000") == "F"

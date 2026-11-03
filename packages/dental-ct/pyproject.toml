@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dental-ct"
+version = "0.1.0"
+description = "CBCT segmentation and analysis for the clinic: data intake, nnU-Net training, Primescan fusion, measurements, reports"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary - all rights reserved" }
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "SimpleITK>=2.3",
+    "pydicom>=2.4",
+    "nibabel>=5.0",
+    "scikit-image>=0.21",
+    "trimesh>=4.0",
+    "pyyaml>=6.0",
+    "matplotlib>=3.7",
+]
+
+[project.optional-dependencies]
+# nnU-Net v2 (Apache-2.0) pulls in PyTorch; install it on the GPU machine.
+train = ["nnunetv2>=2.5"]
+# Mesh decimation (MIT). Without it meshes are written at full marching-cubes resolution.
+mesh = ["fast-simplification>=0.1"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+dentalct = "dentalct.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -m 'not slow'"
+markers = ["slow: long-running tests (nnU-Net smoke test, run with -m slow)"]
