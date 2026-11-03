@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dental-seg"
+version = "0.2.0.dev0"
+description = "Segmentation and anatomical annotation of dental surface scans (dentalseg) on the aligner-seg core (alignerseg)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.24",
+  "scipy>=1.10",
+  "trimesh>=4.0",
+  "fast-simplification>=0.1.7",
+  "pyyaml>=6.0",
+  "matplotlib>=3.7",
+  "jsonschema>=4.18",
+]
+
+[project.optional-dependencies]
+# torch is needed for train / predict / evaluate. The Docker image and RunPod
+# templates already ship it, so it is optional here (anonymization runs without it).
+train = ["torch>=2.2"]
+track = ["wandb>=0.16"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+alignerseg = "alignerseg.cli:main"
+dentalseg = "dentalseg.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"dentalseg.schemas" = ["*.json", "*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: trains a tiny model end to end (about a minute on CPU)"]

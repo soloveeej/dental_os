@@ -1,0 +1,296 @@
+{
+ "schema": "dental-seg/2.0",
+ "schema_draft": "2.0.0-draft.2",
+ "scan_id": "EXAMPLE3_upper",
+ "id_patient": "EXAMPLE3",
+ "jaw": "upper",
+ "labels": [
+  0,
+  0,
+  0,
+  0,
+  101,
+  101
+ ],
+ "instances": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "face_labels": [
+  0,
+  0,
+  101
+ ],
+ "object_instances": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "face_instances": [
+  0,
+  0,
+  0
+ ],
+ "face_object_instances": [
+  0,
+  0,
+  0
+ ],
+ "tags": [],
+ "meta": {
+  "status": "auto",
+  "prosthesis_code": 99,
+  "producer": {
+   "tool": "dental-seg",
+   "version": "0.0.0"
+  },
+  "deferred_reason": null,
+  "annotation": null,
+  "null_reasons": {
+   "deferred_reason": "not_applicable",
+   "annotation": "not_applicable"
+  }
+ },
+ "mesh": {
+  "format": "ply",
+  "units_detected": "mm",
+  "scale_to_mm": 1.0,
+  "rescaled": false,
+  "n_vertices": 6,
+  "n_faces": 3,
+  "welded": false,
+  "vertex_map": null,
+  "components": {
+   "count": 1,
+   "dropped": []
+  },
+  "added_geometry": {
+   "faces": 0,
+   "file": null
+  },
+  "colour_present": false,
+  "null_reasons": {
+   "vertex_map": "not_applicable",
+   "added_geometry.file": "not_applicable"
+  }
+ },
+ "frames": {
+  "to_canonical": [
+   [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "from_canonical": [
+   [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "side_table_version": "conv-draft-0",
+  "orientation": {
+   "method": "normal_sum+curvature",
+   "cues": [
+    {
+     "name": "normal_sum",
+     "agrees": true
+    },
+    {
+     "name": "cusp_curvature",
+     "agrees": true
+    }
+   ],
+   "cues_agree": true,
+   "candidate_poses": 1,
+   "uncertain": false
+  }
+ },
+ "scene": {
+  "scene_type": "edentulous",
+  "edentulous": "complete",
+  "partial": false,
+  "processed_by_software": null,
+  "null_reasons": {
+   "processed_by_software": "not_implemented_in_this_version"
+  }
+ },
+ "per_vertex": {
+  "probability": {
+   "encoding": "inline",
+   "data": [
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99
+   ]
+  },
+  "uncertain": {
+   "encoding": "inline",
+   "data": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "null_reasons": {}
+ },
+ "teeth": [],
+ "objects": [],
+ "regions": [
+  {
+   "code": 101,
+   "name": "palate",
+   "face_count": 1
+  }
+ ],
+ "arch": null,
+ "edentulous": {
+  "state": "complete",
+  "ridge_crest": {
+   "points": [
+    [
+     -22.0,
+     0.0,
+     -5.0
+    ],
+    [
+     0.0,
+     25.0,
+     -5.0
+    ],
+    [
+     22.0,
+     0.0,
+     -5.0
+    ]
+   ],
+   "closed": false
+  },
+  "ridge_profile": null,
+  "saddles": [],
+  "kennedy": null,
+  "surveying": null,
+  "denture_landmarks": [
+   {
+    "name": "incisive_papilla",
+    "geometry": [
+     0.0,
+     20.0,
+     -9.0
+    ],
+    "confidence": 0.7,
+    "provenance": "estimated"
+   }
+  ],
+  "vibrating_line": {
+   "points": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     1,
+     0,
+     0
+    ]
+   ],
+   "closed": false
+  },
+  "null_reasons": {
+   "ridge_profile": "not_implemented_in_this_version",
+   "kennedy": "not_applicable",
+   "surveying": "not_requested"
+  }
+ },
+ "occlusion": null,
+ "longitudinal": null,
+ "quality": {
+  "confidence_scan": {
+   "value": null,
+   "calibrated": false,
+   "null_reasons": {
+    "value": "not_calibrated"
+   }
+  },
+  "bad_scan_definition": {
+   "spill_gingival_mm": 1.0,
+   "spill_interproximal_mm": 0.5,
+   "provisional": true
+  },
+  "flags": [],
+  "repairs": [],
+  "auto_fixes": []
+ },
+ "provenance": {
+  "input_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+  "code_version": "0.0.0",
+  "model": {
+   "name": "teeth3ds_v1",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+   "licence_note": "see docs/licenses.md"
+  },
+  "config_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+  "runtime_s": 9.5,
+  "device": "cpu",
+  "seed": 0,
+  "null_reasons": {}
+ },
+ "null_reasons": {
+  "occlusion": "single_arch_document",
+  "longitudinal": "no_previous_visit",
+  "arch": "edentulous_site"
+ }
+}

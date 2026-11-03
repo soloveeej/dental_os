@@ -1,0 +1,11 @@
+# Environment of the Phase 1 run (1.11.2026, Linux, Python 3.13): exact versions the tests passed with.
+# The ranges in pyproject.toml / requirements.txt stay the install contract; this file is the record (NFR-01).
+fast_simplification==0.2.0
+jsonschema==4.26.0
+matplotlib==3.11.2
+numpy==2.5.3
+pytest==9.1.1
+PyYAML==6.0.3
+scipy==1.18.1
+torch==2.15.0
+trimesh==5.2.0

@@ -1,0 +1,569 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "dental-seg-longitudinal-2.0.schema.json",
+ "title": "dental-seg two-visit result 2.0 (Phase 0 draft)",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema",
+  "schema_draft",
+  "pair_id",
+  "jaw",
+  "earlier",
+  "later",
+  "identity",
+  "reference",
+  "movements",
+  "wear_maps",
+  "recession_maps",
+  "null_reasons"
+ ],
+ "properties": {
+  "schema": {
+   "const": "dental-seg-longitudinal/2.0"
+  },
+  "schema_draft": {
+   "type": "string"
+  },
+  "pair_id": {
+   "type": "string",
+   "pattern": "^[A-Za-z0-9_]+$"
+  },
+  "jaw": {
+   "enum": [
+    "upper",
+    "lower"
+   ]
+  },
+  "earlier": {
+   "type": "object",
+   "properties": {
+    "scan_id": {
+     "$ref": "#/$defs/scan_id"
+    },
+    "sha256": {
+     "$ref": "#/$defs/sha256"
+    }
+   },
+   "required": [
+    "scan_id",
+    "sha256"
+   ],
+   "additionalProperties": false
+  },
+  "later": {
+   "type": "object",
+   "properties": {
+    "scan_id": {
+     "$ref": "#/$defs/scan_id"
+    },
+    "sha256": {
+     "$ref": "#/$defs/sha256"
+    }
+   },
+   "required": [
+    "scan_id",
+    "sha256"
+   ],
+   "additionalProperties": false
+  },
+  "identity": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "$ref": "#/$defs/tooth_code"
+     },
+     "earlier_instance_id": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "later_instance_id": {
+      "type": "integer",
+      "minimum": 1
+     }
+    },
+    "required": [
+     "code",
+     "earlier_instance_id",
+     "later_instance_id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "reference": {
+   "type": "object",
+   "properties": {
+    "relative_to": {
+     "enum": [
+      "palatal",
+      "stable_teeth",
+      "bone"
+     ]
+    },
+    "region": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/file_ref"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stable_teeth": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/fdi"
+     }
+    },
+    "residual_mad_mm": {
+     "anyOf": [
+      {
+       "type": "number",
+       "minimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "threshold_mm": {
+     "anyOf": [
+      {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "spans_expansion": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "palatal_reference_low_confidence": {
+     "type": "boolean"
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "relative_to",
+    "region",
+    "stable_teeth",
+    "residual_mad_mm",
+    "threshold_mm",
+    "spans_expansion",
+    "palatal_reference_low_confidence",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  },
+  "movements": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "$ref": "#/$defs/tooth_code"
+     },
+     "translation_mm": {
+      "type": "object",
+      "properties": {
+       "mesial": {
+        "$ref": "#/$defs/metric"
+       },
+       "buccal": {
+        "$ref": "#/$defs/metric"
+       },
+       "extrusion": {
+        "$ref": "#/$defs/metric"
+       }
+      },
+      "required": [
+       "mesial",
+       "buccal",
+       "extrusion"
+      ],
+      "additionalProperties": false
+     },
+     "rotation_deg": {
+      "type": "object",
+      "properties": {
+       "tip": {
+        "$ref": "#/$defs/metric"
+       },
+       "torque": {
+        "$ref": "#/$defs/metric"
+       },
+       "rotation": {
+        "$ref": "#/$defs/metric"
+       }
+      },
+      "required": [
+       "tip",
+       "torque",
+       "rotation"
+      ],
+      "additionalProperties": false
+     },
+     "tooth_residual_rms_mm": {
+      "type": "number",
+      "minimum": 0
+     }
+    },
+    "required": [
+     "code",
+     "translation_mm",
+     "rotation_deg",
+     "tooth_residual_rms_mm"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "wear_maps": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/file_ref"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "recession_maps": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/file_ref"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "null_reasons": {
+   "$ref": "#/$defs/null_reasons"
+  }
+ },
+ "$defs": {
+  "vec3": {
+   "type": "array",
+   "items": {
+    "type": "number"
+   },
+   "minItems": 3,
+   "maxItems": 3
+  },
+  "mat4": {
+   "type": "array",
+   "minItems": 4,
+   "maxItems": 4,
+   "items": {
+    "type": "array",
+    "items": {
+     "type": "number"
+    },
+    "minItems": 4,
+    "maxItems": 4
+   }
+  },
+  "prob": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1
+  },
+  "fdi": {
+   "enum": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    51,
+    52,
+    53,
+    54,
+    55,
+    61,
+    62,
+    63,
+    64,
+    65,
+    71,
+    72,
+    73,
+    74,
+    75,
+    81,
+    82,
+    83,
+    84,
+    85
+   ]
+  },
+  "tooth_code": {
+   "enum": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    51,
+    52,
+    53,
+    54,
+    55,
+    61,
+    62,
+    63,
+    64,
+    65,
+    71,
+    72,
+    73,
+    74,
+    75,
+    81,
+    82,
+    83,
+    84,
+    85,
+    211,
+    212,
+    213,
+    214,
+    215,
+    216,
+    217,
+    218,
+    221,
+    222,
+    223,
+    224,
+    225,
+    226,
+    227,
+    228,
+    231,
+    232,
+    233,
+    234,
+    235,
+    236,
+    237,
+    238,
+    241,
+    242,
+    243,
+    244,
+    245,
+    246,
+    247,
+    248
+   ]
+  },
+  "scan_id": {
+   "type": "string",
+   "pattern": "^(?=[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*_)[A-Za-z0-9]{4,40}_(upper|lower)[0-9]*$"
+  },
+  "null_reasons": {
+   "type": "object",
+   "propertyNames": {
+    "pattern": "^[a-z0-9_.]+$"
+   },
+   "additionalProperties": {
+    "enum": [
+     "not_applicable",
+     "single_arch_document",
+     "no_bite_transform",
+     "lower_arch_only",
+     "upper_arch_only",
+     "not_visible",
+     "not_detected",
+     "not_reliable_from_geometry",
+     "not_derivable_from_scan",
+     "requires_cbct",
+     "requires_both_arches",
+     "requires_colour_model",
+     "requires_landmarks",
+     "definition_pending",
+     "not_implemented_in_this_version",
+     "low_confidence",
+     "partial_scan",
+     "edentulous_site",
+     "no_data_for_dentition",
+     "not_calibrated",
+     "not_requested",
+     "scan_deferred",
+     "no_previous_visit",
+     "no_objects_of_this_type",
+     "supernumerary"
+    ]
+   }
+  },
+  "sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "rel_path": {
+   "type": "string",
+   "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$"
+  },
+  "file_ref": {
+   "type": "object",
+   "properties": {
+    "file": {
+     "$ref": "#/$defs/rel_path"
+    },
+    "sha256": {
+     "$ref": "#/$defs/sha256"
+    }
+   },
+   "required": [
+    "file",
+    "sha256"
+   ],
+   "additionalProperties": false
+  },
+  "metric": {
+   "type": "object",
+   "properties": {
+    "value": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unit": {
+     "enum": [
+      "mm",
+      "deg",
+      "mm2",
+      "mm3",
+      "ratio",
+      "percent"
+     ]
+    },
+    "status": {
+     "anyOf": [
+      {
+       "enum": [
+        "measured",
+        "estimated"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "definition": {
+     "type": "string",
+     "pattern": "^MP-[A-Z0-9-]+$"
+    },
+    "landmarks": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "ci95": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "null_reasons": {
+     "$ref": "#/$defs/null_reasons"
+    }
+   },
+   "required": [
+    "value",
+    "unit",
+    "status",
+    "definition",
+    "landmarks",
+    "ci95",
+    "null_reasons"
+   ],
+   "additionalProperties": false
+  }
+ }
+}

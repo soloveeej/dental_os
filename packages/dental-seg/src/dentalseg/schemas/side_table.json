@@ -1,0 +1,13 @@
+{
+ "version": "conv-draft-0",
+ "verified": false,
+ "source": "labeler 1.1 QUAD (comment: mirrors fdi.py); verify on labelled scans (CONV-02)",
+ "lower": {
+  "+x": 4,
+  "-x": 3
+ },
+ "upper": {
+  "+x": 2,
+  "-x": 1
+ }
+}

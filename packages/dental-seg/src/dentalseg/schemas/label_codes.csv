@@ -1,0 +1,93 @@
+code,kind,name,v1_code,v1_training_role
+0,gingiva,gingiva,0,class 0
+11,tooth,permanent 11,11,positional class (jaw-dependent; side table UNVERIFIED)
+12,tooth,permanent 12,12,positional class (jaw-dependent; side table UNVERIFIED)
+13,tooth,permanent 13,13,positional class (jaw-dependent; side table UNVERIFIED)
+14,tooth,permanent 14,14,positional class (jaw-dependent; side table UNVERIFIED)
+15,tooth,permanent 15,15,positional class (jaw-dependent; side table UNVERIFIED)
+16,tooth,permanent 16,16,positional class (jaw-dependent; side table UNVERIFIED)
+17,tooth,permanent 17,17,positional class (jaw-dependent; side table UNVERIFIED)
+18,tooth,permanent 18,18,positional class (jaw-dependent; side table UNVERIFIED)
+21,tooth,permanent 21,21,positional class (jaw-dependent; side table UNVERIFIED)
+22,tooth,permanent 22,22,positional class (jaw-dependent; side table UNVERIFIED)
+23,tooth,permanent 23,23,positional class (jaw-dependent; side table UNVERIFIED)
+24,tooth,permanent 24,24,positional class (jaw-dependent; side table UNVERIFIED)
+25,tooth,permanent 25,25,positional class (jaw-dependent; side table UNVERIFIED)
+26,tooth,permanent 26,26,positional class (jaw-dependent; side table UNVERIFIED)
+27,tooth,permanent 27,27,positional class (jaw-dependent; side table UNVERIFIED)
+28,tooth,permanent 28,28,positional class (jaw-dependent; side table UNVERIFIED)
+31,tooth,permanent 31,31,positional class (jaw-dependent; side table UNVERIFIED)
+32,tooth,permanent 32,32,positional class (jaw-dependent; side table UNVERIFIED)
+33,tooth,permanent 33,33,positional class (jaw-dependent; side table UNVERIFIED)
+34,tooth,permanent 34,34,positional class (jaw-dependent; side table UNVERIFIED)
+35,tooth,permanent 35,35,positional class (jaw-dependent; side table UNVERIFIED)
+36,tooth,permanent 36,36,positional class (jaw-dependent; side table UNVERIFIED)
+37,tooth,permanent 37,37,positional class (jaw-dependent; side table UNVERIFIED)
+38,tooth,permanent 38,38,positional class (jaw-dependent; side table UNVERIFIED)
+41,tooth,permanent 41,41,positional class (jaw-dependent; side table UNVERIFIED)
+42,tooth,permanent 42,42,positional class (jaw-dependent; side table UNVERIFIED)
+43,tooth,permanent 43,43,positional class (jaw-dependent; side table UNVERIFIED)
+44,tooth,permanent 44,44,positional class (jaw-dependent; side table UNVERIFIED)
+45,tooth,permanent 45,45,positional class (jaw-dependent; side table UNVERIFIED)
+46,tooth,permanent 46,46,positional class (jaw-dependent; side table UNVERIFIED)
+47,tooth,permanent 47,47,positional class (jaw-dependent; side table UNVERIFIED)
+48,tooth,permanent 48,48,positional class (jaw-dependent; side table UNVERIFIED)
+51,tooth,primary 51,51,no positional class in labeler 1.1; fdi.py behaviour to check
+52,tooth,primary 52,52,no positional class in labeler 1.1; fdi.py behaviour to check
+53,tooth,primary 53,53,no positional class in labeler 1.1; fdi.py behaviour to check
+54,tooth,primary 54,54,no positional class in labeler 1.1; fdi.py behaviour to check
+55,tooth,primary 55,55,no positional class in labeler 1.1; fdi.py behaviour to check
+61,tooth,primary 61,61,no positional class in labeler 1.1; fdi.py behaviour to check
+62,tooth,primary 62,62,no positional class in labeler 1.1; fdi.py behaviour to check
+63,tooth,primary 63,63,no positional class in labeler 1.1; fdi.py behaviour to check
+64,tooth,primary 64,64,no positional class in labeler 1.1; fdi.py behaviour to check
+65,tooth,primary 65,65,no positional class in labeler 1.1; fdi.py behaviour to check
+71,tooth,primary 71,71,no positional class in labeler 1.1; fdi.py behaviour to check
+72,tooth,primary 72,72,no positional class in labeler 1.1; fdi.py behaviour to check
+73,tooth,primary 73,73,no positional class in labeler 1.1; fdi.py behaviour to check
+74,tooth,primary 74,74,no positional class in labeler 1.1; fdi.py behaviour to check
+75,tooth,primary 75,75,no positional class in labeler 1.1; fdi.py behaviour to check
+81,tooth,primary 81,81,no positional class in labeler 1.1; fdi.py behaviour to check
+82,tooth,primary 82,82,no positional class in labeler 1.1; fdi.py behaviour to check
+83,tooth,primary 83,83,no positional class in labeler 1.1; fdi.py behaviour to check
+84,tooth,primary 84,84,no positional class in labeler 1.1; fdi.py behaviour to check
+85,tooth,primary 85,85,no positional class in labeler 1.1; fdi.py behaviour to check
+99,object,object (umbrella; type in objects[]),99,IGNORE
+100,region,base,0,class 0 (gingiva)
+101,region,palate,0,class 0 (gingiva)
+102,region,soft_tissue,0,class 0 (gingiva)
+103,region,artifact,99,IGNORE (via 99)
+104,region,torus_exostosis,0,class 0 (gingiva)
+211,tooth,supernumerary near 11,99,IGNORE (via 99)
+212,tooth,supernumerary near 12,99,IGNORE (via 99)
+213,tooth,supernumerary near 13,99,IGNORE (via 99)
+214,tooth,supernumerary near 14,99,IGNORE (via 99)
+215,tooth,supernumerary near 15,99,IGNORE (via 99)
+216,tooth,supernumerary near 16,99,IGNORE (via 99)
+217,tooth,supernumerary near 17,99,IGNORE (via 99)
+218,tooth,supernumerary near 18,99,IGNORE (via 99)
+221,tooth,supernumerary near 21,99,IGNORE (via 99)
+222,tooth,supernumerary near 22,99,IGNORE (via 99)
+223,tooth,supernumerary near 23,99,IGNORE (via 99)
+224,tooth,supernumerary near 24,99,IGNORE (via 99)
+225,tooth,supernumerary near 25,99,IGNORE (via 99)
+226,tooth,supernumerary near 26,99,IGNORE (via 99)
+227,tooth,supernumerary near 27,99,IGNORE (via 99)
+228,tooth,supernumerary near 28,99,IGNORE (via 99)
+231,tooth,supernumerary near 31,99,IGNORE (via 99)
+232,tooth,supernumerary near 32,99,IGNORE (via 99)
+233,tooth,supernumerary near 33,99,IGNORE (via 99)
+234,tooth,supernumerary near 34,99,IGNORE (via 99)
+235,tooth,supernumerary near 35,99,IGNORE (via 99)
+236,tooth,supernumerary near 36,99,IGNORE (via 99)
+237,tooth,supernumerary near 37,99,IGNORE (via 99)
+238,tooth,supernumerary near 38,99,IGNORE (via 99)
+241,tooth,supernumerary near 41,99,IGNORE (via 99)
+242,tooth,supernumerary near 42,99,IGNORE (via 99)
+243,tooth,supernumerary near 43,99,IGNORE (via 99)
+244,tooth,supernumerary near 44,99,IGNORE (via 99)
+245,tooth,supernumerary near 45,99,IGNORE (via 99)
+246,tooth,supernumerary near 46,99,IGNORE (via 99)
+247,tooth,supernumerary near 47,99,IGNORE (via 99)
+248,tooth,supernumerary near 48,99,IGNORE (via 99)
+255,unknown,unknown,99,IGNORE (via 99)

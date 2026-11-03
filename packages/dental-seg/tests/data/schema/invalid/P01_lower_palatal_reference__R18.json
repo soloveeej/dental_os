@@ -1,0 +1,118 @@
+{
+ "schema": "dental-seg-longitudinal/2.0",
+ "schema_draft": "2.0.0-draft.2",
+ "pair_id": "EXAMPLE2_visits_1_2",
+ "jaw": "lower",
+ "earlier": {
+  "scan_id": "EXAMPLE2_lower",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+ },
+ "later": {
+  "scan_id": "EXAMPLE2_lower2",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+ },
+ "identity": [
+  {
+   "code": 11,
+   "earlier_instance_id": 1,
+   "later_instance_id": 1
+  }
+ ],
+ "reference": {
+  "relative_to": "palatal",
+  "region": {
+   "file": "regions/EXAMPLE2_palatal.ply",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+  },
+  "stable_teeth": [],
+  "residual_mad_mm": 0.21,
+  "threshold_mm": 0.4,
+  "spans_expansion": false,
+  "palatal_reference_low_confidence": false,
+  "null_reasons": {}
+ },
+ "movements": [
+  {
+   "code": 11,
+   "translation_mm": {
+    "mesial": {
+     "value": 0.0,
+     "unit": "mm",
+     "status": "measured",
+     "definition": "MP-MOVE-MESIAL",
+     "landmarks": [],
+     "ci95": null,
+     "null_reasons": {
+      "ci95": "not_calibrated"
+     }
+    },
+    "buccal": {
+     "value": 0.0,
+     "unit": "mm",
+     "status": "measured",
+     "definition": "MP-MOVE-BUCCAL",
+     "landmarks": [],
+     "ci95": null,
+     "null_reasons": {
+      "ci95": "not_calibrated"
+     }
+    },
+    "extrusion": {
+     "value": 0.0,
+     "unit": "mm",
+     "status": "measured",
+     "definition": "MP-MOVE-EXTRUSION",
+     "landmarks": [],
+     "ci95": null,
+     "null_reasons": {
+      "ci95": "not_calibrated"
+     }
+    }
+   },
+   "rotation_deg": {
+    "tip": {
+     "value": 1.0,
+     "unit": "deg",
+     "status": "measured",
+     "definition": "MP-MOVE-TIP",
+     "landmarks": [],
+     "ci95": null,
+     "null_reasons": {
+      "ci95": "not_calibrated"
+     }
+    },
+    "torque": {
+     "value": 0.0,
+     "unit": "deg",
+     "status": "measured",
+     "definition": "MP-MOVE-TORQUE",
+     "landmarks": [],
+     "ci95": null,
+     "null_reasons": {
+      "ci95": "not_calibrated"
+     }
+    },
+    "rotation": {
+     "value": null,
+     "unit": "deg",
+     "status": null,
+     "definition": "MP-MOVE-ROTATION",
+     "landmarks": [],
+     "ci95": null,
+     "null_reasons": {
+      "ci95": "not_calibrated",
+      "value": "definition_pending",
+      "status": "definition_pending"
+     }
+    }
+   },
+   "tooth_residual_rms_mm": 0.05
+  }
+ ],
+ "wear_maps": null,
+ "recession_maps": null,
+ "null_reasons": {
+  "wear_maps": "not_requested",
+  "recession_maps": "not_requested"
+ }
+}

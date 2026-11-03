@@ -1,0 +1,195 @@
+{
+ "schema": "dental-seg-occlusion/2.0",
+ "schema_draft": "2.0.0-draft.2",
+ "pair_id": "EXAMPLE1_bite",
+ "upper": {
+  "scan_id": "EXAMPLE1_upper",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+ },
+ "lower": {
+  "scan_id": "EXAMPLE1_lower",
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+ },
+ "bite_transform": {
+  "lower_to_upper": [
+   [
+    1.0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    -1.0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    1.0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    1.0
+   ]
+  ],
+  "source": "shared_frame"
+ },
+ "contact_threshold_mm": 0.1,
+ "contacts": [
+  {
+   "upper_code": 16,
+   "lower_code": 46,
+   "points": [
+    [
+     -21.0,
+     1.0,
+     0.0
+    ]
+   ],
+   "min_distance_mm": 0.02
+  }
+ ],
+ "overjet_mm": {
+  "value": 2.5,
+  "unit": "mm",
+  "status": "measured",
+  "definition": "MP-OCC-OVERJET",
+  "landmarks": [],
+  "ci95": null,
+  "null_reasons": {
+   "ci95": "not_calibrated"
+  }
+ },
+ "overbite_mm": {
+  "value": 2.0,
+  "unit": "mm",
+  "status": "measured",
+  "definition": "MP-OCC-OVERBITE",
+  "landmarks": [],
+  "ci95": null,
+  "null_reasons": {
+   "ci95": "not_calibrated"
+  }
+ },
+ "overbite_percent": {
+  "value": 25.0,
+  "unit": "percent",
+  "status": "measured",
+  "definition": "MP-OCC-OVERBITE-PCT",
+  "landmarks": [],
+  "ci95": null,
+  "null_reasons": {
+   "ci95": "not_calibrated"
+  }
+ },
+ "midline_deviation_mm": {
+  "value": 0.4,
+  "unit": "mm",
+  "status": "measured",
+  "definition": "MP-OCC-MIDLINE",
+  "landmarks": [],
+  "ci95": null,
+  "null_reasons": {
+   "ci95": "not_calibrated"
+  }
+ },
+ "molar_relationship": {
+  "left": {
+   "angle_class": "I",
+   "offset_mm": {
+    "value": 0.5,
+    "unit": "mm",
+    "status": "measured",
+    "definition": "MP-OCC-MOLAR-OFFSET",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated"
+    }
+   },
+   "null_reasons": {}
+  },
+  "right": {
+   "angle_class": "II",
+   "offset_mm": {
+    "value": 0.5,
+    "unit": "mm",
+    "status": "measured",
+    "definition": "MP-OCC-MOLAR-OFFSET",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated"
+    }
+   },
+   "null_reasons": {}
+  }
+ },
+ "canine_relationship": {
+  "left": {
+   "angle_class": "I",
+   "offset_mm": {
+    "value": 0.5,
+    "unit": "mm",
+    "status": "measured",
+    "definition": "MP-OCC-MOLAR-OFFSET",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated"
+    }
+   },
+   "null_reasons": {}
+  },
+  "right": {
+   "angle_class": "I",
+   "offset_mm": {
+    "value": 0.5,
+    "unit": "mm",
+    "status": "measured",
+    "definition": "MP-OCC-MOLAR-OFFSET",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated"
+    }
+   },
+   "null_reasons": {}
+  }
+ },
+ "crossbite_teeth": [],
+ "open_bite": false,
+ "bolton_anterior": {
+  "value": 77.2,
+  "unit": "percent",
+  "status": "measured",
+  "definition": "MP-BOLTON-ANT",
+  "landmarks": [],
+  "ci95": null,
+  "null_reasons": {
+   "ci95": "not_calibrated"
+  }
+ },
+ "bolton_overall": {
+  "value": 91.3,
+  "unit": "percent",
+  "status": "measured",
+  "definition": "MP-BOLTON-ALL",
+  "landmarks": [],
+  "ci95": null,
+  "null_reasons": {
+   "ci95": "not_calibrated"
+  }
+ },
+ "clearance_map": null,
+ "edentulous_interarch": null,
+ "null_reasons": {
+  "clearance_map": "not_requested",
+  "edentulous_interarch": "not_applicable"
+ }
+}

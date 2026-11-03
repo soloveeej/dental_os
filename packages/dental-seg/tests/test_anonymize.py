@@ -1,0 +1,285 @@
+import csv
+
+import pytest
+import struct
+
+import numpy as np
+
+from alignerseg.anonymize import anonymize_folder
+from alignerseg.io import load_mesh
+
+
+def _write_named_stl(path, name: bytes):
+    V = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]], dtype=np.float32) * 5
+    F = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
+    with open(path, "wb") as fh:
+        fh.write(name.ljust(80, b" "))
+        fh.write(struct.pack("<I", len(F)))
+        for f in F:
+            fh.write(struct.pack("<3f", 0, 0, 1))
+            for v in V[f]:
+                fh.write(struct.pack("<3f", *v))
+            fh.write(b"\x00\x00")
+
+
+def test_anonymize_strips_names_and_keeps_mapping_outside(tmp_path):
+    src = tmp_path / "exports"
+    case = src / "Shevchenko Taras 1814-03-09"
+    case.mkdir(parents=True)
+    _write_named_stl(case / "Shevchenko_UpperJaw.stl", b"Patient: Shevchenko Taras DOB 1814-03-09")
+    _write_named_stl(case / "Shevchenko_LowerJaw.stl", b"Patient: Shevchenko Taras DOB 1814-03-09 (lower)")
+    _write_named_stl(case / "Shevchenko_Bite.stl", b"Patient: Shevchenko")
+    dst, mapping = tmp_path / "share", tmp_path / "private" / "mapping.csv"
+    rows = anonymize_folder(src, dst, mapping)
+    files = sorted(p.name for p in dst.glob("*.ply"))
+    assert len(files) == 2 and {f.split("_")[1] for f in files} == {"upper.ply", "lower.ply"}
+    assert len({f.split("_")[0] for f in files}) == 1          # same anonymous ID for both jaws
+    for p in dst.iterdir():
+        blob = p.read_bytes()
+        assert b"Shevchenko" not in blob and b"1814" not in blob and b"comment" not in blob
+    with open(mapping, encoding="utf-8") as fh:
+        m = list(csv.DictReader(fh))
+    assert len(m) == 2 and "Shevchenko" in m[0]["source"]
+    mesh = load_mesh(dst / files[0])
+    assert len(mesh.faces) == 4
+    # a second run keeps the same ID for the same case
+    anonymize_folder(src, tmp_path / "share2", mapping)
+    assert sorted(p.name for p in (tmp_path / "share2").glob("*.ply")) == files
+    assert any("bite" in r["warnings"] for r in rows)
+
+
+# ---------------------------------------------------------------- Primescan exports, visits, IDs
+import datetime as dt
+from pathlib import Path
+import io
+import zipfile
+
+from alignerseg.anonymize import find_date, parse_scan_name
+
+
+def _stl_bytes(name: bytes = b"solid") -> bytes:
+    buf = io.BytesIO()
+    V = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]], dtype=np.float32) * 6
+    F = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
+    buf.write(name.ljust(80, b" "))
+    buf.write(struct.pack("<I", len(F)))
+    for f in F:
+        buf.write(struct.pack("<3f", 0, 0, 1))
+        for v in V[f] + np.random.default_rng(len(name)).normal(0, 0.01, 3):
+            buf.write(struct.pack("<3f", *v))
+        buf.write(b"\x00\x00")
+    return buf.getvalue()
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as fh:
+        return list(csv.DictReader(fh))
+
+
+def test_find_date_and_patient_parsing():
+    assert find_date("demo_20930811092448_UpperJaw")[:2] == (dt.date(2025, 8, 11), "092448")
+    assert find_date("Ivanenko_2026-10-01")[0] == dt.date(2026, 10, 1)
+    assert find_date("Ivanenko 01.10.2026")[0] == dt.date(2026, 10, 1)
+    assert find_date("card demo") is None and find_date("born 1814-03-09") is None
+    p = parse_scan_name([], "demo_20930811092448_UpperJaw")
+    assert p["patient"] == "demo" and p["date"] == dt.date(2025, 8, 11)
+    p = parse_scan_name(["Ivanenko_2026-10-01"], "UpperJaw")
+    assert p["patient"] == "Ivanenko" and p["date"] == dt.date(2026, 10, 1)
+    p = parse_scan_name(["demo", "2026-10-01"], "LowerJaw")          # patient folder / visit folder
+    assert p["patient"] == "demo" and p["date"] == dt.date(2026, 10, 1)
+    p = parse_scan_name(["october"], "demob_20940529121627_LowerJaw")  # Primescan name wins
+    assert p["patient"] == "demob"
+    p = parse_scan_name([], "20250811092448_UpperJaw")                # no patient words at all
+    assert p["patient"] == parse_scan_name([], "20250811092448_LowerJaw")["patient"]
+    p = parse_scan_name(["x"], "P-0042_upper", patient_regex=r"P-(?P<patient>\d+)")
+    assert p["patient"] == "0042"
+
+
+def test_primescan_visits_share_one_id_and_only_days_leave(tmp_path):
+    src = tmp_path / "exports"
+    src.mkdir()
+    for ts in ("20250811092448", "20260115103000"):
+        for jaw in ("UpperJaw", "LowerJaw"):
+            (src / f"demo_{ts}_{jaw}.stl").write_bytes(_stl_bytes(f"demo {ts} {jaw}".encode()))
+    (src / "demo_20930811092448_Buccal.stl").write_bytes(_stl_bytes(b"bite"))
+    (src / "demob_20940529121627_LowerJaw.stl").write_bytes(_stl_bytes(b"demob"))
+    dst, mapping = tmp_path / "share", tmp_path / "clinic" / "ids.csv"
+    rows = anonymize_folder(src, dst, mapping)
+    man = {r["file"]: r for r in _read(dst / "manifest.csv")}
+    ids = {f.split("_")[0] for f in man if f.endswith(("upper.ply", "lower.ply", "upper2.ply", "lower2.ply"))}
+    assert len(ids) == 2
+    pid = next(r["anon_id"] for r in _read(mapping) if r["case"] == "demo")
+    assert {f"{pid}_{t}.ply" for t in ("upper", "lower", "upper2", "lower2")} <= set(man)
+    assert man[f"{pid}_upper2.ply"]["visit"] == "2" and man[f"{pid}_upper2.ply"]["days_from_first_scan"] == "157"
+    assert man[f"{pid}_lower.ply"]["days_from_first_scan"] == "0"
+    assert any("bite" in r.get("warnings", "") for r in rows)
+    for p in dst.iterdir():                    # nothing identifying leaves the clinic
+        blob = p.read_bytes()
+        assert b"20250811" not in blob and b"2026-01-15" not in blob and b"Buccal" not in blob
+    priv = _read(mapping.with_name("scans_private.csv"))
+    assert {r["scan_date"] for r in priv if r["anon_id"] == pid} == {"2025-08-11", "2026-01-15"}
+    # a second run adds nothing; a later visit gets the next number
+    anonymize_folder(src, dst, mapping)
+    assert len(_read(mapping)) == 5 and len(_read(mapping.with_name("scans_private.csv"))) == 5
+    (src / "demo_20940601090000_UpperJaw.stl").write_bytes(_stl_bytes(b"demo third"))
+    anonymize_folder(src, dst, mapping)
+    man = {r["file"]: r for r in _read(dst / "manifest.csv")}
+    assert man[f"{pid}_upper3.ply"]["visit"] == "3" and len(_read(mapping)) == 6
+    assert (dst / f"{pid}_upper3.ply").exists() and len(list(dst.glob("*.ply"))) == 6
+
+
+def test_same_id_as_cbct_and_as_the_first_tool_version(tmp_path):
+    src = tmp_path / "exports"
+    src.mkdir()
+    (src / "demo_20930811092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
+    (src / "democ_20930901100000_LowerJaw.stl").write_bytes(_stl_bytes(b"b"))
+    mapping = tmp_path / "clinic" / "ids.csv"
+    mapping.parent.mkdir()
+    with open(mapping, "w", newline="") as fh:   # written by dentalct and by the first version
+        w = csv.DictWriter(fh, fieldnames=["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"])
+        w.writeheader()
+        w.writerow(dict(anon_id="GLKFXILD", jaw="cbct", case="demo", source="x", sha256="1", anonymized_at="t"))
+        w.writerow(dict(anon_id="OLDID042", jaw="upper", case="0042 20250901100000", source="y",
+                        sha256="2", anonymized_at="t"))
+    anonymize_folder(src, tmp_path / "share", mapping)
+    files = sorted(p.name for p in (tmp_path / "share").glob("*.ply"))
+    assert files == ["GLKFXILD_upper.ply", "OLDID042_lower.ply"]
+    assert list(csv.reader(open(mapping)))[0] == ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"]
+
+
+def test_zip_exports_and_mapping_must_stay_private(tmp_path):
+    src = tmp_path / "exports"
+    src.mkdir()
+    with zipfile.ZipFile(src / "dscore_download.zip", "w") as z:
+        z.writestr("Petrenko_2026-03-01/UpperJaw.stl", _stl_bytes(b"Petrenko"))
+        z.writestr("Petrenko_2026-03-01/LowerJaw.stl", _stl_bytes(b"Petrenko2"))
+        z.writestr("Sydorenko 2026-04-02/Maxilla.stl", _stl_bytes(b"Sydorenko"))
+        z.writestr("__MACOSX/Petrenko_2026-03-01/._UpperJaw.stl", b"junk")
+        z.writestr("Petrenko_2026-03-01/report.pdf", b"%PDF")
+    dst = tmp_path / "share"
+    anonymize_folder(src, dst, tmp_path / "clinic" / "ids.csv")
+    files = sorted(p.name for p in dst.glob("*.ply"))
+    assert len(files) == 3 and len({f.split("_")[0] for f in files}) == 2
+    for p in dst.iterdir():
+        assert b"Petrenko" not in p.read_bytes() and b"Sydorenko" not in p.read_bytes()
+    with pytest.raises(ValueError):
+        anonymize_folder(src, dst, dst / "ids.csv")
+
+
+def test_same_scan_in_two_formats_is_kept_once(tmp_path):
+    from alignerseg.io import save_ply
+
+    src = tmp_path / "exports"
+    src.mkdir()
+    (src / "demo_20930811092448_UpperJaw.stl").write_bytes(_stl_bytes(b"u"))
+    V = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]], dtype=float) * 6
+    save_ply(src / "demo_20930811092448_UpperJaw.ply", V, np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]))
+    rows = anonymize_folder(src, tmp_path / "share", tmp_path / "clinic" / "ids.csv")
+    assert len(list((tmp_path / "share").glob("*.ply"))) == 1
+    assert any("also exported as .ply" in r.get("warnings", "") for r in rows)
+
+
+def test_several_sources_are_one_archive(tmp_path):
+    from alignerseg.anonymize import summarize
+
+    drive, nas = tmp_path / "drive", tmp_path / "nas" / "2026"
+    drive.mkdir()
+    nas.mkdir(parents=True)
+    (drive / "demo_20930811092448_UpperJaw.stl").write_bytes(_stl_bytes(b"d1"))
+    (drive / "demo_20930811092448_LowerJaw.stl").write_bytes(_stl_bytes(b"d2"))
+    (nas / "demo_20940115103000_UpperJaw.stl").write_bytes(_stl_bytes(b"n1"))
+    (nas / "demob_20940529121627_UpperJaw.stl").write_bytes(_stl_bytes(b"n2"))
+    (nas / "copy_of_demo_20930811092448_UpperJaw.stl").write_bytes(_stl_bytes(b"d1"))  # same file again
+    rows = anonymize_folder([drive, tmp_path / "nas"], tmp_path / "share", tmp_path / "clinic" / "ids.csv")
+    s = summarize(rows)
+    assert s["patients"] == 2 and s["patients_with_2plus_visits"] == 1 and s["pairs_90_days_plus"] == 1
+    assert s["median_span_days"] == 157 and s["upper"] == 3
+    assert len(list((tmp_path / "share").glob("*.ply"))) == 4
+    dry = anonymize_folder([drive], tmp_path / "share2", tmp_path / "clinic2" / "ids.csv", dry_run=True)
+    assert summarize(dry)["scans"] == 2 and not (tmp_path / "share2").exists()
+
+
+def test_fingerprint_is_the_same_from_disk_and_from_bytes(tmp_path):
+    from alignerseg.anonymize import ScanFile, quick_from_bytes
+
+    big = bytes(range(256)) * 2000                         # > 128 KB: head + tail
+    (tmp_path / "a.stl").write_bytes(big)
+    f = ScanFile(str(tmp_path / "a.stl"), [], "a", ".stl")
+    assert f.quick_key() == quick_from_bytes(big, zipped=False)
+    with zipfile.ZipFile(tmp_path / "x.zip", "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("case/a.stl", big)
+    m = ScanFile(f"{tmp_path / 'x.zip'}::case/a.stl", ["x", "case"], "a", ".stl",
+                 zip_path=tmp_path / "x.zip", member="case/a.stl")
+    assert m.quick_key() == quick_from_bytes(big, zipped=True)
+
+
+def test_real_export_quirks(tmp_path):
+    """Names as they come from the clinic's Google Drive / NAS exports."""
+    from alignerseg.anonymize import summarize
+
+    src = tmp_path / "exports"
+    src.mkdir()
+    files = {
+        "Ivanenko_20900922113706_LowerJaw.stl": b"d1",            # one session, two spellings
+        "Іваненко_20900922113706_UpperJaw.stl": b"d2",
+        "demoimplant_20940515150546_GingivaMaskUpper.stl": b"g",          # implant gingiva mask: skipped
+        "demoimplant_20940515150546_UpperJaw.stl": b"u",
+        "democopy_20930717124257_LowerJaw.stl": b"l",
+        "democopy_20930717124257_LowerJaw(1).stl": b"l",               # browser copy, same content
+        "А.Б._20930922092548_UpperJaw.stl": b"t1",                 # 09:25 upper alone (a rescan)
+        "А.Б._20930922104438_LowerJaw.stl": b"t2",                 # 10:44 both jaws: one session
+        "А.Б._20930922104438_UpperJaw.stl": b"t3",
+        "В.Г._20931105093442_LowerJaw.stl": b"r1",                 # lower in the morning,
+        "В.Г._20931105150717_UpperJaw.stl": b"r2",                 # upper after lunch: one visit
+    }
+    for name, tag in files.items():
+        (src / name).write_bytes(_stl_bytes(tag))
+    rows = anonymize_folder(src, tmp_path / "share", tmp_path / "clinic" / "ids.csv")
+    priv = _read(tmp_path / "clinic" / "scans_private.csv")
+    by_src = {Path(r["source"]).name: r for r in priv}
+    assert by_src["Ivanenko_20900922113706_LowerJaw.stl"]["anon_id"] == \
+        by_src["Іваненко_20900922113706_UpperJaw.stl"]["anon_id"]
+    assert "demoimplant_20940515150546_GingivaMaskUpper.stl" not in by_src
+    assert "democopy_20930717124257_LowerJaw(1).stl" not in by_src
+    tm = {n: r for n, r in by_src.items() if n.startswith("А.Б.")}
+    assert tm["А.Б._20930922092548_UpperJaw.stl"]["tag"] == "upper"
+    assert {tm["А.Б._20930922104438_LowerJaw.stl"]["tag"], tm["А.Б._20930922104438_UpperJaw.stl"]["tag"]} \
+        == {"lower2", "upper2"}
+    rm = {n: r for n, r in by_src.items() if n.startswith("В.Г.")}
+    assert {r["tag"] for r in rm.values()} == {"upper", "lower"}
+    s = summarize(rows)
+    assert s["scans"] == 9 and s["initials_only"] == 2
+
+
+def test_same_name_in_two_folders_is_compared_by_content(tmp_path):
+    a, b = tmp_path / "drive", tmp_path / "nas"
+    a.mkdir()
+    b.mkdir()
+    (a / "demof_20931201090546_LowerJaw.stl").write_bytes(_stl_bytes(b"x"))
+    (b / "demof_20931201090546_LowerJaw.stl").write_bytes(_stl_bytes(b"x"))       # the same file
+    (a / "demof_20931201090546_UpperJaw.stl").write_bytes(_stl_bytes(b"u1"))
+    (b / "demof_20931201090546_UpperJaw.stl").write_bytes(_stl_bytes(b"u2"))      # re-exported, differs
+    rows = anonymize_folder([a, b], tmp_path / "share", tmp_path / "clinic" / "ids.csv")
+    assert sorted(p.name.split("_")[1] for p in (tmp_path / "share").glob("*.ply")) == \
+        ["lower.ply", "upper.ply", "upper2.ply"]
+    assert not any("exported as" in r.get("warnings", "") for r in rows)
+
+
+def test_a_stopped_run_continues_without_losing_anything(tmp_path):
+    src = tmp_path / "exports"
+    src.mkdir()
+    for k in range(6):
+        for jaw in ("UpperJaw", "LowerJaw"):
+            (src / f"{1000 + k}_2025081{k}092448_{jaw}.stl").write_bytes(_stl_bytes(f"{k}{jaw}".encode()))
+    dst, mapping = tmp_path / "share", tmp_path / "clinic" / "ids.csv"
+    rows = anonymize_folder(src, dst, mapping, max_minutes=0)       # stops at the first session
+    assert any(r.get("_stopped") for r in rows)
+    n_first = len(list(dst.glob("*.ply")))
+    assert n_first < 12
+    # a run killed between a PLY and its table row: the orphan PLY is simply rewritten
+    rows = anonymize_folder(src, dst, mapping)
+    assert not any(r.get("_stopped") for r in rows)
+    assert len(list(dst.glob("*.ply"))) == 12 and len(_read(mapping)) == 12
+    man = _read(dst / "manifest.csv")
+    assert len(man) == 12 and all(r["n_faces"] for r in man)
+    assert not list(dst.glob(".tmp_*"))

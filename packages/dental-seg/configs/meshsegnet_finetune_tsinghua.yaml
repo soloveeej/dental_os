@@ -1,0 +1,37 @@
+# Intraoral model v2: Teeth3DS+ + Tsinghua pre-treatment scans (orthodontic cases, FDI labels),
+# fine-tuned from models/teeth3ds_v1.pt. Teeth3DS+ is used under the permission Udini gave the project
+# owner (28.10.2026); Tsinghua under the authors' permission (29.10.2026; public terms: academic only).
+# Run with scripts/runpod_tsinghua.sh, which sets the data folders, the merged split and the start model.
+experiment: meshsegnet_tsinghua
+data:
+  processed_dirs: []
+  split_file: null          # merged split: Teeth3DS+ training scans listed twice, Tsinghua once
+  target_faces: 16000
+  max_faces: null
+features:
+  coord_scale_mm: 20.0
+  radius_small_mm: 1.5
+  radius_large_mm: 3.0
+  k_small: 32
+  k_large: 96
+augment:
+  mirror_prob: 0.5
+model:
+  name: meshsegnet
+  dropout: 0.5
+train:
+  epochs: 60                # upper bound; time_budget_minutes shortens it to fit
+  time_budget_minutes: 300
+  max_minutes: 380
+  batch_size: 4
+  lr: 0.0003                # fine-tuning: a third of the from-scratch rate
+  min_lr: 0.00001
+  weight_decay: 0.0001
+  warmup_epochs: 1
+  num_workers: 16
+  amp: bf16
+  out_dir: runs/tsinghua
+  save_every: 0
+  init_checkpoint: models/teeth3ds_v1.pt
+logging:
+  wandb: false

@@ -1,0 +1,67 @@
+# Changelog
+
+## 0.2.0.dev0 — Phase 1, core and compatibility (1.11.2026, before the gate)
+
+New package `dentalseg` on top of the aligner-seg core (`alignerseg`, unchanged in behaviour unless listed).
+
+- Conventions in code (`dentalseg.conventions`): side table read from the packaged `side_table.json`
+  (still `verified: false`), positions, mesial direction, jaw swap and mirror, anatomical translation
+  and rotation signs (D-24, G-18), sign written in words.
+- Units (`dentalseg.units`, D-28): mm first, crown-sized mm refused, single other unit accepted, cm/inch
+  ties refused, declared units; metres added (as the anonymiser).
+- Schema 2.0 draft 2 (D-27): new flag codes, nullable fields for what Phase 1 does not assess, rule R24,
+  numpy fast path in the validator (validation of a 44 k-vertex scan 7.5 s → 0.05 s).
+- Documents (`dentalseg.document`): builder, v1 export (D-31) and v1 import; refusals as documents (D-30).
+- Pipeline (`dentalseg.pipeline`): face-count and unit gates, candidate poses with deferral (D-29), STL
+  weld ambiguity check (D-33), scene v0 (D-36), both files written per scan.
+- Leakage assertion (`dentalseg.leakage`, NFR-02): names, patients, sha256 and pose-free geometry.
+- Benchmark harness (`dentalseg.bench`, `dentalseg.compare`, D-34): every listed scan scored, official
+  3DTeethSeg'22 aggregation, reproduction check, `compare.md` with patient bootstrap and T-21 verdicts,
+  margin proposal from a replicate run.
+- CONV-02 tool (`dentalseg.handedness`), label statistics (`dentalseg.labelstats`, PED-07, replaces
+  branch A's `label-stats`).
+- CLI `dentalseg` (`docs/cli.md`); pod script `scripts/runpod_phase1_gate.sh` (`docs/runpod_phase1_gate.md`).
+
+Changes in the aligner-seg core:
+- `collect`: unedited `labeled` files count as pre-labels (CONV-11, `--min-active-seconds-unedited`);
+  `saved_at` and `source_file` stripped from everything written for the pod (D-06, D-32).
+- `import-teeth3ds` / `teeth3ds.make_split`: validation carved by patient (`--val-by scan` reproduces the
+  old split; D-34). `splits.split_from_teeth3ds` follows.
+- `scripts/runpod_clinic.sh` refuses to run on clinic data until `CLINIC_PODS_APPROVED=1` (G-06, D-37);
+  `collect --zip` says the archive stays on the clinic Mac.
+- `export-model --licence-note` writes the dataset manifest into `meta.licence_note` (NFR-05).
+- `canonical.estimate_frame(..., flip_anterior=False)`, passed through `prepare_mesh`,
+  `Predictor.predict` and `ModelChooser.predict`; the determinant guard reports itself in the warnings.
+
+After the independent review (D-38): dates scrubbed from outside text; `compare` counts candidate
+failures and missing values as worse and exits 2 on a failed not-worse test; `bench` content check via
+`--leakage-index`; no guessed label status on import; core `predict`/`evaluate` write status `auto`;
+no raw file names in messages; R12 finds dates next to "_"; scoring on the v1 view; gate-script fixes.
+
+Phase 1 gate answers (G-19…G-24): seed replicate from the checkpoint's own config with fixed epochs
+(`replicate-config`, `replicate-check`, half-margin rule in `calibrate-margins`, never a zero margin);
+flag `units_declared` and the refusal journal `refusals.csv`; patient-clean subset with CIs in `bench` and
+`compare --clean-list` with open questions; `collect --review-per-batch` (doctor's sample of unedited files);
+`jaw_label_conflict` from crown widths (CONV-04 v0, no renumbering).
+
+After the gate answers (D-39): `replicate-check` reads the original run's `metrics.csv` before training and
+stops unless the original trained exactly the requested epochs to the end of its schedule (`--checkpoint`
+gives the floor `min_lr`); the replicate's own schedule must finish; epochs compared by number;
+`calibrate-margins` proposes no margin for a metric with a value missing in either run; every train/val
+scan of the replicate must have its preprocessed file, matching the original run's `preprocess/index.csv`
+when it is on the volume. A failed pre-check skips the replicate and still packages the gate results; every
+replicate file and training folder carries its seed, so `SEED=44` never resumes seed 43's checkpoint; with the
+gate done, `REPLICATE=1` without `restart` runs only the replicate.
+
+After an independent review of the replicate path (D-39, items 7–12): the original run folder is used only if its
+`metrics.csv` carries the checkpoint's best epoch and val mIoU; the whole learning-rate schedule is checked
+(`replicate.expected_lrs`): the original must follow a fixed plan, the replicate its own; an earlier attempt of
+the seed with another plan, the baseline's own seed and a different epoch count (tolerance 0) are refused; the
+model file is written atomically; bench summaries record their environment (code sha256, torch, numpy,
+device, mode), `same-environment` compares two, `calibrate-margins --env1/--env2` refuses different ones and the
+gate script re-scores the baseline when they differ; failures and gaps in both runs also block a margin; the
+closing message names an invalid replicate or `another_seed_needed` with the next seed's command.
+
+Tests: see the Phase 1 report for counts; new tests under `tests/dentalseg/` and
+`tests/test_collect_conv11.py`; golden STL weld arrays from three.js 0.160.0 in `tests/data/weld/`
+(`tools/weld_golden.mjs`).
