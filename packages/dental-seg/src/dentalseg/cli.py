@@ -155,18 +155,27 @@ def cmd_check_leakage(a):
     prints = None
     if a.index and Path(a.index).exists():
         prints = read_index(a.index)
-    elif a.data_root:
-        prints = {}
-        for root in a.data_root:
-            prints.update({k: v for k, v in build_index(root, names).items() if k not in prints})
-        if a.index:
-            write_index(prints, a.index)
+    if a.data_root:
+        # scans the index lacks (or all, without an index) are fingerprinted from the data roots, and the
+        # index is written back: an index made for one split can seed the check of a larger one (D-40)
+        want = [n for n in names if prints is None or n not in prints]
+        if want:
+            prints = dict(prints or {})
+            for root in a.data_root:
+                prints.update({k: v for k, v in build_index(root, want).items() if k not in prints})
+            if a.index:
+                write_index(prints, a.index)
     from .leakage import content_groups, cross_subset_duplicates, patient_overlaps
 
     problems = find_leakage(split, prints, subsets, allow_patient_overlap=bool(a.allow_patient_overlap),
                             allow_content_duplicates=bool(a.allow_content_duplicates))
+    unprinted = [n for n in names if prints is not None and n not in prints]
+    if unprinted:           # a content check that skips scans is not a content check: fail closed
+        problems.append(f"no fingerprint for {len(unprinted)} scans (e.g. {unprinted[:3]}): the content check "
+                        "is incomplete")
     counts = {s: len(split.get(s, [])) for s in subsets}
-    content = f"content checked on {len(prints)} scans" if prints else "content NOT checked (no data root / index)"
+    content = (f"content checked on {len(names) - len(unprinted)} of {len(names)} scans" if prints is not None
+               else "content NOT checked (no data root / index)")
     print(f"split {counts}; {content}")
     ov = patient_overlaps(split, subsets)
     if ov:
@@ -198,7 +207,11 @@ def cmd_check_leakage(a):
                         w.writerow([k, n, where.get(n, ""), prints[n].sha256])
     for p in problems[:50]:
         print("  LEAK:", p)
-    print("leakage: NONE" if not problems else f"leakage: {len(problems)} problem(s) - the job must not start")
+    if a.report_only:       # a split no job uses (e.g. the official lists as published): findings, not a stop
+        print("leakage: NONE" if not problems else f"leakage: {len(problems)} finding(s) reported - no job uses "
+                                                    "this split, nothing is stopped")
+    else:
+        print("leakage: NONE" if not problems else f"leakage: {len(problems)} problem(s) - the job must not start")
     return 2 if problems else 0
 
 
@@ -355,6 +368,60 @@ def cmd_calibrate_margins(a):
     return 0
 
 
+def cmd_combine_margins(a):
+    import re
+
+    from .compare import combine_margins
+
+    props = {}
+    for p in a.proposals:
+        m = re.search(r"seed(\d+)", Path(p).stem)
+        label = f"seed{m.group(1)}" if m else Path(p).stem
+        if label in props:
+            raise SystemExit(f"two proposals for {label}")
+        props[label] = json.loads(Path(p).read_text(encoding="utf-8"))
+    if len(props) < 2:
+        raise SystemExit("combine-margins needs the proposals of at least two replicates")
+    out = combine_margins(props)
+    Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    used = [k for k, v in out["_replicates"].items() if v["used"]]
+    print(f"T-20 from {len(used)} valid replicates ({', '.join(used) or 'none'}): margin = the largest proposal per "
+          "metric; the half-margin rule is not applied again and no further seed is run (G-27)")
+    for k, v in out["_replicates"].items():
+        if not v["used"]:
+            print(f"  {k} left out: {v['excluded_because']}")
+    if not out["_enough_replicates"]:
+        print("  fewer than two valid replicates: no margin")
+    missing = []
+    for m, v in out.items():
+        if m.startswith("_"):
+            continue
+        parts = ", ".join(f"{k} {x}" for k, x in v["proposed"].items())
+        print(f"{m}: " + (f"margin {v['margin']}" if v["valid"] else "NO MARGIN (a proposal is missing or invalid)")
+              + f" ({parts})")
+        if not v["valid"]:
+            missing.append(m)
+    return 2 if missing else 0
+
+
+def cmd_training_split(a):
+    from .baselines import parse_counts, training_split
+
+    split, rep = training_split(a.checkpoint, rebuilt=a.rebuilt, orig_runs=a.orig_run,
+                                expect=parse_counts(a.expect) if a.expect else None)
+    Path(a.out).write_text(json.dumps(split, indent=1), encoding="utf-8")
+    Path(a.out).with_suffix(".check.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(f"training split of {Path(a.checkpoint).stem}: {rep['source']}; counts {rep['counts']}"
+          + (f" (recorded {rep['expected_counts']}: {'same' if rep['counts_match'] else 'DIFFERENT'})"
+             if "expected_counts" in rep else "")
+          + (f"; rebuilt split {'identical' if rep['rebuilt_same_as_original'] else 'DIFFERENT'}"
+             if "rebuilt_same_as_original" in rep else ""))
+    for p in rep["problems"]:
+        print("  note:", p)
+    # counts other than the recorded ones: the split may not be the baseline's own - a finding for the report
+    return 2 if rep.get("counts_match") is False else 0
+
+
 def cmd_same_environment(a):
     from .bench import same_environment
 
@@ -403,17 +470,19 @@ def cmd_replicate_check(a):
 
 def cmd_verify_handedness(a):
     from .bench import read_list
-    from .handedness import run
+    from .handedness import read_rows, run, summarize, summary_lines
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    s = run(read_list(a.list), _sources(a), out / "handedness.csv", workers=a.workers)
+    if a.from_csv:          # judge an earlier measurement again under the current criterion and table
+        s = summarize(read_rows(a.from_csv))
+    elif a.list:
+        s = run(read_list(a.list), _sources(a), out / "handedness.csv", workers=a.workers)
+    else:
+        raise SystemExit("verify-handedness needs --list (measure) or --from-csv (judge an earlier measurement)")
     (out / "handedness.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
-    for jaw in ("upper", "lower"):
-        j = s[jaw]
-        print(f"{jaw}: {j['agree']} of {j['checked']} checked scans agree with the table "
-              f"({j['unchecked_cues_disagree']} not checked: cues disagree); centrals disagree: {len(j['centrals_disagree'])}")
-    print("CONV-02:", "PASS" if s["conv02_pass"] else "NOT PASSED", "(the table's 'verified' flag is changed by the user only)")
+    for line in summary_lines(s):
+        print(line)
     return 0 if s["conv02_pass"] else 2
 
 
@@ -500,6 +569,8 @@ def main(argv=None) -> int:
                    help="benchmark on an official split that itself holds the same scan under two names only "
                         "(Teeth3DS+, G-25); the duplicates are listed, names stay a hard check")
     s.add_argument("--duplicates-out", help="CSV of every group of same-content scans (group, name, subset, sha256)")
+    s.add_argument("--report-only", action="store_true",
+                   help="describe a split no job uses (findings are reported, exit 2 as usual, but not worded as a stop)")
     s.set_defaults(func=cmd_check_leakage)
 
     s = sub.add_parser("duplicate-labels", help="same-content scans under different names and how their labels "
@@ -555,11 +626,30 @@ def main(argv=None) -> int:
     s.add_argument("--env2", help="summary.json of run 2's bench")
     s.set_defaults(func=cmd_calibrate_margins)
 
+    s = sub.add_parser("combine-margins", help="T-20 from several seed replicates: the largest proposal per "
+                                               "metric (G-27; exit 2 if a metric gets no margin)")
+    s.add_argument("proposals", nargs="+", help="margins_proposal_seedNN.json of each replicate (same baseline)")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_combine_margins)
+
     s = sub.add_parser("same-environment", help="were two bench runs scored with the same code, libraries, "
                                                 "device and mode? (exit 2 if not)")
     s.add_argument("summary_a")
     s.add_argument("summary_b")
     s.set_defaults(func=cmd_same_environment)
+
+    s = sub.add_parser("training-split", help="a baseline's training split for the leakage assertion of its "
+                                              "reproduction: the original run's, else rebuilt (CONV-09; exit 2 if "
+                                              "the counts differ from --expect)")
+    s.add_argument("--checkpoint", required=True)
+    s.add_argument("--rebuilt", help="split.json rebuilt from the current imports (merge-splits)")
+    s.add_argument("--orig-run", action="append",
+                   help="a candidate folder of the original run (repeatable, tried in order; default: the folder of "
+                        "the split path stored in the checkpoint); used only if its metrics.csv carries the "
+                        "checkpoint's fingerprint")
+    s.add_argument("--expect", help="recorded train,val,test counts of the original split, e.g. 1533,68,625")
+    s.add_argument("--out", required=True, help="split.json to write (a .check.json reports the choice)")
+    s.set_defaults(func=cmd_training_split)
 
     s = sub.add_parser("replicate-config", help="training config of a seed replicate, from the checkpoint's own config")
     s.add_argument("--checkpoint", required=True)
@@ -590,7 +680,8 @@ def main(argv=None) -> int:
     s.set_defaults(func=cmd_replicate_check)
 
     s = sub.add_parser("verify-handedness", help="measure the side-to-quadrant table on labelled scans (CONV-02)")
-    s.add_argument("--list", required=True)
+    s.add_argument("--list", help="scans to measure (one name per line)")
+    s.add_argument("--from-csv", help="handedness.csv of an earlier run: judge it again (criterion G-26), no scans read")
     s.add_argument("--out", required=True)
     s.add_argument("--workers", type=int, default=1)
     data_args(s)

@@ -100,11 +100,12 @@ def test_bench_scores_every_listed_scan(dataset, tmp_path):
 
 def test_reproduce_tolerance():
     s = {"miou": 0.8862, "tooth_identification": 0.9672, "boundary_assd_mm": 0.17, "boundary_hd95_mm": 1.1,
-         "challenge_score": 0.97}
+         "challenge_score": 0.97, "n_listed": 591}
     r = bm.reproduce(s, "teeth3ds_v1@t3d-test-591")
     assert r["miou"]["pass"] and r["tooth_identification"]["pass"] and r["passed"]
     assert "pass" not in r["boundary_assd_mm"]                      # reported, not gated
     assert not bm.reproduce(dict(s, miou=0.882), "teeth3ds_v1@t3d-test-591")["passed"]
+    assert not bm.reproduce({k: v for k, v in s.items() if k != "n_listed"}, "teeth3ds_v1@t3d-test-591")["passed"]
 
 
 def _per_scan(path, rows):

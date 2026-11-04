@@ -36,8 +36,9 @@ Every field is present. A field without a value is `null`, and the nearest enclo
 JSON Schema plus errors R01, R03–R05, R07–R10, R12–R16, R18–R24 and warning W06 (listed at the top of
 `validate.py`). R24 (draft 2): `mesh.rescaled` is true exactly when a unit other than mm was used, and a
 rescale always carries flag `rescaled_units`. Transforms must be rigid (R10). The side table
-(`side_table.json`, `verified: false`) is used only for warning W06 until CONV-02 passes and the user sets
-`verified`. The per-vertex and per-face arrays are checked with numpy against the same item constraints
+(`side_table.json`) is verified (`conv-1`, CONV-02 under criterion G-26, set by the user): a tooth position
+that contradicts it is an error (W06 at error level); a document made under another table version gets a
+W06 warning. The per-vertex and per-face arrays are checked with numpy against the same item constraints
 as the schema (D-27): about 0.05 s for a 44 k-vertex scan instead of 7.5 s.
 
 Self-test: `python3 -m dentalseg.validate --self-test tests/data/schema` — 5 valid examples pass without

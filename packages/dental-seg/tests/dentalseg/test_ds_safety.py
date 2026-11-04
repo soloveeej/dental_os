@@ -114,7 +114,7 @@ def test_baseline_only_failure_is_listed_not_blocking(tmp_path):
 
 def test_reproduction_fails_on_any_failed_scan():
     s = {"miou": 0.885, "tooth_identification": 0.965, "boundary_assd_mm": 0.163, "boundary_hd95_mm": 1.09,
-         "challenge_score": 0.971}
+         "challenge_score": 0.971, "n_listed": 591}
     assert bm.reproduce(dict(s, n_failed=0), "teeth3ds_v1@t3d-test-591")["passed"]
     assert not bm.reproduce(dict(s, n_failed=1), "teeth3ds_v1@t3d-test-591")["passed"]
 

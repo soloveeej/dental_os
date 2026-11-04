@@ -4,7 +4,7 @@ Generated from `docs/phase0/tools/reqdata.py` by `build_docs.py`; do not edit by
 
 **204 requirements**: 167 from §2–§5 and §1/§7–§10 (NFR), 37 edge-case rows (§6). Safety-relevant (S): 85; privacy/licence (P): 7. Priority: MVP 141, deferrable 63.
 
-Status: assumed 1, blocked 3, by_design 1, done 12, no_data 32, open 119, partial 19, v1 17. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
+Status: assumed 1, blocked 1, by_design 1, done 13, no_data 32, open 120, partial 19, v1 17. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
 
 Status legend: **v1** exists in aligner-seg (checked against the archive in Phase 1 where a note starts with 'P1:'); **done** built in Phase 1, its test passes (the note cites it); **partial** built, but the acceptance still needs data, a pod run or an answer (named in the note); **open** to build, test defined; **assumed** contains a non-safety assumption awaiting an answer; **blocked** waits for the archive, data or an answer (for safety-relevant rows nothing is assumed meanwhile); **no_data** no test data yet, stays unscored; **by_design** output is null/estimated by design.
 
@@ -15,10 +15,10 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | ID | Ph | Pri | Saf | Requirement | Acceptance | Data | Status | Depends |
 |---|---|---|---|---|---|---|---|---|
 | CONV-01 | 1 | MVP | S | Canonical arch frame: +z occlusal, +y anterior, origin at the arch centroid; 16 positional classes per arch mapped to FDI with the jaw, so one model serves both jaws. | unit tests pass | synthetic | v1 | A1 |
-| CONV-02 | 1 | MVP | S | Side-to-quadrant table per jaw established from labelled scans (sign of canonical x of 11 vs 21 and 31 vs 41), written into docs/conventions.md and unit-tested; never derived from the prompt or from code comments alone. | 100 % of checked scans agree with the table; disagreements listed | available | partial | A1, Q4 |
+| CONV-02 | 1 | MVP | S | Side-to-quadrant table per jaw established from labelled scans (sign of canonical x of 11 vs 21 and 31 vs 41), written into docs/conventions.md and unit-tested; never derived from the prompt or from code comments alone. | 100 % of checked scans agree with the table; disagreements listed | available | done | A1, Q4 |
 | CONV-03 | 1 | MVP | S | A jaw-label swap maps quadrants 1<->3 and 2<->4 through the production mapping function; the jaw-swap test exercises that function, not a copy of the table. | pass | synthetic | partial | CONV-02 |
 | CONV-04 | 1 | MVP | S | A run-time jaw label that contradicts the geometry raises a flag (jaw_label_conflict); never a silent remap. | 0 silent remaps (EC-24) | synthetic | partial | IN-23 |
-| CONV-05 | 1 | MVP | S | Lower-jaw orientation failures (44 of 1800 Teeth3DS+ scans failed side/order checks, 41 lower; excluded Poseidon3D lower jaws) investigated scan by scan; fixed only by heuristic changes, never by a global sign flip; the list stays in the risk register until closed. | every listed scan fixed or flagged orientation_uncertain | available | open | A1 |
+| CONV-05 | 1 | MVP | S | Lower-jaw orientation failures (44 of 1800 Teeth3DS+ scans failed side/order checks, 41 lower; excluded Poseidon3D lower jaws) investigated scan by scan; fixed only by heuristic changes, never by a global sign flip; the list stays in the risk register until closed. | every listed scan fixed or flagged orientation_uncertain | available | partial | A1 |
 | CONV-06 | 1 | MVP | S | Code 99 (removable prostheses, healing abutments, scan bodies): IGNORE in training, accepted by collect, skipped by evaluate.score_scan; fixed crowns and bridges carry position numbers; teeth under clasps keep their numbers. | pass | partial | v1 | A1 |
 | CONV-07 | 1 | MVP |  | v1 JSON compatibility: labels and instances per vertex, face_labels, meta.status, tag deferred; unreviewed auto labels never train without --include-unreviewed. | identical v1 view after round-trip | available | v1 | C1, C2, C3 |
 | CONV-08 | 1 | MVP | P | Clinic pipeline compatibility (anonymize -> prelabel -> select -> pack -> labeler -> collect -> preprocess/split/train); card number used only inside the clinic; visits <ID>_upper, <ID>_upper2; ids.csv (6 columns, shared with dental-ct) never leaves the clinic. | smoke passes | available | v1 | A1 |
@@ -44,7 +44,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | IN-12 | 1 | MVP | S | Canonical frame from at least two independent cues that must agree (open scans: consistent-normal sum + a normal-independent cue; closed models: roughness), crown-tip plane, sagittal axis by mirror symmetry, anterior end where the arch crosses it (fallback: transverse spread). | T-13 | available | v1 | A1 |
 | IN-13 | 1 | MVP | S | When cues disagree: segment in every candidate pose, keep the most plausible; if no pose is clearly better, emit orientation_uncertain and defer. | 0 silent wrong poses on the synthetic set | synthetic | partial |  |
 | IN-14 | 1 | MVP | S | Rotation block of every transform has determinant +1; any rescale recorded as its own factor. | pass | synthetic | done |  |
-| IN-15 | 1 | MVP | S | Left/right follows from the anterior and occlusal directions plus the CONV-02 table; never from crown widths. | pass | synthetic | blocked | CONV-02 |
+| IN-15 | 1 | MVP | S | Left/right follows from the anterior and occlusal directions plus the CONV-02 table; never from crown widths. | pass | synthetic | open | CONV-02 |
 | IN-16 | 1 | MVP | S | Mirrored input handled by equivariance: a reflected arch gets reflected numbering. | 100 % equivariant numbering (T-13) | synthetic | open | CONV-02 |
 | IN-17 | 1 | MVP | S | Mirroring detected only from cross-references available at ingest: determinants of transforms the system applies, file metadata, a supplied dental chart (restoration or missing tooth on the other side). | detections listed; no claim from the arch alone | synthetic | open |  |
 | IN-18 | 3 | MVP | S | Mirroring cross-checked against the same patient's previous scan. | mirrored member flagged | partial | open |  |
@@ -75,7 +75,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | OUT-12 | 3 | MVP | S | Tooth-local frame: origin at the crown centroid; z occlusal (same sense as arch +z); y facial; x = y x z (right-handed). | pass | synthetic | open | OUT-15 |
 | OUT-13 | 1 | MVP | S | mesial_direction derived from the FDI quadrant, never estimated: +x mesial in quadrants 1, 3, 5, 7; distal in 2, 4, 6, 8; unit test on one tooth per quadrant. | pass | synthetic | done |  |
 | OUT-14 | 3 | MVP | S | Movements and rotations in tooth frames converted to anatomical terms (mesial/distal, buccal/lingual, intrusion/extrusion, tip, torque, rotation) with the mesial_direction sign; raw components never reported without the convention. | signs correct in all quadrants | synthetic | open | OUT-13, D-24, C10 |
-| OUT-15 | 1 | MVP | S | If aligner-seg already defines tooth frames: keep, check for the chirality trap, document differences; otherwise the §4 definition is normative in docs/conventions.md with a drawing. | decision recorded | n/a | blocked | A1 |
+| OUT-15 | 1 | MVP | S | If aligner-seg already defines tooth frames: keep, check for the chirality trap, document differences; otherwise the §4 definition is normative in docs/conventions.md with a drawing. | decision recorded | n/a | open | A1 |
 | OUT-16 | 3 | DEF |  | Per-tooth surface partition: occlusal/incisal, facial, lingual, mesial, distal (using mesial_direction). | report; threshold set in P3 | none | no_data |  |
 | OUT-17 | 2 | MVP |  | Gingival-margin polyline per tooth, ordered, closed when the margin is fully visible. | T-04, T-05 | partial | open |  |
 | OUT-18 | 3 | MVP |  | Interproximal contact segments with each neighbour; gingival zenith. | T-08 | available | open |  |

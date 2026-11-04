@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.0.dev0 — Phase 1 gate run and its answers (4.11.2026)
+
+- Gate run results (3–4.11.2026): teeth3ds_v1 reproduced on T3D 591 (T-REPRO passed), all 600 scored
+  (score 0.9623), seed-43 replicate valid; numbers in `docs/phase1/PHASE1_REPORT_uk.md`.
+- CONV-02 criterion G-26 (`dentalseg.handedness`): a scan counts when its cues agree and the frame's
+  midline passes between the central incisors; frame failures listed; `verify-handedness --from-csv`
+  judges an earlier measurement again. CONV-02 passed (888/888, 821/821); side table `conv-1`,
+  `verified: true` (set by the user); a position against the table is now an error (W06 at error level;
+  the validator self-test counts it so).
+- T-20 from several replicates (G-27): `dentalseg combine-margins` (largest valid proposal per metric);
+  the gate script writes `margins_t20.json` once two replicates exist.
+- main_v1 in the gate (D-40): step 12 reproduces main_v1 on T3D 591/600 and Poseidon3D 34
+  (`dentalseg training-split`, published keys `main_v1@t3d-test-591`, `main_v1@pos-test-34`); the
+  replicate is step 13 and the archive step 14, markers of the earlier numbering are honoured; the
+  reproduction summary names the published key; step 1 prints the code's sha256 and commit.
+- `check-leakage --report-only`: the two informational leakage reports of step 6 no longer print
+  "the job must not start".
+- After an independent review of these changes (D-40): the ERR trap is lifted around step 12, so its
+  failure no longer stops the replicate; `training-split` exits 2 on counts other than the recorded ones
+  and the step reports it; `reproduce` fails a list of another size; `combine-margins` leaves invalid
+  replicates out; main_v1's leakage step adds two checks without allowances across the datasets; a stale
+  PID file no longer blocks `start`; `/workspace/results_main` is a second place for main_v1's split.
+
 ## 0.2.0.dev0 — Phase 1, core and compatibility (1.11.2026, before the gate)
 
 New package `dentalseg` on top of the aligner-seg core (`alignerseg`, unchanged in behaviour unless listed).

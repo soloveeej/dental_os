@@ -29,10 +29,18 @@ from alignerseg.fdi import normalize_jaw
 from alignerseg.io import MESH_EXTS, load_mesh, read_labels_json
 
 T_REPRO = {"miou": 0.002, "tooth_identification": 0.003}
-PUBLISHED = {   # docs/thresholds.md, baseline column (teeth3ds_v1 on the 591 accepted Teeth3DS+ test scans)
+PUBLISHED = {   # the frozen baselines' published numbers (CONV-09; docs/phase0/inventory.md, docs/thresholds.md)
+    # teeth3ds_v1 on the 591 accepted Teeth3DS+ test scans (the baseline column of docs/thresholds.md)
     "teeth3ds_v1@t3d-test-591": {"miou": 0.885, "tooth_identification": 0.965, "boundary_assd_mm": 0.163,
                                  "boundary_hd95_mm": 1.09, "challenge_score": 0.971},
+    # main_v1 (Teeth3DS+ + Poseidon3D x3, fine-tuned from teeth3ds_v1): the same 591 scans and the 34 accepted
+    # Poseidon3D test models of its merged split (docs/runpod_main.md, docs/phase0/inventory.md)
+    "main_v1@t3d-test-591": {"miou": 0.884, "tooth_identification": 0.965, "boundary_assd_mm": 0.164,
+                             "boundary_hd95_mm": 1.10, "challenge_score": 0.9726},
+    "main_v1@pos-test-34": {"miou": 0.788, "tooth_identification": 0.917, "boundary_assd_mm": 0.24,
+                            "boundary_hd95_mm": 2.1, "challenge_score": 0.965},
 }
+PUBLISHED_N = {"teeth3ds_v1@t3d-test-591": 591, "main_v1@t3d-test-591": 591, "main_v1@pos-test-34": 34}  # list sizes
 METRICS = ("miou", "tooth_miou", "accuracy", "tooth_identification", "all_gt_identified", "all_correct",
            "boundary_assd_mm", "boundary_hd95_mm", "TSA", "exp_neg_TLA", "TIR", "seconds")
 
@@ -301,7 +309,12 @@ def clean_stats(rows: list[dict], clean_names, n_boot: int = 5000, seed: int = 0
 def reproduce(summary: dict, key: str, published: dict = PUBLISHED, tol: dict = T_REPRO) -> dict:
     """Published value vs this run: within T-REPRO for mIoU and TIA; the others are reported."""
     pub = published[key]
-    out = {"_failures": {"n_failed": summary.get("n_failed", 0), "n_missing": summary.get("n_missing", {}),
+    want_n = PUBLISHED_N.get(key)
+    out = {"_published": key,
+           "_list": {"n_listed": summary.get("n_listed"), "published_n": want_n,
+                     "same_size": want_n is None or summary.get("n_listed") == want_n,
+                     "note": "a list of another size is not the list the published numbers were measured on"},
+           "_failures": {"n_failed": summary.get("n_failed", 0), "n_missing": summary.get("n_missing", {}),
                          "note": "the published run had no failed scan; any failure fails the reproduction"}}
     for m, v in pub.items():
         got = summary.get(m)
@@ -312,7 +325,7 @@ def reproduce(summary: dict, key: str, published: dict = PUBLISHED, tol: dict = 
             row["pass"] = got is not None and abs(got - v) <= tol[m] + 0.0005
         out[m] = row
     out["passed"] = (all(r.get("pass", True) for k, r in out.items() if isinstance(r, dict) and not k.startswith("_"))
-                     and not summary.get("n_failed"))
+                     and not summary.get("n_failed") and out["_list"]["same_size"])
     return out
 
 
@@ -353,13 +366,18 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
         lines += [f"Jaw check from crown widths (CONV-04 v0) on {j['scans']} correctly named scans: agrees {j['agree']} "
                   f"(a swapped name would be flagged), unsure {j['unsure']}, contradicts {j['conflict']} (false alarms).", ""]
     if repro:
-        lines += ["## Reproduction of published numbers (T-REPRO)", "", "| Metric | Published | Now | Δ | Pass |",
+        lines += [f"## Reproduction of published numbers (T-REPRO): {repro.get('_published', '')}", "",
+                  "| Metric | Published | Now | Δ | Pass |",
                   "| --- | --- | --- | --- | --- |"]
         for m, r in repro.items():
             if isinstance(r, dict) and not m.startswith("_"):
                 lines.append(f"| {m} | {r['published']} | {r['now']:.4f} | {r['delta']:+.4f} | "
                              f"{'yes' if r.get('pass') else ('no' if 'pass' in r else 'report')} |")
         fl = repro.get("_failures", {})
+        ls = repro.get("_list", {})
+        if ls and not ls.get("same_size", True):
+            lines += ["", f"**The list has {ls['n_listed']} scans, the published run {ls['published_n']}**: not the same "
+                          "list, so not a reproduction."]
         lines += ["", f"Failed scans: {fl.get('n_failed', 0)}; missing values: {fl.get('n_missing') or 'none'}.",
                   "", f"Reproduced: **{'yes' if repro['passed'] else 'no'}**", ""]
     (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")

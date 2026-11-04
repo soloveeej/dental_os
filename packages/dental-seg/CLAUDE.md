@@ -2,7 +2,7 @@
 
 1. **Start by reading `docs/STATUS.md`** (current phase, open questions, next step). End every session by updating it. Resume from files, not from memory.
 2. The brief is the master prompt v1.2: `docs/brief/dental-seg-prompt-v1.2.md` (copy of the project doc `claude/dental-seg-prompt.md`). Work strictly in its phases; never start the next phase without the user's approval of the gate; never let a later phase change an earlier interface without an entry in `docs/decisions.md`.
-3. Safety-relevant defaults are never assumed: the side-to-quadrant table (`docs/conventions.md` §3, UNVERIFIED until CONV-02 passes), label codes (`src/dentalseg/schemas/label_codes.csv`), licence roles (`docs/licenses.md`, D-17).
+3. Safety-relevant defaults are never assumed: the side-to-quadrant table (`docs/conventions.md` §3; verified by the user after CONV-02 passed, G-26 — never changed without a new CONV-02 run), label codes (`src/dentalseg/schemas/label_codes.csv`), licence roles (`docs/licenses.md`, D-17).
 4. Never invent clinical thresholds, dataset facts or licence terms; mark unknowns `verify`/`open` and ask.
 5. Report after every phase in the §11 format; run the §12 checklist at gates, failed checks first; show commands and outputs; a check not run is "not run", never "passed".
 6. Requirements, edge cases and risks are data in `docs/phase0/tools/*.py`; regenerate with `python3 -I docs/phase0/tools/build_docs.py` (it must print "all checks passed").

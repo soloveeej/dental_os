@@ -79,8 +79,13 @@ FLAG_CODES = [
     "stable_tooth_moved", "unusual_arch_size", "arch_asymmetric", "few_teeth", "unmapped_v1_flag",
     "weld_ambiguous", "units_declared",
 ]
-SIDE_TABLE = {"version": "conv-draft-0", "verified": False,
-              "source": "labeler 1.1 QUAD (comment: mirrors fdi.py); verify on labelled scans (CONV-02)",
+# Verified by the user at the Phase 1 gate (G-26): CONV-02 passed on 1709 labelled Teeth3DS+ scans
+# (upper 888/888, lower 821/821 under criterion G-26; no mirror pattern among 1786 cue-checked scans). The
+# content is that of conv-draft-0; the version changed with the status, so documents made under the
+# unverified table say so (W06 warning on the version).
+SIDE_TABLE = {"version": "conv-1", "verified": True,
+              "source": "labeler 1.1 QUAD (comment: mirrors fdi.py); same content as conv-draft-0; verified on "
+                        "labelled Teeth3DS+ scans (CONV-02, criterion G-26)",
               "lower": {"+x": 4, "-x": 3}, "upper": {"+x": 2, "-x": 1}}
 RESTORATION = ["none", "filling_estimated", "inlay_onlay", "veneer", "full_crown", "implant_crown", "pontic",
                "temporary_crown", "prepared", "endocrown", "access_cavity", "root_remnant", "fragment"]

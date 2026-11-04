@@ -208,6 +208,49 @@ def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0, rep
     return out
 
 
+def _replicate_ok(p: dict) -> tuple[bool, str]:
+    if not p["_recipe"]["valid"]:
+        return False, "not a pure seed replicate (recipe check failed)"
+    if not p["_environment"]["same"]:
+        return False, "the two runs were scored in different environments"
+    if any(p["_failures"][x] for x in ("run1_only", "run2_only", "both")):
+        return False, "failed scans"
+    return True, ""
+
+
+def combine_margins(proposals: dict) -> dict:
+    """T-20 from several replicates (G-27): ``proposals`` = {label: calibrate_margins output}, each made against
+    the same baseline on the same list (e.g. seed 42 vs 43 and 42 vs 44). A replicate that is not valid as a
+    whole (recipe check failed, different evaluation environments, failed scans) is left out and listed - it
+    measured something other than seed noise. Over the valid ones (at least two), the margin of a metric is the
+    largest proposed margin, and a metric gets one only when every valid replicate proposes one for it, on the
+    same number of scans; the half-margin rule is not applied again (no further seed, by the user's decision)."""
+    labels = sorted(proposals)
+    status = {k: _replicate_ok(proposals[k]) for k in labels}
+    valid = [k for k in labels if status[k][0]]
+    metrics = [m for m in proposals[labels[0]] if not m.startswith("_")]
+    out = {"_rule": "G-27: margin = the largest proposed margin over the valid seed replicates (at least two); a "
+                    "metric gets one only if every valid replicate proposes one; no further seed",
+           "_replicates": {k: {"used": status[k][0], "excluded_because": status[k][1] or None,
+                               "recipe_valid": proposals[k]["_recipe"]["valid"],
+                               "environment_same": proposals[k]["_environment"]["same"],
+                               "failed_scans": sum(len(proposals[k]["_failures"][x]) for x in ("run1_only", "run2_only", "both"))}
+                           for k in labels},
+           "_enough_replicates": len(valid) >= 2}
+    for m in metrics:
+        rows = {k: proposals[k].get(m) for k in valid}
+        ns = {r["n"] for r in rows.values() if r}
+        ok = (len(valid) >= 2 and all(r is not None and r.get("proposal_valid") for r in rows.values())
+              and len(ns) == 1)
+        out[m] = {"margin": max(r["proposed_margin"] for r in rows.values()) if ok else None, "valid": ok,
+                  "n": ns.pop() if len(ns) == 1 else sorted(ns),
+                  "start_margin": next((proposals[k][m].get("start_margin") for k in labels if proposals[k].get(m)), None),
+                  "proposed": {k: (proposals[k].get(m) or {}).get("proposed_margin") for k in labels},
+                  "seed_to_seed_mean": {k: (proposals[k].get(m) or {}).get("seed_to_seed_mean") for k in labels},
+                  "ci": {k: (proposals[k].get(m) or {}).get("ci") for k in labels}}
+    return out
+
+
 def _fmt(x, nd=4):
     return "—" if x is None or (isinstance(x, float) and not np.isfinite(x)) else f"{x:+.{nd}f}"
 
