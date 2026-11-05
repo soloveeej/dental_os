@@ -50,7 +50,7 @@ from ..ingest.gates import MAX_INPLANE_PIXEL_MM
 from .imageio import LPS_RAS, load_nifti, nifti_affine, nifti_header_facts, save_nifti
 from .manifest import Manifest, ManifestError, UnknownValue, load_manifest
 
-CARD_SCHEMA_VERSION = "0.1.0"
+CARD_SCHEMA_VERSION = "0.2.0"   # 0.2.0: labels.reference_standard (decision 2026-11-06, item 3)
 TMJ_REQUIRED = ("sequence", "plane", "side")
 TECH_KEYS = {"Dataset", "SequenceClass", "FatSuppression", "Plane", "Manufacturer", "ManufacturersModelName",
              "MagneticFieldStrength", "Orientation2D", "PixelSpacingDeclared", "OrientationVerified", "JointSide",
@@ -309,12 +309,12 @@ def _ocr_check(path: Path, boxes: list[CR.Box], salt: str) -> dict[str, Any]:
 def _crop_output(path: Path, box: CR.Box) -> dict[str, Any] | None:
     """Crop one written image to the joint box (exact voxels); returns what a mask needs to
     follow, or None when the box does not overlap the image."""
-    data, aff, _ = load_nifti(path)
+    data, aff, facts = load_nifti(path)
     bounds = CR.voxel_bounds(box, data.shape, aff)
     if bounds is None:
         return None
     out, new_aff = CR.crop(data, aff, bounds)
-    save_nifti(path, out, new_aff)
+    save_nifti(path, out, new_aff, spacing_known=facts["spacing_known"])
     return {"bounds": bounds, "shape": tuple(data.shape), "affine": aff}
 
 
@@ -433,33 +433,20 @@ def _joint_refs(items: list[SRC.Item]) -> dict[tuple, F.JointReference | None]:
     return {k: F.joint_reference(v) for k, v in per_key.items()}
 
 
-def _condyle_ap_px(it: SRC.Item, root: Path, m: Manifest) -> int | None:
-    """Anterior-posterior size of the condylar head in pixels, from the condyle label of the
-    item's own mask (2D exports; decision 2026-11-05, item 3; assumption 29)."""
-    if m.format != "image_2d" or not it.mask_rel:
-        return None
-    values = (m.data["source"].get("masks") or {}).get("values") or {}
-    codes = [int(k) for k, v in values.items() if v == "condyle"]
-    if not codes:
-        return None
-    with SRC.open_image(root / it.mask_rel) as im:
-        arr = np.asarray(im)
-    return F.condyle_ap_width_px(np.isin(arr, codes))
-
-
 def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_image: int,
-              spacing_known: bool = True, plane: str | None = None, published: bool = False,
-              condyle_ap_px: int | None = None) -> dict[str, Any]:
-    data, aff, _ = load_nifti(path)
+              plane: str | None = None, published: bool = False) -> dict[str, Any]:
+    data, aff, facts = load_nifti(path)
+    spacing_known = facts["spacing_known"]      # from the written file: unknown unit = unknown size
     risk = F.face_risk(data.shape, aff, ref, n_dims_image=n_dims_image, spacing_known=spacing_known,
-                       plane=plane, published=published, condyle_ap_px=condyle_ap_px)
+                       plane=plane, published=published)
     # a 2D image is never defaced (no joint geometry to place a cut): kept or excluded
     act = F.decide(risk, ref if n_dims_image == 3 else None, policy)
     info = {"risk": risk["risk"], "basis": risk["basis"], "anterior_reach_mm": risk["anterior_reach_mm"],
             "action": act["action"], "reason": act["reason"], "voxels_zeroed": 0, "dims": n_dims_image}
     if n_dims_image == 2 and not spacing_known:
-        # what the width estimate rests on; the cloud exporter recomputes it (item 3 of 2026-11-05)
-        info["scale"] = {"published": published, "condyle_ap_px": condyle_ap_px}
+        # kept unmeasured only because the dataset is published (decision 2026-11-05, item 3;
+        # 2026-11-06, item 1); the cloud exporter checks it again
+        info["spacing"] = "unknown"
     if ref is not None and n_dims_image == 3:
         # scanner coordinates of the joints, exact: the cloud exporter recomputes the face check
         # from them (decision 2026-11-03, item 10)
@@ -471,28 +458,51 @@ def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_imag
             info.update(action="exclude", reason="face_cut_would_cross_joint_box")
             return info
         info["voxels_zeroed"] = n
-    if act["action"] != "exclude":
-        save_nifti(path, data, aff)        # always rewrite: clean header, no extensions
+    if act["action"] != "exclude":       # always rewrite: clean header, no extensions
+        save_nifti(path, data, aff, spacing_known=facts["spacing_known"])
     return info
 
 
-def _mm_status(m: Manifest, out_path: Path) -> dict[str, Any]:
-    """Whether mm outputs can be derived from one written item (decision 2026-11-03, item 4).
+def _mm_status(m: Manifest, out_path: Path, it: SRC.Item) -> dict[str, Any]:
+    """Whether mm outputs can be derived from one written item.
 
-    The in-plane pixel must be known and <= 0.7 mm (stage-0 quality gate). A 2D export
-    without a declared pixel size serves classification and angles only: its mm outputs are
-    ``mm_unavailable`` and it never enters a test set for mm metrics."""
+    H5 (decision 2026-11-06, item 1): no anatomical check; millimetres only from a scale the
+    DICOM itself vouches for — an original MR image with consistent pixel-geometry tags
+    (``mm_scale`` of the inventory). A 2D export or a NIfTI source cannot be traced to such an
+    image, so its mm outputs are ``mm_unavailable`` (assumption 32); a declared pixel size of a
+    2D export still serves the width check and the 0.7 mm rule. A missing pixel size is
+    unknown, never 1.0. The in-plane pixel must also be <= 0.7 mm (stage-0 quality gate;
+    decision 2026-11-03, item 4). ``reasons`` lists every reason, ``reason`` the first."""
+    reasons: list[str] = []
+    scale_reasons: list[str] = []
     if m.format == "image_2d":
         px = m.data["orientation_2d"].get("pixel_spacing_mm")
-        if not px:
-            return {"pixel_spacing_mm": None, "mm_outputs": "mm_unavailable", "reason": "pixel_spacing_unknown"}
-        px = float(px)
+        px = float(px) if px else None
+        if px is None:
+            reasons.append("pixel_spacing_unknown")
+        reasons.append("scale_not_from_original_mr_dicom")
     else:
+        facts = nifti_header_facts(out_path)
         a = nifti_affine(out_path)
-        px = max(float(np.linalg.norm(a[:3, 0])), float(np.linalg.norm(a[:3, 1])))
-    if px > MAX_INPLANE_PIXEL_MM:
-        return {"pixel_spacing_mm": round(px, 4), "mm_outputs": "mm_unavailable", "reason": "inplane_pixel_gt_0_7mm"}
-    return {"pixel_spacing_mm": round(px, 4), "mm_outputs": "available"}
+        px = max(float(np.linalg.norm(a[:3, 0])), float(np.linalg.norm(a[:3, 1]))) if facts["spacing_known"] else None
+        if px is None:
+            reasons.append("pixel_spacing_unknown")
+        if m.format == "dicom_tree":
+            scale = it.geometry.get("mm_scale") or {"trusted": False, "reasons": ["not_checked"]}
+            if not scale["trusted"]:
+                reasons.append("mm_scale_not_trusted")
+                scale_reasons = list(scale["reasons"])
+        else:
+            reasons.append("scale_not_from_original_mr_dicom")
+    if px is not None and px > MAX_INPLANE_PIXEL_MM:
+        reasons.append("inplane_pixel_gt_0_7mm")
+    out: dict[str, Any] = {"pixel_spacing_mm": None if px is None else round(px, 4),
+                           "mm_outputs": "mm_unavailable" if reasons else "available"}
+    if reasons:
+        out.update(reason=reasons[0], reasons=reasons)
+    if scale_reasons:
+        out["mm_scale_reasons"] = scale_reasons
+    return out
 
 
 # ------------------------------------------------------------------------------- writing
@@ -514,14 +524,17 @@ def _write_image_item(it: SRC.Item, root: Path, dest: Path, manifest: Manifest) 
     target = out_dir / f"{it.item_ref}.nii.gz"
     orientation = None
     if manifest.format == "nifti":
-        data, aff, _ = load_nifti(root / it.rel_paths[0])
-        save_nifti(target, data, aff)
+        data, aff, facts = load_nifti(root / it.rel_paths[0])
+        save_nifti(target, data, aff, spacing_known=facts["spacing_known"])
     else:
         orientation = SRC.orientation_for(manifest.data["orientation_2d"], it.attrs.get("side"))
         with SRC.open_image(root / it.rel_paths[0]) as im:
             # grey levels as stored; colour exports (screenshots) are reduced to luminance
             arr = np.asarray(im if im.mode in ("L", "I;16", "I;16B", "I", "F") else im.convert("L"))
-        save_nifti(target, arr.T[..., None], np.asarray(it.geometry["affine"]))
+        # without a declared pixel size the affine is in pixel units: written with the unit
+        # "unknown", never as 1 mm (decision 2026-11-06, item 1)
+        save_nifti(target, arr.T[..., None], np.asarray(it.geometry["affine"]),
+                   spacing_known=bool(manifest.data["orientation_2d"].get("pixel_spacing_mm")))
     (out_dir / f"{it.item_ref}.json").write_text(
         json.dumps(_tech_sidecar(it, manifest, orientation), indent=2) + "\n", encoding="utf-8")
     return [target]
@@ -582,7 +595,7 @@ def _write_mask(it: SRC.Item, root: Path, dest: Path, manifest: Manifest, image:
     present = {name for name, code in LB.MASK_VALUES.items()
                if name not in ("background", "ignore") and bool((out == code).any())}
     target = dest / "masks" / it.subject_ref / f"{it.item_ref}_mask.nii.gz"
-    save_nifti(target, out, final_aff)
+    save_nifti(target, out, final_aff, spacing_known=nifti_header_facts(image)["spacing_known"])
     return present
 
 
@@ -749,7 +762,12 @@ def _write_joint_crops(it: SRC.Item, root: Path, dest: Path, manifest: Manifest,
     the automatic QA (decision 2026-11-03, item 6); the full volume is never written."""
     from ..localize import joints as LJ
 
-    data, aff, _ = load_nifti(root / it.rel_paths[0])
+    data, aff, facts = load_nifti(root / it.rel_paths[0])
+    if not facts["spacing_known"]:
+        # the localization works in mm: an unknown spatial unit is an unknown voxel size, never
+        # taken as 1 mm (decision 2026-11-06, item 1)
+        it.excluded = "voxel_size_unknown"
+        return [], None
     res = LJ.localize(data, aff, loc["jt"], loc["template"], loc["template_affine"], loc["cfg"],
                       acquisition=it.attrs.get("acquisition") or "3D")
     it.localize = {"cost": res["cost"], "lr_symmetry": res["lr_symmetry"], "sides_kept": res["sides_kept"],
@@ -800,6 +818,12 @@ def import_dataset(manifest_ref: str | Path, source: str | Path, out: str | Path
         raise ManifestError("label map is not valid:\n  " + "\n  ".join(errs[:30]))
     if m.data["face_policy"] == "undecided":
         raise ImportBlocked("face policy of this dataset is undecided (decision requested): not imported")
+    if (m.format == "image_2d" and m.data["access"] != "open"
+            and not m.data["orientation_2d"].get("pixel_spacing_mm")):
+        # Decision 2026-11-06, item 1: no anatomical scale; an unpublished 2D dataset without a
+        # declared pixel size is not imported at all (a published one is kept unmeasured)
+        raise ImportBlocked("an unpublished 2D dataset without a declared pixel size is not imported "
+                            "(decision 2026-11-06, item 1): ask the authors for the pixel size")
     localizer = None
     if m.data["face_policy"] == "crop_to_joints":
         # Decision 2026-11-01, item 1: whole-head data only as crops of the TMJ regions, from a
@@ -980,13 +1004,10 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
                 paths = []
                 _remove_item_files(dest, it)        # nothing half-written stays in the shareable folder
             n_dims = 2 if m.format == "image_2d" else 3
-            spacing_known = m.format != "image_2d" or bool(m.data["orientation_2d"].get("pixel_spacing_mm"))
             infos = []
             for p in paths:
-                info = _face_one(p, refs.get(_ref_key(it)), face_rule, n_dims, spacing_known, it.attrs.get("plane"),
-                                 published=m.data["access"] == "open",
-                                 condyle_ap_px=_condyle_ap_px(it, root, m) if n_dims == 2 and not spacing_known
-                                 else None)
+                info = _face_one(p, refs.get(_ref_key(it)), face_rule, n_dims, it.attrs.get("plane"),
+                                 published=m.data["access"] == "open")
                 infos.append(info)
                 face_basis[info["basis"]] += 1
                 if info["action"] == "exclude":
@@ -1044,7 +1065,7 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
         elif not it.excluded:
             it.notes.append("not_converted_dry_run")
         if it_out and not it.excluded:
-            mm_by_item[it.item_ref] = _mm_status(m, dest / it_out[0])
+            mm_by_item[it.item_ref] = _mm_status(m, dest / it_out[0], it)
         item_rows.append((it, it_out, face))
 
     records = _label_records(m, items, root)
@@ -1155,6 +1176,9 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
             limitations.append("orientation_2d_not_verified")
         if not o.get("pixel_spacing_mm"):
             limitations.append("pixel_spacing_unknown_mm_outputs_not_assessable")
+    if m.format != "dicom_tree":
+        # H5 (decision 2026-11-06, item 1): the scale cannot be traced to an original MR image
+        limitations.append("mm_outputs_need_original_mr_dicom")
     if not ocr and m.format != "image_2d":
         limitations.append("pixel_text_not_screened")
     if recipient_deidentified:
@@ -1241,6 +1265,7 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
                      "excluded": face_actions["exclude"], "by_basis": dict(sorted(face_basis.items())),
                      "cut_mm": F.FACE_CUT_MM},
             "labels": {"level": m.data["labels"]["level"], "reader": m.data["labels"].get("reader"),
+                       "reference_standard": m.data["labels"].get("reference_standard", "unknown"),
                        **lab_summary, "masks": dict(sorted(mask_counts.items()))},
             "splits": split_summary,
             "exclusions": [{"reason": k, "count": v} for k, v in sorted(exclusions.items())],

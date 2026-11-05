@@ -6,6 +6,12 @@ package works in LPS, like the ingest and the clock geometry (ADR-0001), so the 
 happens only here: A_ras = diag(-1, -1, 1) . A_lps (the matrix is its own inverse).
 
 An array index (i, j, k) maps to the patient point A . (i, j, k, 1).
+
+A missing pixel size is unknown, never 1.0 (decision 2026-11-06, item 1). NIfTI cannot leave
+pixdim empty, so an image whose pixel size is unknown is written in pixel units with the
+spatial unit "unknown" (xyzt_units) and read back with ``spacing_known`` False; records, sidecars
+and the data card carry null, and no millimetre is ever taken from such a file. A source NIfTI
+whose unit is not set is treated the same way (assumption 33).
 """
 
 from __future__ import annotations
@@ -48,6 +54,8 @@ def _facts(img) -> dict[str, Any]:
         "text_fields_present": sorted(k for k, v in text.items() if v),
         "zooms": [round(float(z), 5) for z in hdr.get_zooms()[:3]],
         "shape": [int(v) for v in img.shape],
+        "spatial_unit": str(hdr.get_xyzt_units()[0]),
+        "spacing_known": hdr.get_xyzt_units()[0] in ("mm", "meter", "micron"),
     }
 
 
@@ -86,8 +94,10 @@ def load_nifti(path: str | Path) -> tuple[np.ndarray, np.ndarray, dict[str, Any]
     return data, affine, _facts(img)
 
 
-def save_nifti(path: str | Path, data: np.ndarray, affine_lps: np.ndarray) -> Path:
-    """Write a fresh NIfTI-1 file: no extensions, empty text fields, sform/qform = scanner."""
+def save_nifti(path: str | Path, data: np.ndarray, affine_lps: np.ndarray, spacing_known: bool = True) -> Path:
+    """Write a fresh NIfTI-1 file: no extensions, empty text fields, sform/qform = scanner.
+    ``spacing_known`` False: the affine is in pixel units and the spatial unit is written as
+    "unknown" (decision 2026-11-06, item 1: a missing pixel size is never 1.0 mm)."""
     nib = _nib()
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -95,7 +105,7 @@ def save_nifti(path: str | Path, data: np.ndarray, affine_lps: np.ndarray) -> Pa
     img = nib.Nifti1Image(np.asarray(data), ras)
     img.set_sform(ras, code=1)
     img.set_qform(ras, code=1)
-    img.header.set_xyzt_units("mm", "sec")
+    img.header.set_xyzt_units("mm" if spacing_known else "unknown", "sec")
     for k in ("descrip", "aux_file", "intent_name"):
         img.header[k] = b""
     nib.save(img, str(path))
@@ -144,8 +154,11 @@ def affine_2d(orientation: dict[str, Any], pixel_mm: float | None) -> tuple[np.n
     `orientation`: image_right in {anterior, posterior}, image_down in {inferior, superior}.
     Column index i runs to the right of the image, row index j runs down. The lateral
     direction (+x / -x) is unknown for a 2D image and does not enter the clock angle, which
-    uses only anterior and up within the slice (ADR-0001). Without a pixel size the scale is
-    1 mm per pixel and every millimetre output of that dataset is not assessable.
+    uses only anterior and up within the slice (ADR-0001). Pixels are square: one declared size
+    for both axes (assumption 35). Without a pixel size the affine is
+    in pixel units (flag ``pixel_spacing_unknown``): it carries the directions only, the file
+    is written with the spatial unit "unknown" (``save_nifti(..., spacing_known=False)``) and
+    no millimetre output of that dataset exists (decision 2026-11-06, item 1).
     """
     flags: list[str] = []
     s = pixel_mm

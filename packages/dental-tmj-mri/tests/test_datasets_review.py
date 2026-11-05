@@ -227,7 +227,7 @@ def test_cli_failure_prints_no_source_paths(tmp_path, capsys):
     (src / "Doe_Jane_19800102" / "R_open.png").write_bytes(b"not an image")
     text = (src / "labels.csv").read_text(encoding="utf-8").replace("p001/", "Doe_Jane_19800102/")
     (src / "labels.csv").write_text(text, encoding="utf-8")
-    data = _manifest("template_image2d_cohort", id="cli_fail")
+    data = _manifest("template_image2d_cohort", id="cli_fail", access="open")
     data["source"]["path_regex"] = r"(?P<key>(?P<patient>[A-Za-z0-9_]+)/(?P<side>[LR])_(?P<mouth>closed|open)\.png)$"
     data["source"]["table"] = {"path": "labels.csv", "key_column": "key", "item_key": "group:key"}
     code = main(["dataset", "import", str(_write_manifest(tmp_path, data)), str(src), "--out", str(tmp_path / "o")])

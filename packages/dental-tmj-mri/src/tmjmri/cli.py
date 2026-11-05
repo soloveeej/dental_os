@@ -413,8 +413,8 @@ def main(argv: list[str] | None = None) -> int:
     d = lsub.add_parser("define", help="record the two joint-box centres of a whole-head template once (LPS mm)")
     d.add_argument("--template", required=True, help="whole-head template NIfTI (e.g. MNI/ICBM with the skull)")
     d.add_argument("--right", required=True, metavar="X,Y,Z",
-                   help="right box centre on the temporal bone (midpoint of fossa roof and eminence base); "
-                        "write --right=-50,8,-30")
+                   help="right box centre on the temporal bone (anterior-posterior: midway between the fossa "
+                        "roof and the eminence apex; superior-inferior: at the apex); write --right=-50,8,-30")
     d.add_argument("--left", required=True, metavar="X,Y,Z", help="left box centre, likewise; write --left=50,8,-30")
     d.add_argument("--name", required=True, help="template name and version")
     d.add_argument("--method", required=True, help="how the centres were obtained")

@@ -148,8 +148,11 @@ def translation_category(apex_offset_mm: float | None, rules: RuleSet,
     condylar head on the central open-mouth slice and the eminence apex, + anterior.
     Categories (Ahmad et al. 2009): less_than_apex / to_apex / beyond_apex, with the band
     tol = max(apex_tolerance_mm, pixel_multiple x PixelSpacing) (decision 2026-10-31,
-    item 5).
+    item 5). Without the pixel size there is no millimetre and no category: a missing
+    PixelSpacing is unknown, never 1.0 (decision 2026-11-06, item 1).
     """
+    if pixel_spacing_mm is None:
+        return "not_assessable", ["pixel_spacing_unknown"]
     if apex_offset_mm is None:
         return "not_assessable", ["apex_or_condyle_not_identified"]
     try:
@@ -159,10 +162,7 @@ def translation_category(apex_offset_mm: float | None, rules: RuleSet,
     reasons: list[str] = []
     multiple = rules.params["apex_tolerance_mm"].get("pixel_multiple")
     if multiple:
-        if pixel_spacing_mm is None:
-            reasons.append("pixel_spacing_unknown_minimum_tolerance_used")
-        else:
-            tol = max(tol, float(multiple) * pixel_spacing_mm)
+        tol = max(tol, float(multiple) * pixel_spacing_mm)
     if apex_offset_mm < -tol:
         return "less_than_apex", reasons
     if apex_offset_mm > tol:

@@ -137,16 +137,17 @@ def verify_model_card(card: dict[str, Any], dataset_folders: Iterable[str | Path
 
 
 def _bind_safety_metric(card: dict[str, Any], folders: dict[str, Path]) -> None:
-    """The denominator of the safety metric must be every reference DDwoR joint of the
+    """The denominator of the safety metric must be every patient with a reference DDwoR in the
     external-test split of the datasets it names, each listed in the card with that split and
-    verified above (decision 2026-11-05, item 4; assumption 30)."""
+    verified above, and each with a consensus or surgical reference standard (decision
+    2026-11-06, item 3; assumption 30)."""
     import json
 
-    from ..validation import DISC_OUTPUTS, reference_ddwor_joints
+    from ..validation import DISC_OUTPUTS, METRIC_KEY, REFERENCE_STANDARDS, reference_ddwor_patients
 
     if not set(card.get("outputs") or []) & set(DISC_OUTPUTS):
         return
-    m = card["safety"]["ddwor_missed_as_normal_or_ddwr"]
+    m = card["safety"][METRIC_KEY]
     named = set(m.get("datasets") or [])
     if not named:
         raise DatasetIntegrityError("safety metric: the datasets of the external test are not named")
@@ -155,8 +156,13 @@ def _bind_safety_metric(card: dict[str, Any], folders: dict[str, Path]) -> None:
         raise DatasetIntegrityError("safety metric: a dataset it names is not listed in the card with its external_test split")
     expected = 0
     for sha in sorted(named):
+        data_card = json.loads((folders[sha] / "data_card.json").read_text(encoding="utf-8"))
+        standard = data_card["labels"].get("reference_standard")
+        if standard not in REFERENCE_STANDARDS:
+            raise DatasetIntegrityError(f"safety metric: dataset '{data_card['dataset']['id']}' has the reference "
+                                        f"standard '{standard}'; only a consensus or surgical one counts")
         lines = (folders[sha] / "labels.jsonl").read_text(encoding="utf-8").splitlines()
-        expected += reference_ddwor_joints(json.loads(x) for x in lines if x.strip())
-    if int(m["n_ddwor"]) != expected:
-        raise DatasetIntegrityError(f"safety metric: {m['n_ddwor']} DDwoR joints counted, the external test "
+        expected += len(reference_ddwor_patients(json.loads(x) for x in lines if x.strip()))
+    if int(m["n_patients"]) != expected:
+        raise DatasetIntegrityError(f"safety metric: {m['n_patients']} patients with DDwoR counted, the external test "
                                     f"of the named datasets holds {expected}")

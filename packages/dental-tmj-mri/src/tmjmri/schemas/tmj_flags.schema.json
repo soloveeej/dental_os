@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dental-tmj-mri.local/schemas/tmj_flags.schema.json",
   "title": "TMJ risk flags for the treatment planner (v1: export only)",
-  "description": "One flag set per joint, keyed by the pseudo-ID table shared with aligner-seg and dental-ct (answers 2026-10-29, question 7b). In v2 the planner QA layer may only raise warnings from these flags; it never makes automatic decisions.",
+  "description": "One flag set per joint, keyed by the pseudo-ID table shared with aligner-seg and dental-ct (answers 2026-10-29, question 7b). In v2 the planner QA layer may only raise warnings from these flags; it never makes automatic decisions. A flag value false is the only value that clears; null means not cleared (not assessable or not assessed) and a consumer must never read it as false (decision 2026-11-06, item 3).",
   "type": "object",
   "required": [
     "schema_version",
@@ -10,12 +10,13 @@
     "generated_at",
     "source",
     "intended_use",
+    "null_means",
     "joints"
   ],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "0.3.0"
+      "const": "0.4.0"
     },
     "pseudo_id": {
       "type": "string",
@@ -58,6 +59,10 @@
     "intended_use": {
       "const": "Research use only — not for clinical decision-making"
     },
+    "null_means": {
+      "const": "not_cleared",
+      "description": "Interface contract with the planner: null in any flag is 'not cleared'. Undetermined DDwoR outputs are safe only on this condition, so the safety metric of the disc model counts only false as a miss (decision 2026-11-06, item 3)."
+    },
     "joints": {
       "type": "array",
       "maxItems": 2,
@@ -84,7 +89,8 @@
             "type": "boolean"
           },
           "ddwor": {
-            "$ref": "#/$defs/flag"
+            "$ref": "#/$defs/flag",
+            "description": "true: DDwoR. false: the joint is cleared of DDwoR (summary normal or ddwr). null: not cleared (indeterminate, not assessable, displaced_other, not_visible)."
           },
           "djd": {
             "$ref": "#/$defs/flag"
@@ -120,7 +126,7 @@
             "boolean",
             "null"
           ],
-          "description": "null = not assessable / not assessed"
+          "description": "true = present; false = cleared (the only value that clears); null = not cleared (not assessable / not assessed), never to be read as false"
         },
         "confidence": {
           "type": [

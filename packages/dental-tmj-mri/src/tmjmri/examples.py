@@ -33,7 +33,7 @@ def synthetic_ddwr_right() -> JointInput:
                        for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         open_slices=[OpenSlice(r, "between", "se_ba9876543210", i) for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         mouth_state_source="description_tokens", translation_mm=14.2, apex_offset_mm=0.4,
-        open_pixel_spacing_mm=0.5, disc_shift_mm=6.5, coronal_available=True, ml_component="none",
+        open_pixel_spacing_mm=0.5, closed_pixel_spacing_mm=0.5, disc_shift_mm=6.5, coronal_available=True, ml_component="none",
         effusion_assessed=True, effusion_sequence="reference", larheim_grade="moderate", fluid_beyond_contours="no",
         joint_spaces=[JointSpace("central", anterior_mm=2.1, posterior_mm=3.4)],
     )
@@ -50,7 +50,7 @@ def synthetic_ddwor_left() -> JointInput:
                        for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         open_slices=[OpenSlice(r, "anterior", "se_33dd44ee55ff", i) for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         mouth_state_source="description_tokens", translation_mm=9.0, apex_offset_mm=-4.0,
-        open_pixel_spacing_mm=0.5, disc_shift_mm=1.0, coronal_available=True, ml_component="medial",
+        open_pixel_spacing_mm=0.5, closed_pixel_spacing_mm=0.5, disc_shift_mm=1.0, coronal_available=True, ml_component="medial",
         effusion_assessed=True, effusion_sequence="reference", larheim_grade="marked", fluid_beyond_contours="yes",
         marrow_assessed=True, marrow_edema_sequence="fs_fluid", marrow_sclerosis_sequences_ok=True,
         edema="yes", sclerosis="no",

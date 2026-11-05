@@ -264,7 +264,7 @@ def test_without_joint_reference_the_face_cannot_be_placed_and_the_volume_is_exc
     assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2, spacing_known=False,
                        published=True)["basis"] == "single_2d_slice_fov_unknown"        # published: kept
     unpublished = F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2, spacing_known=False)
-    assert unpublished == {"risk": "unknown", "basis": "fov_unknown_scale_reference_pending", "anterior_reach_mm": None}
+    assert unpublished == {"risk": "unknown", "basis": "fov_unknown_unpublished", "anterior_reach_mm": None}
 
 
 def test_one_known_joint_keeps_only_a_sagittal_slab_over_it():
@@ -393,7 +393,7 @@ def test_import_2d_cohort_end_to_end(tmp_path):
 def test_duplicated_table_keys_are_refused(tmp_path):
     src = tmp_path / "src"
     _image2d_cohort(src)
-    data = _manifest("template_image2d_cohort", id="synth_dup")
+    data = _manifest("template_image2d_cohort", id="synth_dup", access="open")
     data["source"]["path_regex"] = r"(?P<patient>p\d{3})/(?P<side>[LR])_(?P<mouth>closed|open)\.png$"
     data["source"]["table"] = {"path": "labels.csv", "key_column": "label", "item_key": "name"}
     with pytest.raises(Exception, match="duplicated key"):

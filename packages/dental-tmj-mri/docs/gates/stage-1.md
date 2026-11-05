@@ -2,7 +2,8 @@
 
 Date: 2026-10-31; independent review and fixes 2026-11-01; the clinician's decisions on the
 open items applied 2026-11-01 (ADR-0010); clarification 3 (decided 2026-11-03) applied
-2026-11-05 (ADR-0011); the decisions of 2026-11-05 (evening) applied the same day (ADR-0012).
+2026-11-05 (ADR-0011); the decisions of 2026-11-05 (evening) applied the same day (ADR-0012);
+the decisions of 2026-11-06 applied the same day (ADR-0013).
 Started on the clinician's instruction after gate 0
 ("переходь до етапу 1 згідно нашого плану"). Status: **part A (everything that does not need
 data) done; gate open — no labelled TMJ cohort has arrived.** Design: ADR-0009.
@@ -172,18 +173,41 @@ The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 
 - **Consent:** de-identification on our side allowed for the requested cohorts
   (`recipient_deidentification: allowed` in the templates).
 
+## Decisions of 2026-11-06 (ADR-0013)
+
+- **No anatomical scale:** the condyle measure, its reference size and the 140 mm estimate are
+  removed; an unpublished 2D dataset without a pixel size is refused before anything is read
+  (exit 5); register item 29 withdrawn.
+- **H5 — the DICOM vouches for the scale:** `mm_scale` per series in the inventory (0.3.0):
+  original MR image (SOP class, ImageType ORIGINAL) and PixelSpacing, matrix and orientation
+  identical in every frame (assumption 31); the translation gate is not assessable without it;
+  import `mm_outputs` only for such DICOM series, 2D and NIfTI sources `mm_unavailable`
+  (assumption 32).
+- **Never 1.0:** DICOM series without PixelSpacing excluded from the import; an image of
+  unknown size written with the unit "unknown" and read back as such (assumption 33); the
+  face check excludes and the exporter refuses a volume of unknown size; the assembler gives
+  no translation category and drops the mm values of a series without its pixel size (before:
+  the minimum tolerance was used).
+- **Box centre:** anterior-posterior midway between the fossa roof and the eminence apex,
+  superior-inferior at the apex (assumption 27 narrowed to left-right).
+- **Safety metric:** per patient, consensus or surgical reference (manifest
+  `labels.reference_standard`, data card 0.2.0), a miss = `ddwor = false`, point estimate ≤ 2 %
+  and one-sided 95 % exact upper bound ≤ 5 % (59 / 93 / 124 reproduced); model card 0.3.0;
+  tmj_flags 0.4.0 with `null_means: not_cleared` (the planner's side is a gate of the
+  integration).
+
 ## Self-check (prompt §14)
 
 | Question | Answer |
 |---|---|
-| Thresholds or norms with a source or a [PARAM]? | 2026-11-05 (evening): the new numbers are the clinician's (140 mm, 2 %); the reference size of the condylar head is a pending [PARAM] (null), so unpublished 2D exports without a pixel size are excluded; the one-sided 95 % bound is our reading (assumption 30). 2026-11-05: the new numbers are the clinician's (200/240 mm, 0.7 mm, ±5 %, box 50 × 50 × 40 mm with our reading of the axes, provisional); the three QA thresholds of the joint localization are pending [PARAM]s (null), so the crop path refuses to run; OCR adds no threshold (the second pass is at twice the resolution of the first). Before: no clinical threshold was added; the decided values of 2026-11-01 carry their basis (`apex_tolerance_mm`: assumption, provisional). Engineering heuristics (face cut plane 35 mm, slab 60 mm, joint spread 20 mm, over-joint margin 5 mm, split ratios, minimum length of searched strings) are labelled "ours" in code and in ADR-0009; the 2D large-FOV limit reuses the stage-0 value (ADR-0004); the secondary-construction guards use no number |
+| Thresholds or norms with a source or a [PARAM]? | 2026-11-06: the new numbers are the clinician's (2 % point estimate, 5 % bound, 59 / 93 / 124); the one-sided 95 % exact bound is our reading and reproduces the clinician's minimum sizes (assumption 30); the scale checks of H5 use no number (identity of stored tags); the 140 mm estimate and the pending condyle size are withdrawn. 2026-11-05 (evening): 140 mm and 2 % (both replaced on 2026-11-06). 2026-11-05: the new numbers are the clinician's (200/240 mm, 0.7 mm, ±5 %, box 50 × 50 × 40 mm with our reading of the axes, provisional); the three QA thresholds of the joint localization are pending [PARAM]s (null), so the crop path refuses to run; OCR adds no threshold (the second pass is at twice the resolution of the first). Before: no clinical threshold was added; the decided values of 2026-11-01 carry their basis (`apex_tolerance_mm`: assumption, provisional). Engineering heuristics (face cut plane 35 mm, slab 60 mm, joint spread 20 mm, over-joint margin 5 mm, split ratios, minimum length of searched strings) are labelled "ours" in code and in ADR-0009; the 2D large-FOV limit reuses the stage-0 value (ADR-0004); the secondary-construction guards use no number |
 | Indeterminate / not assessable states? | Unmapped values stop the import; reduction is not derived without a clean closed/open pair (reason recorded); external labels keep `opening_adequacy = not_assessable`; mm outputs not assessable when a 2D dataset has no pixel size; a face that cannot be placed excludes the volume |
 | Side checked? | DICOM: stage-0 resolution, a conflict makes the series unclassified; a table side is used only when all rows of the patient agree; 2D / NIfTI: side declared by the dataset and compared with detection where possible |
 | No PHI in code, logs, tests, examples? | Synthetic data only; shareable outputs hold refs salted with a secret kept in a key store apart from the data, no paths, patient keys or received file names, and are scanned after writing (tested); terminal output holds no identifiers, also on unexpected errors (tested); the local-only folder is owner-only |
-| Tests pass, versions pinned, reproducible? | 298 tests pass on Python 3.11 (locked versions) and 3.13 (2026-11-05, evening; 284 earlier that day, 242 on 2026-11-01); a mutation run removing the 15 new safeguards of ADR-0012 one at a time is caught by the tests; SimpleITK added to the lock (extra `localize`), the other pins unchanged; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
+| Tests pass, versions pinned, reproducible? | 305 tests pass on Python 3.11 (locked versions) and 3.13 (2026-11-06; 298 on 2026-11-05 evening, 242 on 2026-11-01); mutation runs remove the new safeguards one at a time (15 of ADR-0012, 28 of ADR-0013) and every removal is caught by the tests; SimpleITK added to the lock (extra `localize`), the other pins unchanged; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
 | Limitations and decision-support label? | Data cards carry limitations and gate reasons; no report format changed |
 | No accuracy claims without data? | None |
-| Section 4 unchanged? | Changed only as the clinician decided on 2026-11-01 (four follow-up points; rules 0.3.0, clinical-definitions v2.1), on 2026-11-03 (clarification 3; rules 0.4.0, clinical-definitions v2.2) and on 2026-11-05 (the safety metric in 4.14, its wording only; clinical-definitions v2.3); label targets are the rule domains |
+| Section 4 unchanged? | Changed only as the clinician decided on 2026-11-01 (four follow-up points; rules 0.3.0, clinical-definitions v2.1), on 2026-11-03 (clarification 3; rules 0.4.0, clinical-definitions v2.2) on 2026-11-05 (the safety metric in 4.14, its wording only; clinical-definitions v2.3) and on 2026-11-06 (4.6: a missing PixelSpacing is unknown, never 1.0; 4.14: the final form of the safety metric; clinical-definitions v2.4); label targets are the rule domains |
 
 ## Open
 
@@ -193,6 +217,7 @@ The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 
 - IXI crops: the QA thresholds of the joint localization, a whole-head template with its joint
   boxes, and (main path) SynthRAD2025 with a mandible model.
 - The H4 gate (pseudo-ID mix-up) is built with the integration.
-- The reference size of the condylar head for unpublished 2D exports without a pixel size; the
-  anchor point of the box (assumption 27) and the form of the safety bound (assumption 30) to
-  be confirmed.
+- Our readings to confirm (ADR-0013): left-right coordinate of the box centre (27), exact
+  identity of the pixel tags (31), no mm from 2D exports and NIfTI sources (32), square pixels
+  of 2D exports (35).
+- The planner's handling of `null` ("not cleared") is a gate of the integration, like H4.

@@ -14,8 +14,8 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
 (`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
-(ADR-0011) and the decisions of 2026-11-05 (ADR-0012) applied. Done, with tests (298
-passing on Python 3.11 with the locked versions and on 3.13):
+(ADR-0011) and the decisions of 2026-11-05 and 2026-11-06 (ADR-0012, ADR-0013) applied. Done,
+with tests (305 passing on Python 3.11 with the locked versions and on 3.13):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -33,9 +33,15 @@ passing on Python 3.11 with the locked versions and on 3.13):
   `tmjmri dataset export`, which re-runs a PHI audit and a face check itself; no defacing cut
   crosses a joint box (a cut that would is refused and the volume excluded). Checked by
   independent reviews (`docs/gates/stage-1.md`).
-- **Safety gate of the disc model** (decision 2026-11-05, item 4; `validation.py`): a model
-  card with a disc output is refused unless at most 2 % of the DDwoR joints of the external
-  test were output as `normal` or `ddwr` (one-sided 95 % exact upper bound, assumption 30).
+- **Safety gate of the disc model** (decisions 2026-11-05, item 4, and 2026-11-06, item 3;
+  `validation.py`): a model card with a disc output is refused unless, per patient on an
+  external test with a consensus or surgical reference, the patients with a DDwoR reference
+  given `ddwor = false` have a point estimate ≤ 2 % and a one-sided 95 % exact upper bound
+  ≤ 5 % (at least 59 / 93 / 124 patients with 0 / 1 / 2 misses). tmj_flags carry
+  `null_means: not_cleared`: null never clears a joint.
+- **Millimetres only from a scale the DICOM vouches for** (H5, decision 2026-11-06, item 1):
+  an original MR image with consistent pixel tags; a missing PixelSpacing is unknown, never
+  1.0, and an image of unknown size is written with the unit "unknown".
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
   affine registration to a whole-head template with the two joint boxes defined once on the
   temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
@@ -46,10 +52,11 @@ passing on Python 3.11 with the locked versions and on 3.13):
 - **Reformatting** of 3D series onto (oblique) sagittal / coronal planes given the condyle axis
   (`ingest/reformat.py`).
 
-- **Clinical definitions v2.3** (`docs/clinical-definitions.md`), approved by the clinician on
+- **Clinical definitions v2.4** (`docs/clinical-definitions.md`), approved by the clinician on
   2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010), clarification 3
   of 2026-11-03 (ADR-0011: Table 2 of Ahmad & Schiffman 2016 as the source of the disc and
-  binary-effusion definitions) and the safety metric of 2026-11-05 (ADR-0012), the amendments
+  binary-effusion definitions), the safety metric of 2026-11-05 and 2026-11-06 and the rule
+  for a missing pixel size (ADR-0012, ADR-0013), the amendments
   of 2026-10-29 and literature checks of 2026-10-30, 2026-10-31 and 2026-11-05.
 - **Rule engine**: `src/tmjmri/rules/tmj_rules.yaml` (rules 0.4.0) — 11 decision tables, 92
   rules, every rule sourced; load-time proof that every input combination is covered and no
@@ -208,11 +215,12 @@ tests/
   (`tmjmri localize define`) and the three QA thresholds, which are still pending.
 - 2D datasets (decision 2026-11-03, item 4): checks are automatic and the QA sheet never blocks;
   a declared pixel > 0.7 mm excludes the export; wider than 200 mm (oblique-sagittal) or 240 mm
-  (coronal, axial) is excluded; without a pixel size the outputs are `mm_unavailable` and never
-  enter a test set for mm metrics. Without a pixel size only published images are kept
-  unmeasured; unpublished ones need a width estimated from the condylar head of their mask
-  within 140 mm and are excluded while the reference head size is pending (decision
-  2026-11-05, item 3). The declared orientation is not checked by anyone.
+  (coronal, axial) is excluded. A 2D export gives no mm outputs even with a declared pixel
+  size: its scale cannot be traced to an original MR image (H5, decision 2026-11-06, item 1;
+  assumption 32). Without a pixel size only published images are kept (unmeasured, written
+  with the unit "unknown"); an unpublished 2D dataset without one is not imported — there is
+  no anatomical scale (decisions 2026-11-05, item 3, and 2026-11-06, item 1). Pixels of a 2D
+  export are taken as square (assumption 35). The declared orientation is not checked by anyone.
 - OCR is a screen with false positives and negatives; reports never contain the recognised
   text, local records only keyed hashes of it. A word counts only when a second pass at twice
   the resolution finds it in the same place; text inside a joint box (or anywhere in a 2D
@@ -224,7 +232,7 @@ tests/
   record numbers is not detectable.
 - Parameter values approved on 2026-10-31 are preliminary (`provisional`), and so are our rules
   of use of the secondary 12:00 method and our reading of the posterior-band line (ADR-0011);
-  bases of our assumptions are in `docs/assumptions.md` (items 17–30; engineering values of the
+  bases of our assumptions are in `docs/assumptions.md` (items 17–35; engineering values of the
   import in ADR-0009).
 - Radiologist routing answers `unknown` until every routed item is assessed (loose bodies
   arrive with stage в); the reasons name what is missing.

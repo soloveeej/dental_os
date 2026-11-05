@@ -1,13 +1,14 @@
-# Clinical definitions and labelling guide — v2.3
+# Clinical definitions and labelling guide — v2.4
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
 `docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
 2026-11-01 (`docs/inputs/decisions-2026-11-01.md`, ADR-0010); clarification 3, decided on
 2026-11-03 and received on 2026-11-05 (`docs/inputs/answers-2026-11-03.md`, ADR-0011); the
 safety metric of stage (а), decided on 2026-11-05 (`docs/inputs/decisions-2026-11-05b.md`,
-item 4; ADR-0012). Values
+item 4; ADR-0012) and set in its final form on 2026-11-06, with the rule for a missing pixel
+size (`docs/inputs/decisions-2026-11-06.md`, items 1 and 3; ADR-0013). Values
 and rules marked *provisional* are preliminary; the configuration hash is written into every
-report. Date: 2026-11-05. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
+report. Date: 2026-11-06. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
 the amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
 decisions of 2026-10-31, 2026-11-01 and 2026-11-03 (ADR-0008, ADR-0010, ADR-0011) and the
 literature checks of 2026-10-30, 2026-10-31 and 2026-11-05
@@ -22,7 +23,7 @@ the clinician uses to confirm or reject each output in 10 seconds.
 
 **Markers.** `[verified]` verbatim from the primary source · `[secondary]` via a citing
 paper · `[unverified]` not found in accessible text · `[decision 2026-10-31]`,
-`[decision 2026-11-01]`, `[decision 2026-11-03]`, `[decision 2026-11-05]` the clinician's decision · `[our rule]` our
+`[decision 2026-11-01]`, `[decision 2026-11-03]`, `[decision 2026-11-05]`, `[decision 2026-11-06]` the clinician's decision · `[our rule]` our
 decision (approved or pending, as stated) · `[our reading]` our interpretation of a source,
 recorded in `docs/assumptions.md` · `[provisional]` approved preliminary value or rule
 (assumption 13). Every basis that is our assumption is written both in the parameter
@@ -227,6 +228,9 @@ Categories `[verified: Ahmad et al. 2009]`: the condyle translated "(1) less tha
   localisation error of the top of the condylar head and of the eminence apex — an
   assumption `[decision 2026-11-01]`. (The table received on 2026-10-31 had lost this row
   because the bars of |Δ| were read as cell borders.)
+- A missing PixelSpacing means "unknown", never 1.0: without it there is no Δ in mm, the
+  category is `not_assessable`, and no other millimetre of that series is used
+  `[decision 2026-11-06, item 1]`.
 - Mobility = this category; there are no mm thresholds (RDC/TMD gives categories without mm,
   no validated mm thresholds exist) `[decision 2026-10-31, item 5]`. `condyle_translation_mm`
   is reported as a number without classification. Section 4.6 names "condyle anterior of the
@@ -385,10 +389,16 @@ when all three items are assessed and absent; otherwise `unknown`, with
   is unknown, `pediatric_mode = unknown`.
 - Acceptance targets for any diagnostic output: "sensitivity ≥ 0.70 and specificity ≥ 0.95"
   `[verified: Schiffman et al. 2014]`.
-- Safety metric for stage (а): «не більше 2 % DDwoR, позначених як `normal` або `ddwr`» — no
-  more than 2 % of DDwoR labelled `normal` or `ddwr` `[decision 2026-11-05, item 4]` (from H1
-  and H8 of the risk analysis, both S4). How it is counted (per joint, on the external test,
-  one-sided exact upper bound) is `[our reading]`, assumption 30.
+- Safety metric for stage (а) (from H1 and H8 of the risk analysis, both S4
+  `[decision 2026-11-05, item 4]`), in the form of `[decision 2026-11-06, item 3]`: «Лишаються
+  обидві умови: точкова оцінка ≤ 2 % і верхня межа ≤ 5 %» — both the point estimate ≤ 2 % and
+  the upper bound ≤ 5 %; «Рахувати на пацієнта, лише за консенсусним або хірургічним
+  еталоном» — per patient, only on a consensus or surgical reference; «Мінімум пацієнтів у
+  тесті: 59 без промахів, 93 з одним, 124 з двома»; «Промах — будь-який вихід, що дає
+  `ddwor = false`»; «Невизначені виходи безпечні лише за умови, що планувальник трактує `null`
+  як «не очищено»». Basis given: a bound ≤ 2 % would measure the noise of the reference, one
+  reader alone errs by about 2–2.5 %. The one-sided 95 % exact bound, the external test and how
+  a patient counts are `[our reading]`, assumption 30.
 
 ### Clinical and instrument data (answers, question 6)
 
@@ -465,3 +475,8 @@ text, splits, the cloud folder) concern the import and the risk analysis, not se
   names confirmed secondarily; rules 0.4.0.
 - v2.3 (2026-11-05): the safety metric of stage (а) added to 4.14 by the clinician's decision
   (`docs/inputs/decisions-2026-11-05b.md`, item 4); no definition changed; rules unchanged.
+- v2.4 (2026-11-06): by the clinician's decisions (`docs/inputs/decisions-2026-11-06.md`):
+  4.6 — a missing PixelSpacing is unknown, never 1.0 (the category is then not assessable;
+  before, the minimum tolerance was used); 4.14 — the safety metric per patient, consensus or
+  surgical reference, point estimate ≤ 2 % and upper bound ≤ 5 %, a miss = `ddwor = false`.
+  Rules unchanged (0.4.0).

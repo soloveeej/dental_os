@@ -20,9 +20,9 @@
   - face check of every image again from the shareable records: the face risk is recomputed
     from the recorded joint reference, and a volume with a face risk must be zero anterior to
     the cut plane in every frame; a 2D export must be within the width limit of its plane.
-    A 2D export without a pixel size passes only when the dataset is published, or when the
-    width estimated from the condyle of its written mask is within 140 mm (decision
-    2026-11-05, item 3).
+    A 2D export without a pixel size passes only when the dataset is published (decision
+    2026-11-05, item 3; 2026-11-06, item 1: no anatomical scale); a volume whose voxel size is
+    unknown does not pass.
   Anything that fails stops the export before a byte is written.
 """
 
@@ -145,23 +145,6 @@ def _phi_problems(folder: Path) -> list[str]:
     return problems
 
 
-def _condyle_px_written(folder: Path, outputs: list[str]) -> int | None:
-    """AP size of the condylar head in pixels, re-measured from the written mask of a 2D item
-    (decision 2026-11-05, item 3; assumption 29). The mask was written as the displayed image
-    transposed (x first), so it is transposed back: rows of the display are measured."""
-    from . import labels as LB
-    from .imageio import load_nifti
-
-    masks = [o for o in outputs if o.startswith("masks/")]
-    if not masks:
-        return None
-    m, _, _ = load_nifti(folder / masks[0])
-    m = np.asarray(m)
-    if m.ndim == 3:
-        m = m[:, :, 0]
-    return F.condyle_ap_width_px((m == LB.MASK_VALUES["condyle"]).T)
-
-
 def _face_problems(folder: Path, published: bool = False, spacing_unknown_2d: bool = False) -> list[str]:
     from .imageio import load_nifti
 
@@ -177,27 +160,32 @@ def _face_problems(folder: Path, published: bool = False, spacing_unknown_2d: bo
         for rel in it["outputs"]:
             if not rel.startswith("images/"):
                 continue
-            data, aff, _ = load_nifti(folder / rel)
+            data, aff, facts = load_nifti(folder / rel)
             ref_doc = face.get("joint_reference")
             if face.get("dims") == 2 or face.get("basis", "").startswith("single_2d_slice"):
-                # the pixel size counts as unknown when the card says so or the record carries
-                # the scale basis (the more cautious of the two); 'published' comes from the card
-                # and the condyle is re-measured from the written mask, never read from the record
-                unknown = spacing_unknown_2d or face.get("scale") is not None
+                # the pixel size counts as unknown when the file, the card or the record says so
+                # (the most cautious of the three); 'published' comes from the card, not the record
+                unknown = (not facts["spacing_known"] or spacing_unknown_2d or face.get("spacing") == "unknown")
                 risk = F.face_risk(data.shape, aff, None, n_dims_image=2, spacing_known=not unknown,
-                                   plane=(it.get("attributes") or {}).get("plane"), published=published,
-                                   condyle_ap_px=_condyle_px_written(folder, it["outputs"]) if unknown else None)
+                                   plane=(it.get("attributes") or {}).get("plane"), published=published)
                 if risk["risk"] != "no":
                     problems.append(f"face_risk_2d:{rel}")
                 continue
             if not ref_doc:
                 problems.append(f"no_joint_reference_recorded:{rel}")
                 continue
+            if not facts["spacing_known"]:            # never measured against the joints in "pixels"
+                problems.append(f"voxel_size_unknown:{rel}")
+                continue
             ref = F.JointReference({s: np.asarray(c, dtype=float) for s, c in ref_doc["centers_lps_mm"].items()})
             risk = F.face_risk(data.shape, aff, ref)
             if risk["risk"] == "no":
                 continue
-            check, _ = F.deface(np.ones(data.shape[:3], dtype=np.uint8), aff, ref, fill=0)
+            try:
+                check, _ = F.deface(np.ones(data.shape[:3], dtype=np.uint8), aff, ref, fill=0)
+            except F.CutCrossesJointBox:              # such a volume is never exported
+                problems.append(f"face_cut_would_cross_joint_box:{rel}")
+                continue
             vol = np.asarray(data)
             if vol.ndim == 2:
                 vol = vol[..., None]

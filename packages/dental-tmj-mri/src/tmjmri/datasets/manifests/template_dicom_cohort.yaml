@@ -40,6 +40,9 @@ attributes:
 labels:
   level: joint
   reader: "fill in: readers, experience, calibration, consensus (data-requests.md, item 4)"
+  # single_reader | consensus | surgical | unknown, as published. The safety metric of the disc
+  # model counts only a consensus or surgical reference (decision 2026-11-06, item 3).
+  reference_standard: unknown
   fields:
     - name: disc_diagnosis
       native: {from: table, key: disc_diagnosis}

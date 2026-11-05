@@ -26,12 +26,19 @@ each request must ask for, so that the received data pass stage-0 ingest without
 2. **Technical tags per series** (also for NIfTI, as a table or JSON sidecar): vendor, model,
    field strength, sequence name, TR, TE, TI, echo-train length, fat suppression, 2D/3D,
    slice thickness, spacing between slices, pixel spacing, plane, mouth state, side.
+   **Original DICOM is preferred**: millimetre outputs are taken only from original MR images
+   with consistent pixel tags (decision 2026-11-06, item 1). For 2D exports (PNG, JPEG) the
+   **pixel size is required**: an unpublished 2D dataset without it is not imported (same
+   decision; there is no anatomical substitute).
 3. **Labels in their native format**, with the label dictionary (class names and values) and
    which reader produced them.
 4. **Reference standard details**: number of readers, experience, calibration, consensus or
    adjudication procedure, and the readers' own agreement (κ). The model's κ against a
    reference cannot exceed that reference's reliability, so this number is needed to
-   interpret the acceptance criteria (docs/plan.md, "Validation").
+   interpret the acceptance criteria (docs/plan.md, "Validation"). The safety metric of the
+   disc model counts only a **consensus or surgical** reference (decision 2026-11-06, item 3):
+   whether the reference is a single reader, a consensus or surgery decides whether a cohort
+   can serve as its external test.
 5. **Patient grouping**: a pseudonymous patient ID so that both joints and repeat visits of a
    patient stay in one split.
 6. Optional: maximum assisted opening including vertical incisal overlap (mm) and the interval

@@ -77,10 +77,11 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   PHI and face checks; the joint localizer baseline (template registration, automatic QA, crop
   path; thresholds pending, no whole-head template available here; the SynthRAD2025 CT path
   not built). Decisions of 2026-11-05 (ADR-0012): the joint box centred on the temporal bone
-  and "inside the volume" for 3D only; no defacing cut crosses a joint box; unpublished 2D
-  exports without a pixel size only with a width estimated from the condylar head ≤ 140 mm
-  (reference size pending, so excluded for now); de-identification on our side allowed by the
-  cohorts' consent. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  and "inside the volume" for 3D only; no defacing cut crosses a joint box; de-identification
+  on our side allowed by the cohorts' consent. Decisions of 2026-11-06 (ADR-0013): no
+  anatomical scale — an unpublished 2D dataset without a pixel size is not imported; a missing
+  PixelSpacing is unknown, never 1.0; millimetres only from original MR images with consistent
+  pixel tags (H5); the box centre at the level of the eminence apex. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
   labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
@@ -115,14 +116,16 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   surgical reference and another centre's data (external test).
 - **Gate (answers, question 2):** on an external set κ ≥ 0.78 (DDwR) and ≥ 0.94 (DDwoR) against
   that set's expert labels, sensitivity ≥ 0.70 and specificity ≥ 0.95 per diagnosis; until then
-  outputs stay "research". **Safety gate** (decision 2026-11-05, item 4; H1 and H8 of the risk
-  analysis, both S4): at most 2 % of the DDwoR joints of the external test output as `normal`
-  or `ddwr`, by the one-sided 95 % exact upper bound (assumption 30) — at least 149 DDwoR joints
-  without a miss are needed, so the external test must hold that many DDwoR joints (or the
-  clustering of two joints per patient is handled by the validation plan first). The check is
-  built: a model card with a disc output is refused without a passing metric whose
-  denominator is every reference DDwoR joint of the external test it names
-  (`integrity.verify_model_card`, `validation.py`).
+  outputs stay "research". **Safety gate** (decisions 2026-11-05, item 4, and 2026-11-06,
+  item 3; H1 and H8 of the risk analysis, both S4): per patient, on an external test with a
+  consensus or surgical reference, the patients with a DDwoR reference given `ddwor = false`
+  must have a point estimate ≤ 2 % and an upper bound ≤ 5 % — at least 59 such patients without
+  a miss, 93 with one, 124 with two (one-sided 95 % exact bound, assumption 30). An undetermined
+  output (`null`) is not a miss, on the condition that the planner treats null as "not
+  cleared" (gate of the integration). The check is built: a model card with a disc output is
+  refused without a passing metric whose denominator is every such patient of the external
+  test it names (`integrity.verify_model_card`, `validation.py`). Data: Dong 2021 (surgical
+  reference) and the Validation Project (calibrated readers) are the candidates for that test.
 - **Risks:** few labelled open-mouth pairs; label definitions differ between cohorts; the κ
   ceiling (below); vendor shift (see "Robustness").
 - **Effort:** 3–5 sessions after data arrival; GPU ≈ 3 models × 4–8 h (A100) per training

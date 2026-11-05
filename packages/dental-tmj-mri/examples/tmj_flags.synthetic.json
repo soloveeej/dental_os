@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.3.0",
+  "schema_version": "0.4.0",
   "pseudo_id": "SYNTH0001",
   "generated_at": "2026-10-30T12:00:00+00:00",
   "source": {
@@ -10,6 +10,7 @@
     "findings_ref": null
   },
   "intended_use": "Research use only — not for clinical decision-making",
+  "null_means": "not_cleared",
   "joints": [
     {
       "side": "R",

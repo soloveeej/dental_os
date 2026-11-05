@@ -14,7 +14,7 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "0.2.0"
+      "const": "0.3.0"
     },
     "generated_at": {
       "type": "string",
@@ -197,6 +197,7 @@
         "side",
         "mouth",
         "geometry",
+        "mm_scale",
         "qc",
         "needs_confirmation"
       ],
@@ -567,6 +568,35 @@
                   "type": "null"
                 }
               ]
+            }
+          }
+        },
+        "mm_scale": {
+          "type": "object",
+          "description": "H5 (decision 2026-11-06, item 1): millimetres are taken from a series only when every file is an original MR image and the pixel-geometry tags are consistent; a missing PixelSpacing is unknown, never 1.0.",
+          "required": [
+            "trusted",
+            "reasons"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "trusted": {
+              "type": "boolean"
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "not_mr_image",
+                  "not_original_image",
+                  "pixel_spacing_missing",
+                  "pixel_spacing_not_positive",
+                  "pixel_spacing_inconsistent",
+                  "matrix_inconsistent",
+                  "orientation_missing",
+                  "orientation_inconsistent"
+                ]
+              }
             }
           }
         },

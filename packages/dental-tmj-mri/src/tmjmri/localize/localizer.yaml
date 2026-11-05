@@ -21,8 +21,9 @@ box_mm:
     named; reading 40 mm as left-right (the condyle is narrower medio-laterally than the
     fossa-eminence span is long) and 50 mm as anterior-posterior and superior-inferior was
     ours (assumption 20), confirmed by the clinician on 2026-11-05 (item 1). The centre is on
-    the temporal bone, not the condyle (same decision; assumption 27). Same box as the
-    burned-in-text rule (deid/crop.py).
+    the temporal bone, not the condyle (same decision): anterior-posterior midway between the
+    fossa roof and the eminence apex, superior-inferior at the level of the apex (decision
+    2026-11-06, item 2; assumption 27). Same box as the burned-in-text rule (deid/crop.py).
 
 qa:
   # Automatic QA (decision 2026-11-03, item 6): box fully inside the volume, bone in the box,

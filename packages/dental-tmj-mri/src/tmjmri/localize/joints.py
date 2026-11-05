@@ -90,9 +90,9 @@ def define_joint_template(template: str | Path, centers: dict[str, list[float]],
                           name: str, method: str, today: str | None = None) -> Path:
     """Write a joint-template definition next to a whole-head template.
 
-    The centres are the box centres on the temporal bone (decision 2026-11-05, item 1): the
-    midpoint of the fossa roof and the lowest posterior point of the eminence base of each side
-    (``crop.temporal_anchor``). ``method`` says how they were obtained (e.g. "mean of the
+    The centres are the box centres on the temporal bone (decision 2026-11-05, item 1; placed by
+    the decision of 2026-11-06, item 2): anterior-posterior midway between the fossa roof and
+    the eminence apex, superior-inferior at the level of the apex (``crop.temporal_anchor``). ``method`` says how they were obtained (e.g. "mean of the
     temporal anchors of N SynthRAD2025 subjects mapped to the template"); it is recorded with
     the date and the template's SHA-256, so a different file can never be used with them."""
     t, o = Path(template), Path(out)

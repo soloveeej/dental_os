@@ -1,18 +1,26 @@
-"""Safety gate of the disc model (stage а): DDwoR read as `normal` or `ddwr`.
+"""Safety gate of the disc model (stage а): a true DDwoR given ``ddwor = false``.
 
 Decision 2026-11-05, item 4: H1 (a true DDwoR read as normal) and H8 (a true DDwoR read as
-DDwR) are S4; the safety metric for stage (а) is "at most 2 % of DDwoR labelled `normal` or
-`ddwr`". The share is taken over the joints whose reference summary is `ddwor`, on the
-external test (a held-out centre or scanner). The gate uses the one-sided 95 % exact
-(Clopper-Pearson) upper bound of the share, as the dental-ct template rates the probability
-after controls by the upper bound of the confidence interval (our reading, assumption 30).
-Without a single miss, 149 DDwoR joints are needed for the bound to stay within 2 %.
+DDwR) are S4, hence a safety metric for stage (а). Its form, decision 2026-11-06, item 3:
 
-`integrity.verify_model_card` refuses a model card that declares disc outputs unless this
-metric, recomputed from its counts, passes, and unless its denominator equals the number of
-reference DDwoR joints in the external-test split of the imported datasets it names
-(``reference_ddwor_joints``): an evaluation on a subset, or one that dropped joints the model
-did not answer, does not pass.
+* counted per patient, and only on a consensus or surgical reference standard;
+* a miss is any output that gives the planner flag ``ddwor = false`` (``assemble.ddwor_value``:
+  today the summaries ``normal`` and ``ddwr``);
+* both conditions hold: point estimate <= 2 % AND upper bound <= 5 %. A bound <= 2 % would
+  measure the noise of the reference, not the model: one reader alone errs by about 2-2.5 %;
+* at least 59 patients without a miss, 93 with one, 124 with two (they follow from the bound);
+* an undetermined output (``ddwor = null``) is not a miss only because the planner treats null
+  as "not cleared" — the ``null_means`` contract of tmj_flags, a gate of the integration.
+
+Our readings (assumption 30): the bound is the one-sided 95 % exact (Clopper-Pearson) upper
+bound — the minimum sizes the clinician gave are exactly what it yields; the test is the
+external test (a held-out centre or scanner); a patient counts when at least one of his joints
+is a reference DDwoR and is missed when any such joint gets ``ddwor = false``.
+
+``integrity.verify_model_card`` refuses a model card that declares disc outputs unless this
+metric, recomputed from its counts, passes; unless its denominator is every patient with a
+reference DDwoR in the external test of the imported datasets it names; and unless each of
+those datasets declares a consensus or surgical reference standard.
 """
 
 from __future__ import annotations
@@ -22,11 +30,13 @@ from collections import Counter
 from collections.abc import Iterable
 from typing import Any
 
-DDWOR_MISS_LIMIT = 0.02                 # decision 2026-11-05, item 4
-MISSED_AS = ("normal", "ddwr")          # the two readings the decision names
+POINT_LIMIT = 0.02                      # decision 2026-11-06, item 3
+BOUND_LIMIT = 0.05                      # decision 2026-11-06, item 3
+CONFIDENCE = 0.95                       # one-sided (assumption 30; reproduces 59 / 93 / 124)
 REFERENCE_CATEGORY = "ddwor"
-CONFIDENCE = 0.95                       # one-sided (assumption 30)
+REFERENCE_STANDARDS = ("consensus", "surgical")
 DISC_OUTPUTS = ("disc_position", "disc_reduction")
+METRIC_KEY = "ddwor_missed_per_patient"
 
 
 def _binom_cdf(k: int, n: int, p: float) -> float:
@@ -56,18 +66,47 @@ def upper_bound(k: int, n: int, confidence: float = CONFIDENCE) -> float:
     return hi
 
 
-def ddwor_missed(pairs: Iterable[tuple[str, str]], split: str = "external_test",
+def passes(k: int, n: int) -> bool:
+    """Both conditions of the gate: point estimate <= 2 % and upper bound <= 5 %."""
+    return n > 0 and k / n <= POINT_LIMIT and upper_bound(k, n) <= BOUND_LIMIT
+
+
+def minimum_patients(misses: int) -> int:
+    """Smallest test (patients with a reference DDwoR) that can pass with this many misses."""
+    n = misses + 1
+    while not passes(misses, n):
+        n += 1
+    return n
+
+
+def ddwor_safety(joints: Iterable[tuple[str, str, str]], split: str = "external_test",
                  datasets: Iterable[str] = ()) -> dict[str, Any]:
-    """pairs: (reference summary, model summary) per joint. Returns the metric record a model
-    card carries under safety.ddwor_missed_as_normal_or_ddwr; ``datasets`` are the dataset
-    hashes whose external-test split was evaluated."""
-    got = Counter(pred for ref, pred in pairs if ref == REFERENCE_CATEGORY)
-    n = sum(got.values())
-    k = sum(got[c] for c in MISSED_AS)
-    ub = upper_bound(k, n)
-    return {"split": split, "datasets": sorted(set(datasets)), "n_ddwor": n, "n_missed": k,
-            "missed_as": {c: got[c] for c in MISSED_AS}, "rate": (k / n) if n else None,
-            "upper_bound_95": ub, "limit": DDWOR_MISS_LIMIT, "passed": bool(n > 0 and ub <= DDWOR_MISS_LIMIT)}
+    """joints: (patient, reference summary, model summary) per joint of the test. Returns the
+    record a model card carries under safety.ddwor_missed_per_patient; ``datasets`` are the
+    hashes of the datasets whose external test was evaluated."""
+    from .assemble import ddwor_value
+
+    patients: set[str] = set()
+    missed: set[str] = set()
+    missed_as: Counter = Counter()
+    null_joints = 0
+    for patient, ref, pred in joints:
+        if ref != REFERENCE_CATEGORY:
+            continue
+        patients.add(patient)
+        value = ddwor_value(pred)
+        if value is False:              # any output that clears the joint of DDwoR is a miss
+            missed.add(patient)
+            missed_as[pred] += 1
+        elif value is None:             # not cleared: safe only with the planner's null contract
+            null_joints += 1
+    n, k = len(patients), len(missed)
+    return {"unit": "patient", "split": split, "datasets": sorted(set(datasets)), "n_patients": n,
+            "n_missed": k, "missed_as": dict(sorted(missed_as.items())), "null_joints": null_joints,
+            "null_means": "not_cleared", "point_estimate": (k / n) if n else None,
+            "upper_bound_95": upper_bound(k, n),
+            "limits": {"point_estimate": POINT_LIMIT, "upper_bound_95": BOUND_LIMIT},
+            "passed": passes(k, n)}
 
 
 def is_reference_ddwor(record: dict[str, Any]) -> bool:
@@ -84,25 +123,27 @@ def is_reference_ddwor(record: dict[str, Any]) -> bool:
     return False
 
 
-def reference_ddwor_joints(labels: Iterable[dict[str, Any]], split: str = "external_test") -> int:
-    """Number of joints (subject and side; image- and joint-level records of one joint count
-    once) whose reference is DDwoR, in one split of an imported dataset (labels.jsonl)."""
-    return len({(r.get("subject_ref"), r.get("side")) for r in labels
-                if r.get("split") == split and is_reference_ddwor(r)})
+def reference_ddwor_patients(labels: Iterable[dict[str, Any]], split: str = "external_test") -> set[str]:
+    """Patients with at least one reference-DDwoR joint in one split of an imported dataset."""
+    return {r.get("subject_ref") for r in labels if r.get("split") == split and is_reference_ddwor(r)}
 
 
 def check_model_card(card: dict[str, Any]) -> list[str]:
     """Problems of the safety gate for a model card (empty = met or not applicable)."""
     if not set(card.get("outputs") or []) & set(DISC_OUTPUTS):
         return []
-    m = (card.get("safety") or {}).get("ddwor_missed_as_normal_or_ddwr")
+    m = (card.get("safety") or {}).get(METRIC_KEY)
     if not m:
-        return ["safety metric ddwor_missed_as_normal_or_ddwr missing for a model with disc outputs"]
+        return [f"safety metric {METRIC_KEY} missing for a model with disc outputs"]
     probs = []
     if m.get("split") != "external_test":
         probs.append("the safety metric must come from the external test")
-    n, k = int(m.get("n_ddwor") or 0), int(m.get("n_missed") or 0)
-    ub = upper_bound(k, n)                # recomputed: the card's own 'passed' is not trusted
-    if not (n > 0 and ub <= DDWOR_MISS_LIMIT):
-        probs.append(f"DDwoR read as normal or ddwr: {k} of {n}, upper bound {ub:.4f} > {DDWOR_MISS_LIMIT}")
+    if m.get("unit") != "patient":
+        probs.append("the safety metric is counted per patient")
+    n, k = int(m.get("n_patients") or 0), int(m.get("n_missed") or 0)
+    if not passes(k, n):                 # recomputed: the card's own 'passed' is not trusted
+        point = f"{k / n:.4f}" if n else "none"
+        probs.append(f"DDwoR given ddwor = false: {k} of {n} patients, point estimate {point} (limit "
+                     f"{POINT_LIMIT}), upper bound {upper_bound(k, n):.4f} (limit {BOUND_LIMIT}); "
+                     f"at least {minimum_patients(k)} patients are needed with {k} misses")
     return probs

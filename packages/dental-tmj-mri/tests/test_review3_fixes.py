@@ -271,7 +271,9 @@ def test_3d_pixel_above_0_7_mm_gives_mm_unavailable(tmp_path):
     _nifti_cohort(src)                                                  # 1 mm pixels
     res = import_dataset(_nifti_manifest(tmp_path, "coarse3d"), src, tmp_path / "out", **_prov(tmp_path, src))
     rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
-    assert {(r["mm"]["mm_outputs"], r["mm"]["reason"]) for r in rows} == {("mm_unavailable", "inplane_pixel_gt_0_7mm")}
+    assert {r["mm"]["mm_outputs"] for r in rows} == {"mm_unavailable"}
+    assert all("inplane_pixel_gt_0_7mm" in r["mm"]["reasons"] for r in rows)
+    assert all("scale_not_from_original_mr_dicom" in r["mm"]["reasons"] for r in rows)   # H5, 2026-11-06
     assert res.card["splits"]["mm_metric_items"] == {} and res.card["counts"]["items_mm_unavailable"] == 4
 
 

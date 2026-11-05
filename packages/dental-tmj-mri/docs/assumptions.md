@@ -7,9 +7,12 @@ decisions of 2026-10-31 (items 13–16, `docs/inputs/decisions-2026-10-31.md`) a
 items 2 and 11 of the same clarification, 20–25 our readings of items 4, 6, 8 and 9;
 `docs/inputs/answers-2026-11-03.md`) and the decisions of 2026-11-05 (item 26, the invariant the
 clinician put into the register; items 27–30 our readings of items 1, 3 and 4 entered under the
-register rule; `docs/inputs/decisions-2026-11-05b.md`). Engineering numbers of the import stay
-in ADR-0009, not here (decision 2026-11-05, item 2). By decision of the clinician this file
-contains exactly these items. Where no fact is available, the most cautious option is taken.
+register rule; `docs/inputs/decisions-2026-11-05b.md`) and the decisions of 2026-11-06 (items
+27 and 30 narrowed to what the clinician left open, item 29 withdrawn, items 31–35 our readings
+of items 1 and 3 entered under the register rule; `docs/inputs/decisions-2026-11-06.md`).
+Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
+decision of the clinician this file contains exactly these items. Where no fact is available,
+the most cautious option is taken.
 
 **Register rule** (decision 2026-11-03, item 3): every basis that is our assumption is written
 both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and in this file.
@@ -88,30 +91,50 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     crosses a joint box. The cut is measured from the most anterior joint of the study, and a
     cut that would enter any joint box is refused, so the volume is excluded instead
     (`deid/face.py` `deface`, `CutCrossesJointBox`).
-27. The temporal-bone centre of the joint box (decision 2026-11-05, item 1) is read as the
-    midpoint of the line from the 12:00 point of the fossa roof to the lowest posterior point
-    of the eminence base (the line of the secondary 12:00 method, §4.2). Until stage (а) finds
-    these landmarks, a box around a TMJ series is centred on the joint reference of its study
-    (the mean centre of that side's sagittal series, closed and open mouth together), and the
-    whole-head template path uses centres defined once on the template with the same reading
-    (`deid/crop.py` `temporal_anchor`, `localize define`).
+27. The centre of the joint box is placed by the clinician (decisions 2026-11-05, item 1, and
+    2026-11-06, item 2): anterior-posterior midway between the roof of the fossa (12:00) and
+    the apex of the eminence (its lowest point), superior-inferior at the level of the apex.
+    Our reading is only the left-right coordinate: midway between the two points, which lie on
+    the same central sagittal slice. Until stage (а) finds these landmarks, a box around a TMJ
+    series is centred on the joint reference of its study (the mean centre of that side's
+    sagittal series, closed and open mouth together), and the whole-head template path uses
+    centres defined once on the template the same way (`deid/crop.py` `temporal_anchor`,
+    `localize define`).
 28. "2D series" / "3D volume" (decision 2026-11-05, item 1) are told apart by MRAcquisitionType
     (DICOM) or the manifest attribute `acquisition`; an unknown type is checked as 3D, the
     stricter rule (`deid/crop.py` `box_inside_volume`, `datasets/sources.py`).
-29. The size of the condylar head for the scale of an unpublished 2D export without a pixel
-    size (decision 2026-11-05, item 3) is measured as the largest anterior-posterior extent,
-    row by row, of the condyle label of the image's own mask; without a condyle label the
-    scale cannot be estimated and the image is excluded. The reference size in mm is not
-    decided, so these images are excluded for now (`deid/face.py` `condyle_ap_width_px`,
-    `CONDYLE_AP_REFERENCE_MM`).
-30. The safety metric "no more than 2 % of DDwoR labelled `normal` or `ddwr`" (decision
-    2026-11-05, item 4) is counted per joint over all joints whose reference is DDwoR (summary
-    label `ddwor`, or a displaced disc with reduction "no") on the external test (a held-out
-    centre or scanner), every such joint of the named datasets; outputs `indeterminate` and
-    `not_assessable` are not misses (H7 counts them). It is met when the one-sided 95 % exact
-    (Clopper–Pearson) upper bound of the share is ≤ 2 % — the template rates the probability
-    after controls by the upper bound of the confidence interval — so at least 149 DDwoR
-    joints are needed when none is missed (`validation.py`).
+29. Withdrawn on 2026-11-06 (decision 2026-11-06, item 1): there is no anatomical scale, so the
+    condylar head is not measured; an unpublished 2D dataset without a pixel size is not
+    imported.
+30. The safety metric is the clinician's (decision 2026-11-06, item 3): per patient, only on a
+    consensus or surgical reference; a miss is any output that gives `ddwor = false`; met when
+    the point estimate is ≤ 2 % and the upper bound ≤ 5 %; at least 59 / 93 / 124 patients
+    with 0 / 1 / 2 misses. Our readings: the bound is the one-sided 95 % exact (Clopper–Pearson)
+    upper bound, which yields exactly those minimum sizes; the test is the external test (a
+    held-out centre or scanner); a patient counts when at least one of his joints has a DDwoR
+    reference (summary label `ddwor`, or a displaced disc with reduction "no") and is missed
+    when any such joint gets `ddwor = false`; the reference standard is declared per dataset,
+    as published (manifest `labels.reference_standard`) (`validation.py`,
+    `datasets/integrity.py`).
+31. The anatomy-independent checks of H5 (decision 2026-11-06, item 1) are read as: "only
+    original MR images" — every file of the series has the SOP class MR or Enhanced MR and
+    ImageType value 1 ORIGINAL; "tag consistency" — PixelSpacing present, positive and
+    identical in every frame, and the same Rows × Columns and ImageOrientationPatient in every
+    frame, compared as stored, without a tolerance. A series that fails gives no millimetres
+    (its translation is not assessable); its other outputs are unaffected
+    (`ingest/classify.py` `mm_scale`, `ingest/gates.py`).
+32. A 2D export or a NIfTI source cannot be traced to an original MR image, so it gives no mm
+    outputs; the declared pixel size of a 2D export still serves the width check (H6) and the
+    0.7 mm rule (`datasets/importer.py` `_mm_status`).
+33. A NIfTI file whose spatial unit is not set has an unknown voxel size, like a missing
+    PixelSpacing: it is never measured against the joints (the face check excludes it) nor
+    localized; a file we write for an unknown pixel size carries the unit "unknown"
+    (`datasets/imageio.py`, `deid/face.py`).
+34. "null = not cleared" (decision 2026-11-06, item 3) is applied to every flag of tmj_flags,
+    not only `ddwor`; every file carries `null_means: not_cleared` (`schemas/tmj_flags.schema.json`).
+35. A 2D export has square pixels: one declared size, or, when it is unknown, one pixel unit
+    for both axes. Angles measured on a 2D export rest on this (`datasets/imageio.py`
+    `affine_2d`).
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
 (last section) and in the gate record `docs/gates/stage-0.md`, not here.

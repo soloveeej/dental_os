@@ -17,7 +17,7 @@ from . import tokens as T
 from .dicomio import FileHeader, iter_candidate_files, read_header
 from .gates import joint_availability, series_gates
 
-SCHEMA_VERSION = "0.2.0"
+SCHEMA_VERSION = "0.3.0"   # 0.3.0: mm_scale per series (H5; decision 2026-11-06, item 1)
 
 
 def make_ref(prefix: str, value: str, salt: str) -> str:
@@ -131,6 +131,7 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str, stack_key: 
         "side": {"value": "unknown", "method": "none", "evidence": [], "conflict": False},
         "mouth": mouth,
         "geometry": geom,
+        "mm_scale": C.mm_scale(headers, frames),
         "subseries": subseries,
         "qc": {"gates_failed": failed, "flags": flags + (["localizer"] if loc else [])},
         "needs_confirmation": extra_confirm,

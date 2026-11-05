@@ -86,6 +86,38 @@ def sop_kind(h: FileHeader) -> str:
     return "other"
 
 
+def mm_scale(headers: list[FileHeader], frames: list[Frame]) -> dict[str, Any]:
+    """Whether millimetres may be taken from a series (H5; decision 2026-11-06, item 1).
+
+    No anatomical check: the scale is trusted only from the DICOM itself — every file an
+    original MR image (SOP class MR or Enhanced MR, ImageType value 1 ORIGINAL) and the
+    pixel-geometry tags consistent: PixelSpacing present, positive and identical in every frame,
+    the same Rows x Columns and the same ImageOrientationPatient in every frame (identical
+    stored values, no tolerance; our reading of "tag consistency", assumption 31). A missing
+    PixelSpacing is unknown, never 1.0."""
+    reasons: list[str] = []
+    kinds = {sop_kind(h) for h in headers}
+    if not kinds or not kinds <= {"mr", "enhanced_mr"}:
+        reasons.append("not_mr_image")
+    if not headers or any(not h.image_type or h.image_type[0] != "ORIGINAL" for h in headers):
+        reasons.append("not_original_image")
+    spacings = [f.pixel_spacing for f in frames]
+    if not frames or any(ps is None for ps in spacings):
+        reasons.append("pixel_spacing_missing")
+    elif any(len(ps) != 2 or min(ps) <= 0 for ps in spacings):
+        reasons.append("pixel_spacing_not_positive")
+    elif len({tuple(ps) for ps in spacings}) > 1:
+        reasons.append("pixel_spacing_inconsistent")
+    if len({(f.rows, f.columns) for f in frames}) > 1 or any(not f.rows or not f.columns for f in frames):
+        reasons.append("matrix_inconsistent")
+    orientations = {tuple(f.iop) if f.iop is not None else None for f in frames}
+    if None in orientations:
+        reasons.append("orientation_missing")
+    elif len(orientations) > 1:
+        reasons.append("orientation_inconsistent")
+    return {"trusted": not reasons, "reasons": reasons}
+
+
 # ----------------------------------------------------------------------- sequence
 def _physics_class(h: FileHeader) -> tuple[str | None, list[str]]:
     H = HEURISTICS

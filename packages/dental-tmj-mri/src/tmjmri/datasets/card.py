@@ -91,7 +91,8 @@ def render_markdown(card: dict[str, Any]) -> str:
         f"Basis: {_counts(card['face']['by_basis'])}.",
         "",
         "## Labels",
-        f"Level: {card['labels']['level']}. Reader: {card['labels'].get('reader') or '—'}.",
+        f"Level: {card['labels']['level']}. Reader: {card['labels'].get('reader') or '—'}. "
+        f"Reference standard: {card['labels'].get('reference_standard') or 'unknown'}.",
         "",
         _table([(k, _counts(v)) for k, v in card["labels"]["native_values"].items()], ("Native label", "Values"))
         if card["labels"]["native_values"] else "No native labels.",

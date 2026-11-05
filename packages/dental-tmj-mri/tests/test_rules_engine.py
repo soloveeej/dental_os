@@ -54,7 +54,7 @@ def test_a_pending_param_is_null_and_raises(raw):
     with pytest.raises(ParamPending) as exc:
         rs.param("apex_tolerance_mm")
     assert exc.value.reason == "param_pending:apex_tolerance_mm"
-    assert criteria.translation_category(3.0, rs) == ("not_assessable", ["param_pending:apex_tolerance_mm"])
+    assert criteria.translation_category(3.0, rs, 0.5) == ("not_assessable", ["param_pending:apex_tolerance_mm"])
 
 
 def test_approved_params_have_sources(rules):
@@ -391,7 +391,8 @@ def test_translation_category_with_pixel_dependent_tolerance(rules):
     assert tc(0.5, rules, 0.4)[0] == "to_apex"
     assert tc(1.01, rules, 0.4)[0] == "beyond_apex"             # tol = max(1.0, 0.8) = 1.0
     assert tc(1.01, rules, 0.6)[0] == "to_apex"                 # tol = max(1.0, 1.2) = 1.2
-    assert tc(1.5, rules) == ("beyond_apex", ["pixel_spacing_unknown_minimum_tolerance_used"])
+    # a missing PixelSpacing is unknown, never 1.0: no millimetre, no category (decision 2026-11-06, item 1)
+    assert tc(1.5, rules) == ("not_assessable", ["pixel_spacing_unknown"])
     assert tc(None, rules)[0] == "not_assessable"
 
 

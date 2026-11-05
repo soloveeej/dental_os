@@ -6,10 +6,11 @@ superior-inferior and 40 mm left-right (the condyle is narrower medio-laterally 
 fossa-eminence span is long) - our reading (assumption 20), confirmed by the clinician on
 2026-11-05 (item 1).
 Its centre is tied to the temporal bone, not to the condyle (decision 2026-11-05, item 1), so
-that on an open-mouth image the condyle does not reach the anterior face of the box: when the
-fossa and eminence landmarks are known, the centre is the midpoint of the 12:00 point of the
-fossa roof and the lowest posterior point of the eminence base (``temporal_anchor``; the same
-two landmarks as the secondary 12:00 method; our reading, assumption 27). Until those
+that on an open-mouth image the condyle does not reach the anterior face of the box. Where it
+lies (decision 2026-11-06, item 2): anterior-posterior, midway between the roof of the fossa
+and the apex of the eminence (its lowest point, not its base); superior-inferior, at the level
+of the eminence apex (``temporal_anchor``). Left-right it is midway between the two points,
+which lie on the same central sagittal slice (our reading, assumption 27). Until those
 landmarks exist (stage а), boxes around TMJ series use the joint reference of their study
 (the centre of the joint series, fixed to the head, not following the mandible) and the
 whole-head template path uses centres defined once in the template on the same anchor.
@@ -62,10 +63,14 @@ def joint_box(center_lps_mm, size_mm=TMJ_BOX_MM) -> Box:
     return Box(c - half, c + half)
 
 
-def temporal_anchor(fossa_roof_point, eminence_base_point) -> np.ndarray:
-    """Centre of a joint box on the temporal bone: midpoint of the fossa roof (12:00) and the
-    lowest posterior point of the eminence base (decision 2026-11-05, item 1; assumption 27)."""
-    return (np.asarray(fossa_roof_point, dtype=float) + np.asarray(eminence_base_point, dtype=float)) / 2.0
+def temporal_anchor(fossa_roof_point, eminence_apex_point) -> np.ndarray:
+    """Centre of a joint box on the temporal bone (LPS mm; decision 2026-11-06, item 2):
+    anterior-posterior (y) midway between the roof of the fossa (12:00) and the apex of the
+    eminence (its lowest point), superior-inferior (z) at the level of the apex; left-right (x)
+    midway between the two (assumption 27)."""
+    roof = np.asarray(fossa_roof_point, dtype=float)
+    apex = np.asarray(eminence_apex_point, dtype=float)
+    return np.array([(roof[0] + apex[0]) / 2.0, (roof[1] + apex[1]) / 2.0, apex[2]])
 
 
 def box_inside_volume(box: Box, shape: tuple[int, ...], affine: np.ndarray, acquisition: str | None = "3D") -> bool:

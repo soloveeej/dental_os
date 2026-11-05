@@ -15,7 +15,7 @@
   "additionalProperties": true,
   "properties": {
     "schema_version": {
-      "const": "0.2.0"
+      "const": "0.3.0"
     },
     "model": {
       "type": "object",
@@ -115,25 +115,32 @@
           "pretraining_only"
         ]
       },
-      "description": "Output families of the model; required, so that a disc model cannot skip its gate by leaving them out (0.2.0). disc_position or disc_reduction require the safety metric (decision 2026-11-05, item 4); a model that only learns representations declares pretraining_only.",
+      "description": "Output families of the model; required, so that a disc model cannot skip its gate by leaving them out. disc_position or disc_reduction require the safety metric (decisions 2026-11-05, item 4, and 2026-11-06, item 3); a model that only learns representations declares pretraining_only.",
       "minItems": 1
     },
     "safety": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
-        "ddwor_missed_as_normal_or_ddwr": {
+        "ddwor_missed_per_patient": {
           "type": "object",
+          "description": "Decision 2026-11-06, item 3: per patient, on the external test with a consensus or surgical reference; a miss is any output that gives ddwor = false; passed only when the point estimate is <= 2 % and the one-sided 95 % exact upper bound <= 5 % (at least 59 / 93 / 124 patients with 0 / 1 / 2 misses). integrity.verify_model_card recomputes both from the counts and binds n_patients to the named datasets.",
           "required": [
+            "unit",
             "split",
             "datasets",
-            "n_ddwor",
+            "n_patients",
             "n_missed",
-            "rate",
+            "point_estimate",
             "upper_bound_95",
-            "limit",
+            "limits",
             "passed"
           ],
+          "additionalProperties": false,
           "properties": {
+            "unit": {
+              "const": "patient"
+            },
             "split": {
               "enum": [
                 "external_test"
@@ -147,9 +154,9 @@
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$"
               },
-              "description": "Dataset hashes whose external_test split was evaluated; each is listed in 'datasets' with that split, and n_ddwor must equal their reference DDwoR joints (integrity.verify_model_card)."
+              "description": "Dataset hashes whose external_test split was evaluated; each is listed in 'datasets' with that split."
             },
-            "n_ddwor": {
+            "n_patients": {
               "type": "integer",
               "minimum": 0
             },
@@ -162,9 +169,18 @@
               "additionalProperties": {
                 "type": "integer",
                 "minimum": 0
-              }
+              },
+              "description": "Model summaries of the missed reference-DDwoR joints (those giving ddwor = false)."
             },
-            "rate": {
+            "null_joints": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Reference-DDwoR joints given ddwor = null: not misses, safe only with the planner's null contract."
+            },
+            "null_means": {
+              "const": "not_cleared"
+            },
+            "point_estimate": {
               "type": [
                 "number",
                 "null"
@@ -173,14 +189,16 @@
             "upper_bound_95": {
               "type": "number"
             },
-            "limit": {
-              "const": 0.02
+            "limits": {
+              "const": {
+                "point_estimate": 0.02,
+                "upper_bound_95": 0.05
+              }
             },
             "passed": {
               "type": "boolean"
             }
-          },
-          "description": "Share of reference DDwoR joints the model outputs as normal or ddwr on the external test; gate: one-sided 95 % exact upper bound <= 0.02 (validation.py)."
+          }
         }
       }
     }

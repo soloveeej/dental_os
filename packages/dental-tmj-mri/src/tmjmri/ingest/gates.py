@@ -127,13 +127,20 @@ def joint_availability(side: str, series: list[dict[str, Any]]) -> dict[str, Any
         "failed_gates": refs(present, lambda s: bool(s["qc"]["gates_failed"]) or not side_slices_ok(s)),
     }
     open_confident = [s for s in sag if s["series_ref"] in groups["open_sag"] and s["mouth"]["method"] == "description_tokens"]
+    open_mm = [s for s in sag if s["series_ref"] in groups["open_sag"] and s["mm_scale"]["trusted"]]
     disc_ok = bool(groups["closed_sag_pd_t1"])
     gates = {
         "disc_closed": _gate(disc_ok, ["no_closed_pd_or_t1_sagittal"] + failed_codes),
         "reduction": _gate(disc_ok and bool(groups["open_sag"]),
                            ["no_open_mouth_sagittal"] if disc_ok else ["no_closed_pd_or_t1_sagittal"],
                            None if open_confident else ["mouth_state_inferred_from_order"]),
-        "translation": _gate(bool(groups["open_sag"]), ["no_open_mouth_sagittal"],
+        # H5 (decision 2026-11-06, item 1): millimetres only from an open-mouth series whose
+        # scale the DICOM itself vouches for (original MR image, consistent pixel tags)
+        "translation": _gate(bool(open_mm),
+                             ["no_open_mouth_sagittal"] if not groups["open_sag"] else
+                             ["mm_scale_not_trusted"] + sorted({f"mm_scale:{r}" for s in sag
+                                                                if s["series_ref"] in groups["open_sag"]
+                                                                for r in s["mm_scale"]["reasons"]}),
                              ["eminence_in_fov_not_checked"]),
         "direction_ml": _gate(bool(groups["closed_cor"]), ["no_coronal"]),
         "effusion": _gate(bool(groups["closed_fluid_sensitive"]), ["no_fluid_sensitive_closed_series"],

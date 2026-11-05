@@ -21,7 +21,16 @@ from .rules import aggregate, criteria
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
 SCHEMA_VERSION = "0.3.0"          # tmj_findings (0.3.0: decision 2026-11-03, rules 0.4.0)
-FLAGS_SCHEMA_VERSION = "0.3.0"    # tmj_flags (0.3.0: effusion_present, decision 2026-11-03, item 0)
+FLAGS_SCHEMA_VERSION = "0.4.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3)
+# The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
+# summary that is not ddwor gives null, which the planner must treat as "not cleared"
+# (decision 2026-11-06, item 3); the safety metric of stage (а) counts a miss as ddwor = false.
+DDWOR_CLEARING = ("normal", "ddwr")
+
+
+def ddwor_value(summary: str) -> bool | None:
+    """Planner flag ddwor of one joint summary: True, False (cleared) or None (not cleared)."""
+    return True if summary == "ddwor" else (False if summary in DDWOR_CLEARING else None)
 RESEARCH = "research"
 
 
@@ -83,7 +92,11 @@ class JointInput:
     # (chord, mm; decision 2026-10-31 items 5 and 8)
     translation_mm: float | None = None
     apex_offset_mm: float | None = None         # Delta of section 4.6, + anterior of the apex
-    open_pixel_spacing_mm: float | None = None  # for apex_tolerance_mm = max(1.0, 2 x pixel)
+    # Pixel sizes of the series the millimetres come from: the inventory's PixelSpacing, and only
+    # when its mm_scale is trusted (original MR image, consistent tags; H5). None = unknown,
+    # never 1.0 (decision 2026-11-06, item 1): every mm value of that series is then ignored.
+    open_pixel_spacing_mm: float | None = None  # also for apex_tolerance_mm = max(1.0, 2 x pixel)
+    closed_pixel_spacing_mm: float | None = None
     disc_shift_mm: float | None = None          # disc vs temporal bone, closed -> open (stuck disc)
     disc_moves: str = "unknown"                 # used only when disc_shift_mm is not measured
     coronal_available: bool = False
@@ -232,9 +245,21 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     pdec = rules.decide("position_detail", pattern=pattern, ml=ml, sagittal=sagittal)
 
     # ---------------------------------------------------------------- opening (4.3, 4.6)
-    tcat, treasons = (criteria.translation_category(j.apex_offset_mm, rules, j.open_pixel_spacing_mm)
+    # Millimetres only with the pixel size of their series known (decision 2026-11-06, item 1:
+    # a missing PixelSpacing is unknown, never 1.0); a value without it is dropped, not used.
+    mm_open = j.open_pixel_spacing_mm is not None
+    mm_both = mm_open and j.closed_pixel_spacing_mm is not None
+    translation_mm = j.translation_mm if mm_both else None
+    apex_offset_mm = j.apex_offset_mm if mm_open else None
+    disc_shift_mm = j.disc_shift_mm if mm_both else None
+    mm_dropped = [name for name, v, ok in (("translation_mm", j.translation_mm, mm_both),
+                                           ("apex_offset_mm", j.apex_offset_mm, mm_open),
+                                           ("disc_shift_mm", j.disc_shift_mm, mm_both)) if v is not None and not ok]
+    tcat, treasons = (criteria.translation_category(apex_offset_mm, rules, j.open_pixel_spacing_mm)
                       if j.open_slices else ("not_assessable", ["no_open_mouth_series"]))
-    is_open = criteria.opened(j.translation_mm, rules) if j.open_slices else "unknown"
+    if mm_dropped:
+        treasons = sorted(set(treasons + ["pixel_spacing_unknown"]))
+    is_open = criteria.opened(translation_mm, rules) if j.open_slices else "unknown"
 
     # ---------------------------------------------------------------- disc, open mouth
     open_trace: list[dict] = []
@@ -250,8 +275,8 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         opening = oa["opening"]
         open_trace.append(_trace(oa))
         open_reasons += oa.reasons + treasons
-        if j.disc_shift_mm is not None:
-            disc_moves, dm_reasons = criteria.disc_motion(j.disc_shift_mm, rules)
+        if disc_shift_mm is not None:
+            disc_moves, dm_reasons = criteria.disc_motion(disc_shift_mm, rules)
         else:
             disc_moves, dm_reasons = j.disc_moves, []
         if disc_moves == "unknown":
@@ -354,7 +379,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     # translation_mm is reported as a number without classification.
     condyle_mobility = _meta("assessed" if tcat != "not_assessable" else "not_assessable", treasons)
     condyle_mobility.update({"translation_category": tcat, "mobility": tcat,
-                             "condyle_translation_mm": j.translation_mm, "apex_offset_mm": j.apex_offset_mm})
+                             "condyle_translation_mm": translation_mm, "apex_offset_mm": apex_offset_mm})
 
     # ---------------------------------------------------------------- effusion (4.7)
     if not j.effusion_assessed:
@@ -404,12 +429,15 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
 
     # ---------------------------------------------------------------- condyle position (4.11)
     cfp_slices = []
+    mm_closed = j.closed_pixel_spacing_mm is not None
     for sp in j.joint_spaces:
-        idx, cat = criteria.pullinger(sp.posterior_mm, sp.anterior_mm, rules)
-        cfp_slices.append({"slice_role": sp.role, "anterior_space_mm": sp.anterior_mm,
-                           "posterior_space_mm": sp.posterior_mm,
+        ant, post = (sp.anterior_mm, sp.posterior_mm) if mm_closed else (None, None)
+        idx, cat = criteria.pullinger(post, ant, rules)
+        cfp_slices.append({"slice_role": sp.role, "anterior_space_mm": ant, "posterior_space_mm": post,
                            "index_pct": None if idx is None else round(idx, 2), "category": cat})
-    if cfp_slices:
+    if cfp_slices and not mm_closed:
+        condyle_fossa = _meta("not_assessable", ["research_parameter", "pixel_spacing_unknown"])
+    elif cfp_slices:
         condyle_fossa = _meta("assessed", ["research_parameter"])
     else:
         condyle_fossa = _meta("not_implemented", ["no_model_yet"])
@@ -442,7 +470,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
 
     # ---------------------------------------------------------------- instrument data (rule 1)
     jma_result, jma_reasons = criteria.jma_comparison(
-        j.translation_mm, clin.jma_max_opening_chord_mm if clin else None,
+        translation_mm, clin.jma_max_opening_chord_mm if clin else None,
         clin.jma_interval_days if clin else None, rules)
     instrument_check = {"comparison": "jma_chord_vs_mri_chord", "result": jma_result,
                         "reasons": sorted(set(jma_reasons))}
@@ -610,7 +638,7 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
     joints = []
     for j in findings["joints"]:
         summary = j["disc_closed"]["summary"]
-        ddwor = True if summary == "ddwor" else (False if summary in ("normal", "ddwr") else None)
+        ddwor = ddwor_value(summary)
         # the open-mouth slice shows (non-)reduction; fall back to the closed-mouth slice
         ddwor_block = j["disc_open"] if j["disc_open"].get("evidence") else j["disc_closed"]
         os_ = j["osseous"]
@@ -646,5 +674,8 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
                    "rules_version": findings["rules_version"], "rules_sha256": findings["rules_sha256"],
                    "findings_ref": None},
         "intended_use": INTENDED_USE,
+        # interface contract (decision 2026-11-06, item 3): only false clears; null never does,
+        # for every flag (assumption 34)
+        "null_means": "not_cleared",
         "joints": joints,
     }

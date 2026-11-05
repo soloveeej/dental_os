@@ -208,7 +208,8 @@ def discover_dicom(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
                         detected=detected,
                         geometry={"plane": s["plane"]["label"], "center_lps_mm": s["geometry"]["center_lps_mm"],
                                   "subseries": s.get("subseries", []), "fov_mm": s["geometry"]["fov_mm"],
-                                  "study_ref": st["study_ref"], "side_conflict": s["side"]["conflict"]},
+                                  "study_ref": st["study_ref"], "side_conflict": s["side"]["conflict"],
+                                  "mm_scale": s["mm_scale"]},
                         notes=list(notes))
             if s["is_localizer"]:
                 item.excluded = "localizer"
@@ -217,6 +218,11 @@ def discover_dicom(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
                 item.excluded = f"not_mr_image:{s['sop_class']}"
             elif s["plane"]["label"] in ("unknown", "mixed") or s["geometry"]["center_lps_mm"] is None:
                 item.excluded = "no_patient_geometry"
+            elif s["geometry"]["pixel_spacing_mm"] is None:
+                # a missing PixelSpacing is unknown, never 1.0 (decision 2026-11-06, item 1): the
+                # series cannot become a NIfTI without inventing a pixel size, nor be placed
+                # against the joints, so it is excluded
+                item.excluded = "pixel_spacing_unknown"
             items.append(item)
     return items, doc, private
 

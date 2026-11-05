@@ -42,13 +42,10 @@ from ..ingest.gates import LARGE_FOV_MM
 # margins), so their limit is 240 mm. An unknown plane gets the stricter limit (assumption 22).
 FOV_2D_BILATERAL_MM = 240.0
 BILATERAL_2D_PLANES = ("coronal", "oblique_coronal", "axial", "oblique_axial")
-# Decision 2026-11-05, item 3: a 2D export without a pixel size is accepted unmeasured only
-# when it is already published (a public dataset). For unpublished images the scale is
-# estimated from the size of the condylar head instead, and the estimated width must not
-# exceed 140 mm. The reference size of the head is a [PARAM] still pending: while it is None,
-# unpublished 2D exports without a pixel size are excluded (the face cannot be ruled out).
-FOV_2D_ESTIMATED_MAX_MM = 140.0
-CONDYLE_AP_REFERENCE_MM: float | None = None   # [PARAM] pending (assumption 29: what is measured)
+# Decision 2026-11-05, item 3, and 2026-11-06, item 1: a 2D export without a pixel size is
+# accepted unmeasured only when it is already published (a public dataset). No anatomical
+# scale is used: the size of the condylar head varies more (2-4 times) than the widths to be
+# told apart (120 vs 200 mm), so an unpublished 2D dataset without a pixel size is not imported.
 
 FACE_CUT_MM = 35.0   # ours (ADR-0009): cut plane distance anterior to the joint reference
 SLAB_MAX_MM = 60.0   # ours (ADR-0009): a TMJ slab (e.g. 16 slices x 3.5 mm = 52.5 mm) is thinner
@@ -110,18 +107,6 @@ class CutCrossesJointBox(ValueError):
     """A defacing cut would enter a joint box (decision 2026-11-05, item 2): exclude instead."""
 
 
-def condyle_ap_width_px(condyle: np.ndarray) -> int | None:
-    """Largest anterior-posterior extent, in pixels, of the condyle label of a sagittal 2D
-    image (rows = superior-inferior, columns = anterior-posterior: a 2D export is declared
-    with image_right anterior or posterior, ``imageio.affine_2d``), measured row by row;
-    None when there is no condyle label (assumption 29)."""
-    m = np.asarray(condyle, dtype=bool)
-    while m.ndim > 2:
-        m = m[..., 0]
-    widths = [int(np.flatnonzero(r)[-1] - np.flatnonzero(r)[0] + 1) for r in m if r.any()]
-    return max(widths) if widths else None
-
-
 def fov_limit_2d(plane: str | None) -> float:
     """Widest accepted 2D export for its plane (decision 2026-11-03, item 4)."""
     return FOV_2D_BILATERAL_MM if plane in BILATERAL_2D_PLANES else LARGE_FOV_MM
@@ -129,16 +114,17 @@ def fov_limit_2d(plane: str | None) -> float:
 
 def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | None,
               n_dims_image: int = 3, spacing_known: bool = True, plane: str | None = None,
-              published: bool = False, condyle_ap_px: int | None = None) -> dict[str, Any]:
+              published: bool = False) -> dict[str, Any]:
     """Return {risk: yes|no|unknown, basis, anterior_reach_mm} for one volume.
 
     A single 2D slice cannot be rendered as a face and TMJ datasets hold lateral slices; but a
     2D export with a known pixel size wider than the limit of its plane (``fov_limit_2d``) may
     be a whole-head slice (risk "yes", excluded: a 2D image is never defaced). Without a pixel
-    size (decision 2026-11-05, item 3): a published image is kept unmeasured; for an
-    unpublished one the width is estimated from the condylar head (``condyle_ap_px`` against
-    CONDYLE_AP_REFERENCE_MM) and must not exceed 140 mm; without the estimate the risk is
-    unknown (excluded). Checks are automatic, nothing waits for the QA sheet."""
+    size a published image is kept unmeasured and an unpublished one is unknown (excluded; the
+    import refuses such a dataset before this point, decision 2026-11-06, item 1). A volume
+    whose voxel size is unknown (its unit not set, assumption 33) cannot be measured against the
+    joints: unknown, excluded.
+    Checks are automatic, nothing waits for the QA sheet."""
     if n_dims_image == 2:
         if spacing_known:
             a = np.asarray(affine, dtype=float)
@@ -148,14 +134,9 @@ def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | 
             return {"risk": "no", "basis": "single_2d_slice", "anterior_reach_mm": None}
         if published:
             return {"risk": "no", "basis": "single_2d_slice_fov_unknown", "anterior_reach_mm": None}
-        if CONDYLE_AP_REFERENCE_MM is None:
-            return {"risk": "unknown", "basis": "fov_unknown_scale_reference_pending", "anterior_reach_mm": None}
-        if not condyle_ap_px:
-            return {"risk": "unknown", "basis": "fov_unknown_no_condyle_measure", "anterior_reach_mm": None}
-        est = CONDYLE_AP_REFERENCE_MM / float(condyle_ap_px) * max(shape[0], shape[1])
-        if est > FOV_2D_ESTIMATED_MAX_MM:
-            return {"risk": "yes", "basis": "estimated_fov_2d", "anterior_reach_mm": None}
-        return {"risk": "no", "basis": "single_2d_slice_estimated_fov", "anterior_reach_mm": None}
+        return {"risk": "unknown", "basis": "fov_unknown_unpublished", "anterior_reach_mm": None}
+    if not spacing_known:
+        return {"risk": "unknown", "basis": "voxel_size_unknown", "anterior_reach_mm": None}
     if ref is None:
         return {"risk": "unknown", "basis": "no_joint_reference", "anterior_reach_mm": None}
     a = np.asarray(affine, dtype=float)

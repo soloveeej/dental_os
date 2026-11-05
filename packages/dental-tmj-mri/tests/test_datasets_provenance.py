@@ -305,9 +305,12 @@ def test_2d_pixel_above_0_7_mm_excludes_and_the_qa_sheet_never_blocks(tmp_path):
     data["id"] = "fine"
     data["orientation_2d"].update(pixel_spacing_mm=0.5, verified=False)  # 32 mm; orientation never checked by hand
     card = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", ocr=False, **_prov(tmp_path, src)).card
-    assert card["counts"]["items_kept"] == 12 and card["counts"]["items_mm_unavailable"] == 0
+    assert card["counts"]["items_kept"] == 12
     assert card["gate_stage1"]["reasons"] == ["burned_in_text_not_screened"]   # nothing waits for the sheet
-    assert sum(card["splits"]["mm_metric_items"].values()) == 12
+    # H5 (decision 2026-11-06, item 1): a declared pixel size of a 2D export serves the width
+    # and 0.7 mm checks only; millimetres need an original MR image (assumption 32)
+    assert card["counts"]["items_mm_unavailable"] == 12 and card["splits"]["mm_metric_items"] == {}
+    assert "mm_outputs_need_original_mr_dicom" in card["limitations"]
 
 
 def _wide_2d_cohort(root: Path, size) -> None:
@@ -346,7 +349,7 @@ def test_dataset_hash_is_verified_and_recorded_in_model_cards(tmp_path):
     ref = dataset_reference(res.out_dir, ["val", "train"])
     assert ref == {"dataset_id": "for_model", "dataset_sha256": res.card["import"]["outputs_sha256"],
                    "manifest_sha256": res.card["dataset"]["manifest_sha256"], "splits": ["train", "val"]}
-    card = {"schema_version": "0.2.0", "model": {"name": "pretraining_encoder", "version": "0.0.1"},
+    card = {"schema_version": "0.3.0", "model": {"name": "pretraining_encoder", "version": "0.0.1"},
             "code": {"git_sha": "b" * 40, "git_dirty": False}, "datasets": [ref],
             "intended_use": "research_use_only", "outputs": ["pretraining_only"]}
     assert not validation_errors("model_card", card)

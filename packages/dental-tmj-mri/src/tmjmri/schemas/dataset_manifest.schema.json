@@ -402,6 +402,15 @@
           "type": "string",
           "description": "Who produced the reference labels (as published)."
         },
+        "reference_standard": {
+          "enum": [
+            "single_reader",
+            "consensus",
+            "surgical",
+            "unknown"
+          ],
+          "description": "Reference standard of the labels as published (default unknown). The safety metric of the disc model counts only a consensus or surgical reference (decision 2026-11-06, item 3)."
+        },
         "fields": {
           "type": "array",
           "items": {
