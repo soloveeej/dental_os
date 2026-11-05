@@ -1,0 +1,198 @@
+# Stage 1 — gate record
+
+Date: 2026-10-31; independent review and fixes 2026-11-01; the clinician's decisions on the
+open items applied 2026-11-01 (ADR-0010); clarification 3 (decided 2026-11-03) applied
+2026-11-05 (ADR-0011); the decisions of 2026-11-05 (evening) applied the same day (ADR-0012).
+Started on the clinician's instruction after gate 0
+("переходь до етапу 1 згідно нашого плану"). Status: **part A (everything that does not need
+data) done; gate open — no labelled TMJ cohort has arrived.** Design: ADR-0009.
+
+## Deliverables (docs/plan.md, stage 1)
+
+| Deliverable | Where | Status |
+|---|---|---|
+| One importer per dataset (format → NIfTI + JSON tech tags + mapped labels) | `tmjmri dataset import`; manifests in `src/tmjmri/datasets/manifests/` | Done as three adapters (DICOM + joint table, 2D exports + image labels, NIfTI + masks) driven by one manifest per dataset; templates ready; IXI manifest written (layout unverified, face policy undecided) |
+| Data cards | `data_card.json` (schema) + `data_card.md` per import | Done |
+| `tmjmri inventory` reports | `inventory.json` per DICOM import | Done |
+| PHI audit reports | data card `phi` block: scan of every shareable file (source strings, NIfTI header text, sidecar keys); DICOM audit of the source reported separately; OCR of written pixels with `--ocr` | Done; suspected burned-in text excludes the item; OCR required before a 2D dataset passes |
+| DVC tracking | content hashes: source archive, date and checksum, importer commit, `files.sha256` and the dataset hash in the data card; salt in a key store; `model_card.schema.json`; `tmjmri dataset verify` | **Replaced** by content hashes — accepted 2026-11-01 with four conditions, all implemented and tested (ADR-0009, decision 8; ADR-0010) |
+| Defacing or exclusion of series showing the face | `deid/face.py`, applied per volume in the import | Done (cut plane from the joints of the same study; one-joint and no-reference rules; exclusion when the face cannot be placed); no exemption for public data; IXI only as TMJ crops, blocked until a confirmed joint localization exists (2026-11-01) |
+| Splitting Enhanced MR objects with per-frame TE / orientation | — | Conditional: built when a cohort needs it |
+| Reformatting 3D isotropic series to oblique-sagittal / coronal | `ingest/reformat.py` | Done; the oblique planes need the condyle axis from stage (а) |
+| Patient-level splits | `datasets/splits.py`; `splits.json` per import | Done (stable hash thresholds — patients added later never move; external centres held out; balance per stratum reported; leakage check on the written records) |
+
+Found and fixed on the way: dcm2niix writes the acquisition time into the NIfTI `descrip`
+field even with `-ba y`; every output NIfTI is now scrubbed, also in the stage-0
+`tmjmri convert` (ADR-0009, decision 6; risk R9).
+
+## Independent review (2026-11-01)
+
+A reviewer who had not written the code checked it against six requirements (no identifiers
+in the shareable folder or the terminal; blank NIfTI header text; no face; unknown values
+stop the import; masks exact; LPS/RAS correct) with scenario scripts. It found 11 problems
+plus minor ones. All were fixed before the first stage-1 commit; each fix has a test.
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | **Blocker.** Face volumes kept when one or no joint was known | No joint reference → the face cannot be placed → volume excluded; one joint → only a sagittal slab over that joint is kept, everything else that reaches forward is defaced | `test_without_joint_reference_the_face_cannot_be_placed_and_the_volume_is_excluded`, `test_one_known_joint_keeps_only_a_sagittal_slab_over_it` |
+| 2 | **Blocker.** Patient refs recomputable: the salt was built from the manifest id and seed | Random secret salt (at first in `<id>.private/`; since 2026-11-01 in a key store apart from the data, reused by every re-import) | `test_refs_use_a_secret_salt_and_can_be_kept_across_imports` |
+| 3 | **Blocker.** DICOM photographs and screen captures without patient geometry exported | Only MR / Enhanced MR objects with patient geometry are imported | `test_non_mr_dicom_objects_are_excluded` |
+| 4 | Burned-in text detected by OCR but still published | Suspected items excluded; local copy and review sheet in `.private`; without OCR the card says the pixels were not screened | `test_ocr_excludes_images_with_burned_in_text` |
+| 5 | Mask values rounded (1.6 → disc), NaN silently excluded | Masks must hold finite integers, otherwise the import stops | `test_non_integer_masks_stop_the_import` |
+| 6 | The mask's own affine ignored (disc moved 29 mm with a flipped axis) | Flips and permutations reoriented exactly; any other mismatch excludes the item and removes its image; labels are never resampled | `test_mask_with_flipped_axis_is_reoriented_exactly`, `test_mask_off_the_image_grid_excludes_the_item_and_its_image` |
+| 7 | Joint reference pooled across visits (cut plane moved 35 mm forward) | Reference per study; same-side centres more than 20 mm apart → no reference | `test_joint_reference_refuses_pooled_visits`, `test_face_bearing_series_are_defaced_with_the_reference_of_their_own_study` |
+| 8 | Source paths in terminal tracebacks; crashes exited with the "PHI leak" code | Unexpected errors print only the error type (exit 7); unmapped values only say a local error note was written | `test_cli_failure_prints_no_source_paths` |
+| 9 | Free text copied to shareable files (`keep_only` fields, attributes without a map) | Every regex/table attribute needs a value map (patient key, age and field strength excepted; numbers parsed); `keep_only` needs a map; every shareable file is scanned for source strings | `test_unmapped_source_text_is_refused`, `test_output_scan_finds_source_strings_and_header_text` |
+| 10 | 4D or colour volumes aborted the import (cine series) | QA tiles reduce extra dimensions | `test_4d_volume_does_not_abort_the_import` |
+| 11 | `tmjmri convert` left unscrubbed files when a later series failed | Scrub after every series and on failure | `test_convert_scrubs_files_when_a_later_series_fails` |
+| — | Minor: NIfTI without orientation accepted; the PHI gate counted the source audit, not the output; splits moved when patients were added; missing PatientID silently split by study; a table side guessed from an arbitrary row; EXIF orientation ignored, one 2D orientation per dataset | Excluded; output scan counts, source audit reported separately; stable thresholds; gate reason `patient_grouping_uncertain`; only values all rows agree on; EXIF applied and orientation per side | `test_nifti_without_orientation_is_excluded`, `test_adding_patients_never_moves_existing_ones`, `test_missing_patient_id_blocks_the_gate`, `test_exif_orientation_and_per_side_orientation` |
+
+The reviewer's scenario scripts were re-run after the fixes: one-joint and two-visit studies
+are defaced with nothing left in front of the cut plane, refs cannot be recomputed, photographs
+are excluded, masks stop or land with 0 mm shift, cine series import, failures print no paths.
+
+Readings taken during the fixes (the clinician may change them):
+- OCR also fires on texture, so it can exclude a real image; the excluded items stay on the
+  local machine with a review sheet (`.private/qa_ocr_excluded.png`).
+- Splits are stable rather than exactly balanced; the balance per stratum is in the data card.
+- `tmjmri convert` (stage 0) is for local use only: its outputs are not face-checked; anything
+  that leaves the machine goes through `tmjmri dataset import`.
+- The leakage check sees patient keys only: one person under two record numbers is not
+  detectable (R18).
+
+## Decisions of 2026-11-01 (ADR-0010)
+
+The clinician answered every open item (`docs/inputs/decisions-2026-11-01.md`):
+
+1. **IXI** — option (б): no exemption for public data; IXI only as TMJ crops from a joint
+   localization the QA sheet confirms (any method). Face policy `public_source_exempt` removed;
+   IXI manifest `crop_to_joints`, import blocked (exit 5) until a localization exists.
+2. **Content hashes instead of DVC** — accepted with conditions, all implemented:
+   - data card: what the source was received as (`--archive`; kind, size, SHA-256; file names
+     stay local), the date received (`--received`), how many source files were found in it,
+     the importer commit, its clean state and a hash of the package; otherwise the gate is
+     not met;
+   - a re-import of the same source gives the same `files.sha256` and the same split (tested
+     for 2D, NIfTI and DICOM sources on different dates, `tests/test_datasets_provenance.py`);
+     `provenance.json` binds the data card to the dataset hash;
+   - the salt of the refs is in a key store apart from the data (`datasets/keys.py`);
+   - model cards record each dataset by its hash (`model_card.schema.json`,
+     `integrity.dataset_reference`, `integrity.verify_model_card`).
+   A second independent review of these changes found 13 problems (the archive file name
+   reaching the shareable card; the card not bound to the dataset hash; a wrong commit
+   reported as clean; any file accepted as the archive; masks not cut with a defaced image;
+   and smaller ones); all fixed and tested (ADR-0009, "Independent review").
+3. **Clinical follow-ups of gate 0** — rules 0.3.0, clinical-definitions v2.1: the secondary
+   12:00 method uses the construction of Shaefer et al. 2012 (the angle is measured at the
+   reference point where the perpendicular from the midpoint meets the condyle — the former
+   `segment_midpoint` option measured it at the condylar centre and was corrected);
+   `apex_tolerance_mm` branches confirmed and its basis recorded; Tanaka DOI confirmed; two of
+   our rules approved.
+4. ADR-0007 accepted. 5. Risk scales approved as preliminary (to be merged with dental-ct's).
+6. The clinician creates the GitHub repository.
+
+## Gate criteria
+
+| Criterion | Status |
+|---|---|
+| ≥ 1 labelled TMJ cohort imported | **Open** — none received (requests: «наукова робота») |
+| 100 % of its series classified | Checked automatically per import (data card `classification_check`); passes on synthetic cohorts |
+| Zero PHI leaks | Checked automatically per import (output scan); passes on synthetic cohorts |
+
+Each import writes a `gate_stage1` block (met / reasons) into its data card. Since 2026-11-01
+the block also requires the received archive or files and their date
+(`source_archive_not_recorded`), every source file found in them
+(`source_not_from_received_files`), received files matching the checksums a manifest declares
+(`received_file_not_declared_by_manifest`) and a known, clean importer commit
+(`importer_commit_unknown`, `importer_uncommitted_changes`). Since 2026-11-05 (ADR-0011) the
+split proportions must lie within ±5 percentage points of the ratios
+(`split_proportions_outside_tolerance`), and nothing waits for a person: the reason
+`qa_sheet_not_verified` of 2D datasets is gone (automatic checks; the QA sheet is for optional
+viewing). A DUA source with identifying data does not get a data card at all: the version is
+quarantined (exit 8).
+
+## Clarification 3 (decided 2026-11-03, applied 2026-11-05; ADR-0011)
+
+The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 2026-11-05
+(`docs/inputs/answers-2026-11-03.md`, `docs/inputs/decisions-2026-11-05.md`):
+
+- **Clinical (rules 0.4.0, clinical-definitions v2.2):** Table 2 of Ahmad & Schiffman 2016 as the
+  source of the disc definitions (assumption 6 confirmed) and of the binary effusion criterion
+  (Westesson & Brooks only as fallback); the secondary perpendicular translated to the condylar
+  centre with Shaefer's point recorded; DCS-05 (method conflict → indeterminate, provisional);
+  the PB line as our reading with the tangent control; assumptions 17–19 and the register rule;
+  pseudocyst size by the structure of the criteria; Larheim names confirmed secondarily.
+- **2D datasets:** automatic checks only; width limit 200 mm (oblique-sagittal) / 240 mm
+  (coronal, axial); a pixel > 0.7 mm excludes; unknown pixel → `mm_unavailable`, outside the
+  mm-metric test sets.
+- **Source PHI:** a DUA version with identifying data is quarantined (nothing written, a local
+  record and a draft notice to the owner), unless the DUA allows de-identification by us; in a
+  public dataset the affected items are excluded and a draft notice to the platform is written.
+- **OCR:** two passes (the second at twice the resolution must find the word at the same place);
+  text in the joint box excludes, text only on the margins keeps the crop to the box (mask
+  cropped with it); local records hold keyed hashes, never the text; review copies optional.
+- **Splits:** external test = a whole held-out centre or scanner; ±5 % proportions; balance by
+  adding patients only.
+- **Cloud folder:** marked by `tmjmri dataset cloud-init`; `convert`, `dataset import` and
+  `examples` refuse it; `tmjmri dataset export` is its only writer and re-runs a PHI audit and a
+  face check itself (the joint reference is now recorded with every face decision).
+- **Risk:** acceptability matrix on the dental-ct template with the seven hazards and the gate
+  rule for critical and high hazards (`docs/risk-analysis.md`).
+- **Joint localization (IXI):** baseline built — affine registration to a whole-head template
+  with joint boxes defined once (`tmjmri localize define`), automatic QA, crops of the boxes
+  only, deterministic (re-import gives the same `files.sha256`, tested). Still blocked: the three
+  QA thresholds are pending [PARAM]s, no whole-head template is available in this environment
+  (nilearn's is brain-only, template hosts unreachable), and the SynthRAD2025 CT path needs its
+  data and a mandible model.
+- **Consents:** all cohort authors consented to any use (reported 2026-11-05); recorded in
+  `docs/data-licenses.md` and the cohort templates.
+- **Independent review of these changes (2026-11-05):** 3 blockers (export of a dataset whose
+  pixels were not screened; burned-in annotation treated as fixed under recipient
+  de-identification; links and `..` into the cloud folder), 4 major (other writers into the
+  cloud folder; check-level identifiers and dates not quarantining; nine safeguards without a
+  failing test; `crop_to_joints` ignored for DICOM) and minor ones — all fixed with tests; a
+  mutation run removing 22 safeguards is caught by the tests (ADR-0011).
+
+## Decisions of 2026-11-05, evening (ADR-0012)
+
+- **Joint box:** axes confirmed; centre on the temporal bone (`crop.temporal_anchor`,
+  assumption 27); "entirely inside the volume" for 3D only — a 2D acquisition (MRAcquisitionType
+  or the manifest attribute) is checked in-plane (assumption 28). The acquisition type now
+  reaches the item attributes, the sidecar and the localizer (it did not before: the
+  attribute was declared in the manifest schema but never read).
+- **Invariant:** no defacing cut crosses a joint box (assumption 26); the cut is measured from
+  the most anterior joint; a cut that would enter a box is refused and the volume excluded.
+- **2D without a pixel size:** published → kept unmeasured; unpublished → width estimated from
+  the condylar head of its mask, ≤ 140 mm; the reference head size is pending, so unpublished
+  ones are excluded for now; the exporter recomputes the rule (head re-measured on the
+  written mask, "unmeasured" also from the card).
+- **Severities and safety metric:** H1 S4, H6 outside the scale, H8 S4 (R22); safety gate of
+  stage (а) — ≤ 2 % of DDwoR output as `normal` or `ddwr` — enforced on model cards
+  (`validation.py`, `integrity.verify_model_card`; assumption 30).
+- **Consent:** de-identification on our side allowed for the requested cohorts
+  (`recipient_deidentification: allowed` in the templates).
+
+## Self-check (prompt §14)
+
+| Question | Answer |
+|---|---|
+| Thresholds or norms with a source or a [PARAM]? | 2026-11-05 (evening): the new numbers are the clinician's (140 mm, 2 %); the reference size of the condylar head is a pending [PARAM] (null), so unpublished 2D exports without a pixel size are excluded; the one-sided 95 % bound is our reading (assumption 30). 2026-11-05: the new numbers are the clinician's (200/240 mm, 0.7 mm, ±5 %, box 50 × 50 × 40 mm with our reading of the axes, provisional); the three QA thresholds of the joint localization are pending [PARAM]s (null), so the crop path refuses to run; OCR adds no threshold (the second pass is at twice the resolution of the first). Before: no clinical threshold was added; the decided values of 2026-11-01 carry their basis (`apex_tolerance_mm`: assumption, provisional). Engineering heuristics (face cut plane 35 mm, slab 60 mm, joint spread 20 mm, over-joint margin 5 mm, split ratios, minimum length of searched strings) are labelled "ours" in code and in ADR-0009; the 2D large-FOV limit reuses the stage-0 value (ADR-0004); the secondary-construction guards use no number |
+| Indeterminate / not assessable states? | Unmapped values stop the import; reduction is not derived without a clean closed/open pair (reason recorded); external labels keep `opening_adequacy = not_assessable`; mm outputs not assessable when a 2D dataset has no pixel size; a face that cannot be placed excludes the volume |
+| Side checked? | DICOM: stage-0 resolution, a conflict makes the series unclassified; a table side is used only when all rows of the patient agree; 2D / NIfTI: side declared by the dataset and compared with detection where possible |
+| No PHI in code, logs, tests, examples? | Synthetic data only; shareable outputs hold refs salted with a secret kept in a key store apart from the data, no paths, patient keys or received file names, and are scanned after writing (tested); terminal output holds no identifiers, also on unexpected errors (tested); the local-only folder is owner-only |
+| Tests pass, versions pinned, reproducible? | 298 tests pass on Python 3.11 (locked versions) and 3.13 (2026-11-05, evening; 284 earlier that day, 242 on 2026-11-01); a mutation run removing the 15 new safeguards of ADR-0012 one at a time is caught by the tests; SimpleITK added to the lock (extra `localize`), the other pins unchanged; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
+| Limitations and decision-support label? | Data cards carry limitations and gate reasons; no report format changed |
+| No accuracy claims without data? | None |
+| Section 4 unchanged? | Changed only as the clinician decided on 2026-11-01 (four follow-up points; rules 0.3.0, clinical-definitions v2.1), on 2026-11-03 (clarification 3; rules 0.4.0, clinical-definitions v2.2) and on 2026-11-05 (the safety metric in 4.14, its wording only; clinical-definitions v2.3); label targets are the rule domains |
+
+## Open
+
+- A labelled TMJ cohort (gate criterion 1).
+- The GitHub repository: created by the clinician, but `dental-tmj-mri` is not visible to this
+  session (only `dental_os` is).
+- IXI crops: the QA thresholds of the joint localization, a whole-head template with its joint
+  boxes, and (main path) SynthRAD2025 with a mandible model.
+- The H4 gate (pseudo-ID mix-up) is built with the integration.
+- The reference size of the condylar head for unpublished 2D exports without a pixel size; the
+  anchor point of the box (assumption 27) and the form of the safety bound (assumption 30) to
+  be confirmed.

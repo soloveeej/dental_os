@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv*/
+build/
+dist/
+
+# Data never enters the repository (PHI hygiene, licences).
+data/
+*.dcm
+*.nii
+*.nii.gz
+*.zip
+private/
+*.private/
+*.private.txt
+*_private.csv
+private_map.csv
+# Key store of the refs (datasets/keys.py): never in a repository
+*.salt
+salt.txt
+
+# Outputs
+runs/
+outputs/

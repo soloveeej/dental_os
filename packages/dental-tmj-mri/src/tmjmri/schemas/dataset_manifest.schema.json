@@ -1,0 +1,574 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dental-tmj-mri.local/schemas/dataset_manifest.schema.json",
+  "title": "Dataset manifest (stage 1 import)",
+  "description": "Describes one external dataset: licence, layout, where each attribute comes from, label mapping, splits and face policy. Written per dataset (src/tmjmri/datasets/manifests/); ADR-0009.",
+  "type": "object",
+  "required": [
+    "manifest_version",
+    "id",
+    "name",
+    "access",
+    "licence",
+    "source",
+    "attributes",
+    "labels",
+    "splits",
+    "face_policy",
+    "use"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "manifest_version": {
+      "const": "0.1.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "template",
+        "unverified_layout",
+        "verified_layout"
+      ],
+      "description": "verified_layout only after an import of the real files passed."
+    },
+    "access": {
+      "enum": [
+        "open",
+        "dua"
+      ]
+    },
+    "homepage": {
+      "type": "string"
+    },
+    "citation": {
+      "type": "string"
+    },
+    "licence": {
+      "type": "object",
+      "required": [
+        "name",
+        "non_commercial",
+        "no_derivatives",
+        "cloud_processing",
+        "verified_on"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "non_commercial": {
+          "type": "boolean"
+        },
+        "no_derivatives": {
+          "type": "boolean"
+        },
+        "share_alike": {
+          "type": "boolean"
+        },
+        "cloud_processing": {
+          "enum": [
+            "allowed",
+            "allowed_in_writing",
+            "forbidden",
+            "unknown"
+          ]
+        },
+        "verified_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "attribution": {
+          "type": "string"
+        },
+        "recipient_deidentification": {
+          "enum": [
+            "allowed",
+            "not_allowed",
+            "unknown"
+          ],
+          "description": "Whether the DUA allows de-identification on the recipient's side. Unless 'allowed', identifying data in the source DICOM files quarantine the delivered version (decision 2026-11-03, item 7)."
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "format"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "enum": [
+            "dicom_tree",
+            "nifti",
+            "image_2d"
+          ]
+        },
+        "include": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Globs relative to the source root (POSIX). Default: every file."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "path_regex": {
+          "type": "string",
+          "description": "Python regex with named groups, matched (search) on the relative POSIX path of each item."
+        },
+        "table": {
+          "type": "object",
+          "required": [
+            "path",
+            "key_column",
+            "item_key"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "CSV (UTF-8) relative to the source root."
+            },
+            "key_column": {
+              "type": "string"
+            },
+            "item_key": {
+              "type": "string",
+              "pattern": "^(name|stem|group:[A-Za-z_][A-Za-z0-9_]*|patient_id|patient_id\\+side)$",
+              "description": "What the key column holds: 'name', 'stem' or 'group:<regex group>' (file sources); 'patient_id' (one row per patient, side-specific columns via `when: {side: R}`) or 'patient_id+side' (one row per joint, side in side_column) for dicom_tree."
+            },
+            "side_column": {
+              "type": "string"
+            },
+            "side_map": {
+              "type": "object",
+              "additionalProperties": {
+                "enum": [
+                  "R",
+                  "L"
+                ]
+              }
+            }
+          }
+        },
+        "masks": {
+          "type": "object",
+          "required": [
+            "path_regex",
+            "replace",
+            "values"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "path_regex": {
+              "type": "string",
+              "description": "Regex matched on the image path."
+            },
+            "replace": {
+              "type": "string",
+              "description": "Replacement (re.sub) giving the mask path."
+            },
+            "values": {
+              "type": "object",
+              "additionalProperties": {
+                "enum": [
+                  "background",
+                  "disc",
+                  "condyle",
+                  "fossa",
+                  "eminence",
+                  "temporal_bone",
+                  "effusion",
+                  "ignore"
+                ]
+              },
+              "description": "Native integer value (as string) -> structure."
+            }
+          }
+        },
+        "archives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "sha256"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "retained_options": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "dates",
+              "institution",
+              "device"
+            ]
+          },
+          "description": "DICOM PS3.15 retain options the data owner applied by agreement (dates, institution, device identity): such elements are not counted as leaks of the source."
+        },
+        "acknowledged_findings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "description": "Check-level codes of the DICOM source audit that are expected for this dataset by agreement (e.g. patientid_present when PatientID holds the owner's pseudonym). Any other check-level finding counts as identifying data (decision 2026-11-03, item 7)."
+        }
+      }
+    },
+    "attributes": {
+      "type": "object",
+      "required": [
+        "patient"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "patient": {
+          "$ref": "#/$defs/attr"
+        },
+        "side": {
+          "$ref": "#/$defs/attr"
+        },
+        "mouth": {
+          "$ref": "#/$defs/attr"
+        },
+        "sequence": {
+          "$ref": "#/$defs/attr"
+        },
+        "fat_suppression": {
+          "$ref": "#/$defs/attr"
+        },
+        "plane": {
+          "$ref": "#/$defs/attr"
+        },
+        "center": {
+          "$ref": "#/$defs/attr"
+        },
+        "vendor": {
+          "$ref": "#/$defs/attr"
+        },
+        "model": {
+          "$ref": "#/$defs/attr"
+        },
+        "field_T": {
+          "$ref": "#/$defs/attr"
+        },
+        "age_years": {
+          "$ref": "#/$defs/attr"
+        },
+        "sex": {
+          "$ref": "#/$defs/attr"
+        },
+        "acquisition": {
+          "$ref": "#/$defs/attr",
+          "description": "MRAcquisitionType (2D/3D): a 2D series is checked in-plane only for 'joint box inside the volume' (decision 2026-11-05, item 1)."
+        }
+      }
+    },
+    "orientation_2d": {
+      "type": "object",
+      "required": [
+        "image_right",
+        "image_down",
+        "pixel_spacing_mm",
+        "verified"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "image_right": {
+          "enum": [
+            "anterior",
+            "posterior"
+          ]
+        },
+        "image_down": {
+          "enum": [
+            "inferior",
+            "superior"
+          ]
+        },
+        "pixel_spacing_mm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "true when the declared orientation was checked on the QA sheet. Never required: the 2D checks are automatic and the QA sheet is kept for optional viewing only (decision 2026-11-03, item 4)."
+        },
+        "by_side": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "L": {
+              "type": "object",
+              "required": [
+                "image_right",
+                "image_down"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "image_right": {
+                  "enum": [
+                    "anterior",
+                    "posterior"
+                  ]
+                },
+                "image_down": {
+                  "enum": [
+                    "inferior",
+                    "superior"
+                  ]
+                }
+              }
+            },
+            "R": {
+              "type": "object",
+              "required": [
+                "image_right",
+                "image_down"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "image_right": {
+                  "enum": [
+                    "anterior",
+                    "posterior"
+                  ]
+                },
+                "image_down": {
+                  "enum": [
+                    "inferior",
+                    "superior"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "Per-side display orientation when the exports of one joint are mirrored; an image without a side is then excluded."
+        }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "required": [
+        "level"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "none",
+            "image",
+            "joint"
+          ]
+        },
+        "reader": {
+          "type": "string",
+          "description": "Who produced the reference labels (as published)."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "native"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "description": "Name of the native label as kept in labels.jsonl."
+              },
+              "native": {
+                "$ref": "#/$defs/attr"
+              },
+              "when": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Apply only to items whose attribute equals this value, e.g. {mouth: closed}."
+              },
+              "keep_only": {
+                "type": "boolean",
+                "description": "Store the native value, map nothing (e.g. a clinical flag that is not a target)."
+              },
+              "map": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "description": "Native value -> {label target: value}."
+              }
+            }
+          }
+        },
+        "derive": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "reduction_from_closed_open_pair"
+            ]
+          }
+        }
+      }
+    },
+    "splits": {
+      "type": "object",
+      "required": [
+        "seed",
+        "ratios"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ratios": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "stratify": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "center",
+              "label"
+            ]
+          }
+        },
+        "external_test_centers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Held-out centres: their patients form external_test (a whole centre, not a hash share; decision 2026-11-03, item 9)."
+        },
+        "external_test_scanners": {
+          "type": "array",
+          "description": "Held-out scanners: every patient with any series from one of them is external_test (decision 2026-11-03, item 9). Values as mapped (vendor, model); model optional = any model of that vendor.",
+          "items": {
+            "type": "object",
+            "required": [
+              "vendor"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "vendor": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "face_policy": {
+      "enum": [
+        "check",
+        "crop_to_joints",
+        "undecided"
+      ],
+      "description": "check: face check per volume, defacing or exclusion (ADR-0009, decision 5). crop_to_joints: whole-head NIfTI volumes imported only as crops of the two joint boxes from the joint localization with automatic QA (decisions 2026-11-01, item 1 and 2026-11-03, item 6; needs --joint-template; refused while the QA thresholds are pending). undecided: blocked. Public data are not exempt."
+    },
+    "use": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "attr": {
+      "type": "object",
+      "required": [
+        "from"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "enum": [
+            "regex",
+            "table",
+            "constant",
+            "detected",
+            "dicom_patient_id"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "Regex group or table column."
+        },
+        "value": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "map": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "description": "Native value -> our value; a native value missing here is an import error."
+        }
+      }
+    }
+  }
+}

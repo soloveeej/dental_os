@@ -1,0 +1,64 @@
+# TEMPLATE for a cohort received as 2D images (PNG/JPG exports) with image-level labels,
+# e.g. normal/ADD on closed- and open-mouth images (label-mapping.md, Yu et al. 2024 row).
+# The display orientation and the pixel size are not in such files: they are declared here
+# and marked verified only after the QA sheet of the real images was checked.
+manifest_version: "0.1.0"
+id: template_image2d_cohort
+name: "TEMPLATE — 2D image cohort with image-level labels"
+status: template
+access: dua
+licence:
+  name: "Data-use agreement (fill in)"
+  non_commercial: true
+  no_derivatives: true
+  cloud_processing: unknown
+  # consent of the cohort authors to any use reported on 2026-11-05: record its date and where it
+  # is kept in 'quote', and set cloud_processing from it (docs/data-licenses.md)
+  # decision 2026-11-05, item 5: the consent of the cohort authors to any use includes de-identification
+  # on our side; set 'unknown' for any other DUA dataset until its agreement says so
+  recipient_deidentification: allowed
+  verified_on: "2026-10-31"
+source:
+  format: image_2d
+  include: ["**/*.png", "**/*.jpg"]
+  path_regex: '(?P<patient>[A-Za-z0-9]+)/(?P<side>[LR])_(?P<mouth>closed|open)\.(?:png|jpg)$'
+  table:
+    path: labels.csv
+    key_column: image
+    item_key: name
+attributes:
+  patient: {from: regex, key: patient}
+  side: {from: regex, key: side, map: {L: L, R: R}}
+  mouth: {from: regex, key: mouth, map: {closed: closed, open: open}}
+  sequence: {from: constant, value: PD}
+  plane: {from: constant, value: oblique_sagittal}
+  center: {from: table, key: hospital, map: {H1: hospital_1, H2: hospital_2}}   # fill in: the owner's codes
+orientation_2d:
+  image_right: anterior
+  image_down: inferior
+  pixel_spacing_mm: null              # unknown -> every mm output of this dataset is not assessable
+  verified: false
+labels:
+  level: image
+  reader: "fill in"
+  fields:
+    - name: disc_position
+      native: {from: table, key: label}
+      when: {mouth: closed}
+      map:
+        normal: {disc_closed.category: normal}
+        ADD: {disc_closed.category: displaced}
+    - name: disc_position
+      native: {from: table, key: label}
+      when: {mouth: open}
+      map:
+        normal: {disc_open.iz_position: between}
+        ADD: {disc_open.iz_position: anterior}
+  derive: [reduction_from_closed_open_pair]
+splits:
+  seed: template-image2d-v1
+  ratios: {train: 0.7, val: 0.15, test: 0.15}
+  stratify: [center, label]
+  external_test_centers: []
+face_policy: check
+use: [stage_a_disc_position_reduction]

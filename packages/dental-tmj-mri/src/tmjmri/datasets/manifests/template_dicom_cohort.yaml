@@ -1,0 +1,65 @@
+# TEMPLATE for a cohort received as DICOM studies plus a label table with one row per joint.
+# Copy to <cohort_id>.yaml when the data arrive, fill in licence, table columns and the
+# native label values exactly as the owner's dictionary spells them (data-requests.md, item 3),
+# set status: unverified_layout, run `tmjmri dataset import`, look at the data card and the QA
+# sheet, then set status: verified_layout. Values below are placeholders of the RDC/TMD
+# vocabulary (Ahmad et al. 2009), not of any real cohort.
+manifest_version: "0.1.0"
+id: template_dicom_cohort
+name: "TEMPLATE — DICOM cohort with joint-level labels"
+status: template
+access: dua
+licence:
+  name: "Data-use agreement (fill in: date and reference of the owner's letter)"
+  non_commercial: true
+  no_derivatives: true
+  cloud_processing: unknown          # 'allowed_in_writing' once the owner agrees (answers, question 3)
+  # consent of the cohort authors to any use reported on 2026-11-05: record its date and where it
+  # is kept in 'quote', and set cloud_processing from it (docs/data-licenses.md)
+  # decision 2026-11-05, item 5: the consent of the cohort authors to any use includes de-identification
+  # on our side; set 'unknown' for any other DUA dataset until its agreement says so
+  recipient_deidentification: allowed
+  verified_on: "2026-10-31"
+source:
+  format: dicom_tree
+  # What the owner's de-identification keeps by agreement (decision 2026-11-03, item 7). Any
+  # other identifying finding of the source audit quarantines the delivered version. Fill in
+  # from the DUA, e.g. retained_options: [dates] (Retain Longitudinal Temporal Information) and
+  # acknowledged_findings: [patientid_present] (PatientID holds the owner's pseudonym).
+  retained_options: []
+  acknowledged_findings: []
+  table:
+    path: labels.csv                 # relative to the source root
+    key_column: patient_id           # the pseudonymous PatientID used in the DICOM files
+    item_key: patient_id+side
+    side_column: joint
+    side_map: {right: R, left: L}
+attributes:
+  patient: {from: dicom_patient_id}
+  center: {from: table, key: center, map: {A: centre_a, B: centre_b}}   # fill in: the owner's centre codes
+labels:
+  level: joint
+  reader: "fill in: readers, experience, calibration, consensus (data-requests.md, item 4)"
+  fields:
+    - name: disc_diagnosis
+      native: {from: table, key: disc_diagnosis}
+      map:
+        normal: {disc_closed.summary: normal}
+        ddwr: {disc_closed.summary: ddwr}
+        ddwor: {disc_closed.summary: ddwor}
+        not_visible: {disc_closed.summary: not_visible}
+        indeterminate: {disc_closed.summary: indeterminate}
+    - name: effusion
+      native: {from: table, key: effusion}
+      map:
+        # binary = frank only (decision of 2026-10-31, item 2)
+        absent: {effusion.rdc_tmd: absent, effusion.binary: absent}
+        slight: {effusion.rdc_tmd: slight, effusion.binary: absent}
+        frank: {effusion.rdc_tmd: frank, effusion.binary: present}
+splits:
+  seed: template-dicom-v1
+  ratios: {train: 0.7, val: 0.15, test: 0.15}   # ours (ADR-0009); an external centre is better than a random test part
+  stratify: [center, label]
+  external_test_centers: []
+face_policy: check
+use: [stage_a_disc_position_reduction, stage_b_effusion]

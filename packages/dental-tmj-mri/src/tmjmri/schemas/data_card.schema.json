@@ -1,0 +1,774 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dental-tmj-mri.local/schemas/data_card.schema.json",
+  "title": "Data card of one imported dataset",
+  "description": "Written by `tmjmri dataset import`. Holds no identifiers, paths or free text from the source; items are referred to by salted refs. ADR-0009.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "dataset",
+    "licence",
+    "obligations",
+    "import",
+    "counts",
+    "composition",
+    "classification_check",
+    "phi",
+    "face",
+    "labels",
+    "splits",
+    "exclusions",
+    "gate_stage1",
+    "intended_use",
+    "limitations"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "dataset": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "access",
+        "manifest_sha256",
+        "manifest_status"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "access": {
+          "enum": [
+            "open",
+            "dua"
+          ]
+        },
+        "homepage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "citation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "manifest_status": {
+          "enum": [
+            "template",
+            "unverified_layout",
+            "verified_layout"
+          ]
+        }
+      }
+    },
+    "licence": {
+      "type": "object"
+    },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "import": {
+      "type": "object",
+      "required": [
+        "date",
+        "software",
+        "options",
+        "received",
+        "received_archives",
+        "source_files",
+        "source_bytes",
+        "content_sha256",
+        "source_coverage",
+        "archives",
+        "outputs_files",
+        "outputs_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "software": {
+          "type": "object",
+          "required": [
+            "name",
+            "version",
+            "git_sha",
+            "git_dirty",
+            "package_sha256",
+            "environment"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "git_sha": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "git_dirty": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "true = uncommitted changes in the package, so git_sha does not describe the code that ran"
+            },
+            "package_sha256": {
+              "$ref": "#/$defs/sha256",
+              "description": "SHA-256 over the source files of the running tmjmri package (independent of git)."
+            },
+            "environment": {
+              "type": "object",
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": "Tool versions (informational; explain a difference between imports)."
+            }
+          }
+        },
+        "options": {
+          "type": "object",
+          "required": [
+            "convert",
+            "ocr",
+            "qa_sheet"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "convert": {
+              "type": "boolean"
+            },
+            "ocr": {
+              "type": "boolean"
+            },
+            "qa_sheet": {
+              "type": "boolean"
+            },
+            "ocr_review": {
+              "type": "boolean",
+              "description": "Local copies of OCR-excluded items for optional review (decision 2026-11-03, item 8: nothing waits for it)."
+            }
+          }
+        },
+        "received": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date",
+          "description": "Date the source was received (decision 2026-11-01, item 2)."
+        },
+        "received_archives": {
+          "type": "array",
+          "description": "What the source was received as (archives or plain files), with checksums (decision 2026-11-01, item 2). File names are free text and stay in <id>.private/received_files.csv; the card shows a label and, when the checksum matches one the manifest declares, the manifest's name.",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "sha256",
+              "bytes",
+              "kind",
+              "declared_name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "^received_[0-9]+$"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "kind": {
+                "enum": [
+                  "zip",
+                  "tar",
+                  "file"
+                ]
+              },
+              "declared_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "source_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "content_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_coverage": {
+          "type": "object",
+          "required": [
+            "files",
+            "covered"
+          ],
+          "additionalProperties": false,
+          "description": "Source files whose content matches a received file or archive member.",
+          "properties": {
+            "files": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "covered": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "archives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "status"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "verified",
+                  "not_received"
+                ]
+              }
+            }
+          },
+          "description": "Archives with checksums declared by the manifest, matched by checksum against the received files."
+        },
+        "outputs_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputs_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 of files.sha256 (content hashes of every shareable file except the data card and the QA sheets; provenance.json included): the dataset hash a model records."
+        },
+        "localizer": {
+          "type": "object",
+          "required": [
+            "method",
+            "config_version",
+            "config_sha256",
+            "template"
+          ],
+          "description": "Joint localization of whole-head volumes imported as TMJ crops (decision 2026-11-03, item 6).",
+          "properties": {
+            "method": {
+              "type": "string"
+            },
+            "config_version": {
+              "type": "string"
+            },
+            "config_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "template": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "subjects",
+        "items",
+        "items_kept",
+        "items_excluded",
+        "label_records"
+      ],
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "composition": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer"
+        }
+      }
+    },
+    "classification_check": {
+      "type": "object",
+      "required": [
+        "attributes",
+        "items_checked",
+        "items_fully_classified",
+        "classified_pct",
+        "mismatches"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "declared",
+              "agree",
+              "disagree",
+              "undetermined"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "items_checked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "items_fully_classified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "classified_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "mismatches": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "item_ref",
+              "attribute",
+              "declared",
+              "detected"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "item_ref": {
+                "$ref": "#/$defs/ref"
+              },
+              "attribute": {
+                "type": "string"
+              },
+              "declared": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "detected": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "phi": {
+      "type": "object",
+      "required": [
+        "leaks",
+        "method",
+        "findings",
+        "source_leak_findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "leaks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "method": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "count"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "severity": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "source_leak_findings": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Identifying findings of the DICOM audit of the SOURCE (decision 2026-11-03, item 7): leak severity, plus check severity the manifest does not acknowledge (source.acknowledged_findings). Above zero a DUA version is quarantined (no data card) unless the DUA allows de-identification by the recipient; public items with them are excluded. The output is scanned separately; only output findings count as leaks."
+        },
+        "ocr": {
+          "enum": [
+            "run",
+            "not_run"
+          ]
+        }
+      }
+    },
+    "face": {
+      "type": "object",
+      "required": [
+        "policy",
+        "kept",
+        "defaced",
+        "excluded",
+        "by_basis",
+        "cut_mm"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "enum": [
+            "check",
+            "crop_to_joints",
+            "undecided"
+          ]
+        },
+        "kept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "defaced": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "by_basis": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "cut_mm": {
+          "type": "number"
+        }
+      }
+    },
+    "labels": {
+      "type": "object",
+      "required": [
+        "level",
+        "native_values",
+        "mapped_counts",
+        "derived"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "none",
+            "image",
+            "joint"
+          ]
+        },
+        "reader": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "native_values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "mapped_counts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "derived": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "masks": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "splits": {
+      "type": "object",
+      "required": [
+        "method",
+        "seed_sha256",
+        "ratios",
+        "patients",
+        "items",
+        "leakage_check"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "const": "patient_hash_threshold"
+        },
+        "seed_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "ratios": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "stratify": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "external_test_centers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "patients": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "leakage_check": {
+          "enum": [
+            "pass",
+            "fail"
+          ]
+        },
+        "by_stratum": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "external_test_scanners": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "vendor"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "vendor": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "proportions": {
+          "type": "object",
+          "required": [
+            "tolerance_pct_points",
+            "deviation_pct_points",
+            "check"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "tolerance_pct_points": {
+              "type": "number"
+            },
+            "deviation_pct_points": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            "check": {
+              "enum": [
+                "pass",
+                "fail",
+                "not_applicable"
+              ]
+            }
+          },
+          "description": "Realised share of each hash split minus its ratio, percentage points; up to +-5 acceptable (decision 2026-11-03, item 9)."
+        },
+        "mm_metric_items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Items per split whose mm outputs are available (pixel known and <= 0.7 mm); only these enter a test set for mm metrics (decision 2026-11-03, item 4)."
+        },
+        "external_test_unmatched": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Held-out centres or scanners of the manifest that no patient matched."
+        }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reason",
+          "count"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "gate_stage1": {
+      "type": "object",
+      "required": [
+        "labelled_tmj_cohort",
+        "all_series_classified",
+        "zero_phi_leaks",
+        "met",
+        "reasons"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "labelled_tmj_cohort": {
+          "type": "boolean"
+        },
+        "all_series_classified": {
+          "type": "boolean"
+        },
+        "zero_phi_leaks": {
+          "type": "boolean"
+        },
+        "met": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "intended_use": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ref": {
+      "type": "string",
+      "pattern": "^[a-z]{2}_[0-9a-f]{12}$"
+    }
+  }
+}

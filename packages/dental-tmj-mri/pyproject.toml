@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dental-tmj-mri"
+version = "0.1.0"
+description = "TMJ MRI analysis module (clinical decision support, research use only) for the Dental diagnostic and treatment planning OS"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Ivan Solovei" }]
+# Private project: no licence is granted (all rights reserved). See README.
+classifiers = ["Private :: Do Not Upload"]
+dependencies = [
+  "numpy>=1.26,<3",
+  "pydicom>=3.0,<4",
+  "jsonschema>=4.21,<5",
+  "PyYAML>=6.0,<7",
+]
+
+[project.optional-dependencies]
+# Burned-in text audit renders pixel data and calls the tesseract binary.
+ocr = ["pillow>=10.1"]
+# Stage 1 dataset import: NIfTI volumes and 2D image exports (tmjmri dataset import).
+data = ["nibabel>=5.2", "pillow>=10.1"]
+# Joint localization of whole-head volumes (crop path, decision 2026-11-03, item 6).
+localize = ["SimpleITK>=2.3,<3", "nibabel>=5.2"]
+dev = [
+  "pytest>=8",
+  "nibabel>=5.2",   # ships real vendor DICOM headers used as read-only test fixtures
+  "pillow>=10.1",
+]
+# Planned for stage (a) and later; not installed in stage 0.
+# train = ["torch", "monai", "nnunetv2", "SimpleITK"]
+
+[project.scripts]
+tmjmri = "tmjmri.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tmjmri = ["schemas/*.json", "rules/*.yaml", "datasets/manifests/*.yaml", "localize/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "slow: long-running tests (deselect with -m 'not slow')",
+  "ocr: needs the tesseract binary",
+  "dcm2niix: needs the dcm2niix binary",
+]
+addopts = "-ra"
