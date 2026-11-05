@@ -1,0 +1,88 @@
+"""Reason-code dictionary (section 2.4). The assembly script checks it against the schema regex both ways.
+
+Each entry: code -> (when it is used, requirement, report text uk, report text en).
+Prefixed codes end with ':' and take a suffix (parameter name, input id, structure, check, kind, plugin).
+"""
+REASONS = {
+    "below_resolution": (
+        "товщина чи відстань менша за межу роздільності", "R-MEAS-02",
+        "не визначено (нижче межі роздільності)", "not determined (below resolution limit)"),
+    "cej_not_found": (
+        "ЕЦМ за емаллю не знайдено, впевненість низька або ЕЦМ закрито; також у запасного ЕЦМ", "R-LMK-01",
+        "не визначено (ЕЦМ не знайдено)", "not determined (CEJ not found)"),
+    "restoration_covers_cej": (
+        "коронка чи реставрація закриває ЕЦМ; іде разом із `cej_not_found`", "R-LMK-01, R-PER-01",
+        "не визначено (ЕЦМ під реставрацією)", "not determined (CEJ covered by a restoration)"),
+    "mixed_dentition": (
+        "тимчасовий чи змінний прикус: блок за правилом 3.6", "R-QA-08",
+        "не оцінено (модель без тимчасових класів)", "not assessed (model has no primary-tooth classes)"),
+    "out_of_fov": (
+        "структура чи ділянка поза полем зору", "R-QA-06",
+        "не оцінено (поза полем зору)", "not assessed (outside the field of view)"),
+    "truncated": (
+        "структуру обрізано краєм поля зору", "R-QA-06",
+        "обмежено (обрізано краєм поля зору)", "limited (cut by the edge of the field of view)"),
+    "metal_artifact": (
+        "ділянка з металевим артефактом", "R-QA-05",
+        "обмежено або не оцінено (металевий артефакт)", "limited or not assessed (metal artefact)"),
+    "qa_rejected": (
+        "знімок відхилено QA-брамою", "R-QA-14",
+        "не оцінено (знімок відхилено контролем якості)", "not assessed (scan rejected by quality control)"),
+    "modality_mdct": (
+        "МСКТ у v1: без claims", "R-QA-13",
+        "обмежено (МСКТ: у цій версії без клінічних тверджень)", "limited (MDCT: no clinical claims in this version)"),
+    "low_confidence": (
+        "впевненість моделі чи алгоритму нижча за поріг (поріг — захисний параметр) або інтервал виміру перетинає поріг вердикту",
+        "R-GEN-02, R-FND-06",
+        "обмежено або не оцінено (низька впевненість)", "limited or not assessed (low confidence)"),
+    "uncertainty_uncalibrated": (
+        "інтервал чи ймовірність не калібровано: у клінічному режимі значення не показується, у режимі `research` — з позначкою",
+        "R-MEAS-03, R-FND-06",
+        "не оцінено (невизначеність ще не калібровано)", "not assessed (uncertainty not yet calibrated)"),
+    "review_rejected": (
+        "лікар відхилив значення чи знахідку", "R-REV-01",
+        "відхилено лікарем", "rejected by the reviewing clinician"),
+    "migrated_from_v0": (
+        "значення перенесено з виходу v0 (`limited`): воно не має інтервалу й перевірки v1", "R-EXP-07",
+        "обмежено (перенесено з v0)", "limited (migrated from v0)"),
+    "no_v3_counterpart": (
+        "ключ v0 не має відповідника у v3 (`not_assessed`)", "R-EXP-07",
+        "не оцінено (немає відповідника у v1)", "not assessed (no counterpart in v1)"),
+    "awaiting_review": (
+        "етап перевірки лікарем ще не відбувся (маніфест запуску)", "R-REV-01",
+        "очікує перевірки лікарем", "awaiting review by the clinician"),
+    "research_only": (
+        "функція працює лише в режимі `research`", "R-GEN-10",
+        "лише для дослідження", "research use only"),
+    "orientation_unconfirmed": (
+        "анатомічна орієнтація суперечить заголовку; до підтвердження лікарем", "R-QA-04",
+        "не оцінено (орієнтацію знімка не підтверджено)", "not assessed (scan orientation not confirmed)"),
+    "no_scan": (
+        "функція потребує скану IOS, а його немає", "R-FUS-01, R-LMK-05",
+        "не оцінено (немає внутрішньоротового скану)", "not assessed (no intra-oral scan)"),
+    "not_in_release": (
+        "функцію не реалізовано в цьому випуску (Tier 2 чи 3)", "R-RAD-02",
+        "не оцінюється в цій версії", "not assessed in this version"),
+    "not_in_request": (
+        "розділ не відповідає клінічному питанню (статус `not_requested`)", "R-REP-03",
+        "не запитано", "not requested"),
+    "param_pending:": (
+        "параметр (поріг, норма, запас) не затверджено; суфікс — назва параметра. Наслідок — за видом (розділ 2.5): "
+        "вердикт вимкнено; захисний параметр діє зі стартовим значенням; оцінка моделі — `limited`", "R-GEN-03",
+        "параметр «…» ще не затверджено", "parameter '…' not yet approved"),
+    "dependency:": (
+        "вхід виміру не оцінено чи обмежено; суфікс — ID входу", "R-MEAS-08",
+        "не оцінено (залежить від «…»)", "not assessed (depends on '…')"),
+    "no_class:": (
+        "у моделі немає класу структури; суфікс — структура", "R-QA-06, R-SEG-05",
+        "не оцінено (модель не має класу «…»)", "not assessed (model has no class for '…')"),
+    "qa_limited:": (
+        "обмеження QA; суфікс — ID перевірки (QA05 тощо)", "R-QA-14",
+        "обмежено (контроль якості: …)", "limited (quality control: …)"),
+    "ood:": (
+        "поза навчальним розподілом; суфікс — device, voxel, age, edentulous, metal, modality", "R-QA-15",
+        "обмежено або не оцінено (поза навчальними даними: …)", "limited or not assessed (outside training data: …)"),
+    "plugin_error:": (
+        "помилка плагіна; суфікс — назва плагіна", "R-PLG-01",
+        "не оцінено (помилка модуля «…»)", "not assessed (module '…' failed)"),
+}

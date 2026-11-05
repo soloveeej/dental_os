@@ -1,0 +1,1193 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://dental-ct.local/schema/run_manifest.v1.schema.json",
+ "title": "dental-ct run manifest, schema v1",
+ "description": "One per run: <study_id>_run_manifest.json. Holds wall-clock times and the hashes of all outputs; outputs do not point back at the manifest, so they stay byte-identical between runs (R-GEN-04, R-GEN-07).",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schema_version",
+  "kind",
+  "run_id",
+  "study_id",
+  "input_sha256",
+  "mode",
+  "software",
+  "environment",
+  "models",
+  "configs",
+  "seed",
+  "started_at",
+  "finished_at",
+  "stages",
+  "outputs",
+  "exit_status",
+  "reason"
+ ],
+ "properties": {
+  "schema_version": {
+   "type": "string",
+   "pattern": "^1\\.[0-9]+\\.[0-9]+$"
+  },
+  "kind": {
+   "const": "dentalct.run_manifest"
+  },
+  "run_id": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{32}$"
+  },
+  "study_id": {
+   "$ref": "ct_result.v3.schema.json#/$defs/study_id"
+  },
+  "input_sha256": {
+   "$ref": "ct_result.v3.schema.json#/$defs/sha256"
+  },
+  "mode": {
+   "enum": [
+    "clinical",
+    "research"
+   ]
+  },
+  "software": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "version",
+    "lock_sha256"
+   ],
+   "properties": {
+    "name": {
+     "const": "dentalct"
+    },
+    "version": {
+     "type": "string"
+    },
+    "git": {
+     "type": "string"
+    },
+    "lock_sha256": {
+     "$ref": "ct_result.v3.schema.json#/$defs/sha256"
+    }
+   }
+  },
+  "environment": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "python",
+    "platform",
+    "device",
+    "deterministic",
+    "deployment_profile"
+   ],
+   "properties": {
+    "python": {
+     "type": "string"
+    },
+    "platform": {
+     "type": "string"
+    },
+    "device": {
+     "enum": [
+      "cpu",
+      "cuda"
+     ]
+    },
+    "gpu": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "cuda": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "torch": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "deterministic": {
+     "type": "boolean"
+    },
+    "deployment_profile": {
+     "enum": [
+      "A_onprem",
+      "B_eu_server",
+      "dev",
+      "runpod_open_data"
+     ]
+    }
+   }
+  },
+  "models": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "sha256",
+     "registry_status"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "sha256": {
+      "$ref": "ct_result.v3.schema.json#/$defs/sha256"
+     },
+     "registry_status": {
+      "enum": [
+       "validated",
+       "not_validated",
+       "research"
+      ]
+     }
+    }
+   }
+  },
+  "configs": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "sha256"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "sha256": {
+      "$ref": "ct_result.v3.schema.json#/$defs/sha256"
+     }
+    }
+   }
+  },
+  "seed": {
+   "type": "integer"
+  },
+  "started_at": {
+   "type": "string",
+   "format": "date-time"
+  },
+  "finished_at": {
+   "type": "string",
+   "format": "date-time"
+  },
+  "stages": {
+   "type": "array",
+   "minItems": 13,
+   "maxItems": 13,
+   "prefixItems": [
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "ingest"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "qa"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "deidentify"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "normalize"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "segment"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "landmarks"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "measure"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "detect"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "longitudinal"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "fuse"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "plugins"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "report_export"
+      }
+     }
+    },
+    {
+     "$ref": "#/$defs/stage",
+     "properties": {
+      "name": {
+       "const": "review"
+      }
+     }
+    }
+   ],
+   "items": false
+  },
+  "outputs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "file",
+     "sha256",
+     "schema"
+    ],
+    "properties": {
+     "file": {
+      "type": "string"
+     },
+     "sha256": {
+      "$ref": "ct_result.v3.schema.json#/$defs/sha256"
+     },
+     "schema": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    }
+   }
+  },
+  "exit_status": {
+   "enum": [
+    "ok",
+    "limited",
+    "rejected",
+    "failed"
+   ]
+  },
+  "reason": {
+   "$ref": "ct_result.v3.schema.json#/$defs/reasons"
+  },
+  "warnings": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "$defs": {
+  "artefact": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "sha256"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "sha256": {
+     "$ref": "ct_result.v3.schema.json#/$defs/sha256"
+    }
+   }
+  },
+  "stage": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "version",
+    "status",
+    "reason",
+    "inputs",
+    "outputs",
+    "seconds"
+   ],
+   "properties": {
+    "name": {
+     "enum": [
+      "ingest",
+      "qa",
+      "deidentify",
+      "normalize",
+      "segment",
+      "landmarks",
+      "measure",
+      "detect",
+      "longitudinal",
+      "fuse",
+      "plugins",
+      "report_export",
+      "review"
+     ]
+    },
+    "version": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "done",
+      "skipped",
+      "failed",
+      "not_requested"
+     ]
+    },
+    "reason": {
+     "$ref": "ct_result.v3.schema.json#/$defs/reasons"
+    },
+    "inputs": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/artefact"
+     }
+    },
+    "outputs": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/artefact"
+     }
+    },
+    "seconds": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "peak_memory_mb": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "warnings": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "passes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "name",
+       "status",
+       "reason",
+       "inputs",
+       "outputs"
+      ],
+      "properties": {
+       "name": {
+        "enum": [
+         "header",
+         "anatomy"
+        ]
+       },
+       "status": {
+        "enum": [
+         "done",
+         "skipped",
+         "failed",
+         "not_requested"
+        ]
+       },
+       "reason": {
+        "$ref": "ct_result.v3.schema.json#/$defs/reasons"
+       },
+       "inputs": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/artefact"
+        }
+       },
+       "outputs": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/artefact"
+        }
+       },
+       "seconds": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "minimum": 0
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "status": {
+           "not": {
+            "const": "done"
+           }
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "reason": {
+           "minItems": 1
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "status": {
+           "enum": [
+            "not_requested"
+           ]
+          }
+         },
+         "required": [
+          "status"
+         ]
+        },
+        "then": {
+         "properties": {
+          "reason": {
+           "const": [
+            "not_in_request"
+           ]
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    "plugins": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "name",
+       "version",
+       "status",
+       "reason"
+      ],
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "version": {
+        "type": "string"
+       },
+       "status": {
+        "enum": [
+         "done",
+         "failed",
+         "not_requested"
+        ]
+       },
+       "reason": {
+        "$ref": "ct_result.v3.schema.json#/$defs/reasons"
+       }
+      },
+      "allOf": [
+       {
+        "if": {
+         "properties": {
+          "status": {
+           "not": {
+            "const": "done"
+           }
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "reason": {
+           "minItems": 1
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "status": {
+           "const": "done"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "reason": {
+           "maxItems": 0
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "properties": {
+          "status": {
+           "enum": [
+            "not_requested"
+           ]
+          }
+         },
+         "required": [
+          "status"
+         ]
+        },
+        "then": {
+         "properties": {
+          "reason": {
+           "const": [
+            "not_in_request"
+           ]
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "status": {
+        "const": "done"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "outputs": {
+        "minItems": 1
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "status": {
+        "enum": [
+         "skipped",
+         "failed",
+         "not_requested"
+        ]
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "reason": {
+        "minItems": 1
+       }
+      }
+     }
+    },
+    {
+     "description": "A failed pass fails its stage (D36).",
+     "if": {
+      "properties": {
+       "passes": {
+        "contains": {
+         "properties": {
+          "status": {
+           "const": "failed"
+          }
+         }
+        }
+       }
+      },
+      "required": [
+       "passes"
+      ]
+     },
+     "then": {
+      "properties": {
+       "status": {
+        "const": "failed"
+       }
+      }
+     }
+    },
+    {
+     "description": "not_requested means 'not asked by the clinical question' (section 2.3); a stage missing from the release is skipped with not_in_release.",
+     "if": {
+      "properties": {
+       "status": {
+        "enum": [
+         "not_requested"
+        ]
+       }
+      },
+      "required": [
+       "status"
+      ]
+     },
+     "then": {
+      "properties": {
+       "reason": {
+        "const": [
+         "not_in_request"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "allOf": [
+  {
+   "description": "A clinical run: profile A (v1, A31), deterministic, at least one model and only validated ones.",
+   "if": {
+    "properties": {
+     "mode": {
+      "const": "clinical"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "models": {
+      "minItems": 1,
+      "items": {
+       "properties": {
+        "registry_status": {
+         "const": "validated"
+        }
+       }
+      }
+     },
+     "environment": {
+      "properties": {
+       "deterministic": {
+        "const": true
+       },
+       "deployment_profile": {
+        "const": "A_onprem"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "description": "Developer machines and RunPod only see open data and phantoms (Q5 a, 3.7).",
+   "if": {
+    "properties": {
+     "environment": {
+      "properties": {
+       "deployment_profile": {
+        "enum": [
+         "runpod_open_data",
+         "dev"
+        ]
+       }
+      }
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "study_id": {
+      "pattern": "^(pub|phantom):"
+     },
+     "mode": {
+      "const": "research"
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "stages": {
+      "prefixItems": [
+       true,
+       true,
+       true,
+       true,
+       {
+        "properties": {
+         "status": {
+          "const": "done"
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "models": {
+      "minItems": 1
+     }
+    }
+   }
+  },
+  {
+   "description": "Any failed stage makes the run failed.",
+   "if": {
+    "properties": {
+     "stages": {
+      "contains": {
+       "properties": {
+        "status": {
+         "const": "failed"
+        }
+       }
+      }
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "exit_status": {
+      "const": "failed"
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "exit_status": {
+      "enum": [
+       "limited",
+       "rejected",
+       "failed"
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "reason": {
+      "minItems": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "exit_status": {
+      "const": "ok"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "reason": {
+      "maxItems": 0
+     }
+    }
+   }
+  },
+  {
+   "description": "The doctor's review is never 'not requested' (rule 3.2): done, or skipped while awaiting review or in research.",
+   "properties": {
+    "stages": {
+     "prefixItems": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      {
+       "anyOf": [
+        {
+         "properties": {
+          "status": {
+           "const": "done"
+          }
+         }
+        },
+        {
+         "properties": {
+          "status": {
+           "const": "skipped"
+          },
+          "reason": {
+           "contains": {
+            "enum": [
+             "awaiting_review",
+             "research_only"
+            ]
+           }
+          }
+         }
+        },
+        {
+         "properties": {
+          "status": {
+           "const": "failed"
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "description": "A clinical run ran QA with both passes, de-identified the volume and awaits or has the review (S18, D24).",
+   "if": {
+    "properties": {
+     "mode": {
+      "const": "clinical"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "stages": {
+      "prefixItems": [
+       true,
+       {
+        "anyOf": [
+         {
+          "properties": {
+           "status": {
+            "const": "failed"
+           }
+          }
+         },
+         {
+          "required": [
+           "passes"
+          ],
+          "properties": {
+           "status": {
+            "const": "done"
+           },
+           "passes": {
+            "allOf": [
+             {
+              "contains": {
+               "properties": {
+                "name": {
+                 "const": "header"
+                },
+                "status": {
+                 "const": "done"
+                }
+               }
+              }
+             },
+             {
+              "contains": {
+               "properties": {
+                "name": {
+                 "const": "anatomy"
+                },
+                "status": {
+                 "enum": [
+                  "done",
+                  "failed"
+                 ]
+                }
+               }
+              }
+             }
+            ]
+           }
+          }
+         }
+        ]
+       },
+       {
+        "properties": {
+         "status": {
+          "enum": [
+           "done",
+           "failed"
+          ]
+         }
+        }
+       },
+       true,
+       true,
+       true,
+       true,
+       true,
+       true,
+       true,
+       true,
+       true,
+       {
+        "properties": {
+         "status": {
+          "enum": [
+           "done",
+           "skipped",
+           "failed"
+          ]
+         }
+        },
+        "if": {
+         "properties": {
+          "status": {
+           "const": "skipped"
+          }
+         }
+        },
+        "then": {
+         "properties": {
+          "reason": {
+           "contains": {
+            "const": "awaiting_review"
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "description": "A rejected study is not analysed: no stage from segment to plugins is done (R-QA-14, S18).",
+   "if": {
+    "properties": {
+     "exit_status": {
+      "const": "rejected"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "stages": {
+      "prefixItems": [
+       true,
+       true,
+       true,
+       true,
+       {
+        "properties": {
+         "status": {
+          "not": {
+           "const": "done"
+          }
+         }
+        }
+       },
+       {
+        "properties": {
+         "status": {
+          "not": {
+           "const": "done"
+          }
+         }
+        }
+       },
+       {
+        "properties": {
+         "status": {
+          "not": {
+           "const": "done"
+          }
+         }
+        }
+       },
+       {
+        "properties": {
+         "status": {
+          "not": {
+           "const": "done"
+          }
+         }
+        }
+       },
+       {
+        "properties": {
+         "status": {
+          "not": {
+           "const": "done"
+          }
+         }
+        }
+       },
+       {
+        "properties": {
+         "status": {
+          "not": {
+           "const": "done"
+          }
+         }
+        }
+       },
+       {
+        "properties": {
+         "status": {
+          "not": {
+           "const": "done"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "description": "ok, limited and rejected runs went through the QA stage; ok and limited runs list the result file (S18, D36).",
+   "if": {
+    "properties": {
+     "exit_status": {
+      "enum": [
+       "ok",
+       "limited",
+       "rejected"
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "stages": {
+      "prefixItems": [
+       true,
+       {
+        "properties": {
+         "status": {
+          "const": "done"
+         }
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "exit_status": {
+      "enum": [
+       "ok",
+       "limited"
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "outputs": {
+      "contains": {
+       "properties": {
+        "schema": {
+         "const": "ct_result.v3"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "description": "Every run that is not failed lists the hashes of its outputs (11, D24).",
+   "if": {
+    "properties": {
+     "exit_status": {
+      "enum": [
+       "ok",
+       "limited",
+       "rejected"
+      ]
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "outputs": {
+      "minItems": 1
+     }
+    }
+   }
+  }
+ ]
+}
