@@ -154,7 +154,7 @@
           },
           "minItems": 2,
           "maxItems": 2,
-          "description": "[крок рядків, крок стовпців], мм. Для pixel_spacing — DICOM (0028,0030) PixelSpacing як є (якщо він дорівнює ImagerPixelSpacing, модуль ділить його на M сам); для решти методів — уже в серединно-сагітальній площині"
+          "description": "[крок рядків, крок стовпців], мм. Для pixel_spacing — DICOM (0028,0030) PixelSpacing як є (якщо він дорівнює ImagerPixelSpacing, модуль ділить його на M сам); для решти методів — уже в серединно-сагітальній площині (виняток — imager_spacing_magnification без magnification: крок детектора як є, лише для відношення кроків; measure дає клас C, Ж4)"
         },
         "plane": {
           "enum": [
@@ -681,5 +681,47 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "description": "Формат 1.0 не знає джерел 1.1 (png_phys, bmp_resolution, dicom_sid_sod) — файл з ними має бути 1.1",
+      "if": {
+        "properties": {
+          "version": {
+            "const": "1.0"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "then": {
+        "properties": {
+          "image": {
+            "properties": {
+              "pixel_aspect_source": {
+                "not": {
+                  "enum": [
+                    "png_phys",
+                    "bmp_resolution"
+                  ]
+                }
+              }
+            }
+          },
+          "scale": {
+            "properties": {
+              "magnification_source": {
+                "not": {
+                  "enum": [
+                    "dicom_sid_sod"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

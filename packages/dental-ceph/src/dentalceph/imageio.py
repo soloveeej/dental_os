@@ -9,13 +9,17 @@
 ``dentalceph import``) або синтетичні файли тестів.  З метаданих він бере лише технічні теги з білого списку
 (``DICOM_TECH``): жодних імен, ID, дат, установ чи вільного тексту — опис калібрування (0028,0A04) лише «є / немає»,
 серійний номер апарата — лише «є / немає» (як його вживати для ключа апарата, Л5, — питання Р2, docs/stage2.md).
+Виробник і модель (0008,0070), (0008,1090) — теж вільний текст: вони лише в ``meta`` (для профілю апарата, крок 3), у
+блоки файлу точок не потрапляють.  Повідомлення помилок не містять шляху файлу.
 
 Відтінки сірого DICOM — за конвеєром PS3.4: Modality LUT (Rescale Slope / Intercept чи послідовність) → VOI LUT
-(послідовність чи вікно Window Center / Width з функцією LINEAR / LINEAR_EXACT / SIGMOID — реалізація pydicom) →
-інверсія для MONOCHROME1 (мінімальне значення — біле, PS3.3 C.7.6.3.1.2) або для Presentation LUT Shape INVERSE при
-MONOCHROME2.  Результат ``display`` — лише для показу лікарю (анотатор, звіт): координати точок від нього не
-залежать.  Стиснені DICOM (JPEG Lossless, JPEG 2000 тощо) потребують декодерів, яких у пакеті немає (питання Р5) —
-тоді помилка з кодом, а не мовчазна підміна.
+(послідовність, а без неї — вікно Window Center / Width з функцією LINEAR / LINEAR_EXACT / SIGMOID — реалізація
+pydicom; 8-бітна VOI LUT — ні: pydicom 3.0.2 рахує її індекси в 8 бітах, огляд кроку 1) → інверсія для MONOCHROME1
+(мінімальне значення — біле) або для Presentation LUT Shape INVERSE при MONOCHROME2; PALETTE COLOR і колір —
+яскравість.  Будь-який збій цього конвеєра — розтяг за мінімумом і максимумом з позначкою: ``display`` — лише для
+показу лікарю (анотатор, звіт), координати точок від нього не залежать.  Стиснені DICOM: JPEG Baseline / Extended і
+JPEG 2000 розкодовує Pillow, RLE — сам pydicom; для JPEG Lossless і JPEG-LS декодера в пакеті немає (питання Р5) —
+тоді помилка з кодом і назвою синтаксису передачі; стиснення з втратами — позначка.
 """
 
 from __future__ import annotations
@@ -39,11 +43,17 @@ DICOM_TECH = {
     "DistanceSourceToDetector": "sid_mm", "DistanceSourceToPatient": "sod_mm", "PixelAspectRatio": "pixel_aspect_ratio",
     "PatientOrientation": "patient_orientation", "ViewPosition": "view_position", "ConversionType": "conversion_type",
     "BurnedInAnnotation": "burned_in_annotation", "PresentationLUTShape": "presentation_lut_shape",
+    "LossyImageCompression": "lossy_image_compression",
     "Manufacturer": "manufacturer", "ManufacturerModelName": "model_name",
 }
 # наявність без значення (вільний текст / ідентифікатор апарата)
 DICOM_PRESENCE = {"PixelSpacingCalibrationDescription": "calibration_description_present",
                   "DeviceSerialNumber": "device_serial_present"}
+_NUMERIC_LISTS = ("PixelSpacing", "ImagerPixelSpacing", "NominalScannedPixelSpacing", "PixelAspectRatio")
+_NUMERIC = ("EstimatedRadiographicMagnificationFactor", "DistanceSourceToDetector", "DistanceSourceToPatient")
+_INTS = ("Rows", "Columns", "SamplesPerPixel", "BitsAllocated", "BitsStored", "PixelRepresentation", "NumberOfFrames")
+_UPPER = ("PixelSpacingCalibrationType", "BurnedInAnnotation", "PresentationLUTShape", "ConversionType",
+          "PhotometricInterpretation", "Modality", "ViewPosition", "LossyImageCompression")
 
 # PS3.4 SOP-класи → тип об'єкта для правил І1 (у DX ImagerPixelSpacing — тип 1, у SC його немає)
 IOD_BY_SOP = {
@@ -53,9 +63,16 @@ IOD_BY_SOP = {
     "1.2.840.10008.5.1.4.1.1.7.3": "SC", "1.2.840.10008.5.1.4.1.1.7.4": "SC",
 }
 DX_FOR_PROCESSING = "1.2.840.10008.5.1.4.1.1.1.1.1"
+# синтаксиси передачі зі стисненням з втратами: завжди / можливо (лише з LossyImageCompression «00» — без втрат)
+LOSSY_TS = {"1.2.840.10008.1.2.4.50", "1.2.840.10008.1.2.4.51", "1.2.840.10008.1.2.4.81"}   # JPEG Baseline, Extended, JPEG-LS near
+MAYBE_LOSSY_TS = {"1.2.840.10008.1.2.4.91", "1.2.840.10008.1.2.4.203"}                       # JPEG 2000, HTJ2K
 # «рівні» кроки / відношення — округлення десяткових рядків DICOM (технічний допуск, як measure.EQUAL_SPACING_REL)
 EQUAL_REL = 1e-3
-MAGNIFICATION_RANGE = (1.0, 1.3)       # межі поля scale.magnification у схемі файлу точок (етап 1)
+# А1 (30.10): розбіжність джерел масштабу > 2 % → мм приховано — тут для двох тегів збільшення, (0018,1114) і SID / SOD
+SOURCES_DISAGREE_REL = 0.02
+# И5: збільшення ТРГ цитованих апаратів (geometry.yaml: pixel_spacing_to_imager_ratio); M з тегів поза ним не
+# передається — моє поширення смуги И5 на M з тегів, питання Р1 (docs/stage2.md)
+MAGNIFICATION_BAND = (1.08, 1.16)
 RASTER_MAGIC = ((b"II*\x00", "tiff"), (b"MM\x00*", "tiff"), (b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8", "jpeg"),
                 (b"BM", "bmp"))
 # звідки відношення кроків растру (поле image.pixel_aspect_source)
@@ -63,7 +80,7 @@ ASPECT_SOURCE = {"tiff": "tiff_resolution", "jpeg": "jfif_density", "png": "png_
 
 
 class ImageReadError(ValueError):
-    """Знімок не прочитано: ``code`` — машинний код, повідомлення — українською."""
+    """Знімок не прочитано: ``code`` — машинний код, повідомлення — українською, без шляху файлу."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -92,13 +109,17 @@ def _sniff(data: bytes, path: Path) -> str:
             return fmt
     if path.suffix.lower() in (".dcm", ".dicom"):
         return "dicom_raw"                      # DICOM без преамбули Part 10 — спробувати з force
-    raise ImageReadError("format_unknown", "формат не розпізнано: очікується DICOM, TIFF, PNG, JPEG чи BMP")
+    raise ImageReadError("format_unknown", "формат не розпізнано: очікується DICOM, TIFF, PNG, JPEG чи BMP (DICOM без "
+                                           "преамбули Part 10 — з розширенням .dcm)")
 
 
 def read_image(path) -> CephImage:
     """Прочитати знімок (DICOM, TIFF, PNG, JPEG, BMP) — пікселі для показу й технічні метадані."""
     path = Path(path)
-    data = path.read_bytes()
+    try:
+        data = path.read_bytes()
+    except OSError as e:
+        raise ImageReadError("file_unreadable", f"файл не прочитано ({type(e).__name__})") from None
     sha = hashlib.sha256(data).hexdigest()
     fmt = _sniff(data, path)
     if fmt in ("dicom", "dicom_raw"):
@@ -115,63 +136,78 @@ def _num_list(v):
         out = [float(x) for x in vals]
     except (TypeError, ValueError):
         return None
-    return out if all(np.isfinite(out)) else None
+    return out if out and all(np.isfinite(out)) else None
 
 
 def dicom_meta(ds) -> dict:
-    """Білий список технічних атрибутів (``DICOM_TECH``) і наявність ``DICOM_PRESENCE`` — більше нічого."""
-    meta = {}
+    """Білий список технічних атрибутів (``DICOM_TECH``) і наявність ``DICOM_PRESENCE`` — більше нічого; атрибут, що є,
+    але не читається як число, — у ``invalid`` (лише його поле, без значення)."""
+    meta, invalid = {}, []
     for kw, key in DICOM_TECH.items():
         if kw not in ds:
             continue
-        v = ds.get(kw)
+        try:
+            v = ds.get(kw)
+        except Exception:                                   # noqa: BLE001 — a value pydicom cannot convert
+            invalid.append(key)
+            continue
         if v is None or (isinstance(v, str) and not v.strip()):
             continue
-        if kw in ("PixelSpacing", "ImagerPixelSpacing", "NominalScannedPixelSpacing", "PixelAspectRatio"):
+        if kw in _NUMERIC_LISTS:
             v = _num_list(v)
-        elif kw in ("EstimatedRadiographicMagnificationFactor", "DistanceSourceToDetector", "DistanceSourceToPatient"):
+        elif kw in _NUMERIC:
             v = (_num_list(v) or [None])[0]
         elif kw == "PatientOrientation":
             v = [str(x).strip().upper() for x in (v if not isinstance(v, str) else v.split("\\"))]
-        elif kw in ("Rows", "Columns", "SamplesPerPixel", "BitsAllocated", "BitsStored", "PixelRepresentation",
-                    "NumberOfFrames"):
+        elif kw in _INTS:
             try:
                 v = int(v)
             except (TypeError, ValueError):
-                continue
+                v = None
         else:
             v = str(v).strip()
-            if kw in ("PixelSpacingCalibrationType", "BurnedInAnnotation", "PresentationLUTShape", "ConversionType",
-                      "PhotometricInterpretation", "Modality", "ViewPosition"):
+            if kw in _UPPER:
                 v = v.upper()
-        if v is not None:
+        if v is None:
+            invalid.append(key)
+        else:
             meta[key] = v
     for kw, key in DICOM_PRESENCE.items():
         v = ds.get(kw)
         meta[key] = bool(v is not None and str(v).strip())
     meta["iod"] = IOD_BY_SOP.get(meta.get("sop_class_uid"), "other")
+    ts = getattr(getattr(ds, "file_meta", None), "TransferSyntaxUID", None)
+    if ts:
+        meta["transfer_syntax_uid"] = str(ts)
+    if invalid:
+        meta["invalid"] = sorted(invalid)
     return meta
 
 
-def _voi_range(ds) -> tuple[float, float] | None:
-    """Діапазон виходу VOI для нормування в 0…1: послідовність VOI LUT — 0…2^біт − 1; вікно — як у pydicom
-    (діапазон виходу Modality LUT); немає ні того, ні того — None (тоді розтяг за мінімумом і максимумом)."""
+def _voi_kind(ds) -> str | None:
+    """Яку VOI вжити — так само, як ``pydicom.pixels.apply_voi_lut`` (послідовність VOI LUT, коли в її першому елементі є
+    і LUT Descriptor, і LUT Data, перед вікном): ``lut``, ``window`` або None."""
     seq = ds.get("VOILUTSequence")
-    if seq:
-        desc = list(seq[0].LUTDescriptor)
-        return 0.0, float(2 ** int(desc[2]) - 1)
-    if "WindowCenter" in ds and "WindowWidth" in ds:
-        if ds.get("ModalityLUTSequence"):
-            lo, hi = 0.0, float(2 ** int(list(ds.ModalityLUTSequence[0].LUTDescriptor)[2]) - 1)
-        elif int(ds.get("PixelRepresentation", 0)) == 0:
-            lo, hi = 0.0, float(2 ** int(ds.BitsStored) - 1)
-        else:
-            lo, hi = float(-(2 ** (int(ds.BitsStored) - 1))), float(2 ** (int(ds.BitsStored) - 1) - 1)
-        slope, icpt = ds.get("RescaleSlope"), ds.get("RescaleIntercept")
-        if slope is not None and icpt is not None:
-            lo, hi = lo * float(slope) + float(icpt), hi * float(slope) + float(icpt)
-        return (lo, hi) if hi > lo else (hi, lo)
+    if seq and seq[0].get("LUTDescriptor") is not None and seq[0].get("LUTData") is not None:
+        return "lut"
+    if ds.get("WindowCenter") is not None and ds.get("WindowWidth") is not None:
+        return "window"
     return None
+
+
+def _window_range(ds) -> tuple[float, float]:
+    """Діапазон виходу вікна, як у ``pydicom.pixels.apply_windowing``: нижче вікна — перше значення, вище — друге (з
+    від'ємним Rescale Slope перше більше — тоді й нормування навпаки, огляд кроку 1)."""
+    if ds.get("ModalityLUTSequence"):
+        lo, hi = 0.0, float(2 ** int(list(ds.ModalityLUTSequence[0].LUTDescriptor)[2]) - 1)
+    elif int(ds.get("PixelRepresentation", 0)) == 0:
+        lo, hi = 0.0, float(2 ** int(ds.BitsStored) - 1)
+    else:
+        lo, hi = float(-(2 ** (int(ds.BitsStored) - 1))), float(2 ** (int(ds.BitsStored) - 1) - 1)
+    slope, icpt = ds.get("RescaleSlope"), ds.get("RescaleIntercept")
+    if slope is not None and icpt is not None:
+        lo, hi = lo * float(slope) + float(icpt), hi * float(slope) + float(icpt)
+    return lo, hi
 
 
 def _normalise(arr, rng, notes) -> np.ndarray:
@@ -181,14 +217,55 @@ def _normalise(arr, rng, notes) -> np.ndarray:
         notes.append("display_minmax_stretch")
     else:
         lo, hi = rng
-    if not hi > lo:
+    if hi == lo or not np.isfinite(hi - lo):
         return np.zeros(a.shape, dtype=np.float32)
     return np.clip((a - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
 
 
+def _grey_display(arr, ds, meta, notes) -> np.ndarray:
+    """PS3.4: Modality LUT → VOI → Presentation; будь-який збій кроку — без нього, з позначкою (лише показ)."""
+    from pydicom.pixels import apply_modality_lut, apply_voi, apply_windowing
+
+    try:
+        mod = apply_modality_lut(arr, ds)
+    except Exception:                                       # noqa: BLE001 — e.g. a Modality LUT of 12-bit entries
+        mod = np.asarray(arr, dtype=np.float64)
+        notes.append("display_modality_lut_not_applied")
+    try:
+        kind = _voi_kind(ds)
+        if kind == "lut" and int(list(ds.VOILUTSequence[0].LUTDescriptor)[2]) == 8:
+            # pydicom 3.0.2 keeps the LUT index in the entries' type (8 bits): indices wrap modulo 256 — not applied
+            notes.append("display_voi_lut_8bit_not_applied")
+            kind = "window" if ds.get("WindowCenter") is not None and ds.get("WindowWidth") is not None else None
+        if kind == "lut":
+            voi = apply_voi(mod, ds, index=0)
+            rng = (0.0, float(2 ** int(list(ds.VOILUTSequence[0].LUTDescriptor)[2]) - 1))
+        elif kind == "window":
+            voi = apply_windowing(mod, ds, index=0)
+            rng = _window_range(ds)
+        else:
+            voi, rng = mod, None
+    except Exception:                                       # noqa: BLE001 — width 0, an unknown function, text …
+        voi, rng = mod, None
+        notes.append("display_voi_not_applied")
+    disp = _normalise(voi, rng, notes)
+    photometric, shape = meta.get("photometric", "MONOCHROME2"), meta.get("presentation_lut_shape")
+    invert = photometric == "MONOCHROME1"
+    if photometric == "MONOCHROME2" and shape == "INVERSE":
+        invert = True
+        notes.append("presentation_lut_inverse_with_monochrome2")
+    elif photometric == "MONOCHROME1" and shape == "IDENTITY":
+        notes.append("presentation_lut_identity_with_monochrome1")       # MONOCHROME1 stays inverted
+    if "PresentationLUTSequence" in ds:
+        notes.append("presentation_lut_sequence_ignored")
+    return (1.0 - disp).astype(np.float32) if invert else disp
+
+
 def _read_dicom(data: bytes, sha: str, force: bool = False) -> CephImage:
     import pydicom
-    from pydicom.pixels import apply_modality_lut, apply_voi_lut
+    from pydicom.dataset import FileMetaDataset
+    from pydicom.pixels import apply_color_lut
+    from pydicom.uid import ExplicitVRBigEndian, ExplicitVRLittleEndian, ImplicitVRLittleEndian
 
     try:
         ds = pydicom.dcmread(io.BytesIO(data), force=force)
@@ -196,37 +273,51 @@ def _read_dicom(data: bytes, sha: str, force: bool = False) -> CephImage:
         raise ImageReadError("dicom_unreadable", f"DICOM не прочитано ({type(e).__name__})") from None
     if "PixelData" not in ds:
         raise ImageReadError("dicom_no_pixels", "у DICOM немає піксельних даних")
+    if getattr(getattr(ds, "file_meta", None), "TransferSyntaxUID", None) is None:
+        # a raw dataset without the file meta group: its own encoding is the transfer syntax (uncompressed)
+        implicit, little = ds.original_encoding
+        if not hasattr(ds, "file_meta") or ds.file_meta is None:
+            ds.file_meta = FileMetaDataset()
+        ds.file_meta.TransferSyntaxUID = (ImplicitVRLittleEndian if implicit else
+                                          ExplicitVRLittleEndian if little else ExplicitVRBigEndian)
     meta = dicom_meta(ds)
     notes = []
     if int(meta.get("number_of_frames", 1) or 1) > 1:
         raise ImageReadError("dicom_multiframe", "DICOM має кілька кадрів — очікується один знімок ТРГ")
+    ts = ds.file_meta.TransferSyntaxUID
     try:
         arr = ds.pixel_array
     except Exception as e:                                  # noqa: BLE001 — a missing decoder raises various errors
-        ts = str(getattr(getattr(ds, "file_meta", None), "TransferSyntaxUID", "") or "")
-        raise ImageReadError("dicom_pixels_not_decoded",
-                             f"пікселі DICOM не розкодовано (синтаксис передачі {ts or 'невідомий'}; стиснені "
-                             f"DICOM потребують декодера — питання Р5): {type(e).__name__}") from None
+        if getattr(ts, "is_compressed", False):
+            raise ImageReadError("dicom_pixels_not_decoded",
+                                 f"пікселі DICOM не розкодовано: для синтаксису передачі {ts} ({ts.name}) у пакеті "
+                                 f"немає декодера (питання Р5; {type(e).__name__})") from None
+        raise ImageReadError("dicom_pixels_unreadable",
+                             f"пікселі DICOM не прочитано (обрізані дані чи суперечливі атрибути зображення; "
+                             f"{type(e).__name__})") from None
+    if str(ts) in LOSSY_TS or meta.get("lossy_image_compression") == "01":
+        notes.append("lossy_compression")
+    elif str(ts) in MAYBE_LOSSY_TS and meta.get("lossy_image_compression") != "00":
+        notes.append("possibly_lossy_compression")
     photometric = meta.get("photometric", "MONOCHROME2")
     if meta.get("sop_class_uid") == DX_FOR_PROCESSING:
         notes.append("dx_for_processing")              # «сирі» дані детектора — показ може бути неправильним
-    if arr.ndim == 3:                                  # колір (SC, растрові експорти) — яскравість лише для показу
-        rgb = np.asarray(arr, dtype=np.float64)
-        bits = int(meta.get("bits_stored", 8) or 8)
-        disp = (0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) / float(2 ** bits - 1)
-        disp = np.clip(disp, 0.0, 1.0).astype(np.float32)
+    if photometric == "PALETTE COLOR" or arr.ndim == 3:   # колір — яскравість лише для показу
+        try:
+            if photometric == "PALETTE COLOR":          # the palette's own output range (its entries' type)
+                rgb = apply_color_lut(arr, ds)
+                top = float(np.iinfo(rgb.dtype).max) if np.issubdtype(rgb.dtype, np.integer) else 1.0
+            else:                                       # RGB samples — their stored bits
+                rgb, top = arr, float(2 ** int(meta.get("bits_stored", 8) or 8) - 1)
+            rgb = np.asarray(rgb, dtype=np.float64)
+            disp = np.clip((0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) / top, 0.0, 1.0)
+            disp = disp.astype(np.float32)
+        except Exception:                                   # noqa: BLE001 — a broken palette: the indices stretched
+            disp = _normalise(arr if arr.ndim == 2 else np.mean(arr, axis=-1), None, notes)
+            notes.append("display_palette_not_applied")
         notes.append("color_converted_to_gray")
     else:
-        mod = apply_modality_lut(arr, ds)
-        voi = apply_voi_lut(mod, ds, index=0)
-        rng = _voi_range(ds)
-        disp = _normalise(voi, rng, notes)
-        shape = meta.get("presentation_lut_shape")
-        invert = photometric == "MONOCHROME1" or (photometric == "MONOCHROME2" and shape == "INVERSE")
-        if photometric == "MONOCHROME1" and shape == "IDENTITY":
-            notes.append("presentation_lut_conflicts_with_monochrome1")
-        if invert:
-            disp = (1.0 - disp).astype(np.float32)
+        disp = _grey_display(arr, ds, meta, notes)
     if meta.get("burned_in_annotation") == "YES":
         notes.append("burned_in_annotation")
     h, w = disp.shape[:2]
@@ -237,27 +328,51 @@ def _read_dicom(data: bytes, sha: str, force: bool = False) -> CephImage:
 def _read_raster(data: bytes, sha: str, fmt: str) -> CephImage:
     from PIL import Image, ImageOps
 
+    notes, meta = [], {}
     try:
         im = Image.open(io.BytesIO(data))
+        frames = int(getattr(im, "n_frames", 1) or 1)
+        if frames > 1:
+            # MPO (a JPEG with an MPF preview) — the first image is the primary one; a TIFF with a thumbnail page —
+            # its largest page; anything else — an error
+            if im.format not in ("MPO", "TIFF"):
+                raise ImageReadError("raster_multiframe", "файл має кілька кадрів — очікується один знімок ТРГ")
+            best = 0
+            if im.format == "TIFF":
+                sizes = []
+                for i_ in range(frames):
+                    im.seek(i_)
+                    sizes.append(im.size[0] * im.size[1])
+                best = int(np.argmax(sizes))
+            im.seek(best)
+            notes.append("raster_extra_frames_ignored")
+        meta["mode"] = im.mode
+        info = dict(im.info)
+        dens = _raster_density(fmt, info, im)          # з тегів самого файлу, до будь-якого повороту
+        try:
+            orient = int((im.getexif() or {}).get(0x0112, 1) or 1)     # before load: Pillow's TIFF load applies it
+        except Exception:                                   # noqa: BLE001 — a broken EXIF block: no orientation
+            orient = 1
         im.load()
+    except ImageReadError:
+        raise
     except Exception as e:                                  # noqa: BLE001
         raise ImageReadError("raster_unreadable", f"зображення не прочитано ({type(e).__name__})") from None
-    notes, meta = [], {"mode": im.mode}
-    if getattr(im, "n_frames", 1) > 1:
-        raise ImageReadError("raster_multiframe", "файл має кілька кадрів — очікується один знімок ТРГ")
-    info = dict(im.info)
-    dens = _raster_density(fmt, info, im)                # з тегів самого файлу, до будь-якого повороту
-    try:
-        orient = int((im.getexif() or {}).get(0x0112, 1))
-    except Exception:                                       # noqa: BLE001 — a broken EXIF block: no orientation
-        orient = 1
-    if orient not in (0, 1):
-        # EXIF Orientation: лікар бачить знімок повернутим, тож і координати точок — у поверненому кадрі
-        im = ImageOps.exif_transpose(im)
+    if 2 <= orient <= 8:
+        # EXIF Orientation: лікар бачить знімок повернутим, тож і координати точок — у поверненому кадрі; TIFF
+        # Pillow повертає сам під час читання (і прибирає тег), решту — ми
+        try:
+            still = int((im.getexif() or {}).get(0x0112, 1) or 1)
+        except Exception:                                   # noqa: BLE001
+            still = 1
+        if still == orient:
+            im = ImageOps.exif_transpose(im)
         notes.append("exif_orientation_applied")
         meta["exif_orientation"] = orient
-        if orient in (5, 6, 7, 8) and dens is not None:
+        if orient >= 5 and dens is not None:
             dens = {**dens, "x": dens["y"], "y": dens["x"]}  # чверть оберту міняє осі місцями
+    elif orient not in (0, 1):
+        notes.append("exif_orientation_invalid")             # значення поза 1–8: нічого не повернуто
     if dens is not None:
         meta["density"] = dens
     mode = im.mode
@@ -276,59 +391,63 @@ def _read_raster(data: bytes, sha: str, fmt: str) -> CephImage:
 
 
 def _raster_density(fmt: str, info: dict, im) -> dict | None:
-    """Щільність пікселів растру: {x, y, absolute} — пікселі на дюйм (absolute) чи лише їхнє відношення.  TIFF —
-    XResolution / YResolution з ResolutionUnit; JPEG — JFIF (одиниця 0 — лише відношення); PNG — pHYs (одиниця 0 —
-    лише відношення); BMP — пікселі на метр."""
-    if fmt == "jpeg" and "jfif_density" in info:
+    """Щільність пікселів растру з полів самого файлу: {x, y, absolute} — пікселі на дюйм (absolute) чи лише їхнє
+    відношення.  TIFF — XResolution / YResolution з ResolutionUnit (за замовчуванням — дюйм); JPEG — лише сегмент JFIF
+    (одиниця 0 — лише відношення; без JFIF Pillow підставляє EXIF XResolution для обох осей або 72 — це не поле файлу,
+    огляд кроку 1); PNG — pHYs (одиниця 0 — лише відношення); BMP — пікселі на метр."""
+    if fmt == "jpeg":
+        if "jfif_density" not in info:
+            return None
         x, y = (float(v) for v in info["jfif_density"])
         unit = int(info.get("jfif_unit", 0))
-        if x > 0 and y > 0:
-            if unit == 1:
-                return {"x": x, "y": y, "absolute": True}
-            if unit == 2:
-                return {"x": x * 2.54, "y": y * 2.54, "absolute": True}
-            return {"x": x, "y": y, "absolute": False}
-    if fmt == "png" and "aspect" in info:
-        x, y = (float(v) for v in info["aspect"])
-        if x > 0 and y > 0:
-            return {"x": x, "y": y, "absolute": False}
+        if not (x > 0 and y > 0):
+            return None
+        if unit == 1:
+            return {"x": x, "y": y, "absolute": True}
+        if unit == 2:
+            return {"x": x * 2.54, "y": y * 2.54, "absolute": True}
+        return {"x": x, "y": y, "absolute": False}
     if fmt == "tiff":
         tags = getattr(im, "tag_v2", None) or {}
         xr, yr, unit = tags.get(282), tags.get(283), tags.get(296, 2)
-        if xr is not None and yr is not None and float(xr) > 0 and float(yr) > 0:
-            x, y = float(xr), float(yr)
-            if int(unit or 1) == 2:
-                return {"x": x, "y": y, "absolute": True}
-            if int(unit or 1) == 3:
-                return {"x": x * 2.54, "y": y * 2.54, "absolute": True}
-            return {"x": x, "y": y, "absolute": False}
-    if "dpi" in info:
+        if xr is None or yr is None or not (float(xr) > 0 and float(yr) > 0):
+            return None
+        x, y = float(xr), float(yr)
+        if int(unit or 1) == 2:
+            return {"x": x, "y": y, "absolute": True}
+        if int(unit or 1) == 3:
+            return {"x": x * 2.54, "y": y * 2.54, "absolute": True}
+        return {"x": x, "y": y, "absolute": False}
+    if fmt == "png" and "aspect" in info:
+        x, y = (float(v) for v in info["aspect"])
+        return {"x": x, "y": y, "absolute": False} if x > 0 and y > 0 else None
+    if fmt in ("png", "bmp") and "dpi" in info:                   # pHYs in metres / BMP pixels per metre
         try:
             x, y = (float(v) for v in info["dpi"])
         except (TypeError, ValueError):
             return None
-        if x > 0 and y > 0:
-            return {"x": x, "y": y, "absolute": True}
+        return {"x": x, "y": y, "absolute": True} if x > 0 and y > 0 else None
     return None
 
 
 # --------------------------------------------------------------------------------- the blocks of the landmarks file
-def _rel_equal(a, b) -> bool:
+def _rel_equal(a, b, tol=EQUAL_REL) -> bool:
     a, b = np.asarray(a, float), np.asarray(b, float)
-    return bool(np.all(np.abs(a / b - 1.0) <= EQUAL_REL))
+    return bool(np.all(np.abs(a / b - 1.0) <= tol))
 
 
-def input_blocks(img: CephImage) -> dict:
+def input_blocks(img: CephImage, magnification_band=MAGNIFICATION_BAND) -> dict:
     """Блоки ``image`` і ``scale`` файлу точок (schema/landmarks.schema.json) з метаданих знімка і коди позначок для
     лікаря (``notes``).  Порядок джерел масштабу — А1: лінійки тут ще немає (її позначає анотатор — метод ``ruler``,
     клас A); PixelSpacing (0028,0030) — як є, з ImagerPixelSpacing, NominalScannedPixelSpacing, типом калібрування й
     збільшенням поруч (клас вирішить measure, И5, І1); без PixelSpacing — ImagerPixelSpacing / M (``imager_spacing_
-    magnification``; без M — клас C, Ж4); растр — щільність пікселів (``dpi``, клас C: лише відношення кроків, Ж5)."""
+    magnification``; без M — клас C, Ж4); растр — щільність пікселів (``dpi``, клас C: лише відношення кроків, Ж5).
+    ``magnification_band`` — смуга И5 (geometry.yaml: pixel_spacing_to_imager_ratio): M з тегів поза нею не передається."""
     m, notes = img.meta, list(img.notes)
     image = {"width_px": img.width_px, "height_px": img.height_px, "sha256": img.sha256}
     scale: dict = {}
     if img.format == "dicom":
-        _dicom_blocks(m, image, scale, notes)
+        _dicom_blocks(m, image, scale, notes, magnification_band)
     else:
         _raster_blocks(img.format, m, image, scale, notes)
     if "profile" not in image:
@@ -339,18 +458,39 @@ def input_blocks(img: CephImage) -> dict:
     return {"image": image, "scale": scale or {"method": "none"}, "notes": sorted(set(notes))}
 
 
-def _dicom_blocks(m: dict, image: dict, scale: dict, notes: list) -> None:
+def _magnification(m: dict, notes: list, band) -> tuple[float | None, str | None]:
+    """M із (0018,1114), без нього — SID / SOD (за визначенням те саме відношення, Р1); обидва є й різняться > 2 % — M
+    немає (А1: джерела розходяться); поза смугою И5 — немає (Р1)."""
+    m_tag = m.get("magnification_0018_1114")
+    sid, sod = m.get("sid_mm"), m.get("sod_mm")
+    m_ss = sid / sod if (sid is not None and sod is not None and sid > 0 and sod > 0) else None
+    if m_tag is not None and m_ss is not None and not _rel_equal(m_tag, m_ss, SOURCES_DISAGREE_REL):
+        notes.append("magnification_tags_disagree")
+        return None, None
+    mag, src = (m_tag, "dicom_0018_1114") if m_tag is not None else (m_ss, "dicom_sid_sod")
+    if mag is not None and not (band[0] * (1.0 - 1e-9) <= mag <= band[1] * (1.0 + 1e-9)):
+        notes.append("magnification_outside_ceph_range")
+        return None, None
+    return (mag, src) if mag is not None else (None, None)
+
+
+def _dicom_blocks(m: dict, image: dict, scale: dict, notes: list, band) -> None:
     iod = m.get("iod", "other")
     image["dicom_iod"] = iod
     acq = {"DX": "digital", "CR": "digital"}.get(iod)
     if iod == "SC" and m.get("conversion_type") == "DF":           # (0008,0064) DF — digitized film
         acq = "film_scan"
     image["acquisition"] = acq
+    for key in m.get("invalid") or []:
+        notes.append(f"{key}_invalid")                 # тег є, але не читається — як відсутній, з позначкою
     po = m.get("patient_orientation") or []
-    if po and po[0][:1] in ("A", "P"):
-        # (0020,0020): перше значення — напрямок осі рядка (зліва направо); A — обличчя праворуч, P — ліворуч
+    # (0020,0020): перше значення — напрямок осі рядка (зліва направо): A — обличчя праворуч, P — ліворуч; друге — осі
+    # стовпця (згори вниз): F — знімок стоїть як звичайно; інакше (H — догори дриґом, …) профіль не визначаємо
+    if len(po) >= 2 and po[0][:1] in ("A", "P") and po[1][:1] == "F":
         image["profile"] = "right" if po[0][0] == "A" else "left"
         notes.append("profile_from_patient_orientation")
+    elif po:
+        notes.append("patient_orientation_not_upright_lateral")
     ps, ips, nsps = m.get("pixel_spacing"), m.get("imager_pixel_spacing"), m.get("nominal_scanned_pixel_spacing")
     for key, v in (("pixel_spacing", ps), ("imager_pixel_spacing", ips), ("nominal_scanned_pixel_spacing", nsps)):
         if v is not None and (len(v) != 2 or min(v) <= 0):
@@ -358,21 +498,15 @@ def _dicom_blocks(m: dict, image: dict, scale: dict, notes: list) -> None:
     ps = ps if ps is not None and len(ps) == 2 and min(ps) > 0 else None
     ips = ips if ips is not None and len(ips) == 2 and min(ips) > 0 else None
     nsps = nsps if nsps is not None and len(nsps) == 2 and min(nsps) > 0 else None
-    mag, msrc = m.get("magnification_0018_1114"), "dicom_0018_1114"
-    sid, sod = m.get("sid_mm"), m.get("sod_mm")
-    if mag is None and sid and sod and sod > 0:
-        mag, msrc = sid / sod, "dicom_sid_sod"         # за визначенням (0018,1114) — те саме SID / SOD (Р1)
-    if mag is not None and not (MAGNIFICATION_RANGE[0] <= mag <= MAGNIFICATION_RANGE[1]):
-        notes.append("magnification_out_of_range")
-        mag = None
-    if mag is not None:
-        notes.append("magnification_plane_vendor_defined")         # Р1: SOD — до опори, площину визначає виробник
     ctype = m.get("calibration_type")
     if ctype is not None and ctype not in ("GEOMETRY", "FIDUCIAL"):
         notes.append("calibration_type_unknown_value")
         ctype = None
     if m.get("calibration_description_present") and ctype is not None:
         notes.append("calibration_description_present")           # площину / об'єкт — підтвердити (кодом, И5)
+    mag, msrc = (None, None)
+    if ps is not None or ips is not None or nsps is not None:
+        mag, msrc = _magnification(m, notes, band)
     if ps is not None:
         scale.update(method="pixel_spacing", pixel_spacing_mm=ps, plane="midsagittal", imager_pixel_spacing_mm=ips)
         if nsps is not None:
@@ -384,18 +518,22 @@ def _dicom_blocks(m: dict, image: dict, scale: dict, notes: list) -> None:
         scale.update(method="imager_spacing_magnification", plane="midsagittal", imager_pixel_spacing_mm=ips)
         if nsps is not None:
             scale["nominal_scanned_pixel_spacing_mm"] = nsps
-        # з M — уже в серединній площині; без M measure дає клас C (Ж4), а крок детектора лишається для відношення
-        # кроків (Ж5)
+        # з M — уже в серединній площині; без M — крок детектора як є: measure дає клас C (Ж4), а відношення кроків
+        # лишається відомим (Ж5) — виняток, описаний у схемі
         scale["pixel_spacing_mm"] = [x / mag for x in ref] if mag is not None else list(ref)
         if ctype is not None:
             notes.append("calibration_type_without_pixel_spacing")
-    if mag is not None and scale:
+    if mag is not None:
         scale.update(magnification=mag, magnification_source=msrc)
-        if sid:
+        notes.append("magnification_plane_vendor_defined")         # Р1: SOD — до опори, площину визначає виробник
+        sid = m.get("sid_mm")
+        if sid is not None and sid > 0:
             scale["source_to_midsagittal_mm"] = sid / mag             # D = SID / M (Ж2)
     # відношення кроків (Ж5): з кроків, інакше з PixelAspectRatio; розбіжність джерел — metadata_conflict
     par = m.get("pixel_aspect_ratio")
     asp_par = (par[0] / par[1]) if par is not None and len(par) == 2 and min(par) > 0 else None
+    if par is not None and asp_par is None:
+        notes.append("pixel_aspect_ratio_invalid")
     spacings = [s for s in (ps, ips, nsps) if s is not None]
     aspects = [s[0] / s[1] for s in spacings] + ([asp_par] if asp_par is not None else [])
     if len(aspects) >= 2 and not all(_rel_equal(a, aspects[0]) for a in aspects[1:]):
