@@ -610,7 +610,7 @@ def main(argv=None) -> int:
     s.add_argument("baseline", help="per_scan.csv of the baseline")
     s.add_argument("candidate", help="per_scan.csv of the candidate")
     s.add_argument("--out", required=True)
-    s.add_argument("--margins", help="JSON {metric: margin}; default: T-20 starting values")
+    s.add_argument("--margins", help="JSON {metric: margin}; default: the T-20 margins approved at the Phase 1 gate (G-29)")
     s.add_argument("--clean-list", help="patient_clean.txt of the bench run: the same comparison on that subset (G-22)")
     s.add_argument("--baseline-name")
     s.add_argument("--candidate-name")

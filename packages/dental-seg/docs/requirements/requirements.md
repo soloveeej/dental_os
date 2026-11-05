@@ -4,7 +4,7 @@ Generated from `docs/phase0/tools/reqdata.py` by `build_docs.py`; do not edit by
 
 **204 requirements**: 167 from §2–§5 and §1/§7–§10 (NFR), 37 edge-case rows (§6). Safety-relevant (S): 85; privacy/licence (P): 7. Priority: MVP 141, deferrable 63.
 
-Status: assumed 1, blocked 1, by_design 1, done 13, no_data 32, open 120, partial 19, v1 17. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
+Status: assumed 1, blocked 1, by_design 1, done 15, no_data 32, open 120, partial 17, v1 17. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
 
 Status legend: **v1** exists in aligner-seg (checked against the archive in Phase 1 where a note starts with 'P1:'); **done** built in Phase 1, its test passes (the note cites it); **partial** built, but the acceptance still needs data, a pod run or an answer (named in the note); **open** to build, test defined; **assumed** contains a non-safety assumption awaiting an answer; **blocked** waits for the archive, data or an answer (for safety-relevant rows nothing is assumed meanwhile); **no_data** no test data yet, stays unscored; **by_design** output is null/estimated by design.
 
@@ -22,7 +22,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | CONV-06 | 1 | MVP | S | Code 99 (removable prostheses, healing abutments, scan bodies): IGNORE in training, accepted by collect, skipped by evaluate.score_scan; fixed crowns and bridges carry position numbers; teeth under clasps keep their numbers. | pass | partial | v1 | A1 |
 | CONV-07 | 1 | MVP |  | v1 JSON compatibility: labels and instances per vertex, face_labels, meta.status, tag deferred; unreviewed auto labels never train without --include-unreviewed. | identical v1 view after round-trip | available | v1 | C1, C2, C3 |
 | CONV-08 | 1 | MVP | P | Clinic pipeline compatibility (anonymize -> prelabel -> select -> pack -> labeler -> collect -> preprocess/split/train); card number used only inside the clinic; visits <ID>_upper, <ID>_upper2; ids.csv (6 columns, shared with dental-ct) never leaves the clinic. | smoke passes | available | v1 | A1 |
-| CONV-09 | 1 | MVP |  | teeth3ds_v1.pt and main_v1.pt frozen as baselines; ModelChooser choice preserved; Viterbi numbering check flag-only by default. | within T-REPRO | available | partial | A1 |
+| CONV-09 | 1 | MVP |  | teeth3ds_v1.pt and main_v1.pt frozen as baselines; ModelChooser choice preserved; Viterbi numbering check flag-only by default. | within T-REPRO | available | done | A1 |
 | CONV-10 | 1 | MVP |  | dental-ct fusion (RANSAC on same-numbered tooth triplets -> point-to-plane ICP -> per-tooth ICP, control > 0.3 mm) runs unchanged on the v1 view of dental-seg output. | same fusion result as the v1 path | partial | open | Q5 |
 | CONV-11 | 1 | MVP | S | Unchecked model output never trains as a human label: collect downgrades to auto any file with status labeled whose edited_vertices = 0 and active time is below a threshold set from the calibration batch; labeler 1.2 keeps status auto until the technician sets a status explicitly. | 0 unchecked model labels in training manifests | synthetic | partial | D-02, C9 |
 
@@ -270,7 +270,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | NFR-01 | 1 | MVP |  | Pinned environments, seeded runs, versioned models and data splits; an audit record for every output. | T-REPRO | available | partial |  |
 | NFR-02 | 1 | MVP | S | Leakage assertion (train and test disjoint by patient and by content hash) runs before every training and evaluation job. | job refuses to start on overlap | n/a | done |  |
 | NFR-03 | 1 | MVP | S | Splits by patient; the clinic's 30 test scans and their patients' other visits held out from every run; Teeth3DS+ official split; teacher/student on identical lists; stratified by jaw, missing teeth, crowding/spacing, objects, primary dentition, partial scans, scanner. | pass | available | v1 |  |
-| NFR-04 | 1 | MVP |  | Non-regression gate: paired per-scan test with non-inferiority margins calibrated on a replicate run; better on the target slice; compare.md with per-scan deltas. | T-20, T-21 | available | partial | Q13 |
+| NFR-04 | 1 | MVP |  | Non-regression gate: paired per-scan test with non-inferiority margins calibrated on a replicate run; better on the target slice; compare.md with per-scan deltas. | T-20, T-21 | available | done | Q13 |
 | NFR-05 | 1 | MVP | P | Every training run writes the dataset manifest with licence and permission into model metadata (model_meta.licence_note); non-commercial sources train only separate research weights. | run refuses unflagged sources for product weights | n/a | partial | D-17 |
 | NFR-06 | 1 | MVP | P | torch.load(weights_only=True) for all checkpoints. | pass | n/a | v1 |  |
 | NFR-07 | 1 | MVP | P | Logging without PHI; automated privacy scan of logs, reports, previews, archives and model metadata. | 0 findings | n/a | open | IN-25 |

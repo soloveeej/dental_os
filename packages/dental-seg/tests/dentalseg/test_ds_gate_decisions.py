@@ -366,13 +366,14 @@ def test_clean_subset_has_counts_and_cis_and_raises_open_questions(tmp_path):
         w = csv.DictWriter(fh, fieldnames=list(rows_b[0]))
         w.writeheader()
         w.writerows(rows_b)
-    res = cp.compare(a, tmp_path / "b2.csv", n_boot=1000, clean_names=clean)
+    res = cp.compare(a, tmp_path / "b2.csv", n_boot=1000, clean_names=clean, margins=cp.START_MARGINS)
     assert res["metrics"]["miou"]["not_worse"] is True and not res["not_worse_failed"]     # official rows pass
     assert res["clean"]["metrics"]["miou"]["not_worse"] is False
     assert res["open_questions"] and "patient-clean subset: miou" in res["open_questions"][0]
     (tmp_path / "clean.txt").write_text("\n".join(clean))
+    (tmp_path / "start.json").write_text(json.dumps(cp.START_MARGINS))
     code = main(["compare", str(a), str(tmp_path / "b2.csv"), "--out", str(tmp_path / "c.md"),
-                 "--clean-list", str(tmp_path / "clean.txt")])
+                 "--clean-list", str(tmp_path / "clean.txt"), "--margins", str(tmp_path / "start.json")])
     md = (tmp_path / "c.md").read_text()
     assert "## Patient-clean subset (G-22)" in md and "**Open questions:**" in md
     assert code == 0                                              # the gate follows the official rows only

@@ -1,6 +1,5 @@
-Command (repository root, 4.11.2026, Linux, Python 3.13, 2 CPU cores), after the Phase 1 gate run, its answers
-(G-26 CONV-02 criterion and verified table, G-27 T-20 from three seeds, G-28) and D-40 (main_v1 in the gate) with the
-fixes from the independent review of that change set:
+Command (repository root, 5.11.2026, Linux, Python 3.13, 2 CPU cores), at the close of Phase 1: after the second
+gate run, the approved T-20 margins as the default of `compare` (G-29), the T-03 reading (G-31) and D-41:
   python3 -m pytest -q -p no:cacheprovider tests
 
 Output without the progress dots:
@@ -8,10 +7,11 @@ Output without the progress dots:
 tests/test_poseidon3d.py: 22 warnings
 tests/test_teeth3ds.py: 2 warnings
 tests/test_tsinghua.py: 3 warnings
-  /usr/local/lib/python3.13/multiprocessing/popen_fork.py:73: DeprecationWarning: This process (pid=6263) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  /usr/local/lib/python3.13/multiprocessing/popen_fork.py:73: DeprecationWarning: This process (pid=1557) is multi-threaded, use of fork() may lead to deadlocks in the child.
     self.pid = os.fork()
+
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-348 passed, 27 warnings in 398.52s (0:06:38)
+348 passed, 27 warnings in 453.22s (0:07:33)
 TESTS_EXIT 0
 
 Schema self-test: python3 -m dentalseg.validate --self-test tests/data/schema
@@ -55,31 +55,11 @@ ok   P02_residual_over_threshold_not_flagged__R18.json: palatal_reference_low_co
 ok   P03_bite_mirror__R10.json: bite_transform is not rigid (rotation must be orthonormal with determinant +1; scale is separate)
 5 valid examples passed, 38 invalid examples caught on their own rule
 
-Requirement docs: python3 -I docs/phase0/tools/build_docs.py -> all checks passed (Phase 1: 13 done, 13 v1, 18 partial,
-13 open, 0 blocked)
+Requirement docs: python3 -I docs/phase0/tools/build_docs.py
+requirements: 204 (167 + 37 edge cases); status {'v1': 17, 'done': 15, 'partial': 17, 'open': 120, 'no_data': 32, 'assumed': 1, 'by_design': 1, 'blocked': 1}
+all checks passed
+Schemas: python3 -I docs/phase0/tools/build_schema.py
+schemas 3, label codes 92, valid examples 5, invalid examples 38
 
-CONV-02 judged again under criterion G-26 from the pod measurement of 3.11.2026 (no scans read):
-  dentalseg verify-handedness --from-csv results_phase1_gate/handedness/handedness.csv --out DIR
-  upper: 888 of 888 checked scans agree with the table; centrals disagree: 0 | not checked: cues disagree 0, frame midline misses the central incisors 11, a central incisor missing 1
-    cues-only reading: 899 of 900 agree; centrals disagree: 11
-  lower: 821 of 821 checked scans agree with the table; centrals disagree: 0 | not checked: cues disagree 14, frame midline misses the central incisors 60, a central incisor missing 5
-    cues-only reading: 877 of 886 agree; centrals disagree: 60
-  CONV-02 (G-26): PASS; table conv-1, verified=True (the table's 'verified' flag is changed by the user only)
-
-Gate script, synthetic smoke runs (SMOKE=1, CPU, 2 cores; 4.11.2026):
-  REPLICATE=1 ... _pipeline from an empty workspace (version before the review fixes of D-40; steps 1-11 have not
-    changed since) -> EXIT 0, all 14 steps in 9 min: main_v1 on synthetic Teeth3DS+ and Poseidon3D scans (rebuilt
-    split, leakage check, two benches), seed 43 trained, archive without scans or models
-  final version:
-  - continuation of a volume made by the previous version of the script (commit 3814e9f run first with SEED=43, as
-    on the pod), with an unrelated live process named in run.pid, then SEED=44 REPLICATE=1 ... start with the new
-    code -> EXIT 0: the run starts (the PID file is not taken for a running gate), the old archive marker is
-    cleared, tests re-run (code changed), steps 3-11 skipped, step 7 judged again under G-26, step 12 main_v1
-    (three leakage checks: leakage: NONE), step 13 seed 44 in its own folder with teeth3ds_v1 scored again
-    (different code) and preprocessed data reused (replicate_inputs_seed44.txt), margins_t20.json from seeds 43
-    and 44 (synthetic ASSD/HD95 have missing values, so the note says not every metric has a margin), step 14
-    archive, PID file removed
-  - a corrupt Poseidon3D zip on a finished volume, SEED=44 ... start -> step 12 does not finish ("Крок main_v1 НЕ
-    завершився (код 1)"), step 13 and the archive still run, EXIT 0; the next start runs only step 12 and packages
-    again, EXIT 0
-Earlier runs of the previous version (1-3.11.2026) are recorded in the Phase 1 report.
+On the pod (second gate run, 5.11.2026, step 2, RTX A6000, code 7186891): 347 passed, 1 deselected (the slow
+training test is skipped there), 27 warnings in 900.31s; schema self-test 5 valid / 38 invalid.

@@ -132,18 +132,27 @@ def _runs(tmp_path, delta):
 
 def test_compare_verdicts_and_identical_lists(tmp_path):
     b, c = _runs(tmp_path, +0.004)
-    r = cp.compare(b, c, n_boot=2000)
+    r = cp.compare(b, c, n_boot=2000, margins=cp.START_MARGINS)     # the starting values: TIA had no margin
     mi = r["metrics"]["miou"]
     assert mi["lo"] < mi["mean"] < mi["hi"] and mi["mean"] == pytest.approx(0.004, abs=3e-4)
     assert mi["not_worse"] and mi["better_ci"] and mi["better"] == 80
     assert r["metrics"]["boundary_assd_mm"]["mean"] == pytest.approx(0.01) and r["metrics"]["boundary_assd_mm"]["better_ci"]
-    assert r["metrics"]["tooth_identification"]["not_worse"] is None          # margin pending (T-20)
+    assert r["metrics"]["tooth_identification"]["not_worse"] is None          # margin pending
     assert r["patients"] == 40 and r["slices"]["jaw=upper"]["n"] == 40
     cp.write_compare_md(r, tmp_path / "compare.md", "baseline", "candidate")
     md = (tmp_path / "compare.md").read_text()
     assert "Identical scan lists: **yes** (80 scans, 40 patients" in md and "margin pending" in md
     b2, c2 = _runs(tmp_path, -0.006)
-    assert cp.compare(b2, c2, n_boot=2000)["metrics"]["miou"]["not_worse"] is False
+    assert cp.compare(b2, c2, n_boot=2000, margins=cp.START_MARGINS)["metrics"]["miou"]["not_worse"] is False
+    # the default is the approved T-20 set (G-29): every metric has a margin, none below its starting value,
+    # and 0.006 lies within mIoU's 0.008
+    assert set(cp.T20_MARGINS) == set(cp.METRICS)
+    assert all(cp.T20_MARGINS[m] >= cp.START_MARGINS.get(m, 0.001) for m in cp.METRICS)
+    r2 = cp.compare(b2, c2, n_boot=2000)
+    assert all(v["not_worse"] is not None for v in r2["metrics"].values() if v["n"])
+    assert r2["metrics"]["miou"]["margin"] == 0.008 and r2["metrics"]["miou"]["not_worse"] is True
+    b3, c3 = _runs(tmp_path, -0.012)
+    assert cp.compare(b3, c3, n_boot=2000)["metrics"]["miou"]["not_worse"] is False
     rows = list(csv.DictReader(open(c2)))[:-1]
     _per_scan(tmp_path / "short.csv", rows)
     with pytest.raises(cp.ListMismatch):

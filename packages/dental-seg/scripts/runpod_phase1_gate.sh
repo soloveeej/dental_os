@@ -580,6 +580,9 @@ PYEOF
         repl_note="T-20 (G-27): межі з ${#props[@]} повторів — margins_t20.json (більша з пропозицій), на ваше затвердження."
       elif [ "${#props[@]}" -ge 2 ]; then
         repl_note="T-20 (G-27): не для всіх метрик є межа (margins_t20.txt) — рішення за вами."
+      elif [ "$SEED" != 43 ]; then
+        # G-27: a second replicate never asks for a third seed; on a new volume the earlier proposals are elsewhere
+        repl_note="T-20 (G-27): на цьому томі лише пропозиція $S; межі — більша з пропозицій усіх повторів (dentalseg combine-margins з margins_proposal_seed*.json обох архівів), ще один seed не запускається."
       elif grep -q '"another_seed_needed": true' "$RUN/margins_proposal_$S.json"; then
         repl_note="Різниця між seed більша за половину межі (margins_proposal_$S.json): перед затвердженням T-20 потрібен ще один seed — SEED=$((SEED + 1)) REPLICATE=1 bash $SELF"
       fi

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0.dev0 — Phase 1 closed (5.11.2026)
+
+- Second gate run (5.11.2026, code 7186891, a new volume, 0 failed scans): main_v1 reproduced on T3D 591
+  and Poseidon3D 34 (T-REPRO); teeth3ds_v1 scored again with the first run's numbers; seed-44 replicate
+  valid. Numbers in `docs/phase1/PHASE1_REPORT_uk.md`.
+- T-20 approved by the user (G-29): `compare.T20_MARGINS` (mIoU 0.008, TIA 0.008, all GT identified 0.032,
+  all correct 0.030, ASSD 0.014 mm, HD95 0.117 mm, TSA 0.003, exp(−TLA) 0.020, TIR 0.006) is the default
+  of `dentalseg compare`; `START_MARGINS` stay the floor of `calibrate-margins`.
+- T-03 reading fixed (G-31): an extra predicted tooth fails the scan (`all_correct`); baseline and strata
+  in `docs/thresholds.md`; K-18 closed.
+- Phase 1 gate closed (G-30); Phase 2 starts with its plan for approval (`docs/phase2/PLAN_uk.md`).
+- Gate script: after a second replicate the closing note points to `combine-margins` instead of asking
+  for another seed (G-27, D-41).
+- Known issues K-26 (margins measured on the 591, applied to the 600) and K-27 (GPU non-determinism
+  across pods) added.
+
 ## 0.2.0.dev0 — Phase 1 gate run and its answers (4.11.2026)
 
 - Gate run results (3–4.11.2026): teeth3ds_v1 reproduced on T3D 591 (T-REPRO passed), all 600 scored
