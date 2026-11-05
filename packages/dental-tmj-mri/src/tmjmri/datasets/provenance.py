@@ -193,7 +193,7 @@ def core(card: dict[str, Any]) -> dict[str, Any]:
     """The part of a data card that defines the import (no date, no output hash)."""
     imp = card["import"]
     sw = imp["software"]
-    return {
+    out = {
         "dataset": {k: card["dataset"][k] for k in ("id", "manifest_sha256", "manifest_status")},
         "licence": card["licence"],
         "obligations": card["obligations"],
@@ -210,6 +210,9 @@ def core(card: dict[str, Any]) -> dict[str, Any]:
         },
         "gate_stage1": card["gate_stage1"],
     }
+    if "localizer" in imp:        # whole-head crops: the joint template and the localizer config
+        out["import"]["localizer"] = imp["localizer"]
+    return out
 
 
 def write_provenance(dest: Path, card: dict[str, Any]) -> None:

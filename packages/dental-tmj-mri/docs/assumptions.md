@@ -1,9 +1,16 @@
 # Assumptions
 
 Source: the clinician's answers of 2026-10-29 (items 1–12, verbatim Ukrainian original in
-`docs/inputs/answers-2026-10-29.md`) and decisions of 2026-10-31 (items 13–16,
-`docs/inputs/decisions-2026-10-31.md`). By decision of the clinician this file contains exactly
-these items. Where no fact is available, the most cautious option is taken.
+`docs/inputs/answers-2026-10-29.md`; item 6 revised by the clinician on 2026-11-03), the
+decisions of 2026-10-31 (items 13–16, `docs/inputs/decisions-2026-10-31.md`) and clarification
+3 of 2026-11-03 (item 17 and the register rule; items 18–25 entered under that rule: 18–19 from
+items 2 and 11 of the same clarification, 20–25 our readings of items 4, 6, 8 and 9;
+`docs/inputs/answers-2026-11-03.md`). By decision of the
+clinician this file contains exactly these items. Where no fact is available, the most
+cautious option is taken.
+
+**Register rule** (decision 2026-11-03, item 3): every basis that is our assumption is written
+both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and in this file.
 
 1. Mouth opening is not standardised and its value in mm is unknown; the degree of opening
    is judged from the images only (condylar translation, clinical definitions §4.6).
@@ -16,9 +23,8 @@ these items. Where no fact is available, the most cautious option is taken.
    pseudo-ID table shared with aligner-seg and dental-ct.
 5. There are no human experts: labels come from the datasets; adjudication is done by an
    ensemble; the `indeterminate` threshold is chosen so that specificity is ≥ 0.95.
-6. The rule "indeterminate = one of the two criteria met" is derived from the AND condition
-   of DC/TMD 2014, not from the publisher's table in Ahmad et al. 2009; raw measurements are
-   stored so that categories can be re-mapped.
+6. The rule "indeterminate = one of the two criteria met" is confirmed verbatim by Table 2 of
+   Ahmad & Schiffman 2016 (2026-11-03); raw measurements are stored all the same.
 7. The mapping of effusion scales Larheim → RDC/TMD (none_or_minimal → absent,
    moderate → slight, marked/extensive → frank) is our decision.
 8. The attribution of the concentricity formula to Pullinger et al. 1985 is confirmed by
@@ -41,6 +47,40 @@ these items. Where no fact is available, the most cautious option is taken.
     opening) with a tolerance of 3 mm.
 16. The 12:00 vertical is the S–I axis of the oblique-sagittal image, as a proxy for the
     perpendicular to the Frankfort horizontal.
+17. Bases of the five provisional values (one line each; the same text is in the parameter
+    definitions):
+    - `apex_tolerance_mm`: about 2 pixels of localisation error of the top of the condylar
+      head and of the eminence apex.
+    - `translation_min_mm`: above the registration error (about 1 pixel) and below any
+      meaningful translation.
+    - `disc_motion_min_mm`: about 4 pixels.
+    - `angle_uncertainty_deg`: 1 pixel (0.5 mm) tangential at a condylar radius of 5 mm is
+      about 5.7°; to be replaced by the empirical spread of the ensemble when data exist.
+    - `jma_tolerance_mm`: assumption; the JMA kinematic condylar point and the anatomical MRI
+      centre differ, so rotation adds an error of the order of the point offset × sin(angle),
+      which 3 mm covers.
+18. The line to the posterior band: Shaefer et al. 2012 "the tangent to the posterior band" is
+    taken as the line from the condylar centre to the junction of the posterior band with the
+    bilaminar zone (operational equivalence, our reading); the tangent angle is computed as a
+    control (`pb_line_landmark`; decision 2026-11-03, item 2).
+19. The grade-2 size of the subcortical pseudocyst, 2 mm, is taken by the structure of the DJD
+    criteria, not verbatim (`djd_grade2_size_mm`; decision 2026-11-03, item 11).
+20. The joint box "≈ 50 × 50 × 40 mm" is read as 40 mm left-right, 50 mm anterior-posterior and
+    50 mm superior-inferior: the condyle is narrower medio-laterally than the fossa–eminence span
+    is long (`localize/localizer.yaml` `box_mm`, `deid/crop.py`; decision 2026-11-03, item 6).
+21. "Deviation of the proportions up to ± 5 %" is read as ± 5 percentage points of each split's
+    share among the patients assigned by hash; the external test is not counted
+    (`splits.SPLIT_TOLERANCE_PCT_POINTS`; decision 2026-11-03, item 9).
+22. A 2D export whose plane is unknown gets the stricter width limit, 200 mm
+    (`face.fov_limit_2d`; decision 2026-11-03, item 4).
+23. The second OCR pass runs at twice the resolution of the first, and a word counts only when
+    both passes find it at the same place (`deid/ocr.py`; decision 2026-11-03, item 8).
+24. "Bone in the box" is checked on MRI by proxy: the similarity of the volume's joint box to
+    the template's joint box after registration (`localize/localizer.yaml` `box_similarity_min`;
+    decision 2026-11-03, item 6). On CT it is checked directly.
+25. A patient with series from a held-out scanner and from other scanners keeps the split of
+    his hash, and his held-out series are dropped, so a new series never moves a patient from a
+    training split into the external test (decision 2026-11-03, item 9).
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
 (last section) and in the gate record `docs/gates/stage-0.md`, not here.

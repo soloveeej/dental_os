@@ -1,12 +1,12 @@
 {
-  "schema_version": "0.2.0",
+  "schema_version": "0.3.0",
   "pseudo_id": "SYNTH0001",
   "generated_at": "2026-10-30T12:00:00+00:00",
   "source": {
     "module": "dental-tmj-mri",
     "version": "0.1.0",
-    "rules_version": "0.3.0",
-    "rules_sha256": "9e944da04e7ddf66d5cddcd1d108a58ee05fcf4c15d53125738b0b91cf22cc2f",
+    "rules_version": "0.4.0",
+    "rules_sha256": "5873a5251951a4b3dd82d00acc17140a9257f33bbef993b70e7aa15bde2874a1",
     "findings_ref": null
   },
   "intended_use": "Research use only — not for clinical decision-making",
@@ -41,6 +41,13 @@
         "evidence_ref": null,
         "basis": "MRI",
         "validation_status": "research"
+      },
+      "effusion_present": {
+        "value": false,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "MRI",
+        "validation_status": "research"
       }
     },
     {
@@ -68,6 +75,13 @@
         "validation_status": "research"
       },
       "effusion_frank": {
+        "value": true,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "MRI",
+        "validation_status": "research"
+      },
+      "effusion_present": {
         "value": true,
         "confidence": null,
         "evidence_ref": null,

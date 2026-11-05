@@ -12,6 +12,9 @@ licence:
   non_commercial: true
   no_derivatives: true
   cloud_processing: unknown
+  # consent of the cohort authors to any use reported on 2026-11-05: record its date and where it
+  # is kept in 'quote', and set cloud_processing from it (docs/data-licenses.md)
+  recipient_deidentification: unknown   # 'allowed' only if the agreement allows it: else PHI in the source quarantines the version
   verified_on: "2026-10-31"
 source:
   format: nifti

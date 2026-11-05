@@ -19,10 +19,25 @@ def _write_json(doc, out: Path) -> None:
     out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _refuse_cloud(writer: str, *paths) -> bool:
+    """Decision 2026-11-03, item 10: only the exporter writes into the cloud folder."""
+    from .datasets.cloud import CloudFolderError, refuse_cloud_target
+
+    try:
+        for path in paths:
+            refuse_cloud_target(path, writer)
+    except CloudFolderError as exc:
+        print(f"not written: {exc}", file=sys.stderr)
+        return True
+    return False
+
+
 def cmd_inventory(args) -> int:
     from .ingest.inventory import build_inventory, write_private_map
     from .schemas import validate
 
+    if _refuse_cloud("tmjmri inventory", args.out, args.private_map):
+        return 5
     doc, private = build_inventory(args.root, salt=args.salt)
     validate("series_inventory", doc)
     _write_json(doc, Path(args.out))
@@ -41,6 +56,8 @@ def cmd_inventory(args) -> int:
 def cmd_phi_audit(args) -> int:
     from .deid.audit import audit_folder
 
+    if _refuse_cloud("tmjmri phi-audit", args.out):
+        return 5
     allow = {a for a in (args.allow or "").split(",") if a}
     rep = audit_folder(args.root, allow=allow, ocr=args.ocr)
     _write_json(rep, Path(args.out))
@@ -85,6 +102,8 @@ def cmd_validate(args) -> int:
 def cmd_examples(args) -> int:
     from .examples import write_examples
 
+    if _refuse_cloud("tmjmri examples", args.out):
+        return 5
     for p in write_examples(args.out):
         print(p)
     return 0
@@ -104,6 +123,8 @@ def cmd_convert(args) -> int:
 
     from .ingest.inventory import build_inventory
 
+    if _refuse_cloud("tmjmri convert", args.out):            # decision 2026-11-03, item 10
+        return 5
     exe = shutil.which("dcm2niix")
     if exe is None:
         print("dcm2niix not found (pip install dcm2niix)", file=sys.stderr)
@@ -202,21 +223,27 @@ def cmd_dataset_lint(args) -> int:
 
 def cmd_dataset_import(args) -> int:
     """Exit codes: 0 ok, 1 PHI found in the output, 4 unmapped value, 5 not imported,
-    6 invalid manifest, 7 unexpected error. Nothing from the source is printed: messages
+    6 invalid manifest, 7 unexpected error, 8 source version quarantined (identifying data in
+    the source DICOM files of a DUA dataset). Nothing from the source is printed: messages
     name fields, never values or paths (--debug shows the traceback on this machine)."""
-    from .datasets.importer import ImportBlocked, import_dataset
+    from .datasets.importer import ImportBlocked, Quarantined, import_dataset
     from .datasets.manifest import ManifestError, UnknownValue
     from .datasets.provenance import git_state
 
     git_sha, git_dirty = git_state()
     try:
         res = import_dataset(args.manifest, args.source, args.out, convert=not args.no_convert, ocr=args.ocr,
+                             ocr_review=args.ocr_review,
                              qa_sheet=not args.no_qa_sheet, git_sha=git_sha, git_dirty=git_dirty,
-                             key_dir=args.key_dir, archives=args.archive, received=args.received)
+                             key_dir=args.key_dir, archives=args.archive, received=args.received,
+                             joint_template=args.joint_template)
     except UnknownValue as exc:
         print(f"stopped: {exc.what} has a value the manifest does not map (no guessing). The value is in "
               f"the local file <out>/<id>.import_error.private.txt; add it to the manifest map.", file=sys.stderr)
         return 4
+    except Quarantined as exc:
+        print(f"not imported: {exc}", file=sys.stderr)
+        return 8
     except ImportBlocked as exc:
         print(f"not imported: {exc}", file=sys.stderr)
         return 5
@@ -242,6 +269,51 @@ def cmd_dataset_import(args) -> int:
     if res.key_file is not None:
         print(f"refs key: {res.key_file} (keep it and back it up; do not delete it with the data)")
     return 1 if c["phi"]["leaks"] else 0
+
+
+def cmd_localize_define(args) -> int:
+    """Record the two joint centres of a whole-head template once (decision 2026-11-03, item 6)."""
+    from .localize.joints import define_joint_template
+
+    def xyz(text: str) -> list[float]:
+        vals = [float(v) for v in text.split(",")]
+        if len(vals) != 3:
+            raise argparse.ArgumentTypeError("x,y,z in LPS mm")
+        return vals
+
+    if _refuse_cloud("tmjmri localize define", args.out):
+        return 5
+    try:
+        out = define_joint_template(args.template, {"R": xyz(args.right), "L": xyz(args.left)}, args.out,
+                                    name=args.name, method=args.method)
+    except (ValueError, argparse.ArgumentTypeError) as exc:
+        print(f"not written: {exc}", file=sys.stderr)
+        return 6
+    print(f"joint template: {out}")
+    return 0
+
+
+def cmd_dataset_cloud_init(args) -> int:
+    from .datasets.cloud import init_cloud_folder
+
+    folder = init_cloud_folder(args.folder)
+    print(f"cloud folder marked: {folder} (only 'tmjmri dataset export' writes into it)")
+    return 0
+
+
+def cmd_dataset_export(args) -> int:
+    """Exit 0 exported; 1 the exporter's own PHI or face check found a problem; 5 refused
+    (not a cloud folder, gate or licence). Nothing is written unless every check passes."""
+    from .datasets.cloud import CloudFolderError, export_dataset
+
+    try:
+        res = export_dataset(args.folder, args.to)
+    except CloudFolderError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1 if "exporter's own checks" in str(exc) else 5
+    print(f"{res['dataset_id']}: {res['files']} files exported, dataset sha256 {res['dataset_sha256']}, "
+          f"to {res['target']}")
+    return 0
 
 
 def cmd_dataset_verify(args) -> int:
@@ -303,12 +375,15 @@ def main(argv: list[str] | None = None) -> int:
     d = dsub.add_parser("lint", help="check a manifest file")
     d.add_argument("manifest")
     d.set_defaults(func=cmd_dataset_lint)
-    d = dsub.add_parser("import", help="import one dataset (exit 1 PHI in output, 4 unmapped value, 5 blocked, 6 bad manifest, 7 error)")
+    d = dsub.add_parser("import", help="import one dataset (exit 1 PHI in output, 4 unmapped value, 5 blocked, "
+                                       "6 bad manifest, 7 error, 8 source version quarantined)")
     d.add_argument("manifest", help="manifest path or packaged id")
     d.add_argument("source", help="folder with the dataset as received")
     d.add_argument("--out", required=True, help="output root; <id>/ is shareable, <id>.private/ stays local")
     d.add_argument("--no-convert", action="store_true", help="DICOM: checks only, no NIfTI (face not checked)")
     d.add_argument("--ocr", action="store_true", help="screen pixels for burned-in text (tesseract)")
+    d.add_argument("--ocr-review", action="store_true",
+                   help="keep local copies of OCR-excluded items for an optional review (nothing waits for it)")
     d.add_argument("--no-qa-sheet", action="store_true")
     d.add_argument("--archive", action="append", metavar="FILE",
                    help="archive (zip/tar) or file the source was received as (repeatable); its checksum and size go "
@@ -316,11 +391,33 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--received", metavar="YYYY-MM-DD", help="date the source was received")
     d.add_argument("--key-dir", help="key store for the secret salt of the refs, outside the data folders "
                                      "(default: $TMJMRI_KEY_DIR or ~/.local/share/tmjmri/keys)")
+    d.add_argument("--joint-template", metavar="JSON",
+                   help="whole-head datasets (face_policy crop_to_joints): joint-template definition "
+                        "('tmjmri localize define'); only the joint crops are written")
     d.add_argument("--debug", action="store_true", help="show tracebacks (may contain source paths; local use only)")
     d.set_defaults(func=cmd_dataset_import)
     d = dsub.add_parser("verify", help="check an imported dataset folder against files.sha256 and its data card")
     d.add_argument("folder")
     d.set_defaults(func=cmd_dataset_verify)
+    d = dsub.add_parser("cloud-init", help="mark a folder as the cloud folder (only 'dataset export' writes into it)")
+    d.add_argument("folder")
+    d.set_defaults(func=cmd_dataset_cloud_init)
+    d = dsub.add_parser("export", help="copy an imported dataset into the cloud folder after its own PHI and face "
+                                       "checks (exit 1 problem found, 5 refused)")
+    d.add_argument("folder", help="the shareable dataset folder <out>/<id>")
+    d.add_argument("--to", required=True, help="the cloud folder")
+    d.set_defaults(func=cmd_dataset_export)
+
+    s = sub.add_parser("localize", help="joint localization of whole-head volumes (crop path)")
+    lsub = s.add_subparsers(dest="localize_command", required=True)
+    d = lsub.add_parser("define", help="record the joint centres of a whole-head template once (LPS mm)")
+    d.add_argument("--template", required=True, help="whole-head template NIfTI (e.g. MNI/ICBM with the skull)")
+    d.add_argument("--right", required=True, metavar="X,Y,Z", help="right joint centre; write --right=-50,8,-30")
+    d.add_argument("--left", required=True, metavar="X,Y,Z", help="left joint centre; write --left=50,8,-30")
+    d.add_argument("--name", required=True, help="template name and version")
+    d.add_argument("--method", required=True, help="how the centres were obtained")
+    d.add_argument("--out", required=True, help="definition file to write (kept next to the template)")
+    d.set_defaults(func=cmd_localize_define)
 
     args = p.parse_args(argv)
     return int(args.func(args) or 0)

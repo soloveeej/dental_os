@@ -20,7 +20,8 @@ from .rules import RuleSet
 from .rules import aggregate, criteria
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.2.0"
+SCHEMA_VERSION = "0.3.0"          # tmj_findings (0.3.0: decision 2026-11-03, rules 0.4.0)
+FLAGS_SCHEMA_VERSION = "0.3.0"    # tmj_flags (0.3.0: effusion_present, decision 2026-11-03, item 0)
 RESEARCH = "research"
 
 
@@ -35,6 +36,13 @@ class ClosedSlice:
     slice_index: int | None = None
     lateral_order: int | None = None            # 0 = most lateral slice of the joint
     condyle_radius_mm: float | None = None      # circle fitted to the superior contour (decision 2026-10-31)
+    # angle between the line centre -> PB/bilaminar junction and the tangent from the centre to
+    # the posterior-most PB contour (decision 2026-11-03, item 2: control)
+    pb_tangent_offset_deg: float | None = None
+    # Shaefer's reference point on the condyle (geometry.ClockFrame.reference_point, LPS mm) or
+    # why it could not be placed (reference_note); recorded, not used for the angle (item 1)
+    shaefer_point_lps_mm: list[float] | None = None
+    shaefer_point_note: str | None = None
 
 
 @dataclass
@@ -84,7 +92,11 @@ class JointInput:
     effusion_sequence: str = "none"             # reference (T2, T2 FS) | non_reference (STIR, PD FS) | none
     larheim_grade: str = "unknown"              # read on reference sequences only
     rdc_grade: str = "unknown"                  # read directly on non-reference sequences
-    fluid_more_than_line: str = "unknown"       # Westesson & Brooks 1992 image criterion
+    # Ahmad & Schiffman 2016, table 2 (operational criterion, decision 2026-11-03, item 0):
+    # bright signal beyond the bony contours with a convex shape in the anterior or posterior
+    # recess -> "yes"; none, or following the contours -> "no"
+    fluid_beyond_contours: str = "unknown"
+    fluid_more_than_line: str = "unknown"       # Westesson & Brooks 1992: fallback only
     marrow_assessed: bool = False
     marrow_edema_sequence: str = "none"         # fs_fluid (T2 FS, STIR, PD FS) | non_fs_t2 | none
     marrow_sclerosis_sequences_ok: bool = False # PD or T1 without FS + T2
@@ -179,7 +191,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     primary = rules.param("primary_reference_method")
     for i, s in enumerate(j.closed_slices):
         if s.visibility == "visible":
-            pb = criteria.pb_assess(s.pb_angles, rules)
+            pb = criteria.pb_assess(s.pb_angles, rules, s.pb_tangent_offset_deg)
         else:
             pb = criteria.PbResult("not_identified", {}, dict(s.pb_angles), (), primary)
         d = rules.decide("disc_closed_slice", visibility=s.visibility, pb=pb.criterion, iz=s.iz)
@@ -192,6 +204,9 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         per_slice_closed.append({
             "slice_role": s.role, "series_ref": s.series_ref, "slice_index": s.slice_index,
             "visibility": s.visibility, "pb_angle_by_method": dict(s.pb_angles),
+            "pb_tangent_offset_deg": s.pb_tangent_offset_deg,
+            "shaefer_reference_point_lps_mm": s.shaefer_point_lps_mm,
+            "shaefer_reference_note": s.shaefer_point_note,
             "pb_criterion": pb.criterion, "pb_borderline": pb.borderline, "iz_criterion": s.iz,
             "condyle_radius_mm": s.condyle_radius_mm, "category": d["category"], "rule_id": d.rule_id,
         })
@@ -299,7 +314,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         "iz_criterion": central_iz,
         "reference_method": ref_method if ref_method in REFERENCE_METHODS else "none",
         "secondary_reference_method": rules.param("secondary_reference_method"),
-        "secondary_construction": rules.param("secondary_construction"),
+        "pb_line_landmark": rules.param("pb_line_landmark"),
         "beyond_drace_10deg": beyond_drace,
         "per_slice": per_slice_closed,
     })
@@ -348,8 +363,10 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     else:
         eg = rules.decide("effusion_grade", sequence=j.effusion_sequence, larheim=j.larheim_grade,
                           rdc_direct=j.rdc_grade)
-        eb = rules.decide("effusion_binary", rdc=eg["rdc_tmd"], more_than_line=j.fluid_more_than_line)
-        status = "not_assessable" if eg["rdc_tmd"] == "not_assessable" else "assessed"
+        eb = rules.decide("effusion_binary", sequence=j.effusion_sequence, rdc=eg["rdc_tmd"],
+                          beyond_contours=j.fluid_beyond_contours, more_than_line=j.fluid_more_than_line)
+        status = ("not_assessable" if eg["rdc_tmd"] == "not_assessable" and eb["binary"] == "not_assessable"
+                  else "assessed")
         effusion = _meta(status, eg.reasons + eb.reasons, eg.needs_review or eb.needs_review, [_trace(eg), _trace(eb)])
         effusion.update({"rdc_tmd": eg["rdc_tmd"], "larheim": eg["larheim"], "binary": eb["binary"],
                          "grading_basis": eg["basis"], "area_mm2": None, "volume_mm3": None})
@@ -608,6 +625,9 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
             obasis = basis
         eff = j["effusion"]
         efr = {"frank": True, "absent": False, "slight": False}.get(eff["rdc_tmd"])
+        # the operational criterion of effusion_present is table 2 of Ahmad & Schiffman 2016
+        # (decision 2026-11-03, item 0); effusion_frank stays the RDC/TMD grade
+        epr = {"present": True, "absent": False}.get(eff["binary"])
         joints.append({
             "side": j["side"],
             "laterality_confirmed": j["laterality_confirmed"],
@@ -616,9 +636,10 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
             "djd": flag(djd, obasis, os_),
             "resorption_suspected": flag(resorption, obasis, os_),
             "effusion_frank": flag(efr, "MRI" if efr is not None else "not_assessed", eff),
+            "effusion_present": flag(epr, "MRI" if epr is not None else "not_assessed", eff),
         })
     return {
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": FLAGS_SCHEMA_VERSION,
         "pseudo_id": findings["study"]["pseudo_id"],
         "generated_at": now.isoformat(timespec="seconds"),
         "source": {"module": "dental-tmj-mri", "version": findings["software"]["version"],

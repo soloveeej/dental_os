@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.2.0"},
+    "schema_version": {"const": "0.3.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -220,8 +220,8 @@
         "pb_criterion": {"$ref": "#/$defs/pb_criterion"},
         "iz_criterion": {"$ref": "#/$defs/iz_criterion"},
         "reference_method": {"enum": ["condyle_centre_vertical", "eminence_slope_perpendicular", "frankfort_perpendicular", "none"], "description": "Primary 12:00 method that decided (decision 2026-10-31, item 1)."},
-        "secondary_reference_method": {"enum": ["eminence_slope_perpendicular"], "description": "Used only for borderline angles and the reference_methods_disagree flag."},
-            "secondary_construction": {"enum": ["segment_midpoint", "through_condyle_centre"], "description": "segment_midpoint = Shaefer et al. 2012: perpendicular from the midpoint of the fossa-eminence line, angle measured where it meets the superior condylar surface (decision 2026-11-01)."},
+        "secondary_reference_method": {"enum": ["eminence_slope_perpendicular"], "description": "Shaefer et al. 2012: perpendicular to the eminence-slope line erected from its midpoint, translated in parallel to the condylar centre (decision 2026-11-03, item 1). Used only for borderline angles and the reference_methods_disagree flag."},
+        "pb_line_landmark": {"enum": ["junction"], "description": "Landmark of the posterior band for both methods: boundary of the low signal of the disc with the high signal of the retrodiscal tissue (Ahmad & Schiffman 2016, table 2); line from the condylar centre to it (decision 2026-11-03, item 2; our reading, provisional)."},
         "pb_borderline": {"type": ["boolean", "null"], "description": "Primary angle within angle_uncertainty_deg of +-15 deg (central slice)."},
         "beyond_drace_10deg": {"type": ["boolean", "null"], "description": "|primary angle| > 10 deg (Drace & Enzmann 1990); a separate flag, never the criterion."},
         "per_slice": {
@@ -236,6 +236,9 @@
               "slice_index": {"type": ["integer", "null"]},
               "visibility": {"enum": ["visible", "not_visible"]},
               "pb_angle_by_method": {"$ref": "#/$defs/angles_by_method"},
+              "pb_tangent_offset_deg": {"type": ["number", "null"], "description": "Angle between the line from the condylar centre to the posterior-band junction and the tangent from the centre to the posterior-most contour of the posterior band (control, decision 2026-11-03, item 2); above angle_uncertainty_deg -> borderline + needs_review."},
+              "shaefer_reference_point_lps_mm": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "Shaefer et al. 2012 reference point: where the perpendicular erected from the midpoint of the eminence-slope line meets the superior surface of the condyle (LPS mm); recorded, the angle is measured at the condylar centre (decision 2026-11-03, item 1)."},
+              "shaefer_reference_note": {"enum": ["condylar_radius_unknown", "perpendicular_misses_condyle", "perpendicular_meets_condyle_below_its_centre", null], "description": "Why the reference point could not be placed."},
               "pb_criterion": {"$ref": "#/$defs/pb_criterion"},
               "pb_borderline": {"type": "boolean"},
               "iz_criterion": {"$ref": "#/$defs/iz_criterion"},

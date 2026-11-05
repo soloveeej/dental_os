@@ -1,0 +1,49 @@
+# Joint localization in whole-head volumes (decision 2026-11-03, item 6; ADR-0011).
+#
+# Baseline: affine registration of the volume to a whole-head template (MNI/ICBM) in which
+# the two joint boxes are defined once (a joint-template file, `tmjmri localize define`).
+# Main path, later: mandible mask on the CT of SynthRAD2025 -> condylar heads -> the paired MRI
+# -> a trained MRI condyle localizer -> IXI. Both feed the same crop path and the same
+# automatic QA. Every change bumps `version`.
+#
+# A value with status "pending" is a [PARAM]: it stays null, and while any QA threshold is
+# pending the crop path refuses to import (no invented threshold).
+
+version: "0.1.0"
+
+box_mm:
+  value: [40.0, 50.0, 50.0]
+  axes: [left_right, anterior_posterior, superior_inferior]
+  status: approved
+  provisional: true
+  source: >-
+    Decision 2026-11-03, item 6: a box of about 50 x 50 x 40 mm per joint. The axes were not
+    named; reading 40 mm as left-right (the condyle is narrower medio-laterally than the
+    fossa-eminence span is long) and 50 mm as anterior-posterior and superior-inferior is
+    ours, to be confirmed (assumption 20). Same box as the burned-in-text rule (deid/crop.py).
+
+qa:
+  # Automatic QA (decision 2026-11-03, item 6): box fully inside the volume, bone in the box,
+  # left-right symmetry, registration cost; incomplete coverage -> the joint is excluded.
+  # Two checks need no number: the box lies entirely inside the volume, and the mapping keeps
+  # the sides (no reflection; the right box on the patient's right of the left one).
+  registration_cost_max:
+    value: null
+    status: pending
+    source: >-
+      Final value of the registration metric (Mattes mutual information, negative = better):
+      above it the registration is rejected. No basis yet; to be set from the distribution on
+      the first real volumes.
+  box_similarity_min:
+    value: null
+    status: pending
+    source: >-
+      "Bone in the box" on MRI, by proxy (ours, assumption 24): normalised cross-correlation of
+      the volume's box with the template's box after registration (the template box holds the
+      condyle). On CT (main path) bone is checked directly. No basis yet.
+  lr_symmetry_min:
+    value: null
+    status: pending
+    source: >-
+      Left-right symmetry (ours): normalised cross-correlation of the right box with the
+      mirrored left box of the same volume. No basis yet.

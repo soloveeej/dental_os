@@ -70,8 +70,14 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   reproducible re-import; salt in a key store apart from the data; dataset hash in every model
   card); IXI only as TMJ crops from a confirmed joint localization, blocked until one exists.
   A second independent review of these changes found 13 problems; all fixed and tested.
-  Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a labelled cohort
-  arrives (`docs/gates/stage-1.md`).
+  Clarification 3 (decided 2026-11-03, applied 2026-11-05, ADR-0011): automatic 2D checks with
+  plane-dependent width limits and the pixel rule; quarantine of a source version with
+  identifying data; OCR with two passes, the joint box and keyed hashes; held-out centre or
+  scanner and ±5 % proportions; a cloud folder whose only writer is the exporter with its own
+  PHI and face checks; the joint localizer baseline (template registration, automatic QA, crop
+  path; thresholds pending, no whole-head template available here; the SynthRAD2025 CT path
+  not built). Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
   question 3); data come without descriptions or acquisition times (basic de-identification

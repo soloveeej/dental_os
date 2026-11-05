@@ -236,13 +236,43 @@ def test_no_closed_series_is_not_assessable(rules):
 
 def test_effusion_on_non_reference_sequence(rules):
     j = synthetic_ddwr_right()
-    j.effusion_sequence, j.rdc_grade, j.fluid_more_than_line = "non_reference", "frank", "yes"
+    j.effusion_sequence, j.rdc_grade, j.fluid_beyond_contours = "non_reference", "frank", "yes"
     out = _validate_joint(rules, j)
     eff = out["effusion"]
     assert (eff["rdc_tmd"], eff["larheim"], eff["binary"], eff["grading_basis"]) == (
         "frank", "not_assessable", "present", "non_reference_sequence")
     j.effusion_sequence = "none"
-    assert _validate_joint(rules, j)["effusion"]["rdc_tmd"] == "not_assessable"
+    eff = _validate_joint(rules, j)["effusion"]
+    assert (eff["rdc_tmd"], eff["binary"], eff["status"]) == ("not_assessable", "not_assessable", "not_assessable")
+
+
+def test_effusion_binary_from_table_2_even_without_a_grade(rules):
+    # Decision 2026-11-03, item 0: the table-2 criterion is operational; a missing grade does
+    # not hide it, and a disagreement with the grade goes to review.
+    j = synthetic_ddwr_right()                                  # moderate -> slight; table 2 "no"
+    eff = _validate_joint(rules, j)["effusion"]
+    assert (eff["rdc_tmd"], eff["binary"], eff["needs_review"]) == ("slight", "absent", False)
+    j.fluid_beyond_contours = "yes"
+    out = _validate_joint(rules, j)
+    assert (out["effusion"]["binary"], out["effusion"]["needs_review"]) == ("present", True)
+    assert "effusion_criteria_disagree" in out["effusion"]["reasons"]
+    j.larheim_grade = "unknown"                                 # no grade, table 2 known
+    eff = _validate_joint(rules, j)["effusion"]
+    assert (eff["rdc_tmd"], eff["binary"], eff["status"]) == ("not_assessable", "present", "assessed")
+
+
+def test_pb_tangent_control_routes_the_joint_to_review(rules):
+    j = synthetic_ddwr_right()
+    out = _validate_joint(rules, j)
+    assert out["disc_closed"]["needs_review"] is False
+    assert out["disc_closed"]["pb_line_landmark"] == "junction"
+    assert [s["pb_tangent_offset_deg"] for s in out["disc_closed"]["per_slice"]] == [2.0, 2.0, 2.0]
+    j.closed_slices[0].pb_tangent_offset_deg = 12.0             # thickened posterior band on one slice
+    out = _validate_joint(rules, j)
+    assert out["disc_closed"]["category"] == "displaced"        # the category is not changed
+    assert out["disc_closed"]["needs_review"] is True
+    assert {"pb_tangent_line_disagrees", "borderline"} <= set(out["disc_closed"]["reasons"])
+    assert out["disc_closed"]["per_slice"][0]["pb_borderline"] is True
 
 
 def test_schema_rejects_unknown_fields_and_values(rules):

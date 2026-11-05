@@ -30,6 +30,9 @@ needs_dcm2niix = pytest.mark.skipif(shutil.which("dcm2niix") is None, reason="dc
 
 def _manifest(name: str, **changes) -> dict:
     data = copy.deepcopy(load_manifest(name).data)
+    # a synthetic cohort of two or three patients cannot keep 70/15/15 within +-5 % (decision
+    # 2026-11-03, item 9); tests of the split shares set their ratios explicitly
+    data["splits"]["ratios"] = {"train": 1.0}
     data.update(changes)
     return data
 
@@ -145,6 +148,31 @@ def test_splits_are_deterministic_by_patient_and_near_the_ratios():
     assert all(ext[k] == "external_test" for k, v in patients.items() if v["center"] == "B")
     assert not any(ext[k] == "external_test" for k, v in patients.items() if v["center"] == "A")
     assert SP.leakage([{"subject_ref": "a", "split": "train"}, {"subject_ref": "a", "split": "test"}]) == ["a"]
+
+
+def test_external_test_is_a_whole_held_out_scanner_or_centre():
+    # Decision 2026-11-03, item 9: a held-out centre or scanner, not a hash share; a patient
+    # with any series from the held-out scanner goes there with all of his items
+    ratios = {"train": 0.8, "val": 0.2}
+    patients = {f"P{i:03d}": {"center": "A", "scanners": {("siemens", "Skyra")}} for i in range(40)}
+    patients.update({f"Q{i:03d}": {"center": "A", "scanners": {("ge", "Signa")}} for i in range(10)})
+    patients["MIX"] = {"center": "A", "scanners": {("siemens", "Skyra"), ("ge", "Signa")}}
+    a = SP.assign(patients, seed="s", ratios=ratios, external_test_scanners=[{"vendor": "ge", "model": "Signa"}])
+    assert all(a[k] == "external_test" for k in patients if k.startswith("Q")) and a["MIX"] == "external_test"
+    assert not any(a[k] == "external_test" for k in patients if k.startswith("P"))
+    by_vendor = SP.assign(patients, seed="s", ratios=ratios, external_test_scanners=[{"vendor": "ge"}])
+    assert by_vendor == a                                       # model omitted = any model of the vendor
+
+
+def test_split_proportions_are_checked_within_5_percentage_points():
+    ratios = {"train": 0.7, "val": 0.15, "test": 0.15}
+    ok = SP.proportions({"train": 70, "val": 16, "test": 14, "external_test": 50}, ratios)
+    assert ok["check"] == "pass" and ok["deviation_pct_points"] == {"train": 0.0, "val": 1.0, "test": -1.0}
+    edge = SP.proportions({"train": 75, "val": 10, "test": 15}, ratios)
+    assert edge["check"] == "pass"                               # exactly +-5 is acceptable
+    bad = SP.proportions({"train": 3, "val": 0, "test": 0}, ratios)
+    assert bad["check"] == "fail" and bad["deviation_pct_points"]["train"] == 30.0
+    assert SP.proportions({"external_test": 4}, ratios)["check"] == "not_applicable"
 
 
 def test_adding_patients_never_moves_existing_ones():
@@ -337,9 +365,14 @@ def test_import_2d_cohort_end_to_end(tmp_path):
     assert card["classification_check"]["classified_pct"] == 100.0
     g = card["gate_stage1"]
     assert g["labelled_tmj_cohort"] and g["zero_phi_leaks"] and not g["met"]
-    assert g["reasons"] == ["burned_in_text_not_screened", "qa_sheet_not_verified"]
+    # decision 2026-11-03, item 4: checks are automatic; the QA sheet never blocks
+    assert g["reasons"] == ["burned_in_text_not_screened"]
     assert "orientation_2d_not_verified" in card["limitations"]
     assert "pixel_spacing_unknown_mm_outputs_not_assessable" in card["limitations"]
+    # no pixel size: classification and angles only, never in a test set for mm metrics
+    assert card["counts"]["items_mm_unavailable"] == 12 and card["splits"]["mm_metric_items"] == {}
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {r["mm"]["mm_outputs"] for r in rows if not r["excluded"]} == {"mm_unavailable"}
     items = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
     _, aff, _ = load_nifti(res.out_dir / items[0]["outputs"][0])
     assert np.allclose(aff[:3, 0], [0, -1, 0])                           # image right = anterior, as declared
@@ -451,9 +484,18 @@ def _dicom_cohort(root: Path) -> None:
         csv.writer(fh).writerows(rows)
 
 
+SYNTH_SOURCE_AGREEMENT = {
+    # what the synthetic owner's de-identification keeps by agreement (decision 2026-11-03,
+    # item 7): acquisition dates and times (retain option) and a pseudonymous PatientID
+    "retained_options": ["dates"],
+    "acknowledged_findings": ["patientid_present"],
+}
+
+
 def _dicom_manifest(tmp_path: Path, **split_changes) -> Path:
     data = _manifest("template_dicom_cohort", id="synth_dicom", status="unverified_layout")
     data["licence"]["cloud_processing"] = "allowed_in_writing"
+    data["source"].update(SYNTH_SOURCE_AGREEMENT)
     data["splits"].update(split_changes)
     return _write_manifest(tmp_path, data)
 

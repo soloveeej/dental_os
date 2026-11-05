@@ -29,6 +29,13 @@ from ..datasets.imageio import corners, slice_normal
 from ..ingest.classify import plane_of_normal
 from ..ingest.gates import LARGE_FOV_MM
 
+# Decision 2026-11-03, item 4 (2D exports): wider than 200 mm (LARGE_FOV_MM) is excluded only
+# for (oblique-)sagittal images - a dedicated TMJ field of view is 80-160 mm; coronal and axial
+# bilateral images need both condyles with margin (a head width of about 150-160 mm plus
+# margins), so their limit is 240 mm. An unknown plane gets the stricter limit (assumption 22).
+FOV_2D_BILATERAL_MM = 240.0
+BILATERAL_2D_PLANES = ("coronal", "oblique_coronal", "axial", "oblique_axial")
+
 FACE_CUT_MM = 35.0   # ours (ADR-0009): cut plane distance anterior to the joint reference
 SLAB_MAX_MM = 60.0   # ours (ADR-0009): a TMJ slab (e.g. 16 slices x 3.5 mm = 52.5 mm) is thinner
 JOINT_SPREAD_MAX_MM = 20.0   # ours (ADR-0009): same-side joint centres of one study agree within this
@@ -77,19 +84,26 @@ def joint_reference(items: list[dict[str, Any]]) -> JointReference | None:
     return JointReference(centers)
 
 
+def fov_limit_2d(plane: str | None) -> float:
+    """Widest accepted 2D export for its plane (decision 2026-11-03, item 4)."""
+    return FOV_2D_BILATERAL_MM if plane in BILATERAL_2D_PLANES else LARGE_FOV_MM
+
+
 def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | None,
-              n_dims_image: int = 3, spacing_known: bool = True) -> dict[str, Any]:
+              n_dims_image: int = 3, spacing_known: bool = True, plane: str | None = None) -> dict[str, Any]:
     """Return {risk: yes|no|unknown, basis, anterior_reach_mm} for one volume.
 
     A single 2D slice cannot be rendered as a face and TMJ datasets hold lateral slices; but a
-    2D export with a declared pixel size wider than the stage-0 large-FOV limit may be a
-    whole-head slice (risk "yes"). Without a pixel size the QA sheet check decides (the
-    importer keeps the stage-1 gate unmet until it is done)."""
+    2D export with a known pixel size wider than the limit of its plane (``fov_limit_2d``) may
+    be a whole-head slice (risk "yes", excluded: a 2D image is never defaced). Without a pixel
+    size the width cannot be measured; the image is kept as a single slice and its mm outputs
+    are unavailable (decision 2026-11-03, item 4: checks are automatic, nothing waits for the
+    QA sheet)."""
     if n_dims_image == 2:
         if spacing_known:
             a = np.asarray(affine, dtype=float)
             fov = max(float(np.linalg.norm(a[:3, 0])) * shape[0], float(np.linalg.norm(a[:3, 1])) * shape[1])
-            if fov > LARGE_FOV_MM:
+            if fov > fov_limit_2d(plane):
                 return {"risk": "yes", "basis": "large_fov_2d", "anterior_reach_mm": None}
             return {"risk": "no", "basis": "single_2d_slice", "anterior_reach_mm": None}
         return {"risk": "no", "basis": "single_2d_slice_fov_unknown", "anterior_reach_mm": None}

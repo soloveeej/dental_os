@@ -41,6 +41,7 @@ class Item:
     mask_rel: str | None = None
     excluded: str | None = None
     notes: list[str] = field(default_factory=list)
+    localize: dict[str, Any] | None = None   # joint localization of a whole-head volume (crop path)
 
     @property
     def attrs(self) -> dict[str, Any]:

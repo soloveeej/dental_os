@@ -25,7 +25,7 @@ def raw():
 
 # ---------------------------------------------------------------- loading / validation
 def test_packaged_rules_load_and_cover_every_combination(rules):
-    assert rules.version == "0.3.0"
+    assert rules.version == "0.4.0"
     rules.check()  # raises if any rule is unreachable
     for table in rules.tables.values():
         assert not table.rules[-1].when, f"{table.name}: last rule must be the default"
@@ -154,8 +154,11 @@ def test_disc_closed_slice_truth_table(rules):
 
 
 def test_method_conflict_is_indeterminate(rules):
-    d = rules.decide("disc_closed_slice", visibility="visible", pb="method_conflict", iz="between")
-    assert d["category"] == "indeterminate"
+    # our rule of use of the secondary method, provisional (decision 2026-11-03, item 1)
+    for iz in rules.domain("iz_criterion"):
+        d = rules.decide("disc_closed_slice", visibility="visible", pb="method_conflict", iz=iz)
+        assert (d["category"], d.rule_id, d.rule_status) == ("indeterminate", "DCS-05", "provisional")
+        assert d.needs_review and "reference_methods_conflict" in d.flags
 
 
 # ---------------------------------------------------------------- section 4.3
@@ -258,12 +261,36 @@ def test_effusion_mapping_and_sequence_gate(rules):
     assert (d["rdc_tmd"], d["larheim"], d["basis"]) == ("slight", "not_assessable", "non_reference_sequence")
     d = rules.decide("effusion_grade", sequence="none", larheim="marked", rdc_direct="frank")
     assert d["rdc_tmd"] == "not_assessable" and "no_fluid_sensitive_closed_series" in d.flags
-    # binary = frank (Ahmad et al. 2009); Westesson & Brooks only cross-checks
-    assert rules.decide("effusion_binary", rdc="frank", more_than_line="yes")["binary"] == "present"
-    assert rules.decide("effusion_binary", rdc="slight", more_than_line="no")["binary"] == "absent"
-    d = rules.decide("effusion_binary", rdc="slight", more_than_line="yes")
-    assert d["binary"] == "absent" and "effusion_criteria_disagree" in d.flags
-    assert rules.decide("effusion_binary", rdc="not_assessable", more_than_line="yes")["binary"] == "not_assessable"
+
+
+def test_effusion_binary_follows_table_2_with_fallbacks(rules):
+    # Decision 2026-11-03, item 0: the binary definition of Ahmad & Schiffman 2016, table 2 is
+    # the operational criterion; Westesson & Brooks 1992 only as the fallback; without an image
+    # criterion the RDC/TMD definition (frank); disagreements with the grade go to review.
+    def eb(rdc, beyond="unknown", line="unknown", sequence="reference"):
+        return rules.decide("effusion_binary", sequence=sequence, rdc=rdc, beyond_contours=beyond,
+                            more_than_line=line)
+
+    d = eb("frank", beyond="yes", line="no")                   # table 2 decides, the fallback is ignored
+    assert (d["binary"], d.rule_id, d.needs_review) == ("present", "EB-03", False)
+    d = eb("slight", beyond="yes")
+    assert d["binary"] == "present" and d.needs_review and "effusion_criteria_disagree" in d.flags
+    d = eb("not_assessable", beyond="yes")                     # table 2 alone is enough
+    assert (d["binary"], d.needs_review) == ("present", False)
+    d = eb("frank", beyond="no", line="yes")
+    assert d["binary"] == "absent" and d.needs_review and "effusion_criteria_disagree" in d.flags
+    assert eb("absent", beyond="no")["binary"] == "absent"
+    d = eb("slight", line="yes")                               # fallback only when table 2 is unknown
+    assert d["binary"] == "present" and {"effusion_fallback_criterion", "effusion_criteria_disagree"} <= set(d.flags)
+    d = eb("absent", line="no")
+    assert (d["binary"], d.needs_review) == ("absent", False) and "effusion_fallback_criterion" in d.flags
+    d = eb("frank")                                            # no image criterion at all
+    assert d["binary"] == "present" and "effusion_image_criterion_not_available" in d.flags
+    assert eb("slight")["binary"] == "absent"
+    assert eb("not_assessable")["binary"] == "not_assessable"
+    for beyond, line in itertools.product(rules.domain("tri"), repeat=2):  # no fluid-sensitive series
+        d = eb("not_assessable", beyond=beyond, line=line, sequence="none")
+        assert d["binary"] == "not_assessable" and "no_fluid_sensitive_closed_series" in d.flags
 
 
 def test_radiologist_routing(rules):
@@ -338,6 +365,24 @@ def test_pb_assess_primary_decides_secondary_checks_borderline(rules):
     assert r.beyond_drace_10deg is False and "drace_borderline" in r.reasons
     r = pb(None, 20.0)                                   # the secondary never decides alone
     assert r.criterion == "not_identified" and "primary_method_not_computable" in r.reasons
+
+
+def test_pb_tangent_control_marks_borderline_without_changing_the_category(rules):
+    # Decision 2026-11-03, item 2: main angle = line from the centre to the junction; the
+    # tangent angle is a control; a difference above angle_uncertainty_deg -> borderline +
+    # needs_review (assemble routes "borderline" to review); the category stays.
+    band = rules.param("angle_uncertainty_deg")
+    angles = {"condyle_centre_vertical": 40.0, "eminence_slope_perpendicular": 25.0}
+    r = criteria.pb_assess(angles, rules, tangent_offset_deg=band)          # at the tolerance: no flag
+    assert (r.criterion, r.borderline, r.reasons) == ("anterior", False, ())
+    for offset in (band + 0.01, -(band + 0.01)):
+        r = criteria.pb_assess(angles, rules, tangent_offset_deg=offset)
+        assert (r.criterion, r.borderline) == ("anterior", True)
+        assert {"pb_tangent_line_disagrees", "borderline"} <= set(r.reasons)
+    r = criteria.pb_assess({"condyle_centre_vertical": 13.0, "eminence_slope_perpendicular": -2.0}, rules,
+                           tangent_offset_deg=9.0)                         # already borderline: one reason
+    assert r.reasons.count("borderline") == 1 and "pb_tangent_line_disagrees" in r.reasons
+    assert criteria.pb_assess(angles, rules, tangent_offset_deg=None).reasons == ()
 
 
 def test_translation_category_with_pixel_dependent_tolerance(rules):

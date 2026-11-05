@@ -175,6 +175,10 @@
             },
             "qa_sheet": {
               "type": "boolean"
+            },
+            "ocr_review": {
+              "type": "boolean",
+              "description": "Local copies of OCR-excluded items for optional review (decision 2026-11-03, item 8: nothing waits for it)."
             }
           }
         },
@@ -286,6 +290,30 @@
         "outputs_sha256": {
           "$ref": "#/$defs/sha256",
           "description": "SHA-256 of files.sha256 (content hashes of every shareable file except the data card and the QA sheets; provenance.json included): the dataset hash a model records."
+        },
+        "localizer": {
+          "type": "object",
+          "required": [
+            "method",
+            "config_version",
+            "config_sha256",
+            "template"
+          ],
+          "description": "Joint localization of whole-head volumes imported as TMJ crops (decision 2026-11-03, item 6).",
+          "properties": {
+            "method": {
+              "type": "string"
+            },
+            "config_version": {
+              "type": "string"
+            },
+            "config_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "template": {
+              "type": "object"
+            }
+          }
         }
       }
     },
@@ -433,7 +461,7 @@
         "source_leak_findings": {
           "type": "integer",
           "minimum": 0,
-          "description": "Leak-severity findings of the DICOM audit of the SOURCE (the data owner's de-identification); the output is scanned separately and only output leaks count as leaks."
+          "description": "Identifying findings of the DICOM audit of the SOURCE (decision 2026-11-03, item 7): leak severity, plus check severity the manifest does not acknowledge (source.acknowledged_findings). Above zero a DUA version is quarantined (no data card) unless the DUA allows de-identification by the recipient; public items with them are excluded. The output is scanned separately; only output findings count as leaks."
         },
         "ocr": {
           "enum": [
@@ -605,6 +633,67 @@
               "type": "integer"
             }
           }
+        },
+        "external_test_scanners": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "vendor"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "vendor": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "proportions": {
+          "type": "object",
+          "required": [
+            "tolerance_pct_points",
+            "deviation_pct_points",
+            "check"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "tolerance_pct_points": {
+              "type": "number"
+            },
+            "deviation_pct_points": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            "check": {
+              "enum": [
+                "pass",
+                "fail",
+                "not_applicable"
+              ]
+            }
+          },
+          "description": "Realised share of each hash split minus its ratio, percentage points; up to +-5 acceptable (decision 2026-11-03, item 9)."
+        },
+        "mm_metric_items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "Items per split whose mm outputs are available (pixel known and <= 0.7 mm); only these enter a test set for mm metrics (decision 2026-11-03, item 4)."
+        },
+        "external_test_unmatched": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Held-out centres or scanners of the manifest that no patient matched."
         }
       }
     },

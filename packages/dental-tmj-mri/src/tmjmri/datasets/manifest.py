@@ -93,6 +93,8 @@ def _semantic_errors(d: dict[str, Any]) -> list[str]:
                 errs.append(f"{name}: values {bad} are not among {list(allowed)}")
     if fmt == "image_2d" and not d.get("orientation_2d"):
         errs.append("image_2d sources need orientation_2d (display orientation of the images)")
+    if d.get("face_policy") == "crop_to_joints" and fmt != "nifti":
+        errs.append("face_policy crop_to_joints works on whole-head NIfTI volumes only (source/format: nifti)")
     table = src.get("table")
     if table:
         key = table["item_key"]

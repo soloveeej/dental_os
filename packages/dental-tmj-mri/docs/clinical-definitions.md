@@ -1,13 +1,15 @@
-# Clinical definitions and labelling guide — v2.1
+# Clinical definitions and labelling guide — v2.2
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
 `docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
-2026-11-01 (`docs/inputs/decisions-2026-11-01.md`, ADR-0010). Values and rules marked
-*provisional* are preliminary; the configuration hash is written into every report. Date:
-2026-11-01. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`), the
-amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
-decisions of 2026-10-31 and 2026-11-01 (ADR-0008, ADR-0010) and the literature checks of
-2026-10-30 and 2026-10-31 (`docs/literature-check-2026-10-30.md`).
+2026-11-01 (`docs/inputs/decisions-2026-11-01.md`, ADR-0010); clarification 3, decided on
+2026-11-03 and received on 2026-11-05 (`docs/inputs/answers-2026-11-03.md`, ADR-0011). Values
+and rules marked *provisional* are preliminary; the configuration hash is written into every
+report. Date: 2026-11-05. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
+the amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
+decisions of 2026-10-31, 2026-11-01 and 2026-11-03 (ADR-0008, ADR-0010, ADR-0011) and the
+literature checks of 2026-10-30, 2026-10-31 and 2026-11-05
+(`docs/literature-check-2026-10-30.md`).
 Executable form: `src/tmjmri/rules/tmj_rules.yaml` (decision tables; every rule carries its
 source). If this document and the YAML disagree, that is a defect.
 
@@ -18,8 +20,11 @@ the clinician uses to confirm or reject each output in 10 seconds.
 
 **Markers.** `[verified]` verbatim from the primary source · `[secondary]` via a citing
 paper · `[unverified]` not found in accessible text · `[decision 2026-10-31]`,
-`[decision 2026-11-01]` the clinician's decision · `[our rule]` our decision (approved or
-pending, as stated) · `[provisional]` approved preliminary value (assumption 13).
+`[decision 2026-11-01]`, `[decision 2026-11-03]` the clinician's decision · `[our rule]` our
+decision (approved or pending, as stated) · `[our reading]` our interpretation of a source,
+recorded in `docs/assumptions.md` · `[provisional]` approved preliminary value or rule
+(assumption 13). Every basis that is our assumption is written both in the parameter
+definition (`tmj_rules.yaml`) and in `docs/assumptions.md` `[decision 2026-11-03, item 3]`.
 
 Every categorical output has an `indeterminate` and/or `not_assessable` state; every output
 carries continuous measurements where they exist, the rule id that produced it, and
@@ -74,18 +79,26 @@ Aggregation (amendment 2026-10-29) `[verified: Ahmad et al. 2009, "Scoring crite
 
 | Category | Posterior band (PB) junction with retrodiscal tissue | Intermediate zone (IZ) |
 |---|---|---|
-| **normal** | at 11:30–12:30 relative to the superior aspect of the condyle | between the anterior-superior condyle and the posterior-inferior eminence (condyle contacts the IZ) |
+| **normal** | at 11:30–12:30 relative to the superior aspect of the condyle | between the anterior-superior surface of the condyle and the posterior-inferior surface of the eminence (condyle contacts the IZ) |
 | **displaced** | anterior to 11:30 | anterior to the condyle |
-| **indeterminate** | any other combination (one criterion of two) → mandatory review | |
+| **indeterminate, variant 1** | anterior to 11:30 | the condyle contacts an IZ that lies between condyle and eminence |
+| **indeterminate, variant 2** | at 11:30–12:30 | the IZ does not contact the condyle |
+| **indeterminate, other** | any other combination → mandatory review `[our rule]` | |
 | **not visible** | "Neither signal intensity nor outlines make it possible to define a structure as the disc" | |
 
-Verification: normal, displaced and not-visible rows `[verified: Ahmad & Schiffman 2016,
-Table 2, via web extract — re-check against the PDF]`. The indeterminate row of that table
-names one mixed case verbatim: PB anterior to 11:30 with the IZ between condyle and eminence.
-Extending it to "any mixed combination" is assumption 6 `[our rule, approved 2026-10-29]`.
-The IZ criterion stays the mandatory second criterion: in Orsini et al. 1999 "the intermediate
-zone criterion was the criterion that most accurately reflected the condition of the joint"
-`[verified, abstract]`. Raw measurements are kept, so the categories can be re-mapped.
+Source: the image analysis criteria for disc position based on MRI that the RDC/TMD authors
+updated, Ahmad & Schiffman 2016, Table 2 (PMC6762033) — closed mouth, T1 or PD, corrected
+sagittal slice through the long axis of the condylar head `[decision 2026-11-03, item 0; the
+clinician's translation of the table, checked against our earlier web extract for the
+normal, displaced, variant-1 and not-visible rows]`. The PB landmark is the boundary of the low
+signal of the disc with the high signal of the retrodiscal tissue, located relative to the top
+of the condyle. "Indeterminate = one of the two criteria met" (assumption 6) is thereby
+confirmed verbatim (variants 1 and 2) `[decision 2026-11-03, item 0]`; combinations outside
+both variants (PB not identified, PB posterior, IZ posterior) stay `indeterminate` by our rule
+(DCS-99; posterior candidates DCS-04). The IZ criterion stays the mandatory second criterion:
+in Orsini et al. 1999 "the intermediate zone criterion was the criterion that most accurately
+reflected the condition of the joint" `[verified, abstract]`. Raw measurements are kept, so the
+categories can be re-mapped.
 
 **Clock geometry** (ADR-0001): 12:00 = 0°, 30 min = 15°, so 11:30 = +15° (anterior) and
 12:30 = −15°. Angles are computed in patient coordinates (anterior = −y in DICOM LPS), so the
@@ -102,27 +115,39 @@ to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive. `[decision 2026-10-
   `angle_uncertainty_deg` (assumption 16). Rammelsberg et al. measured to the line "tangential
   to the posterior-most aspect of the disk"; the DC/TMD criterion uses the PB junction.
 - **Secondary method `eminence_slope_perpendicular`** (Shaefer et al. 2012), construction of
-  the source `[decision 2026-11-01, item 3(а); verified: Shaefer et al. 2012, full text §2.1
-  and §2.4.1]`: (a) the tangent to the posterior slope of the eminence = the line from the
-  12:00 point of the fossa roof to the lowest posterior point of the eminence base; (b) the
-  perpendicular to it, drawn "from the midpoint of the distance between" these two points;
-  the reference point is "the point on the superior surface of the condyle that intersects"
-  with (b) (on the fitted circle); (c) the line from the reference point to the PB /
-  bilaminar-zone junction. The angle between (b) and (c), measured at the reference point,
-  > 0° anterior = anterior displacement ("An angle greater than zero degrees was recorded as
-  anterior disc displacement"). Line (c) ends at the same landmark as the primary method
-  `[our reading: Shaefer et al. draw "the tangent to the posterior band"]`. Always computed and
-  stored; used only for borderline angles and for the flag `reference_methods_disagree`.
-  Against arthralgia (58 joints): sensitivity 0.64 vs 0.94, specificity 0.95 vs 0.36 for the
-  12:00 protocol `[verified: Shaefer et al. 2012, abstract and full text]`. The construction
-  of 2026-10-31 (perpendicular through the condylar centre, angle measured there) is
-  superseded; it stays selectable in `secondary_construction` but is not used.
+  the source, not provisional `[decisions 2026-11-01, item 3(а) and 2026-11-03, item 1;
+  verified: Shaefer et al. 2012, full text §2.1 and §2.4.1]`: (a) the tangent to the posterior
+  slope of the eminence = the line from the 12:00 point of the fossa roof to the lowest
+  posterior point of the eminence base; (b) the perpendicular to (a), erected "from the
+  midpoint of the distance between" these two points, not drawn through the condylar centre.
+  Only the direction of (b) matters for the angle, so the module translates (b) in parallel to
+  the condylar centre and measures there, between (b) and the line from the centre to the PB
+  junction (the same line as the primary method); > 0° anterior = anterior displacement ("An
+  angle greater than zero degrees was recorded as anterior disc displacement"). Shaefer's
+  reference point on the condyle — where (b) from the midpoint meets the superior surface of
+  the head (the fitted circle) — is computed and recorded; when it cannot be placed (radius
+  unknown, (b) missing the condyle or meeting it below its centre) the reason is recorded and
+  the angle is still computed. Always computed and stored. Against arthralgia (58 joints):
+  sensitivity 0.64 vs 0.94, specificity 0.95 vs 0.36 for the 12:00 protocol `[verified:
+  Shaefer et al. 2012, abstract and full text]`. Our rules of its use are provisional
+  `[decision 2026-11-03, item 1]`: it is consulted only in the borderline band and for the flag
+  `reference_methods_disagree`, and a disagreement across the 11:30 limit makes the slice
+  `indeterminate` (rule DCS-05, provisional).
+- **Line to the posterior band** `[decision 2026-11-03, item 2; our reading, provisional;
+  assumption 18]`: both methods measure to the line from the condylar centre to the PB
+  junction (labels follow RDC/TMD). Shaefer et al. draw "the tangent to the posterior band" and
+  do not define it further; taking it as the line to the junction is an operational
+  equivalence: for a disc of normal shape the tangent from the condylar centre to the
+  posterior-most contour of the PB touches the PB at the junction; the two depart for a
+  thickened or rounded PB and for a folded disc. **Control**: the angle of that tangent is
+  computed too (`pb_tangent_offset_deg` per slice); a difference above `angle_uncertainty_deg`
+  → `borderline` + review (`pb_tangent_line_disagrees`); the category is not changed.
 - **Borderline band** `angle_uncertainty_deg` = 5° `[decision 2026-10-31, item 5;
   provisional]`: a primary angle within 5° of ±15° is `borderline` (lower confidence, review).
   Near +15° the secondary method is consulted: if the two fall on different sides of their
-  limits, the slice is `indeterminate` (`borderline_methods_disagree`). Outside the band a
-  disagreement only raises `reference_methods_disagree`. Near −15° no secondary comparison is
-  defined (Shaefer et al. define anterior displacement only) `[our reading]`.
+  limits, the slice is `indeterminate` (`borderline_methods_disagree`; rule DCS-05). Outside
+  the band a disagreement only raises `reference_methods_disagree`. Near −15° no secondary
+  comparison is defined (Shaefer et al. define anterior displacement only) `[our reading]`.
 - **Drace & Enzmann 1990**: within ±10° of 12:00 = 95th percentile of normal `[verified]`;
   reported as the separate flag `beyond_drace_10deg`, with `drace_borderline` inside the 5°
   band; never the criterion.
@@ -222,18 +247,33 @@ images.
   extensive — the four-grade scale of Larheim et al. 2001a with reference images, **on T2 or
   T2 FS only**. The 2001a abstract confirms grading "according to a set of reference films" and
   defines effusion as fluid "that exceeded the maximum amount seen in a control group of
-  asymptomatic volunteers" `[verified, abstract]`; the grade names are not in the abstract
-  `[unverified]`. The none / minimal / moderate / marked scale of Larheim et al. 2001b is a
+  asymptomatic volunteers" `[verified, abstract]`. The grade names are confirmed by four
+  secondary sources citing that paper `[secondary; decision 2026-11-03, item 12]`: Xu et al.
+  2023 (J Oral Rehabil), T2 mapping (Sci Rep 2022), a Korean cohort of 2024 (PMC11231121:
+  "absent or minimal fluid = 1; moderate fluid = 2; marked fluid = 3; and extensive fluid = 4"
+  `[verified in that paper, 2026-11-05]`) and a Japanese paper of 2003 (OSTI); the full text of
+  2001a was not opened; reference images only from its PDF. The none / minimal / moderate /
+  marked scale of Larheim et al. 2001b is a
   different scale; it is kept only as the definition of the effusion threshold. Mapping to
   RDC/TMD: none_or_minimal → absent, moderate → slight, marked and extensive → frank
   (assumption 7).
 - On STIR / PD FS only the RDC level and the binary value are given, with
   `grading_basis = non_reference_sequence`.
-- **Binary**: `effusion_present = (rdc == frank)` — from the RDC/TMD image analysis (Ahmad et
-  al. 2009), not from DC/TMD 2014, where effusion is in no diagnostic algorithm `[decision
-  2026-10-31, item 2]`. The operational image criterion is Westesson & Brooks 1992, "more than
-  one line of high signal in the upper or lower joint space on T2" `[secondary: Igarashi &
-  Kobayashi 2022]`; disagreement between the two raises `effusion_criteria_disagree`.
+- **Binary** `[decision 2026-11-03, item 0]`: the operational criterion of `effusion_present`
+  is the binary definition of the updated RDC/TMD criteria (Ahmad & Schiffman 2016, Table 2;
+  closed mouth, T2): **present** = bright signal in any joint space that extends beyond the
+  bony contours of the fossa / eminence and/or the condyle and has a convex shape in the
+  anterior or posterior recess; **absent** = no bright signal, or a signal that follows the
+  contours of the disc, the fossa / eminence and/or the condyle `[the clinician's translation;
+  our earlier web extract: "convex bright signal beyond osseous contours"]`. Westesson & Brooks
+  1992, "more than one line of high signal in the upper or lower joint space on T2"
+  `[secondary: Igarashi & Kobayashi 2022]`, is only the fallback when the Table-2 criterion
+  was not assessed (`effusion_fallback_criterion`). Without either image criterion the RDC/TMD
+  definition applies: `effusion_present = (rdc == frank)` (Ahmad et al. 2009; not DC/TMD 2014,
+  where effusion is in no diagnostic algorithm) `[decision 2026-10-31, item 2]`. A
+  disagreement between the deciding image criterion and the RDC/TMD grade raises
+  `effusion_criteria_disagree` and review. On STIR / PD FS the binary value is given as well
+  (decision 2026-10-31, item 3).
 - Semi-quantitative area / volume when segmentation exists (stage б).
 
 ## 4.8 Condylar bone marrow
@@ -278,7 +318,10 @@ erosion < 2 mm, or a single pseudocyst < 2 mm; grade 2 = osteophyte ≥ 2 mm, er
 more than one erosion, pseudocyst above the threshold or more than one pseudocyst, or two or
 more grade-1 signs. "The most advanced finding should be visible in 2 image orientations."
 "If erosion and cyst are continuous, it is called erosion." **The grade-2 pseudocyst size is
-missing in the PMC text** `[unverified]`; 2 mm is used by analogy until checked in the PDF.
+missing** in both the PMC text and the PMC HTML (the number dropped out after "≥"); 2 mm is kept
+**by the structure of the criteria, not verbatim** `[decision 2026-11-03, item 11; assumption
+19]`: grade 1 has a pseudocyst < 2 mm, grade 2 an osteophyte or erosion ≥ 2 mm, and the legend
+of figure 3 for grade 2 describes multiple pseudocysts and an erosion wider than 2 mm.
 
 Separate findings: condylar resorption, condylar hyperplasia, changes of eminence or fossa
 shape. When CBCT of the same patient exists it is the reference (`modality_basis = CBCT`).
@@ -364,7 +407,8 @@ ADR-0010):
 
 1. **Secondary method construction**: the construction of Shaefer et al. 2012 (perpendicular
    from the midpoint of the fossa–eminence line; reference point = its intersection with the
-   condylar surface) is active (4.2).
+   condylar surface) is active (4.2). Since clarification 3 (item 1) the angle is measured at
+   the condylar centre, the perpendicular translated there in parallel.
 2. **`apex_tolerance_mm`**: symmetric band as implemented — |Δ| ≤ tol → `to_apex`, Δ > tol →
    `beyond_apex`; basis about 2 pixels of localisation error, an assumption, provisional (4.6).
 3. **Tanaka et al. 2002 DOI**: corrected to 10.1038/sj.dmfr.4600713 (DMFR 31:305–312); the
@@ -372,6 +416,29 @@ ADR-0010):
 4. **Two of our rules of old question 6**: slices whose closed disc is normal do not vote on
    reduction (4.1); summary `not_assessable` when no usable closed-mouth series exists (4.2) —
    both approved.
+
+## Clarification 3 (decided 2026-11-03, received 2026-11-05)
+
+The clinician's answers to the twelve points of 2026-11-03 (`docs/inputs/answers-2026-11-03.md`;
+ADR-0011). Items concerning this document:
+
+0. **Table 2 of Ahmad & Schiffman 2016** (PMC6762033) is the source of the closed- and
+   open-mouth disc definitions and of the binary effusion definition: assumption 6 confirmed
+   verbatim; the binary definition becomes the operational criterion of `effusion_present`,
+   Westesson & Brooks only the fallback; the not-visible definition is verbatim; the PB landmark
+   is the boundary of the low signal of the disc with the high signal of the retrodiscal
+   tissue (4.2, 4.7).
+1. **Secondary method**: provisional label off for the construction itself, on for our rules of
+   its use and for our reading of the PB line; (b) is erected from the midpoint and translated
+   in parallel to the condylar centre; Shaefer's reference point is recorded (4.2).
+2. **PB line**: the line to the junction, "our reading"; tangent angle as a control (4.2).
+3. **Register of our assumptions**: assumption 17 (bases of the five provisional values) and
+   the rule that every such basis is in both places (markers above).
+11. **Pseudocyst size**: 2 mm by the structure of the criteria (4.9).
+12. **Larheim 2001a names**: confirmed by secondary sources (4.7).
+
+Items 4–10 (2-D datasets, risk matrix, joint localization for IXI, PHI in sources, burned-in
+text, splits, the cloud folder) concern the import and the risk analysis, not section 4.
 
 ## Changelog
 
@@ -384,3 +451,9 @@ ADR-0010):
 - v2.1 (2026-11-01): the four follow-up points resolved (4.1, 4.2, 4.6, Tanaka DOI): the
   secondary 12:00 method uses the construction of Shaefer et al. 2012; apex tolerance
   branches confirmed and its basis recorded; two of our rules approved; rules 0.3.0.
+- v2.2 (2026-11-05): clarification 3 applied (4.2, 4.7, 4.9, markers): Table 2 of Ahmad &
+  Schiffman 2016 as the source of the disc-position and binary-effusion definitions; the
+  secondary perpendicular translated to the condylar centre, its rules of use provisional;
+  the PB line as our reading with the tangent control; Table-2 binary effusion operational,
+  Westesson & Brooks fallback; pseudocyst size by the structure of the criteria; Larheim
+  names confirmed secondarily; rules 0.4.0.

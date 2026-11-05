@@ -52,6 +52,24 @@ Same method (PubMed metadata and abstracts; PMC full text for Shaefer et al. 201
 | 36 | Larheim 2001a: reference films; effusion = more than the volunteers' maximum | VERIFIED (abstract) | "the amount of TMJ fluid was graded bilaterally according to a set of reference films"; effusion "defined as an amount of fluid that exceeded the maximum amount seen in a control group of asymptomatic volunteers" |
 | 37 | Larheim 2001a grade names none_or_minimal / moderate / marked / extensive | NOT FOUND (abstract has no names) | Clinician's decision; not contradicted |
 
+## Addendum, 2026-11-05: clarification 3 of the clinician (2026-11-03)
+
+The clinician found Table 2 in the PMC HTML of Ahmad & Schiffman 2016 (the PubMed text extract
+lacks it) and translated it (`docs/inputs/answers-2026-11-03.md`, item 0). Our fetch of the PMC
+page on 2026-11-05 was refused (rate limit, then a CAPTCHA); the PubMed text confirms the title
+and the sentence that introduces the table.
+
+| # | Item (clarification 3) | Status | Source and verbatim evidence |
+|---|---|---|---|
+| 38 | Table 2: updated RDC/TMD image analysis criteria for disc position | VERIFIED (title and introduction, PubMed text); content per the clinician's translation | Ahmad & Schiffman 2016: "The authors have updated the previous diagnostic criteria for disc displacement developed by their team (see Table 2)"; table title "Image analysis criteria for disc position based on MRI" |
+| 39 | Indeterminate variant 2: PB at 11:30–12:30 with the IZ not in contact with the condyle | Clinician's translation of Table 2 (2026-11-03); not in our web extract of 2026-10-30, which had variant 1 only (row 3) | Ahmad & Schiffman 2016, Table 2 |
+| 40 | PB landmark: boundary of the low signal of the disc and the high signal of the retrodiscal tissue, relative to the top of the condyle | Clinician's translation of Table 2 | Ahmad & Schiffman 2016, Table 2 |
+| 41 | Binary effusion: present = bright signal in any joint space beyond the bony contours with a convex shape in the anterior or posterior recess; absent = none, or following the contours | Clinician's translation; agrees with our web extract (row 18). Operational criterion since 2026-11-03; Westesson & Brooks (row 19) fallback only | Ahmad & Schiffman 2016, Table 2 |
+| 42 | Construction of the perpendicular (row 33) | Source construction kept; implementation changed 2026-11-03 (item 1): (b) erected from the midpoint and translated in parallel to the condylar centre, since only its direction enters the angle; Shaefer's reference point recorded | Shaefer et al. 2012, §2.1, §2.4.1 |
+| 43 | "Tangent to the posterior band" (Shaefer et al. 2012, §2.4.1) | Not defined further in the source; taken as the line to the PB / bilaminar-zone junction — our reading (assumption 18) with a tangent control | Shaefer et al. 2012 |
+| 44 | Grade-2 pseudocyst size (row 24) | NOT FOUND verbatim (number missing after "≥" in the PMC text and HTML, per the clinician); 2 mm kept by the structure of the criteria (assumption 19) | Ahmad & Schiffman 2016 |
+| 45 | Larheim 2001a grade names (row 37) | SECONDARY, four citing papers (clinician, 2026-11-03); one checked here verbatim | PMC11231121 (Maxillofac Plast Reconstr Surg 2024, doi:10.1186/s40902-024-00436-7): "Effusion in the MRIs was classified into four grades according to the amount of joint fluid using the grading system of Larheim et al.: absent or minimal fluid = 1; moderate fluid = 2; marked fluid = 3; and extensive fluid = 4" (the reference number is stripped in the PMC text). Also Xu et al. 2023, J Oral Rehabil; T2 mapping, Sci Rep 2022; a Japanese paper of 2003 (OSTI) — as cited by the clinician |
+
 ## References
 
 - Ahmad M, Hollender L, Anderson Q, et al. Research diagnostic criteria for temporomandibular disorders (RDC/TMD): development of image analysis criteria and examiner reliability for image analysis. Oral Surg Oral Med Oral Pathol Oral Radiol Endod 2009;107:844–860. doi:10.1016/j.tripleo.2009.02.023. PMC3139469.

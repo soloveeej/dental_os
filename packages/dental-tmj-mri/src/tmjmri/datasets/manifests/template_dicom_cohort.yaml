@@ -14,9 +14,18 @@ licence:
   non_commercial: true
   no_derivatives: true
   cloud_processing: unknown          # 'allowed_in_writing' once the owner agrees (answers, question 3)
+  # consent of the cohort authors to any use reported on 2026-11-05: record its date and where it
+  # is kept in 'quote', and set cloud_processing from it (docs/data-licenses.md)
+  recipient_deidentification: unknown   # 'allowed' only if the agreement allows it: else PHI in the source quarantines the version
   verified_on: "2026-10-31"
 source:
   format: dicom_tree
+  # What the owner's de-identification keeps by agreement (decision 2026-11-03, item 7). Any
+  # other identifying finding of the source audit quarantines the delivered version. Fill in
+  # from the DUA, e.g. retained_options: [dates] (Retain Longitudinal Temporal Information) and
+  # acknowledged_findings: [patientid_present] (PatientID holds the owner's pseudonym).
+  retained_options: []
+  acknowledged_findings: []
   table:
     path: labels.csv                 # relative to the source root
     key_column: patient_id           # the pseudonymous PatientID used in the DICOM files

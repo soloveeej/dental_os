@@ -96,6 +96,14 @@
         },
         "attribution": {
           "type": "string"
+        },
+        "recipient_deidentification": {
+          "enum": [
+            "allowed",
+            "not_allowed",
+            "unknown"
+          ],
+          "description": "Whether the DUA allows de-identification on the recipient's side. Unless 'allowed', identifying data in the source DICOM files quarantine the delivered version (decision 2026-11-03, item 7)."
         }
       }
     },
@@ -219,6 +227,25 @@
               }
             }
           }
+        },
+        "retained_options": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "dates",
+              "institution",
+              "device"
+            ]
+          },
+          "description": "DICOM PS3.15 retain options the data owner applied by agreement (dates, institution, device identity): such elements are not counted as leaks of the source."
+        },
+        "acknowledged_findings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "description": "Check-level codes of the DICOM source audit that are expected for this dataset by agreement (e.g. patientid_present when PatientID holds the owner's pseudonym). Any other check-level finding counts as identifying data (decision 2026-11-03, item 7)."
         }
       }
     },
@@ -298,7 +325,7 @@
         },
         "verified": {
           "type": "boolean",
-          "description": "true only after the QA sheet of the real images was checked."
+          "description": "true when the declared orientation was checked on the QA sheet. Never required: the 2D checks are automatic and the QA sheet is kept for optional viewing only (decision 2026-11-03, item 4)."
         },
         "by_side": {
           "type": "object",
@@ -456,6 +483,26 @@
           "type": "array",
           "items": {
             "type": "string"
+          },
+          "description": "Held-out centres: their patients form external_test (a whole centre, not a hash share; decision 2026-11-03, item 9)."
+        },
+        "external_test_scanners": {
+          "type": "array",
+          "description": "Held-out scanners: every patient with any series from one of them is external_test (decision 2026-11-03, item 9). Values as mapped (vendor, model); model optional = any model of that vendor.",
+          "items": {
+            "type": "object",
+            "required": [
+              "vendor"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "vendor": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              }
+            }
           }
         }
       }
@@ -466,7 +513,7 @@
         "crop_to_joints",
         "undecided"
       ],
-      "description": "check: face check per volume, defacing or exclusion (ADR-0009, decision 5). crop_to_joints: whole-head data imported only as crops of the TMJ regions from a joint localization confirmed on the QA sheet; blocked while no such localization exists (decision 2026-11-01, item 1). undecided: blocked. Public data are not exempt."
+      "description": "check: face check per volume, defacing or exclusion (ADR-0009, decision 5). crop_to_joints: whole-head NIfTI volumes imported only as crops of the two joint boxes from the joint localization with automatic QA (decisions 2026-11-01, item 1 and 2026-11-03, item 6; needs --joint-template; refused while the QA thresholds are pending). undecided: blocked. Public data are not exempt."
     },
     "use": {
       "type": "array",

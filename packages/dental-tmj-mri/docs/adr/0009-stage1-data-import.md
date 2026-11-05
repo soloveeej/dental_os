@@ -47,14 +47,15 @@ series; DVC tracking.
    zeroing every voxel anterior to the cut plane (condyle, fossa and eminence kept); its mask
    is cut at the same plane (set to `ignore`), so no label outlines the face. Without a joint
    reference the face cannot be placed and the volume is excluded. A single 2D image is not
-   defaced: with a declared pixel size, an image wider than the stage-0 large-FOV limit
-   (200 mm) is excluded; in every case a 2D dataset passes the gate only after its QA sheet
-   was checked (`orientation_2d.verified`: orientation and TMJ-region content). No dataset is
-   exempt, public ones included (decision 2026-11-01).
+   defaced: with a declared pixel size, an image wider than 200 mm (oblique-sagittal) or
+   240 mm (coronal, axial) is excluded and a pixel > 0.7 mm excludes it; the checks are
+   automatic and the QA sheet never blocks (decision 2026-11-03, item 4; ADR-0011; until then a
+   2D dataset waited for a checked QA sheet). No dataset is exempt, public ones included
+   (decision 2026-11-01).
    Whole-head data without TMJ series (IXI) take `face_policy: crop_to_joints`: imported only
-   as crops of the TMJ regions from a joint localization the QA sheet confirms; the import is
-   blocked until such a localization exists, and the crop path is built then. `undecided`
-   blocks the import.
+   as crops of the joint boxes from a joint localization with automatic QA (`localize/`,
+   ADR-0011, item 6; `--joint-template`); while the QA thresholds are pending the import is
+   blocked. `undecided` blocks the import.
 6. **Clean headers.** Every output NIfTI is rewritten with blank text fields and no
    extensions. Check of 2026-10-31: dcm2niix (v1.0.20261029) writes `Time=<AcquisitionTime>`
    into the NIfTI `descrip` field even with `-ba y`; the stage-0 `tmjmri convert` now scrubs

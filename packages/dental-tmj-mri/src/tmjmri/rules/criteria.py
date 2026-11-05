@@ -42,19 +42,6 @@ class PbResult:
     beyond_drace_10deg: bool | None = None
 
 
-def secondary_frame(rules: RuleSet, normal: Sequence[float], fossa_roof_point: Sequence[float],
-                    eminence_base_point: Sequence[float], condyle_centre: Sequence[float],
-                    condyle_radius_mm: float | None):
-    """Frame of the secondary 12:00 method with the construction the rules choose
-    (param secondary_construction; Shaefer et al. 2012, decision 2026-11-01). The posterior
-    band angle is ``frame.angle_deg(pb_junction)``, measured at ``frame.vertex``."""
-    from .geometry import frame_eminence_slope_perpendicular
-
-    return frame_eminence_slope_perpendicular(normal, fossa_roof_point, eminence_base_point, condyle_centre,
-                                              construction=rules.param("secondary_construction"),
-                                              condyle_radius_mm=condyle_radius_mm)
-
-
 def _secondary_criterion(angle_deg: float | None, rules: RuleSet) -> str | None:
     """Shaefer et al. 2012: an angle > secondary_anterior_limit_deg (0) = anterior displacement."""
     if angle_deg is None or (isinstance(angle_deg, float) and math.isnan(angle_deg)):
@@ -62,7 +49,8 @@ def _secondary_criterion(angle_deg: float | None, rules: RuleSet) -> str | None:
     return "anterior" if angle_deg > rules.param("secondary_anterior_limit_deg") else "normal"
 
 
-def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet) -> PbResult:
+def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet,
+              tangent_offset_deg: float | None = None) -> PbResult:
     """Posterior-band criterion on one slice (section 4.2; decision 2026-10-31, items 1 and 5).
 
     * The primary method (condyle_centre_vertical) decides: anterior > +15 deg, posterior
@@ -74,6 +62,12 @@ def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet) -> P
     * Outside the band the secondary method only raises reference_methods_disagree.
     * beyond_drace_10deg: |primary| > 10 deg (Drace & Enzmann 1990), a separate flag; within
       the band around 10 deg it carries drace_borderline.
+    * Line to the posterior band (decision 2026-11-03, item 2; our reading, provisional): the
+      angles use the line from the condylar centre to the junction of the posterior band with
+      the bilaminar zone; ``tangent_offset_deg`` = angle between that line and the tangent from
+      the centre to the posterior-most contour of the posterior band (the literal "tangent to
+      the posterior band"). A difference above angle_uncertainty_deg -> borderline (needs
+      review) with reason pb_tangent_line_disagrees; the category is not changed.
     """
     primary = rules.param("primary_reference_method")
     secondary = rules.param("secondary_reference_method")
@@ -107,6 +101,11 @@ def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet) -> P
             reasons.append("borderline_methods_disagree")
     if disagree:
         reasons.append("reference_methods_disagree")
+    if tangent_offset_deg is not None and abs(tangent_offset_deg) > band:
+        reasons.append("pb_tangent_line_disagrees")
+        if not borderline:
+            borderline = True
+            reasons.append("borderline")
     drace = rules.param("drace_enzmann_half_width_deg")
     beyond = abs(theta) > drace
     if abs(abs(theta) - drace) <= band:

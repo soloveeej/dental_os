@@ -23,6 +23,8 @@ dependencies = [
 ocr = ["pillow>=10.1"]
 # Stage 1 dataset import: NIfTI volumes and 2D image exports (tmjmri dataset import).
 data = ["nibabel>=5.2", "pillow>=10.1"]
+# Joint localization of whole-head volumes (crop path, decision 2026-11-03, item 6).
+localize = ["SimpleITK>=2.3,<3", "nibabel>=5.2"]
 dev = [
   "pytest>=8",
   "nibabel>=5.2",   # ships real vendor DICOM headers used as read-only test fixtures
@@ -38,7 +40,7 @@ tmjmri = "tmjmri.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tmjmri = ["schemas/*.json", "rules/*.yaml", "datasets/manifests/*.yaml"]
+tmjmri = ["schemas/*.json", "rules/*.yaml", "datasets/manifests/*.yaml", "localize/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

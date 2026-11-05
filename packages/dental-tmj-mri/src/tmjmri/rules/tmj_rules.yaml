@@ -2,7 +2,7 @@
 #
 # This file is the executable form of docs/clinical-definitions.md (section 4 of the
 # project prompt, the amendments approved on 2026-10-29 and the decisions of 2026-10-31,
-# see docs/adr/0006 and docs/adr/0008). It is meant to be read and edited by the
+# 2026-11-01 and 2026-11-03, see docs/adr/0006, 0008, 0010 and 0011). It is meant to be read and edited by the
 # clinician. Every change must bump rules_version and be recorded in the changelog at the
 # bottom of this file. Its SHA-256 is written into every report.
 #
@@ -19,19 +19,22 @@
 #   * flags    - reason codes attached to a decision; "needs_review" routes the item to
 #                the clinician.
 
-rules_version: "0.3.0"
+rules_version: "0.4.0"
 
 approval:
   status: approved_with_provisional_items
   approved_by: clinician
-  approved_on: "2026-11-01"
+  approved_on: "2026-11-03"
   note: >-
-    Clinical-definitions v2.1: open questions 1-8 decided on 2026-10-31
+    Clinical-definitions v2.2: open questions 1-8 decided on 2026-10-31
     (docs/inputs/decisions-2026-10-31.md); the four follow-up points resolved on 2026-11-01
-    (docs/inputs/decisions-2026-11-01.md): secondary 12:00 method with the construction of
-    Shaefer et al. 2012; apex_tolerance_mm branches and basis; Tanaka et al. 2002 DOI;
-    "slices with a normal closed disc do not vote on reduction" and SUM-01 approved. Values
-    marked provisional and rules marked provisional are preliminary.
+    (docs/inputs/decisions-2026-11-01.md); clarification 3 of 2026-11-03, received on
+    2026-11-05 (docs/inputs/answers-2026-11-03.md, items 0-3, 11 and 12): table 2 of Ahmad &
+    Schiffman 2016 as the source of the disc-position and binary-effusion definitions; the
+    secondary perpendicular translated to the condylar centre; the line to the posterior
+    band and its tangent control; the register of our assumptions; the pseudocyst size by
+    the structure of the criteria; Larheim 2001a grade names confirmed by secondary sources.
+    Values marked provisional and rules marked provisional are preliminary.
 
 params:
   pb_anterior_limit_deg:
@@ -65,24 +68,35 @@ params:
     status: approved
     allowed: [eminence_slope_perpendicular]
     source: >-
-      Decision 2026-10-31, item 1: tangent to the posterior slope of the eminence = line from
-      the 12:00 point of the fossa roof to the lowest posterior point of the eminence base
-      (Shaefer et al. 2012); reference = perpendicular to that line, built as
-      secondary_construction says. Used only for borderline angles and the
-      reference_methods_disagree flag.
-  secondary_construction:
-    value: segment_midpoint
+      Construction of Shaefer et al. 2012, sections 2.1 and 2.4.1 (decisions 2026-10-31,
+      item 1, 2026-11-01, item 3(а) and 2026-11-03, item 1; not provisional): tangent to the
+      posterior slope of the eminence = line from the 12:00 point of the fossa roof to the
+      lowest posterior point of the eminence base; reference = the perpendicular to that line
+      erected from its midpoint. Only its direction matters for the angle, so the module
+      translates it in parallel to the condylar centre and measures the angle there, to the
+      line from the centre to the posterior band (pb_line_landmark); Shaefer's reference point
+      on the condyle - where the perpendicular from the midpoint meets the superior surface of
+      the head - is recorded (geometry.frame_eminence_slope_perpendicular). Our rules of its
+      use stay provisional (decision 2026-11-03, item 1): it is consulted only in the
+      borderline band (angle_uncertainty_deg) and for the reference_methods_disagree flag,
+      and a disagreement across the 11:30 limit makes the slice indeterminate (DCS-05).
+  pb_line_landmark:
+    value: junction
     status: approved
-    allowed: [segment_midpoint, through_condyle_centre]
+    provisional: true
+    allowed: [junction]
     source: >-
-      Decision 2026-11-01, item 3(а): construction of Shaefer et al. 2012, sections 2.1 and
-      2.4.1 (full text verified): the perpendicular is drawn from the midpoint of the
-      fossa-eminence line; the reference point is where it meets the superior surface of the
-      condyle; the angle between the perpendicular and line (c) is measured there. Line (c)
-      runs from the reference point to the posterior band / bilaminar zone junction - our
-      reading of "the tangent to the posterior band" (the same landmark as the primary
-      method). through_condyle_centre (decision 2026-10-31: perpendicular through the condylar
-      centre, angle at the centre) is superseded and kept only as an option.
+      Decisions 2026-11-03, items 0 and 2. Landmark of the posterior band = the boundary of the
+      low signal of the disc with the high signal of the retrodiscal tissue, in clock position
+      relative to the top of the condyle (Ahmad & Schiffman 2016, table 2); the angles of both
+      methods use the line from the condylar centre to that point (labels follow RDC/TMD).
+      Taking Shaefer et al. 2012 "tangent to the posterior band" (not defined further there)
+      as the same line is our reading - operational equivalence confirmed, label "our
+      reading" kept (assumption 18): for a disc of normal shape the tangent from the condylar
+      centre to the posterior-most contour of the posterior band touches it at that junction;
+      the two depart for a thickened or rounded posterior band and a folded disc. Control:
+      the tangent angle is computed too; a difference above angle_uncertainty_deg ->
+      borderline + needs_review (reason pb_tangent_line_disagrees).
   secondary_anterior_limit_deg:
     value: 0.0
     unit: deg
@@ -95,8 +109,10 @@ params:
     provisional: true
     source: >-
       Decision 2026-10-31, item 5: half-width of the borderline band around the 15 deg and
-      10 deg limits. 1 pixel (0.5 mm) tangential at a condylar radius of 5 mm is about
-      5.7 deg; to be replaced by the empirical spread of the ensemble when data exist.
+      10 deg limits; also the tolerance of the tangent control of the posterior-band line
+      (decision 2026-11-03, item 2). Basis (assumption 17): 1 pixel (0.5 mm) tangential at a
+      condylar radius of 5 mm is about 5.7 deg; to be replaced by the empirical spread of the
+      ensemble when data exist.
   lateral_variant_max_deg:
     value: 30.0
     unit: deg
@@ -113,27 +129,27 @@ params:
       distance between the highest point of the condylar head on the central open-mouth slice
       and the eminence apex (lowest point); Delta < -tol -> less_than_apex, |Delta| <= tol ->
       to_apex, Delta > tol -> beyond_apex (branches confirmed on 2026-11-01, item 3(б): the
-      received table had cut the row at the bars of |Delta|). Basis: about 2 pixels of
-      localisation error of the top of the condylar head and of the eminence apex -
-      assumption (decision 2026-11-01).
+      received table had cut the row at the bars of |Delta|). Basis (assumption 17): about
+      2 pixels of localisation error of the top of the condylar head and of the eminence
+      apex (decision 2026-11-01).
   translation_min_mm:
     value: 3.0
     unit: mm
     status: approved
     provisional: true
-    source: "Decision 2026-10-31, item 5: displacement of the condylar centre closed -> open after rigid registration on the temporal bone (fossa + eminence); below it the series is not taken as open. Assumption: above the registration error (about 1 pixel), below any meaningful translation."
+    source: "Decision 2026-10-31, item 5: displacement of the condylar centre closed -> open after rigid registration on the temporal bone (fossa + eminence); below it the series is not taken as open. Basis (assumption 17): above the registration error (about 1 pixel), below any meaningful translation."
   disc_motion_min_mm:
     value: 2.0
     unit: mm
     status: approved
     provisional: true
-    source: "Decision 2026-10-31, item 5: disc displacement relative to the temporal bone closed -> open; less, with condylar translation >= translation_min_mm, is a stuck-disc sign (item 6). Assumption: about 4 pixels."
+    source: "Decision 2026-10-31, item 5: disc displacement relative to the temporal bone closed -> open; less, with condylar translation >= translation_min_mm, is a stuck-disc sign (item 6). Basis (assumption 17): about 4 pixels."
   jma_tolerance_mm:
     value: 3.0
     unit: mm
     status: approved
     provisional: true
-    source: "Decision 2026-10-31, items 5 and 8: tolerance between the MRI chord of condylar translation and the JMA chord at maximal opening. Assumption."
+    source: "Decision 2026-10-31, items 5 and 8: tolerance between the MRI chord of condylar translation and the JMA chord at maximal opening. Basis (assumption 17): assumption; covers the error from the different points (kinematic JMA condylar point vs anatomical MRI centre: point offset x sin(rotation angle))."
   pullinger_concentric_limit_pct:
     value: 12.0
     unit: "%"
@@ -145,7 +161,14 @@ params:
     unit: mm
     status: approved
     approved_on: "2026-10-29"
-    source: "Ahmad & Schiffman 2016, Dent Clin North Am 60:105-124 (Validation Project grading). Verbatim: 2 mm for osteophyte and erosion; the pseudocyst value is missing in the PMC text - verify in the publisher PDF"
+    source: >-
+      Ahmad & Schiffman 2016, Dent Clin North Am 60:105-124 (Validation Project grading):
+      2 mm for osteophyte and erosion verbatim. For the subcortical pseudocyst the number is
+      missing in both the PMC text and the PMC HTML; 2 mm is kept by the structure of the
+      criteria, not verbatim (decision 2026-11-03, item 11; assumption 19): grade 1 has a
+      pseudocyst under 2 mm, grade 2 an osteophyte or erosion of 2 mm or more, and the
+      figure 3 legend for grade 2 describes multiple pseudocysts and an erosion wider than
+      2 mm.
   limited_opening_mm:
     value: 40.0
     unit: mm
@@ -229,25 +252,31 @@ tables:
       - id: DCS-01
         when: {visibility: not_visible}
         then: {category: not_visible, sagittal: indeterminate}
-        source: "Disc not visible is a separate category (Ahmad et al. 2009; amendment 2026-10-29)"
+        source: "Disc not visible: 'Neither signal intensity nor outlines make it possible to define a structure as the disc' (Ahmad & Schiffman 2016, table 2, verbatim; decision 2026-11-03, item 0); a separate category (Ahmad et al. 2009; amendment 2026-10-29)"
       - id: DCS-02
         when: {pb: normal, iz: between}
         then: {category: normal, sagittal: none}
-        source: "Section 4.2 normal: posterior band junction at 11:30-12:30 AND intermediate zone between condyle and eminence"
+        source: "Section 4.2 normal: posterior band junction at 11:30-12:30 AND intermediate zone between the anterosuperior surface of the condyle and the posteroinferior surface of the eminence (Ahmad & Schiffman 2016, table 2; decision 2026-11-03, item 0)"
       - id: DCS-03
         when: {pb: anterior, iz: anterior}
         then: {category: displaced, sagittal: anterior}
-        source: "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle"
+        source: "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad & Schiffman 2016, table 2; decision 2026-11-03, item 0)"
       - id: DCS-04
         when: {pb: posterior, iz: posterior}
         then: {category: indeterminate, sagittal: posterior}
         flags: [needs_review, posterior_displacement_candidate]
         status: provisional
         source: "Posterior displacement candidate; the operational criterion needs verification (Tasaki et al. 1996)"
+      - id: DCS-05
+        when: {pb: method_conflict}
+        then: {category: indeterminate, sagittal: indeterminate}
+        flags: [needs_review, reference_methods_conflict]
+        status: provisional
+        source: "Our rule of use of the secondary method (decision 2026-10-31, item 5; provisional by decision 2026-11-03, item 1): a primary angle within angle_uncertainty_deg of the 11:30 limit whose primary and secondary categories fall on different sides of it -> indeterminate"
       - id: DCS-99
         then: {category: indeterminate, sagittal: indeterminate}
         flags: [needs_review, mixed_criteria]
-        source: "Any mixed combination -> indeterminate (amendment 2026-10-29; assumption 6). Ahmad & Schiffman 2016 Table 2 names one such case verbatim: posterior band anterior to 11:30 with the intermediate zone between condyle and eminence"
+        source: "Any other combination -> indeterminate (amendment 2026-10-29; assumption 6, confirmed by table 2 on 2026-11-03). Ahmad & Schiffman 2016, table 2 (decision 2026-11-03, item 0): indeterminate variant 1 = posterior band anterior to 11:30 with the condyle in contact with an intermediate zone lying between condyle and eminence; variant 2 = posterior band at 11:30-12:30 with the intermediate zone not in contact with the condyle"
 
   opening_adequacy:
     description: "Opening judged from the image only (section 4.3 with assumption 1, decision 2026-10-31 item 4)."
@@ -447,7 +476,7 @@ tables:
       - id: EG-02
         when: {sequence: reference, larheim: none_or_minimal}
         then: {rdc_tmd: absent, larheim: none_or_minimal, basis: reference_sequence}
-        source: "Larheim et al. 2001a grade names (decision 2026-10-31, item 2); mapping to RDC/TMD: assumption 7"
+        source: "Larheim et al. 2001a grade names (decision 2026-10-31, item 2; confirmed by secondary sources, decision 2026-11-03, item 12); mapping to RDC/TMD: assumption 7"
       - id: EG-03
         when: {sequence: reference, larheim: moderate}
         then: {rdc_tmd: slight, larheim: moderate, basis: reference_sequence}
@@ -459,7 +488,7 @@ tables:
       - id: EG-05
         when: {sequence: reference, larheim: extensive}
         then: {rdc_tmd: frank, larheim: extensive, basis: reference_sequence}
-        source: "Larheim et al. 2001a four-grade scale with reference images, names as decided on 2026-10-31 (item 2); the abstract confirms the reference films, not the names; mapping: assumption 7"
+        source: "Larheim et al. 2001a four-grade scale with reference images (decision 2026-10-31, item 2). Names confirmed by four secondary sources citing that paper (decision 2026-11-03, item 12: Xu et al. 2023, J Oral Rehabil; T2 mapping, Sci Rep 2022; PMC11231121, 2024; a Japanese paper of 2003, OSTI); full text not opened, reference images only from the PDF; mapping: assumption 7"
       - id: EG-06
         when: {sequence: non_reference, rdc_direct: absent}
         then: {rdc_tmd: absent, larheim: not_assessable, basis: non_reference_sequence}
@@ -481,31 +510,71 @@ tables:
         source: "Grade not determined"
 
   effusion_binary:
-    description: "Binary effusion = RDC/TMD 'frank' (Ahmad et al. 2009); image criterion Westesson & Brooks 1992 (decision 2026-10-31, item 2)."
-    inputs: {rdc: effusion_rdc_tmd, more_than_line: tri}
+    description: >-
+      Binary effusion (section 4.7). Operational criterion: the binary definition of Ahmad &
+      Schiffman 2016, table 2 (decision 2026-11-03, item 0); Westesson & Brooks 1992 ("more
+      than a line of signal") only as the fallback; without either image criterion the RDC/TMD
+      definition effusion_present = (rdc == frank) (Ahmad et al. 2009; decision 2026-10-31,
+      item 2). A disagreement with the RDC/TMD grade is sent to review.
+    inputs: {sequence: effusion_sequence, rdc: effusion_rdc_tmd, beyond_contours: tri, more_than_line: tri}
     outputs: {binary: effusion_binary}
     rules:
       - id: EB-01
-        when: {rdc: frank, more_than_line: "no"}
+        when: {sequence: none}
+        then: {binary: not_assessable}
+        flags: [no_fluid_sensitive_closed_series]
+        source: "Decision 2026-10-31, item 3: effusion only on a fluid-sensitive closed-mouth series (table 2: closed mouth, T2)"
+      - id: EB-02
+        when: {beyond_contours: "yes", rdc: [absent, slight]}
         then: {binary: present}
         flags: [needs_review, effusion_criteria_disagree]
-        source: "effusion_present = (rdc == frank); the operational image criterion disagrees"
-      - id: EB-02
+        source: "Table 2 criterion met; the RDC/TMD grade (absent or slight) disagrees"
+      - id: EB-03
+        when: {beyond_contours: "yes"}
+        then: {binary: present}
+        source: "Ahmad & Schiffman 2016, table 2 (content as translated in decision 2026-11-03, item 0): effusion present = bright signal in any joint space that extends beyond the bony contours of the fossa / eminence and/or the condyle and has a convex shape in the anterior or posterior recess"
+      - id: EB-04
+        when: {beyond_contours: "no", rdc: frank}
+        then: {binary: absent}
+        flags: [needs_review, effusion_criteria_disagree]
+        source: "Table 2 criterion not met; the RDC/TMD grade (frank) disagrees"
+      - id: EB-05
+        when: {beyond_contours: "no"}
+        then: {binary: absent}
+        source: "Ahmad & Schiffman 2016, table 2 (decision 2026-11-03, item 0): no effusion = no bright signal, or a signal that follows the contours of the disc, the fossa / eminence and/or the condyle"
+      - id: EB-06
+        when: {more_than_line: "yes", rdc: [absent, slight]}
+        then: {binary: present}
+        flags: [needs_review, effusion_criteria_disagree, effusion_fallback_criterion]
+        source: "Table 2 criterion not available; fallback criterion met; the RDC/TMD grade disagrees"
+      - id: EB-07
+        when: {more_than_line: "yes"}
+        then: {binary: present}
+        flags: [effusion_fallback_criterion]
+        source: "Fallback only (decision 2026-11-03, item 0): Westesson & Brooks 1992, more than a line of signal"
+      - id: EB-08
+        when: {more_than_line: "no", rdc: frank}
+        then: {binary: absent}
+        flags: [needs_review, effusion_criteria_disagree, effusion_fallback_criterion]
+        source: "Table 2 criterion not available; fallback criterion not met; the RDC/TMD grade (frank) disagrees"
+      - id: EB-09
+        when: {more_than_line: "no"}
+        then: {binary: absent}
+        flags: [effusion_fallback_criterion]
+        source: "Fallback only (decision 2026-11-03, item 0): Westesson & Brooks 1992, not more than a line of signal"
+      - id: EB-10
         when: {rdc: frank}
         then: {binary: present}
-        source: "RDC/TMD image analysis (Ahmad et al. 2009): effusion present = frank (decision 2026-10-31, item 2)"
-      - id: EB-03
-        when: {rdc: [absent, slight], more_than_line: "yes"}
-        then: {binary: absent}
-        flags: [needs_review, effusion_criteria_disagree]
-        source: "effusion_present = (rdc == frank); the operational image criterion (more than a line of signal) disagrees"
-      - id: EB-04
+        flags: [effusion_image_criterion_not_available]
+        source: "No image criterion assessed: RDC/TMD image analysis (Ahmad et al. 2009), effusion present = frank (decision 2026-10-31, item 2)"
+      - id: EB-11
         when: {rdc: [absent, slight]}
         then: {binary: absent}
-        source: "RDC/TMD image analysis (Ahmad et al. 2009): absent or slight = not present"
+        flags: [effusion_image_criterion_not_available]
+        source: "No image criterion assessed: RDC/TMD image analysis (Ahmad et al. 2009), absent or slight = not present"
       - id: EB-99
         then: {binary: not_assessable}
-        source: "RDC/TMD grade not determined"
+        source: "Neither an image criterion nor the RDC/TMD grade determined"
 
   marrow:
     description: "Condylar marrow (section 4.8). Description only, never a diagnosis."
@@ -655,6 +724,22 @@ tables:
         source: "Some routing findings not assessed"
 
 changelog:
+  - version: "0.4.0"
+    date: "2026-11-05"
+    change: >-
+      Clarification 3 of 2026-11-03 (received 2026-11-05; ADR-0011). Table 2 of Ahmad &
+      Schiffman 2016 cited for the closed-mouth definitions (DCS-01, DCS-02, DCS-03, DCS-99;
+      assumption 6 confirmed). Secondary method: the perpendicular from the midpoint of the
+      eminence-slope line is translated in parallel to the condylar centre, the angle is
+      measured there and Shaefer's reference point on the condyle is recorded;
+      secondary_construction removed. New param pb_line_landmark (junction; our reading,
+      provisional) with the tangent control (difference > angle_uncertainty_deg ->
+      borderline + needs_review). New rule DCS-05 (method_conflict -> indeterminate,
+      provisional; before, DCS-99 gave the same category under mixed_criteria).
+      effusion_binary: table-2 criterion operational, Westesson & Brooks fallback, RDC/TMD
+      frank without an image criterion, new input sequence. Sources: assumption 17 for the
+      five provisional values, djd_grade2_size_mm by the structure of the criteria
+      (assumption 19), Larheim 2001a names confirmed by secondary sources.
   - version: "0.3.0"
     date: "2026-11-01"
     change: >-

@@ -18,7 +18,7 @@ import numpy as np
 LPS_RAS = np.diag([-1.0, -1.0, 1.0, 1.0])
 
 # NIfTI-1 header fields that can hold free text (a name or a date could hide there).
-TEXT_FIELDS = ("descrip", "aux_file", "intent_name", "db_name")
+TEXT_FIELDS = ("descrip", "aux_file", "intent_name", "db_name", "data_type")
 
 
 def _nib():
@@ -51,9 +51,31 @@ def _facts(img) -> dict[str, Any]:
     }
 
 
+def _raw_vox_offset(path: str | Path) -> int | None:
+    """Offset of the voxels as written in the file (nibabel resets it in the loaded header):
+    352 = nothing between the header and the voxels."""
+    import gzip
+    import struct
+
+    opener = gzip.open if str(path).endswith(".gz") else open
+    with opener(path, "rb") as fh:
+        raw = fh.read(112)
+    if len(raw) < 112:
+        return None
+    for endian in ("<", ">"):
+        if struct.unpack(endian + "i", raw[:4])[0] == 348:
+            return int(struct.unpack(endian + "f", raw[108:112])[0])
+    return None
+
+
 def nifti_header_facts(path: str | Path) -> dict[str, Any]:
     """Header facts without reading the voxels (text fields are named, never returned)."""
-    return _facts(_nib().load(str(path)))
+    return {**_facts(_nib().load(str(path))), "vox_offset": _raw_vox_offset(path)}
+
+
+def nifti_affine(path: str | Path) -> np.ndarray:
+    """LPS affine of a NIfTI file without reading the voxels."""
+    return LPS_RAS @ np.asarray(_nib().load(str(path)).affine, dtype=float)
 
 
 def load_nifti(path: str | Path) -> tuple[np.ndarray, np.ndarray, dict[str, Any]]:

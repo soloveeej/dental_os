@@ -11,7 +11,7 @@ Legend: **NC** = non-commercial only; **DUA** = data-use agreement / request to 
 
 | Dataset | What it gives us | Licence and terms (verified) | Use in this project |
 |---|---|---|---|
-| **IXI** — brain-development.org/ixi-dataset | ~600 healthy subjects; T1, T2, PD, MRA, DWI; NIfTI. Hammersmith Philips 3 T, Guy's Philips 1.5 T, IOP GE 1.5 T | "This data is made available under the Creative Commons CC BY-SA 3.0 license." Acknowledge the source. | Self-supervised pre-training, PD contrast, condyle/fossa localisation where the FOV reaches the TMJ. Share-alike applies to redistributed derivatives. Whole-head volumes with faces: no exemption for public data; imported only as TMJ crops from a joint localization confirmed on the QA sheet (decision 2026-11-01, ADR-0010); manifest `ixi` (`face_policy: crop_to_joints`) refuses the import until such a localization exists. |
+| **IXI** — brain-development.org/ixi-dataset | ~600 healthy subjects; T1, T2, PD, MRA, DWI; NIfTI. Hammersmith Philips 3 T, Guy's Philips 1.5 T, IOP GE 1.5 T | "This data is made available under the Creative Commons CC BY-SA 3.0 license." Acknowledge the source. | Self-supervised pre-training, PD contrast, condyle/fossa localisation where the FOV reaches the TMJ. Share-alike applies to redistributed derivatives. Whole-head volumes with faces: no exemption for public data; imported only as crops of the joint boxes from a joint localization with automatic QA (decisions 2026-11-01 and 2026-11-03, item 6; ADR-0010, ADR-0011); manifest `ixi` (`face_policy: crop_to_joints`) needs `--joint-template` and refuses the import while the QA thresholds are pending. |
 | **SynthRAD2025** — Zenodo 14918089 / 14918213, synthrad2025.grand-challenge.org/data, arXiv 2502.17609 | 890 MRI–CT pairs (340 head-and-neck), .mha, faces defaced | "Data from centers A, B, C, and E is provided under a CC-BY-NC 4.0 International license"; centre D only under a "Limited Use License Center D" valid for the challenge, data "must be deleted" when it ends | **NC.** Use centres A (Philips Ingenia, T1w TFE Dixon) and C (Siemens Avanto, T1w TSE) for head-and-neck MR→CT (stage в). **Exclude centre D** (Siemens Skyra/Prisma Vibe Dixon): our use is not the challenge. |
 | **HaN-Seg** — Zenodo 7442914 | 42 patients, CT + T1 MR (GE Optima MR450w), NRRD; OAR masks on CT incl. mandible; no TMJ structure | CC BY-NC-ND 4.0; citing Podobnik et al., Med Phys 2023 is mandatory | **NC, no derivatives may be shared.** Optional CT/MR mandible pre-training; never redistribute adapted data or masks. |
 | **SegRap2023** — segrap2023.grand-challenge.org | 200 nasopharyngeal-carcinoma patients, 400 CT (Siemens); OARs include "Temporomandibular joint left/right" and mandible | **Licence NOT FOUND.** "Participants should use the data only by themselves"; "Redistribution or transfer of data or data links are not allowed." After the challenge the training set "can be accessed without any requirement" | Candidate for the CBCT/CT TMJ module (в′). Read the end-user agreement before download. |
@@ -23,6 +23,16 @@ Legend: **NC** = non-commercial only; **DUA** = data-use agreement / request to 
 
 Requests are written in the «наукова робота» project (answers, question 1); the technical
 content of each request is in `docs/data-requests.md`.
+
+**Consent (reported by the clinician on 2026-11-05, `docs/inputs/decisions-2026-11-05.md`,
+item 14):** «всі дали повну згоду на будь-яке використання» — all cohort authors gave full
+consent to any use. When a cohort's data arrive, its manifest records that consent in the
+`licence` block (name, date and where the consent record is kept, in `licence.quote`) and sets
+`cloud_processing` from it. Consent to use the data does not settle two things the import
+checks per delivery: identifying data in the delivered DICOM files quarantine that version
+unless the agreement allows de-identification on our side (`licence.recipient_deidentification`,
+decision 2026-11-03, item 7), and the PS3.15 options the owner retained
+(`source.retained_options`). No data have been received yet.
 
 | Cohort | Content (verified from the paper) | Availability statement (verified) |
 |---|---|---|
@@ -50,6 +60,22 @@ content of each request is in `docs/data-requests.md`.
   `tmjmri dataset import` leaves the machine — NIfTI + JSON tech tags, private tags never
   copied, localizers and non-MR objects excluded, volumes showing the face defaced or excluded,
   NIfTI header text blank — and its output scan must report zero PHI (data card `phi.leaks`).
-  The DICOM audit of the source (`tmjmri phi-audit`) is reported in the data card as well; its
-  findings concern the data owner's de-identification and are passed on to the owner
-  (ADR-0009, decision 7a; until 2026-11-01 the source audit itself had to be zero).
+- The cloud folder is written only by `tmjmri dataset export` (decision 2026-11-03, item 10):
+  `tmjmri dataset cloud-init <folder>` marks it; `tmjmri convert`, `tmjmri dataset import` and
+  `tmjmri examples` refuse to write into it; the exporter verifies the dataset, then runs its own
+  PHI audit of every file and its own face check of every image (from the recorded joint
+  reference) and copies nothing if any check fails. It also refuses a dataset whose stage-1
+  gate is unmet (only "no TMJ labels" is accepted) or whose pixels were not screened by OCR.
+  QA sheets are not exported.
+- Identifying data in the source (decision 2026-11-03, item 7; ADR-0011): in a DUA dataset any
+  identifying finding of the DICOM audit of the source — leak level, and check level (IDs,
+  dates, identifiers in descriptors) unless the manifest acknowledges that code by agreement
+  (`source.acknowledged_findings`, e.g. a pseudonymous PatientID) or declares the retained
+  option (`source.retained_options`) — quarantines the delivered version — no
+  output, no training, a local record and a draft notice to the owner in
+  `<out>/<id>.quarantine.private/`; it is lifted only by a clean version from the owner, or by
+  our de-identification where the DUA allows it on the recipient's side. In a public dataset
+  the affected elements are excluded and a draft notice to the platform is written to the
+  local folder. Basis: keeping identifying data we should not have received is itself a
+  breach of the agreement. (Until 2026-11-03 the source findings were recorded and the import
+  went on; before 2026-11-01 the source audit had to be zero.)

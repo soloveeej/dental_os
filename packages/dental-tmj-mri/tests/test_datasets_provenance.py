@@ -9,6 +9,7 @@ Plus the fixes of the second independent review (2026-11-01).
 
 from __future__ import annotations
 
+import csv
 import datetime as dt
 import gzip
 import hashlib
@@ -25,11 +26,12 @@ import pytest
 import yaml
 
 from test_datasets import (_dicom_cohort, _dicom_manifest, _image2d_cohort, _image2d_manifest, _manifest,
-                           _nifti_cohort, _prov, _slab, _write_manifest)
+                           _nifti_cohort, _png, _prov, _slab, _write_manifest)
 from tmjmri.datasets import keys as K
 from tmjmri.datasets import labels as LB
 from tmjmri.datasets.imageio import load_nifti, save_nifti, voxel_to_patient
 from tmjmri.datasets.importer import ImportBlocked, import_dataset
+from tmjmri.deid import face as F
 from tmjmri.datasets.integrity import DatasetIntegrityError, dataset_reference, verify_dataset, verify_model_card
 from tmjmri.schemas import validation_errors
 
@@ -289,20 +291,51 @@ def test_mask_is_cut_where_its_image_is_defaced(tmp_path):
     assert (msk[~front] == LB.MASK_VALUES["disc"]).any()               # the joint labels stay
 
 
-# ------------------------------------------------------------------ 2D: large field of view and QA check
-def test_wide_2d_exports_are_excluded_and_2d_needs_a_checked_qa_sheet(tmp_path):
+# ------------------------------------------------------------------ 2D: pixel size, field of view, automatic checks
+def test_2d_pixel_above_0_7_mm_excludes_and_the_qa_sheet_never_blocks(tmp_path):
+    # Decision 2026-11-03, item 4: the defining criterion is the pixel size <= 0.7 mm; the
+    # checks are automatic and the QA sheet is kept for optional viewing only.
     src = tmp_path / "src"
     _image2d_cohort(src)                                               # 64 x 48 px images
-    data = yaml.safe_load(_image2d_manifest(tmp_path, "wide").read_text())
-    data["orientation_2d"]["pixel_spacing_mm"] = 4.0                   # 256 mm: a whole-head slice
+    data = yaml.safe_load(_image2d_manifest(tmp_path, "coarse").read_text())
+    data["orientation_2d"]["pixel_spacing_mm"] = 0.8
     card = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src)).card
     assert card["counts"]["items_kept"] == 0
-    assert {"reason": "face_not_placeable:large_fov_2d", "count": 12} in card["exclusions"]
-    data["id"] = "narrow"
-    data["orientation_2d"].update(pixel_spacing_mm=0.5, verified=True)  # 32 mm, QA sheet checked
+    assert {"reason": "inplane_pixel_gt_0_7mm", "count": 12} in card["exclusions"]
+    data["id"] = "fine"
+    data["orientation_2d"].update(pixel_spacing_mm=0.5, verified=False)  # 32 mm; orientation never checked by hand
     card = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", ocr=False, **_prov(tmp_path, src)).card
-    assert card["counts"]["items_kept"] == 12
-    assert card["gate_stage1"]["reasons"] == ["burned_in_text_not_screened"]
+    assert card["counts"]["items_kept"] == 12 and card["counts"]["items_mm_unavailable"] == 0
+    assert card["gate_stage1"]["reasons"] == ["burned_in_text_not_screened"]   # nothing waits for the sheet
+    assert sum(card["splits"]["mm_metric_items"].values()) == 12
+
+
+def _wide_2d_cohort(root: Path, size) -> None:
+    for pid in ("p001", "p002"):
+        for side in ("L", "R"):
+            _png(root / pid / f"{side}_closed.png", hash((pid, side)) % 1000, size=size)
+            _png(root / pid / f"{side}_open.png", hash((pid, side, 1)) % 1000, size=size)
+    rows = [("key", "label", "hospital")] + [(f"{p}/{s}_{m}.png", "normal", "H1") for p in ("p001", "p002")
+                                              for s in ("L", "R") for m in ("closed", "open")]
+    with open(root / "labels.csv", "w", newline="", encoding="utf-8") as fh:
+        csv.writer(fh).writerows(rows)
+
+
+@pytest.mark.parametrize("plane, kept", [("oblique_sagittal", 0), ("coronal", 8)])
+def test_2d_field_of_view_limit_depends_on_the_plane(tmp_path, plane, kept):
+    # 320 px x 0.7 mm = 224 mm: wider than 200 mm (oblique-sagittal limit), within 240 mm
+    # (coronal and axial bilateral images; decision 2026-11-03, item 4)
+    src = tmp_path / "src"
+    _wide_2d_cohort(src, (320, 240))
+    data = yaml.safe_load(_image2d_manifest(tmp_path, f"wide_{plane}").read_text())
+    data["orientation_2d"]["pixel_spacing_mm"] = 0.7
+    data["attributes"]["plane"] = {"from": "constant", "value": plane}
+    card = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o", **_prov(tmp_path, src)).card
+    assert card["counts"]["items_kept"] == kept
+    if not kept:
+        assert {"reason": "face_not_placeable:large_fov_2d", "count": 8} in card["exclusions"]
+    assert F.fov_limit_2d(plane) == (200.0 if plane == "oblique_sagittal" else 240.0)
+    assert F.fov_limit_2d(None) == 200.0                                # unknown plane: the stricter limit
 
 
 # ------------------------------------------------------------------ condition 4: models record the dataset hash

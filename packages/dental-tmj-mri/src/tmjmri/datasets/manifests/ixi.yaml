@@ -41,8 +41,8 @@ splits:
   stratify: [center]
 # Whole-head volumes: the face is in the field of view and there are no TMJ series to place
 # a cut plane. Decision 2026-11-01, item 1 (option б): no exemption for public data; IXI is
-# imported only as crops of the TMJ regions, once a joint localization exists (any method,
-# not necessarily the stage-(а) model) and the QA sheet confirms it. Until then the import
-# refuses this dataset.
+# imported only as crops of the TMJ regions from a joint localization. Decision 2026-11-03,
+# item 6: the localization's QA is automatic (localize/localizer.yaml); the import needs
+# --joint-template and refuses to run while the QA thresholds are pending.
 face_policy: crop_to_joints
 use: [stage_a_self_supervised_pretraining]

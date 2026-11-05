@@ -305,9 +305,71 @@ def test_ocr_excludes_images_with_burned_in_text(tmp_path):
             rows.append((f"p001/{side}_{mouth}.png", "normal", "H1"))
     with open(src / "labels.csv", "w", newline="", encoding="utf-8") as fh:
         csv.writer(fh).writerows(rows)
+    # a 2D export has no joint box: text anywhere excludes it (decision 2026-11-03, item 8)
     res = import_dataset(_image2d_manifest(tmp_path, "ocr_cohort"), src, tmp_path / "out", ocr=True)
     assert {"reason": "burned_in_text_suspected", "count": 1} in res.card["exclusions"]
     assert res.card["counts"]["items_kept"] == 3
     assert "burned_in_text_not_screened" not in res.card["gate_stage1"]["reasons"]
-    assert (res.private_dir / "qa_ocr_excluded.png").exists()            # local review sheet only
+    assert not (res.private_dir / "ocr_excluded").exists()                # the review set is optional
     assert not list(res.out_dir.rglob("*ocr*"))
+    rows = list(csv.DictReader(open(res.private_dir / "ocr_findings.csv", encoding="utf-8")))
+    assert sorted(r["status"] for r in rows) == ["no_box", "none", "none", "none"]    # every output checked
+    assert all(int(r["words"]) >= 1 for r in rows if r["status"] == "no_box")
+    record = (res.private_dir / "ocr_findings.csv").read_text(encoding="utf-8")
+    assert "DOE" not in record and "JANE" not in record                    # keyed hashes, never the text
+    again = import_dataset(_image2d_manifest(tmp_path, "ocr_cohort2"), src, tmp_path / "out2", ocr=True,
+                           ocr_review=True)
+    assert (again.private_dir / "qa_ocr_excluded.png").exists()           # local review sheet only on request
+
+
+def _blob_slab(center, normal, text=None, at=(0, 0), fov=160.0, n=6, px=0.5, fill=255):
+    from PIL import Image, ImageDraw, ImageFont
+
+    from test_datasets import _slab
+
+    shape, aff = _slab(center, normal, fov=fov, n=n, px=px)
+    w = shape[0]
+    yy, xx = np.mgrid[0:w, 0:w]
+    smooth = (30 + 30 * (xx + yy) / (2.0 * w)).astype(np.uint8)        # a gentle gradient, no texture
+    im = Image.fromarray(smooth, mode="L")
+    if text:
+        ImageDraw.Draw(im).text(at, text, fill=fill, font=ImageFont.load_default(size=28))
+    img = np.asarray(im, dtype=np.int16)                          # rows = j, columns = i
+    return np.repeat(img.T[:, :, None], n, axis=2), aff
+
+
+@needs_tesseract
+def test_ocr_text_on_the_margins_keeps_the_crop_to_the_joint_box(tmp_path):
+    # Decision 2026-11-03, item 8: text inside the joint box -> exclude; text only on the
+    # margins -> keep the crop to the box (and its mask, cropped the same way).
+    from test_datasets import _prov, _write_manifest
+
+    from tmjmri.deid import crop as CR
+
+    src = tmp_path / "src"
+    margin, maff = _blob_slab([-50.0, 10.0, -20.0], [-1.0, 0.2, 0.0], "DOE JANE 1980-01-02", at=(20, 12))
+    inside, iaff = _blob_slab([50.0, 10.0, -20.0], [1.0, 0.2, 0.0], "DOE JANE 1980-01-02", at=(60, 150))
+    save_nifti(src / "images" / "A01_R.nii.gz", margin, maff)
+    save_nifti(src / "images" / "A01_L.nii.gz", inside, iaff)
+    mask = np.zeros(margin.shape, dtype=np.uint8)
+    mask[150:170, 150:170, 2:4] = 1                               # the disc, near the joint centre
+    save_nifti(src / "masks" / "A01_R.nii.gz", mask, maff)
+    save_nifti(src / "masks" / "A01_L.nii.gz", np.zeros(inside.shape, dtype=np.uint8), iaff)
+    data = _manifest("template_nifti_masks", id="ocr_box", status="unverified_layout")
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", ocr=True, **_prov(tmp_path, src))
+    card = res.card
+    assert card["counts"]["items_kept"] == 1
+    assert {"reason": "burned_in_text_suspected", "count": 1} in card["exclusions"]
+    codes = {f["code"]: f["count"] for f in card["phi"]["findings"]}
+    assert codes["output:margin_text_items_cropped_to_joint_box"] == 1
+    (row,) = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines() if '"excluded": null' in x]
+    assert "margin_text_cropped_to_joint_box" in row["notes"] and row["attributes"]["side"] == "R"
+    img, aff, _ = load_nifti(res.out_dir / row["outputs"][0])
+    msk, maff2, _ = load_nifti(res.out_dir / row["outputs"][1])
+    assert img.shape == msk.shape and np.allclose(aff, maff2)      # the mask follows the crop exactly
+    assert img.shape[0] < margin.shape[0] and img.shape[1] < margin.shape[1]
+    assert (msk == 1).sum() == (mask == 1).sum()                  # the disc label is kept whole
+    box = CR.joint_box(np.mean(CR.extent(margin.shape, maff), axis=0))   # the joint = this slab's centre
+    bounds = CR.voxel_bounds(box, margin.shape, maff)
+    assert img.shape == tuple(b - a for a, b in bounds)                  # exactly the voxels of the box
+    assert bounds[2] == (0, margin.shape[2])                             # the slab is thinner than the box

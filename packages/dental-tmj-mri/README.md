@@ -9,39 +9,52 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 > Personal, non-commercial use (`docs/assumptions.md`, item 11). Private repository: no licence
 > is granted.
 
-## Status: stage 1, part A (2026-11-01)
+## Status: stage 1, part A (2026-11-05)
 
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
-(`docs/gates/stage-1.md`). Decisions of 2026-11-01 applied (ADR-0010). Done, with tests (242
-passing on Python 3.11 with the locked versions and on 3.13):
+(`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010) and clarification 3 of 2026-11-03
+(ADR-0011) applied. Done, with tests (284 passing on Python 3.11 with the locked versions and on
+3.13):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
   only MR objects with patient geometry; NIfTI + technical JSON with scrubbed headers, native
   and mapped labels (unknown values stop the import), masks only exact, stable patient-level
   splits with external centres held out, face check per volume against the joints of the same
-  study with defacing or exclusion (no exemption for public data; IXI only as TMJ crops, still
-  blocked), refs salted with a secret kept in a key store apart from the data, a scan of every
+  study with defacing or exclusion (no exemption for public data; whole-head data such as IXI
+  only as crops of the joint boxes, `tmjmri localize`), identifying data in a DUA source
+  quarantine the delivered version, OCR text inside the joint box excludes an image and text on
+  its margins keeps the crop, refs salted with a secret kept in a key store apart from the data, a scan of every
   shareable file, a data card with the received archive, its date and checksum, the importer
   commit and the stage-1 gate criteria, `provenance.json` and `files.sha256` with a dataset
-  hash that model cards record (reproducible re-import, tested), and a QA sheet; shareable and
-  private outputs kept apart. Checked by two independent reviews (11 and 13 problems found and
-  fixed, `docs/gates/stage-1.md`).
+  hash that model cards record (reproducible re-import, tested), and a QA sheet for optional
+  viewing; shareable and private outputs kept apart; a cloud folder whose only writer is
+  `tmjmri dataset export`, which re-runs a PHI audit and a face check itself. Checked by
+  independent reviews (`docs/gates/stage-1.md`).
+- **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
+  affine registration to a whole-head template with the two joint boxes defined once
+  (`tmjmri localize define`), automatic QA (box inside the volume, sides kept, registration
+  cost, similarity to the template's box, left-right symmetry), crops of the boxes only. The QA
+  thresholds are pending [PARAM]s, so the crop path refuses to run until they are set; no
+  whole-head template is bundled (the one nilearn ships is brain-only).
 - **Reformatting** of 3D series onto (oblique) sagittal / coronal planes given the condyle axis
   (`ingest/reformat.py`).
 
-- **Clinical definitions v2.1** (`docs/clinical-definitions.md`), approved by the clinician on
-  2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010), the amendments of
-  2026-10-29 and literature checks of 2026-10-30 and 2026-10-31.
-- **Rule engine**: `src/tmjmri/rules/tmj_rules.yaml` (rules 0.3.0) — 11 decision tables, 84
+- **Clinical definitions v2.2** (`docs/clinical-definitions.md`), approved by the clinician on
+  2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010) and clarification 3
+  of 2026-11-03 (ADR-0011: Table 2 of Ahmad & Schiffman 2016 as the source of the disc and
+  binary-effusion definitions), the amendments of 2026-10-29 and literature checks of
+  2026-10-30, 2026-10-31 and 2026-11-05.
+- **Rule engine**: `src/tmjmri/rules/tmj_rules.yaml` (rules 0.4.0) — 11 decision tables, 92
   rules, every rule sourced; load-time proof that every input combination is covered and no
   rule is shadowed; no pending [PARAM]; preliminary values marked `provisional`; the
   configuration's SHA-256 and the provisional parameters are written into every report.
 - **12:00 reference** (ADR-0001): primary `condyle_centre_vertical` (circle fitted to the
   condylar contour, image S–I axis), secondary `eminence_slope_perpendicular` with the
-  construction of Shaefer et al. 2012 for borderline angles; Drace & Enzmann and
-  lateral-variant flags.
+  construction of Shaefer et al. 2012 (perpendicular from the midpoint, translated to the
+  condylar centre; Shaefer's point recorded) for borderline angles; the line to the posterior
+  band checked against the tangent angle; Drace & Enzmann and lateral-variant flags.
 - **JSON Schemas** (draft 2020-12): findings, planner flags, clinical input, series inventory,
   dataset manifest, data card, model card (minimum fields); a synthetic end-to-end example
   (`examples/`).
@@ -86,9 +99,13 @@ tmjmri validate   findings|flags|clinical_input|series_inventory|data_card|model
 tmjmri examples   --out examples/
 tmjmri dataset list                                   # packaged manifests
 tmjmri dataset lint   <manifest.yaml>
-tmjmri dataset import <manifest.yaml|id> <source_dir> --out <out_dir> [--ocr] [--no-convert]
+tmjmri dataset import <manifest.yaml|id> <source_dir> --out <out_dir> [--ocr [--ocr-review]] [--no-convert]
                       --archive <received.zip> --received YYYY-MM-DD [--key-dir <keys>]
+                      [--joint-template <joint_template.json>]   # whole-head data: joint crops only
 tmjmri dataset verify <out_dir>/<id>                  # files vs files.sha256; prints the dataset hash
+tmjmri dataset cloud-init <cloud_dir>                 # mark the folder that goes to the cloud
+tmjmri dataset export <out_dir>/<id> --to <cloud_dir> # the only writer of the cloud folder
+tmjmri localize define --template <head.nii.gz> --right=X,Y,Z --left=X,Y,Z --name N --method M --out <json>
 ```
 
 Run `dataset import` from a clean git checkout (`pip install -e .`): the data card records the
@@ -104,12 +121,18 @@ refs.)
 Exit codes: `inventory` 2 = side conflict (report blocked); `phi-audit` 1 = leaks found;
 `dataset import` 1 = PHI found in the output, 4 = a value the manifest does not map (the value
 is written only to a local error note), 5 = not imported (licence, face policy, existing
-output), 6 = invalid manifest, 7 = unexpected error (only its type is printed; `--debug` shows
-the traceback on this machine).
-`private_map.csv`, `<out_dir>/<id>.private/` (UIDs, paths, patient keys) and the key store
-(secret salt of the refs) stay on the machine: never upload or commit them. Only
-`<out_dir>/<id>/` may go to the cloud GPU; the output of `tmjmri convert` may not (it is not
-face-checked).
+output, the cloud folder as target), 6 = invalid manifest, 7 = unexpected error (only its type
+is printed; `--debug` shows the traceback on this machine), 8 = the delivered version is
+quarantined (identifying data in the source DICOM files of a DUA dataset; record and a draft
+notice to the owner in `<out_dir>/<id>.quarantine.private/`); `dataset export` 1 = the
+exporter's own PHI or face check found a problem, 5 = refused (not a cloud folder, licence, an
+unmet gate — only "no TMJ labels" is accepted —, pixels not screened by `--ocr`); `convert`,
+`inventory`, `phi-audit`, `examples` and `localize define` 5 = the target is in the cloud
+folder.
+`private_map.csv`, `<out_dir>/<id>.private/`, `<id>.quarantine.private/` (UIDs, paths, patient
+keys) and the key store (secret salt of the refs) stay on the machine: never upload or commit
+them. Only `tmjmri dataset export` writes into the cloud folder; the output of
+`tmjmri convert` never goes there (it is not face-checked).
 
 ## Tests
 
@@ -171,18 +194,24 @@ tests/
   and excludes it otherwise. The face rule's numbers are engineering heuristics (ADR-0009), to
   be checked on the first real dataset.
 - No real cohort has been imported: the importer, the manifests' layouts and the 2D orientation
-  rule are tested on synthetic data only; IXI's file naming is unverified, and IXI stays
-  blocked until a joint localization for the TMJ crops exists (the crop path is built then).
-- A 2D dataset passes the stage-1 gate only after its QA sheet was checked (orientation and
-  TMJ-region content, `orientation_2d.verified`); with a declared pixel size, 2D images wider
-  than 200 mm are excluded as possible whole-head slices.
-- OCR is a screen with false positives and negatives; reports never contain the recognised text.
-  In `dataset import` a suspected item is excluded (texture can trigger it): the excluded items
-  stay on the local machine with a review sheet (`.private/qa_ocr_excluded.png`).
-- Splits are stable (patients added later never move) rather than exactly balanced; the balance
-  per stratum is in the data card. One person under two record numbers is not detectable.
-- Parameter values approved on 2026-10-31 are preliminary (`provisional`); four follow-up
-  points (secondary 12:00 construction, a cut-off table row, one DOI, two of our rules the
-  decisions did not address) are listed at the end of `docs/clinical-definitions.md`.
+  rule are tested on synthetic data only; IXI's file naming is unverified. The whole-head crop
+  path runs on synthetic heads; for IXI it needs a whole-head template with its joint boxes
+  (`tmjmri localize define`) and the three QA thresholds, which are still pending.
+- 2D datasets (decision 2026-11-03, item 4): checks are automatic and the QA sheet never blocks;
+  a declared pixel > 0.7 mm excludes the export; wider than 200 mm (oblique-sagittal) or 240 mm
+  (coronal, axial) is excluded; without a pixel size the outputs are `mm_unavailable` and never
+  enter a test set for mm metrics. The declared orientation is not checked by anyone.
+- OCR is a screen with false positives and negatives; reports never contain the recognised
+  text, local records only keyed hashes of it. A word counts only when a second pass at twice
+  the resolution finds it in the same place; text inside a joint box (or anywhere in a 2D
+  export, which has no box) excludes the item, text only on the margins keeps the crop to the
+  box. Local review copies only with `--ocr-review`.
+- Splits are stable (patients added later never move); the proportions must stay within ±5
+  percentage points of the ratios or the gate stays unmet (balance by adding patients, never by
+  moving them); the external test is a whole held-out centre or scanner. One person under two
+  record numbers is not detectable.
+- Parameter values approved on 2026-10-31 are preliminary (`provisional`), and so are our rules
+  of use of the secondary 12:00 method and our reading of the posterior-band line (ADR-0011);
+  bases of our assumptions are in `docs/assumptions.md` (items 17–19).
 - Radiologist routing answers `unknown` until every routed item is assessed (loose bodies
   arrive with stage в); the reasons name what is missing.

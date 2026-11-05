@@ -10,7 +10,7 @@ any unknown label value. Since stage 1 the mapping is written into the dataset's
 | Source | Native label (as published) | Maps to | Notes |
 |---|---|---|---|
 | RDC/TMD Validation Project (Ahmad et al. 2009) | normal, ADD with reduction, ADD without reduction, disc not visible, indeterminate | `disc_closed.summary`: normal, ddwr, ddwor, not_visible, indeterminate | Same definitions as ours: the reference set for (а) |
-| | effusion absent / slight / frank (T2) | `effusion.rdc_tmd`; `effusion.binary` = present only for frank | (б); binary as decided on 2026-10-31 (item 2); no Larheim grade from these labels |
+| | effusion absent / slight / frank (T2) | `effusion.rdc_tmd`; `effusion.binary` = present only for frank | (б); binary as decided on 2026-10-31 (item 2) — the RDC/TMD definition; the module's own operational criterion since 2026-11-03 is the Table-2 image criterion of Ahmad & Schiffman 2016, which these labels do not carry (ADR-0011); no Larheim grade from these labels |
 | | OA normal / indeterminate / OA on MRI and on CT | `osseous.djd_category` with `modality_basis` MRI_suspicion or CT | (в): CT is the reference |
 | | condylar translation less than / to / beyond apex | `condyle_mobility.translation_category` | |
 | Yu et al. 2024 | normal or ADD, closed and open mouth (image level) | closed: normal → `disc_closed.category` normal; ADD → displaced. Open, for joints displaced at closed mouth: normal → reduction yes; ADD → reduction no | Pair closed and open images of the same joint; otherwise only closed-mouth position is usable. Opening adequacy is not in these labels: `opening_adequacy = not_assessable` unless translation can be measured on the images |

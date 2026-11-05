@@ -28,12 +28,13 @@ def synthetic_ddwr_right() -> JointInput:
     """Anterior displacement on all thirds, reduces at opening (DDwR)."""
     return JointInput(
         side="R", laterality_method="geometry_relative",
-        closed_slices=[ClosedSlice(r, "visible", _angles(48.0), "anterior", "se_0123456789ab", i)
+        closed_slices=[ClosedSlice(r, "visible", _angles(48.0), "anterior", "se_0123456789ab", i,
+                                   pb_tangent_offset_deg=2.0)
                        for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         open_slices=[OpenSlice(r, "between", "se_ba9876543210", i) for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         mouth_state_source="description_tokens", translation_mm=14.2, apex_offset_mm=0.4,
         open_pixel_spacing_mm=0.5, disc_shift_mm=6.5, coronal_available=True, ml_component="none",
-        effusion_assessed=True, effusion_sequence="reference", larheim_grade="moderate", fluid_more_than_line="no",
+        effusion_assessed=True, effusion_sequence="reference", larheim_grade="moderate", fluid_beyond_contours="no",
         joint_spaces=[JointSpace("central", anterior_mm=2.1, posterior_mm=3.4)],
     )
 
@@ -50,7 +51,7 @@ def synthetic_ddwor_left() -> JointInput:
         open_slices=[OpenSlice(r, "anterior", "se_33dd44ee55ff", i) for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         mouth_state_source="description_tokens", translation_mm=9.0, apex_offset_mm=-4.0,
         open_pixel_spacing_mm=0.5, disc_shift_mm=1.0, coronal_available=True, ml_component="medial",
-        effusion_assessed=True, effusion_sequence="reference", larheim_grade="marked", fluid_more_than_line="yes",
+        effusion_assessed=True, effusion_sequence="reference", larheim_grade="marked", fluid_beyond_contours="yes",
         marrow_assessed=True, marrow_edema_sequence="fs_fluid", marrow_sclerosis_sequences_ok=True,
         edema="yes", sclerosis="no",
         osseous_assessed=True,
@@ -78,7 +79,7 @@ def synthetic_study() -> dict:
 
 def synthetic_clinical_input() -> dict:
     return {
-        "schema_version": "0.2.0",
+        "schema_version": "0.2.0",               # clinical_input schema (unchanged)
         "pseudo_id": SYNTHETIC_ID,
         "interval_days_exam_to_mri": 12,
         "dc_tmd_axis1": {"max_unassisted_opening_mm": 30.0, "max_assisted_opening_mm": 33.0,

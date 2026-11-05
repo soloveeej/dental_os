@@ -1,7 +1,8 @@
 # Stage 1 — gate record
 
 Date: 2026-10-31; independent review and fixes 2026-11-01; the clinician's decisions on the
-open items applied 2026-11-01 (ADR-0010). Started on the clinician's instruction after gate 0
+open items applied 2026-11-01 (ADR-0010); clarification 3 (decided 2026-11-03) applied
+2026-11-05 (ADR-0011). Started on the clinician's instruction after gate 0
 ("переходь до етапу 1 згідно нашого плану"). Status: **part A (everything that does not need
 data) done; gate open — no labelled TMJ cohort has arrived.** Design: ADR-0009.
 
@@ -101,26 +102,74 @@ Each import writes a `gate_stage1` block (met / reasons) into its data card. Sin
 the block also requires the received archive or files and their date
 (`source_archive_not_recorded`), every source file found in them
 (`source_not_from_received_files`), received files matching the checksums a manifest declares
-(`received_file_not_declared_by_manifest`), a known, clean importer commit
-(`importer_commit_unknown`, `importer_uncommitted_changes`) and, for 2D datasets, a checked QA
-sheet (`qa_sheet_not_verified`).
+(`received_file_not_declared_by_manifest`) and a known, clean importer commit
+(`importer_commit_unknown`, `importer_uncommitted_changes`). Since 2026-11-05 (ADR-0011) the
+split proportions must lie within ±5 percentage points of the ratios
+(`split_proportions_outside_tolerance`), and nothing waits for a person: the reason
+`qa_sheet_not_verified` of 2D datasets is gone (automatic checks; the QA sheet is for optional
+viewing). A DUA source with identifying data does not get a data card at all: the version is
+quarantined (exit 8).
+
+## Clarification 3 (decided 2026-11-03, applied 2026-11-05; ADR-0011)
+
+The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 2026-11-05
+(`docs/inputs/answers-2026-11-03.md`, `docs/inputs/decisions-2026-11-05.md`):
+
+- **Clinical (rules 0.4.0, clinical-definitions v2.2):** Table 2 of Ahmad & Schiffman 2016 as the
+  source of the disc definitions (assumption 6 confirmed) and of the binary effusion criterion
+  (Westesson & Brooks only as fallback); the secondary perpendicular translated to the condylar
+  centre with Shaefer's point recorded; DCS-05 (method conflict → indeterminate, provisional);
+  the PB line as our reading with the tangent control; assumptions 17–19 and the register rule;
+  pseudocyst size by the structure of the criteria; Larheim names confirmed secondarily.
+- **2D datasets:** automatic checks only; width limit 200 mm (oblique-sagittal) / 240 mm
+  (coronal, axial); a pixel > 0.7 mm excludes; unknown pixel → `mm_unavailable`, outside the
+  mm-metric test sets.
+- **Source PHI:** a DUA version with identifying data is quarantined (nothing written, a local
+  record and a draft notice to the owner), unless the DUA allows de-identification by us; in a
+  public dataset the affected items are excluded and a draft notice to the platform is written.
+- **OCR:** two passes (the second at twice the resolution must find the word at the same place);
+  text in the joint box excludes, text only on the margins keeps the crop to the box (mask
+  cropped with it); local records hold keyed hashes, never the text; review copies optional.
+- **Splits:** external test = a whole held-out centre or scanner; ±5 % proportions; balance by
+  adding patients only.
+- **Cloud folder:** marked by `tmjmri dataset cloud-init`; `convert`, `dataset import` and
+  `examples` refuse it; `tmjmri dataset export` is its only writer and re-runs a PHI audit and a
+  face check itself (the joint reference is now recorded with every face decision).
+- **Risk:** acceptability matrix on the dental-ct template with the seven hazards and the gate
+  rule for critical and high hazards (`docs/risk-analysis.md`).
+- **Joint localization (IXI):** baseline built — affine registration to a whole-head template
+  with joint boxes defined once (`tmjmri localize define`), automatic QA, crops of the boxes
+  only, deterministic (re-import gives the same `files.sha256`, tested). Still blocked: the three
+  QA thresholds are pending [PARAM]s, no whole-head template is available in this environment
+  (nilearn's is brain-only, template hosts unreachable), and the SynthRAD2025 CT path needs its
+  data and a mandible model.
+- **Consents:** all cohort authors consented to any use (reported 2026-11-05); recorded in
+  `docs/data-licenses.md` and the cohort templates.
+- **Independent review of these changes (2026-11-05):** 3 blockers (export of a dataset whose
+  pixels were not screened; burned-in annotation treated as fixed under recipient
+  de-identification; links and `..` into the cloud folder), 4 major (other writers into the
+  cloud folder; check-level identifiers and dates not quarantining; nine safeguards without a
+  failing test; `crop_to_joints` ignored for DICOM) and minor ones — all fixed with tests; a
+  mutation run removing 22 safeguards is caught by the tests (ADR-0011).
 
 ## Self-check (prompt §14)
 
 | Question | Answer |
 |---|---|
-| Thresholds or norms with a source or a [PARAM]? | No clinical threshold was added; the decided values of 2026-11-01 carry their basis (`apex_tolerance_mm`: assumption, provisional). Engineering heuristics (face cut plane 35 mm, slab 60 mm, joint spread 20 mm, over-joint margin 5 mm, split ratios, minimum length of searched strings) are labelled "ours" in code and in ADR-0009; the 2D large-FOV limit reuses the stage-0 value (ADR-0004); the secondary-construction guards use no number |
+| Thresholds or norms with a source or a [PARAM]? | 2026-11-05: the new numbers are the clinician's (200/240 mm, 0.7 mm, ±5 %, box 50 × 50 × 40 mm with our reading of the axes, provisional); the three QA thresholds of the joint localization are pending [PARAM]s (null), so the crop path refuses to run; OCR adds no threshold (the second pass is at twice the resolution of the first). Before: no clinical threshold was added; the decided values of 2026-11-01 carry their basis (`apex_tolerance_mm`: assumption, provisional). Engineering heuristics (face cut plane 35 mm, slab 60 mm, joint spread 20 mm, over-joint margin 5 mm, split ratios, minimum length of searched strings) are labelled "ours" in code and in ADR-0009; the 2D large-FOV limit reuses the stage-0 value (ADR-0004); the secondary-construction guards use no number |
 | Indeterminate / not assessable states? | Unmapped values stop the import; reduction is not derived without a clean closed/open pair (reason recorded); external labels keep `opening_adequacy = not_assessable`; mm outputs not assessable when a 2D dataset has no pixel size; a face that cannot be placed excludes the volume |
 | Side checked? | DICOM: stage-0 resolution, a conflict makes the series unclassified; a table side is used only when all rows of the patient agree; 2D / NIfTI: side declared by the dataset and compared with detection where possible |
 | No PHI in code, logs, tests, examples? | Synthetic data only; shareable outputs hold refs salted with a secret kept in a key store apart from the data, no paths, patient keys or received file names, and are scanned after writing (tested); terminal output holds no identifiers, also on unexpected errors (tested); the local-only folder is owner-only |
-| Tests pass, versions pinned, reproducible? | 242 tests pass on Python 3.11 (locked versions) and 3.13; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
+| Tests pass, versions pinned, reproducible? | 284 tests pass on Python 3.11 (locked versions) and 3.13 (2026-11-05; 242 on 2026-11-01); SimpleITK added to the lock (extra `localize`), the other pins unchanged; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
 | Limitations and decision-support label? | Data cards carry limitations and gate reasons; no report format changed |
 | No accuracy claims without data? | None |
-| Section 4 unchanged? | Changed only as the clinician decided on 2026-11-01 (four follow-up points; rules 0.3.0, clinical-definitions v2.1); label targets are the rule domains |
+| Section 4 unchanged? | Changed only as the clinician decided on 2026-11-01 (four follow-up points; rules 0.3.0, clinical-definitions v2.1) and on 2026-11-03 (clarification 3; rules 0.4.0, clinical-definitions v2.2); label targets are the rule domains |
 
 ## Open
 
 - A labelled TMJ cohort (gate criterion 1).
-- The GitHub repository (the clinician creates it; then the archive is pushed).
-- An acceptability matrix for the risk scales, with the system-wide scale (dental-ct).
-- IXI crops: built when a joint localization exists.
+- The GitHub repository: created by the clinician, but `dental-tmj-mri` is not visible to this
+  session (only `dental_os` is).
+- IXI crops: the QA thresholds of the joint localization, a whole-head template with its joint
+  boxes, and (main path) SynthRAD2025 with a mandible model.
+- The H4 gate (pseudo-ID mix-up) is built with the integration.

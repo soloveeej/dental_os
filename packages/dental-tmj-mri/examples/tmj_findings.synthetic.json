@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.2.0",
+  "schema_version": "0.3.0",
   "generated_at": "2026-10-30T12:00:00+00:00",
   "software": {
     "name": "dental-tmj-mri",
@@ -68,7 +68,7 @@
             "table": "disc_closed_slice",
             "rule_id": "DCS-03",
             "rule_status": "approved",
-            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad & Schiffman 2016, table 2; decision 2026-11-03, item 0)",
             "inputs": {
               "visibility": "visible",
               "pb": "anterior",
@@ -84,7 +84,7 @@
             "table": "disc_closed_slice",
             "rule_id": "DCS-03",
             "rule_status": "approved",
-            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad & Schiffman 2016, table 2; decision 2026-11-03, item 0)",
             "inputs": {
               "visibility": "visible",
               "pb": "anterior",
@@ -100,7 +100,7 @@
             "table": "disc_closed_slice",
             "rule_id": "DCS-03",
             "rule_status": "approved",
-            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad & Schiffman 2016, table 2; decision 2026-11-03, item 0)",
             "inputs": {
               "visibility": "visible",
               "pb": "anterior",
@@ -164,7 +164,7 @@
         "iz_criterion": "anterior",
         "reference_method": "condyle_centre_vertical",
         "secondary_reference_method": "eminence_slope_perpendicular",
-        "secondary_construction": "segment_midpoint",
+        "pb_line_landmark": "junction",
         "beyond_drace_10deg": true,
         "per_slice": [
           {
@@ -177,6 +177,9 @@
               "eminence_slope_perpendicular": 38.0,
               "frankfort_perpendicular": null
             },
+            "pb_tangent_offset_deg": 2.0,
+            "shaefer_reference_point_lps_mm": null,
+            "shaefer_reference_note": null,
             "pb_criterion": "anterior",
             "pb_borderline": false,
             "iz_criterion": "anterior",
@@ -194,6 +197,9 @@
               "eminence_slope_perpendicular": 38.0,
               "frankfort_perpendicular": null
             },
+            "pb_tangent_offset_deg": 2.0,
+            "shaefer_reference_point_lps_mm": null,
+            "shaefer_reference_note": null,
             "pb_criterion": "anterior",
             "pb_borderline": false,
             "iz_criterion": "anterior",
@@ -211,6 +217,9 @@
               "eminence_slope_perpendicular": 38.0,
               "frankfort_perpendicular": null
             },
+            "pb_tangent_offset_deg": 2.0,
+            "shaefer_reference_point_lps_mm": null,
+            "shaefer_reference_note": null,
             "pb_criterion": "anterior",
             "pb_borderline": false,
             "iz_criterion": "anterior",
@@ -424,12 +433,14 @@
           },
           {
             "table": "effusion_binary",
-            "rule_id": "EB-04",
+            "rule_id": "EB-05",
             "rule_status": "approved",
-            "source": "RDC/TMD image analysis (Ahmad et al. 2009): absent or slight = not present",
+            "source": "Ahmad & Schiffman 2016, table 2 (decision 2026-11-03, item 0): no effusion = no bright signal, or a signal that follows the contours of the disc, the fossa / eminence and/or the condyle",
             "inputs": {
+              "sequence": "reference",
               "rdc": "slight",
-              "more_than_line": "no"
+              "beyond_contours": "no",
+              "more_than_line": "unknown"
             },
             "outputs": {
               "binary": "absent"
@@ -581,7 +592,7 @@
             "table": "disc_closed_slice",
             "rule_id": "DCS-03",
             "rule_status": "approved",
-            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad & Schiffman 2016, table 2; decision 2026-11-03, item 0)",
             "inputs": {
               "visibility": "visible",
               "pb": "anterior",
@@ -597,7 +608,7 @@
             "table": "disc_closed_slice",
             "rule_id": "DCS-03",
             "rule_status": "approved",
-            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad & Schiffman 2016, table 2; decision 2026-11-03, item 0)",
             "inputs": {
               "visibility": "visible",
               "pb": "anterior",
@@ -613,7 +624,7 @@
             "table": "disc_closed_slice",
             "rule_id": "DCS-03",
             "rule_status": "approved",
-            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle",
+            "source": "Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad & Schiffman 2016, table 2; decision 2026-11-03, item 0)",
             "inputs": {
               "visibility": "visible",
               "pb": "anterior",
@@ -677,7 +688,7 @@
         "iz_criterion": "anterior",
         "reference_method": "condyle_centre_vertical",
         "secondary_reference_method": "eminence_slope_perpendicular",
-        "secondary_construction": "segment_midpoint",
+        "pb_line_landmark": "junction",
         "beyond_drace_10deg": true,
         "per_slice": [
           {
@@ -690,6 +701,9 @@
               "eminence_slope_perpendicular": 60.0,
               "frankfort_perpendicular": null
             },
+            "pb_tangent_offset_deg": null,
+            "shaefer_reference_point_lps_mm": null,
+            "shaefer_reference_note": null,
             "pb_criterion": "anterior",
             "pb_borderline": false,
             "iz_criterion": "anterior",
@@ -707,6 +721,9 @@
               "eminence_slope_perpendicular": 60.0,
               "frankfort_perpendicular": null
             },
+            "pb_tangent_offset_deg": null,
+            "shaefer_reference_point_lps_mm": null,
+            "shaefer_reference_note": null,
             "pb_criterion": "anterior",
             "pb_borderline": false,
             "iz_criterion": "anterior",
@@ -724,6 +741,9 @@
               "eminence_slope_perpendicular": 60.0,
               "frankfort_perpendicular": null
             },
+            "pb_tangent_offset_deg": null,
+            "shaefer_reference_point_lps_mm": null,
+            "shaefer_reference_note": null,
             "pb_criterion": "anterior",
             "pb_borderline": false,
             "iz_criterion": "anterior",
@@ -939,12 +959,14 @@
           },
           {
             "table": "effusion_binary",
-            "rule_id": "EB-02",
+            "rule_id": "EB-03",
             "rule_status": "approved",
-            "source": "RDC/TMD image analysis (Ahmad et al. 2009): effusion present = frank (decision 2026-10-31, item 2)",
+            "source": "Ahmad & Schiffman 2016, table 2 (content as translated in decision 2026-11-03, item 0): effusion present = bright signal in any joint space that extends beyond the bony contours of the fossa / eminence and/or the condyle and has a convex shape in the anterior or posterior recess",
             "inputs": {
+              "sequence": "reference",
               "rdc": "frank",
-              "more_than_line": "yes"
+              "beyond_contours": "yes",
+              "more_than_line": "unknown"
             },
             "outputs": {
               "binary": "present"
@@ -1109,9 +1131,10 @@
     "en": "Outside the module's assessment: tumours, infection, fractures, synovial chondromatosis, inflammatory arthropathies, extra-articular findings — the whole study must be read by a radiologist."
   },
   "models": {},
-  "rules_version": "0.3.0",
-  "rules_sha256": "9e944da04e7ddf66d5cddcd1d108a58ee05fcf4c15d53125738b0b91cf22cc2f",
+  "rules_version": "0.4.0",
+  "rules_sha256": "5873a5251951a4b3dd82d00acc17140a9257f33bbef993b70e7aa15bde2874a1",
   "rules_provisional_params": [
+    "pb_line_landmark",
     "angle_uncertainty_deg",
     "apex_tolerance_mm",
     "translation_min_mm",

@@ -4,39 +4,102 @@
   "title": "TMJ risk flags for the treatment planner (v1: export only)",
   "description": "One flag set per joint, keyed by the pseudo-ID table shared with aligner-seg and dental-ct (answers 2026-10-29, question 7b). In v2 the planner QA layer may only raise warnings from these flags; it never makes automatic decisions.",
   "type": "object",
-  "required": ["schema_version", "pseudo_id", "generated_at", "source", "intended_use", "joints"],
+  "required": [
+    "schema_version",
+    "pseudo_id",
+    "generated_at",
+    "source",
+    "intended_use",
+    "joints"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": "0.2.0"},
-    "pseudo_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
-    "generated_at": {"type": "string", "format": "date-time"},
+    "schema_version": {
+      "const": "0.3.0"
+    },
+    "pseudo_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
     "source": {
       "type": "object",
-      "required": ["module", "version", "rules_version"],
+      "required": [
+        "module",
+        "version",
+        "rules_version"
+      ],
       "additionalProperties": false,
       "properties": {
-        "module": {"const": "dental-tmj-mri"},
-        "version": {"type": "string"},
-        "rules_version": {"type": "string"},
-        "rules_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-        "findings_ref": {"type": ["string", "null"]}
+        "module": {
+          "const": "dental-tmj-mri"
+        },
+        "version": {
+          "type": "string"
+        },
+        "rules_version": {
+          "type": "string"
+        },
+        "rules_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "findings_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       }
     },
-    "intended_use": {"const": "Research use only — not for clinical decision-making"},
+    "intended_use": {
+      "const": "Research use only — not for clinical decision-making"
+    },
     "joints": {
       "type": "array",
       "maxItems": 2,
       "items": {
         "type": "object",
-        "required": ["side", "laterality_confirmed", "ddwor", "djd", "resorption_suspected", "effusion_frank"],
+        "required": [
+          "side",
+          "laterality_confirmed",
+          "ddwor",
+          "djd",
+          "resorption_suspected",
+          "effusion_frank",
+          "effusion_present"
+        ],
         "additionalProperties": false,
         "properties": {
-          "side": {"enum": ["L", "R"]},
-          "laterality_confirmed": {"type": "boolean"},
-          "ddwor": {"$ref": "#/$defs/flag"},
-          "djd": {"$ref": "#/$defs/flag"},
-          "resorption_suspected": {"$ref": "#/$defs/flag"},
-          "effusion_frank": {"$ref": "#/$defs/flag"}
+          "side": {
+            "enum": [
+              "L",
+              "R"
+            ]
+          },
+          "laterality_confirmed": {
+            "type": "boolean"
+          },
+          "ddwor": {
+            "$ref": "#/$defs/flag"
+          },
+          "djd": {
+            "$ref": "#/$defs/flag"
+          },
+          "resorption_suspected": {
+            "$ref": "#/$defs/flag"
+          },
+          "effusion_frank": {
+            "$ref": "#/$defs/flag",
+            "description": "RDC/TMD effusion grade 'frank' (Ahmad et al. 2009)."
+          },
+          "effusion_present": {
+            "$ref": "#/$defs/flag",
+            "description": "Binary effusion of the findings: table 2 of Ahmad & Schiffman 2016 as the operational criterion, Westesson & Brooks 1992 as the fallback, RDC/TMD 'frank' without an image criterion (decision 2026-11-03, item 0)."
+          }
         }
       }
     }
@@ -44,14 +107,51 @@
   "$defs": {
     "flag": {
       "type": "object",
-      "required": ["value", "confidence", "evidence_ref", "basis"],
+      "required": [
+        "value",
+        "confidence",
+        "evidence_ref",
+        "basis"
+      ],
       "additionalProperties": false,
       "properties": {
-        "value": {"type": ["boolean", "null"], "description": "null = not assessable / not assessed"},
-        "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-        "evidence_ref": {"type": ["string", "null"], "description": "Key slice reference in the findings report"},
-        "basis": {"enum": ["MRI", "MRI_suspicion", "CBCT", "CT", "not_assessed"]},
-        "validation_status": {"enum": ["research", "validated"]}
+        "value": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "null = not assessable / not assessed"
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Key slice reference in the findings report"
+        },
+        "basis": {
+          "enum": [
+            "MRI",
+            "MRI_suspicion",
+            "CBCT",
+            "CT",
+            "not_assessed"
+          ]
+        },
+        "validation_status": {
+          "enum": [
+            "research",
+            "validated"
+          ]
+        }
       }
     }
   }
