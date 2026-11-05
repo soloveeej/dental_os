@@ -1,8 +1,10 @@
 """Prediction in overlapping slabs gives exactly the labels of a single pass."""
 import numpy as np
-import torch
+import pytest
 
-from dentalct.predict import logits_budget_voxels, predict_index
+torch = pytest.importorskip("torch")  # optional extra `train`; the suite must collect without it
+
+from dentalct.predict import logits_budget_voxels, predict_index  # noqa: E402
 
 
 def test_slabs_match_a_single_pass():

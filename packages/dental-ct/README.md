@@ -23,8 +23,11 @@
 
 ```bash
 pip install -e ".[train,mesh,dev]"     # train = nnU-Net (Apache-2.0) з PyTorch
-pytest -q                               # ~4 хв, синтетичні фантоми
+pytest -q                               # ~4 хв, синтетичні фантоми; без train (без torch) один тест пропускається
 ```
+
+Пакет живе в монорепозиторії `dental_os` (`packages/dental-ct`, github.com/soloveeej/dental_os); на под
+їде лише ця тека: `git archive --format=zip --prefix=dental-ct/ HEAD:packages/dental-ct -o dental-ct-runpod.zip`.
 
 ## Типовий цикл
 
