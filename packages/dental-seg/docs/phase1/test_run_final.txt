@@ -1,5 +1,5 @@
-Command (repository root, 1.11.2026, Linux, Python 3.13, 2 CPU cores), after the Phase 1 gate answers, D-39 and
-the fixes from the independent review of the replicate path:
+Command (repository root, 5.11.2026, Linux, Python 3.13, 2 CPU cores), at the close of Phase 1: after the second
+gate run, the approved T-20 margins as the default of `compare` (G-29), the T-03 reading (G-31) and D-41:
   python3 -m pytest -q -p no:cacheprovider tests
 
 Output without the progress dots:
@@ -7,19 +7,21 @@ Output without the progress dots:
 tests/test_poseidon3d.py: 22 warnings
 tests/test_teeth3ds.py: 2 warnings
 tests/test_tsinghua.py: 3 warnings
-  /usr/local/lib/python3.13/multiprocessing/popen_fork.py:73: DeprecationWarning: This process (pid=7842) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  /usr/local/lib/python3.13/multiprocessing/popen_fork.py:73: DeprecationWarning: This process (pid=1557) is multi-threaded, use of fork() may lead to deadlocks in the child.
     self.pid = os.fork()
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-328 passed, 27 warnings in 406.45s (0:06:46)
+348 passed, 27 warnings in 453.22s (0:07:33)
 TESTS_EXIT 0
+
+Schema self-test: python3 -m dentalseg.validate --self-test tests/data/schema
 ok   I01_fdi19_in_labels__SCHEMA.json: labels/4: 19 is not a label code
 ok   I02_supernumerary_255_as_tooth__SCHEMA.json: teeth/1/code: 255 is not one of [11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48, 51, 52, 53, 5
 ok   I03_wrong_mesial_direction__R05.json: tooth 41: mesial_direction must be -x
 ok   I04_null_without_reason__R09.json: null field 'frame' has no reason
 ok   I05_reason_without_null__R09.json: null_reasons names non-null field 'centroid'
 ok   I06_mirror_in_transform__R10.json: to_canonical is not rigid (rotation must be orthonormal with determinant +1; scale is separate)
-ok   I07_position_vs_side_table__W06.json: tooth 41: position 9 differs from 1 under side table conv-draft-0 (verified=False)
+ok   I07_position_vs_side_table__W06.json: tooth 41: position 9 differs from 1 under side table conv-1 (verified=True)
 ok   I08_tooth_from_other_jaw__R04.json: tooth 21 is not in the lower jaw
 ok   I09_date_in_output__R12.json: date or time in $.quality.flags[0].reason
 ok   I10_label_count_mismatch__R01.json: labels has 15 entries, mesh has 14 vertices
@@ -52,17 +54,12 @@ ok   P01_lower_palatal_reference__R18.json: lower arch cannot use the palatal re
 ok   P02_residual_over_threshold_not_flagged__R18.json: palatal_reference_low_confidence must be true
 ok   P03_bite_mirror__R10.json: bite_transform is not rigid (rotation must be orthonormal with determinant +1; scale is separate)
 5 valid examples passed, 38 invalid examples caught on their own rule
-SELFTEST_EXIT 0
 
-Schema self-test: python3 -m dentalseg.validate --self-test tests/data/schema
-  5 valid examples passed, 38 invalid examples caught on their own rule
-Requirement docs: python3 -I docs/phase0/tools/build_docs.py -> all checks passed
-Gate script, synthetic smoke runs (SMOKE=1, CPU, about 9 min for a full run):
-  REPLICATE=1 ... _pipeline -> EXIT 0 (all 13 steps; seed 43 trained in its own folder, recipe checked before and
-    after training, learning rate of every epoch equal to the fixed-plan schedule computed from the config,
-    same bench environment as step 8, closing message names another_seed_needed with the next seed's command)
-  then SEED=44 REPLICATE=1 ... start on the finished gate -> only step 12 for seed 44, no resume of seed 43, EXIT 0
-  then SEED=45 from a copy of the code with one changed line -> different bench environment detected,
-    teeth3ds_v1 scored again in that run, margins from two runs with the same environment, EXIT 0
-  earlier on 1.11.2026 (same script logic): wrong original epoch count (fake ORIG_RUN) -> replicate skipped
-    before training and gate results packaged, EXIT 0; matching ORIG_RUN -> identical split, data and LR, EXIT 0
+Requirement docs: python3 -I docs/phase0/tools/build_docs.py
+requirements: 204 (167 + 37 edge cases); status {'v1': 17, 'done': 15, 'partial': 17, 'open': 120, 'no_data': 32, 'assumed': 1, 'by_design': 1, 'blocked': 1}
+all checks passed
+Schemas: python3 -I docs/phase0/tools/build_schema.py
+schemas 3, label codes 92, valid examples 5, invalid examples 38
+
+On the pod (second gate run, 5.11.2026, step 2, RTX A6000, code 7186891): 347 passed, 1 deselected (the slow
+training test is skipped there), 27 warnings in 900.31s; schema self-test 5 valid / 38 invalid.

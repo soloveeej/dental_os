@@ -6,8 +6,10 @@
   95 % confidence interval from a bootstrap that resamples patients (both jaws and every visit of a
   patient move together: they are not independent), and the T-21 verdicts:
   not worse <=> CI lower bound > -margin; better <=> CI lower bound > 0.
-* Margins (T-20): starting values mIoU 0.003 and ASSD 0.01 mm; TIA and all-numbers-correct have none
-  until the replicate run sets them - their verdict is then "margin pending", never "pass".
+* Margins (T-20): the values the user approved at the Phase 1 gate (G-29, ``T20_MARGINS``), one per metric:
+  the larger of the seed-to-seed noise bounds of two replicates of teeth3ds_v1 (G-27). A metric without a
+  margin (e.g. when ``margins`` is given explicitly without it) gets the verdict "margin pending", never
+  "pass". ``START_MARGINS`` are the starting values used before the replicates (and as the calibration floor).
 * A scan the candidate fails on (crash, or a metric missing / NaN where the baseline has a value) is a
   candidate failure: it is listed and the candidate is "worse" on every metric, whatever the other
   scans show - a failure is never dropped from the comparison. A scan failed in both runs is listed and
@@ -33,7 +35,12 @@ METRICS = {   # name -> +1 higher is better, -1 lower is better
     "miou": 1, "tooth_identification": 1, "all_gt_identified": 1, "all_correct": 1,
     "boundary_assd_mm": -1, "boundary_hd95_mm": -1, "TSA": 1, "exp_neg_TLA": 1, "TIR": 1,
 }
-START_MARGINS = {"miou": 0.003, "boundary_assd_mm": 0.01}     # T-20 starting values
+START_MARGINS = {"miou": 0.003, "boundary_assd_mm": 0.01}     # T-20 starting values (before the replicates)
+# T-20 approved by the user at the Phase 1 gate (G-29): per metric the larger of the proposals from the seed-43
+# and seed-44 replicates of teeth3ds_v1 against teeth3ds_v1 itself, on the 591 accepted Teeth3DS+ test scans (G-27)
+T20_MARGINS = {"miou": 0.008, "tooth_identification": 0.008, "all_gt_identified": 0.032, "all_correct": 0.030,
+               "boundary_assd_mm": 0.014, "boundary_hd95_mm": 0.117, "TSA": 0.003, "exp_neg_TLA": 0.020,
+               "TIR": 0.006}
 BINARY_METRICS = {"all_gt_identified", "all_correct"}           # per-scan 0/1: one scan is the smallest step
 MIN_SLICE_N = 20
 
@@ -83,7 +90,7 @@ def compare(baseline_csv, candidate_csv, margins: dict | None = None, n_boot: in
         only_b, only_c = sorted(set(base) - set(cand)), sorted(set(cand) - set(base))
         raise ListMismatch(f"scan lists differ: {len(only_b)} only in the baseline (e.g. {only_b[:3]}), "
                            f"{len(only_c)} only in the candidate (e.g. {only_c[:3]})")
-    margins = dict(START_MARGINS if margins is None else margins)
+    margins = dict(T20_MARGINS if margins is None else margins)
     res = _paired(base, cand, sorted(base), margins, n_boot, seed, eps, slice_key)
     if clean_names is not None:
         keep = sorted(set(clean_names) & set(base))
@@ -205,6 +212,49 @@ def calibrate_margins(run1_csv, run2_csv, n_boot: int = 5000, seed: int = 0, rep
                   "missing_values": missing, "proposal_valid": valid,
                   "start_margin_above_noise": None if start is None else bool(start > noise),
                   "another_seed_needed": (bool(abs(v["mean"]) > proposed / 2) if valid else None)}
+    return out
+
+
+def _replicate_ok(p: dict) -> tuple[bool, str]:
+    if not p["_recipe"]["valid"]:
+        return False, "not a pure seed replicate (recipe check failed)"
+    if not p["_environment"]["same"]:
+        return False, "the two runs were scored in different environments"
+    if any(p["_failures"][x] for x in ("run1_only", "run2_only", "both")):
+        return False, "failed scans"
+    return True, ""
+
+
+def combine_margins(proposals: dict) -> dict:
+    """T-20 from several replicates (G-27): ``proposals`` = {label: calibrate_margins output}, each made against
+    the same baseline on the same list (e.g. seed 42 vs 43 and 42 vs 44). A replicate that is not valid as a
+    whole (recipe check failed, different evaluation environments, failed scans) is left out and listed - it
+    measured something other than seed noise. Over the valid ones (at least two), the margin of a metric is the
+    largest proposed margin, and a metric gets one only when every valid replicate proposes one for it, on the
+    same number of scans; the half-margin rule is not applied again (no further seed, by the user's decision)."""
+    labels = sorted(proposals)
+    status = {k: _replicate_ok(proposals[k]) for k in labels}
+    valid = [k for k in labels if status[k][0]]
+    metrics = [m for m in proposals[labels[0]] if not m.startswith("_")]
+    out = {"_rule": "G-27: margin = the largest proposed margin over the valid seed replicates (at least two); a "
+                    "metric gets one only if every valid replicate proposes one; no further seed",
+           "_replicates": {k: {"used": status[k][0], "excluded_because": status[k][1] or None,
+                               "recipe_valid": proposals[k]["_recipe"]["valid"],
+                               "environment_same": proposals[k]["_environment"]["same"],
+                               "failed_scans": sum(len(proposals[k]["_failures"][x]) for x in ("run1_only", "run2_only", "both"))}
+                           for k in labels},
+           "_enough_replicates": len(valid) >= 2}
+    for m in metrics:
+        rows = {k: proposals[k].get(m) for k in valid}
+        ns = {r["n"] for r in rows.values() if r}
+        ok = (len(valid) >= 2 and all(r is not None and r.get("proposal_valid") for r in rows.values())
+              and len(ns) == 1)
+        out[m] = {"margin": max(r["proposed_margin"] for r in rows.values()) if ok else None, "valid": ok,
+                  "n": ns.pop() if len(ns) == 1 else sorted(ns),
+                  "start_margin": next((proposals[k][m].get("start_margin") for k in labels if proposals[k].get(m)), None),
+                  "proposed": {k: (proposals[k].get(m) or {}).get("proposed_margin") for k in labels},
+                  "seed_to_seed_mean": {k: (proposals[k].get(m) or {}).get("seed_to_seed_mean") for k in labels},
+                  "ci": {k: (proposals[k].get(m) or {}).get("ci") for k in labels}}
     return out
 
 

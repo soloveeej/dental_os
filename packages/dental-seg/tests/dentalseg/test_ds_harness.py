@@ -100,11 +100,12 @@ def test_bench_scores_every_listed_scan(dataset, tmp_path):
 
 def test_reproduce_tolerance():
     s = {"miou": 0.8862, "tooth_identification": 0.9672, "boundary_assd_mm": 0.17, "boundary_hd95_mm": 1.1,
-         "challenge_score": 0.97}
+         "challenge_score": 0.97, "n_listed": 591}
     r = bm.reproduce(s, "teeth3ds_v1@t3d-test-591")
     assert r["miou"]["pass"] and r["tooth_identification"]["pass"] and r["passed"]
     assert "pass" not in r["boundary_assd_mm"]                      # reported, not gated
     assert not bm.reproduce(dict(s, miou=0.882), "teeth3ds_v1@t3d-test-591")["passed"]
+    assert not bm.reproduce({k: v for k, v in s.items() if k != "n_listed"}, "teeth3ds_v1@t3d-test-591")["passed"]
 
 
 def _per_scan(path, rows):
@@ -131,18 +132,27 @@ def _runs(tmp_path, delta):
 
 def test_compare_verdicts_and_identical_lists(tmp_path):
     b, c = _runs(tmp_path, +0.004)
-    r = cp.compare(b, c, n_boot=2000)
+    r = cp.compare(b, c, n_boot=2000, margins=cp.START_MARGINS)     # the starting values: TIA had no margin
     mi = r["metrics"]["miou"]
     assert mi["lo"] < mi["mean"] < mi["hi"] and mi["mean"] == pytest.approx(0.004, abs=3e-4)
     assert mi["not_worse"] and mi["better_ci"] and mi["better"] == 80
     assert r["metrics"]["boundary_assd_mm"]["mean"] == pytest.approx(0.01) and r["metrics"]["boundary_assd_mm"]["better_ci"]
-    assert r["metrics"]["tooth_identification"]["not_worse"] is None          # margin pending (T-20)
+    assert r["metrics"]["tooth_identification"]["not_worse"] is None          # margin pending
     assert r["patients"] == 40 and r["slices"]["jaw=upper"]["n"] == 40
     cp.write_compare_md(r, tmp_path / "compare.md", "baseline", "candidate")
     md = (tmp_path / "compare.md").read_text()
     assert "Identical scan lists: **yes** (80 scans, 40 patients" in md and "margin pending" in md
     b2, c2 = _runs(tmp_path, -0.006)
-    assert cp.compare(b2, c2, n_boot=2000)["metrics"]["miou"]["not_worse"] is False
+    assert cp.compare(b2, c2, n_boot=2000, margins=cp.START_MARGINS)["metrics"]["miou"]["not_worse"] is False
+    # the default is the approved T-20 set (G-29): every metric has a margin, none below its starting value,
+    # and 0.006 lies within mIoU's 0.008
+    assert set(cp.T20_MARGINS) == set(cp.METRICS)
+    assert all(cp.T20_MARGINS[m] >= cp.START_MARGINS.get(m, 0.001) for m in cp.METRICS)
+    r2 = cp.compare(b2, c2, n_boot=2000)
+    assert all(v["not_worse"] is not None for v in r2["metrics"].values() if v["n"])
+    assert r2["metrics"]["miou"]["margin"] == 0.008 and r2["metrics"]["miou"]["not_worse"] is True
+    b3, c3 = _runs(tmp_path, -0.012)
+    assert cp.compare(b3, c3, n_boot=2000)["metrics"]["miou"]["not_worse"] is False
     rows = list(csv.DictReader(open(c2)))[:-1]
     _per_scan(tmp_path / "short.csv", rows)
     with pytest.raises(cp.ListMismatch):
@@ -207,3 +217,15 @@ def test_cli_smoke(dataset, tmp_path, capsys):
     b, c = _runs(tmp_path, 0.001)
     assert main(["compare", str(b), str(c), "--out", str(tmp_path / "compare.md")]) == 0
     assert "Identical scan lists" in capsys.readouterr().out
+
+
+def test_tooth_detection_counts_teeth_regardless_of_number():
+    g = np.array([0, 0, 11, 11, 11, 11, 12, 12, 12, 12, 13, 13, 0, 99])
+    # 11 found under another number, 12 half covered (IoU 0.5: found), 13 missed, 14 extra, objects (99) ignored
+    p = np.array([0, 0, 21, 21, 21, 21, 12, 12, 0, 0, 0, 0, 14, 99])
+    assert bm.tooth_detection(g, p) == {"det_tp": 2, "det_fn": 1, "det_fp": 1}
+    assert bm.tooth_detection(g, np.zeros_like(g)) == {"det_tp": 0, "det_fn": 3, "det_fp": 0}
+    rows = [{"name": "A_lower", "failed": 0, "det_tp": 2, "det_fn": 1, "det_fp": 1, "TSA": 1, "exp_neg_TLA": 1, "TIR": 1},
+            {"name": "B_lower", "failed": 0, "det_tp": 3, "det_fn": 0, "det_fp": 0, "TSA": 1, "exp_neg_TLA": 1, "TIR": 1}]
+    d = bm.summarize_bench(rows, ["A_lower", "B_lower"])["tooth_detection"]
+    assert (d["tp"], d["fn"], d["fp"]) == (5, 1, 1) and d["f1"] == pytest.approx(10 / 12)

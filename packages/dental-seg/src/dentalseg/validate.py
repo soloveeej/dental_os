@@ -32,8 +32,9 @@ Errors (rules beyond JSON Schema):
   R24 units: rescaled <=> units_detected is set and not mm; a rescale carries flag rescaled_units, or
       units_declared when the user stated the unit (IN-06, G-20)
 Warnings:
-  W06 position vs the side-to-quadrant table and table version. A warning while side_table.json says
-      verified = false (CONV-02 pending); an error once the table is verified.
+  W06 position vs the side-to-quadrant table and table version. A position mismatch was a warning while
+      side_table.json said verified = false; the table is verified (conv-1, CONV-02, G-26), so it is an
+      error now. A document made under another table version keeps a warning.
 """
 import json
 import pathlib
@@ -361,12 +362,16 @@ def self_test(example_dir) -> bool:
         expected = p.stem.split("__")[1]
         errs, warns = validate(json.loads(p.read_text(encoding="utf-8")))
         n_invalid += 1
-        got = sorted({r for r, _ in (warns if expected.startswith("W") and not errs else errs)})
-        if got != [expected] or (expected.startswith("W") and errs):
+        # a warning rule is caught as a warning; W06 (position vs the side table) is an error once the table
+        # is verified (CONV-02, G-26), so it is then caught among the errors
+        as_warning = expected.startswith("W") and not (expected == "W06" and SIDE["verified"])
+        found = warns if as_warning else errs
+        got = sorted({r for r, _ in found})
+        if got != [expected] or (as_warning and errs):
             ok = False
             print(f"FAIL invalid {p.name}: expected only {expected}, got errors {errs[:3]} warnings {warns[:3]}")
         else:
-            print(f"ok   {p.name}: {(warns if expected.startswith('W') else errs)[0][1]}")
+            print(f"ok   {p.name}: {found[0][1]}")
     print(f"{n_valid} valid examples passed, {n_invalid} invalid examples caught on their own rule"
           if ok else "SELF-TEST FAILED")
     return ok

@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.2.0.dev0 — Phase 2, stage 1: CONV-04 v1 tools and pod run 2-1 (5.11.2026)
+
+- `dentalseg.jawcheck` (CONV-04 v1, D-42): numbers-only crown and arch features, an L2 logistic regression
+  cross-validated by patient, thresholds calibrated so that every swapped training copy is flagged and no
+  correctly named one gets a conflict; CLI `jaw-features`, `jaw-fit`, `jaw-eval`. `bench` writes
+  `jaw_features.csv` for its predictions.
+- `dentalseg.framediag` (CONV-05): frame numbers and renders in the estimated frame; CLI `frame-diagnostics`;
+  the 99 frame failures of the Phase 1 gate listed in `docs/phase2/conv05_scans.csv`.
+- `bench`: tooth detection regardless of the number (T-06; per-scan `det_tp`, `det_fn`, `det_fp`; F1 in the summary).
+- `scripts/runpod_phase2_run1.sh` (run 2-1, G-34) with its runbook `docs/runpod_phase2_run1.md`.
+
+## 0.2.0.dev0 — Phase 1 closed (5.11.2026)
+
+- Second gate run (5.11.2026, code 7186891, a new volume, 0 failed scans): main_v1 reproduced on T3D 591
+  and Poseidon3D 34 (T-REPRO); teeth3ds_v1 scored again with the first run's numbers; seed-44 replicate
+  valid. Numbers in `docs/phase1/PHASE1_REPORT_uk.md`.
+- T-20 approved by the user (G-29): `compare.T20_MARGINS` (mIoU 0.008, TIA 0.008, all GT identified 0.032,
+  all correct 0.030, ASSD 0.014 mm, HD95 0.117 mm, TSA 0.003, exp(−TLA) 0.020, TIR 0.006) is the default
+  of `dentalseg compare`; `START_MARGINS` stay the floor of `calibrate-margins`.
+- T-03 reading fixed (G-31): an extra predicted tooth fails the scan (`all_correct`); baseline and strata
+  in `docs/thresholds.md`; K-18 closed.
+- Phase 1 gate closed (G-30); Phase 2 starts with its plan for approval (`docs/phase2/PLAN_uk.md`).
+- Gate script: after a second replicate the closing note points to `combine-margins` instead of asking
+  for another seed (G-27, D-41).
+- Known issues K-26 (margins measured on the 591, applied to the 600) and K-27 (GPU non-determinism
+  across pods) added.
+
+## 0.2.0.dev0 — Phase 1 gate run and its answers (4.11.2026)
+
+- Gate run results (3–4.11.2026): teeth3ds_v1 reproduced on T3D 591 (T-REPRO passed), all 600 scored
+  (score 0.9623), seed-43 replicate valid; numbers in `docs/phase1/PHASE1_REPORT_uk.md`.
+- CONV-02 criterion G-26 (`dentalseg.handedness`): a scan counts when its cues agree and the frame's
+  midline passes between the central incisors; frame failures listed; `verify-handedness --from-csv`
+  judges an earlier measurement again. CONV-02 passed (888/888, 821/821); side table `conv-1`,
+  `verified: true` (set by the user); a position against the table is now an error (W06 at error level;
+  the validator self-test counts it so).
+- T-20 from several replicates (G-27): `dentalseg combine-margins` (largest valid proposal per metric);
+  the gate script writes `margins_t20.json` once two replicates exist.
+- main_v1 in the gate (D-40): step 12 reproduces main_v1 on T3D 591/600 and Poseidon3D 34
+  (`dentalseg training-split`, published keys `main_v1@t3d-test-591`, `main_v1@pos-test-34`); the
+  replicate is step 13 and the archive step 14, markers of the earlier numbering are honoured; the
+  reproduction summary names the published key; step 1 prints the code's sha256 and commit.
+- `check-leakage --report-only`: the two informational leakage reports of step 6 no longer print
+  "the job must not start".
+- After an independent review of these changes (D-40): the ERR trap is lifted around step 12, so its
+  failure no longer stops the replicate; `training-split` exits 2 on counts other than the recorded ones
+  and the step reports it; `reproduce` fails a list of another size; `combine-margins` leaves invalid
+  replicates out; main_v1's leakage step adds two checks without allowances across the datasets; a stale
+  PID file no longer blocks `start`; `/workspace/results_main` is a second place for main_v1's split.
+
 ## 0.2.0.dev0 — Phase 1, core and compatibility (1.11.2026, before the gate)
 
 New package `dentalseg` on top of the aligner-seg core (`alignerseg`, unchanged in behaviour unless listed).
@@ -61,6 +111,12 @@ model file is written atomically; bench summaries record their environment (code
 device, mode), `same-environment` compares two, `calibrate-margins --env1/--env2` refuses different ones and the
 gate script re-scores the baseline when they differ; failures and gaps in both runs also block a margin; the
 closing message names an invalid replicate or `another_seed_needed` with the next seed's command.
+
+After the first gate run on the pod (G-25, 3.11.2026): Teeth3DS+ holds the same scan under two IDs (23 groups,
+12 test scans with a copy in training). `check-leakage` and `bench --allow-content-duplicates REASON` list these
+instead of refusing them, for official benchmark lists only; the patient-clean subset counts IDs of one content as
+one patient; `duplicate-labels` reports every group and how its copies' labels differ; the gate script passes
+the allowance, writes the reports in step 6 and re-runs its self-tests when the code changed.
 
 Tests: see the Phase 1 report for counts; new tests under `tests/dentalseg/` and
 `tests/test_collect_conv11.py`; golden STL weld arrays from three.js 0.160.0 in `tests/data/weld/`

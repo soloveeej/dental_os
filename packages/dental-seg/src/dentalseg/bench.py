@@ -29,10 +29,18 @@ from alignerseg.fdi import normalize_jaw
 from alignerseg.io import MESH_EXTS, load_mesh, read_labels_json
 
 T_REPRO = {"miou": 0.002, "tooth_identification": 0.003}
-PUBLISHED = {   # docs/thresholds.md, baseline column (teeth3ds_v1 on the 591 accepted Teeth3DS+ test scans)
+PUBLISHED = {   # the frozen baselines' published numbers (CONV-09; docs/phase0/inventory.md, docs/thresholds.md)
+    # teeth3ds_v1 on the 591 accepted Teeth3DS+ test scans (the baseline column of docs/thresholds.md)
     "teeth3ds_v1@t3d-test-591": {"miou": 0.885, "tooth_identification": 0.965, "boundary_assd_mm": 0.163,
                                  "boundary_hd95_mm": 1.09, "challenge_score": 0.971},
+    # main_v1 (Teeth3DS+ + Poseidon3D x3, fine-tuned from teeth3ds_v1): the same 591 scans and the 34 accepted
+    # Poseidon3D test models of its merged split (docs/runpod_main.md, docs/phase0/inventory.md)
+    "main_v1@t3d-test-591": {"miou": 0.884, "tooth_identification": 0.965, "boundary_assd_mm": 0.164,
+                             "boundary_hd95_mm": 1.10, "challenge_score": 0.9726},
+    "main_v1@pos-test-34": {"miou": 0.788, "tooth_identification": 0.917, "boundary_assd_mm": 0.24,
+                            "boundary_hd95_mm": 2.1, "challenge_score": 0.965},
 }
+PUBLISHED_N = {"teeth3ds_v1@t3d-test-591": 591, "main_v1@t3d-test-591": 591, "main_v1@pos-test-34": 34}  # list sizes
 METRICS = ("miou", "tooth_miou", "accuracy", "tooth_identification", "all_gt_identified", "all_correct",
            "boundary_assd_mm", "boundary_hd95_mm", "TSA", "exp_neg_TLA", "TIR", "seconds")
 
@@ -139,6 +147,32 @@ def load_scan(src):
 
 
 # ------------------------------------------------------------------ scoring
+def tooth_detection(gt_labels, pred_labels, min_iou: float = 0.5) -> dict:
+    """T-06, detection regardless of the number: a ground-truth tooth (one code) is found when a predicted tooth
+    (one code, any number) covers it with vertex IoU >= ``min_iou``; with IoU above 0.5 a predicted tooth can match
+    one ground-truth tooth at most. Teeth only (codes 1..98), objects (99) and gingiva left out."""
+    g = np.asarray(gt_labels, dtype=np.int64)
+    p = np.asarray(pred_labels, dtype=np.int64)
+    gt_ids = [int(c) for c in np.unique(g) if 0 < c < 99]
+    pr_ids = [int(c) for c in np.unique(p) if 0 < c < 99]
+    if not gt_ids or not pr_ids:
+        return {"det_tp": 0, "det_fn": len(gt_ids), "det_fp": len(pr_ids)}
+    gi = {c: k for k, c in enumerate(gt_ids)}
+    pi = {c: k for k, c in enumerate(pr_ids)}
+    both = (g > 0) & (g < 99) & (p > 0) & (p < 99)
+    inter = np.zeros((len(gt_ids), len(pr_ids)))
+    if both.any():
+        pairs, cnt = np.unique(np.stack([g[both], p[both]], 1), axis=0, return_counts=True)
+        for (a, b), c in zip(pairs, cnt):
+            inter[gi[int(a)], pi[int(b)]] = c
+    gs = np.array([(g == c).sum() for c in gt_ids], dtype=float)
+    ps = np.array([(p == c).sum() for c in pr_ids], dtype=float)
+    iou = inter / np.maximum(gs[:, None] + ps[None, :] - inter, 1.0)
+    hit = iou >= min_iou
+    tp = int(hit.any(axis=1).sum())
+    return {"det_tp": tp, "det_fn": len(gt_ids) - tp, "det_fp": len(pr_ids) - int(hit.any(axis=0).sum())}
+
+
 def score_row(V, F, gt, pred_labels) -> dict:
     """Scores on the v1 view of both labellings (OUT-06): regions 100-102/104 count as gingiva, 103, 255 and
     supernumerary 2xx as 99, which ``score_scan`` leaves out - so 2.0 ground truth is never scored as teeth."""
@@ -147,6 +181,7 @@ def score_row(V, F, gt, pred_labels) -> dict:
     gt_v1 = v1_codes(gt["labels"])
     pred = v1_codes(pred_labels)
     s = score_scan(V, F, gt_v1, pred, gt.get("instances"))
+    s.update(tooth_detection(gt_v1, pred))
     n_pred = len({int(c) for c in np.unique(pred) if 0 < c < 99})
     s["n_pred_teeth"] = n_pred
     s["no_valid_pred_tooth"] = int(n_pred == 0)   # the official script cannot score this scan (cdist error)
@@ -162,7 +197,7 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    rows = []
+    rows, jaw_rows = [], []
     for k, name in enumerate(names, 1):
         row = {"name": name, "failed": 0, "error": ""}
         if name not in sources:
@@ -189,6 +224,12 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             _, g = jaw_check(res, jaw)          # CONV-04 v0: how the width check behaves on correctly named scans
             row.update(jaw_from_widths=g.get("jaw") or "", jaw_widths_best=g.get("best") or "",
                        jaw_widths_ratio=g.get("ratio") if g.get("ratio") is not None else "")
+            try:                                # CONV-04 v1: features of the prediction (numbers only)
+                from .jawcheck import features_from_result
+
+                jaw_rows.append({"name": name, "jaw": jaw, **features_from_result(res)})
+            except Exception as exc:  # noqa: BLE001 - a feature failure never fails the scan
+                jaw_rows.append({"name": name, "jaw": jaw, "error": f"{type(exc).__name__}: {str(exc)[:120]}"})
             q = res["report"].get("orientation", {})
             row.update(front_checks_agree=int(bool(q.get("front_checks_agree", True))),
                        occlusal_method=q.get("occlusal_method", ""), needs_review=int(bool(res["report"].get("needs_review"))),
@@ -202,6 +243,10 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             log(f"[{k}/{len(names)}] {name}: mIoU {row['miou']:.3f} TIA {row['tooth_identification']:.3f} "
                 f"({row['seconds']:.1f}s, {row['source']})")
     write_rows(rows, out / "per_scan.csv")
+    if jaw_rows:
+        from .jawcheck import write_table
+
+        write_table(jaw_rows, out / "jaw_features.csv")
     return rows
 
 
@@ -239,6 +284,12 @@ def summarize_bench(rows: list[dict], names, list_name: str = "") -> dict:
         if len(vals) < len(scored):
             s["n_missing"][m] = len(scored) - len(vals)     # e.g. ASSD of a scan without any predicted tooth
     s["challenge_score"] = float(np.mean([s["TSA"], s["exp_neg_TLA"], s["TIR"]]))
+    det = [r for r in scored if str(r.get("det_tp", "")) not in ("", "nan")]
+    if det:     # T-06: detection F1 over all teeth of the scored scans (a failed scan: see n_failed)
+        tp, fp, fn = (int(sum(float(r[k]) for r in det)) for k in ("det_tp", "det_fp", "det_fn"))
+        s["tooth_detection"] = {"scans": len(det), "tp": tp, "fp": fp, "fn": fn,
+                                "precision": tp / max(tp + fp, 1), "recall": tp / max(tp + fn, 1),
+                                "f1": 2 * tp / max(2 * tp + fp + fn, 1)}
     jw = [r for r in scored if "jaw_from_widths" in r]
     if jw:   # stated jaw is the dataset's jaw: agree = a swapped name would be caught, conflict = false alarm
         s["jaw_width_check"] = {"scans": len(jw),
@@ -301,7 +352,12 @@ def clean_stats(rows: list[dict], clean_names, n_boot: int = 5000, seed: int = 0
 def reproduce(summary: dict, key: str, published: dict = PUBLISHED, tol: dict = T_REPRO) -> dict:
     """Published value vs this run: within T-REPRO for mIoU and TIA; the others are reported."""
     pub = published[key]
-    out = {"_failures": {"n_failed": summary.get("n_failed", 0), "n_missing": summary.get("n_missing", {}),
+    want_n = PUBLISHED_N.get(key)
+    out = {"_published": key,
+           "_list": {"n_listed": summary.get("n_listed"), "published_n": want_n,
+                     "same_size": want_n is None or summary.get("n_listed") == want_n,
+                     "note": "a list of another size is not the list the published numbers were measured on"},
+           "_failures": {"n_failed": summary.get("n_failed", 0), "n_missing": summary.get("n_missing", {}),
                          "note": "the published run had no failed scan; any failure fails the reproduction"}}
     for m, v in pub.items():
         got = summary.get(m)
@@ -312,7 +368,7 @@ def reproduce(summary: dict, key: str, published: dict = PUBLISHED, tol: dict = 
             row["pass"] = got is not None and abs(got - v) <= tol[m] + 0.0005
         out[m] = row
     out["passed"] = (all(r.get("pass", True) for k, r in out.items() if isinstance(r, dict) and not k.startswith("_"))
-                     and not summary.get("n_failed"))
+                     and not summary.get("n_failed") and out["_list"]["same_size"])
     return out
 
 
@@ -333,28 +389,43 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
         lk = summary["leakage"]
         lines += [f"Leakage assertion against `{lk['checked_against']}`: {lk['checked']}; "
                   f"{lk['test_scans_whose_patient_is_in_training']} listed scans have a patient with another scan "
-                  "in training" + (f" (allowed: {lk['patient_overlap_allowed']})." if lk["patient_overlap_allowed"] else "."), ""]
+                  "in training" + (f" (allowed: {lk['patient_overlap_allowed']})." if lk["patient_overlap_allowed"] else ".")]
+        if lk.get("test_scans_with_same_content_in_training"):
+            lines.append(f"{lk['test_scans_with_same_content_in_training']} listed scans have the same content under "
+                         f"another name in training (allowed: {lk.get('content_duplicates_allowed')}; "
+                         "`same_content_in_training.txt`); they are outside the patient-clean subset.")
+        lines.append("")
     if summary.get("patient_clean"):
         pc = summary["patient_clean"]
-        lines += [f"## Patient-clean subset (no scan of the patient in training; reported next to the official rows, "
-                  f"G-22)", "", f"{pc['n_scans']} scans scored of {pc['n_listed']} ({pc['n_patients']} patients, "
+        lines += [f"## Patient-clean subset (no scan of the patient in training, IDs with the same scan content counting "
+                  f"as one patient; reported next to the official rows, G-22, G-25)", "", f"{pc['n_scans']} scans scored of {pc['n_listed']} ({pc['n_patients']} patients, "
                   f"{pc['n_failed']} failed). 95 % CI: bootstrap over patients.", "",
                   "| Metric | n | Mean | 95 % CI |", "| --- | --- | --- | --- |"]
         for m, v in pc["metrics"].items():
             lines.append(f"| {m} | {v['n']} | {v['mean']:.4f} | {v['lo']:.4f} … {v['hi']:.4f} |")
         lines.append("")
+    if summary.get("tooth_detection"):
+        d = summary["tooth_detection"]
+        lines += [f"Tooth detection (T-06, any number, IoU >= 0.5) on {d['scans']} scored scans: F1 {d['f1']:.4f} "
+                  f"(precision {d['precision']:.4f}, recall {d['recall']:.4f}; {d['tp']} found, {d['fn']} missed, "
+                  f"{d['fp']} extra).", ""]
     if summary.get("jaw_width_check"):
         j = summary["jaw_width_check"]
         lines += [f"Jaw check from crown widths (CONV-04 v0) on {j['scans']} correctly named scans: agrees {j['agree']} "
                   f"(a swapped name would be flagged), unsure {j['unsure']}, contradicts {j['conflict']} (false alarms).", ""]
     if repro:
-        lines += ["## Reproduction of published numbers (T-REPRO)", "", "| Metric | Published | Now | Δ | Pass |",
+        lines += [f"## Reproduction of published numbers (T-REPRO): {repro.get('_published', '')}", "",
+                  "| Metric | Published | Now | Δ | Pass |",
                   "| --- | --- | --- | --- | --- |"]
         for m, r in repro.items():
             if isinstance(r, dict) and not m.startswith("_"):
                 lines.append(f"| {m} | {r['published']} | {r['now']:.4f} | {r['delta']:+.4f} | "
                              f"{'yes' if r.get('pass') else ('no' if 'pass' in r else 'report')} |")
         fl = repro.get("_failures", {})
+        ls = repro.get("_list", {})
+        if ls and not ls.get("same_size", True):
+            lines += ["", f"**The list has {ls['n_listed']} scans, the published run {ls['published_n']}**: not the same "
+                          "list, so not a reproduction."]
         lines += ["", f"Failed scans: {fl.get('n_failed', 0)}; missing values: {fl.get('n_missing') or 'none'}.",
                   "", f"Reproduced: **{'yes' if repro['passed'] else 'no'}**", ""]
     (out / "summary.md").write_text("\n".join(lines), encoding="utf-8")

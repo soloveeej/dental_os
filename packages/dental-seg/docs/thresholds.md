@@ -1,10 +1,10 @@
 # Acceptance thresholds — Phase 0 proposal
 
-Status: **accepted as starting values at the Phase 0 gate (1.11.2026, G-11)**. Changes need a new entry in `docs/decisions.md`.
+Status: **accepted as starting values at the Phase 0 gate (1.11.2026, G-11)**; T-20 approved and T-03's reading fixed at the Phase 1 gate (5.11.2026, G-29, G-31). With the 600-scan re-score in hand, Phase 2 gates compare on all 600 official test scans (G-30), and the user kept the absolute targets for them (5.11.2026, G-33) — harder than on the 591. Changes need a new entry in `docs/decisions.md`.
 
 Status legend: **confirm** — prompt value, feasible, needs the user's OK; **verify** — prompt value whose basis or feasibility is unclear; **calibrate** — set from data in a later phase; **new** — added in Phase 0 because the prompt asks Phase 0 to fix it.
 
-**Baseline used throughout.** `teeth3ds_v1` on 591 of the 600 official Teeth3DS+ test scans (9 excluded at import for failed side/order checks): mIoU 0.885, TIA 0.965, ASSD 0.163 mm, HD95 1.09 mm, 3DTeethSeg'22 score 0.971, 87 % of scans with every number correct. This baseline is optimistic (the excluded scans are the hard ones) and must be re-scored on all 600 with the official challenge code before any number leaves the team (T-07). The clinic test (30 scans, 16 patients, about 70 % hard cases) is selected but not yet clinician-reviewed, so it has no baseline yet.
+**Baseline used throughout.** `teeth3ds_v1` on 591 of the 600 official Teeth3DS+ test scans (9 excluded at import for failed side/order checks): mIoU 0.885, TIA 0.965, ASSD 0.163 mm, HD95 1.09 mm, 3DTeethSeg'22 score 0.971, 87 % of scans with every number correct. This baseline is optimistic (the excluded scans are the hard ones). **Re-scored at the Phase 1 gate on all 600 with the official aggregation** (failures counted): mIoU 0.8746, TIA 0.9538, ASSD 0.209 mm, HD95 1.39 mm, score 0.9623, every ground-truth tooth identified in 85.8 % of scans (all numbers correct, extra teeth counted, 80.0 %); patient-clean subset (227 scans, 118 patients): mIoU 0.886, TIA 0.964. The published 87 % is the "every ground-truth tooth identified" reading (0.871 on the 591); T-03 counts an extra tooth as an error (G-31): 0.812 on the 591, 0.800 on the 600. The second gate run scored teeth3ds_v1 again on another pod with the same numbers to the fourth decimal, and main_v1 on all 600: mIoU 0.8744, TIA 0.9537, ASSD 0.205 mm, HD95 1.32 mm, score 0.9643, every number correct 0.802. The clinic test (30 scans, 16 patients, about 70 % hard cases) is selected but not yet clinician-reviewed, so it has no baseline yet.
 
 ## Metric thresholds (§9 table)
 
@@ -12,11 +12,11 @@ Status legend: **confirm** — prompt value, feasible, needs the user's OK; **ve
 |---|---|---|---|---|---|---|---|
 | T-01 | Per-tooth mIoU (and Dice) | Teeth3DS+ test; clinic test; per-scanner and per-case slices | 0.885 (T3D 591) | ≥ 0.90 T3D; ≥ 0.88 clinic; no slice < 0.85 | point estimate with 95 % patient-level bootstrap CI; slices with n < 20 indicative | confirm | Clinic value is indicative until the clinic test grows (T-21). |
 | T-02 | Tooth identification accuracy (TIA) | same | 0.965 | ≥ 0.97 T3D; ≥ 0.96 clinic | as T-01 | confirm | |
-| T-03 | Scans with every number correct | same, split by missing teeth | 87 % overall; by tooth count: 14 teeth 99 %, 12–13 teeth 81 %, ≤ 11 teeth 64 % | ≥ 90 % overall; ≥ 80 % with 1–3 missing teeth | as T-01 | confirm | The 1–3-missing stratum straddles the 81 % and 64 % groups, so 80 % is a real improvement target. |
+| T-03 | Scans with every number correct: every ground-truth tooth with its number **and no extra predicted tooth** (G-31, `all_correct`) | same, split by missing teeth | 81.2 % (T3D 591), 80.0 % (all 600); by ground-truth tooth count (591): ≥ 14 teeth 94.2 %, 11–13 teeth (1–3 missing) 63.1 %, ≤ 10 teeth 33.3 % (600: 92.6 %, 62.3 %, 33.3 %) | ≥ 90 % overall; ≥ 80 % with 1–3 missing teeth | as T-01 | confirm; kept on the 600 (G-33) | "Missing" counts against 14 (third molars count as teeth). The strata recorded in Phase 0 (14 teeth 99 %, 12–13 teeth 81 %, ≤ 11 teeth 64 %) do not reproduce under either reading and have no recorded source; the lenient reading gives 0.871 overall and 0.964 / 0.772 / 0.641 in those groups. All 35 scans that the two readings tell apart carry an extra predicted tooth. The 1–3-missing target is 17 points above the baseline. |
 | T-04 | Boundary ASSD / HD95 | same | 0.163 mm / 1.09 mm | ≤ 0.15 mm / ≤ 1.0 mm | as T-01 | confirm | Never below the inter-annotator floor (T-23). |
 | T-05 | Boundary F-score at 0.2 and 0.5 mm | expert-traced margins (clinic) | none | report; target ≥ 0.80 at 0.2 mm | point estimate, indicative until n ≥ 20 traced scans | verify | No expert traces exist yet; feasibility of 0.80 at 0.2 mm depends on the inter-annotator floor (T-23). |
-| T-06 | Tooth detection F1 | all sets | not measured | ≥ 0.99 full arch; ≥ 0.95 partial | point estimate | calibrate | Baseline measured in Phase 1 by the new harness. The challenge's TLA is a localisation score, not F1. |
-| T-07 | 3DTeethSeg'22 composite | Teeth3DS+ test | 0.971 (591) | ≥ 0.975 | official challenge code on all 600, orientation failures counted as failures | confirm | Do not present the winner's 0.954 as beaten until the 600-scan run exists. |
+| T-06 | Tooth detection F1 | all sets | not measured | ≥ 0.99 full arch; ≥ 0.95 partial | point estimate | calibrate | Measured by `bench` since Phase 2 (`tooth_detection`: a ground-truth tooth is found when one predicted tooth of any number covers it with vertex IoU ≥ 0.5); first baseline from pod run 2-1. The challenge's TLA is a localisation score, not F1. |
+| T-07 | 3DTeethSeg'22 composite | Teeth3DS+ test | 0.971 (591); **0.9623 on all 600** (Phase 1 gate, official aggregation, 0 failed scans); main_v1 0.9730 (591) / 0.9643 (600) | ≥ 0.975 | official challenge code on all 600, orientation failures counted as failures | confirm; kept on the 600 (G-33) | The 600-scan run uses our re-implementation of the official aggregation (equal on 300 synthetic jaws; byte identity with the challenge version unconfirmed, K-20): do not present the winner's 0.954 as beaten outside the team until K-20 is closed. |
 | T-08 | Landmarks: mean radial error; success rate within 1 / 2 mm | 3DTeethLand; clinic landmarks | none | MRE ≤ 1.0 mm cusps, ≤ 0.8 mm contact points; SDR@2 mm ≥ 0.95 | point estimate with CI | verify | The challenge reports mAP/mAR over 0–3 mm thresholds (best team mAP 0.785, mAR 0.656 on the hidden test; Ben-Hamadou et al., arXiv 2512.08323, Table 2), not MRE; no published MRE baseline was found. The 100 test scans are hidden, so evaluation uses a patient-level held-out part of the 240 public scans and is not comparable with the leaderboard. Report the official mAP/mAR too (D-21). |
 | T-09 | Margin-line deviation (prepared teeth) | expert-traced margins | none | mean ≤ 0.10 mm, 95th percentile ≤ 0.25 mm on `visible` segments; clinician confirmation | point estimate | verify | No traces exist; never below the inter-annotator floor. |
 | T-10 | Object detection F1 by type | ProsthoObjects3D, clinic | none | ≥ 0.95 scan bodies/abutments; ≥ 0.90 brackets/attachments | point estimate per type, n ≥ 20 per type | confirm | ProsthoObjects3D gives boxes only (box-level F1); no labelled brackets exist. |
@@ -67,6 +67,24 @@ Zero failures in 20 still allows a true rate up to 16.8 % (two-sided 95 % Cloppe
 ### T-20 Non-inferiority margins (non-regression gate, NFR-04)
 Calibrated in Phase 1 before any gate: retrain the baseline with a second seed, evaluate both runs on identical lists, set each margin above the seed-to-seed difference. Starting values to confirm against that run: mIoU 0.003, ASSD 0.01 mm. TIA and all-numbers-correct margins come from the replicate run only (on 591 scans a 1-point margin for all-numbers-correct cannot be shown once more than about 13 scans differ between two runs).
 Replicate conditions (G-19): only the seed differs — the same split (1107/58, `--val-by scan`), the configuration stored in the baseline checkpoint, the same learning-rate schedule and a fixed 76 epochs (76 ± 1 if the count could not be fixed; otherwise the run does not count). Proposed margin per metric = the larger of the starting value and the largest |bound| of the 95 % CI of the seed-to-seed difference, rounded up to 0.001 and never below 0.001, nor below one scan for the per-scan all-numbers-correct rates. If |seed-to-seed mean| exceeds half the proposed margin, another seed is run before T-20 is approved. No margin is proposed after failed scans or for a metric with a value missing (in either run or both), from a replicate whose recipe check failed, or from two runs scored with different code, libraries, device or mode (D-39: before training the original run is identified by the checkpoint's best epoch and must follow a fixed-epoch schedule; after training the replicate must follow its own).
+Gate run (4.11.2026), seed 43 against teeth3ds_v1 (seed 42) on the 591 accepted scans, recipe and environment checks passed — proposed margins: mIoU 0.008, TIA 0.008, all teeth identified 0.032, all numbers correct 0.022, ASSD 0.014 mm, HD95 0.117 mm, TSA 0.003, exp(−TLA) 0.018, TIR 0.006 (`margins_proposal_seed43.json`). The starting values (mIoU 0.003, ASSD 0.01 mm) are below the seed noise. The half-margin rule fired for ASSD and HD95, so (G-27) seed 44 was run under the same conditions and T-20 = the larger of the two proposals per metric (a metric gets a margin only if both are valid), with no further seed.
+Second gate run (5.11.2026), seed 44 against teeth3ds_v1, same checks passed — proposed: mIoU 0.006, TIA 0.006, all teeth identified 0.024, all numbers correct 0.030, ASSD 0.010 mm, HD95 0.046 mm, TSA 0.001, exp(−TLA) 0.020, TIR 0.006 (`margins_proposal_seed44.json`).
+
+**Approved by the user (5.11.2026, G-29) — the default of `dentalseg compare`:**
+
+| Metric | Margin | From | Seed-to-seed mean difference, seed 43 / seed 44 (negative = the replicate is worse) |
+|---|---|---|---|
+| mIoU | 0.008 | seed 43 | −0.0036 / −0.0021 |
+| TIA | 0.008 | seed 43 | −0.0039 / −0.0020 |
+| every ground-truth tooth identified | 0.032 | seed 43 | −0.0118 / +0.0051 |
+| every number correct (T-03) | 0.030 | seed 44 | 0.0000 / +0.0085 |
+| ASSD | 0.014 mm | seed 43 | −0.0094 / −0.0034 mm |
+| HD95 | 0.117 mm | seed 43 | −0.077 / −0.012 mm |
+| TSA | 0.003 | seed 43 | −0.0014 / −0.0007 |
+| exp(−TLA) | 0.020 | seed 44 | −0.0038 / +0.0084 |
+| TIR | 0.006 | seed 43 | −0.0017 / −0.0020 |
+
+Measured on the 591 accepted scans (n = 591, no failed scan, the same environment in each pair) and applied to the 600 as well. Seed 43's ASSD and HD95 differences stay above half of their margins; G-27 settles that no further seed is run. A Phase 2 candidate trained with another seed is therefore compared under margins that include about this much seed noise (K-25).
 
 ### T-21 Estimator rule (point estimate or confidence bound)
 - Absolute thresholds on the public test sets (≥ 500 scans): point estimate, 95 % CI always reported.
@@ -81,4 +99,10 @@ A phase gate may pass with unscored rows (n below n_min) only if each such row i
 No boundary threshold (T-04, T-05, T-09) may sit below the measured inter-annotator floor. Measure it on `batch_00_calib` (two technicians, independently) before any boundary gate; report mean and 95th-percentile per-tooth boundary disagreement.
 
 ### T-REPRO Reproducibility tolerance
-A second run with the same seed reproduces mIoU within ±0.002 and TIA within ±0.003 (§9).
+A second run with the same seed reproduces mIoU within ±0.002 and TIA within ±0.003 (§9). Applied in Phase 1 to the frozen baselines evaluated again through the new harness (CONV-09), all passed with 0 failed scans and list sizes equal to the published runs':
+
+| Baseline, list | mIoU now (published, Δ) | TIA now (published, Δ) | ASSD, HD95 mm | Score |
+|---|---|---|---|---|
+| teeth3ds_v1, T3D 591 (4.11 and again 5.11, another pod) | 0.8850 (0.885, −0.0000) | 0.9654 (0.965, +0.0004) | 0.1631, 1.093 | 0.9709 (0.971) |
+| main_v1, T3D 591 (5.11) | 0.8843 (0.884, +0.0003) | 0.9649 (0.965, −0.0001) | 0.1635, 1.101 | 0.9730 (0.9726) |
+| main_v1, Poseidon3D 34 (5.11) | 0.7877 (0.788, −0.0003) | 0.9191 (0.917, +0.0021) | 0.238, 2.095 | 0.9658 (0.965) |

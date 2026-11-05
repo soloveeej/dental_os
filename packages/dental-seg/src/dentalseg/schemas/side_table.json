@@ -1,7 +1,7 @@
 {
- "version": "conv-draft-0",
- "verified": false,
- "source": "labeler 1.1 QUAD (comment: mirrors fdi.py); verify on labelled scans (CONV-02)",
+ "version": "conv-1",
+ "verified": true,
+ "source": "labeler 1.1 QUAD (comment: mirrors fdi.py); same content as conv-draft-0; verified on labelled Teeth3DS+ scans (CONV-02, criterion G-26)",
  "lower": {
   "+x": 4,
   "-x": 3

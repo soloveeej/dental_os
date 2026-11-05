@@ -155,17 +155,27 @@ def cmd_check_leakage(a):
     prints = None
     if a.index and Path(a.index).exists():
         prints = read_index(a.index)
-    elif a.data_root:
-        prints = {}
-        for root in a.data_root:
-            prints.update({k: v for k, v in build_index(root, names).items() if k not in prints})
-        if a.index:
-            write_index(prints, a.index)
-    from .leakage import patient_overlaps
+    if a.data_root:
+        # scans the index lacks (or all, without an index) are fingerprinted from the data roots, and the
+        # index is written back: an index made for one split can seed the check of a larger one (D-40)
+        want = [n for n in names if prints is None or n not in prints]
+        if want:
+            prints = dict(prints or {})
+            for root in a.data_root:
+                prints.update({k: v for k, v in build_index(root, want).items() if k not in prints})
+            if a.index:
+                write_index(prints, a.index)
+    from .leakage import content_groups, cross_subset_duplicates, patient_overlaps
 
-    problems = find_leakage(split, prints, subsets, allow_patient_overlap=bool(a.allow_patient_overlap))
+    problems = find_leakage(split, prints, subsets, allow_patient_overlap=bool(a.allow_patient_overlap),
+                            allow_content_duplicates=bool(a.allow_content_duplicates))
+    unprinted = [n for n in names if prints is not None and n not in prints]
+    if unprinted:           # a content check that skips scans is not a content check: fail closed
+        problems.append(f"no fingerprint for {len(unprinted)} scans (e.g. {unprinted[:3]}): the content check "
+                        "is incomplete")
     counts = {s: len(split.get(s, [])) for s in subsets}
-    content = f"content checked on {len(prints)} scans" if prints else "content NOT checked (no data root / index)"
+    content = (f"content checked on {len(names) - len(unprinted)} of {len(names)} scans" if prints is not None
+               else "content NOT checked (no data root / index)")
     print(f"split {counts}; {content}")
     ov = patient_overlaps(split, subsets)
     if ov:
@@ -174,9 +184,34 @@ def cmd_check_leakage(a):
             pairs[" + ".join(ss)] = pairs.get(" + ".join(ss), 0) + 1
         print(f"patients with scans in more than one subset: {len(ov)} ({pairs})"
               + (f" - allowed: {a.allow_patient_overlap}" if a.allow_patient_overlap else ""))
+    if prints:
+        groups = content_groups(names, prints)
+        dups = cross_subset_duplicates(split, prints, subsets)
+        if groups:
+            print(f"same content under different names: {len(groups)} groups ({sum(map(len, groups))} scans), "
+                  f"{len(dups)} pairs across subsets"
+                  + (f" - allowed: {a.allow_content_duplicates}" if a.allow_content_duplicates else ""))
+        if a.allow_content_duplicates:
+            for x, sx, y, sy, kind in dups[:50]:
+                print(f"  allowed duplicate: {kind}: {x} ({sx}) and {y} ({sy})")
+        if a.duplicates_out:
+            where = {n: s for s in subsets for n in split.get(s, [])}
+            import csv as _csv
+
+            Path(a.duplicates_out).parent.mkdir(parents=True, exist_ok=True)
+            with open(a.duplicates_out, "w", newline="", encoding="utf-8") as fh:
+                w = _csv.writer(fh)
+                w.writerow(["group", "name", "subset", "sha256"])
+                for k, g in enumerate(groups, 1):
+                    for n in g:
+                        w.writerow([k, n, where.get(n, ""), prints[n].sha256])
     for p in problems[:50]:
         print("  LEAK:", p)
-    print("leakage: NONE" if not problems else f"leakage: {len(problems)} problem(s) - the job must not start")
+    if a.report_only:       # a split no job uses (e.g. the official lists as published): findings, not a stop
+        print("leakage: NONE" if not problems else f"leakage: {len(problems)} finding(s) reported - no job uses "
+                                                    "this split, nothing is stopped")
+    else:
+        print("leakage: NONE" if not problems else f"leakage: {len(problems)} problem(s) - the job must not start")
     return 2 if problems else 0
 
 
@@ -186,11 +221,27 @@ def _sources(a):
     return scan_sources(a.data_root or (), a.zips or ())
 
 
+def cmd_duplicate_labels(a):
+    from .duplicates import duplicate_labels, summarize, write
+    from .leakage import load_split, read_index
+
+    rows = duplicate_labels(read_index(a.index), load_split(a.split), _sources(a))
+    write(rows, a.out)
+    s = summarize(rows)
+    Path(a.out).with_suffix(".json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+    d = s["tooth_vertex_disagreement"]
+    print(f"same content under different names: {s['groups']} groups, {s['scans']} scans; across subsets "
+          f"{s['groups_across_subsets']}; test scans with a copy in another subset: "
+          f"{len(s['test_scans_with_a_copy_elsewhere'])}; groups whose copies carry other tooth numbers: "
+          f"{s['groups_with_other_tooth_numbers']}"
+          + (f"; tooth-vertex disagreement between copies: median {d['median']:.3f}, max {d['max']:.3f} "
+             f"({s['copies_compared']} copies)" if d else ""))
+    return 0
+
+
 def cmd_bench(a):
     from .bench import bench, read_list, reproduce, summarize_bench, write_summary
     from .leakage import assert_no_leakage, load_split
-
-    from .leakage import patient_overlaps
 
     names = read_list(a.list)
     clean = None
@@ -208,12 +259,19 @@ def cmd_bench(a):
             if missing:
                 raise SystemExit(f"leakage: no fingerprint for {len(missing)} scans (e.g. {missing[:3]}); "
                                  "the content check cannot be complete")
-        assert_no_leakage(ev, prints, allow_patient_overlap=bool(a.allow_patient_overlap))
-        parts = ["names"] + ([] if a.allow_patient_overlap else ["patients"]) + (["content"] if prints else [])
+        assert_no_leakage(ev, prints, allow_patient_overlap=bool(a.allow_patient_overlap),
+                          allow_content_duplicates=bool(a.allow_content_duplicates))
+        parts = (["names"] + ([] if a.allow_patient_overlap else ["patients"])
+                 + (["content"] if prints and not a.allow_content_duplicates else []))
         checked = (", ".join(parts) + " disjoint" + ("" if prints else "; content NOT checked (no --leakage-index)")
+                   + ("; same-content duplicates allowed and counted" if prints and a.allow_content_duplicates else "")
                    + (f"; {len(prints)} fingerprints" if prints else ""))
-        seen = set(patient_overlaps(ev, ("train", "test")))
-        clean = [n for n in names if n.rsplit("_", 1)[0] not in seen]
+        from .leakage import clean_test_scans, cross_subset_duplicates
+
+        # G-22/G-25: IDs that share a scan's content count as one patient, so the clean subset has no copies
+        clean = clean_test_scans(ev, prints)
+        dup_tests = sorted({n for x, sx, y, sy, _ in cross_subset_duplicates(ev, prints, ("train", "test"))
+                            for n, sn in ((x, sx), (y, sy)) if sn == "test"}) if prints else []
     pred, meta = _predictor(a)
     rows = bench(pred, names, sources, a.out, mode=a.mode)
     s = summarize_bench(rows, names, list_name=Path(a.list).stem)
@@ -225,8 +283,12 @@ def cmd_bench(a):
     if clean is not None:
         s["leakage"] = {"checked_against": Path(a.train_split).name, "checked": checked,
                         "patient_overlap_allowed": a.allow_patient_overlap,
+                        "content_duplicates_allowed": a.allow_content_duplicates,
+                        "test_scans_with_same_content_in_training": len(dup_tests),
                         "test_scans_whose_patient_is_in_training": len(names) - len(clean)}
-        if a.allow_patient_overlap and len(clean) < len(names):
+        if dup_tests:
+            (Path(a.out) / "same_content_in_training.txt").write_text("\n".join(dup_tests) + "\n", encoding="utf-8")
+        if (a.allow_patient_overlap or a.allow_content_duplicates) and len(clean) < len(names):
             from .bench import clean_stats
 
             s["patient_clean"] = clean_stats(rows, clean)
@@ -306,6 +368,60 @@ def cmd_calibrate_margins(a):
     return 0
 
 
+def cmd_combine_margins(a):
+    import re
+
+    from .compare import combine_margins
+
+    props = {}
+    for p in a.proposals:
+        m = re.search(r"seed(\d+)", Path(p).stem)
+        label = f"seed{m.group(1)}" if m else Path(p).stem
+        if label in props:
+            raise SystemExit(f"two proposals for {label}")
+        props[label] = json.loads(Path(p).read_text(encoding="utf-8"))
+    if len(props) < 2:
+        raise SystemExit("combine-margins needs the proposals of at least two replicates")
+    out = combine_margins(props)
+    Path(a.out).write_text(json.dumps(out, indent=1), encoding="utf-8")
+    used = [k for k, v in out["_replicates"].items() if v["used"]]
+    print(f"T-20 from {len(used)} valid replicates ({', '.join(used) or 'none'}): margin = the largest proposal per "
+          "metric; the half-margin rule is not applied again and no further seed is run (G-27)")
+    for k, v in out["_replicates"].items():
+        if not v["used"]:
+            print(f"  {k} left out: {v['excluded_because']}")
+    if not out["_enough_replicates"]:
+        print("  fewer than two valid replicates: no margin")
+    missing = []
+    for m, v in out.items():
+        if m.startswith("_"):
+            continue
+        parts = ", ".join(f"{k} {x}" for k, x in v["proposed"].items())
+        print(f"{m}: " + (f"margin {v['margin']}" if v["valid"] else "NO MARGIN (a proposal is missing or invalid)")
+              + f" ({parts})")
+        if not v["valid"]:
+            missing.append(m)
+    return 2 if missing else 0
+
+
+def cmd_training_split(a):
+    from .baselines import parse_counts, training_split
+
+    split, rep = training_split(a.checkpoint, rebuilt=a.rebuilt, orig_runs=a.orig_run,
+                                expect=parse_counts(a.expect) if a.expect else None)
+    Path(a.out).write_text(json.dumps(split, indent=1), encoding="utf-8")
+    Path(a.out).with_suffix(".check.json").write_text(json.dumps(rep, indent=1), encoding="utf-8")
+    print(f"training split of {Path(a.checkpoint).stem}: {rep['source']}; counts {rep['counts']}"
+          + (f" (recorded {rep['expected_counts']}: {'same' if rep['counts_match'] else 'DIFFERENT'})"
+             if "expected_counts" in rep else "")
+          + (f"; rebuilt split {'identical' if rep['rebuilt_same_as_original'] else 'DIFFERENT'}"
+             if "rebuilt_same_as_original" in rep else ""))
+    for p in rep["problems"]:
+        print("  note:", p)
+    # counts other than the recorded ones: the split may not be the baseline's own - a finding for the report
+    return 2 if rep.get("counts_match") is False else 0
+
+
 def cmd_same_environment(a):
     from .bench import same_environment
 
@@ -354,18 +470,93 @@ def cmd_replicate_check(a):
 
 def cmd_verify_handedness(a):
     from .bench import read_list
-    from .handedness import run
+    from .handedness import read_rows, run, summarize, summary_lines
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    s = run(read_list(a.list), _sources(a), out / "handedness.csv", workers=a.workers)
+    if a.from_csv:          # judge an earlier measurement again under the current criterion and table
+        s = summarize(read_rows(a.from_csv))
+    elif a.list:
+        s = run(read_list(a.list), _sources(a), out / "handedness.csv", workers=a.workers)
+    else:
+        raise SystemExit("verify-handedness needs --list (measure) or --from-csv (judge an earlier measurement)")
     (out / "handedness.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
-    for jaw in ("upper", "lower"):
-        j = s[jaw]
-        print(f"{jaw}: {j['agree']} of {j['checked']} checked scans agree with the table "
-              f"({j['unchecked_cues_disagree']} not checked: cues disagree); centrals disagree: {len(j['centrals_disagree'])}")
-    print("CONV-02:", "PASS" if s["conv02_pass"] else "NOT PASSED", "(the table's 'verified' flag is changed by the user only)")
+    for line in summary_lines(s):
+        print(line)
     return 0 if s["conv02_pass"] else 2
+
+
+def _target_faces(a) -> int:
+    if a.target_faces:
+        return int(a.target_faces)
+    if a.checkpoint:      # the decimation the model was trained on (its prediction uses the same)
+        import torch
+
+        # weights_only: a model file from another machine must not be able to run code
+        return int(torch.load(a.checkpoint, map_location="cpu", weights_only=True)["meta"]["target_faces"])
+    return 16000
+
+
+def cmd_jaw_features(a):
+    from .bench import read_list
+    from .jawcheck import gt_feature_rows, write_table
+
+    rows = gt_feature_rows(read_list(a.list), _sources(a), target_faces=_target_faces(a), workers=a.workers)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    write_table(rows, a.out)
+    return 0 if not any(r.get("error") for r in rows) else 2
+
+
+def cmd_jaw_fit(a):
+    from .jawcheck import fit, read_table, save_model
+
+    rows = []
+    for t in a.train:
+        rows += read_table(t)
+    if a.exclude:
+        drop = {x.split(",")[0].strip() for x in Path(a.exclude).read_text().splitlines() if x.strip()}
+        rows = [r for r in rows if r["name"] not in drop]
+    m = fit(rows, folds=a.folds)
+    save_model(m, a.out)
+    t, th = m["training"], m["thresholds"]
+    print(f"jaw model: {t['n']} scans ({t['upper']} upper, {t['lower']} lower), lambda {m['lambda']}, "
+          f"cross-validated accuracy {t['cv_accuracy']:.4f}, log-loss {t['cv_logloss']:.4f}")
+    print(f"thresholds on P(stated jaw): conflict < {th['t_conflict']}, unsure < {th['t_verified']} "
+          f"(lowest out-of-fold support for the true jaw {th['min_s_correct']}; safety {th['safety']})")
+    c = t["cv_correct_names"]
+    print(f"correctly named training scans, out of fold: agree {c['agree']}, unsure {c['unsure']}, "
+          f"conflict {c['conflict']}")
+    print("hardest: " + ", ".join(f"{h['name']} {h['s_true_jaw']}" for h in t["hardest"][:5]))
+    return 0
+
+
+def cmd_jaw_eval(a):
+    import csv
+
+    from .jawcheck import evaluate, load_model, read_table
+
+    m = load_model(a.model)
+    res = evaluate(m, read_table(a.features))
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    per = res.pop("per_scan")
+    with open(out / "jaw_eval_per_scan.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["name", "jaw", "p_upper", "correct", "swapped"])
+        w.writeheader()
+        w.writerows(per)
+    (out / "jaw_eval.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    c, sw = res["correct"], res["swapped"]
+    print(f"{res['n']} scans. Correct names: agree {c['agree']}, unsure {c['unsure']}, conflict {c['conflict']} "
+          f"(false alarms). Swapped copies: flagged {sw['unsure'] + sw['conflict']} of {res['n']} "
+          f"({res['swapped_flagged_rate']:.1%}; conflict {sw['conflict']}, unsure {sw['unsure']}), missed {sw['agree']}")
+    return 0 if not res["missed_swaps"] and not res["false_conflicts"] else 2
+
+
+def cmd_frame_diagnostics(a):
+    from .framediag import diagnose, read_scan_list
+
+    rows = diagnose(read_scan_list(a.list), _sources(a), a.out, workers=a.workers, render=not a.no_render)
+    return 0 if not any(r.get("error") for r in rows) else 2
 
 
 def cmd_label_stats(a):
@@ -447,7 +638,22 @@ def main(argv=None) -> int:
     s.add_argument("--index", help="fingerprint CSV: read if it exists, else written")
     s.add_argument("--allow-patient-overlap", metavar="REASON",
                    help="benchmark on an official per-scan split only (D-34); names and content stay hard checks")
+    s.add_argument("--allow-content-duplicates", metavar="REASON",
+                   help="benchmark on an official split that itself holds the same scan under two names only "
+                        "(Teeth3DS+, G-25); the duplicates are listed, names stay a hard check")
+    s.add_argument("--duplicates-out", help="CSV of every group of same-content scans (group, name, subset, sha256)")
+    s.add_argument("--report-only", action="store_true",
+                   help="describe a split no job uses (findings are reported, exit 2 as usual, but not worded as a stop)")
     s.set_defaults(func=cmd_check_leakage)
+
+    s = sub.add_parser("duplicate-labels", help="same-content scans under different names and how their labels "
+                                                "compare (G-25)")
+    s.add_argument("--index", required=True, help="fingerprint CSV written by check-leakage")
+    s.add_argument("--split", required=True, help="split.json whose subsets label the rows")
+    s.add_argument("--data-root", action="append", help="folder(s) with mesh + labels pairs")
+    s.add_argument("--zips", nargs="*", help="dataset zip parts, for scans not in the folders")
+    s.add_argument("--out", required=True, help="CSV, one row per scan of every group; a .json summary goes next to it")
+    s.set_defaults(func=cmd_duplicate_labels)
 
     s = sub.add_parser("bench", help="per-scan scores on a fixed scan list (+ official aggregation)")
     s.add_argument("--list", required=True, help="text file: one scan name per line")
@@ -455,6 +661,9 @@ def main(argv=None) -> int:
     s.add_argument("--mode", default="baseline", choices=["baseline", "dentalseg"])
     s.add_argument("--published", help="published numbers to reproduce, e.g. teeth3ds_v1@t3d-test-591")
     s.add_argument("--train-split", help="the model's training split.json (leakage assertion before the run)")
+    s.add_argument("--allow-content-duplicates", metavar="REASON",
+                   help="official split that itself holds the same scan under two names only (Teeth3DS+, G-25): "
+                        "counted and kept out of the patient-clean subset instead of refused")
     s.add_argument("--allow-patient-overlap", metavar="REASON",
                    help="official per-scan benchmark split only (D-34): also reports the patient-clean subset")
     s.add_argument("--leakage-index", help="fingerprints of the training scans (check-leakage --index): adds the "
@@ -474,7 +683,7 @@ def main(argv=None) -> int:
     s.add_argument("baseline", help="per_scan.csv of the baseline")
     s.add_argument("candidate", help="per_scan.csv of the candidate")
     s.add_argument("--out", required=True)
-    s.add_argument("--margins", help="JSON {metric: margin}; default: T-20 starting values")
+    s.add_argument("--margins", help="JSON {metric: margin}; default: the T-20 margins approved at the Phase 1 gate (G-29)")
     s.add_argument("--clean-list", help="patient_clean.txt of the bench run: the same comparison on that subset (G-22)")
     s.add_argument("--baseline-name")
     s.add_argument("--candidate-name")
@@ -490,11 +699,30 @@ def main(argv=None) -> int:
     s.add_argument("--env2", help="summary.json of run 2's bench")
     s.set_defaults(func=cmd_calibrate_margins)
 
+    s = sub.add_parser("combine-margins", help="T-20 from several seed replicates: the largest proposal per "
+                                               "metric (G-27; exit 2 if a metric gets no margin)")
+    s.add_argument("proposals", nargs="+", help="margins_proposal_seedNN.json of each replicate (same baseline)")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_combine_margins)
+
     s = sub.add_parser("same-environment", help="were two bench runs scored with the same code, libraries, "
                                                 "device and mode? (exit 2 if not)")
     s.add_argument("summary_a")
     s.add_argument("summary_b")
     s.set_defaults(func=cmd_same_environment)
+
+    s = sub.add_parser("training-split", help="a baseline's training split for the leakage assertion of its "
+                                              "reproduction: the original run's, else rebuilt (CONV-09; exit 2 if "
+                                              "the counts differ from --expect)")
+    s.add_argument("--checkpoint", required=True)
+    s.add_argument("--rebuilt", help="split.json rebuilt from the current imports (merge-splits)")
+    s.add_argument("--orig-run", action="append",
+                   help="a candidate folder of the original run (repeatable, tried in order; default: the folder of "
+                        "the split path stored in the checkpoint); used only if its metrics.csv carries the "
+                        "checkpoint's fingerprint")
+    s.add_argument("--expect", help="recorded train,val,test counts of the original split, e.g. 1533,68,625")
+    s.add_argument("--out", required=True, help="split.json to write (a .check.json reports the choice)")
+    s.set_defaults(func=cmd_training_split)
 
     s = sub.add_parser("replicate-config", help="training config of a seed replicate, from the checkpoint's own config")
     s.add_argument("--checkpoint", required=True)
@@ -525,11 +753,42 @@ def main(argv=None) -> int:
     s.set_defaults(func=cmd_replicate_check)
 
     s = sub.add_parser("verify-handedness", help="measure the side-to-quadrant table on labelled scans (CONV-02)")
-    s.add_argument("--list", required=True)
+    s.add_argument("--list", help="scans to measure (one name per line)")
+    s.add_argument("--from-csv", help="handedness.csv of an earlier run: judge it again (criterion G-26), no scans read")
     s.add_argument("--out", required=True)
     s.add_argument("--workers", type=int, default=1)
     data_args(s)
     s.set_defaults(func=cmd_verify_handedness)
+
+    s = sub.add_parser("jaw-features", help="CONV-04 v1: jaw features from the ground truth of listed scans (numbers only)")
+    s.add_argument("--list", required=True, help="scans (one name per line)")
+    s.add_argument("--out", required=True, help="features CSV")
+    s.add_argument("--checkpoint", help="the model whose decimation to use (its meta target_faces)")
+    s.add_argument("--target-faces", type=int, help="decimation target (default: the checkpoint's, else 16000)")
+    s.add_argument("--workers", type=int, default=1)
+    data_args(s)
+    s.set_defaults(func=cmd_jaw_features)
+
+    s = sub.add_parser("jaw-fit", help="CONV-04 v1: fit the jaw check on ground-truth features (CV by patient)")
+    s.add_argument("train", nargs="+", help="features CSV(s) of training scans (jaw = the true jaw)")
+    s.add_argument("--out", required=True, help="model JSON")
+    s.add_argument("--folds", type=int, default=5)
+    s.add_argument("--exclude", help="names to leave out (first column of each line), e.g. frame failures")
+    s.set_defaults(func=cmd_jaw_fit)
+
+    s = sub.add_parser("jaw-eval", help="CONV-04 v1: a fitted jaw check on correctly named scans and swapped copies")
+    s.add_argument("--model", required=True)
+    s.add_argument("--features", required=True, help="features CSV (bench's jaw_features.csv or jaw-features)")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_jaw_eval)
+
+    s = sub.add_parser("frame-diagnostics", help="CONV-05: frame numbers and renders of listed scans")
+    s.add_argument("--list", required=True, help="CSV with name,reasons or one name per line")
+    s.add_argument("--out", required=True)
+    s.add_argument("--workers", type=int, default=1)
+    s.add_argument("--no-render", action="store_true")
+    data_args(s)
+    s.set_defaults(func=cmd_frame_diagnostics)
 
     s = sub.add_parser("label-stats", help="codes, statuses and tags of labelled data (PED-07); counts only")
     s.add_argument("roots", nargs="+")

@@ -180,7 +180,7 @@ def test_real_model_on_a_synthetic_arch(jaw, tmp_path):
     assert validate(doc)[0] == []
     assert doc["provenance"]["model"]["name"] == "teeth3ds_v1" and len(doc["provenance"]["model"]["sha256"]) == 64
     assert len(doc["teeth"]) >= 5 and all(30 < t["code"] < 49 for t in doc["teeth"])
-    assert doc["frames"]["side_table_version"] == "conv-draft-0"
+    assert doc["frames"]["side_table_version"] == "conv-1"
     v1 = json.loads((tmp_path / "AAAAAAAA_lower.v1.json").read_text())
     assert len(v1["labels"]) == len(V) and v1["meta"]["status"] == "auto"
 

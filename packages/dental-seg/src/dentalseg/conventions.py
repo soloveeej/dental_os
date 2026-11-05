@@ -3,8 +3,8 @@
 Single source of truth for the positional mapping is ``alignerseg.fdi`` (the code the models were
 trained with). This module adds what dental-seg needs on top of it and never re-derives the
 side-to-quadrant table on its own: ``side_table()`` reads ``schemas/side_table.json`` and the test
-suite asserts that it agrees with ``alignerseg.fdi``. Until CONV-02 passes on labelled scans the
-table carries ``verified: false`` (D-16).
+suite asserts that it agrees with ``alignerseg.fdi``. The table is verified (``conv-1``): CONV-02 passed
+on 1709 labelled Teeth3DS+ scans under criterion G-26 and the user set ``verified: true`` (D-16, G-26).
 
 Sign conventions (D-24 + G-18), all for a tooth-local frame z occlusal, y facial, x = y x z:
   translation  + mesial, + buccal/facial, + extrusion

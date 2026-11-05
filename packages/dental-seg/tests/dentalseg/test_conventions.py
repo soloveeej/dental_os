@@ -44,7 +44,9 @@ QUAD_EXAMPLES = [11, 16, 21, 26, 31, 36, 41, 46, 51, 55, 61, 65, 71, 75, 81, 85,
 
 def test_side_table_matches_the_trained_mapping():
     tab = cv.side_table()
-    assert tab["verified"] is False, "flip only after CONV-02 passes on labelled scans"
+    # verified by the user at the Phase 1 gate after CONV-02 passed on labelled scans (G-26); the content
+    # is the unverified draft's, unchanged
+    assert tab["verified"] is True and tab["version"] == "conv-1"
     for jaw in ("upper", "lower"):
         assert tab[jaw]["+x"] == afdi._POS_SIDE_QUADRANT[jaw]
         assert tab[jaw]["-x"] == afdi._NEG_SIDE_QUADRANT[jaw]
