@@ -324,3 +324,25 @@ Contents: tests and Teeth3DS+ data; one run of teeth3ds_v1 on the 600 test scans
 
 ### G-35 Human tasks start now, in parallel (user's answer, 5.11.2026)
 The technician labels and the clinician reviews the 30 clinic test scans (estimate from the Phase 0 gate, Q17: 5–8 h of the technician, a few hours of the clinician); two annotators label `batch_00_calib` independently (T-23 noise floor). Both stay on the clinic Mac (G-06). They are needed for stage 6 (clinic test on the Mac CPU) and for the boundary thresholds at the Phase 2 gate.
+
+## Phase 2 — stage 1 and pod run 2-1
+
+### D-42 CONV-04 v1 design; tools for run 2-1 — proposed
+The jaw check becomes a learned decision instead of v0's fixed width cost (`docs/phase2/conv04.md`): numbers-only
+features of the crowns and the arch per scan (per tooth type 1–7: log mesiodistal width, buccolingual width, crown
+height and BL/MD; arch ratios; the share of gingiva inside the arch; v0's cost ratio; the tooth count), an L2
+logistic regression fitted on the ground truth of the accepted official training scans and cross-validated by
+patient, and thresholds calibrated on the out-of-fold probabilities — every swapped training copy below the
+"verified" threshold (T-13: 100 % flagged), no correctly named training scan below the "conflict" threshold, both
+widened by 0.02 — never on the test scans. The stated jaw does not enter the features (the frame and the positional
+classes do not use it, G-24), so a swapped copy is the same features with the other name, and one prediction per
+scan serves both. Tools: `dentalseg jaw-features` (ground truth, the predictor's decimation), `jaw-fit`, `jaw-eval`; `bench` also counts tooth detection regardless of the number (T-06: a ground-truth tooth is found when a predicted tooth covers it with vertex IoU ≥ 0.5; F1 over all teeth in the summary), so run 2-1 gives T-06 its first baseline;
+`bench` writes `jaw_features.csv` for its predictions; `frame-diagnostics` (CONV-05) writes the frame numbers and a
+render in the estimated frame for each listed scan (the 99 frame failures of the Phase 1 gate are listed with their
+reasons in `docs/phase2/conv05_scans.csv`). Pod run 2-1 (`scripts/runpod_phase2_run1.sh`, runbook
+`docs/runpod_phase2_run1.md`) collects the features, fits and evaluates the check, renders the CONV-05 scans and
+scores the seed-43/44 checkpoints on the 600 when they are on the volume (K-26); it reuses the Phase 1 gate's
+data, import and fingerprint index when it runs on that volume. The plan's re-import of the CONV-05 scans moves
+to the run after the frame fixes, since an import before them would change nothing. Once fitted, the model goes
+into the package and `pipeline.jaw_check` uses it; the "unverified jaw" flag it needs (a new flag code, a schema
+change) is proposed with the measured price in flagged correct scans, for the user's decision.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0.dev0 — Phase 2, stage 1: CONV-04 v1 tools and pod run 2-1 (5.11.2026)
+
+- `dentalseg.jawcheck` (CONV-04 v1, D-42): numbers-only crown and arch features, an L2 logistic regression
+  cross-validated by patient, thresholds calibrated so that every swapped training copy is flagged and no
+  correctly named one gets a conflict; CLI `jaw-features`, `jaw-fit`, `jaw-eval`. `bench` writes
+  `jaw_features.csv` for its predictions.
+- `dentalseg.framediag` (CONV-05): frame numbers and renders in the estimated frame; CLI `frame-diagnostics`;
+  the 99 frame failures of the Phase 1 gate listed in `docs/phase2/conv05_scans.csv`.
+- `bench`: tooth detection regardless of the number (T-06; per-scan `det_tp`, `det_fn`, `det_fp`; F1 in the summary).
+- `scripts/runpod_phase2_run1.sh` (run 2-1, G-34) with its runbook `docs/runpod_phase2_run1.md`.
+
 ## 0.2.0.dev0 — Phase 1 closed (5.11.2026)
 
 - Second gate run (5.11.2026, code 7186891, a new volume, 0 failed scans): main_v1 reproduced on T3D 591

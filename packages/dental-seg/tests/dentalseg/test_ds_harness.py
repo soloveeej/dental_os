@@ -217,3 +217,15 @@ def test_cli_smoke(dataset, tmp_path, capsys):
     b, c = _runs(tmp_path, 0.001)
     assert main(["compare", str(b), str(c), "--out", str(tmp_path / "compare.md")]) == 0
     assert "Identical scan lists" in capsys.readouterr().out
+
+
+def test_tooth_detection_counts_teeth_regardless_of_number():
+    g = np.array([0, 0, 11, 11, 11, 11, 12, 12, 12, 12, 13, 13, 0, 99])
+    # 11 found under another number, 12 half covered (IoU 0.5: found), 13 missed, 14 extra, objects (99) ignored
+    p = np.array([0, 0, 21, 21, 21, 21, 12, 12, 0, 0, 0, 0, 14, 99])
+    assert bm.tooth_detection(g, p) == {"det_tp": 2, "det_fn": 1, "det_fp": 1}
+    assert bm.tooth_detection(g, np.zeros_like(g)) == {"det_tp": 0, "det_fn": 3, "det_fp": 0}
+    rows = [{"name": "A_lower", "failed": 0, "det_tp": 2, "det_fn": 1, "det_fp": 1, "TSA": 1, "exp_neg_TLA": 1, "TIR": 1},
+            {"name": "B_lower", "failed": 0, "det_tp": 3, "det_fn": 0, "det_fp": 0, "TSA": 1, "exp_neg_TLA": 1, "TIR": 1}]
+    d = bm.summarize_bench(rows, ["A_lower", "B_lower"])["tooth_detection"]
+    assert (d["tp"], d["fn"], d["fp"]) == (5, 1, 1) and d["f1"] == pytest.approx(10 / 12)

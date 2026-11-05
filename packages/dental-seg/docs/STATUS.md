@@ -26,10 +26,12 @@ after its script passes a synthetic smoke run), human tasks in parallel. First t
 ## What exists
 - Core: `src/alignerseg` (aligner-seg archive of 1.11.2026, with the Phase 1 changes listed in `CHANGELOG.md`).
 - Package `src/dentalseg`: conventions (verified side table), units, documents 2.0 (+ v1 export/import), pipeline,
+  jaw check v1 tools (`jawcheck`, CONV-04), frame diagnostics (`framediag`, CONV-05),
   ingest checks, leakage assertion, benchmark harness (bench / summarize / compare with the approved T-20
   margins / calibrate-margins / combine-margins), replicate checks, baseline training split, handedness tool
   (criterion G-26), label stats, CLI (`docs/cli.md`), schemas in `src/dentalseg/schemas` (draft `2.0.0-draft.2`).
-- Tests: `python3 -m pytest -q -p no:cacheprovider tests` (result in `docs/phase1/test_run_final.txt`); schema
+- Tests: `python3 -m pytest -q -p no:cacheprovider tests` (356 passed, `docs/phase2/test_run.txt`; Phase 1's record in
+  `docs/phase1/test_run_final.txt`); schema
   self-test `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses (`docs/requirements/`, overlay `P1` in
   `docs/phase0/tools/reqdata.py`), decisions D-27…D-41 and G-19…G-31, thresholds (T-03, T-20, T-REPRO updated),
@@ -52,6 +54,9 @@ note of the gate script); G-32…G-35 (Phase 2 plan approved: candidates, thresh
 human tasks).
 
 ## Next step
-1. CONV-04 v1 (stage 1) and the stage-0 pieces run 2-1 needs, CPU here, with tests.
-2. The run 2-1 script (`scripts/runpod_phase2_run1.sh`) and its synthetic smoke run on CPU; then ask the user to
-   start run 2-1 (approved, ≈ 3.5 h, G-34).
+1. The user starts pod run 2-1 (`docs/runpod_phase2_run1.md`; approved, ≈ 3.5 h, G-34) and sends
+   `results_phase2_run1.zip`.
+2. Then: fit the jaw check here from `jaw/features_train_gt.csv`, read its evaluation on the 600 (ground truth and
+   predictions; swapped copies), propose the "unverified jaw" flag with its price (D-42); study the CONV-05 renders
+   and frame numbers; K-26 numbers against the approved margins. Meanwhile, stage 0 on CPU (K-24 merge before
+   splitting, the detection metric T-06, the edge-case suite framework).

@@ -486,6 +486,79 @@ def cmd_verify_handedness(a):
     return 0 if s["conv02_pass"] else 2
 
 
+def _target_faces(a) -> int:
+    if a.target_faces:
+        return int(a.target_faces)
+    if a.checkpoint:      # the decimation the model was trained on (its prediction uses the same)
+        import torch
+
+        # weights_only: a model file from another machine must not be able to run code
+        return int(torch.load(a.checkpoint, map_location="cpu", weights_only=True)["meta"]["target_faces"])
+    return 16000
+
+
+def cmd_jaw_features(a):
+    from .bench import read_list
+    from .jawcheck import gt_feature_rows, write_table
+
+    rows = gt_feature_rows(read_list(a.list), _sources(a), target_faces=_target_faces(a), workers=a.workers)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    write_table(rows, a.out)
+    return 0 if not any(r.get("error") for r in rows) else 2
+
+
+def cmd_jaw_fit(a):
+    from .jawcheck import fit, read_table, save_model
+
+    rows = []
+    for t in a.train:
+        rows += read_table(t)
+    if a.exclude:
+        drop = {x.split(",")[0].strip() for x in Path(a.exclude).read_text().splitlines() if x.strip()}
+        rows = [r for r in rows if r["name"] not in drop]
+    m = fit(rows, folds=a.folds)
+    save_model(m, a.out)
+    t, th = m["training"], m["thresholds"]
+    print(f"jaw model: {t['n']} scans ({t['upper']} upper, {t['lower']} lower), lambda {m['lambda']}, "
+          f"cross-validated accuracy {t['cv_accuracy']:.4f}, log-loss {t['cv_logloss']:.4f}")
+    print(f"thresholds on P(stated jaw): conflict < {th['t_conflict']}, unsure < {th['t_verified']} "
+          f"(lowest out-of-fold support for the true jaw {th['min_s_correct']}; safety {th['safety']})")
+    c = t["cv_correct_names"]
+    print(f"correctly named training scans, out of fold: agree {c['agree']}, unsure {c['unsure']}, "
+          f"conflict {c['conflict']}")
+    print("hardest: " + ", ".join(f"{h['name']} {h['s_true_jaw']}" for h in t["hardest"][:5]))
+    return 0
+
+
+def cmd_jaw_eval(a):
+    import csv
+
+    from .jawcheck import evaluate, load_model, read_table
+
+    m = load_model(a.model)
+    res = evaluate(m, read_table(a.features))
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    per = res.pop("per_scan")
+    with open(out / "jaw_eval_per_scan.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["name", "jaw", "p_upper", "correct", "swapped"])
+        w.writeheader()
+        w.writerows(per)
+    (out / "jaw_eval.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    c, sw = res["correct"], res["swapped"]
+    print(f"{res['n']} scans. Correct names: agree {c['agree']}, unsure {c['unsure']}, conflict {c['conflict']} "
+          f"(false alarms). Swapped copies: flagged {sw['unsure'] + sw['conflict']} of {res['n']} "
+          f"({res['swapped_flagged_rate']:.1%}; conflict {sw['conflict']}, unsure {sw['unsure']}), missed {sw['agree']}")
+    return 0 if not res["missed_swaps"] and not res["false_conflicts"] else 2
+
+
+def cmd_frame_diagnostics(a):
+    from .framediag import diagnose, read_scan_list
+
+    rows = diagnose(read_scan_list(a.list), _sources(a), a.out, workers=a.workers, render=not a.no_render)
+    return 0 if not any(r.get("error") for r in rows) else 2
+
+
 def cmd_label_stats(a):
     from .labelstats import label_stats, summary_lines, write_stats
 
@@ -686,6 +759,36 @@ def main(argv=None) -> int:
     s.add_argument("--workers", type=int, default=1)
     data_args(s)
     s.set_defaults(func=cmd_verify_handedness)
+
+    s = sub.add_parser("jaw-features", help="CONV-04 v1: jaw features from the ground truth of listed scans (numbers only)")
+    s.add_argument("--list", required=True, help="scans (one name per line)")
+    s.add_argument("--out", required=True, help="features CSV")
+    s.add_argument("--checkpoint", help="the model whose decimation to use (its meta target_faces)")
+    s.add_argument("--target-faces", type=int, help="decimation target (default: the checkpoint's, else 16000)")
+    s.add_argument("--workers", type=int, default=1)
+    data_args(s)
+    s.set_defaults(func=cmd_jaw_features)
+
+    s = sub.add_parser("jaw-fit", help="CONV-04 v1: fit the jaw check on ground-truth features (CV by patient)")
+    s.add_argument("train", nargs="+", help="features CSV(s) of training scans (jaw = the true jaw)")
+    s.add_argument("--out", required=True, help="model JSON")
+    s.add_argument("--folds", type=int, default=5)
+    s.add_argument("--exclude", help="names to leave out (first column of each line), e.g. frame failures")
+    s.set_defaults(func=cmd_jaw_fit)
+
+    s = sub.add_parser("jaw-eval", help="CONV-04 v1: a fitted jaw check on correctly named scans and swapped copies")
+    s.add_argument("--model", required=True)
+    s.add_argument("--features", required=True, help="features CSV (bench's jaw_features.csv or jaw-features)")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_jaw_eval)
+
+    s = sub.add_parser("frame-diagnostics", help="CONV-05: frame numbers and renders of listed scans")
+    s.add_argument("--list", required=True, help="CSV with name,reasons or one name per line")
+    s.add_argument("--out", required=True)
+    s.add_argument("--workers", type=int, default=1)
+    s.add_argument("--no-render", action="store_true")
+    data_args(s)
+    s.set_defaults(func=cmd_frame_diagnostics)
 
     s = sub.add_parser("label-stats", help="codes, statuses and tags of labelled data (PED-07); counts only")
     s.add_argument("roots", nargs="+")

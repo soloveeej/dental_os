@@ -147,6 +147,32 @@ def load_scan(src):
 
 
 # ------------------------------------------------------------------ scoring
+def tooth_detection(gt_labels, pred_labels, min_iou: float = 0.5) -> dict:
+    """T-06, detection regardless of the number: a ground-truth tooth (one code) is found when a predicted tooth
+    (one code, any number) covers it with vertex IoU >= ``min_iou``; with IoU above 0.5 a predicted tooth can match
+    one ground-truth tooth at most. Teeth only (codes 1..98), objects (99) and gingiva left out."""
+    g = np.asarray(gt_labels, dtype=np.int64)
+    p = np.asarray(pred_labels, dtype=np.int64)
+    gt_ids = [int(c) for c in np.unique(g) if 0 < c < 99]
+    pr_ids = [int(c) for c in np.unique(p) if 0 < c < 99]
+    if not gt_ids or not pr_ids:
+        return {"det_tp": 0, "det_fn": len(gt_ids), "det_fp": len(pr_ids)}
+    gi = {c: k for k, c in enumerate(gt_ids)}
+    pi = {c: k for k, c in enumerate(pr_ids)}
+    both = (g > 0) & (g < 99) & (p > 0) & (p < 99)
+    inter = np.zeros((len(gt_ids), len(pr_ids)))
+    if both.any():
+        pairs, cnt = np.unique(np.stack([g[both], p[both]], 1), axis=0, return_counts=True)
+        for (a, b), c in zip(pairs, cnt):
+            inter[gi[int(a)], pi[int(b)]] = c
+    gs = np.array([(g == c).sum() for c in gt_ids], dtype=float)
+    ps = np.array([(p == c).sum() for c in pr_ids], dtype=float)
+    iou = inter / np.maximum(gs[:, None] + ps[None, :] - inter, 1.0)
+    hit = iou >= min_iou
+    tp = int(hit.any(axis=1).sum())
+    return {"det_tp": tp, "det_fn": len(gt_ids) - tp, "det_fp": len(pr_ids) - int(hit.any(axis=0).sum())}
+
+
 def score_row(V, F, gt, pred_labels) -> dict:
     """Scores on the v1 view of both labellings (OUT-06): regions 100-102/104 count as gingiva, 103, 255 and
     supernumerary 2xx as 99, which ``score_scan`` leaves out - so 2.0 ground truth is never scored as teeth."""
@@ -155,6 +181,7 @@ def score_row(V, F, gt, pred_labels) -> dict:
     gt_v1 = v1_codes(gt["labels"])
     pred = v1_codes(pred_labels)
     s = score_scan(V, F, gt_v1, pred, gt.get("instances"))
+    s.update(tooth_detection(gt_v1, pred))
     n_pred = len({int(c) for c in np.unique(pred) if 0 < c < 99})
     s["n_pred_teeth"] = n_pred
     s["no_valid_pred_tooth"] = int(n_pred == 0)   # the official script cannot score this scan (cdist error)
@@ -170,7 +197,7 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    rows = []
+    rows, jaw_rows = [], []
     for k, name in enumerate(names, 1):
         row = {"name": name, "failed": 0, "error": ""}
         if name not in sources:
@@ -197,6 +224,12 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             _, g = jaw_check(res, jaw)          # CONV-04 v0: how the width check behaves on correctly named scans
             row.update(jaw_from_widths=g.get("jaw") or "", jaw_widths_best=g.get("best") or "",
                        jaw_widths_ratio=g.get("ratio") if g.get("ratio") is not None else "")
+            try:                                # CONV-04 v1: features of the prediction (numbers only)
+                from .jawcheck import features_from_result
+
+                jaw_rows.append({"name": name, "jaw": jaw, **features_from_result(res)})
+            except Exception as exc:  # noqa: BLE001 - a feature failure never fails the scan
+                jaw_rows.append({"name": name, "jaw": jaw, "error": f"{type(exc).__name__}: {str(exc)[:120]}"})
             q = res["report"].get("orientation", {})
             row.update(front_checks_agree=int(bool(q.get("front_checks_agree", True))),
                        occlusal_method=q.get("occlusal_method", ""), needs_review=int(bool(res["report"].get("needs_review"))),
@@ -210,6 +243,10 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             log(f"[{k}/{len(names)}] {name}: mIoU {row['miou']:.3f} TIA {row['tooth_identification']:.3f} "
                 f"({row['seconds']:.1f}s, {row['source']})")
     write_rows(rows, out / "per_scan.csv")
+    if jaw_rows:
+        from .jawcheck import write_table
+
+        write_table(jaw_rows, out / "jaw_features.csv")
     return rows
 
 
@@ -247,6 +284,12 @@ def summarize_bench(rows: list[dict], names, list_name: str = "") -> dict:
         if len(vals) < len(scored):
             s["n_missing"][m] = len(scored) - len(vals)     # e.g. ASSD of a scan without any predicted tooth
     s["challenge_score"] = float(np.mean([s["TSA"], s["exp_neg_TLA"], s["TIR"]]))
+    det = [r for r in scored if str(r.get("det_tp", "")) not in ("", "nan")]
+    if det:     # T-06: detection F1 over all teeth of the scored scans (a failed scan: see n_failed)
+        tp, fp, fn = (int(sum(float(r[k]) for r in det)) for k in ("det_tp", "det_fp", "det_fn"))
+        s["tooth_detection"] = {"scans": len(det), "tp": tp, "fp": fp, "fn": fn,
+                                "precision": tp / max(tp + fp, 1), "recall": tp / max(tp + fn, 1),
+                                "f1": 2 * tp / max(2 * tp + fp + fn, 1)}
     jw = [r for r in scored if "jaw_from_widths" in r]
     if jw:   # stated jaw is the dataset's jaw: agree = a swapped name would be caught, conflict = false alarm
         s["jaw_width_check"] = {"scans": len(jw),
@@ -361,6 +404,11 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
         for m, v in pc["metrics"].items():
             lines.append(f"| {m} | {v['n']} | {v['mean']:.4f} | {v['lo']:.4f} … {v['hi']:.4f} |")
         lines.append("")
+    if summary.get("tooth_detection"):
+        d = summary["tooth_detection"]
+        lines += [f"Tooth detection (T-06, any number, IoU >= 0.5) on {d['scans']} scored scans: F1 {d['f1']:.4f} "
+                  f"(precision {d['precision']:.4f}, recall {d['recall']:.4f}; {d['tp']} found, {d['fn']} missed, "
+                  f"{d['fp']} extra).", ""]
     if summary.get("jaw_width_check"):
         j = summary["jaw_width_check"]
         lines += [f"Jaw check from crown widths (CONV-04 v0) on {j['scans']} correctly named scans: agrees {j['agree']} "
