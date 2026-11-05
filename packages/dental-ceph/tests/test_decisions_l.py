@@ -479,7 +479,8 @@ def test_review_l_marked_side_with_the_midpoint_beyond_ba_is_handled_as_unmarked
     out2 = measure_case(_marked_doc(cfg, _near(typical, 0.2), "anterior", psi=6.0), cfg, sigma_mm=0.5)
     assert "contour_continues_into_conflicts_with_limit" in out2["flags"]
     assert "ar_not_determined:single_contour_significant_rotation" in out2["flags"]
-    assert "ar_safeguard_lifted_by_mark" not in out2["flags"]
+    # the mark dropped, so Ar is hidden as unmarked — neither lifted by the mark (М4) nor kept despite it (П1 а; огляд П, m7)
+    assert "ar_safeguard_lifted_by_mark" not in out2["flags"] and "ar_safeguard_kept_despite_mark" not in out2["flags"]
 
 
 def test_review_l_marked_side_uses_g_of_the_draw(typical):

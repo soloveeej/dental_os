@@ -1325,11 +1325,14 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                             f"враховано: {why_m}; імовірність іншого боку {p_oth_:.2f} ≥ {thr_m:g}; {code} оброблено як "
                             "без позначки (Л6)")
                         # П2 (б, рішення лікаря 06.11): the journal of the prior records such a mark too, with the side
-                        # by the sign of its offset (as before 0.10.0) — the mark's own errors then count as the
-                        # prior's, an upper bound; the output does not use it (above)
+                        # by the sign of its offset along the predicted doubling there (as before 0.10.0, the rule
+                        # ``sign`` — огляд П, m2: not the sign of the likelihood ratio, which weighs the offset by the
+                        # spread) — the mark's own errors then count as the prior's, an upper bound; the output does
+                        # not use it (above)
+                        s_sign = 0 if float(np.asarray(half_m0, float) @ np.asarray(mark["offset"], float)) >= 0.0 else 1
                         ar_rep["side_marked_not_used"] = {
                             "point": mark["code"], "contour": mark["contour"], "reason": "side_uncertain",
-                            "side_by_sign": ("+", "-")[0 if llr_ >= 0.0 else 1], "p_other": p_oth_,
+                            "side_by_sign": ("+", "-")[s_sign], "p_other": p_oth_,
                             "p_label": p_lab_, "p_mapping": p_map_}
                         mark = None
                         ar["side_from"] = None
@@ -1399,7 +1402,7 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                         messages.append(f"{code} з одним контуром при значній ротації приховано, хоча бік позначено "
                                         f"(Л6): позначка фіксує лише бік, а довжина зсуву при значній ротації ще "
                                         f"зміщена, тож запобіжник діє й для позначених, доки перевірка на реальних "
-                                        f"даних не покаже малого зміщення (П1, О3)")
+                                        f"даних не покаже малого зміщення (П1, О3); виміри з {code} не показано")
                     elif nu_g:
                         doubling[code]["side_marked_not_used"] = {
                             **nu_g, "visible_contour_by_sign": nm_g[0 if nu_g["side_by_sign"] == "+" else 1]}
@@ -1750,6 +1753,9 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
     if ar_code in undetermined:
         why = undetermined[ar_code]
         flags.append(f"ar_not_determined:{why}")
+    # огляд П (M1): a marked Ar the safeguard hid has its own message (П1) — the generic one would say the side cannot be
+    # told, while the mark told it
+    if ar_code in undetermined and "ar_safeguard_kept_despite_mark" not in flags:
         messages.append(f"{ar_code} з одним контуром не визначено ("
                         + {"no_Ba_significant_rotation": "немає Ba, а ротація значна",
                            "single_contour_significant_rotation": "ротація значна: далекий виросток може проєктуватися "

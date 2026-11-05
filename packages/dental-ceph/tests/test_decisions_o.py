@@ -696,3 +696,89 @@ def test_review_o3_t3_first_time_is_not_carried_over_to_another_prior(tmp_path, 
                                                      "file_sha256": "B"})
     write_case(o, tmp_path)
     assert read_records([tmp_path / "ceph"])[0]["first_recorded_at"] == "2026-12-01T10:00:00+00:00"
+
+
+# ---------------------------------------------------------------------------- огляд П: the review of П1 / П2
+def _label_uncertain_doc(cfg, typical, dfwd_mm=1.0, dv_mm=3.0, psi=6.0):
+    """RP's two contours ``dfwd_mm`` apart along FH (``dv_mm`` across it): which of the two placed points is «posterior»
+    is uncertain (огляд О2, N1) — the contour of Ar marked as running into the posterior one, at a rotation ψ."""
+    from dentalceph.phantoms import bilateral_pairs, tracing_to_input
+
+    pairs = bilateral_pairs(typical, cfg.geometry, psi, 1.0, codes=["Po", "Or", "Co", "RP"])
+    single = {c: "single" for c, d_ in cfg.landmarks.items() if d_.get("bilateral") and c in typical and c not in pairs}
+    doc = tracing_to_input(typical, pairs=pairs, contours=single, projection_g=[1.0, 1.0],
+                           source_to_midsagittal_mm=1440.0)
+    lm = doc["landmarks"]
+    a, b = (np.asarray(x, float) for x in lm["RP"]["pair_px"])
+    mid = (a + b) / 2.0
+    po = np.mean([np.asarray(x, float) for x in lm["Po"]["pair_px"]], axis=0)
+    orb = np.mean([np.asarray(x, float) for x in lm["Or"]["pair_px"]], axis=0)
+    fwd = (orb - po) / np.linalg.norm(orb - po)
+    perp = np.array([-fwd[1], fwd[0]])
+    half = (0.5 * dfwd_mm * fwd + 0.5 * dv_mm * perp) * 10.0            # tracing_to_input: 0.1 mm per pixel
+    lm["RP"]["pair_px"] = [list(mid - half), list(mid + half)]
+    lm["Ar"]["contour_continues_into"] = {"point": "RP", "contour": "posterior"}
+    return doc
+
+
+def test_review_p_m1_hidden_marked_ar_has_one_message(cfg_prior, typical):
+    """M1: a marked Ar the safeguard hides (П1 а) gets its own message only — not also the generic one saying that the
+    side cannot be told, while the mark told it; the machine-readable reason stays the safeguard's."""
+    out = measure_case(_marked_doc(cfg_prior, typical, "posterior", psi=6.0), cfg_prior, sigma_mm=0.5)
+    assert "ar_not_determined:single_contour_significant_rotation" in out["flags"]
+    assert not any(m.startswith("Ar з одним контуром не визначено") for m in out["messages_uk"])
+    assert sum("хоча бік позначено" in m for m in out["messages_uk"]) == 1
+    plain = measure_case(_single_ar_doc(cfg_prior, typical, 6.0, extra=["RP"]), cfg_prior, sigma_mm=0.5)
+    assert any(m.startswith("Ar з одним контуром не визначено") for m in plain["messages_uk"])
+
+
+def test_review_p_m1_uncertain_mark_at_a_significant_rotation(cfg_prior, cfg_prior_mark_lifts, typical):
+    """m1: the side of the marked contour uncertain (the label: RP's contours 1 mm apart along FH) at ψ 8° (estimated
+    ≈ 6°, significant): Ar hidden as any unmarked one (no П1 flag, the generic message) with either setting of the
+    switch; the journal records it (``marked_sign``, ``hidden_by_safeguard``), but the count «hidden by П1» leaves it
+    out."""
+    for c_ in (cfg_prior, cfg_prior_mark_lifts):
+        out = measure_case(_label_uncertain_doc(c_, typical, psi=8.0), c_, sigma_mm=0.5, samples=300)
+        ar = out["doubling"]["Ar"]
+        assert out["rotation"]["level_psi"] == "significant" and "contour_continues_into_side_uncertain" in out["flags"]
+        assert ar["status"] == "not_determined" and "ar_safeguard_kept_despite_mark" not in out["flags"]
+        assert any(m.startswith("Ar з одним контуром не визначено") for m in out["messages_uk"])
+        pc = ar["prior_check"]
+        assert pc["known_side"]["source"] == "marked_sign" and pc["with_mark"] == "hidden_by_safeguard"
+        assert pc["known_side"]["visible_contour"] == ar["side_marked_not_used"]["visible_contour_by_sign"]
+        s = summarize([pc], 100, 5)
+        assert s["hidden_with_mark"] == 0 and s["uncertain_marks"]["records"] == 1
+
+
+def test_review_p_m2_side_by_sign_is_the_sign_of_the_offset(cfg_prior, tmp_path_factory):
+    """m2: the side of an unused mark is the sign of its offset along the predicted doubling — the rule ``sign`` as
+    before 0.10.0 — not the sign of the likelihood ratio (which weighs the offset by the anisotropic spread): variant-58
+    phantoms where the two signs differ (found by the review) name the contour as ``mark_side_rule: sign`` does."""
+    cfg_s = _cfg_prior(tmp_path_factory, mark_side_rule="sign")
+    for seed in (5000514, 5001153):
+        ph = V.phantom(cfg_prior, np.random.default_rng(seed), sigma_mm=0.5, case_id=f"COV{seed % 10 ** 8:08d}",
+                       mark_side=True, ar_prior_gen={})
+        nu_ = measure_case(ph.doc, cfg_prior, sigma_mm=0.5, samples=100)["doubling"]["Ar"]["side_marked_not_used"]
+        by_sign = measure_case(ph.doc, cfg_s, sigma_mm=0.5, samples=100)["doubling"]["Ar"]
+        assert by_sign["side_source"] == "marked"
+        assert nu_["visible_contour_by_sign"] == by_sign["visible_contour"], seed
+
+
+def test_review_p_m3_unused_mark_record_is_the_case_itself(cfg_prior, typical):
+    """m3: ψ 1°, the mark not used: the record's values are the case's own (the Monte-Carlo the clinician saw), not a
+    shadow run's with another seed — P(other), its source, the side, shown."""
+    out = measure_case(_marked_doc(cfg_prior, typical, "posterior", psi=1.0), cfg_prior, sigma_mm=0.5)
+    ar = out["doubling"]["Ar"]
+    wm = ar["prior_check"]["without_mark"]
+    assert wm["p_other"] == ar["side_probability"]["other"] and wm["p_source"] == ar["side_probability"]["source"]
+    assert wm["visible_contour"] == ar["visible_contour"] and wm["status"] == "shown"
+    assert ar["prior_check"]["shown_without_mark"] is True
+
+
+def test_review_p_m4_no_record_when_ba_is_uncertain(cfg_prior, typical):
+    """m4: Ba uncertain — no limit, so the prior takes no part (and no ``ar_prior_unavailable`` either): no record, as
+    the docs say (in 0.10.0 a record with nothing in it was written)."""
+    doc = _marked_doc(cfg_prior, typical, "posterior", psi=4.0)
+    doc["landmarks"]["Ba"]["status"] = "uncertain"
+    out = measure_case(doc, cfg_prior, sigma_mm=0.5)
+    assert "prior_check" not in out["doubling"]["Ar"] and "ar_prior_check_recorded" not in out["flags"]

@@ -1154,7 +1154,9 @@ def _prior_check(doc: dict, cfg: Config, out: dict, **kw) -> None:
     at the point estimates) and P(other side) below other_side_min_probability.  No personal data: the record is
     in the case's own output (its case_id is the pseudonymous one); ``dentalceph prior-journal`` sums them up.
     П2 (б): a mark not used because the side of its contour is not known (a small rotation) is recorded too, its side
-    by the sign of the offset (``known_side.source: marked_sign``) — the mark's errors then count as the prior's."""
+    by the sign of the offset along the predicted doubling (``known_side.source: marked_sign``) — the mark's errors then
+    count as the prior's; where such a case shows Ar, the case itself is the measurement without the mark and its own
+    values make the record (огляд П, m3).  No record where the prior took no part (огляд П, m4)."""
     ars = cfg.geometry.get("ar_shift") or {}
     if ars.get("midpoint_prior", "uniform") != "data" or getattr(cfg, "ar_prior", None) is None:
         return
@@ -1189,17 +1191,27 @@ def _prior_check(doc: dict, cfg: Config, out: dict, **kw) -> None:
     with_mark = ("shown" if ent.get("status") != "not_determined" or ent.get("reason") == "no_scale" else
                  "hidden_by_safeguard" if ent.get("reason") == "ar_single_contour_significant_rotation" else
                  str(ent.get("reason") or "not_determined"))
-    d2 = copy.deepcopy(doc)
-    (d2["landmarks"].get(ar_c) or {}).pop("contour_continues_into", None)
-    cfg2 = copy.copy(cfg)
-    cfg2.geometry = {**cfg.geometry, "ar_shift": {**ars, "safeguard_with_prior": "lift"}}
-    sh = measure_case(d2, cfg2, _shadow=True, **kw)
-    if "ar_prior_unavailable" in set(sh.get("flags") or []):
+    if known_src == "marked_sign" and with_mark == "shown":
+        # огляд П (m3): the mark was not used, so the case itself IS the measurement without it — its own values, as
+        # the clinician saw them, make the record (a shadow run would draw another Monte-Carlo: the mark is part of the
+        # seed).  Where the safeguard hid the case, only the shadow (the safeguard lifted) has the prior's choice
+        sh = out
+    else:
+        d2 = copy.deepcopy(doc)
+        (d2["landmarks"].get(ar_c) or {}).pop("contour_continues_into", None)
+        cfg2 = copy.copy(cfg)
+        cfg2.geometry = {**cfg.geometry, "ar_shift": {**ars, "safeguard_with_prior": "lift"}}
+        sh = measure_case(d2, cfg2, _shadow=True, **kw)
+    sh_flags = set(sh.get("flags") or [])
+    if "ar_prior_unavailable" in sh_flags:
         return                          # огляд О (m1): the prior could not take part (S, N or Ba uncertain) — no record
     e2 = (sh.get("doubling") or {}).get(ar_c)
     e2 = e2 if isinstance(e2, dict) else {}
+    if not isinstance(e2.get("prior"), dict):
+        return                          # огляд П (m4): nor where it took no part for another reason (Ba uncertain: no
+        #                                 limit, hence no ar_prior_unavailable either; no estimated rotation)
     hidden = e2.get("status") == "not_determined"
-    lifted = "ar_safeguard_lifted_by_prior" in set(sh.get("flags") or [])
+    lifted = "ar_safeguard_lifted_by_prior" in sh_flags
     shown = (not hidden) and not (lifted and ars.get("safeguard_with_prior", "keep") != "lift")
     vis2 = e2.get("visible_contour") if not hidden else None
     sp = e2.get("side_probability") or {}

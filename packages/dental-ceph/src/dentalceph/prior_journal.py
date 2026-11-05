@@ -69,7 +69,10 @@ def summarize(records, confident_cases: int = 100, max_wrong: int = 5) -> dict:
         "confident_wrong": sum(1 for r in conf if r.get("agrees") is False),
         "uncertain_marks": {"records": len(unc), "confident": sum(1 for r in unc if r.get("confident")),
                             "confident_wrong": sum(1 for r in unc if r.get("confident") and r.get("agrees") is False)},
-        "hidden_with_mark": sum(1 for r in recs if r.get("with_mark") == "hidden_by_safeguard"),
+        # огляд П (m1): П1 — a USABLE mark whose Ar the safeguard hid; an unused (uncertain) mark at a significant
+        # rotation is hidden as any unmarked case is
+        "hidden_with_mark": sum(1 for r in recs if r.get("with_mark") == "hidden_by_safeguard"
+                                and (r.get("known_side") or {}).get("source") == "marked"),
         "rule": {"confident_cases": confident_cases, "max_wrong": max_wrong, "evaluated": len(first),
                  "wrong": wrong_first, "verdict": verdict,
                  "wrong_uncertain_marks": sum(1 for r in first if r.get("agrees") is False
