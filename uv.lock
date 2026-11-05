@@ -689,12 +689,14 @@ wheels = [
 
 [[package]]
 name = "dental-ceph"
-version = "0.10.1"
+version = "0.11.0.dev1"
 source = { editable = "packages/dental-ceph" }
 dependencies = [
     { name = "jsonschema" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pillow" },
+    { name = "pydicom" },
     { name = "pyyaml" },
 ]
 
@@ -707,6 +709,8 @@ dev = [
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.18" },
     { name = "numpy", specifier = ">=1.24" },
+    { name = "pillow", specifier = ">=10.1" },
+    { name = "pydicom", specifier = ">=3.0,<4" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=7" },
     { name = "pyyaml", specifier = ">=6.0" },
 ]

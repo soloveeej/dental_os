@@ -17,7 +17,11 @@
       "const": "dentalceph-landmarks"
     },
     "version": {
-      "const": "1.0"
+      "enum": [
+        "1.0",
+        "1.1"
+      ],
+      "description": "1.1 (етап 2, 0.11.0): нові джерела відношення кроків png_phys, bmp_resolution і збільшення dicom_sid_sod; 1.0 читається як раніше"
     },
     "case_id": {
       "type": "string",
@@ -71,9 +75,11 @@
             "jfif_density",
             "device_profile",
             "ear_rod_ellipse",
+            "png_phys",
+            "bmp_resolution",
             null
           ],
-          "description": "Звідки відоме відношення кроків (Ж5); ear_rod_ellipse — еліпс кульки оливи, етап 2"
+          "description": "Звідки відоме відношення кроків (Ж5); ear_rod_ellipse — еліпс кульки оливи, етап 2; png_phys — PNG pHYs, bmp_resolution — пікселі на метр BMP (етап 2, як tiff_resolution і jfif_density)"
         },
         "acquisition": {
           "enum": [
@@ -241,9 +247,10 @@
           "enum": [
             "dicom_0018_1114",
             "device_profile",
+            "dicom_sid_sod",
             null
           ],
-          "description": "Звідки magnification: (0018,1114) Estimated Radiographic Magnification Factor або профіль апарата"
+          "description": "Звідки magnification: (0018,1114) Estimated Radiographic Magnification Factor або профіль апарата; dicom_sid_sod — (0018,1110) / (0018,1111), коли (0018,1114) немає: за стандартом (0018,1114) — те саме відношення SID / SOD (питання Р1, docs/stage2.md)"
         },
         "calibration_plane": {
           "enum": [
