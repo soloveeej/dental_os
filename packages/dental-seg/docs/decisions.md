@@ -307,3 +307,20 @@ Measured with it (`per_scan.csv` of the second run): each of the 35 scans that t
 
 ### D-41 After the gate answers — proposed
 `compare` uses the approved T-20 margins by default (G-29), so every metric has a margin and "margin pending" appears only when `--margins` leaves one out; the tests that relied on the starting values pass them explicitly. The second run's closing note asked for seed 45, against G-27: on a new volume only the replicate's own proposal is present, and the per-replicate half-margin rule fired for TSA. The gate script now asks for a further seed only after the first replicate (seed 43); after a later one it points to `combine-margins` over the proposals of both archives.
+
+
+## Phase 2 plan — the user's answers (5.11.2026)
+
+The plan (`docs/phase2/PLAN_uk.md`, also the doc "dental-seg — план фази 2") was approved with the four answers below; Phase 2 work starts with CONV-04 and stage 0.
+
+### G-32 Segmentation candidates: A and B; C after run 2-3 (user's answer, 5.11.2026)
+Candidate A (two-stage: instances on the whole arch, then each tooth at full resolution) and candidate B (a point-transformer backbone in place of MeshSegNet) are built and trained, one training run each (K-25: the T-20 margins absorb the seed noise; a second seed only by the user's decision). Whether to build candidate C (multi-view 2D) is decided after pod run 2-3, with A's and B's numbers on Teeth3DS+ and on the clinic test. Estimate for the whole phase with A and B: ≈ 33–58 h of RTX A6000; the pilot run 2-2 replaces the training ranges with measured times before run 2-3 is approved.
+
+### G-33 §9 thresholds on the 600 scans: the absolute targets are kept (user's answer, 5.11.2026)
+Phase 2 gates compare on all 600 official Teeth3DS+ test scans (G-30), and the §9 targets stay as they are: T-01 mIoU ≥ 0.90, T-02 TIA ≥ 0.97, T-03 ≥ 90 % (≥ 80 % with 1–3 missing teeth), T-04 ASSD ≤ 0.15 mm and HD95 ≤ 1.0 mm, T-07 ≥ 0.975, and the others of `docs/thresholds.md`. On the 600 the baseline is further from them (mIoU 0.875, TIA 0.954, T-03 0.800, ASSD 0.209 mm, HD95 1.39 mm, score 0.962) — they are harder than on the 591, by the user's choice. The 591 stay reported next to the 600.
+
+### G-34 Pod run 2-1 approved, ≈ 3.5 h (user's answer, 5.11.2026)
+Contents: tests and Teeth3DS+ data; one run of teeth3ds_v1 on the 600 test scans with crown features for CONV-04 plus features from the ground truth of the official training part; renders and frame diagnostics of the CONV-05 lists with a re-import; K-26 — the seed-43 and seed-44 models on the 600, only if their checkpoints are still on the pod volumes (else ≈ 2 h). I ask for the start only once its script has passed a synthetic smoke run on CPU here.
+
+### G-35 Human tasks start now, in parallel (user's answer, 5.11.2026)
+The technician labels and the clinician reviews the 30 clinic test scans (estimate from the Phase 0 gate, Q17: 5–8 h of the technician, a few hours of the clinician); two annotators label `batch_00_calib` independently (T-23 noise floor). Both stay on the clinic Mac (G-06). They are needed for stage 6 (clinic test on the Mac CPU) and for the boundary thresholds at the Phase 2 gate.

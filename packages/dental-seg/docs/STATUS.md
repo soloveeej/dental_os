@@ -4,8 +4,9 @@ Read this file first in every session; update it before the session ends.
 
 ## Phase
 **Phase 1 — Core and compatibility: closed** (gate approved 5.11.2026, G-30). **Phase 2 — Segmentation and
-numbering v2: plan awaiting the user's approval** (`docs/phase2/PLAN_uk.md`). No Phase 2 work and no pod run
-before that approval (G-30, G-01). First task once approved: CONV-04 (G-24).
+numbering v2: in progress** — plan approved 5.11.2026 (`docs/phase2/PLAN_uk.md`, G-32…G-35): candidates A and B
+(C decided after run 2-3), the absolute §9 targets on the 600 scans, pod run 2-1 approved (≈ 3.5 h; started only
+after its script passes a synthetic smoke run), human tasks in parallel. First task: CONV-04 (G-24), with stage 0.
 
 ## Phase 1 gate (two pod runs, 4.11 and 5.11.2026; RTX A6000; 0 failed scans)
 - Both baselines reproduce their published numbers through the new harness (T-REPRO, CONV-09 done):
@@ -35,9 +36,8 @@ before that approval (G-30, G-01). First task once approved: CONV-04 (G-24).
   `docs/phase1/`, `docs/phase2/PLAN_uk.md`, `KNOWN_ISSUES.md` K-01…K-27.
 
 ## Open
-- The Phase 2 plan: candidates (A and B now, C later — proposed), the §9 thresholds re-confirmed against the
-  600-scan baseline (G-30), pod run 2-1 (≈ 3.5 h), starting the human tasks (doctor's review of the 30 clinic
-  test scans; double labelling of `batch_00_calib` for T-23).
+- Human tasks started (G-35): the clinic's 30 test scans labelled by the technician and reviewed by the clinician;
+  `batch_00_calib` labelled twice, independently (T-23). Both on the clinic Mac (G-06).
 - G-30 records D-27…D-40 as accepted with the gate (as D-01…D-26 at the Phase 0 gate) — the user may correct it.
 - Still open from the Phase 0 gate: the facts left blank in `docs/phase0/GATE.md` (GPU hours per month,
   clinic case types, export volume, reviewers, deadline); lawyer's answer on clinic scans (G-06).
@@ -48,9 +48,10 @@ D-27…D-40 proposed in Phase 1 and recorded as accepted with the Phase 1 gate (
 answers; D-39 (replicate checks); G-25 (duplicates in the official split); G-26 (CONV-02 criterion, verified
 table); G-27 (T-20 from three seeds); G-28 (pod run approved); D-40 (main_v1 in the gate); G-29 (T-20
 approved); G-30 (Phase 1 gate closed, Phase 2 plan first); G-31 (T-03 reading); D-41 (default margins, closing
-note of the gate script).
+note of the gate script); G-32…G-35 (Phase 2 plan approved: candidates, thresholds on the 600, pod run 2-1,
+human tasks).
 
 ## Next step
-1. The user answers the plan's questions (`docs/phase2/PLAN_uk.md` §7); record them in `docs/decisions.md`.
-2. Stage 0 (CPU here) and the CONV-04 code; then ask for pod run 2-1 once its script has passed a synthetic
-   smoke run.
+1. CONV-04 v1 (stage 1) and the stage-0 pieces run 2-1 needs, CPU here, with tests.
+2. The run 2-1 script (`scripts/runpod_phase2_run1.sh`) and its synthetic smoke run on CPU; then ask the user to
+   start run 2-1 (approved, ≈ 3.5 h, G-34).
