@@ -7,8 +7,8 @@
 | --- | --- | --- |
 | `packages/dental-seg` | сегментація інтраоральних і лабораторних сканів, нумерація FDI, анатомічна анотація (`alignerseg`, `dentalseg`) | фаза 1, чекає прогону гейту на поді — `packages/dental-seg/docs/STATUS.md` |
 | `packages/dental-ct` | знеособлення КПКТ, навчання nnU-Net (ToothFairy3), аналіз, злиття зі сканами, звіт українською (`dentalct`) | 0.1.0, перевірено на фантомах |
-| `packages/dental-ceph` | аналіз бокової ТРГ (`dentalceph`) | до імпорту |
-| `packages/dental-tmj-mri` | МРТ СНЩС, підтримка рішень (`tmjmri`) | до імпорту |
+| `packages/dental-ceph` | аналіз бокової ТРГ: точки → аналізи → норми → невизначеність → JSON (`dentalceph`) | 0.10.0, етап 1 з 5 — стан у `packages/dental-ceph/README.md` |
+| `packages/dental-tmj-mri` | МРТ СНЩС, підтримка рішень, research use only (`tmjmri`) | етап 1 (ADR-0012) — `packages/dental-tmj-mri/docs/plan.md`, `docs/gates/` |
 | `dental-core`, `dental-plan`, `dental-photo`, `apps/` | спільне ядро, планувальник, фото, веб-інструменти | заплановано |
 
 Архітектура, напрям залежностей, контракти між пакетами й правила для даних — `docs/architecture.md`.
@@ -20,8 +20,10 @@
 uv sync --all-packages          # без torch; torch і nnU-Net — лише через extras `train` на поді
 uv run pre-commit install       # один раз на клон: блокує дані, ваги й таблиці ідентифікаторів
 uv run pytest tests             # перевірки репозиторію
-uv run pytest packages/dental-seg/tests -m "not slow"
+uv run pytest packages/dental-seg/tests -m "not slow"   # dental-seg і dental-ct потребують torch: uv pip install torch
 uv run pytest packages/dental-ct/tests
+uv run pytest packages/dental-ceph
+uv run pytest packages/dental-tmj-mri/tests
 ```
 
 ## Дані й ваги

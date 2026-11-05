@@ -11,8 +11,8 @@ are changed in one place together with every consumer.
 | --- | --- | --- | --- |
 | `packages/dental-seg` | `alignerseg`, `dentalseg` / `alignerseg`, `dentalseg` | Intraoral/lab scan segmentation, FDI numbering, anatomical annotation (JSON 1.x and 2.0-draft) | `dental-seg-phase1.zip` (1.11.2026), full git history; its first commit is the `aligner-seg` archive of 31.10.2026 |
 | `packages/dental-ct` | `dentalct` / `dentalct` | CBCT anonymisation, nnU-Net training (ToothFairy3), analysis, IOS–CBCT fusion, Ukrainian HTML report | `dental-ct-runpod.zip` (31.10.2026), snapshot (no history existed) |
-| `packages/dental-ceph` | `dentalceph` / `dentalceph` | Lateral cephalogram analysis | to import: `dental-ceph-stage1-v0.9.0.zip` (3.11.2026) |
-| `packages/dental-tmj-mri` | `tmjmri` / `tmjmri` | TMJ MRI decision support | to import with history: `dental-tmj-mri-stage1.zip` (3.11.2026) |
+| `packages/dental-ceph` | `dentalceph` / `dentalceph` | Lateral cephalogram analysis: landmarks → YAML analyses → norms → uncertainty → JSON for the report and the 3D planner | `dental-ceph-stage1-v0.10.0.zip` (5.11.2026), snapshot (no history existed); state in its `README.md` |
+| `packages/dental-tmj-mri` | `tmjmri` / `tmjmri` | TMJ MRI decision support (research use only) | `dental-tmj-mri-stage1.zip` (5.11.2026), full git history (10 commits); state in `docs/plan.md` and `docs/gates/` |
 | `packages/dental-core` | — | **Planned.** Only what two packages already share: FDI/label codes, canonical arch frame, JSON schemas + reference parser, case-ID rules. Grows by extraction, never by design; no torch | — |
 | `packages/dental-plan` | — | **Planned.** Blocks 3–6: target setup, staging, biomechanical validation, export/QA; no torch | — |
 | `packages/dental-photo` | — | **Planned.** Intraoral/extraoral photo analysis (spec in the project doc `claude/photo-analysis.md`) | — |
@@ -74,8 +74,11 @@ through the packages' `train` extras on a GPU pod. Consequence: all ML packages 
 version; a package that cannot is excluded from the workspace and gets its own environment.
 
 Tests: `uv run pytest tests` (repository guards), `uv run pytest packages/dental-seg/tests -m "not slow"`,
-`uv run pytest packages/dental-ct/tests` (synthetic phantoms, ≈4 min). Each package keeps its own
-pytest options.
+`uv run pytest packages/dental-ct/tests` (synthetic phantoms, ≈2–4 min), `uv run pytest packages/dental-ceph`
+(≈1 min), `uv run pytest packages/dental-tmj-mri/tests` (≈1 min). Each package keeps its own pytest
+options. The dental-seg and dental-ct suites import torch although it is only an optional extra there:
+install it (`uv pip install torch`) before running them, or fix the packages to skip those tests
+without torch.
 
 ## Licences
 

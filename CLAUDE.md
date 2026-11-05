@@ -1,8 +1,9 @@
 # dental_os — working rules for Claude
 
-1. **Read first:** this file, `docs/architecture.md`, then the `CLAUDE.md` and `docs/STATUS.md` of the
-   package you work in (today `packages/dental-seg` has both). A package's own rules win inside that
-   package. Resume from files, not from memory; update the package's `STATUS.md` before the session ends.
+1. **Read first:** this file, `docs/architecture.md`, then the package's own state: `CLAUDE.md` +
+   `docs/STATUS.md` in `dental-seg`, `docs/plan.md` + `docs/gates/` in `dental-tmj-mri`, the state
+   section of `README.md` in `dental-ceph` and `dental-ct`. A package's own rules win inside that
+   package. Resume from files, not from memory; update the package's state file before the session ends.
 2. **Never rename** import names, CLI names or package directories (`alignerseg`, `dentalseg`,
    `dentalct`, `dentalceph`, `tmjmri`). Never restructure an imported package in the same commit that
    imports it.
@@ -21,5 +22,6 @@
 8. **Commits:** prefix the scope (`seg:`, `ct:`, `ceph:`, `tmj:`, `root:`); one package per commit
    unless a contract change touches several; run the affected package's tests before committing.
 9. **Commands:** `uv sync --all-packages`; `uv run pytest tests`;
-   `uv run pytest packages/dental-seg/tests -m "not slow"`; `uv run pytest packages/dental-ct/tests`;
-   `uv run pre-commit install` once per clone.
+   `uv run pytest packages/dental-seg/tests -m "not slow"`; `uv run pytest packages/dental-ct/tests`
+   (both need `uv pip install torch` first); `uv run pytest packages/dental-ceph`;
+   `uv run pytest packages/dental-tmj-mri/tests`; `uv run pre-commit install` once per clone.

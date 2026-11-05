@@ -15,9 +15,11 @@ resolution-markers = [
 
 [manifest]
 members = [
+    "dental-ceph",
     "dental-ct",
     "dental-os",
     "dental-seg",
+    "dental-tmj-mri",
 ]
 constraints = [{ name = "torch", specifier = ">=2.2" }]
 
@@ -686,6 +688,31 @@ wheels = [
 ]
 
 [[package]]
+name = "dental-ceph"
+version = "0.10.0"
+source = { editable = "packages/dental-ceph" }
+dependencies = [
+    { name = "jsonschema" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", specifier = ">=4.18" },
+    { name = "numpy", specifier = ">=1.24" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=7" },
+    { name = "pyyaml", specifier = ">=6.0" },
+]
+provides-extras = ["dev"]
+
+[[package]]
 name = "dental-ct"
 version = "0.1.0"
 source = { editable = "packages/dental-ct" }
@@ -791,6 +818,53 @@ requires-dist = [
     { name = "wandb", marker = "extra == 'track'", specifier = ">=0.16" },
 ]
 provides-extras = ["train", "track", "dev"]
+
+[[package]]
+name = "dental-tmj-mri"
+version = "0.1.0"
+source = { editable = "packages/dental-tmj-mri" }
+dependencies = [
+    { name = "jsonschema" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pydicom" },
+    { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+data = [
+    { name = "nibabel" },
+    { name = "pillow" },
+]
+dev = [
+    { name = "nibabel" },
+    { name = "pillow" },
+    { name = "pytest" },
+]
+localize = [
+    { name = "nibabel" },
+    { name = "simpleitk" },
+]
+ocr = [
+    { name = "pillow" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jsonschema", specifier = ">=4.21,<5" },
+    { name = "nibabel", marker = "extra == 'data'", specifier = ">=5.2" },
+    { name = "nibabel", marker = "extra == 'dev'", specifier = ">=5.2" },
+    { name = "nibabel", marker = "extra == 'localize'", specifier = ">=5.2" },
+    { name = "numpy", specifier = ">=1.26,<3" },
+    { name = "pillow", marker = "extra == 'data'", specifier = ">=10.1" },
+    { name = "pillow", marker = "extra == 'dev'", specifier = ">=10.1" },
+    { name = "pillow", marker = "extra == 'ocr'", specifier = ">=10.1" },
+    { name = "pydicom", specifier = ">=3.0,<4" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
+    { name = "pyyaml", specifier = ">=6.0,<7" },
+    { name = "simpleitk", marker = "extra == 'localize'", specifier = ">=2.3,<3" },
+]
+provides-extras = ["ocr", "data", "localize", "dev"]
 
 [[package]]
 name = "distlib"
