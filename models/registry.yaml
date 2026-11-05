@@ -13,7 +13,7 @@ models:
     licence_note: Teeth3DS+ under the written permission from Udini for product development (see packages/dental-seg/docs/licenses.md)
     lives_at:
       - packages/dental-seg/models/teeth3ds_v1.pt   # gitignored; expected by the pod scripts and `--checkpoint-base`
-      - ~/Downloads/dental-seg-phase1.zip:dental-seg/models/teeth3ds_v1.pt
+      - ~/Downloads/dental-seg-phase1.zip:dental-seg/models/teeth3ds_v1.pt   # same file in the 1.11 and 5.11 archives
       - ~/Downloads/aligner-seg-runpod.zip:aligner-seg/models/teeth3ds_v1.pt
 
   - id: dental-seg/main_v1
@@ -32,5 +32,6 @@ models:
 # Training outputs still only on the owner's Mac (~/Downloads) and/or the pod volumes, not yet
 # registered here - add an entry with sha256 when a model file is extracted from them:
 #   results_main_20261028_1108.zip, results_teeth3ds_personal_20261028_0628.zip,
-#   results_selftrain_20261030_0910.zip (dental-seg); the ToothFairy3 CBCT run of dental-ct
+#   results_selftrain_20261030_0910.zip, results_phase1_gate.zip / results_phase1_gate-2.zip,
+#   phase1-gate-run.zip (dental-seg, 3-5.11); the ToothFairy3 CBCT run of dental-ct
 #   (model_ct_tf3_*.zip) - status to be confirmed by the owner.

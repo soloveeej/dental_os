@@ -23,5 +23,5 @@
    unless a contract change touches several; run the affected package's tests before committing.
 9. **Commands:** `uv sync --all-packages`; `uv run pytest tests`;
    `uv run pytest packages/dental-seg/tests -m "not slow"`; `uv run pytest packages/dental-ct/tests`
-   (both need `uv pip install torch` first); `uv run pytest packages/dental-ceph`;
+   (torch-only tests skip unless `uv pip install torch`); `uv run pytest packages/dental-ceph`;
    `uv run pytest packages/dental-tmj-mri/tests`; `uv run pre-commit install` once per clone.
