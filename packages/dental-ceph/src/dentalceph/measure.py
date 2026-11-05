@@ -1152,21 +1152,43 @@ def _prior_check(doc: dict, cfg: Config, out: dict, **kw) -> None:
     when it ran) and whether that is the marked side.  «Confident» — the cases where without the mark the module would
     have shown one value: Ar shown under the configuration as it is, the side chosen by the prior (both sides possible
     at the point estimates) and P(other side) below other_side_min_probability.  No personal data: the record is
-    in the case's own output (its case_id is the pseudonymous one); ``dentalceph prior-journal`` sums them up."""
+    in the case's own output (its case_id is the pseudonymous one); ``dentalceph prior-journal`` sums them up.
+    П2 (б): a mark not used because the side of its contour is not known (a small rotation) is recorded too, its side
+    by the sign of the offset (``known_side.source: marked_sign``) — the mark's errors then count as the prior's."""
     ars = cfg.geometry.get("ar_shift") or {}
     if ars.get("midpoint_prior", "uniform") != "data" or getattr(cfg, "ar_prior", None) is None:
         return
     ar_c = (ars.get("ramus") or ["Ar"])[0]
     ent = (out.get("doubling") or {}).get(ar_c)
-    if not isinstance(ent, dict) or ent.get("side_source") != "marked":
-        return                          # no mark, or one not taken (conflict with Ba, М4; not applicable, Л6; the
-        #                                 side of the marked contour not known at a small rotation, огляд О)
-    if (ent.get("side_marked") or {}).get("p_other") is None:
-        return                          # огляд О: how sure the side of the marked contour is was not judged (no
-        #                                 spread of its separation) — the side is not «known» enough for the journal
-    known = ent.get("visible_contour")
+    if not isinstance(ent, dict):
+        return
+    nu_ = ent.get("side_marked_not_used") or {}
+    sm_ = ent.get("side_marked") or {}
+    # П1 (а, рішення лікаря 06.11): a marked Ar the safeguard hides at a significant rotation — its side is known all the
+    # same (the journal is on every case with a mark, О2 а), named as it would have been had Ar been shown
+    hidden_marked = ent.get("status") == "not_determined" and \
+        ent.get("reason") == "ar_single_contour_significant_rotation" and bool(sm_)
+    if ent.get("side_source") == "marked" or hidden_marked:
+        if sm_.get("p_other") is None:
+            return                      # огляд О: how sure the side of the marked contour is was not judged (no
+            #                             spread of its separation) — the side is not «known» enough for the journal
+        known = ent.get("visible_contour") if not hidden_marked else sm_.get("visible_contour")
+        known_src = "marked"
+    elif nu_.get("reason") == "side_uncertain":
+        # П2 (б, рішення лікаря 06.11): a mark whose side the doubling cannot tell (a small rotation) is not used in
+        # the output, but the journal records it with the side by the sign of its offset, as before 0.10.0: at a small
+        # rotation the prior chooses the side nearly alone, and the journal must see those cases too.  The mark's own
+        # errors then count as the prior's — the share the journal measures is an upper bound (the clinician's О2 а)
+        known, known_src = nu_.get("visible_contour_by_sign"), "marked_sign"
+    else:
+        return                          # no mark, or one not taken for another reason (conflict with Ba, М4; the two
+        #                                 contours of RP too close along FH, Л6)
     if known not in ("posterior", "anterior"):
         return
+    # what the case itself shows (with its mark): Ar shown, hidden by the safeguard (П1 а) or not determined otherwise
+    with_mark = ("shown" if ent.get("status") != "not_determined" or ent.get("reason") == "no_scale" else
+                 "hidden_by_safeguard" if ent.get("reason") == "ar_single_contour_significant_rotation" else
+                 str(ent.get("reason") or "not_determined"))
     d2 = copy.deepcopy(doc)
     (d2["landmarks"].get(ar_c) or {}).pop("contour_continues_into", None)
     cfg2 = copy.copy(cfg)
@@ -1192,7 +1214,10 @@ def _prior_check(doc: dict, cfg: Config, out: dict, **kw) -> None:
         "recorded_at": (now_ := datetime.now(timezone.utc).isoformat(timespec="seconds")),
         "first_recorded_at": now_,      # огляд О2 (N3): write_case keeps the first time of a case measured again
         "prior": _prior_identity(cfg), "config_hash": cfg.hash,
-        "known_side": {"source": "marked", "visible_contour": known},
+        "known_side": ({"source": "marked", "visible_contour": known} if known_src == "marked" else
+                       {"source": "marked_sign", "visible_contour": known, "mark_side_uncertain": True,
+                        "mark_p_other": nu_.get("p_other")}),
+        "with_mark": with_mark,
         "without_mark": {
             "status": ("hidden_by_safeguard" if hidden_safeguard else
                        "shown" if not hidden else str(e2.get("reason") or "not_determined")),

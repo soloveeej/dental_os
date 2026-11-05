@@ -28,8 +28,9 @@ def cfg_prior_threshold(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def cfg_prior_keep_marked(tmp_path_factory):
-    return _cfg_prior(tmp_path_factory, mark_lifts_safeguard=False)
+def cfg_prior_mark_lifts(tmp_path_factory):
+    """М4 (as before 0.10.1): a usable Л6 mark lifts the safeguard — kept for the comparison after П1 (а)."""
+    return _cfg_prior(tmp_path_factory, mark_lifts_safeguard=True)
 
 
 # ---------------------------------------------------------------------------- О2 (в): the other side's values
@@ -140,10 +141,11 @@ def test_journal_record_of_a_marked_case(cfg, cfg_prior, typical):
 
 def test_journal_at_a_significant_rotation(cfg_prior, typical):
     """ψ 6°: without the mark the safeguard would hide Ar — the record says so (not shown, so not confident), yet
-    keeps the prior's choice (the shadow run lifts the safeguard for itself only)."""
+    keeps the prior's choice (the shadow run lifts the safeguard for itself only).  П1 (а): with the mark it is hidden
+    too — recorded all the same (``with_mark: hidden_by_safeguard``)."""
     out = measure_case(_marked_doc(cfg_prior, typical, "posterior", psi=6.0), cfg_prior, sigma_mm=0.5)
     pc = out["doubling"]["Ar"]["prior_check"]
-    assert pc["without_mark"]["status"] == "hidden_by_safeguard"
+    assert pc["without_mark"]["status"] == "hidden_by_safeguard" and pc["with_mark"] == "hidden_by_safeguard"
     assert pc["shown_without_mark"] is False and pc["confident"] is False
     assert pc["without_mark"]["visible_contour"] in ("posterior", "anterior") and pc["agrees"] is not None
 
@@ -165,25 +167,77 @@ def test_prior_journal_command(tmp_path, cfg_prior, typical, capsys):
     assert "Записів журналу" in txt and "Ще збирається" in txt and "94 %" in txt
     res = json.loads(js.read_text(encoding="utf-8"))
     assert res["records"] == 2 and res["rule"]["verdict"] == "collecting"
+    assert res["uncertain_marks"]["records"] == 0 and res["hidden_with_mark"] == 0
+    assert "якої у виводі не враховано" not in txt                   # nothing to say — no line
+
+
+def test_journal_counts_uncertain_marks_and_hidden_marked_apart():
+    """П2 (б): the records of marks the output did not use (their side by the sign) are counted apart — among the
+    confident and among the wrong of the rule (a wrong one may be the mark's own error); П1 (а): the marked Ar the
+    safeguard hid; the coverage table shows both."""
+    def rec(agrees, src="marked", confident=True, with_mark="shown"):
+        return {"agrees": agrees, "confident": confident, "prior_chose": True, "shown_without_mark": confident,
+                "known_side": {"source": src}, "with_mark": with_mark}
+
+    recs = [rec(True)] * 50 + [rec(False, "marked_sign")] * 3 + [rec(True, "marked_sign")] * 7 + [rec(False)] * 2 \
+        + [rec(True, confident=False, with_mark="hidden_by_safeguard")] * 4
+    s = summarize(recs, 100, 5)
+    assert s["uncertain_marks"] == {"records": 10, "confident": 10, "confident_wrong": 3}
+    assert s["hidden_with_mark"] == 4 and s["records"] == 66
+    assert s["rule"]["wrong"] == 5 and s["rule"]["wrong_uncertain_marks"] == 3 and s["rule"]["verdict"] == "collecting"
+    lines = V._journal_lines({"58": {"prior_journal": s}})
+    row = next(l_ for l_ in lines if l_.startswith("| 58 |"))
+    assert row.startswith("| 58 | 66 (10; 4) |") and "| 10 (3) |" in row and "П2 б" in lines[0]
+
+
+def test_prior_journal_command_reports_uncertain_and_hidden_marks(tmp_path, cfg_prior, typical, capsys):
+    """ψ 1° (the mark's side uncertain — not used, recorded by the sign, П2 б), ψ 6° (the marked Ar hidden by the
+    safeguard, П1 а) and ψ 4° (an ordinary marked case): three records, the two kinds counted and said."""
+    for i, psi in enumerate((1.0, 6.0, 4.0)):
+        doc = _marked_doc(cfg_prior, typical, "posterior", psi=psi)
+        doc["case_id"] = f"CASE{i:04d}"
+        out = measure_case(doc, cfg_prior, sigma_mm=0.5, samples=300)
+        (tmp_path / f"CASE{i:04d}_ceph.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    js = tmp_path / "sum.json"
+    assert cli.main(["--config", str(cfg_prior.root), "prior-journal", str(tmp_path), "--json", str(js)]) == 0
+    txt = capsys.readouterr().out
+    res = json.loads(js.read_text(encoding="utf-8"))
+    assert res["records"] == 3 and res["uncertain_marks"]["records"] == 1 and res["hidden_with_mark"] == 1
+    assert "якої у виводі не враховано" in txt and "приховано запобіжником (П1 а): 1" in txt
 
 
 # ---------------------------------------------------------------------------- О3: one standard for the marked
-def test_safeguard_kept_for_a_marked_ar_when_asked(cfg_prior, cfg_prior_keep_marked, typical):
-    """ψ 6°, the side marked: М4 — shown; ``mark_lifts_safeguard: false`` (О3) — hidden like the unmarked, with the
-    flag, the mark reported and a message why (the mark settles the side, not the length of the shift)."""
+def test_safeguard_kept_for_a_marked_ar_when_asked(cfg_prior, cfg_prior_mark_lifts, typical):
+    """ψ 6°, the side marked: М4 (``mark_lifts_safeguard: true``, the comparison) — shown; as decided (П1 а, 06.11:
+    ``false``) — hidden like the unmarked, with the flag, the mark reported and a message why (the mark settles the
+    side, not the length of the shift).  The journal (О2 а) records it all the same — its side is known from the mark
+    (named as it would be had Ar been shown); without the mark the safeguard hides it too, so it is not «confident»."""
     doc = _marked_doc(cfg_prior, typical, "posterior", psi=6.0)
-    shown = measure_case(doc, cfg_prior, sigma_mm=0.5)
+    shown = measure_case(doc, cfg_prior_mark_lifts, sigma_mm=0.5)
     assert "ar_safeguard_lifted_by_mark" in shown["flags"] and shown["measurements"]["S_Ar_Go"]["value"] is not None
-    hid = measure_case(doc, cfg_prior_keep_marked, sigma_mm=0.5)
+    hid = measure_case(doc, cfg_prior, sigma_mm=0.5)
     ar = hid["doubling"]["Ar"]
     assert ar["status"] == "not_determined" and ar["reason"] == "ar_single_contour_significant_rotation"
     assert "ar_safeguard_kept_despite_mark" in hid["flags"] and ar["side_marked"]["contour"] == "posterior"
     assert hid["measurements"]["S_Ar_Go"]["status"] == "hidden_not_determined"
-    assert any("О3" in m and "позначка фіксує лише бік" in m for m in hid["messages_uk"])
-    assert "prior_check" not in ar                     # no known side reported for a hidden Ar — no record
+    assert any("П1" in m and "позначка фіксує лише бік" in m for m in hid["messages_uk"])
+    sm_ = ar["side_marked"]
+    assert sm_["visible_contour"] == shown["doubling"]["Ar"]["visible_contour"] == "posterior"
+    assert sm_["side"] in ("+", "-") and sm_["p_other"] < 0.025
+    pc_ = ar["prior_check"]
+    assert "ar_prior_check_recorded" in hid["flags"] and pc_["with_mark"] == "hidden_by_safeguard"
+    assert pc_["known_side"] == {"source": "marked", "visible_contour": "posterior"}
+    assert pc_["without_mark"]["status"] == "hidden_by_safeguard" and pc_["confident"] is False
+    assert pc_["shown_without_mark"] is False
+    assert shown["doubling"]["Ar"]["prior_check"]["with_mark"] == "shown"
+    # the prior's choice without the mark is the same record either way (the shadow run does not depend on the switch)
+    pc_s = shown["doubling"]["Ar"]["prior_check"]
+    assert {k_: pc_s[k_] for k_ in ("agrees", "prior_chose", "confident")} == \
+        {k_: pc_[k_] for k_ in ("agrees", "prior_chose", "confident")}
     # below 5° nothing changes
-    low = measure_case(_marked_doc(cfg_prior, typical, "posterior", psi=4.0), cfg_prior_keep_marked, sigma_mm=0.5)
+    low = measure_case(_marked_doc(cfg_prior, typical, "posterior", psi=4.0), cfg_prior, sigma_mm=0.5)
     assert low["doubling"]["Ar"]["side_source"] == "marked"
+    assert "ar_safeguard_kept_despite_mark" not in low["flags"]
 
 
 # ---------------------------------------------------------------------------- the phantom: the ramus up to the base
@@ -285,7 +339,8 @@ def test_review_o_mark_whose_side_the_doubling_cannot_tell_is_not_used(cfg_prior
     ≥ 2.5 % in 10 % of the marked, all at |ψ| < 2.5°, and there 3 of the 5 disagreements of the journal's confident
     records with the mark — counted as the PRIOR's errors).
     ψ 1° on the module's own model: RP's doubling 1.7 mm, the asymmetry SD along it ≈ 1.8 mm — the mark is not used
-    (flag, one message, Ar as without the mark: the prior chooses, О2 в) and the journal has no record; ψ 2° (3.4 mm)
+    (flag, one message, Ar as without the mark: the prior chooses, О2 в); П2 (б, 06.11): the journal records it all
+    the same, its side by the sign of the offset (``known_side.source: marked_sign``); ψ 2° (3.4 mm)
     — the mark used: its P(other) (the label × the mapping as the Monte-Carlo's rotation, g and h see it, огляд О2)
     below 2.5 %, the sides' probabilities 1 − p / p; and since the Monte-Carlo's own draws put the midpoint on the
     other side of the found contour in ≈ 6 % (at this small rotation), the other candidate's values go with it — the
@@ -296,7 +351,17 @@ def test_review_o_mark_whose_side_the_doubling_cannot_tell_is_not_used(cfg_prior
     assert "contour_continues_into_not_applicable" not in out["flags"]           # not the rule of the FH distance
     assert ar.get("side_source") != "marked" and "side_marked" not in ar and "ar_side_marked" not in out["flags"]
     assert ar["side_source"] == "likelihood_prior" and "ar_side_prior_not_validated" in out["flags"]
-    assert "prior_check" not in ar and "ar_prior_check_recorded" not in out["flags"]
+    nu_ = ar["side_marked_not_used"]
+    assert nu_["reason"] == "side_uncertain" and nu_["contour"] == "posterior" and nu_["p_other"] >= 0.025
+    assert nu_["visible_contour_by_sign"] == "posterior" and nu_["side_by_sign"] in ("+", "-")
+    by_sign = next(nm_ for nm_, e_ in ar["sides"].items() if e_["side"] == nu_["side_by_sign"])
+    assert by_sign == "visible_posterior"
+    pc_ = ar["prior_check"]
+    assert "ar_prior_check_recorded" in out["flags"] and pc_["with_mark"] == "shown"
+    assert pc_["known_side"]["source"] == "marked_sign" and pc_["known_side"]["visible_contour"] == "posterior"
+    assert pc_["known_side"]["mark_side_uncertain"] is True and pc_["known_side"]["mark_p_other"] == nu_["p_other"]
+    # the case itself is shown as without the mark — the shadow run (without it) chooses the same side
+    assert pc_["without_mark"]["visible_contour"] == ar["visible_contour"] and pc_["shown_without_mark"] is True
     msgs = [m for m in out["messages_uk"] if "за подвоєнням не визначити" in m]
     assert len(msgs) == 1 and "оброблено як без позначки" in msgs[0] and "асиметрію" in msgs[0]
     ok = measure_case(_marked_doc(cfg_prior, typical, "posterior", psi=2.0), cfg_prior, sigma_mm=0.5)
@@ -413,7 +478,7 @@ def test_review_o_m2_mark_never_hides_an_ar_the_unmarked_case_would_show(tmp_pat
     assert any("один стандарт" in m for m in marked["messages_uk"])
     assert marked["doubling"]["Ar"]["side_source"] == "marked" and "prior_check" in marked["doubling"]["Ar"]
     assert "ar_shift.safeguard_with_prior" in {a_["parameter"] for a_ in marked["assumptions"]}
-    keep = _cfg_prior(tmp_path_factory, mark_lifts_safeguard=False)
+    keep = _cfg_prior(tmp_path_factory)                           # П1 (а): the default
     hid = measure_case(doc, keep, sigma_mm=0.5)
     assert "ar_safeguard_kept_despite_mark" in hid["flags"] and hid["measurements"]["S_Ar_Go"]["value"] is None
 
@@ -555,22 +620,35 @@ def test_review_o2_n3_a_case_measured_again_keeps_its_place(tmp_path):
 
 
 # ---------------------------------------------------------------------------- огляд О3: the third check
-def test_review_o3_t1_mark_used_where_the_rotation_solutions_differ_in_sign(cfg_prior):
+def _hidden_but_marked(out, side):
+    """П1 (а): the safeguard hid the marked Ar, the mark itself sure — its side kept in the entry and the journal."""
+    ar = out["doubling"]["Ar"]
+    assert "ar_safeguard_kept_despite_mark" in out["flags"] and "contour_continues_into_side_uncertain" not in out["flags"]
+    assert ar["side_marked"]["p_other"] < 0.025 and ar["side_marked"]["visible_contour"] == side
+    return ar
+
+
+def test_review_o3_t1_mark_used_where_the_rotation_solutions_differ_in_sign(cfg_prior, cfg_prior_mark_lifts):
     """T1: variant-58 phantom 3003 (|ψ| 3.7°, ψ range up to 6.3°): the joint fit's two solutions predict RP's
     doubling with opposite signs, so in a third of the draws «+» / «−» name the same contour the other way round —
     counted before as «the other side» (P 0.31, the mark dropped and the safeguard then hid Ar). Aligned to each
-    draw's labels the mapping is sure: the mark is used."""
+    draw's labels the mapping is sure: the mark is used — with М4 Ar shown by it; as decided (П1 а) the safeguard
+    acts (the estimated ψ significant) and the mark's side goes to the journal."""
     ph = V.phantom(cfg_prior, np.random.default_rng(3003), sigma_mm=0.5, case_id="RM003", mark_side=True,
                    ar_prior_gen={})
-    out = measure_case(ph.doc, cfg_prior, sigma_mm=0.5, samples=100)
+    out = measure_case(ph.doc, cfg_prior_mark_lifts, sigma_mm=0.5, samples=100)
     ar = out["doubling"]["Ar"]
     assert ar.get("side_source") == "marked" and ar["side_marked"]["p_mapping"] < 0.01
+    dec = measure_case(ph.doc, cfg_prior, sigma_mm=0.5, samples=100)
+    a2 = _hidden_but_marked(dec, ar["visible_contour"])
+    assert a2["side_marked"]["p_mapping"] < 0.01 and a2["prior_check"]["with_mark"] == "hidden_by_safeguard"
 
 
 @pytest.mark.parametrize("psi", [5.0, 7.0])
-def test_review_o3_t1_mark_used_with_a_single_tied_pair(cfg_prior, typical, psi):
+def test_review_o3_t1_mark_used_with_a_single_tied_pair(cfg_prior, cfg_prior_mark_lifts, typical, psi):
     """T1: RP the only pair (ω tied to it — each draw takes the pair's side ±1 with equal weight), ψ 5° / 7°: before,
-    the labels flipped in half the draws (P(other) ≈ 0.5 at every ψ, the mark never used); now the mark is used."""
+    the labels flipped in half the draws (P(other) ≈ 0.5 at every ψ, the mark never used); now the mark is used (М4 —
+    Ar shown by it; П1 а — hidden by the safeguard, the mark's side kept)."""
     from dentalceph.phantoms import bilateral_pairs, tracing_to_input
 
     pairs = bilateral_pairs(typical, cfg_prior.geometry, psi, 1.0, codes=["RP"])
@@ -579,10 +657,11 @@ def test_review_o3_t1_mark_used_with_a_single_tied_pair(cfg_prior, typical, psi)
     doc = tracing_to_input(typical, pairs=pairs, contours=single, projection_g=[1.0, 1.0],
                            source_to_midsagittal_mm=1440.0)
     doc["landmarks"]["Ar"]["contour_continues_into"] = {"point": "RP", "contour": "posterior"}
-    out = measure_case(doc, cfg_prior, sigma_mm=0.5, samples=100)
+    out = measure_case(doc, cfg_prior_mark_lifts, sigma_mm=0.5, samples=100)
     assert out["rotation"]["mc_rotation"] == "single_pair_tied"
     ar = out["doubling"]["Ar"]
     assert ar.get("side_source") == "marked" and ar["side_marked"]["p_other"] < 0.025
+    _hidden_but_marked(measure_case(doc, cfg_prior, sigma_mm=0.5, samples=100), ar["visible_contour"])
 
 
 def test_review_o3_t2_marked_message_names_the_share_of_draws(cfg_prior, typical):

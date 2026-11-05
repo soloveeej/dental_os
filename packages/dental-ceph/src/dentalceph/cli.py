@@ -121,6 +121,7 @@ _PSI_GROUP = {"psi_min_deg": 5.0, "ar_single": True}
 _K1_PRIOR = ("geometry.yaml", ["ar_shift", "side_rule_with_prior"], "k1")             # Н5: К1 kept with the prior
 _LIFT = ("geometry.yaml", ["ar_shift", "safeguard_with_prior"], "lift")              # Н2
 _CHORD = ("geometry.yaml", ["ar_shift", "base_direction_with_prior"], "chord")       # Н3 (а), for the comparison
+_MARK_LIFTS = ("geometry.yaml", ["ar_shift", "mark_lifts_safeguard"], True)          # М4 (до П1 а), for the comparison
 _K1_MODEL = [("geometry.yaml", ["ar_shift", "single_contour_model"], "reject"),
              ("geometry.yaml", ["ar_shift", "single_contour_at_significant_rotation"], "not_determined")]
 COVERAGE_VARIANTS = {      # id: (label, edits of configs/, options of the phantom)
@@ -176,9 +177,10 @@ COVERAGE_VARIANTS = {      # id: (label, edits of configs/, options of the phant
     "29": ("18 з детермінованим боком за моделлю Л2 (як у 0.7.0)", [_SG_KEEP, _DET_MODEL], dict(_PSI_GROUP)),
     "30": ("18 з q = 1 у моделі, як у генераторі цілеспрямованих груп (там один контур Ar завжди)",
            [_SG_KEEP, ("geometry.yaml", ["ar_shift", "q_second_contour_missed"], 1.0)], dict(_PSI_GROUP)),
-    # М4: the mark settles the side, so it lifts the safeguard — the group «|ψ| 5–8°, side marked correctly»
+    # М4: the mark settles the side, so it lifts the safeguard — the group «|ψ| 5–8°, side marked correctly»; since
+    # П1 (а, 06.11) the mark does not lift it by default, so 31, 54, 55 and 57 lift it explicitly (the comparison)
     "31": ("лише один контур Ar і два контури RP, |ψ| 5–8°, бік позначено правильно (Л6) — запобіжник знято "
-           "позначкою (М4)", [], {**_PSI_GROUP, "mark_side": True}),
+           "позначкою (М4; з П1 а — лише для порівняння)", [_MARK_LIFTS], {**_PSI_GROUP, "mark_side": True}),
     # М2, Н: the prior of the mid-sagittal Ar from data (Н6: two-dimensional); the phantoms take Ar (and Co) from the
     # same distribution.  With it, as decided: Н3 (в) — the base direction combined; Н4, Н5 — the most probable side,
     # the other side's values when P(other) ≥ 2.5 %; Н2 — the safeguard kept until confirmed (lifted: 42, 43, 48, 51–53)
@@ -230,18 +232,19 @@ COVERAGE_VARIANTS = {      # id: (label, edits of configs/, options of the phant
     "53": ("51, генератор −1 SD, ×1,5 (хибне апріорне)", [_PRIOR_DATA, _LIFT],
            {"ar_prior_gen": {"shift_sd": -1.0, "width": 1.5}}),
     "54": ("31 з апріорним з даних (позначений бік і напрямок основи за Н3 в), генератор — той самий розподіл",
-           [_PRIOR_DATA], {**_PSI_GROUP, "mark_side": True, "ar_prior_gen": {}}),
-    "55": ("54 з рівномірним апріорним (напрямок — хорда) — порівняння для Н3 біля Ba", [],
+           [_PRIOR_DATA, _MARK_LIFTS], {**_PSI_GROUP, "mark_side": True, "ar_prior_gen": {}}),
+    "55": ("54 з рівномірним апріорним (напрямок — хорда) — порівняння для Н3 біля Ba", [_MARK_LIFTS],
            {**_PSI_GROUP, "mark_side": True, "ar_prior_gen": {}}),
     # О3: is the bias of the shift far from Ba the curvature of the contours (the module takes them straight)? The same
     # groups with straight contours; and the marked ones by the same split (the share of draws the module would have
     # had without the mark — the journal's shadow run, О2 а)
     "56": ("42 з прямими контурами гілки й основи (О3: чи зміщення далеко від Ba — від кривизни)", [_PRIOR_DATA, _LIFT],
            {**_PSI_GROUP, "ar_prior_gen": {}, "curved_ar": False}),
-    "57": ("54 з прямими контурами гілки й основи (О3: позначені — той самий стандарт)", [_PRIOR_DATA],
+    "57": ("54 з прямими контурами гілки й основи (О3: позначені — той самий стандарт)", [_PRIOR_DATA, _MARK_LIFTS],
            {**_PSI_GROUP, "mark_side": True, "ar_prior_gen": {}, "curved_ar": False}),
     # О2 (а): the journal on the whole population with every single contour of Ar marked (its mark is right) — does
-    # it find a wrong prior (59, 60), and what it reports when the prior is right (58)
+    # it find a wrong prior (59, 60), and what it reports when the prior is right (58); as decided (П1 а — the mark
+    # does not lift the safeguard; П2 б — the uncertain marks recorded with the side by the sign)
     "58": ("33 з позначеним боком (Л6) на всій сукупності — журнал апріорного (О2 а); генератор — той самий розподіл",
            [_PRIOR_DATA], {"mark_side": True, "ar_prior_gen": {}}),
     "59": ("58, генератор +1 SD, ×1,5 (хибне апріорне: чи помітить журнал)", [_PRIOR_DATA],
@@ -441,8 +444,15 @@ def cmd_prior_journal(args) -> int:
           f"{res['shown_without_mark']}; бік вибрало апріорне: {res['prior_chose']} (хибно "
           f"{res['prior_chose_wrong']}); впевнених (без позначки — одне значення): {res['confident']} (хибно "
           f"{res['confident_wrong']}).")
+    un_ = res["uncertain_marks"]
+    if un_["records"] or res["hidden_with_mark"]:
+        print(f"  З них з позначкою, якої у виводі не враховано (бік контуру непевний, мала ротація; бік — за знаком, "
+              f"П2 б): {un_['records']}, впевнених {un_['confident']} (хибно {un_['confident_wrong']}) — хибний тут може "
+              f"бути помилкою самої позначки, тож частка — верхня межа; Ar з позначкою приховано запобіжником (П1 а): "
+              f"{res['hidden_with_mark']}.")
     print(f"Правило (О2): перші {n_conf} впевнених, ≥ {max_w + 1} хибних — апріорне не відповідає пацієнтам. "
-          f"Оцінено {r_['evaluated']}, хибних {r_['wrong']}.")
+          f"Оцінено {r_['evaluated']}, хибних {r_['wrong']}"
+          + (f" (з непевною позначкою — {r_['wrong_uncertain_marks']})" if r_["wrong_uncertain_marks"] else "") + ".")
     if r_["verdict"] == "failed":
         print(f"  [!] {r_['wrong']} хибних — апріорне не відповідає вашим пацієнтам: (б) — розширити апріорне так, щоб "
               f"частка хибних серед впевнених у журналі стала ≤ {100 * thr:g} %, і перевіряти далі; "

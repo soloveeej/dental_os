@@ -1147,6 +1147,23 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
             out_.append(np.asarray(ar_crossing_shift(half_w, found_, ar_["v"], sd_, u=u_, rp_mid=ar_["rp_mid"]), float))
         return out_, half_rp
 
+    def side_names(shifts_, lim_):
+        """The two sides of one contour of Ar named by the contour that is visible: the posterior one when the midpoint
+        lies away from Ba (without Ba: in front of the found contour); ``plus`` / ``minus`` when the geometry does not
+        tell them apart."""
+        fwd_ = P.rotate(np.array([1.0, 0.0]), proj.alpha_deg)
+        nm_ = [("posterior" if (float(sh_ @ lim_["e"]) < 0.0 if lim_ is not None else float(sh_ @ fwd_) > 0.0)
+                else "anterior") for sh_ in shifts_]
+        return ["plus", "minus"] if nm_[0] == nm_[1] else nm_
+
+    def mark_index(mark_, om, g_om):
+        """Л6: which of the two sides (0 — «+», 1 — «−») the marked contour is on — by the likelihood of the separation
+        when its spread is known (огляд О), else by the sign of its offset along the predicted doubling there."""
+        if mark_.get("llr") is not None:
+            return 0 if mark_["llr"] >= 0.0 else 1
+        half_ = D.predicted(mark_["h"][0], (mark_["mid"] - center) / k, proj.d_det, g_om, om, proj.alpha_deg) / 2.0 * k
+        return 0 if float(half_ @ mark_["offset"]) >= 0.0 else 1
+
     for code in singles:
         h = hw[code]
         found = pts[code]
@@ -1307,6 +1324,13 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                             f"{'задній' if mark['contour'] == 'posterior' else 'передній'} контур {mark['code']}» не "
                             f"враховано: {why_m}; імовірність іншого боку {p_oth_:.2f} ≥ {thr_m:g}; {code} оброблено як "
                             "без позначки (Л6)")
+                        # П2 (б, рішення лікаря 06.11): the journal of the prior records such a mark too, with the side
+                        # by the sign of its offset (as before 0.10.0) — the mark's own errors then count as the
+                        # prior's, an upper bound; the output does not use it (above)
+                        ar_rep["side_marked_not_used"] = {
+                            "point": mark["code"], "contour": mark["contour"], "reason": "side_uncertain",
+                            "side_by_sign": ("+", "-")[0 if llr_ >= 0.0 else 1], "p_other": p_oth_,
+                            "p_label": p_lab_, "p_mapping": p_map_}
                         mark = None
                         ar["side_from"] = None
                         ar_rep.pop("side_marked", None)
@@ -1314,10 +1338,7 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                 # М4: the marked side impossible by the model (its midpoint beyond Ba, at the point estimates) — a
                 # message, and Ar is handled as without the mark (the safeguard below acts again)
                 sh_m, _ = ar_sides(ar, found, h["mu"], best, g_report)
-                half_m = D.predicted(mark["h"][0], (mark["mid"] - center) / k, proj.d_det, g_report, best,
-                                     proj.alpha_deg) / 2.0 * k
-                i_m = (0 if mark["llr"] >= 0.0 else 1) if mark.get("llr") is not None else \
-                    (0 if float(half_m @ mark["offset"]) >= 0.0 else 1)
+                i_m = mark_index(mark, best, g_report)
                 if float(sh_m[i_m] @ ar["limit"]["e"]) > ar["limit"]["L"]:
                     flags.append("contour_continues_into_conflicts_with_limit")
                     messages.append(f"Позначку «контур {code} переходить у "
@@ -1354,23 +1375,36 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                 # The safeguard is there only for the choice of the side (Л1); a usable Л6 mark settles the side, so
                 # a marked Ar is not hidden (огляд Л, M2; М4 — підтверджено)
                 # О3 (one standard for the marked and the unmarked, М4): the mark settles the side only, not the length
-                # of the shift — ``mark_lifts_safeguard: false`` keeps the safeguard for a marked Ar too (until the
-                # contours are traced on the image, stage 2)
-                keep_marked = mark is not None and not ars_cfg.get("mark_lifts_safeguard", True) \
+                # of the shift — ``mark_lifts_safeguard: false`` keeps the safeguard for a marked Ar too.  П1 (а, the
+                # clinician's decision 06.11): false is the default, until a check on real data (stage 4) shows a small
+                # bias; true — М4, as before 0.10.1 (the comparison)
+                keep_marked = mark is not None and not ars_cfg.get("mark_lifts_safeguard", False) \
                     and not prior_would_lift
                 if mark is None or keep_marked:
                     why = "single_contour_significant_rotation"
                     undetermined[code] = why
                     doubling[code] = {"status": "not_determined", "reason": f"ar_{why}", "h_mm": h["mu"],
                                       "h_source": h["source"]}
+                    nu_g = ar_rep.get("side_marked_not_used")
+                    if keep_marked or nu_g:
+                        # П1 (а), П2 (б): the journal of the prior (О2 а) records every case with a mark, the hidden
+                        # ones too — the side the mark names (by the sign of its offset when the mark is not used), as
+                        # the sides would be named had Ar been shown
+                        nm_g = side_names(ar_sides(ar, found, h["mu"], best, g_report)[0], ar["limit"])
                     if keep_marked:
                         flags.append("ar_safeguard_kept_despite_mark")
-                        doubling[code]["side_marked"] = {"point": mark["code"], "contour": mark["contour"]}
+                        i_g = mark_index(mark, best, g_report)
+                        doubling[code]["side_marked"] = {**ar_rep.get("side_marked", {}), "side": ("+", "-")[i_g],
+                                                         "visible_contour": nm_g[i_g]}
                         messages.append(f"{code} з одним контуром при значній ротації приховано, хоча бік позначено "
                                         f"(Л6): позначка фіксує лише бік, а довжина зсуву при значній ротації ще "
-                                        f"зміщена, тож запобіжник діє й для позначених до етапу 2 (О3)")
+                                        f"зміщена, тож запобіжник діє й для позначених, доки перевірка на реальних "
+                                        f"даних не покаже малого зміщення (П1, О3)")
+                    elif nu_g:
+                        doubling[code]["side_marked_not_used"] = {
+                            **nu_g, "visible_contour_by_sign": nm_g[0 if nu_g["side_by_sign"] == "+" else 1]}
                     continue
-                if not ars_cfg.get("mark_lifts_safeguard", True):
+                if not ars_cfg.get("mark_lifts_safeguard", False):
                     # огляд О (M2): the mark does not lift it (О3), but without the mark the prior would (Н2, lift) —
                     # the same standard for the marked: shown
                     flags.append("ar_safeguard_lifted_as_unmarked")
@@ -1460,23 +1494,18 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                         if mm_ok:
                             ar_rep["prior"].update(distance_from_ba_mean_mm=mu_r * l_sba / k,
                                                    distance_from_ba_sd_mm=sd_r * l_sba / k)
-                i_mark = None
-                if mark is not None:
-                    half_p = D.predicted(mark["h"][0], (mark["mid"] - center) / k, proj.d_det, g_report, best,
-                                         proj.alpha_deg) / 2.0 * k
-                    # огляд О: the side by the likelihood of the separation when its spread is known (the same as the
-                    # sign of the offset along the predicted doubling wherever the mark is sure enough to be used)
-                    i_mark = (0 if mark["llr"] >= 0.0 else 1) if mark.get("llr") is not None else \
-                        (0 if float(half_p @ mark["offset"]) >= 0.0 else 1)
+                # огляд О: the side by the likelihood of the separation when its spread is known (the same as the sign
+                # of the offset along the predicted doubling wherever the mark is sure enough to be used)
+                i_mark = mark_index(mark, best, g_report) if mark is not None else None
                 if rot_known:
                     tot_w = sum(wts_m)
-                    fwd_h = P.rotate(np.array([1.0, 0.0]), proj.alpha_deg)
                     # the visible contour is the posterior one when the midpoint lies away from Ba (without Ba: in front
                     # of the found contour); the two sides named so (or + / − when the geometry does not tell them)
-                    names_ = [("posterior" if (float(sh_ @ lim["e"]) < 0.0 if lim is not None else
-                                               float(sh_ @ fwd_h) > 0.0) else "anterior") for sh_ in shifts]
-                    if names_[0] == names_[1]:
-                        names_ = ["plus", "minus"]
+                    names_ = side_names(shifts, lim)
+                    if ar_rep.get("side_marked_not_used"):
+                        # П2 (б): the side the unused mark names by the sign of its offset — for the journal only
+                        nu_s = ar_rep["side_marked_not_used"]
+                        nu_s["visible_contour_by_sign"] = names_[0 if nu_s["side_by_sign"] == "+" else 1]
                     sides_rep = {}
                     mark_ok = i_mark is not None and wts[i_mark] > 0.0
                     for i_, (sh_, w_) in enumerate(zip(shifts, wts)):
@@ -1692,7 +1721,7 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                                                                         "q_second_contour_missed", "side_marked",
                                                                         "side_source", "side_ambiguous", "prior",
                                                                         "side_ambiguous_candidate", "base_direction",
-                                                                        "limit_along")})}
+                                                                        "limit_along", "side_marked_not_used")})}
             if ar_rep.get("sides"):
                 entry["sides"] = {nm_: {k2: v2 for k2, v2 in e_.items() if k2 != "midpoint_shift"}
                                   for nm_, e_ in ar_rep["sides"].items()}

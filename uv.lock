@@ -689,7 +689,7 @@ wheels = [
 
 [[package]]
 name = "dental-ceph"
-version = "0.10.0"
+version = "0.10.1"
 source = { editable = "packages/dental-ceph" }
 dependencies = [
     { name = "jsonschema" },

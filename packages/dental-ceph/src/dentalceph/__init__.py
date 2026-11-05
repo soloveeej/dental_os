@@ -5,8 +5,8 @@ correct it; confirmations are logged.  Clinical content (landmark definitions, a
 interpretation rules) lives in the YAML files of ``configs/``, never in code.
 """
 
-__version__ = "0.10.0"
-SCHEMA_VERSION = "1.9"
+__version__ = "0.10.1"
+SCHEMA_VERSION = "1.10"
 
 DISCLAIMER_UK = (
     "Результат для підтвердження лікарем. Модуль — підтримка рішень: кожну точку й кожен висновок "

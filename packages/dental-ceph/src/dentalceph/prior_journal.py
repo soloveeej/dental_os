@@ -13,8 +13,11 @@ Every case with a usable Л6 mark (from stage 3 also the contour traced by the d
   probability ~94 % and 5 % with ~38 % (``operating_characteristics``).
 
 The known side of the mark is the annotator's; a detector's (stage 3) has errors of its own, so the wrong share
-measured with it is an upper bound: the prior's error plus the detector's.  Records carry no personal data — the
-case_id of the output is the pseudonymous one of the shared table of IDs.
+measured with it is an upper bound: the prior's error plus the detector's.  П2 (б, 06.11): a mark the output does not
+use because the side of the marked contour is uncertain (a small rotation) is recorded too, its side by the sign of the
+offset — the mark's own errors then count as the prior's, an upper bound too, but the journal sees the small rotation,
+where the prior chooses the side nearly alone.  П1 (а, 06.11): a marked Ar the safeguard hides is recorded as well.
+Records carry no personal data — the case_id of the output is the pseudonymous one of the shared table of IDs.
 """
 
 from __future__ import annotations
@@ -47,6 +50,10 @@ def summarize(records, confident_cases: int = 100, max_wrong: int = 5) -> dict:
     conf = [r for r in recs if r.get("confident")]
     first = conf[:confident_cases]
     wrong_first = sum(1 for r in first if r.get("agrees") is False)
+    # П2 (б): the records of marks the output did not use (the side of the marked contour uncertain, a small rotation)
+    # — their side by the sign of the offset, so a «wrong» one may be the mark's error; П1 (а): the marked Ar the
+    # safeguard hid (the case shows no Ar; without the mark it is never «confident» unless the prior lifts the safeguard)
+    unc = [r for r in recs if (r.get("known_side") or {}).get("source") == "marked_sign"]
     if wrong_first > max_wrong:
         verdict = "failed"
     elif len(first) >= confident_cases:
@@ -60,8 +67,13 @@ def summarize(records, confident_cases: int = 100, max_wrong: int = 5) -> dict:
         "prior_chose_wrong": sum(1 for r in chose if r.get("agrees") is False),
         "confident": len(conf),
         "confident_wrong": sum(1 for r in conf if r.get("agrees") is False),
+        "uncertain_marks": {"records": len(unc), "confident": sum(1 for r in unc if r.get("confident")),
+                            "confident_wrong": sum(1 for r in unc if r.get("confident") and r.get("agrees") is False)},
+        "hidden_with_mark": sum(1 for r in recs if r.get("with_mark") == "hidden_by_safeguard"),
         "rule": {"confident_cases": confident_cases, "max_wrong": max_wrong, "evaluated": len(first),
-                 "wrong": wrong_first, "verdict": verdict},
+                 "wrong": wrong_first, "verdict": verdict,
+                 "wrong_uncertain_marks": sum(1 for r in first if r.get("agrees") is False
+                                              and (r.get("known_side") or {}).get("source") == "marked_sign")},
         "operating_characteristics": operating_characteristics(confident_cases, max_wrong)}
 
 

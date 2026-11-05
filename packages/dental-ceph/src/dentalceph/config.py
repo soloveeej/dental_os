@@ -872,8 +872,8 @@ def _check_geometry(cfg, known) -> list[str]:
         out.append(f"{w}: ar_shift.base_direction_with_prior — combine або chord (Н3)")
     if ars.get("safeguard_with_prior", "keep") not in ("keep", "lift"):                            # Н2
         out.append(f"{w}: ar_shift.safeguard_with_prior — keep або lift (Н2)")
-    if not isinstance(ars.get("mark_lifts_safeguard", True), bool):                               # О3
-        out.append(f"{w}: ar_shift.mark_lifts_safeguard — true (М4) або false (О3: запобіжник і для позначених)")
+    if not isinstance(ars.get("mark_lifts_safeguard", False), bool):                              # О3, П1
+        out.append(f"{w}: ar_shift.mark_lifts_safeguard — false (П1 а: запобіжник і для позначених) або true (М4)")
     pck = ars.get("prior_check", {"confident_cases": 100, "max_wrong": 5})                         # О2 (а)
     if not (isinstance(pck, dict) and isinstance(pck.get("confident_cases"), int)
             and isinstance(pck.get("max_wrong"), int) and not isinstance(pck.get("confident_cases"), bool)

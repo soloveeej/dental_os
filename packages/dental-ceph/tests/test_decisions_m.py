@@ -498,12 +498,14 @@ def test_pull_toward_the_typical_is_measured(cfg_prior):
     assert res["ar_draw"]["z_r"] == 2.0
 
 
-def test_mark_phantom_marks_the_side_of_the_visible_contour(cfg):
+def test_mark_phantom_marks_the_side_of_the_visible_contour(cfg, cfg_mark_lifts):
     """М4: mark_side — one contour of Ar, two of RP, the mark set as the annotator sees the image: the contour of RP
-    on the side of the shown contour of Ar. The module takes the side from the mark and gets the true side."""
+    on the side of the shown contour of Ar. The module takes the side from the mark and gets the true side (with
+    ``mark_lifts_safeguard: true``, М4 — the comparison since П1 а).  As decided (П1 а) the same phantoms: where the
+    safeguard acts (by the ESTIMATED ψ) the marked Ar is hidden too, flagged so."""
     from dentalceph.validation import phantom, run_one
 
-    n_ok, n_lifted = 0, 0
+    n_ok, n_lifted, n_kept = 0, 0, 0
     for i in range(12):
         ph = phantom(cfg, np.random.default_rng(300 + i), psi_min_deg=5.0, ar_single=True, mark_side=True)
         lm = ph.doc["landmarks"]
@@ -511,11 +513,17 @@ def test_mark_phantom_marks_the_side_of_the_visible_contour(cfg):
             assert "contour_continues_into" not in lm.get("Ar", {})
             continue
         assert lm["Ar"]["contour_continues_into"] == {"point": "RP", "contour": ph.mark["contour"]}
-        res = run_one((cfg, 300 + i, 0.5, 600, {"psi_min_deg": 5.0, "ar_single": True, "mark_side": True}))
+        opts = {"psi_min_deg": 5.0, "ar_single": True, "mark_side": True}
+        res = run_one((cfg_mark_lifts, 300 + i, 0.5, 600, opts))
         if res["ar_side"]["source"] == "marked" and res["ar_side"]["true"] is not None:
             n_ok += 1
             assert res["ar_side"]["det"] == res["ar_side"]["true"] or ph.mark["fwd_separation_mm"] < 1.5
             # the safeguard acts by the ESTIMATED ψ: where it would have hidden Ar, the mark lifts it
             assert not res["ar_hidden"]
-            n_lifted += "ar_safeguard_lifted_by_mark" in res["mark"]["flags"]
-    assert n_ok >= 6 and n_lifted >= 3
+            lifted = "ar_safeguard_lifted_by_mark" in res["mark"]["flags"]
+            n_lifted += lifted
+            if lifted:
+                dec = run_one((cfg, 300 + i, 0.5, 600, opts))
+                assert dec["ar_hidden"] and "ar_safeguard_kept_despite_mark" in dec["mark"]["flags"]
+                n_kept += 1
+    assert n_ok >= 6 and n_lifted >= 3 and n_kept == n_lifted

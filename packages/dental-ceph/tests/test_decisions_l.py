@@ -548,16 +548,25 @@ def test_review_l_marked_side_puts_ar_on_its_true_midpoint(cfg_keep, typical, ps
         assert (ar["p_visible_posterior"] > 0.95) == (lab == "posterior")
 
 
-def test_review_l_mark_lifts_the_safeguard(cfg, typical):
-    """M2: the ψ safeguard is there for the choice of the side; a usable Л6 mark settles it, so a marked Ar at |ψ| ≥ 5°
-    is shown (flag and message), an unmarked one stays hidden."""
+def test_review_l_mark_lifts_the_safeguard(cfg, cfg_mark_lifts, typical):
+    """M2 (М4, kept for the comparison: ``mark_lifts_safeguard: true``): the ψ safeguard is there for the choice of the
+    side; a usable Л6 mark settles it, so a marked Ar at |ψ| ≥ 5° is shown (flag and message), an unmarked one stays
+    hidden.  П1 (а, the default since 0.10.1): the marked one is hidden too — the mark settles the side, not the length
+    of the shift — with its own flag and message, and the side the mark names kept for the journal (О2 а)."""
     out0 = measure_case(_single_ar_doc(cfg, typical, 6.0, extra=["RP"]), cfg, sigma_mm=0.5)
     assert "ar_not_determined:single_contour_significant_rotation" in out0["flags"]
-    out = measure_case(_marked_doc(cfg, typical, "posterior", psi=6.0), cfg, sigma_mm=0.5)
+    out = measure_case(_marked_doc(cfg_mark_lifts, typical, "posterior", psi=6.0), cfg_mark_lifts, sigma_mm=0.5)
     ar = out["doubling"]["Ar"]
     assert "ar_safeguard_lifted_by_mark" in out["flags"] and ar["side_source"] == "marked"
     assert out["measurements"]["N_S_Ar"]["value"] is not None and ar["p_visible_posterior"] > 0.95
     assert any("бік позначено" in m for m in out["messages_uk"])
+    hid = measure_case(_marked_doc(cfg, typical, "posterior", psi=6.0), cfg, sigma_mm=0.5)
+    ah = hid["doubling"]["Ar"]
+    assert "ar_safeguard_kept_despite_mark" in hid["flags"] and "ar_safeguard_lifted_by_mark" not in hid["flags"]
+    assert ah["status"] == "not_determined" and ah["reason"] == "ar_single_contour_significant_rotation"
+    assert hid["measurements"]["N_S_Ar"]["value"] is None
+    assert ah["side_marked"]["visible_contour"] == "posterior" and ah["side_marked"]["p_other"] < 0.025
+    assert any("П1" in m and "приховано, хоча бік позначено" in m for m in hid["messages_uk"])
 
 
 def test_review_l_class_c_reports_how_the_side_was_chosen(cfg_keep, typical):

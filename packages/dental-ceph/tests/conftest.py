@@ -52,6 +52,21 @@ def cfg_reject(tmp_path_factory):
 
 
 @pytest.fixture(scope="session")
+def cfg_mark_lifts(tmp_path_factory):
+    """configs/ with a usable Л6 mark lifting the safeguard (М4, as before 0.10.1) — kept for the comparison after П1 (а:
+    the safeguard acts for the marked too, the default)."""
+    from dentalceph.config import load_config
+
+    dst = tmp_path_factory.mktemp("mark_lifts") / "configs"
+    shutil.copytree(CONFIGS, dst)
+    p = dst / "geometry.yaml"
+    d = yaml.safe_load(p.read_text(encoding="utf-8"))
+    d["ar_shift"]["mark_lifts_safeguard"] = True
+    p.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return load_config(dst)
+
+
+@pytest.fixture(scope="session")
 def cfg_model(tmp_path_factory):
     """configs/ with the deterministic side by the weights of the model (Л2, as in 0.7.0) and no safeguard — for the
     tests of that rule, kept for the comparison after М1 (the default is the rule of К1 until the prior of Л3)."""

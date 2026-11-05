@@ -39,7 +39,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.9"
+   "const": "1.10"
   },
   "module": {
    "type": "object",
@@ -601,6 +601,74 @@
          "null"
         ],
         "description": "те саме лише за точкових оцінок (з розкидом g / D / c у Σ) — для порівняння"
+       },
+       "side": {
+        "enum": [
+         "+",
+         "-"
+        ],
+        "description": "П1 (а): лише коли Ar приховано запобіжником, хоча бік позначено, — бік ('+'/'-'), що його називає позначка (для журналу О2 а)"
+       },
+       "visible_contour": {
+        "enum": [
+         "posterior",
+         "anterior",
+         "plus",
+         "minus"
+        ],
+        "description": "П1 (а): лише коли Ar приховано запобіжником — видимий контур Ar за позначкою, названий так, як його назвали б, коли б Ar показано (для журналу О2 а)"
+       }
+      }
+     },
+     "side_marked_not_used": {
+      "type": "object",
+      "description": "П2 (б, рішення лікаря 06.11): позначку Л6 у виводі не враховано, бо бік позначеного контуру непевний (P(іншого) ≥ other_side_min_probability; здебільшого мала ротація) — Ar оброблено як без позначки; журнал апріорного (О2 а) все одно записує випадок з боком за знаком зсуву позначеного контуру (side_by_sign, visible_contour_by_sign), тож помилки позначки рахуються як помилки апріорного — верхня межа",
+      "properties": {
+       "point": {
+        "type": "string"
+       },
+       "contour": {
+        "enum": [
+         "posterior",
+         "anterior"
+        ]
+       },
+       "reason": {
+        "enum": [
+         "side_uncertain"
+        ]
+       },
+       "side_by_sign": {
+        "enum": [
+         "+",
+         "-"
+        ]
+       },
+       "p_other": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "p_label": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "p_mapping": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "visible_contour_by_sign": {
+        "enum": [
+         "posterior",
+         "anterior",
+         "plus",
+         "minus"
+        ]
        }
       }
      },
@@ -834,10 +902,38 @@
      },
      "prior_check": {
       "type": "object",
-      "description": "О2 (а): запис журналу апріорного з даних на випадку з відомим боком (позначка Л6; з етапу 3 — ще й контур, простежений детектором): той самий випадок, виміряний без позначки (запобіжник для цього виміру знято). known_side — відомий бік (source, visible_contour); without_mark — що вибрало б апріорне: status (shown / hidden_by_safeguard / причина), visible_contour, side_source, p_other і p_source (імовірність, за якою діє правило Н5), other_possible, beyond_limit_share (частка вибірок з другим Ar за Ba — групи покриття О3); agrees — чи збігається з позначкою; prior_chose — бік вибрало апріорне (обидва боки можливі); shown_without_mark — Ar показано б за конфігурації як є; confident — без позначки показувалося б одне значення (P(іншого) < threshold); без особових даних. dentalceph prior-journal підсумовує записи за правилом ar_shift.prior_check. Огляд О: recorded_at — час запису (UTC; порядок «перших 100», випадок, виміряний знову, замінює свій запис); prior — яке апріорне його дало (file, file_sha256, synthetic, dataset, source_sha256: журнал підсумовує одне апріорне); config_hash. Запису немає, коли апріорне не могло взяти участі (S, N чи Ba невпевнені) або бік позначеного контуру за подвоєнням не визначити.",
+      "description": "О2 (а): запис журналу апріорного з даних на випадку з відомим боком (позначка Л6; з етапу 3 — ще й контур, простежений детектором): той самий випадок, виміряний без позначки (запобіжник для цього виміру знято). known_side — відомий бік (source, visible_contour); without_mark — що вибрало б апріорне: status (shown / hidden_by_safeguard / причина), visible_contour, side_source, p_other і p_source (імовірність, за якою діє правило Н5), other_possible, beyond_limit_share (частка вибірок з другим Ar за Ba — групи покриття О3); agrees — чи збігається з позначкою; prior_chose — бік вибрало апріорне (обидва боки можливі); shown_without_mark — Ar показано б за конфігурації як є; confident — без позначки показувалося б одне значення (P(іншого) < threshold); без особових даних. dentalceph prior-journal підсумовує записи за правилом ar_shift.prior_check. Огляд О: recorded_at — час запису (UTC; порядок «перших 100», випадок, виміряний знову, замінює свій запис); prior — яке апріорне його дало (file, file_sha256, synthetic, dataset, source_sha256: журнал підсумовує одне апріорне); config_hash. Запису немає, коли апріорне не могло взяти участі (S, N чи Ba невпевнені). П2 (б): позначка, якої у виводі не враховано (бік контуру непевний), теж дає запис — known_side.source: marked_sign, бік за знаком зсуву; П1 (а): позначений Ar, прихований запобіжником, — теж (with_mark: hidden_by_safeguard).",
       "properties": {
        "known_side": {
-        "type": "object"
+        "type": "object",
+        "description": "source — marked (позначка Л6, бік певний) чи marked_sign (П2 б: позначку у виводі не враховано, бік за знаком зсуву; mark_side_uncertain, mark_p_other — її імовірність іншого боку); visible_contour — відомий видимий контур Ar",
+        "properties": {
+         "source": {
+          "enum": [
+           "marked",
+           "marked_sign"
+          ]
+         },
+         "visible_contour": {
+          "enum": [
+           "posterior",
+           "anterior"
+          ]
+         },
+         "mark_side_uncertain": {
+          "type": "boolean"
+         },
+         "mark_p_other": {
+          "type": [
+           "number",
+           "null"
+          ]
+         }
+        }
+       },
+       "with_mark": {
+        "type": "string",
+        "description": "що показує сам випадок (з позначкою): shown — Ar показано; hidden_by_safeguard — приховано запобіжником (П1 а); інакше — причина not_determined"
        },
        "without_mark": {
         "type": "object"

@@ -473,9 +473,13 @@ def run_one(args) -> dict:
     # ψ 1.5° with a range up to 5.6°, and the safeguard acts there)
     sig_hat = rot.get("level_psi") == "significant"
     if pc_:
-        res["journal"] = {k_: pc_.get(k_) for k_ in ("agrees", "confident", "prior_chose", "shown_without_mark")}
+        res["journal"] = {k_: pc_.get(k_) for k_ in ("agrees", "confident", "prior_chose", "shown_without_mark",
+                                                     "with_mark")}
         res["journal"].update(p_other=(pc_.get("without_mark") or {}).get("p_other"),
-                              status=(pc_.get("without_mark") or {}).get("status"))
+                              status=(pc_.get("without_mark") or {}).get("status"),
+                              known_side={"source": (pc_.get("known_side") or {}).get("source")})
+    # П2 (б): a mark the output did not use has a journal record too — the «marked» groups below are of the marks used
+    marked_used = single_ar and (out["doubling"].get("Ar") or {}).get("side_source") == "marked"
     res["groups"] = [g_ for g_, on in (("old_rule_hidden", single_ar and share is not None and share > 0.05),
                                        ("ar_single_share_le_5", single_ar and share is not None and share <= 0.05),
                                        ("ar_single_psi_ge_5", single_ar and abs(ph.psi_deg) >= 5.0),
@@ -484,11 +488,10 @@ def run_one(args) -> dict:
                                        ("far_side_beyond_ba", single_ar and cr is not None
                                         and sum(x_ is None for x_ in cr) == 1),
                                        ("ar_near_ba", near_ba),
-                                       ("ar_marked", single_ar and (out["doubling"].get("Ar") or {}).get("side_source")
-                                        == "marked"),
-                                       ("ar_marked_share_le_5", single_ar and share_nm is not None
+                                       ("ar_marked", marked_used),
+                                       ("ar_marked_share_le_5", marked_used and share_nm is not None
                                         and share_nm <= 0.05),
-                                       ("ar_marked_share_gt_5", single_ar and share_nm is not None
+                                       ("ar_marked_share_gt_5", marked_used and share_nm is not None
                                         and share_nm > 0.05),
                                        # О3: by what the clinic sees — the ESTIMATED ψ significant, as the safeguard
                                        # judges it (not the true |ψ|), and the share of draws without the mark (the
@@ -571,7 +574,8 @@ def run_one(args) -> dict:
                           ent_a.get("side_source"))
     res["mark"] = None if ph.mark is None else {"set": True, "flags": sorted(f_ for f_ in out["flags"]
                                                                            if f_.startswith("contour_continues")
-                                                                           or f_ == "ar_safeguard_lifted_by_mark")}
+                                                                           or f_ in ("ar_safeguard_lifted_by_mark",
+                                                                                     "ar_safeguard_kept_despite_mark"))}
     # М2, «z не підтягується до норми»: the error of each Ar measure signed toward the value it would have with Ar at
     # the prior's typical position (+ — pulled toward the typical), in degrees and in SDs of the norm
     if ph.truth_typical is not None:
@@ -744,6 +748,9 @@ def coverage(cfg, n: int = 1000, seed: int = 0, sigma_mm: float = 0.5, samples: 
             "marks": {"set": sum(1 for r in runs if r.get("mark")),
                       "lifted": sum(1 for r in runs if "ar_safeguard_lifted_by_mark" in ((r.get("mark") or {})
                                                                                       .get("flags") or [])),
+                      # П1 (а): the safeguard kept for a marked Ar (the mark usable, Ar hidden all the same)
+                      "kept": sum(1 for r in runs if "ar_safeguard_kept_despite_mark" in ((r.get("mark") or {})
+                                                                                         .get("flags") or [])),
                       "not_applicable": sum(1 for r in runs if "contour_continues_into_not_applicable" in
                                             ((r.get("mark") or {}).get("flags") or [])),
                       "conflict": sum(1 for r in runs if "contour_continues_into_conflicts_with_limit" in
@@ -803,7 +810,7 @@ def coverage_doc(cfg, results: dict, labels: dict, n: int, seed: int, sigma_mm: 
     (from NOTES_MARK on) survive a re-run; ``bias`` — a larger run of one variant (И1: bias and width);
     ``prior_meta`` — the prior of Ar the variants of М2 ran with (М2)."""
     se = 100.0 * (0.95 * 0.05 / max(n, 1)) ** 0.5
-    head = ("# Покриття 95 % інтервалів (рішення З1, И1, І2, І3, К1, К3, К4, Л1–Л3, М1–М4, Н2–Н6, О2–О3)\n\n"
+    head = ("# Покриття 95 % інтервалів (рішення З1, И1, І2, І3, К1, К3, К4, Л1–Л3, М1–М4, Н2–Н6, О2–О3, П1–П2)\n\n"
             f"{n} зашумлених 3D-фантомів (`dentalceph coverage`, зерно {seed}; ті самі фантоми в усіх стовпцях з "
             "однаковими параметрами фантома): ротація 0–8° (ψ і φ), природна асиметрія 0–3 мм кожної двобічної "
             "структури (величина рівномірно 0–3 мм, напрям будь-який; стовпець 7 — за тими самими SD, що в модулі, "
@@ -823,11 +830,13 @@ def coverage_doc(cfg, results: dict, labels: dict, n: int, seed: int, sigma_mm: 
             "шумом точок трасування), модуль бере рівномірне апріорне (Л3); у стовпцях 32–55 (М2, Н) генератор бере Ar з "
             "апріорного з даних (Н6: двовимірного), а модуль — теж його (32–37, 40–43, 48–54) чи рівномірне (38–39, "
             "44–47, 55, для порівняння); 34–35, 43, 46–48, 52–53 — генератор зсунутий і ширший, 36–41 — Ar на ±2 SD; "
-            "42–43, 48, 51–53 — запобіжник знято апріорним (Н2); стовпці 31, 54–55 — бік позначено (Л6, М4). "
+            "42–43, 48, 51–53 — запобіжник знято апріорним (Н2); стовпці 31, 54–55, 57 — бік позначено (Л6) і запобіжник "
+            "знято позначкою (М4 — з П1 а лише для порівняння: як вирішено, позначка запобіжника не знімає). "
             "О3: 56–57 — 42 і 54 з прямими контурами, 61–63 — 56 з h Ar рівно середнім модуля, без природної асиметрії "
             "і без обох, 64 — уся сукупність з одним контуром Ar, запобіжник знято апріорним, групи за оціненою ψ; "
-            "О2 (а): 58–60 — уся сукупність з позначеним боком (журнал апріорного; генератор той самий, +1 SD і −1 SD "
-            "×1,5). "
+            "О2 (а): 58–60 — уся сукупність з позначеним боком, як вирішено (П1 а — при значній ψ позначений Ar теж "
+            "приховано; П2 б — непевні позначки в журналі з боком за знаком; журнал апріорного; генератор той самий, "
+            "+1 SD і −1 SD ×1,5). "
             "Масштаб — лінійка (стовпець 11 — без жодного тегу калібрування, клас C: ротація й інтервали за грубим "
             "масштабом, І3; мм-вимірів тоді немає). Шум точок "
             f"σ = {str(sigma_mm).replace('.', ',')} мм; Монте-Карло — {samples} вибірок. Мета: 93–97 % (стрілка — "
@@ -993,7 +1002,8 @@ def prior_markdown(cfg, results: dict, prior_meta: dict | None = None) -> str:
     for vid_m in ("31", "58"):
         marks = (results.get(vid_m) or {}).get("marks")
         if marks:
-            lines += [f"Позначки (стовпець {vid_m}): поставлено {marks['set']}, запобіжник знято {marks['lifted']}, не "
+            lines += [f"Позначки (стовпець {vid_m}): поставлено {marks['set']}, запобіжник знято {marks['lifted']}, "
+                      f"збережено попри позначку (П1 а) — {marks.get('kept', 0)}, не "
                       f"враховано: контури RP уздовж FH ближчі за поріг — {marks['not_applicable']}, бік контуру RP за "
                       f"подвоєнням не визначити (огляд О) — {marks.get('side_uncertain', 0)}, конфлікт із межею Ba "
                       f"(М4) — {marks['conflict']}.", ""]
@@ -1102,19 +1112,24 @@ def _journal_lines(results: dict) -> list:
         return []
     verdict_uk = {"passed": "пройдено", "failed": "**не пройдено**", "collecting": "ще збирається"}
     lines = ["**Журнал апріорного на позначених фантомах (О2 а).** Позначка фантома правильна, тож «хибно» — апріорне без "
-             "позначки взяло б не той бік. Записів — фантомів з позначкою, що її взято; показано б — Ar показано б без "
-             "позначки (за |ψ| ≥ 5° запобіжник сховав би); вибрало апріорне — обидва боки можливі; впевнені — без "
-             "позначки показувалося б одне значення (P(іншого) < 2,5 %). Правило лікаря: перші 100 впевнених, ≥ 6 "
-             "хибних — апріорне не відповідає пацієнтам.", "",
-             "| Варіант | Записів | Показано б | Вибрало апріорне (хибно) | Впевнених (хибно; частка) | Правило: оцінено, "
-             "хибно — висновок |", "| --- | --- | --- | --- | --- | --- |"]
+             "позначки взяло б не той бік; але бік непевної позначки (П2 б: у виводі її не враховано, у журнал — з боком "
+             "за знаком зсуву) може бути й хибним — тоді «хибно» рахується помилка самої позначки. Записів — фантомів з "
+             "позначкою (у дужках — з непевною, П2; з позначкою, але Ar приховано запобіжником, П1 а); показано б — Ar "
+             "показано б без позначки (за |ψ| ≥ 5° запобіжник сховав би); вибрало апріорне — обидва боки можливі; "
+             "впевнені — без позначки показувалося б одне значення (P(іншого) < 2,5 %). Правило лікаря: перші 100 "
+             "впевнених, ≥ 6 хибних — апріорне не відповідає пацієнтам.", "",
+             "| Варіант | Записів (непевна позначка; приховано з позначкою) | Показано б | Вибрало апріорне (хибно) | "
+             "Впевнених (хибно; частка) | З непевною позначкою: впевнених (хибно) | Правило: оцінено, хибно — висновок |",
+             "| --- | --- | --- | --- | --- | --- | --- |"]
     for v_ in vids:
         j = results[v_]["prior_journal"]
         r_ = j["rule"]
+        un_ = j.get("uncertain_marks") or {}
         share = f"{_num(100.0 * j['confident_wrong'] / j['confident'], 1)} %" if j["confident"] else "—"
-        lines.append(f"| {v_} | {j['records']} | {j['shown_without_mark']} | {j['prior_chose']} "
-                     f"({j['prior_chose_wrong']}) | {j['confident']} ({j['confident_wrong']}; {share}) | "
-                     f"{r_['evaluated']}, {r_['wrong']} — {verdict_uk.get(r_['verdict'], r_['verdict'])} |")
+        lines.append(f"| {v_} | {j['records']} ({un_.get('records', '—')}; {j.get('hidden_with_mark', '—')}) | "
+                     f"{j['shown_without_mark']} | {j['prior_chose']} ({j['prior_chose_wrong']}) | {j['confident']} "
+                     f"({j['confident_wrong']}; {share}) | {un_.get('confident', '—')} ({un_.get('confident_wrong', '—')})"
+                     f" | {r_['evaluated']}, {r_['wrong']} — {verdict_uk.get(r_['verdict'], r_['verdict'])} |")
     return lines
 
 

@@ -67,9 +67,9 @@ def test_decisions_z_are_in_config(cfg):
                              "side_rule_with_prior": "most_probable", "other_side_min_probability": 0.025,
                              "base_direction_with_prior": "combine", "safeguard_with_prior": "keep",
                              # О2 (в): the other side's values whenever the prior chose, until the journal (О2 а: 100
-                             # confident cases, ≥ 6 wrong — the prior does not fit); О3: the mark lifts the safeguard
-                             # (М4) until the clinician decides (П1)
-                             "other_side_with_prior": "always", "mark_lifts_safeguard": True,
+                             # confident cases, ≥ 6 wrong — the prior does not fit); П1 (а, 06.11): the mark does not
+                             # lift the safeguard until a check on real data shows a small bias (О3)
+                             "other_side_with_prior": "always", "mark_lifts_safeguard": False,
                              "prior_check": {"confident_cases": 100, "max_wrong": 5},
                              "continuation_points": ["RP", "Go"], "continuation_min_fwd_mm": 0.5,
                              # огляд О: the side of the marked contour with its probability (threshold of Н5)
