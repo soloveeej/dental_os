@@ -1,8 +1,10 @@
 """NFR-05: export-model writes the dataset manifest into meta.licence_note; dental-seg reads it back."""
 
-import torch
+import pytest
 
-from alignerseg.train import export_model
+torch = pytest.importorskip("torch")  # optional extra `train`; the suite must collect without it
+
+from alignerseg.train import export_model  # noqa: E402  (imports torch)
 
 
 def test_licence_note_is_written_and_read(tmp_path):

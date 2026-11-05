@@ -25,12 +25,16 @@ after its script passes a synthetic smoke run), human tasks in parallel. First t
 
 ## What exists
 - Core: `src/alignerseg` (aligner-seg archive of 1.11.2026, with the Phase 1 changes listed in `CHANGELOG.md`).
+- Repository: `packages/dental-seg` of the `dental_os` monorepo (github.com/soloveeej/dental_os, since 5.11.2026);
+  rules of the root `CLAUDE.md` apply on top of this package's. Weights `models/*.pt` are gitignored: copy them
+  from the archive copies listed in the root `models/registry.yaml` (9 tests skip without them).
 - Package `src/dentalseg`: conventions (verified side table), units, documents 2.0 (+ v1 export/import), pipeline,
   jaw check v1 tools (`jawcheck`, CONV-04), frame diagnostics (`framediag`, CONV-05),
   ingest checks, leakage assertion, benchmark harness (bench / summarize / compare with the approved T-20
   margins / calibrate-margins / combine-margins), replicate checks, baseline training split, handedness tool
   (criterion G-26), label stats, CLI (`docs/cli.md`), schemas in `src/dentalseg/schemas` (draft `2.0.0-draft.2`).
-- Tests: `python3 -m pytest -q -p no:cacheprovider tests` (356 passed, `docs/phase2/test_run.txt`; Phase 1's record in
+- Tests: `python3 -m pytest -q -p no:cacheprovider tests` (356 passed, `docs/phase2/test_run.txt`; without torch the
+  torch-only tests skip; Phase 1's record in
   `docs/phase1/test_run_final.txt`); schema
   self-test `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses (`docs/requirements/`, overlay `P1` in

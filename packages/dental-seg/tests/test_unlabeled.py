@@ -8,7 +8,6 @@ import pytest
 from alignerseg.download import zenodo_parse_files
 from alignerseg.fdi import NUM_CLASSES
 from alignerseg.geometry import vertex_to_face_labels
-from alignerseg.infer import swap_sides
 from alignerseg.pseudo import holdout_names, jaw_from_widths
 from alignerseg.synth import generate_jaw, write_unlabeled_dataset
 from alignerseg.unlabeled import import_unlabeled, jaw_from_text, read_index, strip_jaw
@@ -109,6 +108,9 @@ def test_zenodo_file_lists():
 
 
 def test_mirror_probabilities_swap_back():
+    pytest.importorskip("torch")  # alignerseg.infer imports torch (optional extra `train`)
+    from alignerseg.infer import swap_sides
+
     p = np.random.default_rng(0).random((5, NUM_CLASSES))
     q = swap_sides(p)
     assert np.allclose(q[:, 1:9], p[:, 9:17]) and np.allclose(q[:, 0], p[:, 0])

@@ -85,6 +85,7 @@ def _train_lrs(planned, epochs, shrink_from=None, spe=9, warmup_epochs=2, lr=1e-
 
 
 def test_fixed_epochs_repeat_the_budget_shortened_schedule_exactly():
+    pytest.importorskip("torch")  # optional extra `train`
     import inspect
 
     from alignerseg import train as tr
@@ -120,6 +121,7 @@ def _split_1107(tmp_path):
 
 
 def test_the_original_run_must_be_the_baselines_and_follow_a_fixed_plan(tmp_path):
+    pytest.importorskip("torch")  # optional extra `train`
     split = _split_1107(tmp_path)
     base = {"config": BASE_CFG, "best_epoch": 76, "best_metric": BEST}
     orig = tmp_path / "orig" / "metrics.csv"
@@ -185,6 +187,7 @@ def test_after_training_the_replicate_must_follow_its_fixed_plan(tmp_path):
 
 
 def test_replicate_check_before_and_after_training(tmp_path):
+    pytest.importorskip("torch")  # optional extra `train`
     split = tmp_path / "split.json"
     split.write_text(json.dumps({"train": [f"S{i}" for i in range(1107)], "val": [f"V{i}" for i in range(58)], "test": []}))
     assert rp.check(split, 1107, 58)["valid"]
@@ -309,6 +312,7 @@ def _rewrite(path, rows):
 
 
 def test_no_margin_from_failures_or_gaps_in_both_runs_or_different_environments(tmp_path):
+    pytest.importorskip("torch")  # optional extra `train`
     from dentalseg.bench import environment, same_environment
 
     a, b = _runs(tmp_path, 0.0)

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0.dev0 — into the dental_os monorepo (5.11.2026)
+
+- The package now lives at `packages/dental-seg` of `github.com/soloveeej/dental_os` with its history;
+  import names, CLIs and layout unchanged. Pod archives are built from this directory
+  (`git archive --format=zip --prefix=dental-seg/ HEAD:packages/dental-seg`), weights added separately.
+- Tests collect and pass without torch: the seven tests that need it (`test_export_licence`,
+  `test_unlabeled::test_mirror_probabilities_swap_back`, four replicate/schedule tests in
+  `test_ds_gate_decisions`, two training-split tests in `test_ds_gate2`,
+  `test_ds_safety::test_model_outputs_of_the_core_are_marked_auto`) skip with
+  `pytest.importorskip("torch")`, as `test_model` and `test_end_to_end` already did. No behaviour change.
+
 ## 0.2.0.dev0 — Phase 2, stage 1: CONV-04 v1 tools and pod run 2-1 (5.11.2026)
 
 - `dentalseg.jawcheck` (CONV-04 v1, D-42): numbers-only crown and arch features, an L2 logistic regression

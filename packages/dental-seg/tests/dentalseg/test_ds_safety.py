@@ -164,6 +164,7 @@ def test_cli_messages_never_repeat_a_raw_file_name(arch, tmp_path, capsys):
 
 
 def test_model_outputs_of_the_core_are_marked_auto(arch, tmp_path, monkeypatch):
+    pytest.importorskip("torch")  # alignerseg.infer imports torch (optional extra `train`)
     import alignerseg.export as ex
     from alignerseg.infer import predict_file
 

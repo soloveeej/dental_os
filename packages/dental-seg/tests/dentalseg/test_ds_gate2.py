@@ -174,6 +174,7 @@ def _val_metrics(path, vals):
 
 
 def test_training_split_prefers_the_identified_original(tmp_path):
+    pytest.importorskip("torch")  # the checkpoint is written with torch (optional extra `train`)
     orig = tmp_path / "main-run"
     ck = tmp_path / "main_v1.pt"
     _checkpoint(ck, "/workspace/main-run/split.json", "/workspace/main-run/train", epoch=1, best=0.86)
@@ -188,6 +189,7 @@ def test_training_split_prefers_the_identified_original(tmp_path):
 
 
 def test_training_split_rebuilds_when_the_folder_is_another_run(tmp_path):
+    pytest.importorskip("torch")  # the checkpoint is written with torch (optional extra `train`)
     orig = tmp_path / "main-run"
     ck = tmp_path / "main_v1.pt"
     _checkpoint(ck, "/workspace/main-run/split.json", "/workspace/main-run/train", epoch=1, best=0.86)
