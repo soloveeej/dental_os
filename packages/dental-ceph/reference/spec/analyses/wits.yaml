@@ -1,0 +1,12 @@
+analysis: wits
+name_uk: Wits
+version: "1.0"
+measurements:
+  Wits:
+    name_uk: Wits
+    group: sagittal
+    unit: mm
+    kind: proj_dist
+    points: [A, B]
+    line: [M6c, PMc]
+    sign_uk: + AO попереду BO (клас II)

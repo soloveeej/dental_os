@@ -1,0 +1,1498 @@
+"""Landmarks input (pixels) -> measurements, norms, uncertainty -> ``ceph/<ID>_ceph.json``.
+
+Input format: schema/landmarks.schema.json (written by the annotator, by the model, by ``phantom``).
+Output format: schema/ceph.schema.json.  The output is deterministic: no timestamps, Monte-Carlo
+seed derived from the input and the configuration.
+
+Rules applied here (decisions of 30.10 unless noted):
+* millimetres are shown only with a trusted absolute scale; otherwise every coordinate is given in
+  relative units (``xy_relative``) and every mm measure is hidden;
+* how the scale is checked depends on where it comes from (Ж4): S–N when S and N are there; without
+  them a physical calibration is shown with a flag, a single metadata source is checked by the length
+  of U1, and with no check possible the mm are hidden;
+* a landmark with status ``uncertain`` hides everything built from it: measures (also through
+  computed points and sums), the FOP frame and incisor axes for the planner, the rotation estimate;
+* a value measured from a fallback point is never judged against a norm; no z at all for a photo of a
+  film without perspective correction or with contradicting metadata (Ж5);
+* bilateral structures, rotation and the single-contour mixture: bilateral.py (Ж1–Ж3);
+* the review status is derived from the per-landmark confirmations, never taken on trust.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import math
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+from . import DISCLAIMER_UK, SCHEMA_VERSION, __version__
+from . import bilateral as B
+from . import norms as N
+from . import uncertainty as U
+from .analyses import evaluate
+from .config import _MISSING, Config, config_path
+from .geometry import primitives as P
+from .geometry.constructs import build_computed, gnathion_check, gonion_check
+from .geometry.frame import PixelFrame
+
+INPUT_FORMAT = "dentalceph-landmarks"
+HIDDEN = ("hidden_no_scale", "hidden_uncertain_landmark", "hidden_not_determined")
+
+
+class InputError(ValueError):
+    pass
+
+
+def canonical_json(obj) -> str:
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def _seed_json(doc: dict) -> str:
+    """The input for the Monte-Carlo seed: the two contours of a pair in a fixed order (which is which side is
+    unknown anyway, so their order in the file must not move the intervals)."""
+    d = json.loads(canonical_json(doc))
+    for lm in (d.get("landmarks") or {}).values():
+        if isinstance(lm, dict) and isinstance(lm.get("pair_px"), list):
+            lm["pair_px"] = sorted(lm["pair_px"])
+    return canonical_json(d)
+
+
+_INPUT_VALIDATOR = None
+
+
+def _input_validator():
+    """The schema is checked once per process, not on every file (the check itself is the slow part)."""
+    global _INPUT_VALIDATOR
+    if _INPUT_VALIDATOR is None:
+        import jsonschema
+
+        schema = json.loads((Path(__file__).parent / "schema" / "landmarks.schema.json").read_text(encoding="utf-8"))
+        cls = jsonschema.validators.validator_for(schema)
+        cls.check_schema(schema)
+        _INPUT_VALIDATOR = cls(schema)
+    return _INPUT_VALIDATOR
+
+
+def validate_input(doc: dict) -> None:
+    """Schema + what a schema cannot say: finite coordinates, valid covariance matrices."""
+    import jsonschema
+
+    try:
+        err = jsonschema.exceptions.best_match(_input_validator().iter_errors(doc))
+        if err is not None:
+            raise err
+    except jsonschema.ValidationError as e:
+        path = "/".join(str(p) for p in e.absolute_path)
+        raise InputError(f"файл точок не відповідає схемі ({path or 'корінь'}): {e.message}") from None
+    if doc.get("central_ray_px") is not None and not all(math.isfinite(float(x)) for x in doc["central_ray_px"]):
+        raise InputError("central_ray_px: координати мають бути скінченними числами")
+    for code, d in doc["landmarks"].items():
+        coords = [d.get("px"), d.get("contour_tangent_px")] + list(d.get("pair_px") or [])
+        if any(c is not None and not all(math.isfinite(float(x)) for x in c) for c in coords):
+            raise InputError(f"{code}: координати мають бути скінченними числами")
+        if d.get("cov_px") is not None:
+            c = np.asarray(d["cov_px"], float)
+            scale = max(1.0, float(np.max(np.abs(c)))) if np.all(np.isfinite(c)) else 1.0
+            if not np.all(np.isfinite(c)):
+                raise InputError(f"{code}: cov_px має містити скінченні числа")
+            if abs(c[0, 1] - c[1, 0]) > 1e-9 * scale:
+                raise InputError(f"{code}: cov_px має бути симетричною матрицею")
+            if float(np.min(np.linalg.eigvalsh(c))) < -1e-12 * scale:
+                raise InputError(f"{code}: cov_px має бути невід'ємно визначеною (коваріація)")
+
+
+def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, dict]:
+    """Pixel frame and the scale block.  Source class (З6, И5): A — independent physical calibration, B — one
+    metadata source (mm only after a check), C — no mm (angles only; a rough scale only for the σ of points)."""
+    img = doc["image"]
+    sc = doc.get("scale") or {}
+    mirrored = img.get("profile", "right") == "left"
+    method = sc.get("method", "none")
+    info = {"method": method, "plane": sc.get("plane"), "magnification": sc.get("magnification"),
+            "calibration_type": sc.get("calibration_type"), "sources_agreeing": sc.get("sources_agreeing"),
+            "frame_matches_native": sc.get("frame_matches_native"),
+            "source_class": None, "status": "absolute", "hidden_reason": None, "checks": {}, "flags": [],
+            "sigma_rel": None, "class_rule": None, "imager_ratio": None}
+    band = ((cfg.geometry if cfg is not None else {}).get("pixel_spacing_to_imager_ratio")
+            or DEFAULT_IMAGER_RATIO_BAND)
+    cl = _scale_class(method, sc, img, band)
+    cls, why_c, spacing = cl["cls"], cl["why_c"], cl["spacing"]
+    info.update(source_class=cls, class_rule=cl["rule"], imager_ratio=cl["ratio"])
+    if why_c:
+        info["flags"].append(f"scale_class_c:{why_c}")
+    if why_c == "imager_spacing_without_magnification":       # Ж4: ImagerPixelSpacing without M — no scale
+        info["flags"].append("imager_spacing_without_magnification")
+    if cl["flag"]:
+        info["flags"].append(cl["flag"])
+    if cl["conflict"]:
+        info["flags"].append(f"scale_metadata_conflict:{cl['conflict']}")
+    if cl["extra_flag"]:
+        info["flags"].append(cl["extra_flag"])
+    info["ratio_reference"] = cl["ratio_reference"]
+    if cls == "C" and why_c != "sources_disagree" or spacing is None:
+        if spacing is not None:                  # Ж5: the pixel grid is still known (rows / columns)
+            aspect, assumed, src = float(spacing[0]) / float(spacing[1]), False, "pixel_spacing"
+        elif img.get("pixel_aspect_y_over_x") is not None:
+            aspect, assumed, src = float(img["pixel_aspect_y_over_x"]), False, img.get("pixel_aspect_source")
+        else:
+            aspect, assumed, src = 1.0, True, None
+        info.update(status="none", spacing_mm=None, pixel_aspect_assumed=assumed, pixel_aspect_source=src,
+                    pixel_aspect_y_over_x=aspect, source_class="C")
+        if assumed:
+            info["flags"].append("pixel_aspect_assumed_square")
+        return PixelFrame(img["width_px"], img["height_px"], mirrored=mirrored, aspect_y_over_x=aspect), info
+    if sc.get("plane", "midsagittal") != "midsagittal":
+        raise InputError("масштаб має бути приведений до серединно-сагітальної площини (scale.plane: midsagittal)")
+    fr = PixelFrame.from_dicom_pixel_spacing(img["width_px"], img["height_px"], spacing, mirrored)
+    info.update(spacing_mm={"x": fr.spacing_x_mm, "y": fr.spacing_y_mm}, pixel_aspect_assumed=False,
+                pixel_aspect_source="pixel_spacing", pixel_aspect_y_over_x=fr.spacing_y_mm / fr.spacing_x_mm)
+    if cls == "B":
+        info["flags"].append("scale_single_source")
+    if why_c == "sources_disagree":                 # З6: sources disagree > 2 % → class C, mm hidden
+        info["status"], info["hidden_reason"] = "hidden", "scale_sources_disagree"
+    return fr, info
+
+
+
+# И5: ImagerPixelSpacing / PixelSpacing of the cited cephalostats (1.08–1.16); geometry.yaml overrides it
+DEFAULT_IMAGER_RATIO_BAND = (1.08, 1.16)
+EQUAL_SPACING_REL = 1e-3         # PixelSpacing «=» ImagerPixelSpacing: DICOM decimal strings, rounding only (technical)
+
+
+def _scale_class(method: str, sc: dict, img: dict, band=DEFAULT_IMAGER_RATIO_BAND) -> dict:
+    """Class of the scale source (З6, refined by И5).
+
+    A — the nasion-relator ruler (method ruler, or manual / FIDUCIAL on that ruler); ≥ 2 sources agreeing ≤ 2 %;
+        PixelSpacing of type GEOMETRY whose description (0028,0A04) or device profile names the mid-sagittal plane
+        or the ear-rod axis; a ceph synthesised from CBCT (voxels are a physical calibration, the projection is
+        orthogonal — with a flag).
+    B — ImagerPixelSpacing + M; device profile when the frame matches the native matrix; PixelSpacing equal to
+        ImagerPixelSpacing (the detector step) with M from (0018,1114) or the profile — the module divides by M;
+        PixelSpacing ≠ ImagerPixelSpacing with the ratio within the ceph magnification (``band``), with a flag;
+        GEOMETRY without the plane named; FIDUCIAL / manual on another object; no ImagerPixelSpacing, but the device
+        profile documents the PixelSpacing convention.
+    C — no scale; DPI tags; ImagerPixelSpacing without M; resized image; sources disagree > 2 %; a photo or scan of a
+        film without a ruler (З7); PixelSpacing = ImagerPixelSpacing without M; ratio outside ``band``; no
+        ImagerPixelSpacing and no calibration type, nothing documented.
+
+    Returns {cls, why_c, rule, spacing (the mid-sagittal spacing to use), ratio, flag, reading}."""
+    acq = img.get("acquisition")
+    spacing = sc.get("pixel_spacing_mm")
+    res = {"cls": "B", "why_c": None, "rule": None, "spacing": spacing, "ratio": None, "flag": None, "reading": None,
+           "conflict": None, "extra_flag": None, "ratio_reference": None}
+
+    def c_(why):
+        res.update(cls="C", why_c=why, rule=why)
+        return res
+
+    def a_(rule):
+        res.update(cls="A", rule=rule)
+        return res
+
+    def b_(rule, flag=None):
+        res.update(cls="B", rule=rule, flag=flag)
+        return res
+
+    if sc.get("hidden_reason") == "scale_sources_disagree":
+        return c_("sources_disagree")
+    if method == "none" or spacing is None:
+        return c_("no_scale")
+    if method == "dpi":
+        return c_("dpi_tags")
+    if method == "imager_spacing_magnification" and sc.get("magnification") is None:
+        return c_("imager_spacing_without_magnification")
+    if sc.get("frame_matches_native") is False:
+        return c_("resized_image")
+    on_ruler = method == "ruler" or (sc.get("calibration_object") == "nasion_relator_ruler"
+                                     and (method == "manual" or sc.get("calibration_type") == "FIDUCIAL"))
+    # З7: mm from a film only with its ruler — unless a digitised film carries its NominalScannedPixelSpacing (І1:
+    # «PixelSpacing equal to it → M or a ruler; the ratio within 1.08–1.16 → B with a flag»)
+    scanned = acq == "film_scan" and method == "pixel_spacing" and sc.get("nominal_scanned_pixel_spacing_mm") is not None
+    if acq in ("film_photo", "film_scan") and not on_ruler and not scanned:
+        return c_("film_without_ruler")
+    if method == "ruler":
+        return a_("ruler")
+    if int(sc.get("sources_agreeing") or 1) >= 2:
+        return a_("sources_agreeing")
+    if acq == "cbct_synthetic":                  # И5: voxels — a physical calibration, the projection orthogonal
+        res["flag"] = "scale_class_a:cbct_synthetic"
+        return a_("cbct_synthetic")
+    if method == "manual":                       # the operator measured an object (И5)
+        if sc.get("calibration_object") == "nasion_relator_ruler":
+            return a_("manual_nasion_relator_ruler")
+        return b_("manual_other_object", "scale_object_not_nasion_ruler")
+    if method != "pixel_spacing":
+        return b_(method)                        # imager_spacing_magnification with M, device_profile
+    # ---- DICOM PixelSpacing as is (И5, І1). Three tags tell what it is (PS3.3 §10.7.1.1): the calibration type
+    # (0028,0A02), ImagerPixelSpacing (0018,1164) — the step on the detector — and NominalScannedPixelSpacing
+    # (0018,2010) — the step on a digitised film, i.e. in film mm with its magnification; «cannot be determined» only
+    # when all three are absent
+    ps = np.asarray(spacing, float)
+    ctype = sc.get("calibration_type")
+    refs = [(name, np.asarray(sc[key], float)) for name, key in
+            (("imager", "imager_pixel_spacing_mm"), ("nominal_scanned", "nominal_scanned_pixel_spacing_mm"))
+            if sc.get(key) is not None]
+    if img.get("dicom_iod") == "DX" and sc.get("imager_pixel_spacing_mm") is None:
+        # І1: in DX ImagerPixelSpacing is type 1 — without it the export is truncated, whatever else is there
+        res["extra_flag"] = "scale_dx_export_without_imager_pixel_spacing"
+    if refs:
+        res["ratio"] = [float(x) for x in refs[0][1] / ps]
+        res["ratio_reference"] = refs[0][0]
+        lo, hi = float(band[0]) * (1.0 - 1e-9), float(band[1]) * (1.0 + 1e-9)      # bounds included (rounding)
+        for name, ref in refs:
+            ratio = ref / ps
+            if np.all(np.abs(ratio - 1.0) <= EQUAL_SPACING_REL):
+                # the step on the detector / on the film, uncalibrated — needs M ((0018,1114) or the profile) or a
+                # ruler; a calibration type beside it contradicts that — flagged, the conservative reading kept
+                if ctype is not None:
+                    res["conflict"] = "calibration_type_with_detector_spacing"
+                m = sc.get("magnification")
+                rule = "pixel_spacing_is_detector_spacing" if name == "imager" else "pixel_spacing_is_film_spacing"
+                if m is None:
+                    return c_(f"{rule}_without_magnification")
+                res["spacing"] = [float(x) / float(m) for x in ps]
+                return b_(rule, "pixel_spacing_divided_by_magnification")
+            if not np.all((ratio >= lo) & (ratio <= hi)):
+                return c_("pixel_spacing_ratio_outside_ceph_range")
+    elif ctype is None:
+        if sc.get("pixel_spacing_convention_documented"):
+            return b_("pixel_spacing_convention_from_profile", "pixel_spacing_convention_from_profile")
+        return c_("calibration_tags_absent")                         # none of the three
+    if ctype == "GEOMETRY":                      # «an undefined depth in the patient»; the description is then required
+        plane = sc.get("calibration_plane")
+        if plane in ("midsagittal", "ear_rod_axis"):
+            # И5: named by the description (0028,0A04) or the device profile — a plane without its source is not that
+            if sc.get("calibration_plane_source") in ("dicom_0028_0A04", "device_profile"):
+                return a_(f"geometry_{plane}")
+            return b_("geometry_plane_source_not_given", "scale_calibration_plane_source_not_given")
+        return b_("geometry_plane_not_named", "scale_geometry_plane_not_named")
+    if ctype == "FIDUCIAL":
+        if sc.get("calibration_object") == "nasion_relator_ruler":
+            return a_("fiducial_nasion_relator_ruler")
+        return b_("fiducial_other_object", "scale_object_not_nasion_ruler")
+    return b_("pixel_spacing_ratio_in_ceph_range", "pixel_spacing_calibration_plane_unknown")
+
+
+def _scale_class_messages(scale: dict, cfg: Config) -> list:
+    """Why the mm are hidden by the class rules of И5, or how the module turned PixelSpacing into mm."""
+    rule, r = scale.get("class_rule"), scale.get("imager_ratio")
+    ref_name = "NominalScannedPixelSpacing" if scale.get("ratio_reference") == "nominal_scanned" else "ImagerPixelSpacing"
+    lo, hi = cfg.geometry.get("pixel_spacing_to_imager_ratio") or DEFAULT_IMAGER_RATIO_BAND
+    rr = "–".join(f"{x:.3f}".replace(".", ",") for x in sorted(set(round(v, 3) for v in r))) if r else ""
+    band = f"{lo:g}–{hi:g}".replace(".", ",")
+    text = {
+        "pixel_spacing_is_detector_spacing_without_magnification":
+            "PixelSpacing дорівнює ImagerPixelSpacing — за стандартом це некалібрований крок на детекторі, а "
+            "збільшення M ((0018,1114) чи профіль апарата) немає: мм приховано (клас C)",
+        "pixel_spacing_ratio_outside_ceph_range":
+            f"{ref_name} / PixelSpacing = {rr} — поза збільшенням ТРГ {band}: калібрування не до серединної "
+            "площини, мм приховано (клас C)",
+        "calibration_tags_absent":
+            "Немає ні типу калібрування, ні ImagerPixelSpacing, ні NominalScannedPixelSpacing — за стандартом не "
+            "визначити, чи PixelSpacing калібровано, а профіль апарата конвенції не документує: мм приховано (клас C)",
+        "pixel_spacing_is_film_spacing_without_magnification":
+            "PixelSpacing дорівнює NominalScannedPixelSpacing — це крок на оцифрованій плівці (мм плівки зі "
+            "збільшенням), а збільшення M чи лінійки немає: мм приховано (клас C)",
+        "pixel_spacing_is_film_spacing":
+            f"PixelSpacing дорівнює NominalScannedPixelSpacing (крок на плівці): поділено на M = "
+            f"{scale.get('magnification')} (клас B, мм — лише після перевірки)",
+        "pixel_spacing_is_detector_spacing":
+            f"PixelSpacing дорівнює ImagerPixelSpacing (крок на детекторі): поділено на M = {scale.get('magnification')} "
+            "(клас B, мм — лише після перевірки)",
+        "geometry_plane_source_not_given":
+            "Калібрування GEOMETRY: площину названо, але не сказано, звідки (опис (0028,0A04) чи профіль апарата) — "
+            "клас B, мм лише після перевірки",
+    }.get(rule)
+    out = [text] if text else []
+    if "scale_dx_export_without_imager_pixel_spacing" in scale.get("flags", []):
+        out.append("DX без ImagerPixelSpacing (у DX він обов'язковий) — експорт обрізаний; клас — за рештою тегів")
+    if any(f.startswith("scale_metadata_conflict:") for f in scale.get("flags", [])):
+        out.append("Метадані масштабу суперечать одне одному: є тип калібрування, а PixelSpacing дорівнює "
+                   "ImagerPixelSpacing (за стандартом — некалібрований крок на детекторі); узято обережніше прочитання")
+    return out
+
+
+def _u1_usable(cfg, pts, uncertain, patient) -> str | None:
+    """None when U1 (incisal edge → apex) can serve as an anatomical ruler, otherwise the reason (Ж4, З5):
+    natural tooth, closed apex, from 11 years, never with a mixed dentition."""
+    u1_status, age, dent = patient.get("u1_status"), patient.get("age_years"), patient.get("dentition")
+    if u1_status not in (None, "natural"):
+        return f"u1_{u1_status}"
+    if dent == "mixed":
+        return "mixed_dentition"
+    min_age = float(cfg.geometry["u1_length_check"].get("min_age_years", 11))
+    if age is not None and age < min_age:
+        return "u1_root_not_formed_age"
+    if "U1T" not in pts or "U1A" not in pts:
+        return "u1_absent"
+    if {"U1T", "U1A"} & uncertain:
+        return "u1_uncertain"
+    if float(P.dist(pts["U1T"], pts["U1A"])) < 1e-9:
+        return "u1_degenerate"
+    return None
+
+
+def _sn_reference_mm(cfg, age):
+    """З5: expected S–N in true mid-sagittal mm for the rough scale: adults 71 mm on film (Jarabak, ÷ M of the film);
+    8–12 years 60–64 mm (Colombia, M 1.109), linearly by age; 12–18 — linearly between the two (my reading);
+    under 8 years — none.  Unknown age → adult (assumed)."""
+    ref = (cfg.uncertainty.get("rough_scale_for_intervals") or {}).get("sn_reference") or {}
+    ad, ch = ref.get("adult") or {}, ref.get("child") or {}
+    adult = float(ad["film_mm"]) / float(ad["magnification"])
+    if age is None or age >= 18.0:
+        return adult, ("adult" if age is not None else "adult_assumed")
+    lo_a, hi_a = ch["age_years"]
+    lo_mm, hi_mm = ch["device_mm"]
+    m = float(ch["magnification"])
+    if age < lo_a:
+        return None, "under_reference_age"
+    if age <= hi_a:
+        return (lo_mm + (age - lo_a) / (hi_a - lo_a) * (hi_mm - lo_mm)) / m, "child"
+    child12 = hi_mm / m
+    return child12 + (age - hi_a) / (18.0 - hi_a) * (adult - child12), "adolescent_interpolated"
+
+
+def _rough_scale(cfg, pts, uncertain, patient):
+    """Ж5, З5: rough anatomical scale (working units per mm) — only to put σ (mm) into the Monte-Carlo.
+    U1 and S–N are combined with weights 1/σ²; disagreement > 30 % → flag, S–N alone (when S and N are certain).
+    Returns (k, info) or (None, None)."""
+    rs = cfg.uncertainty.get("rough_scale_for_intervals") or {}
+    est = {}
+    # (review 31.10) a zero length — two points on one pixel — gives no estimate, not a scale of 0
+    if rs.get("use_u1", True) and _u1_usable(cfg, pts, uncertain, patient) is None:
+        ku = float(P.dist(pts["U1T"], pts["U1A"])) / float(cfg.geometry["u1_length_check"]["expected_mm"])
+        if ku > 1e-9:
+            est["U1"] = (ku, float(rs.get("u1_rel_sd", 0.11)))
+    sn_ref, sn_src = _sn_reference_mm(cfg, patient.get("age_years"))
+    if sn_ref and "S" in pts and "N" in pts and not ({"S", "N"} & uncertain):
+        kn = float(P.dist(pts["S"], pts["N"])) / sn_ref
+        if kn > 1e-9:
+            est["S-N"] = (kn, float(rs.get("sn_rel_sd", 0.07)))
+    if not est:
+        return None, None
+    info = {"sources": sorted(est), "sn_reference": sn_src if "S-N" in est else None, "flags": []}
+    if len(est) == 2:
+        ku, kn = est["U1"][0], est["S-N"][0]
+        if abs(ku / kn - 1.0) > float(rs.get("disagreement_flag", 0.30)):
+            info["flags"].append("rough_scale_sources_disagree")
+            info["sources"] = ["S-N"]
+            info["sigma_rel"] = est["S-N"][1]
+            return kn, info
+        w = {s_: 1.0 / (k_ * sd) ** 2 for s_, (k_, sd) in est.items()}
+        info["sigma_rel"] = 1.0 / math.sqrt(sum(1.0 / sd ** 2 for _, sd in est.values()))      # І3
+        return sum(w[s_] * est[s_][0] for s_ in est) / sum(w.values()), info
+    info["sigma_rel"] = next(iter(est.values()))[1]
+    return next(iter(est.values()))[0], info
+
+
+def _cov_px_to_mm(cov_px, frame: PixelFrame) -> np.ndarray:
+    sx, sy = frame._sx_sy()
+    j = np.diag([-sx if frame.mirrored else sx, -sy])
+    return j @ np.asarray(cov_px, float) @ j.T
+
+
+def _xy(v) -> list:
+    return [float(v[0]), float(v[1])]
+
+
+def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str | None = None,
+                 sigma_mm: float | None = None, samples: int | None = None, _shadow: bool = False) -> dict:
+    """``_shadow`` — the run of the prior's journal (О2 а) on the same case without its Л6 mark: no journal of its own."""
+    validate_input(doc)
+    doc_in = doc
+    doc = copy.deepcopy(doc)
+    norm_set = norm_set or cfg.default_norm_set
+    if norm_set not in cfg.norm_sets:
+        raise InputError(f"немає набору норм «{norm_set}»")
+    g, u = cfg.geometry, cfg.uncertainty
+    frame, scale = frame_from_input(doc, cfg)
+    flags: list[str] = list(scale["flags"])
+    messages: list[str] = []
+    patient = doc.get("patient") or {}
+    sex, age = patient.get("sex"), patient.get("age_years")
+    dentition = patient.get("dentition")
+    img = doc["image"]
+    acquisition = img.get("acquisition")
+    no_z_reason = None                                  # Ж5, З7: no z for any measure
+    aspect_range = u.get("aspect_ratio_unknown_range") if scale.get("pixel_aspect_assumed") else None
+    if img.get("metadata_conflict"):
+        no_z_reason = "metadata_conflict"
+        flags.append("metadata_conflict")
+        messages.append("Метадані геометрії знімка суперечать одне одному: z не показано")
+    if acquisition == "film_photo":                     # З7: always preliminary
+        flags += ["film_photo", "preliminary"]
+        e = img.get("aspect_error_rel")
+        e_max = float((u.get("film_photo") or {}).get("max_aspect_error_rel", 0.04))
+        if not img.get("perspective_corrected"):
+            no_z_reason = "film_photo_uncorrected"
+            flags.append("film_photo_uncorrected")
+            messages.append("Фото плівки без корекції перспективи: спотворені навіть кути — результат попередній, "
+                            "z не показано")
+        elif e is None or e > e_max:
+            no_z_reason = "film_photo_aspect_uncertain"
+            flags.append("film_photo_aspect_uncertain")
+            messages.append("Фото плівки: похибка відношення сторін після корекції "
+                            + ("невідома" if e is None else f"{e:.0%}") + f" (> {e_max:.0%}) — результат попередній, z не показано")
+        else:
+            aspect_range = [1.0 - float(e), 1.0 + float(e)]
+            messages.append(f"Фото плівки з корекцією перспективи: результат попередній; z — з невизначеністю "
+                            f"відношення сторін ±{e:.0%}")
+        if img.get("correction_sigma_px") is None and img.get("perspective_corrected"):
+            flags.append("film_correction_sigma_not_given")
+    if scale.get("pixel_aspect_assumed"):
+        messages.append("Відношення кроків пікселя невідоме: прийнято 1 : 1, кути й співвідношення — з позначкою; "
+                        "в інтервалах Монте-Карло враховано відношення "
+                        + "–".join(f"{x:g}" for x in u.get("aspect_ratio_unknown_range") or []))
+    if "imager_spacing_without_magnification" in flags:
+        messages.append("ImagerPixelSpacing без збільшення M: масштабу немає (мм приховано), відношення кроків — "
+                        "з кроку пікселя")
+    messages += _scale_class_messages(scale, cfg)
+    fop_variant = doc.get("fop_variant", "PM1")
+    fop_teeth = doc.get("fop_teeth")
+    if dentition == "mixed":
+        flags.append("mixed_dentition")
+        messages.append("Змінний прикус: зубні показники показано без інтерпретації")
+    elif dentition is None:
+        flags.append("dentition_not_stated")
+    if fop_variant != "PM1":
+        flags.append(f"fop_variant_{fop_variant}")
+
+    # ------------------------------------------------------------------ landmarks (module frame)
+    lm_in = doc["landmarks"]
+    computed_given = sorted(set(lm_in) & set(cfg.computed))
+    if computed_given:
+        raise InputError("обчислювані точки не задаються у файлі точок (їх будує модуль): " + ", ".join(computed_given))
+    unknown = sorted(set(lm_in) - set(cfg.landmarks))
+    if unknown:
+        raise InputError("невідомі коди точок: " + ", ".join(unknown))
+    bad_log = sorted({e["landmark"] for e in (doc.get("review") or {}).get("log") or []
+                      if e.get("landmark") is not None and e["landmark"] not in cfg.landmarks})
+    if bad_log:
+        raise InputError("журнал перевірки: невідомі коди точок: " + ", ".join(bad_log))
+    own_h = doc.get("half_width_mm") or {}
+    bad_h = sorted(c for c in own_h if not (cfg.landmarks.get(c) or {}).get("bilateral"))
+    if bad_h:
+        raise InputError("half_width_mm: лише двобічні точки — " + ", ".join(bad_h))
+    pts, pairs, uncertain, supplied_cov, px_used, tangents = {}, {}, set(), {}, {}, {}
+    coincident = set()
+    for code in cfg.landmarks:
+        d = lm_in.get(code)
+        if d is None:
+            continue
+        px = d.get("px")
+        if d.get("contours") is not None and (d.get("pair_px") is not None or not cfg.landmarks[code].get("bilateral")):
+            raise InputError(f"{code}: contours — лише для двобічної точки без pair_px")
+        if d.get("contours") == "coincident":          # И4: the two contours coincide — a pair with d = 0
+            if px is None:
+                raise InputError(f"{code}: contours = coincident — потрібна px (одна точка на спільному контурі)")
+            q = frame.to_model(np.asarray(px, float))
+            pairs[code] = [q, q.copy()]
+            coincident.add(code)
+        if d.get("pair_px") is not None:
+            pairs[code] = [frame.to_model(np.asarray(q, float)) for q in d["pair_px"]]
+            if px is None:                       # bilateral point given only as its two contours
+                px = list((np.asarray(d["pair_px"][0], float) + np.asarray(d["pair_px"][1], float)) / 2.0)
+                flags.append(f"px_from_pair:{code}")
+        if px is None:
+            continue
+        px_used[code] = [float(px[0]), float(px[1])]
+        pts[code] = frame.to_model(np.asarray(px, float))
+        if d.get("contour_tangent_px") is not None:      # direction of a contour through the point (Ar, Ж3)
+            tangents[code] = frame.to_model(np.asarray(px, float) + np.asarray(d["contour_tangent_px"], float)) \
+                - pts[code]
+        if d.get("status", "ok") == "uncertain":
+            uncertain.add(code)
+        if d.get("cov_px") is not None:
+            supplied_cov[code] = _cov_px_to_mm(d["cov_px"], frame)
+    absent = [c for c in cfg.landmarks if c not in pts]
+    # К4: «Ar і RP — різні контури» — on the single contour of RP: false says it is the other side's contour, not the
+    # visible contour of Ar (default true: the visible posterior border is one line from the condyle to the angle)
+    ar_rp = (g.get("ar_shift") or {}).get("ramus") or ["Ar", "RP"]
+    bad_same = sorted(c for c, d in lm_in.items() if d.get("same_contour_as_ar") is not None and c != ar_rp[1])
+    if bad_same:
+        raise InputError("same_contour_as_ar — лише для " + ar_rp[1] + ": " + ", ".join(bad_same))
+    rp_other_side = (lm_in.get(ar_rp[1]) or {}).get("same_contour_as_ar") is False
+    if rp_other_side and not all(c in pts and c not in pairs and c not in uncertain for c in ar_rp):
+        flags.append("same_contour_as_ar_not_applicable")      # it speaks of two single contours only
+        rp_other_side = False
+    # Л6: «the contour of Ar runs into the posterior / anterior contour of RP (or Go)» — on the single contour of Ar,
+    # pointing at a point with two contours: the side of Ar is then that contour's (the reviewer — or a detector that
+    # traces the contour — resolves what the limit of Ba only weighs)
+    allowed_into = list((g.get("ar_shift") or {}).get("continuation_points") or ["RP", "Go"])
+    bad_into = sorted(c for c, d in lm_in.items() if d.get("contour_continues_into") is not None and c != ar_rp[0])
+    if bad_into:
+        raise InputError("contour_continues_into — лише для " + ar_rp[0] + ": " + ", ".join(bad_into))
+    ar_side_mark = (lm_in.get(ar_rp[0]) or {}).get("contour_continues_into")
+    if ar_side_mark is not None:
+        if ar_side_mark.get("point") not in allowed_into:
+            raise InputError(f"contour_continues_into.point — одна з {', '.join(allowed_into)}")
+        pc_ = ar_side_mark["point"]
+        if not (ar_rp[0] in pts and ar_rp[0] not in pairs and ar_rp[0] not in uncertain
+                and pc_ in pairs and pc_ not in coincident and pc_ not in uncertain):
+            flags.append("contour_continues_into_not_applicable")   # one contour of Ar into a point with two
+            # огляд Л (m8): say why, not only the flag
+            why_na = (f"{ar_rp[0]} не з одним контуром" if not (ar_rp[0] in pts and ar_rp[0] not in pairs) else
+                      f"{ar_rp[0]} невпевнений" if ar_rp[0] in uncertain else
+                      f"у {pc_} немає двох контурів" if pc_ not in pairs or pc_ in coincident else
+                      f"{pc_} невпевнений")
+            messages.append(f"Позначку «контур {ar_rp[0]} переходить у контур {pc_}» не враховано ({why_na}): вона "
+                            f"стосується лише {ar_rp[0]} з одним контуром і {pc_} з двома (Л6)")
+            ar_side_mark = None
+    # И4: a single contour of a bilateral point should say «coincide» or «the other is not visible»; unsaid → single
+    contours_unstated = sorted(c for c in pts if cfg.landmarks[c].get("bilateral") and c not in pairs
+                               and c not in uncertain and lm_in[c].get("contours") is None)
+
+    # ------------------------------------------------------------------ scale checks (A1, Ж4)
+    u1_check_used = False
+    if acquisition == "cbct_synthetic":
+        lost = [c for c in ("S", "N", "Po", "Or") if c not in pts]
+        if lost:
+            flags.append("partial_analysis")
+            messages.append("ТРГ з КПКТ: поле зору не охоплює " + ", ".join(lost) + " — частковий аналіз")
+    if frame.absolute and scale["status"] == "absolute":            # classes A and B (З6)
+        lo, hi = g["sn_length_plausible_mm"]
+        if "S" in pts and "N" in pts and not ({"S", "N"} & uncertain):
+            sn = float(P.dist(pts["S"], pts["N"]))
+            scale["sn_length_mm"] = sn
+            ok = lo <= sn <= hi
+            scale["checks"]["sn"] = {"status": "ok" if ok else "failed", "length_mm": sn, "range_mm": [lo, hi]}
+            if not ok:
+                scale["status"], scale["hidden_reason"] = "rejected", "sn_length_out_of_range"
+                messages.append(f"S–N = {sn:.1f} мм поза {lo:g}–{hi:g} мм: масштаб відкинуто, мм приховано")
+        else:
+            flags.append("sn_check_not_possible")
+            why = "S або N невпевнена" if {"S", "N"} & uncertain and "S" in pts and "N" in pts else "немає S або N"
+            scale["checks"]["sn"] = {"status": "not_possible", "reason": why}
+            head = f"Перевірити масштаб за довжиною S–N неможливо ({why})"
+            c1 = g["u1_length_check"]
+            why_u1 = _u1_usable(cfg, pts, uncertain, patient)
+            if why_u1 is not None:
+                scale["checks"]["u1"] = {"status": "not_possible", "reason": why_u1}
+                if scale["source_class"] == "A":
+                    flags.append("scale_check_not_possible")
+                    messages.append(head + f", за U1 теж ({why_u1}): мм показано — клас A, незалежне фізичне "
+                                    "калібрування")
+                else:
+                    scale["status"], scale["hidden_reason"] = "hidden", "no_scale_check"
+                    messages.append(head + "; масштаб з одного джерела метаданих (клас B) нема чим перевірити "
+                                    f"({why_u1}): мм приховано")
+            else:
+                u1_check_used = True
+                length = float(P.dist(pts["U1T"], pts["U1A"]))
+                k = length / float(c1["expected_mm"])
+                blo, bhi = c1["ratio_band"]
+                ok = blo <= k <= bhi
+                scale["checks"]["u1"] = {"status": "ok" if ok else "failed", "length_mm": length, "ratio": k,
+                                         "expected_mm": c1["expected_mm"], "ratio_band": [blo, bhi]}
+                if ok:
+                    flags.append("scale_checked_by_u1")
+                    messages.append(head + f"; масштаб (клас {scale['source_class']}) перевірено за U1: {length:.1f} мм "
+                                    f"(k = {k:.2f}, смуга {blo:g}–{bhi:g})")
+                else:
+                    scale["status"], scale["hidden_reason"] = "rejected", "u1_length_out_of_range"
+                    messages.append(head + f"; довжина U1 = {length:.1f} мм (k = {k:.2f}) поза {blo:g}–{bhi:g}: "
+                                    "масштаб відкинуто, мм приховано")
+                if patient.get("u1_status") is None:
+                    flags.append("u1_status_not_stated")
+    if scale["status"] == "absolute" and frame.absolute:       # З6: σ of the scale in the Monte-Carlo
+        sig_in = (doc.get("scale") or {}).get("sigma_rel")
+        if sig_in is not None:
+            scale["sigma_rel"], scale["sigma_rel_source"] = float(sig_in), "input"
+        elif scale["source_class"] == "B":
+            scale["sigma_rel"], scale["sigma_rel_source"] = float((u.get("scale_sigma_rel") or {}).get("B") or 0.0), "config"
+        else:
+            scale["sigma_rel"], scale["sigma_rel_source"] = 0.0, "not_given"      # flag — only if the MC runs
+    mm_ok = frame.absolute and scale["status"] == "absolute"
+    units = "mm" if mm_ok else "relative"
+    if not mm_ok:
+        flags.append("mm_hidden" if frame.absolute else "scale_none")
+
+    def coords(v) -> dict:
+        """mm when the scale is trusted, otherwise relative units under their own key."""
+        ok = v is not None and bool(np.all(np.isfinite(v)))
+        if mm_ok:
+            return {"mm": _xy(v) if ok else None}
+        return {"mm": None, "xy_relative": _xy(v) if ok else None}
+
+    lm_out = {}
+    tol = float(g.get("pair_midpoint_tolerance_mm", 0.5))
+    for code in cfg.landmarks:
+        if code not in pts:
+            continue
+        d = lm_in[code]
+        entry = {"px": px_used[code], **coords(pts[code]), "source": d.get("source", "unknown"),
+                 "status": d.get("status", "ok"), "confidence": d.get("confidence"),
+                 "confirmed_by_clinician": bool(d.get("confirmed", False)),
+                 "definition_verify": bool(cfg.landmarks[code].get("verify", False))}
+        if cfg.landmarks[code].get("bilateral"):             # И4: what the annotator said about the contours
+            entry["contours"] = "two" if d.get("pair_px") is not None else d.get("contours")
+        if code in pairs:
+            a, b = pairs[code]
+            entry["pair"] = [coords(a), coords(b)]
+            gap = float(np.linalg.norm((a + b) / 2.0 - pts[code]))
+            if mm_ok and gap > tol:
+                messages.append(f"{code}: робоча точка не посередині двох контурів ({gap:.1f} мм)")
+                flags.append(f"pair_midpoint_mismatch:{code}")
+        lm_out[code] = entry
+
+    confirmed_set = {c for c, e in lm_out.items() if e["confirmed_by_clinician"] and e["status"] != "uncertain"}
+
+    # ------------------------------------------------------------------ computed points & checks
+    allpts = build_computed(pts, cfg.computed)
+    computed_out = {}
+    for code in cfg.computed:
+        if code in allpts:
+            v = allpts[code]
+            ok = bool(np.all(np.isfinite(v)))
+            computed_out[code] = {**coords(v), "px": _xy(frame.to_pixels(v)) if ok else None,
+                                  "status": "ok" if ok else "degenerate",
+                                  "definition_verify": bool(cfg.computed[code].get("verify", False))}
+    checks = {}
+    lo_g, hi_g = (g.get("gnathion_check") or {}).get("chord_fraction", [0.25, 0.75])
+    if all(c in pts for c in ("Pog", "Me", "Gn")):
+        chk = gnathion_check(pts["Pog"], pts["Me"], pts["Gn"], lo_g, hi_g)
+        if not mm_ok:
+            chk["side_mm"] = None
+        chk["uncertain_points"] = sorted({"Pog", "Me", "Gn"} & uncertain)
+        checks["gnathion"] = chk
+        if not chk["ok"]:
+            messages.append(f"Gn поза перевіркою (проєкція на хорду Pog–Me поза {lo_g:.0%}–{hi_g:.0%} "
+                            "або не на опуклому боці)")
+            flags.append("gnathion_check_failed")
+    if all(c in pts for c in ("Ar", "RP", "Me", "MT", "Go")):
+        chk = gonion_check(pts["Ar"], pts["RP"], pts["Me"], pts["MT"], pts["Go"])
+        if not mm_ok:
+            chk["tGo"], chk["inside_mm"] = None, None
+        chk["uncertain_points"] = sorted({"Ar", "RP", "Me", "MT", "Go"} & uncertain)
+        checks["gonion"] = chk
+    bad_dirs = []
+    for want, lines in (g.get("expected_directions") or {}).items():
+        for a, b in lines:
+            if a in allpts and b in allpts:
+                uu = P.unit(allpts[b] - allpts[a])
+                if np.all(np.isfinite(uu)) and ((want == "forward" and uu[0] <= 0) or (want == "down" and uu[1] >= 0)):
+                    bad_dirs.append(f"{a}→{b}")
+                    messages.append(f"Лінія {a} → {b} спрямована не {'вперед' if want == 'forward' else 'вниз'}: "
+                                    f"перевірте точки {a} і {b} (можливо, переплутані)")
+    checks["line_directions"] = {"unexpected": bad_dirs}
+    if bad_dirs:
+        flags.append("line_direction_unexpected")
+
+    # ------------------------------------------------------------------ point estimates
+    ids = cfg.report_measurements(report)
+    values = evaluate(cfg, allpts, ids)
+    wanted = [m for m in cfg.measurements if m in values]          # report ids + their dependencies, in order
+
+    resolved, fallback_used = {}, {}
+    for mid in wanted:
+        m, v = cfg.measurements[mid], values[mid]
+        if m.deps:
+            resolved[mid] = set().union(*(resolved[d] for d in m.deps))
+            fallback_used[mid] = any(fallback_used[d] for d in m.deps)
+        else:
+            direct = cfg.measurement_points(mid, with_fallback=False) - set(v.substitutions)
+            resolved[mid] = cfg.computed_closure(direct | set(v.substitutions.values()))
+            fallback_used[mid] = bool(v.substitutions)
+
+    # ------------------------------------------------------------------ working units for σ (Ж5)
+    if mm_ok:
+        unit_per_mm, rough = 1.0, None
+    else:
+        k, kinfo = _rough_scale(cfg, pts, uncertain, patient)
+        unit_per_mm = k
+        rough = None if k is None else {"sources": kinfo["sources"], "sn_reference": kinfo["sn_reference"],
+                                         "units_per_mm": k, "sigma_rel": kinfo["sigma_rel"], "flags": kinfo["flags"],
+                                         "note_uk": "груба анатомічна оцінка — для інтервалів і ротації (І3: у градусах "
+                                                    "±σ; у кожній вибірці Монте-Карло — свій масштаб)"}
+    covs, cov_src, no_sigma, from_point = {}, set(), set(), set()
+    for code in pts:
+        c, src = U.base_covariance(cfg, code, sigma_mm, supplied_cov)
+        if src == "landmark":
+            from_point.add(code)
+        if c is not None and src != "landmark":            # σ in mm → working units
+            c = None if unit_per_mm is None else c * unit_per_mm ** 2
+        if c is None:
+            no_sigma.add(code)
+            continue
+        cov_src.add(src)
+        covs[code] = c
+    if img.get("correction_sigma_px") is not None and acquisition == "film_photo":   # З7: error of the correction
+        sx, sy = frame._sx_sy()
+        extra = np.diag([(float(img["correction_sigma_px"]) * sx) ** 2, (float(img["correction_sigma_px"]) * sy) ** 2])
+        covs = {c_: v_ + extra for c_, v_ in covs.items()}
+
+    # ------------------------------------------------------------------ bilateral structures (B6, Ж1–Ж3, З1–З8)
+    seed = int(hashlib.sha256((_seed_json(doc) + cfg.hash).encode()).hexdigest()[:12], 16)
+    proj = B.projection(cfg, doc, pts, uncertain, frame, unit_per_mm,
+                        rough_rel_sd=float(rough["sigma_rel"]) if rough else 0.0)
+    hw = {c: B.half_width(cfg, c, sex, fop_variant, fop_teeth, own_h, pts, proj.alpha_deg) for c in pts
+          if cfg.landmarks[c].get("bilateral")}
+    bil = B.analyse(cfg, proj, pts, pairs, uncertain, mm_ok, unit_per_mm, covs, hw, tangents, coords,
+                    coincident=coincident,
+                    supplied_cov=from_point, seed=seed, rp_other_side=rp_other_side, ar_side_mark=ar_side_mark)
+    doubling, rotation = bil["doubling"], bil["rotation"]
+    undetermined = bil["undetermined"]
+    flags += bil["flags"]
+    messages += bil["messages"]
+    if bil["det_shift"]:
+        # К1: one side of Ar is impossible at the point estimates — the deterministic output takes the midpoint of
+        # the possible side (Ar, and RP of the same visible contour); the landmarks stay as the annotator put them,
+        # the Monte-Carlo starts from them too (its draws shift them by the mixture)
+        pts_det = {c_: (pts[c_] + bil["det_shift"][c_] if c_ in bil["det_shift"] else pts[c_]) for c_ in pts}
+        allpts = build_computed(pts_det, cfg.computed)
+        values = evaluate(cfg, allpts, ids)
+        for code in cfg.computed:
+            if code in allpts:
+                v = allpts[code]
+                ok = bool(np.all(np.isfinite(v)))
+                computed_out[code] = {**coords(v), "px": _xy(frame.to_pixels(v)) if ok else None,
+                                      "status": "ok" if ok else "degenerate",
+                                      "definition_verify": bool(cfg.computed[code].get("verify", False))}
+        for c_, sh_ in bil["det_shift"].items():
+            if isinstance(doubling.get(c_), dict):
+                doubling[c_]["midpoint_estimate"] = coords(pts_det[c_])
+    values_alt = None
+    if bil.get("det_shift_alt"):
+        # М1: the rule of the deterministic side (К1) and the model (Л2) disagree — the values of the other side, for the
+        # flag and the message (the reported values follow the rule)
+        pts_alt = {c_: (pts[c_] + bil["det_shift_alt"][c_] if c_ in bil["det_shift_alt"] else pts[c_]) for c_ in pts}
+        values_alt = evaluate(cfg, build_computed(pts_alt, cfg.computed), ids)
+    rot_no_z = bool((rotation.get("projection_error_deg") or {}).get("no_z"))
+    rough_rot = rotation.get("status") == "ok" and rotation.get("scale") == "rough"      # І3: the rotation used it
+    # ------------------------------------------------------------------ Monte-Carlo
+    n_samples = int(samples or u.get("samples", 1000))
+    min_samples = int(u.get("min_samples", 500))
+    min_valid = min_samples              # Л4: on the effective number of weighted draws (500 — the MC precision)
+    for code, cov in bil["pair_cov"].items():          # З1: σ of the midpoint of two contours
+        if code in covs:
+            covs[code] = cov
+    fop_jitter = float(u.get("fop_pm2_angle_sigma_deg") or 0.0) if fop_variant != "PM1" else 0.0
+    mixture = bil["mixture"]
+    scale_sigma = float(scale.get("sigma_rel") or 0.0) if mm_ok else 0.0
+    pe_spec = bil["projection_error"]
+    unc_info = {"method": "monte_carlo", "samples": n_samples, "seed": seed, "estimated": False,
+                "units": units, "rough_scale": rough,
+                "sigma_sources": sorted(cov_src), "fop_pm2_angle_sigma_deg": fop_jitter or None,
+                "aspect_ratio_range": list(aspect_range) if aspect_range else None,
+                "scale_sigma_rel": scale_sigma or None,
+                "pair_midpoint_sigma": u.get("pair_midpoint_sigma", "contour_over_sqrt2"),
+                "single_contour_mixture": None, "projection_error": None,
+                "correlations": "independent_landmarks", "landmarks_without_sigma": sorted(no_sigma)}
+    run_reason = None
+    if not mm_ok and unit_per_mm is None:
+        run_reason = "no_absolute_scale"
+    elif not covs:
+        run_reason = "sigma_not_set"
+    elif n_samples < min_samples:
+        run_reason = "too_few_samples"
+    mc = None
+    mc_info = {}
+    if run_reason is None:
+        mc = U.run(cfg, {c: pts[c] for c in pts}, covs, n_samples, seed, ids, fop_jitter, mixture=mixture,
+                   aspect_range=aspect_range, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
+                   proj=proj, sigma_in_pixels=from_point, info=mc_info)
+    if mc is not None and mixture is not None and any(lim_["ess"] < min_valid
+                                                      for lim_ in (mc_info.get("limited") or {}).values()):
+        # review of К, Л4: the effective number of the weighted draws stays below min_samples — Ar «not determined»,
+        # and the run is repeated without it, so that SNA, overjet and the rest keep their intervals
+        for c_, lim_ in mc_info["limited"].items():
+            if lim_["ess"] < min_valid:
+                undetermined[c_] = "too_few_possible_draws"
+                flags.append(f"ar_not_determined:too_few_possible_draws")
+                messages.append(f"{c_} з одним контуром не визначено: за {lim_['rounds']} раундів ефективна кількість "
+                                f"вибірок лише {lim_['ess']:.0f} (середина за Ba чи майже паралельні гілка й основа) — "
+                                f"перевірте точки {c_}, Ba і RP; виміри з {c_} приховано")
+                if isinstance(doubling.get(c_), dict):
+                    doubling[c_].update(status="not_determined", reason="ar_too_few_possible_draws")
+                # огляд Н (m6): what bilateral said about the side of the shown Ar no longer holds
+                gone_ = {"ar_safeguard_lifted_by_prior", "ar_safeguard_lifted_by_mark",
+                         "ar_safeguard_lifted_as_unmarked", "ar_side_from_prior", "ar_side_from_limit",
+                         "ar_side_marked", "ar_side_ambiguous", "ar_side_prior_not_validated"}
+                flags[:] = [f_ for f_ in flags if f_ not in gone_]
+                messages[:] = [m_ for m_ in messages if not (m_.startswith(f"{c_} з одним контуром: ") or
+                                                            m_.startswith(f"{c_} з одним контуром при значній "
+                                                                          "ротації показано") or
+                                                            m_.startswith(f"Бік {c_} неоднозначний"))]
+                if isinstance(doubling.get(c_), dict):
+                    for k_ in ("side_ambiguous", "side_ambiguous_candidate", "side_probability", "other_side_shown",
+                               "visible_contour", "side_source", "midpoint_shift_mm", "midpoint_estimate"):
+                        doubling[c_].pop(k_, None)
+                values_alt = None
+        kept = {c_: sp_ for c_, sp_ in mixture.points.items() if c_ not in undetermined}
+        mixture = B.Mixture(kept, proj, unit_per_mm, {**mixture.meta, "points": sorted(kept)}) if kept else None
+        mc_info = {}
+        mc = U.run(cfg, {c: pts[c] for c in pts}, covs, n_samples, seed, ids, fop_jitter, mixture=mixture,
+                   aspect_range=aspect_range, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
+                   proj=proj, sigma_in_pixels=from_point, info=mc_info)
+    mc_weights = mc_info.get("weights") if mc is not None else None
+    for c_, lim_ in (mc_info.get("limited") or {}).items():
+        # Л2: the draws weighed by the likelihood of one contour of Ar (weight-0 ones dropped, the rounds go on to
+        # the effective number n); the weights say which contour is seen — reported with an estimated rotation only
+        # (without it the doubling, and so the side, is not known: the single-contour intervals are withheld anyway)
+        if isinstance(doubling.get(c_), dict) and bil["omega"].estimated:
+            doubling[c_].update(beyond_limit_share=lim_["beyond_limit_share"],
+                                midpoint_beyond_share=lim_["midpoint_beyond_share"],
+                                p_visible_posterior=lim_["p_visible_posterior"],
+                                ill_conditioned_share=lim_["ill_conditioned_share"])
+            if lim_.get("prior") is not None and isinstance(doubling[c_].get("prior"), dict):
+                doubling[c_]["prior"]["monte_carlo"] = lim_["prior"]      # М2: the side shares with / without it
+        unc_info.setdefault("weighted_draws", {})[c_] = {k_: lim_.get(k_) for k_ in (
+            "draws", "kept", "ess", "rounds", "zero_weight_share", "beyond_limit_share", "midpoint_beyond_share",
+            "ill_conditioned_share", "replenished", "prior")}
+        if not lim_["replenished"]:
+            flags.append(f"mc_draws_not_replenished:{c_}")
+            messages.append(f"{c_}: за {lim_['rounds']} раундів ефективна кількість вибірок лише {lim_['ess']:.0f} з "
+                            f"{n_samples} (середина за Ba чи майже паралельні гілка й основа) — перевірте точки")
+    # Н4, Н5: with the prior from data the side is the most probable one; the other side's values go with it (and the
+    # flag «бік Ar неоднозначний») whenever its probability is ≥ other_side_min_probability (2.5 %: below it the other
+    # side lies outside the 95 % interval, so one value does not contradict the interval) — the probability of the
+    # Monte-Carlo when it ran (the interval the threshold is about), else that of the point estimates
+    ar_c = ((g.get("ar_shift") or {}).get("ramus") or ["Ar"])[0]
+    ent_ar = doubling.get(ar_c) if isinstance(doubling.get(ar_c), dict) else None
+    cand = ent_ar.pop("side_ambiguous_candidate", None) if ent_ar is not None else None
+    if cand is not None:
+        vis_ = ent_ar.get("visible_contour")
+        mc_p = ((ent_ar.get("prior") or {}).get("monte_carlo") or {}).get("p_visible_posterior")
+        if cand.get("rule") == "marked":
+            # огляд О2 (N2): a marked Ar — the Monte-Carlo's weighted share of the visible contour's being the posterior
+            # one (its draws take the mark's side with the mark's probability, and their own rotation, g and h)
+            mc_p = ent_ar.get("p_visible_posterior") if mc is not None else None
+        if mc_p is not None and vis_ in ("posterior", "anterior") and ar_c not in undetermined:
+            p_other, p_src = (1.0 - mc_p) if vis_ == "posterior" else mc_p, "monte_carlo"
+        else:
+            p_other, p_src = cand.get("p_other_point_estimates"), "point_estimates"
+        if p_other is not None and ar_c not in undetermined:
+            ent_ar["side_probability"] = {"chosen": 1.0 - p_other, "other": p_other, "source": p_src,
+                                          "threshold_other": cand["threshold"],
+                                          "other_possible_at_point_estimates": cand["other_possible"]}
+        # О2 (в): until the journal has checked the prior on the clinic's own patients (О2 а) — the other side's values
+        # whenever the PRIOR chose the side (both sides possible at the point estimates), whatever P(other), with the
+        # note «бік вибрало анатомічне апріорне, на ваших пацієнтах ще не перевірене»; where the geometry chose (the
+        # other side impossible at the point estimates) or the mark (Л6) — as before: the rule of Н5
+        # (``other_side_with_prior: threshold`` — that rule everywhere, once the journal has passed)
+        prior_chose = ent_ar.get("side_source") == "likelihood_prior" and bool(cand.get("other_possible"))
+        always = prior_chose and (g.get("ar_shift") or {}).get("other_side_with_prior", "always") == "always"
+        by_thr = p_other is not None and p_other >= cand["threshold"]
+        if p_other is not None and (by_thr or always) and ar_c not in undetermined:
+            # огляд Н (M2): whenever P(other) reaches the threshold — also when the other side is impossible at the
+            # point estimates (its midpoint beyond Ba there) but the Monte-Carlo gives it that much: its values go
+            # with a note.  (M3): model_side — the side the model takes (the larger probability), other_side — the
+            # side not shown
+            mdl = cand["other_side"] if p_other > 0.5 else cand["chosen_side"]
+            info_ = {
+                **{k_: v_ for k_, v_ in cand.items() if k_ not in ("p_other_point_estimates", "chosen_side",
+                                                                 "chosen_visible_contour")},
+                "model_side": mdl, "model_visible_contour": (cand["other_visible_contour"] if p_other > 0.5
+                                                               else cand["chosen_visible_contour"]),
+                "p_other": p_other, "p_source": p_src}
+            ent_ar["other_side_shown"] = {**info_, "because": ("threshold" if by_thr else "prior_not_validated"),
+                                          "prior_not_validated": bool(always)}
+            if by_thr:
+                flags.append("ar_side_ambiguous")
+                ent_ar["side_ambiguous"] = info_
+            if always:
+                flags.append("ar_side_prior_not_validated")
+        else:
+            values_alt = None
+    withheld = set()
+    if mc is not None and mixture is not None and not bil["omega"].estimated \
+            and u.get("without_rotation", "withhold_intervals") == "withhold_intervals":
+        withheld = set(mixture.points)     # И4 (б): no rotation for single contours — their measures without intervals
+        flags.append("intervals_withheld:rotation_not_estimated")
+        unc_info["intervals_withheld"] = sorted(withheld)
+    # И4: «coincide» / «not visible» unsaid — read as one contour; it matters wherever the result rests on it
+    contours_said = contours_unstated if (mm_ok or mc is not None) else []
+    if contours_said:
+        flags.append("contours_not_stated")
+        if withheld & set(contours_said):
+            messages.append("Для " + ", ".join(contours_said) + " не вказано, чи два контури збігаються, чи другого не "
+                            "видно, — прийнято «другого не видно», тож виміри з ними без інтервалу. Якщо контури "
+                            "збігаються, позначте це (contours: coincident): це пара з d ≈ 0 (для Po, Co чи Or з "
+                            "довіреним масштабом — ще й оцінка ротації)")
+    if mc is not None:                  # what the Monte-Carlo alone rested on counts only when it ran
+        # … and only if something it gave was reported: with every single contour withheld, the mixture shaped nothing
+        use = B.merge_use(bil["used"], bil["used_mc"]) if not withheld else bil["used"]
+        if not withheld:
+            flags += bil["flags_mc"]
+        if mm_ok and scale.get("sigma_rel_source") == "not_given":
+            flags.append("scale_sigma_not_given")
+        unmodelled = bil["mc_unmodelled"]
+        if unmodelled:            # review 30.10: no σ of the doubling for these single contours — no intervals
+            flags += [f"single_contour_doubling_not_modelled:{c_}:{r_}" for c_, r_ in sorted(unmodelled.items())]
+            why_uk = {"no_central_ray": "немає Po для центрального променя", "half_width_not_set": "h невідома"}
+            by_why = {}
+            for c_, r_ in sorted(unmodelled.items()):
+                by_why.setdefault(r_, []).append(c_)
+            messages.append("Подвоєння точок з одним контуром не оцінено ("
+                            + "; ".join(f"{why_uk.get(r_, r_)}: {', '.join(cs_)}" for r_, cs_ in by_why.items())
+                            + "): виміри з ними — без інтервалів")
+        if rough:
+            flags += rough["flags"]
+        if mixture is not None and not withheld:
+            unc_info["single_contour_mixture"] = {"points": mixture.meta["points"],
+                                                  "rotation_included": mixture.meta["rotation_included"],
+                                                  "rotation_solutions": len(bil["omega"].solutions),
+                                                  "asymmetry_included": sorted(c_ for c_, sp in mixture.points.items()
+                                                                               if sp.get("asym_sd") is not None)}
+        if pe_spec and bil["omega"].estimated:
+            unc_info["projection_error"] = {"bands_deg": pe_spec["bands"], "per": "angle_measure_independent"}
+    else:
+        use = bil["used"]
+        unc_info["rough_scale"] = rough if rough_rot else None
+        if rough and rough_rot:
+            flags += rough["flags"]
+
+    # К4: one contour of RP taken as the visible contour of Ar (the same side) without the annotator saying so —
+    # it shaped the output when the deterministic side of Ar moved RP too, or the Monte-Carlo's draws were reported
+    rp_shared = mixture is not None and any((sp.get("ar") or {}).get("rp_code") for sp in mixture.points.values())
+    rp_same_assumed = (rp_shared and (lm_in.get(ar_rp[1]) or {}).get("same_contour_as_ar") is None
+                       and (ar_rp[1] in bil["det_shift"] or (mc is not None and not withheld)))
+    # ------------------------------------------------------------------ measurement blocks
+    zcfg = cfg.interpretation.get("z_status") or {}
+    thr = zcfg.get("normal_within")
+    thr_confirmed = not zcfg.get("confirm_by_clinician", True)
+    policy = cfg.norm_sets[norm_set].get("policy") or {}
+    fop_moved = (g.get("fop_line") or [None, None])[1]
+    status_of: dict[str, str] = {}
+    blocks = {}
+    for mid in wanted:
+        m, v = cfg.measurements[mid], values[mid]
+        mflags = list(v.flags)
+        if scale.get("pixel_aspect_assumed") and m.unit != "mm":
+            mflags.append("pixel_aspect_assumed_square")
+        if fop_variant != "PM1" and fop_moved in cfg.point_dependencies(cfg.measurement_points(mid)):
+            mflags.append("fop_pm2" if fop_variant == "PM2" else "fop_variant_other")
+        block = {
+            "name_uk": m.name_uk, "analysis": m.analysis, "group": m.group, "unit": m.unit, "kind": m.kind,
+            "value": None, "status": "ok", "missing_points": [], "hidden_reason": None,
+            "flags": sorted(set(mflags)), "substitutions": dict(v.substitutions), "points_used": sorted(resolved[mid]),
+            "definition_verify": bool(m.spec.get("verify", False)), "open_question": m.spec.get("open_question"),
+            "unconfirmed_points": sorted(p for p in resolved[mid] if p not in confirmed_set),
+            "uncertainty": None, "norm": None, "sign_uk": m.spec.get("sign_uk"), "note_uk": m.spec.get("note_uk"),
+        }
+        dep_states = [status_of[d] for d in m.deps]
+        hidden_dep = next((d for d in m.deps if status_of[d] in HIDDEN), None)
+        if hidden_dep is not None:
+            block["status"], block["hidden_reason"] = status_of[hidden_dep], f"depends_on:{hidden_dep}"
+        elif v.value is None:
+            lost = cfg.computed_closure(v.missing) - set(pts) if v.missing else set()
+            if any(s == "degenerate" for s in dep_states) or (v.status == "missing" and not lost):
+                block["status"] = "degenerate"
+            else:
+                block["status"], block["missing_points"] = "missing", sorted(lost)
+        elif not np.isfinite(float(v.value)):
+            block["status"] = "degenerate"
+        elif m.unit == "mm" and not mm_ok:
+            block["status"], block["hidden_reason"] = "hidden_no_scale", scale.get("hidden_reason") or "scale_none"
+        elif resolved[mid] & uncertain:
+            block["status"], block["hidden_reason"] = "hidden_uncertain_landmark", ",".join(sorted(resolved[mid] & uncertain))
+        elif resolved[mid] & set(undetermined):
+            block["status"] = "hidden_not_determined"
+            block["hidden_reason"] = ",".join(f"{c_}:{undetermined[c_]}" for c_ in sorted(resolved[mid] & set(undetermined)))
+        else:
+            val = float(v.value)
+            block["value"] = val
+            missing_sigma = sorted(resolved[mid] & no_sigma)
+            unmod = sorted(resolved[mid] & set(bil["mc_unmodelled"]))
+            no_rot = sorted(resolved[mid] & withheld)
+            if mc is None:
+                block["uncertainty"] = {"status": "not_estimated", "reason": run_reason}
+            elif no_rot:
+                block["uncertainty"] = {"status": "not_estimated", "reason": "rotation_not_estimated",
+                                        "landmarks": no_rot}
+            elif unmod:
+                block["uncertainty"] = {"status": "not_estimated", "reason": "single_contour_doubling_not_modelled",
+                                        "landmarks": unmod}
+            elif missing_sigma:
+                block["uncertainty"] = {"status": "not_estimated", "reason": "sigma_missing",
+                                        "landmarks_without_sigma": missing_sigma}
+            elif mc.get(mid) is not None:
+                # Л2: the draws weighed by the likelihood of one contour of Ar (weighted percentiles and SD)
+                block["uncertainty"] = U.summarize(val, mc[mid], m.kind, min_valid, weights=mc_weights)
+                if block["uncertainty"].get("status") == "unstable":
+                    mflags.append("uncertainty_unstable")
+                    block["flags"] = sorted(set(mflags))
+        status_of[mid] = block["status"]
+        unc = block["uncertainty"] or {}
+        choice = N.select(cfg, norm_set, mid, sex, age)
+        no_interp = no_z_reason or ("head_rotation_over_10_deg" if rot_no_z and m.unit == "deg" else None) \
+            or ("mixed_dentition" if dentition == "mixed" and m.group == "dental" else None)
+        nb = N.compare(block["value"], m.unit, choice, policy, thr, fallback_used[mid],
+                       unc.get("ci95") if unc.get("status") == "ok" else None, no_interpretation=no_interp)
+        nb["threshold_confirmed"] = thr_confirmed
+        block["norm"] = nb
+        blocks[mid] = block
+    meas_out = {mid: blocks[mid] for mid in ids}
+    if values_alt is not None:
+        _side_ambiguity_message(cfg, meas_out, values_alt, doubling, messages, (g.get("ar_shift") or {}).get("ramus",
+                                                                                                         ["Ar"])[0])
+    for mid, b in meas_out.items():
+        flags += [f"{f}:{mid}" for f in b["flags"] if f not in ("pixel_aspect_assumed_square", "fop_pm2")]
+    estimated = any((b["uncertainty"] or {}).get("status") in ("ok", "unstable") for b in meas_out.values())
+    unc_info["estimated"] = estimated
+    if not estimated:
+        if run_reason is None:
+            run_reason = "sigma_missing" if any((b["uncertainty"] or {}).get("reason") == "sigma_missing"
+                                                for b in meas_out.values()) else "no_estimable_measure"
+        unc_info["reason"] = run_reason
+        flags.append("uncertainty_not_estimated")
+    elif any((b["uncertainty"] or {}).get("status") == "not_estimated" for b in meas_out.values()):
+        flags.append("uncertainty_partial")
+
+    # ------------------------------------------------------------------ reference frame for 3D
+    ref3d = _reference_3d(cfg, allpts, meas_out, fop_variant, fop_teeth, fop_jitter, mm_ok, uncertain)
+
+    # ------------------------------------------------------------------ review (derived, never on trust)
+    rv = doc.get("review") or {}
+    confirmed = sorted(c for c, e in lm_out.items() if e["confirmed_by_clinician"] and e["status"] != "uncertain")
+    for c, e in lm_out.items():
+        if e["confirmed_by_clinician"] and e["status"] == "uncertain":
+            flags.append(f"confirmed_but_uncertain:{c}")
+    derived = ("confirmed" if lm_out and len(confirmed) == len(lm_out)
+               else "partially_confirmed" if confirmed else "auto_unreviewed")
+    declared = rv.get("status")
+    if declared is not None and declared != derived:
+        flags.append("review_status_inconsistent")
+        messages.append(f"Статус перевірки у файлі «{declared}» не відповідає позначкам точок — "
+                        f"узято «{derived}» ({len(confirmed)} з {len(lm_out)} точок підтверджено)")
+    if derived == "auto_unreviewed":
+        flags.append("review_auto_unreviewed")
+
+    orientation = {"profile_in_file": doc["image"].get("profile", "right"), "mirrored": frame.mirrored,
+                   "reference_horizontal": None if proj.horizontal == "image" else proj.horizontal,
+                   "horizontal_inclination_deg": proj.alpha_deg}
+    if proj.horizontal == "FH":
+        orientation["fh_inclination_deg"] = proj.alpha_deg
+
+    out = {
+        "schema_version": SCHEMA_VERSION,
+        "module": {"name": "dental-ceph", "version": __version__},
+        "case_id": doc["case_id"],
+        "config": {"hash": cfg.hash, "report": report, "norm_set": norm_set},
+        "input": {"sha256": hashlib.sha256(canonical_json(doc).encode()).hexdigest(),
+                  "image_sha256": doc["image"].get("sha256")},
+        "image": {"width_px": img["width_px"], "height_px": img["height_px"], "acquisition": acquisition,
+                  "perspective_corrected": img.get("perspective_corrected"),
+                  "metadata_conflict": bool(img.get("metadata_conflict", False))},
+        "scale": scale,
+        "coordinates": {"units": units, "frame_uk": "серединно-сагітальна площина: x вперед, y вгору",
+                        "note_uk": None if mm_ok else "Масштабу немає або він відкинутий: координати у відносних "
+                                                      "одиницях (xy_relative), мм приховано"},
+        "orientation": orientation,
+        "patient": {"sex": sex, "age_years": age, "dentition": dentition},
+        "fop_variant": fop_variant,
+        "fop_teeth": fop_teeth,
+        "versions": _versions(cfg, doc, report, norm_set),
+        "landmarks": lm_out,
+        "landmarks_absent": absent,
+        "computed_landmarks": computed_out,
+        "checks": checks,
+        "doubling": doubling,
+        "rotation": rotation,
+        "measurements": meas_out,
+        "report_sections": [{"title_uk": s["title_uk"], "measurements": list(s["measurements"])}
+                            for s in cfg.report(report)["sections"]],
+        "reference_3d": ref3d,
+        "interpretation": _interpretation(cfg, meas_out, thr, thr_confirmed),
+        "planner_limits": _planner_limits(cfg),
+        "uncertainty": unc_info,
+        "assumptions": _assumptions(cfg, thr, thr_confirmed, scale, dentition, {
+            "half_width_prior_mm.Po": "Po" in use["priors"],
+            "half_width_prior_mm.Or": "Or" in use["priors"],
+            "half_width_prior_mm.L6": "L6" in use["priors"],
+            "half_width_prior_mm.RP": "RP" in use["priors"],
+            "half_width_prior_mm.MT": "MT" in use["priors"],
+            "premolar_interpolation": use["premolar_interp"],
+            "asymmetry_sd_mm": bool(use["asym"]) and (age is None or age >= 18.0),     # Sanders: adolescents
+            "asymmetry_sd_like": bool(use["asym_like"]),
+            "u1_length_check.ratio_band": u1_check_used,
+            "ambiguity_delta_chi2": use["ambiguity"],
+            "ar_shift.min_angle_deg": use["ar_shift"],
+            "ar_shift.second_ar_limit": use["ar_limit"],
+            "ar_shift.q_second_contour_missed": use["ar_q"],
+            "ar_shift.continuation_min_fwd_mm": use["ar_mark"],
+            "ar_shift.mark_side_rule": use["ar_mark_side"],                     # огляд О
+            "ar_shift.midpoint_prior": use["ar_limit"] or use["ar_prior"] or use["ar_prior_direction"],   # Л3, М2, Н3
+            "ar_shift.midpoint_prior_applies_to": use["ar_prior"],
+            "ar_shift.side_rule_with_prior": use["ar_prior_side_rule"],         # Н4, Н5
+            "ar_shift.safeguard_with_prior": use["ar_prior_safeguard"],         # Н2 (only when lifted)
+            "scale_sigma_rel.B": mc is not None and scale.get("sigma_rel_source") == "config",
+            "single_contour_asymmetry": use["single_asym"],
+            "fop_pm2_angle_sigma_deg": bool(fop_jitter) and mc is not None,
+            "z_status.normal_within": any(b["norm"]["z"] is not None or b["norm"]["z_range"] is not None
+                                          for b in meas_out.values()),
+        }, extra=_extra_assumptions(use, scale, patient,
+                                    u1_check_used or ((mc is not None or rough_rot)
+                                                      and "U1" in (rough or {}).get("sources", [])),
+                                    mixture if (mc is not None and not withheld) else None, rotation, acquisition,
+                                    rough if (mc is not None or rough_rot) else None,
+                                    mc is not None and bool(unc_info.get("projection_error")), img,
+                                    mc_ran=mc is not None, contours_unstated=contours_said,
+                                    rp_same_assumed=rp_same_assumed)),
+        "review": {"status": derived, "declared_status": declared, "confirmed_landmarks": confirmed,
+                   "log": rv.get("log") or []},
+        "flags": sorted(set(flags)),
+        "messages_uk": messages,
+        "disclaimer_uk": DISCLAIMER_UK,
+    }
+    if not _shadow:
+        _prior_check(doc_in, cfg, out, report=report, norm_set=norm_set, sigma_mm=sigma_mm, samples=samples)
+    return _clean(out)
+
+
+def _prior_check(doc: dict, cfg: Config, out: dict, **kw) -> None:
+    """О2 (а): the journal of the prior from data on the cases whose side is known — a usable Л6 mark (from stage 3
+    also the contour traced by the detector).  The same case is measured once more without the mark (the safeguard
+    lifted for that run only, so that the prior's choice is there at a significant rotation too) and the record says
+    which side the prior would have chosen, how sure it was (the probability the rule of Н5 takes: the Monte-Carlo's
+    when it ran) and whether that is the marked side.  «Confident» — the cases where without the mark the module would
+    have shown one value: Ar shown under the configuration as it is, the side chosen by the prior (both sides possible
+    at the point estimates) and P(other side) below other_side_min_probability.  No personal data: the record is
+    in the case's own output (its case_id is the pseudonymous one); ``dentalceph prior-journal`` sums them up."""
+    ars = cfg.geometry.get("ar_shift") or {}
+    if ars.get("midpoint_prior", "uniform") != "data" or getattr(cfg, "ar_prior", None) is None:
+        return
+    ar_c = (ars.get("ramus") or ["Ar"])[0]
+    ent = (out.get("doubling") or {}).get(ar_c)
+    if not isinstance(ent, dict) or ent.get("side_source") != "marked":
+        return                          # no mark, or one not taken (conflict with Ba, М4; not applicable, Л6; the
+        #                                 side of the marked contour not known at a small rotation, огляд О)
+    if (ent.get("side_marked") or {}).get("p_other") is None:
+        return                          # огляд О: how sure the side of the marked contour is was not judged (no
+        #                                 spread of its separation) — the side is not «known» enough for the journal
+    known = ent.get("visible_contour")
+    if known not in ("posterior", "anterior"):
+        return
+    d2 = copy.deepcopy(doc)
+    (d2["landmarks"].get(ar_c) or {}).pop("contour_continues_into", None)
+    cfg2 = copy.copy(cfg)
+    cfg2.geometry = {**cfg.geometry, "ar_shift": {**ars, "safeguard_with_prior": "lift"}}
+    sh = measure_case(d2, cfg2, _shadow=True, **kw)
+    if "ar_prior_unavailable" in set(sh.get("flags") or []):
+        return                          # огляд О (m1): the prior could not take part (S, N or Ba uncertain) — no record
+    e2 = (sh.get("doubling") or {}).get(ar_c)
+    e2 = e2 if isinstance(e2, dict) else {}
+    hidden = e2.get("status") == "not_determined"
+    lifted = "ar_safeguard_lifted_by_prior" in set(sh.get("flags") or [])
+    shown = (not hidden) and not (lifted and ars.get("safeguard_with_prior", "keep") != "lift")
+    vis2 = e2.get("visible_contour") if not hidden else None
+    sp = e2.get("side_probability") or {}
+    thr = float(ars.get("other_side_min_probability", 0.025))
+    p_other = sp.get("other")
+    prior_chose = bool(e2.get("side_source") == "likelihood_prior" and sp.get("other_possible_at_point_estimates"))
+    hidden_safeguard = (lifted and not shown and not hidden) or \
+        (hidden and e2.get("reason") == "ar_single_contour_significant_rotation")
+    ent["prior_check"] = {
+        # огляд О (M3): when it was recorded (the order of «the first 100»; a case measured again replaces its record)
+        # and which prior made it (the journal sums up one prior: a widened one (б) or the synthetic one is another)
+        "recorded_at": (now_ := datetime.now(timezone.utc).isoformat(timespec="seconds")),
+        "first_recorded_at": now_,      # огляд О2 (N3): write_case keeps the first time of a case measured again
+        "prior": _prior_identity(cfg), "config_hash": cfg.hash,
+        "known_side": {"source": "marked", "visible_contour": known},
+        "without_mark": {
+            "status": ("hidden_by_safeguard" if hidden_safeguard else
+                       "shown" if not hidden else str(e2.get("reason") or "not_determined")),
+            "visible_contour": vis2, "side_source": e2.get("side_source") if not hidden else None,
+            "p_other": p_other, "p_source": sp.get("source"),
+            "other_possible": sp.get("other_possible_at_point_estimates"),
+            "beyond_limit_share": e2.get("beyond_limit_share")},
+        "agrees": (vis2 == known) if vis2 in ("posterior", "anterior") else None,
+        "prior_chose": prior_chose, "shown_without_mark": bool(shown),
+        "confident": bool(shown and prior_chose and p_other is not None and p_other < thr),
+        "threshold": thr}
+    out["flags"] = sorted(set(out["flags"]) | {"ar_prior_check_recorded"})
+
+
+def _prior_identity(cfg: Config) -> dict:
+    """огляд О (M3): which prior of Ar a journal record was made with — its file under configs/ and that file's sha256
+    (part of the config hash), synthetic or from data, the dataset and the sha256 of its source."""
+    ars = cfg.geometry.get("ar_shift") or {}
+    rel = Path(str(ars.get("midpoint_prior_file") or "")).as_posix()
+    sha = (cfg.files or {}).get(rel)
+    if sha is None:                                   # the key is the resolved relative path; match by the file name
+        sha = next((v for k, v in (cfg.files or {}).items() if Path(k).name == Path(rel).name), None)
+    summ = cfg.ar_prior.summary() if getattr(cfg, "ar_prior", None) is not None else {}
+    return {"file": rel, "file_sha256": sha, "synthetic": bool(summ.get("synthetic")), "dataset": summ.get("dataset"),
+            "source_sha256": summ.get("sha256")}
+
+
+PRIOR_NOT_VALIDATED_UK = "бік вибрало анатомічне апріорне, на ваших пацієнтах ще не перевірене"     # О2 (в), лікар
+
+
+def _p_uk(p: float) -> str:
+    """A probability for a message: two decimals, or «менше 0.01» / «понад 0.99» rather than a rounded 0 or 1."""
+    p = float(p)
+    return "менше 0.01" if p < 0.005 else "понад 0.99" if p > 0.995 else f"{p:.2f}"
+
+
+def _side_ambiguity_message(cfg, meas_out, values_alt, doubling, messages, ar_code: str) -> None:
+    """М1: «бік Ar неоднозначний: значення за правилом К1; якщо видимий контур передній — …°» — each measure shown whose
+    value the other side changes gets ``value_if_other_side``; the doubling entry of Ar lists them too."""
+    changed = {}
+    for mid, b in meas_out.items():
+        va = values_alt[mid].value
+        if b["value"] is None or va is None or not np.isfinite(float(va)):
+            continue
+        if abs(float(va) - float(b["value"])) > 1e-9:
+            b["value_if_other_side"] = float(va)
+            changed[mid] = float(va)
+    ent = doubling.get(ar_code) if isinstance(doubling.get(ar_code), dict) else None
+    if ent is None or not changed:
+        return
+    amb = ent.get("other_side_shown") or ent.get("side_ambiguous") or {}
+    ent["values_if_other_side"] = changed
+    uk = {"posterior": "задній", "anterior": "передній"}
+    chosen = uk.get(ent.get("visible_contour"))
+    other = uk.get(amb.get("other_visible_contour"), "інший")
+    unit_uk = {"deg": "°", "mm": " мм"}
+    vals = ", ".join(f"{cfg.measurements[mid].name_uk.split(' (')[0]} {v:.1f}{unit_uk.get(cfg.measurements[mid].unit, '')}"
+                     for mid, v in changed.items())
+    prior_uk = ("з апріорним положенням Ar з даних, М2" if amb.get("model_prior") == "data"
+                else "за рівномірного апріорного")
+    # огляд О (S1): what the interval says about the other side — only where the measures have one (the Monte-Carlo
+    # ran with Ar); below the threshold it is the shown side's interval, and the other side may lie outside it
+    has_ci = any(((meas_out[mid].get("uncertainty") or {}).get("ci95") is not None) for mid in changed)
+    both_uk = "; інтервал Монте-Карло охоплює обидва боки" if has_ci else ""
+    if amb.get("p_other") is not None:
+        # Н4, Н5 (the prior from data): the side shown — the most probable one by the model with the prior at the point
+        # estimates (or by К1, side_rule_with_prior: k1); the other side whenever P(other) ≥ the threshold; that
+        # probability — the Monte-Carlo's when it ran (огляд Н, m4: it may disagree with the point estimates)
+        p_o = amb["p_other"]
+        src_uk = {"monte_carlo": "за Монте-Карло", "point_estimates": "за точкових оцінок"}.get(amb.get("p_source"), "")
+        how = ("для найімовірнішого боку за моделлю з апріорним за точкових оцінок"
+               if ent.get("side_source") == "likelihood_prior" else
+               "за позначкою Л6" if ent.get("side_source") == "marked" else "за правилом К1")
+        thr_uk = f"{100.0 * float(amb.get('threshold', 0.025)):g} %"
+        if ent.get("side_source") == "marked":
+            # огляд О3 (T2): a marked Ar — its side is the mark's (its own probability in side_marked); what reaches the
+            # threshold is the share of the Monte-Carlo's draws with the midpoint on the other side of the found
+            # contour along the base, not the probability that the other contour is the visible one
+            p_mk = ((ent.get("side_marked") or {}).get("p_other"))
+            messages.append(f"Бік {ar_code} неоднозначний: значення — за позначкою Л6 (видно {chosen} контур"
+                            + (f"; імовірність іншого боку позначки {_p_uk(p_mk)}" if p_mk is not None else "")
+                            + f"), але при малій ротації вибірки Монте-Карло — кожна зі своєю ротацією, g і h — "
+                            f"кладуть середину {ar_code} по інший бік знайденого контуру в частці {_p_uk(p_o)}; тоді "
+                            f"(другий кандидат) — {vals} (Н5: значення другого кандидата показано, бо ця частка не "
+                            f"менша за {thr_uk}{both_uk})")
+            return
+        if amb.get("because") == "prior_not_validated":
+            # О2 (в): the prior chose the side and P(other) is below the threshold — its values shown all the same
+            messages.append(f"Бік {ar_code}: {PRIOR_NOT_VALIDATED_UK} — значення {how} (видно {chosen} контур, "
+                            f"імовірність {_p_uk(1.0 - p_o)} {src_uk}); якщо видимий контур {other} (імовірність "
+                            f"{_p_uk(p_o)}) — {vals} (О2 в: значення іншого боку показано, доки журнал позначених "
+                            "випадків не перевірить апріорне на ваших пацієнтах; за правилом Н5 — лише від "
+                            f"{thr_uk}"
+                            + ("; 95 % інтервал — за показаним боком, тож значення іншого боку можуть лежати поза "
+                               "ним" if has_ci else "") + ")")
+            return
+        messages.append(f"Бік {ar_code} неоднозначний: значення — {how} (видно {chosen} контур, імовірність "
+                        f"{1.0 - p_o:.2f} {src_uk}); якщо видимий контур {other} (імовірність {p_o:.2f}) — {vals}"
+                        + (f", хоча за точкових оцінок середина {ar_code} цього боку лягла б за Ba"
+                           if amb.get("other_possible") is False else "")
+                        + ("; цей бік бере модель з апріорним" if (p_o > 0.5 and ent.get("side_source")
+                                                                    not in ("likelihood_prior", "marked")) else "")
+                        + f" (Н5: інший бік показано, бо його імовірність не менша за {thr_uk}{both_uk})"
+                        + (f"; {PRIOR_NOT_VALIDATED_UK} (О2)" if amb.get("prior_not_validated") else ""))
+        return
+    messages.append(f"Бік {ar_code} неоднозначний: значення "
+                    + (f"за правилом К1 (видно {chosen} контур)" if chosen else "зі знайденого контуру")
+                    + f"; якщо видимий контур {other} — {vals} (цей бік бере модель Л2 {prior_uk}{both_uk})"
+                    + (f"; імовірність іншого боку {amb['p_other']:.2f}" if amb.get("p_other") is not None else ""))
+
+
+def _reference_3d(cfg, allpts, meas_out, fop_variant, fop_teeth, fop_jitter, mm_ok, uncertain):
+    g = cfg.geometry
+    o_code, q_code = g["fop_line"]
+    ref_ids = [m for m in meas_out if cfg.measurements[m].group == "reference_3d"]
+    block = {"fop": {"definition_uk": f"Функціональна оклюзійна площина {o_code} → {q_code} (Jacobson 1976)",
+                     "variant": fop_variant, "teeth": fop_teeth, "extra_angle_sigma_deg": fop_jitter or None},
+             "angles": {m: {"value": meas_out[m]["value"], "uncertainty": meas_out[m]["uncertainty"],
+                            "status": meas_out[m]["status"]} for m in ref_ids},
+             "frame": None, "status": "ok", "reason": None, "units": "mm" if mm_ok else "relative",
+             "points_fop": {}, "hidden_points": [], "incisor_axes": {}}
+    frame_pts = cfg.computed_closure([o_code, q_code])
+    if not (o_code in allpts and q_code in allpts):
+        block["status"], block["reason"] = "missing", "fop_points_absent"
+        return block
+    if frame_pts & uncertain:
+        block["status"], block["reason"] = "hidden_uncertain_landmark", ",".join(sorted(frame_pts & uncertain))
+        return block
+    o, q = allpts[o_code], allpts[q_code]
+    u, n = P.line_frame(o, q)
+    if not np.all(np.isfinite(u)):
+        block["status"], block["reason"] = "degenerate", "fop_degenerate"
+        return block
+    block["frame"] = {"origin": o_code, "x_axis_uk": f"уздовж FOP вперед ({o_code} → {q_code})",
+                      "y_axis_uk": "перпендикуляр до FOP угору"}
+    for code in g.get("planner_points") or []:
+        if code not in allpts:
+            continue
+        if cfg.computed_closure([code]) & uncertain:
+            block["hidden_points"].append(code)
+            continue
+        d = allpts[code] - o
+        block["points_fop"][code] = [float(P.dot(d, u)), float(P.dot(d, n))]
+    for name, tip, apex in (("U1", "U1T", "U1A"), ("L1", "L1T", "L1A")):
+        if tip in allpts and apex in allpts:
+            if {tip, apex} & uncertain:
+                block["incisor_axes"][name] = {"status": "hidden_uncertain_landmark",
+                                               "reason": ",".join(sorted({tip, apex} & uncertain))}
+                continue
+            d = allpts[apex] - allpts[tip]
+            if not np.all(np.isfinite(P.unit(d))):                 # tip and apex coincide
+                block["incisor_axes"][name] = {"status": "degenerate", "reason": "zero_length_axis"}
+                continue
+            block["incisor_axes"][name] = {"status": "ok", "from": tip, "to": apex, "direction": "tip_to_apex",
+                                           "unit_vector_fop": [float(P.dot(P.unit(d), u)), float(P.dot(P.unit(d), n))]}
+    return block
+
+
+def _versions(cfg, doc, report, norm_set) -> dict:
+    """Versions of everything that shaped the result (TZ §8): code, formats, every config file used."""
+    return {
+        "code": __version__,
+        "output_schema": SCHEMA_VERSION,
+        "input_format": doc.get("version"),
+        "landmarks": cfg.versions.get("landmarks"),
+        "analyses": dict(cfg.versions.get("analyses") or {}),
+        "report": (cfg.reports.get(report) or {}).get("version"),
+        "norms": {norm_set: (cfg.norm_sets.get(norm_set) or {}).get("version")},
+        "rules": dict(cfg.versions.get("rules") or {}),
+        "geometry": cfg.geometry.get("version"),
+        "uncertainty": cfg.uncertainty.get("version"),
+        "model": None,                     # landmark model: stage 3
+        "config_hash": cfg.hash,
+    }
+
+
+def _interpretation(cfg, meas_out, thr, thr_confirmed):
+    rules = cfg.interpretation
+    out = {"z_threshold": thr, "z_threshold_confirmed": thr_confirmed, "rules": {}}
+    for name in ("sagittal_class", "vertical_type", "incisors"):
+        r = rules.get(name) or {}
+        res = {"enabled": bool(r.get("enabled")), "result": None}
+        if not r.get("enabled"):
+            res["note_uk"] = "Правило вимкнене до затвердження лікарем"
+        elif name == "sagittal_class":
+            res["result"] = _sagittal_class(r, meas_out)
+        out["rules"][name] = res
+    return out
+
+
+def _sagittal_class(r, meas_out):
+    st = {m: ((meas_out.get(m) or {}).get("norm") or {}).get("status") for m in r.get("uses") or []}
+    for cls in ("class_I", "class_II", "class_III"):
+        cond = (r.get(cls) or {}).get("all") or {}
+        if cond and all(st.get(m) == want for m, want in cond.items()):
+            return cls
+    return r.get("otherwise", "conflict")
+
+
+def _planner_limits(cfg):
+    rules = (cfg.planner_limits.get("rules") or {})
+    return {"rules": {k: {"enabled": bool(v.get("enabled")), "advice_uk": v.get("advice_uk"),
+                          "triggered": None} for k, v in rules.items()},
+            "note_uk": "Межі вимкнені, доки лікар не затвердить числа; з неперевіреного результату — лише підказка"}
+
+
+def _assumptions(cfg, thr, thr_confirmed, scale, dentition, in_use: dict, extra: list | None = None) -> list:
+    """Unconfirmed parameters that actually took part in this case — for the report and the planner.
+    A parameter the code does not know how to track (``in_use`` has no entry) is always listed."""
+    out = []
+    for src, d in (("geometry.yaml", cfg.geometry), ("uncertainty.yaml", cfg.uncertainty)):
+        for k, status in (d.get("unconfirmed") or {}).items():
+            if in_use.get(k, True):
+                v = config_path(d, k)
+                out.append({"parameter": k, "value": None if v is _MISSING else v, "status": status, "config": src})
+    if not thr_confirmed and in_use.get("z_status.normal_within", True):
+        out.append({"parameter": "z_status.normal_within", "value": thr, "status": "confirm_by_clinician",
+                    "config": "rules/interpretation.yaml"})
+    if scale.get("pixel_aspect_assumed"):
+        out.append({"parameter": "pixel_aspect_y_over_x", "value": 1.0, "status": "assumed", "config": None})
+    if dentition is None:                 # TZ §2: the module is for the permanent dentition
+        out.append({"parameter": "dentition", "value": "permanent", "status": "assumed", "config": None})
+    return out + list(extra or [])
+
+
+def _extra_assumptions(use, scale, patient, u1_used: bool, mixture, rotation=None, acquisition=None, rough=None,
+                       pe_applied: bool = False, img=None, mc_ran: bool = False, contours_unstated=(),
+                       rp_same_assumed: bool = False) -> list:
+    """Readings of the decisions made in code (not config values) that shaped this case."""
+    out = []
+
+    def add(parameter, value, status="confirm_by_clinician"):
+        out.append({"parameter": parameter, "value": value, "status": status, "config": None})
+
+    if (rotation or {}).get("ambiguous"):
+        add("rotation_ambiguous_level", "larger_of_plausible_range")
+    if scale.get("sigma_rel_source") == "not_given" and mc_ran:
+        add("scale.sigma_rel", 0.0, "assumed")
+    if scale.get("method") == "device_profile" and scale.get("frame_matches_native") is None \
+            and scale.get("source_class") == "B":
+        add("scale.frame_matches_native", True, "assumed")
+    for s_ in sorted(use["ar_assumed"]):
+        add("ar_shift_direction", s_, "assumed")
+    if u1_used and patient.get("u1_status") is None:
+        add("u1_status", "natural_closed_apex", "assumed")
+    if u1_used and patient.get("age_years") is None:
+        add("age_years", "adult", "assumed")
+    if rough and rough.get("sn_reference") == "adult_assumed":
+        add("rough_scale.sn_reference", "adult", "assumed")
+    if pe_applied:
+        add("projection_error_per_angle", "independent_uniform")
+    if contours_unstated:                                     # И4: «coincide» / «not visible» not said
+        add("contours", "unstated_as_single:" + ",".join(contours_unstated), "assumed")
+    if rp_same_assumed:                                       # К4: «Ar і RP — різні контури» not said
+        add("same_contour_as_ar", True, "assumed")
+    if acquisition == "film_photo" and (img or {}).get("perspective_corrected") \
+            and (img or {}).get("correction_sigma_px") is None:
+        add("image.correction_sigma_px", 0.0, "assumed")
+    return out
+
+
+def _clean(o):
+    """NaN/inf -> None, numpy scalars -> Python (JSON-safe, deterministic)."""
+    if isinstance(o, dict):
+        return {k: _clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_clean(v) for v in o]
+    if isinstance(o, (np.floating, float)):
+        f = float(o)
+        return f if math.isfinite(f) else None
+    if isinstance(o, np.integer):
+        return int(o)
+    if isinstance(o, np.bool_):
+        return bool(o)
+    if isinstance(o, np.ndarray):
+        return _clean(o.tolist())
+    return o
+
+
+def write_case(out: dict, out_dir: str | Path) -> Path:
+    """ceph/<ID>_ceph.json under out_dir.  огляд О2 (N3): a case measured again keeps its place in the journal of the
+    prior — the first time its record was made (``prior_check.first_recorded_at``) is carried over from the output it
+    replaces; the content is the new one."""
+    p = Path(out_dir) / "ceph" / f"{out['case_id']}_ceph.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    for ent in (out.get("doubling") or {}).values():
+        rec = ent.get("prior_check") if isinstance(ent, dict) else None
+        if isinstance(rec, dict) and p.is_file():
+            try:
+                old = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                old = None
+            for e_old in ((old or {}).get("doubling") or {}).values():
+                r_old = e_old.get("prior_check") if isinstance(e_old, dict) else None
+                t_old = (r_old or {}).get("first_recorded_at") or (r_old or {}).get("recorded_at")
+                # огляд О3 (T3): only within the same prior — under another (a widened one, б) its journal starts anew
+                same_prior = ((r_old or {}).get("prior") or {}).get("file_sha256") == \
+                    (rec.get("prior") or {}).get("file_sha256")
+                if t_old and same_prior and \
+                        str(t_old) < str(rec.get("first_recorded_at") or rec.get("recorded_at") or "~"):
+                    rec["first_recorded_at"] = t_old
+    p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    return p

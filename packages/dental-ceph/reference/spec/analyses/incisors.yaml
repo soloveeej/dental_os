@@ -1,0 +1,20 @@
+analysis: incisors
+name_uk: Нахил верхніх різців
+version: "1.0"
+measurements:
+  U1_SN:
+    name_uk: U1–SN
+    group: dental
+    unit: deg
+    kind: axis_angle
+    line: [N, S]
+    axis: [U1A, U1T]
+    sign_uk: більше — U1 проклінований
+  U1_PP:
+    name_uk: U1–PP
+    group: dental
+    unit: deg
+    kind: axis_angle
+    line: [ANS, PNS]
+    axis: [U1A, U1T]
+    sign_uk: більше — U1 проклінований

@@ -1,0 +1,1254 @@
+"""Coverage of the 95 % intervals on noisy 3D phantoms (decision З1: «the check is coverage, not width»).
+
+Each phantom is a random plausible tracing (the true mid-sagittal anatomy, phantoms.random_tracing) turned into
+a 3D head: midline points at depth 0, every bilateral structure as a left and a right point at ±h (h drawn from
+the prior of geometry.yaml) with a natural asymmetry 0–3 mm.  Ar is radiographic (З4, І2): on each side it is the
+true crossing of two CURVED projected contours — that side's posterior ramus contour (through its RP and Ar, bending
+forward above Ar, at the depths of its points) and the single midline contour of the cranial base (an arc through
+the true Ar that ends at Ba) — not the straight-line formula the module uses; a side whose ramus crosses no base
+(beyond Ba) shows no Ar (the residual risk of К1).  One visible contour of Ar and of RP is the same contour (the same
+side) unless ``rp_other_side`` (К4).  The head is
+rotated by ψ about its vertical axis and
+by φ about its AP axis (total rotation 0–8°) around the ear-rod axis, and projected by a point source with an
+unknown device: g ~ U(0, 1) per image axis, D ~ U(1355, 1524) mm, the ear rods N(Po + offset, σ_c) — the same
+priors the module assumes.  Each bilateral structure shows two contours with probability ½, otherwise one of them.
+Every point gets isotropic noise σ; the module is run with that σ.
+
+Truth = the measurement on the true anatomy (a bilateral point = the midpoint of left and right, the definition).
+Target (З1): the 95 % interval covers the truth in 93–97 % of the phantoms; SE of a share on 1000 runs ≈ 0.7 %.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import bilateral as B
+from .analyses import evaluate
+from .geometry import primitives as P
+from .geometry.constructs import build_computed
+from .measure import measure_case
+from .phantoms import random_tracing, tracing_to_input, typical_tracing
+
+
+@dataclass
+class Phantom:
+    doc: dict
+    truth: dict
+    psi_deg: float
+    phi_deg: float
+    g: tuple
+    d_mm: float
+    h_mm: dict | None = None             # drawn half-width of every bilateral structure
+    center: np.ndarray | None = None     # central ray (ear rods), module mm
+    alpha_deg: float = 0.0               # FH inclination of the true anatomy
+    points_mm: dict | None = None        # the image points handed to the module, in the phantom's mm
+    ar_image: dict | None = None         # І2: noise-free projected contours of Ar and their crossings (tests)
+    true_points: dict | None = None      # the true mid-sagittal anatomy (truth of the measures)
+    truth_typical: dict | None = None    # М2: the measures with Ar at the prior's typical position (the «pull» check)
+    ar_draw: dict | None = None          # М2: how Ar was drawn from the prior (r, its mean, z)
+    mark: dict | None = None             # М4: the Л6 mark the phantom set (the contour of RP of Ar's side)
+
+
+def _rot2(v, deg):
+    return P.rotate(np.asarray(v, float), deg)
+
+
+def _asymmetry(cfg, rng, code, model: str, asym_max_mm: float, alpha: float, true2d: dict) -> np.ndarray:
+    """Natural right − left difference of one structure (image frame, mm).
+    uniform — the phantom of З1: magnitude U(0, max), any direction;
+    sanders — per head axis N(0, SD) with the very SD the module assumes (bilateral.asymmetry_sd: Sanders, a
+    neighbour's for the premolars and MT, RP between Go and the condyle by height — И2), the magnitude capped at
+    max. A check of the model against its own prior: it shows consistency, not that the SDs are right (И2)."""
+    if model == "sanders":
+        sd, _ = B.asymmetry_sd(cfg, code, true2d, alpha)
+        if sd is not None:
+            a = _rot2(rng.normal(0.0, 1.0, 2) * np.asarray(sd, float), alpha)
+            n = float(np.linalg.norm(a))
+            return a if n <= asym_max_mm else a * (asym_max_mm / n)
+    t = rng.uniform(0.0, 2 * math.pi)
+    return rng.uniform(0.0, asym_max_mm) * np.array([math.cos(t), math.sin(t)])
+
+
+# Phantom assumption, not a clinical threshold: two contours closer than this look like one — the annotator marks
+# one point and says «the contours coincide» (И4); otherwise the second contour is visible with probability p_two.
+COINCIDE_BELOW_MM = 1.0
+
+# І2, phantom assumptions (not anatomy from a source): the curvature of the cranial-base contour, signed, |1/R| up
+# to BASE_CURVATURE_MAX (R ≥ 60 mm), the contour runs BASE_FORWARD_MM forward of Ar and ends at Ba; the posterior
+# ramus contour bends forward above Ar by RAMUS_BEND_MAX · σ(σ − 1) · |Ar − RP| (σ = 0 at RP, 1 at Ar) and runs up
+# to σ = RAMUS_TOP.
+BASE_CURVATURE_MAX = 1.0 / 60.0
+BASE_FORWARD_MM = 30.0
+RAMUS_BEND_MAX = 0.12
+RAMUS_TOP = 1.6
+CURVE_POINTS = 600
+# огляд О (M4), a phantom assumption too: a ramus that stops short of the base (neither crosses it nor passes behind
+# Ba) has the curvature of the base and the bend of the ramus drawn again, up to RAMUS_REDRAWS times.
+RAMUS_REDRAWS = 10
+
+
+def base_arc(ar, ba, curvature: float, forward_mm: float = BASE_FORWARD_MM, n: int = CURVE_POINTS) -> np.ndarray:
+    """Midline cranial-base contour: a circular arc through Ar and Ba of signed curvature, from ``forward_mm``
+    ahead of Ar (arc length) to Ba, where it ends (the basilar part of the occipital bone).  (n, 2), Ar → Ba last."""
+    ar, ba = np.asarray(ar, float), np.asarray(ba, float)
+    e = ba - ar
+    L = float(np.linalg.norm(e))
+    c = float(curvature)
+    if abs(c) < 1e-9:
+        t0, s_end = e / L, L
+        s_ = np.linspace(-forward_mm, s_end, n)
+        return ar + s_[:, None] * t0
+    th = math.asin(max(-1.0, min(1.0, c * L / 2.0)))
+    t0 = P.rotate(e / L, -math.degrees(th))
+    n0 = P.rotate(t0, 90.0)
+    s_end = 2.0 * th / c
+    s_ = np.linspace(-forward_mm, s_end, n)
+    return ar + (np.sin(c * s_) / c)[:, None] * t0 + ((1.0 - np.cos(c * s_)) / c)[:, None] * n0
+
+
+def ramus_curve(rp, ar, bend: float, forward, top: float = RAMUS_TOP, n: int = CURVE_POINTS):
+    """Posterior ramus contour of one side through RP (σ = 0) and Ar (σ = 1), bending forward above Ar:
+    C(σ) = RP + σ (Ar − RP) + bend · σ(σ − 1) · |Ar − RP| · f, f — the normal of Ar − RP toward ``forward``.
+    Returns the points (n, 2) and σ (n,)."""
+    rp, ar = np.asarray(rp, float), np.asarray(ar, float)
+    d = ar - rp
+    f = P.normal(P.unit(d))
+    if float(np.dot(f, forward)) < 0.0:
+        f = -f
+    sg = np.linspace(0.0, top, n)
+    return rp + sg[:, None] * d + (bend * sg * (sg - 1.0) * float(np.linalg.norm(d)))[:, None] * f, sg
+
+
+def _below_base(pt, base) -> bool:
+    """Which side of the base contour a point lies on — by the normal of the base at its nearest point (the sign only
+    tells the two ends of a ramus apart: the same side — the ramus never reached the base)."""
+    pt = np.asarray(pt, float)
+    j = int(np.argmin(np.linalg.norm(base - pt, axis=1)))
+    t = base[min(j + 1, len(base) - 1)] - base[max(j - 1, 0)]
+    return bool(float((pt - base[j]) @ np.array([-t[1], t[0]])) > 0.0)
+
+
+def first_crossing(path, other):
+    """The first crossing of polyline ``path`` (from its start) with polyline ``other``, or None."""
+    a0, a1 = path[:-1], path[1:]
+    b0, b1 = other[:-1], other[1:]
+    da, db = a1 - a0, b1 - b0
+    best = None
+    for i in range(len(a0)):
+        den = da[i, 0] * db[:, 1] - da[i, 1] * db[:, 0]
+        ok = np.abs(den) > 1e-15
+        if not np.any(ok):
+            continue
+        w = b0 - a0[i]
+        ta = np.where(ok, (w[:, 0] * db[:, 1] - w[:, 1] * db[:, 0]) / np.where(ok, den, 1.0), -1.0)
+        tb = np.where(ok, (w[:, 0] * da[i, 1] - w[:, 1] * da[i, 0]) / np.where(ok, den, 1.0), -1.0)
+        hit = ok & (ta >= 0.0) & (ta <= 1.0) & (tb >= 0.0) & (tb <= 1.0)
+        if np.any(hit):
+            j = int(np.flatnonzero(hit)[np.argmin(ta[hit])])
+            best = a0[i] + ta[j] * da[i]
+            break
+    return best
+
+
+_GEN_PRIORS: dict = {}
+
+
+def generator_prior(cfg):
+    """М2: the prior the generator draws Ar and Co from — the module's own (``cfg.ar_prior``) or, when the module runs
+    with the uniform one (the comparison), the file the configs name (ar_shift.midpoint_prior_file)."""
+    if getattr(cfg, "ar_prior", None) is not None:
+        return cfg.ar_prior
+    from .ar_prior import load_prior
+
+    f = cfg.root / str((cfg.geometry.get("ar_shift") or {}).get("midpoint_prior_file") or "")
+    key = str(f)
+    if key not in _GEN_PRIORS:
+        if not f.is_file():
+            raise FileNotFoundError(f"генератор фантомів: немає апріорного {f} (dentalceph ar-prior-fit)")
+        _GEN_PRIORS[key] = load_prior(f)
+    return _GEN_PRIORS[key]
+
+
+def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: float = 0.5, rot_max_deg: float = 8.0,
+            asym_max_mm: float = 3.0, p_two: float = 0.5, case_id: str = "COV00000",
+            asym_model: str = "uniform", coincide_below_mm: float = COINCIDE_BELOW_MM,
+            mark_coincident: bool = True, scale_class: str | None = None, curved_ar: bool = True,
+            curve_scale: float = 1.0, psi_min_deg: float | None = None, ar_single: bool = False,
+            rp_other_side: bool = False, mark_rp_other: bool = True, phi_min_deg: float | None = None,
+            psi_max_deg: float | None = None, p_two_ar: float | None = None, mark_side: bool = False,
+            ar_prior_gen: dict | None = None, ar_h_at_mean: bool = False) -> Phantom:
+    """One noisy 3D phantom.  A bilateral structure whose two true contours lie closer than ``coincide_below_mm``
+    is seen as one contour and marked «coincide» (one point, И4) — or, with ``mark_coincident`` False, as a single
+    contour without that distinction (what the module got before И4); otherwise both contours are traced with
+    probability ``p_two``, else one of them («the other is not visible»).
+    scale_class "C" — the image comes without any calibration tag (PixelSpacing alone): no trusted mm, the module
+    works with the rough scale (І3).  curved_ar False — straight ramus and base contours (before І2, comparison);
+    curve_scale — the maxima of both curvatures × this (К3 stress test: 2).
+    psi_min_deg — |ψ| drawn from [psi_min, rot_max] (sign random, φ within the total rot_max), for the risk group of К1;
+    ar_single — Ar and RP never shown as two contours (one contour unless they coincide).
+    rp_other_side (К4) — when Ar and RP both show one contour, RP's is the OTHER side's; mark_rp_other — the
+    annotator says so (same_contour_as_ar: false).
+    phi_min_deg, psi_max_deg (Л1) — the tilt group: |φ| from [phi_min, rot_max] (sign random), |ψ| below psi_max
+    (and within the total rot_max).
+    p_two_ar (Л2) — for Ar and RP only: the probability that both contours are traced when both exist (else
+    ``p_two``); 1 − p_two_ar is the generator's q, the share of second contours missed (the stability of the model's
+    q = ½ to q = 0.2 and 0.8).
+    mark_side (М4) — Ar shows one contour and RP two, and the annotator marks which contour of RP the contour of Ar
+    runs into (Л6) — correctly: the one of Ar's side, labelled posterior / anterior along FH of the image points.
+    ar_prior_gen (М2) — the mid-sagittal Ar (and Co) drawn from the distribution of the data (``generator_prior``),
+    not from the anatomy of the phantom: {} the same distribution as the prior; {"shift_sd": δ, "width": κ} — its r
+    shifted by δ residual SDs and κ times wider (a wrong prior); {"at_sd": ±2} — Ar exactly that many SDs from the
+    conditional mean (atypical anatomy).  The truth of the Ar measures with Ar at the prior's typical position is
+    kept for the «pull toward the norm» check."""
+    g_cfg = cfg.geometry
+    true2d = random_tracing(rng, base or typical_tracing())
+    truth_typ, ar_draw = None, None
+    if ar_prior_gen is not None:
+        pri = generator_prior(cfg)
+        co_like = true2d["Co"] - true2d["Ar"]               # without a Co part in the prior: Co moves with Ar
+        ar_new, co_new, ar_draw = pri.draw_ar_co(true2d["S"], true2d["N"], true2d["Ba"], rng,
+                                                 shift_sd=float(ar_prior_gen.get("shift_sd", 0.0)),
+                                                 width=float(ar_prior_gen.get("width", 1.0)),
+                                                 at_sd=ar_prior_gen.get("at_sd"))
+        true2d["Ar"] = ar_new
+        true2d["Co"] = co_new if co_new is not None else ar_new + co_like
+        typ = dict(true2d)
+        typ["Ar"] = pri.typical_ar(true2d["S"], true2d["N"], true2d["Ba"], ar_new)
+        truth_typ = {k: (None if v.value is None else float(v.value))
+                     for k, v in evaluate(cfg, build_computed(typ, cfg.computed)).items()}
+    truth = {k: (None if v.value is None else float(v.value))
+             for k, v in evaluate(cfg, build_computed(true2d, cfg.computed)).items()}
+    alpha = float(P.incl(true2d["Po"], true2d["Or"]))
+    # device and ear rods (the module does not know them)
+    g = rng.uniform(0.0, 1.0, 2)
+    d_src = rng.uniform(*g_cfg["projection"]["source_to_midsagittal_mm"]["unknown_range"])
+    cr = g_cfg["central_ray"]
+    c = true2d[cr["from"]] + _rot2(np.asarray(cr["offset_mm"], float) + rng.normal(0.0, 1.0, 2) * np.asarray(cr["sigma_mm"]),
+                                   alpha)
+    # head rotation: total U(0, rot_max), random direction
+    tot, beta = rng.uniform(0.0, rot_max_deg), rng.uniform(0.0, 2.0 * math.pi)
+    psi, phi = tot * math.cos(beta), tot * math.sin(beta)
+    if psi_min_deg is not None:                  # К1 risk group: |ψ| ≥ psi_min (the draws above stay in the stream)
+        psi = rng.uniform(float(psi_min_deg), rot_max_deg) * (1.0 if rng.random() < 0.5 else -1.0)
+        lim_phi = math.sqrt(max(rot_max_deg ** 2 - psi ** 2, 0.0))
+        phi = rng.uniform(-lim_phi, lim_phi)
+    if phi_min_deg is not None:                  # Л1 tilt group: |φ| ≥ phi_min, |ψ| < psi_max
+        phi = rng.uniform(float(phi_min_deg), rot_max_deg) * (1.0 if rng.random() < 0.5 else -1.0)
+        lim_psi = math.sqrt(max(rot_max_deg ** 2 - phi ** 2, 0.0))
+        if psi_max_deg is not None:
+            lim_psi = min(lim_psi, float(psi_max_deg))
+        psi = rng.uniform(-lim_psi, lim_psi)
+    cp, sp, cf, sf =(math.cos(math.radians(psi)), math.sin(math.radians(psi)), math.cos(math.radians(phi)),
+                      math.sin(math.radians(phi)))
+
+    def project(p2, z):
+        """3D point (image-plane position p2, depth z toward the source) → working mm on the detector."""
+        q = _rot2(np.asarray(p2, float) - c, -alpha)                  # head frame, about the ear-rod axis
+        x, y = q
+        x1, z1 = x * cp + z * sp, -x * sp + z * cp                    # ψ about the head's vertical axis
+        y2, z2 = y * cf - z1 * sf, y * sf + z1 * cf                   # φ about the head's AP axis
+        p_img = _rot2(np.array([x1, y2]), alpha)
+        return c + p_img * (1.0 + g * z2 / (d_src - z2))
+
+    # every bilateral structure: its own half-width and natural asymmetry, a left and a right point in 3D
+    sides = {}
+    ar_code_ = ((g_cfg.get("ar_shift") or {}).get("ramus") or ["Ar", "RP"])[0]
+    for code, d in cfg.landmarks.items():
+        if code in true2d and d.get("bilateral"):
+            h = B.half_width(cfg, code, None, "PM1", None, None, true2d, alpha)
+            hh = max(rng.normal(h["mu"], h["sd"]), 5.0) if h.get("mu") is not None else 40.0
+            if ar_h_at_mean and code == ar_code_ and h.get("mu") is not None:
+                hh = float(h["mu"])      # О3 (the cause of the bias far from Ba): Ar's half-width exactly the module's
+            a = _asymmetry(cfg, rng, code, asym_model, asym_max_mm, alpha, true2d)
+            sides[code] = ((true2d[code] + a / 2.0, +hh), (true2d[code] - a / 2.0, -hh))
+    ars = g_cfg.get("ar_shift") or {}
+    ar_code, rp_code = ars.get("ramus") or ["Ar", "RP"]
+    ba_code = (ars.get("base") or ["Ar", "Ba"])[1]
+    ar_crossing = ar_code in sides and rp_code in sides and ba_code in true2d
+    ar_image = None
+    if ar_crossing:
+        # І2: Ar is radiographic — the true crossing of this side's curved ramus contour with the curved midline
+        # contour of the cranial base, both projected point by point (not the straight-line formula of the module)
+        cs_ = float(curve_scale) * (1.0 if curved_ar else 0.0)
+        fwd = _rot2([1.0, 0.0], alpha)                                 # anterior (profile to the right)
+        proj_ar = [project(*sides[ar_code][k_]) for k_ in (0, 1)]       # each side's Ar, projected with its depth
+        redrawn = 0
+        while True:
+            curv = rng.uniform(-BASE_CURVATURE_MAX, BASE_CURVATURE_MAX) * cs_
+            bend = rng.uniform(0.0, RAMUS_BEND_MAX) * cs_
+            base = base_arc(true2d[ar_code], true2d[ba_code], curv)
+            base_img = np.array([project(q, 0.0) for q in base])
+            rams, crs, short = [], [], []
+            for k in (0, 1):
+                (pa, za), (pr, zr) = sides[ar_code][k], sides[rp_code][k]
+                curve, sg = ramus_curve(pr, pa, bend, fwd)
+                zs = zr + sg * (za - zr)
+                ram_img = np.array([project(q, z_) for q, z_ in zip(curve, zs)])
+                cr_ = first_crossing(ram_img, base_img)
+                if cr_ is None and _below_base(ram_img[0], base_img) == _below_base(ram_img[-1], base_img):
+                    short.append(k)
+                rams.append(ram_img)
+                crs.append(cr_)
+            # 0.10.0, огляд О (M4): a ramus that neither crosses the base nor passes behind its end (Ba) — its two ends
+            # on the same side of the base — stops short of the base: the curved base and the forward-bent ramus run
+            # nearly parallel there, and the radiographic Ar is not defined (0.9.0 counted these as «the far side
+            # beyond Ba»; continuing the ramus straight met the base 11–20 mm from that side's projected Ar).  The
+            # curvature and the bend of this phantom are drawn again (only such phantoms draw more numbers); a ramus
+            # passing behind Ba keeps no crossing — the far side of К1
+            if not short or cs_ == 0.0 or redrawn >= RAMUS_REDRAWS:
+                break
+            redrawn += 1
+        ar_image = {"base": base_img, "ramus": rams, "crossings": crs, "curvature": curv, "bend": bend,
+                    # огляд Н (N1): the true mid-sagittal Ar on the image, noise-free (the base runs through it)
+                    "mid_ar": project(true2d[ar_code], 0.0), "proj_ar": proj_ar, "redrawn": redrawn}
+        for k in short:
+            # still short (straight contours, or RAMUS_REDRAWS draws failed): this side's Ar on the base where its
+            # projected Ar is nearest — a two-sided phantom, not a far side (behind Ba by projection — the far side)
+            j_ = int(np.argmin(np.linalg.norm(base_img - proj_ar[k], axis=1)))
+            if j_ == len(base_img) - 1:
+                ar_image.setdefault("beyond_ba_by_projection", []).append(k)
+            else:
+                ar_image["crossings"][k] = np.asarray(base_img[j_], float)
+                ar_image.setdefault("ar_snapped", []).append(k)
+
+    def side_image(code, k):
+        if code == ar_code and ar_crossing:
+            return ar_image["crossings"][k]
+        p3, z = sides[code][k]
+        return project(p3, z)
+
+    # one visible contour of Ar and of RP is one and the same ramus contour: the same side for both
+    ramus_left = rng.random() < 0.5
+    if ar_crossing and sum(x is not None for x in ar_image["crossings"]) == 1:
+        ramus_left = ar_image["crossings"][0] is not None              # only one side crosses the base
+    pts, pairs, contours = {}, {}, {}
+    for code, d in cfg.landmarks.items():
+        if code not in true2d:
+            continue
+        if not d.get("bilateral"):
+            pts[code] = project(true2d[code], 0.0) + rng.normal(0.0, sigma_mm, 2)
+            continue
+        l0, r0 = side_image(code, 0), side_image(code, 1)
+        seen_two = rng.random() < (p_two if (p_two_ar is None or code not in (ar_code, rp_code)) else p_two_ar)
+        pick_left = rng.random() < 0.5
+        if code in (ar_code, rp_code) and ar_crossing:
+            pick_left = ramus_left
+            if code == rp_code and rp_other_side:      # К4: RP's one contour is the other side's
+                pick_left = not ramus_left
+            if ar_single or mark_side:
+                seen_two = False
+            if mark_side and code == rp_code:          # М4: RP with two contours, so that the mark can be set
+                seen_two = True
+        if l0 is None or r0 is None:                                   # Ar: a side without a crossing
+            if l0 is None and r0 is None:
+                continue                                               # no Ar at all
+            one = l0 if l0 is not None else r0
+            pts[code] = one + rng.normal(0.0, sigma_mm, 2)
+            contours[code] = "single"
+            continue
+        left, right = l0 + rng.normal(0.0, sigma_mm, 2), r0 + rng.normal(0.0, sigma_mm, 2)
+        if float(np.linalg.norm(r0 - l0)) < coincide_below_mm:
+            # one merged contour: one point on it; «coincide» — a pair with d ≈ 0 (И4), or unsaid → single contour
+            pts[code] = (l0 + r0) / 2.0 + rng.normal(0.0, sigma_mm, 2)
+            contours[code] = "coincident" if mark_coincident else "single"
+        elif seen_two:
+            pairs[code] = (left, right)
+            pts[code] = (left + right) / 2.0
+        else:
+            pts[code] = left if pick_left else right
+            contours[code] = "single"
+    if scale_class == "C":
+        doc = tracing_to_input(pts, case_id=case_id, scale_method="pixel_spacing", pairs=pairs, contours=contours)
+        doc["scale"].pop("imager_pixel_spacing_mm", None)          # no calibration tag at all: class C
+    else:
+        doc = tracing_to_input(pts, case_id=case_id, scale_method="ruler", pairs=pairs, contours=contours)
+    doc["patient"]["dentition"] = "permanent"
+    if rp_other_side and mark_rp_other and contours.get(ar_code) == "single" and contours.get(rp_code) == "single" \
+            and rp_code in doc["landmarks"]:
+        doc["landmarks"][rp_code]["same_contour_as_ar"] = False   # К4: the annotator says «different contours»
+    mark = None
+    if mark_side and ar_crossing and contours.get(ar_code) == "single" and rp_code in pairs \
+            and ar_code in doc["landmarks"] and "Po" in pts and "Or" in pts:
+        # М4: the contour of RP on the side of the shown contour of Ar, labelled as the annotator sees the image —
+        # posterior / anterior along FH of the image (Po → Or of the points given)
+        k_vis = 0 if ramus_left else 1
+        rp_vis, rp_oth = side_image(rp_code, k_vis), side_image(rp_code, 1 - k_vis)
+        fwd_img = P.unit(pts["Or"] - pts["Po"])
+        label = "posterior" if float((rp_vis - rp_oth) @ fwd_img) < 0.0 else "anterior"
+        doc["landmarks"][ar_code]["contour_continues_into"] = {"point": rp_code, "contour": label}
+        mark = {"point": rp_code, "contour": label, "side": k_vis,
+                "fwd_separation_mm": abs(float((rp_vis - rp_oth) @ fwd_img))}
+    return Phantom(doc, truth, psi, phi, (float(g[0]), float(g[1])), float(d_src),
+                   {k: float(v[0][1]) for k, v in sides.items()}, c, alpha, pts, ar_image, true2d, truth_typ, ar_draw,
+                   mark)
+
+
+def _covered(value, truth, ci, kind) -> bool:
+    lo, hi = ci
+    if kind == "line_angle":
+        dt = float(P.norm180(truth - value))
+        return lo - value - 1e-9 <= dt <= hi - value + 1e-9
+    return lo - 1e-9 <= truth <= hi + 1e-9
+
+
+def _error(value, truth, kind) -> float:
+    return float(P.norm180(value - truth)) if kind == "line_angle" else float(value - truth)
+
+
+GROUPS = ["old_rule_hidden", "ar_single_share_le_5", "ar_single_psi_ge_5", "ar_single_phi_ge_5_psi_lt_5",
+          "far_side_beyond_ba", "ar_near_ba", "ar_marked", "ar_marked_share_le_5", "ar_marked_share_gt_5",
+          "psi_est_ge_5", "psi_est_ge_5_share_le_5", "psi_est_ge_5_share_gt_5",
+          "ar_single", "ar_single_co_pair", "ar_single_no_co_pair"]
+# the groups of the general tables (the Co split is for the tables of the prior, М2)
+GROUPS_MAIN = [g_ for g_ in GROUPS if g_ not in ("ar_single_co_pair", "ar_single_no_co_pair")]
+GROUP_UK = {"old_rule_hidden": "приховувало правило 5 % (частка вибірок з другим Ar за Ba > 5 %)",
+            "ar_single_share_le_5": "один контур Ar, вибірок з другим Ar за Ba ≤ 5 % (знайдений Ar далі від Ba; Л3)",
+            "ar_single_psi_ge_5": "один контур Ar, |ψ| ≥ 5°",
+            "ar_single_phi_ge_5_psi_lt_5": "один контур Ar, |φ| ≥ 5° при |ψ| < 5° (Л1)",
+            "far_side_beyond_ba": "один контур Ar, бо гілка другого боку не перетинає основу до Ba (проходить за Ba)",
+            "ar_near_ba": "один контур Ar, знайдений Ar ближче 2,5 мм до Ba (огляд К)",
+            "ar_marked": "один контур Ar, бік узято з позначки Л6 (М4)",
+            "ar_marked_share_le_5": "бік позначено, а без позначки вибірок з другим Ar за Ba було б ≤ 5 % (знайдений "
+                                    "Ar далеко від Ba; О3)",
+            "ar_marked_share_gt_5": "бік позначено, а без позначки вибірок з другим Ar за Ba було б > 5 % (знайдений "
+                                    "Ar ближче до Ba; О3)",
+            "psi_est_ge_5": "один контур Ar, ОЦІНЕНА ψ значна — де діє запобіжник (верхня межа правдоподібного "
+                            "діапазону ≥ 5°; те, що бачить клініка; О3)",
+            "psi_est_ge_5_share_le_5": "оцінена ψ значна і вибірок з другим Ar за Ba (без позначки) ≤ 5 % — знайдений "
+                                       "Ar далеко від Ba (О3)",
+            "psi_est_ge_5_share_gt_5": "оцінена ψ значна і вибірок з другим Ar за Ba (без позначки) > 5 % (О3)",
+            "ar_single_co_pair": "один контур Ar, Co з двома контурами (апріорне — регресія на Co, М2)",
+            "ar_single_no_co_pair": "один контур Ar, Co без двох контурів (апріорне — модель r, М2)",
+            "ar_single": "один контур Ar (усі)"}
+AR_MEASURES = ["N_S_Ar", "S_Ar_Go", "Ar_Go_Me"]
+
+REGIMES = {"joint_fit": "≥ 2 пари", "single_pair_tied": "1 пара", "single_pair_tilt_zero": "1 пара",
+           "lone_ar_pair": "1 пара Ar", None: "без пар"}
+REGIME_ORDER = ["≥ 2 пари", "1 пара", "1 пара Ar", "без пар"]
+
+
+def run_one(args) -> dict:
+    cfg, seed, sigma_mm, samples, kw = args
+    rng = np.random.default_rng(seed)
+    ph = phantom(cfg, rng, sigma_mm=sigma_mm, case_id=f"COV{seed % 10 ** 8:08d}", **kw)
+    out = measure_case(ph.doc, cfg, sigma_mm=sigma_mm, samples=samples)
+    rot = out["rotation"]
+    res = {"total_deg": math.hypot(ph.psi_deg, ph.phi_deg), "covered": {}, "stats": {}, "withheld": [],
+           "regime": REGIMES.get(rot.get("mc_rotation") if rot["status"] == "ok" else None, "без пар"),
+           "n_pairs": len(rot.get("pairs_used") or []),
+           "coincident": sorted(c for c, d in ph.doc["landmarks"].items() if d.get("contours") == "coincident")}
+    for mid, m in out["measurements"].items():
+        u = m["uncertainty"] or {}
+        if m["value"] is None or ph.truth.get(mid) is None:
+            continue
+        if u.get("reason") == "rotation_not_estimated":
+            res["withheld"].append(mid)
+        if u.get("status") != "ok":
+            continue
+        res["covered"][mid] = _covered(m["value"], ph.truth[mid], u["ci95"], m["kind"])
+        lo, hi = u["ci95"]
+        res["stats"][mid] = (_error(m["value"], ph.truth[mid], m["kind"]), float(u["sd"]), float(hi - lo),
+                             float((lo + hi) / 2.0 - m["value"]))
+    res["rotation_estimated"] = rot["status"] == "ok"
+    res["psi_est"] = rot["psi_deg"]
+    # К1: the groups the check is asked for — what the former 5 % rule hid (share of impossible draws > 5 %), one
+    # contour of Ar at |ψ| ≥ 5°, and one side's ramus crossing the base only beyond Ba (that side shows no Ar)
+    single_ar = (ph.doc["landmarks"].get("Ar") or {}).get("contours") == "single"
+    share = ((out["uncertainty"].get("weighted_draws") or {}).get("Ar") or {}).get("beyond_limit_share")
+    cr = (ph.ar_image or {}).get("crossings")
+    near_ba = single_ar and "Ba" in ph.points_mm and "Ar" in ph.points_mm and \
+        float(np.linalg.norm(ph.points_mm["Ba"] - ph.points_mm["Ar"])) < 2.5
+    co_lm = ph.doc["landmarks"].get("Co") or {}
+    co_pair = "pair_px" in co_lm or co_lm.get("contours") == "coincident"
+    # О2 (а): the journal of the prior on a marked case — and, for О3, the share of draws with the second Ar beyond Ba
+    # the module would have had WITHOUT the mark (the same «found Ar far from / near Ba» split as for the unmarked)
+    pc_ = (out["doubling"].get("Ar") or {}).get("prior_check") if isinstance(out["doubling"].get("Ar"), dict) else None
+    share_nm = (pc_.get("without_mark") or {}).get("beyond_limit_share") if pc_ else None
+    share_any = share_nm if pc_ else share
+    # огляд О (M1): «what the clinic sees» is what the safeguard acts on — the level of ψ judged on the upper end of
+    # the plausible range (rotation.level_psi), not |ψ| of the best solution alone (an ambiguous rotation can have
+    # ψ 1.5° with a range up to 5.6°, and the safeguard acts there)
+    sig_hat = rot.get("level_psi") == "significant"
+    if pc_:
+        res["journal"] = {k_: pc_.get(k_) for k_ in ("agrees", "confident", "prior_chose", "shown_without_mark")}
+        res["journal"].update(p_other=(pc_.get("without_mark") or {}).get("p_other"),
+                              status=(pc_.get("without_mark") or {}).get("status"))
+    res["groups"] = [g_ for g_, on in (("old_rule_hidden", single_ar and share is not None and share > 0.05),
+                                       ("ar_single_share_le_5", single_ar and share is not None and share <= 0.05),
+                                       ("ar_single_psi_ge_5", single_ar and abs(ph.psi_deg) >= 5.0),
+                                       ("ar_single_phi_ge_5_psi_lt_5", single_ar and abs(ph.phi_deg) >= 5.0
+                                        and abs(ph.psi_deg) < 5.0),
+                                       ("far_side_beyond_ba", single_ar and cr is not None
+                                        and sum(x_ is None for x_ in cr) == 1),
+                                       ("ar_near_ba", near_ba),
+                                       ("ar_marked", single_ar and (out["doubling"].get("Ar") or {}).get("side_source")
+                                        == "marked"),
+                                       ("ar_marked_share_le_5", single_ar and share_nm is not None
+                                        and share_nm <= 0.05),
+                                       ("ar_marked_share_gt_5", single_ar and share_nm is not None
+                                        and share_nm > 0.05),
+                                       # О3: by what the clinic sees — the ESTIMATED ψ significant, as the safeguard
+                                       # judges it (not the true |ψ|), and the share of draws without the mark (the
+                                       # marked: from the journal's shadow)
+                                       ("psi_est_ge_5", single_ar and sig_hat),
+                                       ("psi_est_ge_5_share_le_5", single_ar and sig_hat and share_any is not None
+                                        and share_any <= 0.05),
+                                       ("psi_est_ge_5_share_gt_5", single_ar and sig_hat and share_any is not None
+                                        and share_any > 0.05),
+                                       ("ar_single", single_ar),
+                                       ("ar_single_co_pair", single_ar and co_pair),
+                                       ("ar_single_no_co_pair", single_ar and not co_pair)) if on]
+    res["ar_hidden"] = bool(single_ar and (out["measurements"].get("N_S_Ar") or {}).get("status") ==
+                            "hidden_not_determined")
+    # огляд Л (S1): which contour of Ar is truly seen — the crossing nearest the shown point; the far side (one side's
+    # ramus meets the base only behind Ba) — the anterior one — and which side the deterministic output took
+    true_vis = None
+    if single_ar and cr is not None:
+        if sum(x_ is None for x_ in cr) == 1:
+            true_vis = "anterior"
+        elif all(x_ is not None for x_ in cr) and "Ar" in ph.points_mm:
+            vis = ph.points_mm["Ar"]
+            kv = int(np.argmin([float(np.linalg.norm(np.asarray(c_, float) - vis)) for c_ in cr]))
+            # огляд Н (N1): which contour is the posterior one — from the noise-free geometry: the crossing farther
+            # along the projected base toward Ba (it ends at Ba), not along the chord from the noisy found point to the
+            # noisy Ba (near Ba that chord is noise, and since Н3 в the module names its sides along its own direction)
+            base_ = np.asarray(ph.ar_image["base"], float)
+            i_ = [int(np.argmin(np.linalg.norm(base_ - np.asarray(c_, float), axis=1))) for c_ in cr]
+            if i_[kv] != i_[1 - kv]:
+                true_vis = "posterior" if i_[kv] > i_[1 - kv] else "anterior"
+            else:
+                e_ba = base_[-1] - np.asarray(cr[kv], float)
+                true_vis = ("posterior" if float((np.asarray(cr[kv], float) - np.asarray(cr[1 - kv], float)) @ e_ba)
+                            > 0.0 else "anterior")
+    ent_a = out["doubling"].get("Ar") or {}
+    det_vis = ent_a.get("visible_contour") if not res["ar_hidden"] else None
+    # огляд Н (N1): whether the side shown is the right hypothesis — its midpoint the nearer of the two candidates to
+    # the true mid-sagittal Ar on the image (the value is what matters; names are the module's own frame); by the
+    # names when the candidates are not given in mm (no trusted scale)
+    det_ok = None
+    if det_vis in ("posterior", "anterior") and true_vis is not None:
+        sides_ = ent_a.get("sides") or {}
+        ch_, ot_ = sides_.get(f"visible_{det_vis}") or {}, None
+        for nm_, e_ in sides_.items():
+            if nm_ != f"visible_{det_vis}":
+                ot_ = e_
+        mid_ = (ph.ar_image or {}).get("mid_ar")
+        if mid_ is not None and ch_.get("midpoint_shift") is not None and (ot_ or {}).get("midpoint_shift") is not None:
+            sh_true = np.asarray(mid_, float) - np.asarray(ph.points_mm["Ar"], float)
+            det_ok = bool(np.linalg.norm(np.asarray(ch_["midpoint_shift"], float) - sh_true)
+                          <= np.linalg.norm(np.asarray(ot_["midpoint_shift"], float) - sh_true))
+        else:
+            det_ok = det_vis == true_vis
+    res["ar_side"] = {"true": true_vis, "det": det_vis, "det_correct": det_ok, "source": ent_a.get("side_source")}
+    # Н5: the calibration of the probability of the side chosen with the prior — that probability (the Monte-Carlo's
+    # when it ran, as the rule takes it; and that of the point estimates) and whether the side is the true one
+    ent_ar = out["doubling"].get("Ar") or {}
+    spr = ent_ar.get("side_probability")
+    vis_det = res["ar_side"]["det"]
+    if single_ar and true_vis is not None and vis_det in ("posterior", "anterior") and spr is not None:
+        p_pt = ((ent_ar.get("sides") or {}).get(f"visible_{vis_det}") or {}).get("probability")
+        res["side_calib"] = (float(spr["chosen"]), bool(res["ar_side"]["det_correct"]), spr["source"],
+                             None if p_pt is None else float(p_pt))
+    # Н4: the sensitivity to an atypical Ar — whether |z| > 2 is found where the true value has |z| > 2 (and where not)
+    if ph.ar_draw is not None:
+        res["zsens"] = {}
+        for mid in AR_MEASURES:
+            m = out["measurements"].get(mid) or {}
+            ent = (m.get("norm") or {}).get("entry") or {}
+            tr = ph.truth.get(mid)
+            if m.get("value") is None or tr is None or not ent.get("sd"):
+                continue
+            z_t = (tr - float(ent["mean"])) / float(ent["sd"])
+            z_r = (float(m["value"]) - float(ent["mean"])) / float(ent["sd"])
+            res["zsens"][mid] = (abs(z_t) > 2.0, abs(z_r) > 2.0, single_ar)
+    res["ambiguous"] = "ar_side_ambiguous" in out["flags"]          # М1: the rule and the model disagree
+    # О2 (в): one value shown, or the other side's values with it — and whether the side shown is the true one
+    if single_ar and res["ar_side"]["det"] in ("posterior", "anterior") and res["ar_side"]["det_correct"] is not None:
+        res["display"] = (bool(ent_a.get("values_if_other_side")), bool(res["ar_side"]["det_correct"]),
+                          ent_a.get("side_source"))
+    res["mark"] = None if ph.mark is None else {"set": True, "flags": sorted(f_ for f_ in out["flags"]
+                                                                           if f_.startswith("contour_continues")
+                                                                           or f_ == "ar_safeguard_lifted_by_mark")}
+    # М2, «z не підтягується до норми»: the error of each Ar measure signed toward the value it would have with Ar at
+    # the prior's typical position (+ — pulled toward the typical), in degrees and in SDs of the norm
+    if ph.truth_typical is not None:
+        res["pull"] = {}
+        for mid in AR_MEASURES + ["Bjork_sum"]:
+            m = out["measurements"].get(mid) or {}
+            tt, tr = ph.truth_typical.get(mid), ph.truth.get(mid)
+            if m.get("value") is None or tt is None or tr is None or abs(tt - tr) < 1e-9:
+                continue
+            sgn = 1.0 if tt > tr else -1.0
+            e = _error(m["value"], tr, m["kind"])
+            sd_n = ((m.get("norm") or {}).get("entry") or {}).get("sd")
+            ci = (m.get("uncertainty") or {}).get("ci95")
+            e_c = None
+            if ci is not None and (m.get("uncertainty") or {}).get("status") == "ok":
+                e_c = _error((ci[0] + ci[1]) / 2.0, tr, m["kind"]) * sgn     # (ci unwrapped around the value)
+            res["pull"][mid] = (e * sgn, sd_n, e_c)
+        res["ar_draw"] = ph.ar_draw
+    return res
+
+
+def _band(total):
+    return "0–3°" if total < 3 else "3–5°" if total < 5 else "5–8°"
+
+
+def _bias(rows) -> dict:
+    """Error of the value against the truth, and the interval, over the phantoms where the interval was given."""
+    e = np.array([r[0] for r in rows])
+    sd = np.array([r[1] for r in rows])
+    n = len(e)
+    return {"n": n, "mean_error": float(e.mean()), "se_mean_error": float(e.std(ddof=1) / math.sqrt(n)) if n > 1 else None,
+            "sd_error": float(e.std(ddof=1)) if n > 1 else None, "rms_error": float(math.sqrt(float((e ** 2).mean()))),
+            "mean_sd": float(sd.mean()),
+            "rms_sd": float(math.sqrt(float((sd ** 2).mean()))),
+            "mean_width": float(np.mean([r[2] for r in rows])), "mean_center_offset": float(np.mean([r[3] for r in rows])),
+            "mean_z": float(np.mean(e / np.where(sd > 0, sd, np.nan))) if np.all(sd > 0) else None}
+
+
+CALIB_BINS = [(0.0, 0.5), (0.5, 0.7), (0.7, 0.9), (0.9, 0.975), (0.975, 0.995), (0.995, 1.0 + 1e-9)]
+
+
+def _calibration(rows, which: int = 0) -> list:
+    """Н5: the phantoms binned by the probability of the side chosen (``which`` 0 — the one the rule takes, the
+    Monte-Carlo's when it ran; 3 — the point estimates'): per bin the mean probability and the share of the true side
+    (± SE) — calibrated when they agree."""
+    out = []
+    for lo, hi in CALIB_BINS:
+        sel = [r_ for r_ in rows if r_[which] is not None and lo <= r_[which] < hi]
+        n_ = len(sel)
+        if not n_:
+            out.append({"lo": lo, "hi": min(hi, 1.0), "n": 0})
+            continue
+        k_ = sum(bool(r_[1]) for r_ in sel)
+        pt_ = (k_ + 2.0) / (n_ + 4.0)                      # Agresti–Coull: no SE of 0 at a share of 1
+        out.append({"lo": lo, "hi": min(hi, 1.0), "n": n_, "mean_p": float(np.mean([r_[which] for r_ in sel])),
+                    "share_true": k_ / n_, "se": math.sqrt(pt_ * (1.0 - pt_) / (n_ + 4.0))})
+    return out
+
+
+def _zsens(rows) -> dict:
+    """Н4: of the phantoms whose true value has |z| > 2, the share where the module finds |z| > 2 (sensitivity), and
+    of those with |z| ≤ 2 the share it flags all the same."""
+    out = {}
+    for tag, sub in (("all", rows), ("single", [r_ for r_ in rows if r_[2]])):
+        t_out = [r_ for r_ in sub if r_[0]]
+        t_in = [r_ for r_ in sub if not r_[0]]
+        out[tag] = {"n": len(sub), "n_true_outside": len(t_out),
+                    "sensitivity": float(np.mean([r_[1] for r_ in t_out])) if t_out else None,
+                    "false_alarm": float(np.mean([r_[1] for r_ in t_in])) if t_in else None,
+                    "share_found_outside": float(np.mean([r_[1] for r_ in sub])) if sub else None}
+    return out
+
+
+def _pull(rows) -> dict:
+    """М2: the mean signed error toward the typical value (+ — pulled toward the norm) ± SE, in degrees and in SDs
+    of the norm (where the norm has an SD) — of the deterministic value and of the centre of the 95 % interval (the
+    deterministic value does not depend on ``midpoint_prior_applies_to``; the Monte-Carlo does, огляд М, m6 a)."""
+    e = np.array([r[0] for r in rows])
+    n = len(e)
+    z = np.array([r[0] / r[1] for r in rows if r[1]])
+    ec = np.array([r[2] for r in rows if len(r) > 2 and r[2] is not None])
+    return {"n": n, "mean": float(e.mean()), "se": float(e.std(ddof=1) / math.sqrt(n)) if n > 1 else None,
+            "mean_z": float(z.mean()) if z.size else None,
+            "se_z": float(z.std(ddof=1) / math.sqrt(z.size)) if z.size > 1 else None,
+            "n_ci": int(ec.size), "mean_ci_centre": float(ec.mean()) if ec.size else None,
+            "se_ci_centre": float(ec.std(ddof=1) / math.sqrt(ec.size)) if ec.size > 1 else None}
+
+
+def _journal_summary(cfg, records):
+    """О2 (а): prior_journal.summarize with the rule of the configuration (ar_shift.prior_check)."""
+    if not records:
+        return None
+    from .prior_journal import summarize
+
+    pc_ = ((cfg.geometry.get("ar_shift") or {}).get("prior_check") or {})
+    return summarize(records, int(pc_.get("confident_cases", 100)), int(pc_.get("max_wrong", 5)))
+
+
+def coverage(cfg, n: int = 1000, seed: int = 0, sigma_mm: float = 0.5, samples: int = 1000, workers: int = 1,
+             **kw) -> dict:
+    """Coverage per measurement, pooled, by bands of the true total rotation and by what the module had to estimate
+    the rotation from (regime); per measurement also the mean error (bias) and the width of the interval (И1)."""
+    args = [(cfg, seed * 1_000_003 + i, sigma_mm, samples, kw) for i in range(n)]
+    if workers > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        with ProcessPoolExecutor(workers) as ex:
+            runs = list(ex.map(run_one, args, chunksize=8))
+    else:
+        runs = [run_one(a) for a in args]
+    per, bands, stats = {}, {"0–3°": {}, "3–5°": {}, "5–8°": {}}, {}
+    pulls, pulls_single = {}, {}
+    for r in runs:
+        for mid, row in (r.get("pull") or {}).items():
+            pulls.setdefault(mid, []).append(tuple(row))
+            if "ar_single" in (r.get("groups") or []):
+                pulls_single.setdefault(mid, []).append(tuple(row))
+    regimes = {r_: {"cases": 0, "covered": [], "withheld": 0, "per_measure": {}} for r_ in REGIME_ORDER}
+    groups = {g_: {"cases": 0, "per": {}, "stats": {}, "ar_hidden": 0, "side_known": 0, "side_chosen": 0,
+                   "side_wrong": 0, "true_posterior": 0, "ambiguous": 0} for g_ in GROUPS}
+    for r in runs:
+        for g_ in r.get("groups") or []:
+            grp = groups[g_]
+            grp["cases"] += 1
+            grp["ar_hidden"] += int(bool(r.get("ar_hidden")))
+            grp["ambiguous"] += int(bool(r.get("ambiguous")))
+            sd_ = r.get("ar_side") or {}
+            if sd_.get("true") is not None and not r.get("ar_hidden"):     # огляд Л (S1): side accuracy
+                grp["side_known"] += 1
+                grp["true_posterior"] += int(sd_["true"] == "posterior")
+                if sd_.get("det") in ("posterior", "anterior"):
+                    grp["side_chosen"] += 1
+                    ok_ = sd_.get("det_correct")
+                    grp["side_wrong"] += int((not ok_) if ok_ is not None else sd_["det"] != sd_["true"])
+            for mid, ok in r["covered"].items():
+                grp["per"].setdefault(mid, []).append(ok)
+                grp["stats"].setdefault(mid, []).append(r["stats"][mid])
+    for r in runs:
+        band = _band(r["total_deg"])
+        reg = regimes[r["regime"]]
+        reg["cases"] += 1
+        reg["withheld"] += len(r["withheld"])
+        for mid, ok in r["covered"].items():
+            per.setdefault(mid, []).append(ok)
+            bands[band].setdefault(mid, []).append(ok)
+            reg["covered"].append(ok)
+            reg["per_measure"].setdefault(mid, []).append(ok)
+            stats.setdefault(mid, []).append(r["stats"][mid])
+    summary = {mid: {"n": len(v), "coverage": float(np.mean(v)), **_bias(stats[mid])} for mid, v in per.items()}
+    pooled = [ok for v in per.values() for ok in v]
+    by_band = {b: {"n_cases": sum(1 for r in runs if _band(r["total_deg"]) == b),
+                   "pooled": float(np.mean([ok for v in d.values() for ok in v])) if d else None}
+               for b, d in bands.items()}
+    by_regime = {r_: {"n_cases": d["cases"], "share": d["cases"] / max(n, 1),
+                      "pooled": float(np.mean(d["covered"])) if d["covered"] else None,
+                      "intervals": len(d["covered"]), "withheld": d["withheld"],
+                      "per_measure": {m: float(np.mean(v)) for m, v in d["per_measure"].items()}}
+                 for r_, d in regimes.items()}
+    by_group = {g_: {"n_cases": d["cases"], "ar_hidden": d["ar_hidden"], "ambiguous": d["ambiguous"],
+                     "side": {k_: d[k_] for k_ in ("side_known", "true_posterior", "side_chosen", "side_wrong")},
+                     "pooled": float(np.mean([ok for v in d["per"].values() for ok in v])) if d["per"] else None,
+                     "per_measure": {m: {"n": len(v), "coverage": float(np.mean(v)), **_bias(d["stats"][m])}
+                                     for m, v in d["per"].items() if len(v) >= 2}}
+                for g_, d in groups.items()}
+    return {"n": n, "sigma_mm": sigma_mm, "samples": samples, "per_measure": summary,
+            "pooled": float(np.mean(pooled)) if pooled else None, "by_rotation": by_band, "by_regime": by_regime,
+            "by_group": by_group,
+            "pull": {mid: _pull(v) for mid, v in pulls.items()} or None,
+            "pull_single": {mid: _pull(v) for mid, v in pulls_single.items() if len(v) >= 2} or None,
+            "marks": {"set": sum(1 for r in runs if r.get("mark")),
+                      "lifted": sum(1 for r in runs if "ar_safeguard_lifted_by_mark" in ((r.get("mark") or {})
+                                                                                      .get("flags") or [])),
+                      "not_applicable": sum(1 for r in runs if "contour_continues_into_not_applicable" in
+                                            ((r.get("mark") or {}).get("flags") or [])),
+                      "conflict": sum(1 for r in runs if "contour_continues_into_conflicts_with_limit" in
+                                      ((r.get("mark") or {}).get("flags") or [])),
+                      # огляд О: the side of the marked contour not known (asymmetry vs the predicted doubling)
+                      "side_uncertain": sum(1 for r in runs if "contour_continues_into_side_uncertain" in
+                                            ((r.get("mark") or {}).get("flags") or []))}
+            if any(r.get("mark") for r in runs) else None,
+            "ambiguous": sum(1 for r in runs if r.get("ambiguous")),
+            # Н5, Н4: the calibration of the side's probability with the prior, and the sensitivity |z| > 2
+            "side_calibration": ({"rule": _calibration([r["side_calib"] for r in runs if r.get("side_calib")], 0),
+                                  "point_estimates": _calibration([r["side_calib"] for r in runs
+                                                                   if r.get("side_calib")], 3),
+                                  "n": sum(1 for r in runs if r.get("side_calib")),
+                                  "source_mc": sum(1 for r in runs if (r.get("side_calib") or (0, 0, ""))[2]
+                                                   == "monte_carlo")}
+                                 if any(r.get("side_calib") for r in runs) else None),
+            "z_sensitivity": ({mid: _zsens([r["zsens"][mid] for r in runs if mid in (r.get("zsens") or {})])
+                               for mid in AR_MEASURES if any(mid in (r.get("zsens") or {}) for r in runs)}
+                              if any(r.get("zsens") for r in runs) else None),
+            # О2 (а): the journal of the prior on the marked phantoms (their mark is right: the generator knows the
+            # side), summed up as the clinic's would be — the first confident ones in the order of the phantoms
+            "prior_journal": _journal_summary(cfg, [r["journal"] for r in runs if r.get("journal")]),
+            # О2 (в): of the single contours of Ar with the side chosen — shown with one value or with the other side's
+            # values too, and the wrong side among each (the promise of Н5: few wrong among the one-value ones)
+            # (огляд О: the one-value ones split by who chose the side — the model, the other side impossible or below
+            # the threshold, or the mark; a marked side is the annotator's, and its «wrong» at a small ψ is mostly the
+            # shift's direction, not the side — the natural asymmetry of Ar and the landmark noise outweigh its
+            # predicted doubling there; rarely a label that named the other placed contour of RP, огляд О2 N4)
+            "side_display": ({k_: {"n": sum(1 for r in runs if r.get("display") and sel(r["display"])),
+                                   "wrong": sum(1 for r in runs if r.get("display") and sel(r["display"])
+                                                and not r["display"][1])}
+                              for k_, sel in (("one_value", lambda d_: not d_[0]),
+                                              ("one_value_model", lambda d_: not d_[0] and d_[2] != "marked"),
+                                              ("one_value_marked", lambda d_: not d_[0] and d_[2] == "marked"),
+                                              ("two_values", lambda d_: bool(d_[0])))}
+                             if any(r.get("display") for r in runs) else None),
+            "rotation_estimated_share": float(np.mean([r["rotation_estimated"] for r in runs])),
+            "coincident_share": float(np.mean([bool(r["coincident"]) for r in runs])),
+            "phantom": {k: v for k, v in kw.items()}}
+
+
+def _pct(x: float) -> str:
+    return f"{100.0 * x:.1f} %".replace(".", ",")
+
+
+NOTES_MARK = "<!-- notes:begin -->"
+
+
+def _num(x: float, nd: int = 2) -> str:
+    return f"{x:.{nd}f}".replace(".", ",").replace("-", "−")
+
+
+def coverage_doc(cfg, results: dict, labels: dict, n: int, seed: int, sigma_mm: float, samples: int,
+                 keep: str | None = None, bias: dict | None = None, prior_meta: dict | None = None) -> str:
+    """docs/coverage.md: what was run, the tables, the legend; ``keep`` — the old file, whose hand-written notes
+    (from NOTES_MARK on) survive a re-run; ``bias`` — a larger run of one variant (И1: bias and width);
+    ``prior_meta`` — the prior of Ar the variants of М2 ran with (М2)."""
+    se = 100.0 * (0.95 * 0.05 / max(n, 1)) ** 0.5
+    head = ("# Покриття 95 % інтервалів (рішення З1, И1, І2, І3, К1, К3, К4, Л1–Л3, М1–М4, Н2–Н6, О2–О3)\n\n"
+            f"{n} зашумлених 3D-фантомів (`dentalceph coverage`, зерно {seed}; ті самі фантоми в усіх стовпцях з "
+            "однаковими параметрами фантома): ротація 0–8° (ψ і φ), природна асиметрія 0–3 мм кожної двобічної "
+            "структури (величина рівномірно 0–3 мм, напрям будь-який; стовпець 7 — за тими самими SD, що в модулі, "
+            "обрізано на 3 мм), Ar — справжній перетин викривлених контурів гілки свого боку й основи черепа, а не "
+            "формула модуля (І2; кривизна — припущення фантома: основа до 1/60 мм⁻¹, гілка до 0,12·|Ar–RP|; стовпець "
+            "12 — прямі контури, 13 — кривизна ×2, К3); гілка, що перетинає основу лише за Ba, свого Ar не має (тоді "
+            "видно один контур Ar — ризик К1), а гілку, що не сягає основи (обидва кінці по один бік від неї), фантом "
+            "малює з новими кривизною основи й вигином гілки, до 10 разів (огляд О). Невідомий апарат "
+            "(g ~ U(0, 1), D ~ U(1355, 1524) мм), вушні оливи N(Po + зсув, σ). Двобічна структура: якщо два справжні "
+            f"контури ближчі за {_num(COINCIDE_BELOW_MM, 1)} мм — розмітник бачить один і позначає «контури "
+            "збігаються» (И4; припущення фантома, не клінічний поріг); інакше обидва контури — з імовірністю ½ "
+            "(стовпці 8–10 — 0,15), а ні — один («другого не видно»; один видимий контур Ar і RP — той самий, у "
+            "стовпцях 14–15 — різні боки, К4; стовпці 16, 18, 26, 29, 30 — лише один контур Ar і RP при |ψ| 5–8°, "
+            "група ризику К1, 22 — при |φ| 5–8° і |ψ| < 5°, група нахилу Л1; там генератор показує один контур Ar "
+            "завжди, тобто q = 1; стовпці 23–24 — наявний другий контур Ar не показано у 20 % / 80 %, q = 0,2 / 0,8 "
+            "при моделі ½, Л2). Положення Ar відносно Ba — моя анатомія фантома (типова відстань Ar–Ba ≈ 11 мм із "
+            "шумом точок трасування), модуль бере рівномірне апріорне (Л3); у стовпцях 32–55 (М2, Н) генератор бере Ar з "
+            "апріорного з даних (Н6: двовимірного), а модуль — теж його (32–37, 40–43, 48–54) чи рівномірне (38–39, "
+            "44–47, 55, для порівняння); 34–35, 43, 46–48, 52–53 — генератор зсунутий і ширший, 36–41 — Ar на ±2 SD; "
+            "42–43, 48, 51–53 — запобіжник знято апріорним (Н2); стовпці 31, 54–55 — бік позначено (Л6, М4). "
+            "О3: 56–57 — 42 і 54 з прямими контурами, 61–63 — 56 з h Ar рівно середнім модуля, без природної асиметрії "
+            "і без обох, 64 — уся сукупність з одним контуром Ar, запобіжник знято апріорним, групи за оціненою ψ; "
+            "О2 (а): 58–60 — уся сукупність з позначеним боком (журнал апріорного; генератор той самий, +1 SD і −1 SD "
+            "×1,5). "
+            "Масштаб — лінійка (стовпець 11 — без жодного тегу калібрування, клас C: ротація й інтервали за грубим "
+            "масштабом, І3; мм-вимірів тоді немає). Шум точок "
+            f"σ = {str(sigma_mm).replace('.', ',')} мм; Монте-Карло — {samples} вибірок. Мета: 93–97 % (стрілка — "
+            f"поза нею); SE частки ≈ {f'{se:.1f}'.replace('.', ',')} %. Справжнє значення — на справжній анатомії; "
+            "двобічна точка — середина лівої й правої структури. Таблиці пише команда; примітки нижче — від руки.\n\n")
+    notes = ""
+    if keep and NOTES_MARK in keep:
+        notes = "\n" + keep[keep.index(NOTES_MARK):]
+    body = markdown(cfg, results, labels=labels) + "\n\n" + regime_markdown(results)
+    grp = group_markdown(cfg, results, bias)
+    if grp:
+        body += "\n\n" + grp
+    pm = prior_markdown(cfg, results, prior_meta)
+    if pm:
+        body += "\n\n" + pm
+    if bias:
+        body += "\n\n" + bias_markdown(cfg, bias)
+    return head + body + "\n" + notes
+
+
+# Л: the population — decided / К1 model / no safeguard / no side choice / the deterministic side by К1 / only by the
+# midpoint limit; the targeted risk groups (one contour of Ar forced: the generator's q is 1 there, огляд Л M4)
+GROUP_TABLE_VARIANTS = ("1", "21", "17", "19", "27", "28")
+GROUP_TABLE_TARGETED = ("16", "18", "26", "29", "30", "22")
+SIDE_GROUPS = ["ar_single", "old_rule_hidden", "ar_single_share_le_5", "ar_single_psi_ge_5",
+               "ar_single_phi_ge_5_psi_lt_5", "far_side_beyond_ba"]
+
+
+def _phantoms_uk(n: int) -> str:
+    """«фантом» agreed with the number (1 фантом, 2–4 фантоми, 5–20 фантомів, 21 фантом …)."""
+    if n % 10 == 1 and n % 100 != 11:
+        return "фантом"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return "фантоми"
+    return "фантомів"
+
+
+def _group_table(cfg, cols, title: str, groups=None) -> list:
+    lines = [title, "",
+             "| Група | Вимір | " + " | ".join(c_[0] for c_ in cols) + " |",
+             "| --- | --- | " + " | ".join("---" for _ in cols) + " |"]
+    for g_ in (groups or GROUPS_MAIN):
+        cells = []
+        for _, res in cols:
+            d = (res.get("by_group") or {}).get(g_) or {}
+            cells.append(f"{d['n_cases']} {_phantoms_uk(d['n_cases'])}, Ar приховано в {d.get('ar_hidden', 0)}"
+                         if d.get("n_cases") else "—")
+        if all(c_ == "—" for c_ in cells):
+            continue
+        lines.append(f"| {g_} | (фантомів) | " + " | ".join(cells) + " |")
+        for mid in AR_MEASURES:
+            cells = []
+            for _, res in cols:
+                d = ((res.get("by_group") or {}).get(g_) or {}).get("per_measure", {}).get(mid)
+                if not d:
+                    cells.append("—")
+                    continue
+                mark = "" if 0.93 <= d["coverage"] <= 0.97 else (" ↓" if d["coverage"] < 0.93 else " ↑")
+                se_ = d.get("se_mean_error")
+                b = f"{_num(d['mean_error'], 2)} ± {_num(se_, 2)}" if se_ is not None else _num(d["mean_error"], 2)
+                cells.append(f"{_pct(d['coverage'])}{mark} · {b} · {d['n']}")
+            lines.append(f"| {g_} | {cfg.measurements[mid].name_uk} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _side_table(cfg, cols, title: str, groups=None) -> list:
+    """огляд Л (S1): coverage and the mean error do not show a wrong side — its errors cancel; the side chosen against
+    the true one and the RMS error do."""
+    lines = [title, "",
+             "| Група | " + " | ".join(c_[0] for c_ in cols) + " |", "| --- | " + " | ".join("---" for _ in cols) + " |"]
+    for g_ in (groups or SIDE_GROUPS):
+        cells = []
+        for _, res in cols:
+            d = (res.get("by_group") or {}).get(g_) or {}
+            sd_ = d.get("side") or {}
+            if not sd_.get("side_known"):
+                cells.append("—")
+                continue
+            pm = d.get("per_measure") or {}
+            rms = " / ".join(_num(pm[m]["rms_error"], 1) if m in pm and pm[m].get("rms_error") is not None else "—"
+                             for m in AR_MEASURES)
+            cells.append(f"{sd_['side_chosen']} з {sd_['side_known']}, хибно {sd_['side_wrong']} · задній "
+                         f"{_pct(sd_['true_posterior'] / sd_['side_known'])} · RMS {rms}")
+        if all(c_ == "—" for c_ in cells):
+            continue
+        lines.append(f"| {g_} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def group_markdown(cfg, results: dict, bias: dict | None = None) -> str:
+    """К1, Л: coverage and bias of the measures with Ar in the groups the check is asked for — in the variants of the
+    population (and the larger run of the bias table) and in the targeted runs of the risk groups; then the side of
+    the deterministic output against the true one and the RMS error (огляд Л)."""
+    cols = [(f"{vid} ({results[vid]['n']})", results[vid]) for vid in GROUP_TABLE_VARIANTS
+            if vid in results and results[vid].get("by_group")]
+    if bias and (bias.get("result") or {}).get("by_group"):
+        cols.append((f"{bias['id']} ({bias['meta']['n']})", bias["result"]))
+    tcols = [(f"{vid} ({results[vid]['n']})", results[vid]) for vid in GROUP_TABLE_TARGETED
+             if vid in results and results[vid].get("by_group")]
+    if not cols and not tcols:
+        return ""
+    lines = ["### Групи ризику К1 і Л: виміри з Ar", "",
+             "Клітинка — покриття · зміщення (значення модуля мінус справжнє, ± SE) · кількість фантомів з інтервалом. "
+             "Групи: " + "; ".join(f"**{g_}** — {GROUP_UK[g_]}" for g_ in GROUPS_MAIN) + ". Стовпці — варіанти (кількість "
+             "фантомів); цілеспрямовані групи (16, 18, 22, 26, 29, 30) показують один контур Ar завжди — у генераторі "
+             "там q = 1, а модель (крім 30) бере ½.", ""]
+    if cols:
+        lines += _group_table(cfg, cols, "**Звичайні фантоми**") + [""]
+    if tcols:
+        lines += _group_table(cfg, tcols, "**Цілеспрямовані групи**") + [""]
+    lines += ["### Бік детермінованого виводу й RMS: виміри з Ar", "",
+              "Покриття й середнє зміщення не показують хибного боку: його помилки взаємно знищуються. Клітинка — у "
+              "скількох фантомах групи з показаним Ar детермінований вивід вибрав бік (з усіх, де відомо справжній), "
+              "у скількох хибно · частка, де справді видно задній контур · RMS похибки N–S–Ar / S–Ar–Go / гоніального "
+              "кута, °. Невибраний бік — значення зі знайденого контуру.", ""]
+    if cols:
+        lines += _side_table(cfg, cols, "**Звичайні фантоми**") + [""]
+    if tcols:
+        lines += _side_table(cfg, tcols, "**Цілеспрямовані групи**")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+# М2, М4: the prior of Ar from data (the generator from the same distribution, shifted and wider, atypical ±2 SD,
+# the uniform prior on the same atypical phantoms, the prior on every draw) and the marked side
+PRIOR_TABLE_VARIANTS = ("44", "32", "33", "50", "49", "51", "46", "34", "52", "47", "35", "53", "38", "36", "40",
+                        "39", "37", "41")
+PRIOR_TABLE_TARGETED = ("31", "55", "54", "57", "45", "42", "56", "43", "48")
+JOURNAL_VARIANTS = ("58", "59", "60", "54", "57")                                                    # О2 (а)
+DISPLAY_VARIANTS = ("33", "32", "50", "51", "34", "52", "35", "53", "36", "37", "42", "43", "48", "58", "59", "60")
+PULL_VARIANTS = ("38", "36", "40", "39", "37", "41")
+CALIB_VARIANTS = ("33", "32", "50", "51", "34", "52", "35", "53", "42", "43", "48", "36", "37")    # Н5
+ZSENS_VARIANTS = ("38", "36", "40", "39", "37", "41")                                                # Н4
+PRIOR_GROUPS = ["ar_single", "ar_single_co_pair", "ar_single_no_co_pair", "old_rule_hidden", "ar_single_share_le_5",
+                "ar_near_ba", "ar_marked", "ar_marked_share_gt_5", "ar_marked_share_le_5", "ar_single_psi_ge_5",
+                "far_side_beyond_ba"]
+
+
+def prior_markdown(cfg, results: dict, prior_meta: dict | None = None) -> str:
+    """М2: the variants with the prior of Ar from data — the groups, the side and RMS, and the «pull toward the
+    norm» of the atypical anatomy; М4: the marks of column 31."""
+    cols = [(f"{vid} ({results[vid]['n']})", results[vid]) for vid in PRIOR_TABLE_VARIANTS
+            if vid in results and results[vid].get("by_group")]
+    tcols = [(f"{vid} ({results[vid]['n']})", results[vid]) for vid in PRIOR_TABLE_TARGETED
+             if vid in results and results[vid].get("by_group")]
+    if not cols and not tcols:
+        return ""
+    lines = ["### М2, М4 і Н: апріорне положення Ar з даних і позначений бік", ""]
+    if prior_meta:
+        if prior_meta.get("synthetic"):
+            lines += ["**Апріорне — СИНТЕТИЧНЕ** (з анатомії фантомів модуля, `ar-prior-fit --synthetic`): і модуль, "
+                      "і генератор беруть ту саму мою анатомію, тож стовпці 32–55 показують лише механіку (перевірка "
+                      "замкнена); справжня перевірка — з апріорним з CL-Detection 2023.", ""]
+        else:
+            lines += [f"Апріорне — {prior_meta.get('dataset')} ({prior_meta.get('n_images')} знімків, "
+                      f"{prior_meta.get('licence')}; файл {prior_meta.get('file')}, sha256 "
+                      f"{(prior_meta.get('sha256') or '')[:12]}…).", ""]
+        names_uk = {"N_S_Ba_deg": "кут N–S–Ba", "SN_over_SBa": "|S–N|/|S–Ba|"}
+        lines += [f"Двовимірне апріорне (Н6): r = |Ar−Ba|/|S−Ba| за середніх предикторів — "
+                  f"{_num(prior_meta['r_at_predictor_mean'], 3)}, SD уздовж променя від Ba "
+                  f"{_num(prior_meta['radial_sd_at_predictor_mean'], 3)}; предиктори — "
+                  f"{', '.join(names_uk[n_] for n_ in prior_meta.get('predictors') or []) or 'без предикторів'}; "
+                  f"модель Co — {'є' if prior_meta.get('co_model') else 'немає'}.", ""]
+    for vid_m in ("31", "58"):
+        marks = (results.get(vid_m) or {}).get("marks")
+        if marks:
+            lines += [f"Позначки (стовпець {vid_m}): поставлено {marks['set']}, запобіжник знято {marks['lifted']}, не "
+                      f"враховано: контури RP уздовж FH ближчі за поріг — {marks['not_applicable']}, бік контуру RP за "
+                      f"подвоєнням не визначити (огляд О) — {marks.get('side_uncertain', 0)}, конфлікт із межею Ba "
+                      f"(М4) — {marks['conflict']}.", ""]
+    if cols:
+        lines += _group_table(cfg, cols, "**Звичайні фантоми з Ar з апріорного**", PRIOR_GROUPS) + [""]
+    if tcols:
+        lines += _group_table(cfg, tcols, "**Цілеспрямовані групи (|ψ| 5–8°)**", PRIOR_GROUPS) + [""]
+    if cols:
+        lines += _side_table(cfg, cols, "**Бік і RMS — звичайні фантоми з Ar з апріорного**", PRIOR_GROUPS) + [""]
+    if tcols:
+        lines += _side_table(cfg, tcols, "**Бік і RMS — цілеспрямовані групи**", PRIOR_GROUPS) + [""]
+    pcols = [vid for vid in PULL_VARIANTS if vid in results and results[vid].get("pull")]
+    if pcols:
+        lines += ["**Нетипова анатомія: чи тягне до норми** (М2: «z не підтягується до норми»). Клітинка — похибка "
+                  "зі знаком у бік значення при типовому положенні Ar (+ — підтягнуто до норми) ± SE, °; у дужках — "
+                  "те саме в SD норми · кількість фантомів; «значення» — детермінований вивід (від applies_to не "
+                  "залежить), «центр інтервалу» — середина 95 % інтервалу Монте-Карло; спершу всі фантоми з показаним "
+                  "Ar, потім лише з одним контуром Ar.", "",
+                  "| Вимір | " + " | ".join(pcols) + " |", "| --- | " + " | ".join("---" for _ in pcols) + " |"]
+        for key, tag in (("pull", "усі"), ("pull_single", "один контур")):
+            for what, mk, sk, nk in (("значення", "mean", "se", "n"), ("центр інтервалу", "mean_ci_centre",
+                                                                       "se_ci_centre", "n_ci")):
+                for mid in AR_MEASURES:
+                    cells = []
+                    for vid in pcols:
+                        d = (results[vid].get(key) or {}).get(mid)
+                        if not d or d.get(mk) is None:
+                            cells.append("—")
+                            continue
+                        z_ = f" ({_num(d['mean_z'], 2)})" if (mk == "mean" and d.get("mean_z") is not None) else ""
+                        b = f"{_num(d[mk], 2)} ± {_num(d[sk] or 0.0, 2)}{z_} · {d[nk]}"
+                        if d.get(sk) and abs(d[mk]) > 3.0 * d[sk]:
+                            b = f"**{b}**"
+                        cells.append(b)
+                    lines.append(f"| {cfg.measurements[mid].name_uk} — {tag}, {what} | " + " | ".join(cells) + " |")
+    lines += [""] + _calibration_lines(results) + [""] + _display_lines(results) + [""] + _zsens_lines(cfg, results)
+    lines += [""] + _journal_lines(results)
+    lines += [""] + _o3_lines(cfg, results)
+    return "\n".join(lines).rstrip() + "\n"
+
+
+O3_VARIANTS = ("42", "56", "61", "62", "63", "54", "57", "64")
+O3_GROUPS = ["ar_single_share_le_5", "old_rule_hidden", "far_side_beyond_ba", "ar_marked_share_le_5",
+             "ar_marked_share_gt_5", "psi_est_ge_5", "psi_est_ge_5_share_le_5", "psi_est_ge_5_share_gt_5"]
+
+
+def _o3_lines(cfg, results: dict) -> list:
+    """О3: where the bias «the found Ar far from Ba» comes from — the curvature, h, the asymmetry; the marked; the
+    whole population grouped by the estimated ψ — in one table."""
+    cols = [(f"{vid} ({results[vid]['n']})", results[vid]) for vid in O3_VARIANTS
+            if vid in results and results[vid].get("by_group")]
+    if not cols:
+        return []
+    lines = _group_table(cfg, cols, "**О3: звідки зміщення, коли знайдений Ar далеко від Ba** (запобіжник знято "
+                         "апріорним): 42 — |ψ| 5–8° як вирішено, 56 — прямі контури, 61 — h Ar фантома рівно середнє "
+                         "модуля, 62 — без природної асиметрії, 63 — без обох; 54 / 57 — бік позначено (викривлені / "
+                         "прямі контури; групи позначених — за часткою вибірок, яку модуль мав би без позначки); 64 — "
+                         "уся сукупність з одним контуром Ar, групи за ОЦІНЕНОЮ ψ, як її судить запобіжник.", O3_GROUPS)
+    # the same groups: the error of the centre of the 95 % interval instead of the value (the value is the point
+    # estimates', the interval — the draws'; where they part, the bias is the point estimate's, not the interval's)
+    rows = []
+    for g_ in O3_GROUPS:
+        for mid in AR_MEASURES:
+            cells = []
+            for _, res in cols:
+                d = ((res.get("by_group") or {}).get(g_) or {}).get("per_measure", {}).get(mid)
+                cells.append(_num(d["mean_error"] + d["mean_center_offset"], 2)
+                             if d and d.get("mean_center_offset") is not None else "—")
+            if any(c_ != "—" for c_ in cells):
+                rows.append(f"| {g_} | {cfg.measurements[mid].name_uk} | " + " | ".join(cells) + " |")
+    if rows:
+        lines += ["", "Ті самі групи: похибка центру 95 % інтервалу Монте-Карло (°), а не значення. Значення — за точковими "
+                  "оцінками, інтервал — за вибірками; де вони розходяться, зміщене значення, а не інтервал.", "",
+                  "| Група | Вимір | " + " | ".join(c_[0] for c_ in cols) + " |",
+                  "| --- | --- | " + " | ".join("---" for _ in cols) + " |"] + rows
+    return lines
+
+
+def _display_lines(results: dict) -> list:
+    """О2 (в): of the single contours of Ar whose side was chosen — shown with one value, or with the other side's
+    values too — and the wrong side among each."""
+    vids = [v_ for v_ in DISPLAY_VARIANTS if (results.get(v_) or {}).get("side_display")]
+    if not vids:
+        return []
+    lines = ["**Одне значення чи й інший бік (О2 в).** Фантоми з одним контуром Ar, де бік вибрано: показано одне "
+             "значення — кількість (хибний бік у скількох), з ним і значення іншого боку — так само. За правилом Н5 "
+             "одне значення — коли P(іншого боку) < 2,5 %; за О2 (в) інший бік показано завжди, коли бік вибрало "
+             "апріорне, тож одне значення лишається там, де бік визначила геометрія (інший бік неможливий) чи "
+             "позначка. «Хибний» — середина вибраного кандидата далі від справжньої, ніж другого. Для позначеного "
+             "боку при малій ψ це здебільшого напрямок зсуву, а не бік: природна асиметрія Ar і шум точок там "
+             "переважають передбачене подвоєння, і кандидати близькі; зрідка — позначка, віднесена не до того з двох "
+             "поставлених контурів RP (тепер ця імовірність — у P(іншого) позначки, огляд О2).", "",
+             "| Показано | " + " | ".join(vids) + " |", "| --- | " + " | ".join("---" for _ in vids) + " |"]
+    for key, tag in (("one_value_model", "одне значення — бік визначила модель"),
+                     ("one_value_marked", "одне значення — позначка Л6"), ("two_values", "з іншим боком")):
+        cells = [(f"{results[v_]['side_display'][key]['n']} ({results[v_]['side_display'][key]['wrong']})"
+                  if key in results[v_]["side_display"] else "—") for v_ in vids]
+        lines.append(f"| {tag} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _journal_lines(results: dict) -> list:
+    """О2 (а): the journal of the prior on the marked phantoms, summed up by the clinician's rule."""
+    vids = [v_ for v_ in JOURNAL_VARIANTS if (results.get(v_) or {}).get("prior_journal")]
+    if not vids:
+        return []
+    verdict_uk = {"passed": "пройдено", "failed": "**не пройдено**", "collecting": "ще збирається"}
+    lines = ["**Журнал апріорного на позначених фантомах (О2 а).** Позначка фантома правильна, тож «хибно» — апріорне без "
+             "позначки взяло б не той бік. Записів — фантомів з позначкою, що її взято; показано б — Ar показано б без "
+             "позначки (за |ψ| ≥ 5° запобіжник сховав би); вибрало апріорне — обидва боки можливі; впевнені — без "
+             "позначки показувалося б одне значення (P(іншого) < 2,5 %). Правило лікаря: перші 100 впевнених, ≥ 6 "
+             "хибних — апріорне не відповідає пацієнтам.", "",
+             "| Варіант | Записів | Показано б | Вибрало апріорне (хибно) | Впевнених (хибно; частка) | Правило: оцінено, "
+             "хибно — висновок |", "| --- | --- | --- | --- | --- | --- |"]
+    for v_ in vids:
+        j = results[v_]["prior_journal"]
+        r_ = j["rule"]
+        share = f"{_num(100.0 * j['confident_wrong'] / j['confident'], 1)} %" if j["confident"] else "—"
+        lines.append(f"| {v_} | {j['records']} | {j['shown_without_mark']} | {j['prior_chose']} "
+                     f"({j['prior_chose_wrong']}) | {j['confident']} ({j['confident_wrong']}; {share}) | "
+                     f"{r_['evaluated']}, {r_['wrong']} — {verdict_uk.get(r_['verdict'], r_['verdict'])} |")
+    return lines
+
+
+def _calibration_lines(results: dict) -> list:
+    """Н5: is the probability of the side chosen with the prior calibrated — per bin of that probability the mean
+    probability against the share of the true side, in the variants with the prior (the right one and wrong ones)."""
+    vids = [v_ for v_ in CALIB_VARIANTS if (results.get(v_) or {}).get("side_calibration")]
+    if not vids:
+        return []
+    lines = ["**Каліброваність імовірності боку з апріорним (Н5).** Фантоми з одним контуром Ar, де бік вибрано й "
+             "справжній відомий, розбито за імовірністю вибраного боку — тією, за якою діє правило (за Монте-Карло, "
+             "коли він рахувався); клітинка — середня імовірність / частка справжнього боку ± SE · кількість. "
+             "Відкалібровано, коли вони збігаються в межах SE.", "",
+             "| Імовірність | " + " | ".join(vids) + " |", "| --- | " + " | ".join("---" for _ in vids) + " |"]
+    for i, (lo, hi) in enumerate(CALIB_BINS):
+        cells = []
+        for v_ in vids:
+            b = results[v_]["side_calibration"]["rule"][i]
+            cells.append("—" if not b.get("n") else
+                         f"{_num(b['mean_p'], 3)} / {_num(b['share_true'], 3)} ± {_num(b['se'], 3)} · {b['n']}")
+        lines.append(f"| {_num(lo, 3)}–{_num(min(hi, 1.0), 3)} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _zsens_lines(cfg, results: dict) -> list:
+    """Н4: the sensitivity to an atypical Ar — of the phantoms whose true value has |z| > 2, the share where |z| > 2 is
+    found, model with the prior against К1 with the uniform prior on the same phantoms."""
+    vids = [v_ for v_ in ZSENS_VARIANTS if (results.get(v_) or {}).get("z_sensitivity")]
+    if not vids:
+        return []
+    lines = ["**Чутливість до нетипового Ar (Н4).** Ar на ±2 SD; клітинка — серед фантомів, де справжнє значення має "
+             "|z| > 2, частка, де модуль знаходить |z| > 2 (чутливість) · серед решти — частка хибних |z| > 2 · "
+             "кількість фантомів зі справжнім |z| > 2; спершу всі фантоми з показаним вимірюванням, потім лише з "
+             "одним контуром Ar. 38/39 — рівномірне й К1, 36/37 — модель з апріорним, 40/41 — повний Байєс.", "",
+             "| Вимір | " + " | ".join(vids) + " |", "| --- | " + " | ".join("---" for _ in vids) + " |"]
+    for tag, tag_uk in (("all", "усі"), ("single", "один контур")):
+        for mid in AR_MEASURES:
+            cells = []
+            for v_ in vids:
+                d = ((results[v_]["z_sensitivity"] or {}).get(mid) or {}).get(tag) or {}
+                if d.get("sensitivity") is None:
+                    cells.append("—")
+                    continue
+                cells.append(f"{_pct(d['sensitivity'])} · {_pct(d['false_alarm'] or 0.0)} · {d['n_true_outside']}")
+            lines.append(f"| {cfg.measurements[mid].name_uk} — {tag_uk} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def regime_markdown(results: dict) -> str:
+    """Coverage by what the module had to estimate the rotation from (И4), and the share of phantoms in each."""
+    names = list(results)
+    lines = ["### За режимом ротації (з чого її оцінено)", "",
+             "Клітинка — покриття всіх інтервалів у фантомах цього режиму · частка фантомів. «Без пар» — ротацію не "
+             "оцінено; за И4 (б) виміри з двобічними точками з одним контуром тоді без інтервалу, тож їх тут немає.", "",
+             "| Режим | " + " | ".join(names) + " |", "| --- | " + " | ".join("---" for _ in names) + " |"]
+    for reg in REGIME_ORDER:
+        cells = []
+        for nm in names:
+            d = (results[nm].get("by_regime") or {}).get(reg)
+            if not d or not d["n_cases"]:
+                cells.append("—")
+                continue
+            cov = _pct(d["pooled"]) if d["pooled"] is not None else "—"
+            cells.append(f"{cov} · {_pct(d['share'])}")
+        lines.append(f"| {reg} | " + " | ".join(cells) + " |")
+    cells = []
+    for nm in names:
+        rr = results[nm].get("by_regime") or {}
+        w = sum(d["withheld"] for d in rr.values())
+        tot = w + sum(d["intervals"] for d in rr.values())
+        cells.append(_pct(w / tot) if tot else "—")
+    lines.append("| вимірів без інтервалу («ротацію не оцінено») | " + " | ".join(cells) + " |")
+    cells = [_pct(results[nm]["coincident_share"]) if results[nm].get("coincident_share") is not None else "—"
+             for nm in names]
+    lines.append("| фантомів з «контури збігаються» | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def bias_markdown(cfg, bias: dict) -> str:
+    """И1: per measure — coverage, the mean error of the value (bias) with its SE, the spread of the errors against
+    the spread the interval assumes, and the mean width of the 95 % interval."""
+    r, meta = bias["result"], bias["meta"]
+    lines = [f"### Зміщення й ширина: {meta['n']} фантомів, варіант {bias['id']} ({bias['label']})", "",
+             "Похибка — значення модуля мінус справжнє. Зміщення — середня похибка ± SE (жирним — понад 3 SE); "
+             "SD похибки — розкид похибок навколо середньої; SD інтервалу — середньоквадратична SD Монте-Карло; "
+             "відношення > 1 — інтервали завузькі, < 1 — заширокі. Зміщення / SD — у частках SD інтервалу: 0,25 знижує "
+             "покриття правильного за шириною інтервалу до ≈ 94 %, 0,4 — до ≈ 93 %.", "",
+             "| Вимір | n | покриття | зміщення ± SE | зміщення / SD | SD похибки | SD інтервалу | відношення | "
+             "ширина 95 % |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    unit_uk = {"deg": "°", "mm": "мм", "ratio": ""}
+    mids = [m for m in cfg.report_measurements("mvp") if m in r["per_measure"]]
+    for mid in mids:
+        v = r["per_measure"][mid]
+        u = unit_uk.get(cfg.measurements[mid].unit, "")
+        mark = "" if 0.93 <= v["coverage"] <= 0.97 else (" ↓" if v["coverage"] < 0.93 else " ↑")
+        nd = 3 if cfg.measurements[mid].unit == "ratio" else 2
+        b = f"{_num(v['mean_error'], nd)} ± {_num(v['se_mean_error'] or 0.0, nd)}"
+        if v["se_mean_error"] and abs(v["mean_error"]) > 3.0 * v["se_mean_error"]:
+            b = f"**{b}**"
+        rel = v["mean_error"] / v["rms_sd"] if v["rms_sd"] > 0 else float("nan")
+        ratio = (v["sd_error"] / v["rms_sd"]) if (v["sd_error"] and v["rms_sd"] > 0) else float("nan")
+        name = cfg.measurements[mid].name_uk
+        name = name if not u or name.endswith(f", {u}") else f"{name}, {u}"   # «U1–NA, мм» already has its unit
+        lines.append(f"| {name} | {v['n']} | {_pct(v['coverage'])}{mark} "
+                     f"| {b} | {_num(rel, 2)} | {_num(v['sd_error'] or 0.0, nd)} | {_num(v['rms_sd'], nd)} | "
+                     f"{_num(ratio, 2)} | {_num(v['mean_width'], nd)} |")
+    return "\n".join(lines)
+
+
+def markdown(cfg, results: dict, target=(0.93, 0.97), labels: dict | None = None) -> str:
+    """Table: coverage per measure for every variant (columns by id, the legend under the table)."""
+    names = list(results)
+    lo, hi = target
+    lines = ["| Вимір | " + " | ".join(names) + " |", "| --- | " + " | ".join("---" for _ in names) + " |"]
+    mids = [m for m in cfg.report_measurements("mvp") if any(m in r["per_measure"] for r in results.values())]
+    for mid in mids:
+        cells = []
+        for nm in names:
+            v = results[nm]["per_measure"].get(mid)
+            if v is None:
+                cells.append("—")
+                continue
+            mark = "" if lo <= v["coverage"] <= hi else (" ↓" if v["coverage"] < lo else " ↑")
+            cells.append(f"{_pct(v['coverage'])}{mark}")
+        lines.append(f"| {cfg.measurements[mid].name_uk} | " + " | ".join(cells) + " |")
+    lines.append("| **Усі виміри разом** | " + " | ".join(f"**{_pct(results[nm]['pooled'])}**" for nm in names) + " |")
+    for b in ("0–3°", "3–5°", "5–8°"):
+        # a band without phantoms (the targeted risk group is all 5–8°) is «—», not 0 %
+        lines.append(f"| ротація {b} | " + " | ".join(
+            "—" if results[nm]['by_rotation'][b]['pooled'] is None else _pct(results[nm]['by_rotation'][b]['pooled'])
+            for nm in names) + " |")
+    outside = [sum(1 for v in results[nm]["per_measure"].values() if not lo <= v["coverage"] <= hi) for nm in names]
+    lines.append("| вимірів поза 93–97 % | " + " | ".join(str(x) for x in outside) + " |")
+    if labels:
+        lines += [""] + [f"- **{nm}** — {labels[nm]}" for nm in names if nm in labels]
+    return "\n".join(lines)

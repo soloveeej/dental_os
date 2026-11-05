@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dental-ceph"
+version = "0.10.0"
+description = "Lateral cephalogram analysis for Treatment planning OS: landmarks, configurable analyses, norms, uncertainty, planner JSON"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary - all rights reserved" }
+dependencies = [
+    "numpy>=1.24",
+    "pyyaml>=6.0",
+    "jsonschema>=4.18",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+dentalceph = "dentalceph.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dentalceph = ["schema/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "reference"]
+addopts = "-q -m 'not slow'"
+markers = ["slow: long-running tests (run with -m slow)"]

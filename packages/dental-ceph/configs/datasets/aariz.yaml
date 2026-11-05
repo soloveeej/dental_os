@@ -1,0 +1,36 @@
+# Aariz (Sci Data 2025, figshare 10.6084/m9.figshare.27986417): 1000 знімків, 29 точок + CVM, 7 апаратів,
+# масштаб на апарат у CSV (ProMax 2D надруковано 1,139 — ймовірно 0,139, перевірити за CSV).
+# Ліцензія CC BY 4.0 (продукт — так; без спроб реідентифікації). Порядок точок у config.py інший,
+# ніж у таблиці статті — зіставляти за скороченням, не за індексом.
+dataset: aariz
+reference_labels: mean_of_junior_and_senior
+mapping:   # скорочення в наборі → наш код
+  S: {code: S, status: same}
+  N: {code: N, status: same}
+  Or: {code: Or, status: similar}
+  Po: {code: Po, status: similar}
+  A: {code: A, status: same}
+  B: {code: B, status: same}
+  Pog: {code: Pog, status: same}
+  Me: {code: Me, status: same}
+  Gn: {code: Gn, status: same, note: середина між Pog і Me — як наше визначення}
+  Go: {code: Go, status: similar, note: середина кривої кута; наш — конструктивний}
+  Ar: {code: Ar, status: different, note: визначення в статті інше, ніж у Björk — звірити на знімках}
+  Co: {code: Co, status: same}
+  R: {code: RP, status: similar, note: точка заднього краю гілки — звірити}
+  ANS: {code: ANS, status: same}
+  PNS: {code: PNS, status: same}
+  UIT: {code: U1T, status: same}
+  LIT: {code: L1T, status: same}
+  UIA: {code: U1A, status: same}
+  LIA: {code: L1A, status: same}
+  UMT: {code: U6, status: same}
+  LMT: {code: L6, status: same}
+  UPM: {code: UPM, status: different, note: другий премоляр; у нас перший → fop_variant PM2}
+  LPM: {code: LPM, status: different, note: другий премоляр}
+  Ls: {code: Ls, status: same}
+  Li: {code: Li, status: same}
+  "N'": {code: N_s, status: same}
+  "Pog'": {code: Pog_s, status: same}
+  Sn: {code: Sn, status: same}
+  Pn: {code: Prn, status: same}

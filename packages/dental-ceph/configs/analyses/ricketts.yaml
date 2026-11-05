@@ -1,0 +1,48 @@
+analysis: ricketts
+name_uk: Ricketts (MVP-частина)
+version: "1.0"
+measurements:
+  L1_APog:
+    name_uk: L1 до A–Pog
+    group: dental
+    unit: mm
+    kind: sdist
+    point: L1T
+    line: [A, Pog]
+    sign_uk: + ріжучий край попереду A–Pog
+  Overjet:
+    name_uk: Overjet
+    group: dental
+    unit: mm
+    kind: proj_dist
+    points: [U1T, L1T]
+    line: [M6c, PMc]
+    sign_uk: + U1 попереду L1 уздовж FOP
+    verify: true
+    open_question: Б8
+  Overbite:
+    name_uk: Overbite
+    group: dental
+    unit: mm
+    kind: perp_dist
+    points: [U1T, L1T]
+    line: [M6c, PMc]
+    sign_uk: + вертикальне перекриття, − відкритий прикус
+    verify: true
+    open_question: Б8
+  Li_E:
+    name_uk: Нижня губа до E-лінії
+    group: soft_tissue
+    unit: mm
+    kind: sdist
+    point: Li
+    line: [Prn, Pog_s]
+    sign_uk: + спереду E-лінії
+  Ls_E:
+    name_uk: Верхня губа до E-лінії
+    group: soft_tissue
+    unit: mm
+    kind: sdist
+    point: Ls
+    line: [Prn, Pog_s]
+    sign_uk: + спереду E-лінії

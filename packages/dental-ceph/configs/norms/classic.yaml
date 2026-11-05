@@ -1,0 +1,188 @@
+# Набір норм за замовчуванням: дорослі, класичні аналізи.
+# Кожен запис: джерело; decided — рішення лікаря з датою; verify — не звірено з першоджерелом.
+# entries: список варіантів (sex: M/F, age: [від, до] у роках, обидві межі включно; null — без межі;
+#   межі двох записів для того самого пацієнта не можуть торкатися — пишіть [12, 17.9] і [18, null]).
+# unit: одиниця норми (deg | mm | percent) — має збігатися з одиницею виміру (перевіряє check-config).
+# У записі рівно одне з: mean (+ sd), target (мета лікування), range.
+#   mean + sd  → z і статус; range → «у діапазоні / поза»; target — мета лікування (без z).
+# magnification: збільшення вибірки норми; для кутів і співвідношень не застосовується (null);
+#   для лінійних "unknown" — політика нижче (питання В4 відкрите).
+set: classic
+name_uk: Класичні норми, дорослі
+population_uk: дорослі; вибірка своя для кожного запису — див. source і population_uk запису (null — не встановлено)
+version: "1.0"
+default: true
+policy:
+  linear_unknown_magnification: no_z   # no_z (пропозиція плану) | assume
+  assume_magnification: [1.08, 1.10]   # лише для політики assume: вимір множиться на m, z — інтервал
+norms:
+  SNA:
+    unit: deg
+    source: Jacobson 1976
+    decided: "2026-10-30"
+    entries: [{mean: 82.0, sd: 3.5}]
+  SNB:
+    unit: deg
+    source: Riedel 1952 (за вторинним джерелом)
+    population_uk: дорослі з відмінною оклюзією (Riedel 1952, за повідомленням лікаря 30.10)
+    decided: "2026-10-30"
+    verify: true
+    entries: [{mean: 80.0, sd: 3.7}]
+  ANB:
+    unit: deg
+    source: Jacobson 1976
+    decided: "2026-10-30"
+    entries: [{mean: 2.0, sd: 2.0}]
+  Wits:
+    unit: mm
+    source: Jacobson 1976; середні — також Jacobson 1975
+    population_uk: 21 чоловік і 25 жінок з відмінною оклюзією (Jacobson 1975, за PubMed — з повідомлення лікаря 30.10)
+    decided: "2026-10-30"
+    magnification: unknown
+    entries:
+      - {sex: M, mean: -1.0, sd: 2.0}
+      - {sex: F, mean: 0.0, sd: 2.0}
+  SN_GoGn:
+    unit: deg
+    source: Jacobson 1976 (значення Steiner)
+    decided: "2026-10-30"
+    entries: [{mean: 32.0, sd: 5.0}]
+  FMA:
+    unit: deg
+    source: Tweed (за вторинним джерелом)
+    verify: true
+    entries: [{target: 25.0, sample_mean: 24.57, sample_range: [15.0, 36.0]}]
+    note_uk: 25° — мета лікування Tweed; SD немає (питання В8)
+  SN_PP:
+    unit: deg
+    source: null
+    entries: [{mean: 8.0, sd: 3.0}]
+    note_uk: Джерело не встановлено — значення лише для довідки, без z (питання В2)
+    no_z: true
+  N_S_Ar:
+    unit: deg
+    source: Jarabak & Fizzell 1972 (за вторинними джерелами)
+    verify: true
+    entries: [{mean: 123.0, sd: 5.0}]
+  S_Ar_Go:
+    unit: deg
+    source: Jarabak & Fizzell 1972 (за вторинними джерелами)
+    verify: true
+    entries: [{mean: 143.0, sd: 6.0}]
+    note_uk: Go — як у джерелі норм, контурний чи tGo (питання Б12)
+  Ar_Go_Me:
+    unit: deg
+    source: Jarabak & Fizzell 1972 (за вторинними джерелами)
+    verify: true
+    entries: [{mean: 130.0, sd: 7.0}]
+    note_uk: Go — як у джерелі норм, контурний чи tGo (питання Б12)
+  Bjork_sum:
+    unit: deg
+    source: Jarabak & Fizzell 1972 (за вторинними джерелами)
+    verify: true
+    entries: [{mean: 396.0, sd: 6.0}]
+  Jarabak_ratio:
+    unit: percent
+    source: Jarabak; інший діапазон — Siriwat & Jarabak 1985
+    verify: true
+    entries: [{range: [62.0, 65.0]}]
+    alternatives: [{range: [59.0, 63.0], source: Siriwat & Jarabak 1985}]
+    note_uk: Діапазон обрати (питання В9)
+  LAFH_ratio:
+    unit: percent
+    source: Wylie & Johnson 1952 (за вторинним джерелом)
+    verify: true
+    entries: [{mean: 55.0}]
+  U1_SN:
+    unit: deg
+    source: null
+    entries: [{mean: 103.0, sd: 6.0}]
+    note_uk: Джерело не встановлено; в оригінальному Steiner виміру немає (питання В2)
+    no_z: true
+  U1_PP:
+    unit: deg
+    source: Burstone et al. 1978, COGS (за вторинними джерелами)
+    verify: true
+    entries:
+      - {sex: M, mean: 111.0, sd: 4.7}
+      - {sex: F, mean: 112.5, sd: 5.3}
+    note_uk: 112–117° з ТЗ не підтверджено (питання В10)
+  U1_NA_deg:
+    unit: deg
+    source: Steiner 1953
+    verify: true
+    entries: [{mean: 22.0}]
+  U1_NA_mm:
+    unit: mm
+    source: Steiner 1953
+    verify: true
+    magnification: unknown
+    entries: [{mean: 4.0}]
+    note_uk: Steiner міряв від найбільш вестибулярної точки коронки
+  L1_NB_deg:
+    unit: deg
+    source: Steiner 1953
+    verify: true
+    entries: [{mean: 25.0}]
+  L1_NB_mm:
+    unit: mm
+    source: Steiner 1953
+    verify: true
+    magnification: unknown
+    entries: [{mean: 4.0}]
+    note_uk: Steiner міряв від найбільш вестибулярної точки коронки
+  IMPA:
+    unit: deg
+    source: Tweed (за вторинним джерелом)
+    verify: true
+    entries: [{target: 90.0, sample_mean: 86.93, sample_range: [76.0, 99.0]}]
+    note_uk: 90° — правило Tweed для лікування; SD немає (питання В8)
+  U1_L1:
+    unit: deg
+    source: Steiner 1953 (130 чи 131° — звірити); Downs 1948 — окремо
+    verify: true
+    entries: [{mean: 131.0}]
+    alternatives: [{mean: 135.4, sample_range: [130.0, 150.5], source: Downs 1948}]
+  L1_APog:
+    unit: mm
+    source: Ricketts 1981
+    verify: true
+    magnification: unknown
+    entries: [{mean: 1.0, sd: 2.0}]
+  Overjet:
+    unit: mm
+    source: Ricketts 1981
+    verify: true
+    magnification: unknown
+    entries: [{mean: 2.5, sd: 2.5}]
+  Overbite:
+    unit: mm
+    source: Ricketts 1981
+    verify: true
+    magnification: unknown
+    entries: [{mean: 2.5, sd: 2.0}]
+  Li_E:
+    unit: mm
+    source: Ricketts 1981; для дорослих — вторинні джерела
+    verify: true
+    magnification: unknown
+    entries:
+      - {age: [8.5, 9.0], mean: -2.0, sd: 2.0}
+      - {age: [18.0, null], mean: -2.0}
+    note_uk: Поправка на вік — лише з джерела (питання В7)
+  Ls_E:
+    unit: mm
+    source: Ricketts, за Levine (книга проєкту), с. 13
+    verify: true
+    magnification: unknown
+    entries: [{age: [18.0, null], mean: -4.0}]
+  Nasolabial:
+    unit: deg
+    source: Legan & Burstone 1980
+    verify: true
+    entries: [{mean: 102.0, sd: 8.0}]
+  Convexity:
+    unit: deg
+    source: Legan & Burstone 1980
+    verify: true
+    entries: [{mean: 12.0, sd: 4.0}]

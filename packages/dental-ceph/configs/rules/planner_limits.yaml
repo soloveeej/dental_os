@@ -1,0 +1,16 @@
+# Межі для 3D-планувальника. Усі вимкнені, доки лікар не затвердить числа (Г2, Г3).
+# З неперевіреного лікарем результату межа — лише підказка, не жорстке обмеження.
+version: "1.0"
+rules:
+  limit_l1_protrusion:
+    enabled: false
+    when: {IMPA_above_deg: null, symphysis_width_below_mm: null, cbct_labial_bone_below_mm: null}
+    advice_uk: Обмежити протрузію L1; скупченість — IPR, розширення, дисталізація
+  avoid_posterior_extrusion:
+    enabled: false
+    when: {vertical_type: hyperdivergent}
+    advice_uk: Уникати екструзії бічних зубів
+  camouflage_limits:
+    enabled: false
+    when: {ANB_outside_deg: null, Wits_outside_mm: null}
+    advice_uk: Межі камуфляжу — розглянути ортогнатичне лікування

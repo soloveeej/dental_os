@@ -1,0 +1,18 @@
+analysis: vertical
+name_uk: Вертикальні пропорції
+version: "1.0"
+measurements:
+  SN_PP:
+    name_uk: SN–PP
+    group: vertical
+    unit: deg
+    kind: line_angle
+    lines: [[S, N], [PNS, ANS]]
+    sign_uk: + піднебінна площина спадає вперед відносно SN
+  LAFH_ratio:
+    name_uk: ANS–Me / N–Me
+    group: vertical
+    unit: percent
+    kind: ratio
+    num: {kind: dist, points: [ANS, Me]}
+    den: {kind: dist, points: [N, Me]}

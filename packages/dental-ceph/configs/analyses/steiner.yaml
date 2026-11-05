@@ -1,0 +1,85 @@
+# Аналіз Steiner (MVP-частина). Лінія [P, Q] спрямована P → Q.
+# «Горизонтальні» лінії — назад → вперед, «вертикальні» — згори → вниз; «+» = спереду або вище.
+analysis: steiner
+name_uk: Steiner
+version: "1.0"
+measurements:
+  SNA:
+    name_uk: SNA
+    group: sagittal
+    unit: deg
+    kind: angle3
+    points: [S, N, A]
+    sign_uk: більше — A попереду
+  SNB:
+    name_uk: SNB
+    group: sagittal
+    unit: deg
+    kind: angle3
+    points: [S, N, B]
+    sign_uk: більше — B попереду
+  ANB:
+    name_uk: ANB
+    group: sagittal
+    unit: deg
+    kind: difference
+    of: [SNA, SNB]
+    sign_uk: + B позаду A
+  SN_GoGn:
+    name_uk: SN–GoGn
+    group: vertical
+    unit: deg
+    kind: line_angle
+    lines: [[S, N], [Go, Gn]]
+    sign_uk: + нижньощелепна площина спадає вперед відносно SN
+  U1_NA_deg:
+    name_uk: U1–NA, °
+    group: dental
+    unit: deg
+    kind: tilt
+    line: [N, A]
+    tooth: {apex: U1A, tip: U1T}
+    sign_uk: + коронка попереду NA
+    verify: true
+    open_question: Б4
+  U1_NA_mm:
+    name_uk: U1–NA, мм
+    group: dental
+    unit: mm
+    kind: sdist
+    point: U1L
+    line: [N, A]
+    fallback: {U1L: U1T}
+    fallback_flag: from_incisal_edge
+    sign_uk: + спереду NA
+    verify: true
+    open_question: Б3
+  L1_NB_deg:
+    name_uk: L1–NB, °
+    group: dental
+    unit: deg
+    kind: tilt
+    line: [N, B]
+    tooth: {apex: L1A, tip: L1T}
+    sign_uk: + коронка попереду NB
+    verify: true
+    open_question: Б4
+  L1_NB_mm:
+    name_uk: L1–NB, мм
+    group: dental
+    unit: mm
+    kind: sdist
+    point: L1L
+    line: [N, B]
+    fallback: {L1L: L1T}
+    fallback_flag: from_incisal_edge
+    sign_uk: + спереду NB
+    verify: true
+    open_question: Б3
+  U1_L1:
+    name_uk: U1–L1
+    group: dental
+    unit: deg
+    kind: vector_angle
+    vectors: [[U1T, U1A], [L1T, L1A]]
+    sign_uk: більше — різці вертикальніші

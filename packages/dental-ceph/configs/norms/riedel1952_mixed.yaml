@@ -1,0 +1,20 @@
+# Дитячий набір Riedel 1952 (змішаний прикус) — окремо, не за замовчуванням.
+# Значення — за вторинним джерелом, verify. Інші виміри для змішаного прикусу не інтерпретуються (ТЗ, розділ 2).
+set: riedel1952_mixed
+name_uk: Riedel 1952, змішаний прикус
+population_uk: змішаний прикус (Riedel 1952)
+version: "1.0"
+default: false
+policy:
+  linear_unknown_magnification: no_z
+norms:
+  SNA:
+    unit: deg
+    source: Riedel 1952 (за вторинним джерелом)
+    verify: true
+    entries: [{mean: 80.79, sd: 3.85}]
+  SNB:
+    unit: deg
+    source: Riedel 1952 (за вторинним джерелом)
+    verify: true
+    entries: [{mean: 78.02, sd: 3.06}]

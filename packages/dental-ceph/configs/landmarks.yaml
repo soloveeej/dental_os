@@ -1,0 +1,431 @@
+# Онтологія точок бокової ТРГ (dental-ceph).
+# Єдина для всіх датасетів; відповідності — у configs/datasets/*.yaml.
+# Координати точок у коді — мм серединно-сагітальної площини, x вперед, y вгору.
+# Позначки: verify: true — визначення не звірене з текстом першоджерела (книг Jacobson / Rakosi /
+# Proffit у проєкті немає); decided — рішення лікаря з датою.
+# Скорочення джерел: J — Jacobson & Jacobson, Radiographic Cephalometry (2006);
+# R — Rakosi, An Atlas and Manual of Cephalometric Radiography (1982).
+
+version: "1.0"
+
+landmarks:
+  S:
+    name: Sella
+    name_uk: Sella
+    group: skeletal
+    definition_uk: Геометричний центр гіпофізарної ямки турецького сідла
+    sources: [J, R, "Steiner 1953"]
+    verify: true
+    difficulty: low
+    bilateral: false
+  N:
+    name: Nasion
+    name_uk: Nasion
+    group: skeletal
+    definition_uk: Найбільш передня точка лобно-носового шва в серединній площині
+    sources: [J, R, "Steiner 1953"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  Or:
+    name: Orbitale
+    name_uk: Orbitale
+    group: skeletal
+    definition_uk: Найнижча точка нижнього краю орбіти; робоча точка — середина лівого й правого контурів
+    sources: [J, R, "Downs 1948"]
+    verify: true
+    difficulty: high
+    bilateral: true
+  Po:
+    name: Porion
+    name_uk: Porion (анатомічний)
+    group: skeletal
+    definition_uk: Найвища точка зовнішнього слухового проходу; машинний Po (вушні оливи) не використовується
+    sources: [J, R, "Downs 1948"]
+    verify: true
+    difficulty: high
+    bilateral: true
+  A:
+    name: Subspinale
+    name_uk: Точка A
+    group: skeletal
+    definition_uk: Найглибша (найбільш задня уздовж FH) точка увігнутого контуру між ANS і простіоном
+    sources: [J, "Downs 1948", "Steiner 1953"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  B:
+    name: Supramentale
+    name_uk: Точка B
+    group: skeletal
+    definition_uk: Найглибша (найбільш задня уздовж FH) точка увігнутого контуру між інфрадентале і Pog
+    sources: [J, "Downs 1948", "Steiner 1953"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  Pog:
+    name: Pogonion
+    name_uk: Pogonion
+    group: skeletal
+    definition_uk: Найбільш передня (уздовж FH) точка кісткового підборіддя
+    sources: [J, R]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  Me:
+    name: Menton
+    name_uk: Menton
+    group: skeletal
+    definition_uk: Найнижча (уздовж перпендикуляра до FH) точка контуру симфізу
+    sources: [J, R]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  Gn:
+    name: Gnathion
+    name_uk: Gnathion (анатомічний)
+    group: skeletal
+    definition_uk: Середина контуру симфізу між Pog і Me; перевірка — проєкція на хорду Pog–Me у 25–75 % її довжини, на опуклому боці
+    sources: [J, "Steiner 1953", "Burstone et al. 1978", Aariz]
+    decided: "2026-10-30"
+    difficulty: medium
+    bilateral: false
+  Go:
+    name: Gonion
+    name_uk: Gonion (конструктивний)
+    group: skeletal
+    definition_uk: Точка на контурі кута нижньої щелепи, де його перетинає бісектриса кута між дотичними Ar–RP і Me–MT
+    sources: [J, "Björk 1969", "Jarabak & Fizzell 1972"]
+    verify: true
+    difficulty: high
+    bilateral: true
+  Ar:
+    name: Articulare
+    name_uk: Articulare
+    group: skeletal
+    definition_uk: Перетин зовнішнього контуру основи черепа із заднім контуром виросткового відростка
+    sources: ["Björk 1947", J]
+    verify: true
+    difficulty: high
+    bilateral: true
+  ANS:
+    name: Anterior nasal spine
+    name_uk: Передня носова ость
+    group: skeletal
+    definition_uk: Верхівка переднього носового шипа
+    sources: [J, R]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  PNS:
+    name: Posterior nasal spine
+    name_uk: Задня носова ость
+    group: skeletal
+    definition_uk: Верхівка заднього носового шипа
+    sources: [J, R]
+    verify: true
+    difficulty: high
+    bilateral: false
+  U1T:
+    name: Upper incisor tip
+    name_uk: Ріжучий край U1
+    group: dental
+    definition_uk: Ріжучий край найбільш вестибулярного верхнього центрального різця
+    sources: [J, "Steiner 1953"]
+    verify: true
+    difficulty: low
+    bilateral: false
+  L1T:
+    name: Lower incisor tip
+    name_uk: Ріжучий край L1
+    group: dental
+    definition_uk: Ріжучий край найбільш вестибулярного нижнього центрального різця
+    sources: [J, "Steiner 1953"]
+    verify: true
+    difficulty: low
+    bilateral: false
+  Ls:
+    name: Labrale superius
+    name_uk: Labrale superius
+    group: soft_tissue
+    definition_uk: Найбільш передня (уздовж FH) точка верхньої губи
+    sources: ["Legan & Burstone 1980", "Ricketts 1981"]
+    verify: true
+    difficulty: low
+    bilateral: false
+  Li:
+    name: Labrale inferius
+    name_uk: Labrale inferius
+    group: soft_tissue
+    definition_uk: Найбільш передня (уздовж FH) точка нижньої губи
+    sources: ["Legan & Burstone 1980", "Ricketts 1981"]
+    verify: true
+    difficulty: low
+    bilateral: false
+  Sn:
+    name: Subnasale
+    name_uk: Subnasale
+    group: soft_tissue
+    definition_uk: Точка, де колумела переходить у верхню губу в серединній площині
+    sources: ["Legan & Burstone 1980"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  Pog_s:
+    name: Soft tissue pogonion
+    name_uk: М'якотканинний погоніон (Pog')
+    group: soft_tissue
+    definition_uk: Найбільш передня (уздовж FH) точка м'якотканинного підборіддя
+    sources: ["Legan & Burstone 1980", "Ricketts 1981"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  U1A:
+    name: Upper incisor apex
+    name_uk: Верхівка U1
+    group: dental
+    definition_uk: Верхівка кореня того самого верхнього центрального різця, що й U1T
+    sources: [J]
+    verify: true
+    difficulty: high
+    bilateral: false
+  L1A:
+    name: Lower incisor apex
+    name_uk: Верхівка L1
+    group: dental
+    definition_uk: Верхівка кореня того самого нижнього центрального різця, що й L1T
+    sources: [J]
+    verify: true
+    difficulty: high
+    bilateral: false
+  U1L:
+    name: Upper incisor labial point
+    name_uk: Вестибулярна точка U1
+    group: dental
+    definition_uk: Точка вестибулярного контуру коронки U1, найбільш віддалена від лінії NA (не найпередніша по x)
+    sources: ["Steiner 1953"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+    note_uk: Міток у публічних наборах немає; доки їх немає, U1–NA мм рахується від U1T з позначкою (рішення 30.10)
+  L1L:
+    name: Lower incisor labial point
+    name_uk: Вестибулярна точка L1
+    group: dental
+    definition_uk: Точка вестибулярного контуру коронки L1, найбільш віддалена від лінії NB
+    sources: ["Steiner 1953"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+    note_uk: Як U1L — до появи міток L1–NB мм рахується від L1T з позначкою
+  Co:
+    name: Condylion
+    name_uk: Condylion
+    group: skeletal
+    definition_uk: Найвища (верхньо-задня) точка голівки виростка
+    sources: [J, "McNamara 1984"]
+    verify: true
+    difficulty: high
+    bilateral: true
+  Ba:
+    name: Basion
+    name_uk: Basion
+    group: skeletal
+    definition_uk: Найнижча точка переднього краю великого потиличного отвору
+    sources: [J, "Ricketts 1981"]
+    verify: true
+    difficulty: high
+    bilateral: false
+  Prn:
+    name: Pronasale
+    name_uk: Pronasale
+    group: soft_tissue
+    definition_uk: Найбільш передня (уздовж FH) точка кінчика носа
+    sources: ["Ricketts 1981", "Legan & Burstone 1980"]
+    verify: true
+    difficulty: low
+    bilateral: false
+  Cm:
+    name: Columella
+    name_uk: Columella
+    group: soft_tissue
+    definition_uk: Найбільш передня точка колумели носа
+    sources: ["Legan & Burstone 1980"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  G_s:
+    name: Soft tissue glabella
+    name_uk: М'якотканинна глабела (G')
+    group: soft_tissue
+    definition_uk: Найбільш виступна (уздовж FH) точка лоба в серединній площині
+    sources: ["Legan & Burstone 1980"]
+    verify: true
+    difficulty: low
+    bilateral: false
+  N_s:
+    name: Soft tissue nasion
+    name_uk: М'якотканинний назіон (N')
+    group: soft_tissue
+    definition_uk: Найглибша точка увігнутості м'яких тканин між лобом і носом
+    sources: ["Legan & Burstone 1980", "Holdaway 1983"]
+    verify: true
+    difficulty: low
+    bilateral: false
+  Me_s:
+    name: Soft tissue menton
+    name_uk: М'якотканинний ментон (Me')
+    group: soft_tissue
+    definition_uk: Найнижча (уздовж перпендикуляра до FH) точка м'якотканинного підборіддя
+    sources: ["Legan & Burstone 1980"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  Sts:
+    name: Stomion superius
+    name_uk: Stomion superius
+    group: soft_tissue
+    definition_uk: Найнижча точка червоної облямівки верхньої губи
+    sources: ["Legan & Burstone 1980"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  Sti:
+    name: Stomion inferius
+    name_uk: Stomion inferius
+    group: soft_tissue
+    definition_uk: Найвища точка червоної облямівки нижньої губи
+    sources: ["Legan & Burstone 1980"]
+    verify: true
+    difficulty: medium
+    bilateral: false
+  U6:
+    name: Upper first molar mesiobuccal cusp
+    name_uk: Горбок U6
+    group: dental
+    definition_uk: Верхівка мезіощічного горбка верхнього першого моляра
+    sources: ["Jacobson 1976", Aariz]
+    verify: true
+    difficulty: high
+    bilateral: true
+  L6:
+    name: Lower first molar mesiobuccal cusp
+    name_uk: Горбок L6
+    group: dental
+    definition_uk: Верхівка мезіощічного горбка нижнього першого моляра
+    sources: ["Jacobson 1976", Aariz]
+    verify: true
+    difficulty: high
+    bilateral: true
+  UPM:
+    name: Upper premolar buccal cusp
+    name_uk: Горбок верхнього премоляра
+    group: dental
+    definition_uk: Верхівка щічного горбка верхнього першого премоляра (за визначенням); другий — лише запасний варіант з fop_variant PM2
+    sources: ["Jacobson 1976", "Steiner 1953"]
+    decided: "2026-10-30"
+    difficulty: high
+    bilateral: true
+  LPM:
+    name: Lower premolar buccal cusp
+    name_uk: Горбок нижнього премоляра
+    group: dental
+    definition_uk: Верхівка щічного горбка нижнього премоляра того самого номера, що й UPM
+    sources: ["Jacobson 1976", "Steiner 1953"]
+    decided: "2026-10-30"
+    difficulty: high
+    bilateral: true
+  RP:
+    name: Ramus tangent point
+    name_uk: Точка дотику до гілки
+    group: skeletal
+    definition_uk: Точка дотику дотичної, проведеної з Ar до заднього краю гілки
+    sources: [J, "Jarabak & Fizzell 1972"]
+    verify: true
+    difficulty: high
+    bilateral: true
+  MT:
+    name: Mandibular border tangent point
+    name_uk: Точка дотику до нижнього краю
+    group: skeletal
+    definition_uk: Точка дотику дотичної, проведеної з Me до нижнього краю тіла біля кута
+    sources: ["Tweed 1954", "Downs 1948", "Björk 1969"]
+    verify: true
+    difficulty: medium
+    bilateral: true
+  UAL:
+    name: Upper labial cortex at apex level
+    name_uk: Вестибулярна кортикальна пластинка, верх
+    group: skeletal
+    definition_uk: Вестибулярний контур альвеоли на лінії через верхівку U1, паралельній PP
+    sources: ["Handelman 1996"]
+    verify: true
+    difficulty: high
+    bilateral: false
+  UAP:
+    name: Upper palatal cortex at apex level
+    name_uk: Піднебінна кортикальна пластинка
+    group: skeletal
+    definition_uk: Піднебінний контур альвеоли на тій самій лінії через верхівку U1
+    sources: ["Handelman 1996"]
+    verify: true
+    difficulty: high
+    bilateral: false
+  LAL:
+    name: Lower labial cortex at apex level
+    name_uk: Вестибулярна кортикальна пластинка, низ
+    group: skeletal
+    definition_uk: Вестибулярний контур симфізу на лінії через верхівку L1, паралельній оклюзійній площині
+    sources: ["Handelman 1996"]
+    verify: true
+    difficulty: high
+    bilateral: false
+  LAI:
+    name: Lower lingual cortex at apex level
+    name_uk: Язикова кортикальна пластинка
+    group: skeletal
+    definition_uk: Язиковий контур симфізу на тій самій лінії через верхівку L1
+    sources: ["Handelman 1996"]
+    verify: true
+    difficulty: high
+    bilateral: false
+
+# Обчислювані точки: будуються з інших, без розмітки. Лінія [P, Q] спрямована P → Q.
+computed:
+  M6c:
+    name_uk: Точка змикання перших молярів
+    definition_uk: Середина між U6 і L6
+    construct: {op: midpoint, points: [U6, L6]}
+    sources: ["Jacobson 1976"]
+  PMc:
+    name_uk: Точка змикання премолярів
+    definition_uk: Середина між UPM і LPM
+    construct: {op: midpoint, points: [UPM, LPM]}
+    sources: ["Jacobson 1976"]
+  tGo:
+    name_uk: Gonion як перетин дотичних
+    definition_uk: Перетин дотичних Ar–RP і Me–MT
+    construct: {op: intersection, lines: [[Ar, RP], [Me, MT]]}
+    sources: ["Björk 1969"]
+    verify: true
+  Gn_c:
+    name_uk: Конструктивний Gnathion (Ricketts)
+    definition_uk: Перетин лицевої лінії N–Pog з нижньощелепною площиною MT–Me
+    construct: {op: intersection, lines: [[N, Pog], [MT, Me]]}
+    sources: ["Ricketts 1981"]
+    verify: true
+  I_mid:
+    name_uk: Середина перекриття різців
+    definition_uk: Середина між U1T і L1T
+    construct: {op: midpoint, points: [U1T, L1T]}
+    sources: ["Downs 1948"]
+  AO:
+    name_uk: Проєкція A на FOP
+    definition_uk: Ортогональна проєкція точки A на функціональну оклюзійну площину M6c → PMc
+    construct: {op: projection, point: A, line: [M6c, PMc]}
+    sources: ["Jacobson 1975"]
+  BO:
+    name_uk: Проєкція B на FOP
+    definition_uk: Ортогональна проєкція точки B на функціональну оклюзійну площину M6c → PMc
+    construct: {op: projection, point: B, line: [M6c, PMc]}
+    sources: ["Jacobson 1975"]

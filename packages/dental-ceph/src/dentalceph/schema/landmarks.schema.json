@@ -1,0 +1,678 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dental-ceph/landmarks.schema.json",
+  "title": "dental-ceph: точки бокової ТРГ (вхід)",
+  "description": "Пише анотатор, модель або команда phantom. Координати — пікселі: (0, 0) — верхній лівий кут, центр пікселя (i + 0,5; j + 0,5). Лише знеособлені дані: ID справи — з таблиці ID; жодного поля з вільним текстом, тож ім'я, дата чи телефон у файл потрапити не можуть.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "case_id",
+    "image",
+    "landmarks"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "dentalceph-landmarks"
+    },
+    "version": {
+      "const": "1.0"
+    },
+    "case_id": {
+      "type": "string",
+      "pattern": "^[A-Z0-9]{4,32}$",
+      "description": "Знеособлений ID (як у dental-ct і aligner-seg), лише A–Z і 0–9"
+    },
+    "image": {
+      "type": "object",
+      "required": [
+        "width_px",
+        "height_px"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "width_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height_px": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "profile": {
+          "enum": [
+            "right",
+            "left"
+          ],
+          "description": "Куди дивиться профіль у файлі; left — дзеркалиться в модулі"
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "pixel_aspect_y_over_x": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0,
+          "description": "Без абсолютного масштабу: відношення кроку рядків до кроку стовпців з будь-якого джерела (PixelAspectRatio, TIFF XResolution / YResolution, JFIF, профіль апарата). Немає — 1 : 1 з позначкою, у Монте-Карло 0,96–1,04 (рішення Ж5)"
+        },
+        "pixel_aspect_source": {
+          "enum": [
+            "imager_pixel_spacing",
+            "pixel_spacing",
+            "pixel_aspect_ratio_tag",
+            "tiff_resolution",
+            "jfif_density",
+            "device_profile",
+            "ear_rod_ellipse",
+            null
+          ],
+          "description": "Звідки відоме відношення кроків (Ж5); ear_rod_ellipse — еліпс кульки оливи, етап 2"
+        },
+        "acquisition": {
+          "enum": [
+            "digital",
+            "film_scan",
+            "film_photo",
+            "cbct_synthetic",
+            null
+          ],
+          "description": "Звідки знімок: цифровий цефалостат, скан плівки, фото плівки, ТРГ з КПКТ (ортогональна проєкція)"
+        },
+        "perspective_corrected": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Для фото плівки: корекцію перспективи по чотирьох кутах плівки зроблено. Ні — результат попередній, без z (ТЗ, Ж5)"
+        },
+        "metadata_conflict": {
+          "type": "boolean",
+          "description": "Метадані геометрії знімка (крок, відношення кроків) суперечать одне одному — z не показується (Ж5)"
+        },
+        "aspect_error_rel": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Фото плівки після корекції перспективи: відносна похибка відношення сторін (з кульки олив чи метричної ректифікації); ≤ 4 % — z з цією невизначеністю (З7)"
+        },
+        "correction_sigma_px": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Фото плівки: похибка корекції перспективи за прямолінійністю країв, пікселі — додається до σ точок (З7)"
+        },
+        "dicom_iod": {
+          "enum": [
+            "DX",
+            "CR",
+            "SC",
+            "other",
+            null
+          ],
+          "description": "Тип об'єкта DICOM (І1): у DX ImagerPixelSpacing обов'язковий (тип 1) — без нього експорт обрізаний (позначка); у SC його немає взагалі (є NominalScannedPixelSpacing і макрос калібрування)"
+        }
+      }
+    },
+    "scale": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "ruler",
+            "pixel_spacing",
+            "imager_spacing_magnification",
+            "device_profile",
+            "manual",
+            "dpi",
+            "none"
+          ],
+          "description": "Джерело масштабу (З6, И5): ruler — лінійка назіон-упора, клас A; manual — оператор виміряв об'єкт: A лише для лінійки назіон-упора (calibration_object), інакше B; pixel_spacing — DICOM PixelSpacing як є: клас за imager_pixel_spacing_mm, calibration_type, calibration_plane, calibration_object (README, «Клас масштабу»); imager_spacing_magnification з M, device_profile — клас B; dpi, imager без M, none — клас C"
+        },
+        "pixel_spacing_mm": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[крок рядків, крок стовпців], мм. Для pixel_spacing — DICOM (0028,0030) PixelSpacing як є (якщо він дорівнює ImagerPixelSpacing, модуль ділить його на M сам); для решти методів — уже в серединно-сагітальній площині"
+        },
+        "plane": {
+          "enum": [
+            "midsagittal"
+          ]
+        },
+        "magnification": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 1.0,
+          "maximum": 1.3
+        },
+        "source_to_midsagittal_mm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0,
+          "description": "D = SID / M з (0018,1110) і (0018,1114) або профіль апарата. Немає — рівномірно 1355–1524 мм, у звіті 1440 (Ж2)"
+        },
+        "hidden_reason": {
+          "enum": [
+            "scale_sources_disagree",
+            null
+          ],
+          "description": "Причина, з якої модуль масштабу (етап 2) приховує мм"
+        },
+        "projection_g": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Множники проєкції апарата [g_x, g_y]: 1 — точкове джерело, 0 — вісь сканування (Ж2). Немає — рівномірно 0…1"
+        },
+        "calibration_type": {
+          "enum": [
+            "GEOMETRY",
+            "FIDUCIAL",
+            null
+          ],
+          "description": "DICOM (0028,0A02) Pixel Spacing Calibration Type. GEOMETRY за стандартом — «невизначена глибина в пацієнті»: клас A лише коли calibration_plane — серединна площина чи вісь олив, інакше B; FIDUCIAL — A лише для лінійки назіон-упора (calibration_object), інакше B (И5, уточнює З6)"
+        },
+        "sources_agreeing": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "Скільки незалежних джерел масштабу погоджуються в межах 2 % (≥ 2 — фізичне калібрування, Ж4)"
+        },
+        "frame_matches_native": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Розмір кадру збігається з рідною матрицею апарата (для device_profile); false — змінений розмір, клас C (З6)"
+        },
+        "sigma_rel": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 0.5,
+          "description": "Відносна SD масштабу: з підгонки поділок лінійки або ½ розбіжності джерел (клас A, етап 2, З6)"
+        },
+        "imager_pixel_spacing_mm": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "DICOM (0018,1164) ImagerPixelSpacing як є (крок на детекторі); null або немає — у файлі його немає. Для pixel_spacing (И5, І1): дорівнює PixelSpacing — некалібрований крок, потрібне M; відношення ImagerPixelSpacing / PixelSpacing у межах збільшення ТРГ — клас B з позначкою, поза ними — C. «Визначити не можна» (C) — лише коли немає всіх трьох: типу калібрування, ImagerPixelSpacing і NominalScannedPixelSpacing"
+        },
+        "magnification_source": {
+          "enum": [
+            "dicom_0018_1114",
+            "device_profile",
+            null
+          ],
+          "description": "Звідки magnification: (0018,1114) Estimated Radiographic Magnification Factor або профіль апарата"
+        },
+        "calibration_plane": {
+          "enum": [
+            "midsagittal",
+            "ear_rod_axis",
+            "other",
+            null
+          ],
+          "description": "Яку площину калібрування називає опис (0028,0A04) або профіль апарата — кодом, без вільного тексту. GEOMETRY — клас A лише для midsagittal чи ear_rod_axis, інакше B (И5)"
+        },
+        "calibration_plane_source": {
+          "enum": [
+            "dicom_0028_0A04",
+            "device_profile",
+            null
+          ]
+        },
+        "calibration_object": {
+          "enum": [
+            "nasion_relator_ruler",
+            "other",
+            null
+          ],
+          "description": "Для FIDUCIAL і manual: який об'єкт виміряно. Клас A — лише лінійка назіон-упора, інакше B (И5)"
+        },
+        "pixel_spacing_convention_documented": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Профіль апарата документує, що означає PixelSpacing, коли ImagerPixelSpacing немає (И5): так — клас B, ні — C"
+        },
+        "nominal_scanned_pixel_spacing_mm": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "DICOM (0018,2010) NominalScannedPixelSpacing як є — крок на оцифрованій плівці (мм плівки зі збільшенням). Обробляється як ImagerPixelSpacing (І1): дорівнює PixelSpacing — потрібне M або лінійка; відношення в межах 1,08–1,16 — клас B з позначкою; клас C через відсутність тегів — лише коли немає ні його, ні ImagerPixelSpacing, ні типу калібрування"
+        }
+      },
+      "if": {
+        "required": [
+          "pixel_spacing_mm"
+        ]
+      },
+      "then": {
+        "required": [
+          "plane",
+          "method"
+        ]
+      },
+      "description": "Масштаб у серединно-сагітальній площині. Без вільного тексту: джерела масштабу етап 2 передасть окремими полями."
+    },
+    "patient": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sex": {
+          "enum": [
+            "M",
+            "F",
+            null
+          ]
+        },
+        "age_years": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 120
+        },
+        "dentition": {
+          "enum": [
+            "permanent",
+            "mixed",
+            null
+          ],
+          "description": "Прикус: permanent — постійний; mixed — змінний (зубні показники без інтерпретації, ТЗ §2)"
+        },
+        "u1_status": {
+          "enum": [
+            "natural",
+            "open_apex",
+            "crown",
+            "implant",
+            "missing",
+            null
+          ],
+          "description": "Верхній центральний різець як анатомічна лінійка (Ж4, З5): лише natural із закритою верхівкою, з 11 років, не при змінному прикусі"
+        }
+      }
+    },
+    "fop_variant": {
+      "enum": [
+        "PM1",
+        "PM2",
+        "other"
+      ],
+      "description": "PM1 — перший премоляр (визначення); PM2 — другий; other — інший наявний зуб (тимчасовий прикус, видалені премоляри) — який саме, у fop_teeth"
+    },
+    "central_ray_px": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/point"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Центральний промінь (вушні оливи) у пікселях; немає — робочий Po + (2,3 мм вперед, 10,3 мм вниз) у системі FH (Ж2)"
+    },
+    "landmarks": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/landmark"
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "auto_unreviewed",
+            "partially_confirmed",
+            "confirmed"
+          ]
+        },
+        "log": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/log_entry"
+          }
+        }
+      }
+    },
+    "fop_teeth": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "upper_premolar": {
+              "type": "string",
+              "pattern": "^[1-8][1-8]$"
+            },
+            "lower_premolar": {
+              "type": "string",
+              "pattern": "^[1-8][1-8]$"
+            },
+            "upper_molar": {
+              "type": "string",
+              "pattern": "^[1-8][1-8]$"
+            },
+            "lower_molar": {
+              "type": "string",
+              "pattern": "^[1-8][1-8]$"
+            }
+          }
+        }
+      ],
+      "description": "Номери FDI зубів, через які проведено FOP (рішення 30.10: «береться наявний зуб, і записується, який саме»)"
+    },
+    "central_ray_source": {
+      "enum": [
+        "ear_rod_mark",
+        "ear_rods_similarity",
+        "other",
+        null
+      ],
+      "description": "Звідки central_ray_px: центр мітки оливи або центр подібності двох міток c = (ρ·p_ближня − p_дальня) / (ρ − 1) (етап 2)"
+    },
+    "half_width_mm": {
+      "type": "object",
+      "description": "Власні 3D-дані пацієнта (Ж1): половина відстані між лівою й правою структурою, мм. U6, L6, премоляри — зі скану aligner-seg; Go, виростки, Po, Or — з КПКТ dental-ct",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "value_mm",
+          "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "value_mm": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 120
+          },
+          "sd_mm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "source": {
+            "enum": [
+              "aligner_seg",
+              "dental_ct"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "landmark": {
+      "type": "object",
+      "required": [
+        "px"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "px": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pair_px": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/point"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Два контури двобічної структури; робоча точка px — їхня середина"
+        },
+        "source": {
+          "enum": [
+            "manual",
+            "model",
+            "auto_contour",
+            "phantom",
+            "import",
+            "unknown"
+          ]
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "uncertain"
+          ]
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "cov_px": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/point"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confirmed": {
+          "type": "boolean"
+        },
+        "reason": {
+          "enum": [
+            "contour_unclear",
+            "double_contour",
+            "artifact",
+            "outside_image",
+            "moved_by_clinician",
+            null
+          ],
+          "description": "Чому точка невпевнена чи змінена — лише код, без вільного тексту"
+        },
+        "contour_tangent_px": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/point"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Напрямок контуру через точку, пікселі [du, dv]; для Ar — дотична до контуру основи черепа (Ж3)"
+        },
+        "contours": {
+          "enum": [
+            "coincident",
+            "single",
+            null
+          ],
+          "description": "Двобічна точка без pair_px (И4): coincident — обидва контури видно, і вони збігаються (повноцінна пара з d ≈ 0; для Po, Ar, Co — пряме свідчення, що ротації немає); single — другого контуру не видно. Немає — як single, з позначкою в assumptions. З pair_px поле не задається"
+        },
+        "same_contour_as_ar": {
+          "type": "boolean",
+          "description": "К4: лише для RP з одним контуром, коли й Ar має один контур. false — «Ar і RP — різні контури»: видимий контур RP — іншого боку, ніж видимий контур Ar (тоді в кожній вибірці RP переноситься на бік Ar перед обчисленням напрямку гілки u). Немає або true — той самий видимий задній край (суцільна лінія від виростка до кута) — за замовчуванням, з позначкою в assumptions"
+        },
+        "contour_continues_into": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "point",
+            "contour"
+          ],
+          "description": "Л6: лише для Ar з одним контуром — у котрий з двох контурів точки з двома контурами (RP чи Go, ar_shift.continuation_points) переходить контур Ar: задній (posterior — далі назад уздовж FH) чи передній (anterior). Тоді бік Ar визначено прямо, а не лише ймовірностями з межі Ba",
+          "properties": {
+            "point": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]{1,12}$"
+            },
+            "contour": {
+              "enum": [
+                "posterior",
+                "anterior"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "log_entry": {
+      "type": "object",
+      "required": [
+        "at",
+        "action"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "string",
+          "pattern": "^20[2-9][0-9]-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?$",
+          "description": "Час дії лікаря (ISO 8601, 2020–2099)"
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Z0-9]{1,4}$",
+          "description": "Код працівника клініки до 4 знаків (латинські великі літери й цифри), не ім'я; відповідність — у клініці"
+        },
+        "action": {
+          "enum": [
+            "confirm",
+            "confirm_all",
+            "move",
+            "add",
+            "delete",
+            "mark_uncertain",
+            "mark_coincident",
+            "mark_single"
+          ],
+          "description": "Дія лікаря; mark_coincident / mark_single — лікар виправив «контури збігаються» / «другого не видно» двобічної точки (И4)"
+        },
+        "landmark": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9_]{1,16}$",
+          "description": "Код точки з configs/landmarks.yaml (перевіряє модуль)"
+        },
+        "from_px": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_px": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/point"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "enum": [
+            "contour_unclear",
+            "double_contour",
+            "artifact",
+            "outside_image",
+            "moved_by_clinician",
+            null
+          ]
+        }
+      }
+    }
+  }
+}

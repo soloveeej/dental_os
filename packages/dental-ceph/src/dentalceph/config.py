@@ -1,0 +1,977 @@
+"""Loading and consistency checks of the clinical configuration (``configs/``).
+
+Everything clinical — landmark definitions, analyses, norms, interpretation rules, uncertainty and
+geometry assumptions — is read from YAML here.  Code never holds a norm, threshold or definition.
+
+Where the configuration lives (first found wins):
+  1. an explicit directory (CLI ``--config``),
+  2. environment variable ``DENTALCEPH_CONFIG``,
+  3. ``configs/`` of the source tree (editable install: ``pip install -e .``),
+  4. ``configs/`` in the current directory.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+ANGLE_KINDS = {"angle3", "line_angle", "axis_angle", "vector_angle", "tilt", "signed_supplement"}
+LENGTH_KINDS = {"dist", "sdist", "proj_dist", "perp_dist"}
+DERIVED_KINDS = {"ratio", "sum", "difference"}
+KINDS = ANGLE_KINDS | LENGTH_KINDS | DERIVED_KINDS
+UNITS = {"deg", "mm", "percent"}
+GROUPS = {"sagittal", "vertical", "dental", "soft_tissue", "service", "reference_3d"}
+DIFFICULTY = {"low", "medium", "high"}
+LANDMARK_GROUPS = {"skeletal", "dental", "soft_tissue"}
+
+_COMMON_KEYS = {"name_uk", "group", "unit", "kind", "sign_uk", "note_uk", "fallback", "fallback_flag",
+                "verify", "source", "open_question"}
+_ENTRY_KEYS = {"mean", "sd", "target", "range", "sex", "age", "sample_mean", "sample_range"}
+_UNCONFIRMED = {"verify", "confirm_by_clinician"}
+_KIND_KEYS = {
+    "angle3": {"points"},
+    "signed_supplement": {"points"},
+    "line_angle": {"lines", "offset_deg"},
+    "axis_angle": {"line", "axis"},
+    "vector_angle": {"vectors"},
+    "tilt": {"line", "perpendicular_to", "tooth"},
+    "dist": {"points"},
+    "sdist": {"point", "line"},
+    "proj_dist": {"points", "line"},
+    "perp_dist": {"points", "line"},
+    "ratio": {"num", "den"},
+    "sum": {"of"},
+    "difference": {"of"},
+}
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass
+class Measurement:
+    id: str
+    analysis: str
+    spec: dict
+
+    @property
+    def kind(self) -> str:
+        return self.spec["kind"]
+
+    @property
+    def unit(self) -> str:
+        return self.spec["unit"]
+
+    @property
+    def name_uk(self) -> str:
+        return self.spec.get("name_uk", self.id)
+
+    @property
+    def group(self) -> str:
+        return self.spec.get("group", "")
+
+    @property
+    def fallback(self) -> dict:
+        return dict(self.spec.get("fallback") or {})
+
+    @property
+    def deps(self) -> list[str]:
+        """Other measurements this one is computed from (sum, difference)."""
+        return list(self.spec.get("of") or []) if self.kind in ("sum", "difference") else []
+
+    @property
+    def points(self) -> list[str]:
+        """Point codes used directly (before fallback), in order of appearance, without duplicates."""
+        return _unique(spec_points(self.spec))
+
+
+def _unique(seq):
+    out = []
+    for s in seq:
+        if s not in out:
+            out.append(s)
+    return out
+
+
+def spec_points(spec: dict) -> list[str]:
+    """Point codes referenced by a measurement spec (nested ``num``/``den`` included)."""
+    k = spec.get("kind")
+    if k in ("angle3", "signed_supplement", "dist"):
+        return list(spec.get("points") or [])
+    if k == "line_angle":
+        return [p for line in spec.get("lines") or [] for p in line]
+    if k == "axis_angle":
+        return [*(spec.get("line") or []), *(spec.get("axis") or [])]
+    if k == "vector_angle":
+        return [p for v in spec.get("vectors") or [] for p in v]
+    if k == "tilt":
+        tooth = spec.get("tooth") or {}
+        base = spec.get("line") or spec.get("perpendicular_to") or []
+        return [*base, tooth.get("apex"), tooth.get("tip")]
+    if k == "sdist":
+        return [spec.get("point"), *(spec.get("line") or [])]
+    if k in ("proj_dist", "perp_dist"):
+        return [*(spec.get("points") or []), *(spec.get("line") or [])]
+    if k == "ratio":
+        return [*spec_points(spec.get("num") or {}), *spec_points(spec.get("den") or {})]
+    return []
+
+
+@dataclass
+class Config:
+    root: Path
+    landmarks: dict
+    computed: dict
+    measurements: dict           # id -> Measurement, in dependency order
+    reports: dict                # name -> report dict (sections)
+    norm_sets: dict              # set name -> dict
+    interpretation: dict
+    planner_limits: dict
+    uncertainty: dict
+    geometry: dict
+    datasets: dict
+    files: dict = field(default_factory=dict)   # relative path -> sha256
+    hash: str = ""
+    versions: dict = field(default_factory=dict)  # version strings of the YAML files
+    ar_prior: object | None = None               # М2: ar_prior.ArPrior when ar_shift.midpoint_prior is «data»
+
+    @property
+    def point_codes(self) -> set[str]:
+        return set(self.landmarks) | set(self.computed)
+
+    @property
+    def default_norm_set(self) -> str:
+        defaults = [n for n, s in self.norm_sets.items() if s.get("default")]
+        return defaults[0] if defaults else ""
+
+    def report(self, name: str = "mvp") -> dict:
+        if name not in self.reports:
+            raise ConfigError(f"немає набору звіту «{name}» у configs/analyses/")
+        return self.reports[name]
+
+    def report_measurements(self, name: str = "mvp") -> list[str]:
+        return [m for s in self.report(name)["sections"] for m in s["measurements"]]
+
+    def computed_closure(self, codes) -> set[str]:
+        """Base landmark codes that the given point codes depend on (computed points expanded)."""
+        from .geometry.constructs import _refs
+
+        out, stack = set(), list(codes)
+        while stack:
+            c = stack.pop()
+            if c in self.computed:
+                stack.extend(_refs(self.computed[c]["construct"]))
+            else:
+                out.add(c)
+        return out
+
+    def point_dependencies(self, codes) -> set[str]:
+        """All codes the given point codes depend on, intermediate computed points included."""
+        from .geometry.constructs import _refs
+
+        out, stack = set(), list(codes)
+        while stack:
+            c = stack.pop()
+            if c in out:
+                continue
+            out.add(c)
+            if c in self.computed:
+                stack.extend(_refs(self.computed[c]["construct"]))
+        return out
+
+    def measurement_points(self, mid: str, with_fallback: bool = True) -> set[str]:
+        """All points (direct, through dependencies and fallbacks) a measurement can use."""
+        m = self.measurements[mid]
+        pts = set(m.points)
+        if with_fallback:
+            pts |= set(m.fallback.values())
+        for d in m.deps:
+            pts |= self.measurement_points(d, with_fallback)
+        return pts
+
+
+# ---------------------------------------------------------------------------- loading
+
+def default_config_dir() -> Path:
+    env = os.environ.get("DENTALCEPH_CONFIG")
+    candidates = [Path(env)] if env else []
+    candidates += [Path(__file__).resolve().parents[2] / "configs", Path.cwd() / "configs"]
+    for c in candidates:
+        if (c / "landmarks.yaml").is_file():
+            return c
+    raise ConfigError("не знайдено теки configs/ (вкажіть --config або змінну DENTALCEPH_CONFIG)")
+
+
+def _load_yaml(path: Path):
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+PRIORS_DIR = "priors"     # М2: files of the prior of Ar — in the hash only when the configs use one (load_config)
+
+
+def _hash_files(root: Path) -> tuple[dict, str]:
+    files = {}
+    h = hashlib.sha256()
+    for p in sorted(root.rglob("*.yaml")):
+        rel = p.relative_to(root).as_posix()
+        if rel.split("/", 1)[0] == PRIORS_DIR:
+            continue                       # огляд М (m6 e): an unused prior file must not change every seed
+        data = p.read_bytes()
+        files[rel] = hashlib.sha256(data).hexdigest()
+        h.update(rel.encode() + b"\0" + data + b"\0")
+    return files, h.hexdigest()
+
+
+def _toposort(measurements: dict) -> dict:
+    order, state = [], {}
+
+    def visit(mid, chain=()):
+        if state.get(mid) == "done":
+            return
+        if state.get(mid) == "active":
+            raise ConfigError(f"циклічна залежність вимірів: {' -> '.join(chain + (mid,))}")
+        state[mid] = "active"
+        for d in measurements[mid].deps:
+            if d in measurements:
+                visit(d, chain + (mid,))
+        state[mid] = "done"
+        order.append(mid)
+
+    for mid in measurements:
+        visit(mid)
+    return {m: measurements[m] for m in order}
+
+
+def load_config(root: str | Path | None = None, check: bool = True) -> Config:
+    root = Path(root) if root else default_config_dir()
+    if not (root / "landmarks.yaml").is_file():
+        raise ConfigError(f"у {root} немає landmarks.yaml")
+    lm = _load_yaml(root / "landmarks.yaml") or {}
+    measurements, reports, dup = {}, {}, []
+    versions = {"landmarks": lm.get("version"), "analyses": {}, "rules": {}}
+    for p in sorted((root / "analyses").glob("*.yaml")):
+        d = _load_yaml(p) or {}
+        if "report" in d:
+            reports[d["report"]] = d
+            continue
+        name = d.get("analysis", p.stem)
+        versions["analyses"][name] = d.get("version")
+        for mid, spec in (d.get("measurements") or {}).items():
+            if mid in measurements:
+                dup.append(f"{mid} ({measurements[mid].analysis} і {name})")
+            measurements[mid] = Measurement(mid, name, spec or {})
+    if dup:
+        raise ConfigError("повторені id вимірів: " + ", ".join(dup))
+    norm_sets = {}
+    for p in sorted((root / "norms").glob("*.yaml")):
+        d = _load_yaml(p) or {}
+        norm_sets[d.get("set", p.stem)] = d
+    datasets = {}
+    for p in sorted((root / "datasets").glob("*.yaml")):
+        d = _load_yaml(p) or {}
+        datasets[d.get("dataset", p.stem)] = d
+    rules = root / "rules"
+    for p in sorted(rules.glob("*.yaml")):
+        versions["rules"][p.stem] = (_load_yaml(p) or {}).get("version")
+    files, digest = _hash_files(root)
+    cfg = Config(
+        root=root,
+        landmarks=lm.get("landmarks") or {},
+        computed=lm.get("computed") or {},
+        measurements=_toposort(measurements),
+        reports=reports,
+        norm_sets=norm_sets,
+        interpretation=_load_yaml(rules / "interpretation.yaml") or {},
+        planner_limits=_load_yaml(rules / "planner_limits.yaml") or {},
+        uncertainty=_load_yaml(root / "uncertainty.yaml") or {},
+        geometry=_load_yaml(root / "geometry.yaml") or {},
+        datasets=datasets,
+        files=files,
+        hash=digest,
+        versions=versions,
+    )
+    if check:
+        problems = check_config(cfg)
+        if problems:
+            raise ConfigError("помилки конфігурації:\n  - " + "\n  - ".join(problems))
+    ars = cfg.geometry.get("ar_shift") or {}
+    if ars.get("midpoint_prior", "uniform") == "data":
+        # М2: the prior of the mid-sagittal Ar from data — a file inside configs/ (so that it is part of the hash of
+        # the configs, and of the seeds of the Monte-Carlo)
+        from .ar_prior import load_prior
+
+        f = root / str(ars.get("midpoint_prior_file") or "")
+        if not f.is_file() or root.resolve() not in f.resolve().parents:
+            raise ConfigError(f"ar_shift.midpoint_prior_file — файл апріорного всередині {root} (немає {f}); "
+                              "створює його `dentalceph ar-prior-fit`")
+        try:
+            cfg.ar_prior = load_prior(f)
+        except ValueError as e:
+            raise ConfigError(f"апріорне положення Ar: {e}") from e
+        # the file in use is part of the hash (and of the seeds of the Monte-Carlo), wherever under configs/ it is
+        data = f.read_bytes()
+        rel = f.resolve().relative_to(root.resolve()).as_posix()
+        cfg.files[rel] = hashlib.sha256(data).hexdigest()
+        cfg.hash = hashlib.sha256((cfg.hash + "\0" + rel + "\0").encode() + data).hexdigest()
+    return cfg
+
+
+# ---------------------------------------------------------------------------- checks
+
+def _is_num(x) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _check_points(where: str, pts, known: set, problems: list, n: int | None = None):
+    if not isinstance(pts, list) or (n is not None and len(pts) != n):
+        problems.append(f"{where}: очікується список з {n} точок, маємо {pts!r}")
+        return
+    for p in pts:
+        if p not in known:
+            problems.append(f"{where}: невідома точка {p!r}")
+
+
+def _check_measure_spec(where: str, spec: dict, known: set, problems: list, nested: bool = False):
+    kind = spec.get("kind")
+    if kind not in KINDS:
+        problems.append(f"{where}: невідомий kind {kind!r}")
+        return
+    allowed = _KIND_KEYS[kind] | ({"kind"} if nested else _COMMON_KEYS)
+    for k in spec:
+        if k not in allowed:
+            problems.append(f"{where}: зайвий ключ {k!r} для kind {kind}")
+    if kind in ("angle3", "signed_supplement"):
+        _check_points(where, spec.get("points"), known, problems, 3)
+    elif kind == "dist":
+        _check_points(where, spec.get("points"), known, problems, 2)
+    elif kind == "line_angle":
+        lines = spec.get("lines")
+        if not isinstance(lines, list) or len(lines) != 2:
+            problems.append(f"{where}: lines — дві лінії")
+        else:
+            for ln in lines:
+                _check_points(where, ln, known, problems, 2)
+        if "offset_deg" in spec and not _is_num(spec["offset_deg"]):
+            problems.append(f"{where}: offset_deg — число, °")
+    elif kind == "axis_angle":
+        _check_points(where, spec.get("line"), known, problems, 2)
+        _check_points(where, spec.get("axis"), known, problems, 2)
+    elif kind == "vector_angle":
+        vs = spec.get("vectors")
+        if not isinstance(vs, list) or len(vs) != 2:
+            problems.append(f"{where}: vectors — два вектори")
+        else:
+            for v in vs:
+                _check_points(where, v, known, problems, 2)
+    elif kind == "tilt":
+        if ("line" in spec) == ("perpendicular_to" in spec):
+            problems.append(f"{where}: tilt — рівно одне з line / perpendicular_to")
+        _check_points(where, spec.get("line") or spec.get("perpendicular_to"), known, problems, 2)
+        tooth = spec.get("tooth") or {}
+        if set(tooth) != {"apex", "tip"}:
+            problems.append(f"{where}: tooth — apex і tip")
+        else:
+            _check_points(where, [tooth["apex"], tooth["tip"]], known, problems, 2)
+    elif kind == "sdist":
+        _check_points(where, [spec.get("point")], known, problems, 1)
+        _check_points(where, spec.get("line"), known, problems, 2)
+    elif kind in ("proj_dist", "perp_dist"):
+        _check_points(where, spec.get("points"), known, problems, 2)
+        _check_points(where, spec.get("line"), known, problems, 2)
+    elif kind == "ratio":
+        for part in ("num", "den"):
+            sub = spec.get(part)
+            if not isinstance(sub, dict) or sub.get("kind") != "dist":
+                problems.append(f"{where}: {part} — вкладений вимір kind: dist")
+            else:
+                _check_measure_spec(f"{where}.{part}", sub, known, problems, nested=True)
+
+
+def check_config(cfg: Config) -> list[str]:
+    """All consistency problems, in Ukrainian; empty list = configuration is consistent."""
+    problems: list[str] = []
+    known = cfg.point_codes
+
+    # landmarks
+    for code, d in cfg.landmarks.items():
+        w = f"landmarks.{code}"
+        for k in ("name_uk", "definition_uk", "group", "difficulty"):
+            if not d.get(k):
+                problems.append(f"{w}: немає {k}")
+        if d.get("group") and d["group"] not in LANDMARK_GROUPS:
+            problems.append(f"{w}: невідома група {d['group']!r}")
+        if d.get("difficulty") and d["difficulty"] not in DIFFICULTY:
+            problems.append(f"{w}: difficulty має бути low / medium / high")
+        if not d.get("sources"):
+            problems.append(f"{w}: немає джерела (sources)")
+        if not d.get("verify") and not d.get("decided"):
+            problems.append(f"{w}: визначення не звірене й не затверджене — потрібне verify: true або decided")
+        if "bilateral" not in d:
+            problems.append(f"{w}: не вказано bilateral")
+    for code, d in cfg.computed.items():
+        w = f"computed.{code}"
+        if code in cfg.landmarks:
+            problems.append(f"{w}: код збігається з точкою з landmarks")
+        c = d.get("construct") or {}
+        op = c.get("op")
+        if op == "midpoint":
+            _check_points(w, c.get("points"), known, problems, 2)
+        elif op == "intersection":
+            lines = c.get("lines")
+            if not isinstance(lines, list) or len(lines) != 2:
+                problems.append(f"{w}: intersection — дві лінії")
+            else:
+                for ln in lines:
+                    _check_points(w, ln, known, problems, 2)
+        elif op == "projection":
+            _check_points(w, [c.get("point")], known, problems, 1)
+            _check_points(w, c.get("line"), known, problems, 2)
+        else:
+            problems.append(f"{w}: невідома побудова {op!r}")
+        if not d.get("sources"):
+            problems.append(f"{w}: немає джерела (sources)")
+    if not problems:
+        from .geometry.constructs import construct_order
+
+        try:
+            construct_order(cfg.computed)
+        except ValueError as e:
+            problems.append(str(e))
+
+    # measurements
+    for mid, m in cfg.measurements.items():
+        w = f"{m.analysis}.{mid}"
+        s = m.spec
+        for k in ("name_uk", "group", "unit", "kind"):
+            if not s.get(k):
+                problems.append(f"{w}: немає {k}")
+        if s.get("unit") and s["unit"] not in UNITS:
+            problems.append(f"{w}: невідома одиниця {s['unit']!r}")
+        if s.get("group") and s["group"] not in GROUPS:
+            problems.append(f"{w}: невідома група {s['group']!r}")
+        _check_measure_spec(w, s, known, problems)
+        kind, unit = s.get("kind"), s.get("unit")
+        if kind in ANGLE_KINDS and unit != "deg":
+            problems.append(f"{w}: kind {kind} дає градуси, unit має бути deg")
+        if kind in LENGTH_KINDS and unit != "mm":
+            problems.append(f"{w}: kind {kind} дає мм, unit має бути mm")
+        if kind == "ratio" and unit != "percent":
+            problems.append(f"{w}: ratio дає відсотки, unit має бути percent")
+        if kind in ("sum", "difference"):
+            of = s.get("of")
+            if not isinstance(of, list) or not of or (kind == "difference" and len(of) != 2):
+                problems.append(f"{w}: of — список вимірів (для difference — два)")
+            else:
+                for d in of:
+                    if d not in cfg.measurements:
+                        problems.append(f"{w}: невідомий вимір {d!r}")
+                    elif cfg.measurements[d].unit != unit:
+                        problems.append(f"{w}: {d} має іншу одиницю")
+        fb = s.get("fallback")
+        if fb is not None:
+            if not isinstance(fb, dict) or not fb:
+                problems.append(f"{w}: fallback — словник точка → запасна точка")
+            else:
+                for a, b in fb.items():
+                    if a not in m.points:
+                        problems.append(f"{w}: fallback для точки {a!r}, якої вимір не використовує")
+                    if b not in known:
+                        problems.append(f"{w}: невідома запасна точка {b!r}")
+            if not s.get("fallback_flag"):
+                problems.append(f"{w}: fallback без fallback_flag")
+        if s.get("open_question") is not None:
+            if not isinstance(s["open_question"], str) or not s["open_question"]:
+                problems.append(f"{w}: open_question — номер питання з плану (наприклад, Б12)")
+            elif not s.get("verify"):
+                problems.append(f"{w}: вимір з відкритим питанням має бути verify: true")
+
+    # reports
+    if "mvp" not in cfg.reports:
+        problems.append("analyses/mvp.yaml: немає набору звіту mvp")
+    for name, r in cfg.reports.items():
+        seen = set()
+        for sec in r.get("sections") or []:
+            if not sec.get("title_uk"):
+                problems.append(f"звіт {name}: розділ без title_uk")
+            for mid in sec.get("measurements") or []:
+                if mid not in cfg.measurements:
+                    problems.append(f"звіт {name}: невідомий вимір {mid!r}")
+                if mid in seen:
+                    problems.append(f"звіт {name}: вимір {mid} двічі")
+                seen.add(mid)
+
+    # norms
+    defaults = [n for n, s in cfg.norm_sets.items() if s.get("default")]
+    if len(defaults) != 1:
+        problems.append(f"norms: має бути рівно один набір default: true, маємо {defaults}")
+    for set_name, ns in cfg.norm_sets.items():
+        pol = (ns.get("policy") or {}).get("linear_unknown_magnification", "no_z")
+        if pol not in ("no_z", "assume"):
+            problems.append(f"norms/{set_name}: policy.linear_unknown_magnification — no_z або assume")
+        if pol == "assume":
+            am = (ns.get("policy") or {}).get("assume_magnification")
+            if not (isinstance(am, list) and am and all(_is_num(x) and 1.0 <= x <= 1.3 for x in am)):
+                problems.append(f"norms/{set_name}: assume_magnification — список чисел 1,0…1,3")
+        for mid, n in (ns.get("norms") or {}).items():
+            w = f"norms/{set_name}.{mid}"
+            if mid not in cfg.measurements:
+                problems.append(f"{w}: невідомий вимір")
+                continue
+            unit = cfg.measurements[mid].unit
+            if n.get("unit") != unit:
+                problems.append(f"{w}: unit норми {n.get('unit')!r} не збігається з одиницею виміру {unit!r}")
+            if "source" not in n:
+                problems.append(f"{w}: не вказано source (null — якщо джерело не встановлено)")
+            if n.get("source") is None and not n.get("no_z"):
+                problems.append(f"{w}: без джерела норма може бути лише довідкою (no_z: true)")
+            mag = n.get("magnification")
+            if unit == "mm":
+                if mag is None:
+                    problems.append(f"{w}: для лінійного виміру вкажіть magnification (число або unknown)")
+                elif not (mag == "unknown" or (_is_num(mag) and 1.0 <= mag <= 1.3)):
+                    problems.append(f"{w}: magnification — unknown або число 1,0…1,3")
+            elif mag is not None:
+                problems.append(f"{w}: magnification лише для лінійних вимірів")
+            entries = n.get("entries")
+            if not isinstance(entries, list) or not entries:
+                problems.append(f"{w}: немає entries")
+                continue
+            for i, e in enumerate(entries):
+                we = f"{w}.entries[{i}]"
+                if not isinstance(e, dict):
+                    problems.append(f"{we}: запис має бути словником")
+                    continue
+                kinds = [k for k in ("mean", "target", "range") if k in e]
+                if len(kinds) != 1:
+                    problems.append(f"{we}: рівно одне з mean, target, range (маємо {kinds or 'жодного'})")
+                for k in ("mean", "target", "sample_mean"):
+                    if k in e and not _is_num(e[k]):
+                        problems.append(f"{we}: {k} має бути числом, маємо {e[k]!r}")
+                if "sample_range" in e and not (isinstance(e["sample_range"], list) and len(e["sample_range"]) == 2
+                                                and all(_is_num(x) for x in e["sample_range"])):
+                    problems.append(f"{we}: sample_range — [від, до]")
+                if "sd" in e and not (_is_num(e["sd"]) and e["sd"] > 0):
+                    problems.append(f"{we}: sd має бути додатним числом")
+                if "sd" in e and "mean" not in e:
+                    problems.append(f"{we}: sd без mean")
+                if "range" in e and not (isinstance(e["range"], list) and len(e["range"]) == 2
+                                         and all(_is_num(x) for x in e["range"]) and e["range"][0] < e["range"][1]):
+                    problems.append(f"{we}: range — [від, до]")
+                if e.get("sex") not in (None, "M", "F"):
+                    problems.append(f"{we}: sex — M або F")
+                if "age" in e:
+                    a = e["age"]
+                    if not (isinstance(a, list) and len(a) == 2 and all(x is None or _is_num(x) for x in a)
+                            and (a[0] is None or a[1] is None or a[0] < a[1])):
+                        problems.append(f"{we}: age — [від, до], null — без межі")
+                for k in e:
+                    if k not in _ENTRY_KEYS:
+                        problems.append(f"{we}: зайвий ключ {k!r}")
+            # two entries that can match the same patient with the same specificity → ambiguous choice
+            good = [e for e in entries if isinstance(e, dict)]
+            for i, a in enumerate(good):
+                for b in good[i + 1:]:
+                    sex_ok = a.get("sex") is None or b.get("sex") is None or a.get("sex") == b.get("sex")
+                    if sex_ok and _ages_overlap(a.get("age"), b.get("age")) and _specificity(a) == _specificity(b):
+                        problems.append(f"{w}: два записи підходять тому самому пацієнтові (стать / вік перетинаються)")
+
+    # rules
+    problems += _check_rules(cfg)
+
+    # uncertainty
+    u = cfg.uncertainty
+    if not (_is_num(u.get("samples")) and _is_num(u.get("min_samples")) and u["samples"] >= u["min_samples"] >= 100):
+        problems.append("uncertainty.yaml: samples ≥ min_samples ≥ 100")
+    sig = (u.get("sigma_mm") or {})
+    if sig.get("default") is not None and not (_is_num(sig["default"]) and sig["default"] > 0):
+        problems.append("uncertainty.yaml: sigma_mm.default — додатне число або null")
+    for code, v in (sig.get("per_landmark") or {}).items():
+        if code not in cfg.landmarks:
+            problems.append(f"uncertainty.yaml: sigma_mm.per_landmark — невідома точка {code!r}")
+        if _is_num(v):
+            if v <= 0:
+                problems.append(f"uncertainty.yaml: sigma_mm.per_landmark.{code} — додатне число")
+        elif isinstance(v, dict):
+            sm = v.get("sigma_mm")
+            if not (isinstance(sm, list) and len(sm) == 2 and all(_is_num(x) and x > 0 for x in sm)):
+                problems.append(f"uncertainty.yaml: sigma_mm.per_landmark.{code}.sigma_mm — [σ1, σ2] > 0")
+            if not _is_num(v.get("angle_deg", 0.0)):
+                problems.append(f"uncertainty.yaml: sigma_mm.per_landmark.{code}.angle_deg — число")
+            for k in v:
+                if k not in ("sigma_mm", "angle_deg"):
+                    problems.append(f"uncertainty.yaml: sigma_mm.per_landmark.{code} — зайвий ключ {k!r}")
+        else:
+            problems.append(f"uncertainty.yaml: sigma_mm.per_landmark.{code} — число або {{sigma_mm: [σ1, σ2], angle_deg}}")
+    for k in ("fop_pm2_angle_sigma_deg", "doubling_residual_sigma_factor"):
+        if not (_is_num(u.get(k)) and u[k] >= 0):
+            problems.append(f"uncertainty.yaml: {k} — невід'ємне число")
+    if not _range2(u.get("aspect_ratio_unknown_range"), lo=0.5, hi=2.0):
+        problems.append("uncertainty.yaml: aspect_ratio_unknown_range — [від, до] навколо 1")
+    problems += _check_uncertainty_zh(u)
+    problems += _check_unconfirmed("uncertainty.yaml", u)
+
+    # geometry
+    g = cfg.geometry
+    problems += _check_geometry(cfg, known)
+    sn = g.get("sn_length_plausible_mm")
+    if not (isinstance(sn, list) and len(sn) == 2 and all(_is_num(x) for x in sn) and sn[0] < sn[1]):
+        problems.append("geometry.yaml: sn_length_plausible_mm — [від, до]")
+
+    # datasets
+    for name, d in cfg.datasets.items():
+        for key, v in (d.get("mapping") or {}).items():
+            if (v or {}).get("code") not in cfg.landmarks:
+                problems.append(f"datasets/{name}: {key} → невідома точка {(v or {}).get('code')!r}")
+            if (v or {}).get("status") not in ("same", "similar", "different"):
+                problems.append(f"datasets/{name}: {key} — status same / similar / different")
+    return problems
+
+
+def _specificity(e: dict) -> int:
+    return int(e.get("sex") is not None) + int(e.get("age") is not None)
+
+
+_MISSING = object()
+
+
+def config_path(d: dict, dotted: str):
+    """Value at a dotted path ('projection.g.deterministic') or _MISSING."""
+    cur = d
+    for part in dotted.split("."):
+        if not isinstance(cur, dict) or part not in cur:
+            return _MISSING
+        cur = cur[part]
+    return cur
+
+
+def _check_unconfirmed(where: str, d: dict) -> list[str]:
+    out = []
+    for k, v in (d.get("unconfirmed") or {}).items():
+        if config_path(d, k) is _MISSING:
+            out.append(f"{where}: unconfirmed.{k} — такого параметра немає")
+        if v not in _UNCONFIRMED:
+            out.append(f"{where}: unconfirmed.{k} — verify або confirm_by_clinician")
+    return out
+
+
+def _range2(x, lo=None, hi=None, strict=True) -> bool:
+    if not (isinstance(x, list) and len(x) == 2 and all(_is_num(v) for v in x)):
+        return False
+    a, b = x
+    if (a >= b) if strict else (a > b):
+        return False
+    return (lo is None or a >= lo) and (hi is None or b <= hi)
+
+
+def _check_h_rule(w, code, v, pri) -> list[str]:
+    """З8: RP — {interpolate: [A, B], by: height, sd_mm}; MT — {like: A, sd_factor}."""
+    out = []
+    if "interpolate" in v:
+        ab = v.get("interpolate")
+        if not (isinstance(ab, list) and len(ab) == 2 and all(isinstance(pri.get(x), dict) and "any" in pri[x] for x in ab)):
+            out.append(f"{w}: half_width_prior_mm.{code}.interpolate — дві точки з таблиці")
+        if v.get("by") != "height":
+            out.append(f"{w}: half_width_prior_mm.{code}.by — height")
+        if not (_is_num(v.get("sd_mm")) and v["sd_mm"] > 0):
+            out.append(f"{w}: half_width_prior_mm.{code}.sd_mm — додатне число")
+    else:
+        if not (isinstance(pri.get(v.get("like")), dict) and "any" in pri[v["like"]]):
+            out.append(f"{w}: half_width_prior_mm.{code}.like — точка з таблиці")
+        if not (_is_num(v.get("sd_factor")) and v["sd_factor"] > 0):
+            out.append(f"{w}: half_width_prior_mm.{code}.sd_factor — додатне число")
+    extra = set(v) - {"interpolate", "by", "sd_mm", "like", "sd_factor"}
+    if extra:
+        out.append(f"{w}: half_width_prior_mm.{code} — зайві ключі {sorted(extra)}")
+    return out
+
+
+def _check_uncertainty_zh(u) -> list[str]:
+    """uncertainty.yaml after З1, З5–З7."""
+    out, w = [], "uncertainty.yaml"
+    if not isinstance(u.get("single_contour_asymmetry"), bool):
+        out.append(f"{w}: single_contour_asymmetry — true / false")
+    if u.get("pair_midpoint_sigma") not in ("contour_over_sqrt2", "b6_half_residual"):
+        out.append(f"{w}: pair_midpoint_sigma — contour_over_sqrt2 або b6_half_residual")
+    if u.get("single_pair_omega", "tied") not in ("tied", "tilt_zero"):                  # И4 (г)
+        out.append(f"{w}: single_pair_omega — tied або tilt_zero")
+    if u.get("without_rotation", "withhold_intervals") not in ("withhold_intervals", "geometric_only"):   # И4 (б)
+        out.append(f"{w}: without_rotation — withhold_intervals або geometric_only")
+    if u.get("solution_weights", "likelihood") not in ("likelihood", "equal_plausible"):                # И5
+        out.append(f"{w}: solution_weights — likelihood або equal_plausible")
+    rs = u.get("rough_scale_for_intervals") or {}
+    for k in ("u1_rel_sd", "sn_rel_sd", "disagreement_flag"):
+        if not (_is_num(rs.get(k)) and 0 < rs[k] < 1):
+            out.append(f"{w}: rough_scale_for_intervals.{k} — частка 0…1")
+    ref = rs.get("sn_reference") or {}
+    ad, ch = ref.get("adult") or {}, ref.get("child") or {}
+    if not all(_is_num(ad.get(k)) and ad[k] > 0 for k in ("film_mm", "sd_mm", "magnification")):
+        out.append(f"{w}: rough_scale_for_intervals.sn_reference.adult — film_mm, sd_mm, magnification")
+    if not (_range2(ch.get("age_years"), lo=0.0) and _range2(ch.get("device_mm"), lo=0.0, strict=False)
+            and _is_num(ch.get("magnification")) and ch["magnification"] > 0):
+        out.append(f"{w}: rough_scale_for_intervals.sn_reference.child — age_years, device_mm, magnification")
+    ss = u.get("scale_sigma_rel") or {}
+    for k in ("A", "B"):
+        if ss.get(k) is not None and not (_is_num(ss[k]) and 0 <= ss[k] < 0.5):
+            out.append(f"{w}: scale_sigma_rel.{k} — частка або null")
+    fe = (u.get("film_photo") or {}).get("max_aspect_error_rel")
+    if not (_is_num(fe) and 0 < fe < 0.5):
+        out.append(f"{w}: film_photo.max_aspect_error_rel — частка 0…0,5")
+    return out
+
+
+def _check_geometry(cfg, known) -> list[str]:
+    """geometry.yaml after the decisions Ж1–Ж5 (projection, central ray, h priors, rotation fit)."""
+    g, out, w = cfg.geometry, [], "geometry.yaml"
+    pr = g.get("projection") or {}
+    dd = pr.get("source_to_midsagittal_mm") or {}
+    if not _range2(dd.get("unknown_range"), lo=100.0):
+        out.append(f"{w}: projection.source_to_midsagittal_mm.unknown_range — [від, до], мм")
+    if not (_is_num(dd.get("deterministic")) and dd["deterministic"] > 100):
+        out.append(f"{w}: projection.source_to_midsagittal_mm.deterministic — число мм")
+    gg = pr.get("g") or {}
+    if not _range2(gg.get("unknown_range"), lo=0.0, hi=1.0, strict=False):
+        out.append(f"{w}: projection.g.unknown_range — [від, до] у межах 0…1")
+    if not (_is_num(gg.get("deterministic")) and 0.0 <= gg["deterministic"] <= 1.0):
+        out.append(f"{w}: projection.g.deterministic — число 0…1")
+    cg = pr.get("cbct_synthetic_g")
+    if not (isinstance(cg, list) and len(cg) == 2 and all(_is_num(v) and 0 <= v <= 1 for v in cg)):
+        out.append(f"{w}: projection.cbct_synthetic_g — [gx, gy] у межах 0…1")
+    cr = g.get("central_ray") or {}
+    if cr.get("from") not in cfg.landmarks:
+        out.append(f"{w}: central_ray.from — невідома точка {cr.get('from')!r}")
+    for k in ("offset_mm", "sigma_mm"):
+        v = cr.get(k)
+        if not (isinstance(v, list) and len(v) == 2 and all(_is_num(x) for x in v)):
+            out.append(f"{w}: central_ray.{k} — [уперед, угору] мм")
+    if isinstance(cr.get("sigma_mm"), list) and any(_is_num(x) and x < 0 for x in cr["sigma_mm"]):
+        out.append(f"{w}: central_ray.sigma_mm — невід'ємні")
+    pri = g.get("half_width_prior_mm") or {}
+    d_max = (dd.get("unknown_range") or [None, None])[0]
+    for code, v in pri.items():
+        if code != "canine":
+            if code not in cfg.landmarks:
+                out.append(f"{w}: half_width_prior_mm — невідома точка {code!r}")
+            elif not cfg.landmarks[code].get("bilateral"):
+                out.append(f"{w}: half_width_prior_mm.{code} — точка не двобічна")
+        if v is None:
+            continue
+        if isinstance(v, dict) and ("interpolate" in v or "like" in v):          # З8: RP, MT
+            out += _check_h_rule(w, code, v, pri)
+            continue
+        if not isinstance(v, dict) or not set(v) <= {"M", "F", "any"} or "any" not in v:
+            out.append(f"{w}: half_width_prior_mm.{code} — {{M, F, any: [середнє, SD]}}, any обов'язковий")
+            continue
+        for sx, ms in v.items():
+            if not (isinstance(ms, list) and len(ms) == 2 and all(_is_num(x) for x in ms)
+                    and ms[0] > 0 and ms[1] > 0 and (not _is_num(d_max) or ms[0] < d_max)):
+                out.append(f"{w}: half_width_prior_mm.{code}.{sx} — [середнє > 0, SD > 0], мм")
+    pi = g.get("premolar_interpolation") or {}
+    if pi.get("from") not in pri or pri.get(pi.get("from")) is None:
+        out.append(f"{w}: premolar_interpolation.from — ключ із half_width_prior_mm")
+    to = pi.get("to")
+    if not (isinstance(to, dict) and set(to) == {"UPM", "LPM"}):
+        out.append(f"{w}: premolar_interpolation.to — {{UPM: …, LPM: …}}")
+    else:
+        for k, v in to.items():
+            if v not in pri or pri.get(v) is None:
+                out.append(f"{w}: premolar_interpolation.to.{k} — ключ із half_width_prior_mm")
+    for k, v in (pi.get("position") or {}).items():
+        if k not in ("PM1", "PM2") or not (_is_num(v) and 0 < v < 1):
+            out.append(f"{w}: premolar_interpolation.position.{k} — PM1 / PM2, число 0…1")
+    for k, v in (pi.get("sd_mm") or {}).items():
+        if k not in ("UPM", "LPM") or not (_is_num(v) and v > 0):
+            out.append(f"{w}: premolar_interpolation.sd_mm.{k} — UPM / LPM, додатне число")
+    asym = g.get("asymmetry_sd_mm") or {}
+    for axis in ("vertical", "horizontal"):
+        for code, v in (asym.get(axis) or {}).items():
+            if code not in cfg.landmarks:
+                out.append(f"{w}: asymmetry_sd_mm.{axis} — невідома точка {code!r}")
+            if not (_is_num(v) and v > 0):
+                out.append(f"{w}: asymmetry_sd_mm.{axis}.{code} — додатне число")
+    one_of = g.get("fit_one_of")
+    if one_of is not None and not (isinstance(one_of, list) and all(
+            isinstance(grp, list) and len(grp) >= 2 and all(c_ in cfg.landmarks and cfg.landmarks[c_].get("bilateral")
+                                                            for c_ in grp) for grp in one_of)):
+        out.append(f"{w}: fit_one_of — список груп двобічних точок, напр. [[Co, Ar]]")
+    like = g.get("asymmetry_sd_like")
+    if like is not None:
+        if not isinstance(like, dict):
+            out.append(f"{w}: asymmetry_sd_like — null або {{точка: точка з таблиці asymmetry_sd_mm}}")
+        else:
+            in_table = lambda c_: all(c_ in (asym.get(ax) or {}) for ax in ("vertical", "horizontal"))
+            for code, src in like.items():
+                if code not in cfg.landmarks or not cfg.landmarks[code].get("bilateral") or in_table(code):
+                    out.append(f"{w}: asymmetry_sd_like.{code} — двобічна точка без власного SD")
+                if isinstance(src, dict):                               # И2: RP між Go і виростком за висотою
+                    ab = src.get("interpolate")
+                    if not (isinstance(ab, list) and len(ab) == 2 and all(in_table(x) for x in ab)) \
+                            or src.get("by") != "height":
+                        out.append(f"{w}: asymmetry_sd_like.{code} — {{interpolate: [A, B], by: height}}, A і B з таблиці")
+                elif not in_table(src):
+                    out.append(f"{w}: asymmetry_sd_like.{code} — {src!r} немає в asymmetry_sd_mm")
+    sc_ratio = g.get("pixel_spacing_to_imager_ratio")
+    if sc_ratio is not None and not _range2(sc_ratio, 1.0, 2.0):
+        out.append(f"{w}: pixel_spacing_to_imager_ratio — [від, до] у межах 1…2")
+    cs = g.get("contour_sigma_mm")
+    if cs is not None and not (_is_num(cs) and cs >= 0):
+        out.append(f"{w}: contour_sigma_mm — невід'ємне число або null")
+    for k in ("asymmetry_test_chi2", "ambiguity_delta_chi2"):
+        if not (_is_num(g.get(k)) and g[k] > 0):
+            out.append(f"{w}: {k} — додатне число")
+    pe = g.get("projection_error_deg") or {}
+    bands = pe.get("bands")
+    if not (isinstance(bands, list) and all(isinstance(b, list) and len(b) == 2 and all(_is_num(x) and x >= 0 for x in b)
+                                            for b in bands)
+            and all(bands[i][0] < bands[i + 1][0] for i in range(len(bands) - 1))):
+        out.append(f"{w}: projection_error_deg.bands — [[від ротації, °; ±межа, °], …] за зростанням")
+    elif not (_is_num(pe.get("no_z_above_deg")) and pe["no_z_above_deg"] > (bands[-1][0] if bands else 0.0)):
+        out.append(f"{w}: projection_error_deg.no_z_above_deg — додатне число, більше за останню смугу")
+    ars = g.get("ar_shift") or {}
+    for k in ("ramus", "base"):
+        _check_points(f"{w}: ar_shift.{k}", ars.get(k), known, out, 2)
+    if not (_is_num(ars.get("min_angle_deg")) and 0 < ars["min_angle_deg"] < 90):
+        out.append(f"{w}: ar_shift.min_angle_deg — кут 0…90°")
+    lim = ars.get("second_ar_limit")                                                        # І2
+    if lim is not None and lim not in known:
+        out.append(f"{w}: ar_shift.second_ar_limit — код точки (Ba) або null")
+    if not isinstance(ars.get("deterministic_side_from_limit", True), bool):                         # К1
+        out.append(f"{w}: ar_shift.deterministic_side_from_limit — true / false")
+    if ars.get("single_contour_at_significant_rotation", "keep") not in ("keep", "not_determined",          # К1
+                                                                          "not_determined_psi"):
+        out.append(f"{w}: ar_shift.single_contour_at_significant_rotation — keep, not_determined або "
+                   "not_determined_psi")
+    if "max_beyond_limit_share" in ars:                                                      # К1: rule removed
+        out.append(f"{w}: ar_shift.max_beyond_limit_share — правило 5 % скасовано (К1): неможливі вибірки "
+                   "відкидаються цілком, нічого не приховується; ключ прибрати")
+    if ars.get("single_contour_model", "likelihood") not in ("likelihood", "reject"):             # Л2
+        out.append(f"{w}: ar_shift.single_contour_model — likelihood або reject")
+    qm = ars.get("q_second_contour_missed", 0.5)
+    if not (_is_num(qm) and 0.0 < qm <= 1.0):
+        out.append(f"{w}: ar_shift.q_second_contour_missed — частка 0…1 (не 0: тоді один контур лише за Ba)")
+    if ars.get("midpoint_prior", "uniform") not in ("uniform", "data"):                       # Л3, М2
+        out.append(f"{w}: ar_shift.midpoint_prior — uniform або data (Л3, М2: з файлу midpoint_prior_file)")
+    if ars.get("midpoint_prior", "uniform") == "data" and not isinstance(ars.get("midpoint_prior_file"), str):
+        out.append(f"{w}: ar_shift.midpoint_prior_file — шлях до файлу апріорного відносно configs/ (М2)")
+    if ars.get("midpoint_prior_applies_to", "side") not in ("side", "draws"):                       # М2
+        out.append(f"{w}: ar_shift.midpoint_prior_applies_to — side або draws")
+    if ars.get("side_rule_with_prior", "most_probable") not in ("most_probable", "k1"):            # Н4, Н5
+        out.append(f"{w}: ar_shift.side_rule_with_prior — most_probable або k1 (Н4, Н5)")
+    osp = ars.get("other_side_min_probability", 0.025)
+    if not (_is_num(osp) and 0.0 < osp < 0.5):
+        out.append(f"{w}: ar_shift.other_side_min_probability — імовірність між 0 і 0,5 (Н5: 0,025)")
+    if ars.get("other_side_with_prior", "always") not in ("always", "threshold"):                  # О2 (в)
+        out.append(f"{w}: ar_shift.other_side_with_prior — always (О2 в, доки журнал не перевірив апріорне) або "
+                   "threshold (Н5)")
+    if ars.get("base_direction_with_prior", "combine") not in ("combine", "chord"):                # Н3 (в)
+        out.append(f"{w}: ar_shift.base_direction_with_prior — combine або chord (Н3)")
+    if ars.get("safeguard_with_prior", "keep") not in ("keep", "lift"):                            # Н2
+        out.append(f"{w}: ar_shift.safeguard_with_prior — keep або lift (Н2)")
+    if not isinstance(ars.get("mark_lifts_safeguard", True), bool):                               # О3
+        out.append(f"{w}: ar_shift.mark_lifts_safeguard — true (М4) або false (О3: запобіжник і для позначених)")
+    pck = ars.get("prior_check", {"confident_cases": 100, "max_wrong": 5})                         # О2 (а)
+    if not (isinstance(pck, dict) and isinstance(pck.get("confident_cases"), int)
+            and isinstance(pck.get("max_wrong"), int) and not isinstance(pck.get("confident_cases"), bool)
+            and 0 <= pck["max_wrong"] < pck["confident_cases"]):
+        out.append(f"{w}: ar_shift.prior_check — confident_cases і max_wrong, цілі, 0 ≤ max_wrong < confident_cases "
+                   "(О2: 100 і 5)")
+    cpts = ars.get("continuation_points", ["RP", "Go"])                                         # Л6
+    if not (isinstance(cpts, list) and cpts and all(c_ in known for c_ in cpts)):
+        out.append(f"{w}: ar_shift.continuation_points — список кодів точок (RP, Go)")
+    cmf = ars.get("continuation_min_fwd_mm", 0.5)                                                   # огляд Л, m8
+    if not (_is_num(cmf) and cmf >= 0.0):
+        out.append(f"{w}: ar_shift.continuation_min_fwd_mm — мм, ≥ 0")
+    if ars.get("mark_side_rule", "probability") not in ("probability", "sign"):                    # огляд О
+        out.append(f"{w}: ar_shift.mark_side_rule — probability або sign")
+    if ars.get("deterministic_side_weights", "model") not in ("model", "reject", "midpoint_limit_only"):  # огляд Л, S1
+        out.append(f"{w}: ar_shift.deterministic_side_weights — model, reject або midpoint_limit_only")
+    if not isinstance((pr.get("g") or {}).get("fit"), bool):
+        out.append(f"{w}: projection.g.fit — true / false")
+    if (pr.get("g") or {}).get("prior", "uniform") not in ("uniform", "normal_stand_in"):          # І5
+        out.append(f"{w}: projection.g.prior — uniform або normal_stand_in")
+    dmw = (pr.get("g") or {}).get("device_determined_max_width", 0.5)                               # Л5
+    if not (_is_num(dmw) and 0.0 < dmw < 0.95):
+        out.append(f"{w}: projection.g.device_determined_max_width — ширина 0…0,95 (для U(0, 1) інтервал 0,95)")
+    rf = g.get("rotation_flags_deg")
+    if not (isinstance(rf, dict) and set(rf) == {"possible", "significant"} and all(_is_num(x) and x > 0 for x in rf.values())
+            and rf["possible"] < rf["significant"]):
+        out.append(f"{w}: rotation_flags_deg — {{possible, significant}}, числа > 0, possible < significant")
+    u1 = g.get("u1_length_check") or {}
+    if not (_is_num(u1.get("expected_mm")) and u1["expected_mm"] > 0):
+        out.append(f"{w}: u1_length_check.expected_mm — додатне число")
+    if not _range2(u1.get("ratio_band"), lo=0.0):
+        out.append(f"{w}: u1_length_check.ratio_band — [від, до]")
+    if not (_is_num(u1.get("min_age_years")) and 0 <= u1["min_age_years"] < 30):
+        out.append(f"{w}: u1_length_check.min_age_years — вік, років")
+    if not (_is_num(g.get("hp_from_sn_deg")) and 0.0 <= g["hp_from_sn_deg"] < 30.0):
+        out.append(f"{w}: hp_from_sn_deg — кут між SN і горизонталлю, градуси")
+    if not (_is_num(g.get("pair_midpoint_tolerance_mm")) and g["pair_midpoint_tolerance_mm"] > 0):
+        out.append(f"{w}: pair_midpoint_tolerance_mm — додатне число")
+    gc = (g.get("gnathion_check") or {}).get("chord_fraction")
+    if not _range2(gc, lo=0.0, hi=1.0):
+        out.append(f"{w}: gnathion_check.chord_fraction — [від, до] у межах 0…1")
+    _check_points(f"{w}: fop_line", g.get("fop_line"), known, out, 2)
+    _check_points(f"{w}: planner_points", g.get("planner_points"), known, out)
+    out += _check_unconfirmed(w, g)
+    for want, lines in (g.get("expected_directions") or {}).items():
+        if want not in ("forward", "down"):
+            out.append(f"{w}: expected_directions — лише forward / down, маємо {want!r}")
+        for ln in lines or []:
+            _check_points(f"{w}: expected_directions.{want}", ln, known, out, 2)
+    return out
+
+
+_STATUS_WORDS = {"normal", "high", "low"}
+
+
+def _check_rules(cfg) -> list[str]:
+    """Interpretation and planner rules: ids exist; a rule the code cannot evaluate yet must stay disabled."""
+    out = []
+    r = cfg.interpretation
+    zs = r.get("z_status") or {}
+    z = zs.get("normal_within")
+    if z is not None and not (_is_num(z) and z > 0):
+        out.append("rules/interpretation.yaml: z_status.normal_within — додатне число або null")
+
+    def ids(where, seq):
+        for mid in seq or []:
+            if mid not in cfg.measurements:
+                out.append(f"rules/interpretation.yaml: {where} — невідомий вимір {mid!r}")
+
+    sc = r.get("sagittal_class") or {}
+    ids("sagittal_class.uses", sc.get("uses"))
+    ids("sagittal_class.conflict_helpers", sc.get("conflict_helpers"))
+    for cls in ("class_I", "class_II", "class_III"):
+        cond = (sc.get(cls) or {}).get("all") or {}
+        ids(f"sagittal_class.{cls}", list(cond))
+        for mid, want in cond.items():
+            if want not in _STATUS_WORDS:
+                out.append(f"rules/interpretation.yaml: sagittal_class.{cls}.{mid} — normal / high / low")
+    vt = r.get("vertical_type") or {}
+    ids("vertical_type.uses", vt.get("uses"))
+    inc = r.get("incisors") or {}
+    for k, v in inc.items():
+        if isinstance(v, list):
+            ids(f"incisors.{k}", v)
+    for name in ("vertical_type", "incisors"):
+        if (r.get(name) or {}).get("enabled"):
+            out.append(f"rules/interpretation.yaml: {name} — правило ще не реалізоване, лишіть enabled: false")
+    for name, rule in ((cfg.planner_limits.get("rules") or {}).items()):
+        if (rule or {}).get("enabled"):
+            out.append(f"rules/planner_limits.yaml: {name} — межі ще не реалізовані (етап 4), лишіть enabled: false")
+    return out
+
+
+def _ages_overlap(a, b) -> bool:
+    lo1, hi1 = (a or [None, None])
+    lo2, hi2 = (b or [None, None])
+    lo1 = float("-inf") if lo1 is None else lo1
+    lo2 = float("-inf") if lo2 is None else lo2
+    hi1 = float("inf") if hi1 is None else hi1
+    hi2 = float("inf") if hi2 is None else hi2
+    return max(lo1, lo2) <= min(hi1, hi2)          # bands include both ends: touching bands overlap

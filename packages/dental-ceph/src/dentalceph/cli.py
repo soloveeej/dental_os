@@ -1,0 +1,636 @@
+"""Command line: ``dentalceph <command>``.  Messages for the clinician are in Ukrainian."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__
+
+
+def _cfg(args):
+    from .config import load_config
+
+    return load_config(args.config)
+
+
+def cmd_check_config(args) -> int:
+    from .config import ConfigError, check_config, load_config
+
+    try:
+        cfg = load_config(args.config, check=False)
+    except ConfigError as e:
+        print(f"[помилка] {e}")
+        return 2
+    problems = check_config(cfg)
+    if problems:
+        print(f"[помилка] знайдено {len(problems)} невідповідностей у {cfg.root}:")
+        for p in problems:
+            print(f"  - {p}")
+        return 1
+    n_verify = sum(1 for d in cfg.landmarks.values() if d.get("verify"))
+    print(f"[ok] конфігурація узгоджена: {cfg.root}")
+    print(f"     точок {len(cfg.landmarks)} (+ {len(cfg.computed)} обчислюваних; verify — {n_verify}), "
+          f"вимірів {len(cfg.measurements)}, у звіті MVP {len(cfg.report_measurements('mvp'))}, "
+          f"наборів норм {len(cfg.norm_sets)} (за замовчуванням: {cfg.default_norm_set})")
+    print(f"     хеш конфігурації {cfg.hash[:16]}…")
+    return 0
+
+
+def cmd_measure(args) -> int:
+    from .measure import InputError, measure_case, write_case
+
+    cfg = _cfg(args)
+    doc = json.loads(Path(args.landmarks).read_text(encoding="utf-8"))
+    try:
+        out = measure_case(doc, cfg, report=args.report, norm_set=args.norms, sigma_mm=args.sigma_mm,
+                           samples=args.samples)
+    except InputError as e:
+        print(f"[помилка] {e}")
+        return 2
+    p = write_case(out, args.out)
+    shown = sum(1 for m in out["measurements"].values() if m["value"] is not None)
+    print(f"[ok] {p}: показано {shown} з {len(out['measurements'])} вимірів; "
+          f"інтервали — {'так' if out['uncertainty']['estimated'] else 'ні (' + out['uncertainty'].get('reason', '') + ')'}; "
+          f"перевірка лікарем — {out['review']['status']}")
+    for msg in out["messages_uk"]:
+        print(f"  ! {msg}")
+    return 0
+
+
+def cmd_sensitivity(args) -> int:
+    from .sensitivity import markdown_table, sensitivity
+
+    cfg = _cfg(args)
+    points = None
+    if args.landmarks:
+        from .measure import frame_from_input
+        import numpy as np
+
+        doc = json.loads(Path(args.landmarks).read_text(encoding="utf-8"))
+        frame, _ = frame_from_input(doc, cfg)
+        points = {c: frame.to_model(np.asarray(d["px"], float)) for c, d in doc["landmarks"].items() if d.get("px")}
+    table = markdown_table(cfg, sensitivity(cfg, points), top=args.top)
+    if args.out:
+        Path(args.out).write_text(
+            "# Чутливість вимірів до похибки точок\n\n"
+            + ("Типовий фантом (`dentalceph phantom`)." if not args.landmarks else f"Трасування: {args.landmarks}.")
+            + " Зміна значення при зсуві точки на 1 мм у найгіршому напрямку (лінійне наближення).\n\n"
+            + table + "\n", encoding="utf-8")
+        print(f"[ok] {args.out}")
+    else:
+        print(table)
+    return 0
+
+
+def cmd_phantom(args) -> int:
+    from .phantoms import bilateral_pairs, random_tracings, tracing_to_input, typical_tracing
+
+    cfg = _cfg(args)
+    out = Path(args.out)
+    if args.random:
+        out.mkdir(parents=True, exist_ok=True)
+        for i, t in enumerate(random_tracings(args.random, args.seed)):
+            doc = tracing_to_input(t, case_id=f"RND{i:05d}", spacing_mm=args.spacing, mirrored=args.mirrored)
+            (out / f"RND{i:05d}_landmarks.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"[ok] {args.random} випадкових трасувань у {out}")
+        return 0
+    t = typical_tracing()
+    pairs = bilateral_pairs(t, cfg.geometry, args.rotation, args.tilt, g=args.g, d_mm=args.source_distance,
+                            sex=args.sex) if args.pairs else None
+    doc = tracing_to_input(t, case_id=args.case_id, spacing_mm=args.spacing, mirrored=args.mirrored,
+                           sex=args.sex, age_years=args.age, fop_variant=args.fop, pairs=pairs,
+                           projection_g=args.g if args.pairs else None,
+                           source_to_midsagittal_mm=args.source_distance if args.pairs else None)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"[ok] {out}")
+    return 0
+
+
+_PE_FORMER = ("geometry.yaml", ["projection_error_deg", "bands"], [[3.0, 1.0], [5.0, 2.0]])
+_U = "uncertainty.yaml"
+_SG_KEEP = ("geometry.yaml", ["ar_shift", "single_contour_at_significant_rotation"], "keep")
+_DET_REJECT = ("geometry.yaml", ["ar_shift", "deterministic_side_weights"], "reject")
+_DET_MODEL = ("geometry.yaml", ["ar_shift", "deterministic_side_weights"], "model")
+_PRIOR_DATA = ("geometry.yaml", ["ar_shift", "midpoint_prior"], "data")
+_PRIOR_DRAWS = ("geometry.yaml", ["ar_shift", "midpoint_prior_applies_to"], "draws")
+_PSI_GROUP = {"psi_min_deg": 5.0, "ar_single": True}
+_K1_PRIOR = ("geometry.yaml", ["ar_shift", "side_rule_with_prior"], "k1")             # Н5: К1 kept with the prior
+_LIFT = ("geometry.yaml", ["ar_shift", "safeguard_with_prior"], "lift")              # Н2
+_CHORD = ("geometry.yaml", ["ar_shift", "base_direction_with_prior"], "chord")       # Н3 (а), for the comparison
+_K1_MODEL = [("geometry.yaml", ["ar_shift", "single_contour_model"], "reject"),
+             ("geometry.yaml", ["ar_shift", "single_contour_at_significant_rotation"], "not_determined")]
+COVERAGE_VARIANTS = {      # id: (label, edits of configs/, options of the phantom)
+    "1": ("як вирішено (И1 б, И2, И4 г і б, И5; І1–І5; К1–К5; Л1–Л6; М1–М4; Н: до даних — рівномірне апріорне)", [], {}),
+    "2": ("1 + колишній доданок похибки проєкції ±1° / ±2° (Ahlqvist, З1) — порівняння для И1",
+          [_PE_FORMER], {}),
+    "3": ("1 без асиметрії сусідів для премолярів, RP і MT (до И2)",
+          [("geometry.yaml", ["asymmetry_sd_like"], None)], {}),
+    "4": ("1 без асиметрії невидимого боку одного контуру", [(_U, ["single_contour_asymmetry"], False)], {}),
+    "5": ("1 з колишнім Б6 (½ залишку пари вздовж подвоєння)", [(_U, ["pair_midpoint_sigma"], "b6_half_residual")], {}),
+    "6": ("1 з рівними вагами розв'язків Δχ² < 4 (колишнє З2) — порівняння для И5",
+          [(_U, ["solution_weights"], "equal_plausible")], {}),
+    "7": ("1 на фантомі з асиметрією за тими самими SD, що в модулі (узгодженість, не перевірка чисел)", [],
+          {"asym_model": "sanders"}),
+    "8": ("мало двох контурів (імовірність ½ → 0,15) — як вирішено", [], {"p_two": 0.15}),
+    "9": ("8 за колишніми правилами: одна пара — нахил 0 (Ж1), без пар — лише геометрія (Ж3)",
+          [(_U, ["single_pair_omega"], "tilt_zero"), (_U, ["without_rotation"], "geometric_only")], {"p_two": 0.15}),
+    "10": ("8 без розрізнення «контури збігаються» (до И4)", [], {"p_two": 0.15, "mark_coincident": False}),
+    "11": ("1 з масштабом класу C (без тегів калібрування): ротація й інтервали за грубим масштабом (І3)", [],
+           {"scale_class": "C"}),
+    "12": ("1 на фантомі з прямими контурами гілки й основи (до І2) — порівняння", [], {"curved_ar": False}),
+    "13": ("1 з кривизною контурів ×2: основа до 1/30 мм⁻¹, гілка до 0,24·|Ar–RP| (стрес-тест К3)", [],
+           {"curve_scale": 2.0}),
+    "14": ("1, де один контур RP — іншого боку, ніж видимий контур Ar, і розмітник це вказав (К4)", [],
+           {"rp_other_side": True}),
+    "15": ("14 без позначки «різні контури» (як до К4: RP — той самий контур, що й Ar)", [],
+           {"rp_other_side": True, "mark_rp_other": False}),
+    "16": ("лише один контур Ar і RP, |ψ| 5–8° (група ризику К1)", [], {"psi_min_deg": 5.0, "ar_single": True}),
+    "17": ("1 без запобіжника К1 (Ar з одним контуром і при значній ротації — з інтервалом)",
+           [_SG_KEEP], {}),
+    "18": ("16 без запобіжника К1", [_SG_KEEP], {"psi_min_deg": 5.0, "ar_single": True}),
+    "19": ("1 без вибору боку Ar у детермінованому виводі (значення — зі знайденого контуру, як у 0.5.0)",
+           [("geometry.yaml", ["ar_shift", "deterministic_side_from_limit"], False)], {}),
+    "20": ("1 із запобіжником К1 за рівнем ротації загалом, ψ чи φ (як у 0.6.0)",
+           [("geometry.yaml", ["ar_shift", "single_contour_at_significant_rotation"], "not_determined")], {}),
+    "21": ("модель К1 (0.6.0): вибірки з другим Ar за Ba відкинуто, запобіжник за ротацією загалом — порівняння для Л2",
+           _K1_MODEL, {}),
+    "22": ("лише один контур Ar і RP, |φ| 5–8° при |ψ| < 5° (група нахилу Л1)", [],
+           {"phi_min_deg": 5.0, "psi_max_deg": 5.0, "ar_single": True}),
+    "23": ("1, генератор не показує другий контур Ar у 20 % (q = 0,2; модель — ½)", [], {"p_two_ar": 0.8}),
+    "24": ("1, генератор не показує другий контур Ar у 80 % (q = 0,8; модель — ½)", [], {"p_two_ar": 0.2}),
+    "25": ("1 з q = 1 у моделі: вага ½ на бік — те саме, що буквальне «вага q на бік» з q = ½ (порівняння для Л2)",
+           [("geometry.yaml", ["ar_shift", "q_second_contour_missed"], 1.0)], {}),
+    "26": ("18 за моделлю К1 (відкидання, без запобіжника) — порівняння для Л2",
+           [_SG_KEEP, ("geometry.yaml", ["ar_shift", "single_contour_model"], "reject")],
+           {"psi_min_deg": 5.0, "ar_single": True}),
+    # огляд Л (S1), М1: the deterministic side by other weights than the rule of К1 (the default since М1) — only for
+    # the comparison
+    "27": ("1 з детермінованим боком за моделлю Л2 (як у 0.7.0: більша вага за рівномірного апріорного); Монте-Карло "
+           "те саме", [_DET_MODEL], {}),
+    "28": ("1 з детермінованим боком лише за межею «середина не за Ba» (інакше — знайдений контур)",
+           [("geometry.yaml", ["ar_shift", "deterministic_side_weights"], "midpoint_limit_only")], {}),
+    "29": ("18 з детермінованим боком за моделлю Л2 (як у 0.7.0)", [_SG_KEEP, _DET_MODEL], dict(_PSI_GROUP)),
+    "30": ("18 з q = 1 у моделі, як у генераторі цілеспрямованих груп (там один контур Ar завжди)",
+           [_SG_KEEP, ("geometry.yaml", ["ar_shift", "q_second_contour_missed"], 1.0)], dict(_PSI_GROUP)),
+    # М4: the mark settles the side, so it lifts the safeguard — the group «|ψ| 5–8°, side marked correctly»
+    "31": ("лише один контур Ar і два контури RP, |ψ| 5–8°, бік позначено правильно (Л6) — запобіжник знято "
+           "позначкою (М4)", [], {**_PSI_GROUP, "mark_side": True}),
+    # М2, Н: the prior of the mid-sagittal Ar from data (Н6: two-dimensional); the phantoms take Ar (and Co) from the
+    # same distribution.  With it, as decided: Н3 (в) — the base direction combined; Н4, Н5 — the most probable side,
+    # the other side's values when P(other) ≥ 2.5 %; Н2 — the safeguard kept until confirmed (lifted: 42, 43, 48, 51–53)
+    "32": ("1 з апріорним положенням Ar з даних; детермінований бік — К1, де К1 бік не вибирає, — найімовірніший "
+           "(side_rule_with_prior: k1, Н5); генератор — той самий розподіл", [_PRIOR_DATA, _K1_PRIOR], {"ar_prior_gen": {}}),
+    "33": ("1 з апріорним положенням Ar з даних, як вирішено (Н3 в, Н4, Н5: найімовірніший бік, значення іншого при "
+           "P ≥ 2,5 %; запобіжник лишився, Н2); генератор — той самий розподіл", [_PRIOR_DATA], {"ar_prior_gen": {}}),
+    "34": ("33, генератор: Ar зсунуто на +1 SD апріорного вздовж променя від Ba й ширше ×1,5 (хибне апріорне)",
+           [_PRIOR_DATA], {"ar_prior_gen": {"shift_sd": 1.0, "width": 1.5}}),
+    "35": ("33, генератор: Ar зсунуто на −1 SD апріорного й ширше ×1,5 (хибне апріорне)", [_PRIOR_DATA],
+           {"ar_prior_gen": {"shift_sd": -1.0, "width": 1.5}}),
+    "36": ("33, Ar на +2 SD від умовного середнього вздовж променя від Ba (нетипова анатомія)", [_PRIOR_DATA],
+           {"ar_prior_gen": {"at_sd": 2.0}}),
+    "37": ("33, Ar на −2 SD від умовного середнього (нетипова анатомія)", [_PRIOR_DATA],
+           {"ar_prior_gen": {"at_sd": -2.0}}),
+    "38": ("36 з рівномірним апріорним і детермінованим боком К1 (як до даних) — порівняння", [],
+           {"ar_prior_gen": {"at_sd": 2.0}}),
+    "39": ("37 з рівномірним апріорним і детермінованим боком К1 — порівняння", [], {"ar_prior_gen": {"at_sd": -2.0}}),
+    "40": ("36 з апріорним на кожну вибірку (applies_to: draws, повний Байєс) — порівняння",
+           [_PRIOR_DATA, _PRIOR_DRAWS], {"ar_prior_gen": {"at_sd": 2.0}}),
+    "41": ("37 з апріорним на кожну вибірку (draws) — порівняння", [_PRIOR_DATA, _PRIOR_DRAWS],
+           {"ar_prior_gen": {"at_sd": -2.0}}),
+    "42": ("33 на групі |ψ| 5–8° без запобіжника — знято апріорним (safeguard_with_prior: lift, перевірка Н2)",
+           [_PRIOR_DATA, _LIFT], {**_PSI_GROUP, "ar_prior_gen": {}}),
+    "43": ("42 з хибним апріорним (генератор +1 SD, ×1,5)", [_PRIOR_DATA, _LIFT],
+           {**_PSI_GROUP, "ar_prior_gen": {"shift_sd": 1.0, "width": 1.5}}),
+    # огляд М (m6 b): the same generator with the uniform prior and К1 — what the prior itself changes (32, 33 and 42
+    # against these; since Н the prior also sets the base direction and the side where К1 does not choose, so 32
+    # and 44 differ in their deterministic values too)
+    "44": ("32 з рівномірним апріорним і детермінованим боком К1 (як вирішено до даних) — порівняння", [],
+           {"ar_prior_gen": {}}),
+    "45": ("42 з рівномірним апріорним і детермінованим боком К1 — порівняння", [_SG_KEEP],
+           {**_PSI_GROUP, "ar_prior_gen": {}}),
+    "46": ("34 з рівномірним апріорним і детермінованим боком К1 — порівняння (той самий зсунутий генератор)", [],
+           {"ar_prior_gen": {"shift_sd": 1.0, "width": 1.5}}),
+    "47": ("35 з рівномірним апріорним і детермінованим боком К1 — порівняння", [],
+           {"ar_prior_gen": {"shift_sd": -1.0, "width": 1.5}}),
+    # Н: the checks asked for
+    "48": ("42 з хибним апріорним (генератор −1 SD, ×1,5)", [_PRIOR_DATA, _LIFT],
+           {**_PSI_GROUP, "ar_prior_gen": {"shift_sd": -1.0, "width": 1.5}}),
+    "49": ("33 з апріорним на кожну вибірку (draws), генератор — той самий розподіл (чому повний Байєс дав 83–90 %)",
+           [_PRIOR_DATA, _PRIOR_DRAWS], {"ar_prior_gen": {}}),
+    "50": ("33 з напрямком основи лише за хордою Ar → Ba (Н3 а) — порівняння для Н3 (в)", [_PRIOR_DATA, _CHORD],
+           {"ar_prior_gen": {}}),
+    "51": ("33 без запобіжника — знято апріорним (Н2, як було б після підтвердження)", [_PRIOR_DATA, _LIFT],
+           {"ar_prior_gen": {}}),
+    "52": ("51, генератор +1 SD, ×1,5 (хибне апріорне)", [_PRIOR_DATA, _LIFT],
+           {"ar_prior_gen": {"shift_sd": 1.0, "width": 1.5}}),
+    "53": ("51, генератор −1 SD, ×1,5 (хибне апріорне)", [_PRIOR_DATA, _LIFT],
+           {"ar_prior_gen": {"shift_sd": -1.0, "width": 1.5}}),
+    "54": ("31 з апріорним з даних (позначений бік і напрямок основи за Н3 в), генератор — той самий розподіл",
+           [_PRIOR_DATA], {**_PSI_GROUP, "mark_side": True, "ar_prior_gen": {}}),
+    "55": ("54 з рівномірним апріорним (напрямок — хорда) — порівняння для Н3 біля Ba", [],
+           {**_PSI_GROUP, "mark_side": True, "ar_prior_gen": {}}),
+    # О3: is the bias of the shift far from Ba the curvature of the contours (the module takes them straight)? The same
+    # groups with straight contours; and the marked ones by the same split (the share of draws the module would have
+    # had without the mark — the journal's shadow run, О2 а)
+    "56": ("42 з прямими контурами гілки й основи (О3: чи зміщення далеко від Ba — від кривизни)", [_PRIOR_DATA, _LIFT],
+           {**_PSI_GROUP, "ar_prior_gen": {}, "curved_ar": False}),
+    "57": ("54 з прямими контурами гілки й основи (О3: позначені — той самий стандарт)", [_PRIOR_DATA],
+           {**_PSI_GROUP, "mark_side": True, "ar_prior_gen": {}, "curved_ar": False}),
+    # О2 (а): the journal on the whole population with every single contour of Ar marked (its mark is right) — does
+    # it find a wrong prior (59, 60), and what it reports when the prior is right (58)
+    "58": ("33 з позначеним боком (Л6) на всій сукупності — журнал апріорного (О2 а); генератор — той самий розподіл",
+           [_PRIOR_DATA], {"mark_side": True, "ar_prior_gen": {}}),
+    "59": ("58, генератор +1 SD, ×1,5 (хибне апріорне: чи помітить журнал)", [_PRIOR_DATA],
+           {"mark_side": True, "ar_prior_gen": {"shift_sd": 1.0, "width": 1.5}}),
+    "60": ("58, генератор −1 SD, ×1,5 (хибне апріорне)", [_PRIOR_DATA],
+           {"mark_side": True, "ar_prior_gen": {"shift_sd": -1.0, "width": 1.5}}),
+    # О3: where the bias far from Ba comes from, if not from the curvature — Ar's half-width (the module takes its
+    # mean) and the natural asymmetry, each taken away in turn on the straight contours of 56
+    "61": ("56, h Ar фантома рівно середнє модуля (без розкиду h) — О3: звідки зміщення далеко від Ba",
+           [_PRIOR_DATA, _LIFT], {**_PSI_GROUP, "ar_prior_gen": {}, "curved_ar": False, "ar_h_at_mean": True}),
+    "62": ("56 без природної асиметрії (0 мм) — О3", [_PRIOR_DATA, _LIFT],
+           {**_PSI_GROUP, "ar_prior_gen": {}, "curved_ar": False, "asym_max_mm": 0.0}),
+    "63": ("56 без розкиду h Ar і без асиметрії — О3", [_PRIOR_DATA, _LIFT],
+           {**_PSI_GROUP, "ar_prior_gen": {}, "curved_ar": False, "ar_h_at_mean": True, "asym_max_mm": 0.0}),
+    # О3: the groups above are by the TRUE |ψ|; the clinic sees the estimated one — the whole population (|ψ| 0–8°),
+    # one contour of Ar always, the safeguard lifted by the prior, grouped by the estimated |ψ| (the marked: 58)
+    "64": ("вся сукупність, лише один контур Ar, запобіжник знято апріорним — групи за ОЦІНЕНОЮ ψ, як її судить "
+           "запобіжник (О3)",
+           [_PRIOR_DATA, _LIFT], {"ar_single": True, "ar_prior_gen": {}}),
+}
+PRIOR_VARIANTS = {k for k, v in COVERAGE_VARIANTS.items() if "ar_prior_gen" in v[2] or _PRIOR_DATA in v[1]}
+
+
+def _variant_cfg(root: Path, edits, tmp: Path, extra: dict | None = None):
+    import shutil
+
+    import yaml
+
+    from .config import load_config
+
+    dst = tmp / "configs"
+    shutil.copytree(root, dst)
+    for rel, src in (extra or {}).items():               # М2: a prior file copied in (part of the hash)
+        (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst / rel)
+    for rel, path, value in edits:
+        f = dst / rel
+        d = yaml.safe_load(f.read_text(encoding="utf-8"))
+        cur = d
+        for k in path[:-1]:
+            cur = cur[k]
+        cur[path[-1]] = value
+        f.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return load_config(dst)
+
+
+def _prior_meta(path: Path) -> dict:
+    from .ar_prior import load_prior
+
+    pr = load_prior(path)
+    a_ = pr.spec["ar"]
+    return {"file": path.name, **pr.summary(), "r_at_predictor_mean": a_["r_at_predictor_mean"],
+            "radial_sd_at_predictor_mean": a_["radial_sd_at_predictor_mean"]}
+
+
+def cmd_coverage(args) -> int:
+    """З1, И1: coverage of the 95 % intervals on noisy 3D phantoms, for the rules in force and their alternatives.
+    М2: the variants with the prior from data (PRIOR_VARIANTS) take the file of ar_shift.midpoint_prior_file — or
+    ``--prior-file`` (copied into their configs, so that it is part of their hash)."""
+    import shutil
+    import tempfile
+
+    from .validation import coverage, coverage_doc, markdown
+
+    cfg = _cfg(args)
+    if args.from_json:                          # write the doc from a saved run, without running again
+        saved = json.loads(Path(args.from_json).read_text(encoding="utf-8"))
+        results, labels, meta = saved["results"], saved["labels"], saved["meta"]
+    else:
+        ids = args.variants or list(COVERAGE_VARIANTS)
+        results, labels = {}, {}
+        meta = {"n": args.n, "seed": args.seed, "sigma_mm": args.sigma_mm, "samples": args.samples,
+                "version": __version__}
+        prior_src = None
+        if any(v in PRIOR_VARIANTS for v in ids):
+            prior_src = Path(args.prior_file) if args.prior_file else \
+                Path(cfg.root) / str((cfg.geometry.get("ar_shift") or {}).get("midpoint_prior_file") or "")
+            if not prior_src.is_file() and not args.variants:
+                # all variants asked for and no prior from data yet: the rest are run (огляд М, m6 c)
+                ids = [v for v in ids if v not in PRIOR_VARIANTS]
+                print(f"[!] немає {prior_src}: варіанти з апріорним з даних ({', '.join(sorted(PRIOR_VARIANTS, key=int))}) "
+                      "пропущено — `dentalceph ar-prior-fit --cl-detection train-gt.json` або --prior-file")
+                prior_src = None
+            elif not prior_src.is_file():
+                print(f"[помилка] варіанти з апріорним з даних ({', '.join(sorted(set(ids) & PRIOR_VARIANTS))}): немає "
+                      f"{prior_src} — `dentalceph ar-prior-fit --cl-detection train-gt.json` або --prior-file")
+                return 2
+            if prior_src is not None:
+                meta["prior"] = _prior_meta(prior_src)
+        for vid in ids:
+            label, edits, ph_kw = COVERAGE_VARIANTS[vid]
+            with tempfile.TemporaryDirectory() as td:
+                ed = list(edits)
+                if vid in PRIOR_VARIANTS and args.prior_file:
+                    ed.append(("geometry.yaml", ["ar_shift", "midpoint_prior_file"], "priors/_coverage_prior.yaml"))
+                cfg_v = _variant_cfg(Path(cfg.root), ed, Path(td),
+                                     extra={"priors/_coverage_prior.yaml": prior_src}
+                                     if (vid in PRIOR_VARIANTS and args.prior_file) else None) if ed else cfg
+                results[vid] = coverage(cfg_v, n=args.n, seed=args.seed, sigma_mm=args.sigma_mm,
+                                        samples=args.samples, workers=args.workers, **ph_kw)
+            labels[vid] = label
+            print(f"[ok] {vid} ({label}): усі виміри разом — {results[vid]['pooled']:.1%} ({args.n} фантомів)")
+        if args.json:
+            Path(args.json).write_text(json.dumps({"results": results, "labels": labels, "meta": meta},
+                                                  ensure_ascii=False, indent=1), encoding="utf-8")
+    bias = None
+    if args.bias_from:                          # И1: a larger run of one variant — bias and width per measure
+        b = json.loads(Path(args.bias_from).read_text(encoding="utf-8"))
+        vid = next(iter(b["results"]))
+        bias = {"result": b["results"][vid], "label": b["labels"][vid], "meta": b["meta"], "id": vid}
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        old = out.read_text(encoding="utf-8") if out.exists() else None
+        out.write_text(coverage_doc(cfg, results, labels, meta["n"], meta["seed"], meta["sigma_mm"], meta["samples"],
+                                    keep=old, bias=bias, prior_meta=meta.get("prior")), encoding="utf-8")
+        print(f"[ok] {args.out}")
+    else:
+        print(markdown(cfg, results, labels=labels))
+    return 0
+
+
+def cmd_device_g(args) -> int:
+    """К5: g of one device from the ceph JSON of its images — the product of their likelihoods of g on one grid
+    [0, 1]² (rotation.g_estimate.components), one D for the device (its profile: --source-distance-mm)."""
+    from .geometry.doubling import combine_g
+
+    cfg = _cfg(args)
+    ests, skipped = [], []
+    for f in args.results:
+        doc = json.loads(Path(f).read_text(encoding="utf-8"))
+        ge = (doc.get("rotation") or {}).get("g_estimate") or {}
+        # the whole likelihood of every combination of sides (К5), else what an older file has
+        est = ge if ge.get("components") else ge.get("unconstrained")
+        (ests.append(est) if est else skipped.append(f))
+    dd = cfg.geometry["projection"]["source_to_midsagittal_mm"]
+    known = args.source_distance_mm is not None
+    res = combine_g(ests, d_device_mm=args.source_distance_mm if known else float(dd["deterministic"]),
+                    d_known=known, d_range_mm=None if known else dd["unknown_range"],
+                    ambiguity=float(cfg.geometry.get("ambiguity_delta_chi2", 4.0)),
+                    determined_max_width=float(cfg.geometry["projection"]["g"].get("device_determined_max_width", 0.5)))
+    res["files"] = len(args.results)
+    res["without_estimate"] = skipped
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    if not ests or res["value"][0] is None:
+        print("[!] жоден файл не має правдоподібності g (потрібні щонайменше дві пари контурів з відомою h)")
+        return 1
+    for j, ax in enumerate(("x (стовпці)", "y (рядки)")):
+        det = "" if res["determined"][j] else (f" — НЕ визначено (95 % інтервал ширший за "
+                                               f"{res['determined_max_width']:g}; для U(0, 1) — 0,95)")
+        dtxt = ""
+        if res["value_range_d"][j] is not None:
+            lo_, hi_ = res["value_range_d"][j]
+            dtxt = f"; з невідомим D ({res['d_factor_range'][0]:.3f}…{res['d_factor_range'][1]:.3f}) — {lo_:.3f}…{hi_:.3f}"
+        print(f"  g_{ax}: {res['value'][j]:.3f} (середнє {res['mean'][j]:.3f} ± {res['sd'][j]:.3f}, 95 % "
+              f"{res['ci95'][j][0]:.3f}…{res['ci95'][j][1]:.3f}{dtxt}), знімків з інформацією {res['n_axis'][j]}{det}")
+    print(f"  D апарата: {res['d_device_mm']:g} мм ({'профіль' if known else 'невідоме, за замовчуванням'}). Лише для "
+          "знімків одного апарата; значення для configs/geometry.yaml (projection.g) підтверджує лікар.")
+    return 0
+
+
+def cmd_prior_journal(args) -> int:
+    """О2 (а): the journal of the prior from data — the ``doubling.Ar.prior_check`` records of the case outputs (the
+    cases with a Л6 mark) summed up, with the clinician's rule (ar_shift.prior_check)."""
+    from .measure import _prior_identity
+    from .prior_journal import by_prior, read_records, summarize
+
+    cfg = _cfg(args)
+    ars = cfg.geometry.get("ar_shift") or {}
+    pc_ = ars.get("prior_check") or {}
+    n_conf, max_w = int(pc_.get("confident_cases", 100)), int(pc_.get("max_wrong", 5))
+    thr = float(ars.get("other_side_min_probability", 0.025))
+    try:
+        recs = read_records(args.results, ar_code=(ars.get("ramus") or ["Ar"])[0])
+    except FileNotFoundError as e:
+        print(f"[помилка] {e}")
+        return 2
+    # огляд О (M3): the rule is for one prior — that of these configs when they use one from data (else the prior of
+    # the latest record); records of another prior are left out, and said so
+    groups = by_prior(recs)
+    cur = _prior_identity(cfg)["file_sha256"] if getattr(cfg, "ar_prior", None) is not None else \
+        ((recs[-1].get("prior") or {}).get("file_sha256") if recs else None)
+    mine = groups.get(cur, [])
+    res = summarize(mine, n_conf, max_w)
+    res["prior"] = (mine[-1].get("prior") if mine else None) or {"file_sha256": cur}
+    res["other_priors"] = {str(k_): len(v_) for k_, v_ in groups.items() if k_ != cur}
+    if args.json:
+        Path(args.json).write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    pr_ = res["prior"]
+    print(f"Апріорне журналу: {pr_.get('file') or '—'} (sha256 {str(pr_.get('file_sha256') or '—')[:12]}…)"
+          + ("; СИНТЕТИЧНЕ — лише механіка" if pr_.get("synthetic") else ""))
+    if res["other_priors"]:
+        print("  [!] записи іншого апріорного не враховано: " + ", ".join(
+            f"{k_[:12] if k_ != 'None' else 'невідоме'} — {v_}" for k_, v_ in res["other_priors"].items()))
+    r_ = res["rule"]
+    print(f"Записів журналу (бік відомий з позначки Л6): {res['records']}; показано б без позначки: "
+          f"{res['shown_without_mark']}; бік вибрало апріорне: {res['prior_chose']} (хибно "
+          f"{res['prior_chose_wrong']}); впевнених (без позначки — одне значення): {res['confident']} (хибно "
+          f"{res['confident_wrong']}).")
+    print(f"Правило (О2): перші {n_conf} впевнених, ≥ {max_w + 1} хибних — апріорне не відповідає пацієнтам. "
+          f"Оцінено {r_['evaluated']}, хибних {r_['wrong']}.")
+    if r_["verdict"] == "failed":
+        print(f"  [!] {r_['wrong']} хибних — апріорне не відповідає вашим пацієнтам: (б) — розширити апріорне так, щоб "
+              f"частка хибних серед впевнених у журналі стала ≤ {100 * thr:g} %, і перевіряти далі; "
+              "other_side_with_prior лишається always.")
+    elif r_["verdict"] == "passed":
+        print(f"  [ok] Не більше {max_w} хибних зі {n_conf}: можна перейти на правило Н5 (ar_shift.other_side_with_prior:"
+              " threshold) — рішення лікаря.")
+    else:
+        print(f"  Ще збирається: {r_['evaluated']} з {n_conf} впевнених; доти other_side_with_prior: always (О2 в).")
+    oc_ = res["operating_characteristics"]
+    print(f"  Правило виявить частку хибних 10 % з імовірністю {100 * oc_['0.1']:.0f} %, 5 % — {100 * oc_['0.05']:.0f} %; "
+          f"за 2,5 % хибна тривога — {100 * oc_['0.025']:.0f} %. З детектором (етап 3) частка — верхня межа: похибка "
+          "апріорного плюс похибка детектора. Порядок — за часом запису; випадок, виміряний знову, замінює свій запис.")
+    return 0
+
+
+def cmd_ar_prior_fit(args) -> int:
+    """М2: the prior of the mid-sagittal Ar from CL-Detection 2023 (train-gt.json) — or, for the tests and the check
+    of the mechanics only, from the anatomy of the phantoms (--synthetic)."""
+    from . import ar_prior as A
+
+    numbers = dict(A.CL_DETECTION_NUMBERS)
+    for item in args.numbers or []:
+        k_, _, v_ = item.partition("=")
+        if k_ not in numbers or not v_.isdigit():
+            print(f"[помилка] --numbers: {item!r} — очікується, наприклад, Ba=27 (S, N, Ar, Co, Ba)")
+            return 2
+        numbers[k_] = int(v_)
+    if args.cl_detection:
+        records, source = A.read_cl_detection(args.cl_detection, numbers)
+        synthetic, header = False, A.DATA_HEADER
+        default_out = "priors/ar_cl_detection.yaml"
+    else:
+        records = A.synthetic_records(args.synthetic, args.seed)
+        source = {"dataset": f"синтетичні трасування модуля (phantoms.random_tracing), seed {args.seed}",
+                  "licence": None, "use": "лише тести й перевірка механіки М2"}
+        synthetic, header, numbers = True, A.SYNTHETIC_HEADER, None
+        default_out = "priors/ar_synthetic.yaml"
+    try:
+        spec = A.fit(records, source, synthetic=synthetic, numbers=numbers)
+    except ValueError as e:
+        print(f"[помилка] {e}")
+        return 2
+    out = Path(args.out) if args.out else Path(_cfg(args).root) / default_out
+    A.write_prior(spec, out, header)
+    rm, ar_ = spec["r_marginal"], spec["ar"]
+    sel = spec["selection"]
+    print(f"[ok] {out}: {spec['source']['n_images']} знімків (виключено {spec['source']['n_excluded']})")
+    print(f"  r = |Ar−Ba|/|S−Ba|: {rm['mean']:.3f} ± {rm['sd']:.3f}; двовимірне умовне (Н6) — уздовж променя від Ba "
+          f"SD {ar_['radial_sd_at_predictor_mean']:.3f}, залишок у системі S–Ba {ar_['residual_sd_frame'][0]:.3f} / "
+          f"{ar_['residual_sd_frame'][1]:.3f}")
+    names_uk = {"N_S_Ba_deg": "кут N–S–Ba", "SN_over_SBa": "|S–N|/|S–Ba|"}
+    print("  предиктори: " + (", ".join(names_uk[n_] for n_ in sel["chosen"]) or "без предикторів")
+          + f" — {sel['rule']}")
+    for c_ in sel.get("candidates") or []:
+        print(f"    {', '.join(names_uk[n_] for n_ in c_['names']) or 'без предикторів'}: перехресна "
+              f"{c_['cv_mean']:.3f} ± {c_['cv_se']:.3f}"
+              + (f"; по апаратах {c_['lodo_mean']:.3f} ± {c_['lodo_se']:.3f}" if "lodo_mean" in c_ else ""))
+    if sel.get("devices_note_uk"):
+        print(f"  {sel['devices_note_uk']}")
+    cd = spec["checks"].get("co_direction") or {}
+    if cd:
+        print(f"  Co від Ar (медіана, частки |S–Ba|): уздовж S→N {cd['co_minus_ar_forward_median']:+.3f}, угору "
+              f"{cd['co_minus_ar_up_median']:+.3f}; Co попереду Ar у {100 * cd['share_co_in_front_of_ar']:.0f} %")
+    co = spec.get("co_model")
+    if co:
+        c_ = co["coef"]
+        p_ = len(sel["chosen"])
+        print(f"  Co з двома контурами: коефіцієнти при Co — x {c_[0][1 + p_]:.2f}, y {c_[1][2 + p_]:.2f}; залишок "
+              f"{co['residual_cov'][0][0] ** 0.5:.3f} / {co['residual_cov'][1][1] ** 0.5:.3f} (частки |S–Ba|, n {co['n']})")
+    if synthetic:
+        print("  СИНТЕТИЧНЕ — лише тести й перевірка механіки; для знімків не годиться")
+    else:
+        print("  CC BY-NC-ND 4.0 — лише особистий некомерційний конвеєр; числа — verify, використання "
+              "(ar_shift.midpoint_prior: data) — рішення лікаря")
+    return 0
+
+
+def cmd_docs(args) -> int:
+    from .docs_gen import write_docs
+
+    cfg = _cfg(args)
+    for p in write_docs(cfg, args.out):
+        print(f"[ok] {p}")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="dentalceph", description="Аналіз бокової ТРГ (dental-ceph). "
+                                 "Результат — для підтвердження лікарем.")
+    ap.add_argument("--version", action="version", version=f"dental-ceph {__version__}")
+    ap.add_argument("--config", default=None, help="тека configs/ (за замовчуванням — з пакета)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("check-config", help="перевірити узгодженість configs/")
+    p.set_defaults(func=cmd_check_config)
+
+    p = sub.add_parser("measure", help="точки → виміри, норми, інтервали → ceph/<ID>_ceph.json")
+    p.add_argument("landmarks", help="файл точок (schema/landmarks.schema.json)")
+    p.add_argument("--out", default=".", help="тека результату (буде створено ceph/)")
+    p.add_argument("--report", default="mvp", help="набір звіту з configs/analyses (mvp)")
+    p.add_argument("--norms", default=None, help="набір норм (за замовчуванням — default: true)")
+    p.add_argument("--sigma-mm", type=float, default=None,
+                   help="похибка всіх точок, мм (для дослідів; інакше — з uncertainty.yaml)")
+    p.add_argument("--samples", type=int, default=None, help="кількість вибірок Монте-Карло")
+    p.set_defaults(func=cmd_measure)
+
+    p = sub.add_parser("sensitivity", help="таблиця чутливості вимірів до похибки точок на 1 мм")
+    p.add_argument("--landmarks", default=None, help="файл точок (за замовчуванням — типовий фантом)")
+    p.add_argument("--top", type=int, default=3)
+    p.add_argument("--out", default=None, help="записати Markdown")
+    p.set_defaults(func=cmd_sensitivity)
+
+    p = sub.add_parser("phantom", help="синтетичне трасування у форматі файлу точок")
+    p.add_argument("--out", required=True, help="файл (або тека для --random)")
+    p.add_argument("--case-id", default="PHANTOM1")
+    p.add_argument("--spacing", type=float, nargs=2, default=[0.1, 0.1], metavar=("ROW", "COL"),
+                   help="крок пікселя, мм: рядки, стовпці")
+    p.add_argument("--mirrored", action="store_true", help="профіль ліворуч")
+    p.add_argument("--sex", choices=["M", "F"], default=None)
+    p.add_argument("--age", type=float, default=None)
+    p.add_argument("--fop", choices=["PM1", "PM2"], default="PM1")
+    p.add_argument("--pairs", action="store_true", help="два контури двобічних структур")
+    p.add_argument("--rotation", type=float, default=0.0, help="поворот голови ψ для --pairs, градуси")
+    p.add_argument("--tilt", type=float, default=0.0, help="нахил голови φ для --pairs, градуси")
+    p.add_argument("--g", type=float, nargs=2, default=[1.0, 1.0], metavar=("GX", "GY"),
+                   help="множники проєкції апарата для --pairs (1 — точкове джерело, 0 — вісь сканування)")
+    p.add_argument("--source-distance", type=float, default=1440.0,
+                   help="D, джерело → серединна площина, мм, для --pairs")
+    p.add_argument("--random", type=int, default=0, help="N випадкових правдоподібних трасувань")
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(func=cmd_phantom)
+
+    # argparse formats every help string with %: a literal % must be %% (otherwise `--help` itself fails)
+    p = sub.add_parser("coverage", help="покриття 95 %% інтервалів на зашумлених 3D-фантомах (рішення З1)")
+    p.add_argument("--n", type=int, default=1000, help="кількість фантомів")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--sigma-mm", type=float, default=0.5, help="шум точок фантома й σ для Монте-Карло, мм")
+    p.add_argument("--samples", type=int, default=1000, help="вибірок Монте-Карло на фантом")
+    p.add_argument("--workers", type=int, default=1, help="процесів")
+    variants_help = "; ".join(f"{k} — {v[0]}" for k, v in COVERAGE_VARIANTS.items())
+    p.add_argument("--variants", nargs="*", default=None, help="варіанти: " + variants_help.replace("%", "%%"))
+    p.add_argument("--out", default=None, help="записати Markdown (docs/coverage.md)")
+    p.add_argument("--json", default=None, help="записати повний результат JSON")
+    p.add_argument("--from-json", default=None, help="не рахувати: Markdown із збереженого --json")
+    p.add_argument("--bias-from", default=None,
+                   help="JSON більшого прогону одного варіанта (--json): таблиця зміщення й ширини інтервалів (И1)")
+    p.add_argument("--prior-file", default=None,
+                   help="М2: файл апріорного Ar для варіантів з апріорним з даних (інакше — ar_shift.midpoint_prior_file)")
+    p.set_defaults(func=cmd_coverage)
+
+    p = sub.add_parser("ar-prior-fit", help="М2: апріорне положення Ar з CL-Detection 2023 (train-gt.json)")
+    grp = p.add_mutually_exclusive_group(required=True)
+    grp.add_argument("--cl-detection", default=None, help="train-gt.json набору CL-Detection 2023")
+    grp.add_argument("--synthetic", type=int, default=None,
+                     help="N синтетичних трасувань модуля — лише для тестів і перевірки механіки")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--numbers", nargs="*", default=None,
+                   help="номери точок у наборі, якщо інші: S=1 N=2 Ar=19 Co=25 Ba=27")
+    p.add_argument("--out", default=None, help="файл (за замовчуванням — configs/priors/…)")
+    p.set_defaults(func=cmd_ar_prior_fit)
+
+    p = sub.add_parser("device-g", help="g апарата з результатів його знімків (К5: добуток правдоподібностей на "
+                                        "сітці 0…1, одне D на апарат)")
+    p.add_argument("results", nargs="+", help="ceph/<ID>_ceph.json знімків одного апарата")
+    p.add_argument("--source-distance-mm", type=float, default=None,
+                   help="D апарата з його профілю, мм; без нього — 1440 мм, а невизначеність D — один раз на результат")
+    p.set_defaults(func=cmd_device_g)
+
+    p = sub.add_parser("prior-journal", help="О2 (а): журнал апріорного Ar на випадках з позначкою Л6 — підсумок і "
+                                             "правило 100 впевнених / ≥ 6 хибних")
+    p.add_argument("results", nargs="+", help="ceph/<ID>_ceph.json або тека з ними")
+    p.add_argument("--json", default=None, help="записати підсумок у файл")
+    p.set_defaults(func=cmd_prior_journal)
+
+    p = sub.add_parser("docs", help="docs/landmarks.md і docs/measurements.md з конфігурації")
+    p.add_argument("--out", default="docs")
+    p.set_defaults(func=cmd_docs)
+
+    args = ap.parse_args(argv)
+    from .config import ConfigError
+
+    try:
+        return int(args.func(args) or 0)
+    except ConfigError as e:
+        print(f"[помилка] {e}")
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
