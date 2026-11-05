@@ -346,9 +346,9 @@ def test_dataset_hash_is_verified_and_recorded_in_model_cards(tmp_path):
     ref = dataset_reference(res.out_dir, ["val", "train"])
     assert ref == {"dataset_id": "for_model", "dataset_sha256": res.card["import"]["outputs_sha256"],
                    "manifest_sha256": res.card["dataset"]["manifest_sha256"], "splits": ["train", "val"]}
-    card = {"schema_version": "0.1.0", "model": {"name": "disc_position", "version": "0.0.1"},
+    card = {"schema_version": "0.2.0", "model": {"name": "pretraining_encoder", "version": "0.0.1"},
             "code": {"git_sha": "b" * 40, "git_dirty": False}, "datasets": [ref],
-            "intended_use": "research_use_only"}
+            "intended_use": "research_use_only", "outputs": ["pretraining_only"]}
     assert not validation_errors("model_card", card)
     assert verify_model_card(card, [res.out_dir])[0]["dataset_id"] == "for_model"
     assert validation_errors("model_card", {**card, "datasets": []})                     # a model without data

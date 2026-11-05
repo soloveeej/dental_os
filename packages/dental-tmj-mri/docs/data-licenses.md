@@ -28,11 +28,17 @@ content of each request is in `docs/data-requests.md`.
 item 14):** «всі дали повну згоду на будь-яке використання» — all cohort authors gave full
 consent to any use. When a cohort's data arrive, its manifest records that consent in the
 `licence` block (name, date and where the consent record is kept, in `licence.quote`) and sets
-`cloud_processing` from it. Consent to use the data does not settle two things the import
-checks per delivery: identifying data in the delivered DICOM files quarantine that version
-unless the agreement allows de-identification on our side (`licence.recipient_deidentification`,
-decision 2026-11-03, item 7), and the PS3.15 options the owner retained
-(`source.retained_options`). No data have been received yet.
+`cloud_processing` from it. **De-identification on our side** (decision 2026-11-05, item 5;
+ADR-0012): asked whether the consent "for any use" allows us to de-identify when identifiers
+are found in the received DICOM, the clinician answered «так». The cohort manifest templates
+therefore set `licence.recipient_deidentification: allowed`: when the headers of a delivery
+hold identifiers, the import goes on and carries none of them into its output (only NIfTI +
+technical tags; the data card notes `source_phi_removed_by_recipient_as_the_dua_allows`)
+instead of quarantining the version. This does not cover the pixels — burned-in annotation or secondary
+captures still make the OCR screen a gate condition, and an image with text in the joint box is
+excluded — nor a dataset under another agreement, whose manifest keeps `unknown` (quarantine).
+The PS3.15 options the owner retained (`source.retained_options`) are still recorded per
+delivery. No data have been received yet.
 
 | Cohort | Content (verified from the paper) | Availability statement (verified) |
 |---|---|---|
@@ -78,4 +84,5 @@ decision 2026-11-03, item 7), and the PS3.15 options the owner retained
   the affected elements are excluded and a draft notice to the platform is written to the
   local folder. Basis: keeping identifying data we should not have received is itself a
   breach of the agreement. (Until 2026-11-03 the source findings were recorded and the import
-  went on; before 2026-11-01 the source audit had to be zero.)
+  went on; before 2026-11-01 the source audit had to be zero.) For the requested cohorts the
+  consent allows our de-identification (decision 2026-11-05, item 5, above).

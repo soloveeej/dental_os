@@ -20,6 +20,9 @@
   - face check of every image again from the shareable records: the face risk is recomputed
     from the recorded joint reference, and a volume with a face risk must be zero anterior to
     the cut plane in every frame; a 2D export must be within the width limit of its plane.
+    A 2D export without a pixel size passes only when the dataset is published, or when the
+    width estimated from the condyle of its written mask is within 140 mm (decision
+    2026-11-05, item 3).
   Anything that fails stops the export before a byte is written.
 """
 
@@ -142,7 +145,24 @@ def _phi_problems(folder: Path) -> list[str]:
     return problems
 
 
-def _face_problems(folder: Path) -> list[str]:
+def _condyle_px_written(folder: Path, outputs: list[str]) -> int | None:
+    """AP size of the condylar head in pixels, re-measured from the written mask of a 2D item
+    (decision 2026-11-05, item 3; assumption 29). The mask was written as the displayed image
+    transposed (x first), so it is transposed back: rows of the display are measured."""
+    from . import labels as LB
+    from .imageio import load_nifti
+
+    masks = [o for o in outputs if o.startswith("masks/")]
+    if not masks:
+        return None
+    m, _, _ = load_nifti(folder / masks[0])
+    m = np.asarray(m)
+    if m.ndim == 3:
+        m = m[:, :, 0]
+    return F.condyle_ap_width_px((m == LB.MASK_VALUES["condyle"]).T)
+
+
+def _face_problems(folder: Path, published: bool = False, spacing_unknown_2d: bool = False) -> list[str]:
     from .imageio import load_nifti
 
     problems = []
@@ -159,10 +179,14 @@ def _face_problems(folder: Path) -> list[str]:
                 continue
             data, aff, _ = load_nifti(folder / rel)
             ref_doc = face.get("joint_reference")
-            if face.get("basis", "").startswith("single_2d_slice") or face.get("basis") == "large_fov_2d":
-                spacing_known = face.get("basis") != "single_2d_slice_fov_unknown"
-                risk = F.face_risk(data.shape, aff, None, n_dims_image=2, spacing_known=spacing_known,
-                                   plane=(it.get("attributes") or {}).get("plane"))
+            if face.get("dims") == 2 or face.get("basis", "").startswith("single_2d_slice"):
+                # the pixel size counts as unknown when the card says so or the record carries
+                # the scale basis (the more cautious of the two); 'published' comes from the card
+                # and the condyle is re-measured from the written mask, never read from the record
+                unknown = spacing_unknown_2d or face.get("scale") is not None
+                risk = F.face_risk(data.shape, aff, None, n_dims_image=2, spacing_known=not unknown,
+                                   plane=(it.get("attributes") or {}).get("plane"), published=published,
+                                   condyle_ap_px=_condyle_px_written(folder, it["outputs"]) if unknown else None)
                 if risk["risk"] != "no":
                     problems.append(f"face_risk_2d:{rel}")
                 continue
@@ -223,7 +247,9 @@ def export_dataset(dataset_dir: str | Path, cloud_dir: str | Path) -> dict[str, 
             reasons.append("gate_not_met:" + "+".join(unmet))
     if reasons:
         raise CloudFolderError("not exported: " + ", ".join(reasons))
-    problems = _phi_problems(src) + _face_problems(src)
+    problems = _phi_problems(src) + _face_problems(
+        src, published=card["dataset"]["access"] == "open",
+        spacing_unknown_2d="pixel_spacing_unknown_mm_outputs_not_assessable" in card["limitations"])
     if problems:
         raise CloudFolderError(f"not exported: {len(problems)} problem(s) found by the exporter's own checks: "
                                + ", ".join(sorted({p.split(':')[0] for p in problems})))

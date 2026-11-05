@@ -15,7 +15,14 @@ TMJ slab over one joint, or a coronal slab through both joints, stays as acquire
 images then look like the clinical ones — while anything else that reaches forward is
 defaced: every voxel anterior to the cut plane (a coronal plane in patient coordinates) is
 zeroed, which keeps the condyle, fossa and eminence. Without a joint reference the face
-cannot be placed and the volume is excluded. A single 2D image is not a face risk.
+cannot be placed and the volume is excluded. A single 2D image is never defaced: it is kept
+or excluded by its width (``face_risk``).
+
+The cut plane lies FACE_CUT_MM anterior to the MOST ANTERIOR joint (a rotated head puts one
+joint further forward). Invariant (decision 2026-11-05, item 2; assumption 26): no cut crosses
+a joint box. ``deface`` checks it against the box of every joint (deid/crop.py, half-depth
+25 mm, so the margin is 10 mm) and any further boxes given, and refuses to cut otherwise
+(``CutCrossesJointBox``: the volume is then excluded, never cut through the joint).
 """
 
 from __future__ import annotations
@@ -35,6 +42,13 @@ from ..ingest.gates import LARGE_FOV_MM
 # margins), so their limit is 240 mm. An unknown plane gets the stricter limit (assumption 22).
 FOV_2D_BILATERAL_MM = 240.0
 BILATERAL_2D_PLANES = ("coronal", "oblique_coronal", "axial", "oblique_axial")
+# Decision 2026-11-05, item 3: a 2D export without a pixel size is accepted unmeasured only
+# when it is already published (a public dataset). For unpublished images the scale is
+# estimated from the size of the condylar head instead, and the estimated width must not
+# exceed 140 mm. The reference size of the head is a [PARAM] still pending: while it is None,
+# unpublished 2D exports without a pixel size are excluded (the face cannot be ruled out).
+FOV_2D_ESTIMATED_MAX_MM = 140.0
+CONDYLE_AP_REFERENCE_MM: float | None = None   # [PARAM] pending (assumption 29: what is measured)
 
 FACE_CUT_MM = 35.0   # ours (ADR-0009): cut plane distance anterior to the joint reference
 SLAB_MAX_MM = 60.0   # ours (ADR-0009): a TMJ slab (e.g. 16 slices x 3.5 mm = 52.5 mm) is thinner
@@ -50,7 +64,15 @@ class JointReference:
 
     @property
     def y(self) -> float:
-        return float(np.mean([c[1] for c in self.centers.values()]))
+        """y of the most anterior joint (anterior = smaller y in LPS): the cut plane and the
+        anterior reach are measured from it, so a rotated head never moves the plane into the
+        box of the forward joint."""
+        return float(min(c[1] for c in self.centers.values()))
+
+    def boxes(self) -> list:
+        from . import crop as CR
+
+        return [CR.joint_box(c) for _, c in sorted(self.centers.items())]
 
     @property
     def midline_x(self) -> float | None:
@@ -84,21 +106,39 @@ def joint_reference(items: list[dict[str, Any]]) -> JointReference | None:
     return JointReference(centers)
 
 
+class CutCrossesJointBox(ValueError):
+    """A defacing cut would enter a joint box (decision 2026-11-05, item 2): exclude instead."""
+
+
+def condyle_ap_width_px(condyle: np.ndarray) -> int | None:
+    """Largest anterior-posterior extent, in pixels, of the condyle label of a sagittal 2D
+    image (rows = superior-inferior, columns = anterior-posterior: a 2D export is declared
+    with image_right anterior or posterior, ``imageio.affine_2d``), measured row by row;
+    None when there is no condyle label (assumption 29)."""
+    m = np.asarray(condyle, dtype=bool)
+    while m.ndim > 2:
+        m = m[..., 0]
+    widths = [int(np.flatnonzero(r)[-1] - np.flatnonzero(r)[0] + 1) for r in m if r.any()]
+    return max(widths) if widths else None
+
+
 def fov_limit_2d(plane: str | None) -> float:
     """Widest accepted 2D export for its plane (decision 2026-11-03, item 4)."""
     return FOV_2D_BILATERAL_MM if plane in BILATERAL_2D_PLANES else LARGE_FOV_MM
 
 
 def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | None,
-              n_dims_image: int = 3, spacing_known: bool = True, plane: str | None = None) -> dict[str, Any]:
+              n_dims_image: int = 3, spacing_known: bool = True, plane: str | None = None,
+              published: bool = False, condyle_ap_px: int | None = None) -> dict[str, Any]:
     """Return {risk: yes|no|unknown, basis, anterior_reach_mm} for one volume.
 
     A single 2D slice cannot be rendered as a face and TMJ datasets hold lateral slices; but a
     2D export with a known pixel size wider than the limit of its plane (``fov_limit_2d``) may
     be a whole-head slice (risk "yes", excluded: a 2D image is never defaced). Without a pixel
-    size the width cannot be measured; the image is kept as a single slice and its mm outputs
-    are unavailable (decision 2026-11-03, item 4: checks are automatic, nothing waits for the
-    QA sheet)."""
+    size (decision 2026-11-05, item 3): a published image is kept unmeasured; for an
+    unpublished one the width is estimated from the condylar head (``condyle_ap_px`` against
+    CONDYLE_AP_REFERENCE_MM) and must not exceed 140 mm; without the estimate the risk is
+    unknown (excluded). Checks are automatic, nothing waits for the QA sheet."""
     if n_dims_image == 2:
         if spacing_known:
             a = np.asarray(affine, dtype=float)
@@ -106,7 +146,16 @@ def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | 
             if fov > fov_limit_2d(plane):
                 return {"risk": "yes", "basis": "large_fov_2d", "anterior_reach_mm": None}
             return {"risk": "no", "basis": "single_2d_slice", "anterior_reach_mm": None}
-        return {"risk": "no", "basis": "single_2d_slice_fov_unknown", "anterior_reach_mm": None}
+        if published:
+            return {"risk": "no", "basis": "single_2d_slice_fov_unknown", "anterior_reach_mm": None}
+        if CONDYLE_AP_REFERENCE_MM is None:
+            return {"risk": "unknown", "basis": "fov_unknown_scale_reference_pending", "anterior_reach_mm": None}
+        if not condyle_ap_px:
+            return {"risk": "unknown", "basis": "fov_unknown_no_condyle_measure", "anterior_reach_mm": None}
+        est = CONDYLE_AP_REFERENCE_MM / float(condyle_ap_px) * max(shape[0], shape[1])
+        if est > FOV_2D_ESTIMATED_MAX_MM:
+            return {"risk": "yes", "basis": "estimated_fov_2d", "anterior_reach_mm": None}
+        return {"risk": "no", "basis": "single_2d_slice_estimated_fov", "anterior_reach_mm": None}
     if ref is None:
         return {"risk": "unknown", "basis": "no_joint_reference", "anterior_reach_mm": None}
     a = np.asarray(affine, dtype=float)
@@ -133,12 +182,17 @@ def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | 
 
 
 def deface(data: np.ndarray, affine: np.ndarray, ref: JointReference,
-           cut_mm: float = FACE_CUT_MM, fill: int | float = 0) -> tuple[np.ndarray, int]:
-    """Set every voxel whose centre lies more than cut_mm anterior to the joint reference to
-    ``fill`` (0 for images; the ``ignore`` code for the masks of a defaced image)."""
+           cut_mm: float = FACE_CUT_MM, fill: int | float = 0, boxes: list | None = None) -> tuple[np.ndarray, int]:
+    """Set every voxel whose centre lies more than cut_mm anterior to the most anterior joint
+    to ``fill`` (0 for images; the ``ignore`` code for the masks of a defaced image). Refuses
+    (``CutCrossesJointBox``) when the cut would enter the box of any joint of the reference or
+    any box in ``boxes`` (decision 2026-11-05, item 2)."""
     a = np.asarray(affine, dtype=float)
     out = np.array(data, copy=True)
     cut_y = ref.y - cut_mm
+    for box in ref.boxes() + list(boxes or []):
+        if cut_y > float(box.lo[1]) + 1e-9:          # the zeroed half-space y < cut_y enters the box
+            raise CutCrossesJointBox("a defacing cut would cross a joint box")
     vol = out if out.ndim >= 3 else out[..., None]
     ni, nj = vol.shape[0], vol.shape[1]
     ii, jj = np.meshgrid(np.arange(ni), np.arange(nj), indexing="ij")

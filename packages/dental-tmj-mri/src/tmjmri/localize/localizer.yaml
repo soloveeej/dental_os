@@ -19,12 +19,16 @@ box_mm:
   source: >-
     Decision 2026-11-03, item 6: a box of about 50 x 50 x 40 mm per joint. The axes were not
     named; reading 40 mm as left-right (the condyle is narrower medio-laterally than the
-    fossa-eminence span is long) and 50 mm as anterior-posterior and superior-inferior is
-    ours, to be confirmed (assumption 20). Same box as the burned-in-text rule (deid/crop.py).
+    fossa-eminence span is long) and 50 mm as anterior-posterior and superior-inferior was
+    ours (assumption 20), confirmed by the clinician on 2026-11-05 (item 1). The centre is on
+    the temporal bone, not the condyle (same decision; assumption 27). Same box as the
+    burned-in-text rule (deid/crop.py).
 
 qa:
   # Automatic QA (decision 2026-11-03, item 6): box fully inside the volume, bone in the box,
   # left-right symmetry, registration cost; incomplete coverage -> the joint is excluded.
+  # "Fully inside" applies to 3D volumes; a 2D acquisition is checked in-plane only
+  # (decision 2026-11-05, item 1; assumption 28).
   # Two checks need no number: the box lies entirely inside the volume, and the mapping keeps
   # the sides (no reflection; the right box on the patient's right of the left one).
   registration_cost_max:

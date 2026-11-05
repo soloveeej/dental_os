@@ -14,7 +14,9 @@ licence:
   cloud_processing: unknown
   # consent of the cohort authors to any use reported on 2026-11-05: record its date and where it
   # is kept in 'quote', and set cloud_processing from it (docs/data-licenses.md)
-  recipient_deidentification: unknown   # 'allowed' only if the agreement allows it: else PHI in the source quarantines the version
+  # decision 2026-11-05, item 5: the consent of the cohort authors to any use includes de-identification
+  # on our side; set 'unknown' for any other DUA dataset until its agreement says so
+  recipient_deidentification: allowed
   verified_on: "2026-10-31"
 source:
   format: image_2d

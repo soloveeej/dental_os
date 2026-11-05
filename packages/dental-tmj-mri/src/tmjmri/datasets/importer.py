@@ -433,21 +433,43 @@ def _joint_refs(items: list[SRC.Item]) -> dict[tuple, F.JointReference | None]:
     return {k: F.joint_reference(v) for k, v in per_key.items()}
 
 
+def _condyle_ap_px(it: SRC.Item, root: Path, m: Manifest) -> int | None:
+    """Anterior-posterior size of the condylar head in pixels, from the condyle label of the
+    item's own mask (2D exports; decision 2026-11-05, item 3; assumption 29)."""
+    if m.format != "image_2d" or not it.mask_rel:
+        return None
+    values = (m.data["source"].get("masks") or {}).get("values") or {}
+    codes = [int(k) for k, v in values.items() if v == "condyle"]
+    if not codes:
+        return None
+    with SRC.open_image(root / it.mask_rel) as im:
+        arr = np.asarray(im)
+    return F.condyle_ap_width_px(np.isin(arr, codes))
+
+
 def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_image: int,
-              spacing_known: bool = True, plane: str | None = None) -> dict[str, Any]:
+              spacing_known: bool = True, plane: str | None = None, published: bool = False,
+              condyle_ap_px: int | None = None) -> dict[str, Any]:
     data, aff, _ = load_nifti(path)
     risk = F.face_risk(data.shape, aff, ref, n_dims_image=n_dims_image, spacing_known=spacing_known,
-                       plane=plane)
+                       plane=plane, published=published, condyle_ap_px=condyle_ap_px)
     # a 2D image is never defaced (no joint geometry to place a cut): kept or excluded
     act = F.decide(risk, ref if n_dims_image == 3 else None, policy)
     info = {"risk": risk["risk"], "basis": risk["basis"], "anterior_reach_mm": risk["anterior_reach_mm"],
-            "action": act["action"], "reason": act["reason"], "voxels_zeroed": 0}
+            "action": act["action"], "reason": act["reason"], "voxels_zeroed": 0, "dims": n_dims_image}
+    if n_dims_image == 2 and not spacing_known:
+        # what the width estimate rests on; the cloud exporter recomputes it (item 3 of 2026-11-05)
+        info["scale"] = {"published": published, "condyle_ap_px": condyle_ap_px}
     if ref is not None and n_dims_image == 3:
         # scanner coordinates of the joints, exact: the cloud exporter recomputes the face check
         # from them (decision 2026-11-03, item 10)
         info["joint_reference"] = {"centers_lps_mm": {s: [float(v) for v in c] for s, c in sorted(ref.centers.items())}}
     if act["action"] == "deface":
-        data, n = F.deface(data, aff, ref)
+        try:
+            data, n = F.deface(data, aff, ref)
+        except F.CutCrossesJointBox:          # never cut through a joint box: exclude instead
+            info.update(action="exclude", reason="face_cut_would_cross_joint_box")
+            return info
         info["voxels_zeroed"] = n
     if act["action"] != "exclude":
         save_nifti(path, data, aff)        # always rewrite: clean header, no extensions
@@ -478,7 +500,7 @@ def _tech_sidecar(it: SRC.Item, manifest: Manifest, orientation: dict[str, Any] 
     a = it.attrs
     doc = {"Dataset": manifest.id, "SequenceClass": a.get("sequence"), "FatSuppression": a.get("fat_suppression"),
            "Plane": a.get("plane"), "Manufacturer": a.get("vendor"), "ManufacturersModelName": a.get("model"),
-           "MagneticFieldStrength": a.get("field_T")}
+           "MagneticFieldStrength": a.get("field_T"), "MRAcquisitionType": a.get("acquisition")}
     if manifest.format == "image_2d" and orientation:
         o = manifest.data["orientation_2d"]
         doc.update({"Orientation2D": {"image_right": orientation["image_right"], "image_down": orientation["image_down"]},
@@ -728,7 +750,8 @@ def _write_joint_crops(it: SRC.Item, root: Path, dest: Path, manifest: Manifest,
     from ..localize import joints as LJ
 
     data, aff, _ = load_nifti(root / it.rel_paths[0])
-    res = LJ.localize(data, aff, loc["jt"], loc["template"], loc["template_affine"], loc["cfg"])
+    res = LJ.localize(data, aff, loc["jt"], loc["template"], loc["template_affine"], loc["cfg"],
+                      acquisition=it.attrs.get("acquisition") or "3D")
     it.localize = {"cost": res["cost"], "lr_symmetry": res["lr_symmetry"], "sides_kept": res["sides_kept"],
                    "joints": res["joints"]}
     out_dir = dest / "images" / it.subject_ref
@@ -960,7 +983,10 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
             spacing_known = m.format != "image_2d" or bool(m.data["orientation_2d"].get("pixel_spacing_mm"))
             infos = []
             for p in paths:
-                info = _face_one(p, refs.get(_ref_key(it)), face_rule, n_dims, spacing_known, it.attrs.get("plane"))
+                info = _face_one(p, refs.get(_ref_key(it)), face_rule, n_dims, spacing_known, it.attrs.get("plane"),
+                                 published=m.data["access"] == "open",
+                                 condyle_ap_px=_condyle_ap_px(it, root, m) if n_dims == 2 and not spacing_known
+                                 else None)
                 infos.append(info)
                 face_basis[info["basis"]] += 1
                 if info["action"] == "exclude":

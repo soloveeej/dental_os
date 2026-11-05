@@ -3,7 +3,19 @@
 Decision 2026-11-03, item 6: a box of about 50 x 50 x 40 mm per joint. The clinician gave the
 three sizes without naming the axes; we read them as 50 mm anterior-posterior, 50 mm
 superior-inferior and 40 mm left-right (the condyle is narrower medio-laterally than the
-fossa-eminence span is long) - our reading, to be confirmed (assumption 20).
+fossa-eminence span is long) - our reading (assumption 20), confirmed by the clinician on
+2026-11-05 (item 1).
+Its centre is tied to the temporal bone, not to the condyle (decision 2026-11-05, item 1), so
+that on an open-mouth image the condyle does not reach the anterior face of the box: when the
+fossa and eminence landmarks are known, the centre is the midpoint of the 12:00 point of the
+fossa roof and the lowest posterior point of the eminence base (``temporal_anchor``; the same
+two landmarks as the secondary 12:00 method; our reading, assumption 27). Until those
+landmarks exist (stage а), boxes around TMJ series use the joint reference of their study
+(the centre of the joint series, fixed to the head, not following the mandible) and the
+whole-head template path uses centres defined once in the template on the same anchor.
+"Box entirely inside the volume" applies to 3D volumes only (decision 2026-11-05, item 1): a
+2D series of 6-12 slices is checked in its plane only.
+
 The box is axis-aligned in patient coordinates (LPS). Used by:
 
 * the burned-in-text rule (decision 2026-11-03, item 8): text inside the box excludes the
@@ -50,13 +62,23 @@ def joint_box(center_lps_mm, size_mm=TMJ_BOX_MM) -> Box:
     return Box(c - half, c + half)
 
 
-def box_inside_volume(box: Box, shape: tuple[int, ...], affine: np.ndarray) -> bool:
-    """Every corner of the box lies inside the volume (voxel centres -0.5 .. n-0.5)."""
+def temporal_anchor(fossa_roof_point, eminence_base_point) -> np.ndarray:
+    """Centre of a joint box on the temporal bone: midpoint of the fossa roof (12:00) and the
+    lowest posterior point of the eminence base (decision 2026-11-05, item 1; assumption 27)."""
+    return (np.asarray(fossa_roof_point, dtype=float) + np.asarray(eminence_base_point, dtype=float)) / 2.0
+
+
+def box_inside_volume(box: Box, shape: tuple[int, ...], affine: np.ndarray, acquisition: str | None = "3D") -> bool:
+    """Every corner of the box lies inside the volume (voxel centres -0.5 .. n-0.5). For a 2D
+    acquisition (a series of a few thick slices) only the two in-plane axes are checked: the
+    requirement "entirely inside the volume" is for 3D volumes (decision 2026-11-05, item 1).
+    An unknown acquisition type is checked as 3D, the stricter rule (assumption 28)."""
     lo, hi = box.lo, box.hi
     pts = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
     ijk = patient_to_voxel(np.asarray(affine, dtype=float), pts)
     dims = np.array(list(shape[:3]) + [1] * (3 - len(shape[:3])), dtype=float)
-    return bool(np.all(ijk >= -0.5 - 1e-6) and np.all(ijk <= dims - 0.5 + 1e-6))
+    axes = [0, 1] if (acquisition or "").upper() == "2D" else [0, 1, 2]
+    return bool(np.all(ijk[:, axes] >= -0.5 - 1e-6) and np.all(ijk[:, axes] <= dims[axes] - 0.5 + 1e-6))
 
 
 def voxel_bounds(box: Box, shape: tuple[int, ...], affine: np.ndarray) -> tuple[tuple[int, int], ...] | None:

@@ -88,11 +88,13 @@ def _file_sha256(path: Path) -> str:
 
 def define_joint_template(template: str | Path, centers: dict[str, list[float]], out: str | Path, *,
                           name: str, method: str, today: str | None = None) -> Path:
-    """Write a joint-template definition next to (or pointing at) a whole-head template.
+    """Write a joint-template definition next to a whole-head template.
 
-    ``method`` says how the centres were obtained (e.g. "mean of CT-derived condylar heads of
-    N SynthRAD2025 subjects mapped to the template"); it is recorded with the date and the
-    template's SHA-256, so a different file can never be used with these centres."""
+    The centres are the box centres on the temporal bone (decision 2026-11-05, item 1): the
+    midpoint of the fossa roof and the lowest posterior point of the eminence base of each side
+    (``crop.temporal_anchor``). ``method`` says how they were obtained (e.g. "mean of the
+    temporal anchors of N SynthRAD2025 subjects mapped to the template"); it is recorded with
+    the date and the template's SHA-256, so a different file can never be used with them."""
     t, o = Path(template), Path(out)
     if o.resolve().parent != t.resolve().parent:
         raise ValueError("keep the definition next to its template (the template is found by its file name)")
@@ -208,8 +210,10 @@ def ncc(a: np.ndarray, b: np.ndarray) -> float:
 # ------------------------------------------------------------------------------ localize + QA
 def localize(volume: np.ndarray, affine_lps: np.ndarray, jt: JointTemplate,
              template: np.ndarray | None = None, template_affine_lps: np.ndarray | None = None,
-             cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Joint centres in the volume and the automatic QA of each joint box."""
+             cfg: dict[str, Any] | None = None, acquisition: str | None = "3D") -> dict[str, Any]:
+    """Joint box centres in the volume and the automatic QA of each joint box. The centres are
+    the template's temporal-bone anchors mapped into the volume (decision 2026-11-05, item 1);
+    "inside the volume" is checked in 3D, or in-plane only for a 2D acquisition."""
     from ..datasets.imageio import load_nifti
 
     cfg = cfg or load_config()
@@ -226,7 +230,8 @@ def localize(volume: np.ndarray, affine_lps: np.ndarray, jt: JointTemplate,
         box = CR.joint_box(centers[s])
         sim = ncc(_sample(timg, _box_grid(jt.centers[s])), _sample(vimg, _box_grid(jt.centers[s]), tx))
         per_side[s] = {"center_lps_mm": [round(float(v), 2) for v in centers[s]],
-                       "inside": CR.box_inside_volume(box, shape, affine_lps), "similarity": round(sim, 4)}
+                       "inside": CR.box_inside_volume(box, shape, affine_lps, acquisition),
+                       "similarity": round(sim, 4)}
     sym = ncc(_sample(vimg, _box_grid(centers["R"])), _sample(vimg, _box_grid(centers["L"], mirror_x=True)))
     q = cfg["qa"]
     thresholds = {k: q[k]["value"] for k in ("registration_cost_max", "box_similarity_min", "lr_symmetry_min")}

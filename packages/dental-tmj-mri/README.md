@@ -13,9 +13,9 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
-(`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010) and clarification 3 of 2026-11-03
-(ADR-0011) applied. Done, with tests (284 passing on Python 3.11 with the locked versions and on
-3.13):
+(`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
+(ADR-0011) and the decisions of 2026-11-05 (ADR-0012) applied. Done, with tests (298
+passing on Python 3.11 with the locked versions and on 3.13):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -30,22 +30,27 @@ everything that does not need data; its gate waits for the first labelled cohort
   commit and the stage-1 gate criteria, `provenance.json` and `files.sha256` with a dataset
   hash that model cards record (reproducible re-import, tested), and a QA sheet for optional
   viewing; shareable and private outputs kept apart; a cloud folder whose only writer is
-  `tmjmri dataset export`, which re-runs a PHI audit and a face check itself. Checked by
+  `tmjmri dataset export`, which re-runs a PHI audit and a face check itself; no defacing cut
+  crosses a joint box (a cut that would is refused and the volume excluded). Checked by
   independent reviews (`docs/gates/stage-1.md`).
+- **Safety gate of the disc model** (decision 2026-11-05, item 4; `validation.py`): a model
+  card with a disc output is refused unless at most 2 % of the DDwoR joints of the external
+  test were output as `normal` or `ddwr` (one-sided 95 % exact upper bound, assumption 30).
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
-  affine registration to a whole-head template with the two joint boxes defined once
-  (`tmjmri localize define`), automatic QA (box inside the volume, sides kept, registration
+  affine registration to a whole-head template with the two joint boxes defined once on the
+  temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
+  a 2D acquisition — sides kept, registration
   cost, similarity to the template's box, left-right symmetry), crops of the boxes only. The QA
   thresholds are pending [PARAM]s, so the crop path refuses to run until they are set; no
   whole-head template is bundled (the one nilearn ships is brain-only).
 - **Reformatting** of 3D series onto (oblique) sagittal / coronal planes given the condyle axis
   (`ingest/reformat.py`).
 
-- **Clinical definitions v2.2** (`docs/clinical-definitions.md`), approved by the clinician on
-  2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010) and clarification 3
+- **Clinical definitions v2.3** (`docs/clinical-definitions.md`), approved by the clinician on
+  2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010), clarification 3
   of 2026-11-03 (ADR-0011: Table 2 of Ahmad & Schiffman 2016 as the source of the disc and
-  binary-effusion definitions), the amendments of 2026-10-29 and literature checks of
-  2026-10-30, 2026-10-31 and 2026-11-05.
+  binary-effusion definitions) and the safety metric of 2026-11-05 (ADR-0012), the amendments
+  of 2026-10-29 and literature checks of 2026-10-30, 2026-10-31 and 2026-11-05.
 - **Rule engine**: `src/tmjmri/rules/tmj_rules.yaml` (rules 0.4.0) — 11 decision tables, 92
   rules, every rule sourced; load-time proof that every input combination is covered and no
   rule is shadowed; no pending [PARAM]; preliminary values marked `provisional`; the
@@ -152,9 +157,13 @@ src/tmjmri/
   schemas/      *.schema.json + validation helper
   ingest/       dicomio.py, tokens.py, classify.py, laterality.py, gates.py, inventory.py,
                 convert.py (dcm2niix, sidecar and header scrubbing), reformat.py
-  deid/         audit.py (PHI audit, OCR), face.py (face check, defacing)
+  deid/         audit.py (PHI audit, OCR), face.py (face check, defacing), crop.py (joint box),
+                ocr.py
+  localize/     joints.py, localizer.yaml (joint localization of whole-head volumes)
+  validation.py safety gate of the disc model (stage а)
   datasets/     manifest.py, sources.py, labels.py, splits.py, importer.py, card.py, qa.py,
-                imageio.py, keys.py (key store), integrity.py (dataset hash), manifests/*.yaml
+                imageio.py, keys.py (key store), integrity.py (dataset hash), cloud.py
+                (cloud folder, exporter), manifests/*.yaml
   assemble.py   measurements -> rules -> schema-valid findings and planner flags
   examples.py   synthetic example documents
   cli.py
@@ -200,7 +209,10 @@ tests/
 - 2D datasets (decision 2026-11-03, item 4): checks are automatic and the QA sheet never blocks;
   a declared pixel > 0.7 mm excludes the export; wider than 200 mm (oblique-sagittal) or 240 mm
   (coronal, axial) is excluded; without a pixel size the outputs are `mm_unavailable` and never
-  enter a test set for mm metrics. The declared orientation is not checked by anyone.
+  enter a test set for mm metrics. Without a pixel size only published images are kept
+  unmeasured; unpublished ones need a width estimated from the condylar head of their mask
+  within 140 mm and are excluded while the reference head size is pending (decision
+  2026-11-05, item 3). The declared orientation is not checked by anyone.
 - OCR is a screen with false positives and negatives; reports never contain the recognised
   text, local records only keyed hashes of it. A word counts only when a second pass at twice
   the resolution finds it in the same place; text inside a joint box (or anywhere in a 2D
@@ -212,6 +224,7 @@ tests/
   record numbers is not detectable.
 - Parameter values approved on 2026-10-31 are preliminary (`provisional`), and so are our rules
   of use of the secondary 12:00 method and our reading of the posterior-band line (ADR-0011);
-  bases of our assumptions are in `docs/assumptions.md` (items 17–19).
+  bases of our assumptions are in `docs/assumptions.md` (items 17–30; engineering values of the
+  import in ADR-0009).
 - Radiologist routing answers `unknown` until every routed item is assessed (loose bodies
   arrive with stage в); the reasons name what is missing.

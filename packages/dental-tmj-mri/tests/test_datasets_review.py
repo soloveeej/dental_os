@@ -269,7 +269,7 @@ def test_exif_orientation_and_per_side_orientation(tmp_path):
     exif = Image.Exif()
     exif[0x0112] = 6                                                     # rotate 90 degrees on display
     im.save(p, exif=exif)
-    data = _manifest("template_image2d_cohort", id="exif_side", status="unverified_layout")
+    data = _manifest("template_image2d_cohort", id="exif_side", status="unverified_layout", access="open")
     data["source"]["path_regex"] = r"(?P<key>(?P<patient>p\d{3})/(?P<side>[LR])_(?P<mouth>closed|open)\.png)$"
     data["source"]["table"] = {"path": "labels.csv", "key_column": "key", "item_key": "group:key"}
     data["orientation_2d"]["by_side"] = {"L": {"image_right": "posterior", "image_down": "inferior"},

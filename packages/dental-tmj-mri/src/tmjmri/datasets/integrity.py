@@ -114,17 +114,49 @@ def verify_model_card(card: dict[str, Any], dataset_folders: Iterable[str | Path
     hashes against a verified folder. Returns the verified folder summaries."""
     from ..schemas import validation_errors
 
+    from ..validation import check_model_card
+
     errs = validation_errors("model_card", card)
     if errs:
         raise DatasetIntegrityError("model card does not match its schema: " + "; ".join(errs[:5]))
-    found = {}
+    safety = check_model_card(card)       # decision 2026-11-05, item 4: a gate, not a warning
+    if safety:
+        raise DatasetIntegrityError("safety gate of the disc model not met: " + "; ".join(safety))
+    found: dict[str, tuple[dict[str, Any], Path]] = {}
     for f in dataset_folders:
         v = verify_dataset(f)
-        found[v["dataset_sha256"]] = v
+        found[v["dataset_sha256"]] = (v, Path(f))
     out = []
     for entry in card["datasets"]:
-        v = found.get(entry["dataset_sha256"])
+        v, _ = found.get(entry["dataset_sha256"], (None, None))
         if v is None or v["dataset_id"] != entry["dataset_id"] or v["manifest_sha256"] != entry["manifest_sha256"]:
             raise DatasetIntegrityError(f"no verified folder for dataset '{entry['dataset_id']}' with the recorded hash")
         out.append(v)
+    _bind_safety_metric(card, {sha: folder for sha, (_, folder) in found.items()})
     return out
+
+
+def _bind_safety_metric(card: dict[str, Any], folders: dict[str, Path]) -> None:
+    """The denominator of the safety metric must be every reference DDwoR joint of the
+    external-test split of the datasets it names, each listed in the card with that split and
+    verified above (decision 2026-11-05, item 4; assumption 30)."""
+    import json
+
+    from ..validation import DISC_OUTPUTS, reference_ddwor_joints
+
+    if not set(card.get("outputs") or []) & set(DISC_OUTPUTS):
+        return
+    m = card["safety"]["ddwor_missed_as_normal_or_ddwr"]
+    named = set(m.get("datasets") or [])
+    if not named:
+        raise DatasetIntegrityError("safety metric: the datasets of the external test are not named")
+    listed = {e["dataset_sha256"] for e in card["datasets"] if "external_test" in e.get("splits", [])}
+    if not named <= listed:
+        raise DatasetIntegrityError("safety metric: a dataset it names is not listed in the card with its external_test split")
+    expected = 0
+    for sha in sorted(named):
+        lines = (folders[sha] / "labels.jsonl").read_text(encoding="utf-8").splitlines()
+        expected += reference_ddwor_joints(json.loads(x) for x in lines if x.strip())
+    if int(m["n_ddwor"]) != expected:
+        raise DatasetIntegrityError(f"safety metric: {m['n_ddwor']} DDwoR joints counted, the external test "
+                                    f"of the named datasets holds {expected}")

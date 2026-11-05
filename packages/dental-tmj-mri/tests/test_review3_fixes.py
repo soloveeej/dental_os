@@ -130,7 +130,7 @@ def test_unacknowledged_identifiers_and_dates_quarantine_a_dua_version(tmp_path)
     src = tmp_path / "src"
     _dicom_cohort(src)                              # pseudonymous PatientID, acquisition dates and times
     data = _manifest("template_dicom_cohort", id="no_agreement", status="unverified_layout")
-    data["licence"]["cloud_processing"] = "allowed_in_writing"
+    data["licence"].update(cloud_processing="allowed_in_writing", recipient_deidentification="unknown")
     with pytest.raises(Quarantined):
         import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", convert=False, **_prov(tmp_path, src))
     record = json.loads((tmp_path / "out" / "no_agreement.quarantine.private" / "quarantine.json").read_text())
@@ -149,7 +149,7 @@ def test_export_runs_its_own_phi_and_face_checks(tmp_path, monkeypatch):
     cloud = CL.init_cloud_folder(tmp_path / "cloud")
     for name in ("_phi_problems", "_face_problems"):
         with monkeypatch.context() as mp:
-            mp.setattr(CL, name, lambda folder: ["seeded:problem"])
+            mp.setattr(CL, name, lambda folder, **kw: ["seeded:problem"])
             with pytest.raises(CL.CloudFolderError, match="exporter's own checks"):
                 CL.export_dataset(res.out_dir, cloud)
     assert _only_marker(cloud)

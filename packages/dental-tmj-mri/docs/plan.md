@@ -76,7 +76,11 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   scanner and ±5 % proportions; a cloud folder whose only writer is the exporter with its own
   PHI and face checks; the joint localizer baseline (template registration, automatic QA, crop
   path; thresholds pending, no whole-head template available here; the SynthRAD2025 CT path
-  not built). Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  not built). Decisions of 2026-11-05 (ADR-0012): the joint box centred on the temporal bone
+  and "inside the volume" for 3D only; no defacing cut crosses a joint box; unpublished 2D
+  exports without a pixel size only with a width estimated from the condylar head ≤ 140 mm
+  (reference size pending, so excluded for now); de-identification on our side allowed by the
+  cohorts' consent. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
   labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
@@ -111,7 +115,14 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   surgical reference and another centre's data (external test).
 - **Gate (answers, question 2):** on an external set κ ≥ 0.78 (DDwR) and ≥ 0.94 (DDwoR) against
   that set's expert labels, sensitivity ≥ 0.70 and specificity ≥ 0.95 per diagnosis; until then
-  outputs stay "research".
+  outputs stay "research". **Safety gate** (decision 2026-11-05, item 4; H1 and H8 of the risk
+  analysis, both S4): at most 2 % of the DDwoR joints of the external test output as `normal`
+  or `ddwr`, by the one-sided 95 % exact upper bound (assumption 30) — at least 149 DDwoR joints
+  without a miss are needed, so the external test must hold that many DDwoR joints (or the
+  clustering of two joints per patient is handled by the validation plan first). The check is
+  built: a model card with a disc output is refused without a passing metric whose
+  denominator is every reference DDwoR joint of the external test it names
+  (`integrity.verify_model_card`, `validation.py`).
 - **Risks:** few labelled open-mouth pairs; label definitions differ between cohorts; the κ
   ceiling (below); vendor shift (see "Robustness").
 - **Effort:** 3–5 sessions after data arrival; GPU ≈ 3 models × 4–8 h (A100) per training

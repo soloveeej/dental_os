@@ -261,8 +261,10 @@ def test_without_joint_reference_the_face_cannot_be_placed_and_the_volume_is_exc
     half = np.diag([0.5, 0.5, 1.0, 1.0])
     assert F.face_risk((256, 256, 1), half, None, n_dims_image=2)["risk"] == "no"           # 128 mm: a TMJ image
     assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2)["basis"] == "large_fov_2d"   # 256 mm
-    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2,
-                       spacing_known=False)["basis"] == "single_2d_slice_fov_unknown"
+    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2, spacing_known=False,
+                       published=True)["basis"] == "single_2d_slice_fov_unknown"        # published: kept
+    unpublished = F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2, spacing_known=False)
+    assert unpublished == {"risk": "unknown", "basis": "fov_unknown_scale_reference_pending", "anterior_reach_mm": None}
 
 
 def test_one_known_joint_keeps_only_a_sagittal_slab_over_it():
@@ -345,8 +347,10 @@ def _image2d_cohort(root: Path) -> None:
         csv.writer(fh).writerows(table)
 
 
-def _image2d_manifest(tmp_path: Path, dataset_id: str) -> Path:
-    data = _manifest("template_image2d_cohort", id=dataset_id, status="unverified_layout")
+def _image2d_manifest(tmp_path: Path, dataset_id: str, access: str = "open") -> Path:
+    # published by default: without a pixel size only published images are kept unmeasured
+    # (decision 2026-11-05, item 3); unpublished ones are tested in test_decisions_1105.py
+    data = _manifest("template_image2d_cohort", id=dataset_id, status="unverified_layout", access=access)
     # file names repeat across patients, so the table key is '<patient>/<file>' (a regex group)
     data["source"]["path_regex"] = r"(?P<key>(?P<patient>p\d{3})/(?P<side>[LR])_(?P<mouth>closed|open)\.png)$"
     data["source"]["table"] = {"path": "labels.csv", "key_column": "key", "item_key": "group:key"}

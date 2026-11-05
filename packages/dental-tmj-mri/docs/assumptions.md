@@ -5,9 +5,11 @@ Source: the clinician's answers of 2026-10-29 (items 1–12, verbatim Ukrainian 
 decisions of 2026-10-31 (items 13–16, `docs/inputs/decisions-2026-10-31.md`) and clarification
 3 of 2026-11-03 (item 17 and the register rule; items 18–25 entered under that rule: 18–19 from
 items 2 and 11 of the same clarification, 20–25 our readings of items 4, 6, 8 and 9;
-`docs/inputs/answers-2026-11-03.md`). By decision of the
-clinician this file contains exactly these items. Where no fact is available, the most
-cautious option is taken.
+`docs/inputs/answers-2026-11-03.md`) and the decisions of 2026-11-05 (item 26, the invariant the
+clinician put into the register; items 27–30 our readings of items 1, 3 and 4 entered under the
+register rule; `docs/inputs/decisions-2026-11-05b.md`). Engineering numbers of the import stay
+in ADR-0009, not here (decision 2026-11-05, item 2). By decision of the clinician this file
+contains exactly these items. Where no fact is available, the most cautious option is taken.
 
 **Register rule** (decision 2026-11-03, item 3): every basis that is our assumption is written
 both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and in this file.
@@ -68,6 +70,7 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
 20. The joint box "≈ 50 × 50 × 40 mm" is read as 40 mm left-right, 50 mm anterior-posterior and
     50 mm superior-inferior: the condyle is narrower medio-laterally than the fossa–eminence span
     is long (`localize/localizer.yaml` `box_mm`, `deid/crop.py`; decision 2026-11-03, item 6).
+    The axes were confirmed by the clinician on 2026-11-05 (item 1).
 21. "Deviation of the proportions up to ± 5 %" is read as ± 5 percentage points of each split's
     share among the patients assigned by hash; the external test is not counted
     (`splits.SPLIT_TOLERANCE_PCT_POINTS`; decision 2026-11-03, item 9).
@@ -81,6 +84,34 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
 25. A patient with series from a held-out scanner and from other scanners keeps the split of
     his hash, and his held-out series are dropped, so a new series never moves a patient from a
     training split into the external test (decision 2026-11-03, item 9).
+26. Invariant (the clinician's, decision 2026-11-05, item 2): no defacing cut of ADR-0009
+    crosses a joint box. The cut is measured from the most anterior joint of the study, and a
+    cut that would enter any joint box is refused, so the volume is excluded instead
+    (`deid/face.py` `deface`, `CutCrossesJointBox`).
+27. The temporal-bone centre of the joint box (decision 2026-11-05, item 1) is read as the
+    midpoint of the line from the 12:00 point of the fossa roof to the lowest posterior point
+    of the eminence base (the line of the secondary 12:00 method, §4.2). Until stage (а) finds
+    these landmarks, a box around a TMJ series is centred on the joint reference of its study
+    (the mean centre of that side's sagittal series, closed and open mouth together), and the
+    whole-head template path uses centres defined once on the template with the same reading
+    (`deid/crop.py` `temporal_anchor`, `localize define`).
+28. "2D series" / "3D volume" (decision 2026-11-05, item 1) are told apart by MRAcquisitionType
+    (DICOM) or the manifest attribute `acquisition`; an unknown type is checked as 3D, the
+    stricter rule (`deid/crop.py` `box_inside_volume`, `datasets/sources.py`).
+29. The size of the condylar head for the scale of an unpublished 2D export without a pixel
+    size (decision 2026-11-05, item 3) is measured as the largest anterior-posterior extent,
+    row by row, of the condyle label of the image's own mask; without a condyle label the
+    scale cannot be estimated and the image is excluded. The reference size in mm is not
+    decided, so these images are excluded for now (`deid/face.py` `condyle_ap_width_px`,
+    `CONDYLE_AP_REFERENCE_MM`).
+30. The safety metric "no more than 2 % of DDwoR labelled `normal` or `ddwr`" (decision
+    2026-11-05, item 4) is counted per joint over all joints whose reference is DDwoR (summary
+    label `ddwor`, or a displaced disc with reduction "no") on the external test (a held-out
+    centre or scanner), every such joint of the named datasets; outputs `indeterminate` and
+    `not_assessable` are not misses (H7 counts them). It is met when the one-sided 95 % exact
+    (Clopper–Pearson) upper bound of the share is ≤ 2 % — the template rates the probability
+    after controls by the upper bound of the confidence interval — so at least 149 DDwoR
+    joints are needed when none is missed (`validation.py`).
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
 (last section) and in the gate record `docs/gates/stage-0.md`, not here.

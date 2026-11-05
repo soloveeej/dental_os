@@ -22,6 +22,9 @@ ATTRIBUTE_VALUES: dict[str, tuple[str, ...] | None] = {
     "fat_suppression": ("yes", "no"),
     "plane": ("sagittal", "oblique_sagittal", "coronal", "oblique_coronal", "axial", "oblique_axial"),
     "sex": ("F", "M"),
+    # MRAcquisitionType of the series: a 2D series of a few slices is checked in-plane only
+    # for "box inside the volume" (decision 2026-11-05, item 1); unknown -> 3D (assumption 28)
+    "acquisition": ("2D", "3D"),
     "patient": None, "center": None, "vendor": None, "model": None, "field_T": None, "age_years": None,
 }
 

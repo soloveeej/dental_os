@@ -40,8 +40,11 @@ def _cohort_with_phi(root: Path) -> None:
 
 
 def _dicom_manifest(tmp_path: Path, dataset_id: str, **licence) -> Path:
+    # a DUA dataset whose agreement does not allow de-identification on our side (the cohort
+    # templates allow it since 2026-11-05, item 5)
     data = _manifest("template_dicom_cohort", id=dataset_id, status="unverified_layout")
     data["licence"]["cloud_processing"] = "allowed_in_writing"
+    data["licence"]["recipient_deidentification"] = "unknown"
     data["licence"].update(licence)
     data["source"].update(SYNTH_SOURCE_AGREEMENT)
     return _write_manifest(tmp_path, data)

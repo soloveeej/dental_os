@@ -41,17 +41,24 @@ series; DVC tracking.
    0.7 / 0.15 / 0.15 are ours; an external centre, where a cohort has one, is the better test.
 5. **Face.** Per volume, with the joint centres of ITS OWN study (or subject and session for
    file sources; same-side centres more than 20 mm apart = no reference) as reference. Kept:
-   a volume reaching no more than 35 mm anterior to the joints; with both joints known, a slab
-   (≤ 60 mm along its slice axis) that does not cross the midline; with one joint known, a
-   sagittal slab lying over that joint. Everything else that reaches forward is defaced by
-   zeroing every voxel anterior to the cut plane (condyle, fossa and eminence kept); its mask
-   is cut at the same plane (set to `ignore`), so no label outlines the face. Without a joint
-   reference the face cannot be placed and the volume is excluded. A single 2D image is not
-   defaced: with a declared pixel size, an image wider than 200 mm (oblique-sagittal) or
-   240 mm (coronal, axial) is excluded and a pixel > 0.7 mm excludes it; the checks are
-   automatic and the QA sheet never blocks (decision 2026-11-03, item 4; ADR-0011; until then a
-   2D dataset waited for a checked QA sheet). No dataset is exempt, public ones included
-   (decision 2026-11-01).
+   a volume reaching no more than 35 mm anterior to the most anterior joint; with both joints
+   known, a slab (≤ 60 mm along its slice axis) that does not cross the midline; with one
+   joint known, a sagittal slab lying over that joint. Everything else that reaches forward is
+   defaced by zeroing every voxel anterior to the cut plane, 35 mm in front of the most
+   anterior joint (condyle, fossa and eminence kept); its mask is cut at the same plane (set
+   to `ignore`), so no label outlines the face. **Invariant** (decision 2026-11-05, item 2;
+   assumption 26): no cut crosses a joint box — `deface` refuses a plane that would enter the
+   box of any joint (or any further box it is given) and the volume is excluded instead
+   (`face_cut_would_cross_joint_box`); with boxes centred on the joints the margin is
+   35 − 25 = 10 mm (ADR-0012, "Geometry of the cut"). Without a joint reference the face
+   cannot be placed and the volume is excluded. A single 2D image is not defaced: with a
+   declared pixel size, an image wider than 200 mm (oblique-sagittal) or 240 mm (coronal,
+   axial) is excluded and a pixel > 0.7 mm excludes it; the checks are automatic and the QA
+   sheet never blocks (decision 2026-11-03, item 4; ADR-0011; until then a 2D dataset waited
+   for a checked QA sheet). Without a pixel size a 2D image is kept unmeasured only when the
+   dataset is published; an unpublished one needs a width estimated from its condylar head
+   within 140 mm (decision 2026-11-05, item 3; ADR-0012) and is excluded while the reference
+   head size is pending. No dataset is exempt, public ones included (decision 2026-11-01).
    Whole-head data without TMJ series (IXI) take `face_policy: crop_to_joints`: imported only
    as crops of the joint boxes from a joint localization with automatic QA (`localize/`,
    ADR-0011, item 6; `--joint-template`); while the QA thresholds are pending the import is
@@ -129,8 +136,8 @@ series; DVC tracking.
 
 | Value | Where | Basis |
 |---|---|---|
-| Cut plane 35 mm anterior to the joint centres | `deid/face.py` `FACE_CUT_MM` | ours: keeps the condyle, fossa and eminence with margin; checked on the QA sheet of the first dataset |
-| Slab ≤ 60 mm along the slice axis | `deid/face.py` `SLAB_MAX_MM` | ours: a TMJ slab of 12–16 slices × 3–3.5 mm is 36–56 mm |
+| Cut plane 35 mm anterior to the most anterior joint centre (the reference: mean centre of that side's sagittal series of the study) | `deid/face.py` `FACE_CUT_MM` | ours: keeps the condyle, fossa and eminence with margin; 10 mm in front of the anterior face of a 50 mm box centred on the reference; never crosses a box (invariant, assumption 26); checked on the QA sheet of the first dataset |
+| Slab ≤ 60 mm along the slice axis (kept as acquired; not a box size) | `deid/face.py` `SLAB_MAX_MM` | ours: a TMJ slab of 12–16 slices × 3–3.5 mm is 36–56 mm |
 | Large FOV > 200 mm | `ingest/gates.py` `LARGE_FOV_MM` | stage 0 (ADR-0004) |
 | Same-side joint centres of one study within 20 mm | `deid/face.py` `JOINT_SPREAD_MAX_MM` | ours: one joint, one visit |
 | A slab lies over a joint within half its thickness + 5 mm | `deid/face.py` `OVER_JOINT_MARGIN_MM` | ours |

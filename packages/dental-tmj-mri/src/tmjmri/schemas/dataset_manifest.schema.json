@@ -291,6 +291,10 @@
         },
         "sex": {
           "$ref": "#/$defs/attr"
+        },
+        "acquisition": {
+          "$ref": "#/$defs/attr",
+          "description": "MRAcquisitionType (2D/3D): a 2D series is checked in-plane only for 'joint box inside the volume' (decision 2026-11-05, item 1)."
         }
       }
     },

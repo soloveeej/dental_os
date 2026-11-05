@@ -9,12 +9,13 @@
     "model",
     "code",
     "datasets",
-    "intended_use"
+    "intended_use",
+    "outputs"
   ],
   "additionalProperties": true,
   "properties": {
     "schema_version": {
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "model": {
       "type": "object",
@@ -101,6 +102,87 @@
     },
     "intended_use": {
       "const": "research_use_only"
+    },
+    "outputs": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "disc_position",
+          "disc_reduction",
+          "effusion",
+          "osseous",
+          "pretraining_only"
+        ]
+      },
+      "description": "Output families of the model; required, so that a disc model cannot skip its gate by leaving them out (0.2.0). disc_position or disc_reduction require the safety metric (decision 2026-11-05, item 4); a model that only learns representations declares pretraining_only.",
+      "minItems": 1
+    },
+    "safety": {
+      "type": "object",
+      "properties": {
+        "ddwor_missed_as_normal_or_ddwr": {
+          "type": "object",
+          "required": [
+            "split",
+            "datasets",
+            "n_ddwor",
+            "n_missed",
+            "rate",
+            "upper_bound_95",
+            "limit",
+            "passed"
+          ],
+          "properties": {
+            "split": {
+              "enum": [
+                "external_test"
+              ]
+            },
+            "datasets": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "description": "Dataset hashes whose external_test split was evaluated; each is listed in 'datasets' with that split, and n_ddwor must equal their reference DDwoR joints (integrity.verify_model_card)."
+            },
+            "n_ddwor": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "n_missed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "missed_as": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "rate": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "upper_bound_95": {
+              "type": "number"
+            },
+            "limit": {
+              "const": 0.02
+            },
+            "passed": {
+              "type": "boolean"
+            }
+          },
+          "description": "Share of reference DDwoR joints the model outputs as normal or ddwr on the external test; gate: one-sided 95 % exact upper bound <= 0.02 (validation.py)."
+        }
+      }
     }
   },
   "$defs": {

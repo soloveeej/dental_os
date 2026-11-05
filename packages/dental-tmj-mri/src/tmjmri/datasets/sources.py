@@ -23,7 +23,7 @@ from .imageio import affine_2d, corners, slice_normal
 from .manifest import Manifest, ManifestError, UnknownValue, resolve
 
 ATTRS = ("side", "mouth", "sequence", "fat_suppression", "plane", "center", "vendor", "model", "field_T",
-         "age_years", "sex")
+         "age_years", "sex", "acquisition")
 
 
 @dataclass
@@ -189,6 +189,10 @@ def discover_dicom(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
                 "mouth": None if s["mouth"]["state"] == "unknown" else s["mouth"]["state"],
                 "vendor": s["scanner"]["vendor"], "model": s["scanner"]["model"], "field_T": s["scanner"]["field_T"],
                 "age_years": st.get("patient_age_years"),
+                # MRAcquisitionType: a 2D series is checked in-plane only for "box inside the
+                # volume" (decision 2026-11-05, item 1); absent -> unknown -> the 3D rule
+                # (assumption 28)
+                "acquisition": s.get("acquisition_type"),
             }
             row = None
             if tspec and pid:
