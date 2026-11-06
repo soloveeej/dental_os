@@ -13,13 +13,25 @@ runs/
 *.stl
 *.ply
 *.obj
-# small synthetic fixtures inside a package's tests are allowed
+# raster images: X-ray exports and photos come as PNG / JPEG / TIFF / BMP (dental-ceph, stage 2)
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[bB][mM][pP]
+# de-identified copies awaiting the burned-in text check (dental-ceph import)
+ceph_pending/
+# small synthetic fixtures inside a package's tests and figures under docs/img are allowed
 !**/tests/data/**
+!**/docs/img/**
 
 # --- Identifier tables of the clinic: never, anywhere -------------------------
 ids.csv
 *_private.csv
 *mapping*.csv
+pairs.csv
+*_pairs.csv
 test_patients.txt
 
 # --- Python / tooling ---------------------------------------------------------

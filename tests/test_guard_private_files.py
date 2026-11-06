@@ -40,6 +40,33 @@ def test_blocks_identifier_tables_everywhere():
         assert guard.check(p, read_header=False), p
 
 
+def test_blocks_raster_images_outside_fixtures_and_figures():
+    for p in (
+        "export/Ceph_0001.png",
+        "packages/dental-ceph/scan.JPG",
+        "shared/AB12CD34_ceph.png",
+        "packages/dental-ceph/docs/ceph.tiff",
+        "photo.jpeg",
+        "film.bmp",
+        "x.tif",
+    ):
+        assert guard.check(p, read_header=False), p
+    assert guard.check("packages/dental-ceph/tests/data/synthetic.png", read_header=False) is None
+    assert guard.check("packages/dental-seg/docs/img/synthetic_prediction.png", read_header=False) is None
+
+
+def test_blocks_the_pending_copies_and_pair_tables():
+    for p in (
+        "clinic/ceph_pending/AB12CD34_ceph_landmarks.json",
+        "clinic/ceph_pending/AB12CD34_ceph.png",
+        "pairs.csv",
+        "clinic/ceph_pairs.csv",
+        "ceph_pairs_private.csv",
+    ):
+        assert guard.check(p, read_header=False), p
+    assert guard.check("packages/dental-ceph/src/dentalceph/schema/redaction.schema.json", read_header=False) is None
+
+
 def test_allows_code_and_docs():
     for p in ("packages/dental-ct/src/dentalct/fusion.py", "docs/architecture.md", "configs/model.yaml"):
         assert guard.check(p, read_header=False) is None, p
