@@ -24,13 +24,27 @@ def _log(*a):
 
 
 def _study(study_id, path):
-    """Study ID from --study-id or from an anonymised file name; anything else stops the command."""
-    from .ids import StudyIdError, parse_study_id, study_id_from_path
+    """Study ID from --study-id or from an anonymised file name; anything else stops the command.  A clinic
+    volume (its name an anonymiser ID, or the anonymiser's sidecar next to it) never runs as a phantom or an
+    open-dataset case: those IDs would drop its age and the clinic's rules (C4)."""
+    from . import volmeta
+    from .ids import CLINIC, StudyIdError, parse_study_id, strip_volume_name, study_id_from_path
+    from .io import strip_volume_ext
 
     try:
-        return parse_study_id(study_id) if study_id else study_id_from_path(path)
+        sid = parse_study_id(study_id) if study_id else study_id_from_path(path)
     except StudyIdError as exc:
         raise SystemExit(f"error: {exc}") from None
+    if sid.kind in ("phantom", "public") and path is not None:
+        p = Path(path)
+        try:
+            clinic_sidecar = volmeta.read_sidecar(p) is not None
+        except ValueError:
+            clinic_sidecar = True                 # a sidecar that cannot be read is no proof of a phantom
+        if CLINIC.match(strip_volume_name(strip_volume_ext(p.name))) or clinic_sidecar:
+            raise SystemExit(f"error: {sid.study_id} names a clinic volume (an anonymiser ID or the anonymiser's "
+                             "sidecar): it runs under its own study ID")
+    return sid
 
 
 # ----------------------------------------------------------------------------------------------
@@ -75,12 +89,25 @@ def cmd_phantom(a):
     from .synthetic import (PhantomConfig, ios_crowns, make_phantom, random_rigid,
                             write_dicom_series, write_ios_crowns)
 
+    import SimpleITK as sitk
+
+    from . import provenance as PV
+    from .ids import study_id_from_path
+    from .io import read_image, write_json
+    from .qa import orientation as OQ
+
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     stem = f"phantom-{a.name}"
     ph = make_phantom(PhantomConfig(spacing=a.spacing, seed=a.seed))
-    write_image(ph.raw(), out / f"{stem}_cbct.nii.gz")
-    write_image(ph.labels, out / f"{stem}_labels.nii.gz")
+    vol, lab = out / f"{stem}_cbct.nii.gz", out / f"{stem}_labels.nii.gz"
+    write_image(ph.raw(), vol)
+    write_image(ph.labels, lab)
+    # the phantom is laid out by construction: this record (bound to its voxels) is what lets its left-right be
+    # trusted - never the phantom: ID alone (R-QA-04)
+    write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id,
+                                                              PV.image_digest(read_image(vol)),
+                                                              PV.image_digest(sitk.ReadImage(str(lab)))))
     (out / f"{stem}_truth.json").write_text(json.dumps(ph.truth, indent=1, default=float))
     if a.dicom:
         write_dicom_series(ph.raw(), out / "dicom" / stem)
@@ -158,33 +185,77 @@ def _load_model(a):
                       tile_step_size=a.step, allow_pickle=a.allow_pickle, threads=a.threads)
 
 
-def cmd_predict(a):
+def _gated_meshes(labels, out_dir, stem, dentition, orientation) -> dict | None:
+    """STL per structure (a tooth's mesh names it) - only when neither rule 3.6 nor the orientation stops the
+    numbering, and without the teeth of a quadrant whose numbers are not assessed (an adult with a sign).
+    ``labels``: the label map or its path."""
+    import numpy as np
+    import SimpleITK as sitk
+
+    from . import labels as L
     from .mesh import export_meshes
+    from .qa import dentition as DQ
+    from .qa import orientation as OQ
+
+    if DQ.blocked(dentition) or OQ.unconfirmed(orientation):
+        return None
+    img = labels if isinstance(labels, sitk.Image) else sitk.ReadImage(str(labels))
+    withheld = set((dentition or {}).get("segments") or {})
+    arr = sitk.GetArrayViewFromImage(img)
+    values = None
+    if withheld:
+        def tooth(v):
+            return v - L.PULP_OFFSET if L.is_pulp(v) else v
+
+        present = {int(v) for v in np.unique(arr) if v} | {int(v) for v in np.unique(L.to_v1(np.asarray(arr)))
+                                                            if L.is_tooth(v)}
+        values = [v for v in present if not (L.is_tooth(tooth(v)) and DQ.segment_of(tooth(v)) in withheld)]
+        _log(f"[meshes] no meshes of the teeth whose numbers are not assessed ({', '.join(sorted(withheld))})")
+    return export_meshes(img, out_dir, stem, values=values)
+
+
+def _refuse_dicom(path) -> None:
+    """predict reads anonymised volumes: a DICOM export carries the patient's data, and its age and device reach
+    the checks only through the anonymiser's sidecar (m5)."""
+    from .anonymize import _looks_like_dicom
+
+    p = Path(path)
+    files = [x for x in p.rglob("*") if x.is_file()][:50] if p.is_dir() else [p]
+    if any(_looks_like_dicom(x) or x.suffix.lower() == ".dcm" for x in files):
+        raise SystemExit("error: a DICOM export - anonymise it first (dentalct anonymize): the volume then comes "
+                         "with its sidecar (age at the study, device) that the checks need")
+
+
+def cmd_predict(a):
     from .predict import run_segmentation
 
-    from .anonymize import _looks_like_dicom
-    from .io import is_volume_file
+    from .ids import OUTPUT_SUFFIXES
+    from .io import is_volume_file, strip_volume_ext
 
+    _refuse_dicom(a.input)
     inputs = [Path(a.input)]
-    if inputs[0].is_dir():
-        files = [p for p in inputs[0].rglob("*") if p.is_file()]
-        if not any(_looks_like_dicom(p) for p in files[:50]):     # a folder of NIfTI volumes
-            inputs = sorted(p for p in inputs[0].iterdir() if p.is_file() and is_volume_file(p))
+    if inputs[0].is_dir():                         # a folder of anonymised volumes
+        # predict's own outputs (<ID>_image, <ID>_labels) are not studies of their own (m8)
+        inputs = sorted(p for p in inputs[0].iterdir() if p.is_file() and is_volume_file(p)
+                        and not strip_volume_ext(p.name).endswith(OUTPUT_SUFFIXES))
     if a.study_id and len(inputs) > 1:
         raise SystemExit("error: --study-id names one study; a folder of volumes takes the IDs from the file names")
     studies = [(inp, _study(a.study_id, inp)) for inp in inputs]       # refuse raw names before any work
+    from .params import load_params
+
+    load_params(a.config)                       # a configuration that does not load stops before the model
     model = _load_model(a)
     for inp, sid in studies:
         out = Path(a.out) if len(inputs) == 1 else Path(a.out) / sid.file_stem
         r = run_segmentation(inp, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi,
-                             postprocess=not a.no_postprocess, log=_log)
+                             postprocess=not a.no_postprocess, log=_log, config=a.config)
         if r["blocked"]:
             _log(f"{sid.study_id}: rule 3.6 or an unconfirmed orientation - mask without tooth numbers"
                  + (" and sides" if r.get("unsided") else "") + f", no meshes -> {out}")
             continue
         if a.meshes:
-            import SimpleITK as sitk
-            export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", sid.file_stem)
+            qa = r["info"].get("qa") or {}
+            _gated_meshes(r["labels"], out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"))
         _log(f"{sid.study_id}: {len(r['info']['teeth'])} teeth -> {out}")
     return 0
 
@@ -232,15 +303,22 @@ def _native_voxel(image_path, seg_info, explicit):
 
 def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_info=None, mode="clinical",
              config=None, native_voxel_mm=None):
+    """Analyse one study; returns ``(result, fusion, labels)`` - the label map the analysis used (renumbered from
+    the scan when that was asked for and nothing blocked)."""
+    import tempfile
+
     import SimpleITK as sitk
 
     from . import provenance as PV
     from .analysis import analyze_case
     from .analysis.pipeline import planner_export, to_json
     from .fusion import fuse, renumber_from_scan
-    from .io import write_image, write_json
+    from .io import read_image, write_image, write_json
     from .params import load_params
+    from .predict import check_config_of
     from .preprocess import prepare_labels, prepare_volume
+    from .qa import dentition as DQ
+    from .qa import orientation as OQ
     from .report import build_report
 
     P = load_params(config)
@@ -248,41 +326,51 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     out.mkdir(parents=True, exist_ok=True)
     stem = sid.file_stem
     seg_info = seg_info or _seg_info_next_to([image_path, labels_path], sid)
+    check_config_of(seg_info, P, config)          # predict's blocks were decided by its configuration (C6)
     # LPS + HU-like grey scale (no-op for volumes written by `predict`)
     prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True)
     image = prep.image
     labels = prepare_labels(sitk.ReadImage(str(labels_path)), image)
     model, labels_source = PV.model_info(seg_info)
     seg_inputs = ((seg_info or {}).get("provenance") or {}).get("inputs", {})
-    if labels_source == "model" and seg_inputs.get("labels_sha256") not in (None, PV.image_digest(labels)):
+    labels_sha = PV.image_digest(labels)
+    if labels_source == "model" and seg_inputs.get("labels_sha256") not in (None, labels_sha):
         labels_source = "edited_after_model"     # corrected after the model (e.g. in 3D Slicer); the model stays
+    # predict's own, unedited map: its records hold for it (made before the map lost its numbers under a block,
+    # under the same configuration - check_config_of); any other map is checked here
+    own_map = labels_source == "model" and seg_inputs.get("labels_sha256") == labels_sha
     native = _native_voxel(image_path, seg_info, native_voxel_mm)
     if native is None:
         _log("[analyze] the original voxel of this scan is unknown (no segmentation.json of predict next to it): "
              "every distance is marked limited; pass --native-voxel-mm to fix that")
-    from .qa import dentition as DQ
-
     meta = _sidecar_next_to([image_path, labels_path], sid)
     patient = (meta or {}).get("patient") or {}
+    age_source = "sidecar" if patient.get("age") else None
     if not patient.get("age"):
         _log("[analyze] the age at the study is unknown (" + ("no sidecar of the anonymiser" if meta is None else
                                                               "the anonymiser's sidecar has none")
              + "): the dentition check uses the image alone")
     seg_dent = ((seg_info or {}).get("qa") or {}).get("dentition")
-    dent = seg_dent if seg_dent and DQ.blocked(seg_dent) and labels_source == "model" else \
-        DQ.assess(labels, patient.get("age"), P, age_source="sidecar" if patient.get("age") else None)
-    from .io import read_image
-    from .qa import orientation as OQ
+    dent = seg_dent if seg_dent and own_map else DQ.assess(labels, patient.get("age"), P, age_source=age_source)
 
-    # the volume a confirmation must hold for: the scan predict read, or the volume analysed itself
-    digests = {seg_inputs.get("input_sha256"), PV.image_digest(read_image(image_path))} - {None}
+    # the volume a confirmation must hold for: the volume analysed, and the scan predict read when this image is
+    # the one predict wrote from it
+    image_sha = PV.image_digest(read_image(image_path))
+    digests = {image_sha}
+    if seg_inputs.get("input_sha256") and seg_inputs.get("image_sha256") == image_sha:
+        digests.add(seg_inputs["input_sha256"])
     conf = OQ.read_confirmation(image_path) or OQ.read_confirmation(labels_path)
+    phantom = OQ.read_phantom_record(image_path) or OQ.read_phantom_record(labels_path)
+
+    def check_orientation(lbls):
+        return OQ.assess(lbls, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
+                         volume_sha256=digests, study_id=sid.study_id, config=config, image=image,
+                         phantom_doc=phantom)
+
     seg_ori = ((seg_info or {}).get("qa") or {}).get("orientation")
     # predict's record stays when it withheld the sides: its mask has no side left to check (run predict again
     # after a confirmation)
-    ori = seg_ori if seg_ori and OQ.unconfirmed(seg_ori) and labels_source == "model" else \
-        OQ.assess(labels, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
-                  volume_sha256=digests, study_id=sid.study_id, config=config)
+    ori = seg_ori if seg_ori and OQ.unconfirmed(seg_ori) and own_map else check_orientation(labels)
     if OQ.unconfirmed(ori):
         _log("[analyze] the orientation is not confirmed (" + ", ".join(ori.get("problems") or []) + "): no tooth "
              "numbers and no sides in the outputs until a doctor confirms it (dentalct confirm-orientation)")
@@ -292,15 +380,30 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
         _log("[analyze] rule 3.6 or an unconfirmed orientation: no numbering from the scan and no fusion (R-FUS-06)")
         scans = []
     if scans and renumber:
-        # first pass only to get the numbering from the scan
-        fusion0 = fuse(labels, scans, out / "fusion", stem, analysis=None, per_tooth=False, log=_log, params=P,
-                       dentition=dent, orientation=ori)
-        labels, changes = renumber_from_scan(labels, fusion0)
+        # first pass only to get the numbering from the scan: into a folder that does not stay, its lines held
+        # back, and the renumbered map checked again before anything with its numbers is written (C7)
+        held: list[str] = []
+        with tempfile.TemporaryDirectory(prefix="dentalct_renumber_") as tmp:
+            fusion0 = fuse(labels, scans, Path(tmp), stem, analysis=None, per_tooth=False, log=held.append,
+                           params=P, dentition=dent, orientation=ori)
+        new_labels, changes = renumber_from_scan(labels, fusion0)
         if changes:
-            renumbered = True
-            _log(f"[fusion] CBCT teeth renumbered from the scan: {changes}")
-            write_image(labels, out / f"{stem}_labels_scan_numbering.nii.gz")
-            dent = None                 # new numbers: the check runs again on them
+            dent2 = DQ.assess(new_labels, patient.get("age"), P, age_source=age_source)
+            ori2 = check_orientation(new_labels)
+            if DQ.blocked(dent2) or OQ.unconfirmed(ori2):
+                _log("[fusion] with the numbering from the scan, rule 3.6 or the orientation check blocks the "
+                     "study: no renumbered label map, no fusion; the analysis is blocked")
+                scans = []
+            else:
+                for line in held:
+                    _log(line)
+                _log(f"[fusion] CBCT teeth renumbered from the scan: {changes}")
+                write_image(new_labels, out / f"{stem}_labels_scan_numbering.nii.gz")
+                renumbered = True
+            labels, dent, ori = new_labels, dent2, ori2
+        else:
+            for line in held:
+                _log(line)
     result = analyze_case(image, labels, sid, log=_log, params=P, mode=mode, config_dir=config,
                           native_voxel_mm=native, patient=patient, dentition=dent, orientation=ori)
     prov = result["provenance"]
@@ -325,7 +428,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     rep = build_report(result, out / f"{stem}_report.html", fusion=fusion, seg_info=seg_info,
                        figures=figures, config_dir=config)
     _log(f"report: {rep}")
-    return result, fusion
+    return result, fusion, labels
 
 
 def cmd_analyze(a):
@@ -336,21 +439,26 @@ def cmd_analyze(a):
 
 
 def cmd_run(a):
+    from .analysis.pipeline import is_blocked
+    from .params import load_params
     from .predict import run_segmentation
 
+    _refuse_dicom(a.input)
     sid = _study(a.study_id, a.input)
+    load_params(a.config)                       # a configuration that does not load stops before the model
     model = _load_model(a)
     out = Path(a.out)
-    r = run_segmentation(a.input, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi, log=_log)
-    if a.meshes and r["blocked"]:
+    r = run_segmentation(a.input, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi, log=_log,
+                         config=a.config)
+    result, _, labels = _analyze(r["image"], r["labels"], out, sid, a.scan, a.renumber_from_scan,
+                                 not a.no_figures, seg_info=r["info"], mode=a.mode, config=a.config,
+                                 native_voxel_mm=a.native_voxel_mm)
+    if a.meshes and is_blocked(result):
         _log("[run] rule 3.6 or an unconfirmed orientation: no meshes (a mesh per tooth names it)")
     elif a.meshes:
-        import SimpleITK as sitk
-
-        from .mesh import export_meshes
-        export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", sid.file_stem)
-    _analyze(r["image"], r["labels"], out, sid, a.scan, a.renumber_from_scan, not a.no_figures,
-             seg_info=r["info"], mode=a.mode, config=a.config, native_voxel_mm=a.native_voxel_mm)
+        # the meshes follow the analysis: its checks, and its numbering (renumbered from the scan, if it was)
+        qa = result.get("qa") or {}
+        _gated_meshes(labels, out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"))
     return 0
 
 
@@ -368,54 +476,67 @@ def cmd_confirm_orientation(a):
     if not a.by.strip():
         raise SystemExit("error: --by names the doctor who confirms (their ID in the clinic)")
     doc = OQ.confirmation(sid.study_id, PV.image_digest(read_image(a.image)), user=a.by.strip(), role=a.role,
-                          event_id=uuid.uuid4().hex)
+                          event_id=uuid.uuid4().hex, contradictions=a.acknowledge or ())
     path = OQ.confirmation_path(a.image)
     write_json(path, doc)
-    _log(f"{sid.study_id}: orientation confirmed by the {a.role} {a.by.strip()} (event {doc['event']['id']}) -> "
-         f"{path.name}; run predict / run again for this volume")
+    acked = doc["acknowledges"]["contradictions"]
+    _log(f"{sid.study_id}: orientation confirmed by the {a.role} {a.by.strip()} (event {doc['event']['id']}"
+         + (f"; contradictions of the labels accepted: {', '.join(acked)}" if acked else "") + f") -> {path.name}; "
+         "run predict / run again for this volume")
     return 0
 
 
 def cmd_deface(a):
-    """R-ANON-02: deface an anonymised volume for a transfer outside the clinic, by its segmentation; the volume,
-    its label map on the same grid and the defaced sidecar go to ``--out`` (the folder to share)."""
+    """R-ANON-02: deface an anonymised volume for a transfer outside the clinic, by predict's own segmentation of
+    it; the volume, its label map on the same grid and the sealed sidecar go to ``--out`` (the folder to share)."""
     import SimpleITK as sitk
 
+    from . import provenance as PV
     from . import volmeta
-    from .deface import DefaceError, deface, defaced_sidecar, labels_on_grid
-    from .io import read_image, write_image, write_json
+    from .deface import DefaceError, check_segmentation_of, deface, defaced_sidecar, labels_on_grid, seal
+    from .io import read_image, read_json, write_image, write_json
 
     sid = _study(a.study_id, a.image)
+    lsid = _study(None, a.labels)
     out = Path(a.out)
     for private in ("ids.csv", "cbct_private.csv", "cbct_cases_private.csv"):
         if (out / private).exists():
-            raise SystemExit(f"error: {private} is in {out}: the folder to share never holds the clinic's tables")
+            raise SystemExit(f"error: {private} is in the folder to share: it never holds the clinic's tables")
+    if lsid.study_id != sid.study_id:
+        _log("error: the label map is named for another study")
+        return 2
     image = read_image(a.image)
-    labels = labels_on_grid(sitk.ReadImage(str(a.labels)), image)
+    raw_labels = sitk.ReadImage(str(a.labels))
+    seg_path = Path(a.labels).with_name(f"{sid.file_stem}_segmentation.json")
+    seg_info = read_json(seg_path) if seg_path.is_file() else None
     meta = volmeta.read_sidecar(a.image)
     try:
+        check_segmentation_of(image, raw_labels, seg_info, sid.study_id)
+        labels = labels_on_grid(raw_labels, image)
         img, rep = deface(image, labels)
-        doc = defaced_sidecar(meta, sid.study_id, img, labels, rep)
+        doc = defaced_sidecar(meta, sid.study_id, img, labels, rep, PV.image_digest(image))
     except DefaceError as exc:
         _log(f"error: {exc}")
         return 2
-    write_image(img, out / f"{sid.file_stem}.nii.gz")
-    write_image(labels, out / f"{sid.file_stem}_labels.nii.gz")
-    write_json(out / f"{sid.file_stem}.json", doc)
+    vol, lab = out / f"{sid.file_stem}.nii.gz", out / f"{sid.file_stem}_labels.nii.gz"
+    write_image(img, vol)
+    write_image(labels, lab)
+    write_json(out / f"{sid.file_stem}.json", seal(doc, vol, lab))
     _log(f"{sid.study_id}: defaced ({rep['changed_voxels']} voxels outside the segmented structures cleared, "
-         f"{100 * rep['kept_fraction']:.1f} % kept) -> {out}. The method awaits validation V-07: look at the "
-         "surface render before every transfer, then run dentalct phi-audit on the folder")
+         f"{100 * rep['kept_fraction']:.1f} % kept) -> {out}. The method awaits validation V-07: until then no "
+         "clinic volume leaves (dentalct phi-audit says why)")
     return 0
 
 
 def cmd_phi_audit(a):
-    """R-ANON-02-04: may this folder leave the clinic?  Exit 0 only when nothing stops it."""
-    from .deface import guard_share
+    """R-ANON-02-04: may this folder leave the clinic?  Exit 0 only when nothing stops it - and while the defacing
+    is not validated (V-07), something always does."""
+    from .deface import transfer_refusals
 
-    problems = guard_share(a.folder)
+    problems = transfer_refusals(a.folder)
     for line in problems:
         _log(f"refused: {line}")
-    _log("the folder may leave the clinic" if not problems else f"{len(problems)} problem(s): the folder stays")
+    _log("the folder may leave the clinic" if not problems else f"{len(problems)} reason(s): the folder stays")
     return 1 if problems else 0
 
 
@@ -442,27 +563,62 @@ def cmd_evaluate(a):
 
 
 def cmd_meshes(a):
+    """STL per structure from a label map - gated like predict's: the dentition (rule 3.6) and the orientation
+    (R-QA-04) of this very map, under the configuration in force (C5, m12)."""
+    import numpy as np
     import SimpleITK as sitk
 
-    from .mesh import export_meshes
-
-    import numpy as np
-
     from . import labels as L
-    from . import volmeta
+    from . import provenance as PV
+    from .params import load_params
+    from .predict import check_config_of
     from .qa import dentition as DQ
+    from .qa import orientation as OQ
 
-    cid = a.case_id or Path(a.labels).name.split(".")[0].replace("_labels", "")
+    sid = _study(a.case_id, a.image or a.labels)
+    P = load_params(a.config)
     labels = sitk.ReadImage(a.labels)
     present = {int(v) for v in np.unique(sitk.GetArrayViewFromImage(labels))}
     if present & {*L.UNNUMBERED_TEETH, L.CANAL_UNSIDED}:
         _log("error: a mask without tooth numbers or sides (rule 3.6 or an unconfirmed orientation): no meshes")
         return 2
-    age = ((volmeta.read_sidecar(a.labels) or {}).get("patient") or {}).get("age")
-    if DQ.blocked(DQ.assess(labels, age)):
+    paths = [p for p in (a.labels, a.image) if p]
+    seg_info = _seg_info_next_to(paths, sid)
+    check_config_of(seg_info, P, a.config)
+    seg_inputs = ((seg_info or {}).get("provenance") or {}).get("inputs", {})
+    lab_sha = PV.image_digest(labels)
+    meta = _sidecar_next_to(paths, sid)
+    age = ((meta or {}).get("patient") or {}).get("age")
+    if seg_info and seg_inputs.get("labels_sha256") == lab_sha:
+        qa = seg_info.get("qa") or {}                 # predict's own map: its checks hold for it
+        dent, ori = qa.get("dentition"), qa.get("orientation")
+    else:
+        # another map (corrected in 3D Slicer, a phantom's own labels): both checks on it
+        image = None
+        if a.image:
+            from .io import read_image
+            from .preprocess import prepare_labels
+
+            image = read_image(a.image)
+            labels = prepare_labels(labels, image)
+        # the volumes a confirmation or a phantom record may hold for: predict's input and image, and --image
+        digests = {seg_inputs.get(k) for k in ("input_sha256", "image_sha256")} - {None}
+        if image is not None:
+            digests.add(PV.image_digest(image))
+        conf = next((c for c in (OQ.read_confirmation(p) for p in paths) if c), None)
+        phantom = next((c for c in (OQ.read_phantom_record(p) for p in paths) if c), None)
+        dent = DQ.assess(labels, age, P, age_source="sidecar" if age else None)
+        ori = OQ.assess(labels, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
+                        volume_sha256=digests, study_id=sid.study_id, config=a.config, image=image,
+                        phantom_doc=phantom)
+    if DQ.blocked(dent):
         _log("error: rule 3.6 - a primary, mixed or undetermined dentition: no meshes (a mesh per tooth names it)")
         return 2
-    files = export_meshes(labels, a.out, cid)
+    if OQ.unconfirmed(ori):
+        _log("error: the orientation of this label map is not confirmed (dentalct confirm-orientation on its "
+             "volume, then predict): no meshes")
+        return 2
+    files = _gated_meshes(labels, a.out, sid.file_stem, dent, ori) or {}
     _log(f"{len(files)} meshes written to {a.out}")
     return 0
 
@@ -583,6 +739,8 @@ def build_parser() -> argparse.ArgumentParser:
     study_arg(s)
     s.add_argument("--no-postprocess", action="store_true")
     s.add_argument("--meshes", action="store_true")
+    s.add_argument("--config", help="folder with thresholds.yaml and the device profiles (default: the package's); "
+                                    "analyze must use the same one")
     model_args(s)
     s.set_defaults(func=cmd_predict)
 
@@ -616,6 +774,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("image", help="the anonymised volume (<ID>_cbct.nii.gz)")
     s.add_argument("--by", required=True, help="the confirming doctor's ID in the clinic")
     s.add_argument("--role", default="doctor", choices=["doctor"])
+    s.add_argument("--acknowledge", nargs="+", choices=["si", "ap", "lr"], default=[],
+                   help="axes on which the labels contradict the header and the doctor, having looked again, "
+                        "accepts the header (predict names them)")
     s.add_argument("--study-id", default=None)
     s.set_defaults(func=cmd_confirm_orientation)
 
@@ -645,10 +806,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--no-apex", action="store_true")
     s.set_defaults(func=cmd_evaluate)
 
-    s = sub.add_parser("meshes", help="STL per structure from a label map")
-    s.add_argument("--labels", required=True)
+    s = sub.add_parser("meshes", help="STL per structure from a label map (not under rule 3.6 or an unconfirmed "
+                       "orientation)")
+    s.add_argument("--labels", required=True, help="predict's <ID>_labels.nii.gz (its segmentation.json next to "
+                                                   "it), or a corrected map")
+    s.add_argument("--image", help="the volume of the map (predict's <ID>_image.nii.gz, a phantom's _cbct): its "
+                                   "grey values judge up-down of a one-jaw map, and its records are read")
     s.add_argument("--out", required=True)
-    s.add_argument("--case-id")
+    s.add_argument("--case-id", "--study-id", dest="case_id")
+    s.add_argument("--config", help="folder with thresholds.yaml and the device profiles (default: the package's)")
     s.set_defaults(func=cmd_meshes)
 
     s = sub.add_parser("colors", help="3D Slicer colour table for FDI-coded label maps")

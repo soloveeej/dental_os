@@ -74,6 +74,61 @@ def test_anonymize_pairs_and_strips(tmp_path, small_raw):
     assert len(mapping.read_text().splitlines()) == n_rows
 
 
+def test_days_are_counted_from_the_first_study_whatever_the_order(tmp_path, small_raw):
+    """S11 (E17a): two case folders of one patient (linked by the PatientID of the scans' table) in one run, the
+    later study first - the days count from the earlier one for both; the sidecars say the same."""
+    exp = tmp_path / "export"
+    write_dicom_series(small_raw, exp / "A_late", patient_name="Kovalenko^Olena", patient_id="777001",
+                       study_date="20260310")
+    write_dicom_series(small_raw, exp / "B_early", patient_name="Kovalenko^Olena", patient_id="777001",
+                       study_date="20250310")
+    clinic = tmp_path / "clinic"
+    clinic.mkdir()
+    _write_mapping(clinic / "ids.csv", [dict(anon_id="GLKFXILD", jaw="upper", case="777001", source="x", sha256="a",
+                                             anonymized_at="t")])
+    share = tmp_path / "share"
+    rows = [r for r in anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None) if r.get("file")]
+    assert {r["anon_id"] for r in rows} == {"GLKFXILD"} and len(rows) == 2
+    private = {r["file"]: r for r in csv.DictReader(open(clinic / "cbct_private.csv", encoding="utf-8"))}
+    want = {f: str((dt.date(int(r["study_date"][:4]), int(r["study_date"][4:6]), int(r["study_date"][6:]))
+                    - dt.date(2025, 3, 10)).days) for f, r in private.items()}
+    assert sorted(want.values()) == ["0", "365"]
+    manifest = {r["file"]: r["days_from_first_cbct"] for r in csv.DictReader(open(share / "manifest_cbct.csv"))}
+    assert manifest == want
+    for f, days in want.items():
+        assert json.loads((share / f.replace(".nii.gz", ".json")).read_text())["days_from_first_cbct"] == int(days)
+
+
+def test_a_later_export_of_the_same_case_never_overwrites_an_earlier_study(tmp_path, small_raw):
+    """S11 (E17b): run 1 brings the 2026 study of a case folder, run 2 the same folder name with only the 2025
+    study - the second gets the next tag instead of overwriting the first, and the days of both are recounted."""
+    clinic = tmp_path / "clinic"
+    clinic.mkdir()
+    share = tmp_path / "share"
+    write_dicom_series(small_raw, tmp_path / "run1" / "Kovalenko", patient_name="Kovalenko^Olena",
+                       patient_id="777001", study_date="20260310")
+    first = [r for r in anonymize_cbct(tmp_path / "run1", share, clinic / "ids.csv", log=lambda *a: None)
+             if r.get("file")]
+    assert [r["tag"] for r in first] == ["cbct"]
+    vol = share / first[0]["file"]
+    before = vol.read_bytes()
+    write_dicom_series(small_raw, tmp_path / "run2" / "Kovalenko", patient_name="Kovalenko^Olena",
+                       patient_id="777001", study_date="20250310")
+    second = [r for r in anonymize_cbct(tmp_path / "run2", share, clinic / "ids.csv", log=lambda *a: None)
+              if r.get("file")]
+    assert [r["tag"] for r in second] == ["cbct2"] and second[0]["anon_id"] == first[0]["anon_id"]
+    assert vol.read_bytes() == before                                  # the 2026 study is still there, untouched
+    days = {r["file"]: r["days_from_first_cbct"] for r in csv.DictReader(open(share / "manifest_cbct.csv"))}
+    assert days == {first[0]["file"]: "365", second[0]["file"]: "0"}
+    assert json.loads(vol.with_name(vol.name.replace(".nii.gz", ".json")).read_text())["days_from_first_cbct"] == 365
+    private = list(csv.DictReader(open(clinic / "cbct_private.csv", encoding="utf-8")))
+    assert sorted(r["file"] for r in private) == sorted([first[0]["file"], second[0]["file"]])
+    # the same study again: its own tag, no third file
+    again = [r for r in anonymize_cbct(tmp_path / "run2", share, clinic / "ids.csv", log=lambda *a: None)
+             if r.get("file")]
+    assert [r["tag"] for r in again] == ["cbct2"] and len(list(share.glob("*.nii.gz"))) == 2
+
+
 def test_mapping_must_stay_outside_share(tmp_path, small_raw):
     write_dicom_series(small_raw, tmp_path / "exp" / "1")
     with pytest.raises(AnonymizeError):
@@ -350,10 +405,18 @@ def test_console_and_outputs_name_no_case(tmp_path, small_raw, monkeypatch):
     ({"PatientAge": "015Y"}, ("015Y", "header_patient_age", ["MINOR_IN_YEARS"])),
     ({"PatientAge": "200M"}, ("200M", "header_patient_age", [])),
     ({"PatientAge": "045Y"}, ("045Y", "header_patient_age", [])),
-    ({"PatientAge": "15"}, ("", None, ["AGE_UNKNOWN"])),
+    ({"PatientAge": "017Y"}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),      # M13: the boundary
+    ({"PatientAge": "018Y"}, ("018Y", "header_patient_age", [])),
+    ({"PatientAge": "17Y"}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),       # m5: not padded
+    ({"PatientAge": " 17 y "}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),
+    ({"PatientAge": "150 M"}, ("150M", "header_patient_age", [])),
+    ({"PatientAge": "15"}, ("015Y", "header_patient_age", ["AGE_NO_UNIT", "MINOR_IN_YEARS"])),
+    ({"PatientAge": "34"}, ("", None, ["AGE_NO_UNIT", "AGE_UNKNOWN"])),                # 34 may be months
+    ({"PatientAge": "1234Y"}, ("", None, ["AGE_UNKNOWN"])),
     ({}, ("", None, ["AGE_UNKNOWN"]))])
 def test_patient_characteristics(fields, want):
-    """The dates win over the header's age; a minor's age known only in whole years is kept with a warning."""
+    """The dates win over the header's age; a minor's age known only in whole years is kept with a warning; an
+    age without a unit is a minor's under 18, else unknown."""
     from types import SimpleNamespace
 
     from dentalct import volmeta

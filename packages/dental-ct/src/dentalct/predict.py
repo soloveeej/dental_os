@@ -169,21 +169,27 @@ def class_volumes(lbl: np.ndarray, spacing_xyz) -> dict[int, float]:
 
 
 def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi: bool = True,
-                     postprocess: bool = True, log=print, study=None) -> dict:
+                     postprocess: bool = True, log=print, study=None, config=None) -> dict:
     """Segment one volume and write ``<ID>_image.nii.gz``, ``<ID>_labels.nii.gz`` and
     ``<ID>_segmentation.json`` to ``out_dir`` (``<ID>`` = the study's file stem, ``case_id``).
 
     The dentition check (rule 3.6, R-QA-08) runs on the label map, with the age from the anonymiser's sidecar
-    next to the input: under the block the mask is the ``unnumbered`` variant (teeth 90 / 91, pulp merged), and
-    neither ``segmentation.json`` nor the colour table names a tooth.  The orientation check (R-QA-04) uses the
-    device from the sidecar and the doctor's confirmation next to the input: unconfirmed, the mask is
-    ``unnumbered_unsided`` (no side either)."""
+    next to the input and the parameters of ``config`` (the configuration in force; its sha256 goes into the
+    record, and ``analyze`` refuses a record made under another one): under the block the mask is the
+    ``unnumbered`` variant (teeth 90 / 91, pulp merged), and neither ``segmentation.json`` nor the colour table
+    names a tooth.  The orientation check (R-QA-04) uses the grey volume, the device from the sidecar, the
+    doctor's confirmation (or a phantom's record) next to the input: unconfirmed, the mask is
+    ``unnumbered_unsided`` (no side either).  The post-processing lines name teeth: they are printed only when
+    neither check blocks.  In an adult whose quadrant shows a sign, that quadrant's teeth are left out of the
+    ``teeth`` list (their numbers are not assessed)."""
     from . import provenance as PV
     from .ids import as_study_id
+    from .params import load_params
     from .postprocess import postprocess_labels
     from .qa import dentition as DQ
     from .qa import orientation as OQ
 
+    P = load_params(config)
     input_path = Path(input_path)
     sid = as_study_id(study if study is not None else (case_id or input_path.name.split(".")[0]))
     case_id = case_id or sid.file_stem
@@ -196,14 +202,21 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         meta = None
     res = segment(img, model, roi=roi, log=log)
     lbl = res.labels
+    held: list[str] = []                          # lines that name teeth or sides: shown once nothing blocks
+
+    def hold(*a):
+        held.append(" ".join(str(x) for x in a))
+
     if postprocess:
-        lbl, rep = postprocess_labels(lbl, res.image, log=log)
+        lbl, rep = postprocess_labels(lbl, res.image, log=hold)
         res.info["postprocess"] = rep
     age = ((meta or {}).get("patient") or {}).get("age")
-    dent = DQ.assess(lbl, age, age_source="sidecar" if age else None)
+    dent = DQ.assess(lbl, age, P, age_source="sidecar" if age else None)
     conf = OQ.read_confirmation(input_path)
+    phantom = OQ.read_phantom_record(input_path)
     ori = OQ.assess(lbl, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
-                    volume_sha256=input_sha, study_id=sid.study_id)
+                    volume_sha256=input_sha, study_id=sid.study_id, config=config, image=res.image,
+                    phantom_doc=phantom)
     unsided = OQ.unconfirmed(ori)
     blocked = DQ.blocked(dent) or unsided
     if blocked:
@@ -211,18 +224,33 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
             (["the orientation is not confirmed"] if unsided else [])
         log(f"[predict] {' and '.join(why)} - the mask is written without tooth numbers" + (" and sides" if unsided
                                                                                            else ""))
+        if held:
+            log(f"[predict] {len(held)} line(s) of the post-processing not shown: they name teeth")
+        if ori.get("confirmation_does_not_cover"):
+            axes = sorted(p.split(":", 1)[1] for p in ori["confirmation_does_not_cover"]
+                          if p.startswith("anatomy_contradicts_header:"))
+            if axes:
+                log("[predict] the labels contradict the header on " + ", ".join(axes) + ": the doctor looks again "
+                    "and, if the header is right, confirms with --acknowledge " + " ".join(axes))
         lbl = _unnumbered_image(lbl, unsided)
         res.info = _without_numbers(res.info)
         if unsided:
             dent = DQ.without_sides(dent)
+    else:
+        for line in held:
+            log(line)
     arr = sitk.GetArrayFromImage(lbl)
     res.info["volumes_mm3"] = {L.label_name(k): v for k, v in
                                class_volumes(arr, lbl.GetSpacing()).items()}
     if blocked:
         res.info["present"] = [int(v) for v in np.unique(arr) if v]
     else:
-        res.info["teeth"] = [int(v) for v in np.unique(arr) if L.is_tooth(v)]
-        res.info["pulp"] = [int(v) - L.PULP_OFFSET for v in np.unique(arr) if L.is_pulp(v)]
+        withheld = set(dent.get("segments") or {})
+        res.info["teeth"] = [int(v) for v in np.unique(arr) if L.is_tooth(v) and DQ.segment_of(int(v)) not in withheld]
+        res.info["pulp"] = [int(v) - L.PULP_OFFSET for v in np.unique(arr) if L.is_pulp(v)
+                            and DQ.segment_of(int(v) - L.PULP_OFFSET) not in withheld]
+        if withheld:
+            res.info["numbering_not_assessed"] = sorted(withheld)       # quadrants in words (qa.dentition)
     res.info["qa"] = {"dentition": dent, "orientation": ori}
     res.info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered" if blocked else "fdi"
     write_image(res.image, out / f"{case_id}_image.nii.gz")
@@ -238,19 +266,44 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         "model": {"sha256": res.info.get("model_sha256"), "kind": res.info.get("model_kind"),
                   "file": res.info.get("model"), "folds": res.info.get("folds"), "device": res.info.get("device")},
         "inputs": {"input_sha256": input_sha, "image_sha256": PV.image_digest(res.image),
-                   "labels_sha256": PV.image_digest(lbl)}}
+                   "labels_sha256": PV.image_digest(lbl)},
+        "configs": config_digests(P, config)}
     doc = {"schema_version": PV.SCHEMA["segmentation"], "study_id": sid.study_id,
            "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, **res.info}
     write_json(out / f"{case_id}_segmentation.json", doc)
     if meta is not None:
         write_json(volmeta.sidecar_path(out / f"{case_id}_image.nii.gz"), meta)
+    image_sha = PV.image_digest(res.image)
     if conf is not None and OQ.holds_for(conf, input_sha, sid.study_id):
         # the resampled volume keeps the orientation of the confirmed one: the confirmation holds for it too
-        write_json(OQ.confirmation_path(out / f"{case_id}_image.nii.gz"),
-                   OQ.with_derived(conf, PV.image_digest(res.image), "predict"))
+        write_json(OQ.confirmation_path(out / f"{case_id}_image.nii.gz"), OQ.with_derived(conf, image_sha, "predict"))
+    if phantom is not None and OQ.phantom_holds(phantom, input_sha, sid.study_id):
+        write_json(OQ.phantom_record_path(out / f"{case_id}_image.nii.gz"),
+                   OQ.with_derived(phantom, image_sha, "predict"))
     return {"image": str(out / f"{case_id}_image.nii.gz"),
             "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info, "blocked": blocked,
             "unsided": unsided}
+
+
+def config_digests(P, config=None) -> dict:
+    """What the configuration in force was: thresholds.yaml (its sha256) and the device profiles."""
+    from .qa import orientation as OQ
+
+    return {"thresholds.yaml": P.sha256, "devices": OQ.profiles_digest(config)}
+
+
+def check_config_of(seg_info: dict | None, P, config=None) -> None:
+    """Refuse a predict record made under another configuration than the one in force: its mask, its tooth list
+    and its blocks were decided by that one (phase 2, 2.5: the approved value is the one that acts)."""
+    from .params import ConfigError
+
+    if not seg_info:
+        return
+    got = ((seg_info.get("provenance") or {}).get("configs")) or {}
+    if got != config_digests(P, config):
+        raise ConfigError("the segmentation next to the label map was made under another configuration "
+                          "(thresholds.yaml or the device profiles differ, or predict is older): run predict again "
+                          "with the same --config")
 
 
 def _unnumbered_image(lbl: sitk.Image, unsided: bool = False) -> sitk.Image:

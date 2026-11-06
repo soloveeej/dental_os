@@ -521,8 +521,9 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
     the study's outputs.  With ``analysis`` the planner file in the scan frame and the STL are written too;
     without it (the first pass that only takes the numbering from the scan) there is no planner export: its
     crown/root boundaries and statuses come from the analysis.  ``dentition`` / ``orientation``: the study's
-    ``qa`` records for the pass without the analysis (the dentition check otherwise runs on the label map with the
-    age unknown; the orientation needs the device and the confirmation, so the caller passes it - the CLI does)."""
+    ``qa`` records for the pass without the analysis - required: the dentition needs the age and the orientation
+    the device and the confirmation, so the caller passes both (the CLI does); a missing one blocks (fail-safe,
+    S6)."""
     from .analysis.pipeline import is_blocked
     from .qa import dentition as DQ
     from .qa import orientation as OQ
@@ -533,14 +534,15 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
     if analysis is not None:
         dent = (analysis.get("qa") or {}).get("dentition")
     else:
-        dent = dentition or DQ.assess(labels, None, P)
-    unsided = analysis is None and orientation is not None and OQ.unconfirmed(orientation)
+        dent = dentition                      # None: not checked - DQ.blocked(None) is a block
+    unsided = analysis is None and OQ.unconfirmed(orientation)
     if (analysis is not None and is_blocked(analysis)) or DQ.blocked(dent) or unsided:
         log("[fusion] rule 3.6 or an unconfirmed orientation: the numbering is blocked - no registration, no files")
-        why = list((analysis or {}).get("blocked", {}).get("reasons") or [])
+        why = list(((analysis or {}).get("blocked") or {}).get("reasons") or [])
         if not why:
             why = (list((dent or {}).get("reasons") or ["mixed_dentition"]) if DQ.blocked(dent) else []) + \
-                (["orientation_unconfirmed"] if unsided else [])
+                (["orientation_unconfirmed"] if unsided or (analysis is not None and OQ.unconfirmed(
+                    (analysis.get("qa") or {}).get("orientation"))) else [])
         return {"blocked": {"rule": "3.6", "reasons": why}, "planner": None}
     scan: dict[int, tuple] = {}
     for p in scan_paths:

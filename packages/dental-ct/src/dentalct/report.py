@@ -11,7 +11,6 @@ methods and limitations, versions.  Every section image carries the patient's si
 from __future__ import annotations
 
 import base64
-import datetime as dt
 import html
 import io
 from pathlib import Path
@@ -192,6 +191,7 @@ def tooth_section_png(case, t: dict, fr, half_width: float = 10.0, margin: float
 
 def odontogram_svg(result: dict) -> str:
     teeth = result["teeth"]
+    unsure = {int(f) for f, t in teeth.items() if ((t or {}).get("not_assessed") or {}).get("numbering")}
     flags = result.get("flags", [])
     att = {f["fdi"] for f in flags if f.get("severity") == "attention" and "fdi" in f}
     rest = result.get("restorations", {})
@@ -234,7 +234,7 @@ def odontogram_svg(result: dict) -> str:
             parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="5" fill="{fill}" '
                          f'stroke="{SIDE_COLOUR[L.side_of(f)]}" class="{cls}"/>')
             parts.append(f'<text x="{x + w / 2}" y="{y + h + 14}" text-anchor="middle" '
-                         f'font-size="11" fill="#333">{f}</text>')
+                         f'font-size="11" fill="#333">{f}{"?" if f in unsure else ""}</text>')
             if txt:
                 parts.append(f'<text x="{x + w / 2}" y="{y + h / 2 + 4}" text-anchor="middle" '
                              f'font-size="11" fill="#7a1f1f">{_e(txt)}</text>')
@@ -365,7 +365,9 @@ def dentition_line(dent: dict | None) -> str:
 
 def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: dict | None = None,
                  figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:
-    if result.get("blocked"):
+    from .analysis.pipeline import is_blocked
+
+    if is_blocked(result):          # also a result whose checks did not clear it, without the "blocked" key (m6)
         return blocked_report(result, out_html, seg_info=seg_info, config_dir=config_dir)
     case = result.get("_case")
     frames = result.get("_frames") or {}
@@ -375,7 +377,6 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     flags = result.get("flags", [])
     research = result.get("mode") == "research"
     sid = result.get("study_id") or result.get("case_id")
-    now = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
     H = []
     H.append(f"<!doctype html><html lang='uk'><head><meta charset='utf-8'><meta name='viewport' "
              f"content='width=device-width,initial-scale=1'><title>Аналіз КПКТ {_e(sid)}"
@@ -384,7 +385,7 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     grid = result.get("grid", {})
     model = (seg_info or {}).get("model_kind", "розмітка з файлу")
     res = result.get("resolution") or {}
-    H.append(f"<div class='meta'>Сформовано {now} · воксель {_fmt(grid.get('spacing_mm', [0])[0], 2)} мм · "
+    H.append(f"<div class='meta'>Воксель {_fmt(grid.get('spacing_mm', [0])[0], 2)} мм · "
              f"межа роздільності {_fmt(res.get('limit_mm'), 2)} мм · сегментація: {_e(model)} · "
              f"зубів знайдено: {len(teeth)} · перевірка лікарем: не перевірено</div>")
     if research:
@@ -397,6 +398,7 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     H.append("<div class='disc'>Інструмент підтримки рішень. Усі позначки — привід перевірити знімок, "
              "а не діагноз. Товщини й відстані, менші за межу роздільності, — «н/в» (не визначено), а не 0 мм. "
              "</div>")
+    H.append(QA_NOT_RUN_HTML)
     dent = (result.get("qa") or {}).get("dentition")
     H.append(f"<p class='meta'>{_e(orientation_line((result.get('qa') or {}).get('orientation')))} "
              f"{_e(dentition_line(dent))}</p>")
@@ -411,14 +413,18 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     H.append("<h2>Головне</h2>")
     if not flags:
         H.append("<p>Позначок немає.</p>")
+    unsure = {f for f, t in teeth.items() if (t.get("not_assessed") or {}).get("numbering")}
     for f in flags:
         sev = f.get("severity", "note")
-        H.append(f"<div class='flag'><span class='sev {sev}'>{SEV_UK.get(sev, sev)}</span>{_e(f['text'])}</div>")
+        mark = " (номер?)" if f.get("fdi") in unsure else ""          # m11: a number that may be a primary tooth's
+        H.append(f"<div class='flag'><span class='sev {sev}'>{SEV_UK.get(sev, sev)}</span>{_e(f['text'])}{mark}"
+                 "</div>")
 
     # ---- odontogram
     H.append("<h2>Зубна формула</h2><div class='wrap'>" + odontogram_svg(result) + "</div>")
     H.append("<small>кор — коронка (реставрація), нпл — нижче оклюзійної площини, імп — імплант, "
-             "! — є позначка, «—» — зуба немає. Ліворуч на схемі — права сторона пацієнта.</small>")
+             "! — є позначка, «—» — зуба немає, «?» після номера — номер не оцінено. Ліворуч на схемі — права "
+             "сторона пацієнта.</small>")
 
     # ---- per-tooth table
     with_pulp = any(t.get("pulp") is not None for t in teeth.values())
@@ -702,6 +708,14 @@ def _versions_html(result: dict, research: bool) -> list[str]:
     return H
 
 
+# phase 2, section 3 (R-QA-01-15): the checks this version does not run - said in both reports, so that a missing
+# mark is not read as a passed check (repo rule 6, m10)
+QA_NOT_RUN_HTML = ("<div class='disc'>Перевірки якості цієї версії ще не виконуються: цілісність серії, модальність, "
+                   "апарат, крок вокселя, покриття поля, метал, якість знімка й вихід за навчальні дані (невідомий "
+                   "вік чи беззуба щелепа теж не позначаються) — відсутність позначки не означає, що перевірку "
+                   "пройдено.</div>")
+
+
 def blocked_report(result: dict, out_html, seg_info: dict | None = None, config_dir=None) -> Path:
     """The report under rule 3.6 (R-QA-08): the study, why the numbering is blocked, what is not assessed, the
     airway (it does not depend on the numbering) and the versions.  No tooth, number, plane, pair, site, figure
@@ -715,18 +729,23 @@ def blocked_report(result: dict, out_html, seg_info: dict | None = None, config_
     grid = result.get("grid", {})
     res = result.get("resolution") or {}
     model = (seg_info or {}).get("model_kind", "розмітка з файлу")
-    now = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
     H = [f"<!doctype html><html lang='uk'><head><meta charset='utf-8'><meta name='viewport' "
          f"content='width=device-width,initial-scale=1'><title>Аналіз КПКТ {_e(sid)}</title><style>{CSS}</style>"
          f"</head><body>", f"<h1>Аналіз КПКТ — {_e(sid)}</h1>",
-         f"<div class='meta'>Сформовано {now} · воксель {_fmt(grid.get('spacing_mm', [0])[0], 2)} мм · межа "
+         f"<div class='meta'>Воксель {_fmt(grid.get('spacing_mm', [0])[0], 2)} мм · межа "
          f"роздільності {_fmt(res.get('limit_mm'), 2)} мм · сегментація: {_e(model)} · перевірка лікарем: не "
          "перевірено</div>"]
     if research:
         H.append("<div class='banner'><b>Research use only.</b> Режим «дослідження»: для клінічних рішень не "
                  "використовувати.</div>")
-    why = (result.get("blocked") or {}).get("reasons") or []
     ori = (result.get("qa") or {}).get("orientation")
+    from .qa import dentition as DQ
+    from .qa import orientation as OQ
+
+    why = list((result.get("blocked") or {}).get("reasons") or [])
+    if not why:                       # a result without the "blocked" key whose checks did not clear it (m6)
+        why = (["mixed_dentition"] if DQ.blocked(dent or None) else []) + \
+            (["orientation_unconfirmed"] if OQ.unconfirmed(ori) else [])
     head = []
     if "mixed_dentition" in why:
         head.append("<b>Нумерацію зубів заблоковано (правило 3.6).</b> " + _e(R.text("mixed_dentition", "uk", P))
@@ -735,13 +754,13 @@ def blocked_report(result: dict, out_html, seg_info: dict | None = None, config_
         head.append("<b>Орієнтацію знімка не підтверджено.</b> " + _e(R.text("orientation_unconfirmed", "uk", P))
                     + ". " + _e(orientation_line(ori)) + " Підтвердження — <code>dentalct confirm-orientation</code>.")
     mask = "без номерів і сторін (зуби — «верхні» й «нижні зуби», канал — «сторона не визначена», пазух немає)" \
-        if (result.get("blocked") or {}).get("unsided") else "без номерів (класи «верхні зуби» й «нижні зуби»)"
+        if (result.get("blocked") or {}).get("unsided") or "orientation_unconfirmed" in why \
+        else "без номерів (класи «верхні зуби» й «нижні зуби»)"
     H.append("<div class='banner'>" + "<br>".join(head)
              + " Тож у звіті й файлах немає зубів, номерів, площин, пар, ділянок і злиття зі сканом, а маска "
                f"сегментації — {mask}. Контроль якості — обмежений. Для клінічних рішень не використовувати "
                "(OQ10 а).</div>")
-    H.append("<div class='disc'>Інші перевірки якості (цілісність серії, модальність, апарат, крок вокселя, покриття "
-             "поля, метал, якість знімка) у цій версії ще не виконуються.</div>")
+    H.append(QA_NOT_RUN_HTML)
     H += _airway_html((result.get("structures") or {}).get("airway"))
     rows, n_na, _ = not_assessed_rows(result, P, R)
     H.append(f"<h2 id='not-assessed'>Не оцінено</h2><p>Пунктів без оцінки — {n_na}.</p><div class='wrap'>"

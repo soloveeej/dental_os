@@ -126,4 +126,5 @@ labels:
   teeth_lower: {uk: кількість зубів нижньої щелепи, en: number of teeth in the lower jaw}
   pharynx: {uk: глотка, en: pharynx}
   primary_tooth: {uk: тимчасовий зуб, en: primary tooth}
+  numbering: {uk: нумерація зубів щелепи (у розмітці є зуб без номера), en: tooth numbering of the jaw (a tooth without a number in the label map)}
   cej_: {uk: ЕЦМ зуба …, en: CEJ of tooth …}

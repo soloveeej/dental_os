@@ -15,7 +15,8 @@ from test_dentition import _fake_model, assert_no_tooth_number
 
 VERIFIED = [{"name": "test_device", "_file": "test.yaml", "match": {"manufacturer": "ACME", "model": "CBCT-1"},
              "orientation": {"lr_header_verified": True,
-                             "lr_phantom_test": {"result": "passed", "record": "test record"}}}]
+                             "lr_phantom_test": {"result": "passed", "record": "test record",
+                                                 "export_path": "test export, settings as tested"}}}]
 UNVERIFIED = [{**VERIFIED[0], "orientation": {"lr_header_verified": False,
                                               "lr_phantom_test": {"result": "not_done", "record": None}}}]
 DEVICE = {"manufacturer": "ACME", "model": "CBCT-1"}
@@ -36,17 +37,59 @@ def test_anatomy_finds_a_flipped_header_on_every_axis(ph, axis):
     assert OQ.anatomy(ph.labels) == {"lr": False, "si": False, "ap": False}
     flipped = OQ.anatomy(flip_header(ph.labels, axis))
     assert flipped[axis] is True and all(v is False for k, v in flipped.items() if k != axis)
-    d = OQ.assess(flip_header(ph.labels, axis), study_kind="phantom")
-    assert d["status"] == "unconfirmed" and f"anatomy_contradicts_header:{axis}" in d["problems"]
+    d = OQ.assess(flip_header(ph.labels, axis), study_kind="phantom", trust_phantom_id=True)
+    assert d["status"] == "unconfirmed" and d["problems"] == [f"anatomy_contradicts_header:{axis}"]
     assert d["reasons"] == ["orientation_unconfirmed"] and OQ.unconfirmed(d)
+
+
+def _one_jaw(ph, jaw):
+    arr = sitk.GetArrayFromImage(ph.labels).copy()
+    other = [L.MANDIBLE if jaw == "upper" else L.MAXILLA] + [f for f in L.PERMANENT_FDI if L.jaw_of(f) != jaw]
+    arr[np.isin(arr, other)] = 0
+    img = sitk.GetImageFromArray(arr)
+    img.CopyInformation(ph.labels)
+    return img
+
+
+@pytest.mark.parametrize("jaw", ["upper", "lower"])
+@pytest.mark.parametrize("axis", [None, "lr", "ap", "si"])
+def test_a_one_jaw_volume_is_judged_up_down_by_its_grey_values(ph, jaw, axis):
+    """S3: a volume of one jaw (a small field of view) has no opposing jaw to put above or below: up-down comes from
+    where the enamel lies, which only the grey image shows - with it every flipped header is found; the label map
+    alone tells nothing on that axis (its values are no densities)."""
+    lab, img = _one_jaw(ph, jaw), ph.hu
+    if axis:
+        lab, img = flip_header(lab, axis), flip_header(img, axis)
+    assert OQ.anatomy(lab, img) == {k: k == axis for k in ("lr", "si", "ap")}
+    assert OQ.anatomy(lab)["si"] is None
+    d = OQ.assess(lab, study_kind="phantom", trust_phantom_id=True)          # no grey image: not judged
+    assert d["status"] == "unconfirmed" and "anatomy_not_enough:si" in d["problems"]
+    d = OQ.assess(lab, study_kind="phantom", trust_phantom_id=True, image=img)
+    assert (d["status"] == "consistent") is (axis is None)
 
 
 def test_left_right_needs_a_verified_profile_or_the_doctor(ph):
     """The decision of 06.11: left-right of a clinic scan only from a device profile with a passed phantom test,
-    else the doctor confirms; phantoms and open datasets are trusted."""
-    for kind in ("phantom", "public"):
-        d = OQ.assess(ph.labels, study_kind=kind)
-        assert d["status"] == "consistent" and d["lr"]["trusted_because"] and not d["problems"]
+    else the doctor confirms.  A phantom is trusted by the record `dentalct phantom` wrote for its voxels (or a
+    library caller's word for its own phantom) - never by its ID; an open-dataset ID gets no trust (C4)."""
+    d = OQ.assess(ph.labels, study_kind="phantom", trust_phantom_id=True)
+    assert d["status"] == "consistent" and "library call" in d["lr"]["trusted_because"] and not d["problems"]
+    rec = OQ.phantom_record("phantom:x", "a" * 64, "b" * 64)
+    d = OQ.assess(ph.labels, study_kind="phantom", phantom_doc=rec, volume_sha256="a" * 64)
+    assert d["status"] == "consistent" and "its record" in d["lr"]["trusted_because"]
+    der = OQ.with_derived(rec, "c" * 64, "predict")
+    assert OQ.assess(ph.labels, study_kind="phantom", phantom_doc=der, volume_sha256="c" * 64)["status"] == \
+        "consistent"
+    for doc, digest in ((None, "a" * 64), (rec, "c" * 64), (rec, "b" * 64), ({**rec, "schema_version": "x"}, "a" * 64)):
+        d = OQ.assess(ph.labels, study_kind="phantom", phantom_doc=doc, volume_sha256=digest)
+        assert d["status"] == "unconfirmed" and d["problems"] == ["lr_phantom_without_record"], (doc, digest)
+    # nor can a doctor's look make a phantom of a volume without its record
+    conf = OQ.confirmation("phantom:x", "c" * 64, user="dr-1", role="doctor", event_id="e1")
+    d = OQ.assess(ph.labels, study_kind="phantom", confirmation_doc=conf, volume_sha256="c" * 64,
+                  study_id="phantom:x")
+    assert d["status"] == "unconfirmed" and d["confirmation_does_not_cover"] == ["lr_phantom_without_record"]
+    d = OQ.assess(ph.labels, study_kind="public", profiles=[])
+    assert d["status"] == "unconfirmed" and d["problems"] == ["lr_no_device_profile"]
     d = OQ.assess(ph.labels, study_kind="clinic", device=DEVICE, profiles=[])
     assert d["status"] == "unconfirmed" and d["problems"] == ["lr_no_device_profile"]
     d = OQ.assess(ph.labels, study_kind="clinic", device=DEVICE, profiles=UNVERIFIED)
@@ -72,6 +115,27 @@ def test_profiles_shipped_match_nothing_yet():
     assert OQ.match_profile(None, VERIFIED) is None
     half = [{**VERIFIED[0], "orientation": {"lr_header_verified": True, "lr_phantom_test": {"result": "passed"}}}]
     assert not OQ.lr_verified(half[0])                             # a passed test without its record does not count
+    assert all(p["match"]["software_versions"] == "verify" and
+               p["orientation"]["lr_phantom_test"]["export_path"] == "verify" for p in profiles)
+
+
+def test_device_trust_covers_the_export_path_only(ph):
+    """S5: the decision trusts a device *and export path*: a test record without the export path it covers (or with
+    `verify`) trusts nothing; a profile that names the software version matches only that version."""
+    test = VERIFIED[0]["orientation"]["lr_phantom_test"]
+    for path in (None, "", "verify", " Verify "):
+        prof = {**VERIFIED[0], "orientation": {"lr_header_verified": True, "lr_phantom_test": {**test, "export_path": path}}}
+        assert not OQ.lr_verified(prof), path
+    assert OQ.lr_verified(VERIFIED[0])
+    pinned = [{**VERIFIED[0], "match": {**VERIFIED[0]["match"], "software_versions": "VA20A\\4.3"}}]
+    assert OQ.match_profile({**DEVICE, "software_versions": "va20a\\4.3"}, pinned) is pinned[0]
+    for sw in (None, "VA20B\\4.3"):
+        assert OQ.match_profile({**DEVICE, "software_versions": sw}, pinned) is None
+    assert OQ.match_profile(DEVICE, [{**pinned[0], "match": {**pinned[0]["match"], "software_versions": "verify"}}]) \
+        is None
+    d = OQ.assess(ph.labels, study_kind="clinic", device={**DEVICE, "software_versions": "VA20B\\4.3"},
+                  profiles=pinned)
+    assert d["status"] == "unconfirmed" and d["problems"] == ["lr_no_device_profile"]
 
 
 def test_confirmation_binds_to_the_volume_and_the_doctor(ph):
@@ -82,16 +146,35 @@ def test_confirmation_binds_to_the_volume_and_the_doctor(ph):
     assert d["status"] == "confirmed" and d["confirmed_by"] == {"role": "doctor", "event": "e1"}
     assert d["overrides"] == ["lr_no_device_profile"] and not OQ.unconfirmed(d)
     for bad in ({"volume_sha256": "b" * 64}, {"study_id": "ZZZZZZZZ_cbct"}, {"by": {"role": "doctor"}},
-                {"by": {"user": "dr-1"}}, {"event": {}}, {"schema_version": "other"}):
+                {"by": {"user": "dr-1"}}, {"by": {"user": "dr-1", "role": "assistant"}},
+                {"by": {"user": "dr-1", "role": ""}}, {"event": {}}, {"schema_version": "other"}):
         d = OQ.assess(ph.labels, study_kind="clinic", profiles=[], confirmation_doc={**doc, **bad},
                       volume_sha256="a" * 64, study_id="ABCDEFGH_cbct")
         assert d["status"] == "unconfirmed", bad
-    # a volume derived by predict carries it over; a confirmation of a flipped header is the doctor's call, recorded
+    # a volume derived by predict carries it over
     der = OQ.with_derived(doc, "c" * 64, "predict")
     assert OQ.holds_for(der, {"c" * 64}, "ABCDEFGH_cbct") and OQ.holds_for(der, "a" * 64)
-    d = OQ.assess(flip_header(ph.labels, "ap"), study_kind="clinic", profiles=[], confirmation_doc=doc,
-                  volume_sha256={"a" * 64}, study_id="ABCDEFGH_cbct")
-    assert d["status"] == "confirmed" and "anatomy_contradicts_header:ap" in d["overrides"]
+
+
+def test_a_confirmation_covers_only_the_contradictions_the_doctor_saw(ph):
+    """S4: a plain confirmation covers what a look settles (no device profile, too little anatomy); a contradiction
+    of the labels found after it is not covered until the doctor confirms again naming it (--acknowledge)."""
+    flipped = flip_header(ph.labels, "ap")
+    kw = dict(study_kind="clinic", profiles=[], volume_sha256={"a" * 64}, study_id="ABCDEFGH_cbct")
+    plain = OQ.confirmation("ABCDEFGH_cbct", "a" * 64, user="dr-1", role="doctor", event_id="e1")
+    assert plain["acknowledges"] == {"contradictions": []}
+    d = OQ.assess(flipped, confirmation_doc=plain, **kw)
+    assert d["status"] == "unconfirmed" and d["confirmation_does_not_cover"] == ["anatomy_contradicts_header:ap"]
+    other = OQ.confirmation("ABCDEFGH_cbct", "a" * 64, user="dr-1", role="doctor", event_id="e2",
+                            contradictions=["si"])
+    assert OQ.assess(flipped, confirmation_doc=other, **kw)["status"] == "unconfirmed"
+    seen = OQ.confirmation("ABCDEFGH_cbct", "a" * 64, user="dr-1", role="doctor", event_id="e3",
+                           contradictions=["ap", "ap"])
+    d = OQ.assess(flipped, confirmation_doc=seen, **kw)
+    assert d["status"] == "confirmed" and d["overrides"] == ["anatomy_contradicts_header:ap", "lr_no_device_profile"]
+    assert seen["acknowledges"]["contradictions"] == ["ap"]
+    # an acknowledgement is no blank cheque for the other axes
+    assert OQ.assess(flip_header(flipped, "si"), confirmation_doc=seen, **kw)["status"] == "unconfirmed"
 
 
 def test_too_little_anatomy_or_a_failed_check_is_unconfirmed(ph, monkeypatch):
@@ -99,13 +182,13 @@ def test_too_little_anatomy_or_a_failed_check_is_unconfirmed(ph, monkeypatch):
     no_front[np.isin(no_front, [f for f in L.PERMANENT_FDI if L.position(f) <= 2])] = 0
     img = sitk.GetImageFromArray(no_front)
     img.CopyInformation(ph.labels)
-    d = OQ.assess(img, study_kind="phantom")
-    assert d["status"] == "unconfirmed" and "anatomy_not_enough:ap" in d["problems"]
+    d = OQ.assess(img, study_kind="phantom", trust_phantom_id=True)
+    assert d["status"] == "unconfirmed" and d["problems"] == ["anatomy_not_enough:ap"]
 
     def boom(*a, **k):
         raise RuntimeError("x")
     monkeypatch.setattr(OQ, "anatomy", boom)
-    d = OQ.assess(ph.labels, study_kind="phantom")
+    d = OQ.assess(ph.labels, study_kind="phantom", trust_phantom_id=True)
     assert d["status"] == "unconfirmed" and d["problems"][0] == "check_failed" and d["error"] == "RuntimeError"
     assert OQ.unconfirmed(None) and OQ.unconfirmed({}) and OQ.unconfirmed({"status": "other"})
 
@@ -128,9 +211,19 @@ def test_fusion_refuses_an_unconfirmed_orientation(tmp_path, ph):
     from dentalct.synthetic import ios_crowns, write_ios_crowns
 
     write_ios_crowns(ios_crowns(ph), tmp_path / "scan", "PH")
+    from dentalct.qa import dentition as DQ
+
+    dent = DQ.assess(ph.labels, "040Y")
     ori = OQ.assess(ph.labels, study_kind="clinic", profiles=[])
-    res = fuse(ph.labels, [tmp_path / "scan"], tmp_path / "f", "X", log=lambda *a: None, orientation=ori)
+    res = fuse(ph.labels, [tmp_path / "scan"], tmp_path / "f", "X", log=lambda *a: None, orientation=ori,
+               dentition=dent)
     assert res["planner"] is None and res["blocked"]["reasons"] == ["orientation_unconfirmed"]
+    # S6: no record is no clearance - without the orientation (or the dentition) nothing is registered either
+    res = fuse(ph.labels, [tmp_path / "scan"], tmp_path / "f", "X", log=lambda *a: None, dentition=dent)
+    assert res["planner"] is None and res["blocked"]["reasons"] == ["orientation_unconfirmed"]
+    ok = OQ.assess(ph.labels, study_kind="phantom", trust_phantom_id=True)
+    res = fuse(ph.labels, [tmp_path / "scan"], tmp_path / "f", "X", log=lambda *a: None, orientation=ok)
+    assert res["planner"] is None and "mixed_dentition" in res["blocked"]["reasons"]
     assert not (tmp_path / "f").exists() or not any((tmp_path / "f").iterdir())
 
 
@@ -145,18 +238,40 @@ def test_unsided_mask():
 # ----------------------------------------------------------------------------------------------
 
 def _side_leaks(folder) -> list[str]:
+    """Side words in every file of a folder (S12): its name, the metadata of a volume, the text of anything else."""
+    import gzip
+
     out = []
     for p in sorted(folder.rglob("*")):
-        if p.suffix == ".json":
-            text = json.dumps(json.loads(p.read_text(encoding="utf-8")), ensure_ascii=False)
-        elif p.suffix == ".html":
-            text = re.sub(r"<style>.*?</style>", "", p.read_text(encoding="utf-8"), flags=re.S)
-        elif p.suffix == ".ctbl":
-            text = p.read_text(encoding="utf-8")
-        else:
+        if p.is_dir():
             continue
+        out += [f"name {p.name}: {m.group(0)}" for m in SIDE_WORDS.finditer(p.name)]
+        name = p.name.lower()
+        if name.endswith((".nii.gz", ".nii", ".nrrd", ".mha")):
+            img = sitk.ReadImage(str(p))
+            text = " ".join(img.GetMetaData(k) for k in img.GetMetaDataKeys())
+        elif name.endswith(".json"):
+            text = json.dumps(json.loads(p.read_text(encoding="utf-8")), ensure_ascii=False)
+        elif name.endswith(".html"):
+            text = re.sub(r"<style>.*?</style>", "", p.read_text(encoding="utf-8"), flags=re.S)
+        else:
+            data = gzip.open(p).read() if name.endswith(".gz") else p.read_bytes()
+            text = data.decode("utf-8", errors="replace")
         out += [f"{p.name}: {m.group(0)}" for m in SIDE_WORDS.finditer(text)]
     return out
+
+
+def test_side_checker_reads_every_file(tmp_path):
+    """The checker itself: a side in a file name, a CSV, a text file and a volume's metadata is found."""
+    (tmp_path / "ABCDEFGH_cbct_canal_left.stl").write_bytes(b"solid")
+    (tmp_path / "x.csv").write_text("where\nlower right\n", encoding="utf-8")
+    (tmp_path / "y.txt").write_text("ліва сторона", encoding="utf-8")
+    sitk.WriteImage(sitk.Image(4, 4, 4, sitk.sitkUInt8), str(tmp_path / "v.nii"))
+    raw = bytearray((tmp_path / "v.nii").read_bytes())
+    raw[148:148 + 80] = b"left side".ljust(80, b"\0")          # the NIfTI-1 descrip field
+    (tmp_path / "v.nii").write_bytes(bytes(raw))
+    found = _side_leaks(tmp_path)
+    assert {f.split(":")[0] for f in found} == {"name ABCDEFGH_cbct_canal_left.stl", "x.csv", "y.txt", "v.nii"}
 
 
 def test_unconfirmed_orientation_leaves_no_number_and_no_side(tmp_path, monkeypatch, ph):
@@ -221,3 +336,94 @@ def test_unconfirmed_orientation_leaves_no_number_and_no_side(tmp_path, monkeypa
     c = json.loads((tmp_path / "out3" / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
     assert "orientation_unconfirmed" in c["blocked"]["reasons"] and c["blocked"]["unsided"]
     assert "lr_no_device_profile" in c["qa"]["orientation"]["problems"]      # predict's record, not the mask's
+    # M14: a confirmation that does not hold for the input is not carried over to predict's volume
+    assert not (tmp_path / "out3" / "ABCDEFGH_cbct_orientation.json").exists()
+    # C5: `dentalct meshes` checks the map's orientation as predict does: predict's confirmed map gives STL ...
+    assert cli.main(["meshes", "--labels", str(out2 / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(tmp_path / "m2")]) == 0
+    assert (tmp_path / "m2" / "ABCDEFGH_cbct_canal_left.stl").is_file()
+    # ... an FDI map of the same study whose volume nobody confirmed gives none, nor does a raw file name
+    (tmp_path / "loose").mkdir()
+    write_image(ph.labels, tmp_path / "loose" / "ABCDEFGH_cbct_labels.nii.gz")
+    assert cli.main(["meshes", "--labels", str(tmp_path / "loose" / "ABCDEFGH_cbct_labels.nii.gz"),
+                     "--out", str(tmp_path / "m3")]) == 2
+    assert not (tmp_path / "m3").exists() or not any((tmp_path / "m3").iterdir())
+    write_image(ph.labels, tmp_path / "loose" / "Kovalenko_Olena_labels.nii.gz")
+    with pytest.raises(SystemExit) as e:
+        cli.main(["meshes", "--labels", str(tmp_path / "loose" / "Kovalenko_Olena_labels.nii.gz"),
+                  "--out", str(tmp_path / "m4")])
+    assert "anonymiser ID" in str(e.value) and not (tmp_path / "m4").exists()
+
+
+def test_a_phantom_is_trusted_by_its_record_and_a_clinic_volume_never_runs_as_one(tmp_path, monkeypatch, ph):
+    """C4: `dentalct phantom` writes a record bound to the phantom's voxels; predict trusts the phantom's left-right
+    by it and carries it to its own volume.  Without the record a phantom: ID is unconfirmed; a clinic volume (its
+    name or its sidecar) is refused as a phantom or an open-dataset case."""
+    from dentalct import cli, volmeta
+    from dentalct import provenance as PV
+    from dentalct.io import image_info, read_image, write_image, write_json
+
+    assert cli.main(["phantom", str(tmp_path / "ph"), "--name", "t", "--spacing", "1.5"]) == 0
+    vol = tmp_path / "ph" / "phantom-t_cbct.nii.gz"
+    rec = OQ.read_phantom_record(vol)
+    assert rec["study_id"] == "phantom:t_cbct" and OQ.phantom_holds(rec, PV.image_digest(read_image(vol)))
+    assert not OQ.phantom_holds(rec, PV.image_digest(sitk.ReadImage(str(tmp_path / "ph" / "phantom-t_labels.nii.gz"))))
+
+    _fake_model(ph, monkeypatch)
+    inp = tmp_path / "in" / "phantom-p_cbct.nii.gz"
+    write_image(ph.raw(), inp)
+    write_json(OQ.phantom_record_path(inp), OQ.phantom_record("phantom:p_cbct", PV.image_digest(read_image(inp)),
+                                                              PV.image_digest(ph.labels)))
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "o1")]) == 0
+    seg = json.loads((tmp_path / "o1" / "phantom-p_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "fdi" and seg["qa"]["orientation"]["status"] == "consistent"
+    copied = json.loads((tmp_path / "o1" / "phantom-p_cbct_phantom.json").read_text(encoding="utf-8"))
+    assert copied["derived"][0]["volume_sha256"] == seg["provenance"]["inputs"]["image_sha256"]
+    OQ.phantom_record_path(inp).unlink()
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "o2")]) == 0
+    seg = json.loads((tmp_path / "o2" / "phantom-p_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "unnumbered_unsided" and \
+        seg["qa"]["orientation"]["problems"] == ["lr_phantom_without_record"]
+    assert not (tmp_path / "o2" / "phantom-p_cbct_phantom.json").exists()
+    # a clinic volume dressed as a phantom or an open-dataset case: refused before any work
+    clinic = tmp_path / "in" / "ABCDEFGH_cbct.nii.gz"
+    write_image(ph.raw(), clinic)
+    for sid in ("phantom:test", "pub:tf3:case001"):
+        with pytest.raises(SystemExit) as e:
+            cli.main(["predict", str(clinic), "--model", "x", "--out", str(tmp_path / "o3"), "--study-id", sid])
+        assert "clinic volume" in str(e.value)
+    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0",
+                                                          tech={}, info=image_info(ph.raw())))
+    with pytest.raises(SystemExit) as e:
+        cli.main(["run", str(inp), "--model", "x", "--out", str(tmp_path / "o4")])
+    assert "clinic volume" in str(e.value) and not (tmp_path / "o3").exists() and not (tmp_path / "o4").exists()
+
+
+def test_a_contradiction_found_after_the_confirmation_needs_the_doctor_again(tmp_path, monkeypatch, ph, capsys):
+    """S4 end to end: the doctor confirmed the volume before predict; the labels then show the jaws the other way
+    round - the confirmation does not cover that, predict names the axis, and only a confirmation that names it
+    (--acknowledge) clears the study."""
+    from dentalct import cli, predict
+    from dentalct.io import image_info, write_image
+
+    _fake_model(ph, monkeypatch)
+
+    def upside_down(img, model, roi=True, log=print):
+        info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": "ab" * 32,
+                "device": "cpu", "input": image_info(img), "warnings": []}
+        return predict.SegResult(flip_header(ph.hu, "si"), flip_header(ph.labels, "si"), info)
+
+    monkeypatch.setattr(predict, "segment", upside_down)
+    inp = tmp_path / "ABCDEFGH_cbct.nii.gz"
+    write_image(ph.raw(), inp)
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-1"]) == 0
+    capsys.readouterr()
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "o1"), "--no-postprocess"]) == 0
+    seg = json.loads((tmp_path / "o1" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "unnumbered_unsided"
+    assert seg["qa"]["orientation"]["confirmation_does_not_cover"] == ["anatomy_contradicts_header:si"]
+    assert "--acknowledge si" in capsys.readouterr().out
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-1", "--acknowledge", "si"]) == 0
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "o2"), "--no-postprocess"]) == 0
+    seg = json.loads((tmp_path / "o2" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "fdi" and seg["qa"]["orientation"]["status"] == "confirmed"
+    assert "anatomy_contradicts_header:si" in seg["qa"]["orientation"]["overrides"]

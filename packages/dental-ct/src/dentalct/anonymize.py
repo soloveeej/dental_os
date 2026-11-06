@@ -31,6 +31,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import hashlib
+import json
 import re
 import secrets
 import shutil
@@ -367,14 +368,7 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
             paired = norm_key(case.key) in scan_cases or how in ("pairs table",
                                                                  "DICOM PatientID = scan case")
 
-            existing_tags = {r["tag"] for r in private_rows + priv_rows if r["anon_id"] == anon
-                             and r.get("case") != case.key}
-            for k, fv in enumerate(vols):
-                tag = "cbct"
-                n = 1 + k + len([t for t in existing_tags if t.startswith("cbct")])
-                if n > 1:
-                    tag = f"cbct{n}"
-                out_name = f"{anon}_{tag}.nii.gz"
+            for fv in vols:
                 warnings = list(fv.warnings)
                 if fv.series is not None:
                     img = read_dicom_volume(fv.series)
@@ -389,6 +383,19 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                     sha = _hash_files([str(fv.path)])
                     source = str(fv.path)
                     series_uid = ""
+                # the study's tag: the one it already has (the same source files), else the next free one among
+                # every study of this ID - never another study's (S11: a later export of the same case folder
+                # would overwrite the earlier study)
+                rows_of_id = [r for r in private_rows + priv_rows if r["anon_id"] == anon]
+                tag = next((r["tag"] for r in rows_of_id if r.get("sha256") == sha and r.get("tag")), None)
+                if tag is None:
+                    taken = {r.get("tag") for r in rows_of_id}
+                    n = 1
+                    while (f"cbct{n}" if n > 1 else "cbct") in taken or \
+                            (dst / f"{anon}_{'cbct' + str(n) if n > 1 else 'cbct'}.nii.gz").exists():
+                        n += 1
+                    tag = f"cbct{n}" if n > 1 else "cbct"
+                out_name = f"{anon}_{tag}.nii.gz"
                 pc = volmeta.characteristics(fv.header, dates.get("StudyDate", ""))
                 if img.GetDimension() != 3:
                     raise AnonymizeError("expected a 3D volume")
@@ -457,11 +464,47 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
         _append_csv(private_csv, PRIVATE_FIELDS, priv_rows)
         old = _read_csv(dst / "manifest_cbct.csv")
         keep = [r for r in old if r.get("file") and r["file"] not in {m["file"] for m in manifest}]
+        _recount_days(private_rows + priv_rows, {r["anon_id"] for r in priv_rows}, dst, keep + manifest, log)
         with open(dst / "manifest_cbct.csv", "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=MANIFEST_FIELDS, extrasaction="ignore")
             w.writeheader()
             w.writerows(keep + [m for m in manifest if m.get("file")])
     return manifest
+
+
+def _recount_days(rows: list[dict], ids: set, dst: Path, manifest: list[dict], log=print) -> None:
+    """Days since the patient's first CBCT for every study of the IDs of this run, from all their study dates (an
+    earlier study may arrive after a later one, in this run or a later one - S11): the sidecars in ``dst`` and the
+    manifest rows are rewritten; studies whose sidecar is elsewhere are counted in a warning."""
+    def day(s):
+        try:
+            return dt.datetime.strptime(str(s)[:8], "%Y%m%d").date()
+        except ValueError:
+            return None
+
+    for anon in sorted(ids):
+        dates = {r["tag"]: day(r.get("study_date")) for r in rows if r["anon_id"] == anon and r.get("tag")}
+        dates = {t: d for t, d in dates.items() if d is not None}
+        if not dates:
+            continue
+        first = min(dates.values())
+        elsewhere = 0
+        for tag, d in sorted(dates.items()):
+            days = (d - first).days
+            side = dst / f"{anon}_{tag}.json"
+            if side.is_file():
+                doc = json.loads(side.read_text(encoding="utf-8"))
+                if doc.get("days_from_first_cbct") != days:
+                    doc["days_from_first_cbct"] = days
+                    write_json(side, doc)
+            else:
+                elsewhere += 1
+            for m in manifest:
+                if m.get("anon_id") == anon and m.get("tag") == tag:
+                    m["days_from_first_cbct"] = str(days)
+        if elsewhere and len(dates) > 1:
+            log(f"[note] {anon}: {elsewhere} other CBCT(s) of this patient are not in this output folder - their "
+                "days since the first CBCT are recounted only where their sidecar is (run anonymize for them again)")
 
 
 def list_series(src, log=print, cases_csv=None) -> None:

@@ -31,7 +31,8 @@ from .status import add_na_reasons, set_limited, set_na
 MODES = PV.MODES
 # QA checks of phase 2, section 3 that this release does not run yet (stage 5(a)): said in every output, so that a
 # missing warning is not read as a passed check (repo rule 6)
-QA_NOT_RUN = ("integrity", "modality", "device", "voxel", "coverage", "metal", "image_quality")
+QA_NOT_RUN = ("integrity", "modality", "device", "voxel", "coverage", "metal", "image_quality",
+              "out_of_distribution")    # R-QA-15: no detector yet (an unknown age is not marked either, m10)
 # what rule 3.6 takes away: every output keyed by a tooth number or built on the planes (R-QA-08)
 BLOCKED_OUTPUTS = ("numbering", "teeth", "frames", "pairs", "restorations", "inventory", "structures.sinus_canal",
                    "structures.eruption", "structures.implant_sites", "structures.tad_sites", "structures.transverse",
@@ -62,7 +63,8 @@ def _jsonable(obj):
 def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId = "case",
                  options: dict | None = None, log=print, *, params: Params | None = None,
                  mode: str = "clinical", native_voxel_mm: float | str | None = "image", config_dir=None,
-                 patient: dict | None = None, dentition: dict | None = None, orientation: dict | None = None) -> dict:
+                 patient: dict | None = None, dentition: dict | None = None, orientation: dict | None = None,
+                 trust_phantom_id: bool = False) -> dict:
     """All measurements of one segmented CBCT.  ``case_id``: the study ID (``Q7K2M9XA_cbct``,
     ``phantom:<name>``; other text is kept as an unvalidated library ID).  ``native_voxel_mm``: ``"image"`` when
     the image is the scan itself, the original voxel when it was resampled, ``None`` when that is unknown.
@@ -70,7 +72,9 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     already made (by ``predict``), else the check runs here.  A primary, mixed or undetermined dentition gives
     the result of rule 3.6: no tooth, plane or number anywhere (R-QA-08).  ``orientation``: the ``qa.orientation``
     record (the CLI passes the device and the doctor's confirmation); else the check runs here on the anatomy
-    alone, and a clinic study's left-right stays unconfirmed - the same result, with no side either (R-QA-04)."""
+    (with the grey image) alone, and a study's left-right stays unconfirmed - the same result, with no side
+    either (R-QA-04).  ``trust_phantom_id``: a library caller vouches that ``image`` is its own synthetic phantom
+    (the CLI never does: it trusts a phantom by the record ``dentalct phantom`` wrote)."""
     opt = {"bone_profile": True}
     for key, why in REMOVED_OPTIONS.items():
         if key in (options or {}):
@@ -85,7 +89,8 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     reasons = load_reasons(config_dir)
     age = (patient or {}).get("age")
     dent = dentition or DQ.assess(labels, age, P, age_source="sidecar" if age else None)
-    ori = orientation or OQ.assess(labels, study_kind=sid.kind, study_id=sid.study_id, config=config_dir)
+    ori = orientation or OQ.assess(labels, study_kind=sid.kind, study_id=sid.study_id, config=config_dir,
+                                   image=image, trust_phantom_id=trust_phantom_id)
     if DQ.blocked(dent) or OQ.unconfirmed(ori):
         why = (["dentition " + str(dent.get("type", "unknown"))] if DQ.blocked(dent) else []) + \
             (["orientation unconfirmed"] if OQ.unconfirmed(ori) else [])

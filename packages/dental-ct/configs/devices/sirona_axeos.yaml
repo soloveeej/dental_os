@@ -9,6 +9,7 @@ device: Sirona Axeos (the clinic's device, exported from Sidexis)
 match:
   manufacturer: verify       # (0008,0070) Manufacturer, exactly as the export writes it (OQ23)
   model: verify              # (0008,1090) Manufacturer's Model Name, exactly as the export writes it (OQ23)
+  software_versions: verify  # (0018,1020) Software Versions of the export the phantom test covers (OQ23)
 orientation:
   lr_header_verified: false  # true only together with a passed phantom test below
   lr_phantom_test:

@@ -123,13 +123,13 @@ def test_pulp_labels_change_nothing_but_add_pulp(tmp_path):
     lbl.CopyInformation(ph.labels)
     v1 = sitk.GetArrayFromImage(make_phantom(PhantomConfig(spacing=0.6)).labels)
     assert np.array_equal(Case(ph.hu, lbl).lbl, v1)
-    r = analyze_case(ph.hu, lbl, "phantom:v2", log=lambda *a: None, mode="research")
+    r = analyze_case(ph.hu, lbl, "phantom:v2", trust_phantom_id=True, log=lambda *a: None, mode="research")
     assert r["label_schema"] == "v2"
     assert r["teeth"][11]["pulp"]["detected"] and r["teeth"][11]["pulp"]["volume_mm3"] > 20
     assert not r["teeth"][21]["pulp"]["detected"]
     assert any(f["code"] == "no_pulp" and f.get("fdi") == 21 for f in r["flags"])     # research mode only
     assert r["research_use_only"] == "Research use only"
-    c = analyze_case(ph.hu, lbl, "phantom:v2", log=lambda *a: None)                            # clinical mode
+    c = analyze_case(ph.hu, lbl, "phantom:v2", trust_phantom_id=True, log=lambda *a: None)                            # clinical mode
     assert not any(f["code"] in ("no_pulp", "periapical_lucency") for f in c["flags"])
     assert all("periapical" not in t for t in c["teeth"].values()) and "research_use_only" not in c
     files = export_meshes(lbl, tmp_path, "V2", values=[11, 111, 21])

@@ -244,7 +244,7 @@ def test_approval_written_as_the_readme_says_works_end_to_end(config_copy, tmp_p
     from dentalct.analysis import analyze_case
     from dentalct.io import write_json
 
-    r = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:approval", log=lambda *a: None, params=P)
+    r = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:approval", trust_phantom_id=True, log=lambda *a: None, params=P)
     write_json(tmp_path / "a.json", to_json(r))
     doc = json.loads((tmp_path / "a.json").read_text(encoding="utf-8"))
     assert doc["provenance"]["parameters"]["envelope_margin_mm"]["approved_at"] == "1970-01-02"
@@ -532,9 +532,16 @@ def test_cli_analyze_writes_versioned_outputs_named_after_the_study(tmp_path, sm
     from dentalct.cli import main
     from dentalct.io import write_image
 
+    from dentalct import provenance as PV
+    from dentalct.io import read_image, write_json
+    from dentalct.qa import orientation as OQ
+
     img, lbl = tmp_path / "phantom-e2e_cbct.nii.gz", tmp_path / "phantom-e2e_labels.nii.gz"
     write_image(small_phantom.raw(), img)
     write_image(small_phantom.labels, lbl)
+    # what `dentalct phantom` writes with a phantom: the record that lets its left-right be trusted (C4)
+    write_json(OQ.phantom_record_path(img), OQ.phantom_record("phantom:e2e_cbct", PV.image_digest(read_image(img)),
+                                                              PV.image_digest(read_image(lbl))))
     out = tmp_path / "out"
     assert main(["analyze", "--image", str(img), "--labels", str(lbl), "--out", str(out), "--no-figures"]) == 0
     stem = "phantom-e2e_cbct"
@@ -682,9 +689,9 @@ def test_verdict_parameters_never_change_a_measurement(small_phantom, approved_p
     for n in approved_params:
         if approved_params.param(n).kind == "verdict":
             Q = Q.with_changes(n, value=scaled(approved_params[n]))
-    a = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:verdicts", log=lambda *x: None,
+    a = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:verdicts", trust_phantom_id=True, log=lambda *x: None,
                      params=approved_params)
-    b = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:verdicts", log=lambda *x: None, params=Q)
+    b = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:verdicts", trust_phantom_id=True, log=lambda *x: None, params=Q)
     ma, mb = _measurements(a), _measurements(b)
     assert len(ma) > 300 and set(ma) == set(mb)
     changed = {k: (ma[k], mb[k]) for k in ma if ma[k] != mb[k]}
@@ -1014,7 +1021,7 @@ def test_a_borrowed_occlusal_plane_limits_the_tooth(phantom):
     arr[arr == L.PHARYNX] = 0
     lbl = sitk.GetImageFromArray(arr)
     lbl.CopyInformation(phantom.labels)
-    r = analyze_case(phantom.hu, lbl, "phantom:fewteeth", log=lambda *a: None)
+    r = analyze_case(phantom.hu, lbl, "phantom:fewteeth", trust_phantom_id=True, log=lambda *a: None)
     assert r["frames"]["lower"] is None
     why = ["dependency:frame_lower", "param_pending:min_teeth_plane"]
     t = r["teeth"][31]
@@ -1076,7 +1083,7 @@ def test_the_periapical_sign_is_never_computed_or_flagged_in_clinical_mode(small
     def boom(*a, **k):
         raise AssertionError("periapical_lucency ran in clinical mode")
     monkeypatch.setattr(FD, "periapical_lucency", boom)
-    r = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:clin", log=lambda *a: None)
+    r = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:clin", trust_phantom_id=True, log=lambda *a: None)
     fake = {**r, "teeth": {**r["teeth"], 11: {**r["teeth"][11], "periapical": {"relative_drop": 0.9}}}}
     assert not [f for f in FD.collect_flags(fake) if f["code"] == "periapical_lucency"]
     fake["mode"] = "research"
@@ -1093,11 +1100,11 @@ def test_pulp_visibility_only_in_research_mode():
     arr[arr == 121] = 21
     lbl = sitk.GetImageFromArray(arr)
     lbl.CopyInformation(ph.labels)
-    c = analyze_case(ph.hu, lbl, "phantom:pulp", log=lambda *a: None)
+    c = analyze_case(ph.hu, lbl, "phantom:pulp", trust_phantom_id=True, log=lambda *a: None)
     p21, p11 = c["teeth"][21]["pulp"], c["teeth"][11]["pulp"]
     assert "detected" not in p21 and p21["volume_mm3"] is None and p21["not_assessed"]["volume_mm3"] == ["research_only"]
     assert p11["volume_mm3"] > 0 and "detected" not in p11
-    r = analyze_case(ph.hu, lbl, "phantom:pulp", log=lambda *a: None, mode="research")
+    r = analyze_case(ph.hu, lbl, "phantom:pulp", trust_phantom_id=True, log=lambda *a: None, mode="research")
     assert r["teeth"][21]["pulp"]["detected"] is False and r["teeth"][11]["pulp"]["detected"] is True
     assert r["teeth"][21]["pulp"]["not_assessed"]["volume_mm3"] == ["below_resolution"]
 
@@ -1222,7 +1229,7 @@ def test_report_marks_research_mode(tmp_path):
     from dentalct.synthetic import PhantomConfig, make_phantom
 
     ph = make_phantom(PhantomConfig(spacing=0.8))
-    r = analyze_case(ph.hu, ph.labels, "phantom:ruo", log=lambda *a: None, mode="research")
+    r = analyze_case(ph.hu, ph.labels, "phantom:ruo", trust_phantom_id=True, log=lambda *a: None, mode="research")
     html = build_report(r, tmp_path / "r.html", figures=False).read_text(encoding="utf-8")
     assert "Research use only" in html
     assert to_json(planner_export(r))["research_use_only"] == "Research use only"

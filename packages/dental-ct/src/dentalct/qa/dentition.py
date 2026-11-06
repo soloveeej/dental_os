@@ -14,12 +14,19 @@ a primary, mixed or undetermined dentition blocks the numbering (fail-safe):
   - more tooth objects in a quadrant than its 8 positions (primary teeth and their successors together); an
     object is a separate piece of a tooth label of at least ``dentition_object_min_mm3`` (protective);
   - not determinable: no tooth at all, no occlusal plane in either jaw (a jaw with too few teeth for its own
-    plane is measured against the opposing one, as the analysis does), teeth only without numbers, or the check
-    itself failing;
+    plane is measured against the opposing one, as the analysis does), teeth only without numbers, tooth objects
+    without a number next to numbered ones (their position is unknown, so neither the count nor the germ test
+    covers them), or the check itself failing;
 * age unknown: a sign of a mixed dentition or a dentition that cannot be determined blocks;
-* adult: the dentition is permanent; a germ, extra objects or a primary class in a quadrant (a persistent primary
-  tooth next to its retained successor, or a supernumerary tooth) make that quadrant's tooth numbers "not
-  assessed" (``no_class:primary_tooth``); the rest is as usual.
+* adult: a check that failed, or a map without a numbered tooth, blocks too (type ``unknown``: no verdict is no
+  clearance); otherwise the dentition is permanent: a germ, extra objects or a primary class in a quadrant (a
+  persistent primary tooth next to its retained successor, or a supernumerary tooth) make that quadrant's tooth
+  numbers "not assessed" (``no_class:primary_tooth``), unnumbered tooth objects those of their jaw
+  (``dependency:numbering``); no occlusal plane at all leaves the germ test not run (``signs_not_checked``),
+  which is said, not blocked (an open question to the user); the rest is as usual.
+
+The reasons name only the parameters behind the decision (``param_pending`` of the age when the age decided, of
+the germ depth and the object size when a sign did).
 
 The public record (``qa.dentition``) holds words and counts only - never a tooth number - so it can go into the
 outputs of a blocked study as it is.
@@ -68,6 +75,13 @@ def signs(labels: sitk.Image, params: Params | None = None) -> dict:
     min_vox = P["dentition_object_min_mm3"] / case.voxel_mm3
     depth = P["dentition_germ_depth_mm"]
     objects = []
+    unnumbered_objects: dict[str, int] = {}
+    for v in unnumbered:                                  # tooth objects without a number (90 upper, 91 lower)
+        box = case.bbox(v)
+        lab, _ = ndimage.label(case.lbl[box] == v, structure=STRUCT26)
+        n = int((np.bincount(lab.ravel())[1:] >= min_vox).sum())
+        if n:
+            unnumbered_objects["upper" if v == L.UPPER_TEETH_UNNUMBERED else "lower"] = n
     for f in teeth:
         box = case.bbox(f)
         lab, _ = ndimage.label(case.lbl[box] == f, structure=STRUCT26)
@@ -93,11 +107,26 @@ def signs(labels: sitk.Image, params: Params | None = None) -> dict:
             "objects_per_segment": dict(sorted(per_segment.items())),
             "jaws_without_plane": [j for j in jaws if frame_for(frames, _any_tooth(j)) is None],
             "borrowed_plane": [j for j in jaws if frames.get(j) is None],
-            "unnumbered_teeth": bool(unnumbered)}
+            "unnumbered_teeth": bool(unnumbered),
+            "unnumbered_objects": dict(sorted(unnumbered_objects.items()))}
 
 
 def _any_tooth(jaw: str) -> int:
     return L.arch_order(jaw)[0]
+
+
+# the parameters behind each basis of the decision (m3: only these are named as pending)
+BEHIND = {"age_under_adult": ("dentition_adult_age_years",), "adult": ("dentition_adult_age_years",),
+          "germs": ("dentition_germ_depth_mm", "dentition_object_min_mm3"),
+          "extra_objects": ("dentition_object_min_mm3",), "primary_classes": ("dentition_object_min_mm3",),
+          "no_teeth": ("dentition_object_min_mm3",), "unnumbered_objects": ("dentition_object_min_mm3",)}
+# what leaves an adult's dentition undetermined and so blocks it too (S1): nothing numbered to judge, or no check
+ADULT_BLOCKING = ("check_failed", "no_teeth", "unnumbered_teeth")
+
+
+def _pending(basis, P: Params) -> list[str]:
+    names = [n for b in basis for n in BEHIND.get(b, ())]
+    return [r for n in dict.fromkeys(names) for r in P.pending(n)]
 
 
 def assess(labels: sitk.Image, age: str | None = None, params: Params | None = None,
@@ -116,6 +145,8 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
     if not failed:
         if not s["objects"]:
             undetermined.append("unnumbered_teeth" if s["unnumbered_teeth"] else "no_teeth")
+        elif s.get("unnumbered_objects"):
+            undetermined.append("unnumbered_objects")
         if s["jaws_without_plane"]:
             undetermined.append("no_plane")
     if mixed:
@@ -125,7 +156,8 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
     else:
         kind = "permanent"
     basis = mixed + undetermined
-    segments = {}
+    segments: dict[str, list[str]] = {}
+    extra: dict = {}
     if years is not None and years < P["dentition_adult_age_years"]:
         blocked = True
         basis = ["age_under_adult"] + basis
@@ -137,20 +169,31 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
             basis = ["age_unknown", "no_sign"]
         else:
             basis = ["age_unknown"] + basis
+    elif any(u in ADULT_BLOCKING for u in undetermined):
+        blocked, kind = True, "unknown"   # an adult, but nothing the numbers could be checked on (S1)
+        basis = ["adult"] + basis
     else:
         blocked = False
         kind = "permanent"            # an adult: the signs point at single quadrants, not at a mixed dentition
-        for seg in sorted({x for k in MIXED_SIGNS for x in (s.get(k) or [])}):
-            segments[seg] = ["no_class:primary_tooth", *[r for n in PARAMETERS for r in P.pending(n)]]
+        for k in MIXED_SIGNS:
+            for seg in s.get(k) or []:
+                segments.setdefault(seg, ["no_class:primary_tooth"])
+                segments[seg] += _pending(["adult", k], P=P)
+        for jaw in s.get("unnumbered_objects") or {}:
+            for seg in (f"{jaw}_left", f"{jaw}_right"):   # an object without a number may sit in either quadrant
+                segments.setdefault(seg, [])
+                segments[seg] += ["dependency:numbering", *_pending(["unnumbered_objects"], P=P)]
+        if "no_plane" in undetermined:
+            extra["signs_not_checked"] = ["germs"]   # no plane to measure a germ against (an open question)
         basis = ["adult"] + basis
     out = {"type": kind, "blocked": blocked, "basis": basis,
            "age": {"value": age or None, "source": age_source if age else None},
-           "signs": s,
+           "signs": s, **extra,
            "method": "age at the study and signs in the label map (start values; validation V-03 not done)"}
     if blocked:
-        out["reasons"] = ["mixed_dentition", *[r for n in PARAMETERS for r in P.pending(n)]]
+        out["reasons"] = ["mixed_dentition", *_pending(basis, P=P)]
     if segments:
-        out["segments"] = segments
+        out["segments"] = {k: list(dict.fromkeys(v)) for k, v in sorted(segments.items())}
     return out
 
 

@@ -27,6 +27,7 @@ from .io import strip_volume_ext
 SCHEMA = "ct_volume.v1"
 ADULT_YEARS = 18                       # PS3.15 option as R-ANON-01 states it: months below 18 years
 AGE = re.compile(r"^(\d{3})([DWMY])$")
+LOOSE_AGE = re.compile(r"^(\d{1,3})\s*([DWMY]?)$")          # what exports write besides the AS form: 17Y, 17 Y, 17
 SEXES = ("M", "F", "O")
 PROFILE = ("PS3.15 Annex E Basic Application Level Confidentiality Profile; Retain Patient Characteristics "
            "Option; Retain Longitudinal Temporal Information with Modified Dates Option (days since the first "
@@ -38,6 +39,7 @@ PROFILE = ("PS3.15 Annex E Basic Application Level Confidentiality Profile; Reta
 KEPT_ATTRIBUTES = {"(0010,0040)": "PatientSex", "(0010,1010)": "PatientAge"}
 MINOR_IN_YEARS = "age of a minor in whole years only (header PatientAge): the months are unknown"
 AGE_UNKNOWN = "age unknown: the dentition check relies on the image alone"
+AGE_NO_UNIT = "header PatientAge without a unit: under 18 read as years (a minor whatever the unit), else unknown"
 
 
 def _date(s: str) -> dt.date | None:
@@ -57,8 +59,20 @@ def age_string(birth_date: str, study_date: str, dicom_age: str = "") -> str:
             return f"{years:03d}Y"
         months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)
         return f"{months:03d}M"
-    a = str(dicom_age or "").strip().upper()
-    return a if AGE.match(a) else ""
+    return header_age(dicom_age)[0]
+
+
+def header_age(text) -> tuple[str, list[str]]:
+    """The header's PatientAge as an AS string, read leniently (``17Y``, ``17 Y`` -> ``017Y``, m5); a number
+    without a unit is a minor's age whatever its unit when it is under 18 (kept in years, with a warning) and
+    unknown otherwise (34 could be months)."""
+    m = LOOSE_AGE.match(str(text or "").strip().upper())
+    if not m:
+        return "", []
+    n, unit = int(m.group(1)), m.group(2)
+    if unit:
+        return f"{n:03d}{unit}", []
+    return (f"{n:03d}Y" if n < ADULT_YEARS else ""), [AGE_NO_UNIT]
 
 
 def age_years(age: str | None) -> float | None:
@@ -86,9 +100,9 @@ def characteristics(hdr, study_date: str) -> dict:
 
     sex = sex_code(g("PatientSex"))
     age, source = age_string(g("PatientBirthDate"), study_date), "birth_and_study_dates"
-    if not age:
-        age, source = age_string("", "", g("PatientAge")), "header_patient_age"
     warnings = []
+    if not age:
+        (age, warnings), source = header_age(g("PatientAge")), "header_patient_age"
     if not age:
         source = None
         warnings.append(AGE_UNKNOWN)
@@ -97,13 +111,23 @@ def characteristics(hdr, study_date: str) -> dict:
     return {"sex": sex, "age": age, "age_source": source, "warnings": warnings}
 
 
+def _text(v) -> str | None:
+    if isinstance(v, (list, tuple)):
+        v = "\\".join(str(x) for x in v)           # DICOM's multi-value separator
+    v = str(v or "").strip()
+    return v or None
+
+
 def sidecar(study_id: str, *, sex: str, age: str, days_from_first: str, tech: dict, info: dict,
             age_source: str | None = None) -> dict:
     return {"schema_version": SCHEMA, "study_id": study_id,
             "patient": {"sex": sex or None, "age": age or None, "age_source": age_source if age else None},
             "days_from_first_cbct": int(days_from_first) if str(days_from_first).isdigit() else None,
             "device": {"manufacturer": tech.get("Manufacturer") or None,
-                       "model": tech.get("ManufacturerModelName") or None},
+                       "model": tech.get("ManufacturerModelName") or None,
+                       # (0018,1020) Software Versions - not in PS3.15 Table E.1-1; part of the export path a
+                       # device profile is verified for (R-QA-04; which fields identify the path: OQ23)
+                       "software_versions": _text(tech.get("SoftwareVersions"))},
             "acquisition": {"kvp": tech.get("KVP") or None, "tube_current_ma": tech.get("XRayTubeCurrent") or None,
                             "exposure_time_ms": tech.get("ExposureTime") or None},
             "geometry": {"spacing_mm": info.get("spacing_mm"), "size_xyz": info.get("size_xyz"),

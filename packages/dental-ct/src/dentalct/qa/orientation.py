@@ -9,13 +9,15 @@
   06.11.2026: Axeos and Orthophos S 3D, once verified); any other clinic scan needs the doctor's confirmation,
   recorded with role and event (``dentalct confirm-orientation``).  The labels still check left-right where they
   can show a contradiction (left canal, sinus and teeth to the left of the right ones).
-* Synthetic phantoms are laid out by construction and open-dataset cases were checked by anatomy when imported
-  (``datasets``): for them the header is trusted for left-right.
+* Synthetic phantoms are laid out by construction: the header of a phantom is trusted for left-right when the
+  record ``dentalct phantom`` wrote next to it holds for its voxels - never because of its ID (a clinic scan run as
+  ``phantom:`` or ``pub:`` is a clinic scan).  Open-dataset IDs get no trust either.
 
 ``qa.orientation.status``: ``consistent`` (anatomy agrees and left-right is trusted), ``confirmed`` (the doctor
-confirmed the header of this very volume after a contradiction or where nothing else vouches for it; the
-problems it overrides are listed), ``unconfirmed`` (everything else - a contradiction, too little anatomy to
-judge, or a left-right nobody vouches for).  ``unconfirmed`` works like rule 3.6 and more: no tooth number, no output
+confirmed the header of this very volume where nothing else vouches for it, or after a contradiction of the
+labels the confirmation names in ``acknowledges``; the problems it overrides are listed), ``unconfirmed``
+(everything else - a contradiction nobody acknowledged, too little anatomy to judge, or a left-right nobody
+vouches for).  ``unconfirmed`` works like rule 3.6 and more: no tooth number, no output
 with a side, the ``unnumbered_unsided`` mask, no geometric export.
 """
 
@@ -24,6 +26,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import SimpleITK as sitk
 import yaml
 
@@ -31,9 +34,15 @@ from .. import labels as L
 from ..params import config_dir
 
 CONFIRMATION_SCHEMA = "ct_orientation_confirmation.v1"
-TRUSTED_KINDS = {"phantom": "synthetic phantom (laid out by construction)",
-                 "public": "open dataset (orientation checked by anatomy at import)"}
+PHANTOM_SCHEMA = "ct_phantom.v1"
+ROLES = ("doctor",)                   # who may confirm (phase 2, 2.2: "лікар підтвердив")
 STATUSES = ("consistent", "confirmed", "unconfirmed")
+# what a plain confirmation covers - the doctor looked at the volume; a contradiction of the labels needs the
+# doctor to have seen it and say so (``acknowledges``)
+# (a phantom: ID without the record of ``dentalct phantom`` is not covered: it is a clinic scan in disguise or a
+# broken phantom - write the phantom again)
+COVERED_BY_LOOKING = ("lr_no_device_profile", "lr_header_not_verified", "anatomy_not_enough:si",
+                      "anatomy_not_enough:ap", "check_failed")
 
 
 # ----------------------------------------------------------------------------------------------
@@ -65,16 +74,33 @@ def match_profile(device: dict | None, profiles: list[dict]) -> dict | None:
         pm, pmod = norm(m.get("manufacturer")), norm(m.get("model"))
         if "verify" in (pm, pmod) or not pm or not pmod:
             continue
+        sw = norm(m.get("software_versions"))
+        if sw == "verify" or (sw and sw != norm((device or {}).get("software_versions"))):
+            continue                          # the export path is part of the match when the profile names it
         if (pm, pmod) == (man, mod):
             return prof
     return None
 
 
+def profiles_digest(directory=None) -> str:
+    """sha256 of the device profiles in force (file names and contents): part of a predict record's configuration."""
+    import hashlib
+
+    h = hashlib.sha256()
+    d = config_dir(directory) / "devices"
+    for p in sorted(d.glob("*.yaml")) if d.is_dir() else []:
+        h.update(p.name.encode() + b"\0" + p.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
 def lr_verified(profile: dict | None) -> bool:
-    """True only for a profile with a passed asymmetric-phantom test for left-right (who and which record)."""
+    """True only for a profile with a passed asymmetric-phantom test for left-right: its record, and the export
+    path it covers (the decision of 06.11 names the device *and* the export path; ``verify`` is no path)."""
     o = (profile or {}).get("orientation") or {}
     v = o.get("lr_phantom_test") or {}
-    return bool(o.get("lr_header_verified")) and v.get("result") == "passed" and bool(v.get("record"))
+    path = str(v.get("export_path") or "").strip().lower()
+    return bool(o.get("lr_header_verified")) and v.get("result") == "passed" and bool(v.get("record")) and \
+        bool(path) and path != "verify"
 
 
 # ----------------------------------------------------------------------------------------------
@@ -92,24 +118,30 @@ def confirmation_path(image_path) -> Path:
 
 def read_confirmation(image_path) -> dict | None:
     p = confirmation_path(image_path)
-    if not p.is_file():
-        return None
-    doc = json.loads(p.read_text(encoding="utf-8"))
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+    except (ValueError, UnicodeDecodeError):
+        return None                           # a broken record confirms nothing
     return doc if isinstance(doc, dict) and doc.get("schema_version") == CONFIRMATION_SCHEMA else None
 
 
-def confirmation(study_id: str, volume_sha256: str, user: str, role: str, event_id: str) -> dict:
-    """The record ``confirm-orientation`` writes: who (a clinician's ID and role), the event, and the volume it
-    holds for (its voxel digest), so that it never carries over to another volume.  ``predict`` adds the digest of
-    the volume it derives from it (``derived``), so the confirmation also holds for that one.  No date: the day
-    of a review can be the day of the visit (PS3.15 counts dates as identifying)."""
+def confirmation(study_id: str, volume_sha256: str, user: str, role: str, event_id: str,
+                 contradictions: list[str] | tuple = ()) -> dict:
+    """The record ``confirm-orientation`` writes: who (a clinician's ID and role), the event, the volume it holds
+    for (its voxel digest, so that it never carries over to another volume) and the contradictions of the labels
+    the doctor saw and accepts (``acknowledges``: axes ``si``, ``ap``, ``lr``); a contradiction found later and not
+    acknowledged needs a new confirmation.  ``predict`` adds the digest of the volume it derives from it
+    (``derived``).  No date: the day of a review can be the day of the visit (PS3.15 counts dates as identifying).
+    The event is an ID, not yet an entry of the review journal (R-REV-03)."""
     return {"schema_version": CONFIRMATION_SCHEMA, "study_id": study_id, "volume_sha256": volume_sha256,
             "statement": "the patient's left, right, up and front in this volume are as its header gives them",
+            "acknowledges": {"contradictions": sorted(set(contradictions))},
             "by": {"user": user, "role": role}, "event": {"id": event_id}, "derived": []}
 
 
 def with_derived(doc: dict, volume_sha256: str, by: str) -> dict:
-    """The confirmation extended to a volume made from the confirmed one (resampled, the same orientation)."""
+    """The confirmation (or phantom record) extended to a volume made from its volume (resampled, the same
+    orientation)."""
     derived = [d for d in doc.get("derived") or [] if d.get("volume_sha256") != volume_sha256]
     return {**doc, "derived": derived + [{"volume_sha256": volume_sha256, "by": by}]}
 
@@ -120,31 +152,92 @@ def holds_for(doc: dict | None, volume_sha256s, study_id: str | None = None) -> 
     digests = {d.get("volume_sha256")} | {x.get("volume_sha256") for x in d.get("derived") or []}
     wanted = {volume_sha256s} if isinstance(volume_sha256s, str) else set(volume_sha256s or ())
     return d.get("schema_version") == CONFIRMATION_SCHEMA and bool(wanted & (digests - {None})) and \
-        (study_id is None or d.get("study_id") == study_id) and bool((d.get("by") or {}).get("role")) and \
+        (study_id is None or d.get("study_id") == study_id) and (d.get("by") or {}).get("role") in ROLES and \
         bool((d.get("by") or {}).get("user")) and bool((d.get("event") or {}).get("id"))
+
+
+def covers(doc: dict, problems: list[str]) -> bool:
+    """Every problem is one a doctor's look settles, or a contradiction the doctor acknowledged."""
+    acked = set(((doc or {}).get("acknowledges") or {}).get("contradictions") or [])
+    for p in problems:
+        if p in COVERED_BY_LOOKING:
+            continue
+        if p.startswith("anatomy_contradicts_header:") and p.split(":", 1)[1] in acked:
+            continue
+        return False
+    return True
+
+
+# ----------------------------------------------------------------------------------------------
+# Phantoms: trusted by their record, not by their ID
+# ----------------------------------------------------------------------------------------------
+
+def phantom_record_path(image_path) -> Path:
+    from ..ids import strip_volume_name
+    from ..io import strip_volume_ext
+
+    p = Path(image_path)
+    return p.with_name(strip_volume_name(strip_volume_ext(p.name)) + "_phantom.json")
+
+
+def phantom_record(study_id: str, volume_sha256: str, labels_sha256: str) -> dict:
+    """What ``dentalct phantom`` writes next to a phantom: the digests of the volume and the label map it made."""
+    return {"schema_version": PHANTOM_SCHEMA, "study_id": study_id, "volume_sha256": volume_sha256,
+            "labels_sha256": labels_sha256, "derived": []}
+
+
+def read_phantom_record(image_path) -> dict | None:
+    p = phantom_record_path(image_path)
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return doc if isinstance(doc, dict) and doc.get("schema_version") == PHANTOM_SCHEMA else None
+
+
+def phantom_holds(doc: dict | None, digests, study_id: str | None = None) -> bool:
+    """The record holds for one of these volume digests: the phantom's volume or a volume ``predict`` made from it
+    (``derived``).  The voxels bind it, not the ID (``study_id`` is not compared: the same phantom may run as
+    ``phantom:<name>`` or under its file name).  ``labels_sha256`` only says which label map came with it."""
+    d = doc or {}
+    wanted = {digests} if isinstance(digests, str) else set(digests or ())
+    have = {d.get("volume_sha256")} | {x.get("volume_sha256") for x in d.get("derived") or [] if isinstance(x, dict)}
+    return d.get("schema_version") == PHANTOM_SCHEMA and bool(wanted & (have - {None}))
 
 
 # ----------------------------------------------------------------------------------------------
 # The check
 # ----------------------------------------------------------------------------------------------
 
-def anatomy(labels: sitk.Image) -> dict:
+def anatomy(labels: sitk.Image, image: sitk.Image | None = None) -> dict:
     """Which axes the labels contradict: ``{"lr": bool|None, "si": ..., "ap": ...}`` (True = flipped, None = not
-    enough anatomy to tell)."""
+    enough anatomy to tell).  ``image``: the grey volume on the same grid - a volume of one jaw is judged up-down
+    by where the enamel lies, which only the grey values show; without it that axis is not judged."""
     from ..preprocess import check_label_orientation
 
     lbl = L.to_v1(sitk.GetArrayFromImage(labels))
-    f = check_label_orientation(lbl, labels)
-    return {"lr": f.get("lr_flipped"), "si": f.get("si_flipped"), "ap": f.get("ap_flipped")}
+    if image is not None and image.GetSize() != labels.GetSize():
+        image = None
+    f = check_label_orientation(lbl, image if image is not None else labels)
+    out = {"lr": f.get("lr_flipped"), "si": f.get("si_flipped"), "ap": f.get("ap_flipped")}
+    present = set(np.unique(lbl).tolist())
+    upper = {L.MAXILLA} | {v for v in L.PERMANENT_FDI if L.jaw_of(v) == "upper"}
+    lower = {L.MANDIBLE} | {v for v in L.PERMANENT_FDI if L.jaw_of(v) == "lower"}
+    if image is None and not (present & upper and present & lower):
+        out["si"] = None                      # one jaw and no grey values: the enamel vote would read label values
+    return out
 
 
 def assess(labels: sitk.Image, *, study_kind: str, device: dict | None = None, confirmation_doc: dict | None = None,
            volume_sha256=None, study_id: str | None = None, profiles: list[dict] | None = None,
-           config=None) -> dict:
+           config=None, image: sitk.Image | None = None, phantom_doc: dict | None = None,
+           trust_phantom_id: bool = False) -> dict:
     """``qa.orientation`` of a study (see the module docstring).  ``volume_sha256``: the digest (or digests) of
-    the volume analysed, which a confirmation must hold for."""
+    the volume analysed, which a confirmation or a phantom record must hold for.  A phantom is trusted for
+    left-right by the record ``dentalct phantom`` wrote for this very volume (``phantom_doc``); a library call may
+    vouch for its own phantom (``trust_phantom_id``) - the CLI never does.  Open-dataset IDs are not trusted."""
     try:
-        flips = anatomy(labels)
+        flips = anatomy(labels, image)
         failed = None
     except Exception as exc:  # noqa: BLE001 - a check that cannot run must not let the sides through
         flips, failed = {"lr": None, "si": None, "ap": None}, type(exc).__name__
@@ -158,8 +251,12 @@ def assess(labels: sitk.Image, *, study_kind: str, device: dict | None = None, c
             problems.append(f"anatomy_not_enough:{ax}")
     if flips["lr"] is True:
         problems.append("anatomy_contradicts_header:lr")
-    if study_kind in TRUSTED_KINDS:
-        lr = {"source": "header", "trusted_because": TRUSTED_KINDS[study_kind]}
+    if study_kind == "phantom" and (trust_phantom_id or phantom_holds(phantom_doc, volume_sha256, study_id)):
+        lr = {"source": "header", "trusted_because": "synthetic phantom, laid out by construction" +
+              (" (library call)" if trust_phantom_id else " (its record)")}
+    elif study_kind == "phantom":
+        lr = {"source": None, "trusted_because": None}
+        problems.append("lr_phantom_without_record")
     else:
         profiles = load_profiles(config) if profiles is None else profiles
         prof = match_profile(device, profiles)
@@ -177,14 +274,16 @@ def assess(labels: sitk.Image, *, study_kind: str, device: dict | None = None, c
     valid = holds_for(conf, volume_sha256, study_id)
     if not problems:
         out["status"] = "consistent"
-    elif valid:
-        # the doctor vouches for the header after a contradiction or where the anatomy cannot tell (phase 2, 2.2)
+    elif valid and covers(conf, problems):
+        # the doctor vouches for the header after a contradiction they saw, or where the anatomy cannot tell
         out["status"] = "confirmed"
         out["confirmed_by"] = {"role": conf["by"]["role"], "event": conf["event"]["id"]}
         out["overrides"] = list(problems)
     else:
         out["status"] = "unconfirmed"
         out["reasons"] = ["orientation_unconfirmed"]
+        if valid:
+            out["confirmation_does_not_cover"] = [p for p in problems if not covers(conf, [p])]
     return out
 
 

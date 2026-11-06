@@ -25,7 +25,7 @@ def analysis(phantom):
     """The package configuration: every parameter pending, so every verdict is disabled."""
     from dentalct.analysis import analyze_case
 
-    return analyze_case(phantom.hu, phantom.labels, "phantom:main", log=lambda *a: None)
+    return analyze_case(phantom.hu, phantom.labels, "phantom:main", trust_phantom_id=True, log=lambda *a: None)
 
 
 @pytest.fixture(scope="session")
@@ -40,7 +40,7 @@ def analysis_approved(phantom, approved_params):
     """The same phantom with every parameter approved: the verdicts are given."""
     from dentalct.analysis import analyze_case
 
-    return analyze_case(phantom.hu, phantom.labels, "phantom:approved", log=lambda *a: None,
+    return analyze_case(phantom.hu, phantom.labels, "phantom:approved", trust_phantom_id=True, log=lambda *a: None,
                         params=approved_params)
 
 

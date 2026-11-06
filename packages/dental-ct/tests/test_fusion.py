@@ -5,6 +5,16 @@ from dentalct.fusion import fuse, renumber_from_scan, rotation_deg
 from dentalct.synthetic import ios_crowns, random_rigid, write_ios_crowns
 
 
+def _cleared(labels) -> dict:
+    """The qa records of a pass without the analysis, which fuse() requires (S6): an adult, the phantom's own
+    orientation."""
+    from dentalct.qa import dentition as DQ
+    from dentalct.qa import orientation as OQ
+
+    return {"dentition": DQ.assess(labels, "040Y"),
+            "orientation": OQ.assess(labels, study_kind="phantom", trust_phantom_id=True)}
+
+
 def test_fusion_recovers_transform(phantom, analysis, tmp_path):
     T = random_rigid(np.random.default_rng(7), 25, 30)
     write_ios_crowns(ios_crowns(phantom, transform=T), tmp_path / "scan", "PH")
@@ -45,7 +55,7 @@ def test_numbering_from_scan(phantom, tmp_path):
     bad = sitk.GetImageFromArray(lbl)
     bad.CopyInformation(phantom.labels)
     write_ios_crowns(ios_crowns(phantom), tmp_path / "scan", "PH")
-    res = fuse(bad, [tmp_path / "scan"], tmp_path / "out", "PH", log=lambda *a: None)
+    res = fuse(bad, [tmp_path / "scan"], tmp_path / "out", "PH", log=lambda *a: None, **_cleared(bad))
     dis = {(d["scan"], d["cbct"]) for d in res["upper"]["numbering_disagreements"]}
     assert dis == {(12, 13), (13, 12)}
     # numbering pass without the analysis: no planner export (its statuses come from the analysis)
@@ -67,7 +77,8 @@ def test_tooth_moved_between_cbct_and_scan(phantom, tmp_path):
     R = np.array([[np.cos(th), -np.sin(th), 0], [np.sin(th), np.cos(th), 0], [0, 0, 1]])
     crowns["upper"][11] = ((V - c) @ R.T + c + np.array([0, -1.0, 0]), F)
     write_ios_crowns(crowns, tmp_path / "scan", "PH")
-    res = fuse(phantom.labels, [tmp_path / "scan"], tmp_path / "out", "PH", log=lambda *a: None)
+    res = fuse(phantom.labels, [tmp_path / "scan"], tmp_path / "out", "PH", log=lambda *a: None,
+               **_cleared(phantom.labels))
     e = res["upper"]["teeth"][11]
     assert e["moved_mm"] > 0.6 and "tooth position differs between CBCT and scan" in e["flags"]
     assert e["residual_after_tooth_icp_mm"] < 0.25
