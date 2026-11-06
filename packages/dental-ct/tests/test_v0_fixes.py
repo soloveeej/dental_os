@@ -501,10 +501,20 @@ def test_second_study_of_a_patient_is_not_merged():
     assert parse_study_id("pub:toothfairy3:P042").kind == "public"
 
 
-@pytest.mark.parametrize("name", ["Ivanov_2024.nii.gz", "demo.nii.gz", "q7k2m9xa_cbct.nii.gz", "scan.nii"])
+@pytest.mark.parametrize("name", ["Ivanov_2024.nii.gz", "demo.nii.gz", "q7k2m9xa_cbct.nii.gz", "scan.nii",
+                                  "12345678_cbct.nii.gz"])           # m7: eight digits read as a card number
 def test_raw_file_names_are_refused(name):
     with pytest.raises(StudyIdError):
         study_id_from_path(name)
+
+
+def test_new_pseudonyms_always_hold_a_capital(monkeypatch):
+    """m7: a pseudonym of eight digits would read as a card number - the anonymiser never makes one."""
+    from dentalct import anonymize
+
+    draws = iter("12345678" + "1234567A")
+    monkeypatch.setattr(anonymize.secrets, "choice", lambda alphabet: next(draws))
+    assert anonymize.new_id(set()) == "1234567A"
 
 
 def test_an_open_dataset_id_may_not_hide_a_clinic_pseudonym():
@@ -536,7 +546,7 @@ def test_cli_analyze_writes_versioned_outputs_named_after_the_study(tmp_path, sm
     from dentalct.io import read_image, write_json
     from dentalct.qa import orientation as OQ
 
-    img, lbl = tmp_path / "phantom-e2e_cbct.nii.gz", tmp_path / "phantom-e2e_labels.nii.gz"
+    img, lbl = tmp_path / "phantom-e2e_cbct.nii.gz", tmp_path / "phantom-e2e_cbct_labels.nii.gz"
     write_image(small_phantom.raw(), img)
     write_image(small_phantom.labels, lbl)
     # what `dentalct phantom` writes with a phantom: the record that lets its left-right be trusted (C4)

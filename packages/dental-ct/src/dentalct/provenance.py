@@ -65,9 +65,10 @@ def file_digest(path) -> str:
 
 def build(sid: StudyId, P: Params, reasons: Reasons, *, mode: str, image: sitk.Image | None = None,
           labels: sitk.Image | None = None, model: dict | None = None, labels_source: str = "file",
-          extra_inputs: dict | None = None) -> dict:
+          extra_inputs: dict | None = None, devices_sha256: str | None = None) -> dict:
     """The ``provenance`` block.  ``model``: ``{"sha256", "kind", "file", "device"}`` when a model made the
-    label map (``labels_source="model"``)."""
+    label map (``labels_source="model"``); ``devices_sha256``: the device profiles in force (they decide whether
+    left-right is trusted, m-6)."""
     if mode not in MODES:
         raise ProvenanceError(f"mode must be one of {MODES}")
     inputs = {}
@@ -80,6 +81,8 @@ def build(sid: StudyId, P: Params, reasons: Reasons, *, mode: str, image: sitk.I
            "research_use_only": mode == "research", "labels_source": labels_source, "inputs": inputs,
            "model": model, "configs": {"thresholds.yaml": P.sha256, "reasons.yaml": reasons.sha256},
            "parameters": P.snapshot()}
+    if devices_sha256:
+        out["configs"]["devices"] = devices_sha256
     return out
 
 

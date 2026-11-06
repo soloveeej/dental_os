@@ -119,7 +119,10 @@ def test_deface_takes_only_predict_s_own_segmentation(tmp_path, ph):
     assert run(inp) == 2                                            # the volume itself as the map
     other = anon / "ZZZZZZZZ_cbct_labels.nii.gz"
     write_image(ph.labels, other)
-    assert run(other) == 2                                          # another study's map
+    with pytest.raises(SystemExit, match="named for study ZZZZZZZZ_cbct"):
+        run(other)                                                  # another study's map
+    with pytest.raises(SystemExit, match="folder of its own"):     # m-5: never over the anonymised volume
+        cli.main(["deface", str(inp), "--labels", str(lab), "--out", str(anon)])
     edited = sitk.GetArrayFromImage(ph.labels).copy()
     edited[edited > 0] = 1                                          # "keep everything"
     img = sitk.GetImageFromArray(edited)
@@ -165,7 +168,7 @@ def _manifest(rows, path, fields=None):
 
 
 ROW = {"anon_id": "ABCDEFGH", "tag": "cbct", "file": "ABCDEFGH_cbct.nii.gz", "sex": "F", "age": "040Y",
-       "manufacturer": "SYNTHETIC", "model": "PHANTOM", "kvp": "85", "spacing_mm": "0.6;0.6;0.6",
+       "manufacturer": "", "model": "", "kvp": "85", "spacing_mm": "0.6;0.6;0.6",
        "size_xyz": "200;184;160", "fov_mm": "120;110;96", "pixel_type": "16-bit signed integer",
        "days_from_first_cbct": "0", "warnings": "age unknown: the dentition check relies on the image alone"}
 
@@ -178,7 +181,9 @@ ROW = {"anon_id": "ABCDEFGH", "tag": "cbct", "file": "ABCDEFGH_cbct.nii.gz", "se
     ("sidecar_other_study", "no sidecar of this study"), ("sidecar_patient_name", "other content"),
     ("sidecar_no_digest", "not the file"), ("sidecar_bad_digest", "the defacing record"),
     ("sidecar_malformed", "no sidecar"), ("foreign_json", "without its volume"),
-    ("linked_dir", "a link"), ("linked_file", "a link"), ("nested", "not a file"),
+    ("linked_dir", "a link"), ("linked_file", "a link"), ("nested", "top level"), ("named_dir", "top level"),
+    ("sidecar_device_text", "the device's fields"), ("sidecar_labels_from", "the defacing record"),
+    ("sidecar_validation", "the defacing record"), ("manifest_device_text", "row(s)"),
     ("ids_as_manifest", "not the anonymiser's manifest"), ("manifest_extra_column", "not the anonymiser's manifest"),
     ("manifest_other_study", "row(s)"), ("manifest_free_text", "row(s)"), ("other_csv", "not a file")])
 def test_guard_refuses_whatever_is_not_a_defaced_volume(tmp_path, ph, change, why):
@@ -248,6 +253,16 @@ def test_guard_refuses_whatever_is_not_a_defaced_volume(tmp_path, ph, change, wh
     elif change == "nested":
         (share / "sub").mkdir()
         (share / "sub" / "ABCDEFGH_cbct.json").write_text(side_p.read_text(encoding="utf-8"), encoding="utf-8")
+    elif change == "named_dir":                 # m-1: a folder's name is free text too, even an empty folder
+        (share / "Kovalenko Olena 19900620 card 1234" / "nested empty").mkdir(parents=True)
+    elif change == "sidecar_device_text":       # m-2: device text no profile names
+        side["device"]["manufacturer"] = "Kovalenko Olena 19900620"
+    elif change == "sidecar_labels_from":
+        side["deidentification"]["defacing"]["labels_from"] = "Kovalenko"
+    elif change == "sidecar_validation":        # typed by hand: neither the record nor the policy follow it
+        side["deidentification"]["defacing"]["validation"] = "V-07 passed: (typed by hand)"
+    elif change == "manifest_device_text":
+        _manifest([{**ROW, "manufacturer": "Kovalenko Olena"}], share / "manifest_cbct.csv")
     elif change == "ids_as_manifest":
         shutil.copy(clinic / "ids.csv", share / "manifest_cbct.csv")
     elif change == "manifest_extra_column":
@@ -265,6 +280,7 @@ def test_guard_refuses_whatever_is_not_a_defaced_volume(tmp_path, ph, change, wh
     problems = guard_share(share)
     assert any(why in p for p in problems), (change, problems)
     assert not any(w in p for p in problems for w in ("Kovalenko", "notes", "slice", "IM000001", "cases")), problems
+    assert any("V-07" in p for p in transfer_refusals(share))         # the policy is the release's, not a field
 
 
 def test_guard_passes_the_anonymiser_s_manifest(tmp_path, ph):

@@ -93,14 +93,36 @@ def profiles_digest(directory=None) -> str:
     return h.hexdigest()
 
 
+def _set(value) -> bool:
+    v = str(value or "").strip().lower()
+    return bool(v) and v != "verify"
+
+
 def lr_verified(profile: dict | None) -> bool:
-    """True only for a profile with a passed asymmetric-phantom test for left-right: its record, and the export
-    path it covers (the decision of 06.11 names the device *and* the export path; ``verify`` is no path)."""
+    """True only for a profile with a passed asymmetric-phantom test for left-right: its record, the export path it
+    covers, and a ``match`` that pins that path - the software version of the export (the decision of 06.11 names
+    the device *and* the export path: a profile without the version would trust every export of the device, S-5);
+    ``verify`` is no value."""
     o = (profile or {}).get("orientation") or {}
     v = o.get("lr_phantom_test") or {}
-    path = str(v.get("export_path") or "").strip().lower()
+    m = (profile or {}).get("match") or {}
     return bool(o.get("lr_header_verified")) and v.get("result") == "passed" and bool(v.get("record")) and \
-        bool(path) and path != "verify"
+        _set(v.get("export_path")) and all(_set(m.get(k)) for k in ("manufacturer", "model", "software_versions"))
+
+
+def profile_errors(directory=None) -> list[str]:
+    """What ``check-config`` refuses in the device profiles: a profile that marks left-right as verified without
+    everything ``lr_verified`` needs (a passed test, its record, the export path, and header strings and a software
+    version that pin it)."""
+    out = []
+    for prof in load_profiles(directory):
+        o = prof.get("orientation") or {}
+        if o.get("lr_header_verified") and not lr_verified(prof):
+            out.append(f"devices/{prof.get('_file')}: lr_header_verified without a passed phantom test, its record, "
+                       "its export path and match strings (manufacturer, model, software_versions) that pin that path")
+        if (o.get("lr_phantom_test") or {}).get("result") not in ("passed", "failed", "not_done"):
+            out.append(f"devices/{prof.get('_file')}: lr_phantom_test.result must be passed, failed or not_done")
+    return out
 
 
 # ----------------------------------------------------------------------------------------------
@@ -134,7 +156,7 @@ def confirmation(study_id: str, volume_sha256: str, user: str, role: str, event_
     (``derived``).  No date: the day of a review can be the day of the visit (PS3.15 counts dates as identifying).
     The event is an ID, not yet an entry of the review journal (R-REV-03)."""
     return {"schema_version": CONFIRMATION_SCHEMA, "study_id": study_id, "volume_sha256": volume_sha256,
-            "statement": "the patient's left, right, up and front in this volume are as its header gives them",
+            "statement": "the patient's orientation in this volume, on all three axes, is as its header gives it",
             "acknowledges": {"contradictions": sorted(set(contradictions))},
             "by": {"user": user, "role": role}, "event": {"id": event_id}, "derived": []}
 

@@ -95,7 +95,8 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
         why = (["dentition " + str(dent.get("type", "unknown"))] if DQ.blocked(dent) else []) + \
             (["orientation unconfirmed"] if OQ.unconfirmed(ori) else [])
         log(f"[analyze] {sid.study_id}: {' and '.join(why)} - no tooth numbers, teeth or planes in the outputs")
-        return _blocked_result(case, image, labels, sid, P, reasons, mode, dent, opt, ori)
+        return _blocked_result(case, image, labels, sid, P, reasons, mode, dent, opt, ori,
+                               devices_sha256=OQ.profiles_digest(config_dir))
     unnumbered = [v for v in L.UNNUMBERED_TEETH if v in case.present]
     if unnumbered:
         log("[analyze] unnumbered teeth in the label map: run post-processing or fusion first; "
@@ -225,7 +226,8 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
         # "no lesion" (R-MIG-04, H11)
         result["not_assessed"] = {"periapical_lucency": ["research_only"], "pulp_visibility": ["research_only"]}
     result["flags"] = FD.collect_flags(result)
-    prov = PV.build(sid, P, reasons, mode=mode, image=image, labels=labels)
+    prov = PV.build(sid, P, reasons, mode=mode, image=image, labels=labels,
+                    devices_sha256=OQ.profiles_digest(config_dir))
     result = PV.stamp(result, "analysis", sid, prov)
     log(f"[analyze] done in {time.time() - t0:.1f} s: {len(result['flags'])} flags")
     result["_case"] = case
@@ -235,7 +237,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
 
 
 def _blocked_result(case: Case, image, labels, sid: StudyId, P: Params, reasons, mode: str, dent: dict,
-                    opt: dict, ori: dict | None = None) -> dict:
+                    opt: dict, ori: dict | None = None, devices_sha256: str | None = None) -> dict:
     """The result under rule 3.6 (R-QA-08) or an unconfirmed orientation (R-QA-04; phase 2, section 2.3, rules 1
     and 2): no tooth, plane, pair, site, tooth number or side; what depends on neither (the airway) is measured;
     QA is limited; every output that depends on them is not assessed with the reasons."""
@@ -265,7 +267,7 @@ def _blocked_result(case: Case, image, labels, sid: StudyId, P: Params, reasons,
     }
     if mode == "clinical":
         result["not_assessed"].update({"periapical_lucency": ["research_only"], "pulp_visibility": ["research_only"]})
-    prov = PV.build(sid, P, reasons, mode=mode, image=image, labels=labels)
+    prov = PV.build(sid, P, reasons, mode=mode, image=image, labels=labels, devices_sha256=devices_sha256)
     result = PV.stamp(result, "analysis", sid, prov)
     result["_case"] = case
     result["_frames"] = {}

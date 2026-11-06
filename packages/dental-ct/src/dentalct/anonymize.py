@@ -85,9 +85,10 @@ def _write_cases(path: Path, rows: list[dict]) -> None:
 
 
 def new_id(used: set) -> str:
+    """A new pseudonym: 8 capitals or digits, at least one capital (eight digits would read as a card number)."""
     while True:
         cid = "".join(secrets.choice(_ALPHABET) for _ in range(8))
-        if cid not in used:
+        if cid not in used and not cid.isdigit():
             used.add(cid)
             return cid
 
@@ -229,6 +230,13 @@ def _min_max(img: sitk.Image) -> tuple[float, float]:
     f = sitk.MinimumMaximumImageFilter()
     f.Execute(img)
     return f.GetMinimum(), f.GetMaximum()
+
+
+def _voxels(img) -> str:
+    """sha256 of a volume's voxels and geometry (the same digest the outputs record)."""
+    from .provenance import image_digest
+
+    return image_digest(img)
 
 
 def _hash_files(files: list[str]) -> str:
@@ -388,6 +396,18 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                 # would overwrite the earlier study)
                 rows_of_id = [r for r in private_rows + priv_rows if r["anon_id"] == anon]
                 tag = next((r["tag"] for r in rows_of_id if r.get("sha256") == sha and r.get("tag")), None)
+                study_uid = dates.get("StudyInstanceUID", "")
+                same = None if tag or not (study_uid and series_uid) else next(
+                    (r for r in rows_of_id if r.get("tag") and r.get("study_uid") == study_uid
+                     and r.get("series_uid") == series_uid), None)
+                if same is not None:
+                    # the same study and series exported again (other file bytes): its own tag (m-3), unless its
+                    # voxels differ from the volume already written - then nothing is overwritten
+                    prev = dst / f"{anon}_{same['tag']}.nii.gz"
+                    if prev.is_file() and _voxels(sitk.ReadImage(str(prev))) != _voxels(_to_storage_type(img)):
+                        raise AnonymizeError("the same study and series again, with other voxels: check the export "
+                                             "(nothing overwritten)")
+                    tag = same["tag"]
                 if tag is None:
                     taken = {r.get("tag") for r in rows_of_id}
                     n = 1

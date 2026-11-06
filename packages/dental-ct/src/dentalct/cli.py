@@ -23,27 +23,43 @@ def _log(*a):
     print(*a, flush=True)
 
 
-def _study(study_id, path):
-    """Study ID from --study-id or from an anonymised file name; anything else stops the command.  A clinic
-    volume (its name an anonymiser ID, or the anonymiser's sidecar next to it) never runs as a phantom or an
-    open-dataset case: those IDs would drop its age and the clinic's rules (C4)."""
+def _study(study_id, path, *others):
+    """Study ID from --study-id or from an anonymised file name; anything else stops the command.  Every file of
+    the command must belong to that study (C4, S-2, S-3): a file named for another study, or next to the
+    anonymiser's sidecar of another study, stops it - another ID would drop that study's age, or pair one study's
+    label map with another's volume and records.  ``others`` (a label map) must be named for the study unless
+    --study-id names it.  A clinic volume (an anonymiser name or sidecar) never runs as a phantom or an
+    open-dataset case."""
     from . import volmeta
-    from .ids import CLINIC, StudyIdError, parse_study_id, strip_volume_name, study_id_from_path
-    from .io import strip_volume_ext
+    from .ids import StudyIdError, parse_study_id, study_id_from_path
 
     try:
         sid = parse_study_id(study_id) if study_id else study_id_from_path(path)
     except StudyIdError as exc:
         raise SystemExit(f"error: {exc}") from None
-    if sid.kind in ("phantom", "public") and path is not None:
-        p = Path(path)
+    for k, p in enumerate(p for p in (path, *others) if p is not None):
+        p = Path(p)
+        what = "the input" if k == 0 else "the label map"
         try:
-            clinic_sidecar = volmeta.read_sidecar(p) is not None
+            named = study_id_from_path(p)
+        except StudyIdError:
+            named = None
+        try:
+            meta = volmeta.read_sidecar(p)
         except ValueError:
-            clinic_sidecar = True                 # a sidecar that cannot be read is no proof of a phantom
-        if CLINIC.match(strip_volume_name(strip_volume_ext(p.name))) or clinic_sidecar:
+            raise SystemExit(f"error: the anonymiser's sidecar next to {what} cannot be read") from None
+        if sid.kind in ("phantom", "public") and (meta is not None or (named is not None and named.kind == "clinic")):
             raise SystemExit(f"error: {sid.study_id} names a clinic volume (an anonymiser ID or the anonymiser's "
                              "sidecar): it runs under its own study ID")
+        if named is None and k > 0 and not study_id:
+            raise SystemExit(f"error: {what} is not named for study {sid.study_id} (<ID>_labels.nii.gz): a map of "
+                             "another study would take this study's age and records")
+        if named is not None and named.study_id != sid.study_id:
+            raise SystemExit(f"error: {what} is named for study {named.study_id}, not {sid.study_id}: one command "
+                             "runs one study")
+        if meta is not None and meta.get("study_id") != sid.study_id:
+            raise SystemExit(f"error: the anonymiser's sidecar next to {what} names another study than "
+                             f"{sid.study_id}: its age would be dropped")
     return sid
 
 
@@ -100,7 +116,8 @@ def cmd_phantom(a):
     out.mkdir(parents=True, exist_ok=True)
     stem = f"phantom-{a.name}"
     ph = make_phantom(PhantomConfig(spacing=a.spacing, seed=a.seed))
-    vol, lab = out / f"{stem}_cbct.nii.gz", out / f"{stem}_labels.nii.gz"
+    # the label map named for the same study as the volume (phantom:<name>_cbct), as predict names its map
+    vol, lab = out / f"{stem}_cbct.nii.gz", out / f"{stem}_cbct_labels.nii.gz"
     write_image(ph.raw(), vol)
     write_image(ph.labels, lab)
     # the phantom is laid out by construction: this record (bound to its voxels) is what lets its left-right be
@@ -115,8 +132,7 @@ def cmd_phantom(a):
         T = random_rigid(np.random.default_rng(a.seed + 1))
         write_ios_crowns(ios_crowns(ph, transform=T), out / "scan", stem)
         (out / "scan" / "true_transform_cbct_to_scan.json").write_text(json.dumps(T.tolist()))
-    _log(f"phantom written to {out}; analyse it with: dentalct analyze --image {out / (stem + '_cbct.nii.gz')} "
-         f"--labels {out / (stem + '_labels.nii.gz')} --out <folder>")
+    _log(f"phantom written to {out}; analyse it with: dentalct analyze --image {vol} --labels {lab} --out <folder>")
     return 0
 
 
@@ -330,7 +346,9 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     # LPS + HU-like grey scale (no-op for volumes written by `predict`)
     prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True)
     image = prep.image
-    labels = prepare_labels(sitk.ReadImage(str(labels_path)), image)
+    raw_labels = sitk.ReadImage(str(labels_path))
+    labels = prepare_labels(raw_labels, image)
+    files_sha = {"image_file_sha256": PV.file_digest(image_path), "labels_file_sha256": PV.file_digest(labels_path)}
     model, labels_source = PV.model_info(seg_info)
     seg_inputs = ((seg_info or {}).get("provenance") or {}).get("inputs", {})
     labels_sha = PV.image_digest(labels)
@@ -351,7 +369,10 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
                                                               "the anonymiser's sidecar has none")
              + "): the dentition check uses the image alone")
     seg_dent = ((seg_info or {}).get("qa") or {}).get("dentition")
-    dent = seg_dent if seg_dent and own_map else DQ.assess(labels, patient.get("age"), P, age_source=age_source)
+    # predict's verdict holds only with the age it was made with: an age that arrived since is checked (S-4)
+    same_age = ((seg_dent or {}).get("age") or {}).get("value") == (patient.get("age") or None)
+    dent = seg_dent if seg_dent and own_map and same_age else \
+        DQ.assess(labels, patient.get("age"), P, age_source=age_source)
 
     # the volume a confirmation must hold for: the volume analysed, and the scan predict read when this image is
     # the one predict wrote from it
@@ -361,6 +382,9 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
         digests.add(seg_inputs["input_sha256"])
     conf = OQ.read_confirmation(image_path) or OQ.read_confirmation(labels_path)
     phantom = OQ.read_phantom_record(image_path) or OQ.read_phantom_record(labels_path)
+    if phantom is not None and not (PV.image_digest(raw_labels) == phantom.get("labels_sha256") or
+                                    (own_map and OQ.phantom_holds(phantom, seg_inputs.get("input_sha256") or ""))):
+        phantom = None          # a phantom vouches only for its own label map, or for predict's map of it (S-2)
 
     def check_orientation(lbls):
         return OQ.assess(lbls, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
@@ -394,23 +418,36 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
                 _log("[fusion] with the numbering from the scan, rule 3.6 or the orientation check blocks the "
                      "study: no renumbered label map, no fusion; the analysis is blocked")
                 scans = []
+                dent, ori = dent2, ori2           # the block of the scan's numbering; the analysed map stays (m-4)
             else:
                 for line in held:
                     _log(line)
                 _log(f"[fusion] CBCT teeth renumbered from the scan: {changes}")
                 write_image(new_labels, out / f"{stem}_labels_scan_numbering.nii.gz")
                 renumbered = True
-            labels, dent, ori = new_labels, dent2, ori2
+                labels, dent, ori = new_labels, dent2, ori2
         else:
             for line in held:
                 _log(line)
+    # predict's own files keep no number the analysis takes away (S-1): a block decided only now (the scan's
+    # numbering, an age predict did not have) withdraws them; a renumbering supersedes predict's map
+    if own_map and not (DQ.blocked(seg_dent) or OQ.unconfirmed(seg_ori)) and (DQ.blocked(dent) or OQ.unconfirmed(ori)):
+        from .predict import withdraw_numbers
+
+        if withdraw_numbers(labels_path, dent, ori, log=_log):
+            # the blocked analysis is made of the map as it now is on disk: its provenance names that file (m-4)
+            labels = prepare_labels(sitk.ReadImage(str(labels_path)), image)
+            files_sha["labels_file_sha256"] = PV.file_digest(labels_path)
+    elif own_map and renumbered:
+        from .predict import mark_superseded
+
+        mark_superseded(labels_path, f"{stem}_labels_scan_numbering.nii.gz")
     result = analyze_case(image, labels, sid, log=_log, params=P, mode=mode, config_dir=config,
                           native_voxel_mm=native, patient=patient, dentition=dent, orientation=ori)
     prov = result["provenance"]
     prov["labels_source"] = labels_source
     prov["model"] = model if labels_source in ("model", "edited_after_model") else None
-    prov["inputs"]["image_file_sha256"] = PV.file_digest(image_path)
-    prov["inputs"]["labels_file_sha256"] = PV.file_digest(labels_path)
+    prov["inputs"].update(files_sha)
     prov["inputs"]["labels_renumbered_from_scan"] = renumbered
     if seg_inputs.get("input_sha256"):
         prov["inputs"]["scan_sha256"] = seg_inputs["input_sha256"]      # the volume predict read
@@ -432,7 +469,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
 
 
 def cmd_analyze(a):
-    sid = _study(a.study_id, a.image)
+    sid = _study(a.study_id, a.image, a.labels)
     _analyze(a.image, a.labels, a.out, sid, a.scan, a.renumber_from_scan, not a.no_figures, mode=a.mode,
              config=a.config, native_voxel_mm=a.native_voxel_mm)
     return 0
@@ -496,15 +533,15 @@ def cmd_deface(a):
     from .deface import DefaceError, check_segmentation_of, deface, defaced_sidecar, labels_on_grid, seal
     from .io import read_image, read_json, write_image, write_json
 
-    sid = _study(a.study_id, a.image)
-    lsid = _study(None, a.labels)
+    sid = _study(a.study_id, a.image, a.labels)
     out = Path(a.out)
     for private in ("ids.csv", "cbct_private.csv", "cbct_cases_private.csv"):
         if (out / private).exists():
             raise SystemExit(f"error: {private} is in the folder to share: it never holds the clinic's tables")
-    if lsid.study_id != sid.study_id:
-        _log("error: the label map is named for another study")
-        return 2
+    if out.resolve() in {Path(a.image).resolve().parent, Path(a.labels).resolve().parent}:
+        # the defaced files take the names of the anonymised ones: the share is a folder of its own (m-5)
+        raise SystemExit("error: --out is the folder of the volume or of its label map: the share is a folder of "
+                         "its own")
     image = read_image(a.image)
     raw_labels = sitk.ReadImage(str(a.labels))
     seg_path = Path(a.labels).with_name(f"{sid.file_stem}_segmentation.json")
@@ -575,7 +612,7 @@ def cmd_meshes(a):
     from .qa import dentition as DQ
     from .qa import orientation as OQ
 
-    sid = _study(a.case_id, a.image or a.labels)
+    sid = _study(a.case_id, a.image or a.labels, a.labels if a.image else None)
     P = load_params(a.config)
     labels = sitk.ReadImage(a.labels)
     present = {int(v) for v in np.unique(sitk.GetArrayViewFromImage(labels))}
@@ -589,11 +626,17 @@ def cmd_meshes(a):
     lab_sha = PV.image_digest(labels)
     meta = _sidecar_next_to(paths, sid)
     age = ((meta or {}).get("patient") or {}).get("age")
-    if seg_info and seg_inputs.get("labels_sha256") == lab_sha:
-        qa = seg_info.get("qa") or {}                 # predict's own map: its checks hold for it
-        dent, ori = qa.get("dentition"), qa.get("orientation")
+    own_map = bool(seg_info) and seg_inputs.get("labels_sha256") == lab_sha
+    if own_map and seg_info.get("superseded_by"):
+        _log(f"error: the scan's numbering replaced this map's numbers: take {seg_info['superseded_by']}")
+        return 2
+    qa = (seg_info or {}).get("qa") or {}
+    same_age = ((qa.get("dentition") or {}).get("age") or {}).get("value") == (age or None)
+    if own_map and same_age:
+        dent, ori = qa.get("dentition"), qa.get("orientation")     # predict's own map: its checks hold for it
     else:
-        # another map (corrected in 3D Slicer, a phantom's own labels): both checks on it
+        # another map (corrected in 3D Slicer, a phantom's own labels), or an age predict did not have: both
+        # checks on it
         image = None
         if a.image:
             from .io import read_image
@@ -607,6 +650,9 @@ def cmd_meshes(a):
             digests.add(PV.image_digest(image))
         conf = next((c for c in (OQ.read_confirmation(p) for p in paths) if c), None)
         phantom = next((c for c in (OQ.read_phantom_record(p) for p in paths) if c), None)
+        if phantom is not None and not (lab_sha == phantom.get("labels_sha256") or
+                                        (own_map and OQ.phantom_holds(phantom, seg_inputs.get("input_sha256") or ""))):
+            phantom = None      # a phantom vouches only for its own label map, or for predict's map of it (S-2)
         dent = DQ.assess(labels, age, P, age_source="sidecar" if age else None)
         ori = OQ.assess(labels, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
                         volume_sha256=digests, study_id=sid.study_id, config=a.config, image=image,
@@ -661,7 +707,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("phantom", help="synthetic CBCT + labels (+ DICOM, + scan crowns) for dry runs")
     s.add_argument("out")
-    s.add_argument("--name", default="demo", help="files are named phantom-<name>_... (study phantom:<name>)")
+    s.add_argument("--name", default="demo", help="files are named phantom-<name>_cbct... (study phantom:<name>_cbct)")
     s.add_argument("--spacing", type=float, default=0.4)
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--dicom", action="store_true")

@@ -113,13 +113,35 @@ def check_segmentation_of(volume: sitk.Image, labels: sitk.Image, seg_info: dict
         raise DefaceError("the label map is not the one predict wrote (edited or swapped): deface by predict's map")
 
 
+def known_device_strings(directory=None) -> set[str]:
+    """The header strings of the device profiles (``configs/devices``), ``verify`` excluded: the only device text a
+    share may carry (m-2: any other text could be anything; until OQ23 fills the profiles there is none)."""
+    from .qa.orientation import load_profiles
+
+    out = set()
+    for prof in load_profiles(directory):
+        for v in ((prof.get("match") or {}).values()):
+            t = str(v or "").strip().lower()
+            if t and t != "verify":
+                out.add(t)
+    return out
+
+
+def _known(value, known: set[str]) -> bool:
+    return value is None or (isinstance(value, str) and value.strip().lower() in known)
+
+
 def defaced_sidecar(meta: dict | None, study_id: str, defaced: sitk.Image, labels: sitk.Image, report: dict,
                     seg_input_sha256: str) -> dict:
-    """The sidecar of the defaced volume: the anonymiser's record with the defacing state (R-ANON-02).  The file
-    digests are added by ``seal`` once the files are written."""
+    """The sidecar of the defaced volume: the anonymiser's record with the defacing state (R-ANON-02); device
+    strings that no device profile names are left out (null).  The file digests are added by ``seal`` once the
+    files are written."""
     base = dict(meta or {"schema_version": volmeta.SCHEMA, "study_id": study_id})
     if base.get("study_id") != study_id:
         raise DefaceError("the sidecar belongs to another study")
+    known = known_device_strings()
+    if isinstance(base.get("device"), dict):
+        base["device"] = {k: (v if _known(v, known) else None) for k, v in base["device"].items()}
     base["deidentification"] = {**(base.get("deidentification") or {}), "defaced": True,
                                 "recognizable_visual_features": "NO", "defacing": {
                                     "method": report["method"], "volume_sha256": PV.image_digest(defaced),
@@ -189,6 +211,11 @@ def guard_share(folder) -> list[str]:
             problems.append(f"{rel}: a folder of copies not yet checked - never leaves the clinic")
             continue
         if p.is_dir():
+            # a folder's name is free text too (m-1): a share holds deface's files at its top level only
+            problems.append(f"{rel}: a folder - the share holds the defaced files at its top level only")
+            continue
+        if len(relp.parts) > 1:
+            problems.append(f"{rel}: inside a folder - the share holds the defaced files at its top level only")
             continue
         name = p.name.lower()
         if any(fnmatch.fnmatch(name, pat) for pat in PRIVATE_TABLES):
@@ -217,15 +244,10 @@ def transfer_refusals(folder) -> list[str]:
     """The guard's problems and the policy: no clinic volume leaves while the defacing is not validated (V-07,
     OQ10 a), however clean the folder."""
     problems = guard_share(folder)
-    folder = Path(folder)
-    if folder.is_dir() and not folder.is_symlink():
-        for p in sorted(folder.glob("*.json")):
-            doc = _read_json(p)
-            v = (((doc or {}).get("deidentification") or {}).get("defacing") or {}).get("validation")
-            if isinstance(doc, dict) and doc.get("schema_version") == volmeta.SCHEMA and \
-                    not str(v).startswith("V-07 passed"):
-                problems.append("the defacing method is not validated (V-07): no clinic volume leaves yet (OQ10 a)")
-                break
+    # the release decides, not a field of the sidecar (m-2): VALIDATION changes with a reviewed code change once
+    # V-07 has passed
+    if not VALIDATION.startswith("V-07 passed"):
+        problems.append("the defacing method is not validated (V-07): no clinic volume leaves yet (OQ10 a)")
     return problems
 
 
@@ -298,9 +320,10 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
     if not (days is None or (isinstance(days, int) and not isinstance(days, bool) and days >= 0)):
         bad.append("the days")
     dev = doc.get("device") or {}
+    known = known_device_strings()
     if not isinstance(dev, dict) or set(dev) - {"manufacturer", "model", "software_versions"} or \
-            any(v is not None and (not isinstance(v, str) or len(v) > 64 or not v.isprintable()) for v in dev.values()):
-        bad.append("the device's fields")
+            not all(_known(v, known) for v in dev.values()):
+        bad.append("the device's fields (only strings of a device profile)")
     acq = doc.get("acquisition") or {}
     if not isinstance(acq, dict) or set(acq) - {"kvp", "tube_current_ma", "exposure_time_ms"} or \
             any(v is not None and not _NUMBERISH.match(str(v)) for v in acq.values()):
@@ -317,6 +340,7 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
     else:
         f = deid.get("defacing") or {}
         if not isinstance(f, dict) or set(f) != _DEFACING_KEYS or f.get("method") != METHOD or \
+                f.get("labels_from") != "predict" or f.get("validation") != VALIDATION or \
                 not all(_HEX64.match(str(f.get(k) or "")) for k in ("volume_sha256", "labels_sha256",
                                                                       "segmentation_input_sha256",
                                                                       "volume_file_sha256", "labels_file_sha256")):
@@ -329,7 +353,7 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
 _WARNING = (r"(?:\d+ 3D series in one study; the largest was taken|unusual voxel size \[[0-9., e\-]+\] mm|"
             r"large field of view: the face is in the volume, never publish it|"
             + re.escape(volmeta.AGE_UNKNOWN) + "|" + re.escape(volmeta.MINOR_IN_YEARS) + "|"
-            + re.escape(volmeta.AGE_NO_UNIT) + ")")
+            + re.escape(volmeta.AGE_NO_UNIT) + "|" + re.escape(volmeta.AGE_UNREADABLE) + ")")
 _WARNINGS = re.compile(rf"^(?:{_WARNING}(?:; {_WARNING})*)?$")
 
 
@@ -344,6 +368,7 @@ def _manifest_problems(p: Path, rel: str, volumes: dict) -> list[str]:
     if not rows or rows[0] != MANIFEST_FIELDS:
         return [f"{rel}: not the anonymiser's manifest (other columns)"]
     bad = 0
+    known = known_device_strings()
     for r in rows[1:]:
         if len(r) != len(MANIFEST_FIELDS):
             bad += 1
@@ -356,7 +381,7 @@ def _manifest_problems(p: Path, rel: str, volumes: dict) -> list[str]:
             all(re.match(r"^[0-9.;e\-]*$", d[k]) for k in ("spacing_mm", "size_xyz", "fov_mm")) and \
             re.match(r"^[A-Za-z0-9 \-]{0,40}$", d["pixel_type"]) and re.match(r"^\d*$", d["days_from_first_cbct"]) and \
             d["paired_with_scans"] in ("", "yes") and \
-            all(len(v) <= 64 and v.isprintable() for v in (d["manufacturer"], d["model"])) and \
+            all(v == "" or _known(v, known) for v in (d["manufacturer"], d["model"])) and \
             _WARNINGS.match(d["warnings"])
         bad += not ok
     return [f"{rel}: {bad} row(s) are not the anonymiser's or name a volume that is not in the folder"] if bad else []

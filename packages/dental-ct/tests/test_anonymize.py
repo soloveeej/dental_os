@@ -129,6 +129,43 @@ def test_a_later_export_of_the_same_case_never_overwrites_an_earlier_study(tmp_p
     assert [r["tag"] for r in again] == ["cbct2"] and len(list(share.glob("*.nii.gz"))) == 2
 
 
+def test_a_re_export_of_the_same_study_keeps_its_tag(tmp_path, small_raw):
+    """m-3 (recheck): the same study exported again (same study and series UIDs, other file bytes) keeps its tag
+    instead of becoming a second study; with other voxels under the same UIDs nothing is overwritten."""
+    import shutil
+
+    import pydicom
+
+    clinic = tmp_path / "clinic"
+    clinic.mkdir()
+    share = tmp_path / "share"
+    first = tmp_path / "run1" / "Kovalenko"
+    write_dicom_series(small_raw, first, patient_name="Kovalenko^Olena", patient_id="777001", study_date="20260310")
+    rows = [r for r in anonymize_cbct(tmp_path / "run1", share, clinic / "ids.csv", log=lambda *a: None) if r.get("file")]
+    vol = share / rows[0]["file"]
+    before = vol.read_bytes()
+    again = tmp_path / "run2" / "Kovalenko"
+    shutil.copytree(first, again)
+    for f in sorted(p for p in again.iterdir() if p.is_file()):
+        ds = pydicom.dcmread(f)
+        ds.InstanceCreationTime = "101010"                      # a re-export: other bytes, the same study
+        ds.save_as(f)
+    rows2 = [r for r in anonymize_cbct(tmp_path / "run2", share, clinic / "ids.csv", log=lambda *a: None)
+             if r.get("file")]
+    assert [r["tag"] for r in rows2] == ["cbct"] and len(list(share.glob("*.nii.gz"))) == 1
+    changed = tmp_path / "run3" / "Kovalenko"
+    shutil.copytree(first, changed)
+    f = sorted(p for p in changed.iterdir() if p.is_file())[0]
+    ds = pydicom.dcmread(f)
+    arr = ds.pixel_array.copy()
+    arr[0, 0] = arr[0, 0] + 1
+    ds.PixelData = arr.tobytes()
+    ds.save_as(f)
+    rows3 = anonymize_cbct(tmp_path / "run3", share, clinic / "ids.csv", log=lambda *a: None)
+    assert not [r for r in rows3 if r.get("file")] and any("other voxels" in r.get("warnings", "") for r in rows3)
+    assert vol.read_bytes() == before and len(list(share.glob("*.nii.gz"))) == 1
+
+
 def test_mapping_must_stay_outside_share(tmp_path, small_raw):
     write_dicom_series(small_raw, tmp_path / "exp" / "1")
     with pytest.raises(AnonymizeError):
@@ -412,7 +449,13 @@ def test_console_and_outputs_name_no_case(tmp_path, small_raw, monkeypatch):
     ({"PatientAge": "150 M"}, ("150M", "header_patient_age", [])),
     ({"PatientAge": "15"}, ("015Y", "header_patient_age", ["AGE_NO_UNIT", "MINOR_IN_YEARS"])),
     ({"PatientAge": "34"}, ("", None, ["AGE_NO_UNIT", "AGE_UNKNOWN"])),                # 34 may be months
-    ({"PatientAge": "1234Y"}, ("", None, ["AGE_UNKNOWN"])),
+    ({"PatientAge": "0017Y"}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),     # the recheck's forms
+    ({"PatientAge": "15 years"}, ("015Y", "header_patient_age", ["MINOR_IN_YEARS"])),
+    ({"PatientAge": "15 Y."}, ("015Y", "header_patient_age", ["MINOR_IN_YEARS"])),
+    ({"PatientAge": "17yrs"}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),
+    ({"PatientAge": "1.5Y"}, ("018M", "header_patient_age", [])),                      # under 18: in months
+    ({"PatientAge": "1234Y"}, ("", None, ["AGE_UNREADABLE", "AGE_UNKNOWN"])),
+    ({"PatientAge": "about fifteen"}, ("", None, ["AGE_UNREADABLE", "AGE_UNKNOWN"])),
     ({}, ("", None, ["AGE_UNKNOWN"]))])
 def test_patient_characteristics(fields, want):
     """The dates win over the header's age; a minor's age known only in whole years is kept with a warning; an
@@ -455,10 +498,9 @@ def test_predict_carries_the_sidecar(tmp_path, monkeypatch, phantom):
     out = tmp_path / "out"
     predict.run_segmentation(inp, FakeModel(), out, study="ABCDEFGH_cbct", postprocess=False, log=lambda *a: None)
     assert volmeta.read_sidecar(out / "ABCDEFGH_cbct_image.nii.gz") == doc
-    # a sidecar of another study next to the input: not copied
+    # a sidecar of another study next to the input: its age would be lost - predict stops (S-3)
     write_json(volmeta.sidecar_path(inp), {**doc, "study_id": "ZZZZZZZZ_cbct"})
     other = tmp_path / "other"
-    lines = []
-    predict.run_segmentation(inp, FakeModel(), other, study="ABCDEFGH_cbct", postprocess=False, log=lines.append)
-    assert volmeta.read_sidecar(other / "ABCDEFGH_cbct_image.nii.gz") is None
-    assert any("another study" in x for x in lines)
+    with pytest.raises(ValueError, match="another study"):
+        predict.run_segmentation(inp, FakeModel(), other, study="ABCDEFGH_cbct", postprocess=False, log=lambda *a: None)
+    assert not other.exists()

@@ -13,16 +13,18 @@ from dentalct.synthetic import PhantomConfig, flip_header, make_phantom
 
 from test_dentition import _fake_model, assert_no_tooth_number
 
-VERIFIED = [{"name": "test_device", "_file": "test.yaml", "match": {"manufacturer": "ACME", "model": "CBCT-1"},
+VERIFIED = [{"name": "test_device", "_file": "test.yaml",
+             "match": {"manufacturer": "ACME", "model": "CBCT-1", "software_versions": "VA20A\\4.3"},
              "orientation": {"lr_header_verified": True,
                              "lr_phantom_test": {"result": "passed", "record": "test record",
                                                  "export_path": "test export, settings as tested"}}}]
 UNVERIFIED = [{**VERIFIED[0], "orientation": {"lr_header_verified": False,
                                               "lr_phantom_test": {"result": "not_done", "record": None}}}]
-DEVICE = {"manufacturer": "ACME", "model": "CBCT-1"}
+DEVICE = {"manufacturer": "ACME", "model": "CBCT-1", "software_versions": "VA20A\\4.3"}
 # a side word, also inside identifiers (``lower_left``, ``canal_left``): bounded by anything but a letter
 SIDE_WORDS = re.compile(r"(?i)(?<![a-zа-яіїєґ'])(?:left|right|лів(?:ий|а|е|ого|ої|ій|ому|ою|і)|"
-                        r"прав(?:ий|а|е|ого|ої|ій|ому|ою|і)|ліворуч|праворуч)(?![a-zа-яіїєґ'])")
+                        r"прав(?:ий|а|е|ого|ої|ій|ому|ою|і)|ліворуч|праворуч)(?![a-zа-яіїєґ'])"
+                        r"|(?<![\w\-/])(?:[LR]|Q[1-8])(?![\w\-/])")     # m-8: "L", "R", a quadrant "Q3"
 
 
 @pytest.fixture(scope="module")
@@ -110,8 +112,8 @@ def test_profiles_shipped_match_nothing_yet():
     for p in profiles:
         assert p["match"]["manufacturer"] == "verify" and not OQ.lr_verified(p)
         assert OQ.match_profile({"manufacturer": "verify", "model": "verify"}, [p]) is None
-    assert OQ.match_profile({"manufacturer": " acme ", "model": "cbct-1"}, VERIFIED) is VERIFIED[0]
-    assert OQ.match_profile({"manufacturer": "ACME", "model": "CBCT-2"}, VERIFIED) is None
+    assert OQ.match_profile({**DEVICE, "manufacturer": " acme ", "model": "cbct-1"}, VERIFIED) is VERIFIED[0]
+    assert OQ.match_profile({**DEVICE, "model": "CBCT-2"}, VERIFIED) is None
     assert OQ.match_profile(None, VERIFIED) is None
     half = [{**VERIFIED[0], "orientation": {"lr_header_verified": True, "lr_phantom_test": {"result": "passed"}}}]
     assert not OQ.lr_verified(half[0])                             # a passed test without its record does not count
@@ -119,23 +121,43 @@ def test_profiles_shipped_match_nothing_yet():
                p["orientation"]["lr_phantom_test"]["export_path"] == "verify" for p in profiles)
 
 
-def test_device_trust_covers_the_export_path_only(ph):
-    """S5: the decision trusts a device *and export path*: a test record without the export path it covers (or with
-    `verify`) trusts nothing; a profile that names the software version matches only that version."""
+def test_device_trust_covers_the_export_path_only(ph, tmp_path):
+    """S5, S-5: the decision trusts a device *and export path*: a test record without the export path it covers (or
+    with `verify`) trusts nothing, and neither does a profile whose match does not pin that path by the software
+    version - such a profile would trust every export of the device; check-config refuses it."""
+    import shutil
+
+    import yaml
+
+    from dentalct.params import check_config, config_dir
+
     test = VERIFIED[0]["orientation"]["lr_phantom_test"]
     for path in (None, "", "verify", " Verify "):
         prof = {**VERIFIED[0], "orientation": {"lr_header_verified": True, "lr_phantom_test": {**test, "export_path": path}}}
         assert not OQ.lr_verified(prof), path
     assert OQ.lr_verified(VERIFIED[0])
-    pinned = [{**VERIFIED[0], "match": {**VERIFIED[0]["match"], "software_versions": "VA20A\\4.3"}}]
+    for sw in (None, "", "verify"):                       # the path not pinned: no trust (S-5)
+        loose = {**VERIFIED[0], "match": {**VERIFIED[0]["match"], "software_versions": sw}}
+        assert not OQ.lr_verified(loose), sw
+    pinned = VERIFIED
     assert OQ.match_profile({**DEVICE, "software_versions": "va20a\\4.3"}, pinned) is pinned[0]
-    for sw in (None, "VA20B\\4.3"):
+    for sw in (None, "VA20B\\4.3", "SomeOtherViewer 1.0 re-export"):
         assert OQ.match_profile({**DEVICE, "software_versions": sw}, pinned) is None
-    assert OQ.match_profile(DEVICE, [{**pinned[0], "match": {**pinned[0]["match"], "software_versions": "verify"}}]) \
-        is None
-    d = OQ.assess(ph.labels, study_kind="clinic", device={**DEVICE, "software_versions": "VA20B\\4.3"},
-                  profiles=pinned)
-    assert d["status"] == "unconfirmed" and d["problems"] == ["lr_no_device_profile"]
+        d = OQ.assess(ph.labels, study_kind="clinic", device={**DEVICE, "software_versions": sw}, profiles=pinned)
+        assert d["status"] == "unconfirmed" and d["problems"] == ["lr_no_device_profile"], sw
+    # check-config reads the device profiles: "verified" without what lr_verified needs is an error
+    cfg = tmp_path / "cfg"
+    shutil.copytree(config_dir(), cfg)
+    f = cfg / "devices" / "sirona_axeos.yaml"
+    doc = yaml.safe_load(f.read_text(encoding="utf-8"))
+    doc["match"].update(manufacturer="ACME", model="CBCT-1")           # software_versions still verify
+    doc["orientation"] = {"lr_header_verified": True, "lr_phantom_test": {
+        "result": "passed", "record": "phase 4 protocol 1", "export_path": "Sidexis 4.3, DICOM export"}}
+    f.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
+    errors, _ = check_config(cfg)
+    assert any("sirona_axeos.yaml" in e and "software_versions" in e for e in errors), errors
+    assert OQ.assess(ph.labels, study_kind="clinic", device=DEVICE, config=cfg)["status"] == "unconfirmed"
+    assert check_config()[0] == []                                     # the shipped profiles pass
 
 
 def test_confirmation_binds_to_the_volume_and_the_doctor(ph):
@@ -266,12 +288,15 @@ def test_side_checker_reads_every_file(tmp_path):
     (tmp_path / "ABCDEFGH_cbct_canal_left.stl").write_bytes(b"solid")
     (tmp_path / "x.csv").write_text("where\nlower right\n", encoding="utf-8")
     (tmp_path / "y.txt").write_text("ліва сторона", encoding="utf-8")
+    (tmp_path / "z.txt").write_text("tooth in Q3, canal L", encoding="utf-8")
     sitk.WriteImage(sitk.Image(4, 4, 4, sitk.sitkUInt8), str(tmp_path / "v.nii"))
     raw = bytearray((tmp_path / "v.nii").read_bytes())
     raw[148:148 + 80] = b"left side".ljust(80, b"\0")          # the NIfTI-1 descrip field
     (tmp_path / "v.nii").write_bytes(bytes(raw))
     found = _side_leaks(tmp_path)
-    assert {f.split(":")[0] for f in found} == {"name ABCDEFGH_cbct_canal_left.stl", "x.csv", "y.txt", "v.nii"}
+    assert {f.split(":")[0] for f in found} == {"name ABCDEFGH_cbct_canal_left.stl", "x.csv", "y.txt", "z.txt",
+                                                "v.nii"}
+    assert len([f for f in found if f.startswith("z.txt")]) == 2
 
 
 def test_unconfirmed_orientation_leaves_no_number_and_no_side(tmp_path, monkeypatch, ph):
@@ -366,7 +391,9 @@ def test_a_phantom_is_trusted_by_its_record_and_a_clinic_volume_never_runs_as_on
     vol = tmp_path / "ph" / "phantom-t_cbct.nii.gz"
     rec = OQ.read_phantom_record(vol)
     assert rec["study_id"] == "phantom:t_cbct" and OQ.phantom_holds(rec, PV.image_digest(read_image(vol)))
-    assert not OQ.phantom_holds(rec, PV.image_digest(sitk.ReadImage(str(tmp_path / "ph" / "phantom-t_labels.nii.gz"))))
+    lab = tmp_path / "ph" / "phantom-t_cbct_labels.nii.gz"         # named for the same study as the volume
+    assert rec["labels_sha256"] == PV.image_digest(sitk.ReadImage(str(lab)))
+    assert not OQ.phantom_holds(rec, PV.image_digest(sitk.ReadImage(str(lab))))   # the voxels of a volume bind it
 
     _fake_model(ph, monkeypatch)
     inp = tmp_path / "in" / "phantom-p_cbct.nii.gz"
@@ -421,9 +448,73 @@ def test_a_contradiction_found_after_the_confirmation_needs_the_doctor_again(tmp
     seg = json.loads((tmp_path / "o1" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
     assert seg["mask_variant"] == "unnumbered_unsided"
     assert seg["qa"]["orientation"]["confirmation_does_not_cover"] == ["anatomy_contradicts_header:si"]
+    # m-9: the unconfirmed study's folder (with predict's copy of the confirmation) names no side either
+    assert (tmp_path / "o1" / "ABCDEFGH_cbct_orientation.json").is_file()
+    assert not _side_leaks(tmp_path / "o1"), _side_leaks(tmp_path / "o1")[:5]
+    assert_no_tooth_number(tmp_path / "o1")
     assert "--acknowledge si" in capsys.readouterr().out
     assert cli.main(["confirm-orientation", str(inp), "--by", "dr-1", "--acknowledge", "si"]) == 0
     assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "o2"), "--no-postprocess"]) == 0
     seg = json.loads((tmp_path / "o2" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
     assert seg["mask_variant"] == "fdi" and seg["qa"]["orientation"]["status"] == "confirmed"
     assert "anatomy_contradicts_header:si" in seg["qa"]["orientation"]["overrides"]
+
+
+def test_a_label_map_is_bound_to_its_study(tmp_path, monkeypatch, ph):
+    """S-2, S-3 (recheck): a command runs one study - a label map named for another study, a --study-id other than
+    the volume's own, or the anonymiser's sidecar of another study next to a file stops it (another ID would take
+    that study's age, trust or records); a phantom vouches only for its own label map."""
+    from dentalct import cli, volmeta
+    from dentalct import provenance as PV
+    from dentalct.io import image_info, read_image, write_image, write_json
+
+    assert cli.main(["phantom", str(tmp_path / "ph"), "--name", "demo", "--spacing", "1.5"]) == 0
+    phantom_vol = tmp_path / "ph" / "phantom-demo_cbct.nii.gz"
+    case = tmp_path / "case"
+    case.mkdir()
+    clinic_map = case / "ABCDEFGH_cbct_labels.nii.gz"
+    write_image(ph.labels, clinic_map)
+    write_json(case / "ABCDEFGH_cbct.json", volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0",
+                                                            tech={}, info=image_info(ph.raw())))
+    # N2: the phantom as --image, the clinic map as labels
+    for cmd in (["meshes", "--labels", str(clinic_map), "--image", str(phantom_vol), "--out", str(tmp_path / "m")],
+                ["analyze", "--image", str(phantom_vol), "--labels", str(clinic_map), "--out", str(tmp_path / "a"),
+                 "--no-figures"]):
+        with pytest.raises(SystemExit, match="names a clinic volume"):
+            cli.main(cmd)
+    # the clinic map renamed as the phantom's: the name passes, but the phantom's record does not vouch for it
+    disguised = tmp_path / "ph" / "phantom-demo_cbct_labels.nii.gz"
+    write_image(ph.labels, disguised)                           # not the phantom's own label map
+    assert cli.main(["meshes", "--labels", str(disguised), "--image", str(phantom_vol), "--out", str(tmp_path / "m")]) == 2
+    assert not (tmp_path / "m").exists() or not list((tmp_path / "m").glob("*.stl"))
+    # N8: one study's map with another study's volume
+    two = tmp_path / "two"
+    two.mkdir()
+    write_image(ph.raw(), two / "ABCDEFGH_cbct2.nii.gz")
+    with pytest.raises(SystemExit, match="named for study ABCDEFGH_cbct, not ABCDEFGH_cbct2"):
+        cli.main(["meshes", "--labels", str(clinic_map), "--image", str(two / "ABCDEFGH_cbct2.nii.gz"),
+                  "--out", str(tmp_path / "m")])
+    with pytest.raises(SystemExit, match="not named for study"):
+        write_image(ph.labels, two / "edited.nii.gz")
+        cli.main(["analyze", "--image", str(two / "ABCDEFGH_cbct2.nii.gz"), "--labels", str(two / "edited.nii.gz"),
+                  "--out", str(tmp_path / "a")])
+    # N1: --study-id of another study, for confirm-orientation and run
+    inp = tmp_path / "anon" / "ABCDEFGH_cbct.nii.gz"
+    write_image(ph.raw(), inp)
+    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0",
+                                                          tech={}, info=image_info(ph.raw())))
+    _fake_model(ph, monkeypatch)
+    for cmd in (["confirm-orientation", str(inp), "--by", "dr-test", "--study-id", "ABCDEFGH_cbct2"],
+                ["run", str(inp), "--model", "x", "--out", str(tmp_path / "o"), "--meshes", "--study-id",
+                 "ABCDEFGH_cbct2"]):
+        with pytest.raises(SystemExit, match="named for study ABCDEFGH_cbct, not ABCDEFGH_cbct2"):
+            cli.main(cmd)
+    # a raw-named copy of the volume next to the anonymiser's sidecar of another study: refused too
+    raw = tmp_path / "anon" / "scan.nii.gz"
+    write_image(ph.raw(), raw)
+    write_json(volmeta.sidecar_path(raw), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0",
+                                                          tech={}, info=image_info(ph.raw())))
+    with pytest.raises(SystemExit, match="sidecar next to the input names another study"):
+        cli.main(["run", str(raw), "--model", "x", "--out", str(tmp_path / "o"), "--study-id", "QWERTYUI_cbct"])
+    assert not (tmp_path / "o").exists() and not OQ.confirmation_path(inp).exists()
+    assert PV.image_digest(read_image(inp))

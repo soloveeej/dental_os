@@ -517,4 +517,7 @@ def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str],
         for n in P:
             if n not in read:
                 warnings.append(f"'{n}' is in thresholds.yaml but no code reads it")
+    from .qa.orientation import profile_errors      # the device profiles decide left-right trust (S-5)
+
+    errors += profile_errors(directory)
     return errors, warnings

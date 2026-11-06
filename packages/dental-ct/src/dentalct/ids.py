@@ -16,7 +16,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-CLINIC = re.compile(r"^([A-Z0-9]{8})_(cbct[0-9]*)$")
+# 8 capitals or digits with at least one capital: eight digits alone would be a card number, not a pseudonym (m7)
+CLINIC = re.compile(r"^((?=[0-9]{0,7}[A-Z])[A-Z0-9]{8})_(cbct[0-9]*)$")
 PHANTOM = re.compile(r"^phantom:([A-Za-z0-9][A-Za-z0-9_-]{0,63})$")
 PUBLIC = re.compile(r"^pub:([a-z0-9][a-z0-9_-]{0,31}):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
 VOLUME_EXT = (".nii.gz", ".nii", ".nrrd", ".mha", ".mhd")
@@ -71,8 +72,8 @@ def parse_study_id(text: str) -> StudyId:
             raise StudyIdError(f"'{s}': an open-dataset case may not look like a clinic pseudonym")
         return StudyId(s, None, "public")
     raise StudyIdError(
-        f"'{s}' is not a study ID: expected an anonymiser ID such as Q7K2M9XA_cbct (8 capitals or digits, "
-        "'_cbct' and the study number), phantom:<name> or pub:<dataset>:<case>")
+        f"'{s}' is not a study ID: expected an anonymiser ID such as Q7K2M9XA_cbct (8 capitals or digits with at "
+        "least one capital, '_cbct' and the study number), phantom:<name> or pub:<dataset>:<case>")
 
 
 def strip_volume_name(name: str) -> str:

@@ -27,7 +27,8 @@ from .io import strip_volume_ext
 SCHEMA = "ct_volume.v1"
 ADULT_YEARS = 18                       # PS3.15 option as R-ANON-01 states it: months below 18 years
 AGE = re.compile(r"^(\d{3})([DWMY])$")
-LOOSE_AGE = re.compile(r"^(\d{1,3})\s*([DWMY]?)$")          # what exports write besides the AS form: 17Y, 17 Y, 17
+# what exports write besides the AS form: 17Y, 17 Y, 0017Y, 15 years, 17yrs, 1.5Y, 17
+LOOSE_AGE = re.compile(r"^(\d{1,4}(?:[.,]\d+)?)\s*(Y|YRS?|YEARS?|M|MOS?|MONTHS?|W|WKS?|WEEKS?|D|DAYS?)?\.?$")
 SEXES = ("M", "F", "O")
 PROFILE = ("PS3.15 Annex E Basic Application Level Confidentiality Profile; Retain Patient Characteristics "
            "Option; Retain Longitudinal Temporal Information with Modified Dates Option (days since the first "
@@ -40,6 +41,7 @@ KEPT_ATTRIBUTES = {"(0010,0040)": "PatientSex", "(0010,1010)": "PatientAge"}
 MINOR_IN_YEARS = "age of a minor in whole years only (header PatientAge): the months are unknown"
 AGE_UNKNOWN = "age unknown: the dentition check relies on the image alone"
 AGE_NO_UNIT = "header PatientAge without a unit: under 18 read as years (a minor whatever the unit), else unknown"
+AGE_UNREADABLE = "header PatientAge present but unreadable: the age is unknown"
 
 
 def _date(s: str) -> dt.date | None:
@@ -63,16 +65,24 @@ def age_string(birth_date: str, study_date: str, dicom_age: str = "") -> str:
 
 
 def header_age(text) -> tuple[str, list[str]]:
-    """The header's PatientAge as an AS string, read leniently (``17Y``, ``17 Y`` -> ``017Y``, m5); a number
-    without a unit is a minor's age whatever its unit when it is under 18 (kept in years, with a warning) and
-    unknown otherwise (34 could be months)."""
-    m = LOOSE_AGE.match(str(text or "").strip().upper())
-    if not m:
+    """The header's PatientAge as an AS string, read leniently (m5): ``17Y``, ``17 Y``, ``0017Y``, ``15 years``,
+    ``17yrs`` -> ``017Y``; a fraction of a year under 18 in months (``1.5Y`` -> ``018M``).  A number without a unit
+    is a minor's age whatever its unit when it is under 18 (kept in years, with a warning) and unknown otherwise
+    (34 could be months); text that reads as no age is unknown, with a warning."""
+    t = re.sub(r"\s+", " ", str(text or "").strip().upper())
+    if not t:
         return "", []
-    n, unit = int(m.group(1)), m.group(2)
-    if unit:
-        return f"{n:03d}{unit}", []
-    return (f"{n:03d}Y" if n < ADULT_YEARS else ""), [AGE_NO_UNIT]
+    m = LOOSE_AGE.match(t)
+    if not m:
+        return "", [AGE_UNREADABLE]
+    n, unit = float(m.group(1).replace(",", ".")), (m.group(2) or "")[:1]
+    if not unit:
+        return (f"{int(n):03d}Y" if n < ADULT_YEARS else ""), [AGE_NO_UNIT]
+    if unit == "Y" and n < ADULT_YEARS and not n.is_integer():
+        unit, n = "M", n * 12                       # below 18 the months are what the profile keeps
+    if int(n) > 999:
+        return "", [AGE_UNREADABLE]
+    return f"{int(n):03d}{unit}", []
 
 
 def age_years(age: str | None) -> float | None:

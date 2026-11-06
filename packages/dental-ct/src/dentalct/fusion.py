@@ -575,6 +575,11 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
         doc = {"schema_version": PV.SCHEMA["fusion"], **head,
                **{k: v for k, v in result.items() if k != "planner"},
                "provenance": analysis.get("provenance")}
+        withheld = sorted(((analysis.get("qa") or {}).get("dentition") or {}).get("segments") or {})
+        if withheld:
+            # the registration used every crown; these quadrants' numbers are not assessed (an adult with a sign):
+            # marked here as in segmentation.json, and left out of the scan-frame export (m-7)
+            doc["numbering_not_assessed"] = withheld
     else:
         doc = {"schema_version": PV.SCHEMA["fusion"], "case_id": case_id,
                **{k: v for k, v in result.items() if k != "planner"},

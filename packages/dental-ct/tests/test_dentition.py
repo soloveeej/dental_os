@@ -3,12 +3,14 @@
 import gzip
 import json
 import re
+from html.parser import HTMLParser
 
 import numpy as np
 import pytest
 import SimpleITK as sitk
 
 from dentalct import labels as L
+from dentalct import provenance as PV
 from dentalct.qa import dentition as DQ
 from dentalct.synthetic import PhantomConfig, make_phantom
 
@@ -155,6 +157,8 @@ def test_the_reasons_name_only_the_parameters_behind_the_decision(permanent, mix
         return {r.split(":", 1)[1] for r in rs if r.startswith("param_pending:")}
 
     assert pending(DQ.assess(permanent.labels, "150M")["reasons"]) == {"dentition_adult_age_years"}
+    few = _relabel(permanent.labels, lambda a: np.where(np.isin(a, L.PERMANENT_FDI) & ~np.isin(a, [11, 21, 31, 41]), 0, a))
+    assert pending(DQ.assess(few, None)["reasons"]) == {"min_teeth_plane"}      # no plane: the plane's own parameter
     assert pending(DQ.assess(mixed.labels, None)["reasons"]) == {"dentition_germ_depth_mm", "dentition_object_min_mm3"}
     seg = DQ.assess(mixed.labels, "034Y")["segments"]
     assert pending(seg["lower_left"]) == {"dentition_adult_age_years", "dentition_germ_depth_mm",
@@ -226,8 +230,39 @@ NUMERIC_KEYS = {"size_xyz", "spacing_mm", "spacing_xyz", "fov_mm", "origin", "di
                 "exposure_time_ms", "seconds", "changed_voxels", "kept_fraction", "acquisition", "geometry"}
 
 
+# m-8: in running text any token with a tooth's or a pulp's value is a leak ("47: on the left side ...",
+# "36/37 overlap", "check 36, 37 and 46"); a decimal ("0,36"), a hex digest ("71ab...") or a word is no token. The
+# reports' own counts are said in the phrases below
+LETTER = "0-9A-Za-zА-ЯҐЄІЇа-яґєії_"
+TOKEN = re.compile(rf"(?<![{LETTER}])(?<![0-9][.,])(?:{FDI}|{PULP})(?![{LETTER}]|[.,][0-9])")
+SAFE_PHRASES = re.compile(r"Пунктів без оцінки — \d+")
+
+
 def _text_leaks(text: str) -> list[str]:
     return [m.group(0) for rx in NUMBERED_TEXT for m in rx.finditer(text)]
+
+
+def _token_leaks(text: str) -> list[str]:
+    return [m.group(0) for m in TOKEN.finditer(SAFE_PHRASES.sub("", text))]
+
+
+class _Html(HTMLParser):
+    """Text nodes (no style or script) and attribute values of an HTML file."""
+
+    def __init__(self):
+        super().__init__()
+        self.texts, self.attrs, self._skip = [], [], 0
+
+    def handle_starttag(self, tag, attrs):
+        self._skip += tag in ("style", "script")
+        self.attrs += [v for k, v in attrs if v and not str(v).startswith("data:")]
+
+    def handle_endtag(self, tag):
+        self._skip -= tag in ("style", "script")
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.texts.append(data)
 
 
 def _json_leaks(obj, path="", keys=()) -> list[str]:
@@ -252,8 +287,8 @@ def _json_leaks(obj, path="", keys=()) -> list[str]:
         for i, v in enumerate(obj):
             out += _json_leaks(v, f"{path}[{i}]", keys)
     elif isinstance(obj, str):
-        if WHOLE_NUMBER.match(obj.strip()) and not NUMERIC_KEYS & set(keys):
-            out.append(f"{path} = {obj}")
+        if not NUMERIC_KEYS & set(keys):
+            out += [f"{path}: {x} in {obj[:60]!r}" for x in _token_leaks(obj)]
         out += [f"{path}: {x}" for x in _text_leaks(obj)]
     return out
 
@@ -286,6 +321,10 @@ def assert_no_tooth_number(folder) -> list[str]:
                           p.read_text(encoding="utf-8"), flags=re.S)
             assert "Зубна формула" not in text and "<img" not in text, p.name
             assert not _text_leaks(text), (p.name, _text_leaks(text)[:10])
+            parsed = _Html()
+            parsed.feed(p.read_text(encoding="utf-8"))
+            leaks = [x for t in parsed.texts + parsed.attrs for x in _token_leaks(t)]
+            assert not leaks, (p.name, leaks[:10])
         elif name.endswith(".ctbl"):
             for line in p.read_text(encoding="utf-8").splitlines():
                 if line and not line.startswith("#"):
@@ -435,7 +474,11 @@ def test_leak_checker_catches_numbers(tmp_path, permanent):
              "h.json": {"present": [1, 2, 36]}, "i.json": {"classes_present": [11]}, "j.json": {"changes": [[43, 33]]},
              "k.json": {"x": 36.0}, "l.json": {"not_assessed": {"teeth.36": ["no_class:primary_tooth"]}},
              "m.json": {"36_root": "a.stl"}, "n.json": {"note": "номер 36 не оцінено"},
-             "o.json": {"qa": {"dentition": {"signs": {"classes": [11, 12]}}}}, "p.json": {"x": "136"}}
+             "o.json": {"qa": {"dentition": {"signs": {"classes": [11, 12]}}}}, "p.json": {"x": "136"},
+             # m-8 (recheck): forms in running text, the post-processing's own messages
+             "q.json": {"note": "36/37 overlap"}, "r.json": {"note": "check 36, 37 and 46"},
+             "s.json": {"numbering_flags": ["47: on the left side of the midline"]},
+             "t.json": {"flags": ["34/35: arch order looks reversed"]}}
     for name, doc in cases.items():
         d = tmp_path / name.split(".")[0]
         d.mkdir()
@@ -449,7 +492,8 @@ def test_leak_checker_catches_numbers(tmp_path, permanent):
         assert_no_tooth_number(d)
     for i, html in enumerate(("<table><tr><td>36</td></tr></table>", "<table><tr><td class='n'>36</td></tr></table>",
                               "<table><tr><th>36</th></tr></table>", "<ul><li>36 — коронка</li></ul>",
-                              "<svg><text x='1'>36</text></svg>", "<p>номер 36</p>")):
+                              "<svg><text x='1'>36</text></svg>", "<p>номер 36</p>", "<p>Позначка: 36 і 37</p>",
+                              "<span title='36'>x</span>")):
         d = tmp_path / f"html{i}"
         d.mkdir()
         (d / "r.html").write_text(html, encoding="utf-8")
@@ -464,7 +508,10 @@ def test_leak_checker_catches_numbers(tmp_path, permanent):
     d = tmp_path / "fine"
     d.mkdir()
     write_json(d / "ABCDEFGH_cbct_x.json", {"grid": {"size_xyz": [36, 48, 11]}, "signs": {"objects": 27},
-                                            "volumes_mm3": {"mandible": 36.0}, "present": [1, 2, 90, 91, 92]})
+                                            "volumes_mm3": {"mandible": 36.0}, "present": [1, 2, 90, 91, 92],
+                                            "inputs": {"image_sha256": "71ab440bce7b" + "0" * 52},
+                                            "note": "spacing 0,36 mm; v0.2.0.dev4"})
+    (d / "r.html").write_text("<p>Пунктів без оцінки — 14.</p><p>71ab440bce7b</p>", encoding="utf-8")
     assert_no_tooth_number(d)
     d = tmp_path / "mesh"
     d.mkdir()
@@ -561,7 +608,8 @@ def test_renumbering_from_the_scan_is_checked_before_anything_is_written(tmp_pat
     """C7: the model gave teeth 33 and 34 their contralateral numbers 43 and 44 (lower right then holds eight
     objects: no sign); the scan's numbering maps 43 to 33 and 44 to 34, and the map then holds nine tooth objects in
     lower left - a sign of rule 3.6 (age unknown).  Nothing with the scan's numbers is written (no renumbered map,
-    no first-pass fusion file) and the console names no tooth."""
+    no first-pass fusion file) and the console names no tooth; predict's own numbered files lose their numbers and
+    meshes too, so that neither `meshes` nor `deface` takes them (S-1)."""
     from dentalct import cli
     from dentalct.synthetic import ios_crowns, write_ios_crowns
 
@@ -574,10 +622,12 @@ def test_renumbering_from_the_scan_is_checked_before_anything_is_written(tmp_pat
     (tmp_path / "in").mkdir()
     inp = _write_input(permanent, tmp_path / "in", None)
     write_ios_crowns(ios_crowns(permanent), tmp_path / "scans", "ABCDEFGH")
-    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "p"), "--no-postprocess"]) == 0
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "p"), "--no-postprocess",
+                     "--meshes"]) == 0
     seg = json.loads((tmp_path / "p" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
     assert seg["mask_variant"] == "fdi" and seg["qa"]["dentition"]["signs"]["objects_per_segment"][
         "lower_right"] == DQ.POSITIONS                    # eight objects in lower right: no sign yet
+    assert list((tmp_path / "p" / "meshes").glob("*_tooth_*.stl"))
     capsys.readouterr()
     out = tmp_path / "a"
     assert cli.main(["analyze", "--image", str(tmp_path / "p" / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
@@ -591,6 +641,15 @@ def test_renumbering_from_the_scan_is_checked_before_anything_is_written(tmp_pat
     assert "renumbered from the scan:" not in console and not _text_leaks(console) and not re.search(rf"\[{FDI},", console)
     # the first pass's own lines (crowns, disagreements by number) are held back too
     assert "numbering disagreements" not in console and not re.search(rf"'(?:scan|cbct)':\s*{FDI}", console)
+    # S-1: predict's folder follows the block - its mask, record, colour table and meshes have no number left
+    assert_no_tooth_number(tmp_path / "p")
+    seg = json.loads((tmp_path / "p" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "unnumbered" and seg["qa"]["dentition"]["blocked"] and seg["numbers_withdrawn"]
+    labels = tmp_path / "p" / "ABCDEFGH_cbct_labels.nii.gz"
+    assert a["provenance"]["inputs"]["labels_file_sha256"] == PV.file_digest(labels)        # m-4: the map on disk
+    assert cli.main(["meshes", "--labels", str(labels), "--out", str(tmp_path / "m")]) == 2
+    assert cli.main(["deface", str(inp), "--labels", str(labels), "--out", str(tmp_path / "share")]) == 0
+    assert_no_tooth_number(tmp_path / "share")
 
 
 def test_withheld_quadrants_are_left_out_of_meshes_and_lists(tmp_path, monkeypatch, mixed):
@@ -618,6 +677,10 @@ def test_withheld_quadrants_are_left_out_of_meshes_and_lists(tmp_path, monkeypat
     stl = {int(p.name.split("_")[2]) for p in (out / "fusion").glob("*_root.stl")}
     assert stl and all(L.jaw_of(f) == "upper" for f in stl)
     assert set(sf["not_assessed"]) >= {f"teeth.{f}" for f in (31, 32, 41, 42)}
+    fu = json.loads((out / "fusion" / "ABCDEFGH_cbct_fusion.json").read_text(encoding="utf-8"))
+    assert fu["numbering_not_assessed"] == ["lower_left", "lower_right"]            # m-7
+    a = json.loads((out / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert len(a["provenance"]["configs"]["devices"]) == 64                           # m-6: the device profiles
 
 
 def test_postprocessing_lines_wait_for_the_checks(tmp_path, monkeypatch, permanent, capsys):
@@ -725,3 +788,100 @@ def test_the_mesh_gate_itself_refuses(tmp_path, permanent):
                  (ok_d, None)):
         assert cli._gated_meshes(permanent.labels, tmp_path / "m", "X", d, o) is None
     assert not (tmp_path / "m").exists()
+
+
+def test_an_age_that_arrives_after_predict_is_checked(tmp_path, monkeypatch, permanent):
+    """S-4 (recheck): predict ran without the sidecar (age unknown, no sign: the usual mask); the sidecar of the
+    12-year-old is put next to the outputs afterwards - analyze and meshes check the age, block, and predict's files
+    lose their numbers."""
+    import shutil
+
+    from dentalct import cli, volmeta
+
+    _fake_model(permanent, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", "150M")
+    side = volmeta.sidecar_path(inp)
+    shutil.move(side, tmp_path / "kept.json")                        # predict runs without it
+    out = tmp_path / "p"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out)]) == 0
+    seg = json.loads((out / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "fdi" and seg["qa"]["dentition"]["age"]["value"] is None
+    shutil.copy(tmp_path / "kept.json", out / "ABCDEFGH_cbct.json")   # what the "age unknown" line invites
+    labels = out / "ABCDEFGH_cbct_labels.nii.gz"
+    assert cli.main(["meshes", "--labels", str(labels), "--out", str(tmp_path / "m")]) == 2
+    assert cli.main(["analyze", "--image", str(out / "ABCDEFGH_cbct_image.nii.gz"), "--labels", str(labels),
+                     "--out", str(tmp_path / "a"), "--no-figures"]) == 0
+    a = json.loads((tmp_path / "a" / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert a["blocked"]["rule"] == "3.6" and a["qa"]["dentition"]["basis"][0] == "age_under_adult"
+    assert_no_tooth_number(tmp_path / "a")
+    assert_no_tooth_number(out)                                      # predict's files follow the block
+
+
+def test_meshes_refuse_a_partly_numbered_map(tmp_path, mixed):
+    """M12 (recheck): an adult's map whose germs have no number - `meshes` takes no map with unnumbered teeth, even
+    when its orientation is confirmed and the dentition check would only withhold a jaw."""
+    from dentalct import cli
+    from dentalct.io import write_image
+
+    (tmp_path / "in").mkdir()
+    inp = _write_input(mixed, tmp_path / "in", "034Y")
+    labels = tmp_path / "in" / "ABCDEFGH_cbct_labels.nii.gz"
+    write_image(_germs_unnumbered(mixed), labels)
+    assert cli.main(["meshes", "--labels", str(labels), "--image", str(inp), "--out", str(tmp_path / "m")]) == 2
+    assert not (tmp_path / "m").exists() or not list((tmp_path / "m").glob("*.stl"))
+
+
+def test_numbering_flags_stay_out_of_a_blocked_study(tmp_path, monkeypatch, permanent, capsys):
+    """X7 (recheck): a child's map in which the model gave 37 the number 47 - the post-processing flags it with a
+    tooth number and a side; under the block the flag reaches neither a file nor the console."""
+    from dentalct import cli
+
+    wrong = _relabel(permanent.labels, lambda a: np.where(a == 37, 47, a))
+
+    class Ph:
+        hu, labels = permanent.hu, wrong
+
+    _fake_model(Ph, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", "120M")
+    capsys.readouterr()
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "p")]) == 0
+    console = capsys.readouterr().out
+    assert "post-processing not shown" in console and not _token_leaks(console.split("->")[0])
+    assert_no_tooth_number(tmp_path / "p")
+    # the same map of an adult: the flag is there (the test map does trigger it)
+    d = tmp_path / "adult"
+    d.mkdir()
+    inp = _write_input(permanent, d, "040Y")
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(d / "p")]) == 0
+    assert "47" in json.dumps(json.loads((d / "p" / "ABCDEFGH_cbct_segmentation.json").read_text())
+                              ["postprocess"]["numbering_flags"])
+
+
+def test_a_map_renumbered_from_the_scan_supersedes_predict_s(tmp_path, monkeypatch, permanent):
+    """S-1 (recheck): the scan's numbering replaced numbers of predict's map (an adult, nothing blocks): predict's
+    record says so, `meshes` refuses predict's map and takes the renumbered one."""
+    from dentalct import cli
+    from dentalct.synthetic import ios_crowns, write_ios_crowns
+
+    swapped = _relabel(permanent.labels, lambda a: np.where(a == 12, 13, np.where(a == 13, 12, a)))
+
+    class Ph:
+        hu, labels = permanent.hu, swapped
+
+    _fake_model(Ph, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", "040Y")
+    write_ios_crowns(ios_crowns(permanent), tmp_path / "scans", "ABCDEFGH")
+    p = tmp_path / "p"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(p), "--no-postprocess"]) == 0
+    assert cli.main(["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+                     str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(p), "--no-figures", "--renumber-from-scan",
+                     "--scan", str(tmp_path / "scans")]) == 0
+    seg = json.loads((p / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["superseded_by"] == "ABCDEFGH_cbct_labels_scan_numbering.nii.gz" and seg["mask_variant"] == "fdi"
+    assert cli.main(["meshes", "--labels", str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(tmp_path / "m")]) == 2
+    assert cli.main(["meshes", "--labels", str(p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"), "--image",
+                     str(p / "ABCDEFGH_cbct_image.nii.gz"), "--out", str(tmp_path / "m2")]) == 0
+    assert (tmp_path / "m2" / "ABCDEFGH_cbct_tooth_12.stl").is_file()

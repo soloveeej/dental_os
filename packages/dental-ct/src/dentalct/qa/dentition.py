@@ -119,7 +119,8 @@ def _any_tooth(jaw: str) -> int:
 BEHIND = {"age_under_adult": ("dentition_adult_age_years",), "adult": ("dentition_adult_age_years",),
           "germs": ("dentition_germ_depth_mm", "dentition_object_min_mm3"),
           "extra_objects": ("dentition_object_min_mm3",), "primary_classes": ("dentition_object_min_mm3",),
-          "no_teeth": ("dentition_object_min_mm3",), "unnumbered_objects": ("dentition_object_min_mm3",)}
+          "no_teeth": ("dentition_object_min_mm3",), "unnumbered_objects": ("dentition_object_min_mm3",),
+          "no_plane": ("min_teeth_plane",)}            # a plane needs that many teeth in a jaw (m3)
 # what leaves an adult's dentition undetermined and so blocks it too (S1): nothing numbered to judge, or no check
 ADULT_BLOCKING = ("check_failed", "no_teeth", "unnumbered_teeth")
 

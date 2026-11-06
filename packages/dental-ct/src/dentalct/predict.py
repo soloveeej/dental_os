@@ -198,8 +198,9 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     input_sha = PV.image_digest(img)
     meta = volmeta.read_sidecar(input_path)       # the anonymiser's de-identified sidecar travels with the outputs
     if meta is not None and meta.get("study_id") != sid.study_id:
-        log("[predict] the sidecar next to the input belongs to another study: not copied, its age not used")
-        meta = None
+        # its age would be dropped: a study ID that is not the volume's own stops here (S-3)
+        raise ValueError("the anonymiser's sidecar next to the input belongs to another study than "
+                         f"{sid.study_id}: run the volume under its own study ID")
     res = segment(img, model, roi=roi, log=log)
     lbl = res.labels
     held: list[str] = []                          # lines that name teeth or sides: shown once nothing blocks
@@ -283,6 +284,63 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     return {"image": str(out / f"{case_id}_image.nii.gz"),
             "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info, "blocked": blocked,
             "unsided": unsided}
+
+
+def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print) -> bool:
+    """A block decided after predict - by the analysis: the scan's numbering showed a sign, an age arrived that
+    predict did not have, a confirmation no longer holds - takes the numbers out of predict's own files next to the
+    label map too (rule 3.6 / R-QA-04: no number anywhere; S-1): the mask becomes the ``unnumbered`` (or
+    ``unnumbered_unsided``) variant, ``segmentation.json`` and the colour table lose every tooth and carry the
+    analysis' records, and predict's meshes of the study are removed.  Returns whether anything was rewritten."""
+    from . import provenance as PV
+    from .ids import strip_volume_name
+    from .io import read_json, strip_volume_ext
+    from .qa import dentition as DQ
+    from .qa import orientation as OQ
+
+    labels_path = Path(labels_path)
+    stem = strip_volume_name(strip_volume_ext(labels_path.name))
+    seg_path = labels_path.with_name(f"{stem}_segmentation.json")
+    if not seg_path.is_file():
+        return False
+    unsided = OQ.unconfirmed(orientation)
+    new = _unnumbered_image(sitk.ReadImage(str(labels_path)), unsided)
+    write_image(new, labels_path)
+    info = _without_numbers(read_json(seg_path))
+    info.pop("numbering_not_assessed", None)
+    arr = sitk.GetArrayFromImage(new)
+    info["present"] = [int(v) for v in np.unique(arr) if v]
+    info["volumes_mm3"] = {L.label_name(k): v for k, v in class_volumes(arr, new.GetSpacing()).items()}
+    info["qa"] = {"dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
+    info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered"
+    info["numbers_withdrawn"] = "the analysis blocked what predict's checks had cleared"
+    ((info.setdefault("provenance", {})).setdefault("inputs", {}))["labels_sha256"] = PV.image_digest(new)
+    write_json(seg_path, info)
+    (labels_path.parent / "dentalct_colors.ctbl").write_text(L.slicer_color_table(values=info["present"]),
+                                                             encoding="utf-8")
+    meshes = labels_path.parent / "meshes"
+    gone = sorted(meshes.glob(f"{stem}_*.stl")) if meshes.is_dir() else []
+    for m in gone:
+        m.unlink()
+    log("[analyze] rule 3.6 or an unconfirmed orientation, found only now: predict's mask and segmentation.json of "
+        "this study lose their numbers too" + (f", and its {len(gone)} mesh(es) are removed" if gone else ""))
+    return True
+
+
+def mark_superseded(labels_path, by: str) -> bool:
+    """The scan's numbering replaced the numbers of predict's map: its segmentation.json says so, and
+    ``dentalct meshes`` takes the renumbered map instead."""
+    from .ids import strip_volume_name
+    from .io import read_json, strip_volume_ext
+
+    labels_path = Path(labels_path)
+    seg_path = labels_path.with_name(f"{strip_volume_name(strip_volume_ext(labels_path.name))}_segmentation.json")
+    if not seg_path.is_file():
+        return False
+    info = read_json(seg_path)
+    info["superseded_by"] = by
+    write_json(seg_path, info)
+    return True
 
 
 def config_digests(P, config=None) -> dict:
