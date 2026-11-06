@@ -178,6 +178,9 @@ def cmd_predict(a):
         out = Path(a.out) if len(inputs) == 1 else Path(a.out) / sid.file_stem
         r = run_segmentation(inp, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi,
                              postprocess=not a.no_postprocess, log=_log)
+        if r["blocked"]:
+            _log(f"{sid.study_id}: rule 3.6 - mask without tooth numbers, no meshes -> {out}")
+            continue
         if a.meshes:
             import SimpleITK as sitk
             export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", sid.file_stem)
@@ -196,6 +199,17 @@ def _seg_info_next_to(paths, sid) -> dict | None:
             info = read_json(p)
             if info.get("study_id") in (None, sid.study_id):
                 return info
+    return None
+
+
+def _sidecar_next_to(paths, sid) -> dict | None:
+    """The anonymiser's sidecar (``<ID>.json``) next to the image or the label map, if it is this study's."""
+    from . import volmeta
+
+    for path in paths:
+        meta = volmeta.read_sidecar(path)
+        if meta is not None and meta.get("study_id") == sid.study_id:
+            return meta
     return None
 
 
@@ -245,18 +259,34 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     if native is None:
         _log("[analyze] the original voxel of this scan is unknown (no segmentation.json of predict next to it): "
              "every distance is marked limited; pass --native-voxel-mm to fix that")
+    from .qa import dentition as DQ
+
+    meta = _sidecar_next_to([image_path, labels_path], sid)
+    patient = (meta or {}).get("patient") or {}
+    if not patient.get("age"):
+        _log("[analyze] the age at the study is unknown (" + ("no sidecar of the anonymiser" if meta is None else
+                                                              "the anonymiser's sidecar has none")
+             + "): the dentition check uses the image alone")
+    seg_dent = ((seg_info or {}).get("qa") or {}).get("dentition")
+    dent = seg_dent if seg_dent and DQ.blocked(seg_dent) and labels_source == "model" else \
+        DQ.assess(labels, patient.get("age"), P, age_source="sidecar" if patient.get("age") else None)
     renumbered = False
     fusion = None
+    if DQ.blocked(dent) and scans:
+        _log("[analyze] rule 3.6: no numbering from the scan and no fusion (R-FUS-06)")
+        scans = []
     if scans and renumber:
         # first pass only to get the numbering from the scan
-        fusion0 = fuse(labels, scans, out / "fusion", stem, analysis=None, per_tooth=False, log=_log, params=P)
+        fusion0 = fuse(labels, scans, out / "fusion", stem, analysis=None, per_tooth=False, log=_log, params=P,
+                       dentition=dent)
         labels, changes = renumber_from_scan(labels, fusion0)
         if changes:
             renumbered = True
             _log(f"[fusion] CBCT teeth renumbered from the scan: {changes}")
             write_image(labels, out / f"{stem}_labels_scan_numbering.nii.gz")
+            dent = None                 # new numbers: the check runs again on them
     result = analyze_case(image, labels, sid, log=_log, params=P, mode=mode, config_dir=config,
-                          native_voxel_mm=native)
+                          native_voxel_mm=native, patient=patient, dentition=dent)
     prov = result["provenance"]
     prov["labels_source"] = labels_source
     prov["model"] = model if labels_source in ("model", "edited_after_model") else None
@@ -296,7 +326,9 @@ def cmd_run(a):
     model = _load_model(a)
     out = Path(a.out)
     r = run_segmentation(a.input, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi, log=_log)
-    if a.meshes:
+    if a.meshes and r["blocked"]:
+        _log("[run] rule 3.6: no meshes (a mesh per tooth names it)")
+    elif a.meshes:
         import SimpleITK as sitk
 
         from .mesh import export_meshes
@@ -333,8 +365,16 @@ def cmd_meshes(a):
 
     from .mesh import export_meshes
 
+    from .qa import dentition as DQ
+
     cid = a.case_id or Path(a.labels).name.split(".")[0].replace("_labels", "")
-    files = export_meshes(sitk.ReadImage(a.labels), a.out, cid)
+    labels = sitk.ReadImage(a.labels)
+    from . import volmeta
+    age = ((volmeta.read_sidecar(a.labels) or {}).get("patient") or {}).get("age")
+    if DQ.blocked(DQ.assess(labels, age)):
+        _log("error: rule 3.6 - a primary, mixed or undetermined dentition: no meshes (a mesh per tooth names it)")
+        return 2
+    files = export_meshes(labels, a.out, cid)
     _log(f"{len(files)} meshes written to {a.out}")
     return 0
 

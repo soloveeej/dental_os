@@ -436,6 +436,7 @@ def export_scan_frame(fusion: dict, cbct: dict[int, CbctTooth], scan: dict, anal
     ruo = " RUO" if base.get("research_use_only") else ""
     out_dir = Path(out_dir)
     teeth_out = {}
+    withheld = {k.split(".", 1)[1] for k in (base.get("not_assessed") or {}) if k.startswith("teeth.")}
     for jaw in ("upper", "lower"):
         fj = fusion.get(jaw) or {}
         if "transform_scan_to_cbct" not in fj:
@@ -443,7 +444,7 @@ def export_scan_frame(fusion: dict, cbct: dict[int, CbctTooth], scan: dict, anal
         Tj = np.array(fj["transform_scan_to_cbct"])
         for f, entry in fj.get("teeth", {}).items():
             f = int(f)
-            if f not in cbct:
+            if f not in cbct or str(f) in withheld:      # a number that may be a primary tooth's: not exported
                 continue
             Tt = np.array(entry.get("tooth_transform_scan_to_cbct", Tj))
             Ti = inverse(Tt)
@@ -499,6 +500,7 @@ def export_scan_frame(fusion: dict, cbct: dict[int, CbctTooth], scan: dict, anal
             item["qa_flags"] = entry.get("flags", [])
             teeth_out[str(f)] = item
     planner = {"coordinate_system": "intra-oral scan (as exported), millimetres", "teeth": teeth_out,
+               **({"not_assessed": base["not_assessed"]} if base.get("not_assessed") else {}),
                "review": base.get("review"),
                "note": "roots, apices and centres of resistance come from the CBCT and follow the "
                        "per-tooth registration of each crown"}
@@ -513,12 +515,27 @@ def export_scan_frame(fusion: dict, cbct: dict[int, CbctTooth], scan: dict, anal
 
 
 def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: dict | None = None,
-         per_tooth: bool = True, log=print, params: Params | None = None, export_planner: bool = True) -> dict:
+         per_tooth: bool = True, log=print, params: Params | None = None, export_planner: bool = True,
+         dentition: dict | None = None) -> dict:
     """Register the scan crowns to the CBCT per jaw and check the numbering.  ``case_id`` is the file stem of
     the study's outputs.  With ``analysis`` the planner file in the scan frame and the STL are written too;
     without it (the first pass that only takes the numbering from the scan) there is no planner export: its
-    crown/root boundaries and statuses come from the analysis."""
+    crown/root boundaries and statuses come from the analysis.  ``dentition``: the study's ``qa.dentition`` for
+    the pass without the analysis (else the check runs on the label map, with the age unknown)."""
+    from .analysis.pipeline import is_blocked
+    from .qa import dentition as DQ
+
     P = params or load_params()
+    # rule 3.6 (R-FUS-06): a primary, mixed or undetermined dentition - nothing is fused or exported; the planner
+    # file of the analysis carries the status.  Without the analysis the check runs on the label map itself.
+    if analysis is not None:
+        dent = (analysis.get("qa") or {}).get("dentition")
+    else:
+        dent = dentition or DQ.assess(labels, None, P)
+    if (analysis is not None and is_blocked(analysis)) or DQ.blocked(dent):
+        log("[fusion] rule 3.6: the numbering is blocked - no registration, no files")
+        return {"blocked": {"rule": "3.6", "reasons": list((dent or {}).get("reasons") or ["mixed_dentition"])},
+                "planner": None}
     scan: dict[int, tuple] = {}
     for p in scan_paths:
         scan.update(load_scan_crowns(p))

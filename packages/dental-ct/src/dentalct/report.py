@@ -48,6 +48,12 @@ KEY_UK = {
     "arc_mm": "положення на дузі", "tip_to_occlusal_plane_mm": "кінчик коронки → оклюзійна площина",
     "bone_margin_height_mm": "рівень кістки по поверхнях", "cej": "ЕЦМ", "crest": "гребінь",
     "center_of_resistance": "центр опору", "registration": "суміщення зі сканом",
+    # rule 3.6: what the block takes away (analysis.pipeline.BLOCKED_OUTPUTS)
+    "numbering": "нумерація зубів", "teeth": "виміри по зубах", "frames": "оклюзійні площини",
+    "pairs": "сусідні зуби", "restorations": "реставрації й імпланти", "inventory": "зубна формула",
+    "structures.sinus_canal": "корені й канал, корені й пазуха", "structures.eruption": "непрорізані зуби",
+    "structures.implant_sites": "місця імплантації", "structures.tad_sites": "місця для мінігвинтів",
+    "structures.transverse": "трансверзальні розміри", "flags": "позначки",
 }
 VERDICT_UK = {
     "short_root": "корінь коротший за коронку", "bone_loss": "можлива втрата кістки (ЕЦМ → гребінь)",
@@ -309,15 +315,38 @@ def not_assessed_rows(result: dict, P, R) -> tuple[list[tuple[str, str, list[str
     return rows, len(items), share
 
 
+BASIS_UK = {"age_under_adult": "вік на дату знімка менший, ніж вік, з якого прикус вважається постійним",
+            "age_unknown": "вік невідомий — вирішують ознаки на зображенні",
+            "germs": "є зачатки: коронки зубів глибоко під оклюзійною площиною",
+            "extra_objects": "у квадранті більше об'єктів зубів, ніж позицій",
+            "primary_classes": "модель позначила тимчасові зуби", "no_teeth": "зубів не знайдено",
+            "no_plane": "оклюзійну площину щелепи не побудовано — зачатки не перевірити",
+            "unnumbered_teeth": "зуби в розмітці без нумерації", "check_failed": "перевірка прикусу не вдалася",
+            "adult": "дорослий", "no_sign": "ознак тимчасового чи змінного прикусу немає"}
+TYPE_UK = {"permanent": "постійний", "mixed": "змінний", "primary": "тимчасовий", "unknown": "не визначено"}
+SEGMENT_UK = {"upper_right": "верхній правий", "upper_left": "верхній лівий", "lower_left": "нижній лівий",
+              "lower_right": "нижній правий"}
+
+
+def dentition_line(dent: dict | None) -> str:
+    """One line on the dentition check: type and why, in words only (it is also the blocked report's)."""
+    dent = dent or {}
+    basis = "; ".join(BASIS_UK.get(b, b) for b in dent.get("basis", []))
+    return (f"Прикус: {TYPE_UK.get(dent.get('type'), 'не визначено')}" + (f" ({basis})" if basis else "")
+            + ". Перевірка — за віком і ознаками на зображенні, зі стартовими значеннями порогів (валідацію V-03 "
+              "ще не проведено).")
+
+
 def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: dict | None = None,
                  figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:
+    if result.get("blocked"):
+        return blocked_report(result, out_html, seg_info=seg_info, config_dir=config_dir)
     case = result.get("_case")
     frames = result.get("_frames") or {}
     P = case.P if case is not None else load_params(config_dir)
     R = load_reasons(config_dir)
     teeth = {int(k): v for k, v in result["teeth"].items()}
     flags = result.get("flags", [])
-    prov = result.get("provenance") or {}
     research = result.get("mode") == "research"
     sid = result.get("study_id") or result.get("case_id")
     now = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
@@ -342,6 +371,14 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     H.append("<div class='disc'>Інструмент підтримки рішень. Усі позначки — привід перевірити знімок, "
              "а не діагноз. Товщини й відстані, менші за межу роздільності, — «н/в» (не визначено), а не 0 мм. "
              "Сторону взято із заголовка DICOM: анатомічна перевірка орієнтації — у наступному етапі.</div>")
+    dent = (result.get("qa") or {}).get("dentition")
+    H.append(f"<p class='meta'>{_e(dentition_line(dent))}</p>")
+    segs = (dent or {}).get("segments") or {}
+    if segs:
+        H.append("<div class='banner'>Номери зубів квадрантів " + ", ".join(SEGMENT_UK.get(k, k) for k in segs)
+                 + " не оцінено: " + _e(R.text("no_class:primary_tooth", "uk", P)) + " — можливий тимчасовий зуб "
+                 "поруч із ретенованим постійним або надкомплектний зуб. Ці зуби не передаються в планувальник; "
+                 "у таблицях їхні номери позначено «номер?».</div>")
 
     # ---- findings
     H.append("<h2>Головне</h2>")
@@ -370,8 +407,9 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
         cej = t.get("cej") or {}
         cej_m = "за емаллю" if cej.get("method") == "enamel" else \
             "не знайдено (виміри від ЕЦМ не оцінено)" if cej.get("method") else "—"
+        num = f"{f} (номер?)" if (t.get("not_assessed") or {}).get("numbering") else f"{f}"
         H.append(
-            f"<tr><td>{f}</td><td class='n'>{_num(t, 'root_length_mm')}</td>"
+            f"<tr><td>{num}</td><td class='n'>{_num(t, 'root_length_mm')}</td>"
             f"<td class='n'>{_num(t, 'crown_root_ratio', 2)}</td><td class='n'>{t.get('n_roots', '—')}</td>"
             f"<td class='n'>{_fmt(t.get('angulation_deg'))}</td><td class='n'>{_fmt(t.get('inclination_deg'))}</td>"
             f"<td class='n'>{_num(t, 'cej_to_crest_mm')}</td>"
@@ -514,17 +552,7 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
         H.append("</table></div>")
         if tv.get("upper_minus_lower_furcation_mm") is not None:
             H.append(f"<p>Верхня мінус нижня (фуркація): {_fmt(tv['upper_minus_lower_furcation_mm'])} мм.</p>")
-    aw = st.get("airway")
-    if aw:
-        H.append("<h2>Дихальні шляхи</h2>")
-        H.append(f"<p>Об'єм глотки в полі зору {_fmt(aw.get('volume_cm3'))} см³; найменша площа перерізу "
-                 f"{_fmt(aw.get('min_area_mm2'), 0)} мм²"
-                 + (f" на {_fmt(aw.get('min_area_level_vs_occlusal_plane_mm'))} мм відносно оклюзійної площини"
-                    if aw.get("min_area_level_vs_occlusal_plane_mm") is not None else "")
-                 + (". Глотка обрізана краєм поля зору, тож значення обмежені." if aw.get("complete_in_fov") is False
-                    else ".")
-                 + " Маска — клас сегментації, без порогу сірого. Значення залежать від положення голови, "
-                   "язика й фази дихання.</p>")
+    H += _airway_html(st.get("airway"))
 
     # ---- fusion
     if fusion:
@@ -601,6 +629,31 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
              "J Dent 2024).</small>")
 
     # ---- versions (R-REP-05)
+    H += _versions_html(result, research)
+    H.append("</body></html>")
+    out = Path(out_html)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(H), encoding="utf-8")
+    return out
+
+
+def _airway_html(aw: dict | None) -> list[str]:
+    if not aw:
+        return []
+    return ["<h2>Дихальні шляхи</h2>",
+            f"<p>Об'єм глотки в полі зору {_fmt(aw.get('volume_cm3'))} см³; найменша площа перерізу "
+            f"{_fmt(aw.get('min_area_mm2'), 0)} мм²"
+            + (f" на {_fmt(aw.get('min_area_level_vs_occlusal_plane_mm'))} мм відносно оклюзійної площини"
+               if aw.get("min_area_level_vs_occlusal_plane_mm") is not None else "")
+            + (". Глотка обрізана краєм поля зору, тож значення обмежені." if aw.get("complete_in_fov") is False
+               else ".")
+            + " Маска — клас сегментації, без порогу сірого. Значення залежать від положення голови, "
+              "язика й фази дихання.</p>"]
+
+
+def _versions_html(result: dict, research: bool) -> list[str]:
+    prov = result.get("provenance") or {}
+    H: list[str] = []
     sw = (prov.get("software") or {}).get("version", "—")
     cfg = prov.get("configs") or {}
     mdl = prov.get("model") or {}
@@ -619,6 +672,47 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
              " — ще не перевірено</td></tr>"
              f"<tr><td>Версія звіту</td><td>{REPORT_VERSION} (автоматичний, до перевірки лікарем)</td></tr>"
              "</table></div>")
+    return H
+
+
+def blocked_report(result: dict, out_html, seg_info: dict | None = None, config_dir=None) -> Path:
+    """The report under rule 3.6 (R-QA-08): the study, why the numbering is blocked, what is not assessed, the
+    airway (it does not depend on the numbering) and the versions.  No tooth, number, plane, pair, site, figure
+    or name of a tooth type - the result it is made from has none either."""
+    case = result.get("_case")
+    P = case.P if case is not None else load_params(config_dir)
+    R = load_reasons(config_dir)
+    research = result.get("mode") == "research"
+    sid = result.get("study_id") or result.get("case_id")
+    dent = (result.get("qa") or {}).get("dentition") or {}
+    grid = result.get("grid", {})
+    res = result.get("resolution") or {}
+    model = (seg_info or {}).get("model_kind", "розмітка з файлу")
+    now = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
+    H = [f"<!doctype html><html lang='uk'><head><meta charset='utf-8'><meta name='viewport' "
+         f"content='width=device-width,initial-scale=1'><title>Аналіз КПКТ {_e(sid)}</title><style>{CSS}</style>"
+         f"</head><body>", f"<h1>Аналіз КПКТ — {_e(sid)}</h1>",
+         f"<div class='meta'>Сформовано {now} · воксель {_fmt(grid.get('spacing_mm', [0])[0], 2)} мм · межа "
+         f"роздільності {_fmt(res.get('limit_mm'), 2)} мм · сегментація: {_e(model)} · перевірка лікарем: не "
+         "перевірено</div>"]
+    if research:
+        H.append("<div class='banner'><b>Research use only.</b> Режим «дослідження»: для клінічних рішень не "
+                 "використовувати.</div>")
+    H.append("<div class='banner'><b>Нумерацію зубів заблоковано (правило 3.6).</b> "
+             + _e(R.text("mixed_dentition", "uk", P)) + ". " + _e(dentition_line(dent))
+             + " Тож у звіті й файлах немає зубів, номерів, площин, пар, ділянок і злиття зі сканом, а маска "
+               "сегментації — без номерів (класи «верхні зуби» й «нижні зуби»). Контроль якості — обмежений. "
+               "Для клінічних рішень не використовувати (OQ10 а).</div>")
+    H.append("<div class='disc'>Інші перевірки якості (цілісність серії, орієнтація, модальність, апарат, крок "
+             "вокселя, покриття поля, метал, якість знімка) у цій версії ще не виконуються.</div>")
+    H += _airway_html((result.get("structures") or {}).get("airway"))
+    rows, n_na, _ = not_assessed_rows(result, P, R)
+    H.append(f"<h2 id='not-assessed'>Не оцінено</h2><p>Пунктів без оцінки — {n_na}.</p><div class='wrap'>"
+             "<table class='na-table'><tr><th>Що</th><th>Чому</th></tr>")
+    for what, why, _where in rows:
+        H.append(f"<tr><td>{_e(what)}</td><td>{_e(why)}</td></tr>")
+    H.append("</table></div>")
+    H += _versions_html(result, research)
     H.append("</body></html>")
     out = Path(out_html)
     out.parent.mkdir(parents=True, exist_ok=True)

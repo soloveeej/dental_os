@@ -159,6 +159,9 @@ class PhantomConfig:
     impacted: int | None = 38
     dehiscence: int | None = 41
     pulp_labels: bool = False        # label the pulp as 100 + FDI (ToothFairy3 / schema v2)
+    # mixed dentition: a successor germ (crown only) beyond the root apex of each of these teeth, with the same
+    # label - what the model does to a primary tooth and its successor, having no primary classes (rule 3.6)
+    germs: tuple = ()
 
 
 @dataclass
@@ -330,6 +333,10 @@ def make_phantom(config: PhantomConfig | None = None) -> Phantom:
     for fdi, spec in teeth.items():
         _draw_tooth(spec, hu, lbl, origin, sp, restored=(fdi == cfg.restored_crown))
 
+    for fdi in cfg.germs:
+        if fdi in teeth:
+            _draw_tooth(_germ_spec(teeth[fdi]), hu, lbl, origin, sp)
+
     # dehiscence: remove buccal bone over the upper 6 mm of the root
     if cfg.dehiscence in teeth:
         spec = teeth[cfg.dehiscence]
@@ -375,6 +382,7 @@ def make_phantom(config: PhantomConfig | None = None) -> Phantom:
     truth = {
         "teeth": {f: s.as_dict() for f, s in teeth.items()},
         "missing": list(cfg.missing),
+        "germs": [f for f in cfg.germs if f in teeth],
         "edentulous_site": None if edentulous is None else {
             "fdi": edentulous.fdi, "crest_z": float(np.interp(sites[edentulous.fdi]["s"], s_arr, crest)),
             "canal_top_z": canal_top},
@@ -431,6 +439,15 @@ def _tooth_masks(spec: ToothSpec, u, v, w, shrink: float = 0.0, scale: float = 1
         rr = ((u - du) / np.maximum(ra_s, 1e-3)) ** 2 + ((v - dv) / np.maximum(rb_s, 1e-3)) ** 2
         root |= (w < 0) & (w >= -rl) & (rr <= 1) & (ra_s > 0.05)
     return crown, root
+
+
+def _germ_spec(spec: ToothSpec, gap_mm: float = 1.5) -> ToothSpec:
+    """A successor germ of ``spec``: a smaller crown with a stub of root, ``gap_mm`` beyond its apex, pointing the
+    same way (a separate object deep under the occlusal plane)."""
+    ch = 0.75 * spec.crown_h
+    cej = spec.apex - spec.axis * (gap_mm + ch)
+    return ToothSpec(spec.fdi, cej, spec.axis, spec.t, spec.b, 0.85 * spec.md, 0.85 * spec.bl, ch, 0.6,
+                     spec.torque, spec.angulation, [(0.0, 0.0, 0.25 * spec.md, 0.3 * spec.bl)])
 
 
 def _draw_tooth(spec: ToothSpec, hu, lbl, origin, sp, restored: bool = False):

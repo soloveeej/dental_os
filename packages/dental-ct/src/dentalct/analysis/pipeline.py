@@ -18,15 +18,23 @@ from .. import labels as L
 from .. import provenance as PV
 from ..ids import StudyId, as_study_id
 from ..params import Params, load_reasons
+from ..qa import dentition as DQ
 from . import bone as B
 from . import findings as FD
 from . import structures as S
 from . import teeth as T
 from .context import Case
 from .frame import build_frames, frame_for
-from .status import set_limited, set_na
+from .status import add_na_reasons, set_limited, set_na
 
 MODES = PV.MODES
+# QA checks of phase 2, section 3 that this release does not run yet (stage 5(a)): said in every output, so that a
+# missing warning is not read as a passed check (repo rule 6)
+QA_NOT_RUN = ("integrity", "orientation", "modality", "device", "voxel", "coverage", "metal", "image_quality")
+# what rule 3.6 takes away: every output keyed by a tooth number or built on the planes (R-QA-08)
+BLOCKED_OUTPUTS = ("numbering", "teeth", "frames", "pairs", "restorations", "inventory", "structures.sinus_canal",
+                   "structures.eruption", "structures.implant_sites", "structures.tad_sites", "structures.transverse",
+                   "flags")
 REMOVED_OPTIONS = {"experimental": "experimental signs run only in research mode (mode='research')",
                    "canal_margin_mm": "set implant_canal_margin_mm in configs/thresholds.yaml",
                    "sinus_margin_mm": "set implant_sinus_margin_mm in configs/thresholds.yaml"}
@@ -52,10 +60,14 @@ def _jsonable(obj):
 
 def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId = "case",
                  options: dict | None = None, log=print, *, params: Params | None = None,
-                 mode: str = "clinical", native_voxel_mm: float | str | None = "image", config_dir=None) -> dict:
+                 mode: str = "clinical", native_voxel_mm: float | str | None = "image", config_dir=None,
+                 patient: dict | None = None, dentition: dict | None = None) -> dict:
     """All measurements of one segmented CBCT.  ``case_id``: the study ID (``Q7K2M9XA_cbct``,
     ``phantom:<name>``; other text is kept as an unvalidated library ID).  ``native_voxel_mm``: ``"image"`` when
-    the image is the scan itself, the original voxel when it was resampled, ``None`` when that is unknown."""
+    the image is the scan itself, the original voxel when it was resampled, ``None`` when that is unknown.
+    ``patient``: the sidecar's ``patient`` record (sex, age at the study); ``dentition``: a ``qa.dentition``
+    already made (by ``predict``), else the check runs here.  A primary, mixed or undetermined dentition gives
+    the result of rule 3.6: no tooth, plane or number anywhere (R-QA-08)."""
     opt = {"bone_profile": True}
     for key, why in REMOVED_OPTIONS.items():
         if key in (options or {}):
@@ -68,6 +80,12 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     case = Case(image, labels, sid.study_id, params=params, native_voxel_mm=native_voxel_mm)
     P = case.P
     reasons = load_reasons(config_dir)
+    age = (patient or {}).get("age")
+    dent = dentition or DQ.assess(labels, age, P, age_source="sidecar" if age else None)
+    if DQ.blocked(dent):
+        log(f"[analyze] {sid.study_id}: rule 3.6 - the dentition is {dent.get('type', 'unknown')}: no tooth "
+            "numbers, teeth or planes in the outputs")
+        return _blocked_result(case, image, labels, sid, P, reasons, mode, dent, opt)
     unnumbered = [v for v in L.UNNUMBERED_TEETH if v in case.present]
     if unnumbered:
         log("[analyze] unnumbered teeth in the label map: run post-processing or fusion first; "
@@ -93,6 +111,10 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     for f, g in geo.items():
         fr = frame_for(frames, f)
         teeth[f] = T.measure_tooth(case, g, fr, restored=f in crowned)
+    seg_na = dent.get("segments") or {}
+    for f, t in teeth.items():
+        if DQ.segment_of(f) in seg_na:
+            add_na_reasons(t, "numbering", *seg_na[DQ.segment_of(f)])   # persistent primary tooth suspected
     t1 = time.time()
     log(f"[analyze] teeth measured in {t1 - t0:.0f} s")
 
@@ -186,6 +208,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
         "_grey_levels": case.grey,            # device-dependent grey values are not reported (R-QA-16)
         "options": opt,
         "review": {"status": "auto_unreviewed"},
+        "qa": {"status": "not_run", "dentition": dent, "checks_not_run": list(QA_NOT_RUN)},
     }
     if mode == "clinical":
         # the experimental signs are not looked for in clinical mode: say so, so that no sign is not read as
@@ -201,6 +224,43 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     return result
 
 
+def _blocked_result(case: Case, image, labels, sid: StudyId, P: Params, reasons, mode: str, dent: dict,
+                    opt: dict) -> dict:
+    """The result under rule 3.6 (R-QA-08, phase 2, section 2.3, rule 1): no tooth, plane, pair, site or tooth
+    number; what does not depend on the numbering (the airway) is measured; QA is limited; every output that
+    depends on the numbering is not assessed with the block's reasons."""
+    why = list(dent.get("reasons") or ["mixed_dentition"])
+    structures = {"airway": S.airway(case, {})}
+    if structures["airway"] is None:
+        set_na(structures, "airway", "no_class:pharynx")
+    result = {
+        "mode": mode,
+        "grid": {"size_xyz": list(image.GetSize()), "spacing_mm": list(image.GetSpacing())},
+        "resolution": case.res.as_dict(),
+        "qa": {"status": "limited", "dentition": dent, "checks_not_run": list(QA_NOT_RUN)},
+        "blocked": {"rule": "3.6", "reasons": why},
+        "frames": {}, "teeth": {}, "pairs": {}, "structures": structures, "restorations": {}, "inventory": None,
+        "flags": [],
+        "label_schema": "v2" if L.has_v2_classes(case.raw_lbl) else "v1",
+        "options": opt,
+        "review": {"status": "auto_unreviewed"},
+        "not_assessed": {k: list(why) for k in BLOCKED_OUTPUTS},
+    }
+    if mode == "clinical":
+        result["not_assessed"].update({"periapical_lucency": ["research_only"], "pulp_visibility": ["research_only"]})
+    prov = PV.build(sid, P, reasons, mode=mode, image=image, labels=labels)
+    result = PV.stamp(result, "analysis", sid, prov)
+    result["_case"] = case
+    result["_frames"] = {}
+    result["_study"] = sid
+    return result
+
+
+def is_blocked(result: dict | None) -> bool:
+    """An analysis result under rule 3.6 (or whose dentition check did not clear the numbering)."""
+    return bool(result) and (bool(result.get("blocked")) or DQ.blocked((result.get("qa") or {}).get("dentition")))
+
+
 def planner_export(result: dict) -> dict:
     """What the aligner planner needs per tooth (CBCT LPS mm; fusion.py adds the scan frame).
 
@@ -208,8 +268,22 @@ def planner_export(result: dict) -> dict:
     approved and the tooth reviewed (R-MIG-01), lengths from an estimated CEJ (R-MIG-02).  The CEJ point
     always carries its method and status.  A result without its provenance is refused (R-GEN-06)."""
     PV.require(result, "analysis result")
-    teeth_out = {}
+    head = {k: result.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind")}
+    if is_blocked(result):
+        # rule 3.6 (R-FUS-06): a file with the status and its reasons only - no teeth, planes or envelope
+        why = list((result.get("blocked") or {}).get("reasons") or ["mixed_dentition"])
+        out = {**head, "status": "not_assessable", "reasons": why, "review": copy.deepcopy(result.get("review")),
+               "provenance": copy.deepcopy(result.get("provenance"))}
+        out["schema_version"] = PV.SCHEMA["planner"]
+        if result.get("research_use_only"):
+            out["research_use_only"] = result["research_use_only"]
+        PV.require(out, "planner export")
+        return out
+    teeth_out, withheld = {}, {}
     for f, t in result["teeth"].items():
+        if (t.get("not_assessed") or {}).get("numbering"):
+            withheld[f"teeth.{f}"] = list(t["not_assessed"]["numbering"])   # its number may be a primary tooth's
+            continue
         b = t.get("bone") or {}
         cej = t.get("cej") or {}
         item = {
@@ -243,7 +317,8 @@ def planner_export(result: dict) -> dict:
         teeth_out[str(f)] = item
     out = {"coordinate_system": "CBCT, LPS millimetres", "frames": result["frames"], "teeth": teeth_out,
            "review": copy.deepcopy(result.get("review"))}
-    head = {k: result.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind")}
+    if withheld:
+        out["not_assessed"] = withheld
     out = {**head, **out, "provenance": copy.deepcopy(result.get("provenance"))}
     out["schema_version"] = PV.SCHEMA["planner"]
     if result.get("research_use_only"):

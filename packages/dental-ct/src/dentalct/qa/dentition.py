@@ -1,0 +1,159 @@
+"""Type of dentition and the block of rule 3.6 (R-QA-08, R-MIG-05; phase 2, section 2.2).
+
+The model has no classes for primary teeth: in a primary or mixed dentition it gives primary teeth and germs the
+numbers of permanent teeth, so every tooth number - and everything keyed by it - may be wrong.  The check decides
+the dentition from the age at the study (the anonymiser's sidecar, R-ANON-01) and from signs in the label map;
+a primary, mixed or undetermined dentition blocks the numbering (fail-safe):
+
+* a known age under ``dentition_adult_age_years`` (protective; start value 18 years, the decision of 06.11.2026,
+  until validation V-03 of the image signs) blocks, whatever the image shows;
+* the signs in the image are looked for whatever the age (an unknown age does not cancel them):
+  - a primary-tooth class (51-85) in the label map;
+  - a germ: a tooth object at positions 1-7 whose crown tip lies deeper than ``dentition_germ_depth_mm``
+    (protective, start value 4 mm, v0's depth of "below the occlusal plane") under the occlusal plane of its jaw;
+  - more tooth objects in a quadrant than its 8 positions (primary teeth and their successors together); an
+    object is a separate piece of a tooth label of at least ``dentition_object_min_mm3`` (protective);
+  - not determinable: no tooth at all, no occlusal plane in either jaw (a jaw with too few teeth for its own
+    plane is measured against the opposing one, as the analysis does), teeth only without numbers, or the check
+    itself failing;
+* age unknown: a sign of a mixed dentition or a dentition that cannot be determined blocks;
+* adult: the dentition is permanent; a germ, extra objects or a primary class in a quadrant (a persistent primary
+  tooth next to its retained successor, or a supernumerary tooth) make that quadrant's tooth numbers "not
+  assessed" (``no_class:primary_tooth``); the rest is as usual.
+
+The public record (``qa.dentition``) holds words and counts only - never a tooth number - so it can go into the
+outputs of a blocked study as it is.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import SimpleITK as sitk
+from scipy import ndimage
+
+from .. import labels as L
+from .. import volmeta
+from ..params import Params, load_params
+
+STRUCT26 = np.ones((3, 3, 3), dtype=bool)
+POSITIONS = 8          # numeric: FDI positions in a quadrant (anatomy, not a threshold)
+GERM_POSITIONS = 7     # numeric: positions 1-7; a third molar below the plane is common in adults
+TYPES_BLOCKED = ("primary", "mixed", "unknown")
+PARAMETERS = ("dentition_adult_age_years", "dentition_germ_depth_mm", "dentition_object_min_mm3")
+MIXED_SIGNS = ("primary_classes", "germs", "extra_objects")
+
+
+def segment_of(fdi: int) -> str:
+    """The quadrant in words (``lower_left``): what a block may show instead of a number."""
+    return f"{L.jaw_of(fdi)}_{L.side_of(fdi)}"
+
+
+def signs(labels: sitk.Image, params: Params | None = None) -> dict:
+    """The image signs of the label map.  Needs no grey values: the geometry is the label map's."""
+    from ..analysis.context import Case
+    from ..analysis.frame import build_frames, frame_for
+    from ..analysis.teeth import raw_geometry
+
+    P = params or load_params()
+    case = Case(labels, labels, params=P)                    # geometry only: no grey value is read
+    teeth = [int(v) for v in np.unique(case.lbl) if L.is_tooth(v)]
+    unnumbered = [v for v in L.UNNUMBERED_TEETH if v in case.present]
+    geo = {}
+    for f in teeth:
+        if f in L.PERMANENT_FDI:
+            g = raw_geometry(case, f)
+            if g is not None:
+                geo[f] = g
+    frames = build_frames(geo, P)
+    min_vox = P["dentition_object_min_mm3"] / case.voxel_mm3
+    depth = P["dentition_germ_depth_mm"]
+    objects = []
+    for f in teeth:
+        box = case.bbox(f)
+        lab, _ = ndimage.label(case.lbl[box] == f, structure=STRUCT26)
+        sizes = np.bincount(lab.ravel())[1:]
+        off = np.array([s.start for s in box])
+        fr = frame_for(frames, f)                         # a jaw with too few teeth takes the opposing plane
+        for ci in np.flatnonzero(sizes >= min_vox):
+            tip = None
+            if fr is not None:
+                tip = float(fr.height(case.to_world(np.argwhere(lab == ci + 1) + off)).max())
+            objects.append({"segment": segment_of(f), "jaw": L.jaw_of(f), "deciduous": f in L.DECIDUOUS_FDI,
+                            "germ": f in L.PERMANENT_FDI and L.position(f) <= GERM_POSITIONS
+                            and tip is not None and tip < -depth})
+    per_segment: dict[str, int] = {}
+    for o in objects:
+        per_segment[o["segment"]] = per_segment.get(o["segment"], 0) + 1
+    jaws = sorted({o["jaw"] for o in objects})
+    return {"objects": len(objects), "all_primary_classes": bool(objects) and all(o["deciduous"] for o in objects),
+            "primary_classes": sorted({o["segment"] for o in objects if o["deciduous"]}),
+            "germs": sorted({o["segment"] for o in objects if o["germ"]}),
+            "germ_objects": sum(o["germ"] for o in objects),
+            "extra_objects": sorted(s for s, n in per_segment.items() if n > POSITIONS),
+            "objects_per_segment": dict(sorted(per_segment.items())),
+            "jaws_without_plane": [j for j in jaws if frame_for(frames, _any_tooth(j)) is None],
+            "borrowed_plane": [j for j in jaws if frames.get(j) is None],
+            "unnumbered_teeth": bool(unnumbered)}
+
+
+def _any_tooth(jaw: str) -> int:
+    return L.arch_order(jaw)[0]
+
+
+def assess(labels: sitk.Image, age: str | None = None, params: Params | None = None,
+           age_source: str | None = None) -> dict:
+    """``qa.dentition`` of a study: the type (``permanent``, ``mixed``, ``primary``, ``unknown``), whether rule 3.6
+    blocks the numbering, why, and - in an adult - the quadrants whose numbers are not assessed."""
+    P = params or load_params()
+    try:
+        s = signs(labels, P)
+        failed = False
+    except Exception as exc:  # noqa: BLE001 - a check that cannot run must not let the numbers through
+        s, failed = {"error": type(exc).__name__}, True
+    years = volmeta.age_years(age)
+    mixed = [k for k in MIXED_SIGNS if s.get(k)]
+    undetermined = ["check_failed"] if failed else []
+    if not failed:
+        if not s["objects"]:
+            undetermined.append("unnumbered_teeth" if s["unnumbered_teeth"] else "no_teeth")
+        if s["jaws_without_plane"]:
+            undetermined.append("no_plane")
+    if mixed:
+        kind = "primary" if s.get("all_primary_classes") else "mixed"
+    elif undetermined:
+        kind = "unknown"
+    else:
+        kind = "permanent"
+    basis = mixed + undetermined
+    segments = {}
+    if years is not None and years < P["dentition_adult_age_years"]:
+        blocked = True
+        basis = ["age_under_adult"] + basis
+        if kind == "permanent":
+            kind = "unknown"          # the image signs do not clear a minor until V-03 validates them
+    elif years is None:
+        blocked = kind in TYPES_BLOCKED
+        if not blocked:
+            basis = ["age_unknown", "no_sign"]
+        else:
+            basis = ["age_unknown"] + basis
+    else:
+        blocked = False
+        kind = "permanent"            # an adult: the signs point at single quadrants, not at a mixed dentition
+        for seg in sorted({x for k in MIXED_SIGNS for x in (s.get(k) or [])}):
+            segments[seg] = ["no_class:primary_tooth", *[r for n in PARAMETERS for r in P.pending(n)]]
+        basis = ["adult"] + basis
+    out = {"type": kind, "blocked": blocked, "basis": basis,
+           "age": {"value": age or None, "source": age_source if age else None},
+           "signs": s,
+           "method": "age at the study and signs in the label map (start values; validation V-03 not done)"}
+    if blocked:
+        out["reasons"] = ["mixed_dentition", *[r for n in PARAMETERS for r in P.pending(n)]]
+    if segments:
+        out["segments"] = segments
+    return out
+
+
+def blocked(dentition: dict | None) -> bool:
+    """True unless the check ran and cleared the numbering (fail-safe: no record is a block)."""
+    return not dentition or bool(dentition.get("blocked", True))

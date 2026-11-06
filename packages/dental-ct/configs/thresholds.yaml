@@ -73,6 +73,54 @@ parameters:
       A tooth whose crown tip lies more than this below its occlusal plane gets no bone envelope (and, in
       research mode, no periapical check). Phase 1, section 7.2, item 4 (the same v0 number as `impacted_depth_mm`).
 
+  # ------------------------------------------------------------------ dentition, rule 3.6 (protective, R-QA-08)
+  dentition_adult_age_years:
+    value: 18
+    start_value: 18
+    unit: years
+    kind: protective
+    used_by: [QA10]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: вік, з якого прикус вважається постійним
+    note: >-
+      A known age at the study under this blocks the tooth numbering (rule 3.6) whatever the image shows: the
+      user's decision of 06.11.2026 (phase 2, section 8.3, A20), until validation V-03 of the image signs on the
+      paediatric subgroup. With the age unknown only the image signs decide.
+  dentition_germ_depth_mm:
+    value: 4.0
+    start_value: 4.0
+    unit: mm
+    kind: protective
+    used_by: [QA10]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: зачаток — глибина коронки під оклюзійною площиною
+    note: >-
+      A tooth object at positions 1-7 whose crown tip lies deeper than this under its jaw's occlusal plane is a
+      sign of a germ (mixed dentition) or, in an adult, of a retained tooth next to a persistent primary one.
+      Start value: the v0 depth of "below the occlusal plane (unerupted, impacted)" (phase 1, section 7.2,
+      item 4; `impacted_depth_mm`). Validation V-03.
+  dentition_object_min_mm3:
+    value: 20.0
+    start_value: 20.0
+    unit: mm3
+    kind: protective
+    used_by: [QA10]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменший окремий об'єкт зуба
+    note: >-
+      A separate piece of a tooth label counts as a tooth object (a germ, or a second tooth that took the same
+      number) from this volume on. Start value: the v0 size from which post-processing keeps a separate tooth
+      piece (postprocess.TOOTH_PIECE_MIN_MM3). A smaller value finds more objects, so it protects more.
+
   # ------------------------------------------------------------------ bone (verdicts)
   thin_bone_flag_mm:
     value: 0.5

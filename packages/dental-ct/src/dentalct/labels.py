@@ -274,6 +274,30 @@ def has_v2_classes(label_map: np.ndarray) -> bool:
     return bool(a.size) and bool((V1_LUT[a.astype(np.int64)] != a).any())
 
 
+def _unnumbered_lut() -> np.ndarray:
+    lut = np.arange(256, dtype=np.uint8)
+    for f in PERMANENT_FDI + DECIDUOUS_FDI:
+        to = UPPER_TEETH_UNNUMBERED if jaw_of(f) == "upper" else LOWER_TEETH_UNNUMBERED
+        lut[f] = to
+        if PULP_OFFSET + f < 256:
+            lut[PULP_OFFSET + f] = to
+    return lut
+
+
+UNNUMBERED_LUT = _unnumbered_lut()
+
+
+def to_unnumbered(label_map: np.ndarray) -> np.ndarray:
+    """Mask variant ``unnumbered`` (rule 3.6, R-QA-08): every tooth - permanent or primary - and its pulp become
+    "upper teeth" (90) or "lower teeth" (91); the other classes stay."""
+    return UNNUMBERED_LUT[np.asarray(label_map).astype(np.int64)]
+
+
+def numbered_values(values) -> list[int]:
+    """The values among ``values`` that carry a tooth number (a tooth or its pulp)."""
+    return [int(v) for v in values if is_tooth(int(v)) or is_pulp(int(v))]
+
+
 def renumber_teeth(label_map: np.ndarray, mapping: dict[int, int]) -> np.ndarray:
     """Apply {old FDI: new FDI} to the teeth and, consistently, to their pulp."""
     lut = np.arange(256, dtype=np.uint8)

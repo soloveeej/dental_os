@@ -291,6 +291,8 @@ NUMERICS = {
                       "TRANSVERSE_STEP_MM"},
     "findings.py": {"RING_ITER", "CORE_EROSION", "BOX_PAD_MM", "STRUCT26"},
     "context.py": {"LUT_SIZE", "INSIDE"},
+    # the 26-neighbourhood, the 8 positions of a quadrant and positions 1-7 of the germ sign (anatomy, not thresholds)
+    "dentition.py": {"STRUCT26", "POSITIONS", "GERM_POSITIONS"},
     "fusion.py": {"ICP_COARSE_MM", "ICP_FINE_MM", "ICP_KEEP_COARSE", "ICP_KEEP_FINE", "SCAN_POINTS_JAW",
                   "SCAN_POINTS_TOOTH", "MESH_SMOOTH_SIGMA_VOX", "MESH_TAUBIN_ITERS", "MESH_FACES", "VOTE_POINTS",
                   "RANK_TOL_MM", "ICP_NORMAL_COS", "ICP_MIN_DIST_MM", "ICP_DIST_PAD_MM", "ICP_INLIER_MM"},
@@ -302,7 +304,8 @@ MARK = re.compile(r"#\s*numeric\b")
 
 
 def _analysis_files():
-    return sorted((SRC / "analysis").glob("*.py")) + [SRC / "fusion.py"]
+    # the QA modules decide what may be concluded: the same rule for their numbers (rule 3.6, stage 5.0 part 2)
+    return sorted((SRC / "analysis").glob("*.py")) + sorted((SRC / "qa").glob("*.py")) + [SRC / "fusion.py"]
 
 
 def _source(f: Path):

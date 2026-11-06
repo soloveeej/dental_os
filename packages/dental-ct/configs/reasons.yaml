@@ -125,4 +125,5 @@ labels:
   teeth_upper: {uk: кількість зубів верхньої щелепи, en: number of teeth in the upper jaw}
   teeth_lower: {uk: кількість зубів нижньої щелепи, en: number of teeth in the lower jaw}
   pharynx: {uk: глотка, en: pharynx}
+  primary_tooth: {uk: тимчасовий зуб, en: primary tooth}
   cej_: {uk: ЕЦМ зуба …, en: CEJ of tooth …}

@@ -50,17 +50,19 @@ SOURCE_TREE = Path(__file__).resolve().parents[2] / "configs"
 # kinds the code relies on (the kind is bound to the name, phase 2 section 2.5): verdict parameters are the
 # ones the code gates verdicts on (found by check-config); these two sets are fixed here
 PROTECTIVE = frozenset({"resolution_limit_mm", "min_teeth_plane", "below_plane_skip_mm", "fusion_crown_fit_flag_mm",
-                        "fusion_moved_flag"})
+                        "fusion_moved_flag", "dentition_adult_age_years", "dentition_germ_depth_mm",
+                        "dentition_object_min_mm3"})
 MODEL = frozenset({"cres_root_fraction_single_root", "cres_root_fraction_multi_root"})
 # the direction in which each protective parameter protects more: +1 a larger number, -1 a smaller one.  An
 # approved value softer than the start value needs a phase-4 validation (V-<n>) in its source (decision of
 # 06.11.2026, option b): the protection is changed on evidence, never switched off.
 STRICTER = {"resolution_limit_mm": 1, "min_teeth_plane": 1, "below_plane_skip_mm": -1, "fusion_crown_fit_flag_mm": -1,
-            "fusion_moved_flag": -1}
+            "fusion_moved_flag": -1, "dentition_adult_age_years": 1, "dentition_germ_depth_mm": -1,
+            "dentition_object_min_mm3": -1}
 # lower bounds that are geometry, not clinical choice: a plane through crown tips needs three of them
 HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
-START_VALUES_SHA256 = "52d8d6ffc80c7c4d2473112da7c8d04e3053b6fd61cb2c26f1c0a031a00ceb2e"
+START_VALUES_SHA256 = "c556739e5d14937d970062e3b9b99895c70131b225d8a2e3e7c9b9a1736253ad"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
              "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 

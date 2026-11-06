@@ -171,10 +171,15 @@ def class_volumes(lbl: np.ndarray, spacing_xyz) -> dict[int, float]:
 def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi: bool = True,
                      postprocess: bool = True, log=print, study=None) -> dict:
     """Segment one volume and write ``<ID>_image.nii.gz``, ``<ID>_labels.nii.gz`` and
-    ``<ID>_segmentation.json`` to ``out_dir`` (``<ID>`` = the study's file stem, ``case_id``)."""
+    ``<ID>_segmentation.json`` to ``out_dir`` (``<ID>`` = the study's file stem, ``case_id``).
+
+    The dentition check (rule 3.6, R-QA-08) runs on the label map, with the age from the anonymiser's sidecar
+    next to the input: under the block the mask is the ``unnumbered`` variant (teeth 90 / 91, pulp merged), and
+    neither ``segmentation.json`` nor the colour table names a tooth."""
     from . import provenance as PV
     from .ids import as_study_id
     from .postprocess import postprocess_labels
+    from .qa import dentition as DQ
 
     input_path = Path(input_path)
     sid = as_study_id(study if study is not None else (case_id or input_path.name.split(".")[0]))
@@ -182,20 +187,38 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     out = Path(out_dir)
     img = read_image(input_path)
     input_sha = PV.image_digest(img)
+    meta = volmeta.read_sidecar(input_path)       # the anonymiser's de-identified sidecar travels with the outputs
+    if meta is not None and meta.get("study_id") != sid.study_id:
+        log("[predict] the sidecar next to the input belongs to another study: not copied, its age not used")
+        meta = None
     res = segment(img, model, roi=roi, log=log)
     lbl = res.labels
     if postprocess:
         lbl, rep = postprocess_labels(lbl, res.image, log=log)
         res.info["postprocess"] = rep
+    age = ((meta or {}).get("patient") or {}).get("age")
+    dent = DQ.assess(lbl, age, age_source="sidecar" if age else None)
+    blocked = DQ.blocked(dent)
+    if blocked:
+        log(f"[predict] rule 3.6: the dentition is {dent.get('type')} - the mask is written without tooth numbers")
+        lbl = _unnumbered_image(lbl)
+        res.info = _without_numbers(res.info)
     arr = sitk.GetArrayFromImage(lbl)
     res.info["volumes_mm3"] = {L.label_name(k): v for k, v in
                                class_volumes(arr, lbl.GetSpacing()).items()}
-    res.info["teeth"] = [int(v) for v in np.unique(arr) if L.is_tooth(v)]
-    res.info["pulp"] = [int(v) - L.PULP_OFFSET for v in np.unique(arr) if L.is_pulp(v)]
+    if blocked:
+        res.info["present"] = [int(v) for v in np.unique(arr) if v]
+    else:
+        res.info["teeth"] = [int(v) for v in np.unique(arr) if L.is_tooth(v)]
+        res.info["pulp"] = [int(v) - L.PULP_OFFSET for v in np.unique(arr) if L.is_pulp(v)]
+    res.info["qa"] = {"dentition": dent}
+    res.info["mask_variant"] = "unnumbered" if blocked else "fdi"     # fdi | unnumbered | unnumbered_unsided
     write_image(res.image, out / f"{case_id}_image.nii.gz")
     write_image(lbl, out / f"{case_id}_labels.nii.gz")
-    (out / "dentalct_colors.ctbl").write_text(
-        L.slicer_color_table(values=[int(v) for v in model.index_to_value if v]), encoding="utf-8")
+    colours = [int(v) for v in model.index_to_value if v]
+    if blocked:
+        colours = [v for v in colours if not L.numbered_values([v])]
+    (out / "dentalct_colors.ctbl").write_text(L.slicer_color_table(values=colours), encoding="utf-8")
     res.info["provenance"] = {
         "software": {"name": "dental-ct", "version": PV.software_version()},
         "model": {"sha256": res.info.get("model_sha256"), "kind": res.info.get("model_kind"),
@@ -205,10 +228,23 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     doc = {"schema_version": PV.SCHEMA["segmentation"], "study_id": sid.study_id,
            "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, **res.info}
     write_json(out / f"{case_id}_segmentation.json", doc)
-    meta = volmeta.read_sidecar(input_path)       # the anonymiser's de-identified sidecar travels with the outputs
-    if meta is not None and meta.get("study_id") == sid.study_id:
+    if meta is not None:
         write_json(volmeta.sidecar_path(out / f"{case_id}_image.nii.gz"), meta)
-    elif meta is not None:
-        log("[predict] the sidecar next to the input belongs to another study: not copied")
     return {"image": str(out / f"{case_id}_image.nii.gz"),
-            "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info}
+            "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info, "blocked": blocked}
+
+
+def _unnumbered_image(lbl: sitk.Image) -> sitk.Image:
+    out = sitk.GetImageFromArray(L.to_unnumbered(sitk.GetArrayFromImage(lbl)).astype(np.uint8))
+    out.CopyInformation(lbl)
+    return out
+
+
+def _without_numbers(info: dict) -> dict:
+    """The record of ``segment`` and post-processing under rule 3.6: every field that names a tooth goes (the
+    classes found, the per-tooth details of post-processing); the canal split stays."""
+    out = {k: v for k, v in info.items() if k not in ("present", "postprocess", "teeth", "pulp", "volumes_mm3")}
+    if "postprocess" in info:
+        out["postprocess"] = {"canal": (info["postprocess"] or {}).get("canal"),
+                              "per_tooth_details": "withheld under rule 3.6 (they name teeth)"}
+    return out
