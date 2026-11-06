@@ -55,3 +55,68 @@ The model is fitted here, on CPU, from those tables; its JSON (weights, threshol
 the cross-validation report) goes into the package, and `pipeline.jaw_check` uses it in place of v0. The
 "unverified jaw" flag needs a new flag code (schema change, decision entry) — proposed with the numbers, after
 run 2-1, together with the price in flagged correct scans, for the user's decision.
+
+## Results of run 2-1 (5.11.2026; analysed 6.11.2026)
+
+Fit (`jaw/fit_all.txt`): 1165 scans (597 upper, 568 lower), λ = 0.001. The out-of-fold accuracy is 1.0, and the
+closest correctly named scan has s = 0.62. The calibrated thresholds therefore meet at a single cut of 0.5, with no
+"unsure" band.
+
+The largest standardised weights (positive = upper) are all anatomically expected:
+
+| feature | weight |
+|---|---|
+| central incisor mesiodistal width | +1.70 |
+| its BL/MD | −1.49 |
+| v0's cost ratio | +1.26 |
+| central incisor buccolingual width | +0.93 |
+| central incisor crown height | +0.80 |
+| first premolar BL/MD | +0.71 |
+| intermolar / intercanine width | −0.70 |
+
+Fitting without the 41 frame failures among the 1165 (`noframefail`, 1124 scans) gives the same picture.
+
+Evaluation on the 600 official test scans, correctly named and swapped:
+
+| features | correct names: agree / conflict | swapped copies flagged |
+|---|---|---|
+| ground truth (the classifier's ceiling) | 598 / 2 | 598 of 600 |
+| teeth3ds_v1's predictions, cut 0.5 | 594 / 6 | 594 of 600 |
+| predictions, rule below | 573 / 0, plus 27 unverified | 600 of 600 (573 conflicts + 27 unverified) |
+
+The six scans the cut misses are three hook-shaped lower arches whose segmentation failed (mIoU ≈ 0.03, 5–6 teeth
+found; `conv05.md`) and three upper scans (0140XF2Z s = 0.115, APLDXK7R 0.009, DG27PDD4 0.205). All six already
+carry the pipeline's review flag. DG27PDD4_upper contradicts its name even on ground-truth features (s = 0.10), and
+its render is due in the next run: an unusual dentition, or a jaw mislabelled in the dataset.
+
+## Proposed decision rule (D-43)
+
+Formulated after the six misses above had been seen; the out-of-fold check below supports it, but an independent
+test is still due.
+
+1. **Unverified** if the frame's two front checks disagree. The positional classes are unreliable then.
+2. **Unverified** if the classifier's likely jaw (all features) differs from the jaw that the crown widths alone
+   fit better (v0: the sign of its cost ratio). When v0 has no answer, the classifier decides alone.
+3. Otherwise **conflict** if s < 0.5 and **agree** if s ≥ 0.5.
+
+A scan is unverified under both names or under neither, so the rule misses exactly as many swaps as it raises
+false conflicts.
+
+| features | unverified | missed swaps = false conflicts |
+|---|---|---|
+| test, predictions | 27 of 600 (24 by rule 2, 3 by rule 1) | 0 |
+| training, ground truth (out-of-fold; rule 2 only — the front checks are not in these tables) | 18 of 1165 | 0 |
+| test, ground truth (rule 2 only) | 12 of 600 | 0 |
+
+The price is 27 correctly named test scans (4.5 %) flagged as unverified. 18 of them carry the review flag already,
+so the new flag adds a review to 9 scans (1.5 %). They are hard scans: TIA 0.71, mIoU 0.63, every number correct
+37 %. Unverified needs a new flag code, `jaw_label_unverified` (severity `review`), in schema draft 3: the user's
+decision.
+
+When it is adopted, `pipeline.jaw_check` loads the packaged model fitted on all 1165 scans (`jaw_model_all`). The
+JSON keeps the training list's sha256 and drops the training scans' names.
+
+Independent tests:
+
+- Poseidon3D's 34 test models, in the next pod run;
+- the clinic's 30 test scans on the Mac CPU (stage 6).

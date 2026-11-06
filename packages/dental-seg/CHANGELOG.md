@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0.dev0 — Phase 2: pod run 2-1 analysed (6.11.2026)
+
+- Documentation only; no code change. Results of pod run 2-1 (5.11.2026) in `docs/phase2/run1_results_uk.md`.
+- CONV-04 v1 results and the proposed two-cue rule in `docs/phase2/conv04.md` (D-43, for the user's decision).
+- The 99 frame failures in four groups, with the fix direction: `docs/phase2/conv05.md` and
+  `docs/phase2/conv05_groups.csv` (D-44).
+- T-06 reading and first baseline (D-45, `docs/thresholds.md`).
+- `KNOWN_ISSUES.md`: K-22 and K-26 updated, K-29 added. Requirement notes for CONV-04 and CONV-05 updated.
+
 ## 0.2.0.dev0 — the recheck of the anchor review (G-36, 8.11.2026)
 
 - `alignerseg anonymize`, the shared ID table: an anchor that another tool set after this run read the table is

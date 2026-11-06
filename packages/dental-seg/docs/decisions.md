@@ -375,3 +375,47 @@ pipeline — `ids.csv` is shared by `dental-seg`, `dental-ct` and `dental-ceph`,
 `docs/architecture.md` of the repository (R-ANON-07, G-36); section 3, metadata — the scan's `days_from_anchor`
 instead of the scan date (the date stays in `scans_private.csv`). The placeholder of the code archive is replaced:
 the code is `packages/dental-seg` of the `dental_os` monorepo. No interface changes beyond G-36.
+
+## Pod run 2-1 — results (run 5.11.2026, analysed 6.11.2026)
+
+Report: `docs/phase2/run1_results_uk.md`. teeth3ds_v1 reproduced its Phase 1 numbers on the 600 (score 0.9623,
+mIoU 0.8746, TIA 0.9538); K-26 did not run (no seed checkpoints on the new volume).
+
+### D-43 Jaw check: the two-cue rule and an "unverified" flag — proposed, for the user's decision
+CONV-04 v1 (D-42) separates the jaws on all 1165 training scans (out-of-fold accuracy 1.0, closest correct scan
+s = 0.62), so its calibrated thresholds meet at 0.5 and leave no "unsure" band. On teeth3ds_v1's predictions for
+the 600 test scans that cut misses 6 swapped names (T-13 asks for 100 %), on three hook-shaped arches with a failed
+segmentation and three upper scans, all six already under a review flag. Proposed rule (`docs/phase2/conv04.md`):
+unverified when the frame's two front checks disagree or when the classifier and v0's width fit name different
+jaws; otherwise conflict below s = 0.5 and agree at or above it. On the 600: every swapped copy flagged (573
+conflicts, 27 unverified), no false conflict, 27 correctly named scans unverified (4.5 %; 9 of them without another
+review flag); ground truth, rule 2 only: 18 of 1165 training scans (out of fold) and 12 of 600 test scans
+unverified, none missed. The rule was formulated after the six misses were seen, so Poseidon3D's 34 test models
+(next pod run) and the clinic's 30 test scans (Mac CPU, stage 6) are its independent test. It needs a new flag code
+`jaw_label_unverified` (severity `review`; schema draft 3). `pipeline.jaw_check` would load the model fitted on
+all 1165 scans, packaged with the training list's sha256 and without scan names; v0 stays until then.
+
+### D-44 Frame failures: four groups; the fix goes into the candidates — proposed
+The 99 renders of run 2-1, reviewed one by one (`docs/phase2/conv05.md`, `conv05_groups.csv`), fall into four
+groups. 32 scans have a hook-shaped arch (J, C or "?"; 31 lower): the network segments almost nothing in their
+frame (6 test scans: mIoU 0.035, TIA 0), and the shape looks like a scanning distortion, which a clinician should
+confirm. 54 have the whole-arch mirror axis 2–9 mm from the contact of the central incisors (13 test scans: TIA
+0.828). 8 have teeth out of the arch line by crowding and a right frame. 5 lack a central incisor. Scored like the
+other 577, the 23 test scans of the first three groups would lift TIA from 0.954 to 0.968 and every-number-correct
+from 0.800 to 0.823 — the largest single lever for TIA, not enough alone for the targets. Direction:
+- the midline through the contact of the detected central incisors;
+- numbers by order along the arch from it (candidate A), not by the sign of x;
+- the anterior of a hook-shaped arch from the middle of the arch curve, and `orientation_uncertain` beyond a
+  calibrated bend;
+- rotation augmentation about z;
+- the four groups as edge-case slices.
+The baseline keeps its frame as the reference.
+
+### D-45 T-06 strata are scan types; the first baseline — proposed
+The brief's "full arch" and "partial" in T-06 refer to the scan: "partial arch" there means a scan of part of the
+arch (partial crops, the synthetic generator's partial arches, ToothInstanceNet's partial-arch scans). Every
+Teeth3DS+ scan is a full-arch scan, so its target is ≥ 0.99. Baseline, teeth3ds_v1 on the 600: F1 0.9804
+(precision 0.9792, recall 0.9816; 147 teeth missed, 167 extra; 491 scans without a detection error), reported also
+by ground-truth tooth count (≥ 14: 0.9862, 11–13: 0.9716, ≤ 10: 0.9408). Partial-arch scans are measured once the
+edge-case suite has crops (or the clinic has partial scans). Extra predicted teeth are also the main cause of T-03
+failures: 78 of the 102 wrong-number scans among the 577 with a good frame carry one.
