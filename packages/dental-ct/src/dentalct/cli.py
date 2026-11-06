@@ -36,13 +36,20 @@ def _study(study_id, path):
 # ----------------------------------------------------------------------------------------------
 
 def cmd_anonymize(a):
-    from .anonymize import anonymize_cbct, list_series
+    from .anonymize import AnonymizeError, anonymize_cbct, cases_table, list_series
 
-    if a.list:
-        list_series(a.src)
-        return 0
-    rows = anonymize_cbct(a.src, a.dst, a.mapping, pairs_csv=a.pairs, private_csv=a.private,
-                          dry_run=a.dry_run)
+    try:
+        if a.list:
+            list_series(a.src, log=_log, cases_csv=cases_table(a.mapping, a.private))
+            return 0
+        rows = anonymize_cbct(a.src, a.dst, a.mapping, pairs_csv=a.pairs, private_csv=a.private,
+                              dry_run=a.dry_run, log=_log)
+    except AnonymizeError as exc:
+        _log(f"error: {exc}")
+        return 2
+    except Exception as exc:  # noqa: BLE001 - its text may hold a path with a card number: the type only
+        _log(f"error: anonymisation stopped: {type(exc).__name__} (no details shown: they may name files)")
+        return 2
     ok = [r for r in rows if r.get("file")]
     _log(f"done: {len(ok)} volume(s) in {a.dst}; ID table: {a.mapping} (keep it in the clinic)")
     return 0 if ok else 1

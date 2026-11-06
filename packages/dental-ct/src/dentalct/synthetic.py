@@ -535,10 +535,13 @@ def write_ios_crowns(crowns: dict[str, dict[int, tuple]], out_dir, case_id: str)
 
 def write_dicom_series(img: sitk.Image, out_dir, patient_name: str = "Test^Patient",
                        patient_id: str = "000", study_date: str = "20261020",
-                       birth_date: str = "19800101", flip_x: bool = False,
-                       manufacturer: str = "SYNTHETIC", model: str = "PHANTOM") -> Path:
+                       birth_date: str | None = "19800101", flip_x: bool = False,
+                       manufacturer: str = "SYNTHETIC", model: str = "PHANTOM", sex: str = "O",
+                       patient_age: str | None = None, extra_phi: dict | None = None) -> Path:
     """Write a CT-image DICOM series (one file per axial slice) with patient data in the header -
-    used to test reading and anonymisation."""
+    used to test reading and anonymisation.  ``extra_phi``: more header fields, ``keyword -> value`` or
+    ``(tag, VR) -> value`` (private and repeating-group attributes), e.g. every identifying attribute of PS3.15
+    Table E.1-1 a PHI audit needs; the fields below are set after them and win."""
     import pydicom
     from pydicom.dataset import FileDataset, FileMetaDataset
     from pydicom.uid import CTImageStorage, ExplicitVRLittleEndian, generate_uid
@@ -569,8 +572,16 @@ def write_dicom_series(img: sitk.Image, out_dir, patient_name: str = "Test^Patie
         ds.SOPInstanceUID = sop
         ds.PatientName = patient_name
         ds.PatientID = patient_id
-        ds.PatientBirthDate = birth_date
-        ds.PatientSex = "O"
+        if birth_date is not None:
+            ds.PatientBirthDate = birth_date
+        ds.PatientSex = sex
+        if patient_age is not None:
+            ds.PatientAge = patient_age
+        for key, v in (extra_phi or {}).items():
+            if isinstance(key, tuple):
+                ds.add_new(key[0], key[1], v)
+            else:
+                setattr(ds, key, v)
         ds.StudyDate = study_date
         ds.SeriesDate = study_date
         ds.StudyTime = "101500"

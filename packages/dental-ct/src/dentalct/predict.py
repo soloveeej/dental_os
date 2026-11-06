@@ -20,6 +20,7 @@ import numpy as np
 import SimpleITK as sitk
 
 from . import labels as L
+from . import volmeta
 from .io import array_to_image, image_info, read_image, write_image, write_json
 from .preprocess import prepare_volume, resample
 
@@ -204,5 +205,10 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     doc = {"schema_version": PV.SCHEMA["segmentation"], "study_id": sid.study_id,
            "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, **res.info}
     write_json(out / f"{case_id}_segmentation.json", doc)
+    meta = volmeta.read_sidecar(input_path)       # the anonymiser's de-identified sidecar travels with the outputs
+    if meta is not None and meta.get("study_id") == sid.study_id:
+        write_json(volmeta.sidecar_path(out / f"{case_id}_image.nii.gz"), meta)
+    elif meta is not None:
+        log("[predict] the sidecar next to the input belongs to another study: not copied")
     return {"image": str(out / f"{case_id}_image.nii.gz"),
             "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info}

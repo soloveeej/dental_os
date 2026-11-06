@@ -9,7 +9,14 @@ same ID:
   (b) its DICOM PatientID equals a scan case name (patient number), or (c) a manual pairs CSV says so;
 * only voxels and geometry leave: the NIfTI has no DICOM header; device and acquisition parameters
   go to a shareable manifest; names, dates and UIDs go to a private CSV that stays in the clinic;
-* several CBCTs of one patient: the shareable manifest gets only the days between them.
+* PS3.15 Annex E with the Retain Patient Characteristics and Retain Longitudinal Temporal Information
+  options (R-ANON-01): the shareable files keep sex and the age at the study (years from 18 on, months
+  below; never the birth date) and, for several CBCTs of one patient, only the days between them;
+* next to each NIfTI a de-identified sidecar ``<ID>_<tag>.json`` (``volmeta``) carries these, the device,
+  the acquisition and the defacing state for the analysis;
+* the console names cases only by their number in the run (``case 3``); which case that is, and why a case
+  was skipped or failed, is in ``cbct_cases_private.csv`` next to the ID table, in the clinic (privacy rule:
+  no card numbers or file names in logs).  Errors show their type only: their text may hold a path.
 
 Expected input: one folder (or zip) per patient/case with the DICOM export inside, e.g.
     export/demo/<any DICOM layout>      export/demob.zip
@@ -34,20 +41,44 @@ from pathlib import Path
 import numpy as np
 import SimpleITK as sitk
 
+from . import volmeta
 from .io import (DicomSeries, dicom_dates, dicom_tech_info, find_dicom_series, image_info,
-                 is_volume_file, read_dicom_volume, strip_volume_ext, write_image)
+                 is_volume_file, read_dicom_volume, strip_volume_ext, write_image, write_json)
 
 _ALPHABET = string.ascii_uppercase + string.digits
 MAPPING_FIELDS = ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"]   # aligner-seg
 PRIVATE_FIELDS = ["anon_id", "tag", "file", "case", "patient_id", "patient_name", "study_date",
                   "study_uid", "series_uid", "source", "sha256", "anonymized_at"]
-MANIFEST_FIELDS = ["anon_id", "tag", "file", "manufacturer", "model", "kvp", "tube_current_ma",
+MANIFEST_FIELDS = ["anon_id", "tag", "file", "sex", "age", "manufacturer", "model", "kvp", "tube_current_ma",
                    "exposure_time_ms", "spacing_mm", "size_xyz", "fov_mm", "pixel_type",
                    "days_from_first_cbct", "paired_with_scans", "warnings"]
+CASES_FIELDS = ["case_no", "case", "status", "reason", "files", "at"]        # rewritten by every run
+CASES_CSV = "cbct_cases_private.csv"
 
 
 class AnonymizeError(RuntimeError):
-    pass
+    """Our own refusals: their text names no case, file or patient, so the console may show it."""
+
+
+def _error_code(exc: BaseException) -> str:
+    """What the console may show of an error: our own message, else the exception type only."""
+    return f"{type(exc).__name__}: {exc}" if isinstance(exc, AnonymizeError) else type(exc).__name__
+
+
+def cases_table(mapping_csv, private_csv=None) -> Path:
+    """``cbct_cases_private.csv``: case numbers of the last run -> case names, next to the private table."""
+    base = Path(private_csv) if private_csv else Path(mapping_csv).with_name("cbct_private.csv")
+    return base.with_name(CASES_CSV)
+
+
+def _write_cases(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    with open(tmp, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=CASES_FIELDS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
 
 
 def new_id(used: set) -> str:
@@ -86,13 +117,13 @@ def _looks_like_dicom(p: Path) -> bool:
 def discover_cases(src: str | Path) -> list[CaseSource]:
     src = Path(src)
     if not src.exists():
-        raise FileNotFoundError(src)
+        raise AnonymizeError("the export path does not exist")
     if src.is_file():
         if src.suffix.lower() == ".zip":
             return [CaseSource(src.stem, src, "zip")]
         if is_volume_file(src):
             return [CaseSource(strip_volume_ext(src.name), src, "volume")]
-        raise AnonymizeError(f"{src}: expected a folder, a zip or a NIfTI/NRRD/MHA file")
+        raise AnonymizeError("the export path must be a folder, a zip or a NIfTI/NRRD/MHA file")
     top_files = [p for p in src.iterdir() if p.is_file()]
     top_dirs = sorted(p for p in src.iterdir() if p.is_dir() and not p.name.startswith("."))
     direct_dicom = [p for p in top_files if p.name.upper() == "DICOMDIR" or _looks_like_dicom(p)]
@@ -115,7 +146,7 @@ def _safe_extract(zpath: Path, out: Path) -> None:
         for info in z.infolist():
             name = info.filename
             if name.startswith("/") or ".." in Path(name).parts:
-                raise AnonymizeError(f"{zpath.name}: unsafe path in archive: {name!r}")
+                raise AnonymizeError("unsafe path in the archive (absolute or with '..')")
         z.extractall(out)
 
 
@@ -258,10 +289,12 @@ def _check_private_location(dst: Path, *private: Path) -> None:
 
 def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                    dry_run: bool = False, log=print) -> list[dict]:
-    """Anonymise every CBCT case under ``src`` into ``dst``.  Returns the manifest rows."""
+    """Anonymise every CBCT case under ``src`` into ``dst``.  Returns the manifest rows.  A dry run writes
+    only ``cbct_cases_private.csv`` (in the clinic), so that its console lines can be read."""
     src, dst, mapping_csv = Path(src), Path(dst), Path(mapping_csv)
+    cases_csv = cases_table(mapping_csv, private_csv)
     private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
-    _check_private_location(dst, mapping_csv, private_csv)
+    _check_private_location(dst, mapping_csv, private_csv, cases_csv)
     if not dry_run:
         dst.mkdir(parents=True, exist_ok=True)
 
@@ -286,9 +319,12 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
             first_date[r["anon_id"]] = d
 
     now = dt.datetime.now().isoformat(timespec="seconds")
-    manifest, map_rows, priv_rows = [], [], []
-    for case in discover_cases(src):
+    manifest, map_rows, priv_rows, case_rows = [], [], [], []
+    for ci, case in enumerate(discover_cases(src), 1):
         tmp = None
+        where = f"case {ci}"
+        crow = {"case_no": ci, "case": case.key, "status": "", "reason": "", "files": "", "at": now}
+        case_rows.append(crow)
         try:
             root = case.path
             if case.kind == "zip":
@@ -303,7 +339,8 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                 if not vols and vol_files:
                     vols = [FoundVolume(None, p) for p in sorted(vol_files)]
             if not vols:
-                log(f"[skip] {case.key}: no 3D volume found (only 2D images, reports or nothing)")
+                log(f"[skip] {where}: no 3D volume found (only 2D images, reports or nothing)")
+                crow.update(status="skipped", reason="no 3D volume found")
                 manifest.append({"anon_id": "", "tag": "", "file": "",
                                  "warnings": "no 3D volume found"})
                 continue
@@ -350,8 +387,9 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                     sha = _hash_files([str(fv.path)])
                     source = str(fv.path)
                     series_uid = ""
+                pc = volmeta.characteristics(fv.header, dates.get("StudyDate", ""))
                 if img.GetDimension() != 3:
-                    raise AnonymizeError(f"{case.key}: expected a 3D volume")
+                    raise AnonymizeError("expected a 3D volume")
                 img = _to_storage_type(img)
                 info = image_info(img)
                 if min(info["spacing_mm"]) < 0.05 or max(info["spacing_mm"]) > 2.0:
@@ -370,12 +408,18 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                                     - dt.datetime.strptime(first, "%Y%m%d")).days)
                     except ValueError:
                         days = ""
+                warnings += pc["warnings"]
                 if not dry_run:
                     write_image(img, dst / out_name)
-                log(f"[ok] {case.key} -> {out_name}  ({how or 'new ID'}; "
+                    write_json(dst / f"{anon}_{tag}.json",
+                               volmeta.sidecar(f"{anon}_{tag}", sex=pc["sex"], age=pc["age"], days_from_first=days,
+                                               tech=tech, info=info, age_source=pc["age_source"]))
+                log(f"[{'plan' if dry_run else 'ok'}] {where} -> {out_name}  ({how or 'new ID'}; "
                     f"{info['size_xyz']} vox, {info['spacing_mm']} mm)")
+                crow.update(status="planned" if dry_run else "ok",
+                            files=";".join(x for x in (crow["files"], out_name) if x))
                 manifest.append({
-                    "anon_id": anon, "tag": tag, "file": out_name,
+                    "anon_id": anon, "tag": tag, "file": out_name, "sex": pc["sex"], "age": pc["age"],
                     "manufacturer": tech.get("Manufacturer", ""),
                     "model": tech.get("ManufacturerModelName", ""),
                     "kvp": tech.get("KVP", ""), "tube_current_ma": tech.get("XRayTubeCurrent", ""),
@@ -396,12 +440,16 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                                   "series_uid": series_uid, "source": source, "sha256": sha,
                                   "anonymized_at": now})
         except Exception as exc:  # noqa: BLE001 - one bad export must not stop the batch
-            log(f"[error] {case.key}: {exc}")
-            manifest.append({"anon_id": "", "tag": "", "file": "", "warnings": f"error: {exc}"})
+            code = _error_code(exc)
+            log(f"[error] {where}: {code}")
+            crow.update(status="error", reason=f"{type(exc).__name__}: {exc}")     # full text: in the clinic only
+            manifest.append({"anon_id": "", "tag": "", "file": "", "warnings": f"error: {code}"})
         finally:
             if tmp is not None:
                 shutil.rmtree(tmp, ignore_errors=True)
 
+    _write_cases(cases_csv, case_rows)
+    log(f"case numbers -> case names: {cases_csv.name} next to {mapping_csv.name} (keep it in the clinic)")
     if not dry_run:
         _append_csv(mapping_csv, MAPPING_FIELDS, map_rows)
         _append_csv(private_csv, PRIVATE_FIELDS, priv_rows)
@@ -414,10 +462,15 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
     return manifest
 
 
-def list_series(src, log=print) -> None:
-    """Print what an export contains, without writing anything (and without patient fields)."""
-    for case in discover_cases(src):
+def list_series(src, log=print, cases_csv=None) -> None:
+    """Print what an export contains, without patient fields and without case names; ``cases_csv`` (in the
+    clinic) gets the case numbers -> names table, the only file written."""
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    rows = []
+    for ci, case in enumerate(discover_cases(src), 1):
         root, tmp = case.path, None
+        row = {"case_no": ci, "case": case.key, "status": "listed", "reason": "", "files": "", "at": now}
+        rows.append(row)
         try:
             if case.kind == "zip":
                 tmp = Path(tempfile.mkdtemp(prefix="dentalct_zip_"))
@@ -425,16 +478,23 @@ def list_series(src, log=print) -> None:
                 root = tmp
             if case.kind == "volume":
                 img = sitk.ReadImage(str(case.path))
-                log(f"{case.key}: volume file {image_info(img)['size_xyz']}")
+                log(f"case {ci}: volume file {image_info(img)['size_xyz']}")
                 continue
             all_series = find_dicom_series(root)
             vols = _volume_series(all_series)
-            log(f"{case.key}: {len(all_series)} DICOM series, {len(vols)} 3D")
+            log(f"case {ci}: {len(all_series)} DICOM series, {len(vols)} 3D")
+            row["reason"] = f"{len(all_series)} DICOM series, {len(vols)} 3D"
             for s in all_series:
                 t = dicom_tech_info(s.first_header)
                 mark = "3D" if s in vols else "--"
                 log(f"   [{mark}] {s.n_files} files, {t.get('Modality', '?')}, "
                     f"{t.get('Manufacturer', '')} {t.get('ManufacturerModelName', '')}")
+        except Exception as exc:  # noqa: BLE001 - one bad export must not stop the listing
+            log(f"[error] case {ci}: {_error_code(exc)}")
+            row.update(status="error", reason=f"{type(exc).__name__}: {exc}")
         finally:
             if tmp is not None:
                 shutil.rmtree(tmp, ignore_errors=True)
+    if cases_csv is not None:
+        _write_cases(Path(cases_csv), rows)
+        log(f"case numbers -> case names: {Path(cases_csv).name} (keep it in the clinic)")
