@@ -60,10 +60,37 @@ def predict_with_candidates(model, V, F, jaw: str, name: str):
 
 
 def jaw_check(res: dict, jaw: str):
-    """CONV-04 v0 (G-24): the jaw the crown widths fit better (``alignerseg.pseudo.jaw_from_widths``: upper
-    central incisors are about 1.7 times wider than lower ones) against the stated jaw. Positional classes do
-    not depend on the stated jaw, so the check is independent of it. A contradiction is a flag; numbers are
-    never changed. The function's own thresholds (cost ratio >= 2) are not calibrated for this use yet.
+    """CONV-04 v1 (D-43, G-38): the packaged jaw model and the two-cue rule (``jawcheck.check``) on the features
+    of the prediction. Positional classes do not depend on the stated jaw, so the check is independent of it.
+    Conflict -> ``jaw_label_conflict``; unsure -> ``jaw_label_unverified`` (both severity review); numbers are
+    never changed. A check that cannot run leaves the name unverified - never a crash, never a silent pass.
+    Returns (flag or None, the check's answer)."""
+    from . import jawcheck as jc
+
+    q = (res.get("report") or {}).get("orientation") or {}
+    try:
+        out = jc.check(jc.packaged_model(), jc.features_from_result(res), jaw,
+                       front_checks_agree=bool(q.get("front_checks_agree", True)))
+    except Exception as exc:  # noqa: BLE001 - see the docstring
+        return ({"code": "jaw_label_unverified", "target": "scan", "severity": "review",
+                 "reason": f"the jaw check could not run ({type(exc).__name__}): the name {jaw} is not verified"},
+                {"decision": "unsure", "error": f"{type(exc).__name__}: {str(exc)[:160]}"})
+    if out["decision"] == "conflict":
+        other = "lower" if jaw == "upper" else "upper"
+        widths = "so do the crown widths" if out["v0"] else "the crown widths alone give no answer"
+        return ({"code": "jaw_label_conflict", "target": "scan", "severity": "review",
+                 "reason": f"the crowns and the arch fit the {other} jaw (P {1 - out['s']:.2f}) and {widths}, but "
+                           f"the scan is named {jaw}; numbers not changed - check the name and the quadrants"}, out)
+    if out["decision"] == "unsure":
+        return ({"code": "jaw_label_unverified", "target": "scan", "severity": "review",
+                 "reason": f"the name {jaw} could not be verified: {out['reason']}"}, out)
+    return None, out
+
+
+def jaw_check_v0(res: dict, jaw: str):
+    """CONV-04 v0 (G-24), kept for comparison in ``bench``: the jaw the crown widths fit better
+    (``alignerseg.pseudo.jaw_from_widths``: upper central incisors are about 1.7 times wider than lower ones)
+    against the stated jaw, with the function's own thresholds (cost ratio >= 2), not calibrated for this use.
     Returns (flag or None, the function's answer)."""
     from alignerseg.pseudo import jaw_from_widths
 
@@ -109,8 +136,9 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     m = dm.SCAN_ID_RE.match(scan_id)
     jaw = jaw or m.group(1)
     if jaw != m.group(1):
-        raise ValueError(f"the jaw given ({jaw}) contradicts the scan id ({m.group(1)}); CONV-04 will turn this "
-                         "into a flag, until then fix the name or the jaw")
+        # two statements of the jaw disagree before any geometry is seen: refused, so that the document's jaw is
+        # never a guess (the geometry check, CONV-04, then tests the one name that remains)
+        raise ValueError(f"the jaw given ({jaw}) contradicts the scan id ({m.group(1)}): fix the name or the jaw")
     fmt = mesh_path.suffix.lower().lstrip(".")
     mesh = load_mesh(mesh_path)
     welded = fmt == "stl"

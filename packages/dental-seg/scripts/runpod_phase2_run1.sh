@@ -313,9 +313,11 @@ PYEOF
     # fitted twice: on every accepted training scan, and without the listed frame failures (CONV-05), whose
     # features come from a wrong frame; the thresholds come from the training part only (docs/phase2/conv04.md)
     local fit_rc=0
-    $DS jaw-fit "$RUN/jaw/features_train_gt.csv" --out "$RUN/jaw/jaw_model_all.json" 2>&1 | tee "$RUN/jaw/fit_all.txt" \
-      || fit_rc=$?
-    $DS jaw-fit "$RUN/jaw/features_train_gt.csv" --exclude "$CODE/docs/phase2/conv05_scans.csv" \
+    # the dataset manifest every fitted model carries (rule 8; docs/licenses.md)
+    local note="Teeth3DS+ (CC BY-NC-ND 4.0; Udini permission for product development, user's statement of 28.10.2026, letter to be filed before any release): ground-truth features of the accepted scans of the official training part"
+    $DS jaw-fit "$RUN/jaw/features_train_gt.csv" --licence-note "$note" --out "$RUN/jaw/jaw_model_all.json" 2>&1 \
+      | tee "$RUN/jaw/fit_all.txt" || fit_rc=$?
+    $DS jaw-fit "$RUN/jaw/features_train_gt.csv" --exclude "$CODE/docs/phase2/conv05_scans.csv" --licence-note "$note" \
       --out "$RUN/jaw/jaw_model_noframefail.json" 2>&1 | tee "$RUN/jaw/fit_noframefail.txt" || fit_rc=$?
     if [ "$fit_rc" = 0 ]; then
       local m f
@@ -403,9 +405,10 @@ PYEOF
   echo "ГОТОВО за $(( ($(date +%s) - t0) / 60 )) хв. Результати: $RESULT"
   local e
   for e in all noframefail; do       # the jaw check on teeth3ds_v1's predictions, the model fitted on all / without frame failures
-    [ -f "$RUN/jaw/eval_${e}_test_pred.txt" ] && grep -h -E "^[0-9]+ scans\. Correct" "$RUN/jaw/eval_${e}_test_pred.txt" \
+    [ -f "$RUN/jaw/eval_${e}_test_pred.txt" ] && grep -h -E "^[0-9]+ scans.*Correct names" "$RUN/jaw/eval_${e}_test_pred.txt" \
       | sed "s/^/CONV-04 (прогнози; модель $e): /" || true
   done
+  grep -h -E "^Jaw check v1" "$RUN/bench_test_all/summary.md" 2>/dev/null | sed 's/^/CONV-04 у пайплайні: /' || true
   grep -h -E "^Tooth detection" "$RUN/bench_test_all/summary.md" 2>/dev/null | sed 's/^/T-06: /' || true
   tail -n 1 "$RUN/conv05.txt" 2>/dev/null | sed 's/^/CONV-05: /' || true
   [ -z "$k26_note" ] || echo "$k26_note"

@@ -17,7 +17,7 @@ from dentalseg import bench as bm
 from dentalseg import compare as cp
 from dentalseg import replicate as rp
 from dentalseg.cli import main
-from dentalseg.pipeline import jaw_check
+from dentalseg.pipeline import jaw_check, jaw_check_v0
 
 ROOT = Path(__file__).resolve().parents[2]
 CKPT = ROOT / "models" / "teeth3ds_v1.pt"
@@ -419,13 +419,39 @@ def _res(jaw, seed):
 
 
 @pytest.mark.parametrize("seed", [0, 1])
-def test_jaw_check_flags_a_contradiction_without_renumbering(seed):
+def test_jaw_check_v0_flags_a_contradiction_without_renumbering(seed):
     res = _res("upper", seed)
-    flag, g = jaw_check(res, "upper")
+    flag, g = jaw_check_v0(res, "upper")
     assert flag is None and g["jaw"] == "upper"
-    flag, g = jaw_check(res, "lower")                       # the same scan named as a lower jaw
+    flag, g = jaw_check_v0(res, "lower")                    # the same scan named as a lower jaw
     assert flag["code"] == "jaw_label_conflict" and flag["severity"] == "review" and "not changed" in flag["reason"]
-    assert jaw_check({"labels": []}, "lower") == (None, {})
+    assert jaw_check_v0({"labels": []}, "lower") == (None, {})
+
+
+@pytest.mark.parametrize("seed", [0, 1])
+def test_jaw_check_v1_is_symmetric_and_never_renumbers(seed):
+    """CONV-04 v1 (D-43, G-38) with the packaged model: whatever it decides for a scan, the swapped name gets the
+    mirror decision (agree <-> conflict) or both names stay unverified; labels are never touched."""
+    res = _res("upper", seed)
+    before = res["decimated"]["classes"].copy()
+    (fu, ou), (fl, ol) = jaw_check(res, "upper"), jaw_check(res, "lower")
+    pair = (ou["decision"], ol["decision"])
+    assert pair in {("agree", "conflict"), ("conflict", "agree"), ("unsure", "unsure")}
+    for flag, out in ((fu, ou), (fl, ol)):
+        code = {"agree": None, "conflict": "jaw_label_conflict", "unsure": "jaw_label_unverified"}[out["decision"]]
+        assert (flag or {}).get("code") == code
+        if flag:
+            assert flag["severity"] == "review" and len(flag["reason"]) <= 300
+    assert np.array_equal(res["decimated"]["classes"], before)
+    res["report"] = {"orientation": {"front_checks_agree": False}}       # the frame's front checks disagree
+    flag, out = jaw_check(res, "upper")
+    assert out["decision"] == "unsure" and flag["code"] == "jaw_label_unverified" and "front checks" in flag["reason"]
+
+
+def test_jaw_check_v1_that_cannot_run_leaves_the_name_unverified():
+    flag, out = jaw_check({"labels": []}, "lower")          # no decimated mesh: no features
+    assert flag["code"] == "jaw_label_unverified" and "could not run" in flag["reason"]
+    assert out["decision"] == "unsure" and out["error"].startswith("KeyError")
 
 
 # ------------------------------------------------------------------ G-20 refusal journal

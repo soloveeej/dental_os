@@ -18,7 +18,7 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCHEMA_DIR = ROOT / "src" / "dentalseg" / "schemas"
 EXAMPLE_DIR = ROOT / "tests" / "data" / "schema"
-DRAFT = "2.0.0-draft.2"
+DRAFT = "2.0.0-draft.3"
 
 # ------------------------------------------------------------------ label codes
 PERM = [q * 10 + t for q in (1, 2, 3, 4) for t in range(1, 9)]
@@ -69,7 +69,7 @@ NULL_REASONS = [
     "supernumerary",
 ]
 FLAG_CODES = [
-    "numbering_uncertain", "orientation_uncertain", "possibly_mirrored", "jaw_label_conflict",
+    "numbering_uncertain", "orientation_uncertain", "possibly_mirrored", "jaw_label_conflict", "jaw_label_unverified",
     "face_count_out_of_range", "partial_scan", "palatal_reference_low_confidence", "processed_scan",
     "low_tooth_confidence", "low_scan_confidence", "split_label", "arch_order_violation", "rescaled_units",
     "impression_detected", "both_arches_in_file", "chart_conflict", "chirality_conflict", "no_teeth_detected",

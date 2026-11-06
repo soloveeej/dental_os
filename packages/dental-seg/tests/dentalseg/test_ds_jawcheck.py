@@ -43,7 +43,8 @@ def test_features_are_finite_where_teeth_exist_and_do_not_depend_on_the_name(syn
 def test_fit_separates_synthetic_jaws_and_flags_every_swapped_copy(synth_rows):
     m = jc.fit(synth_rows)
     assert m["training"]["n"] == 48 and m["training"]["cv_accuracy"] == 1.0
-    assert len(m["training"]["hardest"]) == 10
+    assert len(m["training"]["hardest_s_true_jaw"]) == 10 and len(m["_report"]["hardest"]) == 10
+    assert m["training"]["n_teeth_min"] == min(r["n_teeth"] for r in synth_rows)
     ev = jc.evaluate(m, synth_rows)
     assert ev["swapped_flagged_rate"] == 1.0 and not ev["missed_swaps"]
     assert not ev["false_conflicts"] and ev["correct"]["agree"] == 48
@@ -98,9 +99,15 @@ def test_cli_ground_truth_features_fit_and_eval(tmp_path):
     rows = jc.read_table(out)
     assert len(rows) == 25 and [r["name"] for r in rows if r["error"]] == ["NOPE0000_lower"]
     assert all(np.isfinite(r["md6"]) for r in rows if not r["error"])
-    assert main(["jaw-fit", str(out), "--out", str(tmp_path / "jaw_model.json")]) == 0
+    with pytest.raises(SystemExit):                    # a fit without its dataset manifest is refused (rule 8)
+        main(["jaw-fit", str(out), "--out", str(tmp_path / "jaw_model.json")])
+    assert main(["jaw-fit", str(out), "--out", str(tmp_path / "jaw_model.json"),
+                 "--licence-note", "synthetic jaws (alignerseg.synth), no licence restriction"]) == 0
     m = jc.load_model(tmp_path / "jaw_model.json")
     assert m["training"]["n"] == 24 and m["features"] == list(jc.FEATURES)
+    assert m["rule"] == jc.RULE and m["licence_note"].startswith("synthetic") and len(m["source"]["tables"]) == 1
+    text = (tmp_path / "jaw_model.json").read_text()
+    assert "P000" not in text and "_report" not in text      # scan names stay out of model files
     assert main(["jaw-eval", "--model", str(tmp_path / "jaw_model.json"), "--features", str(out),
                  "--out", str(tmp_path / "ev")]) == 0
     ev = json.loads((tmp_path / "ev" / "jaw_eval.json").read_text())
@@ -144,6 +151,74 @@ def test_bench_writes_the_jaw_features_of_its_predictions(tmp_path):
     rows = jc.read_table(tmp_path / "out" / "jaw_features.csv")
     assert [r["name"] for r in rows] == names and [r["jaw"] for r in rows] == ["upper", "lower", "upper"]
     assert all(np.isfinite(r["md1"]) and not r["error"] for r in rows)
+    assert all(r["front_checks_agree"] is True for r in rows)       # the frame cue travels with the features
+    with open(tmp_path / "out" / "per_scan.csv") as fh:
+        per = list(csv.DictReader(fh))
+    assert all(r["jaw_v1"] in ("agree", "unsure", "conflict") for r in per)    # v1 as the pipeline runs it
+    assert all(r["jaw_from_widths"] in ("", "upper", "lower") for r in per)     # v0 kept for comparison
+    summary = bm.summarize_bench(per, names)
+    assert summary["jaw_check_v1"]["scans"] == 3
+
+
+# ------------------------------------------------------------------ the decision rule of D-43 (G-38)
+def _row_like(r, **kw):
+    out = dict(r)
+    out.update(kw)
+    return out
+
+
+def test_two_cue_rule_conditions_and_symmetry(synth_rows):
+    m = jc.fit(synth_rows)
+    r = synth_rows[0]                                                   # an upper jaw the model agrees with
+    a = jc.check(m, r, "upper")
+    assert a["decision"] == "agree" and a["likely"] == "upper" and a["v0"] == "upper" and a["rule"] == jc.RULE
+    assert jc.check(m, r, "lower")["decision"] == "conflict"
+    cases = {
+        "front": ({}, {"front_checks_agree": False}, "front checks disagree"),
+        "few teeth": ({"n_teeth": m["training"]["n_teeth_min"] - 1}, {}, "fewer than in any training scan"),
+        "cues": ({"v0_cost_ratio": -abs(r["v0_cost_ratio"])}, {}, "crown widths alone to the lower jaw"),
+    }
+    for _, (feat_kw, call_kw, why) in cases.items():
+        rr = _row_like(r, **feat_kw)
+        for stated in ("upper", "lower"):                               # unsure under both names, never one
+            d = jc.check(m, rr, stated, **call_kw)
+            assert d["decision"] == "unsure" and why in d["reason"]
+    # v0 without an answer: the classifier decides alone
+    assert jc.check(m, _row_like(r, v0_cost_ratio=float("nan")), "upper")["decision"] in ("agree", "unsure")
+    assert jc.v0_jaw({"v0_cost_ratio": 0.0}) is None and jc.v0_jaw({"v0_cost_ratio": 0.3}) == "upper"
+
+
+def test_evaluate_uses_the_frame_cue_when_the_table_has_it(synth_rows):
+    m = jc.fit(synth_rows)
+    rows = [_row_like(r, front_checks_agree=(i != 0)) for i, r in enumerate(synth_rows)]
+    ev = jc.evaluate(m, rows)
+    assert ev["front_checks_known"] == 48 and ev["correct"]["unsure"] >= 1 and ev["swapped_flagged_rate"] == 1.0
+    assert ev["per_scan"][0]["correct"] == "unsure" and "front checks" in ev["per_scan"][0]["reason"]
+    # bench's in-memory rows carry 1/0, not True/False: 0 must count as disagreeing
+    ev01 = jc.evaluate(m, [_row_like(r, front_checks_agree=int(i != 0)) for i, r in enumerate(synth_rows)])
+    assert ev01["per_scan"][0]["correct"] == "unsure" and ev01["correct"] == ev["correct"]
+
+
+def test_packaged_model_carries_its_manifest_and_no_scan_names():
+    m = jc.packaged_model()
+    assert m["kind"] == jc.KIND and m["rule"] == jc.RULE and m["features"] == list(jc.FEATURES)
+    assert m["training"]["n"] == 1165 and m["training"]["n_teeth_min"] == 8.0
+    assert "Teeth3DS+" in m["licence_note"] and "Udini" in m["licence_note"]
+    assert m["source"]["tables"][0]["sha256"] and m["thresholds"]["t_conflict"] == m["thresholds"]["t_verified"]
+    text = jc.PACKAGED.read_text()
+    assert "_upper" not in text and "_lower" not in text and '"hardest"' not in text
+
+
+def test_packaged_model_on_real_rows():
+    """Numbers-only feature rows of official Teeth3DS+ test scans (ground truth; the model never saw them):
+    twelve it verifies and two whose cues disagree."""
+    m = jc.packaged_model()
+    rows = jc.read_table(__import__("pathlib").Path(__file__).parents[1] / "data" / "jawcheck" / "t3d_test_gt_rows.csv")
+    assert len(rows) == 14
+    other = {"upper": "lower", "lower": "upper"}
+    got = [(jc.check(m, r, r["jaw"])["decision"], jc.check(m, r, other[r["jaw"]])["decision"]) for r in rows]
+    assert got[:12] == [("agree", "conflict")] * 12
+    assert got[12:] == [("unsure", "unsure")] * 2
 
 
 def test_frame_diagnostics_numbers_and_renders(tmp_path):

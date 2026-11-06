@@ -1,6 +1,6 @@
 {
  "schema": "dental-seg/2.0",
- "schema_draft": "2.0.0-draft.2",
+ "schema_draft": "2.0.0-draft.3",
  "scan_id": "EXAMPLE1_lower",
  "id_patient": "1234567",
  "jaw": "lower",

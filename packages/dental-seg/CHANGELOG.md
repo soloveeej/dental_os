@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0.dev0 — Phase 2: CONV-04 v1 in the pipeline (G-38, 6.11.2026)
+
+- `pipeline.jaw_check` runs the jaw check v1: the packaged model `src/dentalseg/data/jawcheck_v1.json` (fitted on
+  the ground truth of 1165 Teeth3DS+ training scans, identical to pod run 2-1's fit; dataset manifest inside, no
+  scan names) and the two-cue rule of D-43. It adds one more condition: fewer teeth than any training scan.
+  - Flags: `jaw_label_conflict`, and the new `jaw_label_unverified` when the name cannot be verified.
+  - A check that cannot run leaves the name unverified.
+  - v0 stays available as `jaw_check_v0`, which `bench` uses for comparison.
+- Schema `2.0.0-draft.3`: flag code `jaw_label_unverified` (`docs/phase0/tools/build_schema.py`, examples
+  regenerated).
+- `jawcheck.check` applies the rule. `evaluate` uses the frame's front checks when the table has them; `fit` keeps
+  scan names out of the model, records the fewest teeth of a training scan, and returns a separate report.
+  `package` and `packaged_model` added.
+- CLI: `jaw-fit` requires `--licence-note` and writes the dataset manifest, the tables' sha256 and the rule;
+  `jaw-eval` lists the reason of every unverified name.
+- `bench` adds `jaw_v1` and `jaw_v1_s` per scan and `jaw_check_v1` in the summary; its features table carries
+  `front_checks_agree`.
+- Tests: the rule's conditions and symmetry, the packaged model on 14 real feature rows of official test scans
+  (numbers only), the pipeline flag when the check cannot run.
+
 ## 0.2.0.dev0 — Phase 2: pod run 2-1 analysed (6.11.2026)
 
 - Documentation only; no code change. Results of pod run 2-1 (5.11.2026) in `docs/phase2/run1_results_uk.md`.

@@ -26,7 +26,7 @@ from .privacy import scrub
 from .validate import validate
 
 SCHEMA = "dental-seg/2.0"
-SCHEMA_DRAFT = "2.0.0-draft.2"
+SCHEMA_DRAFT = "2.0.0-draft.3"
 SPILL_GINGIVAL_MM = 1.0        # T-17 X_g, provisional until the calibration batch is labelled twice
 SPILL_INTERPROXIMAL_MM = 0.5   # T-17 X_t (G-11)
 _V1_DOWN = {100: 0, 101: 0, 102: 0, 104: 0, 103: 99, 255: 99}

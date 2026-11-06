@@ -219,18 +219,21 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             if gt.get("original_instances_differ") is not None:
                 row["gt_instances_differ_from_original"] = gt["original_instances_differ"]
             row.update(score_row(V, F, gt, res["labels"]))
-            from .pipeline import jaw_check
+            from .pipeline import jaw_check, jaw_check_v0
 
-            _, g = jaw_check(res, jaw)          # CONV-04 v0: how the width check behaves on correctly named scans
+            _, g = jaw_check_v0(res, jaw)       # CONV-04 v0: how the width check behaves on correctly named scans
             row.update(jaw_from_widths=g.get("jaw") or "", jaw_widths_best=g.get("best") or "",
                        jaw_widths_ratio=g.get("ratio") if g.get("ratio") is not None else "")
+            _, j1 = jaw_check(res, jaw)         # CONV-04 v1 as the pipeline runs it (D-43)
+            row.update(jaw_v1=j1.get("decision", ""), jaw_v1_s=j1.get("s", ""))
+            q = res["report"].get("orientation", {})
             try:                                # CONV-04 v1: features of the prediction (numbers only)
                 from .jawcheck import features_from_result
 
-                jaw_rows.append({"name": name, "jaw": jaw, **features_from_result(res)})
+                jaw_rows.append({"name": name, "jaw": jaw, **features_from_result(res),
+                                 "front_checks_agree": int(bool(q.get("front_checks_agree", True)))})
             except Exception as exc:  # noqa: BLE001 - a feature failure never fails the scan
                 jaw_rows.append({"name": name, "jaw": jaw, "error": f"{type(exc).__name__}: {str(exc)[:120]}"})
-            q = res["report"].get("orientation", {})
             row.update(front_checks_agree=int(bool(q.get("front_checks_agree", True))),
                        occlusal_method=q.get("occlusal_method", ""), needs_review=int(bool(res["report"].get("needs_review"))),
                        flags=" | ".join(map(str, res["report"].get("flags", [])))[:500])
@@ -296,7 +299,11 @@ def summarize_bench(rows: list[dict], names, list_name: str = "") -> dict:
                                 "agree": sum(1 for r in jw if r["jaw_from_widths"] == r.get("jaw")),
                                 "unsure": sum(1 for r in jw if not r["jaw_from_widths"]),
                                 "conflict": sum(1 for r in jw if r["jaw_from_widths"] and r["jaw_from_widths"] != r.get("jaw"))}
-    diffs = [int(r["gt_instances_differ_from_original"]) for r in scored
+    j1 = [r for r in scored if r.get("jaw_v1")]
+    if j1:   # CONV-04 v1 as the pipeline runs it (D-43): conflict = false alarm, unsure = jaw_label_unverified
+        s["jaw_check_v1"] = {"scans": len(j1), **{k: sum(1 for r in j1 if r["jaw_v1"] == k)
+                                                    for k in ("agree", "unsure", "conflict")}}
+    diffs =[int(r["gt_instances_differ_from_original"]) for r in scored
              if str(r.get("gt_instances_differ_from_original", "")) not in ("", "None")]
     if diffs:
         s["gt_instances_differ_from_original"] = {"checked": len(diffs), "differ": int(sum(diffs))}
@@ -413,6 +420,10 @@ def write_summary(summary: dict, out_dir, repro: dict | None = None) -> None:
         j = summary["jaw_width_check"]
         lines += [f"Jaw check from crown widths (CONV-04 v0) on {j['scans']} correctly named scans: agrees {j['agree']} "
                   f"(a swapped name would be flagged), unsure {j['unsure']}, contradicts {j['conflict']} (false alarms).", ""]
+    if summary.get("jaw_check_v1"):
+        j = summary["jaw_check_v1"]
+        lines += [f"Jaw check v1 (CONV-04, D-43) on {j['scans']} correctly named scans: agrees {j['agree']}, "
+                  f"unverified {j['unsure']} (flag jaw_label_unverified), contradicts {j['conflict']} (false alarms).", ""]
     if repro:
         lines += [f"## Reproduction of published numbers (T-REPRO): {repro.get('_published', '')}", "",
                   "| Metric | Published | Now | Δ | Pass |",

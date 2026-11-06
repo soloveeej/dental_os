@@ -1,6 +1,6 @@
 {
  "schema": "dental-seg-longitudinal/2.0",
- "schema_draft": "2.0.0-draft.2",
+ "schema_draft": "2.0.0-draft.3",
  "pair_id": "EXAMPLE2_visits_1_2",
  "jaw": "lower",
  "earlier": {

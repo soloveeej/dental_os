@@ -1,5 +1,7 @@
 # CONV-04 v1 — the jaw label against the geometry (Phase 2, stage 1)
 
+**Status: adopted (G-38, 6.11.2026)** — `pipeline.jaw_check` runs the packaged model (`src/dentalseg/data/jawcheck_v1.json`) with the rule below; flags `jaw_label_conflict` and `jaw_label_unverified` (schema `2.0.0-draft.3`).
+
 Requirement: a run-time jaw label that contradicts the geometry raises a flag (`jaw_label_conflict`); never a
 silent remap (CONV-04, EC-24). Acceptance: jaw contradictions 100 % flagged on relabelled copies (T-13, ≥ 100
 transforms; here all 600 official test scans with the other jaw's name). v0 (G-24, `pipeline.jaw_check`) uses
@@ -98,6 +100,11 @@ test is still due.
 2. **Unverified** if the classifier's likely jaw (all features) differs from the jaw that the crown widths alone
    fit better (v0: the sign of its cost ratio). When v0 has no answer, the classifier decides alone.
 3. Otherwise **conflict** if s < 0.5 and **agree** if s ≥ 0.5.
+
+Added when it was implemented (G-38): **unverified** also when fewer teeth were found than in any training scan
+(8), because the classifier would extrapolate. On the 600 test predictions this adds one scan: a hook-shaped arch
+with 4 teeth found, already under review. The implemented rule gives 572 agree, 28 unverified (19 already under
+review) and 0 conflicts; every one of the 600 swaps is flagged. A check that cannot run leaves the name unverified.
 
 A scan is unverified under both names or under neither, so the rule misses exactly as many swaps as it raises
 false conflicts.

@@ -14,6 +14,11 @@ features are asked to support. Features are numbers only (no mesh, no patient da
 ``fit`` learns an L2 logistic regression on ground-truth features of training scans (cross-validated by patient)
 and calibrates the decision thresholds on the out-of-fold probabilities; ``decide`` turns P(stated jaw) into
 agree / unsure / conflict. No threshold here is a clinical value: every one is learned or calibrated from data.
+
+``check`` applies the decision rule adopted with D-43 (G-38): the name is *unverified* when the frame's two front
+checks disagree, when fewer teeth were found than in any training scan, or when the classifier and v0's width fit
+alone name different jaws; otherwise the calibrated thresholds decide. The pipeline loads the packaged model
+(``data/jawcheck_v1.json``, see ``packaged_model``).
 """
 
 from __future__ import annotations
@@ -32,6 +37,9 @@ ARCH = ("arch_molar_canine", "arch_depth_molar", "palate_frac", "v0_cost_ratio",
 FEATURES = tuple(f"{p}{k}" for k in TYPES for p in PER_TYPE) + tuple(f"miss{k}" for k in TYPES) + ARCH
 JAWS = ("upper", "lower")
 SAFETY = 0.02                     # widening of both calibrated thresholds (see docs/phase2/conv04.md)
+KIND = "dentalseg.jawcheck/logistic-v1"
+RULE = "two-cue-v1"               # D-43 (G-38): front checks, training range, classifier against v0's width fit
+PACKAGED = Path(__file__).parent / "data" / "jawcheck_v1.json"
 
 
 # ------------------------------------------------------------------ features
@@ -159,7 +167,9 @@ def features_from_labels(V, F, fdi_labels, jaw: str, target_faces: int = 16000) 
 
 # ------------------------------------------------------------------ tables
 def write_table(rows: list[dict], path) -> None:
-    cols = ["name", "jaw"] + list(FEATURES) + (["error"] if any(r.get("error") for r in rows) else [])
+    """Features CSV; ``front_checks_agree`` (the frame's cue, not a feature) is kept when the rows carry it."""
+    cue = ["front_checks_agree"] if any("front_checks_agree" in r for r in rows) else []
+    cols = ["name", "jaw"] + list(FEATURES) + cue + (["error"] if any(r.get("error") for r in rows) else [])
     with open(path, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
@@ -176,6 +186,8 @@ def read_table(path) -> list[dict]:
             for f in FEATURES:
                 v = r.get(f, "")
                 row[f] = float(v) if v not in ("", None) else float("nan")
+            if r.get("front_checks_agree") not in ("", None):
+                row["front_checks_agree"] = r["front_checks_agree"].strip().lower() in ("1", "true")
             rows.append(row)
     return rows
 
@@ -281,17 +293,21 @@ def fit(rows: list[dict], folds: int = 5, lams=(1e-3, 1e-2, 1e-1, 1.0), safety: 
     dec = [decide(float(s), th["t_conflict"], th["t_verified"]) for s in s_correct]
     names = sorted(r["name"] for r in rows)
     # the training scans that set the thresholds (lowest out-of-fold support for their true jaw): one broken or
-    # mislabelled scan widens the "unsure" band for everyone, so they are listed for inspection
+    # mislabelled scan widens the "unsure" band for everyone, so they are listed for inspection - in the fit
+    # report only ("_report" is never saved: scan names stay out of model files)
     hard = sorted(zip(s_correct, (r["name"] for r in rows)))[:10]
+    n_teeth = X[:, FEATURES.index("n_teeth")]
     return {
-        "kind": "dentalseg.jawcheck/logistic-v1", "features": list(FEATURES),
+        "kind": KIND, "features": list(FEATURES),
         "mean": mu.tolist(), "std": sd.tolist(), "weights": w.tolist(), "bias": b,
         "lambda": best["lam"], "thresholds": th,
         "training": {"n": len(rows), "upper": int(y.sum()), "lower": int(len(y) - y.sum()), "folds": folds,
                      "names_sha256": hashlib.sha256("\n".join(names).encode()).hexdigest(),
                      "cv_logloss": round(best["cv_logloss"], 4), "cv_accuracy": round(best["cv_accuracy"], 4),
                      "cv_correct_names": {k: dec.count(k) for k in ("agree", "unsure", "conflict")},
-                     "hardest": [{"name": nm, "s_true_jaw": round(float(v), 4)} for v, nm in hard]},
+                     "hardest_s_true_jaw": [round(float(v), 4) for v, _ in hard],
+                     "n_teeth_min": float(np.nanmin(n_teeth)) if np.isfinite(n_teeth).any() else None},
+        "_report": {"hardest": [{"name": nm, "s_true_jaw": round(float(v), 4)} for v, nm in hard]},
     }
 
 
@@ -301,26 +317,65 @@ def p_upper(model: dict, feats: dict) -> float:
     return float(_proba(Z, np.asarray(model["weights"]), float(model["bias"]))[0])
 
 
-def check(model: dict, feats: dict, stated: str) -> dict:
-    """{p_upper, s (P of the stated jaw), decision, likely (the jaw the geometry supports)}."""
+def v0_jaw(feats: dict) -> str | None:
+    """The jaw that the mesiodistal crown widths alone fit better (the sign of v0's cost ratio), or None."""
+    v = feats.get("v0_cost_ratio", float("nan"))
+    if v is None or not np.isfinite(v) or v == 0:
+        return None
+    return "upper" if v > 0 else "lower"
+
+
+def check(model: dict, feats: dict, stated: str, front_checks_agree: bool = True) -> dict:
+    """The decision for a stated jaw under the rule of D-43 (G-38), in this order:
+
+    1. unsure when the frame's two front checks disagree: the positional classes the features rest on are
+       unreliable;
+    2. unsure when fewer teeth were found than in any training scan: the classifier would extrapolate;
+    3. unsure when the classifier (all features) and v0's width fit alone name different jaws; when v0 has no
+       answer, the classifier decides alone;
+    4. otherwise the calibrated thresholds on s = P(stated jaw): conflict / unsure / agree.
+
+    Returns {p_upper, s, likely, v0, decision, reason, rule}. A scan is unsure under both names or under neither,
+    so missed swaps and false conflicts come in equal numbers."""
     p = p_upper(model, feats)
     s = p if stated == "upper" else 1.0 - p
-    th = model["thresholds"]
-    return {"p_upper": round(p, 4), "s": round(s, 4), "decision": decide(s, th["t_conflict"], th["t_verified"]),
-            "likely": "upper" if p >= 0.5 else "lower"}
+    likely = "upper" if p >= 0.5 else "lower"
+    v0 = v0_jaw(feats)
+    n = feats.get("n_teeth", float("nan"))
+    n_min = model.get("training", {}).get("n_teeth_min")
+    out = {"p_upper": round(p, 4), "s": round(s, 4), "likely": likely, "v0": v0 or "", "rule": RULE}
+    if not front_checks_agree:
+        out.update(decision="unsure", reason="the frame's two front checks disagree")
+    elif n_min is not None and not (np.isfinite(n) and n >= n_min):
+        out.update(decision="unsure",
+                   reason=f"{0 if not np.isfinite(n) else int(n)} teeth found, fewer than in any training scan "
+                          f"({int(n_min)})")
+    elif v0 and v0 != likely:
+        out.update(decision="unsure",
+                   reason=f"the crowns and the arch point to the {likely} jaw, the crown widths alone to the {v0} jaw")
+    else:
+        th = model["thresholds"]
+        d = decide(s, th["t_conflict"], th["t_verified"])
+        out.update(decision=d, reason="" if d != "unsure" else f"P of the stated jaw {s:.2f} is in the calibrated band")
+    return out
 
 
 def evaluate(model: dict, rows: list[dict]) -> dict:
-    """Correctly named scans and their swapped copies (the same features, the other jaw's name)."""
+    """Correctly named scans and their swapped copies (the same features, the other jaw's name), under the rule
+    of ``check``; a row's ``front_checks_agree`` is used when the table has it (bench's tables since D-43)."""
     other = {"upper": "lower", "lower": "upper"}
     res = {"correct": {"agree": 0, "unsure": 0, "conflict": 0}, "swapped": {"agree": 0, "unsure": 0, "conflict": 0},
-           "n": 0, "missed_swaps": [], "false_conflicts": [], "per_scan": []}
+           "n": 0, "missed_swaps": [], "false_conflicts": [], "per_scan": [], "rule": RULE,
+           "front_checks_known": 0}
     for r in rows:
         if r["jaw"] not in JAWS or r.get("error"):
             res.setdefault("skipped", []).append(r["name"])
             continue
-        a = check(model, r, r["jaw"])
-        b = check(model, r, other[r["jaw"]])
+        cue = r.get("front_checks_agree")             # True/False from a table, 1/0 from bench's rows, or absent
+        res["front_checks_known"] += cue is not None
+        agree = True if cue is None else bool(int(cue))
+        a = check(model, r, r["jaw"], front_checks_agree=agree)
+        b = check(model, r, other[r["jaw"]], front_checks_agree=agree)
         res["n"] += 1
         res["correct"][a["decision"]] += 1
         res["swapped"][b["decision"]] += 1
@@ -329,7 +384,7 @@ def evaluate(model: dict, rows: list[dict]) -> dict:
         if a["decision"] == "conflict":
             res["false_conflicts"].append(r["name"])
         res["per_scan"].append({"name": r["name"], "jaw": r["jaw"], "p_upper": a["p_upper"],
-                                "correct": a["decision"], "swapped": b["decision"]})
+                                "correct": a["decision"], "swapped": b["decision"], "reason": a["reason"]})
     n = max(res["n"], 1)
     res["swapped_flagged_rate"] = round((res["swapped"]["unsure"] + res["swapped"]["conflict"]) / n, 4)
     res["correct_flagged_rate"] = round((res["correct"]["unsure"] + res["correct"]["conflict"]) / n, 4)
@@ -337,14 +392,38 @@ def evaluate(model: dict, rows: list[dict]) -> dict:
 
 
 def save_model(model: dict, path) -> None:
-    Path(path).write_text(json.dumps(model, indent=1) + "\n")
+    """Writes the model; keys starting with "_" (the fit report with scan names) are never saved."""
+    Path(path).write_text(json.dumps({k: v for k, v in model.items() if not k.startswith("_")}, indent=1) + "\n")
 
 
 def load_model(path) -> dict:
     m = json.loads(Path(path).read_text())
-    if m.get("kind") != "dentalseg.jawcheck/logistic-v1" or list(m.get("features", [])) != list(FEATURES):
+    if m.get("kind") != KIND or list(m.get("features", [])) != list(FEATURES):
         raise ValueError(f"{path}: not a jaw-check model for this feature set")
     return m
+
+
+def package(model: dict, licence_note: str, source: dict) -> dict:
+    """The form the pipeline loads: the model plus its dataset manifest (``licence_note``, rule 8 of CLAUDE.md),
+    where its training table came from and the decision rule; never scan names."""
+    if not licence_note or not licence_note.strip():
+        raise ValueError("a packaged jaw model needs its licence note (dataset manifest)")
+    m = {k: v for k, v in model.items() if not k.startswith("_")}
+    m.update(rule=RULE, licence_note=licence_note.strip(), source=dict(source))
+    return m
+
+
+_PACKAGED_CACHE: dict = {}
+
+
+def packaged_model() -> dict:
+    """The jaw model shipped with the package (``data/jawcheck_v1.json``), loaded once."""
+    if "m" not in _PACKAGED_CACHE:
+        m = load_model(PACKAGED)
+        if m.get("rule") != RULE or not m.get("licence_note"):
+            raise ValueError(f"{PACKAGED}: not a packaged model for rule {RULE}")
+        _PACKAGED_CACHE["m"] = m
+    return _PACKAGED_CACHE["m"]
 
 
 # ------------------------------------------------------------------ ground-truth features of many scans

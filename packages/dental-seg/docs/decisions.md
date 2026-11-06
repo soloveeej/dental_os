@@ -419,3 +419,36 @@ Teeth3DS+ scan is a full-arch scan, so its target is ≥ 0.99. Baseline, teeth3d
 by ground-truth tooth count (≥ 14: 0.9862, 11–13: 0.9716, ≤ 10: 0.9408). Partial-arch scans are measured once the
 edge-case suite has crops (or the clinic has partial scans). Extra predicted teeth are also the main cause of T-03
 failures: 78 of the 102 wrong-number scans among the 577 with a good frame carry one.
+
+## The user's answers on the run 2-1 results (6.11.2026)
+
+### G-38 Jaw check v1 with the two-cue rule and a new flag code (user's answer, 6.11.2026)
+Decision (the user chose the recommended option): D-43 is adopted. `pipeline.jaw_check` runs CONV-04 v1 with the
+packaged model and the two-cue rule. A conflict gives `jaw_label_conflict`; an unverified name gives the new code
+`jaw_label_unverified`. Both have severity review, and numbers are never changed. The schema becomes
+`2.0.0-draft.3`; this flag code is its only change.
+Implementation:
+- **Model.** The packaged model `src/dentalseg/data/jawcheck_v1.json` was refitted here from the pod's
+  `features_train_gt.csv`. Its weights equal the pod fit exactly. It carries its dataset manifest (Teeth3DS+,
+  Udini's permission as the user stated it, letter to be filed before any release), the table's sha256 and the
+  rule. It carries no scan names: `jaw-fit` keeps the hardest training scans out of the file and requires
+  `--licence-note`.
+- **One more condition.** Fewer teeth than in any training scan (8) also leaves the name unverified, because the
+  classifier would extrapolate. On the 600 test predictions this adds one scan: a hook-shaped arch with 4 teeth
+  found, already under review. Result: 572 agree, 28 unverified (4.7 %; 19 already under review, so 9 new reviews,
+  1.5 %), 0 conflicts; all 600 swapped names flagged (572 conflicts, 28 unverified). On the ground truth: 588 / 12 /
+  0, and 600 of 600 flagged.
+- **A check that cannot run** leaves the name unverified (never a silent pass, never a crash).
+- **bench** keeps v0's columns for comparison and adds v1's decision (`jaw_v1`, `jaw_v1_s`, summary
+  `jaw_check_v1`). Its features table now carries the frame's front checks, so `jaw-eval` applies the whole rule.
+- **A `--jaw` that contradicts the scan id** stays a refusal: two statements of the jaw disagree before any
+  geometry is seen.
+- **Independent confirmation** is still due: Poseidon3D 34 on the next pod run, the clinic's 30 test scans on the
+  Mac (stage 6). Until then the rule's numbers come from data that was seen while it was formulated.
+
+### G-39 Hook-shaped arches: the clinician looks later (user's answer, 6.11.2026)
+The user will look at the 32 hook-shaped arches later (scanning distortion or real shape). Until then they stay a
+slice of the edge-case suite: no decision on training with them, and the official 600 keep all six test scans.
+
+K-26: the user asked how to check whether the volumes of 4.11 and 5.11 still hold `model_seed43.pt` and
+`model_seed44.pt`. The RunPod steps were sent in the chat; the answer is pending.

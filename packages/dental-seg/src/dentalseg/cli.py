@@ -508,25 +508,35 @@ def cmd_jaw_features(a):
 
 
 def cmd_jaw_fit(a):
-    from .jawcheck import fit, read_table, save_model
+    from . import __version__
+    from .document import sha256_file
+    from .jawcheck import fit, package, read_table, save_model
 
     rows = []
     for t in a.train:
         rows += read_table(t)
+    n_drop = 0
     if a.exclude:
         drop = {x.split(",")[0].strip() for x in Path(a.exclude).read_text().splitlines() if x.strip()}
+        n_drop = sum(1 for r in rows if r["name"] in drop)
         rows = [r for r in rows if r["name"] not in drop]
     m = fit(rows, folds=a.folds)
+    report = m["_report"]
+    # the saved model carries its dataset manifest and where its tables came from (rule 8), never scan names
+    source = {"tables": [{"file": Path(t).name, "sha256": sha256_file(t)} for t in a.train],
+              "excluded": n_drop, "dentalseg": __version__}
+    m = package(m, a.licence_note, source)
     save_model(m, a.out)
     t, th = m["training"], m["thresholds"]
     print(f"jaw model: {t['n']} scans ({t['upper']} upper, {t['lower']} lower), lambda {m['lambda']}, "
           f"cross-validated accuracy {t['cv_accuracy']:.4f}, log-loss {t['cv_logloss']:.4f}")
     print(f"thresholds on P(stated jaw): conflict < {th['t_conflict']}, unsure < {th['t_verified']} "
-          f"(lowest out-of-fold support for the true jaw {th['min_s_correct']}; safety {th['safety']})")
+          f"(lowest out-of-fold support for the true jaw {th['min_s_correct']}; safety {th['safety']}); "
+          f"fewest teeth in a training scan {t['n_teeth_min']}")
     c = t["cv_correct_names"]
-    print(f"correctly named training scans, out of fold: agree {c['agree']}, unsure {c['unsure']}, "
+    print(f"correctly named training scans, out of fold (thresholds only): agree {c['agree']}, unsure {c['unsure']}, "
           f"conflict {c['conflict']}")
-    print("hardest: " + ", ".join(f"{h['name']} {h['s_true_jaw']}" for h in t["hardest"][:5]))
+    print("hardest: " + ", ".join(f"{h['name']} {h['s_true_jaw']}" for h in report["hardest"][:5]))
     return 0
 
 
@@ -541,14 +551,15 @@ def cmd_jaw_eval(a):
     out.mkdir(parents=True, exist_ok=True)
     per = res.pop("per_scan")
     with open(out / "jaw_eval_per_scan.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["name", "jaw", "p_upper", "correct", "swapped"])
+        w = csv.DictWriter(fh, fieldnames=["name", "jaw", "p_upper", "correct", "swapped", "reason"])
         w.writeheader()
         w.writerows(per)
     (out / "jaw_eval.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     c, sw = res["correct"], res["swapped"]
-    print(f"{res['n']} scans. Correct names: agree {c['agree']}, unsure {c['unsure']}, conflict {c['conflict']} "
-          f"(false alarms). Swapped copies: flagged {sw['unsure'] + sw['conflict']} of {res['n']} "
-          f"({res['swapped_flagged_rate']:.1%}; conflict {sw['conflict']}, unsure {sw['unsure']}), missed {sw['agree']}")
+    print(f"{res['n']} scans (rule {res['rule']}; frame cue known for {res['front_checks_known']}). Correct names: "
+          f"agree {c['agree']}, unverified {c['unsure']}, conflict {c['conflict']} (false alarms). Swapped copies: "
+          f"flagged {sw['unsure'] + sw['conflict']} of {res['n']} ({res['swapped_flagged_rate']:.1%}; conflict "
+          f"{sw['conflict']}, unverified {sw['unsure']}), missed {sw['agree']}")
     return 0 if not res["missed_swaps"] and not res["false_conflicts"] else 2
 
 
@@ -774,6 +785,8 @@ def main(argv=None) -> int:
     s.add_argument("--out", required=True, help="model JSON")
     s.add_argument("--folds", type=int, default=5)
     s.add_argument("--exclude", help="names to leave out (first column of each line), e.g. frame failures")
+    s.add_argument("--licence-note", required=True,
+                   help="dataset manifest of the training tables: source, licence, permission (written into the model)")
     s.set_defaults(func=cmd_jaw_fit)
 
     s = sub.add_parser("jaw-eval", help="CONV-04 v1: a fitted jaw check on correctly named scans and swapped copies")
