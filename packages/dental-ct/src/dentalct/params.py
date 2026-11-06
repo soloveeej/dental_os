@@ -43,7 +43,8 @@ REQUIRED = ("value", "start_value", "unit", "kind", "source", "status", "approve
 OPTIONAL = ("used_by", "note")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 NAME = re.compile(r"^[a-z][a-z0-9_]*$")
-SOURCE = re.compile(r"(^verify$)|doi:10\.|\b(REF|C|T)-\d+")
+SOURCE = re.compile(r"(^verify$)|doi:10\.|\b(REF|C|T|V)-\d+")
+VALIDATION = re.compile(r"\bV-\d+\b")             # a row of the phase-4 acceptance table (phase4-acceptance.csv)
 READ_METHODS = ("param", "verdict", "enabled", "pending")
 SOURCE_TREE = Path(__file__).resolve().parents[2] / "configs"
 # kinds the code relies on (the kind is bound to the name, phase 2 section 2.5): verdict parameters are the
@@ -51,6 +52,13 @@ SOURCE_TREE = Path(__file__).resolve().parents[2] / "configs"
 PROTECTIVE = frozenset({"resolution_limit_mm", "min_teeth_plane", "below_plane_skip_mm", "fusion_crown_fit_flag_mm",
                         "fusion_moved_flag"})
 MODEL = frozenset({"cres_root_fraction_single_root", "cres_root_fraction_multi_root"})
+# the direction in which each protective parameter protects more: +1 a larger number, -1 a smaller one.  An
+# approved value softer than the start value needs a phase-4 validation (V-<n>) in its source (decision of
+# 06.11.2026, option b): the protection is changed on evidence, never switched off.
+STRICTER = {"resolution_limit_mm": 1, "min_teeth_plane": 1, "below_plane_skip_mm": -1, "fusion_crown_fit_flag_mm": -1,
+            "fusion_moved_flag": -1}
+# lower bounds that are geometry, not clinical choice: a plane through crown tips needs three of them
+HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
 START_VALUES_SHA256 = "52d8d6ffc80c7c4d2473112da7c8d04e3053b6fd61cb2c26f1c0a031a00ceb2e"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
@@ -136,6 +144,23 @@ def _as_text(v):
     return None if v is None else str(v)
 
 
+def softer_leaves(name: str, value: Any, start: Any) -> list[str]:
+    """The numbers of an approved protective ``value`` that protect less than the same numbers of ``start``.  A
+    number the start value leaves empty (e.g. ``device_phantom_mm``) only adds a bound and is never softer."""
+    sign = STRICTER.get(name)
+    out: list[str] = []
+
+    def walk(v, s, path):
+        if isinstance(s, dict):
+            for k in s:
+                walk(v.get(k) if isinstance(v, dict) else None, s[k], path + (str(k),))
+        elif all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (v, s)) and (v - s) * sign < 0:
+            out.append(".".join(path) or name)
+    if sign is not None:
+        walk(value, start, ())
+    return out
+
+
 def _problems_of(name: str, rec: Any) -> list[str]:
     out = []
     if not NAME.match(name):
@@ -177,6 +202,19 @@ def _problems_of(name: str, rec: Any) -> list[str]:
         out.append(f"{name}: must be kind model (the code relies on it)")
     if rec.get("kind") == "protective" and any(x <= 0 for x in _numbers(rec.get("value"))):
         out.append(f"{name}: a protective parameter cannot be switched off (every number must stay above 0)")
+    if name in HARD_MIN and isinstance(rec.get("value"), (int, float)) and rec["value"] < HARD_MIN[name][0]:
+        out.append(f"{name}: cannot be below {HARD_MIN[name][0]} ({HARD_MIN[name][1]})")
+    start = rec.get("start_value")
+    value = rec.get("value")
+    if name in STRICTER and isinstance(start, dict) and (not isinstance(value, dict) or set(value) != set(start)):
+        out.append(f"{name}: the value must keep the fields of start_value ({', '.join(map(str, start))})")
+    elif name in STRICTER and not isinstance(start, dict) and (isinstance(value, bool)
+                                                               or not isinstance(value, (int, float))):
+        out.append(f"{name}: the value must be a number, like start_value")
+    soft = softer_leaves(name, rec.get("value"), start) if rec.get("status") == "approved" else []
+    if soft and not VALIDATION.search(str(rec.get("source") or "")):
+        out.append(f"{name}: the approved value protects less than the start value ({', '.join(soft)}); cite the "
+                   "phase-4 validation that supports it in source (V-<n>, phase4-acceptance.csv)")
     return out
 
 

@@ -20,7 +20,9 @@
 #   start_value  the value the parameter starts with: the v0 number, or for the three thresholds phase 1
 #             recommended changing from the sources, the recommended number (OQ8 a). While `pending`, `value` must
 #             equal `start_value` - a change of value is an approval decision; `check-config` and every run refuse
-#             anything else.  A protective parameter cannot be switched off (its numbers stay above 0).
+#             anything else.  A protective parameter cannot be switched off (its numbers stay above 0);
+#             an approved value that protects less than its start value needs the phase-4 validation
+#             that supports it (V-<n>, phase4-acceptance.csv) in its source (decision of 06.11.2026).
 #             The start values belong to the release: their sha256 is pinned in params.py (START_VALUES_SHA256),
 #             so a start value changes only with the code.
 #   label_uk  the name the report shows.

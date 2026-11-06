@@ -154,6 +154,35 @@ def test_a_protective_parameter_cannot_be_switched_off(config_copy, value):
     assert any("cannot be switched off" in e for e in errors)
 
 
+@pytest.mark.parametrize("name, value, softer", [
+    ("resolution_limit_mm", {"voxels": 1, "device_phantom_mm": None, "floor_mm": 0.6}, True),
+    ("resolution_limit_mm", {"voxels": 2, "device_phantom_mm": None, "floor_mm": 0.4}, True),
+    ("resolution_limit_mm", {"voxels": 2, "device_phantom_mm": 0.5, "floor_mm": 0.6}, False),   # adds a bound
+    ("resolution_limit_mm", {"voxels": 3, "device_phantom_mm": None, "floor_mm": 0.8}, False),
+    ("min_teeth_plane", 4, False), ("below_plane_skip_mm", 6.0, True), ("below_plane_skip_mm", 3.0, False),
+    ("fusion_crown_fit_flag_mm", 0.5, True), ("fusion_moved_flag", {"moved_mm": 0.5, "rotated_deg": 3.0}, True)])
+def test_a_softer_protective_value_needs_a_phase4_validation(config_copy, name, value, softer):
+    """Decision of 06.11.2026 (option b): an approved protective value may protect less than its start value, but
+    only with the phase-4 validation that supports it (V-<n> of phase4-acceptance.csv) in its source."""
+    def approve(source):
+        _edit(config_copy / "thresholds.yaml", lambda d: d["parameters"][name].update(
+            value=value, status="approved", approved_by="dr-test", approved_at="1970-01-02", source=source))
+        return [e for e in check_config(config_copy)[0] if "protects less" in e]
+    assert bool(approve("verify")) is softer
+    assert approve("V-01") == []
+
+
+@pytest.mark.parametrize("value, error", [(2, "cannot be below 3"), ({"teeth": 3}, None)])
+def test_protective_values_keep_their_shape_and_geometry(config_copy, value, error):
+    _edit(config_copy / "thresholds.yaml", lambda d: d["parameters"]["min_teeth_plane"].update(
+        value=value, status="approved", approved_by="dr-test", approved_at="1970-01-02", source="V-01"))
+    errors, _ = check_config(config_copy)
+    assert errors and (error is None or any(error in e for e in errors)), errors
+    _edit(config_copy / "thresholds.yaml", lambda d: d["parameters"]["fusion_moved_flag"].update(
+        value={"moved_mm": 0.5}, status="approved", approved_by="dr-test", approved_at="1970-01-02"))
+    assert any("must keep the fields" in e for e in check_config(config_copy)[0])
+
+
 @pytest.mark.parametrize("name, kind", [("resolution_limit_mm", "verdict"), ("dehiscence_cej_margin_mm", "technical"),
                                         ("cres_root_fraction_single_root", "technical"), ("canal_contact_mm", "technical"),
                                         ("implant_canal_margin_mm", "technical"), ("envelope_margin_mm", "technical"),
