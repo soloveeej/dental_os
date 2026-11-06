@@ -108,3 +108,21 @@ reasons:
     requirement: R-PLG-01
     uk: не оцінено (помилка модуля «…»)
     en: not assessed (module '…' failed)
+# What follows a prefix code ('dependency:<name>', 'no_class:<name>'), as the report shows it (R-GEN-08). A name
+# ending in '_' is a prefix: 'cej_37' reads "ЕЦМ зуба 37". 'param_pending:' takes the parameter's label_uk.
+labels:
+  occlusal_plane: {uk: оклюзійна площина, en: occlusal plane}
+  crest: {uk: гребінь, en: alveolar crest}
+  bone: {uk: кістка навколо зуба, en: bone around the tooth}
+  bone_thickness: {uk: товщина кістки, en: bone thickness}
+  canal_below_site: {uk: канал під ділянкою, en: canal below the site}
+  margin_below_cej_mm: {uk: край кістки під ЕЦМ, en: bone margin below the CEJ}
+  native_voxel: {uk: воксель знімка (невідомий), en: voxel of the scan (unknown)}
+  roots_at_level: {uk: корені на цьому рівні, en: roots at this level}
+  tip_to_occlusal_plane_mm: {uk: глибина під оклюзійною площиною, en: depth below the occlusal plane}
+  frame_upper: {uk: площина верхньої щелепи (взято площину нижньої), en: plane of the upper jaw (the lower one is used)}
+  frame_lower: {uk: площина нижньої щелепи (взято площину верхньої), en: plane of the lower jaw (the upper one is used)}
+  teeth_upper: {uk: кількість зубів верхньої щелепи, en: number of teeth in the upper jaw}
+  teeth_lower: {uk: кількість зубів нижньої щелепи, en: number of teeth in the lower jaw}
+  pharynx: {uk: глотка, en: pharynx}
+  cej_: {uk: ЕЦМ зуба …, en: CEJ of tooth …}

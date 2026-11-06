@@ -25,7 +25,7 @@ from .. import labels as L
 from ..geometry import unit
 from .context import INSIDE, Case
 from .frame import JawFrame
-from .status import distance, set_limited, set_na, set_verdict
+from .status import add_na_reasons, distance, set_limited, set_na, set_verdict
 
 # numerical discretisation (not clinical parameters)
 SEGMENT_HALF_MM = 12.0          # ridge-width probe, each side of the site
@@ -69,9 +69,9 @@ def relation_to(case: Case, t: dict, values, name: str) -> dict | None:
     distance(out, "apex_distance_mm", float(case.sample(dist, np.array(t["apex"])[None], order=1)[0]),
              case.res, contact=True)
     if name == "canal":
-        names, contact_mm, close_mm = ("canal_contact_mm", "canal_close_mm"), P["canal_contact_mm"], P["canal_close_mm"]
+        contact_mm, close_mm = P["canal_contact_mm"], P["canal_close_mm"]
     else:
-        names, contact_mm, close_mm = ("sinus_contact_mm", "sinus_close_mm"), P["sinus_contact_mm"], P["sinus_close_mm"]
+        contact_mm, close_mm = P["sinus_contact_mm"], P["sinus_close_mm"]
     if v is None:
         rel = "possible contact (below the resolution limit)"
     elif v <= contact_mm:
@@ -80,7 +80,11 @@ def relation_to(case: Case, t: dict, values, name: str) -> dict | None:
         rel = "close"
     else:
         rel = "separate"
-    set_verdict(out, "relation", P, names, rel)
+    # literal names, so that check-config binds their kind (verdict)
+    if name == "canal":
+        set_verdict(out, "relation", P, ("canal_contact_mm", "canal_close_mm"), rel)
+    else:
+        set_verdict(out, "relation", P, ("sinus_contact_mm", "sinus_close_mm"), rel)
     return out
 
 
@@ -310,8 +314,12 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
                             distance(entry, "crest_to_sinus_floor_mm", float(depth[into[0]]), case.res,
                                      contact=True, nd=1)
                 entry["bone_height_mm"] = round(float(depth[min(end_bone, len(depth) - 1)]), 1)
-                names = ("implant_canal_margin_mm",) if jaw == "lower" else ("implant_sinus_margin_mm",)
-                given = set_verdict(entry, "available_length_mm", P, names, round(float(limit), 1))
+                if jaw == "lower":
+                    given = set_verdict(entry, "available_length_mm", P, ("implant_canal_margin_mm",),
+                                        round(float(limit), 1))
+                else:
+                    given = set_verdict(entry, "available_length_mm", P, ("implant_sinus_margin_mm",),
+                                        round(float(limit), 1))
                 entry["limited_by"] = limit_what if given else None
                 entry["safety_margin_mm"] = P[margin_p] if (given and margin_p) else None
                 widths_at = {}
@@ -351,14 +359,14 @@ def tad_sites(case: Case, teeth: dict[int, dict], pairs: list[tuple[int, int]], 
             sb = Pb[np.abs((Pb - q) @ axis) <= TAD_SLAB_MM]
             if len(sa) < 3 or len(sb) < 3:  # numeric: fewest points
                 res["inter_radicular_mm"][key] = None
-                set_na(res, f"inter_radicular_mm.{key}", "dependency:roots_at_level")
+                add_na_reasons(res, f"inter_radicular_mm.{key}", "dependency:roots_at_level")
                 continue
             dist, _ = cKDTree(sb).query(sa)
             # values in inter_radicular_mm, their statuses one level up (keys inter_radicular_mm.<level>)
             level: dict = {}
             res["inter_radicular_mm"][key] = distance(level, "v", float(dist.min()), case.res, contact=True, nd=1)
             if "v" in (level.get("not_assessed") or {}):
-                set_na(res, f"inter_radicular_mm.{key}", *level["not_assessed"]["v"])
+                add_na_reasons(res, f"inter_radicular_mm.{key}", *level["not_assessed"]["v"])
                 res["inter_radicular_mm"][key] = None
             if level.get("suspicion"):
                 res["suspicion"] = level["suspicion"]
@@ -454,6 +462,7 @@ def airway(case: Case, frames: dict) -> dict | None:
     zs = np.where(counts > 0)[0]
     res["volume_cm3"] = round(vol / 1000, 1)
     if len(zs) < 5:  # numeric: fewest slices
+        set_na(res, "min_area_mm2", "truncated")
         return res
     lo, hi = zs[0], zs[-1]
     trim = max(1, int(P["airway_trim_fraction"] * (hi - lo)))

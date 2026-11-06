@@ -282,9 +282,10 @@ def _short(h: str | None, n: int = 12) -> str:
 
 
 def _grouped(items: list[dict], P, R) -> list[tuple[str, str, list[str]]]:
+    """Rows of the «Обмежено» table: the values are given, so every reason reads as a limitation."""
     groups: dict[tuple, list[str]] = {}
     for it in items:
-        why = "; ".join(R.text(c, "uk", P) for c in it["reasons"])
+        why = "; ".join(R.text(c, "uk", P, limited=True) for c in it["reasons"])
         groups.setdefault((_key_uk(it["key"]), why), []).append(it["where"] or "увесь знімок")
     rows = [(w, why, sorted(set(where), key=lambda s: (len(s), s))) for (w, why), where in groups.items()]
     rows.sort(key=lambda r: (r[0], r[1]))

@@ -45,10 +45,10 @@ SEVENTEEN = ["thin_bone_flag_mm", "airway_mcsa_flag_mm2", "bone_loss_flag_mm", "
              "fusion_root_above_cej_mm", "crown_root_split_fraction", "airway_trim_fraction"]
 # lengths that must never be 0 mm and, as smallest distances or thicknesses, never below the resolution limit
 SMALL_DISTANCES = ("thickness_mm", "min_root_distance_mm", "apex_distance_mm", "contact_gap_mm", "crest_to_canal_mm",
-                   "crest_to_sinus_floor_mm", "canal_end_to_apex_mm", "closest_to_apex_mm")
+                   "crest_to_sinus_floor_mm", "canal_end_to_apex_mm")
 SIGNED_LENGTHS = {"tip_to_occlusal_plane_mm", "min_area_level_vs_occlusal_plane_mm", "below_interproximal_crest_mm",
                   "cej_to_crest_mm", "at_height_above_apex_mm", "arc_mm", "upper_minus_lower_furcation_mm",
-                  "upper_minus_lower_apical_mm"}
+                  "upper_minus_lower_apical_mm", "closest_to_apex_mm"}
 HU_KEYS = {"grey_levels", "enamel", "dentin", "contrast", "inner_mean", "bone_median"}
 
 
@@ -155,11 +155,29 @@ def test_a_protective_parameter_cannot_be_switched_off(config_copy, value):
 
 
 @pytest.mark.parametrize("name, kind", [("resolution_limit_mm", "verdict"), ("dehiscence_cej_margin_mm", "technical"),
-                                        ("cres_root_fraction_single_root", "technical")])
+                                        ("cres_root_fraction_single_root", "technical"), ("canal_contact_mm", "technical"),
+                                        ("implant_canal_margin_mm", "technical"), ("envelope_margin_mm", "technical"),
+                                        ("bone_levels_mm", "verdict"), ("bone_levels_mm", "protective")])
 def test_the_kind_is_bound_to_the_name(config_copy, name, kind):
     _edit(config_copy / "thresholds.yaml", lambda d: d["parameters"][name].update(kind=kind))
     errors, _ = check_config(config_copy)
     assert any(name in e and ("must be kind" in e or "gates a verdict" in e) for e in errors), errors
+
+
+def test_start_values_are_pinned_to_the_release(config_copy):
+    """BT (recheck R1): editing a pending value together with its start value is refused as well - the start values
+    belong to the release (``START_VALUES_SHA256``), so a pending protective parameter acts with the shipped one."""
+    from dentalct.params import START_VALUES_SHA256, start_values_digest
+
+    recs = yaml.safe_load((CONFIGS / "thresholds.yaml").read_text(encoding="utf-8"))["parameters"]
+    assert start_values_digest(recs) == START_VALUES_SHA256, f"start values changed; new pin {start_values_digest(recs)}"
+    tiny = {"voxels": 1e-6, "device_phantom_mm": None, "floor_mm": 1e-6}
+    _edit(config_copy / "thresholds.yaml",
+          lambda d: d["parameters"]["resolution_limit_mm"].update(value=tiny, start_value=tiny))
+    errors, _ = check_config(config_copy)
+    assert any("start values differ" in e for e in errors)
+    with pytest.raises(ConfigError, match="start values differ"):
+        load_params(config_copy)
 
 
 def test_check_config_catches_a_reason_without_both_languages(config_copy):
@@ -422,13 +440,18 @@ def test_image_hash_survives_a_nifti_round_trip(tmp_path):
     from dentalct.io import write_image
     from dentalct.provenance import image_digest
 
-    lbl = sitk.GetImageFromArray(np.arange(4000, dtype=np.uint8).reshape(10, 20, 20) % 7)
-    lbl.SetSpacing((0.3, 0.3, 0.3))
-    lbl.SetOrigin((-80.1234, -61.75, 12.6))
-    write_image(lbl, tmp_path / "x_labels.nii.gz")
-    back = sitk.ReadImage(str(tmp_path / "x_labels.nii.gz"))
+    c, s = np.cos(np.radians(33.0)), np.sin(np.radians(33.0))
+    rotated = [c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c]
+    for origin in ((-80.1234, -61.75, 12.6), (-105.4, -120.2, 345.6), (123.456789, -987.654321, 543.21)):
+        for direction in ((1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0), (-1.0, 0, 0, 0, -1.0, 0, 0, 0, 1.0), rotated):
+            lbl = sitk.GetImageFromArray(np.arange(4000, dtype=np.uint8).reshape(10, 20, 20) % 7)
+            lbl.SetSpacing((0.3, 0.3, 0.3))
+            lbl.SetOrigin(origin)
+            lbl.SetDirection(direction)
+            write_image(lbl, tmp_path / "x_labels.nii.gz")
+            back = sitk.ReadImage(str(tmp_path / "x_labels.nii.gz"))
+            assert image_digest(back) == image_digest(lbl), (origin, direction)
     assert back.GetOrigin() != lbl.GetOrigin()                       # float32 in the file
-    assert image_digest(back) == image_digest(lbl)
     arr = sitk.GetArrayFromImage(back)
     arr[0, 0, 0] += 1
     changed = sitk.GetImageFromArray(arr)
@@ -511,7 +534,10 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     def fake_segment(img, model, roi=True, log=print):
         info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": sha,
                 "device": "cpu", "input": image_info(img), "warnings": []}
-        return predict.SegResult(ph.hu, ph.labels, info)
+        hu, lbl = sitk.Image(ph.hu), sitk.Image(ph.labels)
+        for im in (hu, lbl):                       # not float32-exact: the NIfTI round trip changes the bits
+            im.SetOrigin((-105.4, -120.2, 345.6))
+        return predict.SegResult(hu, lbl, info)
 
     monkeypatch.setattr(predict, "segment", fake_segment)
     monkeypatch.setattr(cli, "_load_model", lambda a: FakeModel())
@@ -524,6 +550,22 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     assert a["study_id"] == "ABCDEFGH_cbct" and a["case_id"] == "ABCDEFGH"
     seg = json.loads((out / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
     assert seg["schema_version"] == "ct_segmentation.v0.2" and seg["provenance"]["model"]["sha256"] == sha
+    # the label map corrected after the model (e.g. in 3D Slicer), next to its segmentation.json: the model stays,
+    # and the source says the labels were edited (review N08)
+    edited = tmp_path / "edited"
+    edited.mkdir()
+    for k in ("image.nii.gz", "segmentation.json"):
+        shutil.copy(out / f"ABCDEFGH_cbct_{k}", edited / f"ABCDEFGH_cbct_{k}")
+    lab = sitk.ReadImage(str(out / "ABCDEFGH_cbct_labels.nii.gz"))
+    arr = sitk.GetArrayFromImage(lab)
+    arr[tuple(np.argwhere(arr == 11)[0])] = 0
+    fixed = sitk.GetImageFromArray(arr)
+    fixed.CopyInformation(lab)
+    write_image(fixed, edited / "ABCDEFGH_cbct_labels.nii.gz")
+    assert cli.main(["analyze", "--image", str(edited / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+                     str(edited / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(edited / "out"), "--no-figures"]) == 0
+    e = json.loads((edited / "out" / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert e["provenance"]["labels_source"] == "edited_after_model" and e["provenance"]["model"]["sha256"] == sha
     # the same image analysed on its own, without its segmentation.json: the original voxel is unknown (S2)
     other = tmp_path / "copy"
     other.mkdir()
@@ -563,6 +605,56 @@ def test_every_verdict_is_disabled_and_empty_while_pending(analysis):
     assert envelopes > 20
     assert {"proximity", "suitability", "short_root", "bone_loss", "dehiscence", "papilla_risk", "relation",
             "thin_bone", "small_mcsa", "winter", "available_length_mm"} <= seen, seen
+
+
+def _measurements(result: dict) -> dict:
+    """Numeric leaves of the JSON form that are measurements: without verdicts and what is computed from them
+    (flags, the planner envelope, the implant limit's companions) and without the provenance."""
+    out = {}
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            skip = set(node.get("verdicts") or {}) | {"verdicts", "flags", "envelope", "provenance", "limited_by",
+                                                      "safety_margin_mm"}
+            for k, v in node.items():
+                if k not in skip:
+                    walk(v, path + (str(k),))
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, path + (str(i),))
+        elif isinstance(node, (int, float)) and not isinstance(node, bool):
+            out[".".join(path)] = node
+    walk(to_json(result), ())
+    return out
+
+
+def test_verdict_parameters_never_change_a_measurement(small_phantom, approved_params):
+    """BT (S11; review N07): a verdict parameter decides a verdict only.  Every verdict parameter approved at 1.5
+    times its value leaves every measurement as it was (e.g. the bone margin run is not the fenestration size)."""
+    from dentalct.analysis import analyze_case
+
+    def scaled(v):
+        if isinstance(v, bool) or v is None:
+            return v
+        if isinstance(v, (int, float)):
+            return type(v)(v * 1.5) if isinstance(v, float) else int(round(v * 1.5))
+        if isinstance(v, dict):
+            return {k: scaled(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [scaled(x) for x in v]
+        return v
+
+    Q = approved_params
+    for n in approved_params:
+        if approved_params.param(n).kind == "verdict":
+            Q = Q.with_changes(n, value=scaled(approved_params[n]))
+    a = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:verdicts", log=lambda *x: None,
+                     params=approved_params)
+    b = analyze_case(small_phantom.hu, small_phantom.labels, "phantom:verdicts", log=lambda *x: None, params=Q)
+    ma, mb = _measurements(a), _measurements(b)
+    assert len(ma) > 300 and set(ma) == set(mb)
+    changed = {k: (ma[k], mb[k]) for k in ma if ma[k] != mb[k]}
+    assert not changed, list(changed.items())[:5]
 
 
 def test_not_determined_is_never_turned_into_no(analysis_approved):
@@ -651,6 +743,12 @@ def test_no_zero_and_nothing_below_the_limit_in_the_outputs(analysis):
     zero, small, n = [], [], 0
     for path, node in _tree(analysis):
         for k, v in node.items():
+            if isinstance(v, list) and str(k).endswith(("_mm", "_mm2", "_mm3")) and k not in SIGNED_LENGTHS:
+                nums = [x for x in v if isinstance(x, (int, float)) and not isinstance(x, bool)]
+                n += len(nums)
+                if any(x == 0 for x in nums):
+                    zero.append((path, k))
+                continue
             if not isinstance(v, (int, float)) or isinstance(v, bool):
                 continue
             if str(k).endswith(("_mm", "_mm2", "_mm3", "_cm3")) and k not in SIGNED_LENGTHS:
@@ -674,6 +772,25 @@ def test_the_raw_thickness_profile_stays_internal(analysis):
             if isinstance(v, list) and any(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v):
                 leaked.append(".".join(map(str, path)) + "." + side)
     assert not leaked, leaked[:5]
+
+
+def test_bone_margin_and_fenestration_on_a_drawn_profile(approved_params):
+    """S11 (review N07): the bone margin is the first covered run of ``bone_margin_min_run_mm`` (1 mm), not of the
+    fenestration size; a gap below it with bone again further down is a fenestration, suspected from 1 mm."""
+    from dentalct.analysis.bone import dehiscence_fenestration
+
+    case = _tiny_case(5)
+    case.params = approved_params                                     # before the resolution is first read
+    cej_t = 10.0
+    buccal = [0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0] + [1.0] * 10        # raw thickness every 0.5 mm below the CEJ
+    prof = {"height_mm": [cej_t - 0.5 - 0.5 * i for i in range(len(buccal))], "buccal": buccal,
+            "lingual": [1.0] * len(buccal)}
+    out = dehiscence_fenestration(case, prof, cej_t, False)
+    b = out["buccal"]
+    assert b["margin_below_cej_mm"] == 1.5                           # a 1.5 mm island of bone is the margin
+    assert b["fenestrations"] == [{"from_below_cej_mm": 3.0, "to_below_cej_mm": 3.5, "length_mm": 1.0,
+                                   "class": "suspected"}]
+    assert out["lingual"]["margin_below_cej_mm"] == 0.5 and out["lingual"]["fenestrations"] == []
 
 
 def test_small_distances_are_written_only_through_the_resolution_check():
@@ -700,6 +817,20 @@ def test_crest_to_canal_is_the_depth_to_the_canal(phantom, analysis):
     truth = phantom.truth["edentulous_site"]
     assert s46["crest_to_canal_mm"] == pytest.approx(truth["crest_z"] - truth["canal_top_z"], abs=1.5)
     assert "suspicion" not in s46 and "crest_to_canal_mm" not in (s46.get("not_assessed") or {})
+
+
+def test_implant_limits_wait_for_the_margin(analysis, analysis_approved):
+    """BT (M07): which structure limits the implant length, and the margin used, depend on the pending margin -
+    not given while it is pending; given once it is approved."""
+    checked = 0
+    for s in analysis["structures"]["implant_sites"]:
+        if "available_length_mm" in (s.get("verdicts") or {}):
+            checked += 1
+            assert s["available_length_mm"] is None and s["limited_by"] is None and s["safety_margin_mm"] is None, \
+                s["fdi"]
+    assert checked
+    s46 = {s["fdi"]: s for s in analysis_approved["structures"]["implant_sites"]}[46]
+    assert s46["limited_by"] in ("canal", "end of bone") and s46["available_length_mm"] is not None
 
 
 def _tiny_case(gap_vox: int, spacing: float = 0.3, structure: int = 12, plate_vox: int | None = None):
@@ -779,6 +910,8 @@ def test_tad_distance_is_as_measured(analysis):
     sa, sb = Pa[np.abs((Pa - q) @ axis) <= TAD_SLAB_MM], Pb[np.abs((Pb - q) @ axis) <= TAD_SLAB_MM]
     raw = float(cKDTree(sb).query(sa)[0].min())
     assert site["inter_radicular_mm"]["4"] == pytest.approx(round(raw, 1), abs=1e-9)
+    for s in analysis["structures"]["tad_sites"]:                   # level reasons only under not_assessed
+        assert not [k for k in s if str(k).startswith("inter_radicular_mm.")], s["pair"]
 
 
 def test_crown_contact_gap_is_as_measured(analysis):
@@ -844,13 +977,22 @@ def test_a_borrowed_occlusal_plane_limits_the_tooth(phantom):
     for f in L.PERMANENT_FDI:
         if L.jaw_of(f) == "lower" and f not in (31, 41):
             arr[arr == f] = 0
+    arr[arr == L.PHARYNX] = 0
     lbl = sitk.GetImageFromArray(arr)
     lbl.CopyInformation(phantom.labels)
     r = analyze_case(phantom.hu, lbl, "phantom:fewteeth", log=lambda *a: None)
     assert r["frames"]["lower"] is None
+    why = ["dependency:frame_lower", "param_pending:min_teeth_plane"]
     t = r["teeth"][31]
-    assert t["frame_borrowed"] and t["limited"]["angulation_deg"] == ["dependency:frame_lower",
-                                                                      "param_pending:min_teeth_plane"]
+    assert t["frame_borrowed"] and t["limited"]["angulation_deg"] == why
+    # recheck R3: values of the pair computed with that plane are limited as well
+    idd = next(d for d in r["pairs"]["interdental"] if d["pair"] == [41, 31])
+    assert idd["contact_to_crest_mm"] is not None and idd["limited"]["contact_to_crest_mm"] == why
+    par = next(p for p in r["pairs"]["parallelism"] if p["pair"] == [41, 31])
+    assert par["limited"]["md_angle_difference_deg"] == why
+    # m9: a jaw with too few teeth lists no missing teeth and says why; no pharynx - the airway is not assessed
+    assert r["inventory"]["not_assessed"] == {"missing_lower": ["dependency:teeth_lower"]}
+    assert r["structures"]["airway"] is None and r["structures"]["not_assessed"]["airway"] == ["no_class:pharynx"]
 
 
 # ----------------------------------------------------------------------------------------------
@@ -878,6 +1020,11 @@ def test_root_filling_from_an_estimated_cej_is_limited():
     assert enamel["closest_to_apex_mm"] == pytest.approx(1.5)
     estimated = root_filling(case, {**t, "_cej_estimated": True})
     assert estimated["kind"] == enamel["kind"] and estimated["limited"]["kind"] == ["cej_not_found"]
+    # recheck R6: the apical end is a signed height - past the (mean) apex it is negative, near it not determined
+    past = root_filling(case, {**t, "apex": [3.0, 3.0, 4.5], "_cej_estimated": False})
+    assert past["closest_to_apex_mm"] == pytest.approx(-1.5) and past["beyond_mean_apex"] is True
+    near = root_filling(case, {**t, "apex": [3.0, 3.0, 2.85], "_cej_estimated": False})
+    assert near["closest_to_apex_mm"] is None and "below_resolution" in near["not_assessed"]["closest_to_apex_mm"]
 
 
 def test_clinical_mode_has_no_experimental_signs(analysis):
@@ -918,6 +1065,7 @@ def test_pulp_visibility_only_in_research_mode():
     assert p11["volume_mm3"] > 0 and "detected" not in p11
     r = analyze_case(ph.hu, lbl, "phantom:pulp", log=lambda *a: None, mode="research")
     assert r["teeth"][21]["pulp"]["detected"] is False and r["teeth"][11]["pulp"]["detected"] is True
+    assert r["teeth"][21]["pulp"]["not_assessed"]["volume_mm3"] == ["below_resolution"]
 
 
 def test_removed_option_is_refused(phantom):
@@ -967,6 +1115,26 @@ def test_every_reason_in_the_outputs_is_in_the_vocabulary(analysis, analysis_app
         assert codes and all(R.valid(c) for c in codes), sorted(c for c in codes if not R.valid(c))
     assert "ЕЦМ" in R.text("cej_not_found")
     assert "запас до кортикальної пластинки" in R.text("param_pending:envelope_margin_mm", params=load_params())
+    # what follows a prefix code reads as words in the report, and every one in the outputs has its label
+    assert R.text("dependency:cej_37") == "не оцінено (залежить від «ЕЦМ зуба 37»)"
+    for res in (analysis, analysis_approved):
+        for c in ST.reason_codes(to_json(res)):
+            head, _, suffix = c.partition(":")
+            if head in ("dependency", "no_class"):
+                assert R.label(suffix) and R.label(suffix, "en"), c
+    for c in ("dependency:frame_lower", "dependency:native_voxel", "no_class:pharynx", "dependency:teeth_lower"):
+        assert R.label(c.partition(":")[2]), c
+
+
+def test_a_limiting_reason_reads_as_a_limitation():
+    """Recheck R11: a value that is given with a caveat is not called "не оцінено" in the «Обмежено» table."""
+    R = load_reasons()
+    assert R.text("dependency:frame_lower", limited=True) == \
+        "обмежено (залежить від «площина нижньої щелепи (взято площину верхньої)»)"
+    assert R.text("cej_not_found", limited=True) == "обмежено (ЕЦМ не знайдено)"
+    assert R.text("cej_not_found") == "не визначено (ЕЦМ не знайдено)"
+    assert R.text("dependency:native_voxel", "en", limited=True) == "limited (depends on 'voxel of the scan (unknown)')"
+    assert R.text("truncated", limited=True) == R.text("truncated")
 
 
 # ----------------------------------------------------------------------------------------------
@@ -982,14 +1150,18 @@ def test_report_has_sides_scale_statuses_and_versions(analysis, tmp_path, monkey
     real = matplotlib.figure.Figure.savefig
 
     def spy(fig, *a, **k):
-        drawn.append([t.get_text() for ax in fig.axes for t in ax.texts] + [ax.get_title() for ax in fig.axes])
+        texts = [t.get_text() for ax in fig.axes for t in ax.texts] + [ax.get_title() for ax in fig.axes]
+        bars = [ln for ax in fig.axes for ln in ax.lines if len(ln.get_xdata()) == 2
+                and abs(float(ln.get_xdata()[1]) - float(ln.get_xdata()[0])) == pytest.approx(5.0)
+                and float(ln.get_ydata()[0]) == float(ln.get_ydata()[1])]
+        drawn.append(texts + ["<bar>"] * len(bars))
         return real(fig, *a, **k)
     monkeypatch.setattr(matplotlib.figure.Figure, "savefig", spy)
     html = build_report(analysis, tmp_path / "r.html", figures=True, max_figures=3).read_text(encoding="utf-8")
     # every section image draws the 5 mm scale bar and the patient's side (BT, M22, M23; R-REP-06)
     assert len(drawn) == 3
     for texts in drawn:
-        assert "5 мм" in texts and any("сторона пацієнта" in x for x in texts), texts
+        assert "5 мм" in texts and "<bar>" in texts and any("сторона пацієнта" in x for x in texts), texts
     captions = html.count("<figcaption class='fig-meta'>")
     assert captions == 3 and html.count("сторона пацієнта · лінійка 5 мм") == captions
     assert "R — права сторона пацієнта" in html and "ліва сторона пацієнта — L" in html
@@ -1001,6 +1173,8 @@ def test_report_has_sides_scale_statuses_and_versions(analysis, tmp_path, monkey
         assert (it["where"] or "увесь знімок") in table, it
     assert "не визначено (нижче межі роздільності)" in table and "ЕЦМ не знайдено" in table
     assert "лише для дослідження" in table                           # periapical and pulp: research only
+    lim = html.split("class='lim-table'")[1].split("</table>")[0]   # recheck R11: limited reads as limited
+    assert "<td>" in lim and "не оцінено" not in lim and "не визначено" not in lim
     # disabled checks, versions and status (R-REP-05)
     assert "id='disabled'" in html and "дегісценція" in html
     assert "ct_analysis.v0.2" in html and analysis["provenance"]["configs"]["thresholds.yaml"][:12] in html

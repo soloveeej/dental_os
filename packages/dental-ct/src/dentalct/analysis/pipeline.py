@@ -137,6 +137,29 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
         "transverse": S.transverse(case, teeth, frames),
         "airway": S.airway(case, frames),
     }
+    if structures["airway"] is None:
+        set_na(structures, "airway", "no_class:pharynx")       # no pharynx in the label map: not assessed
+
+    # values outside the tooth records that were computed with a borrowed plane are limited too (S7)
+    borrowed = {f for f, t in teeth.items() if t.get("frame_borrowed")}
+
+    def limit_borrowed(entry: dict, keys, fdis) -> None:
+        jaws = sorted({L.jaw_of(f) for f in fdis if f in borrowed})
+        if not jaws:
+            return
+        why = [f"dependency:frame_{j}" for j in jaws] + P.pending("min_teeth_plane")
+        for k in keys:
+            if entry.get(k) is not None:
+                set_limited(entry, k, *why)
+
+    for d in inter.values():
+        limit_borrowed(d, ("contact_to_crest_mm", "papilla_risk"), d["pair"])
+    for pp in par:
+        limit_borrowed(pp, ("md_angle_difference_deg",), pp["pair"])
+    for site in structures["tad_sites"]:
+        limit_borrowed(site, ("inter_radicular_mm", "suitability"), site["pair"])
+    for f, e in structures["eruption"].items():
+        limit_borrowed(e, ("tip_below_plane_mm", "status", "winter_angle_deg", "winter", "pell_gregory_depth"), [f])
 
     # 7) findings; the experimental signs only in research mode
     for f, t in teeth.items():

@@ -13,7 +13,10 @@ In code the parameters are always read through an object named ``P`` (``P["name"
 
 Every record also keeps its ``start_value``.  While a parameter is pending its value must equal the start value
 (a change of value is an approval decision), and a protective parameter cannot be switched off (its numbers
-stay above 0); loading refuses anything else, so a run never acts on an unapproved edit.
+stay above 0); loading refuses anything else, so a run never acts on an unapproved edit.  The start values
+themselves belong to the release, not to the configuration: their sha256 is pinned below
+(``START_VALUES_SHA256``), so editing a start value together with its value is refused as well.  A new start
+value is a code change and goes through review like one.
 
 Where the configuration lives (first found wins): an explicit directory (CLI ``--config``), the environment
 variable ``DENTALCT_CONFIG``, ``configs/`` of the source tree (editable install, the pod archive).  There is no
@@ -48,6 +51,10 @@ SOURCE_TREE = Path(__file__).resolve().parents[2] / "configs"
 PROTECTIVE = frozenset({"resolution_limit_mm", "min_teeth_plane", "below_plane_skip_mm", "fusion_crown_fit_flag_mm",
                         "fusion_moved_flag"})
 MODEL = frozenset({"cres_root_fraction_single_root", "cres_root_fraction_multi_root"})
+# sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
+START_VALUES_SHA256 = "52d8d6ffc80c7c4d2473112da7c8d04e3053b6fd61cb2c26f1c0a031a00ceb2e"
+PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
+             "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 
 
 class ConfigError(ValueError):
@@ -116,6 +123,12 @@ def _numbers(v):
             yield from _numbers(x)
 
 
+def start_values_digest(recs: dict) -> str:
+    """sha256 of the start values of the parameter records (name -> start_value), independent of YAML layout."""
+    table = {n: (r.get("start_value") if isinstance(r, dict) else None) for n, r in recs.items()}
+    return hashlib.sha256(yaml.safe_dump(table, sort_keys=True, allow_unicode=True).encode()).hexdigest()
+
+
 def _as_text(v):
     """Approval fields as text: YAML turns an unquoted 2026-11-06 into a date."""
     if isinstance(v, (dt.date, dt.datetime)):
@@ -177,13 +190,16 @@ class Params:
 
     # ---------------------------------------------------------------- loading
     @classmethod
-    def from_mapping(cls, doc: dict, sha256: str = "", source: str = "<mapping>") -> "Params":
+    def from_mapping(cls, doc: dict, sha256: str = "", source: str = "<mapping>", pinned: bool = True) -> "Params":
+        """``pinned``: refuse start values other than the release's (``START_VALUES_SHA256``)."""
         if not isinstance(doc, dict) or doc.get("schema_version") != 1:
             raise ConfigError(f"{source}: schema_version must be 1")
         recs = doc.get("parameters")
         if not isinstance(recs, dict) or not recs:
             raise ConfigError(f"{source}: no parameters")
         problems = [p for n, r in recs.items() for p in _problems_of(n, r)]
+        if pinned and start_values_digest(recs) != START_VALUES_SHA256:
+            problems.append(PIN_ERROR)
         if problems:
             raise ConfigError(f"{source}:\n  " + "\n  ".join(problems))
         params = {n: Param(name=n, value=r["value"], unit=str(r["unit"]), kind=r["kind"], source=str(r["source"]),
@@ -197,13 +213,13 @@ class Params:
         return cls(params, sha256, source)
 
     @classmethod
-    def load(cls, directory: str | os.PathLike | None = None) -> "Params":
+    def load(cls, directory: str | os.PathLike | None = None, pinned: bool = True) -> "Params":
         path = config_dir(directory) / "thresholds.yaml"
         try:
             doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         except yaml.YAMLError as exc:
             raise ConfigError(f"{path.name}: {exc}") from exc
-        return cls.from_mapping(doc, _sha256_file(path), source=path.name)
+        return cls.from_mapping(doc, _sha256_file(path), source=path.name, pinned=pinned)
 
     # ---------------------------------------------------------------- access
     def __getitem__(self, name: str) -> Any:
@@ -279,10 +295,18 @@ def load_params(directory: str | os.PathLike | None = None) -> Params:
 # Reasons
 # ----------------------------------------------------------------------------------------------
 
+# how a "not assessed" text reads when the same reason only limits a value that is given (R11 of the recheck)
+AS_LIMITED = {"uk": (("не оцінено (", "обмежено ("), ("не визначено (", "обмежено ("),
+                     ("обмежено або не оцінено (", "обмежено (")),
+              "en": (("not assessed (", "limited ("), ("not determined (", "limited ("),
+                     ("limited or not assessed (", "limited ("))}
+
+
 @dataclass
 class Reasons:
     texts: dict[str, dict]
     sha256: str
+    labels: dict[str, dict] = field(default_factory=dict)
     _re: re.Pattern | None = field(default=None, repr=False)
 
     @classmethod
@@ -294,7 +318,20 @@ class Reasons:
         for code, rec in doc["reasons"].items():
             if not isinstance(rec, dict) or not rec.get("uk") or not rec.get("en"):
                 raise ConfigError(f"{path.name}: {code} needs both 'uk' and 'en' (R-GEN-08)")
-        return cls(doc["reasons"], _sha256_file(path))
+        labels = doc.get("labels") or {}
+        for name, rec in labels.items():
+            if not isinstance(rec, dict) or not rec.get("uk") or not rec.get("en"):
+                raise ConfigError(f"{path.name}: label {name} needs both 'uk' and 'en' (R-GEN-08)")
+        return cls(doc["reasons"], _sha256_file(path), labels)
+
+    def label(self, name: str, lang: str = "uk") -> str | None:
+        """The report name of what follows a prefix code; ``cej_37`` uses the prefix label ``cej_``."""
+        if name in self.labels:
+            return self.labels[name][lang]
+        head, sep, tail = name.rpartition("_")
+        if sep and f"{head}_" in self.labels and tail:
+            return self.labels[f"{head}_"][lang].replace("…", tail)
+        return None
 
     @property
     def regex(self) -> re.Pattern:
@@ -308,17 +345,26 @@ class Reasons:
     def valid(self, code: str) -> bool:
         return bool(self.regex.match(code))
 
-    def text(self, code: str, lang: str = "uk", params: Params | None = None) -> str:
+    def text(self, code: str, lang: str = "uk", params: Params | None = None, limited: bool = False) -> str:
+        """The report text of a reason code.  ``limited``: the reason limits a value that is given, so a "not
+        assessed" text reads "limited" instead."""
         if code in self.texts:
-            return self.texts[code][lang]
-        head, _, suffix = code.partition(":")
-        rec = self.texts.get(head + ":")
-        if rec is None:
-            return code
-        label = suffix
-        if head == "param_pending" and params is not None and suffix in params:
-            label = params.param(suffix).label_uk if lang == "uk" else suffix
-        return rec[lang].replace("…", label)
+            out = self.texts[code][lang]
+        else:
+            head, _, suffix = code.partition(":")
+            rec = self.texts.get(head + ":")
+            if rec is None:
+                return code
+            if head == "param_pending" and params is not None and suffix in params:
+                label = params.param(suffix).label_uk if lang == "uk" else suffix
+            else:
+                label = self.label(suffix, lang) or suffix
+            out = rec[lang].replace("…", label)
+        if limited:
+            for old, new in AS_LIMITED.get(lang, ()):
+                if out.startswith(old):
+                    return new + out[len(old):]
+        return out
 
 
 _RCACHE: dict[str, Reasons] = {}
@@ -388,18 +434,25 @@ def code_files() -> list[Path]:
 
 def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings).  Errors: unreadable files, a record without kind, source or label, an approved
-    record without approver or date, a name the code reads that the YAML lacks, a reason without both
-    languages.  Warnings: parameters no code reads."""
+    record without approver or date, a pending value other than its start value, start values other than the
+    release's, a name the code reads that the YAML lacks, a kind other than the one the code uses the name as,
+    a reason without both languages.  Warnings: parameters no code reads."""
     errors, warnings = [], []
     try:
         d = config_dir(directory)
     except ConfigError as exc:
         return [str(exc)], []
     try:
-        P = Params.load(d)
+        P = Params.load(d, pinned=False)
     except ConfigError as exc:
         errors.append(str(exc))
         P = None
+    try:
+        recs = (yaml.safe_load((d / "thresholds.yaml").read_text(encoding="utf-8")) or {}).get("parameters") or {}
+        if isinstance(recs, dict) and start_values_digest(recs) != START_VALUES_SHA256:
+            errors.append(f"thresholds.yaml: {PIN_ERROR}")
+    except (yaml.YAMLError, AttributeError):
+        pass                                       # reported by the load above
     try:
         Reasons.load(d)
     except (ConfigError, OSError, yaml.YAMLError) as exc:
@@ -410,10 +463,17 @@ def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str],
         for n, where in sorted(read.items()):
             if n not in P:
                 errors.append(f"code reads '{n}' ({', '.join(where[:3])}) but thresholds.yaml has no such parameter")
-        for n, where in sorted(verdict_names_in_code(files).items()):
+        gated = verdict_names_in_code(files)
+        for n, where in sorted(gated.items()):
             if n in P and P.param(n).kind != "verdict":
                 errors.append(f"'{n}' gates a verdict ({', '.join(where[:3])}) but is kind {P.param(n).kind}, "
                               "not verdict")
+        # the converse: a name the code reads without gating a verdict on it is what the code treats it as
+        for n in sorted(set(read) & set(P) - set(gated)):
+            expected = "protective" if n in PROTECTIVE else "model" if n in MODEL else "technical"
+            if P.param(n).kind != expected:
+                errors.append(f"'{n}' is kind {P.param(n).kind}, but the code gates no verdict on it: it must be kind "
+                              f"{expected}")
         for n in P:
             if n not in read:
                 warnings.append(f"'{n}' is in thresholds.yaml but no code reads it")

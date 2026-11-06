@@ -81,18 +81,25 @@ def inventory(case: Case, teeth: dict[int, dict]) -> dict:
     present = sorted(teeth)
     jaws_in_fov = {"upper": L.MAXILLA in case.present or any(L.jaw_of(f) == "upper" for f in present),
                    "lower": L.MANDIBLE in case.present or any(L.jaw_of(f) == "lower" for f in present)}
-    missing, third_absent = [], []
+    missing, third_absent, na = [], [], {}
     for jaw in ("upper", "lower"):
         n_jaw = sum(1 for f in present if L.jaw_of(f) == jaw)
-        if not jaws_in_fov[jaw] or n_jaw < case.P["inventory_min_teeth_jaw"]:
+        if not jaws_in_fov[jaw]:
+            na[f"missing_{jaw}"] = ["out_of_fov"]
+            continue
+        if n_jaw < case.P["inventory_min_teeth_jaw"]:
+            na[f"missing_{jaw}"] = [f"dependency:teeth_{jaw}"]     # too few teeth to tell missing from out of view
             continue
         for f in L.arch_order(jaw):
             if f in teeth:
                 continue
             (third_absent if L.position(f) == 8 else missing).append(f)  # numeric: FDI position
-    return {"present": present, "n_present": len(present), "missing": missing,
-            "third_molars_absent": third_absent, "jaws_in_view": jaws_in_fov,
-            "unnumbered_teeth_left": [L.label_name(v) for v in L.UNNUMBERED_TEETH if v in case.present]}
+    out = {"present": present, "n_present": len(present), "missing": missing,
+           "third_molars_absent": third_absent, "jaws_in_view": jaws_in_fov,
+           "unnumbered_teeth_left": [L.label_name(v) for v in L.UNNUMBERED_TEETH if v in case.present]}
+    if na:
+        out["not_assessed"] = na
+    return out
 
 
 def root_filling(case: Case, t: dict) -> dict | None:
@@ -122,7 +129,13 @@ def root_filling(case: Case, t: dict) -> dict | None:
         if extent < rule["min_extent_mm"]:
             return None
         out = {"kind": "root canal filling suspected", "extent_mm": round(extent, 1)}
-        distance(out, "closest_to_apex_mm", float(h[in_root].min()), case.res, nd=1)
+        end = float(h[in_root].min())
+        if end < 0:
+            # a signed height: past the (mean) apex level - one root of a multi-rooted tooth, or beyond the apex
+            out["closest_to_apex_mm"] = round(end, 1)
+            out["beyond_mean_apex"] = True
+        else:
+            distance(out, "closest_to_apex_mm", end, case.res, nd=1)
     if t.get("_cej_estimated") or t.get("_cej_t") is None:
         # crown and root are split at an estimated boundary: the class and the extent are limited
         set_limited(out, "kind", "cej_not_found")
@@ -132,14 +145,15 @@ def root_filling(case: Case, t: dict) -> dict | None:
 def pulp_info(case: Case, t: dict, research: bool = False) -> dict:
     """Pulp of a tooth from a v2 label map: volume and how far the canal reaches towards the apex.
 
-    "Pulp not visible" is an experimental sign (F07): only research mode says whether the pulp was found.  In
-    clinical mode a pulp below ``pulp_min_mm3`` gives no volume (not assessed, ``research_only``) - never 0 mm3."""
+    "Pulp not visible" is an experimental sign (F07): only research mode says whether the pulp was found.  A
+    pulp below ``pulp_min_mm3`` gives no volume - never 0 mm3: in clinical mode with ``research_only`` (the reason
+    would otherwise tell the sign), in research mode as below the resolution."""
     fdi = t["fdi"]
     vol = case.pulp_mm3.get(fdi, 0.0)
     found = vol >= case.P["pulp_min_mm3"]
     out: dict = {"volume_mm3": vol if found else None}
     if not found:
-        set_na(out, "volume_mm3", "research_only")
+        set_na(out, "volume_mm3", "below_resolution" if research else "research_only")
     if research:
         out["detected"] = found
     if found and t.get("apex") is not None and t.get("axis") is not None:

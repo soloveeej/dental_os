@@ -21,6 +21,8 @@
 #             recommended changing from the sources, the recommended number (OQ8 a). While `pending`, `value` must
 #             equal `start_value` - a change of value is an approval decision; `check-config` and every run refuse
 #             anything else.  A protective parameter cannot be switched off (its numbers stay above 0).
+#             The start values belong to the release: their sha256 is pinned in params.py (START_VALUES_SHA256),
+#             so a start value changes only with the code.
 #   label_uk  the name the report shows.
 schema_version: 1
 parameters:

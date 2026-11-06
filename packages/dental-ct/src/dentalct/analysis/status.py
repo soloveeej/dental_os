@@ -73,6 +73,13 @@ def set_na(obj: dict, key: str, *reasons: str) -> None:
     obj[NA][key] = _uniq(list(obj[NA].get(key, [])) + list(reasons))
 
 
+def add_na_reasons(obj: dict, key: str, *reasons: str) -> None:
+    """Reasons for a not-assessed value that lives elsewhere (e.g. ``inter_radicular_mm.<level>``, inside a dict
+    of levels): only the reasons are written, no ``obj[key]``."""
+    obj.setdefault(NA, {})
+    obj[NA][key] = _uniq(list(obj[NA].get(key, [])) + list(reasons))
+
+
 def set_limited(obj: dict, key: str, *reasons: str) -> None:
     obj.setdefault(LIM, {})
     obj[LIM][key] = _uniq(list(obj[LIM].get(key, [])) + list(reasons))

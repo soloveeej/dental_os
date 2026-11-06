@@ -37,15 +37,19 @@ def software_version() -> str:
         return "unknown"
 
 
-GEOMETRY_DECIMALS = 5        # NIfTI keeps the geometry in float32: round, so a written and re-read image hashes alike
+DIRECTION_DECIMALS = 5       # NIfTI rebuilds the direction from a float32 quaternion: up to ~3e-8 off
 
 
 def image_digest(img: sitk.Image) -> str:
-    """sha256 of the geometry (rounded to 1e-5) and the voxel data of an image - the same before and after a
-    NIfTI round trip."""
+    """sha256 of the geometry and the voxel data of an image - the same before and after a NIfTI round trip.
+    Spacing and origin are hashed in float32, the precision NIfTI keeps them in (rounding them to decimals is
+    not stable for coordinates of 128 mm and more); the direction, which NIfTI stores as a quaternion, is
+    rounded to ``DIRECTION_DECIMALS``."""
     h = hashlib.sha256()
-    for v in (img.GetSize(), img.GetSpacing(), img.GetOrigin(), img.GetDirection()):
-        h.update((np.asarray(v, dtype=np.float64).round(GEOMETRY_DECIMALS) + 0.0).tobytes())
+    h.update(np.asarray(img.GetSize(), dtype=np.int64).tobytes())
+    for v in (img.GetSpacing(), img.GetOrigin()):
+        h.update((np.asarray(v, dtype=np.float32) + np.float32(0.0)).tobytes())
+    h.update((np.asarray(img.GetDirection(), dtype=np.float64).round(DIRECTION_DECIMALS) + 0.0).tobytes())
     h.update(img.GetPixelIDTypeAsString().encode())
     h.update(np.ascontiguousarray(sitk.GetArrayViewFromImage(img)).tobytes())
     return h.hexdigest()

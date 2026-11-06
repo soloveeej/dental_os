@@ -252,7 +252,7 @@ def envelope(case: Case, levels: dict, apical: dict, reviewed: bool = False) -> 
     lv = [f"{x:.1f}" for x in P["bone_levels_mm"]]
     names = {"cervical": lv[0], "middle": lv[1] if len(lv) > 1 else None}  # numeric: index guard
     out: dict = {"buccal": {}, "lingual": {}}
-    why = P.pending("envelope_margin_mm") or ([] if reviewed else ["awaiting_review"])
+    why = P.verdict("envelope_margin_mm").get("reasons", []) or ([] if reviewed else ["awaiting_review"])
     margin = P["envelope_margin_mm"]
     for side in ("buccal", "lingual"):
         for name, src in (("cervical", levels.get(names["cervical"])), ("middle", levels.get(names["middle"] or "")),
