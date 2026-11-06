@@ -154,6 +154,28 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
     return out
 
 
+def without_sides(dentition: dict) -> dict:
+    """The record with jaws instead of quadrants - for a study whose left-right is not confirmed (R-QA-04): a
+    quadrant's name is a side."""
+    def jaw(seg: str) -> str:
+        return str(seg).split("_")[0]
+
+    d = {k: v for k, v in dentition.items() if k != "segments"}
+    s = dict(d.get("signs") or {})
+    for k in ("primary_classes", "germs", "extra_objects"):
+        if isinstance(s.get(k), list):
+            s[k] = sorted({jaw(x) for x in s[k]})
+    if isinstance(s.get("objects_per_segment"), dict):
+        per_jaw: dict[str, int] = {}
+        for seg, n in s.pop("objects_per_segment").items():
+            per_jaw[jaw(seg)] = per_jaw.get(jaw(seg), 0) + n
+        s["objects_per_jaw"] = per_jaw
+    d["signs"] = s
+    if dentition.get("segments"):
+        d["jaws_withheld"] = sorted({jaw(x) for x in dentition["segments"]})
+    return d
+
+
 def blocked(dentition: dict | None) -> bool:
     """True unless the check ran and cleared the numbering (fail-safe: no record is a block)."""
     return not dentition or bool(dentition.get("blocked", True))

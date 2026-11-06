@@ -179,7 +179,8 @@ def cmd_predict(a):
         r = run_segmentation(inp, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi,
                              postprocess=not a.no_postprocess, log=_log)
         if r["blocked"]:
-            _log(f"{sid.study_id}: rule 3.6 - mask without tooth numbers, no meshes -> {out}")
+            _log(f"{sid.study_id}: rule 3.6 or an unconfirmed orientation - mask without tooth numbers"
+                 + (" and sides" if r.get("unsided") else "") + f", no meshes -> {out}")
             continue
         if a.meshes:
             import SimpleITK as sitk
@@ -270,15 +271,30 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     seg_dent = ((seg_info or {}).get("qa") or {}).get("dentition")
     dent = seg_dent if seg_dent and DQ.blocked(seg_dent) and labels_source == "model" else \
         DQ.assess(labels, patient.get("age"), P, age_source="sidecar" if patient.get("age") else None)
+    from .io import read_image
+    from .qa import orientation as OQ
+
+    # the volume a confirmation must hold for: the scan predict read, or the volume analysed itself
+    digests = {seg_inputs.get("input_sha256"), PV.image_digest(read_image(image_path))} - {None}
+    conf = OQ.read_confirmation(image_path) or OQ.read_confirmation(labels_path)
+    seg_ori = ((seg_info or {}).get("qa") or {}).get("orientation")
+    # predict's record stays when it withheld the sides: its mask has no side left to check (run predict again
+    # after a confirmation)
+    ori = seg_ori if seg_ori and OQ.unconfirmed(seg_ori) and labels_source == "model" else \
+        OQ.assess(labels, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
+                  volume_sha256=digests, study_id=sid.study_id, config=config)
+    if OQ.unconfirmed(ori):
+        _log("[analyze] the orientation is not confirmed (" + ", ".join(ori.get("problems") or []) + "): no tooth "
+             "numbers and no sides in the outputs until a doctor confirms it (dentalct confirm-orientation)")
     renumbered = False
     fusion = None
-    if DQ.blocked(dent) and scans:
-        _log("[analyze] rule 3.6: no numbering from the scan and no fusion (R-FUS-06)")
+    if (DQ.blocked(dent) or OQ.unconfirmed(ori)) and scans:
+        _log("[analyze] rule 3.6 or an unconfirmed orientation: no numbering from the scan and no fusion (R-FUS-06)")
         scans = []
     if scans and renumber:
         # first pass only to get the numbering from the scan
         fusion0 = fuse(labels, scans, out / "fusion", stem, analysis=None, per_tooth=False, log=_log, params=P,
-                       dentition=dent)
+                       dentition=dent, orientation=ori)
         labels, changes = renumber_from_scan(labels, fusion0)
         if changes:
             renumbered = True
@@ -286,7 +302,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
             write_image(labels, out / f"{stem}_labels_scan_numbering.nii.gz")
             dent = None                 # new numbers: the check runs again on them
     result = analyze_case(image, labels, sid, log=_log, params=P, mode=mode, config_dir=config,
-                          native_voxel_mm=native, patient=patient, dentition=dent)
+                          native_voxel_mm=native, patient=patient, dentition=dent, orientation=ori)
     prov = result["provenance"]
     prov["labels_source"] = labels_source
     prov["model"] = model if labels_source in ("model", "edited_after_model") else None
@@ -327,7 +343,7 @@ def cmd_run(a):
     out = Path(a.out)
     r = run_segmentation(a.input, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi, log=_log)
     if a.meshes and r["blocked"]:
-        _log("[run] rule 3.6: no meshes (a mesh per tooth names it)")
+        _log("[run] rule 3.6 or an unconfirmed orientation: no meshes (a mesh per tooth names it)")
     elif a.meshes:
         import SimpleITK as sitk
 
@@ -336,6 +352,71 @@ def cmd_run(a):
     _analyze(r["image"], r["labels"], out, sid, a.scan, a.renumber_from_scan, not a.no_figures,
              seg_info=r["info"], mode=a.mode, config=a.config, native_voxel_mm=a.native_voxel_mm)
     return 0
+
+
+def cmd_confirm_orientation(a):
+    """R-QA-04: the doctor confirms the orientation of an anonymised volume (left-right, up-down, front-back as the
+    header gives them) after looking at it; the record binds to the volume's voxels and names the doctor's ID,
+    role and the event."""
+    import uuid
+
+    from . import provenance as PV
+    from .io import read_image, write_json
+    from .qa import orientation as OQ
+
+    sid = _study(a.study_id, a.image)
+    if not a.by.strip():
+        raise SystemExit("error: --by names the doctor who confirms (their ID in the clinic)")
+    doc = OQ.confirmation(sid.study_id, PV.image_digest(read_image(a.image)), user=a.by.strip(), role=a.role,
+                          event_id=uuid.uuid4().hex)
+    path = OQ.confirmation_path(a.image)
+    write_json(path, doc)
+    _log(f"{sid.study_id}: orientation confirmed by the {a.role} {a.by.strip()} (event {doc['event']['id']}) -> "
+         f"{path.name}; run predict / run again for this volume")
+    return 0
+
+
+def cmd_deface(a):
+    """R-ANON-02: deface an anonymised volume for a transfer outside the clinic, by its segmentation; the volume,
+    its label map on the same grid and the defaced sidecar go to ``--out`` (the folder to share)."""
+    import SimpleITK as sitk
+
+    from . import volmeta
+    from .deface import DefaceError, deface, defaced_sidecar, labels_on_grid
+    from .io import read_image, write_image, write_json
+
+    sid = _study(a.study_id, a.image)
+    out = Path(a.out)
+    for private in ("ids.csv", "cbct_private.csv", "cbct_cases_private.csv"):
+        if (out / private).exists():
+            raise SystemExit(f"error: {private} is in {out}: the folder to share never holds the clinic's tables")
+    image = read_image(a.image)
+    labels = labels_on_grid(sitk.ReadImage(str(a.labels)), image)
+    meta = volmeta.read_sidecar(a.image)
+    try:
+        img, rep = deface(image, labels)
+        doc = defaced_sidecar(meta, sid.study_id, img, labels, rep)
+    except DefaceError as exc:
+        _log(f"error: {exc}")
+        return 2
+    write_image(img, out / f"{sid.file_stem}.nii.gz")
+    write_image(labels, out / f"{sid.file_stem}_labels.nii.gz")
+    write_json(out / f"{sid.file_stem}.json", doc)
+    _log(f"{sid.study_id}: defaced ({rep['changed_voxels']} voxels outside the segmented structures cleared, "
+         f"{100 * rep['kept_fraction']:.1f} % kept) -> {out}. The method awaits validation V-07: look at the "
+         "surface render before every transfer, then run dentalct phi-audit on the folder")
+    return 0
+
+
+def cmd_phi_audit(a):
+    """R-ANON-02-04: may this folder leave the clinic?  Exit 0 only when nothing stops it."""
+    from .deface import guard_share
+
+    problems = guard_share(a.folder)
+    for line in problems:
+        _log(f"refused: {line}")
+    _log("the folder may leave the clinic" if not problems else f"{len(problems)} problem(s): the folder stays")
+    return 1 if problems else 0
 
 
 def cmd_check_config(a):
@@ -365,11 +446,18 @@ def cmd_meshes(a):
 
     from .mesh import export_meshes
 
+    import numpy as np
+
+    from . import labels as L
+    from . import volmeta
     from .qa import dentition as DQ
 
     cid = a.case_id or Path(a.labels).name.split(".")[0].replace("_labels", "")
     labels = sitk.ReadImage(a.labels)
-    from . import volmeta
+    present = {int(v) for v in np.unique(sitk.GetArrayViewFromImage(labels))}
+    if present & {*L.UNNUMBERED_TEETH, L.CANAL_UNSIDED}:
+        _log("error: a mask without tooth numbers or sides (rule 3.6 or an unconfirmed orientation): no meshes")
+        return 2
     age = ((volmeta.read_sidecar(a.labels) or {}).get("patient") or {}).get("age")
     if DQ.blocked(DQ.assess(labels, age)):
         _log("error: rule 3.6 - a primary, mixed or undetermined dentition: no meshes (a mesh per tooth names it)")
@@ -522,6 +610,26 @@ def build_parser() -> argparse.ArgumentParser:
     analysis_args(s)
     mode_args(s)
     s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("confirm-orientation", help="a doctor confirms that a volume's left-right, up-down and "
+                       "front-back are as its header gives them (R-QA-04)")
+    s.add_argument("image", help="the anonymised volume (<ID>_cbct.nii.gz)")
+    s.add_argument("--by", required=True, help="the confirming doctor's ID in the clinic")
+    s.add_argument("--role", default="doctor", choices=["doctor"])
+    s.add_argument("--study-id", default=None)
+    s.set_defaults(func=cmd_confirm_orientation)
+
+    s = sub.add_parser("deface", help="deface an anonymised volume by its segmentation before it leaves the clinic "
+                       "(R-ANON-02)")
+    s.add_argument("image", help="the anonymised volume (<ID>_cbct.nii.gz, its sidecar next to it)")
+    s.add_argument("--labels", required=True, help="its segmentation (predict's <ID>_labels.nii.gz)")
+    s.add_argument("--out", required=True, help="the folder to share")
+    s.add_argument("--study-id", default=None)
+    s.set_defaults(func=cmd_deface)
+
+    s = sub.add_parser("phi-audit", help="may this folder leave the clinic? (defacing, identifier tables, DICOM)")
+    s.add_argument("folder")
+    s.set_defaults(func=cmd_phi_audit)
 
     s = sub.add_parser("check-config", help="check thresholds.yaml and reasons.yaml against the code")
     s.add_argument("--config", help="folder with thresholds.yaml and reasons.yaml (default: the package's)")

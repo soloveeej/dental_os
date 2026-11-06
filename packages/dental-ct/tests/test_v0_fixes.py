@@ -425,7 +425,7 @@ def test_the_v0_numbers_are_gone_from_their_functions(rel):
 
 def test_outputs_carry_version_ids_and_hashes(analysis):
     j = to_json(analysis)
-    assert j["schema_version"] == "ct_analysis.v0.2" and j["study_id"] == "PHANTOM"
+    assert j["schema_version"] == "ct_analysis.v0.2" and j["study_id"] == "phantom:main"
     prov = j["provenance"]
     assert prov["software"]["name"] == "dental-ct" and prov["software"]["version"] != "unknown"
     for k in ("image_sha256", "labels_sha256"):
@@ -558,6 +558,7 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     ph = small_phantom
     inp = tmp_path / "ABCDEFGH_cbct.nii.gz"
     write_image(ph.raw(), inp)
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0      # the doctor looked (R-QA-04)
     sha = "ab" * 32
 
     class FakeModel:
@@ -586,7 +587,7 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     # and the source says the labels were edited (review N08)
     edited = tmp_path / "edited"
     edited.mkdir()
-    for k in ("image.nii.gz", "segmentation.json"):
+    for k in ("image.nii.gz", "segmentation.json", "orientation.json"):
         shutil.copy(out / f"ABCDEFGH_cbct_{k}", edited / f"ABCDEFGH_cbct_{k}")
     lab = sitk.ReadImage(str(out / "ABCDEFGH_cbct_labels.nii.gz"))
     arr = sitk.GetArrayFromImage(lab)
@@ -603,6 +604,7 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     other.mkdir()
     for k in ("image", "labels"):
         shutil.copy(out / f"ABCDEFGH_cbct_{k}.nii.gz", other / f"ABCDEFGH_cbct_{k}.nii.gz")
+    shutil.copy(out / "ABCDEFGH_cbct_orientation.json", other / "ABCDEFGH_cbct_orientation.json")
     assert cli.main(["analyze", "--image", str(other / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
                      str(other / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(other / "out"), "--no-figures"]) == 0
     b = json.loads((other / "out" / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))

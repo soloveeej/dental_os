@@ -516,14 +516,16 @@ def export_scan_frame(fusion: dict, cbct: dict[int, CbctTooth], scan: dict, anal
 
 def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: dict | None = None,
          per_tooth: bool = True, log=print, params: Params | None = None, export_planner: bool = True,
-         dentition: dict | None = None) -> dict:
+         dentition: dict | None = None, orientation: dict | None = None) -> dict:
     """Register the scan crowns to the CBCT per jaw and check the numbering.  ``case_id`` is the file stem of
     the study's outputs.  With ``analysis`` the planner file in the scan frame and the STL are written too;
     without it (the first pass that only takes the numbering from the scan) there is no planner export: its
-    crown/root boundaries and statuses come from the analysis.  ``dentition``: the study's ``qa.dentition`` for
-    the pass without the analysis (else the check runs on the label map, with the age unknown)."""
+    crown/root boundaries and statuses come from the analysis.  ``dentition`` / ``orientation``: the study's
+    ``qa`` records for the pass without the analysis (the dentition check otherwise runs on the label map with the
+    age unknown; the orientation needs the device and the confirmation, so the caller passes it - the CLI does)."""
     from .analysis.pipeline import is_blocked
     from .qa import dentition as DQ
+    from .qa import orientation as OQ
 
     P = params or load_params()
     # rule 3.6 (R-FUS-06): a primary, mixed or undetermined dentition - nothing is fused or exported; the planner
@@ -532,10 +534,14 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
         dent = (analysis.get("qa") or {}).get("dentition")
     else:
         dent = dentition or DQ.assess(labels, None, P)
-    if (analysis is not None and is_blocked(analysis)) or DQ.blocked(dent):
-        log("[fusion] rule 3.6: the numbering is blocked - no registration, no files")
-        return {"blocked": {"rule": "3.6", "reasons": list((dent or {}).get("reasons") or ["mixed_dentition"])},
-                "planner": None}
+    unsided = analysis is None and orientation is not None and OQ.unconfirmed(orientation)
+    if (analysis is not None and is_blocked(analysis)) or DQ.blocked(dent) or unsided:
+        log("[fusion] rule 3.6 or an unconfirmed orientation: the numbering is blocked - no registration, no files")
+        why = list((analysis or {}).get("blocked", {}).get("reasons") or [])
+        if not why:
+            why = (list((dent or {}).get("reasons") or ["mixed_dentition"]) if DQ.blocked(dent) else []) + \
+                (["orientation_unconfirmed"] if unsided else [])
+        return {"blocked": {"rule": "3.6", "reasons": why}, "planner": None}
     scan: dict[int, tuple] = {}
     for p in scan_paths:
         scan.update(load_scan_crowns(p))

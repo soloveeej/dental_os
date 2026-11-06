@@ -175,11 +175,14 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
 
     The dentition check (rule 3.6, R-QA-08) runs on the label map, with the age from the anonymiser's sidecar
     next to the input: under the block the mask is the ``unnumbered`` variant (teeth 90 / 91, pulp merged), and
-    neither ``segmentation.json`` nor the colour table names a tooth."""
+    neither ``segmentation.json`` nor the colour table names a tooth.  The orientation check (R-QA-04) uses the
+    device from the sidecar and the doctor's confirmation next to the input: unconfirmed, the mask is
+    ``unnumbered_unsided`` (no side either)."""
     from . import provenance as PV
     from .ids import as_study_id
     from .postprocess import postprocess_labels
     from .qa import dentition as DQ
+    from .qa import orientation as OQ
 
     input_path = Path(input_path)
     sid = as_study_id(study if study is not None else (case_id or input_path.name.split(".")[0]))
@@ -198,11 +201,20 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         res.info["postprocess"] = rep
     age = ((meta or {}).get("patient") or {}).get("age")
     dent = DQ.assess(lbl, age, age_source="sidecar" if age else None)
-    blocked = DQ.blocked(dent)
+    conf = OQ.read_confirmation(input_path)
+    ori = OQ.assess(lbl, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
+                    volume_sha256=input_sha, study_id=sid.study_id)
+    unsided = OQ.unconfirmed(ori)
+    blocked = DQ.blocked(dent) or unsided
     if blocked:
-        log(f"[predict] rule 3.6: the dentition is {dent.get('type')} - the mask is written without tooth numbers")
-        lbl = _unnumbered_image(lbl)
+        why = ([f"the dentition is {dent.get('type')}"] if DQ.blocked(dent) else []) + \
+            (["the orientation is not confirmed"] if unsided else [])
+        log(f"[predict] {' and '.join(why)} - the mask is written without tooth numbers" + (" and sides" if unsided
+                                                                                           else ""))
+        lbl = _unnumbered_image(lbl, unsided)
         res.info = _without_numbers(res.info)
+        if unsided:
+            dent = DQ.without_sides(dent)
     arr = sitk.GetArrayFromImage(lbl)
     res.info["volumes_mm3"] = {L.label_name(k): v for k, v in
                                class_volumes(arr, lbl.GetSpacing()).items()}
@@ -211,13 +223,15 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     else:
         res.info["teeth"] = [int(v) for v in np.unique(arr) if L.is_tooth(v)]
         res.info["pulp"] = [int(v) - L.PULP_OFFSET for v in np.unique(arr) if L.is_pulp(v)]
-    res.info["qa"] = {"dentition": dent}
-    res.info["mask_variant"] = "unnumbered" if blocked else "fdi"     # fdi | unnumbered | unnumbered_unsided
+    res.info["qa"] = {"dentition": dent, "orientation": ori}
+    res.info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered" if blocked else "fdi"
     write_image(res.image, out / f"{case_id}_image.nii.gz")
     write_image(lbl, out / f"{case_id}_labels.nii.gz")
     colours = [int(v) for v in model.index_to_value if v]
     if blocked:
-        colours = [v for v in colours if not L.numbered_values([v])]
+        colours = [v for v in colours if not L.numbered_values([v]) and not (unsided and L.sided_values([v]))]
+        if unsided:
+            colours.append(L.CANAL_UNSIDED)
     (out / "dentalct_colors.ctbl").write_text(L.slicer_color_table(values=colours), encoding="utf-8")
     res.info["provenance"] = {
         "software": {"name": "dental-ct", "version": PV.software_version()},
@@ -230,12 +244,18 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     write_json(out / f"{case_id}_segmentation.json", doc)
     if meta is not None:
         write_json(volmeta.sidecar_path(out / f"{case_id}_image.nii.gz"), meta)
+    if conf is not None and OQ.holds_for(conf, input_sha, sid.study_id):
+        # the resampled volume keeps the orientation of the confirmed one: the confirmation holds for it too
+        write_json(OQ.confirmation_path(out / f"{case_id}_image.nii.gz"),
+                   OQ.with_derived(conf, PV.image_digest(res.image), "predict"))
     return {"image": str(out / f"{case_id}_image.nii.gz"),
-            "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info, "blocked": blocked}
+            "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info, "blocked": blocked,
+            "unsided": unsided}
 
 
-def _unnumbered_image(lbl: sitk.Image) -> sitk.Image:
-    out = sitk.GetImageFromArray(L.to_unnumbered(sitk.GetArrayFromImage(lbl)).astype(np.uint8))
+def _unnumbered_image(lbl: sitk.Image, unsided: bool = False) -> sitk.Image:
+    arr = sitk.GetArrayFromImage(lbl)
+    out = sitk.GetImageFromArray((L.to_unnumbered_unsided(arr) if unsided else L.to_unnumbered(arr)).astype(np.uint8))
     out.CopyInformation(lbl)
     return out
 

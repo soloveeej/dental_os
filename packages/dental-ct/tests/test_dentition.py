@@ -265,6 +265,9 @@ def _write_input(ph, folder, age):
 
     inp = folder / "ABCDEFGH_cbct.nii.gz"
     write_image(ph.raw(), inp)
+    from dentalct import cli
+
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0      # rule 3.6 alone, not R-QA-04
     write_json(volmeta.sidecar_path(inp), volmeta.sidecar(
         "ABCDEFGH_cbct", sex="F", age=age or "", days_from_first="0", tech={}, info=image_info(ph.raw()),
         age_source="birth_and_study_dates" if age else None))

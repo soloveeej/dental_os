@@ -328,6 +328,32 @@ SEGMENT_UK = {"upper_right": "верхній правий", "upper_left": "ве�
               "lower_right": "нижній правий"}
 
 
+PROBLEM_UK = {"anatomy_contradicts_header:si": "верх і низ за анатомією суперечать заголовку",
+              "anatomy_contradicts_header:ap": "перед і зад за анатомією суперечать заголовку",
+              "anatomy_contradicts_header:lr": "ліво-право за розміткою суперечить заголовку",
+              "anatomy_not_enough:si": "верх і низ за анатомією не визначити",
+              "anatomy_not_enough:ap": "перед і зад за анатомією не визначити",
+              "lr_no_device_profile": "ліво-право: апарат без перевіреного профілю",
+              "lr_header_not_verified": "ліво-право: профіль апарата ще не перевірено фантомом",
+              "check_failed": "перевірка орієнтації не вдалася"}
+
+
+def orientation_line(ori: dict | None) -> str:
+    """One line on the orientation check (R-QA-04), in words only."""
+    ori = ori or {}
+    problems = "; ".join(PROBLEM_UK.get(x, x) for x in ori.get("problems") or [])
+    st = ori.get("status")
+    if st == "consistent":
+        why = (ori.get("lr") or {}).get("trusted_because") or ""
+        return f"Орієнтація: анатомія узгоджується із заголовком; ліво-право — за заголовком ({why})."
+    if st == "confirmed":
+        c = ori.get("confirmed_by") or {}
+        return (f"Орієнтацію підтвердив лікар (роль: {c.get('role')}, подія {c.get('event')})"
+                + (f"; підтвердження знімає: {problems}" if problems else "") + ".")
+    return "Орієнтацію не підтверджено" + (f" ({problems})" if problems else "") + \
+        ": сторону не підтверджено — немає номерів зубів і жодного виходу зі стороною, доки лікар не підтвердить."
+
+
 def dentition_line(dent: dict | None) -> str:
     """One line on the dentition check: type and why, in words only (it is also the blocked report's)."""
     dent = dent or {}
@@ -370,9 +396,10 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
              "відсутність позначки не означає, що проблеми немає.</div>")
     H.append("<div class='disc'>Інструмент підтримки рішень. Усі позначки — привід перевірити знімок, "
              "а не діагноз. Товщини й відстані, менші за межу роздільності, — «н/в» (не визначено), а не 0 мм. "
-             "Сторону взято із заголовка DICOM: анатомічна перевірка орієнтації — у наступному етапі.</div>")
+             "</div>")
     dent = (result.get("qa") or {}).get("dentition")
-    H.append(f"<p class='meta'>{_e(dentition_line(dent))}</p>")
+    H.append(f"<p class='meta'>{_e(orientation_line((result.get('qa') or {}).get('orientation')))} "
+             f"{_e(dentition_line(dent))}</p>")
     segs = (dent or {}).get("segments") or {}
     if segs:
         H.append("<div class='banner'>Номери зубів квадрантів " + ", ".join(SEGMENT_UK.get(k, k) for k in segs)
@@ -698,13 +725,23 @@ def blocked_report(result: dict, out_html, seg_info: dict | None = None, config_
     if research:
         H.append("<div class='banner'><b>Research use only.</b> Режим «дослідження»: для клінічних рішень не "
                  "використовувати.</div>")
-    H.append("<div class='banner'><b>Нумерацію зубів заблоковано (правило 3.6).</b> "
-             + _e(R.text("mixed_dentition", "uk", P)) + ". " + _e(dentition_line(dent))
+    why = (result.get("blocked") or {}).get("reasons") or []
+    ori = (result.get("qa") or {}).get("orientation")
+    head = []
+    if "mixed_dentition" in why:
+        head.append("<b>Нумерацію зубів заблоковано (правило 3.6).</b> " + _e(R.text("mixed_dentition", "uk", P))
+                    + ". " + _e(dentition_line(dent)))
+    if "orientation_unconfirmed" in why:
+        head.append("<b>Орієнтацію знімка не підтверджено.</b> " + _e(R.text("orientation_unconfirmed", "uk", P))
+                    + ". " + _e(orientation_line(ori)) + " Підтвердження — <code>dentalct confirm-orientation</code>.")
+    mask = "без номерів і сторін (зуби — «верхні» й «нижні зуби», канал — «сторона не визначена», пазух немає)" \
+        if (result.get("blocked") or {}).get("unsided") else "без номерів (класи «верхні зуби» й «нижні зуби»)"
+    H.append("<div class='banner'>" + "<br>".join(head)
              + " Тож у звіті й файлах немає зубів, номерів, площин, пар, ділянок і злиття зі сканом, а маска "
-               "сегментації — без номерів (класи «верхні зуби» й «нижні зуби»). Контроль якості — обмежений. "
-               "Для клінічних рішень не використовувати (OQ10 а).</div>")
-    H.append("<div class='disc'>Інші перевірки якості (цілісність серії, орієнтація, модальність, апарат, крок "
-             "вокселя, покриття поля, метал, якість знімка) у цій версії ще не виконуються.</div>")
+               f"сегментації — {mask}. Контроль якості — обмежений. Для клінічних рішень не використовувати "
+               "(OQ10 а).</div>")
+    H.append("<div class='disc'>Інші перевірки якості (цілісність серії, модальність, апарат, крок вокселя, покриття "
+             "поля, метал, якість знімка) у цій версії ще не виконуються.</div>")
     H += _airway_html((result.get("structures") or {}).get("airway"))
     rows, n_na, _ = not_assessed_rows(result, P, R)
     H.append(f"<h2 id='not-assessed'>Не оцінено</h2><p>Пунктів без оцінки — {n_na}.</p><div class='wrap'>"

@@ -441,6 +441,15 @@ def _tooth_masks(spec: ToothSpec, u, v, w, shrink: float = 0.0, scale: float = 1
     return crown, root
 
 
+def flip_header(img: sitk.Image, axis: str) -> sitk.Image:
+    """The same header over voxels mirrored along one patient axis (``lr``, ``ap`` or ``si``) - what a wrong header
+    does to a scan (R-QA-04 tests).  The phantom's grid is LPS-aligned: x, y, z = array axes 2, 1, 0."""
+    k = {"lr": 2, "ap": 1, "si": 0}[axis]
+    out = sitk.GetImageFromArray(np.flip(sitk.GetArrayFromImage(img), axis=k).copy())
+    out.CopyInformation(img)
+    return out
+
+
 def _germ_spec(spec: ToothSpec, gap_mm: float = 1.5) -> ToothSpec:
     """A successor germ of ``spec``: a smaller crown with a stub of root, ``gap_mm`` beyond its apex, pointing the
     same way (a separate object deep under the occlusal plane)."""

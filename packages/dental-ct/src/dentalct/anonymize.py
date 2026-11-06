@@ -7,8 +7,10 @@ same ID:
   the shared ID table - the very same mapping CSV aligner-seg writes - must STAY IN THE CLINIC;
 * a CBCT reuses the ID of a scan case when (a) its case folder has the same name as the scan case,
   (b) its DICOM PatientID equals a scan case name (patient number), or (c) a manual pairs CSV says so;
-* only voxels and geometry leave: the NIfTI has no DICOM header; device and acquisition parameters
-  go to a shareable manifest; names, dates and UIDs go to a private CSV that stays in the clinic;
+* only voxels and geometry are written: the NIfTI has no DICOM header; device and acquisition parameters
+  go to a manifest; names, dates and UIDs go to a private CSV that stays in the clinic.  The volumes themselves
+  still show the face: they leave the clinic only defaced, through ``dentalct deface`` and the folder guard
+  ``dentalct phi-audit`` (R-ANON-02);
 * PS3.15 Annex E with the Retain Patient Characteristics and Retain Longitudinal Temporal Information
   options (R-ANON-01): the shareable files keep sex and the age at the study (years from 18 on, months
   below; never the birth date) and, for several CBCTs of one patient, only the days between them;

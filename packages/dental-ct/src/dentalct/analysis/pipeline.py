@@ -19,6 +19,7 @@ from .. import provenance as PV
 from ..ids import StudyId, as_study_id
 from ..params import Params, load_reasons
 from ..qa import dentition as DQ
+from ..qa import orientation as OQ
 from . import bone as B
 from . import findings as FD
 from . import structures as S
@@ -30,7 +31,7 @@ from .status import add_na_reasons, set_limited, set_na
 MODES = PV.MODES
 # QA checks of phase 2, section 3 that this release does not run yet (stage 5(a)): said in every output, so that a
 # missing warning is not read as a passed check (repo rule 6)
-QA_NOT_RUN = ("integrity", "orientation", "modality", "device", "voxel", "coverage", "metal", "image_quality")
+QA_NOT_RUN = ("integrity", "modality", "device", "voxel", "coverage", "metal", "image_quality")
 # what rule 3.6 takes away: every output keyed by a tooth number or built on the planes (R-QA-08)
 BLOCKED_OUTPUTS = ("numbering", "teeth", "frames", "pairs", "restorations", "inventory", "structures.sinus_canal",
                    "structures.eruption", "structures.implant_sites", "structures.tad_sites", "structures.transverse",
@@ -61,13 +62,15 @@ def _jsonable(obj):
 def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId = "case",
                  options: dict | None = None, log=print, *, params: Params | None = None,
                  mode: str = "clinical", native_voxel_mm: float | str | None = "image", config_dir=None,
-                 patient: dict | None = None, dentition: dict | None = None) -> dict:
+                 patient: dict | None = None, dentition: dict | None = None, orientation: dict | None = None) -> dict:
     """All measurements of one segmented CBCT.  ``case_id``: the study ID (``Q7K2M9XA_cbct``,
     ``phantom:<name>``; other text is kept as an unvalidated library ID).  ``native_voxel_mm``: ``"image"`` when
     the image is the scan itself, the original voxel when it was resampled, ``None`` when that is unknown.
     ``patient``: the sidecar's ``patient`` record (sex, age at the study); ``dentition``: a ``qa.dentition``
     already made (by ``predict``), else the check runs here.  A primary, mixed or undetermined dentition gives
-    the result of rule 3.6: no tooth, plane or number anywhere (R-QA-08)."""
+    the result of rule 3.6: no tooth, plane or number anywhere (R-QA-08).  ``orientation``: the ``qa.orientation``
+    record (the CLI passes the device and the doctor's confirmation); else the check runs here on the anatomy
+    alone, and a clinic study's left-right stays unconfirmed - the same result, with no side either (R-QA-04)."""
     opt = {"bone_profile": True}
     for key, why in REMOVED_OPTIONS.items():
         if key in (options or {}):
@@ -82,10 +85,12 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     reasons = load_reasons(config_dir)
     age = (patient or {}).get("age")
     dent = dentition or DQ.assess(labels, age, P, age_source="sidecar" if age else None)
-    if DQ.blocked(dent):
-        log(f"[analyze] {sid.study_id}: rule 3.6 - the dentition is {dent.get('type', 'unknown')}: no tooth "
-            "numbers, teeth or planes in the outputs")
-        return _blocked_result(case, image, labels, sid, P, reasons, mode, dent, opt)
+    ori = orientation or OQ.assess(labels, study_kind=sid.kind, study_id=sid.study_id, config=config_dir)
+    if DQ.blocked(dent) or OQ.unconfirmed(ori):
+        why = (["dentition " + str(dent.get("type", "unknown"))] if DQ.blocked(dent) else []) + \
+            (["orientation unconfirmed"] if OQ.unconfirmed(ori) else [])
+        log(f"[analyze] {sid.study_id}: {' and '.join(why)} - no tooth numbers, teeth or planes in the outputs")
+        return _blocked_result(case, image, labels, sid, P, reasons, mode, dent, opt, ori)
     unnumbered = [v for v in L.UNNUMBERED_TEETH if v in case.present]
     if unnumbered:
         log("[analyze] unnumbered teeth in the label map: run post-processing or fusion first; "
@@ -208,7 +213,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
         "_grey_levels": case.grey,            # device-dependent grey values are not reported (R-QA-16)
         "options": opt,
         "review": {"status": "auto_unreviewed"},
-        "qa": {"status": "not_run", "dentition": dent, "checks_not_run": list(QA_NOT_RUN)},
+        "qa": {"status": "not_run", "dentition": dent, "orientation": ori, "checks_not_run": list(QA_NOT_RUN)},
     }
     if mode == "clinical":
         # the experimental signs are not looked for in clinical mode: say so, so that no sign is not read as
@@ -225,11 +230,17 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
 
 
 def _blocked_result(case: Case, image, labels, sid: StudyId, P: Params, reasons, mode: str, dent: dict,
-                    opt: dict) -> dict:
-    """The result under rule 3.6 (R-QA-08, phase 2, section 2.3, rule 1): no tooth, plane, pair, site or tooth
-    number; what does not depend on the numbering (the airway) is measured; QA is limited; every output that
-    depends on the numbering is not assessed with the block's reasons."""
-    why = list(dent.get("reasons") or ["mixed_dentition"])
+                    opt: dict, ori: dict | None = None) -> dict:
+    """The result under rule 3.6 (R-QA-08) or an unconfirmed orientation (R-QA-04; phase 2, section 2.3, rules 1
+    and 2): no tooth, plane, pair, site, tooth number or side; what depends on neither (the airway) is measured;
+    QA is limited; every output that depends on them is not assessed with the reasons."""
+    why = []
+    if DQ.blocked(dent):
+        why += list(dent.get("reasons") or ["mixed_dentition"])
+    unsided = OQ.unconfirmed(ori)
+    if unsided:
+        why += [r for r in (ori or {}).get("reasons") or ["orientation_unconfirmed"] if r not in why]
+        dent = DQ.without_sides(dent)              # a quadrant's name is a side
     structures = {"airway": S.airway(case, {})}
     if structures["airway"] is None:
         set_na(structures, "airway", "no_class:pharynx")
@@ -237,8 +248,9 @@ def _blocked_result(case: Case, image, labels, sid: StudyId, P: Params, reasons,
         "mode": mode,
         "grid": {"size_xyz": list(image.GetSize()), "spacing_mm": list(image.GetSpacing())},
         "resolution": case.res.as_dict(),
-        "qa": {"status": "limited", "dentition": dent, "checks_not_run": list(QA_NOT_RUN)},
-        "blocked": {"rule": "3.6", "reasons": why},
+        "qa": {"status": "limited", "dentition": dent, "orientation": ori, "checks_not_run": list(QA_NOT_RUN)},
+        "blocked": {"rule": "3.6" if DQ.blocked(dent) else "orientation", "reasons": why,
+                    "unsided": unsided},
         "frames": {}, "teeth": {}, "pairs": {}, "structures": structures, "restorations": {}, "inventory": None,
         "flags": [],
         "label_schema": "v2" if L.has_v2_classes(case.raw_lbl) else "v1",
@@ -257,8 +269,10 @@ def _blocked_result(case: Case, image, labels, sid: StudyId, P: Params, reasons,
 
 
 def is_blocked(result: dict | None) -> bool:
-    """An analysis result under rule 3.6 (or whose dentition check did not clear the numbering)."""
-    return bool(result) and (bool(result.get("blocked")) or DQ.blocked((result.get("qa") or {}).get("dentition")))
+    """An analysis result under rule 3.6 or an unconfirmed orientation (or whose checks did not clear it)."""
+    qa = (result or {}).get("qa") or {}
+    return bool(result) and (bool(result.get("blocked")) or DQ.blocked(qa.get("dentition"))
+                             or OQ.unconfirmed(qa.get("orientation")))
 
 
 def planner_export(result: dict) -> dict:

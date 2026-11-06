@@ -293,6 +293,33 @@ def to_unnumbered(label_map: np.ndarray) -> np.ndarray:
     return UNNUMBERED_LUT[np.asarray(label_map).astype(np.int64)]
 
 
+# classes that carry a side, and what the ``unnumbered_unsided`` variant makes of them (R-QA-04): the canals one
+# class "side not determined", the sinuses not exported, the mandibular incisive canals part of the mandible (as v1)
+SIDED_CLASSES = {CANAL_LEFT: CANAL_UNSIDED, CANAL_RIGHT: CANAL_UNSIDED, SINUS_LEFT: 0, SINUS_RIGHT: 0,
+                 INCISIVE_CANAL_LEFT: MANDIBLE, INCISIVE_CANAL_RIGHT: MANDIBLE}
+
+
+def _unsided_lut() -> np.ndarray:
+    lut = UNNUMBERED_LUT.copy()
+    for v, to in SIDED_CLASSES.items():
+        lut[v] = to
+    return lut
+
+
+UNSIDED_LUT = _unsided_lut()
+
+
+def to_unnumbered_unsided(label_map: np.ndarray) -> np.ndarray:
+    """Mask variant ``unnumbered_unsided`` (unconfirmed orientation, R-QA-04): teeth without numbers, the canals
+    without side (92), no sinuses, the incisive canals in the mandible."""
+    return UNSIDED_LUT[np.asarray(label_map).astype(np.int64)]
+
+
+def sided_values(values) -> list[int]:
+    """The values among ``values`` that carry a side (besides teeth, whose quadrant is a side)."""
+    return [int(v) for v in values if int(v) in SIDED_CLASSES]
+
+
 def numbered_values(values) -> list[int]:
     """The values among ``values`` that carry a tooth number (a tooth or its pulp)."""
     return [int(v) for v in values if is_tooth(int(v)) or is_pulp(int(v))]
