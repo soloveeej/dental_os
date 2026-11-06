@@ -664,6 +664,18 @@ def test_no_zero_and_nothing_below_the_limit_in_the_outputs(analysis):
     assert n > 500 and not zero and not small, (zero[:5], small[:5])
 
 
+def test_the_raw_thickness_profile_stays_internal(analysis):
+    """BT (C1): the raw thickness profile (0.0 = no bone on the ray) only feeds the dehiscence rule.  The output
+    carries no list of raw numbers per side - each thickness it reports went through the resolution check."""
+    leaked = []
+    for path, node in _tree(analysis):
+        for side in ("buccal", "lingual", "mesial", "distal"):
+            v = node.get(side)
+            if isinstance(v, list) and any(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v):
+                leaked.append(".".join(map(str, path)) + "." + side)
+    assert not leaked, leaked[:5]
+
+
 def test_small_distances_are_written_only_through_the_resolution_check():
     """BT (C4): a smallest distance, thickness or depth to a structure is set only by ``status.distance``, which
     applies the resolution limit - never assigned directly (as v0 did for the sinus floor and the canal end)."""
