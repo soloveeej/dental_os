@@ -21,12 +21,17 @@
         "1.0",
         "1.1"
       ],
-      "description": "1.1 (етап 2, 0.11.0): нові джерела відношення кроків png_phys, bmp_resolution і збільшення dicom_sid_sod; 1.0 читається як раніше"
+      "description": "1.1 (етап 2, 0.11.0): нові джерела відношення кроків png_phys, bmp_resolution і збільшення dicom_sid_sod, поле study; 1.0 читається як раніше"
     },
     "case_id": {
       "type": "string",
       "pattern": "^[A-Z0-9]{4,32}$",
       "description": "Знеособлений ID (як у dental-ct і aligner-seg), лише A–Z і 0–9"
+    },
+    "study": {
+      "type": "string",
+      "pattern": "^ceph([2-9]|[1-9][0-9]+)?$",
+      "description": "Знімок пацієнта (етап 2, dentalceph import): ceph — перший, ceph2 — другий …, як cbct / cbct2 у dental-ct; вихід — ceph/<case_id>_<study>.json. Немає — ceph"
     },
     "image": {
       "type": "object",
@@ -720,6 +725,26 @@
               }
             }
           }
+        }
+      }
+    },
+    {
+      "description": "Поле study — з формату 1.1 (етап 2)",
+      "if": {
+        "properties": {
+          "version": {
+            "const": "1.0"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "study"
+          ]
         }
       }
     }

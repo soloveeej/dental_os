@@ -82,7 +82,8 @@ def summarize(records, confident_cases: int = 100, max_wrong: int = 5) -> dict:
 
 def read_records(paths, ar_code: str = "Ar") -> list:
     """The ``prior_check`` records of the case outputs (``*_ceph*.json``; a directory — all of them), each with its
-    case_id and file.  огляд О (M3): one record per case — the latest (``recorded_at``) when a case comes twice (a
+    case_id, study and file.  огляд О (M3): one record per image (case_id and study — ceph, ceph2 …, етап 2) — the
+    latest (``recorded_at``) when an image comes twice (a
     copy, the directory and the file both given, or measured again); in the order the cases were FIRST recorded
     (``first_recorded_at``, огляд О2 N3: a case measured again keeps its place among «the first 100»), records without
     the time after them by case_id.  A path that does not exist is an error."""
@@ -102,9 +103,10 @@ def read_records(paths, ar_code: str = "Ar") -> list:
         rec = ent.get("prior_check") if isinstance(ent, dict) else None
         if not isinstance(rec, dict):
             continue
-        r = {**rec, "case_id": doc.get("case_id"), "file": str(f)}
+        r = {**rec, "case_id": doc.get("case_id"), "study": doc.get("study") or "ceph", "file": str(f)}
         r["first_recorded_at"] = r.get("first_recorded_at") or r.get("recorded_at")
-        key = r["case_id"] if r["case_id"] is not None else str(f)
+        # етап 2: один запис на знімок — ID пацієнта й знімок (ceph, ceph2 …), не лише ID
+        key = (r["case_id"], r["study"]) if r["case_id"] is not None else str(f)
         old = by_case.get(key)
         if old is not None:
             # огляд О2 (N3): the content of the latest record, the place of the first one — of the same prior (огляд
@@ -117,7 +119,7 @@ def read_records(paths, ar_code: str = "Ar") -> list:
         by_case[key] = r
     return sorted(by_case.values(), key=lambda r: (r.get("first_recorded_at") is None,
                                                    str(r.get("first_recorded_at") or ""), str(r.get("case_id")),
-                                                   r["file"]))
+                                                   str(r.get("study")), r["file"]))
 
 
 def by_prior(records) -> dict:

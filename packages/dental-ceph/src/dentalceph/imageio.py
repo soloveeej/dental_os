@@ -261,10 +261,11 @@ def _grey_display(arr, ds, meta, notes) -> np.ndarray:
     return (1.0 - disp).astype(np.float32) if invert else disp
 
 
-def _read_dicom(data: bytes, sha: str, force: bool = False) -> CephImage:
+def load_dicom(data: bytes, force: bool = False):
+    """``(ds, arr, meta, notes)``: розібраний набір даних, його розкодовані збережені значення, технічні метадані з
+    білого списку й позначки читання (стиснення, дані «для обробки») — для читача й для знеособлення (крок 2)."""
     import pydicom
     from pydicom.dataset import FileMetaDataset
-    from pydicom.pixels import apply_color_lut
     from pydicom.uid import ExplicitVRBigEndian, ExplicitVRLittleEndian, ImplicitVRLittleEndian
 
     try:
@@ -299,9 +300,25 @@ def _read_dicom(data: bytes, sha: str, force: bool = False) -> CephImage:
         notes.append("lossy_compression")
     elif str(ts) in MAYBE_LOSSY_TS and meta.get("lossy_image_compression") != "00":
         notes.append("possibly_lossy_compression")
-    photometric = meta.get("photometric", "MONOCHROME2")
     if meta.get("sop_class_uid") == DX_FOR_PROCESSING:
         notes.append("dx_for_processing")              # «сирі» дані детектора — показ може бути неправильним
+    return ds, arr, meta, notes
+
+
+def _read_dicom(data: bytes, sha: str, force: bool = False) -> CephImage:
+    ds, arr, meta, notes = load_dicom(data, force)
+    disp = dicom_display(ds, arr, meta, notes)
+    if meta.get("burned_in_annotation") == "YES":
+        notes.append("burned_in_annotation")
+    h, w = disp.shape[:2]
+    return CephImage("dicom", int(w), int(h), disp, meta.get("bits_stored"), sha, meta, notes)
+
+
+def dicom_display(ds, arr, meta, notes) -> np.ndarray:
+    """Пікселі для показу (0 — чорне, 1 — біле): колір і PALETTE COLOR — яскравість, сірі — конвеєр PS3.4."""
+    from pydicom.pixels import apply_color_lut
+
+    photometric = meta.get("photometric", "MONOCHROME2")
     if photometric == "PALETTE COLOR" or arr.ndim == 3:   # колір — яскравість лише для показу
         try:
             if photometric == "PALETTE COLOR":          # the palette's own output range (its entries' type)
@@ -316,16 +333,31 @@ def _read_dicom(data: bytes, sha: str, force: bool = False) -> CephImage:
             disp = _normalise(arr if arr.ndim == 2 else np.mean(arr, axis=-1), None, notes)
             notes.append("display_palette_not_applied")
         notes.append("color_converted_to_gray")
-    else:
-        disp = _grey_display(arr, ds, meta, notes)
-    if meta.get("burned_in_annotation") == "YES":
-        notes.append("burned_in_annotation")
-    h, w = disp.shape[:2]
-    return CephImage("dicom", int(w), int(h), disp, meta.get("bits_stored"), sha, meta, notes)
+        return disp
+    return _grey_display(arr, ds, meta, notes)
 
 
 # --------------------------------------------------------------------------------------------------------- raster
 def _read_raster(data: bytes, sha: str, fmt: str) -> CephImage:
+    im, meta, notes = open_raster(data, fmt)
+    mode = im.mode
+    if mode in ("I;16", "I;16B", "I;16L", "I;16N", "I", "F"):
+        disp = _normalise(np.asarray(im, dtype=np.float64), None, notes)
+        bits = 16 if mode.startswith("I;16") else None
+    else:
+        if mode not in ("L", "1"):
+            notes.append("color_converted_to_gray")    # RGB, палітра тощо — яскравість лише для показу
+        if mode != "L":
+            im = im.convert("L")
+        disp = (np.asarray(im, dtype=np.float32) / 255.0).astype(np.float32)
+        bits = 8
+    h, w = disp.shape[:2]
+    return CephImage(fmt, int(w), int(h), disp, bits, sha, meta, notes)
+
+
+def open_raster(data: bytes, fmt: str):
+    """``(im, meta, notes)``: зображення Pillow так, як його бачить лікар (основний кадр, EXIF-поворот застосовано,
+    пікселі завантажено), метадані (режим, щільність, поворот) і позначки — для читача й для знеособлення (крок 2)."""
     from PIL import Image, ImageOps
 
     notes, meta = [], {}
@@ -375,19 +407,7 @@ def _read_raster(data: bytes, sha: str, fmt: str) -> CephImage:
         notes.append("exif_orientation_invalid")             # значення поза 1–8: нічого не повернуто
     if dens is not None:
         meta["density"] = dens
-    mode = im.mode
-    if mode in ("I;16", "I;16B", "I;16L", "I;16N", "I", "F"):
-        disp = _normalise(np.asarray(im, dtype=np.float64), None, notes)
-        bits = 16 if mode.startswith("I;16") else None
-    else:
-        if mode not in ("L", "1"):
-            notes.append("color_converted_to_gray")    # RGB, палітра тощо — яскравість лише для показу
-        if mode != "L":
-            im = im.convert("L")
-        disp = (np.asarray(im, dtype=np.float32) / 255.0).astype(np.float32)
-        bits = 8
-    h, w = disp.shape[:2]
-    return CephImage(fmt, int(w), int(h), disp, bits, sha, meta, notes)
+    return im, meta, notes
 
 
 def _raster_density(fmt: str, info: dict, im) -> dict | None:

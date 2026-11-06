@@ -8,6 +8,7 @@
   "schema_version",
   "module",
   "case_id",
+  "study",
   "config",
   "input",
   "image",
@@ -39,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.10"
+   "const": "1.11"
   },
   "module": {
    "type": "object",
@@ -59,6 +60,11 @@
   "case_id": {
    "type": "string",
    "pattern": "^[A-Z0-9]{4,32}$"
+  },
+  "study": {
+   "type": "string",
+   "pattern": "^ceph([2-9]|[1-9][0-9]+)?$",
+   "description": "Знімок пацієнта (з файлу точок; немає — ceph): ceph, ceph2 …; файл — ceph/<case_id>_<study>.json"
   },
   "config": {
    "type": "object",

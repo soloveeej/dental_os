@@ -1072,6 +1072,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         "schema_version": SCHEMA_VERSION,
         "module": {"name": "dental-ceph", "version": __version__},
         "case_id": doc["case_id"],
+        "study": doc.get("study") or "ceph",
         "config": {"hash": cfg.hash, "report": report, "norm_set": norm_set},
         "input": {"sha256": hashlib.sha256(canonical_json(doc).encode()).hexdigest(),
                   "image_sha256": doc["image"].get("sha256")},
@@ -1510,10 +1511,10 @@ def _clean(o):
 
 
 def write_case(out: dict, out_dir: str | Path) -> Path:
-    """ceph/<ID>_ceph.json under out_dir.  огляд О2 (N3): a case measured again keeps its place in the journal of the
+    """ceph/<ID>_<study>.json under out_dir (study: ceph, ceph2 … — етап 2, dentalceph import).  огляд О2 (N3): a case measured again keeps its place in the journal of the
     prior — the first time its record was made (``prior_check.first_recorded_at``) is carried over from the output it
     replaces; the content is the new one."""
-    p = Path(out_dir) / "ceph" / f"{out['case_id']}_ceph.json"
+    p = Path(out_dir) / "ceph" / f"{out['case_id']}_{out.get('study') or 'ceph'}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     for ent in (out.get("doubling") or {}).values():
         rec = ent.get("prior_check") if isinstance(ent, dict) else None

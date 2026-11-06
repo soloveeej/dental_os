@@ -541,6 +541,45 @@ def cmd_docs(args) -> int:
     return 0
 
 
+def cmd_import(args) -> int:
+    from .deid import DeidError, import_images
+
+    cfg = _cfg(args)
+    band = tuple(cfg.geometry.get("pixel_spacing_to_imager_ratio") or (1.08, 1.16))
+    try:
+        s = import_images(args.src, args.dst, args.ids, private_csv=args.private, pairs_csv=args.pairs,
+                          magnification_band=band, dry_run=args.dry_run)
+    except DeidError as e:
+        print(f"[помилка] {e}")
+        return 2
+    skips = ", ".join(f"{k} — {v}" for k, v in sorted(s["skips"].items()))
+    print(f"{'План' if args.dry_run else 'Імпортовано'}: {s['imported']}; уже імпортовано: {s['already']}; "
+          f"пропущено: {s['skipped']}{' (' + skips + ')' if skips else ''}; помилок: {s['errors']}.")
+    if s["imported"]:
+        print("Копії — у pending/: перегляньте кожну й підтвердьте вшитий текст (dentalceph redact … --no-text або "
+              "--regions) — лише тоді вони перейдуть до спільної теки. Назви файлів і справ — у ceph_private.csv "
+              "(лишається в клініці).")
+    return 1 if s["errors"] else 0
+
+
+def cmd_redact(args) -> int:
+    from .deid import DeidError, redact
+
+    doc = None
+    try:
+        if args.regions:
+            try:
+                doc = json.loads(Path(args.regions).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                print("[помилка] файл областей не прочитано (очікується JSON, schema/redaction.schema.json)")
+                return 2
+        redact(args.dst, args.name, regions_doc=doc, no_text=args.no_text, by=args.by)
+    except DeidError as e:
+        print(f"[помилка] {e}")
+        return 2
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="dentalceph", description="Аналіз бокової ТРГ (dental-ceph). "
                                  "Результат — для підтвердження лікарем.")
@@ -551,7 +590,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("check-config", help="перевірити узгодженість configs/")
     p.set_defaults(func=cmd_check_config)
 
-    p = sub.add_parser("measure", help="точки → виміри, норми, інтервали → ceph/<ID>_ceph.json")
+    p = sub.add_parser("measure", help="точки → виміри, норми, інтервали → ceph/<ID>_<знімок>.json")
     p.add_argument("landmarks", help="файл точок (schema/landmarks.schema.json)")
     p.add_argument("--out", default=".", help="тека результату (буде створено ceph/)")
     p.add_argument("--report", default="mvp", help="набір звіту з configs/analyses (mvp)")
@@ -632,6 +671,26 @@ def main(argv=None) -> int:
     p = sub.add_parser("docs", help="docs/landmarks.md і docs/measurements.md з конфігурації")
     p.add_argument("--out", default="docs")
     p.set_defaults(func=cmd_docs)
+
+    p = sub.add_parser("import", help="етап 2: знеособити знімки ТРГ (нова копія за білим списком, ID зі спільної "
+                                      "таблиці, маніфест) — у <dst>/pending до перевірки вшитого тексту")
+    p.add_argument("src", help="тека з експортом (тека, zip чи файл на справу), zip або файл знімка")
+    p.add_argument("dst", help="тека знеособлених копій (її можна ділити; таблиці клініки — поза нею)")
+    p.add_argument("--ids", required=True, help="спільна таблиця ID (ids.csv; лишається в клініці)")
+    p.add_argument("--private", default=None, help="приватна таблиця (за замовчуванням ceph_private.csv поруч з ids.csv)")
+    p.add_argument("--pairs", default=None, help="таблиця пар справ (стовпці ceph_case, case)")
+    p.add_argument("--dry-run", action="store_true", help="лише показати, що буде зроблено (нічого не пише)")
+    p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("redact", help="етап 2, Р3: вшитий текст перевірено — «тексту немає» або зафарбувати області; "
+                                      "копія переходить з pending/ до спільної теки")
+    p.add_argument("dst", help="тека знеособлених копій (та сама, що в import)")
+    p.add_argument("name", help="знімок: <ID>_<знімок>, як у маніфесті (Q7K2M9XA_ceph)")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--no-text", action="store_true", help="лікар переглянув знімок: тексту з даними пацієнта немає")
+    g.add_argument("--regions", default=None, help="файл областей (schema/redaction.schema.json; пише анотатор)")
+    p.add_argument("--by", default=None, help="код працівника (до 4 латинських великих літер і цифр)")
+    p.set_defaults(func=cmd_redact)
 
     args = ap.parse_args(argv)
     from .config import ConfigError
