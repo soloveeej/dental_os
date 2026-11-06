@@ -857,6 +857,29 @@ def test_a_borrowed_occlusal_plane_limits_the_tooth(phantom):
 # R-MIG-04 / R-GEN-10: experimental signs only in research mode
 # ----------------------------------------------------------------------------------------------
 
+def test_root_filling_from_an_estimated_cej_is_limited():
+    """BT (m14): a root filling is told from a crown restoration at the CEJ; from an estimated CEJ the class and
+    the extent are limited (the phantom has no root filling, so a tiny case)."""
+    from dentalct.analysis.context import Case
+    from dentalct.analysis.findings import root_filling
+
+    lab = np.zeros((60, 20, 20), dtype=np.uint8)                     # z, y, x; 0.3 mm voxels
+    lab[5:55, 5:15, 5:15] = 11
+    hu = np.where(lab == 11, 1500.0, 0.0).astype(np.float32)
+    hu[10:30, 9:11, 9:11] = 3000.0                                   # dense material in the root core
+    lbl = sitk.GetImageFromArray(lab)
+    lbl.SetSpacing((0.3, 0.3, 0.3))
+    img = sitk.GetImageFromArray(hu)
+    img.CopyInformation(lbl)
+    case = Case(img, lbl)
+    t = {"fdi": 11, "apex": [3.0, 3.0, 1.5], "axis": [0.0, 0.0, 1.0], "length_mm": 15.0, "_cej_t": 9.0}
+    enamel = root_filling(case, {**t, "_cej_estimated": False})
+    assert enamel["kind"] == "root canal filling suspected" and "limited" not in enamel
+    assert enamel["closest_to_apex_mm"] == pytest.approx(1.5)
+    estimated = root_filling(case, {**t, "_cej_estimated": True})
+    assert estimated["kind"] == enamel["kind"] and estimated["limited"]["kind"] == ["cej_not_found"]
+
+
 def test_clinical_mode_has_no_experimental_signs(analysis):
     assert analysis["mode"] == "clinical" and "research_use_only" not in analysis
     assert all("periapical" not in t for t in analysis["teeth"].values())
