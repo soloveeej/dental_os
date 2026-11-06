@@ -17,10 +17,25 @@ def test_fusion_recovers_transform(phantom, analysis, tmp_path):
         assert res[jaw]["crown_fit_median_mm"] < 0.25
         assert not res[jaw]["numbering_disagreements"]
     # planner export in the scan frame: apex = T @ apex_cbct
-    t = res["planner"]["teeth"]["11"]
+    pl = res["planner"]
+    t = pl["teeth"]["11"]
     apex_cbct = np.array(analysis["teeth"][11]["apex"])
     assert np.linalg.norm(np.array(t["apex"]) - (T[:3, :3] @ apex_cbct + T[:3, 3])) < 0.5
     assert (tmp_path / "out" / "PH_11_root.stl").exists()
+    # format version and provenance; no movement envelope before approval and review (R-MIG-01)
+    assert pl["schema_version"] == "planner_export.v1" and pl["provenance"]["inputs"]["labels_sha256"]
+    for f, item in pl["teeth"].items():
+        env = item["envelope_mm"]
+        assert all(v is None for side in ("buccal", "lingual") for v in env[side].values()), f
+        assert item["not_assessed"]["envelope_mm"] == ["param_pending:envelope_margin_mm"], f
+    # crowned 16: the CEJ was not found, so its crown/root boundary is estimated (R-MIG-02, R-FUS-02)
+    assert t["boundary_estimated"] is False and t["files"]["root_boundary"] == "cej_enamel"
+    t16 = pl["teeth"]["16"]
+    assert t16["boundary_estimated"] is True and t16["limited"]["root_boundary"] == ["cej_not_found"]
+    assert t16["root_length_mm"] is None and "cej_not_found" in t16["not_assessed"]["root_length_mm"]
+    assert b"boundary_estimated" in (tmp_path / "out" / "PH_16_root.stl").read_bytes()[:80]
+    assert b"boundary_estimated" not in (tmp_path / "out" / "PH_11_root.stl").read_bytes()[:80]
+    assert 16 in res["boundary_estimated"] and 11 not in res["boundary_estimated"]
 
 
 def test_numbering_from_scan(phantom, tmp_path):
@@ -33,6 +48,9 @@ def test_numbering_from_scan(phantom, tmp_path):
     res = fuse(bad, [tmp_path / "scan"], tmp_path / "out", "PH", log=lambda *a: None)
     dis = {(d["scan"], d["cbct"]) for d in res["upper"]["numbering_disagreements"]}
     assert dis == {(12, 13), (13, 12)}
+    # numbering pass without the analysis: no planner export (its statuses come from the analysis)
+    assert res["planner"] is None and not (tmp_path / "out" / "PH_planner_scan_frame.json").exists()
+    assert (tmp_path / "out" / "PH_fusion.json").exists()
     fixed, changes = renumber_from_scan(bad, res)
     arr = sitk.GetArrayFromImage(fixed)
     assert np.array_equal(arr == 12, sitk.GetArrayFromImage(phantom.labels) == 12)

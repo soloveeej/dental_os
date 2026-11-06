@@ -1,0 +1,110 @@
+# Reason codes of dental-ct outputs (phase 2, section 2.4) with the report texts.
+# Kept in sync by hand with tools/schemas/reasons.py, the dictionary the schemas are built from;
+# tests/test_v0_fixes.py checks that both agree. Codes ending in ':' take a suffix
+# (parameter name, input id, structure, QA check, kind, plugin); '…' in a text is replaced by it.
+schema_version: 1
+reasons:
+  below_resolution:
+    requirement: R-MEAS-02
+    uk: не визначено (нижче межі роздільності)
+    en: not determined (below resolution limit)
+  cej_not_found:
+    requirement: R-LMK-01
+    uk: не визначено (ЕЦМ не знайдено)
+    en: not determined (CEJ not found)
+  restoration_covers_cej:
+    requirement: R-LMK-01, R-PER-01
+    uk: не визначено (ЕЦМ під реставрацією)
+    en: not determined (CEJ covered by a restoration)
+  mixed_dentition:
+    requirement: R-QA-08
+    uk: не оцінено (модель без тимчасових класів)
+    en: not assessed (model has no primary-tooth classes)
+  out_of_fov:
+    requirement: R-QA-06
+    uk: не оцінено (поза полем зору)
+    en: not assessed (outside the field of view)
+  truncated:
+    requirement: R-QA-06
+    uk: обмежено (обрізано краєм поля зору)
+    en: limited (cut by the edge of the field of view)
+  metal_artifact:
+    requirement: R-QA-05
+    uk: обмежено або не оцінено (металевий артефакт)
+    en: limited or not assessed (metal artefact)
+  qa_rejected:
+    requirement: R-QA-14
+    uk: не оцінено (знімок відхилено контролем якості)
+    en: not assessed (scan rejected by quality control)
+  modality_mdct:
+    requirement: R-QA-13
+    uk: 'обмежено (МСКТ: у цій версії без клінічних тверджень)'
+    en: 'limited (MDCT: no clinical claims in this version)'
+  low_confidence:
+    requirement: R-GEN-02, R-FND-06
+    uk: обмежено або не оцінено (низька впевненість)
+    en: limited or not assessed (low confidence)
+  uncertainty_uncalibrated:
+    requirement: R-MEAS-03, R-FND-06
+    uk: не оцінено (невизначеність ще не калібровано)
+    en: not assessed (uncertainty not yet calibrated)
+  review_rejected:
+    requirement: R-REV-01
+    uk: відхилено лікарем
+    en: rejected by the reviewing clinician
+  migrated_from_v0:
+    requirement: R-EXP-07
+    uk: обмежено (перенесено з v0)
+    en: limited (migrated from v0)
+  no_v3_counterpart:
+    requirement: R-EXP-07
+    uk: не оцінено (немає відповідника у v1)
+    en: not assessed (no counterpart in v1)
+  awaiting_review:
+    requirement: R-REV-01
+    uk: очікує перевірки лікарем
+    en: awaiting review by the clinician
+  research_only:
+    requirement: R-GEN-10
+    uk: лише для дослідження
+    en: research use only
+  orientation_unconfirmed:
+    requirement: R-QA-04
+    uk: не оцінено (орієнтацію знімка не підтверджено)
+    en: not assessed (scan orientation not confirmed)
+  no_scan:
+    requirement: R-FUS-01, R-LMK-05
+    uk: не оцінено (немає внутрішньоротового скану)
+    en: not assessed (no intra-oral scan)
+  not_in_release:
+    requirement: R-RAD-02
+    uk: не оцінюється в цій версії
+    en: not assessed in this version
+  not_in_request:
+    requirement: R-REP-03
+    uk: не запитано
+    en: not requested
+  'param_pending:':
+    requirement: R-GEN-03
+    uk: параметр «…» ще не затверджено
+    en: parameter '…' not yet approved
+  'dependency:':
+    requirement: R-MEAS-08
+    uk: не оцінено (залежить від «…»)
+    en: not assessed (depends on '…')
+  'no_class:':
+    requirement: R-QA-06, R-SEG-05
+    uk: не оцінено (модель не має класу «…»)
+    en: not assessed (model has no class for '…')
+  'qa_limited:':
+    requirement: R-QA-14
+    uk: 'обмежено (контроль якості: …)'
+    en: 'limited (quality control: …)'
+  'ood:':
+    requirement: R-QA-15
+    uk: 'обмежено або не оцінено (поза навчальними даними: …)'
+    en: 'limited or not assessed (outside training data: …)'
+  'plugin_error:':
+    requirement: R-PLG-01
+    uk: не оцінено (помилка модуля «…»)
+    en: not assessed (module '…' failed)

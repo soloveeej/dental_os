@@ -15,6 +15,7 @@ import numpy as np
 
 from .. import labels as L
 from ..geometry import Arch, fit_plane, unit
+from ..params import Params, load_params
 
 
 @dataclass
@@ -49,7 +50,7 @@ class JawFrame:
         """In-plane unit vectors (mesial, buccal) at the arch position of point ``p``."""
         if self.arch is None:
             s = float(self.to2d(p)[0][0])
-            t2 = np.array([1.0, 0.0])
+            t2 = np.array([1.0, 0.0])  # numeric
         else:
             s_abs = float(self.arch.project(self.to2d(p))[0][0])
             s = s_abs - self.s_mid
@@ -76,53 +77,57 @@ class JawFrame:
                 "teeth_used": self.tips_used, "plane_rms_mm": round(self.plane_rms, 2)}
 
 
-def build_jaw_frame(jaw: str, geo: dict[int, dict]) -> JawFrame | None:
+def build_jaw_frame(jaw: str, geo: dict[int, dict], P: Params | None = None) -> JawFrame | None:
     """Plane through crown tips of teeth 1-7 (robust: impacted teeth fall out), arch through crown
-    centres.  ``geo``: per-tooth raw geometry with 'crown_tip', 'crown_center', 'centroid'."""
-    cand = [f for f in geo if L.jaw_of(f) == jaw and L.position(f) <= 7]
-    if len(cand) < 3:
+    centres.  ``geo``: per-tooth raw geometry with 'crown_tip', 'crown_center', 'centroid'.  The plane needs
+    ``min_teeth_plane`` teeth (protective); the outlier rule is ``plane_fit``."""
+    P = P or load_params()
+    fit = P["plane_fit"]
+    need = P["min_teeth_plane"]
+    cand = [f for f in geo if L.jaw_of(f) == jaw and L.position(f) <= 7]  # numeric: FDI position
+    if len(cand) < need:
         cand = [f for f in geo if L.jaw_of(f) == jaw]
-    if len(cand) < 3:
+    if len(cand) < need:
         return None
     tips = np.array([geo[f]["crown_tip"] for f in cand])
-    c, n = fit_plane(tips, trim=2.5)
+    c, n = fit_plane(tips, trim=fit["trim_mm"])
     if n[2] < 0:
         n = -n
     d = np.abs((tips - c) @ n)
-    keep = [f for f, di in zip(cand, d) if di <= max(3.0, np.percentile(d, 75))]
-    if len(keep) >= 3:
-        c, n = fit_plane(np.array([geo[f]["crown_tip"] for f in keep]), trim=2.5)
+    keep = [f for f, di in zip(cand, d) if di <= max(fit["outlier_mm"], np.percentile(d, fit["outlier_percentile"]))]
+    if len(keep) >= need:
+        c, n = fit_plane(np.array([geo[f]["crown_tip"] for f in keep]), trim=fit["trim_mm"])
         if n[2] < 0:
             n = -n
     rms = float(np.sqrt(np.mean(((np.array([geo[f]["crown_tip"] for f in keep]) - c) @ n) ** 2)))
-    post = np.array([0.0, 1.0, 0.0])
+    post = np.array([0.0, 1.0, 0.0])  # numeric
     post = unit(post - n * (post @ n))
     left = unit(np.cross(post, n))
     centres = np.array([geo[f]["crown_center"] for f in keep])
     fr = JawFrame(jaw, c, n, left, post, None, 0.0, sorted(keep), rms)
-    if len(keep) >= 4:
+    if len(keep) >= fit["min_teeth_arch"]:
         xy = fr.to2d(centres)
         try:
             fr.arch = Arch(xy)
         except Exception:  # noqa: BLE001
             fr.arch = None
     if fr.arch is not None:
-        q = 1 if jaw == "upper" else 4
+        q = 1 if jaw == "upper" else 4  # numeric: FDI quadrant
         a, b = q * 10 + 1, (q + 1 if jaw == "upper" else q - 1) * 10 + 1
         if a in geo and b in geo:
-            mid = 0.5 * (geo[a]["crown_center"] + geo[b]["crown_center"])
+            mid = 0.5 * (geo[a]["crown_center"] + geo[b]["crown_center"])  # numeric
             fr.s_mid = float(fr.arch.project(fr.to2d(mid))[0][0])
         else:
             fr.s_mid = float(np.interp(fr.arch.x0, fr.arch.xs, fr.arch.s))
     return fr
 
 
-def build_frames(geo: dict[int, dict]) -> dict:
-    frames = {jaw: build_jaw_frame(jaw, geo) for jaw in ("upper", "lower")}
+def build_frames(geo: dict[int, dict], P: Params | None = None) -> dict:
+    frames = {jaw: build_jaw_frame(jaw, geo, P) for jaw in ("upper", "lower")}
     out = {"upper": frames["upper"], "lower": frames["lower"], "inter_plane_angle_deg": None}
     if frames["upper"] is not None and frames["lower"] is not None:
         cosang = abs(float(frames["upper"].n_sup @ frames["lower"].n_sup))
-        out["inter_plane_angle_deg"] = round(float(np.degrees(np.arccos(min(1.0, cosang)))), 1)
+        out["inter_plane_angle_deg"] = round(float(np.degrees(np.arccos(min(1.0, cosang)))), 1)  # numeric
     return out
 
 

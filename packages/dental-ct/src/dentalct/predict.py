@@ -121,8 +121,9 @@ def segment(img: sitk.Image, model, roi: bool = True, log=print) -> SegResult:
     import torch
 
     t0 = time.time()
-    info: dict = {"model": model.source, "model_kind": model.kind, "folds": model.folds,
-                  "input": image_info(img), "warnings": []}
+    info: dict = {"model": Path(str(model.source)).name, "model_kind": model.kind, "folds": model.folds,
+                  "model_sha256": getattr(model, "weights_sha256", None),
+                  "device": getattr(model, "device", None), "input": image_info(img), "warnings": []}
     air = (model.intensity_reference or {}).get("air", -1000.0) or -1000.0
     prep = prepare_volume(img, reference=model.intensity_reference, standardize=True)
     info["preprocess"] = prep.info
@@ -167,15 +168,19 @@ def class_volumes(lbl: np.ndarray, spacing_xyz) -> dict[int, float]:
 
 
 def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi: bool = True,
-                     postprocess: bool = True, log=print) -> dict:
-    """Segment one volume and write ``<case>_image.nii.gz``, ``<case>_labels.nii.gz`` and
-    ``<case>_segmentation.json`` to ``out_dir``."""
+                     postprocess: bool = True, log=print, study=None) -> dict:
+    """Segment one volume and write ``<ID>_image.nii.gz``, ``<ID>_labels.nii.gz`` and
+    ``<ID>_segmentation.json`` to ``out_dir`` (``<ID>`` = the study's file stem, ``case_id``)."""
+    from . import provenance as PV
+    from .ids import as_study_id
     from .postprocess import postprocess_labels
 
     input_path = Path(input_path)
-    case_id = case_id or input_path.name.split(".")[0]
+    sid = as_study_id(study if study is not None else (case_id or input_path.name.split(".")[0]))
+    case_id = case_id or sid.file_stem
     out = Path(out_dir)
     img = read_image(input_path)
+    input_sha = PV.image_digest(img)
     res = segment(img, model, roi=roi, log=log)
     lbl = res.labels
     if postprocess:
@@ -190,6 +195,14 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     write_image(lbl, out / f"{case_id}_labels.nii.gz")
     (out / "dentalct_colors.ctbl").write_text(
         L.slicer_color_table(values=[int(v) for v in model.index_to_value if v]), encoding="utf-8")
-    write_json(out / f"{case_id}_segmentation.json", res.info)
+    res.info["provenance"] = {
+        "software": {"name": "dental-ct", "version": PV.software_version()},
+        "model": {"sha256": res.info.get("model_sha256"), "kind": res.info.get("model_kind"),
+                  "file": res.info.get("model"), "folds": res.info.get("folds"), "device": res.info.get("device")},
+        "inputs": {"input_sha256": input_sha, "image_sha256": PV.image_digest(res.image),
+                   "labels_sha256": PV.image_digest(lbl)}}
+    doc = {"schema_version": PV.SCHEMA["segmentation"], "study_id": sid.study_id,
+           "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, **res.info}
+    write_json(out / f"{case_id}_segmentation.json", doc)
     return {"image": str(out / f"{case_id}_image.nii.gz"),
             "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info}

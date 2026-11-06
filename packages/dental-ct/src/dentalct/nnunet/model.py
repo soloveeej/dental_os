@@ -14,6 +14,7 @@ The network is built straight from the plans, so inference does not need our tra
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import tempfile
@@ -43,6 +44,19 @@ class LoadedModel:
     folds: list
     source: str
     meta: dict = field(default_factory=dict)
+    weights_sha256: str | None = None   # sha256 over the weight files used (provenance, R-GEN-06)
+    device: str = "cpu"
+
+
+def weights_digest(files) -> str:
+    """sha256 over the bytes of the weight files, in name order (provenance of every output)."""
+    h = hashlib.sha256()
+    for f in sorted(Path(x) for x in files):
+        h.update(f.name.encode())
+        with open(f, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    return h.hexdigest()
 
 
 class ModelError(RuntimeError):
@@ -151,13 +165,14 @@ def load_model(path, device: str = "cpu", folds=None, checkpoint: str = "checkpo
     meta = json.loads((d / "model.json").read_text()) if (d / "model.json").exists() else {}
 
     # weights: exported model or nnU-Net folds
-    params, trainer_name, mirror_axes, used_folds = [], None, None, []
+    params, trainer_name, mirror_axes, used_folds, used_files = [], None, None, [], []
     if any(d.glob("weights_fold_*.pth")):
         files = sorted(d.glob("weights_fold_*.pth"))
         if folds is not None:
             files = [f for f in files if f.stem.replace("weights_fold_", "") in {str(x) for x in folds}]
         for f in files:
             ck = safe_torch_load(f, allow_pickle=False)
+            used_files.append(f)
             params.append({k: v.float() for k, v in ck["network_weights"].items()})
             trainer_name = ck.get("trainer_name", trainer_name)
             mirror_axes = ck.get("inference_allowed_mirroring_axes", mirror_axes)
@@ -175,6 +190,7 @@ def load_model(path, device: str = "cpu", folds=None, checkpoint: str = "checkpo
                     continue
                 ck_path = alts[0]
             ck = safe_torch_load(ck_path, allow_pickle=allow_pickle)
+            used_files.append(ck_path)
             params.append(ck["network_weights"])
             trainer_name = ck.get("trainer_name", trainer_name)
             mirror_axes = ck.get("inference_allowed_mirroring_axes", mirror_axes)
@@ -216,7 +232,8 @@ def load_model(path, device: str = "cpu", folds=None, checkpoint: str = "checkpo
                        spacing_zyx=spacing_zyx, transpose_forward=tf,
                        norm_scheme=cm.normalization_schemes[0], norm_props=props,
                        intensity_reference=dataset_json.get("dentalct", {}).get("intensity_reference"),
-                       folds=used_folds, source=str(d), meta=meta)
+                       folds=used_folds, source=str(d), meta=meta, weights_sha256=weights_digest(used_files),
+                       device=str(dev))
 
 
 # ----------------------------------------------------------------------------------------------

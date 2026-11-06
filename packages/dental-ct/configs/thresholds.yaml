@@ -1,0 +1,833 @@
+# dental-ct parameters with a status (phase 2, section 2.5; R-GEN-03, R-MIG-09).
+#
+# Every threshold, norm, limit, margin and measurement-definition number the analysis reads lives here,
+# never in code.  `dentalct check-config` checks this file against the code.
+#
+#   kind      verdict    - a verdict, flag, class, relation or planner limit. While `pending` the verdict is
+#                          disabled (reason `param_pending:<name>`); the measurement itself is still computed.
+#             protective - limits what may be concluded (resolution limit, minimum teeth for a plane, QA flags).
+#                          While `pending` it ACTS with its conservative start value; an output it limited also
+#                          gets `param_pending:<name>`. Approval can change its value, never switch it off.
+#             model      - a parameter of a model estimate (centre of resistance). The value is computed and the
+#                          output is `limited` with `param_pending:<name>` until approved.
+#             technical  - an internal parameter of an algorithm. It acts with its v0 value; the validation of
+#                          phase 4 justifies it and an engineer approves it.
+#   source    where the number is supported: a reference with DOI, or `verify` (no confirmed source). Every
+#             start value below is the v0 value (archive of 30.10.2026), except the three thresholds of OQ8 a
+#             (see start_value); phase 1, section 7 checked them.
+#   status    pending | approved.  Approval sets status, approved_by (user id of a clinician; engineer for
+#             `technical`) and approved_at (YYYY-MM-DD, quoted or not).  All parameters start as `pending` (A39).
+#   start_value  the value the parameter starts with: the v0 number, or for the three thresholds phase 1
+#             recommended changing from the sources, the recommended number (OQ8 a). While `pending`, `value` must
+#             equal `start_value` - a change of value is an approval decision; `check-config` and every run refuse
+#             anything else.  A protective parameter cannot be switched off (its numbers stay above 0).
+#   label_uk  the name the report shows.
+schema_version: 1
+parameters:
+
+  # ------------------------------------------------------------------ resolution and planes (protective)
+  resolution_limit_mm:
+    value: {voxels: 2, device_phantom_mm: null, floor_mm: 0.6}
+    start_value: {voxels: 2, device_phantom_mm: null, floor_mm: 0.6}
+    unit: mm
+    kind: protective
+    used_by: [M30, M32, M33, M56, M72, M80, M03, M06]
+    source: "floor: Rédua 2020, doi:10.1111/ocr.12343; voxels: verify"
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: межа роздільності
+    note: >-
+      Limit = the largest of: `voxels` x the coarser of the native and the analysis voxel, the device resolution
+      from the phantom (none measured yet), `floor_mm`. Thicknesses and smallest distances below it are "not
+      determined", never 0 mm (R-MEAS-02). Phase 1, section 7.1, items 11-12.
+  min_teeth_plane:
+    value: 3
+    start_value: 3
+    unit: count
+    kind: protective
+    used_by: [L24]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменша кількість зубів для оклюзійної площини
+    note: >-
+      v0: the plane of a jaw needs crown tips of at least 3 teeth (1-7, else any). Phase 2 (section 2.1) plans a
+      stricter rule for v1 (3 teeth on both sides of the arch); not applied in v0.
+  below_plane_skip_mm:
+    value: 4.0
+    start_value: 4.0
+    unit: mm
+    kind: protective
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: зуб глибше під оклюзійною площиною — без вимірів кістки
+    note: >-
+      A tooth whose crown tip lies more than this below its occlusal plane gets no bone envelope (and, in
+      research mode, no periapical check). Phase 1, section 7.2, item 4 (the same v0 number as `impacted_depth_mm`).
+
+  # ------------------------------------------------------------------ bone (verdicts)
+  thin_bone_flag_mm:
+    value: 0.5
+    start_value: 0.5
+    unit: mm
+    kind: verdict
+    used_by: [M30]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: прапорець «тонка кістка — обмежити переміщення»
+    note: >-
+      v0 flag "bone < 0.5 mm: limit root movement towards it". Below the resolution limit the thickness is not
+      determined anyway. Phase 1, section 7.2, item 1.
+  envelope_margin_mm:
+    value: 0.5
+    start_value: 0.5
+    unit: mm
+    kind: verdict
+    used_by: [X06, M31]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: запас до кортикальної пластинки для меж переміщень
+    note: >-
+      v0 envelope = thickness - 0.5 mm per side and level. No direct source (phase 1, section 7.1, item 3). Until
+      approved and the tooth is reviewed, `envelope_mm` = null (R-MIG-01, R-FUS-04).
+  dehiscence_cej_margin_mm:
+    value: 2.5
+    start_value: 2.5
+    unit: mm
+    kind: verdict
+    used_by: [F08]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: дегісценція — край кістки нижче ЕЦМ
+    note: >-
+      v0: margin more than 2.5 mm below the CEJ AND more than `dehiscence_below_crest_mm` below the interproximal
+      crest. Sources mostly use > 2 mm from the CEJ; the 2.5 + 1.5 combination was not found (phase 1, 7.1, item 4).
+  dehiscence_below_crest_mm:
+    value: 1.5
+    start_value: 1.5
+    unit: mm
+    kind: verdict
+    used_by: [F08]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: дегісценція — край кістки нижче міжзубного гребеня
+    note: Second criterion of the v0 dehiscence rule (phase 1, section 7.1, item 4).
+  fenestration_min_mm:
+    value: 2.2
+    start_value: 2.2
+    unit: mm
+    kind: verdict
+    used_by: [F09]
+    source: "Sun 2015, doi:10.1016/j.ajodo.2014.10.032"
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: фенестрація — ділянка без кістки довша за
+    note: >-
+      OQ8 a: the value phase 1 recommends (7.1, item 5) instead of v0's >= 1 mm: the ROC optimum against direct
+      surgical measurement. Shorter stretches from `fenestration_suspect_min_mm` are only a suspicion.
+  fenestration_suspect_min_mm:
+    value: 1.0
+    start_value: 1.0
+    unit: mm
+    kind: verdict
+    used_by: [F09]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: «підозра на фенестрацію» — ділянка без кістки від
+    note: The v0 fenestration threshold, kept as the lower tier (phase 1, 7.1, item 5).
+  bone_margin_min_run_mm:
+    value: 1.0
+    start_value: 1.0
+    unit: mm
+    kind: technical
+    used_by: [F08, M51]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: край кістки — найкоротша покрита кісткою ділянка
+    note: >-
+      The bone margin below the CEJ is the first level covered by bone for this length (v0 used the fenestration
+      threshold for it); separate, so that approving a fenestration threshold does not move a measurement.
+  bone_loss_flag_mm:
+    value: 2.5
+    start_value: 2.5
+    unit: mm
+    kind: verdict
+    used_by: [M51]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: прапорець «можлива втрата кістки» (ЕЦМ → гребінь)
+    note: >-
+      v0 flag when CEJ -> crest > 2.5 mm (CEJ from enamel only). Its text named a "norm up to ~2 mm", another
+      number without a source (phase 1, section 7.2, item 3).
+  short_root_ratio:
+    value: 1.0
+    start_value: 1.0
+    unit: ratio
+    kind: verdict
+    used_by: [M27]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: прапорець «корінь коротший за коронку»
+    note: v0 flag when crown/root > 1.0 (CEJ from enamel only).
+  root_proximity_attention_mm:
+    value: 0.8
+    start_value: 0.8
+    unit: mm
+    kind: verdict
+    used_by: [M32]
+    source: "Kim 2008, doi:10.1902/jop.2008.070477"
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: корені близько — «увага»
+    note: >-
+      OQ8 a: phase 1 (7.1, item 6) recommends < 0.8 mm "attention" (Kim 2008) instead of v0's 0.3 mm, at which
+      there is no bone between the roots any more. Below the resolution limit only "possible contact" is reported.
+  root_proximity_critical_mm:
+    value: 0.5
+    start_value: 0.5
+    unit: mm
+    kind: verdict
+    used_by: [M32]
+    source: "Heins 1986, doi:10.1177/00220345860650061901"
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: корені близько — «критично» (губчастої кістки немає)
+    note: >-
+      OQ8 a (phase 1, 7.1, item 6). It is below the resolution limit of most scans (at least 0.6 mm), where a
+      measured value cannot exist: there the pair is "not determined - possible contact".
+  black_triangle_risk_mm:
+    value: 5.0
+    start_value: 5.0
+    unit: mm
+    kind: verdict
+    used_by: [M56]
+    source: "Tarnow 1992, doi:10.1902/jop.1992.63.12.995"
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: ризик «чорного трикутника» (контакт → гребінь більше за)
+    note: >-
+      OQ8 a: phase 1 (7.1, item 7) recommends > 5 mm "risk" (at 6 mm the papilla is missing in about 44 % of
+      sites) instead of v0's > 6 mm. Up to this value the papilla is almost always present.
+  black_triangle_high_mm:
+    value: 7.0
+    start_value: 7.0
+    unit: mm
+    kind: verdict
+    used_by: [M56]
+    source: "Tarnow 1992, doi:10.1902/jop.1992.63.12.995"
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: високий ризик «чорного трикутника» (контакт → гребінь від)
+    note: >-
+      OQ8 a (phase 1, 7.1, item 7) - from 7 mm the papilla is missing in at least 73 % of sites.
+
+  # ------------------------------------------------------------------ structures (verdicts)
+  canal_contact_mm:
+    value: 0.3
+    start_value: 0.3
+    unit: mm
+    kind: verdict
+    used_by: [M72, F10]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: корінь — канал нижньощелепного нерва, «контакт»
+    note: >-
+      v0 "contact" at <= 0.3 mm (about one voxel). This is below every resolution limit, so after R-MIG-12 a
+      contact can only be a suspicion ("not determined - possible contact"). Phase 1, section 7.2, item 5.
+  canal_close_mm:
+    value: 2.0
+    start_value: 2.0
+    unit: mm
+    kind: verdict
+    used_by: [M72, F10]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: корінь — канал, «близько»
+    note: v0 "close" at <= 2 mm (confirm_by_clinician; phase 1, section 7.2, item 5).
+  sinus_contact_mm:
+    value: 0.3
+    start_value: 0.3
+    unit: mm
+    kind: verdict
+    used_by: [M80, F11]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: корінь — пазуха, «контакт»
+    note: Same v0 number as `canal_contact_mm`.
+  sinus_close_mm:
+    value: 2.0
+    start_value: 2.0
+    unit: mm
+    kind: verdict
+    used_by: [M80, F11]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: корінь — пазуха, «близько»
+    note: Same v0 number as `canal_close_mm`.
+  impacted_depth_mm:
+    value: 4.0
+    start_value: 4.0
+    unit: mm
+    kind: verdict
+    used_by: [F02]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: «нижче оклюзійної площини» (непрорізаний, ретенований)
+    note: v0 class when the crown tip is more than 4 mm below the occlusal plane (phase 1, section 7.2, item 4).
+  winter_class_deg:
+    value: {vertical_max: 10.0, mesioangular_max: 80.0, horizontal_max: 100.0}
+    start_value: {vertical_max: 10.0, mesioangular_max: 80.0, horizontal_max: 100.0}
+    unit: deg
+    kind: verdict
+    used_by: [M70]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: класи Winter (межі кутів)
+    note: >-
+      v0: vertical within +-10 deg, mesioangular 10-80, horizontal 80-100, above 100 inverted, below -10
+      distoangular. The angle limits were not checked in the primary source (phase 1, section 7.2, item 6).
+  pell_gregory_depth_mm:
+    value: 1.0
+    start_value: 1.0
+    unit: mm
+    kind: verdict
+    used_by: [M71]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: глибина за Pell–Gregory (допуск класу A)
+    note: >-
+      v0: A - the tip of 8 not lower than the tip of 7 minus 1 mm; B - not lower than the CEJ of 7; else C.
+      Class B needs the CEJ of 7 from enamel (phase 1, section 7.2, item 7).
+  implant_canal_margin_mm:
+    value: 2.0
+    start_value: 2.0
+    unit: mm
+    kind: verdict
+    used_by: [M10]
+    source: "Greenstein 2006, doi:10.1902/jop.2006.060197"
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: запас до каналу нижньощелепного нерва
+    note: >-
+      OQ8 a clarification: measured from the coronal edge of the canal (the column stops at the first point this
+      close to the canal mask; phase 1, 7.1, item 8). Gives `available_length_mm`.
+  implant_sinus_margin_mm:
+    value: 1.0
+    start_value: 1.0
+    unit: mm
+    kind: verdict
+    used_by: [M10]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: запас до дна пазухи
+    note: A planning convention, no direct source (phase 1, section 7.1, item 8; confirm_by_clinician).
+  tad_min_space_mm:
+    value: 3.0
+    start_value: 3.0
+    unit: mm
+    kind: verdict
+    used_by: [M33]
+    source: "Chaimanee 2011, doi:10.2319/061710-111.1"
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: мінігвинт — придатне місце (міжкореневий проміжок)
+    note: >-
+      OQ8 a clarification (phase 1, 7.1, item 9): levels are counted from the interdental crest (as here), and the
+      threshold should follow the screw diameter d: d + 2 x 1 mm (Poggio 2006) or d + 2 x 2 mm (Liou 2004). The
+      screw diameter is your choice when approving; 3.0 mm is the source value for a typical screw.
+  tad_borderline_mm:
+    value: 2.5
+    start_value: 2.5
+    unit: mm
+    kind: verdict
+    used_by: [M33]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: мінігвинт — «межове» місце
+    note: Phase 1, section 7.2, item 9.
+  tad_suitability_levels_mm:
+    value: [4.0, 6.0]
+    start_value: [4.0, 6.0]
+    unit: mm
+    kind: verdict
+    used_by: [M33]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: мінігвинт — рівні для висновку про придатність
+    note: v0 judges the smallest inter-radicular distance at 4 and 6 mm below the interdental crest.
+  airway_mcsa_flag_mm2:
+    value: 80.0
+    start_value: 80.0
+    unit: mm2
+    kind: verdict
+    used_by: [M85, F21]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: прапорець «мала площа перерізу глотки»
+    note: Phase 1, section 7.2, item 2.
+
+  # ------------------------------------------------------------------ model estimates
+  cres_root_fraction_single_root:
+    value: 0.35
+    start_value: 0.35
+    unit: fraction
+    kind: model
+    used_by: [L20]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: центр опору однокореневого зуба (частка кореня в кістці від гребеня)
+    note: Phase 1, section 7.1, item 10 (Tanne 1988 gives 0.24, Yoshida 2001 about 1/3).
+  cres_root_fraction_multi_root:
+    value: 0.25
+    start_value: 0.25
+    unit: fraction
+    kind: model
+    used_by: [L20]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: центр опору багатокореневого зуба (частка кореня в кістці від гребеня)
+    note: No fixed percentage for multi-rooted teeth in the sources (phase 1, section 7.1, item 10).
+
+  # ------------------------------------------------------------------ technical: teeth, CEJ, crest
+  min_tooth_voxels:
+    value: 30
+    start_value: 30
+    unit: count
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменший зуб (вокселів) для вимірів
+  axis_definition:
+    value: {coronal_fraction: 0.3, apical_root_fraction: 0.4, root_piece_min_mm3: 2.0, apex_cap_mm: 0.5,
+            tip_cap_mm: 0.5, upright_cos: 0.5, bulk_percentiles: [15, 85]}
+    start_value: {coronal_fraction: 0.3, apical_root_fraction: 0.4, root_piece_min_mm3: 2.0, apex_cap_mm: 0.5, tip_cap_mm: 0.5, upright_cos: 0.5, bulk_percentiles: [15, 85]}
+    unit: mixed
+    kind: technical
+    used_by: [L15, L18]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: вісь, верхівки й кінчик коронки
+    note: >-
+      Axis from the apex (mean of the apices) to the centre of the coronal 30 % of the tooth; roots = connected
+      pieces of the apical 40 % (pieces under 2 mm3 ignored); apex and crown tip = means of the last 0.5 mm. A
+      tooth whose principal axis makes less than acos(0.5) with the jaw direction is upright; else the crown is
+      the bulkier end (15th / 85th percentiles).
+  crest_contact_tolerance_mm:
+    value: 0.65
+    start_value: 0.65
+    unit: mm
+    kind: technical
+    used_by: [M51, M30]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: гребінь — відстань поверхні кореня до кістки, що вважається контактом
+    note: No source defines the crest this way; CBCT locates the crest to about 0.6-0.8 mm (phase 1, 7.1, item 1).
+  crest_rule:
+    value: {contact_fraction: 0.5, min_run_mm: 1.0, run_agreement: 0.75}
+    start_value: {contact_fraction: 0.5, min_run_mm: 1.0, run_agreement: 0.75}
+    unit: mixed
+    kind: technical
+    used_by: [M51, M30]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: гребінь — правило рівня контакту
+    note: >-
+      Crest of a sector = scanning from the crown down, the first level where at least half of the surface is in
+      contact and 75 % of the bins of a 1 mm run agree (phase 1, section 7.2, item 12).
+  pdl_gap_max_mm:
+    value: 0.8
+    start_value: 0.8
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найбільша щілина корінь → кістка (періодонт)
+    note: Root surface -> bone gap still counted as "bone present"; also bridged on the transverse rays.
+  cej_enamel_rule:
+    value: {high_grey: 250.0, high_noise_k: 6.0, medium_grey: 120.0, medium_noise_k: 3.0, edge_fraction: 0.5,
+            crown_start_below_tip_mm: 1.0, crown_span_fraction: 0.6, root_window_fraction: [0.3, 0.55],
+            min_bins: 8, run_bins: 3}
+    start_value: {high_grey: 250.0, high_noise_k: 6.0, medium_grey: 120.0, medium_noise_k: 3.0, edge_fraction: 0.5, crown_start_below_tip_mm: 1.0, crown_span_fraction: 0.6, root_window_fraction: [0.3, 0.55], min_bins: 8, run_bins: 3}
+    unit: mixed
+    kind: technical
+    used_by: [L14]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: ЕЦМ за емаллю (контраст і вікна пошуку)
+    note: >-
+      Contrast enamel - root dentine above max(250; 6 x noise) grey units = high confidence, above max(120; 3 x
+      noise) = medium; below that the CEJ is not found. Grey units depend on the device (QA17). Phase 1, 7.2, item 11.
+  fallback_cej:
+    value: {above_crest_mm: 1.5, below_tip_min_mm: 1.0, cap_below_tip_mm: 0.5}
+    start_value: {above_crest_mm: 1.5, below_tip_min_mm: 1.0, cap_below_tip_mm: 0.5}
+    unit: mm
+    kind: technical
+    used_by: [L14, S05]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: запасний ЕЦМ (лише для внутрішнього поділу коронка/корінь)
+    note: >-
+      When the CEJ is not found: crest + 1.5 mm (phase 1, 7.1, item 2), else the typical crown height. Since
+      R-MIG-02 nothing is measured from it (`cej_not_found`); it only splits crown and root for the bone profile,
+      the root filling (whose class and extent are then `limited` with `cej_not_found`) and the fusion (which
+      marks that boundary `boundary_estimated`).
+  typical_crown_height_mm:
+    value: {1: 10.5, 2: 9.0, 3: 10.0, 4: 8.5, 5: 7.5, 6: 7.0, 7: 6.5, 8: 6.0}
+    start_value: {1: 10.5, 2: 9.0, 3: 10.0, 4: 8.5, 5: 7.5, 6: 7.0, 7: 6.5, 8: 6.0}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: типова висота коронки за позицією 1–8
+    note: Second fallback of the CEJ and the crown window of the enamel search (phase 1, section 7.2, item 10).
+
+  # ------------------------------------------------------------------ technical: bone
+  bone_levels_mm:
+    value: [3.0, 6.0, 9.0]
+    start_value: [3.0, 6.0, 9.0]
+    unit: mm
+    kind: technical
+    used_by: [M30]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: рівні товщини кістки нижче гребеня
+    note: Not standard levels; the literature uses 1/3/5 mm from the crest or 5/10 mm from the CEJ (phase 1, 7.1, item 3).
+  apical_bone_level_mm:
+    value: {above_apex_mm: 1.5, min_crest_height_mm: 2.0}
+    start_value: {above_apex_mm: 1.5, min_crest_height_mm: 2.0}
+    unit: mm
+    kind: technical
+    used_by: [M30]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: рівень товщини кістки біля верхівки
+    note: Thickness 1.5 mm above the apex, measured when the crest is more than 2 mm above the apex.
+
+  # ------------------------------------------------------------------ technical: sites and structures
+  ridge_width_levels_mm:
+    value: [1.0, 3.0, 5.0]
+    start_value: [1.0, 3.0, 5.0]
+    unit: mm
+    kind: technical
+    used_by: [M02]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: рівні ширини гребеня ділянки імплантації
+    note: Levels below the crest; confirm_by_clinician (OQ3; phase 1, section 7.2, item 8).
+  implant_min_space_mm:
+    value: 4.5
+    start_value: 4.5
+    unit: mm
+    kind: technical
+    used_by: [M01]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменший проміжок, що вважається ділянкою імплантації
+  implant_presence_mm:
+    value: 2.0
+    start_value: 2.0
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: імплант ближче за це до осі ділянки — «імплант є»
+  column_reach_mm:
+    value: 0.3
+    start_value: 0.3
+    unit: mm
+    kind: technical
+    used_by: [M03, M06]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: глибина, на якій стовпчик ділянки доходить до каналу чи пазухи
+    note: >-
+      Crest -> canal and crest -> sinus floor are the depths along the site column where it comes within this
+      distance of the structure mask (v0 used it for the sinus floor only).
+  typical_md_width_mm:
+    value:
+      upper: {1: 8.6, 2: 6.6, 3: 7.6, 4: 7.0, 5: 6.6, 6: 10.2, 7: 9.2, 8: 8.6}
+      lower: {1: 5.4, 2: 5.9, 3: 6.9, 4: 7.0, 5: 7.1, 6: 11.0, 7: 10.4, 8: 10.0}
+    start_value: {upper: {1: 8.6, 2: 6.6, 3: 7.6, 4: 7.0, 5: 6.6, 6: 10.2, 7: 9.2, 8: 8.6}, lower: {1: 5.4, 2: 5.9, 3: 6.9, 4: 7.0, 5: 7.1, 6: 11.0, 7: 10.4, 8: 10.0}}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: типові мезіодистальні ширини коронок
+    note: Positions of missing teeth along the arch (phase 1, section 7.2, item 8). Same table as geometry.TYPICAL_MD.
+  tad_levels_mm:
+    value: [2.0, 4.0, 6.0, 8.0]
+    start_value: [2.0, 4.0, 6.0, 8.0]
+    unit: mm
+    kind: technical
+    used_by: [M33]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: рівні міжкореневого проміжку для мінігвинтів
+    note: Below the interdental crest; confirm_by_clinician together with phase 1, section 7.1, item 9.
+  transverse_levels:
+    value: {furcation: 0.75, apical: 0.15}
+    start_value: {furcation: 0.75, apical: 0.15}
+    unit: fraction
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: рівні альвеолярної ширини (частка висоти гребеня над верхівкою)
+  airway_trim_fraction:
+    value: 0.05
+    start_value: 0.05
+    unit: fraction
+    kind: technical
+    used_by: [M85]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: відкинута частка довжини глотки з кожного кінця
+    note: The true minimum near the edge of the field of view or in the hypopharynx can drop out (phase 1, 7.2, item 16).
+
+  # ------------------------------------------------------------------ technical: findings
+  restoration_rule:
+    value: {min_mm3: 5.0, bridge_abutment_fraction: 0.25}
+    start_value: {min_mm3: 5.0, bridge_abutment_fraction: 0.25}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: коронки, мости, імпланти — найменший об'єм і опори мосту
+  root_filling_rule:
+    value: {grey_above_tooth_p95: 400.0, grey_min: 2500.0, min_mm3: 1.5, root_min_mm3: 1.0, min_extent_mm: 3.0}
+    start_value: {grey_above_tooth_p95: 400.0, grey_min: 2500.0, min_mm3: 1.5, root_min_mm3: 1.0, min_extent_mm: 3.0}
+    unit: mixed
+    kind: technical
+    used_by: [F06]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: пломбування каналу (поріг сірого, об'єм, протяжність)
+    note: A post is not told apart from a filling (phase 1, section 7.2, item 13).
+  periapical_rule:
+    value: {inner_radius_mm: 2.0, shell_mm: [3.5, 5.5], exclude_structures_within_mm: 1.0, min_bone_soft_grey: 150.0,
+            min_relative_drop: 0.5}
+    start_value: {inner_radius_mm: 2.0, shell_mm: [3.5, 5.5], exclude_structures_within_mm: 1.0, min_bone_soft_grey: 150.0, min_relative_drop: 0.5}
+    unit: mixed
+    kind: technical
+    used_by: [F12]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: темніша зона біля верхівки (лише режим «дослідження»)
+    note: Heuristic without validation; research mode only (R-MIG-04; phase 1, section 7.2, item 14).
+  grey_reference:
+    value: {soft_window: [-500.0, 300.0], bone_percentile: 90, tooth_percentile: 95}
+    start_value: {soft_window: [-500.0, 300.0], bone_percentile: 90, tooth_percentile: 95}
+    unit: grey
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: опорні рівні сірого пацієнта
+  plane_fit:
+    value: {trim_mm: 2.5, outlier_mm: 3.0, outlier_percentile: 75, min_teeth_arch: 4}
+    start_value: {trim_mm: 2.5, outlier_mm: 3.0, outlier_percentile: 75, min_teeth_arch: 4}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: оклюзійна площина й дуга (відкидання викидів)
+
+  pulp_min_mm3:
+    value: 1.0
+    start_value: 1.0
+    unit: mm3
+    kind: technical
+    used_by: [M63]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменший об'єм пульпи, що вважається знайденою
+    note: v0 counted the pulp of a tooth as found from 1 mm3. Below it the volume is not given.
+  inventory_min_teeth_jaw:
+    value: 4
+    start_value: 4
+    unit: count
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменша кількість зубів щелепи для переліку відсутніх
+    note: With fewer teeth in a jaw in the field of view, v0 lists no missing teeth for it.
+
+  # ------------------------------------------------------------------ fusion with the intra-oral scan
+  fusion_crown_margin_mm:
+    value: 0.5
+    start_value: 0.5
+    unit: mm
+    kind: technical
+    used_by: [X01, S05]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: «коронка» КПКТ для суміщення — вище ЕЦМ на
+    note: Phase 1, section 7.2, item 15. With an estimated CEJ the boundary is marked `boundary_estimated`.
+  fusion_root_above_cej_mm:
+    value: 1.0
+    start_value: 1.0
+    unit: mm
+    kind: technical
+    used_by: [X03]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: модель кореня для планувальника — до ЕЦМ плюс
+  crown_root_split_fraction:
+    value: 0.6
+    start_value: 0.6
+    unit: fraction
+    kind: technical
+    used_by: [X01, S05]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: межа коронки й кореня без ЕЦМ (частка довжини зуба від верхівки)
+    note: Used when no analysis gave a CEJ (fusion before the analysis, root filling of a tooth without a frame).
+  fusion_initial_inlier_mm:
+    value: 2.5
+    start_value: 2.5
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: суміщення за номерами — допуск центрів коронок
+  fusion_numbering_vote:
+    value: {distance_mm: 0.6, min_fraction: 0.3}
+    start_value: {distance_mm: 0.6, min_fraction: 0.3}
+    unit: mixed
+    kind: technical
+    used_by: [X02]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: нумерація зі скану — голосування точок коронки
+  fusion_crown_fit_flag_mm:
+    value: 0.3
+    start_value: 0.3
+    unit: mm
+    kind: protective
+    used_by: [X01]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: позначка «коронка скану сідає гірше»
+  fusion_moved_flag:
+    value: {moved_mm: 0.5, rotated_deg: 2.0}
+    start_value: {moved_mm: 0.5, rotated_deg: 2.0}
+    unit: mixed
+    kind: protective
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: позначка «положення зуба на КПКТ і скані різне»

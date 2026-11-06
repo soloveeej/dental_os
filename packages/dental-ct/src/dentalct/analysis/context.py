@@ -11,6 +11,11 @@ from scipy import ndimage
 
 from .. import labels as L
 from ..io import index_to_world_matrix, world_to_zyx, zyx_to_world
+from ..params import Params, load_params
+from .status import Resolution, resolution
+
+LUT_SIZE = 256                   # label values are uint8
+INSIDE = 0.5                     # interpolated mask membership counted as inside the structure
 
 
 @dataclass
@@ -18,12 +23,28 @@ class Case:
     image: sitk.Image            # grey scale (HU-like), LPS
     labels: sitk.Image           # FDI-coded, same grid
     case_id: str = "case"
+    params: Params | None = None             # configs/thresholds.yaml (default: the package configuration)
+    # voxel of the original scan for the resolution limit: "image" = the image is the scan itself (not
+    # resampled), a number = the original voxel, None = unknown (resampled, original voxel not known)
+    native_voxel_mm: float | str | None = "image"
     _cache: dict = field(default_factory=dict, repr=False)
 
     def __post_init__(self):
         if self.image.GetSize() != self.labels.GetSize():
             raise ValueError("image and label map must share the grid "
                              f"({self.image.GetSize()} vs {self.labels.GetSize()})")
+        if self.params is None:
+            self.params = load_params()
+
+    @property
+    def P(self) -> Params:
+        return self.params
+
+    @cached_property
+    def res(self) -> Resolution:
+        """Resolution limit of this case (R-MEAS-02)."""
+        native = float(self.spacing_zyx.max()) if self.native_voxel_mm == "image" else self.native_voxel_mm
+        return resolution(self.P, float(self.spacing_zyx.max()), native)
 
     # ------------------------------------------------------------------ arrays
     @cached_property
@@ -136,8 +157,8 @@ class Case:
         """Linearly interpolated membership (0..1) of world points in a structure, read straight
         from the label map (no per-structure float volumes are kept in memory)."""
         vals = np.atleast_1d(np.asarray(values, dtype=np.int64))
-        lut = np.zeros(256, dtype=np.float32)
-        lut[vals[(vals >= 0) & (vals < 256)]] = 1.0
+        lut = np.zeros(LUT_SIZE, dtype=np.float32)
+        lut[vals[(vals >= 0) & (vals < LUT_SIZE)]] = 1.0  # numeric
         zyx = self.to_index(np.atleast_2d(pts))
         base = np.floor(zyx).astype(np.int64)
         frac = zyx - base
@@ -181,17 +202,19 @@ class Case:
     def grey(self) -> dict:
         """Patient-specific grey levels: soft tissue, cancellous/cortical bone, dentine, enamel."""
         out = {}
+        ref = self.P["grey_reference"]
         hu = self.hu
         bone = self.bone
         if bone.any():
             inner = ndimage.binary_erosion(bone, iterations=2)
             out["bone_inner"] = float(np.median(hu[inner])) if inner.any() else float(np.median(hu[bone]))
-            out["bone_p90"] = float(np.percentile(hu[bone], 90))
+            out["bone_p90"] = float(np.percentile(hu[bone], ref["bone_percentile"]))
         teeth = self.mask(L.PERMANENT_FDI + L.DECIDUOUS_FDI)
         if teeth.any():
             core = ndimage.binary_erosion(teeth, iterations=2)
             out["tooth_p50"] = float(np.median(hu[core])) if core.any() else float(np.median(hu[teeth]))
-            out["tooth_p95"] = float(np.percentile(hu[teeth], 95))
-        soft = (self.lbl == 0) & (hu > -500) & (hu < 300)
+            out["tooth_p95"] = float(np.percentile(hu[teeth], ref["tooth_percentile"]))
+        lo, hi = ref["soft_window"]
+        soft = (self.lbl == 0) & (hu > lo) & (hu < hi)
         out["soft"] = float(np.median(hu[soft])) if soft.any() else 0.0
         return out

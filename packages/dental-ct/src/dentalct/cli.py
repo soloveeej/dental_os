@@ -3,9 +3,12 @@
     dentalct anonymize export/ anon/ --mapping clinic_private/ids.csv
     dentalct fetch-ditto --out /workspace/ct-data/zips/toothfairy3   # ToothFairy3, your ditto account
     dentalct import-dataset --source toothfairy2 --src ToothFairy2/ --raw nnUNet_raw --purpose product
-    dentalct predict anon/ABCD1234_cbct.nii.gz --model model.zip --out cases/ABCD1234
-    dentalct analyze --image cases/ABCD1234/ABCD1234_image.nii.gz --labels ... --scan scans/ --out ...
-    dentalct run anon/ABCD1234_cbct.nii.gz --model model.zip --scan pred_scans/ --out cases/ABCD1234
+    dentalct predict anon/ABCD1234_cbct.nii.gz --model model.zip --out cases/ABCD1234_cbct
+    dentalct analyze --image cases/ABCD1234_cbct/ABCD1234_cbct_image.nii.gz --labels ... --scan scans/ --out ...
+    dentalct run anon/ABCD1234_cbct.nii.gz --model model.zip --scan pred_scans/ --out cases/ABCD1234_cbct
+    dentalct check-config                      # thresholds.yaml and reasons.yaml against the code
+
+Outputs are named after the study ID (A38): ABCD1234_cbct, ABCD1234_cbct2 for the patient's second CBCT.
 """
 
 from __future__ import annotations
@@ -18,6 +21,16 @@ from pathlib import Path
 
 def _log(*a):
     print(*a, flush=True)
+
+
+def _study(study_id, path):
+    """Study ID from --study-id or from an anonymised file name; anything else stops the command."""
+    from .ids import StudyIdError, parse_study_id, study_id_from_path
+
+    try:
+        return parse_study_id(study_id) if study_id else study_id_from_path(path)
+    except StudyIdError as exc:
+        raise SystemExit(f"error: {exc}") from None
 
 
 # ----------------------------------------------------------------------------------------------
@@ -57,17 +70,19 @@ def cmd_phantom(a):
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    stem = f"phantom-{a.name}"
     ph = make_phantom(PhantomConfig(spacing=a.spacing, seed=a.seed))
-    write_image(ph.raw(), out / "PHANTOM_cbct.nii.gz")
-    write_image(ph.labels, out / "PHANTOM_labels.nii.gz")
-    (out / "PHANTOM_truth.json").write_text(json.dumps(ph.truth, indent=1, default=float))
+    write_image(ph.raw(), out / f"{stem}_cbct.nii.gz")
+    write_image(ph.labels, out / f"{stem}_labels.nii.gz")
+    (out / f"{stem}_truth.json").write_text(json.dumps(ph.truth, indent=1, default=float))
     if a.dicom:
-        write_dicom_series(ph.raw(), out / "dicom" / "PHANTOM")
+        write_dicom_series(ph.raw(), out / "dicom" / stem)
     if a.scan:
         T = random_rigid(np.random.default_rng(a.seed + 1))
-        write_ios_crowns(ios_crowns(ph, transform=T), out / "scan", "PHANTOM")
+        write_ios_crowns(ios_crowns(ph, transform=T), out / "scan", stem)
         (out / "scan" / "true_transform_cbct_to_scan.json").write_text(json.dumps(T.tolist()))
-    _log(f"phantom written to {out}")
+    _log(f"phantom written to {out}; analyse it with: dentalct analyze --image {out / (stem + '_cbct.nii.gz')} "
+         f"--labels {out / (stem + '_labels.nii.gz')} --out <folder>")
     return 0
 
 
@@ -143,81 +158,158 @@ def cmd_predict(a):
     from .anonymize import _looks_like_dicom
     from .io import is_volume_file
 
-    model = _load_model(a)
     inputs = [Path(a.input)]
     if inputs[0].is_dir():
         files = [p for p in inputs[0].rglob("*") if p.is_file()]
         if not any(_looks_like_dicom(p) for p in files[:50]):     # a folder of NIfTI volumes
             inputs = sorted(p for p in inputs[0].iterdir() if p.is_file() and is_volume_file(p))
-    for inp in inputs:
-        cid = a.case_id or inp.name.split(".")[0].replace("_cbct", "")
-        out = Path(a.out) if len(inputs) == 1 else Path(a.out) / cid
-        r = run_segmentation(inp, model, out, case_id=cid, roi=not a.no_roi,
+    if a.study_id and len(inputs) > 1:
+        raise SystemExit("error: --study-id names one study; a folder of volumes takes the IDs from the file names")
+    studies = [(inp, _study(a.study_id, inp)) for inp in inputs]       # refuse raw names before any work
+    model = _load_model(a)
+    for inp, sid in studies:
+        out = Path(a.out) if len(inputs) == 1 else Path(a.out) / sid.file_stem
+        r = run_segmentation(inp, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi,
                              postprocess=not a.no_postprocess, log=_log)
         if a.meshes:
             import SimpleITK as sitk
-            export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", cid)
-        _log(f"{cid}: {len(r['info']['teeth'])} teeth -> {out}")
+            export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", sid.file_stem)
+        _log(f"{sid.study_id}: {len(r['info']['teeth'])} teeth -> {out}")
     return 0
 
 
-def _analyze(image_path, labels_path, out, case_id, scans, renumber, figures, seg_info=None):
+def _seg_info_next_to(paths, sid) -> dict | None:
+    """``<ID>_segmentation.json`` written by ``predict`` next to the image or the label map, if it belongs to
+    this study."""
+    from .io import read_json
+
+    for path in paths:
+        p = Path(path).with_name(f"{sid.file_stem}_segmentation.json")
+        if p.is_file():
+            info = read_json(p)
+            if info.get("study_id") in (None, sid.study_id):
+                return info
+    return None
+
+
+def _native_voxel(image_path, seg_info, explicit):
+    """Voxel of the original scan (resolution limit, R-MEAS-02): --native-voxel-mm, the predict record, or the
+    image itself when it is an anonymised or phantom volume (not resampled); None when unknown."""
+    from .ids import strip_volume_name
+
+    if explicit:
+        return float(explicit)
+    spacing = (seg_info or {}).get("input", {}).get("spacing_mm")
+    if spacing:
+        return float(max(spacing))
+    name = Path(image_path).name
+    if strip_volume_name(name) == name.split(".")[0] and not name.split(".")[0].endswith("_image"):
+        return "image"           # <ID>_cbct.nii.gz from the anonymiser, phantom-<name>_cbct.nii.gz
+    return None
+
+
+def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_info=None, mode="clinical",
+             config=None, native_voxel_mm=None):
     import SimpleITK as sitk
 
+    from . import provenance as PV
     from .analysis import analyze_case
     from .analysis.pipeline import planner_export, to_json
     from .fusion import fuse, renumber_from_scan
     from .io import write_image, write_json
+    from .params import load_params
+    from .preprocess import prepare_labels, prepare_volume
     from .report import build_report
 
-    from .preprocess import prepare_labels, prepare_volume
-
+    P = load_params(config)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    stem = sid.file_stem
+    seg_info = seg_info or _seg_info_next_to([image_path, labels_path], sid)
     # LPS + HU-like grey scale (no-op for volumes written by `predict`)
     prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True)
     image = prep.image
     labels = prepare_labels(sitk.ReadImage(str(labels_path)), image)
+    model, labels_source = PV.model_info(seg_info)
+    seg_inputs = ((seg_info or {}).get("provenance") or {}).get("inputs", {})
+    if labels_source == "model" and seg_inputs.get("labels_sha256") not in (None, PV.image_digest(labels)):
+        labels_source = "edited_after_model"     # corrected after the model (e.g. in 3D Slicer); the model stays
+    native = _native_voxel(image_path, seg_info, native_voxel_mm)
+    if native is None:
+        _log("[analyze] the original voxel of this scan is unknown (no segmentation.json of predict next to it): "
+             "every distance is marked limited; pass --native-voxel-mm to fix that")
+    renumbered = False
     fusion = None
     if scans and renumber:
         # first pass only to get the numbering from the scan
-        fusion0 = fuse(labels, scans, out / "fusion", case_id, analysis=None, per_tooth=False, log=_log)
+        fusion0 = fuse(labels, scans, out / "fusion", stem, analysis=None, per_tooth=False, log=_log, params=P)
         labels, changes = renumber_from_scan(labels, fusion0)
         if changes:
+            renumbered = True
             _log(f"[fusion] CBCT teeth renumbered from the scan: {changes}")
-            write_image(labels, out / f"{case_id}_labels_scan_numbering.nii.gz")
-    result = analyze_case(image, labels, case_id, log=_log)
+            write_image(labels, out / f"{stem}_labels_scan_numbering.nii.gz")
+    result = analyze_case(image, labels, sid, log=_log, params=P, mode=mode, config_dir=config,
+                          native_voxel_mm=native)
+    prov = result["provenance"]
+    prov["labels_source"] = labels_source
+    prov["model"] = model if labels_source in ("model", "edited_after_model") else None
+    prov["inputs"]["image_file_sha256"] = PV.file_digest(image_path)
+    prov["inputs"]["labels_file_sha256"] = PV.file_digest(labels_path)
+    prov["inputs"]["labels_renumbered_from_scan"] = renumbered
+    if seg_inputs.get("input_sha256"):
+        prov["inputs"]["scan_sha256"] = seg_inputs["input_sha256"]      # the volume predict read
+    # research mode: no planner file for a clinic study (A35, R-FUS-08)
+    planner_ok = not (mode == "research" and sid.kind == "clinic")
+    planner = planner_export(result)              # refuses without provenance (R-GEN-06)
     if scans:
-        fusion = fuse(labels, scans, out / "fusion", case_id, analysis=result, log=_log)
-    write_json(out / f"{case_id}_analysis.json", to_json(result))
-    write_json(out / f"{case_id}_planner.json", to_json(planner_export(result)))
-    rep = build_report(result, out / f"{case_id}_report.html", fusion=fusion, seg_info=seg_info,
-                       figures=figures)
+        fusion = fuse(labels, scans, out / "fusion", stem, analysis=result, log=_log, params=P,
+                      export_planner=planner_ok)
+    write_json(out / f"{stem}_analysis.json", to_json(result))
+    if planner_ok:
+        write_json(out / f"{stem}_planner.json", to_json(planner))
+    else:
+        _log("[analyze] research mode on a clinic study: no planner files (A35)")
+    rep = build_report(result, out / f"{stem}_report.html", fusion=fusion, seg_info=seg_info,
+                       figures=figures, config_dir=config)
     _log(f"report: {rep}")
     return result, fusion
 
 
 def cmd_analyze(a):
-    cid = a.case_id or Path(a.image).name.split(".")[0].replace("_image", "").replace("_cbct", "")
-    _analyze(a.image, a.labels, a.out, cid, a.scan, a.renumber_from_scan, not a.no_figures)
+    sid = _study(a.study_id, a.image)
+    _analyze(a.image, a.labels, a.out, sid, a.scan, a.renumber_from_scan, not a.no_figures, mode=a.mode,
+             config=a.config, native_voxel_mm=a.native_voxel_mm)
     return 0
 
 
 def cmd_run(a):
     from .predict import run_segmentation
 
+    sid = _study(a.study_id, a.input)
     model = _load_model(a)
-    cid = a.case_id or Path(a.input).name.split(".")[0].replace("_cbct", "")
     out = Path(a.out)
-    r = run_segmentation(a.input, model, out, case_id=cid, roi=not a.no_roi, log=_log)
+    r = run_segmentation(a.input, model, out, case_id=sid.file_stem, study=sid, roi=not a.no_roi, log=_log)
     if a.meshes:
         import SimpleITK as sitk
 
         from .mesh import export_meshes
-        export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", cid)
-    _analyze(r["image"], r["labels"], out, cid, a.scan, a.renumber_from_scan, not a.no_figures,
-             seg_info=r["info"])
+        export_meshes(sitk.ReadImage(r["labels"]), out / "meshes", sid.file_stem)
+    _analyze(r["image"], r["labels"], out, sid, a.scan, a.renumber_from_scan, not a.no_figures,
+             seg_info=r["info"], mode=a.mode, config=a.config, native_voxel_mm=a.native_voxel_mm)
     return 0
+
+
+def cmd_check_config(a):
+    from .params import check_config, config_dir
+
+    errors, warnings = check_config(a.config)
+    for w in warnings:
+        _log(f"warning: {w}")
+    for e in errors:
+        _log(f"error: {e}")
+    if not errors:
+        _log(f"ok: {config_dir(a.config)}")
+    return 1 if errors else 0
 
 
 def cmd_evaluate(a):
@@ -278,6 +370,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("phantom", help="synthetic CBCT + labels (+ DICOM, + scan crowns) for dry runs")
     s.add_argument("out")
+    s.add_argument("--name", default="demo", help="files are named phantom-<name>_... (study phantom:<name>)")
     s.add_argument("--spacing", type=float, default=0.4)
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--dicom", action="store_true")
@@ -337,10 +430,22 @@ def build_parser() -> argparse.ArgumentParser:
                        help="open a checkpoint with full pickle (only files from a trusted source)")
         s.add_argument("--no-roi", action="store_true")
 
+    def study_arg(s):
+        s.add_argument("--study-id", "--case-id", dest="study_id",
+                       help="study ID (default: from the anonymised file name, e.g. Q7K2M9XA_cbct2)")
+
+    def mode_args(s):
+        s.add_argument("--mode", choices=["clinical", "research"], default="clinical",
+                       help="research: also the experimental signs; every output is marked Research use only")
+        s.add_argument("--config", help="folder with thresholds.yaml and reasons.yaml (default: the package's)")
+        s.add_argument("--native-voxel-mm", type=float,
+                       help="voxel of the original scan when the image was resampled and its segmentation.json is "
+                            "not next to it (resolution limit)")
+
     s = sub.add_parser("predict", help="segment CBCT volume(s)")
     s.add_argument("input")
     s.add_argument("--out", required=True)
-    s.add_argument("--case-id")
+    study_arg(s)
     s.add_argument("--no-postprocess", action="store_true")
     s.add_argument("--meshes", action="store_true")
     model_args(s)
@@ -356,18 +461,24 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--image", required=True)
     s.add_argument("--labels", required=True)
     s.add_argument("--out", required=True)
-    s.add_argument("--case-id")
+    study_arg(s)
     analysis_args(s)
+    mode_args(s)
     s.set_defaults(func=cmd_analyze)
 
     s = sub.add_parser("run", help="predict + analyze + fusion + report")
     s.add_argument("input")
     s.add_argument("--out", required=True)
-    s.add_argument("--case-id")
+    study_arg(s)
     s.add_argument("--meshes", action="store_true")
     model_args(s)
     analysis_args(s)
+    mode_args(s)
     s.set_defaults(func=cmd_run)
+
+    s = sub.add_parser("check-config", help="check thresholds.yaml and reasons.yaml against the code")
+    s.add_argument("--config", help="folder with thresholds.yaml and reasons.yaml (default: the package's)")
+    s.set_defaults(func=cmd_check_config)
 
     s = sub.add_parser("evaluate", help="metrics of predictions against reference labels")
     s.add_argument("--pred", required=True)
@@ -393,8 +504,21 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    from .params import ConfigError
+    from .provenance import ProvenanceError
+
     args = build_parser().parse_args(argv)
-    return int(args.func(args) or 0)
+    try:
+        return int(args.func(args) or 0)
+    except ProvenanceError as exc:
+        _log(f"error: {exc}")
+        _log("hint: a label map from an older predict lacks the model hash - run `dentalct predict` again, or "
+             "analyse the label map as a file without its segmentation.json")
+        return 2
+    except ConfigError as exc:
+        _log(f"error: {exc}")
+        _log("hint: run `dentalct check-config` (and see the header of configs/thresholds.yaml)")
+        return 2
 
 
 if __name__ == "__main__":

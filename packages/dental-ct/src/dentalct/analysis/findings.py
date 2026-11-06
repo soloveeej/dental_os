@@ -2,7 +2,11 @@
 
 Every flag carries a machine code, a severity ("attention" / "note" / "experimental"), the tooth
 or site, and a short Ukrainian text for the report.  Flags are decision support for the doctor,
-never a diagnosis.
+never a diagnosis.  A flag that rests on a threshold is raised only when its verdict is enabled, i.e. the
+threshold is approved in ``configs/thresholds.yaml`` (Q8 a); until then the report lists the check as
+disabled instead.  "Possible contact" (a distance below the resolution limit) is a reason to look at the
+scan, not a verdict, so it is always listed.  Experimental signs (darker zone near the apex, pulp not
+visible) exist only in research mode (R-MIG-04).
 """
 
 from __future__ import annotations
@@ -12,8 +16,13 @@ from scipy import ndimage
 
 from .. import labels as L
 from .context import Case
+from .status import POSSIBLE_CONTACT, distance, set_limited, set_na
 
 STRUCT26 = np.ones((3, 3, 3), dtype=bool)
+# numerical discretisation (not clinical parameters)
+RING_ITER = 2                   # voxels of the ring around a restoration that finds the tooth under it
+CORE_EROSION = 2                # voxels peeled off a tooth before looking for a root filling
+BOX_PAD_MM = 1.0
 
 
 def flag(code: str, text: str, severity: str = "note", fdi: int | None = None, **data) -> dict:
@@ -27,21 +36,22 @@ def flag(code: str, text: str, severity: str = "note", fdi: int | None = None, *
 
 def restorations(case: Case, teeth: dict[int, dict]) -> dict:
     """Crowns, bridges and implants, each assigned to the tooth (or site) it sits on."""
+    rule = case.P["restoration_rule"]
     out = {"crowns": [], "bridges": [], "implants": []}
     lbl = case.lbl
     for v, key in ((L.CROWN, "crowns"), (L.BRIDGE, "bridges"), (L.IMPLANT, "implants")):
         if v not in case.present:
             continue
-        box = case.bbox(v, pad_mm=1.0)
+        box = case.bbox(v, pad_mm=BOX_PAD_MM)
         sub = lbl[box]
         lab, n = ndimage.label(sub == v, structure=STRUCT26)
         off = np.array([s.start for s in box])
         for c in range(1, n + 1):
             comp = lab == c
             vol = float(comp.sum() * case.voxel_mm3)
-            if vol < 5.0:
+            if vol < rule["min_mm3"]:
                 continue
-            ring = ndimage.binary_dilation(comp, STRUCT26, iterations=2) & ~comp
+            ring = ndimage.binary_dilation(comp, STRUCT26, iterations=RING_ITER) & ~comp
             neigh = sub[ring]
             teeth_n = neigh[np.isin(neigh, L.PERMANENT_FDI + L.DECIDUOUS_FDI)]
             counts = np.bincount(teeth_n, minlength=1) if teeth_n.size else np.zeros(1)
@@ -54,7 +64,7 @@ def restorations(case: Case, teeth: dict[int, dict]) -> dict:
                 top = int(np.argmax(counts))
                 item["on_tooth"] = top
                 if key == "bridges":
-                    item["abutments"] = [f for f in touch if counts[f] >= 0.25 * counts[top]]
+                    item["abutments"] = [f for f in touch if counts[f] >= rule["bridge_abutment_fraction"] * counts[top]]
             if key == "implants":
                 c0 = pts.mean(0)
                 w, V = np.linalg.eigh(np.cov((pts - c0).T))
@@ -74,67 +84,84 @@ def inventory(case: Case, teeth: dict[int, dict]) -> dict:
     missing, third_absent = [], []
     for jaw in ("upper", "lower"):
         n_jaw = sum(1 for f in present if L.jaw_of(f) == jaw)
-        if not jaws_in_fov[jaw] or n_jaw < 4:
+        if not jaws_in_fov[jaw] or n_jaw < case.P["inventory_min_teeth_jaw"]:
             continue
         for f in L.arch_order(jaw):
             if f in teeth:
                 continue
-            (third_absent if L.position(f) == 8 else missing).append(f)
+            (third_absent if L.position(f) == 8 else missing).append(f)  # numeric: FDI position
     return {"present": present, "n_present": len(present), "missing": missing,
             "third_molars_absent": third_absent, "jaws_in_view": jaws_in_fov,
             "unnumbered_teeth_left": [L.label_name(v) for v in L.UNNUMBERED_TEETH if v in case.present]}
 
 
-def root_filling(case: Case, t: dict, thr: float) -> dict | None:
+def root_filling(case: Case, t: dict) -> dict | None:
     """Very dense material inside the root core (root-canal filling / post)."""
+    rule = case.P["root_filling_rule"]
+    thr = max(case.grey.get("tooth_p95", rule["grey_min"]) + rule["grey_above_tooth_p95"], rule["grey_min"])
     fdi = t["fdi"]
-    box = case.bbox(fdi, pad_mm=0.5)
+    box = case.bbox(fdi, pad_mm=0.5)  # numeric
     m = case.lbl[box] == fdi
-    core = ndimage.binary_erosion(m, iterations=2)
+    core = ndimage.binary_erosion(m, iterations=CORE_EROSION)
     if not core.any():
         return None
     hu = case.hu[box]
     dense = core & (hu > thr)
-    if dense.sum() * case.voxel_mm3 < 1.5:
+    if dense.sum() * case.voxel_mm3 < rule["min_mm3"]:
         return None
     off = np.array([s.start for s in box])
-    P = case.to_world(np.argwhere(dense) + off)
-    h = (P - np.array(t["apex"])) @ np.array(t["axis"])
-    cej = t.get("_cej_t") or t["length_mm"] * 0.6
+    pts = case.to_world(np.argwhere(dense) + off)
+    h = (pts - np.array(t["apex"])) @ np.array(t["axis"])
+    cej = t.get("_cej_t") or t["length_mm"] * case.P["crown_root_split_fraction"]
     in_root = h < cej
-    if in_root.sum() * case.voxel_mm3 < 1.0:
-        return {"kind": "dense material in the crown (restoration)",
-                "volume_mm3": round(float(dense.sum() * case.voxel_mm3), 1)}
-    extent = float(np.ptp(h[in_root]))
-    if extent < 3.0:
-        return None
-    return {"kind": "root canal filling suspected", "extent_mm": round(extent, 1),
-            "closest_to_apex_mm": round(float(h[in_root].min()), 1)}
+    if in_root.sum() * case.voxel_mm3 < rule["root_min_mm3"]:
+        out = {"kind": "dense material in the crown (restoration)",
+               "volume_mm3": round(float(dense.sum() * case.voxel_mm3), 1)}
+    else:
+        extent = float(np.ptp(h[in_root]))
+        if extent < rule["min_extent_mm"]:
+            return None
+        out = {"kind": "root canal filling suspected", "extent_mm": round(extent, 1)}
+        distance(out, "closest_to_apex_mm", float(h[in_root].min()), case.res, nd=1)
+    if t.get("_cej_estimated") or t.get("_cej_t") is None:
+        # crown and root are split at an estimated boundary: the class and the extent are limited
+        set_limited(out, "kind", "cej_not_found")
+    return out
 
 
-def pulp_info(case: Case, t: dict) -> dict:
-    """Pulp of a tooth from a v2 label map: volume and how far the canal reaches towards the apex."""
+def pulp_info(case: Case, t: dict, research: bool = False) -> dict:
+    """Pulp of a tooth from a v2 label map: volume and how far the canal reaches towards the apex.
+
+    "Pulp not visible" is an experimental sign (F07): only research mode says whether the pulp was found.  In
+    clinical mode a pulp below ``pulp_min_mm3`` gives no volume (not assessed, ``research_only``) - never 0 mm3."""
     fdi = t["fdi"]
     vol = case.pulp_mm3.get(fdi, 0.0)
-    out = {"volume_mm3": vol, "detected": vol >= 1.0}
-    if out["detected"] and t.get("apex") is not None and t.get("axis") is not None:
-        box = case.bbox(fdi, pad_mm=0.5)
+    found = vol >= case.P["pulp_min_mm3"]
+    out: dict = {"volume_mm3": vol if found else None}
+    if not found:
+        set_na(out, "volume_mm3", "research_only")
+    if research:
+        out["detected"] = found
+    if found and t.get("apex") is not None and t.get("axis") is not None:
+        box = case.bbox(fdi, pad_mm=0.5)  # numeric
         if box is not None:
             m = case.raw_lbl[box] == L.PULP_OFFSET + fdi
             if m.any():
                 off = np.array([s.start for s in box])
-                P = case.to_world(np.argwhere(m) + off)
-                h = (P - np.array(t["apex"])) @ np.array(t["axis"])
-                out["canal_end_to_apex_mm"] = round(float(max(h.min(), 0.0)), 1)
+                pts = case.to_world(np.argwhere(m) + off)
+                h = (pts - np.array(t["apex"])) @ np.array(t["axis"])
+                distance(out, "canal_end_to_apex_mm", float(h.min()), case.res, nd=1)
     return out
 
 
-def periapical_lucency(case: Case, t: dict, r_in: float = 2.0, r_out=(3.5, 5.5)) -> dict | None:
-    """EXPERIMENTAL: a darker zone around the apex than the surrounding bone."""
+def periapical_lucency(case: Case, t: dict) -> dict | None:
+    """EXPERIMENTAL (research mode only): a darker zone around the apex than the surrounding bone."""
+    rule = case.P["periapical_rule"]
+    r_in, r_out = rule["inner_radius_mm"], rule["shell_mm"]
     apex = np.array(t["apex"])
     g = case.grey
     soft = g.get("soft", 0.0)
-    pad = r_out[1] + 1.0
+    pad = r_out[1] + 1.0  # numeric
     zyx = case.to_index(apex[None])[0]
     rad = np.ceil(pad / case.spacing_zyx).astype(int)
     lo = np.maximum(np.floor(zyx).astype(int) - rad, 0)
@@ -143,103 +170,105 @@ def periapical_lucency(case: Case, t: dict, r_in: float = 2.0, r_out=(3.5, 5.5))
         return None
     box = tuple(slice(a, b) for a, b in zip(lo, hi))
     idx = np.argwhere(np.ones(tuple(hi - lo), dtype=bool))
-    P = case.to_world(idx + lo)
-    d = np.linalg.norm(P - apex, axis=1)
+    pts = case.to_world(idx + lo)
+    d = np.linalg.norm(pts - apex, axis=1)
     lab = case.lbl[box].reshape(-1)
     hu = case.hu[box].reshape(-1)
     near_other = np.isin(lab, [L.CANAL_LEFT, L.CANAL_RIGHT, L.SINUS_LEFT, L.SINUS_RIGHT])
-    if near_other[d <= r_in + 1.0].any():
+    if near_other[d <= r_in + rule["exclude_structures_within_mm"]].any():
         return None
     inner = (d <= r_in) & ~np.isin(lab, L.PERMANENT_FDI + L.DECIDUOUS_FDI)
     shell = (d >= r_out[0]) & (d <= r_out[1]) & np.isin(lab, L.JAWBONES)
-    if inner.sum() < 10 or shell.sum() < 30:
+    if inner.sum() < 10 or shell.sum() < 30:  # numeric: fewest voxels
         return None
     hin, hb = float(np.mean(hu[inner])), float(np.median(hu[shell]))
-    if hb - soft < 150:
+    if hb - soft < rule["min_bone_soft_grey"]:
         return None
     rel = (hb - hin) / (hb - soft)
-    if rel < 0.5:
+    if rel < rule["min_relative_drop"]:
         return None
-    return {"inner_mean": round(hin), "bone_median": round(hb), "relative_drop": round(rel, 2)}
+    # grey values depend on the device and are not reported (R-QA-16): only the relative drop
+    return {"relative_drop": round(rel, 2), "_grey": {"inner_mean": round(hin), "bone_median": round(hb)}}
+
+
+def _side_uk(side: str) -> str:
+    return "вестибулярно" if side == "buccal" else "орально"
 
 
 def collect_flags(result: dict) -> list[dict]:
     flags = []
     teeth = result["teeth"]
+    research = result.get("mode") == "research"
     for f, t in sorted(teeth.items()):
-        b = t.get("bone", {})
+        b = t.get("bone") or {}
         for side, v in (b.get("dehiscence_fenestration") or {}).items():
-            side_uk = "вестибулярно" if side == "buccal" else "орально"
             if v.get("dehiscence"):
                 depth = v.get("margin_below_cej_mm")
-                txt = f"{f}: підозра на дегісценцію {side_uk}" + (
+                txt = f"{f}: підозра на дегісценцію {_side_uk(side)}" + (
                     f" (край кістки на {uk(depth)} мм нижче ЕЦМ)" if depth is not None else "")
-                if "estimated" in str(v["dehiscence"]):
-                    txt += "; ЕЦМ оцінено непрямо"
                 flags.append(flag("dehiscence", txt, "attention", f, side=side, margin_mm=depth))
-            for fz in v.get("fenestrations", []):
-                flags.append(flag("fenestration", f"{f}: підозра на фенестрацію {side_uk} "
-                                  f"({uk(fz['from_below_cej_mm'])}–{uk(fz['to_below_cej_mm'])} мм "
-                                  "нижче ЕЦМ)", "attention", f, side=side))
-        thin = []
-        for dep, sides in (b.get("thickness_below_crest") or {}).items():
-            for side, v in sides.items():
-                x = v.get("thickness_mm")
-                if x is not None and x < 0.5:
-                    thin.append((side, float(dep), x))
+            for fz in v.get("fenestrations") or []:
+                short = fz.get("class") != "fenestration"
+                flags.append(flag("fenestration", f"{f}: {'можлива фенестрація (коротка ділянка)' if short else 'підозра на фенестрацію'} "
+                                  f"{_side_uk(side)} ({uk(fz['from_below_cej_mm'])}–{uk(fz['to_below_cej_mm'])} мм "
+                                  "нижче ЕЦМ)", "note" if short else "attention", f, side=side))
+        thin = b.get("thin_bone") or []
         if thin:
             sides = sorted({s for s, _, _ in thin})
-            txt = f"{f}: тонка кістка (< 0,5 мм) " + ", ".join(
-                "вестибулярно" if s == "buccal" else "орально" for s in sides) + \
-                  " — обмежити переміщення коренів у цей бік"
+            txt = f"{f}: тонка кістка " + ", ".join(_side_uk(s) for s in sides) + \
+                " — обмежити переміщення коренів у цей бік"
             flags.append(flag("thin_bone", txt, "attention", f, levels=thin))
-        if t.get("crown_root_ratio") and t["crown_root_ratio"] > 1.0 and \
-                t.get("cej", {}).get("method") == "enamel":
+        if t.get("short_root"):
             flags.append(flag("short_root", f"{f}: коронково-кореневе співвідношення "
                               f"{uk(t['crown_root_ratio'], 2)} (корінь коротший за коронку)", "attention", f))
-        if t.get("cej_to_crest_mm") is not None and t["cej_to_crest_mm"] > 2.5 and \
-                t.get("cej", {}).get("method") == "enamel":
+        if t.get("bone_loss"):
             flags.append(flag("bone_level", f"{f}: міжзубний гребінь на {uk(t['cej_to_crest_mm'])} мм нижче "
-                              "ЕЦМ (норма до ~2 мм) — можлива втрата кістки", "attention", f,
-                              value=t["cej_to_crest_mm"]))
+                              "ЕЦМ — можлива втрата кістки", "attention", f, value=t["cej_to_crest_mm"]))
         rf = t.get("root_filling")
         filled = bool(rf and rf.get("kind", "").startswith("root canal"))
         if filled:
             flags.append(flag("root_filling", f"{f}: схоже на пломбування кореневих каналів", "note", f))
         pulp = t.get("pulp")
-        if pulp is not None and not pulp.get("detected") and not filled:
+        if research and pulp is not None and not pulp.get("detected") and not filled:
             flags.append(flag("no_pulp", f"{f}: пульпу не видно — можливі ендолікування, облітерація "
                               "каналу або помилка сегментації; перевірити", "experimental", f))
-        if t.get("periapical"):
+        if research and t.get("periapical") is not None:
             flags.append(flag("periapical_lucency", f"{f}: темніша зона біля верхівки — перевірити "
                               "(експериментальна ознака)", "experimental", f, **t["periapical"]))
-    close = [p for p in result.get("pairs", {}).get("root_proximity", [])
-             if p["min_root_distance_mm"] < 0.3]
-    for p in close:
+    for p in result.get("pairs", {}).get("root_proximity", []):
         a, b = p["pair"]
-        flags.append(flag("root_proximity", f"{a}/{b}: корені майже торкаються "
-                          f"({uk(p['min_root_distance_mm'])} мм) — не зближувати їх під час лікування",
-                          "attention", a, pair=p["pair"]))
+        if p.get("suspicion") == POSSIBLE_CONTACT:
+            flags.append(flag("root_possible_contact", f"{a}/{b}: відстань між коренями не визначено (нижче межі "
+                              "роздільності) — можливий контакт; перевірити на зрізах", "attention", a,
+                              pair=p["pair"]))
+        elif p.get("proximity") in ("attention", "critical"):
+            crit = p["proximity"] == "critical"
+            flags.append(flag("root_proximity", f"{a}/{b}: корені {'дуже ' if crit else ''}близько "
+                              f"({uk(p['min_root_distance_mm'])} мм) — не зближувати їх під час лікування",
+                              "attention", a, pair=p["pair"], level=p["proximity"]))
     high = [p for p in result.get("pairs", {}).get("interdental", []) if p.get("papilla_risk") == "high"]
     if high:
-        flags.append(flag("black_triangle", "Ризик «чорного трикутника» (від контакту до гребеня > 6 мм): "
+        flags.append(flag("black_triangle", "Ризик «чорного трикутника»: "
                           + ", ".join(f"{p['pair'][0]}/{p['pair'][1]} ({uk(p['contact_to_crest_mm'])} мм)"
                                       for p in high), "note", pairs=[p["pair"] for p in high]))
     for f, r in result.get("structures", {}).get("sinus_canal", {}).items():
-        if r["relation"].startswith("root projects") or r["relation"] == "contact":
-            what = "пазухою" if r["structure"] == "sinus" else "каналом нижньощелепного нерва"
-            rel = "корінь заходить у пазуху" if r["relation"].startswith("root") and \
-                r["structure"] == "sinus" else "контакт кореня"
-            flags.append(flag(f"{r['structure']}_contact", f"{f}: {rel} — зв'язок із {what}",
+        what = "пазухою" if r["structure"] == "sinus" else "каналом нижньощелепного нерва"
+        if r.get("suspicion") == POSSIBLE_CONTACT:
+            flags.append(flag(f"{r['structure']}_possible_contact", f"{f}: відстань кореня до структури не "
+                              f"визначено (нижче межі роздільності) — можливий контакт із {what}; перевірити",
                               "attention", int(f)))
+        elif r.get("relation") == "contact":
+            flags.append(flag(f"{r['structure']}_contact", f"{f}: контакт кореня з {what}", "attention", int(f)))
     for f, e in result.get("structures", {}).get("eruption", {}).items():
         if e.get("status"):
             txt = f"{f}: нижче оклюзійної площини на {uk(e.get('tip_below_plane_mm'))} мм"
             if e.get("winter"):
-                txt += f"; положення {WINTER_UK.get(e['winter'], e['winter'])}, глибина " \
-                       f"{e.get('pell_gregory_depth')} за Pell–Gregory"
-            if e.get("canal", {}).get("relation") in ("contact", "root projects into the canal"):
-                txt += "; корені контактують з каналом"
+                txt += f"; положення {WINTER_UK.get(e['winter'], e['winter'])}"
+            if e.get("pell_gregory_depth"):
+                txt += f", глибина {e['pell_gregory_depth']} за Pell–Gregory"
+            canal = e.get("canal") or {}
+            if canal.get("suspicion") == POSSIBLE_CONTACT or canal.get("relation") == "contact":
+                txt += "; можливий контакт коренів із каналом"
             flags.append(flag("unerupted", txt, "attention", int(f)))
     inv = result.get("inventory", {})
     if inv.get("missing"):
@@ -249,10 +278,11 @@ def collect_flags(result: dict) -> list[dict]:
         if s.get("status") == "site" and s.get("available_length_mm") is not None:
             flags.append(flag("implant_site", f"Ділянка {s['fdi']}: доступна довжина імпланта "
                               f"{uk(s['available_length_mm'])} мм (обмеження — "
-                              f"{LIMIT_UK.get(s['limited_by'], s['limited_by'])}), ширина гребеня на 3 мм — "
-                              f"{uk(s['ridge_width_mm'].get('3'))} мм", "note", s["fdi"]))
+                              f"{LIMIT_UK.get(s['limited_by'], s['limited_by'])}, запас {uk(s['safety_margin_mm'])} "
+                              f"мм), ширина гребеня — {uk((s.get('ridge_width_mm') or {}).get('3'))} мм",
+                              "note", s["fdi"]))
     aw = result.get("structures", {}).get("airway")
-    if aw and aw.get("min_area_mm2") is not None and aw["min_area_mm2"] < 80:
+    if aw and aw.get("small_mcsa"):
         flags.append(flag("airway", f"Найменша площа перерізу глотки {aw['min_area_mm2']:.0f} мм² "
                           "(залежить від положення голови й фази дихання)", "note"))
     order = {"attention": 0, "note": 1, "experimental": 2}
@@ -262,8 +292,7 @@ def collect_flags(result: dict) -> list[dict]:
 
 WINTER_UK = {"vertical": "вертикальне", "mesioangular": "мезіоангулярне", "horizontal": "горизонтальне",
              "distoangular": "дистоангулярне", "inverted / bucco-lingual": "інвертоване"}
-LIMIT_UK = {"canal": "канал, запас 2 мм", "sinus floor": "дно пазухи, запас 1 мм",
-            "end of bone": "межа кістки"}
+LIMIT_UK = {"canal": "канал", "sinus floor": "дно пазухи", "end of bone": "межа кістки"}
 
 
 def uk(x, nd: int = 1) -> str:

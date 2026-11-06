@@ -251,10 +251,13 @@ def load_mesh(path):
 
 
 def write_json(path, obj, indent: int = 2) -> None:
+    """Write JSON atomically: a failure half-way leaves the previous file (or none), never a cut-off one."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    with open(p, "w", encoding="utf-8") as fh:
-        json.dump(obj, fh, indent=indent, ensure_ascii=False, default=_json_default)
+    text = json.dumps(obj, indent=indent, ensure_ascii=False, default=_json_default)
+    tmp = p.with_name(f".{p.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, p)
 
 
 def read_json(path):
@@ -263,6 +266,8 @@ def read_json(path):
 
 
 def _json_default(o):
+    if isinstance(o, (np.bool_,)):
+        return bool(o)
     if isinstance(o, (np.integer,)):
         return int(o)
     if isinstance(o, (np.floating,)):

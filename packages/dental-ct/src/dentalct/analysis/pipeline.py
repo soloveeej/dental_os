@@ -1,19 +1,35 @@
-"""analyze_case: segmentation + volume -> all measurements, flags and the planner export."""
+"""analyze_case: segmentation + volume -> all measurements, flags and the planner export.
+
+Since the v0 fixes (phase 2, section 13) every output carries ``schema_version``, the study ID and its
+provenance; verdicts on parameters that are not approved are disabled; values that cannot be given are null
+with reasons (``analysis.status``).  ``mode="research"`` adds the experimental signs and marks every output
+Research use only (R-GEN-10, R-MIG-04).
+"""
 
 from __future__ import annotations
 
+import copy
 import time
 
 import numpy as np
 import SimpleITK as sitk
 
 from .. import labels as L
+from .. import provenance as PV
+from ..ids import StudyId, as_study_id
+from ..params import Params, load_reasons
 from . import bone as B
 from . import findings as FD
 from . import structures as S
 from . import teeth as T
 from .context import Case
 from .frame import build_frames, frame_for
+from .status import set_limited, set_na
+
+MODES = PV.MODES
+REMOVED_OPTIONS = {"experimental": "experimental signs run only in research mode (mode='research')",
+                   "canal_margin_mm": "set implant_canal_margin_mm in configs/thresholds.yaml",
+                   "sinus_margin_mm": "set implant_sinus_margin_mm in configs/thresholds.yaml"}
 
 
 def _jsonable(obj):
@@ -27,24 +43,37 @@ def _jsonable(obj):
         return None if not np.isfinite(obj) else round(float(obj), 4)
     if isinstance(obj, (np.integer,)):
         return int(obj)
+    if isinstance(obj, (np.bool_,)):
+        return bool(obj)
     if isinstance(obj, float) and not np.isfinite(obj):
         return None
     return obj
 
 
-def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str = "case",
-                 options: dict | None = None, log=print) -> dict:
-    opt = {"bone_profile": True, "experimental": True, "canal_margin_mm": 2.0,
-           "sinus_margin_mm": 1.0}
+def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId = "case",
+                 options: dict | None = None, log=print, *, params: Params | None = None,
+                 mode: str = "clinical", native_voxel_mm: float | str | None = "image", config_dir=None) -> dict:
+    """All measurements of one segmented CBCT.  ``case_id``: the study ID (``Q7K2M9XA_cbct``,
+    ``phantom:<name>``; other text is kept as an unvalidated library ID).  ``native_voxel_mm``: ``"image"`` when
+    the image is the scan itself, the original voxel when it was resampled, ``None`` when that is unknown."""
+    opt = {"bone_profile": True}
+    for key, why in REMOVED_OPTIONS.items():
+        if key in (options or {}):
+            raise ValueError(f"option '{key}' was removed: {why}")
     opt.update(options or {})
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}")
+    sid = as_study_id(case_id)
     t0 = time.time()
-    case = Case(image, labels, case_id)
+    case = Case(image, labels, sid.study_id, params=params, native_voxel_mm=native_voxel_mm)
+    P = case.P
+    reasons = load_reasons(config_dir)
     unnumbered = [v for v in L.UNNUMBERED_TEETH if v in case.present]
     if unnumbered:
         log("[analyze] unnumbered teeth in the label map: run post-processing or fusion first; "
             "they are left out of per-tooth measurements")
-    log(f"[analyze] {case_id}: {len(case.teeth)} teeth, grid {list(image.GetSize())}, "
-        f"spacing {image.GetSpacing()[0]:.2f} mm")
+    log(f"[analyze] {sid.study_id}: {len(case.teeth)} teeth, grid {list(image.GetSize())}, "
+        f"spacing {image.GetSpacing()[0]:.2f} mm, mode {mode}, resolution limit {case.res.limit_mm:.2f} mm")
 
     # 1) raw tooth geometry and the reference frames
     geo = {}
@@ -52,7 +81,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str = "case",
         g = T.raw_geometry(case, f)
         if g is not None:
             geo[f] = g
-    frames = build_frames(geo)
+    frames = build_frames(geo, P)
 
     # 2) restorations first (a crowned tooth has no enamel to find the CEJ)
     rest = FD.restorations(case, {})
@@ -71,12 +100,17 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str = "case",
     for f, t in teeth.items():
         fr = frame_for(frames, f)
         if fr is None or t.get("_crest_t") is None:
+            if opt["bone_profile"]:
+                set_na(t, "bone", "dependency:occlusal_plane" if fr is None else "dependency:crest")
             continue
-        if (t.get("tip_to_occlusal_plane_mm") or 0.0) < -4.0:
+        if (t.get("tip_to_occlusal_plane_mm") or 0.0) < -P["below_plane_skip_mm"]:
             t["bone_note"] = "below the occlusal plane: bone envelope not measured"
+            set_na(t, "bone", "dependency:tip_to_occlusal_plane_mm", *P.pending("below_plane_skip_mm"))
             continue
         if opt["bone_profile"]:
             t["bone"] = B.analyse_bone(case, t, fr)
+            if t.get("frame_borrowed"):
+                set_limited(t, "bone", f"dependency:frame_{L.jaw_of(f)}", *P.pending("min_teeth_plane"))
     t2 = time.time()
     log(f"[analyze] bone measured in {t2 - t1:.0f} s")
 
@@ -98,28 +132,27 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str = "case",
     structures = {
         "sinus_canal": S.sinus_and_canal(case, teeth),
         "eruption": S.eruption_status(case, teeth, frames),
-        "implant_sites": S.implant_sites(case, teeth, frames, canal_margin=opt["canal_margin_mm"],
-                                         sinus_margin=opt["sinus_margin_mm"]),
+        "implant_sites": S.implant_sites(case, teeth, frames),
         "tad_sites": S.tad_sites(case, teeth, pairs, inter),
         "transverse": S.transverse(case, teeth, frames),
         "airway": S.airway(case, frames),
     }
 
-    # 7) findings
-    thr = max(case.grey.get("tooth_p95", 2000.0) + 400.0, 2500.0)
+    # 7) findings; the experimental signs only in research mode
     for f, t in teeth.items():
-        rf = FD.root_filling(case, t, thr)
+        rf = FD.root_filling(case, t)
         if rf:
             t["root_filling"] = rf
         if case.has_pulp_labels:
-            t["pulp"] = FD.pulp_info(case, t)
-        if opt["experimental"] and (t.get("tip_to_occlusal_plane_mm") or 0) > -4.0:
+            t["pulp"] = FD.pulp_info(case, t, research=mode == "research")
+        if mode == "research" and (t.get("tip_to_occlusal_plane_mm") or 0) > -P["below_plane_skip_mm"]:
             pa = FD.periapical_lucency(case, t)
             if pa:
                 t["periapical"] = pa
     result = {
-        "case_id": case_id,
+        "mode": mode,
         "grid": {"size_xyz": list(image.GetSize()), "spacing_mm": list(image.GetSpacing())},
+        "resolution": case.res.as_dict(),
         "frames": {k: (v.as_dict() if hasattr(v, "as_dict") else v) for k, v in frames.items()},
         "teeth": teeth,
         "pairs": {"root_proximity": prox, "parallelism": par, "interdental": list(inter.values())},
@@ -127,32 +160,72 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str = "case",
         "restorations": rest,
         "inventory": FD.inventory(case, teeth),
         "label_schema": "v2" if L.has_v2_classes(case.raw_lbl) else "v1",
-        "grey_levels": case.grey,
+        "_grey_levels": case.grey,            # device-dependent grey values are not reported (R-QA-16)
         "options": opt,
+        "review": {"status": "auto_unreviewed"},
     }
+    if mode == "clinical":
+        # the experimental signs are not looked for in clinical mode: say so, so that no sign is not read as
+        # "no lesion" (R-MIG-04, H11)
+        result["not_assessed"] = {"periapical_lucency": ["research_only"], "pulp_visibility": ["research_only"]}
     result["flags"] = FD.collect_flags(result)
-    result["seconds"] = round(time.time() - t0, 1)
-    log(f"[analyze] done in {result['seconds']} s: {len(result['flags'])} flags")
+    prov = PV.build(sid, P, reasons, mode=mode, image=image, labels=labels)
+    result = PV.stamp(result, "analysis", sid, prov)
+    log(f"[analyze] done in {time.time() - t0:.1f} s: {len(result['flags'])} flags")
     result["_case"] = case
     result["_frames"] = frames
+    result["_study"] = sid
     return result
 
 
 def planner_export(result: dict) -> dict:
-    """What the aligner planner needs per tooth (CBCT LPS mm; fusion.py adds the scan frame)."""
-    out = {"coordinate_system": "CBCT, LPS millimetres", "case_id": result["case_id"],
-           "frames": result["frames"], "teeth": {}}
+    """What the aligner planner needs per tooth (CBCT LPS mm; fusion.py adds the scan frame).
+
+    Values that cannot be given are null with their reasons: the movement envelope until its margin is
+    approved and the tooth reviewed (R-MIG-01), lengths from an estimated CEJ (R-MIG-02).  The CEJ point
+    always carries its method and status.  A result without its provenance is refused (R-GEN-06)."""
+    PV.require(result, "analysis result")
+    teeth_out = {}
     for f, t in result["teeth"].items():
-        b = t.get("bone", {})
-        out["teeth"][str(f)] = {
+        b = t.get("bone") or {}
+        cej = t.get("cej") or {}
+        item = {
             "axis": t.get("axis"), "apex": t.get("apex"), "apices": t.get("apices"),
-            "crown_tip": t.get("crown_tip"), "cej": (t.get("cej") or {}).get("point"),
+            "crown_tip": t.get("crown_tip"), "cej": cej.get("point"),
+            "cej_method": cej.get("method"), "cej_status": cej.get("status"),
             "crest": (t.get("crest") or {}).get("point"),
             "center_of_resistance": t.get("center_of_resistance"),
             "root_length_mm": t.get("root_length_mm"), "n_roots": t.get("n_roots"),
             "angulation_deg": t.get("angulation_deg"), "inclination_deg": t.get("inclination_deg"),
-            "envelope_mm": b.get("envelope"),
         }
+        na = {k: v for k, v in (t.get("not_assessed") or {}).items() if k in item}
+        lim = {k: v for k, v in (t.get("limited") or {}).items() if k in item}
+        if cej.get("status") == "limited":
+            lim["cej"] = list(cej.get("reasons", []))
+        env = b.get("envelope")
+        if env is None:
+            item["envelope_mm"] = None
+            na["envelope_mm"] = list((t.get("not_assessed") or {}).get("bone") or ["dependency:bone"])
+        else:
+            item["envelope_mm"] = {side: {k: v for k, v in env[side].items() if k != "not_assessed"}
+                                   for side in ("buccal", "lingual")}
+            reasons = sorted({r for side in ("buccal", "lingual")
+                              for rs in (env[side].get("not_assessed") or {}).values() for r in rs})
+            if reasons:
+                na["envelope_mm"] = reasons
+        if na:
+            item["not_assessed"] = na
+        if lim:
+            item["limited"] = lim
+        teeth_out[str(f)] = item
+    out = {"coordinate_system": "CBCT, LPS millimetres", "frames": result["frames"], "teeth": teeth_out,
+           "review": copy.deepcopy(result.get("review"))}
+    head = {k: result.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind")}
+    out = {**head, **out, "provenance": copy.deepcopy(result.get("provenance"))}
+    out["schema_version"] = PV.SCHEMA["planner"]
+    if result.get("research_use_only"):
+        out["research_use_only"] = result["research_use_only"]
+    PV.require(out, "planner export")
     return out
 
 

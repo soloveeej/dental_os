@@ -1,8 +1,15 @@
 """Per-tooth geometry: axis, apices, crown tip, alveolar crest, CEJ estimate, lengths and angles.
 
 Heights ``t`` are measured along the tooth axis from the (mean) apex, in mm.  The axis runs from
-the apex (mid-point of the apices of multi-rooted teeth) to the centre of the coronal 30 % of the
-tooth - the usual radiographic long axis.
+the apex (mid-point of the apices of multi-rooted teeth) to the centre of the coronal part of the
+tooth - the usual radiographic long axis.  Every number of the method is a parameter of
+``configs/thresholds.yaml`` (``axis_definition``, ``crest_rule``, ``cej_enamel_rule``, ...).
+
+CEJ (R-MIG-02, R-LMK-01): only a CEJ found from the enamel is a landmark to measure from.  When it is not
+found (low contrast, or a crown covers it) the fallback (crest + 1.5 mm, else a typical crown height) is kept
+as an internal crown/root split for the bone profile and the fusion, the CEJ point is ``limited`` with
+``cej_not_found``, and every measurement from it - root and crown length, their ratio, CEJ -> crest, bone
+support - is not assessed.
 """
 
 from __future__ import annotations
@@ -14,67 +21,78 @@ from .. import labels as L
 from ..geometry import principal_axes, unit
 from .context import Case
 from .frame import JawFrame
+from .status import distance, set_limited, set_na, set_verdict
 
 SECTORS = ("buccal", "mesial", "lingual", "distal")
-CONTACT_MM = 0.65          # tooth surface voxel this close to bone counts as "in bone"
 STRUCT26 = np.ones((3, 3, 3), dtype=bool)
+# numerical discretisation (not clinical parameters)
+PROFILE_STEP_MM = 0.3          # height bins of the surface profile
+CROWN_PAD_MM = 0.6             # bounding-box pad of a tooth
+SURFACE_PAD_MM = 3.0           # bounding-box pad for the bone distance map around a tooth
+PAIR_PAD_MM = 1.0              # bounding-box pad of a pair of teeth
+FROM_CEJ = ("root_length_mm", "crown_length_mm", "crown_root_ratio", "cej_to_crest_mm", "bone_support_pct")
+FROM_FRAME = ("angulation_deg", "inclination_deg", "tilt_from_plane_normal_deg", "arc_mm", "tip_to_occlusal_plane_mm",
+              "bone_margin_height_mm", "cej", "crest", "center_of_resistance") + FROM_CEJ
+RATIO_MIN_ROOT_MM = 1.0        # numerical guard: no crown/root ratio from a root shorter than this
 
 
 def _occlusal_guess(fdi: int) -> np.ndarray:
-    return np.array([0, 0, -1.0]) if L.jaw_of(fdi) == "upper" else np.array([0, 0, 1.0])
+    return np.array([0, 0, -1.0]) if L.jaw_of(fdi) == "upper" else np.array([0, 0, 1.0])  # numeric
 
 
 def raw_geometry(case: Case, fdi: int) -> dict | None:
     """Geometry that needs no reference frame (used to build the frame)."""
-    box = case.bbox(fdi, pad_mm=0.6)
+    P = case.P
+    ax = P["axis_definition"]
+    box = case.bbox(fdi, pad_mm=CROWN_PAD_MM)
     if box is None:
         return None
     sub = case.lbl[box] == fdi
     idx = np.argwhere(sub)
-    if len(idx) < 30:
+    if len(idx) < P["min_tooth_voxels"]:
         return None
     off = np.array([s.start for s in box])
-    P = case.to_world(idx + off)
-    c, w, V = principal_axes(P)
+    pts = case.to_world(idx + off)
+    c, w, V = principal_axes(pts)
     a = V[:, 0]
     o = _occlusal_guess(fdi)
-    t = (P - c) @ a
-    if abs(a @ o) > 0.5:
+    t = (pts - c) @ a
+    if abs(a @ o) > ax["upright_cos"]:
         if a @ o < 0:
             a, t = -a, -t
         how = "jaw"
     else:
         # sideways tooth (impacted): the crown end is the bulkier one
-        lo, hi = np.percentile(t, [15, 85])
+        lo, hi = np.percentile(t, ax["bulk_percentiles"])
         if (t >= hi).sum() < (t <= lo).sum():
             a, t = -a, -t
         how = "bulk"
     L_len = t.max() - t.min()
-    # roots: connected pieces of the apical 40 %
-    apical = idx[t < t.min() + 0.4 * L_len]
+    # roots: connected pieces of the apical part
+    apical = idx[t < t.min() + ax["apical_root_fraction"] * L_len]
     apices, n_roots = [], 0
     if len(apical):
         m = np.zeros(sub.shape, dtype=bool)
         m[tuple(apical.T)] = True
         lab, n = ndimage.label(m, structure=STRUCT26)
         sizes = np.bincount(lab.ravel())[1:]
-        min_vox = max(3, int(2.0 / case.voxel_mm3))
+        min_vox = max(3, int(ax["root_piece_min_mm3"] / case.voxel_mm3))
         for ci in range(n):
             if sizes[ci] < min_vox:
                 continue
-            pts = case.to_world(np.argwhere(lab == ci + 1) + off)
-            tt = (pts - c) @ a
-            apices.append(pts[tt <= tt.min() + 0.5].mean(0))
+            q = case.to_world(np.argwhere(lab == ci + 1) + off)
+            tt = (q - c) @ a
+            apices.append(q[tt <= tt.min() + ax["apex_cap_mm"]].mean(0))
             n_roots += 1
     if not apices:
-        apices = [P[t <= t.min() + 0.5].mean(0)]
+        apices = [pts[t <= t.min() + ax["apex_cap_mm"]].mean(0)]
         n_roots = 1
     apex = np.mean(apices, axis=0)
-    crown_center = P[t >= t.max() - 0.3 * L_len].mean(0)
+    crown_center = pts[t >= t.max() - ax["coronal_fraction"] * L_len].mean(0)
     axis = unit(crown_center - apex)
-    t2 = (P - apex) @ axis
-    tip_mask = t2 >= t2.max() - 0.5
-    crown_tip = P[tip_mask].mean(0)
+    t2 = (pts - apex) @ axis
+    tip_mask = t2 >= t2.max() - ax["tip_cap_mm"]
+    crown_tip = pts[tip_mask].mean(0)
     return {"fdi": fdi, "n_voxels": int(len(idx)), "volume_mm3": round(len(idx) * case.voxel_mm3, 1),
             "centroid": c, "axis": axis, "apex": apex, "apices": apices, "n_roots": n_roots,
             "crown_center": crown_center, "crown_tip": crown_tip,
@@ -105,13 +123,13 @@ def angles(g: dict, fr: JawFrame) -> dict:
             "tilt_from_plane_normal_deg": round(tilt, 1), "arc_mm": round(s, 1)}
 
 
-def surface_profile(case: Case, g: dict, fr: JawFrame, step: float = 0.3) -> dict:
+def surface_profile(case: Case, g: dict, fr: JawFrame, step: float = PROFILE_STEP_MM) -> dict:
     """Per-sector bone contact along the root and the grey level just under the tooth surface.
 
     Returns bins of height t (mm from the apex) with, per sector, the fraction of surface voxels
     touching bone, plus the median grey value of the second voxel layer (enamel vs dentine)."""
     fdi = g["fdi"]
-    box = case.bbox(fdi, pad_mm=3.0)
+    box = case.bbox(fdi, pad_mm=SURFACE_PAD_MM)
     sub = case.lbl[box]
     tooth = sub == fdi
     bone = np.isin(sub, L.JAWBONES)
@@ -119,7 +137,7 @@ def surface_profile(case: Case, g: dict, fr: JawFrame, step: float = 0.3) -> dic
     if bone.any():
         dbone = ndimage.distance_transform_edt(~bone, sampling=case.spacing_zyx)
     else:
-        dbone = np.full(sub.shape, 99.0)
+        dbone = np.full(sub.shape, np.inf)
     er1 = ndimage.binary_erosion(tooth)
     surf = tooth & ~er1
     layer2 = er1 & ~ndimage.binary_erosion(er1)
@@ -128,19 +146,19 @@ def surface_profile(case: Case, g: dict, fr: JawFrame, step: float = 0.3) -> dic
     _, _, m, b, _ = local_dirs(g, fr)
     # mesial/distal/buccal/lingual sector of each surface voxel
     si = np.argwhere(surf)
-    P = case.to_world(si + off)
-    t = (P - apex) @ a
-    r = P - apex - np.outer(t, a)
+    pts = case.to_world(si + off)
+    t = (pts - apex) @ a
+    r = pts - apex - np.outer(t, a)
     comp = np.c_[r @ b, r @ m, -(r @ b), -(r @ m)]
     sector = np.argmax(comp, axis=1)
-    contact = dbone[tuple(si.T)] <= CONTACT_MM
+    contact = dbone[tuple(si.T)] <= case.P["crest_contact_tolerance_mm"]
     l2 = np.argwhere(layer2)
     P2 = case.to_world(l2 + off)
     t_l2 = (P2 - apex) @ a
     hu2 = case.hu[box][tuple(l2.T)]
     t_lo, t_hi = float(min(t.min(), 0.0)), float(t.max())
     edges = np.arange(t_lo, t_hi + step, step)
-    centers = 0.5 * (edges[:-1] + edges[1:])
+    centers = 0.5 * (edges[:-1] + edges[1:])  # numeric
     k = np.clip(np.digitize(t, edges) - 1, 0, len(centers) - 1)
     frac = np.full((4, len(centers)), np.nan)
     for s in range(4):
@@ -148,12 +166,12 @@ def surface_profile(case: Case, g: dict, fr: JawFrame, step: float = 0.3) -> dic
         cnt = np.bincount(k[sel], minlength=len(centers))
         hit = np.bincount(k[sel], weights=contact[sel].astype(float), minlength=len(centers))
         with np.errstate(invalid="ignore", divide="ignore"):
-            frac[s] = np.where(cnt >= 2, hit / np.maximum(cnt, 1), np.nan)
+            frac[s] = np.where(cnt >= 2, hit / np.maximum(cnt, 1), np.nan)  # numeric: fewest samples
     k2 = np.clip(np.digitize(t_l2, edges) - 1, 0, len(centers) - 1)
     grey = np.full(len(centers), np.nan)
     for i in np.unique(k2):
         v = hu2[k2 == i]
-        if len(v) >= 3:
+        if len(v) >= 3:  # numeric: fewest points
             grey[i] = float(np.median(v))
     with np.errstate(invalid="ignore"):
         valid = ~np.isnan(frac)
@@ -161,12 +179,13 @@ def surface_profile(case: Case, g: dict, fr: JawFrame, step: float = 0.3) -> dic
     return {"t": centers, "frac": frac, "any": any_frac, "grey": grey, "tip_t": t_hi}
 
 
-def crest_heights(prof: dict, min_run_mm: float = 1.0, thr: float = 0.5) -> dict:
+def crest_heights(prof: dict, rule: dict) -> dict:
     """Height (mm from apex) of the bone margin per sector: scanning from the crown down, the first
-    level where contact >= ``thr`` holds for ``min_run_mm``."""
+    level where contact >= ``contact_fraction`` holds for ``min_run_mm``."""
     t = prof["t"]
-    step = float(t[1] - t[0]) if len(t) > 1 else 0.3
-    run = max(1, int(round(min_run_mm / step)))
+    thr, agree = rule["contact_fraction"], rule["run_agreement"]
+    step = float(t[1] - t[0]) if len(t) > 1 else PROFILE_STEP_MM  # numeric: index guard
+    run = max(1, int(round(rule["min_run_mm"] / step)))
     out = {}
     for s, name in enumerate(SECTORS):
         f = prof["frac"][s]
@@ -174,7 +193,7 @@ def crest_heights(prof: dict, min_run_mm: float = 1.0, thr: float = 0.5) -> dict
         for i in range(len(t) - 1, -1, -1):
             seg = f[max(0, i - run + 1): i + 1]
             seg = seg[~np.isnan(seg)]
-            if len(seg) >= max(1, run // 2) and (seg >= thr).mean() >= 0.75 and \
+            if len(seg) >= max(1, run // 2) and (seg >= thr).mean() >= agree and \
                     not np.isnan(f[i]) and f[i] >= thr:
                 h = float(t[i])
                 break
@@ -182,16 +201,18 @@ def crest_heights(prof: dict, min_run_mm: float = 1.0, thr: float = 0.5) -> dict
     return out
 
 
-def cej_from_enamel(prof: dict, length: float, crown_guess: float) -> dict:
+def cej_from_enamel(prof: dict, length: float, crown_guess: float, rule: dict) -> dict:
     """CEJ height from the drop of the sub-surface grey level (enamel -> root dentine)."""
     t, g = prof["t"], prof["grey"]
     tip = prof["tip_t"]
     ok = ~np.isnan(g)
-    if ok.sum() < 8:
+    if ok.sum() < rule["min_bins"]:
         return {"t": None, "confidence": "none"}
-    crown_sel = ok & (t <= tip - 1.0) & (t >= tip - 0.6 * crown_guess)
-    root_sel = ok & (t >= 0.3 * length) & (t <= 0.55 * length)
-    if crown_sel.sum() < 2 or root_sel.sum() < 2:
+    start = tip - rule["crown_start_below_tip_mm"]
+    crown_sel = ok & (t <= start) & (t >= tip - rule["crown_span_fraction"] * crown_guess)
+    lo, hi = rule["root_window_fraction"]
+    root_sel = ok & (t >= lo * length) & (t <= hi * length)
+    if crown_sel.sum() < 2 or root_sel.sum() < 2:  # numeric: fewest samples
         return {"t": None, "confidence": "none"}
     enamel = float(np.median(g[crown_sel]))
     dentin = float(np.median(g[root_sel]))
@@ -199,13 +220,13 @@ def cej_from_enamel(prof: dict, length: float, crown_guess: float) -> dict:
     noise = float(np.median(np.abs(np.diff(g[ok])))) + 1e-6
     if contrast <= 0:
         return {"t": None, "confidence": "none", "enamel": enamel, "dentin": dentin}
-    thr = dentin + 0.5 * contrast
+    thr = dentin + rule["edge_fraction"] * contrast
     idx = np.where(ok)[0]
     cej = None
-    run_needed = 3
+    run_needed = int(rule["run_bins"])
     below = 0
     for i in idx[::-1]:
-        if t[i] > tip - 1.0:
+        if t[i] > start:
             continue
         if g[i] < thr:
             below += 1
@@ -214,17 +235,16 @@ def cej_from_enamel(prof: dict, length: float, crown_guess: float) -> dict:
                 break
         else:
             below = 0
-    conf = "high" if contrast > max(250.0, 6 * noise) else "medium" if contrast > max(120.0, 3 * noise) \
-        else "low"
+    high = max(rule["high_grey"], rule["high_noise_k"] * noise)
+    medium = max(rule["medium_grey"], rule["medium_noise_k"] * noise)
+    conf = "high" if contrast > high else "medium" if contrast > medium else "low"
     return {"t": cej, "confidence": conf if cej is not None else "none",
             "enamel": round(enamel, 0), "dentin": round(dentin, 0), "contrast": round(contrast, 0)}
 
 
-TYPICAL_CROWN = {1: 10.5, 2: 9.0, 3: 10.0, 4: 8.5, 5: 7.5, 6: 7.0, 7: 6.5, 8: 6.0}
-
-
 def measure_tooth(case: Case, g: dict, fr: JawFrame | None, restored: bool = False) -> dict:
     """All per-tooth measurements that need the jaw frame."""
+    P = case.P
     out: dict = {"fdi": g["fdi"], "name": L.fdi_name(g["fdi"]), "volume_mm3": g["volume_mm3"],
                  "n_roots": g["n_roots"], "length_mm": round(g["length_mm"], 2),
                  "axis": g["axis"].round(4).tolist(), "apex": g["apex"].round(2).tolist(),
@@ -233,50 +253,87 @@ def measure_tooth(case: Case, g: dict, fr: JawFrame | None, restored: bool = Fal
                  "crown_center": g["crown_center"].round(2).tolist(), "flags": []}
     if fr is None:
         out["flags"].append("no reference plane for this jaw")
+        for key in FROM_FRAME:
+            set_na(out, key, "dependency:occlusal_plane", *P.pending("min_teeth_plane"))
         return out
+    borrowed = not fr.tips_used            # the jaw has too few teeth for its own plane: the opposing one is used
     out.update(angles(g, fr))
     gap = float(fr.height(g["crown_tip"])[0])
     out["tip_to_occlusal_plane_mm"] = round(gap, 2)
     prof = surface_profile(case, g, fr)
-    crest = crest_heights(prof)
+    crest = crest_heights(prof, P["crest_rule"])
     out["bone_margin_height_mm"] = {k: (None if v is None else round(v, 2)) for k, v in crest.items()}
     inter = [crest[s] for s in ("mesial", "distal") if crest[s] is not None]
     all_c = [v for v in crest.values() if v is not None]
     crest_t = float(np.mean(inter)) if inter else (float(np.median(all_c)) if all_c else None)
     L_len = g["length_mm"]
-    crown_guess = TYPICAL_CROWN[L.position(g["fdi"])]
-    cej = cej_from_enamel(prof, L_len, crown_guess) if not restored else {"t": None,
-                                                                          "confidence": "none"}
+    crown_guess = P["typical_crown_height_mm"][L.position(g["fdi"])]
+    cej = cej_from_enamel(prof, L_len, crown_guess, P["cej_enamel_rule"]) if not restored else \
+        {"t": None, "confidence": "none"}
     cej_t, cej_method = cej["t"], "enamel"
+    fb = P["fallback_cej"]
     if cej_t is None or cej["confidence"] in ("low", "none"):
-        if crest_t is not None and crest_t < L_len - 1.0:
-            cej_t, cej_method = min(L_len - 0.5, crest_t + 1.5), "crest+1.5mm"
+        if crest_t is not None and crest_t < L_len - fb["below_tip_min_mm"]:
+            cej_t, cej_method = min(L_len - fb["cap_below_tip_mm"], crest_t + fb["above_crest_mm"]), \
+                "crest+1.5mm"
         else:
             cej_t, cej_method = max(0.0, L_len - crown_guess), "typical crown height"
     a, apex = g["axis"], g["apex"]
     out["cej"] = {"height_mm": round(cej_t, 2), "point": (apex + a * cej_t).round(2).tolist(),
-                  "method": cej_method, **{k: v for k, v in cej.items() if k != "t"}}
+                  "method": cej_method, "confidence": cej.get("confidence"),
+                  # grey values depend on the device and are not reported (R-QA-16)
+                  "_grey": {k: cej[k] for k in ("enamel", "dentin", "contrast") if k in cej}}
+    estimated = cej_method != "enamel"
+    if estimated:
+        # the point stays for the viewer; nothing is measured from it (R-LMK-01)
+        why = ["cej_not_found"] + (["restoration_covers_cej"] if restored else [])
+        out["cej"]["status"] = "limited"
+        out["cej"]["reasons"] = why
+    else:
+        out["cej"]["status"] = "ok"
     out["crest"] = None if crest_t is None else {
         "height_mm": round(crest_t, 2), "point": (apex + a * crest_t).round(2).tolist()}
     root_cej = cej_t
     out["root_length_mm"] = round(root_cej, 2)
     out["crown_length_mm"] = round(L_len - cej_t, 2)
-    out["crown_root_ratio"] = round((L_len - cej_t) / root_cej, 2) if root_cej > 1 else None
+    out["crown_root_ratio"] = round((L_len - cej_t) / root_cej, 2) if root_cej > RATIO_MIN_ROOT_MM else None
     if crest_t is not None:
         out["root_in_bone_mm"] = round(min(crest_t, L_len), 2)
         out["cej_to_crest_mm"] = round(cej_t - crest_t, 2)
         out["bone_support_pct"] = round(100.0 * min(crest_t, cej_t) / max(cej_t, 1e-6), 1)
-    # centre of resistance: ~40 % of the root in bone from the crest (single root), or just
-    # apical to the furcation for multi-rooted teeth - an estimate for the planner
+    if estimated:
+        for key in FROM_CEJ:
+            set_na(out, key, *out["cej"]["reasons"])
+    else:
+        ratio, c2c = out.get("crown_root_ratio"), out.get("cej_to_crest_mm")
+        if ratio is not None:
+            set_verdict(out, "short_root", P, ("short_root_ratio",), ratio > P["short_root_ratio"])
+        if c2c is not None:
+            set_verdict(out, "bone_loss", P, ("bone_loss_flag_mm",), c2c > P["bone_loss_flag_mm"])
+    # centre of resistance: a fraction of the root in bone from the crest - a model estimate, limited until
+    # its parameter is approved (kind `model`)
     if crest_t is not None:
-        frac = 0.35 if g["n_roots"] == 1 else 0.25
+        if g["n_roots"] == 1:  # numeric: root count
+            name, frac = "cres_root_fraction_single_root", P["cres_root_fraction_single_root"]
+        else:
+            name, frac = "cres_root_fraction_multi_root", P["cres_root_fraction_multi_root"]
         cr_t = crest_t - frac * crest_t
         out["center_of_resistance"] = (apex + a * cr_t).round(2).tolist()
+        pend = P.pending(name)
+        if pend:
+            set_limited(out, "center_of_resistance", *pend)
     if restored:
         out["flags"].append("restored crown: crown height not measured")
+    if borrowed:
+        why = [f"dependency:frame_{L.jaw_of(g['fdi'])}"] + P.pending("min_teeth_plane")
+        for key in FROM_FRAME:
+            if out.get(key) is not None:
+                set_limited(out, key, *why)
+        out["frame_borrowed"] = True
     out["_profile"] = prof
     out["_crest_t"] = crest_t
     out["_cej_t"] = cej_t
+    out["_cej_estimated"] = estimated
     return out
 
 
@@ -293,16 +350,22 @@ def neighbour_pairs(teeth: list[int], adjacent_only: bool = True) -> list[tuple[
         full = L.arch_order(jaw)
         order = [f for f in full if f in present]
         for a, b in zip(order, order[1:]):
-            if adjacent_only and abs(full.index(a) - full.index(b)) != 1:
+            if adjacent_only and abs(full.index(a) - full.index(b)) != 1:  # numeric: adjacent positions
                 continue
             pairs.append((a, b))
     return pairs
 
 
 def root_proximity(case: Case, a: dict, b: dict) -> dict | None:
-    """Closest distance between the root parts (below each tooth's crest) of two teeth."""
+    """Closest distance between the root parts (below each tooth's crest) of two teeth.
+
+    The distance is between the centres of the closest surface voxels, as measured - no voxel is
+    subtracted and nothing is clipped to 0 (R-MIG-12); below the resolution limit it is not determined and
+    the pair gets ``suspicion: possible_contact``.  The verdict ``proximity`` (critical / attention / none, OQ8 a)
+    needs approved thresholds; on a distance that is not determined it is not assessed, never "none"."""
+    P = case.P
     fa, fb = a["fdi"], b["fdi"]
-    box = case.union_bbox([fa, fb], pad_mm=1.0)
+    box = case.union_bbox([fa, fb], pad_mm=PAIR_PAD_MM)
     if box is None:
         return None
     sub = case.lbl[box]
@@ -313,8 +376,8 @@ def root_proximity(case: Case, a: dict, b: dict) -> dict | None:
         if t.get("_crest_t") is None:
             return m
         idx = np.argwhere(m)
-        P = case.to_world(idx + off)
-        h = (P - np.array(t["apex"])) @ np.array(t["axis"])
+        q = case.to_world(idx + off)
+        h = (q - np.array(t["apex"])) @ np.array(t["axis"])
         keep = idx[h <= t["_crest_t"]]
         out = np.zeros_like(m)
         out[tuple(keep.T)] = True
@@ -329,11 +392,15 @@ def root_proximity(case: Case, a: dict, b: dict) -> dict | None:
     d = db[tuple(ia.T)]
     j = int(np.argmin(d))
     p = case.to_world(ia[j:j + 1] + off)[0]
-    # subtract one voxel: centres of touching voxels are one spacing apart
-    dist = max(0.0, float(d[j]) - float(case.spacing_zyx.mean()))
     h = float((p - np.array(a["apex"])) @ np.array(a["axis"]))
-    return {"pair": [fa, fb], "min_root_distance_mm": round(dist, 2),
-            "at_height_above_apex_mm": round(h, 1), "point": p.round(2).tolist()}
+    out = {"pair": [fa, fb], "at_height_above_apex_mm": round(h, 1), "point": p.round(2).tolist()}
+    v = distance(out, "min_root_distance_mm", float(d[j]), case.res, contact=True)
+    level = None if v is None else "critical" if v < P["root_proximity_critical_mm"] else \
+        "attention" if v < P["root_proximity_attention_mm"] else "none"
+    if set_verdict(out, "proximity", P, ("root_proximity_attention_mm", "root_proximity_critical_mm"), level) \
+            and level is None:
+        set_na(out, "proximity", *out["not_assessed"]["min_root_distance_mm"])
+    return out
 
 
 def parallelism(a: dict, b: dict, fr: JawFrame) -> dict:

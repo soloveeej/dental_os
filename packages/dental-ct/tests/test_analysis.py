@@ -28,17 +28,26 @@ def test_cej_from_enamel(analysis):
     assert analysis["teeth"][16]["cej"]["method"] != "enamel"          # crowned tooth
 
 
-def test_dehiscence_only_where_built(analysis):
+def test_dehiscence_only_where_built(analysis, analysis_approved):
+    # the margin is a measurement: always there
+    for res in (analysis, analysis_approved):
+        df = res["teeth"][41]["bone"]["dehiscence_fenestration"]["buccal"]
+        assert abs(df["margin_below_cej_mm"] - 7.5) <= 1.0
+    # the verdict only with approved thresholds (Q8 a)
     df = analysis["teeth"][41]["bone"]["dehiscence_fenestration"]["buccal"]
-    assert df.get("dehiscence") and abs(df["margin_below_cej_mm"] - 7.5) <= 1.0
+    assert df["dehiscence"] is None and df["verdicts"]["dehiscence"]["status"] == "disabled"
+    assert "param_pending:dehiscence_cej_margin_mm" in df["verdicts"]["dehiscence"]["reasons"]
+    assert analysis_approved["teeth"][41]["bone"]["dehiscence_fenestration"]["buccal"]["dehiscence"]
     for f in (31, 32, 42, 11, 21, 12, 22, 33, 43):
-        for side, v in analysis["teeth"][f]["bone"]["dehiscence_fenestration"].items():
+        for side, v in analysis_approved["teeth"][f]["bone"]["dehiscence_fenestration"].items():
             assert not v.get("dehiscence"), (f, side, v)
-    th = analysis["teeth"][41]["bone"]["thickness_below_crest"]["3.0"]["buccal"]["thickness_mm"]
-    assert th == 0.0
+    # no bone on the ray: not determined, never 0 mm (R-MIG-03)
+    th = analysis["teeth"][41]["bone"]["thickness_below_crest"]["3.0"]["buccal"]
+    assert th["thickness_mm"] is None and "below_resolution" in th["not_assessed"]["thickness_mm"]
 
 
-def test_restorations_implant_and_sites(phantom, analysis):
+def test_restorations_implant_and_sites(phantom, analysis_approved):
+    analysis = analysis_approved
     rest = analysis["restorations"]
     assert [c["on_tooth"] for c in rest["crowns"]] == [16]
     imp = rest["implants"][0]
@@ -53,19 +62,26 @@ def test_restorations_implant_and_sites(phantom, analysis):
     assert s46["ridge_width_mm"]["3"] > 5
 
 
-def test_impacted_third_molar(analysis):
-    e = analysis["structures"]["eruption"][38]
-    assert e["winter"] == "mesioangular" and e["pell_gregory_depth"] == "C"
+def test_impacted_third_molar(analysis, analysis_approved):
+    e = analysis_approved["structures"]["eruption"][38]
+    assert e["winter"] == "mesioangular" and e["pell_gregory_depth"] == "C" and e["status"]
     assert e["tip_below_plane_mm"] > 4
     assert "canal" in e
+    p = analysis["structures"]["eruption"][38]                 # thresholds pending: angle yes, class no
+    assert p["winter_angle_deg"] == e["winter_angle_deg"] and p["tip_below_plane_mm"] == e["tip_below_plane_mm"]
+    assert p["winter"] is None and p["pell_gregory_depth"] is None and p["status"] is None
+    assert {p["verdicts"][k]["status"] for k in ("winter", "pell_gregory_depth", "status")} == {"disabled"}
 
 
-def test_inventory_and_flags(analysis):
+def test_inventory_and_flags(analysis, analysis_approved):
     inv = analysis["inventory"]
     assert set(inv["missing"]) == {36, 46}
     assert set(inv["third_molars_absent"]) == {18, 28, 48}
-    codes = {(f["code"], f.get("fdi")) for f in analysis["flags"]}
+    codes = {(f["code"], f.get("fdi")) for f in analysis_approved["flags"]}
     assert ("dehiscence", 41) in codes and ("unerupted", 38) in codes
+    pending = {f["code"] for f in analysis["flags"]}
+    assert not pending & {"dehiscence", "fenestration", "thin_bone", "unerupted", "root_proximity",
+                          "black_triangle", "airway", "bone_level", "short_root", "implant_site"}
 
 
 def test_sinus_canal_and_airway(phantom, analysis):
@@ -86,7 +102,8 @@ def test_planner_export_and_json(analysis):
 
     p = to_json(planner_export(analysis))
     t = p["teeth"]["11"]
-    assert len(t["axis"]) == 3 and t["envelope_mm"]["buccal"]["cervical"] is not None
+    assert len(t["axis"]) == 3 and t["envelope_mm"]["buccal"]["cervical"] is None
+    assert t["not_assessed"]["envelope_mm"] == ["param_pending:envelope_margin_mm"]
     json.dumps(to_json(analysis))           # everything serialisable
 
 
@@ -94,7 +111,6 @@ def test_pulp_labels_change_nothing_but_add_pulp(tmp_path):
     """A ToothFairy3-style map (pulp separate): same geometry, pulp per tooth, solid tooth meshes."""
     import SimpleITK as sitk
 
-    from dentalct import labels as L
     from dentalct.analysis import analyze_case
     from dentalct.analysis.context import Case
     from dentalct.mesh import export_meshes
@@ -107,10 +123,14 @@ def test_pulp_labels_change_nothing_but_add_pulp(tmp_path):
     lbl.CopyInformation(ph.labels)
     v1 = sitk.GetArrayFromImage(make_phantom(PhantomConfig(spacing=0.6)).labels)
     assert np.array_equal(Case(ph.hu, lbl).lbl, v1)
-    r = analyze_case(ph.hu, lbl, "V2", log=lambda *a: None)
+    r = analyze_case(ph.hu, lbl, "V2", log=lambda *a: None, mode="research")
     assert r["label_schema"] == "v2"
     assert r["teeth"][11]["pulp"]["detected"] and r["teeth"][11]["pulp"]["volume_mm3"] > 20
     assert not r["teeth"][21]["pulp"]["detected"]
-    assert any(f["code"] == "no_pulp" and f.get("fdi") == 21 for f in r["flags"])
+    assert any(f["code"] == "no_pulp" and f.get("fdi") == 21 for f in r["flags"])     # research mode only
+    assert r["research_use_only"] == "Research use only"
+    c = analyze_case(ph.hu, lbl, "V2", log=lambda *a: None)                            # clinical mode
+    assert not any(f["code"] in ("no_pulp", "periapical_lucency") for f in c["flags"])
+    assert all("periapical" not in t for t in c["teeth"].values()) and "research_use_only" not in c
     files = export_meshes(lbl, tmp_path, "V2", values=[11, 111, 21])
     assert set(files) == {11, 111, 21}

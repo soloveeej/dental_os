@@ -1,9 +1,11 @@
 """Clinician report: one self-contained HTML file in Ukrainian (figures embedded).
 
-Contents: key findings, odontogram, per-tooth table (roots, angles, bone), bucco-lingual sections
-through flagged teeth and the incisors, neighbouring teeth (root proximity, papilla, mini-screw
-sites), sinus and canal, unerupted teeth, implant sites, transverse widths, airway, fusion quality,
-methods and limitations.  Patient-identifying data never enters the report (only the anonymous ID).
+Contents: status of this version, key findings, odontogram, per-tooth table (roots, angles, bone),
+bucco-lingual sections through flagged teeth and the incisors, neighbouring teeth (root proximity, papilla,
+mini-screw sites), sinus and canal, unerupted teeth, implant sites, transverse widths, airway, fusion
+quality, what was not assessed and why, which checks are disabled until their thresholds are approved,
+methods and limitations, versions.  Every section image carries the patient's side and a 5 mm scale bar
+(R-MIG-10, R-REP-04-06).  Patient-identifying data never enters the report (only the study ID).
 """
 
 from __future__ import annotations
@@ -17,9 +19,46 @@ from pathlib import Path
 import numpy as np
 
 from . import labels as L
+from .analysis import status as ST
+from .params import load_params, load_reasons
 
 SEV_UK = {"attention": "Увага", "note": "Примітка", "experimental": "Експериментально"}
 SIDE_UK = {"buccal": "вестиб.", "lingual": "орал."}
+NA_CELL = "<span class='na' title='не визначено (нижче межі роздільності) або не оцінено — див. розділ «Не оцінено»'>н/в</span>"
+OFF_CELL = "<span class='off' title='вердикт вимкнено: поріг не затверджено'>вимк.</span>"
+SCALE_BAR_MM = 5.0
+REPORT_VERSION = 1              # version of this report for the study: 1 = automatic, before any review
+SIDE_COLOUR = {"right": "#1f6feb", "left": "#d4a72c"}      # patient's right blue, left amber (R-REP-06)
+KEY_UK = {
+    "thickness_mm": "товщина кістки", "min_root_distance_mm": "найменша відстань від кореня",
+    "apex_distance_mm": "відстань від верхівки", "root_length_mm": "довжина кореня",
+    "crown_length_mm": "довжина коронки", "crown_root_ratio": "співвідношення коронка/корінь",
+    "cej_to_crest_mm": "ЕЦМ → гребінь", "bone_support_pct": "кісткова опора, %",
+    "margin_below_cej_mm": "край кістки нижче ЕЦМ", "dehiscence": "дегісценція", "fenestrations": "фенестрації",
+    "cervical": "межа переміщення на рівні шийки", "middle": "межа переміщення посередині кореня",
+    "apical": "межа переміщення біля верхівки", "contact_gap_mm": "проміжок між коронками",
+    "grey_threshold": "поріг сірого для дихальних шляхів", "bone": "кістка навколо зуба",
+    "crest_to_canal_mm": "гребінь → канал", "pell_gregory_depth": "глибина за Pell–Gregory",
+    "crest_to_sinus_floor_mm": "гребінь → дно пазухи", "volume_mm3": "об'єм пульпи",
+    "canal_end_to_apex_mm": "кінець каналу → верхівка", "closest_to_apex_mm": "пломбування → верхівка",
+    "proximity": "корені близько", "thin_bone": "тонка кістка", "kind": "пломбування каналу (клас)",
+    "periapical_lucency": "темніша зона біля верхівки (експериментальна ознака)",
+    "pulp_visibility": "чи видно пульпу (експериментальна ознака)",
+    "angulation_deg": "ангуляція", "inclination_deg": "торк", "tilt_from_plane_normal_deg": "нахил осі",
+    "arc_mm": "положення на дузі", "tip_to_occlusal_plane_mm": "кінчик коронки → оклюзійна площина",
+    "bone_margin_height_mm": "рівень кістки по поверхнях", "cej": "ЕЦМ", "crest": "гребінь",
+    "center_of_resistance": "центр опору", "registration": "суміщення зі сканом",
+}
+VERDICT_UK = {
+    "short_root": "корінь коротший за коронку", "bone_loss": "можлива втрата кістки (ЕЦМ → гребінь)",
+    "thin_bone": "тонка кістка — обмежити переміщення", "dehiscence": "дегісценція", "fenestrations": "фенестрація",
+    "attention": "корені близько", "papilla_risk": "ризик «чорного трикутника»",
+    "relation": "контакт чи близькість кореня до каналу або пазухи",
+    "status": "непрорізаний / ретенований зуб", "winter": "клас Winter",
+    "pell_gregory_depth": "глибина за Pell–Gregory", "available_length_mm": "доступна довжина імпланта із запасом",
+    "suitability": "придатність місця для мінігвинта", "small_mcsa": "мала площа перерізу глотки",
+    "proximity": "корені близько (увага / критично)",
+}
 
 
 def _e(x) -> str:
@@ -34,13 +73,40 @@ def _fmt(x, nd=1, dash="—"):
     return str(x)
 
 
+def _num(obj: dict, key: str, nd: int = 1) -> str:
+    """A value, or «н/в» when it is not assessed (with the reason in the «Не оцінено» section)."""
+    if key in (obj.get("not_assessed") or {}):
+        return NA_CELL
+    return _fmt(obj.get(key), nd)
+
+
+def _verdict(obj: dict, key: str, text: dict | None = None) -> str:
+    v = (obj.get("verdicts") or {}).get(key)
+    if v is not None and v.get("status") == "disabled":
+        return OFF_CELL
+    val = obj.get(key)
+    if val is None:
+        return "—"
+    return _e((text or {}).get(val, val))
+
+
+def patient_side(fdi: int) -> str:
+    return "права сторона пацієнта" if L.side_of(fdi) == "right" else "ліва сторона пацієнта"
+
+
+def _key_uk(key: str) -> str:
+    if key.startswith("inter_radicular_mm."):
+        return f"міжкореневий проміжок на {key.split('.', 1)[1]} мм"
+    return KEY_UK.get(key) or (f"міжкореневий проміжок на {key} мм" if key.isdigit() else key)
+
+
 # ----------------------------------------------------------------------------------------------
 # Figures
 # ----------------------------------------------------------------------------------------------
 
 def tooth_section_png(case, t: dict, fr, half_width: float = 10.0, margin: float = 3.0) -> bytes | None:
-    """Bucco-lingual section through the tooth axis: grey levels + tooth/bone/canal outlines and the
-    thickness measurements."""
+    """Bucco-lingual section through the tooth axis: grey levels + tooth/bone/canal outlines, the thickness
+    measurements, the patient's side and a 5 mm scale bar."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -56,8 +122,8 @@ def tooth_section_png(case, t: dict, fr, half_width: float = 10.0, margin: float
     hs = np.arange(-margin, length + margin, 0.1)
     ws = np.arange(-half_width, half_width, 0.1)
     H, W = np.meshgrid(hs, ws, indexing="ij")
-    P = apex[None, None] + H[..., None] * a + W[..., None] * b
-    flat = P.reshape(-1, 3)
+    pts = apex[None, None] + H[..., None] * a + W[..., None] * b
+    flat = pts.reshape(-1, 3)
     grey = case.sample(case.hu, flat, order=1, cval=-1000).reshape(H.shape)
     lab = case.value_at(flat).reshape(H.shape)
     g = case.grey
@@ -72,7 +138,7 @@ def tooth_section_png(case, t: dict, fr, half_width: float = 10.0, margin: float
     def contour(mask, color, lw=1.0, ls="-"):
         if mask.any() and (~mask).any():
             m = mask if not upper else mask[::-1]
-            ax.contour(ws, hs, m.astype(float), levels=[0.5], colors=[color], linewidths=lw,
+            ax.contour(ws, hs, m.astype(float), levels=[0.5], colors=[color], linewidths=lw,  # numeric: mask contour
                        linestyles=ls)
     contour(lab == t["fdi"], "#ffd23f", 1.2)
     contour(np.isin(lab, L.JAWBONES), "#4cc9f0", 0.9)
@@ -81,11 +147,13 @@ def tooth_section_png(case, t: dict, fr, half_width: float = 10.0, margin: float
 
     def yv(h):
         return h if not upper else (hs[-1] + hs[0] - h)
-    cej = (t.get("cej") or {}).get("height_mm")
+    cej = t.get("cej") or {}
     crest = (t.get("crest") or {}).get("height_mm")
-    if cej is not None:
-        ax.axhline(yv(cej), color="#ffd23f", lw=0.6, ls=":")
-        ax.text(ws[0] + 0.3, yv(cej) + 0.3, "ЕЦМ", color="#ffd23f", fontsize=6)
+    if cej.get("height_mm") is not None:
+        est = cej.get("status") == "limited"
+        ax.axhline(yv(cej["height_mm"]), color="#ffd23f", lw=0.6, ls=":")
+        ax.text(ws[0] + 0.3, yv(cej["height_mm"]) + 0.3, "ЕЦМ (оцінка)" if est else "ЕЦМ", color="#ffd23f",
+                fontsize=6)
     if crest is not None:
         ax.axhline(yv(crest), color="#4cc9f0", lw=0.6, ls="--")
         ax.text(ws[0] + 0.3, yv(crest) - 1.1, "гребінь", color="#4cc9f0", fontsize=6)
@@ -94,18 +162,21 @@ def tooth_section_png(case, t: dict, fr, half_width: float = 10.0, margin: float
             h = crest - float(dep)
             for side, v in sides.items():
                 x = v.get("thickness_mm")
-                if x is None:
-                    continue
+                label = "н/в" if x is None else _fmt(x, 1)
                 sgn = 1 if side == "buccal" else -1
-                ax.text(sgn * (half_width - 0.4), yv(h), _fmt(x, 1), color="white", fontsize=6,
+                ax.text(sgn * (half_width - 0.4), yv(h), label, color="white", fontsize=6,
                         ha="right" if sgn > 0 else "left", va="center",
-                        bbox=dict(facecolor="#d62828" if x < 0.5 else "#333", alpha=0.7, lw=0, pad=1))
+                        bbox=dict(facecolor="#7a1f1f" if x is None else "#333", alpha=0.7, lw=0, pad=1))
+    # scale bar and orientation (R-REP-06)
+    y0 = hs[0] + 0.6
+    x0 = ws[0] + 0.6
+    ax.plot([x0, x0 + SCALE_BAR_MM], [y0, y0], color="white", lw=2.0, solid_capstyle="butt")
+    ax.text(x0 + SCALE_BAR_MM / 2, y0 + 0.4, f"{SCALE_BAR_MM:.0f} мм", color="white", fontsize=6, ha="center")
     ax.set_xticks([])
     ax.set_yticks([])
-    ax.set_title(f"{t['fdi']}", fontsize=8, color="#222")
-    ax.text(ws[-1] - 0.3, hs[0] + 0.5 if not upper else hs[-1] - 1.2, "вестиб.", color="w",
-            fontsize=6, ha="right")
-    ax.text(ws[0] + 0.3, hs[0] + 0.5 if not upper else hs[-1] - 1.2, "орал.", color="w", fontsize=6)
+    ax.set_title(f"{t['fdi']} · {patient_side(t['fdi'])}", fontsize=7, color=SIDE_COLOUR[L.side_of(t['fdi'])])
+    ax.text(ws[-1] - 0.3, hs[-1] - 1.2 if not upper else hs[0] + 1.6, "вестиб.", color="w", fontsize=6, ha="right")
+    ax.text(ws[0] + 0.3, hs[-1] - 1.2 if not upper else hs[0] + 1.6, "орал.", color="w", fontsize=6)
     fig.tight_layout(pad=0.2)
     buf = io.BytesIO()
     fig.savefig(buf, format="png")
@@ -126,12 +197,16 @@ def odontogram_svg(result: dict) -> str:
     rows = [[18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
             [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]]
     w, h, gap = 34, 40, 4
-    parts = [f'<svg viewBox="0 0 {16 * (w + gap) + 20} {2 * (h + 26) + 10}" '
-             'xmlns="http://www.w3.org/2000/svg" class="odo" role="img" aria-label="Зубна формула">']
+    width = 16 * (w + gap) + 20
+    parts = [f'<svg viewBox="0 0 {width} {2 * (h + 26) + 30}" '
+             'xmlns="http://www.w3.org/2000/svg" class="odo" role="img" aria-label="Зубна формула">',
+             f'<text x="10" y="12" font-size="11" fill="{SIDE_COLOUR["right"]}">R — права сторона пацієнта</text>',
+             f'<text x="{width - 10}" y="12" font-size="11" fill="{SIDE_COLOUR["left"]}" text-anchor="end">'
+             'ліва сторона пацієнта — L</text>']
     for r, row in enumerate(rows):
-        y = 10 + r * (h + 26)
+        y = 30 + r * (h + 26)
         for i, f in enumerate(row):
-            x = 10 + i * (w + gap) + (10 if i >= 8 else 0)
+            x = 10 + i * (w + gap) + (10 if i >= 8 else 0)  # numeric: layout
             t = teeth.get(f) or teeth.get(str(f))
             if t is None:
                 site = sites.get(f, {})
@@ -145,13 +220,13 @@ def odontogram_svg(result: dict) -> str:
                 fill, txt, cls = "#e8f4ea", "", "ok"
                 if f in crowned:
                     fill, txt = "#fff1c1", "кор"
-                if str(f) in erupt or f in erupt:
-                    fill, txt = "#e6e0f8", "рет"
+                if (erupt.get(f) or erupt.get(str(f)) or {}).get("status"):     # the verdict, only when given
+                    fill, txt = "#e6e0f8", "нпл"
                 if f in att:
                     fill = "#fde2e1" if not txt else fill
                     txt = txt or "!"
             parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="5" fill="{fill}" '
-                         f'stroke="#9aa5b1" class="{cls}"/>')
+                         f'stroke="{SIDE_COLOUR[L.side_of(f)]}" class="{cls}"/>')
             parts.append(f'<text x="{x + w / 2}" y="{y + h + 14}" text-anchor="middle" '
                          f'font-size="11" fill="#333">{f}</text>')
             if txt:
@@ -167,53 +242,105 @@ def odontogram_svg(result: dict) -> str:
 
 CSS = """
 :root{--ink:#1d2329;--muted:#5d6b78;--line:#d9dee3;--bg:#ffffff;--warn:#b42318;--note:#475467;
---exp:#7a5af8;--chip:#f2f4f7}
+--exp:#7a5af8;--chip:#f2f4f7;--banner:#fff4e5}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6e9ec;--muted:#a3adb8;
---line:#3a424a;--bg:#15191d;--chip:#232a31}}
+--line:#3a424a;--bg:#15191d;--chip:#232a31;--banner:#3a2a12}}
 body{font:14px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);
 max-width:1100px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;border-bottom:1px solid var(--line);
 padding-bottom:4px}h3{font-size:15px;margin:16px 0 6px}
 .meta{color:var(--muted);font-size:12px}.disc{background:var(--chip);padding:8px 10px;border-radius:6px;
-font-size:12px;color:var(--muted);margin:10px 0}
+font-size:12px;color:var(--muted);margin:10px 0}.banner{background:var(--banner);padding:8px 10px;
+border-radius:6px;font-size:13px;margin:10px 0}
 table{border-collapse:collapse;width:100%;font-size:12.5px;margin:6px 0}th,td{border-bottom:1px solid
 var(--line);padding:4px 6px;text-align:left;vertical-align:top}th{color:var(--muted);font-weight:600}
 td.n{text-align:right;font-variant-numeric:tabular-nums}.flag{margin:3px 0}.sev{display:inline-block;
 font-size:11px;padding:1px 6px;border-radius:10px;margin-right:6px;color:#fff}.attention{background:var(--warn)}
-.note{background:var(--note)}.experimental{background:var(--exp)}.thin{color:var(--warn);font-weight:600}
+.note{background:var(--note)}.experimental{background:var(--exp)}.na{color:var(--warn)}.off{color:var(--muted)}
 .figs{display:flex;flex-wrap:wrap;gap:8px}.figs figure{margin:0;text-align:center;font-size:11px;
 color:var(--muted)}.figs img{height:220px;border-radius:4px}.odo{width:100%;max-width:720px}
-.wrap{overflow-x:auto}small{color:var(--muted)}
+.wrap{overflow-x:auto}small{color:var(--muted)}code{font-size:11.5px}
 """
 
 
 def _thick(t, dep, side):
-    v = ((t.get("bone") or {}).get("thickness_below_crest") or {}).get(dep, {}).get(side, {})
-    x = v.get("thickness_mm")
-    if x is None:
+    v = ((t.get("bone") or {}).get("thickness_below_crest") or {}).get(dep, {}).get(side)
+    if v is None:
         return "—"
-    cls = ' class="thin"' if x < 0.5 else ""
-    return f"<span{cls}>{_fmt(x, 1)}</span>"
+    return _num(v, "thickness_mm")
+
+
+def _env(t, side, level):
+    env = ((t.get("bone") or {}).get("envelope") or {}).get(side) or {}
+    if level in (env.get("not_assessed") or {}):
+        return "<span class='off' title='не передається: запас не затверджено або зуб не перевірено'>—</span>"
+    return _fmt(env.get(level))
+
+
+def _short(h: str | None, n: int = 12) -> str:
+    return (h or "—")[:n]
+
+
+def _grouped(items: list[dict], P, R) -> list[tuple[str, str, list[str]]]:
+    groups: dict[tuple, list[str]] = {}
+    for it in items:
+        why = "; ".join(R.text(c, "uk", P) for c in it["reasons"])
+        groups.setdefault((_key_uk(it["key"]), why), []).append(it["where"] or "увесь знімок")
+    rows = [(w, why, sorted(set(where), key=lambda s: (len(s), s))) for (w, why), where in groups.items()]
+    rows.sort(key=lambda r: (r[0], r[1]))
+    return rows
+
+
+def not_assessed_rows(result: dict, P, R) -> tuple[list[tuple[str, str, list[str]]], int, float]:
+    """(what, reasons text, where) grouped, the number of not-assessed values and their share among all
+    values of the report."""
+    items = ST.not_assessed(result)
+    groups: dict[tuple, list[str]] = {}
+    for it in items:
+        why = "; ".join(R.text(c, "uk", P) for c in it["reasons"])
+        groups.setdefault((_key_uk(it["key"]), why), []).append(it["where"] or "увесь знімок")
+    rows = [(w, why, sorted(set(where), key=lambda s: (len(s), s))) for (w, why), where in groups.items()]
+    rows.sort(key=lambda r: (r[0], r[1]))
+    n_values = sum(1 for _, node in ST.walk(result) for k, v in node.items()
+                   if isinstance(v, (int, float)) and not isinstance(v, bool)
+                   and str(k).endswith(("_mm", "_deg", "_pct", "_mm2", "_mm3", "_cm3", "_ratio")))
+    share = len(items) / max(1, len(items) + n_values)
+    return rows, len(items), share
 
 
 def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: dict | None = None,
-                 figures: bool = True, max_figures: int = 24) -> Path:
+                 figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:
     case = result.get("_case")
     frames = result.get("_frames") or {}
+    P = case.P if case is not None else load_params(config_dir)
+    R = load_reasons(config_dir)
     teeth = {int(k): v for k, v in result["teeth"].items()}
     flags = result.get("flags", [])
+    prov = result.get("provenance") or {}
+    research = result.get("mode") == "research"
+    sid = result.get("study_id") or result.get("case_id")
     now = dt.datetime.now().strftime("%d.%m.%Y %H:%M")
     H = []
     H.append(f"<!doctype html><html lang='uk'><head><meta charset='utf-8'><meta name='viewport' "
-             f"content='width=device-width,initial-scale=1'><title>Аналіз КПКТ {_e(result['case_id'])}"
+             f"content='width=device-width,initial-scale=1'><title>Аналіз КПКТ {_e(sid)}"
              f"</title><style>{CSS}</style></head><body>")
-    H.append(f"<h1>Аналіз КПКТ — {_e(result['case_id'])}</h1>")
+    H.append(f"<h1>Аналіз КПКТ — {_e(sid)}</h1>")
     grid = result.get("grid", {})
     model = (seg_info or {}).get("model_kind", "розмітка з файлу")
+    res = result.get("resolution") or {}
     H.append(f"<div class='meta'>Сформовано {now} · воксель {_fmt(grid.get('spacing_mm', [0])[0], 2)} мм · "
-             f"сегментація: {_e(model)} · зубів знайдено: {len(teeth)}</div>")
+             f"межа роздільності {_fmt(res.get('limit_mm'), 2)} мм · сегментація: {_e(model)} · "
+             f"зубів знайдено: {len(teeth)} · перевірка лікарем: не перевірено</div>")
+    if research:
+        H.append("<div class='banner'><b>Research use only.</b> Режим «дослідження»: є експериментальні "
+                 "ознаки без валідації; для клінічних рішень не використовувати.</div>")
+    H.append("<div class='banner'>Перша версія аналізу (v0) після виправлень: числа без інтервалів "
+             "невизначеності й без перевірки на знімках клініки. Для клінічних рішень не використовувати "
+             "(OQ10 а). Вердикти, пороги яких ще не затверджено, вимкнено — їх перелічено нижче, і "
+             "відсутність позначки не означає, що проблеми немає.</div>")
     H.append("<div class='disc'>Інструмент підтримки рішень. Усі позначки — привід перевірити знімок, "
-             "а не діагноз. Кістку тоншу за ~0,6 мм КПКТ показує ненадійно.</div>")
+             "а не діагноз. Товщини й відстані, менші за межу роздільності, — «н/в» (не визначено), а не 0 мм. "
+             "Сторону взято із заголовка DICOM: анатомічна перевірка орієнтації — у наступному етапі.</div>")
 
     # ---- findings
     H.append("<h2>Головне</h2>")
@@ -225,38 +352,40 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
 
     # ---- odontogram
     H.append("<h2>Зубна формула</h2><div class='wrap'>" + odontogram_svg(result) + "</div>")
-    H.append("<small>кор — коронка (реставрація), рет — нижче оклюзійної площини, імп — імплант, "
-             "! — є позначка, «—» — зуба немає.</small>")
+    H.append("<small>кор — коронка (реставрація), нпл — нижче оклюзійної площини, імп — імплант, "
+             "! — є позначка, «—» — зуба немає. Ліворуч на схемі — права сторона пацієнта.</small>")
 
     # ---- per-tooth table
     with_pulp = any(t.get("pulp") is not None for t in teeth.values())
+    lv = [f"{x:.1f}" for x in P["bone_levels_mm"]]
+    lv_txt = "/".join(f"{x:g}" for x in P["bone_levels_mm"])
     H.append("<h2>Зуби: корені, нахили, кістка</h2><div class='wrap'><table><tr><th>Зуб</th>"
              "<th>Корінь, мм</th><th>Коронка/корінь</th><th>Корені</th><th>Ангуляція°</th>"
-             "<th>Торк°</th><th>ЕЦМ→гребінь, мм</th><th>Вестиб. 3/6/9 мм</th><th>Орал. 3/6/9 мм</th>"
-             "<th>Запас вестиб. шийка/верх.</th><th>Запас орал. шийка/верх.</th><th>ЕЦМ</th>"
+             f"<th>Торк°</th><th>ЕЦМ→гребінь, мм</th><th>Вестиб. {lv_txt} мм</th><th>Орал. {lv_txt} мм</th>"
+             "<th>Межа вестиб. шийка/верх.</th><th>Межа орал. шийка/верх.</th><th>ЕЦМ</th>"
              + ("<th>Пульпа, мм³</th>" if with_pulp else "") + "</tr>")
     for f in sorted(teeth, key=lambda x: (L.jaw_of(x) != "upper", L.arch_order(L.jaw_of(x)).index(x))):
         t = teeth[f]
-        env = ((t.get("bone") or {}).get("envelope")) or {}
-        eb, el = env.get("buccal", {}), env.get("lingual", {})
         cej = t.get("cej") or {}
-        cej_m = {"enamel": "за емаллю", "crest+1.5mm": "гребінь+1,5", "typical crown height": "типова"}.get(
-            cej.get("method"), "—")
+        cej_m = "за емаллю" if cej.get("method") == "enamel" else \
+            "не знайдено (виміри від ЕЦМ не оцінено)" if cej.get("method") else "—"
         H.append(
-            f"<tr><td>{f}</td><td class='n'>{_fmt(t.get('root_length_mm'))}</td>"
-            f"<td class='n'>{_fmt(t.get('crown_root_ratio'), 2)}</td><td class='n'>{t.get('n_roots', '—')}</td>"
+            f"<tr><td>{f}</td><td class='n'>{_num(t, 'root_length_mm')}</td>"
+            f"<td class='n'>{_num(t, 'crown_root_ratio', 2)}</td><td class='n'>{t.get('n_roots', '—')}</td>"
             f"<td class='n'>{_fmt(t.get('angulation_deg'))}</td><td class='n'>{_fmt(t.get('inclination_deg'))}</td>"
-            f"<td class='n'>{_fmt(t.get('cej_to_crest_mm'))}</td>"
-            f"<td>{_thick(t, '3.0', 'buccal')} / {_thick(t, '6.0', 'buccal')} / {_thick(t, '9.0', 'buccal')}</td>"
-            f"<td>{_thick(t, '3.0', 'lingual')} / {_thick(t, '6.0', 'lingual')} / {_thick(t, '9.0', 'lingual')}</td>"
-            f"<td>{_fmt(eb.get('cervical'))} / {_fmt(eb.get('apical'))}</td>"
-            f"<td>{_fmt(el.get('cervical'))} / {_fmt(el.get('apical'))}</td><td>{cej_m}</td>"
-            + (f"<td class='n'>{_fmt((t.get('pulp') or {}).get('volume_mm3'))}</td>" if with_pulp else "")
+            f"<td class='n'>{_num(t, 'cej_to_crest_mm')}</td>"
+            f"<td>{' / '.join(_thick(t, d, 'buccal') for d in lv)}</td>"
+            f"<td>{' / '.join(_thick(t, d, 'lingual') for d in lv)}</td>"
+            f"<td>{_env(t, 'buccal', 'cervical')} / {_env(t, 'buccal', 'apical')}</td>"
+            f"<td>{_env(t, 'lingual', 'cervical')} / {_env(t, 'lingual', 'apical')}</td><td>{cej_m}</td>"
+            + (f"<td class='n'>{_num(t.get('pulp') or {}, 'volume_mm3')}</td>" if with_pulp else "")
             + "</tr>")
     H.append("</table></div><small>Ангуляція: + коронка нахилена мезіально; торк: + коронка "
-             "вестибулярно; обидва відносно перпендикуляра до оклюзійної площини щелепи. Товщина кістки "
-             "— на 3, 6 і 9 мм нижче гребеня; «запас» — товщина мінус 0,5 мм, тобто скільки корінь може "
-             "зміститися до кортикальної пластинки.</small>")
+             "вестибулярно; обидва відносно перпендикуляра до оклюзійної площини щелепи. Товщина кістки — "
+             f"на {lv_txt} мм нижче гребеня; «н/в» — тонша за межу роздільності або кістки на промені не знайдено. "
+             "«Межа» — скільки корінь може зміститися до кортикальної пластинки (товщина мінус запас): "
+             "до затвердження запасу й перевірки зуба лікарем не обчислюється й у планувальник не "
+             "передається.</small>")
 
     # ---- sections
     if figures and case is not None:
@@ -279,37 +408,46 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
         if figs:
             H.append("<h2>Вестибуло-оральні зрізи</h2><div class='figs'>")
             for f, b64 in figs:
-                H.append(f"<figure><img alt='Зріз зуба {f}' src='data:image/png;base64,{b64}'>"
-                         f"<figcaption>{f}</figcaption></figure>")
+                H.append(f"<figure><img alt='Зріз зуба {f}, {patient_side(f)}' src='data:image/png;base64,{b64}'>"
+                         f"<figcaption class='fig-meta'>{f} · {patient_side(f)} · лінійка {SCALE_BAR_MM:.0f} мм"
+                         "</figcaption></figure>")
             H.append("</div><small>Жовтий — зуб, блакитний — кістка, червоний — канал, зелений — пазуха; "
-                     "цифри — товщина кістки, мм (червоним — менше 0,5 мм).</small>")
+                     "цифри — товщина кістки, мм («н/в» — не визначено).</small>")
 
     # ---- neighbours
     pairs = result.get("pairs", {})
+    risk_uk = {"low": "низький", "moderate": "помірний", "high": "високий"}
+    prox_uk = {"none": "ні", "attention": "увага", "critical": "критично"}
     H.append("<h2>Сусідні зуби</h2><div class='wrap'><table><tr><th>Пара</th><th>Між коренями, мм</th>"
-             "<th>Різниця нахилів°</th><th>Контакт→гребінь, мм</th><th>Ризик «чорного трикутника»</th></tr>")
+             "<th>Корені близько</th><th>Різниця нахилів°</th><th>Контакт→гребінь, мм</th>"
+             "<th>Ризик «чорного трикутника»</th></tr>")
     par = {tuple(p["pair"]): p for p in pairs.get("parallelism", [])}
     inter = {tuple(p["pair"]): p for p in pairs.get("interdental", [])}
     for p in pairs.get("root_proximity", []):
         k = tuple(p["pair"])
-        risk = {"low": "низький", "moderate": "помірний", "high": "високий"}.get(
-            inter.get(k, {}).get("papilla_risk"), "—")
-        H.append(f"<tr><td>{k[0]}–{k[1]}</td><td class='n'>{_fmt(p['min_root_distance_mm'])}</td>"
+        d = _num(p, "min_root_distance_mm")
+        if p.get("suspicion") == ST.POSSIBLE_CONTACT:
+            d += " (можливий контакт)"
+        idd = inter.get(k, {})
+        H.append(f"<tr><td>{k[0]}–{k[1]}</td><td class='n'>{d}</td><td>{_verdict(p, 'proximity', prox_uk)}</td>"
                  f"<td class='n'>{_fmt(par.get(k, {}).get('md_angle_difference_deg'))}</td>"
-                 f"<td class='n'>{_fmt(inter.get(k, {}).get('contact_to_crest_mm'))}</td><td>{risk}</td></tr>")
-    H.append("</table></div><small>Ризик «чорного трикутника» за Tarnow (1992): ≤ 5 мм від контакту до "
-             "гребеня — сосочок майже завжди заповнює простір.</small>")
+                 f"<td class='n'>{_fmt(idd.get('contact_to_crest_mm'))}</td>"
+                 f"<td>{_verdict(idd, 'papilla_risk', risk_uk) if idd else '—'}</td></tr>")
+    H.append("</table></div><small>Відстань між коренями — між центрами найближчих вокселів, без поправок; "
+             "справжня може бути меншою до одного вокселя. Ризик «чорного трикутника» — за відстанню від "
+             "контакту до гребеня (Tarnow 1992).</small>")
     tads = result.get("structures", {}).get("tad_sites", [])
     if tads:
+        levels = [f"{x:.0f}" for x in P["tad_levels_mm"]]
         H.append("<h3>Місця для мінігвинтів (міжкореневий проміжок, мм)</h3><div class='wrap'><table>"
-                 "<tr><th>Пара</th><th>2 мм</th><th>4 мм</th><th>6 мм</th><th>8 мм</th><th>Висновок</th></tr>")
-        uk = {"suitable": "придатне", "borderline": "межове", "not suitable": "непридатне"}
+                 "<tr><th>Пара</th>" + "".join(f"<th>{k} мм</th>" for k in levels) + "<th>Висновок</th></tr>")
+        suit_uk = {"suitable": "придатне", "borderline": "межове", "not suitable": "непридатне"}
         for s in tads:
             v = s["inter_radicular_mm"]
             H.append(f"<tr><td>{s['pair'][0]}–{s['pair'][1]}</td>" + "".join(
-                f"<td class='n'>{_fmt(v.get(k))}</td>" for k in ("2", "4", "6", "8")) +
-                f"<td>{uk.get(s.get('suitability'), '—')}</td></tr>")
-        H.append("</table></div><small>Глибина — від міжзубного гребеня. Придатне — ≥ 3 мм на 4–6 мм.</small>")
+                f"<td class='n'>{NA_CELL if f'inter_radicular_mm.{k}' in (s.get('not_assessed') or {}) else _fmt(v.get(k))}</td>"
+                for k in levels) + f"<td>{_verdict(s, 'suitability', suit_uk)}</td></tr>")
+        H.append("</table></div><small>Глибина — від міжзубного гребеня.</small>")
 
     # ---- structures
     st = result.get("structures", {})
@@ -317,42 +455,47 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     if sc:
         H.append("<h2>Пазухи й канали</h2><div class='wrap'><table><tr><th>Зуб</th><th>Структура</th>"
                  "<th>Корінь→структура, мм</th><th>Верхівка→структура, мм</th><th>Висновок</th></tr>")
-        rel_uk = {"separate": "окремо", "close (<= 2 mm)": "близько (≤ 2 мм)", "contact": "контакт"}
+        rel_uk = {"separate": "окремо", "close": "близько", "contact": "контакт",
+                  "possible contact (below the resolution limit)": "можливий контакт"}
         for f, r in sorted(sc.items(), key=lambda kv: int(kv[0])):
-            rel = rel_uk.get(r["relation"], "корінь заходить у структуру")
+            concl = _verdict(r, "relation", rel_uk)
+            if r.get("suspicion") == ST.POSSIBLE_CONTACT:
+                concl = "можливий контакт — перевірити" + ("" if r.get("relation") else f" ({concl})")
             H.append(f"<tr><td>{f}</td><td>{'пазуха' if r['structure'] == 'sinus' else 'канал'}</td>"
-                     f"<td class='n'>{_fmt(r['min_root_distance_mm'])}</td>"
-                     f"<td class='n'>{_fmt(r['apex_distance_mm'])}</td><td>{rel}</td></tr>")
+                     f"<td class='n'>{_num(r, 'min_root_distance_mm')}</td>"
+                     f"<td class='n'>{_num(r, 'apex_distance_mm')}</td><td>{concl}</td></tr>")
         H.append("</table></div>")
     er = st.get("eruption", {})
     if er:
         H.append("<h3>Зуби поза оклюзійною площиною, треті моляри</h3><div class='wrap'><table>"
-                 "<tr><th>Зуб</th><th>Нижче площини, мм</th><th>Winter</th><th>Глибина (Pell–Gregory)</th>"
-                 "<th>Корені→канал, мм</th></tr>")
-        w_uk = {"vertical": "вертикальне", "mesioangular": "мезіоангулярне", "horizontal": "горизонтальне",
-                "distoangular": "дистоангулярне", "inverted / bucco-lingual": "інвертоване"}
+                 "<tr><th>Зуб</th><th>Нижче площини, мм</th><th>Кут Winter</th><th>Клас Winter</th>"
+                 "<th>Глибина (Pell–Gregory)</th><th>Корені→канал, мм</th></tr>")
+        from .analysis.findings import WINTER_UK
         for f, e in sorted(er.items(), key=lambda kv: int(kv[0])):
+            canal = e.get("canal") or {}
             H.append(f"<tr><td>{f}</td><td class='n'>{_fmt(e.get('tip_below_plane_mm'))}</td>"
-                     f"<td>{w_uk.get(e.get('winter'), '—')} {('(' + _fmt(e.get('winter_angle_deg'), 0) + '°)') if e.get('winter_angle_deg') is not None else ''}</td>"
-                     f"<td>{e.get('pell_gregory_depth', '—')}</td>"
-                     f"<td class='n'>{_fmt((e.get('canal') or {}).get('min_root_distance_mm'))}</td></tr>")
+                     f"<td class='n'>{_fmt(e.get('winter_angle_deg'), 0)}</td>"
+                     f"<td>{_verdict(e, 'winter', WINTER_UK) if 'winter_angle_deg' in e else '—'}</td>"
+                     f"<td>{_verdict(e, 'pell_gregory_depth') if 'winter_angle_deg' in e else '—'}</td>"
+                     f"<td class='n'>{_num(canal, 'min_root_distance_mm') if canal else '—'}</td></tr>")
         H.append("</table></div>")
     sites = st.get("implant_sites", [])
     if sites:
         H.append("<h2>Ділянки відсутніх зубів</h2><div class='wrap'><table><tr><th>Ділянка</th><th>Стан</th>"
-                 "<th>Простір, мм</th><th>Висота кістки, мм</th><th>Доступна довжина, мм</th><th>Обмеження</th>"
-                 "<th>Ширина гребеня 1/3/5 мм</th></tr>")
-        lim_uk = {"canal": "канал (запас 2 мм)", "sinus floor": "дно пазухи (запас 1 мм)",
-                  "end of bone": "межа кістки"}
+                 "<th>Простір, мм</th><th>Висота кістки, мм</th><th>Гребінь→канал чи дно пазухи, мм</th>"
+                 "<th>Доступна довжина, мм</th><th>Ширина гребеня " +
+                 "/".join(f"{x:.0f}" for x in P["ridge_width_levels_mm"]) + " мм</th></tr>")
         for s in sites:
             rw = s.get("ridge_width_mm") or {}
             status = {"site": "без зуба", "implant present": "імплант", "no bone found under the site":
                       "кістки не знайдено"}.get(s.get("status"), s.get("status"))
             H.append(f"<tr><td>{s['fdi']}</td><td>{_e(status)}</td><td class='n'>{_fmt(s.get('mesiodistal_space_mm'))}</td>"
-                     f"<td class='n'>{_fmt(s.get('bone_height_mm'))}</td><td class='n'>{_fmt(s.get('available_length_mm'))}</td>"
-                     f"<td>{_e(lim_uk.get(s.get('limited_by'), s.get('limited_by') or '—'))}</td>"
-                     f"<td>{_fmt(rw.get('1'))} / {_fmt(rw.get('3'))} / {_fmt(rw.get('5'))}</td></tr>")
-        H.append("</table></div>")
+                     f"<td class='n'>{_fmt(s.get('bone_height_mm'))}</td>"
+                     f"<td class='n'>{_num(s, 'crest_to_canal_mm') if 'crest_to_canal_mm' in s else _num(s, 'crest_to_sinus_floor_mm')}</td>"
+                     f"<td class='n'>{_verdict(s, 'available_length_mm') if s.get('status') == 'site' else '—'}</td>"
+                     f"<td>{' / '.join(_fmt(rw.get(f'{x:.0f}')) for x in P['ridge_width_levels_mm'])}</td></tr>")
+        H.append("</table></div><small>Доступна довжина — до каналу чи дна пазухи із запасом; поки запас "
+                 "не затверджено, не обчислюється.</small>")
     tv = st.get("transverse", {})
     if tv:
         H.append("<h2>Трансверзальні розміри</h2><div class='wrap'><table><tr><th>Щелепа</th>"
@@ -377,8 +520,10 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
                  f"{_fmt(aw.get('min_area_mm2'), 0)} мм²"
                  + (f" на {_fmt(aw.get('min_area_level_vs_occlusal_plane_mm'))} мм відносно оклюзійної площини"
                     if aw.get("min_area_level_vs_occlusal_plane_mm") is not None else "")
-                 + (". Глотка обрізана краєм поля зору." if not aw.get("complete_in_fov") else ".")
-                 + " Значення залежать від положення голови, язика й фази дихання.</p>")
+                 + (". Глотка обрізана краєм поля зору, тож значення обмежені." if aw.get("complete_in_fov") is False
+                    else ".")
+                 + " Маска — клас сегментації, без порогу сірого. Значення залежать від положення голови, "
+                   "язика й фази дихання.</p>")
 
     # ---- fusion
     if fusion:
@@ -396,30 +541,83 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
                      f"<td class='n'>{_fmt(fj['crown_fit_median_mm'], 2)} / {_fmt(fj['crown_fit_p95_mm'], 2)}</td>"
                      f"<td>{_e(dis)}</td></tr>")
         H.append("</table></div>")
+        est = fusion.get("boundary_estimated") or []
+        if est:
+            H.append("<p>Межа коронки й кореня оцінена непрямо (ЕЦМ за емаллю не знайдено) у зубів: "
+                     + ", ".join(str(f) for f in est) + ". Їхні моделі коренів у планувальнику мають позначку "
+                     "<code>boundary_estimated</code>.</p>")
         moved = [(f, e) for jaw in ("upper", "lower") for f, e in ((fusion.get(jaw) or {}).get("teeth") or {}).items()
                  if e.get("flags")]
         if moved:
             H.append("<p>Зуби з позначками суміщення: " + "; ".join(
                 f"{f}: {', '.join(e['flags'])}" for f, e in moved) + ".</p>")
 
+    # ---- not assessed and disabled checks (R-REP-04)
+    rows, n_na, share = not_assessed_rows(result, P, R)
+    H.append(f"<h2 id='not-assessed'>Не оцінено</h2><p>Значень без оцінки — {n_na} "
+             f"({_fmt(100 * share, 0)} % усіх значень звіту). Причина — людською мовою; місце — зуб, пара чи ділянка."
+             "</p><div class='wrap'><table class='na-table'><tr><th>Що</th><th>Чому</th><th>Де</th></tr>")
+    for what, why, where in rows:
+        H.append(f"<tr><td>{_e(what)}</td><td>{_e(why)}</td><td>{_e(', '.join(where))}</td></tr>")
+    H.append("</table></div>")
+    lim = ST.limited(result)
+    if lim:
+        H.append(f"<h3 id='limited'>Обмежено</h3><p>Значень з обмеженням — {len(lim)}: їх показано в таблицях, "
+                 "але з причиною нижче.</p><div class='wrap'><table class='lim-table'><tr><th>Що</th><th>Чому</th>"
+                 "<th>Де</th></tr>")
+        for what, why, where in _grouped(lim, P, R):
+            H.append(f"<tr><td>{_e(what)}</td><td>{_e(why)}</td><td>{_e(', '.join(where))}</td></tr>")
+        H.append("</table></div>")
+    dis = ST.disabled_verdicts(result)
+    H.append("<h2 id='disabled'>Вимкнені перевірки (пороги не затверджено)</h2><p>Ці вердикти не "
+             "видаються, доки ви не затвердите їхні пороги в <code>configs/thresholds.yaml</code> (Q8 а); "
+             "виміри під ними є в таблицях.</p><div class='wrap'><table class='off-table'><tr><th>Перевірка</th>"
+             "<th>Поріг</th><th>Скільки разів</th></tr>")
+    for key, v in sorted(dis.items(), key=lambda kv: VERDICT_UK.get(kv[0], kv[0])):
+        labels = "; ".join(P.param(n).label_uk for n in v["params"] if n in P)
+        H.append(f"<tr><td>{_e(VERDICT_UK.get(key, key))}</td><td>{_e(labels)}</td><td class='n'>{v['count']}</td></tr>")
+    H.append("</table></div>")
+
     # ---- methods
     H.append("<h2>Як виміряно</h2><ul>"
-             "<li>Вісь зуба — від середини верхівок до центру коронкової третини; кути — відносно "
+             "<li>Вісь зуба — від середини верхівок до центру коронкової частини; кути — відносно "
              "перпендикуляра до оклюзійної площини своєї щелепи.</li>"
-             "<li>ЕЦМ (емалево-цементна межа) — за кінцем емалі на КПКТ; якщо емаль не видно (коронка, "
-             "пломба, артефакти) — гребінь + 1,5 мм, і такі виміри позначено.</li>"
+             "<li>ЕЦМ (емалево-цементна межа) — за кінцем емалі на КПКТ. Якщо емалі не видно (коронка, пломба, "
+             "артефакти), ЕЦМ «не знайдено»: від неї нічого не міряється (довжина кореня й коронки, "
+             "співвідношення, ЕЦМ → гребінь, дегісценції), а модель кореня для планувальника має позначку "
+             "«межа оцінена непрямо».</li>"
              "<li>Гребінь — рівень, з якого поверхня кореня дотикається до кістки; товщина кістки — "
-             "на променях від кореня перпендикулярно до осі, з точністю до частки вокселя.</li>"
-             "<li>Дегісценція — край кістки понад 2,5 мм нижче ЕЦМ і понад 1,5 мм нижче міжзубного гребеня "
-             "(звичне ручне визначення — понад 2 мм; запас покриває похибку вимірювання); фенестрація — "
-             "ділянка без кістки під покритим краєм.</li>"
-             "<li>Ділянки імплантації — від гребеня до каналу із запасом 2 мм або до дна пазухи із "
-             "запасом 1 мм (запаси налаштовуються).</li>"
-             "<li>Обмеження КПКТ: тонка кістка (&lt; 0,6 мм) може бути не видна, тож дегісценції й "
-             "фенестрації — це позначки ризику; метал дає артефакти.</li></ul>")
+             "на променях від кореня перпендикулярно до осі.</li>"
+             f"<li>Межа роздільності цього знімка — {_fmt(res.get('limit_mm'), 2)} мм: найбільше з двох вокселів "
+             "і 0,6 мм (Rédua 2020). Товщини й найменші відстані, менші за неї, не визначено; для відстані до "
+             "каналу чи пазухи це «можливий контакт — перевірити».</li>"
+             "<li>Пороги вердиктів (дегісценція, фенестрація, тонка кістка, близькість коренів, канал і пазуха, "
+             "класи третіх молярів, запаси імплантації, мінігвинти, дихальні шляхи) — у "
+             "<code>configs/thresholds.yaml</code>; поки вони не затверджені, вердиктів немає.</li>"
+             "<li>Обмеження КПКТ: тонка кістка може бути не видна; метал дає артефакти.</li></ul>")
     H.append("<small>Сегментація навчена на ToothFairy3 (з дозволу власників) чи ToothFairy2 "
              "(CC BY-SA; Bolelli та ін., CVPR 2025) і/або DentalSegmentator (CC BY 4.0; Dot та ін., "
              "J Dent 2024).</small>")
+
+    # ---- versions (R-REP-05)
+    sw = (prov.get("software") or {}).get("version", "—")
+    cfg = prov.get("configs") or {}
+    mdl = prov.get("model") or {}
+    inp = prov.get("inputs") or {}
+    H.append("<h2 id='versions'>Версії й статус</h2><div class='wrap'><table class='versions'>"
+             f"<tr><td>Програма</td><td>dental-ct {_e(sw)}</td></tr>"
+             f"<tr><td>Формат результату</td><td>{_e(result.get('schema_version', '—'))}</td></tr>"
+             f"<tr><td>Режим</td><td>{'дослідження (Research use only)' if research else 'клінічний'}</td></tr>"
+             f"<tr><td>Пороги (thresholds.yaml, sha256)</td><td><code>{_short(cfg.get('thresholds.yaml'))}</code></td></tr>"
+             f"<tr><td>Причини (reasons.yaml, sha256)</td><td><code>{_short(cfg.get('reasons.yaml'))}</code></td></tr>"
+             f"<tr><td>Модель сегментації (sha256)</td><td>{_e(mdl.get('kind') or 'розмітка з файлу')} "
+             f"<code>{_short(mdl.get('sha256'))}</code></td></tr>"
+             f"<tr><td>Том і розмітка (sha256)</td><td><code>{_short(inp.get('image_sha256'))}</code> · "
+             f"<code>{_short(inp.get('labels_sha256'))}</code></td></tr>"
+             f"<tr><td>Перевірка лікарем</td><td>{_e((result.get('review') or {}).get('status', 'auto_unreviewed'))}"
+             " — ще не перевірено</td></tr>"
+             f"<tr><td>Версія звіту</td><td>{REPORT_VERSION} (автоматичний, до перевірки лікарем)</td></tr>"
+             "</table></div>")
     H.append("</body></html>")
     out = Path(out_html)
     out.parent.mkdir(parents=True, exist_ok=True)
