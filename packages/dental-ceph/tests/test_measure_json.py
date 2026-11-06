@@ -183,7 +183,7 @@ def test_write_case_path(cfg, typical, tmp_path):
 
 
 @pytest.mark.parametrize("mutate,msg", [
-    (lambda d: d.update(case_id="Ivanenko"), "схемі"),
+    (lambda d: d.update(case_id="Testenko"), "схемі"),
     (lambda d: d["patient"].update(name="Петро"), "схемі"),
     (lambda d: d.update(study_date="2026-10-01"), "схемі"),
     (lambda d: d["landmarks"].update(XYZ={"px": [1, 2]}), "невідомі коди"),

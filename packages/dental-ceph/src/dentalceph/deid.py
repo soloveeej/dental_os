@@ -1,5 +1,5 @@
 """Етап 2, крок 2: знеособлення знімків ТРГ і ID — ``dentalceph import`` і ``dentalceph redact`` (рішення 30.10;
-Р2 і Р3 від 06.11.2026).
+Р2 і Р3 від 06.11.2026; виправлення незалежного огляду кроку 2 позначено «огляд кроку 2, N»).
 
 Правила — ті самі, що в ``dentalct.anonymize`` («only voxels and geometry leave»), власною копією: пакети обмінюються
 лише файлами (docs/architecture.md); кандидат на ``dental-core``, коли там з'явиться спільний модуль ID.
@@ -7,22 +7,26 @@
 * ID — випадкові 8 знаків A–Z і 0–9 (не з імені, тож не обертається).  Спільна таблиця ``ids.csv`` (``anon_id, jaw,
   case, source, sha256, anonymized_at``; рядки ТРГ — ``jaw`` = ``ceph``, ``ceph2`` …) лишається в клініці.
 * Справа (тека, zip або файл знімка) бере ID: того самого файлу, імпортованого раніше; справи з тією самою назвою (без
-  регістру й роздільників — ``norm_key``); з таблиці пар (``--pairs``: стовпці ``ceph_case`` і ``case``); справи,
-  назва якої дорівнює DICOM PatientID (номер пацієнта; у dental-ct — лише назви справ сканів, тут — будь-яких справ
-  таблиці: сканів, КПКТ і ТРГ, — моє розширення).  Інакше — новий.  Справа зі знімками різних PatientID — помилка.
+  регістру, роздільників і різниці NFC / NFD — ``norm_key``); з таблиці пар (``--pairs``: стовпці ``ceph_case`` і
+  ``case``); справи, назва якої дорівнює DICOM PatientID (у dental-ct — лише справи сканів, тут — будь-які справи
+  таблиці: скани, КПКТ і ТРГ, — моє розширення).  Інакше — новий.  Той самий ID — лише тому самому пацієнтові: справа
+  з різними PatientID, з PatientID лише в частини знімків чи з PatientID, якого цей ID ще не мав, — помилка (огляд
+  кроку 2, 1); растр без PatientID, що взяв ID за назвою справи з уже наявними знімками ТРГ, — позначка.
 * Далі йде нова копія, а не оригінал, очищений за PS3.15 (Р2): DICOM — розкодовані пікселі без стиснення й технічні
-  атрибути білого списку (``COPY_TAGS``); растр — PNG лише з пікселями (EXIF-поворот застосовано) і щільністю pHYs.
-  UID — нові; ім'я й ID пацієнта в копії — псевдонім.  Виробник і модель (вільний текст) — як є лише тоді, коли
-  збігаються з профілем апарата (крок 3; до нього профілів немає), інакше солоний хеш; серійний номер — лише в
-  ``ceph_private.csv``; ключ апарата в маніфесті — sha256 виробника, моделі, серійного номера й розміру кадру з сіллю,
-  що лежить лише в клініці (``ceph_salt_private.csv`` поруч з ``ids.csv``).  Накладки (60xx), мініатюри, приватні
-  теги, описи й інший вільний текст у копію не потрапляють.
-* Вшитий текст (Р3 а + в): тег BurnedInAnnotation — у маніфест; кожна копія спершу в ``pending/`` (``burned_in_text:
-  unchecked``) і до спільної теки переходить лише після підтвердження лікаря «тексту з даними пацієнта немає» чи
-  зафарбовування позначених ним областей (``redact``).
+  атрибути білого списку (``COPY_TAGS``), рядкові коди — лише відомі значення (``CS_ALLOWED``); растр — PNG лише з
+  пікселями (EXIF-поворот застосовано) і щільністю pHYs.  UID — нові; ім'я й ID пацієнта в копії — псевдонім.  Виробник
+  і модель (вільний текст) — як є лише тоді, коли збігаються з профілем апарата (крок 3; до нього профілів немає),
+  інакше солоний хеш; серійний номер — лише в ``ceph_private.csv``; ключ апарата в маніфесті — sha256 виробника, моделі,
+  серійного номера й розміру кадру з сіллю, що лежить лише в клініці (``ceph_salt_private.csv`` поруч з ``ids.csv``).
+  Накладки (60xx), мініатюри, приватні теги, описи й інший вільний текст у копію не потрапляють.  Кожну копію
+  прочитано назад: показ і блоки файлу точок — як в оригіналу.
+* Вшитий текст (Р3 а + в): тег BurnedInAnnotation — у маніфест; кожна копія спершу в ``ceph_pending/`` поруч із
+  таблицями клініки (не в спільній теці — огляд кроку 2, 2) і переходить до спільної теки лише після підтвердження
+  лікаря «тексту з даними пацієнта немає» чи зафарбовування позначених ним областей (``redact``).
 * Імена, дати, UID, назви файлів — лише в ``ceph_private.csv``; маніфест ``manifest_ceph.csv`` — апарат і параметри
-  знімка без дат, лише дні від першого знімка ТРГ пацієнта (рішення 30.10).  Повідомлення — без назв файлів і справ:
-  номер знімка й справи в порядку обходу (``ceph_private.csv`` називає їх).
+  знімка без дат, лише дні від першого знімка ТРГ пацієнта (рішення 30.10).  Повідомлення — без назв файлів і справ і
+  без текстів винятків (у них бувають шляхи): номер знімка й справи в порядку обходу (``ceph_private.csv`` називає
+  їх) і код.
 * Заготовка файлу точок ``<ID>_<знімок>_landmarks.json`` — блоки ``image`` і ``scale`` з метаданих оригіналу (крок 1),
   ``study``, а зі заголовка DICOM — стать і вік у повних роках на дату знімка (дати нікуди не пишуться).
 """
@@ -42,6 +46,7 @@ import shutil
 import string
 import struct
 import tempfile
+import unicodedata
 import zipfile
 import zlib
 from dataclasses import dataclass, field
@@ -50,8 +55,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
-from .imageio import (DICOM_TECH, MAGNIFICATION_BAND, RASTER_MAGIC, ImageReadError, input_blocks, load_dicom,
-                      open_raster, read_image)
+from .imageio import MAGNIFICATION_BAND, RASTER_MAGIC, ImageReadError, input_blocks, load_dicom, open_raster, read_image
 
 _ALPHABET = string.ascii_uppercase + string.digits
 MAPPING_FIELDS = ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"]      # як у dental-ct і aligner-seg
@@ -65,32 +69,51 @@ MANIFEST_FIELDS = ["anon_id", "tag", "file", "view", "landmarks", "format", "dic
                    "checked_by", "days_from_first_ceph", "id_source", "notes"]
 SALT_FIELDS = ["salt"]
 MANIFEST = "manifest_ceph.csv"
-PENDING = "pending"
+PENDING_DIR = "ceph_pending"          # поруч із таблицями клініки: неперевірені копії — поза спільною текою
 LANDMARKS_VERSION = "1.1"
 # dentalct.anonymize: ≥ 20 файлів однієї серії — об'єм (зрізи КПКТ), а не ТРГ (технічна межа dental-ct)
 SLICE_SERIES_MIN = 20
 TAG_RE = re.compile(r"^ceph([2-9]|[1-9][0-9]+)?$")
 CODE_RE = re.compile(r"^[A-Z0-9]{1,4}$")          # код працівника, як у журналі файлу точок
 NAME_RE = re.compile(r"^([A-Z0-9]{8})_(ceph(?:[2-9]|[1-9][0-9]+)?)$")
+_UID_RE = re.compile(r"^[0-9]+(\.[0-9]+)*$")
+DICOM_KINDS = ("dicom", "dicom_raw")
+# статуси вшитого тексту в маніфесті: checked — копія вже в спільній теці, а рядок маніфесту відновлено (як саме
+# перевірено — невідомо)
+BURNED_IN_STATES = ("unchecked", "none_confirmed", "redacted", "checked")
 
-# технічні атрибути, які нова копія DICOM бере з оригіналу як є (Р2; без вільного тексту: LO, LT, ST, UT, PN тут
-# немає — ані Rescale Type, ані описів калібрування, вікна чи LUT); атрибути модуля пікселів (Rows, Columns, Bits …)
-# пишуться з розкодованого масиву
-COPY_TAGS = (
-    "SOPClassUID", "Modality", "ImageType", "PresentationIntentType", "PixelSpacing", "ImagerPixelSpacing",
-    "NominalScannedPixelSpacing", "PixelSpacingCalibrationType", "EstimatedRadiographicMagnificationFactor",
-    "DistanceSourceToDetector", "DistanceSourceToPatient", "PixelAspectRatio", "PatientOrientation", "ViewPosition",
-    "ConversionType", "BurnedInAnnotation", "PresentationLUTShape", "RescaleSlope", "RescaleIntercept",
-    "WindowCenter", "WindowWidth", "VOILUTFunction", "PixelIntensityRelationship", "PixelIntensityRelationshipSign",
-    "PixelPaddingValue", "LossyImageCompression", "LossyImageCompressionRatio", "LossyImageCompressionMethod",
-    "RedPaletteColorLookupTableDescriptor", "GreenPaletteColorLookupTableDescriptor",
-    "BluePaletteColorLookupTableDescriptor", "RedPaletteColorLookupTableData", "GreenPaletteColorLookupTableData",
-    "BluePaletteColorLookupTableData",
-)
+# числові атрибути й UID, які нова копія DICOM бере з оригіналу (Р2), — лише зі скінченними числами
+NUMERIC_TAGS = ("PixelSpacing", "ImagerPixelSpacing", "NominalScannedPixelSpacing",
+                "EstimatedRadiographicMagnificationFactor", "DistanceSourceToDetector", "DistanceSourceToPatient",
+                "PixelAspectRatio", "RescaleSlope", "RescaleIntercept", "WindowCenter", "WindowWidth",
+                "PixelIntensityRelationshipSign", "PixelPaddingValue", "LossyImageCompressionRatio")
+PALETTE_TAGS = ("RedPaletteColorLookupTableDescriptor", "GreenPaletteColorLookupTableDescriptor",
+                "BluePaletteColorLookupTableDescriptor", "RedPaletteColorLookupTableData",
+                "GreenPaletteColorLookupTableData", "BluePaletteColorLookupTableData")
+# рядкові коди (CS, а Rescale Type — LO з визначеними термінами) — лише відомі значення: інакше в них можна вписати
+# ім'я (огляд кроку 2, 5); визначені терміни — PS3.3
+CS_ALLOWED = {
+    "Modality": {"DX", "CR", "OT", "PX", "IO", "XC", "DG", "MG", "RF", "XA", "RG", "CT", "MR", "SM", "ES"},
+    "PresentationIntentType": {"FOR PRESENTATION", "FOR PROCESSING"},
+    "PixelSpacingCalibrationType": {"GEOMETRY", "FIDUCIAL"},
+    "ViewPosition": {"AP", "PA", "LL", "RL", "RLD", "LLD", "RLO", "LLO"},
+    "ConversionType": {"DV", "DI", "DF", "WSD", "SD", "SI", "DRW", "SYN"},
+    "BurnedInAnnotation": {"YES", "NO"},
+    "PresentationLUTShape": {"IDENTITY", "INVERSE"},
+    "VOILUTFunction": {"LINEAR", "LINEAR_EXACT", "SIGMOID"},
+    "PixelIntensityRelationship": {"LIN", "LOG", "DISP"},
+    "LossyImageCompression": {"00", "01"},
+    "LossyImageCompressionMethod": {"ISO_10918_1", "ISO_14495_1", "ISO_15444_1", "ISO_15444_15", "ISO_13818_2",
+                                    "ISO_14496_10", "ISO_23008_2"},
+    "RescaleType": {"OD", "HU", "US", "MGML", "Z_EFF", "ED", "EDW", "HU_MOD", "PCT"},
+}
+LUT_TYPES = CS_ALLOWED["RescaleType"]               # Modality LUT Type — ті самі визначені терміни
+COPY_TAGS = ("SOPClassUID", *NUMERIC_TAGS, *CS_ALLOWED, "PatientOrientation", *PALETTE_TAGS)
 # послідовності LUT — лише ці елементи кожного пункту (LUT Explanation — вільний текст, ні)
 LUT_SEQUENCES = {"VOILUTSequence": ("LUTDescriptor", "LUTData"),
-                 "ModalityLUTSequence": ("LUTDescriptor", "ModalityLUTType", "LUTData")}
-_TECH_KEYWORD = {v: k for k, v in DICOM_TECH.items()}
+                 "ModalityLUTSequence": ("LUTDescriptor", "ModalityLUTType", "LUTData"),
+                 "PresentationLUTSequence": ("LUTDescriptor", "LUTData")}
+_PHOTOMETRIC_GREY = {"MONOCHROME1", "MONOCHROME2", "PALETTE COLOR"}
 _LOSSY_METHOD = {"1.2.840.10008.1.2.4.50": "ISO_10918_1", "1.2.840.10008.1.2.4.51": "ISO_10918_1",
                  "1.2.840.10008.1.2.4.81": "ISO_14495_1"}
 _DATE_KEYWORDS = ("StudyDate", "SeriesDate", "AcquisitionDate", "ContentDate")
@@ -106,6 +129,11 @@ class DeidError(RuntimeError):
         self.code = code
 
 
+def _code(e: BaseException) -> str:
+    """Код для повідомлень і таблиці: свій код або лише назва типу винятку — його текст буває зі шляхом файлу."""
+    return getattr(e, "code", None) or f"unexpected_{type(e).__name__}"
+
+
 # ------------------------------------------------------------------------------------------- ID rules (dental-ct)
 def new_id(used: set) -> str:
     while True:
@@ -116,8 +144,9 @@ def new_id(used: set) -> str:
 
 
 def norm_key(s: str) -> str:
-    """Назви справ і номери пацієнтів порівнюються без регістру, пробілів і роздільників (як у dental-ct)."""
-    return re.sub(r"[\s_\-\.]+", "", str(s)).strip().lower()
+    """Назви справ і номери пацієнтів порівнюються без регістру, пробілів і роздільників (як у dental-ct) і без різниці
+    NFC / NFD (macOS і zip пишуть кирилицю розкладеною — огляд кроку 2, 15; у dental-ct і aligner-seg цього ще немає)."""
+    return re.sub(r"[\s_\-\.]+", "", unicodedata.normalize("NFC", str(s))).strip().casefold()
 
 
 def _tag(n: int) -> str:
@@ -131,9 +160,10 @@ def _tag_number(tag: str) -> int:
 
 # ------------------------------------------------------------------------------------------------ tables (CSV)
 def _read_csv(path: Path | None) -> list[dict]:
-    if path is None or not path.exists():
+    """``utf-8-sig``: Excel пише CSV UTF-8 з BOM (огляд кроку 2, 3)."""
+    if path is None or not Path(path).exists():
         return []
-    with open(path, newline="", encoding="utf-8") as fh:
+    with open(path, newline="", encoding="utf-8-sig") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -146,7 +176,7 @@ def _append_csv(path: Path, fields: list[str], rows: list[dict], key: tuple[str,
     path.parent.mkdir(parents=True, exist_ok=True)
     header = None
     if path.exists() and path.stat().st_size > 0:
-        with open(path, newline="", encoding="utf-8") as fh:
+        with open(path, newline="", encoding="utf-8-sig") as fh:
             header = next(csv.reader(fh), None)
     if header and header != fields:
         missing = [f for f in fields if f not in header]
@@ -160,25 +190,52 @@ def _append_csv(path: Path, fields: list[str], rows: list[dict], key: tuple[str,
         w.writerows(rows)
 
 
+# ------------------------------------------------------------------------------------------------- locations
+def _norm_path(p: Path) -> str:
+    return unicodedata.normalize("NFC", str(Path(p).resolve())).casefold()
+
+
+def _is_inside(child, parent) -> bool:
+    """``child`` — це ``parent`` або лежить у ньому: за тотожністю файлів, де обидва є (APFS на Mac не розрізняє
+    регістру й NFC / NFD — огляд кроку 2, 8), інакше — за нормалізованим шляхом."""
+    c, pa = Path(child), Path(parent)
+    if pa.exists():
+        for anc in (c, *c.parents):
+            if anc.exists():
+                try:
+                    if os.path.samefile(anc, pa):
+                        return True
+                except OSError:
+                    pass
+    cn, pn = _norm_path(c), _norm_path(pa)
+    return cn == pn or cn.startswith(pn.rstrip(os.sep) + os.sep)
+
+
 def _check_private_location(dst: Path, *private: Path) -> None:
     """Таблиці клініки — поза текою, яку ділитимуть (як у dental-ct)."""
-    d = dst.resolve()
     for p in private:
-        if p is None:
-            continue
-        pr = p.resolve()
-        if d == pr.parent or d in pr.parents:
-            raise DeidError("private_inside_dst", f"{p.name} має лежати поза текою знеособлених копій")
+        if p is not None and _is_inside(p, dst):
+            raise DeidError("private_inside_dst", f"{Path(p).name} має лежати поза текою знеособлених копій")
 
 
-def load_salt(path: Path, create: bool) -> str:
-    """Сіль ключа апарата й хешів вільного тексту (Р2): лише в клініці, поруч з ``ids.csv``.  Втратити — ключі апаратів
-    нових знімків не збігатимуться зі старими."""
+def pending_dir(ids_csv) -> Path:
+    """Неперевірені копії — поруч із таблицями клініки, не в спільній теці (огляд кроку 2, 2)."""
+    return Path(ids_csv).parent / PENDING_DIR
+
+
+# ------------------------------------------------------------------------------------------------- salt, hashes
+def load_salt(path: Path, create: bool, needed: bool) -> str:
+    """Сіль ключа апарата й хешів вільного тексту (Р2): лише в клініці, поруч з ``ids.csv``.  Сіль немає чи порожня, а
+    ключі апаратів уже писано (``needed``) — помилка: нова сіль дала б тим самим апаратам інші ключі (огляд кроку 2, 11)."""
+    path = Path(path)
     rows = _read_csv(path)
     if rows and re.fullmatch(r"[0-9a-f]{64}", rows[0].get("salt", "") or ""):
         return rows[0]["salt"]
-    if rows:
+    if rows and (rows[0].get("salt") or "").strip():
         raise DeidError("salt_invalid", f"{path.name}: сіль пошкоджено — відновіть файл з резервної копії")
+    if needed:
+        raise DeidError("salt_missing", f"{path.name} немає або порожній, а ключі апаратів уже писано — відновіть файл "
+                                        "з резервної копії")
     if not create:
         return ""
     salt = secrets.token_hex(32)
@@ -235,7 +292,6 @@ class Found:
     sha256: str = ""
     date: str = ""
     skip: str = ""
-    order: int = 0
 
 
 def _sniff_path(p: Path) -> str | None:
@@ -268,7 +324,7 @@ def discover_cases(src) -> list[Case]:
         raise DeidError("src_not_image", "вхідний файл — не знімок і не zip")
     entries = sorted(p for p in src.iterdir() if not p.name.startswith(".") and p.name != "__MACOSX")
     files = [p for p in entries if p.is_file() and not p.is_symlink()]
-    if any(_sniff_path(p) in ("dicom", "dicom_raw") for p in files):
+    if any(_sniff_path(p) in DICOM_KINDS for p in files):
         return [Case(src.name, src, "dir")]
     cases = []
     for p in files:
@@ -283,6 +339,7 @@ def discover_cases(src) -> list[Case]:
 
 
 def _safe_extract(zpath: Path, out: Path) -> None:
+    """Розпакувати zip у тимчасову теку; абсолютний шлях, «..» чи диск — помилка (zipfile і сам їх обрізає)."""
     with zipfile.ZipFile(zpath) as z:
         for info in z.infolist():
             parts = Path(info.filename).parts
@@ -305,14 +362,16 @@ def _files(root: Path) -> list[Path]:
 
 
 def _dicom_header(p: Path, raw: bool):
+    """Заголовок без завантаження великих значень (пікселі — відкладено): чи є пікселі й скільки кадрів — до імпорту
+    (огляд кроку 2, 13)."""
     import pydicom
 
-    return pydicom.dcmread(str(p), stop_before_pixels=True, force=raw)
+    return pydicom.dcmread(str(p), defer_size=1024, force=raw)
 
 
 def _date_of(hdr) -> str:
     for kw in _DATE_KEYWORDS:
-        v = str(hdr.get(kw, "") or "").strip() if hdr is not None else ""
+        v = _hdr_str(hdr, kw)
         if _parse_date(v):
             return v
     return ""
@@ -328,16 +387,24 @@ def _parse_date(v) -> dt.date | None:
         return None
 
 
+def _frames(hdr) -> int:
+    try:
+        return int(hdr.get("NumberOfFrames", 1) or 1)
+    except (TypeError, ValueError):
+        return 1
+
+
 def studies_in(root: Path, source_of) -> tuple[list[Found], list[Found]]:
-    """Знімки справи й пропущені файли.  DICOM: без DICOMDIR, без серій зрізів (≥ ``SLICE_SERIES_MIN`` файлів однієї
-    серії — об'єм); коли DICOM-знімки є, растри поруч (піктограми переглядача на диску тощо) не беруться."""
+    """Знімки справи й пропущені файли.  DICOM: без DICOMDIR, без пікселів, кількакадрові й серії зрізів (≥
+    ``SLICE_SERIES_MIN`` файлів однієї серії — об'єм) — пропущено; коли знімок DICOM, придатний до імпорту, є, растри
+    поруч (піктограми переглядача на диску) не беруться."""
     found, skipped = [], []
     for p in _files(root):
         kind = _sniff_path(p)
         if kind is None:
             continue
         f = Found(p, source_of(p), kind)
-        if kind in ("dicom", "dicom_raw"):
+        if kind in DICOM_KINDS:
             try:
                 f.header = _dicom_header(p, kind == "dicom_raw")
             except Exception:                               # noqa: BLE001 — not a DICOM after all
@@ -346,24 +413,29 @@ def studies_in(root: Path, source_of) -> tuple[list[Found], list[Found]]:
                 continue
             if "DirectoryRecordSequence" in f.header or p.name.upper() == "DICOMDIR":
                 f.skip = "dicomdir"
+            elif "PixelData" not in f.header:
+                f.skip = "dicom_no_pixels"
+            elif _frames(f.header) > 1:
+                f.skip = "dicom_multiframe"
+            if f.skip:
                 skipped.append(f)
                 continue
             f.date = _date_of(f.header)
         found.append(f)
-    dicoms = [f for f in found if f.kind in ("dicom", "dicom_raw")]
+    dicoms = [f for f in found if f.kind in DICOM_KINDS]
     series: dict[str, int] = {}
     for f in dicoms:
-        uid = str(f.header.get("SeriesInstanceUID", "") or "")
+        uid = _hdr_str(f.header, "SeriesInstanceUID")
         if uid:
             series[uid] = series.get(uid, 0) + 1
     images = []
     for f in dicoms:
-        if series.get(str(f.header.get("SeriesInstanceUID", "") or ""), 0) >= SLICE_SERIES_MIN:
+        if series.get(_hdr_str(f.header, "SeriesInstanceUID"), 0) >= SLICE_SERIES_MIN:
             f.skip = "series_of_slices"
             skipped.append(f)
         else:
             images.append(f)
-    rasters = [f for f in found if f.kind not in ("dicom", "dicom_raw")]
+    rasters = [f for f in found if f.kind not in DICOM_KINDS]
     if images:
         for f in rasters:
             f.skip = "raster_beside_dicom"
@@ -384,7 +456,8 @@ def _sha256_file(p: Path) -> str:
 
 # --------------------------------------------------------------------------------------------------- the copies
 def _with_phys(png: bytes, density: dict | None) -> bytes:
-    """pHYs відразу після IHDR: щільність у пікселях на метр (одиниця 1) або лише відношення (одиниця 0)."""
+    """pHYs відразу після IHDR: щільність у пікселях на метр (одиниця 1) або лише відношення (одиниця 0, з найбільшими
+    цілими, що вміщує pHYs, — відношення до 10⁻⁹, огляд кроку 2, 10)."""
     if not density:
         return png
     x, y = float(density["x"]), float(density["y"])
@@ -393,11 +466,19 @@ def _with_phys(png: bytes, density: dict | None) -> bytes:
     if density.get("absolute"):
         px, py, unit = round(x / 0.0254), round(y / 0.0254), 1
     else:
-        k = 1e6 / max(x, y)
+        k = (2 ** 31 - 1) / max(x, y)
         px, py, unit = round(x * k), round(y * k), 0
     body = b"pHYs" + struct.pack(">IIB", max(px, 1), max(py, 1), unit)
     chunk = struct.pack(">I", 9) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
     return png[:33] + chunk + png[33:]                   # 8 байтів підпису + 25 байтів IHDR
+
+
+def _phys_tolerance(density: dict) -> float:
+    """Яку відносну похибку відношення кроків вносить pHYs: цілі пікселі на метр — половина одиниці на кожній осі."""
+    if not density.get("absolute"):
+        return 1e-9 * 4
+    px, py = max(round(float(density["x"]) / 0.0254), 1), max(round(float(density["y"]) / 0.0254), 1)
+    return 0.5 / px + 0.5 / py + 1e-9
 
 
 def png_bytes(arr: np.ndarray, density: dict | None = None) -> bytes:
@@ -428,6 +509,32 @@ def raster_copy(im) -> np.ndarray:
     return np.asarray(im, dtype=np.uint8)
 
 
+def _values(v) -> list:
+    if isinstance(v, (str, bytes)) or not hasattr(v, "__iter__"):
+        return [v]
+    return list(v)
+
+
+def _allowed(kw: str, el) -> bool:
+    """Чи можна взяти елемент у копію як є: коди — лише відомі значення, числа — скінченні, UID — цифри й крапки, дані
+    LUT і палітри — байти (огляд кроку 2, 5)."""
+    vals = _values(el.value)
+    if kw in CS_ALLOWED:
+        return all(str(x).strip().upper() in CS_ALLOWED[kw] for x in vals)
+    if kw == "PatientOrientation":
+        return len(vals) == 2 and all(re.fullmatch(r"[APRLHF]{1,3}", str(x).strip().upper()) for x in vals)
+    if kw == "ModalityLUTType":
+        return all(str(x).strip().upper() in LUT_TYPES for x in vals)
+    if el.VR == "UI":
+        return all(_UID_RE.match(str(x)) and len(str(x)) <= 64 for x in vals)
+    if el.VR in ("OB", "OW") or (el.VR in ("US", "SS", "US or SS", "US or OW") and isinstance(el.value, bytes)):
+        return True
+    try:
+        return all(np.isfinite(float(x)) for x in vals)
+    except (TypeError, ValueError):
+        return False
+
+
 def _copy_element(src, dst, kw, notes) -> None:
     try:
         el = src[kw]
@@ -436,6 +543,9 @@ def _copy_element(src, dst, kw, notes) -> None:
         notes.append(f"{kw}_not_copied")
         return
     if v is None or (isinstance(v, (str, bytes)) and not v) or (hasattr(v, "__len__") and len(v) == 0):
+        return
+    if not _allowed(kw, el):
+        notes.append(f"{kw}_not_copied")
         return
     dst.add(copy.deepcopy(el))
 
@@ -449,9 +559,9 @@ def dicom_copy(ds, arr, meta, notes_in, anon_id: str, manufacturer: str, model: 
 
     notes = []
     new = Dataset()
-    invalid = {_TECH_KEYWORD.get(k) for k in meta.get("invalid") or []}
+    invalid = {k: True for k in meta.get("invalid") or []}
     for kw in COPY_TAGS:
-        if kw in ds and kw not in invalid:
+        if kw in ds and not invalid.get(_meta_key(kw)):
             _copy_element(ds, new, kw, notes)
     for seq_kw, keep in LUT_SEQUENCES.items():
         if seq_kw not in ds:
@@ -462,19 +572,21 @@ def dicom_copy(ds, arr, meta, notes_in, anon_id: str, manufacturer: str, model: 
                 ni = Dataset()
                 for kw in keep:
                     if kw in it:
-                        ni.add(copy.deepcopy(it[kw]))
+                        _copy_element(it, ni, kw, notes)
                 items.append(ni)
             setattr(new, seq_kw, Sequence(items))
         except Exception:                                   # noqa: BLE001
             notes.append(f"{seq_kw}_not_copied")
     a = np.asarray(arr)
+    photometric = str(meta.get("photometric", "MONOCHROME2") or "MONOCHROME2")
     if a.ndim == 3:
         if a.shape[-1] != 3:
             raise DeidError("copy_pixels_unsupported", "кольоровий DICOM не з трьома каналами — копії не зроблено")
         new.SamplesPerPixel, new.PhotometricInterpretation, new.PlanarConfiguration = 3, "RGB", 0
     else:
-        new.SamplesPerPixel = 1
-        new.PhotometricInterpretation = meta.get("photometric", "MONOCHROME2")
+        if photometric not in _PHOTOMETRIC_GREY:
+            raise DeidError("copy_pixels_unsupported", "невідома фотометрична інтерпретація — копії не зроблено")
+        new.SamplesPerPixel, new.PhotometricInterpretation = 1, photometric
     if a.dtype.itemsize not in (1, 2) or not np.issubdtype(a.dtype, np.integer):
         raise DeidError("copy_pixels_unsupported", f"пікселі типу {a.dtype} — копії не зроблено")
     bits_alloc = 8 * a.dtype.itemsize
@@ -491,9 +603,14 @@ def dicom_copy(ds, arr, meta, notes_in, anon_id: str, manufacturer: str, model: 
             new.LossyImageCompressionMethod = _LOSSY_METHOD[ts]
     sop = str(new.get("SOPClassUID", "") or "")
     if not sop:
-        sop = SecondaryCaptureImageStorage
+        fm_sop = str(getattr(getattr(ds, "file_meta", None), "MediaStorageSOPClassUID", "") or "")
+        if _UID_RE.match(fm_sop):
+            sop = fm_sop
+            notes.append("sop_class_from_file_meta")       # огляд кроку 2, 12 а
+        else:
+            sop = SecondaryCaptureImageStorage
+            notes.append("sop_class_set_to_secondary_capture")
         new.SOPClassUID = sop
-        notes.append("sop_class_set_to_secondary_capture")
     new.SOPInstanceUID, new.StudyInstanceUID, new.SeriesInstanceUID = generate_uid(), generate_uid(), generate_uid()
     new.PatientName, new.PatientID = anon_id, anon_id
     for kw in ("PatientBirthDate", "PatientSex", "StudyDate", "StudyTime", "ReferringPhysicianName", "StudyID",
@@ -518,22 +635,28 @@ def dicom_copy(ds, arr, meta, notes_in, anon_id: str, manufacturer: str, model: 
     return buf.getvalue(), notes
 
 
+def _meta_key(kw: str) -> str:
+    from .imageio import DICOM_TECH
+
+    return DICOM_TECH.get(kw, "")
+
+
 # ------------------------------------------------------------------------------------------- patient: sex, age
 def patient_block(hdr, study_date: str) -> dict:
     """Стать (M / F) і вік у повних роках на дату знімка з заголовка DICOM — для норм; дати нікуди не пишуться."""
     out = {}
     if hdr is None:
         return out
-    sex = str(hdr.get("PatientSex", "") or "").strip().upper()
+    sex = _hdr_str(hdr, "PatientSex").upper()
     if sex in ("M", "F"):
         out["sex"] = sex
     age = None
-    m = re.fullmatch(r"(\d{1,3})([DWMY])", str(hdr.get("PatientAge", "") or "").strip().upper())
+    m = re.fullmatch(r"(\d{1,3})([DWMY])", _hdr_str(hdr, "PatientAge").upper())
     if m:
         n, u = int(m.group(1)), m.group(2)
         age = n if u == "Y" else n // 12 if u == "M" else n // 52 if u == "W" else n // 365
     else:
-        bd, sd = _parse_date(hdr.get("PatientBirthDate")), _parse_date(study_date)
+        bd, sd = _parse_date(_hdr_str(hdr, "PatientBirthDate")), _parse_date(study_date)
         if bd and sd and sd >= bd:
             age = sd.year - bd.year - ((sd.month, sd.day) < (bd.month, bd.day))
     if age is not None and 0 <= age <= 120:
@@ -555,9 +678,9 @@ class _State:
     known_norm: dict
     used: set
     pairs: dict
-    by_sha: dict                       # sha256 оригіналу → приватний рядок імпортованого знімка
+    by_sha: dict                       # sha256 оригіналу → {anon_id, tag, file}
     tags: dict                         # anon_id → set тегів
-    first: dict = field(default_factory=dict)
+    pids: dict = field(default_factory=dict)            # anon_id → PatientID (norm_key), записані для нього раніше
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -570,30 +693,40 @@ def _fmt_list(v) -> str:
     return ";".join(f"{float(x):g}" for x in v) if v else ""
 
 
+def _clean_code(kw: str, v) -> str:
+    v = str(v or "").strip().upper()
+    return v if v in CS_ALLOWED.get(kw, ()) else ""
+
+
 def _manifest_row(anon, tag, names, orig, blocks, man, model, dkey, how, notes) -> dict:
     m, image, scale = orig.meta, blocks["image"], blocks["scale"]
     asp = image.get("pixel_aspect_y_over_x")
     if orig.format == "dicom":
         lossy = "yes" if "lossy_compression" in notes else "possibly" if "possibly_lossy_compression" in notes else ""
+        photometric = m.get("photometric", "") if m.get("photometric", "") in _PHOTOMETRIC_GREY | {
+            "RGB", "YBR_FULL", "YBR_FULL_422", "YBR_ICT", "YBR_RCT", "YBR_PARTIAL_420"} else ""
     else:
         lossy = "yes" if orig.format == "jpeg" else ""
+        photometric = m.get("mode", "")
     return {"anon_id": anon, "tag": tag, "file": names["copy"], "view": names["view"], "landmarks": names["stub"],
-            "format": orig.format, "dicom_iod": image.get("dicom_iod", ""), "modality": m.get("modality", ""),
-            "view_position": m.get("view_position", ""), "width_px": orig.width_px, "height_px": orig.height_px,
-            "bits_stored": orig.bits_stored or "", "photometric": m.get("photometric", m.get("mode", "")),
-            "manufacturer": man, "model": model, "device_key": dkey, "scale_method": scale.get("method", ""),
-            "pixel_spacing_mm": _fmt_list(scale.get("pixel_spacing_mm")),
+            "format": orig.format, "dicom_iod": image.get("dicom_iod", ""),
+            "modality": _clean_code("Modality", m.get("modality")),
+            "view_position": _clean_code("ViewPosition", m.get("view_position")),
+            "width_px": orig.width_px, "height_px": orig.height_px, "bits_stored": orig.bits_stored or "",
+            "photometric": photometric, "manufacturer": man, "model": model, "device_key": dkey,
+            "scale_method": scale.get("method", ""), "pixel_spacing_mm": _fmt_list(scale.get("pixel_spacing_mm")),
             "imager_pixel_spacing_mm": _fmt_list(scale.get("imager_pixel_spacing_mm")),
             "calibration_type": scale.get("calibration_type", ""),
             "magnification": f"{scale['magnification']:g}" if scale.get("magnification") else "",
             "pixel_aspect": f"{asp:.6g}" if asp else "", "lossy": lossy,
-            "burned_in_annotation": m.get("burned_in_annotation", ""), "burned_in_text": "unchecked",
-            "redacted_regions": "0", "checked_by": "", "id_source": how, "notes": ";".join(sorted(set(notes)))}
+            "burned_in_annotation": _clean_code("BurnedInAnnotation", m.get("burned_in_annotation")),
+            "burned_in_text": "unchecked", "redacted_regions": "0", "checked_by": "", "id_source": how,
+            "notes": ";".join(sorted(set(notes)))}
 
 
 def _write_manifest(dst: Path, rows: dict, private_rows: list[dict] | None) -> None:
     """Маніфест; з ``private_rows`` (імпорт) дні від першого знімка ТРГ пацієнта перераховано з дат приватної таблиці
-    (дат у маніфесті немає), без них (``redact`` — приватної таблиці не бачить) — як були."""
+    (дат у маніфесті немає), без них — як були."""
     if private_rows is not None:
         date_of = {r["file"]: r.get("study_date", "") for r in private_rows if r.get("status") == "imported"}
         first: dict[str, dt.date] = {}
@@ -604,6 +737,7 @@ def _write_manifest(dst: Path, rows: dict, private_rows: list[dict] | None) -> N
         for r in rows.values():
             d = _parse_date(date_of.get(r["file"]))
             r["days_from_first_ceph"] = str((d - first[r["anon_id"]]).days) if d and r["anon_id"] in first else ""
+    dst.mkdir(parents=True, exist_ok=True)
     tmp = dst / (MANIFEST + ".tmp")
     with open(tmp, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=MANIFEST_FIELDS, extrasaction="ignore")
@@ -622,10 +756,12 @@ def _names(anon: str, tag: str, fmt: str) -> dict:
             "stub": base + "_landmarks.json"}
 
 
-def _locate(dst: Path, name: str) -> Path | None:
-    for d in (dst / PENDING, dst):
-        if (d / name).exists():
-            return d / name
+def _find_copy(dirs, anon: str, tag: str, file: str = "") -> Path | None:
+    names = [file] if file else [f"{anon}_{tag}.dcm", f"{anon}_{tag}.png"]
+    for d in dirs:
+        for n in names:
+            if n and (Path(d) / n).exists():
+                return Path(d) / n
     return None
 
 
@@ -633,37 +769,50 @@ def _decide_id(case: Case, images: list[Found], st: _State) -> tuple[str, str]:
     ids_by_sha = {st.by_sha[f.sha256]["anon_id"] for f in images if f.sha256 in st.by_sha}
     if len(ids_by_sha) > 1:
         raise DeidError("case_files_have_different_ids", "файли справи вже імпортовано під різними ID")
-    pids = {norm_key(_hdr_str(f.header, "PatientID")) for f in images if f.header is not None}
-    pids.discard("")
+    raw = [norm_key(_hdr_str(f.header, "PatientID")) for f in images if f.kind in DICOM_KINDS]
+    pids = set(raw) - {""}
     if len(pids) > 1:
         raise DeidError("case_mixes_patients", "у справі знімки різних пацієнтів (різні PatientID) — розкладіть по "
                                                "теках, по одній на пацієнта")
-    if ids_by_sha:
-        return ids_by_sha.pop(), "same_file"
-    if case.key in st.known:
-        return st.known[case.key], "same_case_name"
+    if pids and "" in raw:
+        raise DeidError("case_patient_id_partly_missing", "у справі частина знімків без PatientID — не видно, чи це "
+                                                          "той самий пацієнт; розкладіть по теках")
+    pid = next(iter(pids)) if pids else ""
     nk = norm_key(case.key)
-    if nk in st.known_norm:
-        return st.known_norm[nk], "same_case_name"
-    if nk in st.pairs and norm_key(st.pairs[nk]) in st.known_norm:
-        return st.known_norm[norm_key(st.pairs[nk])], "pairs_table"
-    if pids and next(iter(pids)) in st.known_norm:
-        return st.known_norm[next(iter(pids))], "dicom_patient_id"
-    return "", "new"
+    if ids_by_sha:
+        anon, how = ids_by_sha.pop(), "same_file"
+    elif case.key in st.known:
+        anon, how = st.known[case.key], "same_case_name"
+    elif nk in st.known_norm:
+        anon, how = st.known_norm[nk], "same_case_name"
+    elif nk in st.pairs and norm_key(st.pairs[nk]) in st.known_norm:
+        anon, how = st.known_norm[norm_key(st.pairs[nk])], "pairs_table"
+    elif pid and pid in st.known_norm:
+        anon, how = st.known_norm[pid], "dicom_patient_id"
+    else:
+        return "", "new"
+    # огляд кроку 2 (1): той самий ID — лише тому самому пацієнтові
+    if pid and st.pids.get(anon) and pid not in st.pids[anon]:
+        raise DeidError("case_other_patient", "справа збігається з наявним ID, але PatientID інший — це інший пацієнт? "
+                                              "Перейменуйте справу або вкажіть пару (--pairs)")
+    return anon, how
 
 
 def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=None, known_devices=frozenset(),
                   magnification_band=MAGNIFICATION_BAND, dry_run: bool = False, log=print) -> dict:
-    """Знеособити кожен знімок ТРГ під ``src`` у ``dst/pending`` (копія, вид, заготовка файлу точок), дописати
-    ``ids.csv`` і ``ceph_private.csv``, переписати ``dst/manifest_ceph.csv``.  ``known_devices`` — пари (виробник,
-    модель) профілів апаратів у верхньому регістрі (крок 3).  Повертає підсумок (рядки маніфесту цього запуску)."""
+    """Знеособити кожен знімок ТРГ під ``src``: копія, вид і заготовка файлу точок — у ``ceph_pending/`` поруч з
+    ``ids.csv`` (до перевірки вшитого тексту), рядки ``ids.csv`` і ``ceph_private.csv``, ``dst/manifest_ceph.csv``.
+    ``known_devices`` — пари (виробник, модель) профілів апаратів у верхньому регістрі (крок 3).  Повертає підсумок."""
     src, dst, ids_csv = Path(src), Path(dst), Path(ids_csv)
     private_csv = Path(private_csv) if private_csv else ids_csv.with_name("ceph_private.csv")
     salt_csv = Path(salt_csv) if salt_csv else ids_csv.with_name("ceph_salt_private.csv")
-    _check_private_location(dst, ids_csv, private_csv, salt_csv, Path(pairs_csv) if pairs_csv else None)
-    if dst.resolve() == src.resolve() or src.resolve() in dst.resolve().parents:
+    pend = pending_dir(ids_csv)
+    _check_private_location(dst, ids_csv, private_csv, salt_csv, pend, Path(pairs_csv) if pairs_csv else None)
+    if _is_inside(dst, pend):
+        raise DeidError("dst_inside_pending", "тека копій не може лежати в ceph_pending")
+    if _is_inside(dst, src):
         raise DeidError("dst_inside_src", "тека копій не може лежати всередині вхідної теки")
-    if dst.resolve() in src.resolve().parents:
+    if _is_inside(src, dst):
         raise DeidError("src_inside_dst", "вхідна тека (оригінали з даними пацієнтів) — всередині теки копій, яку "
                                           "ділитимуть; перенесіть її")
     mapping, private = _read_csv(ids_csv), _read_csv(private_csv)
@@ -671,22 +820,32 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
     st = _State(known={r["case"]: r["anon_id"] for r in mapping if r.get("case") and r.get("anon_id")},
                 known_norm={norm_key(r["case"]): r["anon_id"] for r in mapping if r.get("case") and r.get("anon_id")},
                 used={r["anon_id"] for r in mapping + private if r.get("anon_id")},
-                pairs={}, by_sha={r["sha256"]: r for r in imported if r.get("sha256")}, tags={})
+                pairs={}, by_sha={}, tags={})
     for r in imported:
+        if r.get("sha256"):
+            st.by_sha[r["sha256"]] = {"anon_id": r["anon_id"], "tag": r.get("tag", ""), "file": r.get("file", "")}
         st.tags.setdefault(r["anon_id"], set()).add(r.get("tag", ""))
+        if norm_key(r.get("patient_id", "")):
+            st.pids.setdefault(r["anon_id"], set()).add(norm_key(r["patient_id"]))
+    for r in mapping:                                   # огляд кроку 2 (14): і ids.csv — коли приватної таблиці немає
+        if TAG_RE.match(r.get("jaw", "") or "") and r.get("anon_id"):
+            if r.get("sha256") and r["sha256"] not in st.by_sha:
+                st.by_sha[r["sha256"]] = {"anon_id": r["anon_id"], "tag": r["jaw"], "file": ""}
+            st.tags.setdefault(r["anon_id"], set()).add(r["jaw"])
     if pairs_csv:
         for r in _read_csv(Path(pairs_csv)):
             a, b = r.get("ceph_case") or r.get("ceph") or "", r.get("case") or r.get("scan_case") or ""
             if a and b:
                 st.pairs[norm_key(a)] = b
-    salt = "" if dry_run else load_salt(salt_csv, create=True)
-    pend = dst / PENDING
+    needed = any(r.get("manufacturer") or r.get("model") or r.get("device_serial") for r in imported)
+    salt = "" if dry_run else load_salt(salt_csv, create=True, needed=needed)
     if not dry_run:
         pend.mkdir(parents=True, exist_ok=True)
     manifest = read_manifest(dst)
     now = dt.datetime.now().isoformat(timespec="seconds")
-    summary = {"imported": 0, "already": 0, "skipped": 0, "errors": 0, "rows": [], "skips": {}}
+    summary = {"imported": 0, "already": 0, "restored": 0, "skipped": 0, "errors": 0, "rows": [], "skips": {}}
     n_img = 0
+    ctx = {"dst": dst, "pend": pend, "salt": salt, "known_devices": known_devices, "band": magnification_band}
     for ci, case in enumerate(discover_cases(src), 1):
         tmp = None
         try:
@@ -715,83 +874,164 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
             for f in images:
                 f.sha256 = _sha256_file(f.path)
             anon, how = _decide_id(case, images, st)
+            if not anon and not dry_run:
+                anon = new_id(st.used)                  # один ID на справу, навіть коли перший знімок не вдався
             for f in images:
                 n_img += 1
                 where = f"знімок {n_img} (справа {ci})"
-                prev = st.by_sha.get(f.sha256)
-                if prev is not None and _locate(dst, prev["file"]) is not None:
-                    summary["already"] += 1
-                    log(f"[skip] {where}: уже імпортовано як {prev['anon_id']}_{prev['tag']}")
-                    continue
-                if dry_run:
-                    try:
-                        o_ = read_image(f.path)
-                        b_ = input_blocks(o_, magnification_band)
-                        what = (f"{o_.format} {o_.width_px}×{o_.height_px}, масштаб — "
-                                f"{b_['scale'].get('method', 'none')}")
-                    except ImageReadError as e:
-                        what = f"не прочитано ({e.code})"
-                    log(f"[план] {where}: {what}; ID — {how if anon else 'новий'}")
-                    continue
-                if not anon:
-                    anon = new_id(st.used)
-                st.known[case.key] = anon
-                st.known_norm[norm_key(case.key)] = anon
-                if prev is not None:
-                    tag, how_f = prev["tag"], "same_file"
-                else:
-                    tags = st.tags.setdefault(anon, set())
-                    tag = _tag(max([_tag_number(t) for t in tags] + [0]) + 1)
-                    how_f = how
                 try:
-                    row, priv = _import_one(f, anon, tag, how_f, dst, salt, known_devices, magnification_band)
-                except (DeidError, ImageReadError) as e:
-                    status = "skipped" if e.code in SKIP_CODES else "error"
+                    out = _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_run, where, log)
+                except Exception as e:                      # noqa: BLE001 — one bad file must not stop the batch
+                    code = _code(e)
+                    status = "skipped" if code in SKIP_CODES else "error"
                     summary["skipped" if status == "skipped" else "errors"] += 1
                     if status == "skipped":
-                        summary["skips"][e.code] = summary["skips"].get(e.code, 0) + 1
-                    log(f"[{'skip' if status == 'skipped' else 'error'}] {where}: {e.code}")
-                    _append_csv(private_csv, PRIVATE_FIELDS, [{"status": status, "reason": e.code, "case": case.key,
-                                                               "source": f.source, "sha256": f.sha256,
-                                                               "anonymized_at": now}],
-                                key=("source", "sha256", "status"))
+                        summary["skips"][code] = summary["skips"].get(code, 0) + 1
+                    known = isinstance(e, (DeidError, ImageReadError))       # їхні тексти — без шляхів
+                    log(f"[{'skip' if status == 'skipped' else 'error'}] {where}: {code}" + (f" — {e}" if known else ""))
+                    if not dry_run:
+                        try:
+                            _append_csv(private_csv, PRIVATE_FIELDS, [{"status": status, "reason": code,
+                                                                       "case": case.key, "source": f.source,
+                                                                       "sha256": f.sha256, "anonymized_at": now}],
+                                        key=("source", "sha256", "status"))
+                        except Exception:                   # noqa: BLE001 — the table itself is the problem
+                            log(f"[error] {where}: помилку не записано в ceph_private.csv")
                     continue
-                st.tags.setdefault(anon, set()).add(tag)
-                priv.update(case=case.key, anonymized_at=now)
-                if prev is None:
-                    _append_csv(ids_csv, MAPPING_FIELDS, [{"anon_id": anon, "jaw": tag, "case": case.key,
-                                                           "source": f.source, "sha256": f.sha256,
-                                                           "anonymized_at": now}], key=("anon_id", "sha256"))
-                _append_csv(private_csv, PRIVATE_FIELDS, [priv], key=("file", "sha256", "status"))
-                st.by_sha[f.sha256] = priv
-                manifest[row["file"]] = row
-                _write_manifest(dst, manifest, _read_csv(private_csv))
-                summary["imported"] += 1
-                summary["rows"].append(row)
-                log(f"[ok] {where} → {anon}_{tag}: {row['format']} {row['width_px']}×{row['height_px']}, масштаб — "
-                    f"{row['scale_method'] or 'немає'}; ID — {how_f}; вшитий текст не перевірено ({PENDING}/)")
-        except DeidError as e:
+                if out is None:
+                    continue
+                kind, row, anon = out
+                summary[kind] += 1
+                if row is not None:
+                    summary["rows"].append(row)
+        except Exception as e:                              # noqa: BLE001 — a bad zip, a vanished file …
+            code = _code(e)
             summary["errors"] += 1
-            log(f"[error] справа {ci}: {e.code} — {e}")
+            log(f"[error] справа {ci}: {code}" + (f" — {e}" if isinstance(e, DeidError) else ""))
+            if not dry_run:
+                try:
+                    _append_csv(private_csv, PRIVATE_FIELDS, [{"status": "error", "reason": code, "case": case.key,
+                                                               "source": str(case.path), "anonymized_at": now}],
+                                key=("source", "reason", "status"))
+                except Exception:                           # noqa: BLE001 — the table itself is the problem
+                    pass
         finally:
             if tmp is not None:
                 shutil.rmtree(tmp, ignore_errors=True)
     return summary
 
 
-def _import_one(f: Found, anon, tag, how, dst, salt, known_devices, band) -> tuple[dict, dict]:
-    data = f.path.read_bytes()
+def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_run, where, log):
+    """Один знімок: уже імпортовано (і рядок маніфесту є чи відновлено), план (dry run) або імпорт."""
+    dst, pend = ctx["dst"], ctx["pend"]
+    prev = st.by_sha.get(f.sha256)
+    if prev is not None:
+        found = _find_copy((pend, dst), prev["anon_id"], prev["tag"], prev.get("file", ""))
+        if found is not None:
+            if found.name in manifest:
+                log(f"[skip] {where}: уже імпортовано як {prev['anon_id']}_{prev['tag']}")
+                return "already", None, prev["anon_id"]
+            if dry_run:
+                log(f"[план] {where}: відновити рядок маніфесту {prev['anon_id']}_{prev['tag']}")
+                return None
+            # огляд кроку 2 (6): копія є, а рядка маніфесту немає — відновити його з оригіналу
+            orig, blocks, raw, man, model, dkey = _describe(f, ctx)
+            row = _manifest_row(prev["anon_id"], prev["tag"], _names(prev["anon_id"], prev["tag"], orig.format),
+                                orig, blocks, man, model, dkey, "same_file", list(blocks["notes"]))
+            if found.parent != pend:
+                row.update(burned_in_text="checked", redacted_regions="")     # як саме перевірено — невідомо
+            manifest[row["file"]] = row
+            _write_manifest(dst, manifest, _read_csv(private_csv))
+            log(f"[ok] {where}: рядок маніфесту {prev['anon_id']}_{prev['tag']} відновлено")
+            return "restored", row, prev["anon_id"]
+    if dry_run:
+        try:
+            o_ = read_image(f.path)
+            b_ = input_blocks(o_, ctx["band"])
+            what = f"{o_.format} {o_.width_px}×{o_.height_px}, масштаб — {b_['scale'].get('method', 'none')}"
+        except ImageReadError as e:
+            what = f"не прочитано ({e.code})"
+        log(f"[план] {where}: {what}; ID — {how if anon else 'новий'}")
+        return None
+    if prev is not None:
+        tag, how_f = prev["tag"], "same_file"
+    else:
+        tags = st.tags.setdefault(anon, set())
+        tag = _tag(max([_tag_number(t) for t in tags] + [0]) + 1)
+        how_f = how
+    extra_notes = []
+    pid = norm_key(_hdr_str(f.header, "PatientID"))
+    if how_f in ("same_case_name", "pairs_table") and not pid and st.tags.get(anon):
+        extra_notes.append("id_by_name_unverified")     # огляд кроку 2 (1): растр без PatientID — перевірте
+    if how_f in ("same_case_name", "pairs_table") and pid and st.known_norm.get(pid, anon) != anon:
+        extra_notes.append("patient_id_is_other_case")  # назва справи важить більше (як у dental-ct) — перевірте
+    row, priv, files = _import_one(f, anon, tag, how_f, ctx, extra_notes)
+    try:
+        priv.update(case=case.key, anonymized_at=now)
+        if prev is None:
+            _append_csv(ids_csv, MAPPING_FIELDS, [{"anon_id": anon, "jaw": tag, "case": case.key, "source": f.source,
+                                                   "sha256": f.sha256, "anonymized_at": now}],
+                        key=("anon_id", "sha256"))
+        _append_csv(private_csv, PRIVATE_FIELDS, [priv], key=("file", "sha256", "status"))
+        for tmp_, final in files:
+            os.replace(tmp_, final)
+    except BaseException:
+        for tmp_, _final in files:
+            if tmp_.exists():
+                tmp_.unlink()
+        raise
+    st.known[case.key] = anon
+    st.known_norm[norm_key(case.key)] = anon
+    st.tags.setdefault(anon, set()).add(tag)
+    if pid:
+        st.pids.setdefault(anon, set()).add(pid)
+    st.by_sha[f.sha256] = {"anon_id": anon, "tag": tag, "file": row["file"]}
+    manifest[row["file"]] = row
+    _write_manifest(dst, manifest, _read_csv(private_csv))
+    log(f"[ok] {where} → {anon}_{tag}: {row['format']} {row['width_px']}×{row['height_px']}, масштаб — "
+        f"{row['scale_method'] or 'немає'}; ID — {how_f}"
+        + ("; ID за назвою справи без PatientID — перевірте, що це той самий пацієнт"
+           if "id_by_name_unverified" in extra_notes else "")
+        + ("; PatientID збігається з назвою іншої справи таблиці — перевірте, чий це знімок"
+           if "patient_id_is_other_case" in extra_notes else "")
+        + f"; вшитий текст не перевірено ({PENDING_DIR}/)")
+    return "imported", row, anon
+
+
+def _describe(f: Found, ctx: dict):
     orig = read_image(f.path)
     if orig.sha256 != f.sha256:
         raise DeidError("source_changed", "файл змінився під час імпорту")
-    blocks = input_blocks(orig, band)
-    notes = list(blocks["notes"])
+    blocks = input_blocks(orig, ctx["band"])
+    hdr = f.header
+    raw = {"manufacturer": _hdr_str(hdr, "Manufacturer"), "model": _hdr_str(hdr, "ManufacturerModelName"),
+           "serial": _hdr_str(hdr, "DeviceSerialNumber")}
+    known = (_norm_text(raw["manufacturer"]), _norm_text(raw["model"])) in ctx["known_devices"]
+    salt = ctx["salt"]
+    man = free_text_value(salt, "manufacturer", raw["manufacturer"], known)
+    model = free_text_value(salt, "model", raw["model"], known)
+    dkey = device_key(salt, raw["manufacturer"], raw["model"], raw["serial"], orig.height_px, orig.width_px) \
+        if orig.format == "dicom" else ""
+    return orig, blocks, raw, man, model, dkey
+
+
+def _blocks_equal(bo: dict, bc: dict, ignore_iod: bool) -> bool:
+    skip = {"sha256"} | ({"dicom_iod", "acquisition"} if ignore_iod else set())
+    io_ = {k: v for k, v in bo["image"].items() if k not in skip}
+    ic_ = {k: v for k, v in bc["image"].items() if k not in skip}
+    return io_ == ic_ and bo["scale"] == bc["scale"]
+
+
+def _import_one(f: Found, anon, tag, how, ctx, extra_notes) -> tuple[dict, dict, list]:
+    """Копія, вид і заготовка — під тимчасовими назвами в ``ceph_pending/`` (перейменовуються, коли таблиці записано,
+    огляд кроку 2, 6); копію прочитано назад: показ, блоки image / scale і щільність — як в оригіналу."""
+    pend = ctx["pend"]
+    data = f.path.read_bytes()
+    orig, blocks, raw, man, model, dkey = _describe(f, ctx)
+    if hashlib.sha256(data).hexdigest() != f.sha256:
+        raise DeidError("source_changed", "файл змінився під час імпорту")
+    notes = list(blocks["notes"]) + list(extra_notes)
     hdr, priv = f.header, {}
-    man_raw, model_raw, serial = _hdr_str(hdr, "Manufacturer"), _hdr_str(hdr, "ManufacturerModelName"), \
-        _hdr_str(hdr, "DeviceSerialNumber")
-    known = (_norm_text(man_raw), _norm_text(model_raw)) in known_devices
-    man, model = free_text_value(salt, "manufacturer", man_raw, known), free_text_value(salt, "model", model_raw, known)
-    dkey = device_key(salt, man_raw, model_raw, serial, orig.height_px, orig.width_px) if orig.format == "dicom" else ""
     if orig.format == "dicom":
         ds, arr, meta, rnotes = load_dicom(data, force=f.kind == "dicom_raw")
         copy_bytes, cnotes = dicom_copy(ds, arr, meta, rnotes, anon, man, model)
@@ -799,50 +1039,50 @@ def _import_one(f: Found, anon, tag, how, dst, salt, known_devices, band) -> tup
         priv = {"patient_id": _hdr_str(hdr, "PatientID"), "patient_name": _hdr_str(hdr, "PatientName"),
                 "study_date": f.date, "study_uid": _hdr_str(hdr, "StudyInstanceUID"),
                 "series_uid": _hdr_str(hdr, "SeriesInstanceUID"), "sop_uid": _hdr_str(hdr, "SOPInstanceUID"),
-                "manufacturer": man_raw, "model": model_raw, "device_serial": serial}
+                "manufacturer": raw["manufacturer"], "model": raw["model"], "device_serial": raw["serial"]}
         density = None
     else:
         im, _meta, _notes = open_raster(data, orig.format)
         density = orig.meta.get("density")
         copy_bytes = png_bytes(raster_copy(im), density)
     names = _names(anon, tag, orig.format)
-    pend = dst / PENDING
-    tmp = pend / (names["copy"] + ".tmp")
-    tmp.write_bytes(copy_bytes)
+    files = [(pend / (names[k] + ".tmp"), pend / names[k]) for k in ("copy", "view", "stub")]
     try:
-        chk = read_image(tmp)
+        files[0][0].write_bytes(copy_bytes)
+        chk = read_image(files[0][0])
         if (chk.width_px, chk.height_px) != (orig.width_px, orig.height_px) or \
                 not np.allclose(chk.display, orig.display, atol=1e-6, rtol=0.0):
             raise DeidError("copy_check_failed", "копія показується не так, як оригінал — не записано")
+        ignore_iod = bool({"sop_class_from_file_meta", "sop_class_set_to_secondary_capture"} & set(notes))
+        if orig.format == "dicom" and not _blocks_equal(blocks, input_blocks(chk, ctx["band"]), ignore_iod):
+            raise DeidError("copy_check_failed", "копія дає інші блоки файлу точок, ніж оригінал — не записано")
         d2 = chk.meta.get("density")
         if density is not None and (d2 is None or bool(d2["absolute"]) != bool(density["absolute"])
-                                    or abs((d2["x"] / d2["y"]) / (density["x"] / density["y"]) - 1.0) > 1e-6):
+                                    or abs((d2["x"] / d2["y"]) / (density["x"] / density["y"]) - 1.0)
+                                    > _phys_tolerance(density)):
             raise DeidError("copy_check_failed", "у копії інша щільність пікселів — не записано")
-        os.replace(tmp, pend / names["copy"])
-    finally:
-        if tmp.exists():
-            tmp.unlink()
-    copy_sha = hashlib.sha256(copy_bytes).hexdigest()
-    view = png_bytes(np.round(np.clip(orig.display, 0.0, 1.0) * 255.0).astype(np.uint8))
-    _write_atomic(pend / names["view"], view)
-    stub = {"format": "dentalceph-landmarks", "version": LANDMARKS_VERSION, "case_id": anon, "study": tag,
-            "image": {**blocks["image"], "sha256": copy_sha}, "scale": blocks["scale"], "landmarks": {}}
-    pat = patient_block(hdr, f.date)
-    if pat:
-        stub["patient"] = pat
-    from .measure import InputError, validate_input
+        copy_sha = hashlib.sha256(copy_bytes).hexdigest()
+        files[1][0].write_bytes(png_bytes(np.round(np.clip(orig.display, 0.0, 1.0) * 255.0).astype(np.uint8)))
+        stub = {"format": "dentalceph-landmarks", "version": LANDMARKS_VERSION, "case_id": anon, "study": tag,
+                "image": {**blocks["image"], "sha256": copy_sha}, "scale": blocks["scale"], "landmarks": {}}
+        pat = patient_block(hdr, f.date)
+        if pat:
+            stub["patient"] = pat
+        from .measure import InputError, validate_input
 
-    try:
-        validate_input(stub)
-    except InputError as e:
-        for n_ in names.values():
-            if (pend / n_).exists():
-                (pend / n_).unlink()
-        raise DeidError("stub_invalid", f"заготовка файлу точок не відповідає схемі: {e}") from None
-    _write_atomic(pend / names["stub"], (json.dumps(stub, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+        try:
+            validate_input(stub)
+        except InputError as e:
+            raise DeidError("stub_invalid", f"заготовка файлу точок не відповідає схемі: {e}") from None
+        files[2][0].write_bytes((json.dumps(stub, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    except BaseException:
+        for tmp_, _final in files:
+            if tmp_.exists():
+                tmp_.unlink()
+        raise
     row = _manifest_row(anon, tag, names, orig, blocks, man, model, dkey, how, notes)
     priv.update(anon_id=anon, tag=tag, file=names["copy"], status="imported", source=f.source, sha256=f.sha256)
-    return row, priv
+    return row, priv, files
 
 
 # ---------------------------------------------------------------------------------------------------- redaction
@@ -866,43 +1106,55 @@ def _regions(doc: dict, width: int, height: int, anon: str, tag: str) -> list[tu
     return out
 
 
-def _fill_dicom(path: Path, regions) -> bytes:
+def _checked_dicom(path: Path, regions) -> bytes:
+    """Копія DICOM після перевірки: області зафарбовано збереженим значенням найтемнішого показаного пікселя (колір —
+    нулями), BurnedInAnnotation — NO (огляд кроку 2, 12 в: тексту з даними пацієнта в копії вже немає)."""
     import pydicom
 
-    img = read_image(path)
     ds = pydicom.dcmread(str(path))
-    arr = np.array(ds.pixel_array)
-    if arr.ndim == 3:
-        fill = np.zeros(arr.shape[-1], dtype=arr.dtype)
-    else:
-        fill = arr.flat[int(np.argmin(img.display))]       # збережене значення найтемнішого показаного пікселя
-    for x0, y0, x1, y1 in regions:
-        arr[y0:y1, x0:x1] = fill
-    data = np.ascontiguousarray(arr).astype(arr.dtype.newbyteorder("<")).tobytes()
-    ds.PixelData = data + (b"\x00" if len(data) % 2 else b"")
+    if regions:
+        img = read_image(path)
+        arr = np.array(ds.pixel_array)
+        fill = np.zeros(arr.shape[-1], dtype=arr.dtype) if arr.ndim == 3 else arr.flat[int(np.argmin(img.display))]
+        for x0, y0, x1, y1 in regions:
+            arr[y0:y1, x0:x1] = fill
+        data = np.ascontiguousarray(arr).astype(arr.dtype.newbyteorder("<")).tobytes()
+        ds.PixelData = data + (b"\x00" if len(data) % 2 else b"")
+    ds.BurnedInAnnotation = "NO"
     buf = io.BytesIO()
     ds.save_as(buf, enforce_file_format=True)
     return buf.getvalue()
 
 
-def _fill_raster(path: Path, regions) -> bytes:
+def _checked_raster(path: Path, regions) -> bytes:
+    """Растр: області — значенням найтемнішого пікселя (16-бітний показ розтягнуто за мінімумом і максимумом — тож і
+    решта кадру показується як була)."""
     from PIL import Image
 
     img = read_image(path)
     with Image.open(path) as im:
         arr = np.array(raster_copy(im))
+    fill = arr.flat[int(np.argmin(img.display))]
     for x0, y0, x1, y1 in regions:
-        arr[y0:y1, x0:x1] = 0
+        arr[y0:y1, x0:x1] = fill
     return png_bytes(arr, img.meta.get("density"))
 
 
-def redact(dst, name: str, regions_doc: dict | None = None, no_text: bool = False, by: str | None = None,
+def _write_json(path: Path, doc: dict) -> None:
+    _write_atomic(path, (json.dumps(doc, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+
+
+def redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bool = False, by: str | None = None,
            log=print) -> dict:
     """Р3: ``no_text`` — лікар переглянув знімок і підтвердив «тексту з даними пацієнта немає» (а); ``regions_doc`` —
     області, які лікар позначив, зафарбувати в копії й виді (в).  Тоді копія, вид і заготовка файлу точок переходять
-    з ``pending/`` до спільної теки; у маніфесті — ``burned_in_text`` (none_confirmed / redacted),
-    ``redacted_regions``, ``checked_by``.  ``name`` — ``<ID>_<знімок>`` (як у маніфесті)."""
-    dst = Path(dst)
+    з ``ceph_pending/`` (поруч з ``ids.csv``) до спільної теки ``dst``; у маніфесті — ``burned_in_text``
+    (none_confirmed / redacted), ``redacted_regions``, ``checked_by``.  ``name`` — ``<ID>_<знімок>``.  Спершу
+    перевірено все (заготовка — від цієї копії, цілі переміщення), нові версії записано під тимчасовими назвами й
+    прочитано назад, потім перейменовано й переміщено (огляд кроку 2, 4); переміщення, перерване раніше, — доведено."""
+    dst, ids_csv = Path(dst), Path(ids_csv)
+    pend = pending_dir(ids_csv)
+    _check_private_location(dst, ids_csv, pend)
     m = NAME_RE.match(name or "")
     if not m:
         raise DeidError("name_invalid", "очікується назва знімка <ID>_<знімок>, як у маніфесті (Q7K2M9XA_ceph)")
@@ -915,41 +1167,87 @@ def redact(dst, name: str, regions_doc: dict | None = None, no_text: bool = Fals
     if not rows:
         raise DeidError("not_in_manifest", "такого знімка в маніфесті немає")
     row = rows[0]
-    paths = {k: _locate(dst, row[k]) for k in ("file", "view", "landmarks")}
-    if paths["file"] is None:
-        raise DeidError("copy_missing", "копії знімка немає ні в pending/, ні в спільній теці")
-    pending = paths["file"].parent.name == PENDING and paths["file"].parent.parent.resolve() == dst.resolve()
-    if regions_doc is not None:
-        img = read_image(paths["file"])
-        regs = _regions(regions_doc, img.width_px, img.height_px, m.group(1), m.group(2))
-        data = _fill_dicom(paths["file"], regs) if row["format"] == "dicom" else _fill_raster(paths["file"], regs)
-        _write_atomic(paths["file"], data)
-        new = read_image(paths["file"])
-        dark = float(np.min(new.display))
-        for x0, y0, x1, y1 in regs:
-            if not np.allclose(new.display[y0:y1, x0:x1], dark, atol=1e-6):
-                raise DeidError("redaction_check_failed", "область не зафарбовано — перевірте копію вручну")
-        _write_atomic(paths["view"] or (paths["file"].parent / row["view"]),
-                      png_bytes(np.round(np.clip(new.display, 0.0, 1.0) * 255.0).astype(np.uint8)))
-        paths["view"] = paths["view"] or (paths["file"].parent / row["view"])
-        if paths["landmarks"] is not None:
-            stub = json.loads(paths["landmarks"].read_text(encoding="utf-8"))
+    copy_p = _find_copy((pend, dst), m.group(1), m.group(2), row["file"])
+    if copy_p is None:
+        raise DeidError("copy_missing", "копії знімка немає ні в ceph_pending/, ні в спільній теці")
+    here = copy_p.parent
+    in_pending = _is_inside(here, pend)
+    view_p, stub_p = here / row["view"], here / row["landmarks"]
+    stale = []
+    if in_pending:
+        if not stub_p.exists() and (dst / row["landmarks"]).exists():
+            stub_p = dst / row["landmarks"]
+    else:
+        # переміщення перервано: копія вже в спільній теці, а вид чи заготовка — ще в ceph_pending/
+        if not stub_p.exists() and (pend / row["landmarks"]).exists():
+            stub_p = pend / row["landmarks"]
+        if (pend / row["view"]).exists():
+            stale.append(pend / row["view"])
+    stub = json.loads(stub_p.read_text(encoding="utf-8")) if stub_p.exists() else None
+    own_stub = stub is not None and (stub_p.parent == here or not in_pending)
+    copy_sha = hashlib.sha256(copy_p.read_bytes()).hexdigest()
+    if own_stub and (stub.get("image") or {}).get("sha256") not in (None, copy_sha):
+        raise DeidError("stub_copy_mismatch", "заготовка файлу точок — не від цієї копії (sha256 інший): видаліть файли "
+                                              "цього знімка з ceph_pending/ і запустіть import знову")
+    img = read_image(copy_p)
+    regs = _regions(regions_doc, img.width_px, img.height_px, m.group(1), m.group(2)) if regions_doc is not None else []
+    if in_pending and (dst / copy_p.name).exists():
+        raise DeidError("target_exists", "у спільній теці вже є копія з такою назвою — перевірте вручну")
+    # нові версії — під тимчасовими назвами поруч зі старими; прочитано назад; потім перейменовано разом
+    data = _checked_dicom(copy_p, regs) if row["format"] == "dicom" else \
+        (_checked_raster(copy_p, regs) if regs else None)
+    writes = []
+    try:
+        if data is not None:
+            writes.append((copy_p.with_name(copy_p.name + ".tmp"), copy_p))
+            writes[-1][0].write_bytes(data)
+            new = read_image(writes[-1][0])
+        else:
+            new = img
+        if (new.width_px, new.height_px) != (img.width_px, img.height_px):
+            raise DeidError("redaction_check_failed", "копія після перевірки іншого розміру — перевірте вручну")
+        if regs:
+            dark = float(np.min(new.display))
+            for x0, y0, x1, y1 in regs:
+                if not np.allclose(new.display[y0:y1, x0:x1], dark, atol=1e-6):
+                    raise DeidError("redaction_check_failed", "область не зафарбовано — перевірте копію вручну")
+        writes.append((view_p.with_name(view_p.name + ".tmp"), view_p))
+        writes[-1][0].write_bytes(png_bytes(np.round(np.clip(new.display, 0.0, 1.0) * 255.0).astype(np.uint8)))
+        if stub is not None:
             stub.setdefault("image", {})["sha256"] = new.sha256
-            _write_atomic(paths["landmarks"], (json.dumps(stub, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+            writes.append((stub_p.with_name(stub_p.name + ".tmp"), stub_p))
+            writes[-1][0].write_bytes((json.dumps(stub, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+        for tmp_, final in writes:
+            os.replace(tmp_, final)
+    except BaseException:
+        for tmp_, _final in writes:
+            if tmp_.exists():
+                tmp_.unlink()
+        raise
+    if regs:
         row["burned_in_text"] = "redacted"
         row["redacted_regions"] = str(int(row.get("redacted_regions") or 0) + len(regs))
     elif row.get("burned_in_text") != "redacted":
         row["burned_in_text"] = "none_confirmed"
     row["checked_by"] = by or ""
-    if pending:
-        for k, p in paths.items():
-            if p is not None:
-                target = dst / p.name
-                if target.exists():
-                    raise DeidError("target_exists", "у спільній теці вже є файл з такою назвою")
-                os.replace(p, target)
+    dst.mkdir(parents=True, exist_ok=True)
+    if in_pending:
+        os.replace(copy_p, dst / copy_p.name)
+        os.replace(view_p, dst / view_p.name)                  # вид — похідний: старий у спільній теці замінено
+    for p in stale:
+        p.unlink()
+    if stub is not None and _is_inside(stub_p.parent, pend):
+        target = dst / stub_p.name
+        old = json.loads(target.read_text(encoding="utf-8")) if target.exists() else None
+        if old is not None and old.get("landmarks"):
+            # у спільній теці — файл точок з уже поставленими точками: лишити його, з sha256 нової копії
+            old.setdefault("image", {})["sha256"] = new.sha256
+            _write_json(target, old)
+            stub_p.unlink()
+        else:
+            os.replace(stub_p, target)
     _write_manifest(dst, manifest, None)
     log(f"[ok] {name}: вшитий текст — {row['burned_in_text']}"
-        + (f", зафарбовано областей: {row['redacted_regions']}" if regions_doc is not None else "")
-        + ("; файли — у спільній теці" if pending else ""))
+        + (f", зафарбовано областей: {row['redacted_regions']}" if regs else "")
+        + ("; файли — у спільній теці" if in_pending or stale or _is_inside(stub_p.parent, pend) else ""))
     return row

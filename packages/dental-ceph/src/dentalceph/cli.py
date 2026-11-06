@@ -542,7 +542,7 @@ def cmd_docs(args) -> int:
 
 
 def cmd_import(args) -> int:
-    from .deid import DeidError, import_images
+    from .deid import PENDING_DIR, DeidError, import_images
 
     cfg = _cfg(args)
     band = tuple(cfg.geometry.get("pixel_spacing_to_imager_ratio") or (1.08, 1.16))
@@ -552,13 +552,17 @@ def cmd_import(args) -> int:
     except DeidError as e:
         print(f"[помилка] {e}")
         return 2
+    except Exception as e:                                  # noqa: BLE001 — its text may hold a path: the type only
+        print(f"[помилка] імпорт зупинено: {type(e).__name__} (подробиць не показано — у них бувають назви файлів)")
+        return 2
     skips = ", ".join(f"{k} — {v}" for k, v in sorted(s["skips"].items()))
     print(f"{'План' if args.dry_run else 'Імпортовано'}: {s['imported']}; уже імпортовано: {s['already']}; "
+          f"рядків маніфесту відновлено: {s['restored']}; "
           f"пропущено: {s['skipped']}{' (' + skips + ')' if skips else ''}; помилок: {s['errors']}.")
     if s["imported"]:
-        print("Копії — у pending/: перегляньте кожну й підтвердьте вшитий текст (dentalceph redact … --no-text або "
-              "--regions) — лише тоді вони перейдуть до спільної теки. Назви файлів і справ — у ceph_private.csv "
-              "(лишається в клініці).")
+        print(f"Копії — у {PENDING_DIR}/ поруч з ids.csv (у клініці): перегляньте кожну й підтвердьте вшитий текст "
+              "(dentalceph redact … --no-text або --regions) — лише тоді вони перейдуть до спільної теки. Назви "
+              "файлів і справ — у ceph_private.csv (лишається в клініці).")
     return 1 if s["errors"] else 0
 
 
@@ -569,13 +573,17 @@ def cmd_redact(args) -> int:
     try:
         if args.regions:
             try:
-                doc = json.loads(Path(args.regions).read_text(encoding="utf-8"))
+                doc = json.loads(Path(args.regions).read_text(encoding="utf-8-sig"))
             except (OSError, ValueError):
                 print("[помилка] файл областей не прочитано (очікується JSON, schema/redaction.schema.json)")
                 return 2
-        redact(args.dst, args.name, regions_doc=doc, no_text=args.no_text, by=args.by)
+        redact(args.dst, args.name, args.ids, regions_doc=doc, no_text=args.no_text, by=args.by)
     except DeidError as e:
         print(f"[помилка] {e}")
+        return 2
+    except Exception as e:                                  # noqa: BLE001 — its text may hold a path: the type only
+        print(f"[помилка] перевірку не завершено: {type(e).__name__} (подробиць не показано — у них бувають назви "
+              "файлів)")
         return 2
     return 0
 
@@ -657,14 +665,14 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("device-g", help="g апарата з результатів його знімків (К5: добуток правдоподібностей на "
                                         "сітці 0…1, одне D на апарат)")
-    p.add_argument("results", nargs="+", help="ceph/<ID>_ceph.json знімків одного апарата")
+    p.add_argument("results", nargs="+", help="ceph/<ID>_<знімок>.json знімків одного апарата")
     p.add_argument("--source-distance-mm", type=float, default=None,
                    help="D апарата з його профілю, мм; без нього — 1440 мм, а невизначеність D — один раз на результат")
     p.set_defaults(func=cmd_device_g)
 
     p = sub.add_parser("prior-journal", help="О2 (а): журнал апріорного Ar на випадках з позначкою Л6 — підсумок і "
                                              "правило 100 впевнених / ≥ 6 хибних")
-    p.add_argument("results", nargs="+", help="ceph/<ID>_ceph.json або тека з ними")
+    p.add_argument("results", nargs="+", help="ceph/<ID>_<знімок>.json або тека з ними")
     p.add_argument("--json", default=None, help="записати підсумок у файл")
     p.set_defaults(func=cmd_prior_journal)
 
@@ -673,7 +681,8 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_docs)
 
     p = sub.add_parser("import", help="етап 2: знеособити знімки ТРГ (нова копія за білим списком, ID зі спільної "
-                                      "таблиці, маніфест) — у <dst>/pending до перевірки вшитого тексту")
+                                      "таблиці, маніфест) — у ceph_pending/ поруч з ids.csv до перевірки вшитого "
+                                      "тексту")
     p.add_argument("src", help="тека з експортом (тека, zip чи файл на справу), zip або файл знімка")
     p.add_argument("dst", help="тека знеособлених копій (її можна ділити; таблиці клініки — поза нею)")
     p.add_argument("--ids", required=True, help="спільна таблиця ID (ids.csv; лишається в клініці)")
@@ -683,9 +692,10 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("redact", help="етап 2, Р3: вшитий текст перевірено — «тексту немає» або зафарбувати області; "
-                                      "копія переходить з pending/ до спільної теки")
+                                      "копія переходить з ceph_pending/ до спільної теки")
     p.add_argument("dst", help="тека знеособлених копій (та сама, що в import)")
     p.add_argument("name", help="знімок: <ID>_<знімок>, як у маніфесті (Q7K2M9XA_ceph)")
+    p.add_argument("--ids", required=True, help="спільна таблиця ID (ids.csv): ceph_pending/ — поруч з нею")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--no-text", action="store_true", help="лікар переглянув знімок: тексту з даними пацієнта немає")
     g.add_argument("--regions", default=None, help="файл областей (schema/redaction.schema.json; пише анотатор)")
