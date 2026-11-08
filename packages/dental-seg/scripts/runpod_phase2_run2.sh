@@ -40,6 +40,7 @@ AS="$PY -m alignerseg.cli"
 DS="$PY -m dentalseg.cli"
 CKPT="$CODE/models/teeth3ds_v1.pt"
 RESULT="$WS/results_phase2_run2.zip"
+MODELS="$WS/models_phase2_run2.zip"
 mkdir -p "$RUN" "$DATA"
 
 running_pid() {
@@ -139,6 +140,20 @@ print(f"{out} ({out.stat().st_size / 1e6:.1f} MB)")
 PYEOF
 }
 
+package_models() {  # the pilots' exported models: the user's pods are erased when they stop (K-26)
+  "$PY" - "$RUN" "$MODELS" <<'PYEOF'
+import sys, zipfile
+from pathlib import Path
+run, out = Path(sys.argv[1]), Path(sys.argv[2])
+models = sorted(run.glob("pilot_*/model.pt"))
+if models:
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+        for p in models:
+            z.write(p, Path("models_phase2_run2") / p.relative_to(run))
+    print(f"{out} ({out.stat().st_size / 1e6:.1f} MB, {len(models)} models)")
+PYEOF
+}
+
 on_error() {
   trap - ERR
   echo
@@ -146,7 +161,9 @@ on_error() {
   echo "ПОМИЛКА на кроці $(cat "$RUN/.current_step" 2>/dev/null || echo '?') (рядок $1 скрипта)."
   echo -n "Звіт для діагностики: "
   package "${RESULT%.zip}_FAILED.zip" || true
+  package_models || true
   echo "Завантажте цей файл (JupyterLab: права кнопка -> Download) і надішліть у чат."
+  echo "Под поки не зупиняйте: після зупинки все стирається, а продовжити з цього кроку можна лише на цьому поді."
   echo "=================================================================="
   rm -f "$PIDF"
   exit 1
@@ -195,13 +212,16 @@ cmd_pipeline() {
     "$PY" -c "import dentalseg" 2>/dev/null || "$PY" -m pip install -q --break-system-packages -e "$CODE[dev]"
     "$PY" -c "import dentalseg, alignerseg, torch, scipy, trimesh, jsonschema, matplotlib"
   fi
+  [ -f "$CKPT" ] || { echo "немає models/teeth3ds_v1.pt у теці коду (у git ваг немає: їх докладають в архів окремо)"; false; }
   {
     nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv 2>/dev/null || echo "no nvidia-smi"
     "$PY" -c "import sys, torch, dentalseg; print('python', sys.version.split()[0], '| torch', torch.__version__, '| cuda', torch.cuda.is_available(), '| dental-seg', dentalseg.__version__)"
     echo "cpus $(nproc) | workers $nw"
     sha256sum "$CKPT" 2>/dev/null || true
     "$PY" -c "from dentalseg.bench import code_sha256; print('code sha256', code_sha256()[:16])"
-    git -C "$CODE" log -1 --format='code commit %h %s' 2>/dev/null || echo "code commit: git not available"
+    git -C "$CODE" log -1 --format='code commit %h %s' 2>/dev/null \
+      || { [ -f "$CODE/COMMIT" ] && echo "code commit $(cat "$CODE/COMMIT") (archive of the repository)"; } \
+      || echo "code commit: git not available"
   } | tee "$RUN/env.txt"
   if [ "$SMOKE" != 1 ]; then
     "$PY" -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" \
@@ -387,6 +407,7 @@ PYEOF
   $DS privacy-scan "$RUN" --out "$RUN/privacy_scan.md" >/dev/null 2>&1 || true
   head -n 3 "$RUN/privacy_scan.md" | tail -n 1 || true
   package "$RESULT"
+  package_models
   mark_done 12
   trap - ERR
   echo
@@ -396,7 +417,9 @@ PYEOF
   for f in a b base; do
     [ -f "$RUN/pilot_${f}_metrics.csv" ] && echo "пілот $f: $(tail -n 1 "$RUN/pilot_${f}_metrics.csv" | cut -d, -f1,5,9)"
   done
-  echo "1) JupyterLab: права кнопка на results_phase2_run2.zip -> Download  2) надішліть його в чат  3) зупиніть под."
+  echo "1) JupyterLab: права кнопка -> Download на results_phase2_run2.zip і models_phase2_run2.zip"
+  echo "2) results_phase2_run2.zip надішліть у чат; models_phase2_run2.zip збережіть на Mac"
+  echo "3) лише тоді зупиніть под: після зупинки все на ньому стирається."
   echo "=================================================================="
   rm -f "$PIDF"
 }

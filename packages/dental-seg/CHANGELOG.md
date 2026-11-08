@@ -29,9 +29,13 @@
   - crop refiner (`cand_a.py`, `cand-a-crops`, `--refiner`);
   - crop priors as combined labels (`decode_prior`);
   - `configs/candidate_a_refiner.yaml`.
-- **Pod run 2-2 (D-54):** `scripts/runpod_phase2_run2.sh`, `docs/runpod_phase2_run2.md`.
+- **Pod run 2-2 (D-54):** `scripts/runpod_phase2_run2.sh`, `docs/runpod_phase2_run2.md`. Pods start from scratch
+  (G-41), so:
+  - step 12 also writes `models_phase2_run2.zip` with the pilots' models;
+  - step 1 stops at once without `models/teeth3ds_v1.pt`;
+  - without `.git` the commit is read from `COMMIT` in the repository's pod archive.
 - **Tests:** stage 0 (split, slices), edge suite, repair, privacy scan, arch shape and second pass, point
-  transformer, candidate A.
+  transformer, candidate A. Where they need torch, the new tests skip without it, as the monorepo's tests do.
 
 ## 0.2.0.dev0 — Phase 2: CONV-04 v1 in the pipeline (G-38, 6.11.2026)
 

@@ -9,7 +9,9 @@ numbering v2: in progress** — plan approved 5.11.2026 (`docs/phase2/PLAN_uk.md
 (5.11.2026) and analysed (6.11.2026): `docs/phase2/run1_results_uk.md`; D-43…D-45 proposed; D-43 adopted (G-38):
 CONV-04 v1 runs in the pipeline with the new flag `jaw_label_unverified` (schema `2.0.0-draft.3`).
 Stage 0, the D-44 fixes and candidates A and B built on CPU (8.11.2026, D-46…D-53); pod run 2-2 (pilots, D-54)
-approved in full, ≈ 5 h (G-40): the user runs it with commit 2045f18.
+approved in full (G-40); on a new pod ≈ 5.5 h (G-41: the user's pods are erased when they stop). Not started yet:
+the code since 5.11 is not yet in the monorepo `soloveeej/dental_os` (the project's rule), and the pod archive is
+to be built from there.
 
 ## Pod run 2-1 (5.11.2026; RTX A6000, new volume, 1 h 42 min; 355 tests passed on the pod)
 - teeth3ds_v1 on the 600 reproduced its Phase 1 numbers: score 0.9623, mIoU 0.8746, TIA 0.9538, every number
@@ -26,8 +28,8 @@ approved in full, ≈ 5 h (G-40): the user runs it with commit 2045f18.
   network segments almost nothing: 6 test scans mIoU 0.035), 54 mirror axes 2–9 mm off the central incisors (13
   test scans TIA 0.828), 8 crowding cases with a right frame, 5 without a central incisor. Fixed, they would lift
   TIA 0.954 → 0.968; fix direction for the candidates (D-44).
-- K-26 not run: no seed-43/44 checkpoints on the new volume (open; the user is asked whether the old volumes
-  still exist).
+- K-26 not run: the seed-43/44 checkpoints are gone, because the user's pods are erased when they stop (G-41). K-26
+  stays open as a caveat: verdicts on the 600 are also shown on the 591 and per scan for the 9 added scans.
 
 ## Stage 0, D-44 and candidates (8.11.2026, CPU; D-46…D-54)
 - K-24 merged for the candidates: frozen split `docs/phase2/splits` (train 1078, val 60, test 600; 27 copies dropped),
@@ -80,12 +82,11 @@ approved in full, ≈ 5 h (G-40): the user runs it with commit 2045f18.
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-54 and G-19…G-40, thresholds (T-03, T-06, T-20, T-REPRO
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-54 and G-19…G-41, thresholds (T-03, T-06, T-20, T-REPRO
   updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, run 2-1 results), `KNOWN_ISSUES.md` K-01…K-33.
 
 ## Open
-- K-26 — whether the volumes of 4.11 and 5.11 with `model_seed43.pt` / `model_seed44.pt` still exist (RunPod steps
-  sent 6.11.2026; answer pending); the hook-shaped arches — a clinician's look later (G-39): scanning distortion or
+- The hook-shaped arches — a clinician's look later (G-39): scanning distortion or
   real shape.
 - Human tasks started (G-35): the clinic's 30 test scans labelled by the technician and reviewed by the clinician;
   `batch_00_calib` labelled twice, independently (T-23). Both on the clinic Mac (G-06).
@@ -121,12 +122,15 @@ human tasks); G-36 (one anchor date per patient in the shared ID table, 8.11.202
 shared ID table and the monorepo, 8.11.2026); D-42 (CONV-04 v1 design, run 2-1 tools); D-43 (jaw rule; adopted with
 G-38); D-44 (frame failures, fix direction — proposed); D-45 (T-06 strata, first baseline — proposed); G-38 (jaw
 check v1 and the flag `jaw_label_unverified` adopted); G-39 (hook-shaped arches: the clinician looks later);
-D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); G-40 (run 2-2 approved in full).
+D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); G-40 (run 2-2 approved in full); G-41 (K-26: old
+volumes gone; every pod starts from scratch).
 
 ## Next step
-1. The user runs pod run 2-2 (approved, G-40; `docs/runpod_phase2_run2.md`) and sends `results_phase2_run2.zip`;
-   the answer on K-26 is still pending.
+1. Bring the work since 5.11 (from 7240c1c on) into the monorepo `soloveeej/dental_os` (`packages/dental-seg`; the
+   project's rule) and build the pod archive from it. Then the user runs pod run 2-2 on a new pod (≈ 5.5 h, G-40,
+   G-41; `docs/runpod_phase2_run2.md`), sends `results_phase2_run2.zip` and keeps `models_phase2_run2.zip`.
 2. After run 2-2: read the pilots (epoch time, memory, validation curves against the baseline recipe), the
    early look per slice and the D-44 calibration; propose run 2-3 (full training of A and B) with measured hours.
 3. Still to add to a pod run: Poseidon3D 34 for the jaw rule (independent test), renders of DG27PDD4_upper and
-   0IU0UV8E_upper, K-26 if the checkpoints exist, the edge-case suite on teeth3ds_v1 (≈ 1 h).
+   0IU0UV8E_upper, the edge-case suite on teeth3ds_v1 (≈ 1 h). Every pod starts from scratch (G-41): ≈ 40 min for the
+   data, and the models worth keeping are downloaded before it stops.

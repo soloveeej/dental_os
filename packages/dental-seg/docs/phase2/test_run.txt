@@ -59,3 +59,14 @@ Further checks on 8.11.2026:
 - Determinism: two refiner trainings with the same seed differ slightly (K-33); with
   torch.use_deterministic_algorithms(True) they matched exactly. The baseline recipe's pilot repeated exactly
   across the two smoke runs.
+
+Evening of 8.11.2026, after G-41 (pods start from scratch) and the torch-optional new tests:
+- Synthetic smoke run of the run 2-2 script in a fresh workspace: 12 steps, exit 0, 11 min; step 2: 396 passed,
+  3 deselected; privacy scan 0 errors, 0 warnings; results_phase2_run2.zip 0.5 MB, models_phase2_run2.zip 25.7 MB
+  (3 models).
+- Slow tests: python3 -m pytest -q -p no:cacheprovider tests -m slow -> 3 passed, 396 deselected. With step 2 this
+  is the whole suite: 399 passed.
+- Without torch (the monorepo's default environment; torch hidden by an import hook): the new test files pass or
+  skip. The remaining failures are in older test files and were also present at 8051ae0, the state imported into the
+  monorepo; the monorepo's own commit of 06.11 made those tests skip without torch.
+

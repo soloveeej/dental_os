@@ -6,7 +6,7 @@ import json
 import zipfile
 
 import numpy as np
-import torch
+import pytest
 from PIL import Image, PngImagePlugin
 
 from dentalseg.cli import main
@@ -27,14 +27,12 @@ def test_findings_by_kind_and_place(tmp_path):
     with zipfile.ZipFile(d / "results.zip", "w") as z:
         z.writestr("per_scan.csv", f"name,miou\n{SECRET.lower()}_lower,0.9\n")
         z.writestr("renders/AB12CD34_upper.png", b"not really a png")
-    torch.save({"model": {}, "meta": {"licence_note": "Teeth3DS+ downloaded 28.10.2026"}}, d / "model.pt")
     (d / f"{SECRET}_lower.txt").write_text("nothing\n")
     found = privacy_scan([d], deny_values=[SECRET, "x"])           # entries under 3 characters are ignored
     by = {(f["kind"], f["severity"]): [] for f in found}
     for f in found:
         by[(f["kind"], f["severity"])].append(f["where"])
     assert any("doc.json:1" in w for w in by[("date_or_time", "error")])          # an output: error
-    assert any("model.pt (model metadata)" in w for w in by[("date_or_time", "error")])
     assert any("run.log:1" in w for w in by[("date_or_time", "warning")])         # a log: warning
     priv = by[("private_identifier", "error")]
     assert any("preview.png (image metadata)" in w for w in priv) and any("results.zip!per_scan.csv" in w for w in priv)
@@ -42,6 +40,14 @@ def test_findings_by_kind_and_place(tmp_path):
     assert any("results.zip!renders/AB12CD34_upper.png" in f["where"] and f["kind"] == "unreadable" for f in found)
     assert not any(SECRET.lower() in f["excerpt"].lower() for f in found)       # excerpts are masked
     assert not any("clean.md" in f["where"] for f in found)
+
+
+def test_dates_in_model_metadata(tmp_path):
+    torch = pytest.importorskip("torch")       # without torch a model file is reported unreadable, never skipped
+    torch.save({"model": {}, "meta": {"licence_note": "Teeth3DS+ downloaded 28.10.2026"}}, tmp_path / "model.pt")
+    found = privacy_scan([tmp_path])
+    assert any("model.pt (model metadata)" in f["where"] and (f["kind"], f["severity"]) == ("date_or_time", "error")
+               for f in found)
 
 
 def test_cli_exit_codes(tmp_path, capsys):

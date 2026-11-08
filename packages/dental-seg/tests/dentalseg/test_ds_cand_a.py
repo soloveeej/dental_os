@@ -9,7 +9,6 @@ import pytest
 
 from alignerseg.canonical import estimate_frame
 from alignerseg.fdi import class_to_fdi
-from alignerseg.models.point_transformer import decode_prior
 from alignerseg.synth import generate_jaw
 from dentalseg import cand_a
 
@@ -25,6 +24,9 @@ def jaw():
 
 
 def test_training_crops_cover_every_tooth(jaw):
+    pytest.importorskip("torch")                   # decode_prior lives with the torch model
+    from alignerseg.models.point_transformer import decode_prior
+
     V, F, cls, fdi = jaw
     cfg = cand_a.CropConfig(margin_mm=2.0, crop_faces=1500)
     crops = list(cand_a.training_crops("SYN1", V, F, fdi, cfg, np.random.default_rng(0)))
@@ -51,7 +53,7 @@ def test_simulated_prior_grows_and_shrinks(jaw):
 
 
 def test_refine_keeps_codes_that_are_not_teeth(jaw):
-    import torch
+    torch = pytest.importorskip("torch")
 
     V, F, cls, fdi = jaw
 
@@ -86,6 +88,7 @@ class Stage1:
 
 @pytest.mark.slow
 def test_refiner_training_and_two_stage_prediction(jaw, tmp_path):
+    pytest.importorskip("torch")
     from alignerseg.config import load_config
     from alignerseg.io import save_ply, write_labels_json
     from alignerseg.splits import write_split

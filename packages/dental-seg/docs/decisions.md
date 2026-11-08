@@ -628,3 +628,20 @@ Decision (the user chose the recommended option): run 2-2 as proposed in D-54, a
 the three one-hour pilots (A, B, the baseline recipe), the early look on 72 test scans and the D-44 pass on the 600.
 Code: commit 2045f18 (archive sent in the chat on 8.11.2026). No clinic data (G-06). The results come back as
 `results_phase2_run2.zip`; the pilots' checkpoints stay on the volume for run 2-3.
+
+### G-41 K-26: the old volumes are gone; pods start from scratch (user's answer, 8.11.2026)
+The user's answer: the volumes of 4.11 and 5.11 do not exist, because the user's pods are erased when they stop. So
+the seed-43 and seed-44 checkpoints cannot be scored on the 600. K-26 stays open as a caveat: each Phase 2 verdict
+on the 600 is also shown on the 591 (where the T-20 margins were measured) and per scan for the 9 added scans; two
+new trainings of the baseline recipe (about 6 h each) are proposed only if a gate verdict depends on those scans
+or lands within a margin.
+Consequences for every pod run:
+- **Data.** Each run downloads and imports Teeth3DS+ itself (≈ 40 min).
+- **Models.** Anything worth keeping is downloaded before the pod stops.
+- **Run 2-2.** It runs on a new pod: ≈ 5.5 h instead of ≈ 5 h (≈ 3.8 h without steps 9 and 11).
+  - Step 12 also writes `models_phase2_run2.zip` with the three pilots' exported models (≈ 25 MB). It is kept on the
+    Mac, in case the pilots must be scored again without a new training.
+  - Step 1 now stops at once if `models/teeth3ds_v1.pt` is missing: weights are not in git, so they travel inside
+    the pod archive.
+  - A failed run is not stopped at once, because only the same pod can resume it.
+
