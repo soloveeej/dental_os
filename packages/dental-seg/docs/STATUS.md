@@ -8,8 +8,8 @@ numbering v2: in progress** — plan approved 5.11.2026 (`docs/phase2/PLAN_uk.md
 (C decided after run 2-3), the absolute §9 targets on the 600 scans, human tasks in parallel. Pod run 2-1 done
 (5.11.2026) and analysed (6.11.2026): `docs/phase2/run1_results_uk.md`; D-43…D-45 proposed; D-43 adopted (G-38):
 CONV-04 v1 runs in the pipeline with the new flag `jaw_label_unverified` (schema `2.0.0-draft.3`).
-Stage 0, the D-44 fixes and candidates A and B built on CPU (8.11.2026, D-46…D-53); pod run 2-2 (pilots) proposed
-with its estimate (D-54), waiting for the user's approval.
+Stage 0, the D-44 fixes and candidates A and B built on CPU (8.11.2026, D-46…D-53); pod run 2-2 (pilots, D-54)
+approved in full, ≈ 5 h (G-40): the user runs it with commit 2045f18.
 
 ## Pod run 2-1 (5.11.2026; RTX A6000, new volume, 1 h 42 min; 355 tests passed on the pod)
 - teeth3ds_v1 on the 600 reproduced its Phase 1 numbers: score 0.9623, mIoU 0.8746, TIA 0.9538, every number
@@ -80,7 +80,7 @@ with its estimate (D-54), waiting for the user's approval.
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-54 and G-19…G-39, thresholds (T-03, T-06, T-20, T-REPRO
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-54 and G-19…G-40, thresholds (T-03, T-06, T-20, T-REPRO
   updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, run 2-1 results), `KNOWN_ISSUES.md` K-01…K-33.
 
 ## Open
@@ -118,13 +118,14 @@ table); G-27 (T-20 from three seeds); G-28 (pod run approved); D-40 (main_v1 in 
 approved); G-30 (Phase 1 gate closed, Phase 2 plan first); G-31 (T-03 reading); D-41 (default margins, closing
 note of the gate script); G-32…G-35 (Phase 2 plan approved: candidates, thresholds on the 600, pod run 2-1,
 human tasks); G-36 (one anchor date per patient in the shared ID table, 8.11.2026); G-37 (the brief records the
-shared ID table and the monorepo, 8.11.2026); D-42 (CONV-04 v1 design, run 2-1 tools); D-43 (jaw rule; adopted
-with G-38); D-44 (frame failures, fix direction — proposed); D-45 (T-06 strata, first baseline — proposed); G-38
-(jaw check v1 and the flag `jaw_label_unverified` adopted); G-39 (hook-shaped arches: the clinician looks later);
-D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2 proposed).
+shared ID table and the monorepo, 8.11.2026); D-42 (CONV-04 v1 design, run 2-1 tools); D-43 (jaw rule; adopted with
+G-38); D-44 (frame failures, fix direction — proposed); D-45 (T-06 strata, first baseline — proposed); G-38 (jaw
+check v1 and the flag `jaw_label_unverified` adopted); G-39 (hook-shaped arches: the clinician looks later);
+D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); G-40 (run 2-2 approved in full).
 
 ## Next step
-1. The user's approval of pod run 2-2 (D-54, ≈ 5 h or ≈ 3.3 h) and the answer on K-26.
+1. The user runs pod run 2-2 (approved, G-40; `docs/runpod_phase2_run2.md`) and sends `results_phase2_run2.zip`;
+   the answer on K-26 is still pending.
 2. After run 2-2: read the pilots (epoch time, memory, validation curves against the baseline recipe), the
    early look per slice and the D-44 calibration; propose run 2-3 (full training of A and B) with measured hours.
 3. Still to add to a pod run: Poseidon3D 34 for the jaw rule (independent test), renders of DG27PDD4_upper and

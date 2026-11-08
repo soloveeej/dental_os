@@ -608,7 +608,7 @@ summarises one run per slice.
   both models.
 - **Recipe:** `configs/candidate_a_refiner.yaml`.
 
-### D-54 Pod run 2-2 (pilots) — proposed, for the user's approval with its hours
+### D-54 Pod run 2-2 (pilots) — approved in full (G-40)
 `scripts/runpod_phase2_run2.sh`, `docs/runpod_phase2_run2.md`.
 1. Environment, tests, data and import, reused when on the volume.
 2. The candidate split rebuilt with every fingerprint; it must equal the frozen one.
@@ -622,3 +622,9 @@ summarises one run per slice.
 
 Estimate on an RTX A6000: about 5 h; about 3.3 h without the baseline-recipe pilot and the D-44 pass
 (`BASELINE_PILOT=0 D44=0`). The synthetic smoke run on CPU is recorded in `docs/phase2/test_run.txt`.
+
+### G-40 Pod run 2-2 approved in full (user's answer, 8.11.2026)
+Decision (the user chose the recommended option): run 2-2 as proposed in D-54, all steps, about 5 h on an RTX A6000:
+the three one-hour pilots (A, B, the baseline recipe), the early look on 72 test scans and the D-44 pass on the 600.
+Code: commit 2045f18 (archive sent in the chat on 8.11.2026). No clinic data (G-06). The results come back as
+`results_phase2_run2.zip`; the pilots' checkpoints stay on the volume for run 2-3.
