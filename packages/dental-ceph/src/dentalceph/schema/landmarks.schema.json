@@ -463,7 +463,7 @@
       "description": "Звідки central_ray_px: центр мітки оливи або центр подібності двох міток c = (ρ·p_ближня − p_дальня) / (ρ − 1) (етап 2)"
     },
     "ear_rods": {
-      "type": "object",
+      "type": ["object", "null"],
       "additionalProperties": false,
       "required": [
         "marks"

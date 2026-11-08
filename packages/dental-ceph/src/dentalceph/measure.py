@@ -119,12 +119,26 @@ EAR_ROD_MESSAGES = {
                                        "(чи відоме однакове g по осях)",
     "ear_rod_ellipse_rotated": "Еліпс мітки олив повернутий відносно осей знімка — це не розтяг сітки пікселів: "
                                "для відношення кроків його не взято",
-    "ear_rod_aspect_disagrees": "Відношення кроків з кульок олив розходиться з тегами знімка понад 2 % (і понад "
-                                "похибку еліпса) — перевірте розмір кадру й точки контуру міток (діють теги)",
+    "ear_rod_aspect_disagrees": "Відношення кроків з кульок олив розходиться з відомим (теги знімка чи корекція фото "
+                                "плівки) понад 2 % і понад похибку еліпса — перевірте розмір кадру й точки контуру "
+                                "міток (діє відоме)",
     "ear_rods_ray_undetermined": "Мітки олив розійшлися, а різниці їхніх розмірів не видно — центральний промінь з "
-                                 "них не визначити: узято запасний (поле central_ray_px, а без нього — Po + зсув, Ж2)",
+                                 "них не визначити",
+    "ear_rods_sizes_inconsistent": "Розміри міток олив суперечать проєкції: дальня мітка по одній осі помітно менша "
+                                   "(мітки різного розміру чи помилка точок контуру) — центральний промінь з міток не "
+                                   "взято",
+    "ear_rods_no_divergence_x": "По осі x знімка розміри міток олив не розходяться: промінь по ній — середина двох "
+                                "центрів, за умови, що апарат тримає вісь олив на промені (Ж2)",
+    "ear_rods_no_divergence_y": "По осі y знімка розміри міток олив не розходяться: промінь по ній — середина двох "
+                                "центрів, за умови, що апарат тримає вісь олив на промені (Ж2)",
     "central_ray_px_ignored_ear_rods": "Центральний промінь — з міток олив, а не з поля central_ray_px",
+    "pixel_aspect_from_ear_rods": "Відношення кроків пікселя — з кульок олив (теги знімка його не дають); його похибка "
+                                  "— в інтервалах",
+    "pixel_aspect_input_from_ear_rods_recomputed": "Відношення кроків «з еліпса олив» у файлі точок замінено "
+                                                   "обчисленим із самих міток",
 }
+RAY_FALLBACK_UK = {"input": "узято поле central_ray_px", "offset": "узято робочий Po + зсув (Ж2)",
+                   None: "запасного променя теж немає (Po немає чи вона невпевнена)"}
 
 
 def _ear_rods_block(doc: dict, cfg, scale: dict, proj, flags: list, messages: list) -> dict | None:
@@ -134,25 +148,36 @@ def _ear_rods_block(doc: dict, cfg, scale: dict, proj, flags: list, messages: li
     out = ER.report(er)
     if out is None:
         return None
-    out["aspect_used"] = scale.get("pixel_aspect_source") == "ear_rod_ellipse"
+    out["aspect_used"] = bool(scale.get("pixel_aspect_source") == "ear_rod_ellipse"
+                              and scale.get("pixel_aspect_sd_rel") is not None)
     out["aspect_check"] = scale.get("ear_rod_aspect_check")
     out["central_ray_used"] = er.get("central_ray_px") is not None and proj.center_source == er["central_ray_source"]
     notes = list(er["notes"])
     if out["central_ray_used"] and doc.get("central_ray_px") is not None:
         notes.append("central_ray_px_ignored_ear_rods")
     out["notes"] = notes
-    # the aspect is known from the tags (А1) — why the balls gave none is not news: in the block only
-    aspect_known = not scale.get("pixel_aspect_assumed") and scale.get("pixel_aspect_source") != "ear_rod_ellipse"
+    # the aspect is known (the tags, А1, or the correction of a film photo with its own error, З7) — why the balls
+    # gave none is not news: in the block only
+    img = doc.get("image") or {}
+    film_own = img.get("acquisition") == "film_photo" and img.get("aspect_error_rel") is not None
+    aspect_known = (not scale.get("pixel_aspect_assumed") or film_own) and not out["aspect_used"]
     for n_ in notes:
         if aspect_known and n_ in ("ear_rod_aspect_needs_both_balls", "ear_rod_ellipse_rotated",
                                    "ear_rod_not_ball_no_aspect"):
             continue
         if n_ not in flags:
             flags.append(n_)
-        if n_ in EAR_ROD_MESSAGES and EAR_ROD_MESSAGES[n_] not in messages:
-            messages.append(EAR_ROD_MESSAGES[n_])
-    if "ear_rod_aspect_disagrees" in flags and EAR_ROD_MESSAGES["ear_rod_aspect_disagrees"] not in messages:
-        messages.append(EAR_ROD_MESSAGES["ear_rod_aspect_disagrees"])
+        if n_ == "ear_rods_ray_undetermined":
+            src = proj.center_source
+            key = None if src is None else ("offset" if src.endswith("_offset") else "input")
+            msg = EAR_ROD_MESSAGES[n_] + ": " + RAY_FALLBACK_UK[key]
+        else:
+            msg = EAR_ROD_MESSAGES.get(n_)
+        if msg and msg not in messages:
+            messages.append(msg)
+    for f_ in ("pixel_aspect_from_ear_rods", "pixel_aspect_input_from_ear_rods_recomputed", "ear_rod_aspect_disagrees"):
+        if f_ in flags and EAR_ROD_MESSAGES[f_] not in messages:
+            messages.append(EAR_ROD_MESSAGES[f_])
     return out
 
 
@@ -199,14 +224,23 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
     info["ratio_reference"] = cl["ratio_reference"]
     er = ER.analyse(doc, cfg)                    # етап 2, крок 4: мітки олив — відношення кроків з кульок (Ж5)
     er_aspect = None if er is None else er.get("aspect_y_over_x")
+    in_aspect, in_src = img.get("pixel_aspect_y_over_x"), img.get("pixel_aspect_source")
+    if in_aspect is not None and in_src == "ear_rod_ellipse" and er is not None:
+        # the file carries an aspect «from the ear-rod ellipse» and the marks themselves: the module takes it from the
+        # marks (with its σ, А1 as for any other source), not the number someone once computed from them
+        in_aspect = None
+        info["flags"].append("pixel_aspect_input_from_ear_rods_recomputed")
+    # З7: a corrected film photo with its own aspect error — the correction is the source (1 ± e), the balls a check
+    film_own = img.get("acquisition") == "film_photo" and img.get("aspect_error_rel") is not None
     if cls == "C" and why_c != "sources_disagree" or spacing is None:
+        from_balls = False
         if spacing is not None:                  # Ж5: the pixel grid is still known (rows / columns)
             aspect, assumed, src = float(spacing[0]) / float(spacing[1]), False, "pixel_spacing"
-        elif img.get("pixel_aspect_y_over_x") is not None:
-            aspect, assumed, src = float(img["pixel_aspect_y_over_x"]), False, img.get("pixel_aspect_source")
-        elif er_aspect is not None:
+        elif in_aspect is not None:
+            aspect, assumed, src = float(in_aspect), False, in_src
+        elif er_aspect is not None and not film_own:
             # А1: теги спершу — еліпс кульок лише тоді, коли відношення нізвідки не відоме; σ — з підгонки контурів
-            aspect, assumed, src = float(er_aspect), False, "ear_rod_ellipse"
+            aspect, assumed, src, from_balls = float(er_aspect), False, "ear_rod_ellipse", True
             info["pixel_aspect_sd_rel"] = float(er["aspect_sd_rel"])
             info["flags"].append("pixel_aspect_from_ear_rods")
         else:
@@ -215,7 +249,7 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
                     pixel_aspect_y_over_x=aspect, source_class="C")
         if assumed:
             info["flags"].append("pixel_aspect_assumed_square")
-        if er_aspect is not None and src != "ear_rod_ellipse":
+        if er_aspect is not None and not from_balls and (not assumed or film_own):
             _ear_rod_aspect_check(info, er, aspect)
         return PixelFrame(img["width_px"], img["height_px"], mirrored=mirrored, aspect_y_over_x=aspect), info
     if sc.get("plane", "midsagittal") != "midsagittal":

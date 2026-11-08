@@ -69,7 +69,7 @@ def test_the_rotation_test():
 def test_two_balls_on_the_ray_and_the_aspect_of_the_balls():
     """Вісь олив на промені: центри міток збігаються, дальня більша — промінь однаково з центру подібності, не з
     середнього центрів (середнє ховало б зсув осі від променя: на фантомах зі зсувом 5 мм еліпс 95 % покривав 14 %), з
-    чесною σ ≈ σ центрів / (ρ − 1); відношення кроків — середнє геометричне двох кульок; порядок міток у файлі не
+    чесною σ ≈ √(ρ² + 1)·σ центру / (ρ − 1) ≈ 15 σ центру; відношення кроків — середнє геометричне двох кульок; порядок міток у файлі не
     важить.  Обидві осі без різниці розмірів і з тим самим центром — середина (Ж2)."""
     rng = np.random.default_rng(11)
     near = _ring((500, 400), 40.0, 38.0, n=10, sd=0.4, rng=rng)
@@ -80,7 +80,8 @@ def test_two_balls_on_the_ray_and_the_aspect_of_the_balls():
         assert er["central_ray_axes"] == ["similarity", "similarity"]
         assert [m["role"] for m in er["marks"]] == (["near", "far"] if marks[0] is near else ["far", "near"])
         sd = np.sqrt(np.diag(er["central_ray_cov_px"]))
-        assert 1.0 < sd.min() and sd.max() < 6.0            # ≈ 0.2 px of the centres over ρ − 1 = 0.1
+        sd_c = np.mean([m["center_sd_px"] for m in er["marks"]])
+        assert 10.0 < sd.min() / sd_c and sd.max() / sd_c < 25.0       # ≈ √(ρ² + 1) / (ρ − 1) ≈ 15 σ of a centre
         assert np.all(np.abs(np.asarray(er["central_ray_px"]) - (500.0, 400.0)) < 3.0 * sd)
         assert er["rho"] == pytest.approx([1.1, 1.1], abs=0.02)
         assert er["aspect_y_over_x"] == pytest.approx(40 / 38, rel=0.02) and er["aspect_marks"] == 2
@@ -117,8 +118,10 @@ def test_the_centre_of_similarity():
 
 def test_the_covariance_of_the_similarity_centre(monkeypatch):
     """Коваріація променя з двох міток — незалежно: числовий Якобіан c = p_ближня + (p_ближня − p_дальня) / (ρ − 1)
-    за 8 параметрами обох підгонок, коваріації підгонок — зі спільною σ і t Стьюдента, кожна вісь × (1 + 3s²),
-    s = σ(ρ) / (ρ − 1) (другий порядок 1/(ρ − 1)); σ(ρ) — теж числовим градієнтом."""
+    за 8 параметрами обох підгонок, коваріації підгонок — зі спільною σ і t Стьюдента; дисперсію кожної осі
+    розширено до інтервалу Філлера для θ = (p_ближня − p_дальня) / (ρ − 1) (його кінці — тут бісекцією нерівності
+    (d − θv)² ≤ 1,96²·Var(d − θv), без формули модуля). Мітки 3 / 2 пікселі одна від одної, ρ − 1 ≈ 0,1: поправка
+    помітна (> 2 %), але не величезна."""
     rng = np.random.default_rng(2)
     cu = []
     for _ in range(2):
@@ -137,24 +140,45 @@ def test_the_covariance_of_the_similarity_centre(monkeypatch):
     sig[:4, :4], sig[4:, 4:] = cu[0] * 0.25 * infl, cu[1] * 0.25 * infl
     th0 = np.array(fits[0]["center_px"] + fits[0]["semi_axes_px"] + fits[1]["center_px"] + fits[1]["semi_axes_px"])
 
-    def ray(th):
+    def parts(th):
         r = th[6:8] / th[2:4]
-        return th[0:2] + (th[0:2] - th[4:6]) / (r - 1.0), r
+        d = th[0:2] - th[4:6]
+        return th[0:2] + d / (r - 1.0), r, d, d / (r - 1.0)
 
-    def grad(f, h=1e-6):
+    def grad(i, h=1e-6):
         cols = []
         for j in range(8):
             e = np.zeros(8)
             e[j] = h
-            cols.append((f(th0 + e) - f(th0 - e)) / (2 * h))
+            cols.append((parts(th0 + e)[i] - parts(th0 - e)[i]) / (2 * h))
         return np.stack(cols, axis=-1)
 
-    jac = grad(lambda th: ray(th)[0])
-    jr = grad(lambda th: ray(th)[1])
-    c0, r0 = ray(th0)
+    jac, jr, jd, jt = grad(0), grad(1), grad(2), grad(3)
+    c0, r0, d0, t0 = parts(th0)
     sd_r = np.sqrt(np.einsum("ij,jk,ik->i", jr, sig, jr))
-    d = np.diag(np.sqrt(1.0 + 3.0 * (sd_r / (r0 - 1.0)) ** 2))
-    want = d @ jac @ sig @ jac.T @ d
+    widen = []
+    for k in (0, 1):
+        v, d = r0[k] - 1.0, d0[k]
+        vd, vv, cdv = jd[k] @ sig @ jd[k], jr[k] @ sig @ jr[k], jd[k] @ sig @ jr[k]
+
+        def f(th, v=v, d=d, vd=vd, vv=vv, cdv=cdv):
+            return (d - th * v) ** 2 - ER.Z975 ** 2 * (vd - 2.0 * th * cdv + th * th * vv)
+
+        ends = []
+        for sgn in (-1.0, 1.0):
+            lo, hi = t0[k], t0[k] + sgn * 1.0
+            while f(hi) < 0:
+                hi = t0[k] + 2.0 * (hi - t0[k])
+            for _ in range(200):
+                mid = (lo + hi) / 2.0
+                lo, hi = (mid, hi) if f(mid) < 0 else (lo, mid)
+            ends.append(lo)
+        sd_f = (ends[1] - ends[0]) / 2.0 / ER.Z975
+        sd_t = math.sqrt(jt[k] @ sig @ jt[k])
+        widen.append(max(1.0, sd_f / sd_t))
+    assert 1.02 < min(widen) and max(widen) < 1.5
+    dg = np.diag(widen)
+    want = dg @ jac @ sig @ jac.T @ dg
     assert er["central_ray_px"] == pytest.approx(c0.tolist(), abs=1e-9)
     assert er["rho_sd"] == pytest.approx(sd_r.tolist(), rel=1e-6)
     assert np.allclose(er["central_ray_cov_px"], want, rtol=1e-6, atol=1e-9)
@@ -230,7 +254,7 @@ def test_the_marks_against_the_tags_and_the_film_photo(cfg):
         m["outline_px"] = [[x, 400.0 + (y - 400.0) / 1.05] for x, y in m["outline_px"]]
     out = measure_case(doc, cfg, sigma_mm=0.5, samples=600)
     assert "ear_rod_aspect_disagrees" in out["flags"] and out["scale"]["status"] == "absolute"
-    assert any("кульок олив розходиться з тегами" in m for m in out["messages_uk"])
+    assert any("кульок олив розходиться з відомим" in m for m in out["messages_uk"])
     film = copy.deepcopy(ph.doc)
     film["scale"] = {"method": "none"}
     film["image"].update(acquisition="film_photo", perspective_corrected=True)
@@ -273,6 +297,219 @@ def test_inputs_rules_and_the_fallback(cfg):
     assert proj.center_source == "Po_offset"
     out = measure_case(apart, cfg, sigma_mm=0.5, samples=600)
     assert "ear_rods_ray_undetermined" in out["flags"] and not out["ear_rods"]["central_ray_used"]
+
+
+# ---------------------------------------------------------------- огляд кроку 4 (окремий агент)
+
+def _widths(out):
+    w = {}
+    for k, m in out["measurements"].items():
+        ci = (m.get("uncertainty") or {}).get("ci95")
+        if ci:
+            w[k] = ci[1] - ci[0]
+    return w
+
+
+def _noisy_ring(rng, c, a, b, n, sd):
+    t = rng.uniform(0, 2 * math.pi) + np.arange(n) * 2 * math.pi / n + rng.uniform(-0.2, 0.2, n)
+    return (np.column_stack([c[0] + a * np.cos(t), c[1] + b * np.sin(t)]) + rng.normal(0, sd, (n, 2))).tolist()
+
+
+def test_review_film_photo_with_its_own_aspect_error(cfg):
+    """Огляд, S1: фото плівки з корекцією й власною похибкою відношення (aspect_error_rel) — джерело відношення —
+    корекція (1 ± e, З7), кульки — лише звірка; раніше значення бралося з кульок, а смуга — з корекції, і 95 %
+    інтервал з e = 1 % містив правду в 44 % знімків."""
+    ph = phantom(cfg, np.random.default_rng(9), ear_rods={"edge_sd_px": 0.05, "n_points": 12})
+    film = copy.deepcopy(ph.doc)
+    film["scale"] = {"method": "none"}
+    film["image"].update(acquisition="film_photo", perspective_corrected=True, aspect_error_rel=0.01)
+    out = measure_case(film, cfg, sigma_mm=0.5, samples=600)
+    jsonschema.validate(out, OUT_SCHEMA)
+    sc = out["scale"]
+    assert sc["pixel_aspect_source"] != "ear_rod_ellipse" and sc["pixel_aspect_y_over_x"] == pytest.approx(1.0)
+    assert out["uncertainty"]["aspect_ratio_range"] == pytest.approx([0.99, 1.01])
+    assert out["uncertainty"]["aspect_ratio_sd_rel"] is None and not out["ear_rods"]["aspect_used"]
+    assert sc["ear_rod_aspect_check"]["known"] == pytest.approx(1.0)
+    assert "ear_rod_aspect_disagrees" not in out["flags"]          # the balls agree with the correction here
+
+
+def test_review_the_check_needs_both_conditions():
+    """Огляд (мутація «і → або»): звірка з відомим відношенням — позначка лише тоді, коли розбіжність і понад 2 %
+    (А1), і понад 1,96 σ еліпса."""
+    from dentalceph.measure import _ear_rod_aspect_check
+    for a, sd, flagged in ((1.03, 0.02, False), (1.015, 0.005, False), (1.03, 0.01, True), (0.97, 0.01, True)):
+        info = {"flags": []}
+        _ear_rod_aspect_check(info, {"aspect_y_over_x": a, "aspect_sd_rel": sd}, 1.0)
+        assert ("ear_rod_aspect_disagrees" in info["flags"]) is flagged
+        assert info["ear_rod_aspect_check"]["rel_difference"] == pytest.approx(a - 1.0)
+
+
+def test_review_tags_first_flags_and_an_input_that_says_ellipse(cfg):
+    """Огляд (А1, M3): відношення з тегу без кроку пікселя — діє тег, кульки — звірка; причини, чому кульки
+    відношення не дали, — у прапорцях лише тоді, коли відношення нізвідки не відоме; файл, що сам каже «з еліпса
+    олив» і несе мітки, — відношення з самих міток, з їхньою σ."""
+    a_true = 1.03
+    ph = phantom(cfg, np.random.default_rng(8), ear_rods={"edge_sd_px": 0.05, "n_points": 12}, scale_class="none",
+                 pixel_spacing_mm=(0.1 * a_true, 0.1))
+    tag = copy.deepcopy(ph.doc)
+    tag["image"].update(pixel_aspect_y_over_x=1.0, pixel_aspect_source="pixel_aspect_ratio_tag")
+    out = measure_case(tag, cfg, sigma_mm=0.5, samples=600)
+    sc = out["scale"]
+    assert sc["pixel_aspect_y_over_x"] == pytest.approx(1.0) and sc["pixel_aspect_source"] == "pixel_aspect_ratio_tag"
+    assert not out["ear_rods"]["aspect_used"] and "ear_rod_aspect_disagrees" in out["flags"]
+    assert sc["ear_rod_aspect_check"]["rel_difference"] == pytest.approx(a_true - 1.0, abs=0.01)
+    one = copy.deepcopy(tag)
+    one["ear_rods"]["marks"] = one["ear_rods"]["marks"][:1]
+    out = measure_case(one, cfg, sigma_mm=0.5, samples=600)
+    assert "ear_rod_aspect_needs_both_balls" in out["ear_rods"]["notes"]
+    assert "ear_rod_aspect_needs_both_balls" not in out["flags"]
+    for k in ("pixel_aspect_y_over_x", "pixel_aspect_source"):
+        one["image"].pop(k)
+    out = measure_case(one, cfg, sigma_mm=0.5, samples=600)
+    assert "ear_rod_aspect_needs_both_balls" in out["flags"]
+    said = copy.deepcopy(ph.doc)
+    said["image"].update(pixel_aspect_y_over_x=1.10, pixel_aspect_source="ear_rod_ellipse")
+    out = measure_case(said, cfg, sigma_mm=0.5, samples=600)
+    jsonschema.validate(out, OUT_SCHEMA)
+    sc = out["scale"]
+    assert "pixel_aspect_input_from_ear_rods_recomputed" in out["flags"] and out["ear_rods"]["aspect_used"]
+    assert sc["pixel_aspect_y_over_x"] == pytest.approx(a_true, rel=0.01) and sc["pixel_aspect_sd_rel"] > 0
+    assert any("з кульок олив (теги" in m for m in out["messages_uk"])
+
+
+def test_review_the_monte_carlo_takes_both_sigmas(cfg, monkeypatch):
+    """Огляд (мутації «Монте-Карло без σ кульок», «без коваріації променя», «model_cov хибний»): коваріація променя
+    в модельних одиницях — та сама, що через незалежний числовий Якобіан кадру (віддзеркалений профіль, різні кроки
+    рядків і стовпців), і саме з нею Монте-Карло тягне промінь; σ відношення кроків з кульок у 10 разів більша —
+    інтервали кутів ширші."""
+    ph = phantom(cfg, np.random.default_rng(7), ear_rods={}, pixel_spacing_mm=(0.11, 0.1))
+    doc = copy.deepcopy(ph.doc)
+    doc["image"]["profile"] = "left"
+    frame, _ = frame_from_input(doc, cfg)
+    assert frame.mirrored
+    pts = {c: frame.to_model(np.asarray(v["px"], float)) for c, v in doc["landmarks"].items()}
+    er = ER.analyse(doc, cfg)
+    proj = B.projection(cfg, doc, pts, set(), frame, 1.0)
+    c0, h = np.asarray(er["central_ray_px"], float), 1e-3
+    jac = np.column_stack([(frame.to_model(c0 + e) - frame.to_model(c0 - e)) / (2 * h)
+                           for e in (np.array([h, 0.0]), np.array([0.0, h]))])
+    want = jac @ np.asarray(er["central_ray_cov_px"], float) @ jac.T
+    assert proj.center_source == er["central_ray_source"]
+    assert np.allclose(proj.center_cov, want, rtol=1e-6, atol=1e-15)
+    draws = proj.sample(np.random.default_rng(0), 40000)["c"]
+    assert np.allclose(np.cov(draws.T), want, rtol=0.05, atol=0.05 * float(np.max(np.diag(want))))
+    a_true = 1.03
+    ph2 = phantom(cfg, np.random.default_rng(8), ear_rods={}, scale_class="none", pixel_spacing_mm=(0.1 * a_true, 0.1))
+    base = _widths(measure_case(ph2.doc, cfg, sigma_mm=0.5, samples=600))
+    orig = ER.analyse
+
+    def wide(doc_, cfg_=None):
+        r = orig(doc_, cfg_)
+        if r is not None and r.get("aspect_sd_rel") is not None:
+            r["aspect_sd_rel"] *= 10.0
+        return r
+
+    monkeypatch.setattr(ER, "analyse", wide)
+    wider = _widths(measure_case(ph2.doc, cfg, sigma_mm=0.5, samples=600))
+    ratios = [wider[k] / base[k] for k in base if k in wider and base[k] > 0]
+    assert sum(r_ > 1.2 for r_ in ratios) >= len(ratios) // 2
+
+
+def test_review_the_film_rule_takes_1_96_sigma(cfg, monkeypatch):
+    """Огляд (мутація «1σ замість 1,96σ»): фото плівки без власної похибки відношення — похибка 1,96 σ кульок для
+    правила З7: σ 2,5 % → 4,9 % > 4 % — без z; σ 1,5 % → 2,9 % — z з невизначеністю."""
+    ph = phantom(cfg, np.random.default_rng(9), ear_rods={"edge_sd_px": 0.05, "n_points": 12})
+    film = copy.deepcopy(ph.doc)
+    film["scale"] = {"method": "none"}
+    film["image"].update(acquisition="film_photo", perspective_corrected=True)
+    orig = ER.analyse
+    for sd, no_z in ((0.025, True), (0.015, False)):
+        def fixed(doc_, cfg_=None, sd=sd):
+            r = orig(doc_, cfg_)
+            if r is not None and r.get("aspect_sd_rel") is not None:
+                r["aspect_sd_rel"] = sd
+            return r
+
+        monkeypatch.setattr(ER, "analyse", fixed)
+        out = measure_case(film, cfg, sigma_mm=0.5, samples=600)
+        assert ("film_photo_aspect_uncertain" in out["flags"]) is no_z
+        if not no_z:
+            assert any("±2.9%" in m for m in out["messages_uk"])
+
+
+def test_review_the_sigmas_of_the_aspect_and_the_semi_axes():
+    """Огляд (мутації дисперсії відношення): 95 % інтервали відношення кроків з двох кульок і півосей мітки
+    покривають ≈ 95 % (кульки 30 / 33 пікселі, 8 точок, шум 0,7 пікселя)."""
+    rng = np.random.default_rng(6)
+    a_true, used, ok_a, ok_s, n_s = 1.02, 0, 0, 0, 0
+    for _ in range(1200):
+        marks = [_noisy_ring(rng, (500, 400), 30.0, 30.0 * a_true, 8, 0.7),
+                 _noisy_ring(rng, (520, 390), 33.0, 33.0 * a_true, 8, 0.7)]
+        er = ER.analyse(_doc(marks))
+        if er["aspect_y_over_x"] is not None:
+            used += 1
+            ok_a += abs(math.log(er["aspect_y_over_x"]) + math.log(a_true)) <= ER.Z975 * er["aspect_sd_rel"]
+        for m in er["marks"]:
+            a = 30.0 if m["role"] == "near" else 33.0
+            n_s += 1
+            ok_s += abs(m["diameter_px"][0] / 2.0 - a) <= ER.Z975 * m["diameter_sd_px"][0] / 2.0
+    assert used > 900
+    assert 0.915 <= ok_a / used <= 0.968 and 0.93 <= ok_s / n_s <= 0.97
+
+
+def test_review_coverage_of_the_similarity_centre():
+    """Огляд: покриття 95 % інтервалу центру подібності по осі — вісь олив на промені й зсунута на 50 пікселів
+    (ρ − 1 = 0,1, 8 точок, шум 0,7 пікселя): поправка Філлера тримає ≈ 94–98 %."""
+    for off in (0.0, 50.0):
+        rng = np.random.default_rng(5)
+        ok = n = 0
+        for _ in range(300):
+            c, delta, rho = np.array([600.0, 500.0]), np.array([off, -off]), 1.1
+            near = _noisy_ring(rng, c + delta, 30.0, 30.0, 8, 0.7)
+            far = _noisy_ring(rng, c + rho * delta, 33.0, 33.0, 8, 0.7)
+            er = ER.analyse(_doc([near, far], shape="ring"))
+            for k in (0, 1):
+                if er["central_ray_px"] is not None and er["central_ray_axes"][k] == "similarity":
+                    n += 1
+                    ok += abs(er["central_ray_px"][k] - c[k]) <= ER.Z975 * math.sqrt(er["central_ray_cov_px"][k][k])
+        assert n > 300 and 0.92 <= ok / n <= 0.995
+
+
+def test_review_fits_stationary_sizes_consistent_null_and_messages(cfg):
+    """Огляд (m1–m5): прийнята підгонка — у стаціонарній точці (короткі дуги теж); дальня мітка помітно менша по осі
+    — розміри суперечать проєкції, променя з міток немає; ``ear_rods: null`` у форматі 1.1 — як без міток;
+    повідомлення про промінь, коли й запасного немає; ``ear-rods-check`` перевіряє вибірки й σ."""
+    rng = np.random.default_rng(3)
+    accepted = 0
+    for _ in range(300):
+        span = rng.uniform(math.radians(90), math.radians(200))
+        t = rng.uniform(0, 2 * math.pi) + np.linspace(0.0, span, 8)
+        pts = np.column_stack([500 + 30 * np.cos(t), 400 + 34 * np.sin(t)]) + rng.normal(0, 0.7, (8, 2))
+        f = ER.fit_outline(pts)
+        if not f["ok"]:
+            assert f["reason"] in ("fit_not_converged", "not_an_ellipse", "degenerate")
+            continue
+        accepted += 1
+        e, jac = ER._residuals(pts, np.array(f["center_px"] + f["semi_axes_px"]))
+        assert float(np.linalg.norm(jac.T @ e)) <= 1e-6 * float(np.linalg.norm(jac)) * float(np.linalg.norm(e)) + 1e-9
+    assert accepted > 150
+    rng = np.random.default_rng(1)
+    er = ER.analyse(_doc([_ring((500, 400), 30, 33, n=10, sd=0.2, rng=rng), _ring((500, 400), 33, 30, n=10, sd=0.2,
+                                                                                 rng=rng)], shape="ring"))
+    assert "ear_rods_sizes_inconsistent" in er["notes"] and er["central_ray_px"] is None
+    ph = phantom(cfg, np.random.default_rng(7), ear_rods={})
+    none = copy.deepcopy(ph.doc)
+    none["ear_rods"] = None
+    validate_input(none)
+    assert measure_case(none, cfg, sigma_mm=0.5, samples=600)["ear_rods"] is None
+    apart = copy.deepcopy(ph.doc)
+    m0 = apart["ear_rods"]["marks"]
+    m0[1]["outline_px"] = (np.asarray(m0[0]["outline_px"]) + (80.0, 0.0)).tolist()
+    apart["landmarks"].pop("Po")
+    out = measure_case(apart, cfg, sigma_mm=0.5, samples=600)
+    assert any("запасного променя теж немає" in m for m in out["messages_uk"])
+    assert main(["ear-rods-check", "--n", "1", "--samples", "0"]) == 2
+    assert main(["ear-rods-check", "--n", "1", "--sigma-mm", "0"]) == 2
 
 
 def test_check_config_and_the_phantom_check(cfg, tmp_path):

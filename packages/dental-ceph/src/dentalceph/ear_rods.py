@@ -7,16 +7,18 @@
 * центральний промінь (Ж2) — головну точку знімка, куди падає перпендикуляр із джерела: центр подібності двох міток
   по кожній осі знімка c = (ρ·p_ближня − p_дальня) / (ρ − 1), ρ — відношення розмірів дальньої мітки (ближчої до
   джерела, тож більшої) і ближньої вздовж цієї осі (обидві мітки — на одній осі, перпендикулярній до детектора, —
-  моє прочитання, verify). Вісь без помітної розбіжності розмірів (ρ − 1 ≤ ``rho_min_sigma``·σ: тоді й g цієї осі
-  мале, а центр по ній мало важить) — середина двох центрів; одна мітка — її центр (апарат тримає вісь олив на
-  центральному промені);
+  моє прочитання, verify; обидві мітки однакового фізичного розміру — теж, verify). σ — з коваріацій підгонок,
+  розширена до інтервалу Філлера для (p_ближня − p_дальня) / (ρ − 1). Вісь без помітної розбіжності розмірів
+  (|ρ − 1| ≤ ``rho_min_sigma``·σ: тоді й g цієї осі мале, а центр по ній мало важить) — середина двох центрів, якщо по
+  ній вони збігаються, інакше з міток променя не визначити; дальня мітка помітно менша по осі — розміри суперечать
+  одне одному, променя з міток теж немає; одна мітка — її центр (апарат тримає вісь олив на центральному промені);
 * відношення кроків пікселя (Ж5, З7) — лише з кульок: проєкція сфери — коло, тож відношення діаметрів еліпса вздовж x
   і y — крок рядків / крок стовпців, але лише в серединній площині. Кулька поза нею у сканувального апарата (g різне
   по осях) витягнута ще й проєкцією на ±(w/2)·|g_x − g_y| / D (≈ 5 %), і лише середнє геометричне двох кульок по
   різні боки цю витягнутість знімає (до ≈ 0,25 %): одна кулька — лише з відомим однаковим g по осях. Еліпс, повернутий
-  відносно осей знімка (член xy загального конуса, |t| > ``rotation_t_max``), — не розтяг сітки пікселів: для
-  відношення не береться. Кільце — його проєкція залежить від нахилу: лише для центру й ρ (обидва кільця паралельні,
-  тож їхнє скорочення в ρ скорочується).
+  відносно осей знімка (член xy загального конуса, |t| > t₀,₉₇₅ з n − 5 ступенями свободи), — не розтяг сітки
+  пікселів: для відношення не береться. Кільце — його проєкція залежить від нахилу: лише для центру й ρ (обидва кільця
+  паралельні, тож їхнє скорочення в ρ скорочується).
 
 Усе — у пікселях знімка; у модельні одиниці переводить кадр (``PixelFrame``)."""
 from __future__ import annotations
@@ -95,15 +97,30 @@ def fit_outline(points_px) -> dict:
     if not k > 0:
         return {"ok": False, "reason": "not_an_ellipse", "n": n}
     th = np.array([x0, y0, math.sqrt(k / a_), math.sqrt(k / b_)])
-    for _ in range(100):                                  # Gauss–Newton on the radial residual
-        e, jac = _residuals(q, th)
-        step, *_ = np.linalg.lstsq(jac, -e, rcond=None)
-        th = th + step
-        if not np.all(np.isfinite(th)) or th[2] <= 0 or th[3] <= 0:
-            return {"ok": False, "reason": "fit_diverged", "n": n}
-        if float(np.linalg.norm(step)) < 1e-12 * (1.0 + float(np.linalg.norm(th))):
-            break
     e, jac = _residuals(q, th)
+    ss0, converged = float(e @ e), False
+    for _ in range(200):                  # Gauss–Newton on the radial residual, the step halved until the SS drops
+        step, *_ = np.linalg.lstsq(jac, -e, rcond=None)
+        lam, moved = 1.0, False
+        for _h in range(30):
+            th1 = th + lam * step
+            if np.all(np.isfinite(th1)) and th1[2] > 0 and th1[3] > 0:
+                e1, jac1 = _residuals(q, th1)
+                ss1 = float(e1 @ e1)
+                if np.isfinite(ss1) and ss1 <= ss0:
+                    moved = True
+                    break
+            lam /= 2.0
+        if not moved:                     # no step lowers the SS: a stationary point (or a fit that cannot go on)
+            converged = float(np.linalg.norm(jac.T @ e)) <= 1e-8 * (1.0 + float(np.linalg.norm(th)))
+            break
+        done = float(np.linalg.norm(lam * step)) < 1e-12 * (1.0 + float(np.linalg.norm(th)))
+        th, e, jac, ss0 = th1, e1, jac1, ss1
+        if done:
+            converged = True
+            break
+    if not converged:
+        return {"ok": False, "reason": "fit_not_converged", "n": n}
     dof = n - 4
     ss = float(e @ e) * scale * scale                      # px²
     jtj = jac.T @ jac
@@ -129,6 +146,20 @@ def fit_outline(points_px) -> dict:
             "ss": ss, "cov_unit": cov_unit.tolist(), "cov": (s2 * cov_unit).tolist(),
             "residual_sd_px": float(math.sqrt(s2)), "rotation_t": t_rot,
             "rotated": t_rot is not None and abs(t_rot) > t975(n - 5)}
+
+
+def _fieller_sd(d: float, v: float, var_d: float, var_v: float, cov_dv: float) -> float | None:
+    """Fieller's 95 % interval for θ = d / v (d, v jointly normal): its half-width / 1.96 — the σ the Monte Carlo
+    takes for θ — or None when v is not far enough from 0 for a bounded interval."""
+    q = Z975 * Z975
+    a = v * v - q * var_v
+    if not a > 0:
+        return None
+    b = d * v - q * cov_dv
+    disc = b * b - a * (d * d - q * var_d)
+    if disc < 0:
+        return None
+    return math.sqrt(disc) / a / Z975
 
 
 def _projection_g(doc: dict):
@@ -199,23 +230,38 @@ def analyse(doc: dict, cfg=None) -> dict | None:
         out["rho"], out["rho_sd"] = rho, rho_sd
         s_d = sig[0:2, 0:2] + sig[4:6, 4:6]                    # covariance of the far − near centre
         # per image axis: the centre of similarity wherever the sizes differ measurably — it needs no assumption
-        # about where the rod axis is (its σ is what the data allow, ≈ σ_centre / (ρ − 1) even for coinciding
-        # marks); an axis along which they do not (its g small, or the fits too rough) keeps the middle of the
-        # centres when they coincide along it — the rod axis on the ray there (Ж2, «центр мітки олив»); otherwise
-        # the marks cannot place the ray (Po + offset, Ж2)
+        # about where the rod axis is (its σ is what the data allow, ≈ √(ρ² + 1)·σ_centre / (ρ − 1) even for
+        # coinciding marks); an axis along which they do not (its g small, or the fits too rough) keeps the middle of
+        # the centres when they coincide along it — the rod axis on the ray there (Ж2, «центр мітки олив»); otherwise
+        # the marks cannot place the ray (Po + offset, Ж2); a far mark measurably smaller along an axis contradicts
+        # the projection (g ≥ 0) — unequal marks or a wrong tracing: no ray from the marks either
         c, jac, how = np.zeros(2), np.zeros((2, 8)), []
         for k in (0, 1):
             r_, pn, pf = rho[k], th[k], th[4 + k]
             if r_ > 1.0 and r_ - 1.0 > k_rho * rho_sd[k]:
-                c[k] = pn + (pn - pf) / (r_ - 1.0)
-                jac[k, k] += r_ / (r_ - 1.0)
-                jac[k, 4 + k] += -1.0 / (r_ - 1.0)
-                jac[k] += -(pn - pf) / (r_ - 1.0) ** 2 * jr_[k]
-                # second order of 1/(ρ − 1): with s = σ(ρ)/(ρ − 1) up to 1/3 at the threshold, E[1/v²] ≈ (1 + 3s²)/v²
-                # — the first-order σ alone covered ≈ 88 % (aligned rods) and ≈ 78 % (rods 5 mm off) on phantoms
-                s_ = rho_sd[k] / (r_ - 1.0)
-                jac[k] *= math.sqrt(1.0 + 3.0 * s_ * s_)
+                v_, d_ = r_ - 1.0, pn - pf
+                c[k] = pn + d_ / v_
+                jac[k, k] += r_ / v_
+                jac[k, 4 + k] += -1.0 / v_
+                jac[k] += -d_ / v_ ** 2 * jr_[k]
+                # the σ of the ratio d / v: the first order is too narrow where v is only a few σ (and the gate
+                # ρ − 1 > kσ passes the draws whose ρ̂ came out high, so off the ray the estimate leans toward the
+                # rods) — the variance of the axis is widened to Fieller's 95 % interval for d / v
+                jd = np.zeros(8)
+                jd[k], jd[4 + k] = 1.0, -1.0
+                jt = jd / v_ - d_ / v_ ** 2 * jr_[k]
+                sd_lin = math.sqrt(max(float(jt @ sig @ jt), 0.0))
+                sd_f = _fieller_sd(d_, v_, float(jd @ sig @ jd), rho_sd[k] ** 2, float(jd @ sig @ jr_[k]))
+                if sd_f is None:                       # v not significant enough for a bounded interval
+                    how.append(None)
+                    continue
+                if sd_lin > 0 and sd_f > sd_lin:
+                    jac[k] *= sd_f / sd_lin
                 how.append("similarity")
+            elif r_ < 1.0 and 1.0 - r_ > k_rho * rho_sd[k]:
+                if "ear_rods_sizes_inconsistent" not in notes:
+                    notes.append("ear_rods_sizes_inconsistent")
+                how.append(None)
             elif abs(pf - pn) <= Z975 * math.sqrt(s_d[k, k]):
                 c[k] = (pn + pf) / 2.0
                 jac[k, k], jac[k, 4 + k] = 0.5, 0.5

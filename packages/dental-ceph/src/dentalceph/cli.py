@@ -610,8 +610,10 @@ def cmd_ear_rods_check(args) -> int:
     from .validation import ear_rods_check
 
     cfg = _cfg(args)
-    if args.n < 1 or args.n_points < 6 or args.edge_sd_px <= 0 or args.ball_mm <= 0 or args.offset_sd_mm < 0:
-        print("[помилка] --n ≥ 1, --n-points ≥ 6, --edge-sd-px і --ball-mm додатні, --offset-sd-mm ≥ 0")
+    if (args.n < 1 or args.n_points < 6 or args.edge_sd_px <= 0 or args.ball_mm <= 0 or args.offset_sd_mm < 0
+            or args.samples < 1 or args.sigma_mm <= 0):
+        print("[помилка] --n ≥ 1, --n-points ≥ 6, --samples ≥ 1, --edge-sd-px, --ball-mm і --sigma-mm додатні, "
+              "--offset-sd-mm ≥ 0")
         return 2
     res = ear_rods_check(cfg, n=args.n, offset_sd_mm=args.offset_sd_mm, shape=args.shape, n_points=args.n_points,
                          edge_sd_px=args.edge_sd_px, ball_mm=args.ball_mm, samples=args.samples,
