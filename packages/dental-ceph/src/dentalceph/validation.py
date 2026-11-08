@@ -179,7 +179,8 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
             curve_scale: float = 1.0, psi_min_deg: float | None = None, ar_single: bool = False,
             rp_other_side: bool = False, mark_rp_other: bool = True, phi_min_deg: float | None = None,
             psi_max_deg: float | None = None, p_two_ar: float | None = None, mark_side: bool = False,
-            ar_prior_gen: dict | None = None, ar_h_at_mean: bool = False) -> Phantom:
+            ar_prior_gen: dict | None = None, ar_h_at_mean: bool = False, device_g=None,
+            device_d_mm: float | None = None, d_in_input: bool = False) -> Phantom:
     """One noisy 3D phantom.  A bilateral structure whose two true contours lie closer than ``coincide_below_mm``
     is seen as one contour and marked «coincide» (one point, И4) — or, with ``mark_coincident`` False, as a single
     contour without that distinction (what the module got before И4); otherwise both contours are traced with
@@ -202,7 +203,10 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
     not from the anatomy of the phantom: {} the same distribution as the prior; {"shift_sd": δ, "width": κ} — its r
     shifted by δ residual SDs and κ times wider (a wrong prior); {"at_sd": ±2} — Ar exactly that many SDs from the
     conditional mean (atypical anatomy).  The truth of the Ar measures with Ar at the prior's typical position is
-    kept for the «pull toward the norm» check."""
+    kept for the «pull toward the norm» check.
+    device_g, device_d_mm (Л5) — one device for a series of phantoms: its g and D instead of the draws (the draws still
+    happen, so the rest of the phantom is the same); d_in_input — the module is told D (scale.source_to_midsagittal_mm,
+    as from the tags or the device profile)."""
     g_cfg = cfg.geometry
     true2d = random_tracing(rng, base or typical_tracing())
     truth_typ, ar_draw = None, None
@@ -225,6 +229,10 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
     # device and ear rods (the module does not know them)
     g = rng.uniform(0.0, 1.0, 2)
     d_src = rng.uniform(*g_cfg["projection"]["source_to_midsagittal_mm"]["unknown_range"])
+    if device_g is not None:
+        g = np.asarray(device_g, float)
+    if device_d_mm is not None:
+        d_src = float(device_d_mm)
     cr = g_cfg["central_ray"]
     c = true2d[cr["from"]] + _rot2(np.asarray(cr["offset_mm"], float) + rng.normal(0.0, 1.0, 2) * np.asarray(cr["sigma_mm"]),
                                    alpha)
@@ -366,6 +374,8 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
     else:
         doc = tracing_to_input(pts, case_id=case_id, scale_method="ruler", pairs=pairs, contours=contours)
     doc["patient"]["dentition"] = "permanent"
+    if d_in_input:
+        doc["scale"]["source_to_midsagittal_mm"] = float(d_src)
     if rp_other_side and mark_rp_other and contours.get(ar_code) == "single" and contours.get(rp_code) == "single" \
             and rp_code in doc["landmarks"]:
         doc["landmarks"][rp_code]["same_contour_as_ar"] = False   # К4: the annotator says «different contours»
@@ -1269,3 +1279,85 @@ def markdown(cfg, results: dict, target=(0.93, 0.97), labels: dict | None = None
     if labels:
         lines += [""] + [f"- **{nm}** — {labels[nm]}" for nm in names if nm in labels]
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------------------- Л5: the device prior of g on phantoms
+def _other_device_g(g) -> tuple:
+    """The «other» device of the check: g mirrored (1 − g); for (1, 1) — (0, 1), since g = (0, 0) doubles nothing."""
+    g2 = (1.0 - float(g[0]), 1.0 - float(g[1]))
+    return (0.0, 1.0) if g2 == (0.0, 0.0) else g2
+
+
+def device_prior_check(cfg, g=(0.3, 0.8), n_device: int = 30, n_test: int = 100, n_other: int = 40,
+                       d_mm: float = 1500.0, sigma_mm: float = 0.5, samples: int = 1000, g_other=None) -> dict:
+    """Л5 (етап 2, крок 3; docs/devices.md): the posterior of g of one device as the prior of its new images.
+    ``n_device`` phantoms of one device (the same g and D, D known; two contours with probability 0.8) → the device
+    file (device_prior.build); ``n_test`` new phantoms of that device (two contours with probability 0.5) measured
+    without and with it; ``n_other`` phantoms of another device (``g_other``, by default g mirrored) measured with the
+    same file under the same key — as if the device key had been bypassed.  Reported: the coverage of the 95 %
+    intervals of all measurements (З1), the mean |ψ| error of the deterministic fit, the mean width of the |ψ| range
+    of its plausible solutions (Δχ² < 4 — not an interval), how often the prior was used, the conflicts, the log10
+    Bayes factors of the device against the uniform prior.  Seeds: 1000 + i, 5000 + i, 9000 + i."""
+    import hashlib
+    import json
+
+    from . import device_prior as DP
+    from .geometry.doubling import combine_g
+
+    key = "0123456789abcdef"
+    g = (float(g[0]), float(g[1]))
+    g2 = tuple(float(x) for x in g_other) if g_other is not None else _other_device_g(g)
+
+    def make(seed, g_, p_two, cid):
+        ph = phantom(cfg, np.random.default_rng(seed), sigma_mm=sigma_mm, case_id=cid, p_two=p_two, device_g=g_,
+                     device_d_mm=d_mm, d_in_input=True)
+        ph.doc.update(version="1.1", study="ceph")
+        ph.doc["image"]["device_key"] = key
+        ph.doc["image"]["sha256"] = f"{seed:064x}"
+        return ph
+
+    def run(ph, dev=None):
+        return measure_case(ph.doc, cfg, samples=samples, sigma_mm=sigma_mm, device_g=dev)
+
+    def stats(outs, phs) -> dict:
+        cov = n = 0
+        perr, width = [], []
+        for o, ph in zip(outs, phs):
+            for mid, m in o["measurements"].items():
+                u = m.get("uncertainty") or {}
+                if m["value"] is None or ph.truth.get(mid) is None or u.get("status") != "ok":
+                    continue
+                n += 1
+                cov += int(_covered(m["value"], ph.truth[mid], u["ci95"], m["kind"]))
+            r = o["rotation"]
+            if r.get("psi_deg") is not None:
+                perr.append(abs(r["psi_deg"] - abs(ph.psi_deg)))
+                if r.get("psi_range_deg"):
+                    width.append(r["psi_range_deg"][1] - r["psi_range_deg"][0])
+        return {"coverage": cov / n if n else None, "n_measurements": n,
+                "psi_abs_error_deg": float(np.mean(perr)) if perr else None,
+                "psi_range_width_deg": float(np.mean(width)) if width else None}
+
+    def priors(outs) -> dict:
+        gp = [o["rotation"].get("g_prior") or {} for o in outs]
+        bf = np.array([x["log10_bayes_factor"] for x in gp if x.get("log10_bayes_factor") is not None], float)
+        return {"prior_used": sum(bool(x.get("used")) for x in gp), "conflicts": sum(bool(x.get("conflict")) for x in gp),
+                "log10_bayes_factor": None if not len(bf) else {
+                    "median": float(np.median(bf)), "p10": float(np.percentile(bf, 10)),
+                    "p90": float(np.percentile(bf, 90)), "share_below_minus_1": float(np.mean(bf < -1.0)),
+                    "n": len(bf)}}
+
+    dev_outs = [run(make(1000 + i, g, 0.8, f"DEV{i:05d}")) for i in range(n_device)]
+    ests = [o["rotation"]["g_estimate"] for o in dev_outs if (o["rotation"].get("g_estimate") or {}).get("components")]
+    res = combine_g(ests, d_device_mm=d_mm, d_known=True)
+    dev = DP.build(dev_outs, d_mm, True)
+    dev["_sha256"] = hashlib.sha256(json.dumps(dev, sort_keys=True).encode()).hexdigest()
+    phs = [make(5000 + i, g, 0.5, f"TST{i:05d}") for i in range(n_test)]
+    base, withp = [run(ph) for ph in phs], [run(ph, dev) for ph in phs]
+    wphs = [make(9000 + i, g2, 0.5, f"WRG{i:05d}") for i in range(n_other)]
+    wbase, wrong = [run(ph) for ph in wphs], [run(ph, dev) for ph in wphs]
+    return {"g": list(g), "d_mm": float(d_mm), "sigma_mm": float(sigma_mm), "samples": int(samples),
+            "n_device": n_device, "n_test": n_test, "n_other": n_other,
+            "device": {"mode": res["value"], "ci95": res["ci95"], "n": res["n"]},
+            "same": {"without": stats(base, phs), "with": stats(withp, phs), **priors(withp)},
+            "other": {"g": list(g2), "without": stats(wbase, wphs), "with": stats(wrong, wphs), **priors(wrong)}}

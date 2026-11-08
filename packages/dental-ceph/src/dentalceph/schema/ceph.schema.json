@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.11"
+   "const": "1.12"
   },
   "module": {
    "type": "object",
@@ -130,6 +130,14 @@
     },
     "metadata_conflict": {
      "type": "boolean"
+    },
+    "device_key": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^[0-9a-f]{16}$",
+     "description": "Ключ апарата з файлу точок (Л5, Р2): за ним device-g збирає знімки одного апарата"
     }
    }
   },
@@ -271,6 +279,14 @@
       null
      ],
      "description": "З чим порівняно PixelSpacing: ImagerPixelSpacing чи NominalScannedPixelSpacing (І1)"
+    },
+    "device_profile": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^[a-z0-9_]{1,64}$",
+     "description": "Профіль апарата (configs/devices/), що доповнив масштаб, D чи g при імпорті (етап 2, крок 3)"
     }
    }
   },
@@ -1236,8 +1252,10 @@
       "prior": {
        "enum": [
         "uniform",
-        "normal_stand_in"
-       ]
+        "normal_stand_in",
+        "device_grid"
+       ],
+       "description": "апріорне g у підгонці: uniform — U(0, 1) на кожну вісь (І5); normal_stand_in — колишній замінник, для порівняння; device_grid — апостеріорне g апарата з решти його знімків (Л5, measure --device-g)"
       },
       "unconstrained": {
        "type": [
@@ -1314,6 +1332,88 @@
       }
      },
      "description": "З3, І5, К5: оцінка g невідомого апарата в межах 0…1 з SE (рівномірне апріорне); determined: false — пари g не визначають (діапазон ротації за всіма такими g); components — уся правдоподібність g для накопичення по апарату (dentalceph device-g: добуток на сітці 0…1, одне D на апарат); unconstrained — ĝ без апріорного домінантної комбінації, для показу"
+    },
+    "g_prior": {
+     "type": "object",
+     "description": "Л5: апостеріорне g апарата (dentalceph device-g --write) як апріорне g знімка: used — чи взято; reason — чому ні (other_device, other_d, empty, conflict); n_images — скільки інших знімків апарата; self_excluded — скільки записів самого знімка виключено; conflict — власна 95 % область g знімка й апарата не перетинаються (тоді рівномірне)",
+     "properties": {
+      "used": {
+       "type": "boolean"
+      },
+      "conflict": {
+       "type": "boolean"
+      },
+      "reason": {
+       "enum": [
+        "other_device",
+        "other_d",
+        "empty",
+        "conflict"
+       ]
+      },
+      "n_images": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "self_excluded": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "device_key": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "file_sha256": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "source": {
+       "const": "device_grid"
+      },
+      "in_fit": {
+       "type": "boolean",
+       "description": "апріорне апарата брало участь і в детермінованій підгонці (g вільне на обох осях); false — лише в Монте-Карло (одна пара за правилом порівняння single_pair_omega ≠ tied)"
+      },
+      "mean": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "description": "середнє апріорного g апарата [g_x, g_y]"
+      },
+      "sd": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "description": "SD апріорного g апарата по осях"
+      },
+      "region95_share": {
+       "type": "number",
+       "description": "частка коробки [0, 1]², яку займає 95 % область апарата"
+      },
+      "own_region95_share": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "description": "частка коробки, яку займає 95 % область власної правдоподібності g знімка (1 — знімок про g нічого не каже)"
+      },
+      "log10_bayes_factor": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "description": "лише для звіту: log10 відношення ∫L·p_апарата / ∫L·U(0, 1) для власної правдоподібності g знімка (0 — знімок не розрізняє; від'ємне — апарат пояснює знімок гірше за рівномірне). Порогу немає (verify)"
+      }
+     },
+     "required": [
+      "used"
+     ]
     }
    }
   },

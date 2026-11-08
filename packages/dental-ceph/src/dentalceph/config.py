@@ -213,6 +213,8 @@ def _load_yaml(path: Path):
 
 
 PRIORS_DIR = "priors"     # М2: files of the prior of Ar — in the hash only when the configs use one (load_config)
+# крок 3 етапу 2: профілі апаратів читає лише import (блоки файлу точок несуть назву й sha256 профілю) — не в хеші
+DEVICES_DIR = "devices"
 
 
 def _hash_files(root: Path) -> tuple[dict, str]:
@@ -220,7 +222,7 @@ def _hash_files(root: Path) -> tuple[dict, str]:
     h = hashlib.sha256()
     for p in sorted(root.rglob("*.yaml")):
         rel = p.relative_to(root).as_posix()
-        if rel.split("/", 1)[0] == PRIORS_DIR:
+        if rel.split("/", 1)[0] in (PRIORS_DIR, DEVICES_DIR):
             continue                       # огляд М (m6 e): an unused prior file must not change every seed
         data = p.read_bytes()
         files[rel] = hashlib.sha256(data).hexdigest()

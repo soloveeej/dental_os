@@ -115,6 +115,7 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
     info = {"method": method, "plane": sc.get("plane"), "magnification": sc.get("magnification"),
             "calibration_type": sc.get("calibration_type"), "sources_agreeing": sc.get("sources_agreeing"),
             "frame_matches_native": sc.get("frame_matches_native"),
+            "device_profile": sc.get("device_profile"),
             "source_class": None, "status": "absolute", "hidden_reason": None, "checks": {}, "flags": [],
             "sigma_rel": None, "class_rule": None, "imager_ratio": None}
     band = ((cfg.geometry if cfg is not None else {}).get("pixel_spacing_to_imager_ratio")
@@ -400,8 +401,12 @@ def _xy(v) -> list:
 
 
 def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str | None = None,
-                 sigma_mm: float | None = None, samples: int | None = None, _shadow: bool = False) -> dict:
-    """``_shadow`` — the run of the prior's journal (О2 а) on the same case without its Л6 mark: no journal of its own."""
+                 sigma_mm: float | None = None, samples: int | None = None, _shadow: bool = False,
+                 device_g: dict | None = None) -> dict:
+    """``_shadow`` — the run of the prior's journal (О2 а) on the same case without its Л6 mark: no journal of its own.
+    ``device_g`` (Л5) — the device file of ``dentalceph device-g --write`` (device_prior.load): the posterior of g from
+    the device's other images is the prior of g of this image (device_prior.prior_for_case; a conflict — the uniform
+    prior again, flagged)."""
     validate_input(doc)
     doc_in = doc
     doc = copy.deepcopy(doc)
@@ -727,13 +732,43 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
 
     # ------------------------------------------------------------------ bilateral structures (B6, Ж1–Ж3, З1–З8)
     seed = int(hashlib.sha256((_seed_json(doc) + cfg.hash).encode()).hexdigest()[:12], 16)
+    g_prior, g_prior_info = None, None
+    if device_g is not None:                     # Л5: the device's posterior of g from its other images
+        from .device_prior import prior_for_case
+
+        g_prior, g_prior_info, g_flags = prior_for_case(device_g, doc)
+        flags += g_flags
+        if g_prior is None and g_prior_info.get("reason") in ("other_device", "other_d", "empty"):
+            messages.append({
+                "other_device": "Файл апарата для апріорного g — від іншого апарата (ключ апарата інший чи його "
+                                "немає): апріорне g не використано, g — рівномірно 0…1",
+                "other_d": "Файл апарата для апріорного g зведено при іншому D (або D відоме лише в одного з двох): "
+                           "апріорне g не використано; зведіть device-g з тим самим D (--source-distance-mm)",
+                "empty": "У файлі апарата, крім самого знімка, правдоподібності g немає: апріорне g не використано",
+            }[g_prior_info["reason"]])
     proj = B.projection(cfg, doc, pts, uncertain, frame, unit_per_mm,
-                        rough_rel_sd=float(rough["sigma_rel"]) if rough else 0.0)
+                        rough_rel_sd=float(rough["sigma_rel"]) if rough else 0.0, g_prior=g_prior)
     hw = {c: B.half_width(cfg, c, sex, fop_variant, fop_teeth, own_h, pts, proj.alpha_deg) for c in pts
           if cfg.landmarks[c].get("bilateral")}
     bil = B.analyse(cfg, proj, pts, pairs, uncertain, mm_ok, unit_per_mm, covs, hw, tangents, coords,
                     coincident=coincident,
                     supplied_cov=from_point, seed=seed, rp_other_side=rp_other_side, ar_side_mark=ar_side_mark)
+    if g_prior is not None and (bil["rotation"].get("g_prior") or {}).get("conflict"):
+        # Л5: the image's own g and the device's have no 95 % region in common — another device or set-up: this
+        # image is measured with the uniform prior, flagged
+        first = bil["rotation"]["g_prior"]
+        proj = B.projection(cfg, doc, pts, uncertain, frame, unit_per_mm,
+                            rough_rel_sd=float(rough["sigma_rel"]) if rough else 0.0)
+        bil = B.analyse(cfg, proj, pts, pairs, uncertain, mm_ok, unit_per_mm, covs, hw, tangents, coords,
+                        coincident=coincident,
+                        supplied_cov=from_point, seed=seed, rp_other_side=rp_other_side, ar_side_mark=ar_side_mark)
+        bil["rotation"]["g_prior"] = {**first, "used": False, "reason": "conflict"}
+        flags.append("device_g_prior_conflict")
+        messages.append("g цього знімка не узгоджується з g апарата (95 % області власної правдоподібності й апарата "
+                        "не перетинаються): апріорне апарата не використано, g — рівномірно 0…1. Перевірте, чи це "
+                        "той самий апарат і та сама його конфігурація")
+    elif g_prior is None and g_prior_info is not None and g_prior_info.get("reason") != "g_known":
+        bil["rotation"]["g_prior"] = g_prior_info
     doubling, rotation = bil["doubling"], bil["rotation"]
     undetermined = bil["undetermined"]
     flags += bil["flags"]
@@ -1078,7 +1113,8 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                   "image_sha256": doc["image"].get("sha256")},
         "image": {"width_px": img["width_px"], "height_px": img["height_px"], "acquisition": acquisition,
                   "perspective_corrected": img.get("perspective_corrected"),
-                  "metadata_conflict": bool(img.get("metadata_conflict", False))},
+                  "metadata_conflict": bool(img.get("metadata_conflict", False)),
+                  "device_key": img.get("device_key")},
         "scale": scale,
         "coordinates": {"units": units, "frame_uk": "серединно-сагітальна площина: x вперед, y вгору",
                         "note_uk": None if mm_ok else "Масштабу немає або він відкинутий: координати у відносних "
@@ -1141,7 +1177,8 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         "disclaimer_uk": DISCLAIMER_UK,
     }
     if not _shadow:
-        _prior_check(doc_in, cfg, out, report=report, norm_set=norm_set, sigma_mm=sigma_mm, samples=samples)
+        _prior_check(doc_in, cfg, out, report=report, norm_set=norm_set, sigma_mm=sigma_mm, samples=samples,
+                     device_g=device_g)
     return _clean(out)
 
 
@@ -1467,6 +1504,13 @@ def _extra_assumptions(use, scale, patient, u1_used: bool, mixture, rotation=Non
 
     if (rotation or {}).get("ambiguous"):
         add("rotation_ambiguous_level", "larger_of_plausible_range")
+    gp = (rotation or {}).get("g_prior") or {}
+    if gp.get("used") or gp.get("reason") == "conflict":
+        # Л5 (огляд кроку 3, 8): мої прочитання правил апріорного g апарата, що вирішили цей випадок
+        add("device_g_prior.conflict_rule", "own_and_device_95_regions_disjoint", "verify")
+        add("device_g_prior.same_d_within_rel", 0.02, "assumed")
+        if gp.get("device_key") is None:
+            add("device_g_prior.keyless_file_accepted", True)
     if scale.get("sigma_rel_source") == "not_given" and mc_ran:
         add("scale.sigma_rel", 0.0, "assumed")
     if scale.get("method") == "device_profile" and scale.get("frame_matches_native") is None \

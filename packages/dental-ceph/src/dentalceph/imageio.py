@@ -456,13 +456,17 @@ def _rel_equal(a, b, tol=EQUAL_REL) -> bool:
     return bool(np.all(np.abs(a / b - 1.0) <= tol))
 
 
-def input_blocks(img: CephImage, magnification_band=MAGNIFICATION_BAND) -> dict:
+def input_blocks(img: CephImage, magnification_band=MAGNIFICATION_BAND, profile=None) -> dict:
     """Блоки ``image`` і ``scale`` файлу точок (schema/landmarks.schema.json) з метаданих знімка і коди позначок для
     лікаря (``notes``).  Порядок джерел масштабу — А1: лінійки тут ще немає (її позначає анотатор — метод ``ruler``,
     клас A); PixelSpacing (0028,0030) — як є, з ImagerPixelSpacing, NominalScannedPixelSpacing, типом калібрування й
     збільшенням поруч (клас вирішить measure, И5, І1); без PixelSpacing — ImagerPixelSpacing / M (``imager_spacing_
     magnification``; без M — клас C, Ж4); растр — щільність пікселів (``dpi``, клас C: лише відношення кроків, Ж5).
-    ``magnification_band`` — смуга И5 (geometry.yaml: pixel_spacing_to_imager_ratio): M з тегів поза нею не передається."""
+    ``magnification_band`` — смуга И5 (geometry.yaml: pixel_spacing_to_imager_ratio): M з тегів поза нею не передається.
+    ``profile`` — звірений профіль апарата (devices.py, крок 3): доповнює те, чого в тегах немає (M, площину
+    калібрування, конвенцію PixelSpacing, крок рідного кадру, D, g)."""
+    from .devices import apply_profile
+
     m, notes = img.meta, list(img.notes)
     image = {"width_px": img.width_px, "height_px": img.height_px, "sha256": img.sha256}
     scale: dict = {}
@@ -470,6 +474,9 @@ def input_blocks(img: CephImage, magnification_band=MAGNIFICATION_BAND) -> dict:
         _dicom_blocks(m, image, scale, notes, magnification_band)
     else:
         _raster_blocks(img.format, m, image, scale, notes)
+    apply_profile(m, image, scale, notes, profile, magnification_band)
+    if scale and "method" not in scale:
+        scale["method"] = "none"
     if "profile" not in image:
         notes.append("profile_unknown")                 # Р4: лікар підтверджує в анотаторі
     if image.get("acquisition") is None:

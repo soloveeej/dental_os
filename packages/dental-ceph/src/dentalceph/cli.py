@@ -24,7 +24,14 @@ def cmd_check_config(args) -> int:
     except ConfigError as e:
         print(f"[помилка] {e}")
         return 2
+    from .devices import DeviceError, load_profiles
+
     problems = check_config(cfg)
+    profiles = []
+    try:
+        profiles = load_profiles(cfg.root, tuple(cfg.geometry.get("pixel_spacing_to_imager_ratio") or (1.08, 1.16)))
+    except DeviceError as e:                # крок 3: профілі апаратів — їх читає лише import, але перевіряє й check-config
+        problems += str(e).split("\n  - ")[1:]
     if problems:
         print(f"[помилка] знайдено {len(problems)} невідповідностей у {cfg.root}:")
         for p in problems:
@@ -36,18 +43,24 @@ def cmd_check_config(args) -> int:
           f"вимірів {len(cfg.measurements)}, у звіті MVP {len(cfg.report_measurements('mvp'))}, "
           f"наборів норм {len(cfg.norm_sets)} (за замовчуванням: {cfg.default_norm_set})")
     print(f"     хеш конфігурації {cfg.hash[:16]}…")
+    if profiles:
+        print(f"     профілів апаратів {len(profiles)} (звірено {sum(p.confirmed for p in profiles)}): "
+              + ", ".join(p.name for p in profiles))
     return 0
 
 
 def cmd_measure(args) -> int:
+    from .device_prior import DeviceGError
+    from .device_prior import load as load_device_g
     from .measure import InputError, measure_case, write_case
 
     cfg = _cfg(args)
     doc = json.loads(Path(args.landmarks).read_text(encoding="utf-8"))
     try:
+        dev = load_device_g(args.device_g) if args.device_g else None
         out = measure_case(doc, cfg, report=args.report, norm_set=args.norms, sigma_mm=args.sigma_mm,
-                           samples=args.samples)
-    except InputError as e:
+                           samples=args.samples, device_g=dev)
+    except (InputError, DeviceGError) as e:
         print(f"[помилка] {e}")
         return 2
     p = write_case(out, args.out)
@@ -370,25 +383,52 @@ def cmd_coverage(args) -> int:
 def cmd_device_g(args) -> int:
     """К5: g of one device from the ceph JSON of its images — the product of their likelihoods of g on one grid
     [0, 1]² (rotation.g_estimate.components), one D for the device (its profile: --source-distance-mm)."""
+    from .device_prior import DeviceGError, build
     from .geometry.doubling import combine_g
 
     cfg = _cfg(args)
-    ests, skipped = [], []
+    ests, skipped, docs = [], [], []
     for f in args.results:
         doc = json.loads(Path(f).read_text(encoding="utf-8"))
+        docs.append(doc)
         ge = (doc.get("rotation") or {}).get("g_estimate") or {}
         # the whole likelihood of every combination of sides (К5), else what an older file has
         est = ge if ge.get("components") else ge.get("unconstrained")
         (ests.append(est) if est else skipped.append(f))
+    keys = {(d_.get("image") or {}).get("device_key") for d_ in docs}
+    if len(keys) > 1:                   # Л5: «лише одного апарата» — тепер перевіряється за ключем апарата
+        print("[помилка] знімки різних апаратів: ключі апарата різні або частина знімків без ключа — device-g лише "
+              "для одного апарата")
+        return 2
     dd = cfg.geometry["projection"]["source_to_midsagittal_mm"]
     known = args.source_distance_mm is not None
+    kw = {"d_range_mm": None if known else dd["unknown_range"],
+          "ambiguity": float(cfg.geometry.get("ambiguity_delta_chi2", 4.0)),
+          "determined_max_width": float(cfg.geometry["projection"]["g"].get("device_determined_max_width", 0.5))}
     res = combine_g(ests, d_device_mm=args.source_distance_mm if known else float(dd["deterministic"]),
-                    d_known=known, d_range_mm=None if known else dd["unknown_range"],
-                    ambiguity=float(cfg.geometry.get("ambiguity_delta_chi2", 4.0)),
-                    determined_max_width=float(cfg.geometry["projection"]["g"].get("device_determined_max_width", 0.5)))
+                    d_known=known, **kw)
     res["files"] = len(args.results)
     res["without_estimate"] = skipped
+    res["device_key"] = next(iter(keys)) if keys else None
     print(json.dumps(res, ensure_ascii=False, indent=2))
+    if keys == {None}:      # огляд кроку 3 (6): растри чи результати до схеми 1.12 — перевірити нічим (після JSON)
+        print("[!] у знімків немає ключа апарата (растри чи результати до схеми 1.12): device-g не може перевірити, що "
+              "всі вони з одного апарата, — переконайтеся самі; measure --device-g з таким файлом позначить "
+              "device_g_prior_device_unverified")
+    if args.write and ests and res["value"][0] is not None:
+        try:
+            dev = build(docs, res["d_device_mm"], known, kw)
+        except DeviceGError as e:
+            print(f"[помилка] {e}")
+            return 2
+        Path(args.write).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.write).write_text(json.dumps(dev, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"  файл апарата для апріорного g (Л5): {args.write} — знімків {len(dev['entries'])}; "
+              "dentalceph measure … --device-g цей файл")
+        if dev["summary"]["duplicates_skipped"]:
+            print(f"  той самий знімок кілька разів — повторів пропущено: {dev['summary']['duplicates_skipped']}")
+        if len(dev["entries"]) != res["n"]:
+            print("  у файлі — лише знімки з повною правдоподібністю g (К5, з 0.6.0); його підсумок — за ними")
     if not ests or res["value"][0] is None:
         print("[!] жоден файл не має правдоподібності g (потрібні щонайменше дві пари контурів з відомою h)")
         return 1
@@ -541,15 +581,41 @@ def cmd_docs(args) -> int:
     return 0
 
 
+def cmd_device_prior_check(args) -> int:
+    """Л5 (етап 2, крок 3): the device prior of g on phantoms — docs/devices.md, «Перевірка на фантомах»."""
+    from .validation import device_prior_check
+
+    cfg = _cfg(args)
+    try:
+        g = tuple(float(x) for x in args.g.split(","))
+        assert len(g) == 2 and all(0.0 <= x <= 1.0 for x in g)
+    except (ValueError, AssertionError):
+        print("[помилка] --g: два числа 0…1 через кому, напр. 0.3,0.8")
+        return 2
+    if min(args.n_device, args.n_test, args.n_other) < 1 or args.source_distance_mm <= 0 or args.sigma_mm <= 0:
+        print("[помилка] --n-device, --n-test, --n-other — щонайменше 1; D і σ — додатні")
+        return 2
+    res = device_prior_check(cfg, g=g, n_device=args.n_device, n_test=args.n_test, n_other=args.n_other,
+                             d_mm=args.source_distance_mm, sigma_mm=args.sigma_mm, samples=args.samples)
+    text = json.dumps(res, ensure_ascii=False, indent=1)
+    print(text)
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(text + "\n", encoding="utf-8")
+    return 0
+
+
 def cmd_import(args) -> int:
     from .deid import PENDING_DIR, DeidError, import_images
+    from .devices import DeviceError, load_profiles
 
     cfg = _cfg(args)
     band = tuple(cfg.geometry.get("pixel_spacing_to_imager_ratio") or (1.08, 1.16))
     try:
+        profiles = load_profiles(cfg.root, band)
         s = import_images(args.src, args.dst, args.ids, private_csv=args.private, pairs_csv=args.pairs,
-                          magnification_band=band, dry_run=args.dry_run)
-    except DeidError as e:
+                          magnification_band=band, dry_run=args.dry_run, profiles=profiles, device=args.device)
+    except (DeidError, DeviceError) as e:
         print(f"[помилка] {e}")
         return 2
     except Exception as e:                                  # noqa: BLE001 — its text may hold a path: the type only
@@ -606,6 +672,9 @@ def main(argv=None) -> int:
     p.add_argument("--sigma-mm", type=float, default=None,
                    help="похибка всіх точок, мм (для дослідів; інакше — з uncertainty.yaml)")
     p.add_argument("--samples", type=int, default=None, help="кількість вибірок Монте-Карло")
+    p.add_argument("--device-g", default=None,
+                   help="файл апарата (dentalceph device-g … --write): апостеріорне g решти його знімків — апріорне g "
+                        "цього знімка (Л5)")
     p.set_defaults(func=cmd_measure)
 
     p = sub.add_parser("sensitivity", help="таблиця чутливості вимірів до похибки точок на 1 мм")
@@ -668,7 +737,22 @@ def main(argv=None) -> int:
     p.add_argument("results", nargs="+", help="ceph/<ID>_<знімок>.json знімків одного апарата")
     p.add_argument("--source-distance-mm", type=float, default=None,
                    help="D апарата з його профілю, мм; без нього — 1440 мм, а невизначеність D — один раз на результат")
+    p.add_argument("--write", default=None,
+                   help="записати файл апарата (schema/device_g.schema.json) — апріорне g його нових знімків: "
+                        "dentalceph measure … --device-g (Л5); тримати з результатами, не в git")
     p.set_defaults(func=cmd_device_g)
+
+    p = sub.add_parser("device-prior-check", help="Л5: апріорне g апарата на фантомах — покриття, |ψ|, конфлікти, "
+                                                  "чужий файл апарата (docs/devices.md)")
+    p.add_argument("--g", default="0.3,0.8", help="g апарата: g_x,g_y (0…1)")
+    p.add_argument("--n-device", type=int, default=30, help="фантомів апарата для файлу")
+    p.add_argument("--n-test", type=int, default=100, help="нових фантомів того самого апарата")
+    p.add_argument("--n-other", type=int, default=40, help="фантомів іншого апарата (g дзеркально) з тим самим файлом")
+    p.add_argument("--source-distance-mm", type=float, default=1500.0, help="D апарата, мм")
+    p.add_argument("--sigma-mm", type=float, default=0.5, help="шум точок фантома й σ для Монте-Карло, мм")
+    p.add_argument("--samples", type=int, default=1000, help="вибірок Монте-Карло")
+    p.add_argument("--json", default=None, help="записати результат у файл JSON")
+    p.set_defaults(func=cmd_device_prior_check)
 
     p = sub.add_parser("prior-journal", help="О2 (а): журнал апріорного Ar на випадках з позначкою Л6 — підсумок і "
                                              "правило 100 впевнених / ≥ 6 хибних")
@@ -689,6 +773,10 @@ def main(argv=None) -> int:
     p.add_argument("--private", default=None, help="приватна таблиця (за замовчуванням ceph_private.csv поруч з ids.csv)")
     p.add_argument("--pairs", default=None, help="таблиця пар справ (стовпці ceph_case, case)")
     p.add_argument("--dry-run", action="store_true", help="лише показати, що буде зроблено (нічого не пише)")
+    p.add_argument("--device", default=None,
+                   help="профіль апарата (configs/devices/<назва>.yaml) для знімків, заголовок яких апарата не називає: "
+                        "растр, DICOM без Manufacturer і Model, CR і SC (там заголовок — зчитувача чи сканера); DX з "
+                        "заголовком упізнається за Manufacturer і Model сам")
     p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("redact", help="етап 2, Р3: вшитий текст перевірено — «тексту немає» або зафарбувати області; "

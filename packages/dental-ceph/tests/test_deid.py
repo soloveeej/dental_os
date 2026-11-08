@@ -906,7 +906,7 @@ def test_stub_patient_and_measure_naming(tmp_path, cfg, typical):
     doc = tracing_to_input(typical, case_id="AB12CD34")
     doc.update(version="1.1", study="ceph2")
     out = measure_case(doc, cfg, sigma_mm=0.3, samples=300)
-    assert out["study"] == "ceph2" and out["schema_version"] == "1.11"
+    assert out["study"] == "ceph2" and out["schema_version"] == "1.12"
     jsonschema.validate(out, json.loads((SCHEMA_DIR / "ceph.schema.json").read_text(encoding="utf-8")))
     assert write_case(out, tmp_path / "out").name == "AB12CD34_ceph2.json"
     doc.update(version="1.0")
@@ -1187,3 +1187,21 @@ def test_cli_import_dry_run_and_redact(tmp_path, capsys, monkeypatch):
     assert main(["redact", str(dst), name, "--ids", str(ids), "--no-text"]) == 2
     out = capsys.readouterr().out
     assert out.count("OSError") == 2 and "Testenko" not in out and str(tmp_path) not in out
+
+
+def test_ids_are_never_all_digits(monkeypatch):
+    """Як у dental-ct (m7): новий ID — 8 знаків з хоч однією літерою (вісім цифр читалися б як номер картки). Але ID
+    зі спільної таблиці, виданий aligner-seg (його new_id цифр не виключає), — той самий пацієнт: його приймають і назва
+    знімка, і файл точок, і файл областей."""
+    seq = iter("12345678" + "1234567A")
+    monkeypatch.setattr(D.secrets, "choice", lambda alphabet: next(seq))
+    assert D.new_id(set()) == "1234567A"
+    monkeypatch.undo()
+    assert D.NAME_RE.match("1234567A_ceph") and D.NAME_RE.match("12345678_ceph")
+    from dentalceph.phantoms import tracing_to_input
+
+    doc = tracing_to_input({"S": (0.0, 0.0), "N": (70.0, 10.0)}, case_id="12345678")
+    validate_input(doc)
+    rs = json.loads((SCHEMA_DIR / "redaction.schema.json").read_text(encoding="utf-8"))
+    jsonschema.validate({"format": "dentalceph-redaction", "version": "1.0", "case_id": "12345678",
+                         "regions": [[0, 0, 1, 1]]}, rs)

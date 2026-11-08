@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dental-ceph/device.schema.json",
+  "title": "dental-ceph: профіль апарата ТРГ (етап 2, крок 3)",
+  "description": "configs/devices/<name>.yaml. Значення — з документації апарата, вимірювання лінійкою чи знеособленого експорту; звідки кожне — у sources. Профіль застосовується лише з confirmed: true (лікар звірив значення); null чи рядок verify — невідомо, не застосовується. Порядок джерел масштабу — А1: теги DICOM спершу, профіль доповнює те, чого в тегах немає (docs/devices.md).",
+  "type": "object",
+  "required": ["schema_version", "name", "device", "confirmed", "match", "scale", "geometry", "sources"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,64}$",
+      "description": "Код профілю — назва файлу без .yaml; він же — у файлі точок і маніфесті"
+    },
+    "device": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Що це за апарат — для лікаря"},
+    "confirmed": {"type": "boolean", "description": "true — лікар звірив значення; до того профіль ні до чого не застосовується"},
+    "confirmed_by": {"type": ["string", "null"], "pattern": "^[A-Z0-9]{1,4}$", "description": "Код працівника, що звірив (обов'язковий з confirmed: true)"},
+    "match": {
+      "type": "object",
+      "required": ["manufacturer", "model", "frames_px"],
+      "additionalProperties": false,
+      "properties": {
+        "manufacturer": {"type": "string", "minLength": 1, "maxLength": 64, "description": "(0008,0070) Manufacturer — так, як його пише експорт цього апарата; verify — невідомо (профіль не впізнається за заголовком)"},
+        "model": {"type": "string", "minLength": 1, "maxLength": 64, "description": "(0008,1090) Manufacturer's Model Name — так само; verify — невідомо"},
+        "frames_px": {
+          "type": "array",
+          "items": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 2, "maxItems": 2},
+          "description": "Рідні матриці кадру [рядки, стовпці] (кілька форматів детектора — кілька записів); порожньо — невідомо"
+        }
+      }
+    },
+    "scale": {
+      "type": "object",
+      "required": ["magnification", "calibration_plane", "pixel_spacing_convention", "native_pixel_spacing_mm"],
+      "additionalProperties": false,
+      "properties": {
+        "magnification": {"type": ["number", "null"], "minimum": 1.0, "maximum": 1.3, "description": "M у серединно-сагітальній площині (SID / D): ділить крок детектора, коли теги його не дають (И5, А1)"},
+        "calibration_plane": {"enum": ["midsagittal", "ear_rod_axis", "other", null], "description": "До якої площини апарат калібрує PixelSpacing з типом GEOMETRY (И5, І1): серединна чи вісь олив — клас A"},
+        "pixel_spacing_convention": {"enum": ["midsagittal", "detector", null], "description": "Що означає PixelSpacing цього апарата, коли немає ні ImagerPixelSpacing, ні NominalScannedPixelSpacing, ні типу калібрування (И5): midsagittal — уже в серединній площині (клас B); detector — крок детектора, ділиться на M"},
+        "native_pixel_spacing_mm": {
+          "type": ["array", "null"],
+          "items": {"type": "number", "exclusiveMinimum": 0},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[крок рядків, крок стовпців], мм у серединно-сагітальній площині, для рідного кадру (frames_px) — для експорту без тегів кроку (растр, DICOM без них); кадр не рідний — клас C (З6)"
+        }
+      }
+    },
+    "geometry": {
+      "type": "object",
+      "required": ["source_to_midsagittal_mm", "source_to_image_mm", "projection_g"],
+      "additionalProperties": false,
+      "properties": {
+        "source_to_midsagittal_mm": {"type": ["number", "null"], "exclusiveMinimum": 0, "description": "D — від фокусу до серединної площини, мм (Ж2); з SID і M — SID / M"},
+        "source_to_image_mm": {"type": ["number", "null"], "exclusiveMinimum": 0, "description": "SID — від фокусу до детектора, мм; з D і M — перевірка M = SID / D у межах 2 %"},
+        "projection_g": {
+          "type": ["array", "null"],
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[g_x, g_y], лише коли задокументовано (Ж2: 1 — точкове джерело, 0 — вісь сканування); інакше null — g оцінює device-g з самих знімків (Л5)"
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "propertyNames": {
+        "enum": ["match.manufacturer", "match.model", "match.frames_px", "scale.magnification", "scale.calibration_plane",
+                 "scale.pixel_spacing_convention", "scale.native_pixel_spacing_mm", "geometry.source_to_midsagittal_mm",
+                 "geometry.source_to_image_mm", "geometry.projection_g"]
+      },
+      "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 300},
+      "description": "Звідки кожне відоме значення (сторінка документації, вимірювання, знеособлений експорт) — обов'язково для кожного, що не null і не verify"
+    }
+  }
+}

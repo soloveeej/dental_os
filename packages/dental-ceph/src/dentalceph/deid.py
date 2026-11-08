@@ -64,7 +64,7 @@ PRIVATE_FIELDS = ["anon_id", "tag", "file", "status", "reason", "case", "source"
                   "device_serial", "anonymized_at"]
 MANIFEST_FIELDS = ["anon_id", "tag", "file", "view", "landmarks", "format", "dicom_iod", "modality", "view_position",
                    "width_px", "height_px", "bits_stored", "photometric", "manufacturer", "model", "device_key",
-                   "scale_method", "pixel_spacing_mm", "imager_pixel_spacing_mm", "calibration_type", "magnification",
+                   "device_profile", "scale_method", "pixel_spacing_mm", "imager_pixel_spacing_mm", "calibration_type", "magnification",
                    "pixel_aspect", "lossy", "burned_in_annotation", "burned_in_text", "redacted_regions",
                    "checked_by", "days_from_first_ceph", "id_source", "notes"]
 SALT_FIELDS = ["salt"]
@@ -136,9 +136,11 @@ def _code(e: BaseException) -> str:
 
 # ------------------------------------------------------------------------------------------- ID rules (dental-ct)
 def new_id(used: set) -> str:
+    """8 великих латинських літер і цифр, хоч одна літера: вісім цифр читалися б як номер картки (як у dental-ct з
+    0.2.0.dev4, m7)."""
     while True:
         cid = "".join(secrets.choice(_ALPHABET) for _ in range(8))
-        if cid not in used:
+        if cid not in used and not cid.isdigit():
             used.add(cid)
             return cid
 
@@ -714,7 +716,7 @@ def _manifest_row(anon, tag, names, orig, blocks, man, model, dkey, how, notes) 
             "view_position": _clean_code("ViewPosition", m.get("view_position")),
             "width_px": orig.width_px, "height_px": orig.height_px, "bits_stored": orig.bits_stored or "",
             "photometric": photometric, "manufacturer": man, "model": model, "device_key": dkey,
-            "scale_method": scale.get("method", ""), "pixel_spacing_mm": _fmt_list(scale.get("pixel_spacing_mm")),
+            "device_profile": scale.get("device_profile") or "", "scale_method": scale.get("method", ""), "pixel_spacing_mm": _fmt_list(scale.get("pixel_spacing_mm")),
             "imager_pixel_spacing_mm": _fmt_list(scale.get("imager_pixel_spacing_mm")),
             "calibration_type": scale.get("calibration_type", ""),
             "magnification": f"{scale['magnification']:g}" if scale.get("magnification") else "",
@@ -799,10 +801,18 @@ def _decide_id(case: Case, images: list[Found], st: _State) -> tuple[str, str]:
 
 
 def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=None, known_devices=frozenset(),
-                  magnification_band=MAGNIFICATION_BAND, dry_run: bool = False, log=print) -> dict:
+                  magnification_band=MAGNIFICATION_BAND, dry_run: bool = False, log=print, profiles=(),
+                  device: str | None = None) -> dict:
     """Знеособити кожен знімок ТРГ під ``src``: копія, вид і заготовка файлу точок — у ``ceph_pending/`` поруч з
     ``ids.csv`` (до перевірки вшитого тексту), рядки ``ids.csv`` і ``ceph_private.csv``, ``dst/manifest_ceph.csv``.
-    ``known_devices`` — пари (виробник, модель) профілів апаратів у верхньому регістрі (крок 3).  Повертає підсумок."""
+    ``profiles`` — профілі апаратів (devices.load_profiles, крок 3): звірений профіль, упізнаний за заголовком (чи
+    названий ``device`` — для растрів), доповнює масштаб, D і g; його виробник і модель копія бере як є.
+    ``known_devices`` — ще пари (виробник, модель) у верхньому регістрі, що їх копія бере як є.  Повертає підсумок."""
+    from .devices import known_devices as _known_devices
+
+    profiles = list(profiles or ())
+    if device is not None and not any(p_.name == device for p_ in profiles):
+        raise DeidError("device_unknown", f"профілю апарата «{device}» немає в configs/devices/")
     src, dst, ids_csv = Path(src), Path(dst), Path(ids_csv)
     private_csv = Path(private_csv) if private_csv else ids_csv.with_name("ceph_private.csv")
     salt_csv = Path(salt_csv) if salt_csv else ids_csv.with_name("ceph_salt_private.csv")
@@ -845,7 +855,8 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
     now = dt.datetime.now().isoformat(timespec="seconds")
     summary = {"imported": 0, "already": 0, "restored": 0, "skipped": 0, "errors": 0, "rows": [], "skips": {}}
     n_img = 0
-    ctx = {"dst": dst, "pend": pend, "salt": salt, "known_devices": known_devices, "band": magnification_band}
+    ctx = {"dst": dst, "pend": pend, "salt": salt, "band": magnification_band, "profiles": profiles, "device": device,
+           "known_devices": frozenset(known_devices) | _known_devices(profiles)}
     for ci, case in enumerate(discover_cases(src), 1):
         tmp = None
         try:
@@ -935,7 +946,7 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
                 log(f"[план] {where}: відновити рядок маніфесту {prev['anon_id']}_{prev['tag']}")
                 return None
             # огляд кроку 2 (6): копія є, а рядка маніфесту немає — відновити його з оригіналу
-            orig, blocks, raw, man, model, dkey = _describe(f, ctx)
+            orig, blocks, raw, man, model, dkey, _prof = _describe(f, ctx)
             row = _manifest_row(prev["anon_id"], prev["tag"], _names(prev["anon_id"], prev["tag"], orig.format),
                                 orig, blocks, man, model, dkey, "same_file", list(blocks["notes"]))
             if found.parent != pend:
@@ -947,8 +958,10 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
     if dry_run:
         try:
             o_ = read_image(f.path)
-            b_ = input_blocks(o_, ctx["band"])
-            what = f"{o_.format} {o_.width_px}×{o_.height_px}, масштаб — {b_['scale'].get('method', 'none')}"
+            p_, _pn = _match(o_, ctx)
+            b_ = input_blocks(o_, ctx["band"], p_)
+            what = (f"{o_.format} {o_.width_px}×{o_.height_px}, масштаб — {b_['scale'].get('method', 'none')}"
+                    + (f", профіль апарата — {p_.name}" if p_ is not None else ""))
         except ImageReadError as e:
             what = f"не прочитано ({e.code})"
         log(f"[план] {where}: {what}; ID — {how if anon else 'новий'}")
@@ -994,15 +1007,25 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
            if "id_by_name_unverified" in extra_notes else "")
         + ("; PatientID збігається з назвою іншої справи таблиці — перевірте, чий це знімок"
            if "patient_id_is_other_case" in extra_notes else "")
+        + (f"; профіль апарата — {row['device_profile']}" if row.get("device_profile") else "")
         + f"; вшитий текст не перевірено ({PENDING_DIR}/)")
     return "imported", row, anon
+
+
+def _match(orig, ctx: dict):
+    """Профіль апарата знімка (крок 3): названий лікарем (``--device``) чи впізнаний за заголовком; позначки."""
+    from .devices import match_profile
+
+    return match_profile(ctx.get("profiles") or (), orig.meta, orig.width_px, orig.height_px, ctx.get("device"))
 
 
 def _describe(f: Found, ctx: dict):
     orig = read_image(f.path)
     if orig.sha256 != f.sha256:
         raise DeidError("source_changed", "файл змінився під час імпорту")
-    blocks = input_blocks(orig, ctx["band"])
+    prof, pnotes = _match(orig, ctx)
+    blocks = input_blocks(orig, ctx["band"], prof)
+    blocks["notes"] = sorted(set(blocks["notes"]) | set(pnotes))
     hdr = f.header
     raw = {"manufacturer": _hdr_str(hdr, "Manufacturer"), "model": _hdr_str(hdr, "ManufacturerModelName"),
            "serial": _hdr_str(hdr, "DeviceSerialNumber")}
@@ -1012,7 +1035,7 @@ def _describe(f: Found, ctx: dict):
     model = free_text_value(salt, "model", raw["model"], known)
     dkey = device_key(salt, raw["manufacturer"], raw["model"], raw["serial"], orig.height_px, orig.width_px) \
         if orig.format == "dicom" else ""
-    return orig, blocks, raw, man, model, dkey
+    return orig, blocks, raw, man, model, dkey, prof
 
 
 def _blocks_equal(bo: dict, bc: dict, ignore_iod: bool) -> bool:
@@ -1027,7 +1050,7 @@ def _import_one(f: Found, anon, tag, how, ctx, extra_notes) -> tuple[dict, dict,
     огляд кроку 2, 6); копію прочитано назад: показ, блоки image / scale і щільність — як в оригіналу."""
     pend = ctx["pend"]
     data = f.path.read_bytes()
-    orig, blocks, raw, man, model, dkey = _describe(f, ctx)
+    orig, blocks, raw, man, model, dkey, prof = _describe(f, ctx)
     if hashlib.sha256(data).hexdigest() != f.sha256:
         raise DeidError("source_changed", "файл змінився під час імпорту")
     notes = list(blocks["notes"]) + list(extra_notes)
@@ -1054,7 +1077,7 @@ def _import_one(f: Found, anon, tag, how, ctx, extra_notes) -> tuple[dict, dict,
                 not np.allclose(chk.display, orig.display, atol=1e-6, rtol=0.0):
             raise DeidError("copy_check_failed", "копія показується не так, як оригінал — не записано")
         ignore_iod = bool({"sop_class_from_file_meta", "sop_class_set_to_secondary_capture"} & set(notes))
-        if orig.format == "dicom" and not _blocks_equal(blocks, input_blocks(chk, ctx["band"]), ignore_iod):
+        if orig.format == "dicom" and not _blocks_equal(blocks, input_blocks(chk, ctx["band"], prof), ignore_iod):
             raise DeidError("copy_check_failed", "копія дає інші блоки файлу точок, ніж оригінал — не записано")
         d2 = chk.meta.get("density")
         if density is not None and (d2 is None or bool(d2["absolute"]) != bool(density["absolute"])
@@ -1065,6 +1088,8 @@ def _import_one(f: Found, anon, tag, how, ctx, extra_notes) -> tuple[dict, dict,
         files[1][0].write_bytes(png_bytes(np.round(np.clip(orig.display, 0.0, 1.0) * 255.0).astype(np.uint8)))
         stub = {"format": "dentalceph-landmarks", "version": LANDMARKS_VERSION, "case_id": anon, "study": tag,
                 "image": {**blocks["image"], "sha256": copy_sha}, "scale": blocks["scale"], "landmarks": {}}
+        if dkey:
+            stub["image"]["device_key"] = dkey          # Л5: device-g збирає знімки одного апарата за цим ключем
         pat = patient_block(hdr, f.date)
         if pat:
             stub["patient"] = pat

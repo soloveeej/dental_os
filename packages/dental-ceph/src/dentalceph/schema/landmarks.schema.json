@@ -26,7 +26,7 @@
     "case_id": {
       "type": "string",
       "pattern": "^[A-Z0-9]{4,32}$",
-      "description": "Знеособлений ID (як у dental-ct і aligner-seg), лише A–Z і 0–9"
+      "description": "Знеособлений ID (як у dental-ct і aligner-seg), лише A–Z і 0–9; новий ID модуль дає з хоч однією літерою (самі цифри читалися б як номер картки), але ID лише з цифр зі спільної таблиці (його може видати aligner-seg) — той самий пацієнт, тож приймається"
     },
     "study": {
       "type": "string",
@@ -132,6 +132,14 @@
             null
           ],
           "description": "Тип об'єкта DICOM (І1): у DX ImagerPixelSpacing обов'язковий (тип 1) — без нього експорт обрізаний (позначка); у SC його немає взагалі (є NominalScannedPixelSpacing і макрос калібрування)"
+        },
+        "device_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{16}$",
+          "description": "Ключ апарата (Л5, Р2): солоний sha256 виробника, моделі, серійного номера й розміру кадру — той самий, що в маніфесті; за ним device-g збирає знімки одного апарата. Сіль — лише в клініці (етап 2, крок 2)"
         }
       }
     },
@@ -300,6 +308,22 @@
           "minItems": 2,
           "maxItems": 2,
           "description": "DICOM (0018,2010) NominalScannedPixelSpacing як є — крок на оцифрованій плівці (мм плівки зі збільшенням). Обробляється як ImagerPixelSpacing (І1): дорівнює PixelSpacing — потрібне M або лінійка; відношення в межах 1,08–1,16 — клас B з позначкою; клас C через відсутність тегів — лише коли немає ні його, ні ImagerPixelSpacing, ні типу калібрування"
+        },
+        "device_profile": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9_]{1,64}$",
+          "description": "Профіль апарата (configs/devices/<name>.yaml, етап 2, крок 3), що доповнив масштаб, D чи g"
+        },
+        "device_profile_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "sha256 файлу профілю — яка саме його версія"
         }
       },
       "if": {
@@ -745,6 +769,48 @@
           "required": [
             "study"
           ]
+        }
+      }
+    },
+    {
+      "description": "Ключ і профіль апарата — з формату 1.1 (етап 2)",
+      "if": {
+        "properties": {
+          "version": {
+            "const": "1.0"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "then": {
+        "properties": {
+          "image": {
+            "not": {
+              "required": [
+                "device_key"
+              ]
+            }
+          },
+          "scale": {
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "device_profile"
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "device_profile_sha256"
+                  ]
+                }
+              }
+            ]
+          }
         }
       }
     }

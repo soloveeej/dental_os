@@ -96,9 +96,9 @@ def ar_beyond_limit(shift, limit, e=None, L=None) -> np.ndarray:
 
 @dataclass
 class Projection:
-    g_spec: tuple                 # ("fixed", array) | ("uniform", lo, hi)
-    g_det: np.ndarray             # value for the deterministic output (known g, else the fallback 0.5)
-    g_source: str                 # input | cbct_synthetic | unknown
+    g_spec: tuple                 # ("fixed", array) | ("uniform", lo, hi) | ("grid",) — Л5, g_log_prior
+    g_det: np.ndarray             # value for the deterministic output (known g, else the fallback 0.5; Л5 — prior mean)
+    g_source: str                 # input | cbct_synthetic | unknown | device_prior
     d_spec: tuple                 # ("fixed", value) | ("uniform", lo, hi)
     d_det: float
     d_source: str                 # input | unknown
@@ -110,6 +110,8 @@ class Projection:
     g_fit: bool = True            # З3: estimate g of an unknown device with the rotation
     scale_rel_sd: float = 0.0     # І3: σ of the rough scale (mm not trusted, working units per mm from U1 / S–N)
     center_anchor: np.ndarray | None = None   # the point the central ray is offset from in mm (Po), working units
+    g_log_prior: np.ndarray | None = None     # Л5: log density of the device's g on the grid of І5 (doubling._grid(2))
+    g_prior_info: dict | None = None          # Л5: where the prior comes from (device key, images, D) — for the report
 
     @property
     def geometric_zero(self) -> bool:
@@ -123,6 +125,8 @@ class Projection:
         from Po here; ω, asymmetry and the point σ where they are used)."""
         if self.g_spec[0] == "fixed":
             g = np.broadcast_to(np.asarray(self.g_spec[1], float), (n, 2)).copy()
+        elif self.g_spec[0] == "grid":
+            g = sample_g_grid(rng, self.g_log_prior, n)                 # Л5: g of the device, not U(0, 1)
         else:
             g = rng.uniform(self.g_spec[1], self.g_spec[2], (n, 2))
         dsrc = np.full(n, float(self.d_spec[1])) if self.d_spec[0] == "fixed" else \
@@ -143,13 +147,27 @@ class Projection:
 
     def report(self, coords) -> dict:
         return {"g": [float(x) for x in self.g_det], "g_source": self.g_source,
-                "g_range": None if self.g_spec[0] == "fixed" else [float(self.g_spec[1]), float(self.g_spec[2])],
+                "g_range": [float(self.g_spec[1]), float(self.g_spec[2])] if self.g_spec[0] == "uniform" else None,
                 "source_to_midsagittal_mm": self.d_det, "source_to_midsagittal_source": self.d_source,
                 "source_to_midsagittal_range_mm": None if self.d_spec[0] == "fixed"
                 else [float(self.d_spec[1]), float(self.d_spec[2])],
                 "central_ray": self.center_source,
                 "central_ray_point": None if self.center is None else coords(self.center),
                 "horizontal": self.horizontal}
+
+
+def sample_g_grid(rng: np.random.Generator, log_density, n: int) -> np.ndarray:
+    """Л5: n draws of g from a density on the grid of І5 — a node by its cell's mass (trapezoid cells: half at the box
+    edges), then uniformly within its cell: [x − h/2, x + h/2], at the box edges the half cell inside it (огляд кроку
+    3, 11: clipping a whole cell piled the draws on g = 0 and 1)."""
+    step = 1.0 / (D.G_GRID - 1)
+    pts, _ = D._grid(2)
+    lp = np.asarray(log_density, float)
+    mass = np.exp(lp - lp.max()) * D._cell_weights()
+    idx = rng.choice(len(mass), size=n, p=mass / mass.sum())
+    x = pts[idx]
+    lo, hi = np.maximum(x - step / 2.0, 0.0), np.minimum(x + step / 2.0, 1.0)
+    return lo + (hi - lo) * rng.uniform(0.0, 1.0, (n, 2))
 
 
 def head_horizontal(cfg, pts: dict, uncertain: set) -> tuple[float, str]:
@@ -166,16 +184,23 @@ def head_horizontal(cfg, pts: dict, uncertain: set) -> tuple[float, str]:
 
 
 def projection(cfg, doc: dict, pts: dict, uncertain: set, frame, unit_per_mm: float | None,
-               rough_rel_sd: float = 0.0) -> Projection:
+               rough_rel_sd: float = 0.0, g_prior: dict | None = None) -> Projection:
+    """``g_prior`` (Л5): the device's posterior of g from its other images (device_prior.prior_for_case) — used only
+    when g is not known (a known g of the input or a CBCT-synthesised ceph wins)."""
     g = cfg.geometry
     pr = g["projection"]
     img, sc = doc["image"], doc.get("scale") or {}
+    g_lp, g_info = None, None
     if img.get("acquisition") == "cbct_synthetic":
         gv = np.asarray(pr["cbct_synthetic_g"], float)
         g_spec, g_src = ("fixed", gv), "cbct_synthetic"
     elif sc.get("projection_g") is not None:
         gv = np.asarray(sc["projection_g"], float)
         g_spec, g_src = ("fixed", gv), "input"
+    elif g_prior is not None:
+        g_lp, g_info = np.asarray(g_prior["log_density"], float), g_prior.get("info")
+        gv = np.asarray(D.g_prior_moments(g_lp)["mean"], float)
+        g_spec, g_src = ("grid",), "device_prior"
     else:
         lo, hi = pr["g"]["unknown_range"]
         gv = np.full(2, float(pr["g"]["deterministic"]))
@@ -200,8 +225,9 @@ def projection(cfg, doc: dict, pts: dict, uncertain: set, frame, unit_per_mm: fl
         csrc = f"{cr['from']}_offset"
         anchor = np.asarray(pts[cr["from"]], float)
     return Projection(g_spec, gv, g_src, d_spec, dv, d_src, center, ccov, csrc, alpha, horiz,
-                      g_fit=bool(pr["g"].get("fit", True)) and g_src == "unknown",
-                      scale_rel_sd=float(rough_rel_sd or 0.0), center_anchor=anchor)
+                      g_fit=bool(pr["g"].get("fit", True)) and g_src in ("unknown", "device_prior"),
+                      scale_rel_sd=float(rough_rel_sd or 0.0), center_anchor=anchor, g_log_prior=g_lp,
+                      g_prior_info=g_info)
 
 
 # ---------------------------------------------------------------------------- half-widths h (Ж1, З3, З8)
@@ -708,9 +734,15 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
     undetermined = {}
     center = proj.center if proj.center is not None else (np.zeros(2) if proj.geometric_zero else None)
     lost_ray = False
-    g_var = proj.g_det if not proj.g_fit else np.full(2, G_RMS)
-    # g of an unknown device that is NOT fitted (projection.g.fit: false): its own U(0, 1) spread enters σ
-    g_sd_unfit = math.sqrt(1.0 / 12.0) if (proj.g_source == "unknown" and not proj.g_fit) else 0.0
+    g_mom = D.g_prior_moments(proj.g_log_prior) if proj.g_spec[0] == "grid" else None
+    # the scale of the D and c terms: a known g, else the RMS of its prior (U(0, 1): √⅓; Л5 — of the device's posterior)
+    g_var = proj.g_det if not proj.g_fit else (np.asarray(g_mom["rms"], float) if g_mom else np.full(2, G_RMS))
+    # the likelihood of g kept for the device (К5) — always with the σ of the uniform prior: it must not depend on
+    # whether a device prior took part in this measurement (Л5), or the device's file would drift with every round
+    g_var_ref = proj.g_det if not proj.g_fit else np.full(2, G_RMS)
+    # g of an unknown device that is NOT fitted (projection.g.fit: false): its own spread enters σ
+    g_sd_unfit = (math.sqrt(1.0 / 12.0) if proj.g_source == "unknown" else float(np.mean(g_mom["sd"])) if g_mom
+                  else 0.0) if not proj.g_fit else 0.0
     present = [c for c in cfg.landmarks if c in pts and cfg.landmarks[c].get("bilateral")]
     ar_code = ((g.get("ar_shift") or {}).get("ramus") or ["Ar", "RP"])[0]
 
@@ -779,8 +811,8 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
         # К5: for the likelihood of g kept for the device, D is ONE for all images of the device (the doubling sees
         # only g / D) — its uncertainty enters once on the device's result, not in σ of each image (where it would
         # shrink as 1/√N when the images are combined)
-        gsd_img_g = D.geometric_sd(h["mu"], r, g_var, ("fixed", proj.d_det), np.sqrt(np.diag(proj.center_cov)) / k,
-                                   g_sd=g_sd_unfit)
+        gsd_img_g = D.geometric_sd(h["mu"], r, g_var_ref, ("fixed", proj.d_det),
+                                   np.sqrt(np.diag(proj.center_cov)) / k, g_sd=g_sd_unfit)
         cov_m_g = np.diag(info["asym"] ** 2 + _head_var(np.diag(gsd_img_g ** 2), proj.alpha_deg))
         # error of the separation for the tied ω of a single pair (И4 г): contours + asymmetry, image frame; the
         # geometry (g, D, c) is drawn explicitly there
@@ -848,7 +880,8 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
             (proj.g_det if not proj.g_fit else np.full(2, 0.5))
         fit = D.fit_rotation(fit_pairs, proj.alpha_deg, flags_deg, chi2_test=chi2_test, ambiguity=ambiguity,
                              estimate_tilt=tilt, refine_h=joint, g_fixed=g_fix,
-                             g_prior="normal" if g_prior == "normal_stand_in" else "uniform", g_free=(True, True))
+                             g_prior="normal" if g_prior == "normal_stand_in" else "uniform", g_free=(True, True),
+                             g_log_prior=proj.g_log_prior if proj.g_spec[0] == "grid" else None)
         # К2: the level and the 10° rule by the point estimate — the larger of the plausible solutions (З2 is for
         # solutions the data cannot choose between), not widened by a continuous uncertainty.  With the rough scale
         # (І3) ψ and φ in degrees are ±σ of it (ω ∝ 1/f): that band is in the reported range (``scale_range_deg``,
@@ -941,7 +974,9 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                              "(добуток правдоподібностей g усіх знімків на сітці 0…1 за всіма комбінаціями сторін, одне "
                              "D на апарат)") if determined else
                             ("з цих пар g визначається не повністю (уздовж частини напрямків χ² змінюється менше, ніж на "
-                             "Δχ² неоднозначності) — діапазон ротації взято за всіма такими g з 0…1 (рівномірне апріорне); "
+                             "Δχ² неоднозначності) — діапазон ротації взято за всіма такими g "
+                             + ("з апостеріорним g апарата (Л5)" if fit["g"]["prior"] == "device_grid" else
+                                "з 0…1 (рівномірне апріорне)") + "; "
                              + ("для накопичення по апарату знімок дає обмеження на одну комбінацію g_x і g_y "
                                 "(правдоподібність збережено повністю)" if rank_g == 1 else
                                 "для накопичення по апарату правдоподібність g збережено повністю (мала вага)"
@@ -994,7 +1029,8 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
             flags.append("projection_error_applied")
         if not joint:
             flags.append("rotation_asymmetry_not_separated")
-            g_txt = "g ~ U(0, 1)" if proj.g_spec[0] == "uniform" else "g апарата"
+            g_txt = {"uniform": "g ~ U(0, 1)", "grid": "g з апостеріорного розподілу апарата (Л5)"}.get(
+                proj.g_spec[0], "g апарата")
             if lone_ar:
                 flags.append("tilt_not_estimated")
                 messages.append(f"Два контури лише в {names}: ψ — з розходження вздовж контуру основи (одне число), "
@@ -1030,6 +1066,29 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                   for sl in fit["solutions"] if sl["plausible"] for pt in sl["region"]] if fit
                  else [(best, np.asarray(proj.g_det, float))])
     rotation["g_used"] = {"value": [float(x) for x in g_report], "source": g_rep_src}
+    if proj.g_spec[0] == "grid":
+        # Л5: the device's posterior of g as the prior of this image — and the conflict check: the image's own
+        # likelihood of g (its components, without any prior) and the device's both have a 95 % region on the grid; when
+        # they do not touch, this image does not fit the device (another device, another set-up) — measure_case then
+        # measures it again with the uniform prior.  A flat own likelihood covers the whole box: no conflict
+        dev_mask = D.hpd_mask(proj.g_log_prior, 0.95)
+        mom = D.g_prior_moments(proj.g_log_prior)
+        conflict, own_share, log10_bf = False, None, None
+        comps_own = (fit["g"].get("components") if fit is not None else None) or None
+        if comps_own:
+            ll_own, n_own = D.g_log_likelihood([{"components": comps_own, "d_ref_mm": proj.d_det}], proj.d_det)
+            if n_own:
+                own_mask = D.hpd_mask(D.grid_log_density(ll_own), 0.95)
+                own_share = float(own_mask.mean())
+                conflict = not bool(np.any(own_mask & dev_mask))
+                log10_bf = D.g_log10_bayes_factor(ll_own, proj.g_log_prior)     # for the report only, no threshold
+        # in_fit — the deterministic fit used it too (g free on both axes); otherwise only the Monte Carlo draws g from
+        # it (огляд кроку 3, 9: a lone pair under the comparison rule single_pair_omega ≠ tied fixes g in the fit)
+        in_fit = bool(fit is not None and fit["g"].get("prior") == "device_grid")
+        rotation["g_prior"] = {**(proj.g_prior_info or {}), "source": "device_grid", "used": True, "in_fit": in_fit,
+                               "mean": [float(x) for x in mom["mean"]], "sd": [float(x) for x in mom["sd"]],
+                               "region95_share": float(dev_mask.mean()), "own_region95_share": own_share,
+                               "log10_bayes_factor": log10_bf, "conflict": conflict}
 
     # ------------------------------------------------------------------ pairs: one orientation, σ of the midpoint
     for code, info in pair_info.items():
@@ -1788,6 +1847,8 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
             target.append("central_ray_from_Po_offset")
         if proj.g_source == "unknown":
             target.append("projection_g_unknown")
+        elif proj.g_source == "device_prior":
+            target.append("projection_g_device_prior")
         if proj.d_source == "unknown" and not proj.geometric_zero:
             target.append("source_distance_unknown")
         if proj.horizontal != "FH":

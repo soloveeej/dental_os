@@ -307,9 +307,11 @@ def _grid(q: int):
     return np.stack([gx.ravel(), gy.ravel()], axis=1), np.outer(wt, wt).ravel()
 
 
-def _profile(s, h, g_fix_val, free_mask, d, w, ex, ey, Bw, estimate_tilt, h_term, prior, det_thr=4.0):
+def _profile(s, h, g_fix_val, free_mask, d, w, ex, ey, Bw, estimate_tilt, h_term, prior, det_thr=4.0,
+             log_prior=None):
     """І5: at fixed signs and h the model is linear in (ω, g) — ω integrated analytically (flat prior), the free g
-    over the box [0, 1] on a grid (uniform prior; the former normal stand-in when ``prior`` is given).
+    over the box [0, 1] on a grid (uniform prior; the former normal stand-in when ``prior`` is given; Л5: the log
+    density of the device's posterior of g on the same grid, ``log_prior``, when both axes are free).
     Returns the profile of the solution: grid points, their χ², the evidence (log), the affine ω*(g), the moments
     of g, the unconstrained estimate of g without any prior (for accumulating it by device, З3)."""
     Xo, Xg, y, ww = _design(s, h, d, w, ex, ey, Bw, estimate_tilt)
@@ -325,8 +327,11 @@ def _profile(s, h, g_fix_val, free_mask, d, w, ex, ey, Bw, estimate_tilt, h_term
     c0 = float(yy @ Pm @ yy)
     pts, wt = _grid(len(free))
     chi = c0 - 2.0 * pts @ bvec + np.einsum("mi,ij,mj->m", pts, H, pts) + h_term
-    if prior is not None and free:
+    with_prior = log_prior is not None and len(free) == 2
+    if prior is not None and free and not with_prior:      # огляд кроку 3 (9): the device's prior replaces the stand-in
         chi = chi + (((pts - prior[0]) / prior[1]) ** 2).sum(1)
+    if with_prior:                               # Л5: −2 log p(g) of the device, normalised on the box
+        chi = chi - 2.0 * np.asarray(log_prior, float)
     a0 = Finv @ (Xo.T @ (ww * yy))
     Mg = Finv @ (Xo.T @ (ww[:, None] * Xf)) if free else np.zeros((Xo.shape[1], 0))
     ev = np.linalg.eigvalsh(F)
@@ -354,7 +359,7 @@ def _profile(s, h, g_fix_val, free_mask, d, w, ex, ey, Bw, estimate_tilt, h_term
                 for c2, j2 in enumerate(free):
                     unc["cov"][j][j2] = float(Hinv[c, c2])
     return {"pts": pts, "wt": wt, "chi": chi, "a0": a0, "Mg": Mg, "free": free, "logdet_F": logdet, "H": H,
-            "bvec": bvec, "c0": c0, "h_term": float(h_term),
+            "bvec": bvec, "c0": c0, "h_term": float(h_term), "with_prior": with_prior,
             "rank": rank, "rank_det": rank_det, "unconstrained": unc, "g_fix": np.asarray(g_fix_val, float)}
 
 
@@ -435,7 +440,7 @@ def _full_g(prof, gpts):
 
 def fit_rotation(pairs: list, alpha_deg: float, flags_deg: dict, *, chi2_test: float = 5.99, ambiguity: float = 4.0,
                  estimate_tilt: bool = True, refine_h: bool = True, g_fixed=None, g_prior: str = "uniform",
-                 g_free=(True, True), max_pairs: int = 12) -> dict:
+                 g_free=(True, True), max_pairs: int = 12, g_log_prior=None) -> dict:
     """Head rotation from structures with two contours (Ж1; З1–З3; И5; І5).
 
     Model per pair (working mm): d = s·2h·(g ⊙ r / D + ω), ω = (sin ψ, sin φ) in the head (FH) frame; g per image
@@ -459,7 +464,12 @@ def fit_rotation(pairs: list, alpha_deg: float, flags_deg: dict, *, chi2_test: f
     plausible ones (the level by the larger, «ambiguous»), the reported ω, ψ, φ, g, h and sides are those of the
     smallest plausible rotation (З2).  Each pair of the best fit is tested: χ² of its residual (2 degrees of
     freedom, 1 for a 1-D pair, at the level of ``chi2_test``) above it → «asymmetry or contour error» (З1); not
-    for a single pair.  The result does not depend on the order of the two contours in the input."""
+    for a single pair.  The result does not depend on the order of the two contours in the input.
+    Л5: ``g_log_prior`` — the device's posterior of g from its other images (log density on the grid of І5,
+    ``grid_log_density``) replaces the uniform prior of the box in the integral (evidence, posterior of g and ω); the
+    deterministic point is then the posterior mode on the grid and the region of the ranges — the grid points within
+    Δχ² < ``ambiguity`` of it (data and prior), instead of the flat set of the data; ``determined`` stays the data's.
+    The likelihood of g kept for the device (``components``) never includes it."""
     n = len(pairs)
     if not 1 <= n <= max_pairs:
         raise ValueError(f"fit_rotation: 1…{max_pairs} pairs, got {n}")
@@ -529,12 +539,14 @@ def fit_rotation(pairs: list, alpha_deg: float, flags_deg: dict, *, chi2_test: f
         groups.append(grp)
         by_key[key] = grp
     sols = []
+    use_grid = g_log_prior is not None and fit_g and bool(np.all(free_mask))
     for grp in groups:
         k = grp["k"]
         prof = _profile(S[k], h[k], g[k], free_mask, d, w, ex, ey, Bw, estimate_tilt, float(hterm[k]), prior,
-                        det_thr=ambiguity)
+                        det_thr=ambiguity, log_prior=g_log_prior if use_grid else None)
         chi = prof["chi"]
-        cmin = float(min(chi.min(), obj[k]))
+        # with the device prior χ² carries −2 log p(g): the box minimum of the data alone is not comparable
+        cmin = float(chi.min()) if prof["with_prior"] else float(min(chi.min(), obj[k]))
         lp = -0.5 * (chi - cmin)
         pw = np.exp(lp) * prof["wt"]
         Ig = float(pw.sum())
@@ -550,7 +562,21 @@ def fit_rotation(pairs: list, alpha_deg: float, flags_deg: dict, *, chi2_test: f
         # flat set (З2); the region — that point and the vertices of the flat set (ω is affine on it, so its
         # extremes are there), for the ranges
         verts, determined = _flat_set(prof, g[k])
-        if determined:
+        if prof["with_prior"]:
+            # Л5: the posterior mode of g on the grid, the region — every node within Δχ² < ambiguity of it (data and
+            # prior); ω is affine in g, so its extremes over the region are among the nodes with the extreme ω
+            # components or the largest |ω|
+            i0 = int(np.argmin(chi))
+            det_g = _full_g(prof, prof["pts"][i0:i0 + 1])[0]
+            det_om = _omega_at(prof, prof["pts"][i0:i0 + 1], dw)[0]
+            sel = np.flatnonzero(chi - chi[i0] < ambiguity)
+            om_sel = _omega_at(prof, prof["pts"][sel], dw)
+            keep_i = {int(np.argmin(om_sel[:, 0])), int(np.argmax(om_sel[:, 0])), int(np.argmin(om_sel[:, 1])),
+                      int(np.argmax(om_sel[:, 1])), int(np.argmax((om_sel ** 2).sum(1)))}
+            idx = sel[sorted(keep_i)]
+            region_om = np.concatenate([det_om[None], _omega_at(prof, prof["pts"][idx], dw)])
+            region_g = np.concatenate([det_g[None], _full_g(prof, prof["pts"][idx])])
+        elif determined:
             det_om, det_g = om[k].copy(), g[k].copy()
             region_om, region_g = det_om[None], det_g[None]
         else:
@@ -686,7 +712,7 @@ def fit_rotation(pairs: list, alpha_deg: float, flags_deg: dict, *, chi2_test: f
         "g": {"value": [float(rep["g"][0]), float(rep["g"][1])], "se": rep["g_se"], "fitted": fit_g,
               "fitted_axes": [bool(x) for x in free_mask], "determined": bool(rep["determined"]),
               "unconstrained": unc_dominant, "components": components,
-              "prior": "normal_stand_in" if prior is not None else "uniform"},
+              "prior": "device_grid" if use_grid else "normal_stand_in" if prior is not None else "uniform"},
         "h_mm": {p["code"]: float(x) for p, x in zip(pairs, h[kr])},
         # sign of every pair relative to the INPUT d: reported solution and all plausible ones (far − near = s·d)
         "signs": {p["code"]: int(S[kr][i] * canon[i]) for i, p in enumerate(pairs)},
@@ -779,6 +805,81 @@ def _shortest_interval(t, dens, level: float = 0.95, fine: int = 4001):
     return [0.0 if lo_ < 1e-3 else lo_, 1.0 if hi_ > 1.0 - 1e-3 else hi_]
 
 
+def g_log_likelihood(estimates, d_device_mm: float, pts=None) -> tuple[np.ndarray, int]:
+    """К5, Л5: the log of the product of the images' likelihoods of g at the points ``pts`` (default the grid of І5),
+    g at the device's D — an image kept at its own D (``d_ref_mm``) is rescaled, g_i = g · D_i / D_dev (the doubling
+    sees only g / D).  Per image the sum over its combinations of sides of exp(log_weight − χ²_k(g)/2).  Returns
+    (log L, the number of images that carry a likelihood)."""
+    if pts is None:
+        pts = _grid(2)[0]
+    LL = np.zeros(len(pts))
+    n = 0
+    for e in estimates:
+        comps = _as_components(e)
+        if not comps:
+            continue
+        d_i = (e or {}).get("d_ref_mm")
+        a = (float(d_i) / float(d_device_mm)) if d_i else 1.0
+        terms = np.array([float(c_["log_weight"]) - 0.5 * component_chi2(c_, pts * a) for c_ in comps])
+        top = terms.max(0)
+        LL += top + np.log(np.exp(terms - top).sum(0))
+        n += 1
+    return LL, n
+
+
+def grid_log_density(log_lik) -> np.ndarray:
+    """Л5: a log likelihood on the grid of І5 → a log density on [0, 1]² (the uniform prior once, Simpson weights):
+    Σ exp(·) · w = 1."""
+    _, wt = _grid(2)
+    ll = np.asarray(log_lik, float)
+    m = float(np.max(ll))
+    return ll - m - math.log(float(np.sum(np.exp(ll - m) * wt)))
+
+
+def _cell_weights() -> np.ndarray:
+    """The cells of the grid of І5 on [0, 1]²: trapezoid (a half cell at the box edges) — what a node stands for when
+    the mass is counted node by node (огляд кроку 3, 11: Simpson's alternating 4/3 and 2/3 put 92–98 % of the mass
+    in a «95 %» region of a sharp density)."""
+    step = 1.0 / (G_GRID - 1)
+    w1 = np.full(G_GRID, step)
+    w1[0] = w1[-1] = step / 2.0
+    return np.outer(w1, w1).ravel()
+
+
+def hpd_mask(log_density, level: float = 0.95) -> np.ndarray:
+    """Л5: the highest-density region on the grid of І5 holding ``level`` of the mass (trapezoid cells): nodes by
+    density from the top until the mass reaches the level — every node as dense as the last one too (a flat density
+    is the whole box, not an arbitrary 95 % of its nodes)."""
+    wt = _cell_weights()
+    dens = np.exp(np.asarray(log_density, float) - float(np.max(log_density)))
+    mass = dens * wt
+    order = np.argsort(-dens, kind="stable")
+    cum = np.cumsum(mass[order]) / float(mass.sum())
+    k = min(int(np.searchsorted(cum, level - 1e-12)), len(order) - 1)
+    return dens >= dens[order[k]] * (1.0 - 1e-9)
+
+
+def g_log10_bayes_factor(log_lik, log_density) -> float:
+    """Л5, for the report only: log10 of ∫ L·p / ∫ L·1 on the grid of І5 — how much better a density p of g (the
+    device's) explains an image's likelihood L of g than the uniform prior on [0, 1]²; 0 when the image says nothing
+    about g, negative when the image's g lies where the device's density is thin."""
+    _, wt = _grid(2)
+    ll = np.asarray(log_lik, float)
+    lik = np.exp(ll - float(np.max(ll))) * wt
+    num = float(np.sum(lik * np.exp(np.asarray(log_density, float))))
+    return float(np.log10(max(num, 1e-300) / float(np.sum(lik))))
+
+
+def g_prior_moments(log_density) -> dict:
+    """Л5: the mean, the RMS and the SD per axis of a density of g on the grid of І5."""
+    pts, wt = _grid(2)
+    p = np.exp(np.asarray(log_density, float) - float(np.max(log_density))) * wt
+    p /= p.sum()
+    mean = p @ pts
+    rms = np.sqrt(p @ pts ** 2)
+    return {"mean": mean, "rms": rms, "sd": np.sqrt(np.maximum(rms ** 2 - mean ** 2, 0.0))}
+
+
 def combine_g(estimates, d_device_mm: float | None = None, d_known: bool = False, d_range_mm=None,
               ambiguity: float = 4.0, determined_max_width: float = 0.5) -> dict:
     """К5 (З3, І5): g of one device from its images — the product of the images' likelihoods of g on ONE grid
@@ -811,12 +912,8 @@ def combine_g(estimates, d_device_mm: float | None = None, d_known: bool = False
     out["d_device_mm"] = d_dev
     t = np.linspace(0.0, 1.0, G_GRID)
     pts, wt = _grid(2)
-    LL = np.zeros(len(pts))
+    LL, _ = g_log_likelihood([{"components": comps, "d_ref_mm": d_i} for comps, d_i in items], d_dev, pts)
     for comps, d_i in items:
-        a = (float(d_i) / d_dev) if d_i else 1.0               # g of the image at its own D
-        terms = np.array([float(c_["log_weight"]) - 0.5 * component_chi2(c_, pts * a) for c_ in comps])
-        top = terms.max(0)
-        LL += top + np.log(np.exp(terms - top).sum(0))
         Hs = sum(np.asarray(c_["H"], float) for c_ in comps)
         for j in (0, 1):
             out["n_axis"][j] += int(Hs[j, j] > 0.0)
