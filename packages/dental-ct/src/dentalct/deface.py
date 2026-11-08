@@ -258,8 +258,10 @@ def _volume_problems(p: Path, rel: str) -> list[str]:
         sid = study_id_from_path(p)
     except StudyIdError:
         return [f"{rel}: not named by a study ID (raw names never leave)"]
-    meta = volmeta.read_sidecar(p) if (volmeta.sidecar_path(p)).is_file() and _read_json(volmeta.sidecar_path(p)) \
-        else None
+    try:
+        meta = volmeta.read_sidecar(p)
+    except volmeta.SidecarError as exc:
+        return [f"{rel}: no sidecar of this study next to it that the anonymiser wrote ({exc})"]
     if meta is None or meta.get("study_id") != sid.study_id:
         return [f"{rel}: no sidecar of this study next to it"]
     d = meta.get("deidentification") or {}
@@ -281,9 +283,9 @@ def _volume_problems(p: Path, rel: str) -> list[str]:
 
 
 # the fields the anonymiser (volmeta.sidecar) and the defacing write, and nothing else
-_SIDE_KEYS = {"schema_version", "study_id", "patient", "days_from_first_cbct", "device", "acquisition", "geometry",
+_SIDE_KEYS = {"schema_version", "study_id", "patient", "days_from_anchor", "device", "acquisition", "geometry",
               "deidentification"}
-_PATIENT_KEYS = {"sex", "age", "age_source"}
+_PATIENT_KEYS = {"sex", "age", "age_source", "age_status"}
 _DEFACING_KEYS = {"method", "volume_sha256", "labels_sha256", "labels_from", "segmentation_input_sha256",
                   "validation", "volume_file_sha256", "labels_file_sha256"}
 _NUMBERISH = re.compile(r"^[0-9.eE+\- \\]{0,32}$")
@@ -302,6 +304,8 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
 
     doc = _read_json(p)
     stem = p.name[: -len(".json")]
+    if isinstance(doc, dict) and doc.get("schema_version") in volmeta.OLD_SCHEMAS:
+        return [f"{rel}: a sidecar of an earlier format ({doc['schema_version']}): dentalct migrate, then deface again"]
     if not isinstance(doc, dict) or doc.get("schema_version") != volmeta.SCHEMA:
         return [f"{rel}: not a file the anonymiser or the defacing writes"]
     bad = []
@@ -314,10 +318,12 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
     pat = doc.get("patient") or {}
     if not isinstance(pat, dict) or set(pat) - _PATIENT_KEYS or pat.get("sex") not in (*volmeta.SEXES, None) or \
             not (pat.get("age") is None or volmeta.AGE.match(str(pat.get("age")))) or \
-            pat.get("age_source") not in ("birth_and_study_dates", "header_patient_age", None):
+            pat.get("age_source") not in ("birth_and_study_dates", "header_patient_age", None) or \
+            pat.get("age_status") not in volmeta.AGE_STATUSES or \
+            (pat.get("age_status") == "known") != (pat.get("age") is not None):
         bad.append("the patient's fields (only sex and age)")
-    days = doc.get("days_from_first_cbct")
-    if not (days is None or (isinstance(days, int) and not isinstance(days, bool) and days >= 0)):
+    days = doc.get("days_from_anchor")             # negative: a study older than the patient's anchor (R-ANON-07)
+    if not (days is None or (isinstance(days, int) and not isinstance(days, bool))):
         bad.append("the days")
     dev = doc.get("device") or {}
     known = known_device_strings()
@@ -379,7 +385,7 @@ def _manifest_problems(p: Path, rel: str, volumes: dict) -> list[str]:
             d["sex"] in ("", *volmeta.SEXES) and (d["age"] == "" or volmeta.AGE.match(d["age"])) and \
             all(_NUMBERISH.match(d[k]) for k in ("kvp", "tube_current_ma", "exposure_time_ms")) and \
             all(re.match(r"^[0-9.;e\-]*$", d[k]) for k in ("spacing_mm", "size_xyz", "fov_mm")) and \
-            re.match(r"^[A-Za-z0-9 \-]{0,40}$", d["pixel_type"]) and re.match(r"^\d*$", d["days_from_first_cbct"]) and \
+            re.match(r"^[A-Za-z0-9 \-]{0,40}$", d["pixel_type"]) and re.match(r"^-?\d+$|^$", d["days_from_anchor"]) and \
             d["paired_with_scans"] in ("", "yes") and \
             all(v == "" or _known(v, known) for v in (d["manufacturer"], d["model"])) and \
             _WARNINGS.match(d["warnings"])

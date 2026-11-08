@@ -52,7 +52,7 @@ def test_anonymize_pairs_and_strips(tmp_path, small_raw):
     pet = [r for r in rows if r.get("file") and r["file"].endswith(("cbct.nii.gz", "cbct2.nii.gz"))
            and not r["file"].startswith(("GLKF", "QWER"))]
     assert {r["tag"] for r in pet} == {"cbct", "cbct2"}
-    assert sorted(r["days_from_first_cbct"] for r in pet) == ["0", "196"]
+    assert sorted(r["days_from_anchor"] for r in pet) == ["0", "196"]     # anchor: the first registered study
     # nothing identifying in anything that may leave the clinic
     for p in share.iterdir():
         data = gzip.open(p).read() if p.suffix == ".gz" else p.read_bytes()
@@ -74,9 +74,16 @@ def test_anonymize_pairs_and_strips(tmp_path, small_raw):
     assert len(mapping.read_text().splitlines()) == n_rows
 
 
-def test_days_are_counted_from_the_first_study_whatever_the_order(tmp_path, small_raw):
-    """S11 (E17a): two case folders of one patient (linked by the PatientID of the scans' table) in one run, the
-    later study first - the days count from the earlier one for both; the sidecars say the same."""
+def _anchors(mapping):
+    return {r["anon_id"]: r["anchor_date"] for r in csv.DictReader(open(mapping, encoding="utf-8"))
+            if r["jaw"] == "anchor"}
+
+
+def test_days_count_from_the_anchor_set_by_the_first_registered_study(tmp_path, small_raw):
+    """R-ANON-07 (decision of 08.11.2026): two case folders of one patient (linked by the PatientID of the scans'
+    table) in one run, the later study first - the anchor is the date of the first study registered (a scan row
+    without an anchor gives none), set once in the ID table; the earlier study gets negative days; the sidecars
+    and the manifest say the same; the ID table keeps its old rows and gets the column."""
     exp = tmp_path / "export"
     write_dicom_series(small_raw, exp / "A_late", patient_name="Kovalenko^Olena", patient_id="777001",
                        study_date="20260310")
@@ -89,19 +96,25 @@ def test_days_are_counted_from_the_first_study_whatever_the_order(tmp_path, smal
     share = tmp_path / "share"
     rows = [r for r in anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None) if r.get("file")]
     assert {r["anon_id"] for r in rows} == {"GLKFXILD"} and len(rows) == 2
+    assert _anchors(clinic / "ids.csv") == {"GLKFXILD": "2026-03-10"}
+    table = list(csv.DictReader(open(clinic / "ids.csv", encoding="utf-8")))
+    assert table[0]["case"] == "777001" and table[0]["anchor_date"] == "" and len(table) == 4
     private = {r["file"]: r for r in csv.DictReader(open(clinic / "cbct_private.csv", encoding="utf-8"))}
     want = {f: str((dt.date(int(r["study_date"][:4]), int(r["study_date"][4:6]), int(r["study_date"][6:]))
-                    - dt.date(2025, 3, 10)).days) for f, r in private.items()}
-    assert sorted(want.values()) == ["0", "365"]
-    manifest = {r["file"]: r["days_from_first_cbct"] for r in csv.DictReader(open(share / "manifest_cbct.csv"))}
+                    - dt.date(2026, 3, 10)).days) for f, r in private.items()}
+    assert sorted(want.values()) == ["-365", "0"]
+    manifest = {r["file"]: r["days_from_anchor"] for r in csv.DictReader(open(share / "manifest_cbct.csv"))}
     assert manifest == want
     for f, days in want.items():
-        assert json.loads((share / f.replace(".nii.gz", ".json")).read_text())["days_from_first_cbct"] == int(days)
+        doc = json.loads((share / f.replace(".nii.gz", ".json")).read_text())
+        assert doc["schema_version"] == "ct_volume.v2" and doc["days_from_anchor"] == int(days)
+        assert "days_from_first_cbct" not in doc and not {"20260310", "2026-03-10"} & set(json.dumps(doc).split('"'))
 
 
 def test_a_later_export_of_the_same_case_never_overwrites_an_earlier_study(tmp_path, small_raw):
     """S11 (E17b): run 1 brings the 2026 study of a case folder, run 2 the same folder name with only the 2025
-    study - the second gets the next tag instead of overwriting the first, and the days of both are recounted."""
+    study - the second gets the next tag instead of overwriting the first.  R-ANON-07: the anchor stays the 2026
+    study's date, so the earlier study gets negative days and the first one's days never move."""
     clinic = tmp_path / "clinic"
     clinic.mkdir()
     share = tmp_path / "share"
@@ -118,9 +131,11 @@ def test_a_later_export_of_the_same_case_never_overwrites_an_earlier_study(tmp_p
               if r.get("file")]
     assert [r["tag"] for r in second] == ["cbct2"] and second[0]["anon_id"] == first[0]["anon_id"]
     assert vol.read_bytes() == before                                  # the 2026 study is still there, untouched
-    days = {r["file"]: r["days_from_first_cbct"] for r in csv.DictReader(open(share / "manifest_cbct.csv"))}
-    assert days == {first[0]["file"]: "365", second[0]["file"]: "0"}
-    assert json.loads(vol.with_name(vol.name.replace(".nii.gz", ".json")).read_text())["days_from_first_cbct"] == 365
+    days = {r["file"]: r["days_from_anchor"] for r in csv.DictReader(open(share / "manifest_cbct.csv"))}
+    assert days == {first[0]["file"]: "0", second[0]["file"]: "-365"}
+    side1 = vol.with_name(vol.name.replace(".nii.gz", ".json"))
+    assert json.loads(side1.read_text())["days_from_anchor"] == 0
+    assert _anchors(clinic / "ids.csv") == {first[0]["anon_id"]: "2026-03-10"}
     private = list(csv.DictReader(open(clinic / "cbct_private.csv", encoding="utf-8")))
     assert sorted(r["file"] for r in private) == sorted([first[0]["file"], second[0]["file"]])
     # the same study again: its own tag, no third file
@@ -207,7 +222,7 @@ def test_phi_audit_keeps_only_sex_age_and_intervals(tmp_path, small_raw):
     want_days = str((dt.date(2025, 3, 1) - dt.date(2024, 1, 15)).days)
     for f, row in manifest.items():
         sc = side[f]
-        assert sc["schema_version"] == "ct_volume.v1" and sc["study_id"] == f.removesuffix(".nii.gz")
+        assert sc["schema_version"] == "ct_volume.v2" and sc["study_id"] == f.removesuffix(".nii.gz")
         assert sc["deidentification"]["defaced"] is False
         assert (sc["patient"]["sex"] or "", sc["patient"]["age"] or "") == (row["sex"], row["age"])
         case = case_of[f]
@@ -217,7 +232,7 @@ def test_phi_audit_keeps_only_sex_age_and_intervals(tmp_path, small_raw):
             assert (row["sex"], row["age"]) == ("M", "119M")                # under 18: months
         else:
             assert (row["sex"], row["age"]) == ("", "045Y")                 # header age; sex X is not a DICOM code
-    a1 = sorted((manifest[f]["age"], manifest[f]["days_from_first_cbct"]) for f in manifest if case_of[f] == "A1")
+    a1 = sorted((manifest[f]["age"], manifest[f]["days_from_anchor"]) for f in manifest if case_of[f] == "A1")
     assert a1 == [("033Y", "0"), ("034Y", want_days)]
     # nothing identifying in anything that may leave the clinic - nor the birth date in the clinic's own table
     phi = [b"Kovalenko", b"Olena", b"Boyko", b"Shevchuk", b"777001", b"777002", b"777003", b"19900620",
@@ -371,7 +386,7 @@ def test_phi_audit_every_attribute_of_table_e1_1(tmp_path, small_raw):
     (row,) = _rows(share / "manifest_cbct.csv")
     assert (row["sex"], row["age"]) == ("F", "033Y")
     side = json.loads((share / row["file"].replace(".nii.gz", ".json")).read_text(encoding="utf-8"))
-    assert side["patient"] == {"sex": "F", "age": "033Y", "age_source": "birth_and_study_dates"}
+    assert side["patient"] == {"sex": "F", "age": "033Y", "age_source": "birth_and_study_dates", "age_status": "known"}
     for p in sorted(share.iterdir()) + sorted(clinic.iterdir()):
         data = gzip.open(p).read() if p.suffix == ".gz" else p.read_bytes()
         found = [t for t, mk in markers.items() if mk in data]
@@ -491,7 +506,7 @@ def test_predict_carries_the_sidecar(tmp_path, monkeypatch, phantom):
     monkeypatch.setattr(predict, "segment", fake_segment)
     inp = tmp_path / "in" / "ABCDEFGH_cbct.nii.gz"
     write_image(ph.raw(), inp)
-    doc = volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0", tech={},
+    doc = volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_anchor="0", tech={},
                           info=image_info(ph.raw()), age_source="birth_and_study_dates")
     write_json(volmeta.sidecar_path(inp), doc)
     assert volmeta.sidecar_path(inp).name == "ABCDEFGH_cbct.json"

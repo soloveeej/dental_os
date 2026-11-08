@@ -48,6 +48,14 @@ after its script passes a synthetic smoke run), human tasks in parallel. First t
 - Still open from the Phase 0 gate: the facts left blank in `docs/phase0/GATE.md` (GPU hours per month,
   clinic case types, export volume, reviewers, deadline); lawyer's answer on clinic scans (G-06).
 
+## Shared ID table (8.11.2026)
+G-36 (user's answer, R-ANON-07 of dental-ct): one anchor date per patient in `ids.csv` for all modules (a row
+`jaw = anchor`, new column `anchor_date`), set once and never moved; `manifest.csv` has `days_from_anchor` (negative
+for a scan older than the anchor; an earlier manifest is rewritten whole by the next run). Tests:
+`tests/test_anonymize.py` (18 passed; the whole suite `-m "not slow"`: 340 passed, 21 skipped without torch) and
+the repository's `tests/test_anchor_contract.py` (scan, CBCT and cephalogram of one patient anonymised separately
+give the right intervals). One run at a time holds the shared table (`ids.csv.lock`). Phase 2 work is unaffected.
+
 ## Decisions
 `docs/decisions.md`: U-01…U-10; D-01…D-26 accepted at the Phase 0 gate; G-01…G-18 gate answers;
 D-27…D-40 proposed in Phase 1 and recorded as accepted with the Phase 1 gate (G-30); G-19…G-24 Phase 1 gate
@@ -55,7 +63,7 @@ answers; D-39 (replicate checks); G-25 (duplicates in the official split); G-26 
 table); G-27 (T-20 from three seeds); G-28 (pod run approved); D-40 (main_v1 in the gate); G-29 (T-20
 approved); G-30 (Phase 1 gate closed, Phase 2 plan first); G-31 (T-03 reading); D-41 (default margins, closing
 note of the gate script); G-32…G-35 (Phase 2 plan approved: candidates, thresholds on the 600, pod run 2-1,
-human tasks).
+human tasks); G-36 (one anchor date per patient in the shared ID table, 8.11.2026).
 
 ## Next step
 1. The user starts pod run 2-1 (`docs/runpod_phase2_run1.md`; approved, ≈ 3.5 h, G-34) and sends

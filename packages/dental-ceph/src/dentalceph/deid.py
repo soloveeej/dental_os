@@ -24,7 +24,11 @@
   таблицями клініки (не в спільній теці — огляд кроку 2, 2) і переходить до спільної теки лише після підтвердження
   лікаря «тексту з даними пацієнта немає» чи зафарбовування позначених ним областей (``redact``).
 * Імена, дати, UID, назви файлів — лише в ``ceph_private.csv``; маніфест ``manifest_ceph.csv`` — апарат і параметри
-  знімка без дат, лише дні від першого знімка ТРГ пацієнта (рішення 30.10).  Повідомлення — без назв файлів і справ і
+  знімка без дат, лише дні від якоря пацієнта (R-ANON-07, рішення 08.11.2026; до нього — від першого знімка ТРГ,
+  рішення 30.10): одна дата на пацієнта в спільній таблиці ID — рядок ``jaw`` = ``anchor`` з ``anchor_date``, —
+  однакова для сканів, КПКТ і ТРГ; її ставить раз перший інструмент, якому вона потрібна (найраніша відома йому дата
+  знімка пацієнта; для нового пацієнта — дата першого зареєстрованого знімка з датою), і більше не змінює; старіший
+  знімок, знайдений пізніше, має від'ємні дні.  Повідомлення — без назв файлів і справ і
   без текстів винятків (у них бувають шляхи): номер знімка й справи в порядку обходу (``ceph_private.csv`` називає
   їх) і код.
 * Заготовка файлу точок ``<ID>_<знімок>_landmarks.json`` — блоки ``image`` і ``scale`` з метаданих оригіналу (крок 1),
@@ -33,6 +37,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import csv
 import datetime as dt
@@ -58,7 +63,9 @@ from . import __version__
 from .imageio import MAGNIFICATION_BAND, RASTER_MAGIC, ImageReadError, input_blocks, load_dicom, open_raster, read_image
 
 _ALPHABET = string.ascii_uppercase + string.digits
-MAPPING_FIELDS = ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"]      # як у dental-ct і aligner-seg
+# як у dental-ct і aligner-seg; рядок якоря — jaw = anchor (R-ANON-07, рішення 08.11.2026)
+MAPPING_FIELDS = ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at", "anchor_date"]
+ANCHOR_TAG = "anchor"
 PRIVATE_FIELDS = ["anon_id", "tag", "file", "status", "reason", "case", "source", "sha256", "patient_id",
                   "patient_name", "study_date", "study_uid", "series_uid", "sop_uid", "manufacturer", "model",
                   "device_serial", "anonymized_at"]
@@ -66,7 +73,7 @@ MANIFEST_FIELDS = ["anon_id", "tag", "file", "view", "landmarks", "format", "dic
                    "width_px", "height_px", "bits_stored", "photometric", "manufacturer", "model", "device_key",
                    "device_profile", "scale_method", "pixel_spacing_mm", "imager_pixel_spacing_mm", "calibration_type", "magnification",
                    "pixel_aspect", "lossy", "burned_in_annotation", "burned_in_text", "redacted_regions",
-                   "checked_by", "days_from_first_ceph", "id_source", "notes"]
+                   "checked_by", "days_from_anchor", "id_source", "notes"]
 SALT_FIELDS = ["salt"]
 MANIFEST = "manifest_ceph.csv"
 PENDING_DIR = "ceph_pending"          # поруч із таблицями клініки: неперевірені копії — поза спільною текою
@@ -119,6 +126,7 @@ _LOSSY_METHOD = {"1.2.840.10008.1.2.4.50": "ISO_10918_1", "1.2.840.10008.1.2.4.5
 _DATE_KEYWORDS = ("StudyDate", "SeriesDate", "AcquisitionDate", "ContentDate")
 # не знімок ТРГ — пропуск, а не помилка: DICOM без пікселів (SR, KO, PR …) і кількакадровий
 SKIP_CODES = ("dicom_no_pixels", "dicom_multiframe")
+FATAL_CODES = ("anchor_race", "anchor_table")          # таблиця ID: зупиняють увесь запуск, а не знімок
 
 
 class DeidError(RuntimeError):
@@ -127,6 +135,77 @@ class DeidError(RuntimeError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
+
+
+# ------------------------------------------------------------------------- якір пацієнта (R-ANON-07)
+# власна копія правил dentalct.anchor; тест репозиторію tests/test_anchor_contract.py тримає копії однаковими
+def _iso_day(text) -> dt.date | None:
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", str(text or "").strip())
+    if not m:
+        return None
+    try:
+        return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def read_anchors(rows) -> dict:
+    """``{anon_id: дата якоря}`` таблиці ID; таблиця, якорям якої не можна вірити, — помилка (рядок якоря без
+    дати чи ID, два різні якорі пацієнта, дата якоря в іншому рядку)."""
+    out = {}
+    for r in rows:
+        jaw = str(r.get("jaw") or "").strip()
+        value = str(r.get("anchor_date") or "").strip()
+        if jaw != ANCHOR_TAG:
+            if value:
+                raise DeidError("anchor_table", "у таблиці ID дата якоря в рядку, що не є рядком якоря: виправте "
+                                                "таблицю вручну (нічого не записано)")
+            continue
+        anon, day = str(r.get("anon_id") or "").strip(), _iso_day(value)
+        if not anon or day is None:
+            raise DeidError("anchor_table", "у таблиці ID рядок якоря без ID пацієнта чи без дати РРРР-ММ-ДД: "
+                                            "виправте таблицю вручну (нічого не записано)")
+        if anon in out and out[anon] != day:
+            raise DeidError("anchor_table", f"у таблиці ID два різні якорі для {anon}: модулі рахували б дні цього "
+                                            "пацієнта від різних дат — виправте таблицю вручну (нічого не записано)")
+        out[anon] = day
+    return out
+
+
+def anchor_row(anon: str, day: dt.date, source: str, now: str) -> dict:
+    return {"anon_id": anon, "jaw": ANCHOR_TAG, "case": "", "source": source, "sha256": "", "anonymized_at": now,
+            "anchor_date": day.isoformat()}
+
+
+def check_written(rows, anon: str, day: dt.date) -> None:
+    """Після дописаного якоря пацієнта в таблиці саме він, інакше від нього нічого не рахують."""
+    if read_anchors(rows).get(anon) != day:
+        raise DeidError("anchor_race", f"інший запуск поставив якір {anon} одночасно: від нього нічого не пораховано — "
+                                       "запустіть знову (по одному запуску)")
+
+
+@contextlib.contextmanager
+def table_lock(ids_csv, tool: str):
+    """``<таблиця>.lock`` поруч з таблицею ID на весь запуск (два запуски одночасно могли б кожен поставити якір чи
+    новий ID тому самому пацієнтові); у файлі — інструмент і процес, жодного пацієнта."""
+    p = Path(ids_csv)
+    lock = p.with_name(p.name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise DeidError("table_locked", f"таблицю ID зараз пише інший запуск ({lock.name} поруч з нею): дочекайтеся "
+                                        f"його кінця — якщо жоден не йде (запуск перервали), видаліть {lock.name}") \
+            from None
+    try:
+        os.write(fd, f"{tool} pid {os.getpid()}\n".encode())
+    finally:
+        os.close(fd)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            lock.unlink()
 
 
 def _code(e: BaseException) -> str:
@@ -182,8 +261,15 @@ def _append_csv(path: Path, fields: list[str], rows: list[dict], key: tuple[str,
             header = next(csv.reader(fh), None)
     if header and header != fields:
         missing = [f for f in fields if f not in header]
-        if missing:
-            raise DeidError("table_columns", f"{path.name}: інші стовпці; бракує {missing}")
+        if missing:                     # стовпець нової версії (anchor_date таблиці ID): переписати раз із ним
+            old = _read_csv(path)
+            header = header + missing
+            tmp = path.with_name(path.name + ".tmp")
+            with open(tmp, "w", newline="", encoding="utf-8") as fh:
+                w = csv.DictWriter(fh, fieldnames=header, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(old)
+            os.replace(tmp, path)
         fields = header
     with open(path, "a", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
@@ -683,6 +769,8 @@ class _State:
     by_sha: dict                       # sha256 оригіналу → {anon_id, tag, file}
     tags: dict                         # anon_id → set тегів
     pids: dict = field(default_factory=dict)            # anon_id → PatientID (norm_key), записані для нього раніше
+    anchors: dict = field(default_factory=dict)         # anon_id → дата якоря (R-ANON-07)
+    dates: dict = field(default_factory=dict)           # anon_id → дати імпортованих знімків ТРГ
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -726,19 +814,16 @@ def _manifest_row(anon, tag, names, orig, blocks, man, model, dkey, how, notes) 
             "notes": ";".join(sorted(set(notes)))}
 
 
-def _write_manifest(dst: Path, rows: dict, private_rows: list[dict] | None) -> None:
-    """Маніфест; з ``private_rows`` (імпорт) дні від першого знімка ТРГ пацієнта перераховано з дат приватної таблиці
-    (дат у маніфесті немає), без них — як були."""
+def _write_manifest(dst: Path, rows: dict, private_rows: list[dict] | None, anchor_of=None) -> None:
+    """Маніфест; з ``private_rows`` (імпорт) дні від якоря пацієнта (``anchor_of``, R-ANON-07) перераховано з дат
+    приватної таблиці для кожного рядка (дат у маніфесті немає; днів старішого маніфесту не лишається), без них — як
+    були."""
     if private_rows is not None:
         date_of = {r["file"]: r.get("study_date", "") for r in private_rows if r.get("status") == "imported"}
-        first: dict[str, dt.date] = {}
         for r in rows.values():
             d = _parse_date(date_of.get(r["file"]))
-            if d and (r["anon_id"] not in first or d < first[r["anon_id"]]):
-                first[r["anon_id"]] = d
-        for r in rows.values():
-            d = _parse_date(date_of.get(r["file"]))
-            r["days_from_first_ceph"] = str((d - first[r["anon_id"]]).days) if d and r["anon_id"] in first else ""
+            a = anchor_of(r["anon_id"]) if d is not None and anchor_of is not None else None
+            r["days_from_anchor"] = str((d - a).days) if d is not None and a is not None else ""
     dst.mkdir(parents=True, exist_ok=True)
     tmp = dst / (MANIFEST + ".tmp")
     with open(tmp, "w", newline="", encoding="utf-8") as fh:
@@ -807,7 +892,35 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
     ``ids.csv`` (до перевірки вшитого тексту), рядки ``ids.csv`` і ``ceph_private.csv``, ``dst/manifest_ceph.csv``.
     ``profiles`` — профілі апаратів (devices.load_profiles, крок 3): звірений профіль, упізнаний за заголовком (чи
     названий ``device`` — для растрів), доповнює масштаб, D і g; його виробник і модель копія бере як є.
-    ``known_devices`` — ще пари (виробник, модель) у верхньому регістрі, що їх копія бере як є.  Повертає підсумок."""
+    ``known_devices`` — ще пари (виробник, модель) у верхньому регістрі, що їх копія бере як є.  Повертає підсумок.
+    Справжній запуск тримає замок таблиці ID увесь запуск (один запис спільної таблиці за раз, R-ANON-07)."""
+    args = (src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_devices, magnification_band, dry_run, log,
+            profiles, device)
+    if dry_run:
+        return _import_images(*args)
+    _check_locations(Path(src), Path(dst), Path(ids_csv), private_csv, pairs_csv, salt_csv)   # before the lock
+    with table_lock(ids_csv, "dentalceph import"):
+        return _import_images(*args)
+
+
+def _check_locations(src: Path, dst: Path, ids_csv: Path, private_csv, pairs_csv, salt_csv) -> None:
+    """Таблиці клініки — поза текою копій, теки не вкладені одна в одну (до замка: відмова нічого не створює)."""
+    private_csv = Path(private_csv) if private_csv else ids_csv.with_name("ceph_private.csv")
+    salt_csv = Path(salt_csv) if salt_csv else ids_csv.with_name("ceph_salt_private.csv")
+    pend = pending_dir(ids_csv)
+    _check_private_location(dst, ids_csv, private_csv, salt_csv, pend, Path(pairs_csv) if pairs_csv else None)
+    if _is_inside(dst, pend):
+        raise DeidError("dst_inside_pending", "тека копій не може лежати в ceph_pending")
+    if _is_inside(dst, src):
+        raise DeidError("dst_inside_src", "тека копій не може лежати всередині вхідної теки")
+    if _is_inside(src, dst):
+        raise DeidError("src_inside_dst", "вхідна тека (оригінали з даними пацієнтів) — всередині теки копій, яку "
+                                          "ділитимуть; перенесіть її")
+
+
+def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_devices, magnification_band,
+                   dry_run: bool, log, profiles, device) -> dict:
+    """Робота ``import_images`` (замок таблиці ID — у ній)."""
     from .devices import known_devices as _known_devices
 
     profiles = list(profiles or ())
@@ -830,7 +943,11 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
     st = _State(known={r["case"]: r["anon_id"] for r in mapping if r.get("case") and r.get("anon_id")},
                 known_norm={norm_key(r["case"]): r["anon_id"] for r in mapping if r.get("case") and r.get("anon_id")},
                 used={r["anon_id"] for r in mapping + private if r.get("anon_id")},
-                pairs={}, by_sha={}, tags={})
+                pairs={}, by_sha={}, tags={}, anchors=read_anchors(mapping))
+    for r in imported:
+        d = _parse_date(r.get("study_date"))
+        if d is not None and r.get("anon_id"):
+            st.dates.setdefault(r["anon_id"], []).append(d)
     for r in imported:
         if r.get("sha256"):
             st.by_sha[r["sha256"]] = {"anon_id": r["anon_id"], "tag": r.get("tag", ""), "file": r.get("file", "")}
@@ -855,8 +972,25 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
     now = dt.datetime.now().isoformat(timespec="seconds")
     summary = {"imported": 0, "already": 0, "restored": 0, "skipped": 0, "errors": 0, "rows": [], "skips": {}}
     n_img = 0
+
+    def anchor_of(anon: str, day: dt.date | None = None) -> dt.date | None:
+        """Якір пацієнта; його ставлять (раз), коли якоря немає, а знімок з датою відомий: найраніша відома дата
+        знімка ТРГ пацієнта (для нового — знімка, що реєструється).  Рядок — у таблиці ID раніше за все, що від нього
+        рахує."""
+        if anon in st.anchors:
+            return st.anchors[anon]
+        known = [d for d in [day, *st.dates.get(anon, [])] if d is not None]
+        if not known or dry_run:
+            return None
+        st.anchors[anon] = min(known)
+        _append_csv(ids_csv, MAPPING_FIELDS, [anchor_row(anon, st.anchors[anon], "dentalceph import: найраніша дата "
+                                                         "знімка ТРГ пацієнта, яку він знав", now)],
+                    key=("anon_id", "jaw"))
+        check_written(_read_csv(ids_csv), anon, st.anchors[anon])
+        return st.anchors[anon]
+
     ctx = {"dst": dst, "pend": pend, "salt": salt, "band": magnification_band, "profiles": profiles, "device": device,
-           "known_devices": frozenset(known_devices) | _known_devices(profiles)}
+           "known_devices": frozenset(known_devices) | _known_devices(profiles), "anchor_of": anchor_of}
     for ci, case in enumerate(discover_cases(src), 1):
         tmp = None
         try:
@@ -893,6 +1027,8 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
                 try:
                     out = _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_run, where, log)
                 except Exception as e:                      # noqa: BLE001 — one bad file must not stop the batch
+                    if getattr(e, "code", "") in FATAL_CODES:
+                        raise                               # таблиці ID не можна вірити: зупинено весь запуск
                     code = _code(e)
                     status = "skipped" if code in SKIP_CODES else "error"
                     summary["skipped" if status == "skipped" else "errors"] += 1
@@ -916,6 +1052,8 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
                 if row is not None:
                     summary["rows"].append(row)
         except Exception as e:                              # noqa: BLE001 — a bad zip, a vanished file …
+            if getattr(e, "code", "") in FATAL_CODES:
+                raise
             code = _code(e)
             summary["errors"] += 1
             log(f"[error] справа {ci}: {code}" + (f" — {e}" if isinstance(e, DeidError) else ""))
@@ -929,7 +1067,17 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
         finally:
             if tmp is not None:
                 shutil.rmtree(tmp, ignore_errors=True)
+    if not dry_run and manifest and (_header(dst / MANIFEST) or []) != MANIFEST_FIELDS:
+        # маніфест старішої версії (days_from_first_ceph): переписано цілим, дні — від якоря (R-ANON-07)
+        _write_manifest(dst, manifest, _read_csv(private_csv), anchor_of)
     return summary
+
+
+def _header(path: Path) -> list[str] | None:
+    if not path.is_file() or path.stat().st_size == 0:
+        return None
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        return next(csv.reader(fh), None)
 
 
 def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_run, where, log):
@@ -952,7 +1100,7 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
             if found.parent != pend:
                 row.update(burned_in_text="checked", redacted_regions="")     # як саме перевірено — невідомо
             manifest[row["file"]] = row
-            _write_manifest(dst, manifest, _read_csv(private_csv))
+            _write_manifest(dst, manifest, _read_csv(private_csv), ctx["anchor_of"])
             log(f"[ok] {where}: рядок маніфесту {prev['anon_id']}_{prev['tag']} відновлено")
             return "restored", row, prev["anon_id"]
     if dry_run:
@@ -981,6 +1129,7 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
     row, priv, files = _import_one(f, anon, tag, how_f, ctx, extra_notes)
     try:
         priv.update(case=case.key, anonymized_at=now)
+        ctx["anchor_of"](anon, _parse_date(f.date))          # перший знімок нового пацієнта з датою ставить якір
         if prev is None:
             _append_csv(ids_csv, MAPPING_FIELDS, [{"anon_id": anon, "jaw": tag, "case": case.key, "source": f.source,
                                                    "sha256": f.sha256, "anonymized_at": now}],
@@ -999,8 +1148,10 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
     if pid:
         st.pids.setdefault(anon, set()).add(pid)
     st.by_sha[f.sha256] = {"anon_id": anon, "tag": tag, "file": row["file"]}
+    if _parse_date(f.date) is not None:
+        st.dates.setdefault(anon, []).append(_parse_date(f.date))
     manifest[row["file"]] = row
-    _write_manifest(dst, manifest, _read_csv(private_csv))
+    _write_manifest(dst, manifest, _read_csv(private_csv), ctx["anchor_of"])
     log(f"[ok] {where} → {anon}_{tag}: {row['format']} {row['width_px']}×{row['height_px']}, масштаб — "
         f"{row['scale_method'] or 'немає'}; ID — {how_f}"
         + ("; ID за назвою справи без PatientID — перевірте, що це той самий пацієнт"
@@ -1187,6 +1338,10 @@ def redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bo
         raise DeidError("redact_what", "вкажіть або області (--regions), або «тексту немає» (--no-text)")
     if by is not None and not CODE_RE.match(by):
         raise DeidError("code_invalid", "код працівника — до 4 латинських великих літер і цифр")
+    if (_header(dst / MANIFEST) or MANIFEST_FIELDS) != MANIFEST_FIELDS:
+        # старіший маніфест (дні від першого ТРГ): його спершу переписує import, інакше дні загубилися б (R-ANON-07)
+        raise DeidError("manifest_old", "маніфест старішої версії (дні від першого знімка ТРГ): спершу запустіть "
+                                        "dentalceph import для цієї теки — він перепише його з днями від якоря")
     manifest = read_manifest(dst)
     rows = [r for r in manifest.values() if f"{r['anon_id']}_{r['tag']}" == name]
     if not rows:

@@ -13,7 +13,10 @@ same ID:
   ``dentalct phi-audit`` (R-ANON-02);
 * PS3.15 Annex E with the Retain Patient Characteristics and Retain Longitudinal Temporal Information
   options (R-ANON-01): the shareable files keep sex and the age at the study (years from 18 on, months
-  below; never the birth date) and, for several CBCTs of one patient, only the days between them;
+  below; never the birth date) and, instead of the study date, the days from the patient's anchor date - one
+  date per patient in the shared ID table, set once and never moved, the same for scans, CBCTs and
+  cephalograms (R-ANON-07, ``anchor.py``; the user's decision of 08.11.2026).  An older study found later gets
+  negative days; nothing already written changes;
 * next to each NIfTI a de-identified sidecar ``<ID>_<tag>.json`` (``volmeta``) carries these, the device,
   the acquisition and the defacing state for the analysis;
 * the console names cases only by their number in the run (``case 3``); which case that is, and why a case
@@ -31,7 +34,6 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import hashlib
-import json
 import re
 import secrets
 import shutil
@@ -45,22 +47,29 @@ import numpy as np
 import SimpleITK as sitk
 
 from . import volmeta
+from .anchor import (ANCHOR_TAG, MAPPING_FIELDS, AnchorError, add_columns, anchor_row, check_written, days_from,
+                     earliest, read_anchors, study_day, table_lock)
 from .io import (DicomSeries, dicom_dates, dicom_tech_info, find_dicom_series, image_info,
                  is_volume_file, read_dicom_volume, strip_volume_ext, write_image, write_json)
 
 _ALPHABET = string.ascii_uppercase + string.digits
-MAPPING_FIELDS = ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"]   # aligner-seg
+# MAPPING_FIELDS (anchor.py): the shared ID table of aligner-seg, dental-ct and dental-ceph, with the anchor rows
 PRIVATE_FIELDS = ["anon_id", "tag", "file", "case", "patient_id", "patient_name", "study_date",
                   "study_uid", "series_uid", "source", "sha256", "anonymized_at"]
 MANIFEST_FIELDS = ["anon_id", "tag", "file", "sex", "age", "manufacturer", "model", "kvp", "tube_current_ma",
                    "exposure_time_ms", "spacing_mm", "size_xyz", "fov_mm", "pixel_type",
-                   "days_from_first_cbct", "paired_with_scans", "warnings"]
+                   "days_from_anchor", "paired_with_scans", "warnings"]
 CASES_FIELDS = ["case_no", "case", "status", "reason", "files", "at"]        # rewritten by every run
 CASES_CSV = "cbct_cases_private.csv"
 
 
 class AnonymizeError(RuntimeError):
-    """Our own refusals: their text names no case, file or patient, so the console may show it."""
+    """Our own refusals: their text names no case, file or patient, so the console may show it.  ``fatal``: the
+    whole run stops (the ID table cannot be trusted), not just the case."""
+
+    def __init__(self, message: str, fatal: bool = False):
+        super().__init__(message)
+        self.fatal = fatal
 
 
 def _error_code(exc: BaseException) -> str:
@@ -261,7 +270,8 @@ def _read_csv(path: Path) -> list[dict]:
 
 def _append_csv(path: Path, fields: list[str], rows: list[dict],
                 key: tuple[str, ...] = ("anon_id", "sha256")) -> None:
-    """Append rows, skipping rows whose ``key`` columns are already in the file (re-runs)."""
+    """Append rows, skipping rows whose ``key`` columns are already in the file (re-runs).  A table written by an
+    older version gets the columns it lacks, once (the ID table's ``anchor_date``, R-ANON-07)."""
     seen = {tuple(r.get(k, "") for k in key) for r in _read_csv(path)}
     rows = [r for r in rows if tuple(str(r.get(k, "")) for k in key) not in seen]
     if not rows:
@@ -269,13 +279,8 @@ def _append_csv(path: Path, fields: list[str], rows: list[dict],
     path.parent.mkdir(parents=True, exist_ok=True)
     existing_header = None
     if path.exists() and path.stat().st_size > 0:
-        with open(path, newline="", encoding="utf-8") as fh:
-            existing_header = next(csv.reader(fh), None)
-    if existing_header and existing_header != fields:
-        missing = [f for f in fields if f not in existing_header]
-        if missing:
-            raise AnonymizeError(f"{path.name} has different columns ({existing_header}); "
-                                 f"missing {missing}")
+        existing_header = add_columns(path, fields)
+    if existing_header:
         fields = existing_header
     with open(path, "a", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
@@ -298,20 +303,53 @@ def _check_private_location(dst: Path, *private: Path) -> None:
 # Main entry
 # ----------------------------------------------------------------------------------------------
 
+def old_sidecars(folder: Path) -> list[str]:
+    """Names of the sidecars of an earlier format (``ct_volume.v1``: days since the first CBCT) in a folder."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+    return sorted(p.name for p in folder.glob("*.json") if volmeta.sidecar_version(p) in volmeta.OLD_SCHEMAS)
+
+
 def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                    dry_run: bool = False, log=print) -> list[dict]:
     """Anonymise every CBCT case under ``src`` into ``dst``.  Returns the manifest rows.  A dry run writes
-    only ``cbct_cases_private.csv`` (in the clinic), so that its console lines can be read."""
+    only ``cbct_cases_private.csv`` (in the clinic), so that its console lines can be read.  A real run holds the
+    ID table's lock for the whole run (one writer at a time, R-ANON-07)."""
+    if dry_run:
+        return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, True, log)
+    # the private tables outside the share - checked before the lock, so that a refusal creates nothing
+    _check_private_location(Path(dst), Path(mapping_csv),
+                            Path(private_csv) if private_csv else Path(mapping_csv).with_name("cbct_private.csv"),
+                            cases_table(mapping_csv, private_csv))
+    try:
+        with table_lock(mapping_csv, "dentalct anonymize"):
+            return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, False, log)
+    except AnchorError as exc:
+        raise AnonymizeError(str(exc)) from None
+
+
+def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool, log) -> list[dict]:
     src, dst, mapping_csv = Path(src), Path(dst), Path(mapping_csv)
     cases_csv = cases_table(mapping_csv, private_csv)
     private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
     _check_private_location(dst, mapping_csv, private_csv, cases_csv)
+    old = old_sidecars(dst)
+    if old:
+        # the folder's days would count from two different days (R-ANON-07): its earlier sidecars go first
+        raise AnonymizeError(f"the output folder holds {len(old)} sidecar(s) of the earlier format (ct_volume.v1, "
+                             "days since the first CBCT): rewrite them first - dentalct migrate --mapping <ids.csv> "
+                             "<the folder>")
+    mapping = _read_csv(mapping_csv)
+    try:
+        anchors = read_anchors(mapping)
+    except AnchorError as exc:
+        raise AnonymizeError(str(exc)) from None
     if not dry_run:
         dst.mkdir(parents=True, exist_ok=True)
 
-    mapping = _read_csv(mapping_csv)
-    known = {r["case"]: r["anon_id"] for r in mapping if r.get("case")}
-    known_norm = {norm_key(r["case"]): r["anon_id"] for r in mapping if r.get("case")}
+    known = {r["case"]: r["anon_id"] for r in mapping if r.get("case") and r.get("jaw") != ANCHOR_TAG}
+    known_norm = {norm_key(r["case"]): r["anon_id"] for r in mapping if r.get("case") and r.get("jaw") != ANCHOR_TAG}
     scan_cases = {norm_key(r["case"]) for r in mapping if r.get("jaw", "").lower() in
                   ("upper", "lower") or r.get("jaw", "").lower().startswith("unknown")}
     used = {r["anon_id"] for r in mapping}
@@ -323,13 +361,27 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
             if a and b:
                 pairs[norm_key(a)] = b
     private_rows = _read_csv(private_csv)
-    first_date: dict[str, str] = {}
-    for r in private_rows:
-        d = r.get("study_date", "")
-        if d and (r["anon_id"] not in first_date or d < first_date[r["anon_id"]]):
-            first_date[r["anon_id"]] = d
-
     now = dt.datetime.now().isoformat(timespec="seconds")
+
+    def anchor_of(anon: str, day: dt.date | None) -> dt.date | None:
+        """The patient's anchor; one is set (once, R-ANON-07) when the patient has none and a dated study is
+        known: the earliest CBCT date known for the patient - for a new patient, the study being registered."""
+        if anon in anchors or day is None:
+            return anchors.get(anon)
+        day0 = earliest([day] + [study_day(r.get("study_date")) for r in private_rows + priv_rows
+                                 if r.get("anon_id") == anon])
+        anchors[anon] = day0
+        if not dry_run:
+            # written before any file that counts from it (a stopped run leaves no days without their anchor)
+            _append_csv(mapping_csv, MAPPING_FIELDS, [anchor_row(anon, day0, "dentalct anonymize: the earliest CBCT "
+                                                                 "date of the patient it knew", now)],
+                        key=("anon_id", "jaw"))
+            try:
+                check_written(_read_csv(mapping_csv), anon, day0)
+            except AnchorError as exc:
+                raise AnonymizeError(str(exc), fatal=True) from None
+        return day0
+
     manifest, map_rows, priv_rows, case_rows = [], [], [], []
     for ci, case in enumerate(discover_cases(src), 1):
         tmp = None
@@ -427,22 +479,29 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                     warnings.append("large field of view: the face is in the volume, "
                                     "never publish it")
                 study_date = dates.get("StudyDate", "")
-                days = ""
-                if study_date:
-                    first = first_date.get(anon)
-                    if first is None or study_date < first:
-                        first_date[anon] = first = study_date
-                    try:
-                        days = str((dt.datetime.strptime(study_date, "%Y%m%d")
-                                    - dt.datetime.strptime(first, "%Y%m%d")).days)
-                    except ValueError:
-                        days = ""
+                day = study_day(study_date)
+                d = days_from(anchor_of(anon, day), day)
+                days = "" if d is None else str(d)
                 warnings += pc["warnings"]
+                map_rows.append({"anon_id": anon, "jaw": tag, "case": case.key, "source": source,
+                                 "sha256": sha, "anonymized_at": now})
+                priv_rows.append({"anon_id": anon, "tag": tag, "file": out_name, "case": case.key,
+                                  "patient_id": dates.get("PatientID", ""),
+                                  "patient_name": dates.get("PatientName", ""),
+                                  "study_date": study_date,
+                                  "study_uid": dates.get("StudyInstanceUID", ""),
+                                  "series_uid": series_uid, "source": source, "sha256": sha,
+                                  "anonymized_at": now})
                 if not dry_run:
+                    # the study is registered before its files are written (as the anchor before them): a run
+                    # stopped in between leaves no file whose ID, tag or days the tables do not know
+                    _append_csv(mapping_csv, MAPPING_FIELDS, map_rows[-1:])
+                    _append_csv(private_csv, PRIVATE_FIELDS, priv_rows[-1:])
                     write_image(img, dst / out_name)
                     write_json(dst / f"{anon}_{tag}.json",
-                               volmeta.sidecar(f"{anon}_{tag}", sex=pc["sex"], age=pc["age"], days_from_first=days,
-                                               tech=tech, info=info, age_source=pc["age_source"]))
+                               volmeta.sidecar(f"{anon}_{tag}", sex=pc["sex"], age=pc["age"], days_from_anchor=days,
+                                               tech=tech, info=info, age_source=pc["age_source"],
+                                               age_status=pc["age_status"]))
                 log(f"[{'plan' if dry_run else 'ok'}] {where} -> {out_name}  ({how or 'new ID'}; "
                     f"{info['size_xyz']} vox, {info['spacing_mm']} mm)")
                 crow.update(status="planned" if dry_run else "ok",
@@ -457,18 +516,11 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                     "size_xyz": ";".join(str(s) for s in info["size_xyz"]),
                     "fov_mm": ";".join(f"{s:g}" for s in info["fov_mm"]),
                     "pixel_type": img.GetPixelIDTypeAsString(),
-                    "days_from_first_cbct": days, "paired_with_scans": "yes" if paired else "",
+                    "days_from_anchor": days, "paired_with_scans": "yes" if paired else "",
                     "warnings": "; ".join(warnings)})
-                map_rows.append({"anon_id": anon, "jaw": tag, "case": case.key, "source": source,
-                                 "sha256": sha, "anonymized_at": now})
-                priv_rows.append({"anon_id": anon, "tag": tag, "file": out_name, "case": case.key,
-                                  "patient_id": dates.get("PatientID", ""),
-                                  "patient_name": dates.get("PatientName", ""),
-                                  "study_date": study_date,
-                                  "study_uid": dates.get("StudyInstanceUID", ""),
-                                  "series_uid": series_uid, "source": source, "sha256": sha,
-                                  "anonymized_at": now})
         except Exception as exc:  # noqa: BLE001 - one bad export must not stop the batch
+            if getattr(exc, "fatal", False):
+                raise                                     # the ID table cannot be trusted: the run stops
             code = _error_code(exc)
             log(f"[error] {where}: {code}")
             crow.update(status="error", reason=f"{type(exc).__name__}: {exc}")     # full text: in the clinic only
@@ -480,51 +532,25 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
     _write_cases(cases_csv, case_rows)
     log(f"case numbers -> case names: {cases_csv.name} next to {mapping_csv.name} (keep it in the clinic)")
     if not dry_run:
-        _append_csv(mapping_csv, MAPPING_FIELDS, map_rows)
-        _append_csv(private_csv, PRIVATE_FIELDS, priv_rows)
         old = _read_csv(dst / "manifest_cbct.csv")
         keep = [r for r in old if r.get("file") and r["file"] not in {m["file"] for m in manifest}]
-        _recount_days(private_rows + priv_rows, {r["anon_id"] for r in priv_rows}, dst, keep + manifest, log)
+        rows = keep + [m for m in manifest if m.get("file")]
+        manifest_days(rows, private_rows + priv_rows, anchor_of)
         with open(dst / "manifest_cbct.csv", "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=MANIFEST_FIELDS, extrasaction="ignore")
             w.writeheader()
-            w.writerows(keep + [m for m in manifest if m.get("file")])
+            w.writerows(rows)
     return manifest
 
 
-def _recount_days(rows: list[dict], ids: set, dst: Path, manifest: list[dict], log=print) -> None:
-    """Days since the patient's first CBCT for every study of the IDs of this run, from all their study dates (an
-    earlier study may arrive after a later one, in this run or a later one - S11): the sidecars in ``dst`` and the
-    manifest rows are rewritten; studies whose sidecar is elsewhere are counted in a warning."""
-    def day(s):
-        try:
-            return dt.datetime.strptime(str(s)[:8], "%Y%m%d").date()
-        except ValueError:
-            return None
-
-    for anon in sorted(ids):
-        dates = {r["tag"]: day(r.get("study_date")) for r in rows if r["anon_id"] == anon and r.get("tag")}
-        dates = {t: d for t, d in dates.items() if d is not None}
-        if not dates:
-            continue
-        first = min(dates.values())
-        elsewhere = 0
-        for tag, d in sorted(dates.items()):
-            days = (d - first).days
-            side = dst / f"{anon}_{tag}.json"
-            if side.is_file():
-                doc = json.loads(side.read_text(encoding="utf-8"))
-                if doc.get("days_from_first_cbct") != days:
-                    doc["days_from_first_cbct"] = days
-                    write_json(side, doc)
-            else:
-                elsewhere += 1
-            for m in manifest:
-                if m.get("anon_id") == anon and m.get("tag") == tag:
-                    m["days_from_first_cbct"] = str(days)
-        if elsewhere and len(dates) > 1:
-            log(f"[note] {anon}: {elsewhere} other CBCT(s) of this patient are not in this output folder - their "
-                "days since the first CBCT are recounted only where their sidecar is (run anonymize for them again)")
+def manifest_days(rows: list[dict], private_rows: list[dict], anchor_of) -> None:
+    """``days_from_anchor`` of every manifest row from the study dates of the private table and the anchors: an
+    older manifest's days are never kept, they may count from another day (R-ANON-07)."""
+    date_of = {r["file"]: study_day(r.get("study_date")) for r in private_rows if r.get("file")}
+    for r in rows:
+        day = date_of.get(r.get("file", ""))
+        d = days_from(anchor_of(r.get("anon_id", ""), day), day)
+        r["days_from_anchor"] = "" if d is None else str(d)
 
 
 def list_series(src, log=print, cases_csv=None) -> None:

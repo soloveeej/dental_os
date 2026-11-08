@@ -346,3 +346,23 @@ data, import and fingerprint index when it runs on that volume. The plan's re-im
 to the run after the frame fixes, since an import before them would change nothing. Once fitted, the model goes
 into the package and `pipeline.jaw_check` uses it; the "unverified jaw" flag it needs (a new flag code, a schema
 change) is proposed with the measured price in flagged correct scans, for the user's decision.
+
+## Shared ID table
+
+### G-36 One anchor date per patient in the shared ID table (user's answer, 8.11.2026; R-ANON-07) — accepted
+The scan-to-CBCT interval (dental-ct R-FUS-10) needs the days of every module counted from the same day. Before,
+the scan manifest counted from the patient's first scan and dental-ct from the first CBCT, and both moved their day
+zero whenever an earlier study arrived — archives arrive out of order (scans from Google Drive and the NAS, Morita
+discs, Sidexis), so every earlier find would have changed days already written. The user chose a fixed anchor:
+one date per patient in the shared ID table for all modules, set once at the patient's first registration and
+never changed; earlier studies get negative days, and the contract allows them; the schema with days gets a new
+version so that the old days never mix with the new ones unnoticed, and old files are recounted in the clinic.
+Interface change (CONV-08): `ids.csv` gains a 7th column `anchor_date`; the anchor is one row per patient,
+`jaw = anchor` (`case` and `sha256` empty), appended before any file that counts from it by the first tool that
+needs it — the earliest study date that tool knows of the patient (for a new patient, its first registered dated
+study); an anchor row without a readable date or ID, two different anchors of one patient, or an anchor date on a
+file row stop the run before anything is written; one run at a time holds the table (`ids.csv.lock` next to it).
+`manifest.csv`: `days_from_first_scan` becomes
+`days_from_anchor` (the header is the new version; the manifest is rewritten whole by the next run, so no row keeps a
+day counted from the first scan). The same rules, as their own copies, in `dentalct.anchor` and `dentalceph.deid`
+(contract: `docs/architecture.md` of the repository; test: `tests/test_anchor_contract.py`).

@@ -45,9 +45,11 @@ def _study(study_id, path, *others):
         except StudyIdError:
             named = None
         try:
-            meta = volmeta.read_sidecar(p)
-        except ValueError:
-            raise SystemExit(f"error: the anonymiser's sidecar next to {what} cannot be read") from None
+            # a converter's JSON beside a phantom or an open-dataset volume is no sidecar; beside a clinic one it stops
+            meta = volmeta.read_sidecar(p, foreign_ok=sid.kind in ("phantom", "public"))
+        except volmeta.SidecarError as exc:
+            # an earlier format or a foreign file in the sidecar's place: never read as "no sidecar" (its age)
+            raise SystemExit(f"error: next to {what}: {exc}") from None
         if sid.kind in ("phantom", "public") and (meta is not None or (named is not None and named.kind == "clinic")):
             raise SystemExit(f"error: {sid.study_id} names a clinic volume (an anonymiser ID or the anonymiser's "
                              "sidecar): it runs under its own study ID")
@@ -83,6 +85,30 @@ def cmd_anonymize(a):
     ok = [r for r in rows if r.get("file")]
     _log(f"done: {len(ok)} volume(s) in {a.dst}; ID table: {a.mapping} (keep it in the clinic)")
     return 0 if ok else 1
+
+
+def cmd_migrate(a):
+    """Sidecars and manifests of earlier versions -> the current format (R-ANON-07: days from the anchor)."""
+    from .migrate import MigrateError, migrate
+
+    try:
+        s = migrate(a.mapping, a.folders, private_csv=a.private, dry_run=a.dry_run, log=_log)
+    except MigrateError as exc:
+        _log(f"error: {exc}")
+        return 2
+    except Exception as exc:  # noqa: BLE001 - its text may hold a path with a card number: the type only
+        _log(f"error: the migration stopped: {type(exc).__name__} (no details shown: they may name files)")
+        return 2
+    for line in s["notes"]:
+        _log(f"note: {line}")
+    for line in s["problems"]:
+        _log(f"problem: {line}")
+    what = "would rewrite" if a.dry_run else "rewrote"
+    _log(f"{what} {s['sidecars']} sidecar(s) ({s['reread']} patient block(s) read again from the export) and "
+         f"{s['manifests']} manifest(s) ({s['manifest_rows']} row(s)); anchors set: {s['anchors_set']}"
+         + ("; the ID table gets the column anchor_date" if s["column_added"] else "")
+         + (f"; {len(s['problems'])} problem(s)" if s["problems"] else ""))
+    return 1 if s["problems"] else 0
 
 
 def cmd_fetch_ditto(a):
@@ -295,7 +321,7 @@ def _sidecar_next_to(paths, sid) -> dict | None:
     from . import volmeta
 
     for path in paths:
-        meta = volmeta.read_sidecar(path)
+        meta = volmeta.read_sidecar(path, foreign_ok=sid.kind in ("phantom", "public"))
         if meta is not None and meta.get("study_id") == sid.study_id:
             return meta
     return None
@@ -326,6 +352,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     import SimpleITK as sitk
 
     from . import provenance as PV
+    from . import volmeta
     from .analysis import analyze_case
     from .analysis.pipeline import planner_export, to_json
     from .fusion import fuse, renumber_from_scan
@@ -363,16 +390,20 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
              "every distance is marked limited; pass --native-voxel-mm to fix that")
     meta = _sidecar_next_to([image_path, labels_path], sid)
     patient = (meta or {}).get("patient") or {}
-    age_source = "sidecar" if patient.get("age") else None
-    if not patient.get("age"):
+    age, age_source, age_status = volmeta.patient_age(meta)
+    if age_status in volmeta.BLOCKING_AGE_STATUSES:
+        _log("[analyze] the age of this study " + ("did not read from the header" if age_status == "unreadable" else
+                                                   "was not verified after the format update (anonymise it again)")
+             + ": rule 3.6 blocks the numbering as for a minor")
+    elif not age:
         _log("[analyze] the age at the study is unknown (" + ("no sidecar of the anonymiser" if meta is None else
                                                               "the anonymiser's sidecar has none")
              + "): the dentition check uses the image alone")
     seg_dent = ((seg_info or {}).get("qa") or {}).get("dentition")
     # predict's verdict holds only with the age it was made with: an age that arrived since is checked (S-4)
-    same_age = ((seg_dent or {}).get("age") or {}).get("value") == (patient.get("age") or None)
+    same_age = DQ.same_age(seg_dent, age, age_status)
     dent = seg_dent if seg_dent and own_map and same_age else \
-        DQ.assess(labels, patient.get("age"), P, age_source=age_source)
+        DQ.assess(labels, age, P, age_source=age_source, age_status=age_status)
 
     # the volume a confirmation must hold for: the volume analysed, and the scan predict read when this image is
     # the one predict wrote from it
@@ -412,7 +443,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
                            params=P, dentition=dent, orientation=ori)
         new_labels, changes = renumber_from_scan(labels, fusion0)
         if changes:
-            dent2 = DQ.assess(new_labels, patient.get("age"), P, age_source=age_source)
+            dent2 = DQ.assess(new_labels, age, P, age_source=age_source, age_status=age_status)
             ori2 = check_orientation(new_labels)
             if DQ.blocked(dent2) or OQ.unconfirmed(ori2):
                 _log("[fusion] with the numbering from the scan, rule 3.6 or the orientation check blocks the "
@@ -546,7 +577,7 @@ def cmd_deface(a):
     raw_labels = sitk.ReadImage(str(a.labels))
     seg_path = Path(a.labels).with_name(f"{sid.file_stem}_segmentation.json")
     seg_info = read_json(seg_path) if seg_path.is_file() else None
-    meta = volmeta.read_sidecar(a.image)
+    meta = volmeta.read_sidecar(a.image, foreign_ok=sid.kind in ("phantom", "public"))
     try:
         check_segmentation_of(image, raw_labels, seg_info, sid.study_id)
         labels = labels_on_grid(raw_labels, image)
@@ -607,6 +638,7 @@ def cmd_meshes(a):
 
     from . import labels as L
     from . import provenance as PV
+    from . import volmeta
     from .params import load_params
     from .predict import check_config_of
     from .qa import dentition as DQ
@@ -625,13 +657,13 @@ def cmd_meshes(a):
     seg_inputs = ((seg_info or {}).get("provenance") or {}).get("inputs", {})
     lab_sha = PV.image_digest(labels)
     meta = _sidecar_next_to(paths, sid)
-    age = ((meta or {}).get("patient") or {}).get("age")
+    age, age_source, age_status = volmeta.patient_age(meta)
     own_map = bool(seg_info) and seg_inputs.get("labels_sha256") == lab_sha
     if own_map and seg_info.get("superseded_by"):
         _log(f"error: the scan's numbering replaced this map's numbers: take {seg_info['superseded_by']}")
         return 2
     qa = (seg_info or {}).get("qa") or {}
-    same_age = ((qa.get("dentition") or {}).get("age") or {}).get("value") == (age or None)
+    same_age = DQ.same_age(qa.get("dentition"), age, age_status)
     if own_map and same_age:
         dent, ori = qa.get("dentition"), qa.get("orientation")     # predict's own map: its checks hold for it
     else:
@@ -653,7 +685,7 @@ def cmd_meshes(a):
         if phantom is not None and not (lab_sha == phantom.get("labels_sha256") or
                                         (own_map and OQ.phantom_holds(phantom, seg_inputs.get("input_sha256") or ""))):
             phantom = None      # a phantom vouches only for its own label map, or for predict's map of it (S-2)
-        dent = DQ.assess(labels, age, P, age_source="sidecar" if age else None)
+        dent = DQ.assess(labels, age, P, age_source=age_source, age_status=age_status)
         ori = OQ.assess(labels, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,
                         volume_sha256=digests, study_id=sid.study_id, config=a.config, image=image,
                         phantom_doc=phantom)
@@ -693,6 +725,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--list", action="store_true", help="only list what the export contains")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(func=cmd_anonymize)
+
+    s = sub.add_parser("migrate", help="rewrite the anonymiser's sidecars (ct_volume.v1) and manifests of earlier "
+                                       "versions: days from the patient's anchor date (R-ANON-07) - in the clinic")
+    s.add_argument("folders", nargs="+", help="the anonymiser's output folders (and predict's or deface's folders "
+                                              "holding copies of its sidecars)")
+    s.add_argument("--mapping", required=True, help="the clinic's ID table (ids.csv; stays in the clinic)")
+    s.add_argument("--private", help="cbct_private.csv (default: next to --mapping)")
+    s.add_argument("--dry-run", action="store_true", help="only say what would be rewritten")
+    s.set_defaults(func=cmd_migrate)
 
     s = sub.add_parser("fetch-ditto", help="download ToothFairy3/2 from ditto.ing.unimore.it with your "
                                            "account (DITTO_USER / DITTO_PASSWORD or a prompt); the "

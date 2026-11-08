@@ -88,7 +88,8 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     P = case.P
     reasons = load_reasons(config_dir)
     age = (patient or {}).get("age")
-    dent = dentition or DQ.assess(labels, age, P, age_source="sidecar" if age else None)
+    dent = dentition or DQ.assess(labels, age, P, age_source="sidecar" if age else None,
+                                  age_status=(patient or {}).get("age_status") if patient is not None else None)
     ori = orientation or OQ.assess(labels, study_kind=sid.kind, study_id=sid.study_id, config=config_dir,
                                    image=image, trust_phantom_id=trust_phantom_id)
     if DQ.blocked(dent) or OQ.unconfirmed(ori):

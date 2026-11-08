@@ -7,6 +7,11 @@ a primary, mixed or undetermined dentition blocks the numbering (fail-safe):
 
 * a known age under ``dentition_adult_age_years`` (protective; start value 18 years, the decision of 06.11.2026,
   until validation V-03 of the image signs) blocks, whatever the image shows;
+* so does an age the header holds but that does not read (``age_status`` ``unreadable`` in the anonymiser's
+  sidecar; the user's decision of 08.11.2026): it may be a minor's, and an export that writes the age in a form
+  not read here shows at once on all its studies; and an age status ``dentalct migrate`` could not verify
+  (``unverified``: a sidecar of an earlier version without an age, its export gone) until the study is anonymised
+  again;
 * the signs in the image are looked for whatever the age (an unknown age does not cancel them):
   - a primary-tooth class (51-85) in the label map;
   - a germ: a tooth object at positions 1-7 whose crown tip lies deeper than ``dentition_germ_depth_mm``
@@ -17,13 +22,14 @@ a primary, mixed or undetermined dentition blocks the numbering (fail-safe):
     plane is measured against the opposing one, as the analysis does), teeth only without numbers, tooth objects
     without a number next to numbered ones (their position is unknown, so neither the count nor the germ test
     covers them), or the check itself failing;
-* age unknown: a sign of a mixed dentition or a dentition that cannot be determined blocks;
+* age unknown (no age at all): a sign of a mixed dentition or a dentition that cannot be determined blocks;
 * adult: a check that failed, or a map without a numbered tooth, blocks too (type ``unknown``: no verdict is no
   clearance); otherwise the dentition is permanent: a germ, extra objects or a primary class in a quadrant (a
   persistent primary tooth next to its retained successor, or a supernumerary tooth) make that quadrant's tooth
   numbers "not assessed" (``no_class:primary_tooth``), unnumbered tooth objects those of their jaw
   (``dependency:numbering``); no occlusal plane at all leaves the germ test not run (``signs_not_checked``),
-  which is said, not blocked (an open question to the user); the rest is as usual.
+  which is said, not blocked (the user's decision of 08.11.2026: a small field of view of an adult keeps its
+  numbers, with the germs marked not checked); the rest is as usual.
 
 The reasons name only the parameters behind the decision (``param_pending`` of the age when the age decided, of
 the germ depth and the object size when a sign did).
@@ -117,6 +123,7 @@ def _any_tooth(jaw: str) -> int:
 
 # the parameters behind each basis of the decision (m3: only these are named as pending)
 BEHIND = {"age_under_adult": ("dentition_adult_age_years",), "adult": ("dentition_adult_age_years",),
+          "age_unreadable": ("dentition_adult_age_years",), "age_unverified": ("dentition_adult_age_years",),
           "germs": ("dentition_germ_depth_mm", "dentition_object_min_mm3"),
           "extra_objects": ("dentition_object_min_mm3",), "primary_classes": ("dentition_object_min_mm3",),
           "no_teeth": ("dentition_object_min_mm3",), "unnumbered_objects": ("dentition_object_min_mm3",),
@@ -130,10 +137,18 @@ def _pending(basis, P: Params) -> list[str]:
     return [r for n in dict.fromkeys(names) for r in P.pending(n)]
 
 
+def same_age(record: dict | None, age: str | None, age_status: str | None) -> bool:
+    """Was this ``qa.dentition`` made with this age and age status (S-4)?  A record without a status (made before
+    the status existed) is not."""
+    a = (record or {}).get("age") or {}
+    return a.get("value") == (age or None) and a.get("status") == age_status and "status" in a
+
+
 def assess(labels: sitk.Image, age: str | None = None, params: Params | None = None,
-           age_source: str | None = None) -> dict:
+           age_source: str | None = None, age_status: str | None = None) -> dict:
     """``qa.dentition`` of a study: the type (``permanent``, ``mixed``, ``primary``, ``unknown``), whether rule 3.6
-    blocks the numbering, why, and - in an adult - the quadrants whose numbers are not assessed."""
+    blocks the numbering, why, and - in an adult - the quadrants whose numbers are not assessed.  ``age_status``
+    is the sidecar's (``known``, ``unknown``, ``unreadable``; None without a sidecar)."""
     P = params or load_params()
     try:
         s = signs(labels, P)
@@ -164,6 +179,13 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
         basis = ["age_under_adult"] + basis
         if kind == "permanent":
             kind = "unknown"          # the image signs do not clear a minor until V-03 validates them
+    elif years is None and age_status in volmeta.BLOCKING_AGE_STATUSES:
+        # the header has an age this code cannot read (08.11.2026), or a migrated sidecar's age status could not be
+        # verified (no record of it before 0.2.0.dev5): as a minor's
+        blocked = True
+        basis = [f"age_{age_status}"] + basis
+        if kind == "permanent":
+            kind = "unknown"
     elif years is None:
         blocked = kind in TYPES_BLOCKED
         if not blocked:
@@ -185,10 +207,10 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
                 segments.setdefault(seg, [])
                 segments[seg] += ["dependency:numbering", *_pending(["unnumbered_objects"], P=P)]
         if "no_plane" in undetermined:
-            extra["signs_not_checked"] = ["germs"]   # no plane to measure a germ against (an open question)
+            extra["signs_not_checked"] = ["germs"]   # no plane to measure a germ against (decision 1 a, 08.11.2026)
         basis = ["adult"] + basis
     out = {"type": kind, "blocked": blocked, "basis": basis,
-           "age": {"value": age or None, "source": age_source if age else None},
+           "age": {"value": age or None, "source": age_source if age else None, "status": age_status},
            "signs": s, **extra,
            "method": "age at the study and signs in the label map (start values; validation V-03 not done)"}
     if blocked:

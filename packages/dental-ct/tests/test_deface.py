@@ -67,7 +67,7 @@ def _anon(tmp_path, ph):
     inp = anon / "ABCDEFGH_cbct.nii.gz"
     write_image(ph.raw(), inp)
     write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="040Y",
-                                                          days_from_first="0", tech={}, info=image_info(ph.raw())))
+                                                          days_from_anchor="0", tech={}, info=image_info(ph.raw())))
     lab = anon / "ABCDEFGH_cbct_labels.nii.gz"
     write_image(ph.labels, lab)
     write_json(anon / "ABCDEFGH_cbct_segmentation.json", {
@@ -170,7 +170,7 @@ def _manifest(rows, path, fields=None):
 ROW = {"anon_id": "ABCDEFGH", "tag": "cbct", "file": "ABCDEFGH_cbct.nii.gz", "sex": "F", "age": "040Y",
        "manufacturer": "", "model": "", "kvp": "85", "spacing_mm": "0.6;0.6;0.6",
        "size_xyz": "200;184;160", "fov_mm": "120;110;96", "pixel_type": "16-bit signed integer",
-       "days_from_first_cbct": "0", "warnings": "age unknown: the dentition check relies on the image alone"}
+       "days_from_anchor": "0", "warnings": "age unknown: the dentition check relies on the image alone"}
 
 
 @pytest.mark.parametrize("change, why", [
@@ -181,6 +181,7 @@ ROW = {"anon_id": "ABCDEFGH", "tag": "cbct", "file": "ABCDEFGH_cbct.nii.gz", "se
     ("sidecar_other_study", "no sidecar of this study"), ("sidecar_patient_name", "other content"),
     ("sidecar_no_digest", "not the file"), ("sidecar_bad_digest", "the defacing record"),
     ("sidecar_malformed", "no sidecar"), ("foreign_json", "without its volume"),
+    ("sidecar_v1", "earlier format"),
     ("linked_dir", "a link"), ("linked_file", "a link"), ("nested", "top level"), ("named_dir", "top level"),
     ("sidecar_device_text", "the device's fields"), ("sidecar_labels_from", "the defacing record"),
     ("sidecar_validation", "the defacing record"), ("manifest_device_text", "row(s)"),
@@ -244,8 +245,10 @@ def test_guard_refuses_whatever_is_not_a_defaced_volume(tmp_path, ph, change, wh
     elif change == "sidecar_malformed":
         side_p.write_bytes(b"\xff\xfe{not json")
     elif change == "foreign_json":
-        (share / "QWERTYUI_cbct.json").write_text(json.dumps({"schema_version": "ct_volume.v1", "x": 1}),
+        (share / "QWERTYUI_cbct.json").write_text(json.dumps({"schema_version": "ct_volume.v2", "x": 1}),
                                                   encoding="utf-8")
+    elif change == "sidecar_v1":                # R-ANON-07: days of the earlier basis never pass as the new ones
+        side["schema_version"] = "ct_volume.v1"
     elif change == "linked_dir":                # zip -r and scp -r copy what the link points to
         os.symlink(clinic, share / "extra")
     elif change == "linked_file":
@@ -289,6 +292,27 @@ def test_guard_passes_the_anonymiser_s_manifest(tmp_path, ph):
     assert guard_share(share) == []
 
 
+def test_guard_takes_negative_days_and_checks_the_age_status(tmp_path, ph):
+    """Review F2-F5 (R-ANON-07, decision 2 a): days before the patient's anchor are negative and legitimate, in the
+    sidecar and in the manifest; the age status is one of the anonymiser's words and agrees with the age."""
+    share = _share(tmp_path, ph)
+    side_p = share / "ABCDEFGH_cbct.json"
+    side = json.loads(side_p.read_text(encoding="utf-8"))
+    side["days_from_anchor"] = -365
+    side_p.write_text(json.dumps(side), encoding="utf-8")
+    _manifest([{**ROW, "days_from_anchor": "-365"}], share / "manifest_cbct.csv")
+    assert guard_share(share) == []
+    for patient, why in (({**side["patient"], "age_status": "Kovalenko Olena"}, "patient's fields"),
+                         ({**side["patient"], "age": None, "age_status": "known"}, "patient's fields"),
+                         ({**side["patient"], "age_status": "unknown"}, "patient's fields")):
+        side_p.write_text(json.dumps({**side, "patient": patient}), encoding="utf-8")
+        problems = guard_share(share)
+        assert any(why in p for p in problems) and not any("Kovalenko" in p for p in problems), problems
+    side_p.write_text(json.dumps(side), encoding="utf-8")
+    _manifest([{**ROW, "days_from_anchor": "-36x"}], share / "manifest_cbct.csv")
+    assert any("row(s)" in p for p in guard_share(share))
+
+
 def test_deface_refuses_a_share_holding_the_clinic_s_tables(tmp_path, ph):
     from dentalct import cli
 
@@ -306,6 +330,6 @@ def test_deface_refuses_another_study_s_sidecar(ph):
     from dentalct.deface import defaced_sidecar
 
     img, rep = deface(ph.hu, ph.labels)
-    other = volmeta.sidecar("ZZZZZZZZ_cbct", sex="F", age="040Y", days_from_first="0", tech={}, info={})
+    other = volmeta.sidecar("ZZZZZZZZ_cbct", sex="F", age="040Y", days_from_anchor="0", tech={}, info={})
     with pytest.raises(DefaceError):
         defaced_sidecar(other, "ABCDEFGH_cbct", img, ph.labels, rep, "a" * 64)

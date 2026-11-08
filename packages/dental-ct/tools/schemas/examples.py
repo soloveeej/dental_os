@@ -139,7 +139,7 @@ def ct_result_ok():
                   "geometry": {"voxel_mm": VOX, "size_xyz": [500, 500, 500], "fov_mm": FOV,
                                "affine_lps": [[0.16, 0, 0, -40.0], [0, 0.16, 0, -40.0], [0, 0, 0.16, -40.0], [0, 0, 0, 1]]},
                   "acquisition": {"kvp": None, "exposure_mas": None, "dap": None, "patient_position": None},
-                  "demographics": {"sex": "F", "age_years": 34, "age_months": None}, "days_from_first_study": 0,
+                  "demographics": {"sex": "F", "age_years": 34, "age_months": None}, "days_from_anchor": -12,
                   "indication": "orthodontic planning",
                   "history": {"antiresorptive": None, "head_neck_radiotherapy": None, "trauma_days_before_study": None}},
         "provenance": {"software": {"name": "dentalct", "version": "1.0.0"}, "models": [copy.deepcopy(MODEL)],

@@ -228,12 +228,16 @@ def _cmd_eval_holdout(a):
 
 
 def _cmd_anonymize(a):
-    from .anonymize import anonymize_folder, summarize
+    from .anonymize import AnonymizeError, anonymize_folder, summarize
 
-    rows = anonymize_folder(a.src, a.dst, a.mapping, private_csv=a.private,
-                            patient_regex=a.patient_regex, keep_colors=a.keep_colors,
-                            dry_run=a.dry_run, log=print if (a.verbose or a.dry_run) else None,
-                            max_minutes=a.max_minutes)
+    try:
+        rows = anonymize_folder(a.src, a.dst, a.mapping, private_csv=a.private,
+                                patient_regex=a.patient_regex, keep_colors=a.keep_colors,
+                                dry_run=a.dry_run, log=print if (a.verbose or a.dry_run) else None,
+                                max_minutes=a.max_minutes)
+    except AnonymizeError as exc:          # its text names no patient (pseudonyms only)
+        print(f"error: {exc}")
+        raise SystemExit(2) from None
     if any(r.get("_stopped") for r in rows):
         print(f"STOPPED after {a.max_minutes} min (time limit); run the same command again to continue")
     s = summarize(rows)

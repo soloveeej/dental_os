@@ -315,7 +315,7 @@ def test_unconfirmed_orientation_leaves_no_number_and_no_side(tmp_path, monkeypa
     (tmp_path / "in").mkdir()
     inp = tmp_path / "in" / "ABCDEFGH_cbct.nii.gz"
     write_image(ph.raw(), inp)
-    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="M", age="040Y", days_from_first="0",
+    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="M", age="040Y", days_from_anchor="0",
                                                           tech={}, info=image_info(ph.raw()),
                                                           age_source="birth_and_study_dates"))
     out = tmp_path / "out"
@@ -418,7 +418,7 @@ def test_a_phantom_is_trusted_by_its_record_and_a_clinic_volume_never_runs_as_on
         with pytest.raises(SystemExit) as e:
             cli.main(["predict", str(clinic), "--model", "x", "--out", str(tmp_path / "o3"), "--study-id", sid])
         assert "clinic volume" in str(e.value)
-    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0",
+    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_anchor="0",
                                                           tech={}, info=image_info(ph.raw())))
     with pytest.raises(SystemExit) as e:
         cli.main(["run", str(inp), "--model", "x", "--out", str(tmp_path / "o4")])
@@ -474,7 +474,7 @@ def test_a_label_map_is_bound_to_its_study(tmp_path, monkeypatch, ph):
     case.mkdir()
     clinic_map = case / "ABCDEFGH_cbct_labels.nii.gz"
     write_image(ph.labels, clinic_map)
-    write_json(case / "ABCDEFGH_cbct.json", volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0",
+    write_json(case / "ABCDEFGH_cbct.json", volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_anchor="0",
                                                             tech={}, info=image_info(ph.raw())))
     # N2: the phantom as --image, the clinic map as labels
     for cmd in (["meshes", "--labels", str(clinic_map), "--image", str(phantom_vol), "--out", str(tmp_path / "m")],
@@ -501,7 +501,7 @@ def test_a_label_map_is_bound_to_its_study(tmp_path, monkeypatch, ph):
     # N1: --study-id of another study, for confirm-orientation and run
     inp = tmp_path / "anon" / "ABCDEFGH_cbct.nii.gz"
     write_image(ph.raw(), inp)
-    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0",
+    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_anchor="0",
                                                           tech={}, info=image_info(ph.raw())))
     _fake_model(ph, monkeypatch)
     for cmd in (["confirm-orientation", str(inp), "--by", "dr-test", "--study-id", "ABCDEFGH_cbct2"],
@@ -512,7 +512,7 @@ def test_a_label_map_is_bound_to_its_study(tmp_path, monkeypatch, ph):
     # a raw-named copy of the volume next to the anonymiser's sidecar of another study: refused too
     raw = tmp_path / "anon" / "scan.nii.gz"
     write_image(ph.raw(), raw)
-    write_json(volmeta.sidecar_path(raw), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_first="0",
+    write_json(volmeta.sidecar_path(raw), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="150M", days_from_anchor="0",
                                                           tech={}, info=image_info(ph.raw())))
     with pytest.raises(SystemExit, match="sidecar next to the input names another study"):
         cli.main(["run", str(raw), "--model", "x", "--out", str(tmp_path / "o"), "--study-id", "QWERTYUI_cbct"])

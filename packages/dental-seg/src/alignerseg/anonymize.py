@@ -1,14 +1,17 @@
 """Anonymise scanner exports before they leave the clinic (Primescan / Connect SW / DS Core / others).
 
 * one random 8-character ID per PATIENT (not derived from the name, so it cannot be reversed);
-  the ID table (``--mapping``) is the very same 6-column CSV that dentalct (CBCT) reads and
-  writes, so a patient's scans and CBCT carry the same ID;
+  the ID table (``--mapping``) is the very same CSV that dentalct (CBCT) and dentalceph read and
+  write, so a patient's scans, CBCT and cephalograms carry the same ID;
 * a patient's scans are grouped into visits by the scan date in the name (Primescan / Connect:
   ``<card number>_<YYYYMMDDhhmmss>_UpperJaw.stl``) or in the case folder name. The first visit
   is ``<ID>_upper.ply`` / ``<ID>_lower.ply``, later visits ``<ID>_upper2.ply`` ... (dentalct names
   CBCTs ``<ID>_cbct``, ``<ID>_cbct2`` the same way). Before/after treatment pairs are therefore
-  scans of one ID; the shareable manifest has the visit number and the days since the patient's
-  first scan, never dates;
+  scans of one ID; the shareable manifest has the visit number and the days from the patient's
+  anchor date, never dates (R-ANON-07, G-36): one date per patient in the shared ID table - a row
+  ``jaw = anchor`` with ``anchor_date`` - set once by the first tool that needs it (the earliest study
+  date it knows of the patient; for a new patient its first registered dated scan) and never moved,
+  the same for scans, CBCTs and cephalograms; an older scan found later gets negative days;
 * meshes are re-written as geometry-only binary PLY: no file names, STL headers, PLY/OBJ
   comments, textures or material files survive (vertex colours only with ``keep_colors``);
 * the ID table and ``scans_private.csv`` (card number, scan time, source file) must STAY IN THE
@@ -29,6 +32,7 @@ file name without jaw words. ``patient_regex`` (a named group ``patient``) overr
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import datetime as dt
 import hashlib
@@ -47,10 +51,12 @@ import numpy as np
 from .geometry import components, face_areas
 from .io import MESH_EXTS, jaw_from_name, load_mesh, load_mesh_bytes, save_ply
 
-MAPPING_FIELDS = ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"]  # shared with dentalct
+# the shared ID table of aligner-seg, dentalct and dentalceph; anchor rows: jaw = anchor (R-ANON-07, G-36)
+MAPPING_FIELDS = ["anon_id", "jaw", "case", "source", "sha256", "anonymized_at", "anchor_date"]
+ANCHOR_TAG = "anchor"
 PRIVATE_FIELDS = ["anon_id", "tag", "file", "case", "visit", "visit_key", "scan_date", "scan_time",
                   "source", "sha256", "anonymized_at", "quick"]
-MANIFEST_FIELDS = ["anon_id", "tag", "jaw", "visit", "days_from_first_scan", "file", "n_vertices",
+MANIFEST_FIELDS = ["anon_id", "tag", "jaw", "visit", "days_from_anchor", "file", "n_vertices",
                    "n_faces", "size_mm", "extent_mm", "area_cm2", "edge_mm", "pieces",
                    "border_loops", "closed", "colors", "warnings"]
 
@@ -80,6 +86,79 @@ _PRIMESCAN = re.compile(r"^(?P<patient>.+?)[_\-\s]+(?P<ts>(?:19|20)\d{12})(?:[_\
 
 class AnonymizeError(RuntimeError):
     pass
+
+
+# ----------------------------------------------------------------------------------------------
+# the patient's anchor date (R-ANON-07, G-36): this package's copy of the rules of dentalct.anchor;
+# tests/test_anchor_contract.py of the repository holds the copies to the same results
+# ----------------------------------------------------------------------------------------------
+
+def _iso_day(text) -> dt.date | None:
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", str(text or "").strip())
+    if not m:
+        return None
+    try:
+        return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def read_anchors(rows) -> dict:
+    """``{anon_id: anchor date}`` of the ID table; a table whose anchors cannot be trusted raises (an anchor row
+    without a readable date or ID, two different anchors of one patient, an anchor date on another row)."""
+    out = {}
+    for r in rows:
+        jaw = str(r.get("jaw") or "").strip()
+        value = str(r.get("anchor_date") or "").strip()
+        if jaw != ANCHOR_TAG:
+            if value:
+                raise AnonymizeError("the ID table has an anchor date on a row that is not an anchor row: fix the "
+                                     "table by hand (nothing was written)")
+            continue
+        anon, day = str(r.get("anon_id") or "").strip(), _iso_day(value)
+        if not anon or day is None:
+            raise AnonymizeError("the ID table has an anchor row without a patient ID or without a readable date "
+                                 "(YYYY-MM-DD): fix the table by hand (nothing was written)")
+        if anon in out and out[anon] != day:
+            raise AnonymizeError(f"the ID table has two different anchor dates for {anon}: every module would count "
+                                 "this patient's days from another day - fix the table by hand (nothing was written)")
+        out[anon] = day
+    return out
+
+
+def anchor_row(anon: str, day: dt.date, source: str, now: str) -> dict:
+    return {"anon_id": anon, "jaw": ANCHOR_TAG, "case": "", "source": source, "sha256": "",
+            "anonymized_at": now, "anchor_date": day.isoformat()}
+
+
+def check_written(rows, anon: str, day: dt.date) -> None:
+    """After appending a patient's anchor: the table holds exactly that one, else nothing may count from it."""
+    if read_anchors(rows).get(anon) != day:
+        raise AnonymizeError(f"another run set the anchor of {anon} at the same time: nothing of this patient "
+                             "counts from it - run again (one run at a time)")
+
+
+@contextlib.contextmanager
+def table_lock(mapping_csv, tool: str):
+    """Hold ``<table>.lock`` next to the ID table for a whole run (two runs at once could each set an anchor, or a
+    new ID, for the same patient); the lock names the tool and its process, never a patient."""
+    p = Path(mapping_csv)
+    lock = p.with_name(p.name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise AnonymizeError(f"another run is writing the ID table ({lock.name} next to it): wait until it ends - if "
+                             f"none is running (one was killed), delete {lock.name}") from None
+    try:
+        os.write(fd, f"{tool} pid {os.getpid()}\n".encode())
+    finally:
+        os.close(fd)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            lock.unlink()
 
 
 # ----------------------------------------------------------------------------------------------
@@ -395,10 +474,12 @@ def _append_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
         if missing:                      # a column added by a newer version: rewrite once with it
             old = _read_csv(path)
             header = header + missing
-            with open(path, "w", newline="", encoding="utf-8") as fh:
+            tmp = path.with_name(f".{path.name}.tmp")     # through a temporary file: a kill never truncates it
+            with open(tmp, "w", newline="", encoding="utf-8") as fh:
                 w = csv.DictWriter(fh, fieldnames=header, extrasaction="ignore")
                 w.writeheader()
                 w.writerows(old)
+            os.replace(tmp, path)
         fields = header
     with open(path, "a", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
@@ -442,7 +523,20 @@ def anonymize_folder(src, dst, mapping_csv, private_csv=None, patient_regex: str
 
     Tables are written file by file, so a run that is stopped (``max_minutes`` reached, or killed)
     loses nothing: the same command continues where it stopped. A run stopped by the time limit
-    adds a row with ``_stopped``."""
+    adds a row with ``_stopped``.  A real run holds the ID table's lock for the whole run (one writer
+    of the shared table at a time, R-ANON-07)."""
+    args = (src, dst, mapping_csv, private_csv, patient_regex, keep_colors, dry_run, log, max_minutes)
+    if dry_run:
+        return _anonymize_folder(*args)
+    # the private tables outside the share - checked before the lock, so that a refusal creates nothing
+    _check_private_location(Path(dst), Path(mapping_csv),
+                            Path(private_csv) if private_csv else Path(mapping_csv).with_name("scans_private.csv"))
+    with table_lock(mapping_csv, "alignerseg anonymize"):
+        return _anonymize_folder(*args)
+
+
+def _anonymize_folder(src, dst, mapping_csv, private_csv, patient_regex, keep_colors, dry_run, log,
+                      max_minutes) -> list[dict]:
     log = log or (lambda *a, **k: None)
     t_start = time.time()
     stopped = False
@@ -450,14 +544,15 @@ def anonymize_folder(src, dst, mapping_csv, private_csv=None, patient_regex: str
     dst, mapping_csv = Path(dst), Path(mapping_csv)
     private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("scans_private.csv")
     _check_private_location(dst, mapping_csv, private_csv)
+    mapping = _read_csv(mapping_csv)
+    private = _read_csv(private_csv)
+    anchors = read_anchors(mapping)              # before anything is written: a broken table stops here
     if not dry_run:
         dst.mkdir(parents=True, exist_ok=True)
 
-    mapping = _read_csv(mapping_csv)
-    private = _read_csv(private_csv)
     id_of = {}                                   # norm(case) -> anon_id (scans and CBCT alike)
     for r in mapping:
-        if r.get("case") and r.get("anon_id"):
+        if r.get("case") and r.get("anon_id") and r.get("jaw") != ANCHOR_TAG:
             id_of.setdefault(norm_key(r["case"]), r["anon_id"])
     used = {r["anon_id"] for r in mapping if r.get("anon_id")} | {r["anon_id"] for r in private}
     by_sha = {r["sha256"]: r for r in private if r.get("sha256")}
@@ -481,6 +576,23 @@ def anonymize_folder(src, dst, mapping_csv, private_csv=None, patient_regex: str
     in_manifest = {r["file"] for r in _read_csv(dst / "manifest.csv") if r.get("file")}
     now = dt.datetime.now().isoformat(timespec="seconds")
     rows, map_rows, priv_rows = [], [], []
+
+    def anchor_of(anon: str, day: str = "") -> dt.date | None:
+        """The patient's anchor; one is set (once) when the patient has none and a dated scan is known: the
+        earliest scan date known for the patient - for a new patient, the scan being registered.  The row is
+        written before anything that counts from it."""
+        if anon in anchors:
+            return anchors[anon]
+        known = [_iso_day(day)] + [_iso_day(p.get("scan_date")) for p in private + priv_rows
+                                   if p.get("anon_id") == anon]
+        known = [d for d in known if d is not None]
+        if not known:
+            return None
+        anchors[anon] = min(known)
+        _append_csv(mapping_csv, MAPPING_FIELDS, [anchor_row(anon, anchors[anon], "alignerseg anonymize: the "
+                                                             "earliest scan date of the patient it knew", now)])
+        check_written(_read_csv(mapping_csv), anon, anchors[anon])
+        return anchors[anon]
 
     # ---- group by patient. Names that share an exact scan time (to the second) are one session
     # exported under two spellings (Ivanenko / Іваненко): one patient.
@@ -667,6 +779,7 @@ def anonymize_folder(src, dst, mapping_csv, private_csv=None, patient_regex: str
                 _save_atomic(dst / out_name, V, mesh.faces, colors=mesh.colors if keep_colors else None)
                 log(f"[ok] {s.source} -> {out_name}  ({how})")
                 rows.append(_with_stats(row, st, warnings, keep_colors and mesh.colors is not None))
+                anchor_of(anon, day)                    # the first dated scan of a new patient sets it
                 map_rows.append({"anon_id": anon, "jaw": tag, "case": s.patient, "source": s.source,
                                  "sha256": sha, "anonymized_at": now})
                 priv_rows.append({"anon_id": anon, "tag": tag, "file": out_name, "case": s.patient,
@@ -690,7 +803,7 @@ def anonymize_folder(src, dst, mapping_csv, private_csv=None, patient_regex: str
 
     if dry_run:
         return rows
-    _write_manifest(dst / "manifest.csv", rows, _read_csv(private_csv))
+    _write_manifest(dst / "manifest.csv", rows, _read_csv(private_csv), anchor_of)
     if stopped:
         rows.append({"file": "", "warnings": "", "_stopped": True})
         log(f"[stop] time limit of {max_minutes} min reached: run the same command again to continue")
@@ -707,8 +820,9 @@ def _with_stats(row: dict, st: dict, warnings: list[str], colors: bool) -> dict:
             "warnings": "; ".join(warnings)}
 
 
-def _write_manifest(path: Path, rows: list[dict], private: list[dict]) -> None:
-    """Merge this run into the shareable manifest; days since each patient's first scan."""
+def _write_manifest(path: Path, rows: list[dict], private: list[dict], anchor_of) -> None:
+    """Merge this run into the shareable manifest; days from each patient's anchor (``anchor_of``), for every
+    row: an earlier manifest's days (``days_from_first_scan``) are never kept, they counted from another day."""
     old = {r["file"]: r for r in _read_csv(path) if r.get("file")}
     for r in rows:
         if not r.get("file"):
@@ -716,17 +830,11 @@ def _write_manifest(path: Path, rows: list[dict], private: list[dict]) -> None:
         if r.get("_known") and r["file"] in old:
             continue                                   # keep the quality columns of the first run
         old[r["file"]] = {k: v for k, v in r.items() if not k.startswith("_")}
-    first = {}
-    date_of_file = {}
-    for p in private:
-        if p.get("scan_date"):
-            date_of_file[p["file"]] = p["scan_date"]
-            if p["anon_id"] not in first or p["scan_date"] < first[p["anon_id"]]:
-                first[p["anon_id"]] = p["scan_date"]
+    date_of_file = {p["file"]: _iso_day(p.get("scan_date")) for p in private if p.get("file")}
     for f, r in old.items():
-        d, f0 = date_of_file.get(f), first.get(r.get("anon_id", ""))
-        r["days_from_first_scan"] = ((dt.date.fromisoformat(d) - dt.date.fromisoformat(f0)).days
-                                     if d and f0 else "")
+        d = date_of_file.get(f)
+        a = anchor_of(r.get("anon_id", "")) if d is not None else None
+        r["days_from_anchor"] = (d - a).days if d is not None and a is not None else ""
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=MANIFEST_FIELDS, extrasaction="ignore")
         w.writeheader()

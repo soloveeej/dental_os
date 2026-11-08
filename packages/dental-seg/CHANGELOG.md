@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0.dev0 — one anchor date per patient in the shared ID table (G-36, 8.11.2026)
+
+- `alignerseg anonymize`: the manifest's days count from the patient's anchor date (`days_from_anchor`; was
+  `days_from_first_scan`), which the shared ID table keeps for every module: one row per patient, `jaw = anchor`,
+  the date in the new 7th column `anchor_date`, set once (the earliest scan date known when the patient first needs
+  it; for a new patient, the first registered dated scan) and never moved. An older scan found later gets negative
+  days; days already written stay. A table of an earlier version gets the column once; an earlier manifest is
+  rewritten whole by the next run. A table whose anchors cannot be trusted (two different anchors of a patient, an
+  unreadable one, an anchor date on a file row) stops the run before anything is written, with a message instead of
+  a traceback. One run at a time writes the shared table: the run holds `ids.csv.lock` next to it and stops when
+  another run holds it; adding the new column rewrites the table through a temporary file. The same rules live in
+  `dentalct.anchor` and `dentalceph.deid`; `tests/test_anchor_contract.py` of the repository holds the three copies
+  together.
+
 ## 0.2.0.dev0 — into the dental_os monorepo (5.11.2026)
 
 - The package now lives at `packages/dental-seg` of `github.com/soloveeej/dental_os` with its history;

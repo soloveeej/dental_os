@@ -4665,7 +4665,7 @@
     "device",
     "geometry",
     "demographics",
-    "days_from_first_study",
+    "days_from_anchor",
     "indication",
     "history"
    ],
@@ -4851,12 +4851,12 @@
       }
      ]
     },
-    "days_from_first_study": {
+    "days_from_anchor": {
      "type": [
       "integer",
       "null"
      ],
-     "minimum": 0
+     "description": "Days from the patient's anchor date (R-ANON-07); negative before it."
     },
     "indication": {
      "type": [

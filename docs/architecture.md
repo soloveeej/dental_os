@@ -53,9 +53,36 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
   roots, apices and centres of resistance in the scan frame (`<ID>_planner_scan_frame.json`,
   per-tooth STL) for the planner.
 - **Case IDs** — one pseudonymous table shared by all modules (`ids.csv`: `anon_id, jaw, case,
-  source, sha256, anonymized_at`; CBCT rows use `jaw = cbct`). The private tables
-  (`scans_private.csv`, `cbct_private.csv`, any `*mapping*.csv`) never leave the clinic Mac and are
-  blocked from the repository by `.gitignore` and `scripts/guard_private_files.py`.
+  source, sha256, anonymized_at, anchor_date`; one row per anonymised file, `jaw` = its tag: `upper`,
+  `lower2`, `cbct`, `ceph2` …). The private tables (`scans_private.csv`, `cbct_private.csv`,
+  `ceph_private.csv`, any `*mapping*.csv`) never leave the clinic Mac and are blocked from the
+  repository by `.gitignore` and `scripts/guard_private_files.py`.
+- **Anchor date** (R-ANON-07, the user's decision of 08.11.2026) — every module counts a study's days
+  from one date per patient, so that the interval between a scan, a CBCT and a cephalogram is right
+  whichever module wrote them and in whatever order the archives arrive:
+  - the anchor is one row of `ids.csv` per patient: `jaw = anchor`, the date in `anchor_date`
+    (ISO `YYYY-MM-DD`), `anonymized_at` when it was set, `source` which tool set it; `case` and
+    `sha256` empty; `anchor_date` is empty on every other row;
+  - it is set once, by the first tool that needs the days of a patient who has none and knows a
+    dated study of that patient: the earliest study date that tool knows (for a new patient, the
+    date of its first registered dated study). It is appended before any file that counts from it
+    and never edited or moved;
+  - `days_from_anchor` = study date − anchor in whole days: negative for an older study found later,
+    empty without a date. Outputs: `manifest.csv` (scans), `manifest_cbct.csv` and the volume
+    sidecar `ct_volume.v2` (CBCT), `manifest_ceph.csv` (cephalograms). The anchor date itself stays
+    in `ids.csv`, in the clinic;
+  - an anchor row without a readable date or ID, two different anchors of one patient, or an anchor
+    date on a file row stop every module before it writes anything;
+  - one run at a time writes `ids.csv`: every tool holds `ids.csv.lock` next to it for its whole run
+    (a second run stops; a run killed with `kill -9` leaves the lock, to be deleted by hand), and
+    after appending an anchor reads the table again and stops if another anchor is there;
+  - the earlier day fields (`days_from_first_scan`, `days_from_first_cbct` / `ct_volume.v1`,
+    `days_from_first_ceph`) never mix with the new ones: manifests are rewritten whole by their
+    tool's next run; `ct_volume.v1` sidecars are refused by every reader until `dentalct migrate`
+    rewrites them in the clinic; a table without the `anchor_date` column gets it once;
+  - each package keeps its own copy of these rules (files only, no imports); the repository test
+    `tests/test_anchor_contract.py` holds the copies to the same results and checks the intervals of
+    one patient anonymised by the three modules separately.
 
 ## Data and weights
 

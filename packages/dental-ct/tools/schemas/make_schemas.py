@@ -449,7 +449,7 @@ D["parameter_state"] = {"type": "object", "additionalProperties": False, "requir
 D["study"] = {
     "type": "object", "additionalProperties": False,
     "required": ["study_id", "patient_pseudo_id", "input_sha256", "modality", "device", "geometry", "demographics",
-                 "days_from_first_study", "indication", "history"],
+                 "days_from_anchor", "indication", "history"],
     "properties": {
         "study_id": ref("study_id"), "patient_pseudo_id": ref("patient_pseudo_id"), "input_sha256": ref("sha256"),
         "modality": {"enum": ["CBCT", "MDCT", "unknown"]},
@@ -472,7 +472,11 @@ D["study"] = {
                          "allOf": [{"description": "PS3.15 Retain Patient Characteristics: under 18 the age is kept in months.",
                                     "if": {"required": ["age_years"], "properties": {"age_years": {"type": "integer", "maximum": 17}}},
                                     "then": {"required": ["age_months"], "properties": {"age_months": {"type": "integer"}}}}]},
-        "days_from_first_study": {"type": ["integer", "null"], "minimum": 0}, "indication": {"type": ["string", "null"]},
+        # days from the patient's anchor date in the clinic's ID table (R-ANON-07, the user's decision of 08.11.2026):
+        # negative for a study older than the anchor; the anchor date itself never leaves the clinic
+        "days_from_anchor": {"type": ["integer", "null"],
+                             "description": "Days from the patient's anchor date (R-ANON-07); negative before it."},
+        "indication": {"type": ["string", "null"]},
         "history": {"type": "object", "additionalProperties": False,
                     "required": ["antiresorptive", "head_neck_radiotherapy", "trauma_days_before_study"],
                     "properties": {"antiresorptive": {"type": ["boolean", "null"]}, "head_neck_radiotherapy": {"type": ["boolean", "null"]},

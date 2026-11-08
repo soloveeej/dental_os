@@ -63,7 +63,7 @@ ROWS = [
      "golden round-trip of labeler 1.1 output (incl. an STL case via the labeler's PLY + JSON), prelabel output and Teeth3DS+ JSON", "identical v1 view after round-trip", "CLI, T3D", "available", "v1", "C1, C2, C3",
      "Verified from labeler 1.1 source: it writes status labeled|reviewed|draft and no face_labels; instances = per-vertex instance index."),
     ("CONV-08", "§2 clinic pipeline", 1, "MVP", "P",
-     "Clinic pipeline compatibility (anonymize -> prelabel -> select -> pack -> labeler -> collect -> preprocess/split/train); card number used only inside the clinic; visits <ID>_upper, <ID>_upper2; ids.csv (6 columns, shared with dental-ct) never leaves the clinic.",
+     "Clinic pipeline compatibility (anonymize -> prelabel -> select -> pack -> labeler -> collect -> preprocess/split/train); card number used only inside the clinic; visits <ID>_upper, <ID>_upper2; ids.csv (shared with dental-ct and dental-ceph; 6 columns, a 7th anchor_date since G-36) never leaves the clinic.",
      "existing synthetic Primescan smoke run unchanged", "smoke passes", "SYN (synth)", "available", "v1", "A1", ""),
     ("CONV-09", "§2/§7 baselines", 1, "MVP", "",
      "teeth3ds_v1.pt and main_v1.pt frozen as baselines; ModelChooser choice preserved; Viterbi numbering check flag-only by default.",
@@ -557,6 +557,7 @@ P1_NEW_ROWS = [
      "Flag code added to the schema in Phase 1 (D-27); behaviour is Phase 3."),
 ]
 P1 = {
+    "CONV-08": ("v1", "P2 (G-36, 8.11.2026): ids.csv has a 7th column anchor_date and one anchor row per patient (jaw = anchor) shared with dental-ct and dental-ceph; the manifest's days are days_from_anchor (dental-ct's shared-dates requirement; tests/test_anonymize.py and the repository's tests/test_anchor_contract.py)."),
     "CONV-01": ("v1", "P1: unit-tested (tests/dentalseg/test_conventions.py: anatomical basis, positions round trip)."),
     "CONV-02": ("done", "P1 gate run: `dentalseg verify-handedness` on the 1800 labelled Teeth3DS+ scans, criterion G-26 (cues agree and the frame's midline passes between the central incisors): upper 888/888, lower 821/821 agree, no mirror pattern among 1786 cue-checked scans; unit tests (tests/dentalseg/test_ds_gate2.py); the user set verified: true (side table conv-1, G-26). Frame failures go to CONV-05."),
     "CONV-05": ("partial", "P1 gate run: failure lists exist - 44 import exclusions (41 lower; import/excluded.csv) and, from the CONV-02 measurement, 71 frames whose midline misses the central incisors (11 upper, 60 lower) plus 14 lower scans with disagreeing cues (handedness/handedness.json); scan-by-scan investigation is Phase 2. P2 (D-42): the 99 scans listed with reasons (docs/phase2/conv05_scans.csv); frame-diagnostics renders them in pod run 2-1."),

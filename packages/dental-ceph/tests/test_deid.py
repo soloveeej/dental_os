@@ -63,6 +63,15 @@ def _csv(p):
         return list(csv.DictReader(fh))
 
 
+def _files_of(base):
+    """Рядки файлів таблиці ID (без рядків якоря, R-ANON-07)."""
+    return [r for r in _csv(_ids_csv(base)) if r["jaw"] != "anchor"]
+
+
+def _anchors_of(base):
+    return {r["anon_id"]: r["anchor_date"] for r in _csv(_ids_csv(base)) if r["jaw"] == "anchor"}
+
+
 def _sha(p) -> str:
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
@@ -153,8 +162,9 @@ def test_dicom_whitelist_copy_leaks_nothing(tmp_path):
     priv = _csv(tmp_path / "clinic" / "ceph_private.csv")[0]
     assert priv["patient_name"] == FAKE_NAME and priv["patient_id"] == FAKE_ID and priv["study_date"] == "20260101"
     assert priv["device_serial"] == FAKE_SERIAL and priv["case"] == "Testenko_Ivanna_T001"
-    ids = _csv(_ids_csv(tmp_path))
+    ids = _files_of(tmp_path)
     assert list(ids[0]) == D.MAPPING_FIELDS and ids[0]["jaw"] == "ceph" and ids[0]["case"] == "Testenko_Ivanna_T001"
+    assert _anchors_of(tmp_path) == {ids[0]["anon_id"]: "2026-01-01"}       # the first dated ceph sets it
 
 
 def test_free_text_in_code_elements_is_not_copied(tmp_path):
@@ -312,7 +322,7 @@ def test_ids_follow_the_shared_table(tmp_path):
     assert got["dicom_patient_id"] == "BBBB2222"
     assert got["new"] not in ("AAAA1111", "BBBB2222", "CCCC3333") and len(got["new"]) == 8
     assert got["new"].isalnum() and got["new"].upper() == got["new"]
-    ids = _csv(_ids_csv(tmp_path))
+    ids = _files_of(tmp_path)
     assert len(ids) == 3 + 4 and all(r["jaw"] == "ceph" for r in ids[3:])
 
 
@@ -422,7 +432,7 @@ def test_bom_tables_are_read(tmp_path):
     make_dicom(tmp_path / "export" / "T-010" / "a.dcm", identifiers=False)
     s, logs = _run(tmp_path / "export", tmp_path)
     assert s["imported"] == 1 and s["rows"][0]["anon_id"] == "FFFF6666", logs
-    ids = _csv(_ids_csv(tmp_path))
+    ids = _files_of(tmp_path)
     assert [r["anon_id"] for r in ids] == ["FFFF6666", "FFFF6666"] and ids[1]["jaw"] == "ceph"
 
 
@@ -438,7 +448,7 @@ def test_ids_table_alone_gives_tags_and_files(tmp_path):
     assert s["imported"] == 2, logs
     tags = {_csv_source(tmp_path, r): (r["anon_id"], r["tag"], r["id_source"]) for r in s["rows"]}
     assert tags["a.dcm"] == ("GGGG7777", "ceph", "same_file") and tags["b.dcm"][:2] == ("GGGG7777", "ceph3")
-    assert len(_csv(_ids_csv(tmp_path))) == 3                           # a.dcm is already in the table
+    assert len(_files_of(tmp_path)) == 3                                # a.dcm is already in the table
 
 
 def _csv_source(base, row):
@@ -460,11 +470,11 @@ def test_tags_by_date_days_and_reruns(tmp_path):
     assert (s["imported"], s["already"]) == (2, 1), logs
     priv = {r["tag"]: r for r in _csv(tmp_path / "clinic" / "ceph_private.csv") if r["status"] == "imported"}
     assert priv["ceph"]["source"].endswith("b_early.dcm") and priv["ceph2"]["source"].endswith("a_late.dcm")
-    assert sorted(r["jaw"] for r in _csv(_ids_csv(tmp_path))) == ["ceph", "ceph2"]
+    assert sorted(r["jaw"] for r in _files_of(tmp_path)) == ["ceph", "ceph2"]
     man = D.read_manifest(tmp_path / "dst")
     anon = priv["ceph"]["anon_id"]
-    assert man[f"{anon}_ceph.dcm"]["days_from_first_ceph"] == "0"
-    assert man[f"{anon}_ceph2.dcm"]["days_from_first_ceph"] == "365"
+    assert man[f"{anon}_ceph.dcm"]["days_from_anchor"] == "0"
+    assert man[f"{anon}_ceph2.dcm"]["days_from_anchor"] == "365"
     n_ids, n_priv = len(_csv(_ids_csv(tmp_path))), len(_csv(tmp_path / "clinic" / "ceph_private.csv"))
     (tmp_path / "export" / "other").mkdir()
     (tmp_path / "export" / "other" / "x.dcm").write_bytes((case / "a_late.dcm").read_bytes())
@@ -1205,3 +1215,91 @@ def test_ids_are_never_all_digits(monkeypatch):
     rs = json.loads((SCHEMA_DIR / "redaction.schema.json").read_text(encoding="utf-8"))
     jsonschema.validate({"format": "dentalceph-redaction", "version": "1.0", "case_id": "12345678",
                          "regions": [[0, 0, 1, 1]]}, rs)
+
+
+# ------------------------------------------------------------------ спільний якір пацієнта (R-ANON-07, 08.11.2026)
+def test_days_count_from_the_shared_anchor(tmp_path):
+    """Якір, який поставив інший модуль (рядок КПКТ і якоря в ids.csv), — від нього рахує й ТРГ; старіший знімок,
+    знайдений пізніше, має від'ємні дні, уже записані не змінюються; другого рядка якоря немає."""
+    _ids(tmp_path, [_row("HHHH8888", "cbct", "T-020"),
+                    {"anon_id": "HHHH8888", "jaw": "anchor", "case": "", "source": "dentalct", "sha256": "",
+                     "anonymized_at": "t", "anchor_date": "2026-01-05"}])
+    (tmp_path / "export" / "T-020").mkdir(parents=True)
+    make_dicom(tmp_path / "export" / "T-020" / "a.dcm", identifiers=False, extra={"StudyDate": "20260115"})
+    s, logs = _run(tmp_path / "export", tmp_path)
+    assert s["imported"] == 1, logs
+    man = D.read_manifest(tmp_path / "dst")
+    assert man["HHHH8888_ceph.dcm"]["days_from_anchor"] == "10"
+    (tmp_path / "export2" / "T-020").mkdir(parents=True)
+    make_dicom(tmp_path / "export2" / "T-020" / "old.dcm", identifiers=False, extra={"StudyDate": "20251226"})
+    s, logs = _run(tmp_path / "export2", tmp_path)
+    man = D.read_manifest(tmp_path / "dst")
+    assert {f: r["days_from_anchor"] for f, r in man.items()} == {"HHHH8888_ceph.dcm": "10",
+                                                                   "HHHH8888_ceph2.dcm": "-10"}
+    assert _anchors_of(tmp_path) == {"HHHH8888": "2026-01-05"}
+
+
+def test_a_broken_anchor_table_stops_the_import(tmp_path):
+    anchor = {"anon_id": "HHHH8888", "jaw": "anchor", "case": "", "source": "x", "sha256": "", "anonymized_at": "t"}
+    _ids(tmp_path, [{**anchor, "anchor_date": "2026-01-05"}, {**anchor, "anchor_date": "2026-02-05"}])
+    before = _ids_csv(tmp_path).read_bytes()
+    (tmp_path / "export" / "T-021").mkdir(parents=True)
+    make_dicom(tmp_path / "export" / "T-021" / "a.dcm", identifiers=False)
+    with pytest.raises(D.DeidError, match="два різні якорі") as e:
+        _run(tmp_path / "export", tmp_path)
+    assert e.value.code == "anchor_table" and _ids_csv(tmp_path).read_bytes() == before
+    assert not (tmp_path / "clinic" / "ceph_private.csv").exists()
+
+
+def test_an_earlier_manifest_is_rewritten_by_the_next_import(tmp_path):
+    """Маніфест старішої версії (days_from_first_ceph) переписує цілим наступний import — навіть без нових знімків;
+    до того redact відмовляє (інакше дні загубилися б); таблиця старішої версії отримує стовпець і якір."""
+    case = tmp_path / "export" / "T-022"
+    case.mkdir(parents=True)
+    make_dicom(case / "a.dcm", identifiers=False, extra={"StudyDate": "20250101"})
+    make_dicom(case / "b.dcm", identifiers=False, extra={"StudyDate": "20260101"})
+    s, logs = _run(tmp_path / "export", tmp_path)
+    assert s["imported"] == 2, logs
+    man_p = tmp_path / "dst" / "manifest_ceph.csv"
+    rows = _csv(man_p)
+    fields = ["days_from_first_ceph" if k == "days_from_anchor" else k for k in rows[0]]
+    for r in rows:
+        r.pop("days_from_anchor")
+        r["days_from_first_ceph"] = "999"
+    with open(man_p, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+    table = [{k: v for k, v in r.items() if k != "anchor_date"} for r in _files_of(tmp_path)]
+    with open(_ids_csv(tmp_path), "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(table[0]))
+        w.writeheader()
+        w.writerows(table)
+    anon = rows[0]["anon_id"]
+    with pytest.raises(D.DeidError) as e:
+        _redact(tmp_path, f"{anon}_ceph", no_text=True)
+    assert e.value.code == "manifest_old"
+    s, logs = _run(tmp_path / "export", tmp_path)               # nothing new: the manifest is rewritten
+    assert (s["imported"], s["already"]) == (0, 2), logs
+    man = _csv(man_p)
+    assert "days_from_first_ceph" not in man[0] and sorted(r["days_from_anchor"] for r in man) == ["0", "365"]
+    assert _anchors_of(tmp_path) == {anon: "2025-01-01"}
+    _redact(tmp_path, f"{anon}_ceph", no_text=True)
+    assert sorted(r["days_from_anchor"] for r in _csv(man_p)) == ["0", "365"]
+
+
+def test_one_run_at_a_time_on_the_shared_table(tmp_path):
+    """R-ANON-07, огляд S2: поки таблицю ID тримає інший запуск (файл замка поруч з нею), import зупиняється, нічого
+    не прочитавши й не записавши; звичайний запуск замка не лишає."""
+    _ids(tmp_path, [_row("HHHH8888", "cbct", "T-030")])
+    (tmp_path / "export" / "T-030").mkdir(parents=True)
+    make_dicom(tmp_path / "export" / "T-030" / "a.dcm", identifiers=False)
+    lock = _ids_csv(tmp_path).with_name("ids.csv.lock")
+    lock.write_text("alignerseg anonymize pid 1")
+    before = _ids_csv(tmp_path).read_bytes()
+    with pytest.raises(D.DeidError) as e:
+        _run(tmp_path / "export", tmp_path)
+    assert e.value.code == "table_locked" and lock.exists() and _ids_csv(tmp_path).read_bytes() == before
+    lock.unlink()
+    s, logs = _run(tmp_path / "export", tmp_path)
+    assert s["imported"] == 1 and not lock.exists(), logs

@@ -196,7 +196,9 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     out = Path(out_dir)
     img = read_image(input_path)
     input_sha = PV.image_digest(img)
-    meta = volmeta.read_sidecar(input_path)       # the anonymiser's de-identified sidecar travels with the outputs
+    # the anonymiser's de-identified sidecar travels with the outputs (a converter's JSON beside a phantom or an
+    # open-dataset volume is none)
+    meta = volmeta.read_sidecar(input_path, foreign_ok=sid.kind in ("phantom", "public"))
     if meta is not None and meta.get("study_id") != sid.study_id:
         # its age would be dropped: a study ID that is not the volume's own stops here (S-3)
         raise ValueError("the anonymiser's sidecar next to the input belongs to another study than "
@@ -211,8 +213,8 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     if postprocess:
         lbl, rep = postprocess_labels(lbl, res.image, log=hold)
         res.info["postprocess"] = rep
-    age = ((meta or {}).get("patient") or {}).get("age")
-    dent = DQ.assess(lbl, age, P, age_source="sidecar" if age else None)
+    age, age_source, age_status = volmeta.patient_age(meta)
+    dent = DQ.assess(lbl, age, P, age_source=age_source, age_status=age_status)
     conf = OQ.read_confirmation(input_path)
     phantom = OQ.read_phantom_record(input_path)
     ori = OQ.assess(lbl, study_kind=sid.kind, device=(meta or {}).get("device"), confirmation_doc=conf,

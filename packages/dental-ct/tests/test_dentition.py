@@ -72,7 +72,8 @@ def test_adult_with_signs_withholds_quadrants(mixed):
     """An adult: a persistent primary tooth next to a retained successor - the numbers of those quadrants are not
     assessed, the rest is as usual (no block)."""
     d = DQ.assess(mixed.labels, "034Y", age_source="sidecar")
-    assert not d["blocked"] and d["type"] == "permanent" and d["age"] == {"value": "034Y", "source": "sidecar"}
+    assert not d["blocked"] and d["type"] == "permanent"
+    assert d["age"] == {"value": "034Y", "source": "sidecar", "status": None}
     assert set(d["segments"]) == {"lower_left", "lower_right"}
     assert all(r[0] == "no_class:primary_tooth" for r in d["segments"].values())
 
@@ -90,7 +91,8 @@ def test_signs_that_leave_the_dentition_undetermined(permanent):
     d = DQ.assess(few, None)
     assert d["blocked"] and "no_plane" in d["basis"]
     d = DQ.assess(few, "040Y")                                 # an adult with few teeth: the age decides, and
-    assert not d["blocked"] and d["signs_not_checked"] == ["germs"]   # what could not be checked is said
+    assert not d["blocked"] and d["signs_not_checked"] == ["germs"]   # what could not be checked is said (the
+    #                                                                   user's decision of 08.11.2026, 1 a)
     for bad in (no_teeth, _relabel(permanent.labels, L.to_unnumbered)):   # S1: nothing numbered to judge
         d = DQ.assess(bad, "040Y")
         assert d["blocked"] and d["type"] == "unknown" and d["basis"][0] == "adult"
@@ -224,7 +226,7 @@ FDI_VALUES = set(L.PERMANENT_FDI + L.DECIDUOUS_FDI) | {L.PULP_OFFSET + f for f i
 # keys - sizes, coordinates, voxels, counts, volumes, settings (an explicit list: a new numeric field must be added
 # here on purpose)
 NUMERIC_KEYS = {"size_xyz", "spacing_mm", "spacing_xyz", "fov_mm", "origin", "direction", "roi_zyx",
-                "days_from_first_cbct", "limit_mm", "native_voxel_mm", "voxel_mm", "length_mm", "min_area_mm2",
+                "days_from_anchor", "limit_mm", "native_voxel_mm", "voxel_mm", "length_mm", "min_area_mm2",
                 "min_area_point", "trim_fraction", "volume_cm3", "objects", "germ_objects", "objects_per_segment",
                 "objects_per_jaw", "unnumbered_objects", "volumes_mm3", "parameters", "kvp", "tube_current_ma",
                 "exposure_time_ms", "seconds", "changed_voxels", "kept_fraction", "acquisition", "geometry"}
@@ -354,7 +356,7 @@ def _fake_model(ph, monkeypatch):
     monkeypatch.setattr(cli, "_load_model", lambda a: FakeModel())
 
 
-def _write_input(ph, folder, age):
+def _write_input(ph, folder, age, status=None):
     from dentalct import volmeta
     from dentalct.io import image_info, write_image, write_json
 
@@ -364,8 +366,8 @@ def _write_input(ph, folder, age):
 
     assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0      # rule 3.6 alone, not R-QA-04
     write_json(volmeta.sidecar_path(inp), volmeta.sidecar(
-        "ABCDEFGH_cbct", sex="F", age=age or "", days_from_first="0", tech={}, info=image_info(ph.raw()),
-        age_source="birth_and_study_dates" if age else None))
+        "ABCDEFGH_cbct", sex="F", age=age or "", days_from_anchor="0", tech={}, info=image_info(ph.raw()),
+        age_source="birth_and_study_dates" if age else None, age_status=status))
     return inp
 
 
@@ -885,3 +887,65 @@ def test_a_map_renumbered_from_the_scan_supersedes_predict_s(tmp_path, monkeypat
     assert cli.main(["meshes", "--labels", str(p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"), "--image",
                      str(p / "ABCDEFGH_cbct_image.nii.gz"), "--out", str(tmp_path / "m2")]) == 0
     assert (tmp_path / "m2" / "ABCDEFGH_cbct_tooth_12.stl").is_file()
+
+
+def test_an_unreadable_header_age_blocks_like_a_minor(tmp_path, monkeypatch, permanent, capsys):
+    """The user's decision of 08.11.2026 (2 a): the header holds an age that does not read - rule 3.6 blocks the
+    numbering as for a minor, whatever the image; no age at all leaves it to the signs, as before.  predict,
+    analyze and meshes all read the status from the anonymiser's sidecar."""
+    from dentalct import cli
+
+    d = DQ.assess(permanent.labels, None, age_status="unreadable")
+    assert d["blocked"] and d["type"] == "unknown" and d["basis"][0] == "age_unreadable"
+    assert "param_pending:dentition_adult_age_years" in d["reasons"]
+    assert d["age"] == {"value": None, "source": None, "status": "unreadable"}
+    assert not DQ.assess(permanent.labels, None, age_status="unknown")["blocked"]
+    assert not DQ.assess(permanent.labels, "045Y", age_status="known")["blocked"]
+    _fake_model(permanent, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", None, status="unreadable")
+    out = tmp_path / "p"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out), "--meshes"]) == 0
+    seg = json.loads((out / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["qa"]["dentition"]["basis"][0] == "age_unreadable" and not (out / "meshes").exists()
+    labels = out / "ABCDEFGH_cbct_labels.nii.gz"
+    assert cli.main(["analyze", "--image", str(out / "ABCDEFGH_cbct_image.nii.gz"), "--labels", str(labels),
+                     "--out", str(tmp_path / "a"), "--no-figures"]) == 0
+    a = json.loads((tmp_path / "a" / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert a["blocked"]["rule"] == "3.6" and a["qa"]["dentition"]["age"]["status"] == "unreadable"
+    report = (tmp_path / "a" / "ABCDEFGH_cbct_report.html").read_text(encoding="utf-8")
+    assert "не читається" in report
+    assert_no_tooth_number(out)
+    assert_no_tooth_number(tmp_path / "a")
+    # the same image with a numbered map edited in a viewer: meshes checks it again, with the sidecar's status
+    edited = tmp_path / "e"
+    edited.mkdir()
+    from dentalct.io import write_image
+
+    write_image(permanent.labels, edited / "ABCDEFGH_cbct_labels.nii.gz")
+    (edited / "ABCDEFGH_cbct.json").write_text((out / "ABCDEFGH_cbct.json").read_text(encoding="utf-8"),
+                                               encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["meshes", "--labels", str(edited / "ABCDEFGH_cbct_labels.nii.gz"), "--image",
+                     str(out / "ABCDEFGH_cbct_image.nii.gz"), "--out", str(tmp_path / "m")]) == 2
+    assert "rule 3.6" in capsys.readouterr().out                      # the dentition's gate, not the orientation's
+    # review E6: analyze's own check of a map that is not predict's, with the sidecar's status
+    assert cli.main(["analyze", "--image", str(out / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+                     str(edited / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(tmp_path / "a2"), "--no-figures"]) == 0
+    a2 = json.loads((tmp_path / "a2" / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert a2["qa"]["dentition"]["basis"][0] == "age_unreadable"
+    assert_no_tooth_number(tmp_path / "a2")
+    # review E8: the library call with the sidecar's patient block
+    from dentalct.analysis import analyze_case
+
+    r = analyze_case(permanent.hu, permanent.labels, "phantom:age", trust_phantom_id=True, log=lambda *a: None,
+                     patient={"sex": "F", "age": None, "age_source": None, "age_status": "unreadable"})
+    assert r["qa"]["dentition"]["basis"][0] == "age_unreadable" and r["blocked"]["rule"] == "3.6"
+
+
+def test_a_record_made_without_the_age_status_is_checked_again(permanent):
+    """A predict record of an earlier version has no age status: it is not taken as made with this one."""
+    old = {"age": {"value": None, "source": None}}
+    assert not DQ.same_age(old, None, "unreadable") and not DQ.same_age(old, None, None)
+    assert DQ.same_age({"age": {"value": None, "source": None, "status": "unknown"}}, None, "unknown")
+    assert not DQ.same_age({"age": {"value": None, "source": None, "status": "unknown"}}, None, "unreadable")
