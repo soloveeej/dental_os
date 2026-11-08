@@ -9,9 +9,10 @@ numbering v2: in progress** — plan approved 5.11.2026 (`docs/phase2/PLAN_uk.md
 (5.11.2026) and analysed (6.11.2026): `docs/phase2/run1_results_uk.md`; D-43…D-45 proposed; D-43 adopted (G-38):
 CONV-04 v1 runs in the pipeline with the new flag `jaw_label_unverified` (schema `2.0.0-draft.3`).
 Stage 0, the D-44 fixes and candidates A and B built on CPU (8.11.2026, D-46…D-53); pod run 2-2 (pilots, D-54)
-approved in full (G-40); on a new pod ≈ 5.5 h (G-41: the user's pods are erased when they stop). Not started yet:
-the code since 5.11 is not yet in the monorepo `soloveeej/dental_os` (the project's rule), and the pod archive is
-to be built from there.
+approved in full (G-40); on a new pod ≈ 5.5 h, approved (G-41: the user's pods are erased when they stop). The work
+of 6–8.11, made outside the monorepo, is now on its `main` (IDs shifted: G-38…G-41, K-29…K-33; G-42: the packaged
+jaw model and its fixture stay in git). Not started yet: the user starts it from the pod archive built from
+`packages/dental-seg`.
 
 ## Pod run 2-1 (5.11.2026; RTX A6000, new volume, 1 h 42 min; 355 tests passed on the pod)
 - teeth3ds_v1 on the 600 reproduced its Phase 1 numbers: score 0.9623, mIoU 0.8746, TIA 0.9538, every number
@@ -44,12 +45,14 @@ to be built from there.
   provisional limits (K-30).
 - Candidate B: point transformer from the papers, in the training / inference / bench machinery like MeshSegNet.
 - Candidate A: teeth3ds_v1 + a crop refiner at full resolution (simulated stage-1 prior for training).
-- Run 2-2 script `scripts/runpod_phase2_run2.sh`, runbook `docs/runpod_phase2_run2.md`: ≈ 5 h (≈ 3.3 h without the
-  baseline-recipe pilot and the D-44 pass); synthetic smoke run passed (12 steps, exit 0, privacy scan clean).
+- Run 2-2 script `scripts/runpod_phase2_run2.sh`, runbook `docs/runpod_phase2_run2.md`: ≈ 5.5 h on a new pod (≈ 3.8 h
+  without the baseline-recipe pilot and the D-44 pass); synthetic smoke run passed (12 steps, exit 0, privacy scan
+  clean).
 - The privacy scan's first findings were dates in our own licence notes (packaged jaw model, import summary, run
   2-2 note): removed, the permission's date stays in `docs/licenses.md`.
-- Tests 398 passed (all, slow included). Point-transformer training is not bit-reproducible (K-33; seeding
-  complete, nondeterministic kernels).
+- Tests in the monorepo: 408 passed with torch (slow included); without torch 377 passed, 25 skipped (the
+  monorepo's default). Point-transformer training is not bit-reproducible (K-33; seeding complete,
+  nondeterministic kernels).
 
 ## Phase 1 gate (two pod runs, 4.11 and 5.11.2026; RTX A6000; 0 failed scans)
 - Both baselines reproduce their published numbers through the new harness (T-REPRO, CONV-09 done):
@@ -82,7 +85,7 @@ to be built from there.
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-54 and G-19…G-41, thresholds (T-03, T-06, T-20, T-REPRO
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-54 and G-19…G-42, thresholds (T-03, T-06, T-20, T-REPRO
   updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, run 2-1 results), `KNOWN_ISSUES.md` K-01…K-33.
 
 ## Open
@@ -123,12 +126,11 @@ shared ID table and the monorepo, 8.11.2026); D-42 (CONV-04 v1 design, run 2-1 t
 G-38); D-44 (frame failures, fix direction — proposed); D-45 (T-06 strata, first baseline — proposed); G-38 (jaw
 check v1 and the flag `jaw_label_unverified` adopted); G-39 (hook-shaped arches: the clinician looks later);
 D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); G-40 (run 2-2 approved in full); G-41 (K-26: old
-volumes gone; every pod starts from scratch).
+volumes gone; every pod starts from scratch); G-42 (the packaged jaw model and its fixture stay in git).
 
 ## Next step
-1. Bring the work since 5.11 (from 7240c1c on) into the monorepo `soloveeej/dental_os` (`packages/dental-seg`; the
-   project's rule) and build the pod archive from it. Then the user runs pod run 2-2 on a new pod (≈ 5.5 h, G-40,
-   G-41; `docs/runpod_phase2_run2.md`), sends `results_phase2_run2.zip` and keeps `models_phase2_run2.zip`.
+1. The user runs pod run 2-2 on a new pod from the archive of `packages/dental-seg` (≈ 5.5 h, G-40, G-41;
+   `docs/runpod_phase2_run2.md`), sends `results_phase2_run2.zip` and keeps `models_phase2_run2.zip` on the Mac.
 2. After run 2-2: read the pilots (epoch time, memory, validation curves against the baseline recipe), the
    early look per slice and the D-44 calibration; propose run 2-3 (full training of A and B) with measured hours.
 3. Still to add to a pod run: Poseidon3D 34 for the jaw rule (independent test), renders of DG27PDD4_upper and

@@ -70,3 +70,12 @@ Evening of 8.11.2026, after G-41 (pods start from scratch) and the torch-optiona
   skip. The remaining failures are in older test files and were also present at 8051ae0, the state imported into the
   monorepo; the monorepo's own commit of 06.11 made those tests skip without torch.
 
+In the dental_os monorepo, after the work of 6-8.11 was applied on top of main (IDs shifted past main's; the weight
+tests now also skip without torch), with models/teeth3ds_v1.pt and models/main_v1.pt copied into the package:
+- uv run pytest packages/dental-seg/tests -m "not slow" (no torch, the monorepo's default environment):
+  377 passed, 25 skipped, 1 deselected.
+- With torch (python3 -m pytest -q -p no:cacheprovider tests in packages/dental-seg, PYTHONPATH=src): 408 passed,
+  slow included.
+- uv run pytest tests (repository): 31 passed.
+- Schema self-test 5 / 38; build_schema "schemas 3, label codes 92"; build_docs "all checks passed".
+- scripts/guard_private_files.py on the 128 changed files: all allowed.

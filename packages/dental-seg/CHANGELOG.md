@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0.dev0 — the work of 6–8.11 brought into the monorepo (8.11.2026)
+
+- The five commits made outside the monorepo since its import (run 2-1 analysed, CONV-04 v1 in the pipeline, stage 0
+  with the D-44 fixes and candidates A and B, the run 2-2 approval, the answer on K-26) applied on top of `main`.
+  The IDs they had given are shifted past the ones `main` already held: decisions G-38…G-41 (were G-36…G-39),
+  known issues K-29…K-33 (were K-28…K-32).
+- The packaged jaw model `src/dentalseg/data/jawcheck_v1.json` and the fixture
+  `tests/data/jawcheck/t3d_test_gt_rows.csv` stay in git as an explicit exception to the repository's rule on
+  weights and datasets (the user's answer, 8.11.2026; root `docs/architecture.md`).
+
 ## 0.2.0.dev0 — Phase 2: stage 0, the D-44 fixes, candidates A and B, run 2-2 script (8.11.2026)
 
 - **Stage 0:**
@@ -37,6 +47,31 @@
 - **Tests:** stage 0 (split, slices), edge suite, repair, privacy scan, arch shape and second pass, point
   transformer, candidate A. Where they need torch, the new tests skip without it, as the monorepo's tests do.
 
+## 0.2.0.dev0 — the recheck of the anchor review (G-36, 8.11.2026)
+
+- `alignerseg anonymize`, the shared ID table: an anchor that another tool set after this run read the table is
+  taken instead of a second one, and the anchor row is never appended twice (a race used to leave two anchors and
+  stop every module); a race stops the whole run with an honest message (the scan it stopped on is not written - its
+  anchor now comes before the file - and the scans done keep their manifest rows); the table is read as
+  `utf-8-sig` (a table saved by Excel with a BOM used to give the patient a second ID and a second `anon_id`
+  column); a symbolic link to the table stays a link (the table it points to is rewritten) and the lock sits next to
+  that table; the lock holds a token of its run, is removed only while it is still the run's own and is not left
+  behind when its content cannot be written.
+
+## 0.2.0.dev0 — one anchor date per patient in the shared ID table (G-36, 8.11.2026)
+
+- `alignerseg anonymize`: the manifest's days count from the patient's anchor date (`days_from_anchor`; was
+  `days_from_first_scan`), which the shared ID table keeps for every module: one row per patient, `jaw = anchor`,
+  the date in the new 7th column `anchor_date`, set once (the earliest scan date known when the patient first needs
+  it; for a new patient, the first registered dated scan) and never moved. An older scan found later gets negative
+  days; days already written stay. A table of an earlier version gets the column once; an earlier manifest is
+  rewritten whole by the next run. A table whose anchors cannot be trusted (two different anchors of a patient, an
+  unreadable one, an anchor date on a file row) stops the run before anything is written, with a message instead of
+  a traceback. One run at a time writes the shared table: the run holds `ids.csv.lock` next to it and stops when
+  another run holds it; adding the new column rewrites the table through a temporary file. The same rules live in
+  `dentalct.anchor` and `dentalceph.deid`; `tests/test_anchor_contract.py` of the repository holds the three copies
+  together.
+
 ## 0.2.0.dev0 — Phase 2: CONV-04 v1 in the pipeline (G-38, 6.11.2026)
 
 - `pipeline.jaw_check` runs the jaw check v1: the packaged model `src/dentalseg/data/jawcheck_v1.json` (fitted on
@@ -65,31 +100,6 @@
   `docs/phase2/conv05_groups.csv` (D-44).
 - T-06 reading and first baseline (D-45, `docs/thresholds.md`).
 - `KNOWN_ISSUES.md`: K-22 and K-26 updated, K-29 added. Requirement notes for CONV-04 and CONV-05 updated.
-
-## 0.2.0.dev0 — the recheck of the anchor review (G-36, 8.11.2026)
-
-- `alignerseg anonymize`, the shared ID table: an anchor that another tool set after this run read the table is
-  taken instead of a second one, and the anchor row is never appended twice (a race used to leave two anchors and
-  stop every module); a race stops the whole run with an honest message (the scan it stopped on is not written - its
-  anchor now comes before the file - and the scans done keep their manifest rows); the table is read as
-  `utf-8-sig` (a table saved by Excel with a BOM used to give the patient a second ID and a second `anon_id`
-  column); a symbolic link to the table stays a link (the table it points to is rewritten) and the lock sits next to
-  that table; the lock holds a token of its run, is removed only while it is still the run's own and is not left
-  behind when its content cannot be written.
-
-## 0.2.0.dev0 — one anchor date per patient in the shared ID table (G-36, 8.11.2026)
-
-- `alignerseg anonymize`: the manifest's days count from the patient's anchor date (`days_from_anchor`; was
-  `days_from_first_scan`), which the shared ID table keeps for every module: one row per patient, `jaw = anchor`,
-  the date in the new 7th column `anchor_date`, set once (the earliest scan date known when the patient first needs
-  it; for a new patient, the first registered dated scan) and never moved. An older scan found later gets negative
-  days; days already written stay. A table of an earlier version gets the column once; an earlier manifest is
-  rewritten whole by the next run. A table whose anchors cannot be trusted (two different anchors of a patient, an
-  unreadable one, an anchor date on a file row) stops the run before anything is written, with a message instead of
-  a traceback. One run at a time writes the shared table: the run holds `ids.csv.lock` next to it and stops when
-  another run holds it; adding the new column rewrites the table through a temporary file. The same rules live in
-  `dentalct.anchor` and `dentalceph.deid`; `tests/test_anchor_contract.py` of the repository holds the three copies
-  together.
 
 ## 0.2.0.dev0 — into the dental_os monorepo (5.11.2026)
 

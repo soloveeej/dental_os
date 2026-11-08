@@ -3,6 +3,7 @@ units, STL weld check, scene v0, and one run of the real teeth3ds_v1 model on a 
 
 import json
 import struct
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -169,7 +170,7 @@ def test_partial_scan_scene(jaw, tmp_path):
     assert doc["scene"]["partial"] and doc["scene"]["scene_type"] == "partial" and "partial_scan" in _codes(doc)
 
 
-@pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
+@pytest.mark.skipif(not CKPT.exists() or find_spec("torch") is None, reason="needs models/teeth3ds_v1.pt and torch")
 def test_real_model_on_a_synthetic_arch(jaw, tmp_path):
     from alignerseg.infer import Predictor
 

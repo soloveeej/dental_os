@@ -5,6 +5,7 @@ model outputs marked auto, and the CLI paths not covered elsewhere."""
 import csv
 import json
 import shutil
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -156,7 +157,7 @@ def test_cli_messages_never_repeat_a_raw_file_name(arch, tmp_path, capsys):
     assert main(["import-v1", str(tmp_path / "lab.json"), "--mesh", str(raw), "--out", str(tmp_path / "o")]) == 1
     out = capsys.readouterr().out
     assert "Ivanov" not in out and "Petro" not in out and "anonymised" in out
-    if CKPT.exists():
+    if CKPT.exists() and find_spec("torch") is not None:
         assert main(["predict", str(raw), "--out", str(tmp_path / "p"), "--checkpoint", str(CKPT),
                      "--device", "cpu"]) == 1
         out = capsys.readouterr().out
@@ -193,7 +194,7 @@ def test_bench_content_check_catches_a_renamed_copy(arch, tmp_path, capsys):
               "--leakage-index", str(tmp_path / "idx.csv")])
 
 
-@pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
+@pytest.mark.skipif(not CKPT.exists() or find_spec("torch") is None, reason="needs models/teeth3ds_v1.pt and torch")
 def test_bench_counts_an_allowed_copy_and_keeps_it_out_of_the_clean_subset(arch, tmp_path):
     """G-25: an official split holding the same scan under two IDs is benchmarked only with the explicit
     allowance; the copy is counted, listed and outside the patient-clean subset, together with its other jaw."""
@@ -224,7 +225,7 @@ def test_bench_counts_an_allowed_copy_and_keeps_it_out_of_the_clean_subset(arch,
     assert "same content under another name in training" in (tmp_path / "b" / "summary.md").read_text()
 
 
-@pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
+@pytest.mark.skipif(not CKPT.exists() or find_spec("torch") is None, reason="needs models/teeth3ds_v1.pt and torch")
 def test_cli_bench_summarize_lists_handedness_margins_and_v1_round_trip(tmp_path, capsys):
     rng = np.random.default_rng(8)
     root = tmp_path / "raw"

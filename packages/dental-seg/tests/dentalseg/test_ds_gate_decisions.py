@@ -3,6 +3,7 @@ journal, patient-clean subset with CIs and open questions, doctor's sample of un
 
 import csv
 import json
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +25,7 @@ CKPT = ROOT / "models" / "teeth3ds_v1.pt"
 
 
 # ------------------------------------------------------------------ G-19 replicate
-@pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
+@pytest.mark.skipif(not CKPT.exists() or find_spec("torch") is None, reason="needs models/teeth3ds_v1.pt and torch")
 def test_replicate_config_changes_only_seed_epochs_budget_and_paths():
     cfg, diff = rp.replicate_config(CKPT, 43, 76, "/w/processed", "/w/split.json", "/w/train")
     assert set(diff) == {"data.processed_dirs", "data.split_file", "experiment", "train.epochs",
@@ -156,7 +157,7 @@ def test_the_original_run_must_be_the_baselines_and_follow_a_fixed_plan(tmp_path
     assert rp.check(split, expect_epochs=76, baseline=base, previous_attempt=prev, seed=43)["valid"]
 
 
-@pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
+@pytest.mark.skipif(not CKPT.exists() or find_spec("torch") is None, reason="needs models/teeth3ds_v1.pt and torch")
 def test_replicate_config_refuses_the_baselines_own_seed(tmp_path):
     with pytest.raises(ValueError, match="baseline's own seed"):
         rp.replicate_config(CKPT, 42, 76, "/p", "/s.json", "/o")
@@ -455,7 +456,7 @@ def test_jaw_check_v1_that_cannot_run_leaves_the_name_unverified():
 
 
 # ------------------------------------------------------------------ G-20 refusal journal
-@pytest.mark.skipif(not CKPT.exists(), reason="teeth3ds_v1.pt not present")
+@pytest.mark.skipif(not CKPT.exists() or find_spec("torch") is None, reason="needs models/teeth3ds_v1.pt and torch")
 def test_refusals_are_counted_in_a_journal(tmp_path, capsys):
     V, F, cls, _ = generate_jaw("lower", np.random.default_rng(2))
     save_ply(tmp_path / "in" / "RRRRRRRR_lower.ply", V / 10.0, F)        # cm: refused, unit not stated

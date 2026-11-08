@@ -626,7 +626,8 @@ Estimate on an RTX A6000: about 5 h; about 3.3 h without the baseline-recipe pil
 ### G-40 Pod run 2-2 approved in full (user's answer, 8.11.2026)
 Decision (the user chose the recommended option): run 2-2 as proposed in D-54, all steps, about 5 h on an RTX A6000:
 the three one-hour pilots (A, B, the baseline recipe), the early look on 72 test scans and the D-44 pass on the 600.
-Code: commit 2045f18 (archive sent in the chat on 8.11.2026). No clinic data (G-06). The results come back as
+Code: prepared as commit 2045f18 outside the monorepo; it runs from the monorepo's `main` (pod archive built from
+`packages/dental-seg`, G-41). No clinic data (G-06). The results come back as
 `results_phase2_run2.zip`; the pilots' checkpoints stay on the volume for run 2-3.
 
 ### G-41 K-26: the old volumes are gone; pods start from scratch (user's answer, 8.11.2026)
@@ -638,10 +639,20 @@ or lands within a margin.
 Consequences for every pod run:
 - **Data.** Each run downloads and imports Teeth3DS+ itself (≈ 40 min).
 - **Models.** Anything worth keeping is downloaded before the pod stops.
-- **Run 2-2.** It runs on a new pod: ≈ 5.5 h instead of ≈ 5 h (≈ 3.8 h without steps 9 and 11).
+- **Run 2-2.** It runs on a new pod: ≈ 5.5 h instead of ≈ 5 h (≈ 3.8 h without steps 9 and 11); the user approved
+  the new estimate (8.11.2026).
   - Step 12 also writes `models_phase2_run2.zip` with the three pilots' exported models (≈ 25 MB). It is kept on the
     Mac, in case the pilots must be scored again without a new training.
   - Step 1 now stops at once if `models/teeth3ds_v1.pt` is missing: weights are not in git, so they travel inside
     the pod archive.
   - A failed run is not stopped at once, because only the same pod can resume it.
 
+### G-42 The packaged jaw model and its fixture stay in git (user's answer, 8.11.2026)
+Bringing this chat's work into the monorepo met the repository's rule that datasets and weights stay outside git and
+test fixtures are synthetic. Two files break it: the packaged jaw model `src/dentalseg/data/jawcheck_v1.json` (4 KB;
+coefficients of the logistic regression fitted on ground-truth features of the 1165 Teeth3DS+ training scans, G-38),
+which `pipeline.jaw_check` loads for every scan, and the fixture `tests/data/jawcheck/t3d_test_gt_rows.csv` (9 KB;
+crown features of Teeth3DS+ test scans under row names, no scan names), which pins the packaged model's behaviour on
+real rows. Decision (the user chose the recommended option): both stay in git as an explicit, recorded exception, so
+the jaw check always runs and is always tested. Recorded in the repository's `docs/architecture.md`; the model is in
+`models/registry.yaml`. Any other model or dataset-derived file still stays outside git.

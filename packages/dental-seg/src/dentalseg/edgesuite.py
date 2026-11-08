@@ -477,4 +477,3 @@ def build_cases(ecs, sources: dict, slices: dict, bases: list[str], seed: int = 
     for k in [k for k in cache if k not in need]:     # keep memory for the scans the relative checks need
         del cache[k]
     return cases, need
-
