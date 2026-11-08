@@ -168,7 +168,15 @@ def mm_scale(headers: list[FileHeader], frames: list[Frame],
 
 # Keys read from the JSON of a NIfTI source; nothing else in it is read or written out.
 DICOM_TAG_KEYS = ("Modality", "SOPClassUID", "ImageType", "ImageOrientationPatient",
-                  "ImageOrientationPatientDICOM", "PixelSpacing", "Rows", "Columns", "SpacingBetweenSlices")
+                  "ImageOrientationPatientDICOM", "PixelSpacing", "Rows", "Columns", "SpacingBetweenSlices",
+                  "ReconMatrixPE", "PhaseEncodingDirection", "PhaseEncodingAxis")
+# Signs of post-processing after the conversion (decision 2026-11-08 evening, item 3): they keep
+# the millimetres only when the dataset's documentation describes that post-processing. The
+# other reasons (provenance, orientation, unit) are never waived.
+POSTPROCESSING_REASONS = ("pixel_spacing_mismatch", "matrix_mismatch", "recon_matrix_pe_mismatch",
+                          "inplane_size_not_verifiable", "slice_step_tag_mismatch", "pixdim_affine_mismatch",
+                          "qform_sform_mismatch", "qform_sform_not_both_set")
+PHASE_AXES = {"i": 0, "j": 1, "k": 2}
 
 
 def _tag_values(value: Any) -> list[Any] | None:
@@ -193,26 +201,70 @@ def _tag_numbers(value: Any, n: int) -> list[float] | None:
     return out if all(math.isfinite(v) for v in out) else None
 
 
+def _dedupe(reasons: list[str]) -> list[str]:
+    return sorted(set(reasons), key=reasons.index)
+
+
+def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[list[str], list[str]]:
+    """(checks, reasons) of a NIfTI header against itself (decision 2026-11-08 evening, item 3):
+    pixdim within 1 % of the axes of the affine in use (the sform when set, else the qform), and
+    the qform the same transform as the sform — each axis within 0.5 deg and 1 %, the origin
+    within 1 % of the smallest voxel (our reading, assumption 37). A converter writes both; a
+    header with only one of them was rewritten afterwards."""
+    checks: list[str] = []
+    reasons: list[str] = []
+    q, s = header.get("qform"), header.get("sform")
+    used = s if s is not None else q
+    pixdim = [float(v) for v in header.get("pixdim") or []]
+    if used is not None and spacing_known and len(pixdim) == 3:
+        checks.append("pixdim_affine")
+        norms = [float(np.linalg.norm(np.asarray(used, dtype=float)[:3, k])) for k in range(3)]
+        if any(p <= 0 or rel_dev([n], p) > PIXEL_SPACING_REL_TOL for n, p in zip(norms, pixdim)):
+            reasons.append("pixdim_affine_mismatch")
+    if q is None or s is None:
+        reasons.append("qform_sform_not_both_set")
+    else:
+        checks.append("qform_sform")
+        q, s = np.asarray(q, dtype=float), np.asarray(s, dtype=float)
+        voxel = min(float(np.linalg.norm(s[:3, k])) for k in range(3))
+        same = all(angle_deg(q[:3, k], s[:3, k]) <= ORIENTATION_TOL_DEG
+                   and rel_dev([float(np.linalg.norm(q[:3, k]))], float(np.linalg.norm(s[:3, k])))
+                   <= PIXEL_SPACING_REL_TOL for k in range(3))
+        if not same or float(np.linalg.norm(q[:3, 3] - s[:3, 3])) > PIXEL_SPACING_REL_TOL * voxel:
+            reasons.append("qform_sform_mismatch")
+    return checks, reasons
+
+
 def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: tuple[int, ...],
-                          spacing_known: bool) -> dict[str, Any]:
-    """Whether millimetres may be taken from a NIfTI converted from DICOM (decision 2026-11-08,
-    item 1): its dcm2niix JSON or the DICOM tags provided with it (DICOM keywords) must show an
-    original MR image and agree with the file within the tolerances of item 3 (assumption 37).
+                          spacing_known: bool, header: dict[str, Any],
+                          postprocessing_documented: bool = False) -> dict[str, Any]:
+    """Whether millimetres may be taken from a NIfTI converted from DICOM (decisions 2026-11-08,
+    item 1, and 2026-11-08 evening, item 3; assumption 37). Its dcm2niix JSON or the DICOM tags
+    provided with it (DICOM keywords) must show an original MR image whose size the file still
+    has.
+
+    Always required (never waived):
 
     * provenance: Modality MR and/or the SOP class MR or Enhanced MR (at least one given, none
-      contradicting); ImageType value 1 ORIGINAL;
-    * orientation (always): the row and the column direction of ImageOrientationPatient
+      contradicting); ImageType value 1 ORIGINAL; the spatial unit of the file set;
+    * orientation: the row and the column direction of ImageOrientationPatient
       (``ImageOrientationPatientDICOM`` in a dcm2niix JSON) each within 0.5 deg of a different
-      axis of the file, either sign (converters flip axes);
-    * PixelSpacing, when given: the axis along the rows within 1 % of the column spacing, the
-      axis along the columns within 1 % of the row spacing (pixdim is float32);
-    * Rows and Columns, when given: the lengths of those two axes, exactly (integers);
-    * SpacingBetweenSlices, when given and the file has more than one slice: the third axis
-      within 5 %.
+      axis of the file, either sign (converters flip axes).
 
-    A dcm2niix JSON carries neither PixelSpacing nor Rows and Columns: its in-plane size is the
-    one the converter took from the DICOM, vouched for by the provenance and the orientation.
-    ``checks`` lists the comparisons made; a file whose unit is not set has no size to check."""
+    Signs that the volume was cropped or resampled after the conversion (any one of them keeps
+    the millimetres only with ``postprocessing_documented``; they are then listed as
+    ``waived``):
+
+    * the in-plane size must be verified: directly — PixelSpacing within 1 % (along the rows the
+      column spacing, along the columns the row spacing; pixdim is float32) and Rows and Columns
+      exactly — or through ReconMatrixPE, the length of the file along the phase-encoding axis
+      (``PhaseEncodingDirection`` or ``PhaseEncodingAxis``, i/j/k), exactly; whatever of these
+      the JSON has is compared, and a JSON with neither leaves the size not verifiable;
+    * SpacingBetweenSlices, when given and the file has more than one slice: within 5 %;
+    * the header against itself (``nifti_header_reasons``): pixdim against the affine, qform
+      against sform.
+
+    ``checks`` lists the comparisons made."""
     if tags is None:
         return {"trusted": False, "reasons": ["dicom_tags_missing"], "checks": []}
     reasons: list[str] = []
@@ -236,7 +288,7 @@ def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: t
     iop = _tag_numbers(tags.get("ImageOrientationPatient", tags.get("ImageOrientationPatientDICOM")), 6)
     if iop is None:
         reasons.append("orientation_missing")
-        return {"trusted": False, "reasons": sorted(set(reasons), key=reasons.index), "checks": checks}
+        return {"trusted": False, "reasons": _dedupe(reasons), "checks": checks}
 
     def axis_along(direction: list[float]) -> int | None:
         best: tuple[int, float] | None = None
@@ -253,30 +305,50 @@ def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: t
     checks.append("orientation")
     if k_row is None or k_col is None or k_row == k_col:
         reasons.append("orientation_mismatch")
-        return {"trusted": False, "reasons": sorted(set(reasons), key=reasons.index), "checks": checks}
+        return {"trusted": False, "reasons": _dedupe(reasons), "checks": checks}
     k_slice = ({0, 1, 2} - {k_row, k_col}).pop()
     dims = list(shape[:3]) + [1] * (3 - len(shape[:3]))
+    signs: list[str] = []                          # post-processing detectors
     ps = _tag_numbers(tags.get("PixelSpacing"), 2)
     if ps is not None and spacing_known:
         checks.append("pixel_spacing")
         # PixelSpacing = (between rows, between columns): along the rows the step is the column spacing
         if min(ps) <= 0 or rel_dev([zooms[k_row]], ps[1]) > PIXEL_SPACING_REL_TOL \
                 or rel_dev([zooms[k_col]], ps[0]) > PIXEL_SPACING_REL_TOL:
-            reasons.append("pixel_spacing_mismatch")
+            signs.append("pixel_spacing_mismatch")
     rows, cols = tags.get("Rows"), tags.get("Columns")
     if rows is not None and cols is not None:
         checks.append("matrix")
         try:
             if int(cols) != dims[k_row] or int(rows) != dims[k_col]:
-                reasons.append("matrix_mismatch")
+                signs.append("matrix_mismatch")
         except (TypeError, ValueError):
-            reasons.append("matrix_mismatch")
+            signs.append("matrix_mismatch")
+    phase = tags.get("PhaseEncodingDirection") or tags.get("PhaseEncodingAxis")
+    k_phase = PHASE_AXES.get(str(phase).strip().rstrip("-+").lower()) if phase is not None else None
+    if tags.get("ReconMatrixPE") is not None and k_phase is not None:
+        checks.append("recon_matrix_pe")
+        try:
+            if int(tags["ReconMatrixPE"]) != dims[k_phase]:
+                signs.append("recon_matrix_pe_mismatch")
+        except (TypeError, ValueError):
+            signs.append("recon_matrix_pe_mismatch")
+    if not ({"pixel_spacing", "matrix"} <= set(checks) or "recon_matrix_pe" in checks):
+        signs.append("inplane_size_not_verifiable")
     sbs = _tag_numbers(tags.get("SpacingBetweenSlices"), 1)
     if sbs is not None and spacing_known and dims[k_slice] > 1:
         checks.append("slice_step")
         if sbs[0] <= 0 or rel_dev([zooms[k_slice]], sbs[0]) > SLICE_STEP_REL_TOL:
-            reasons.append("slice_step_tag_mismatch")
-    return {"trusted": not reasons, "reasons": sorted(set(reasons), key=reasons.index), "checks": checks}
+            signs.append("slice_step_tag_mismatch")
+    header_checks, header_signs = nifti_header_reasons(header, spacing_known)
+    checks += header_checks
+    signs += header_signs
+    out: dict[str, Any] = {"checks": checks}
+    if postprocessing_documented and signs:
+        out["waived"] = _dedupe(signs)               # the dataset's documentation describes it
+    else:
+        reasons += signs
+    return {"trusted": not reasons, "reasons": _dedupe(reasons), **out}
 
 
 # ----------------------------------------------------------------------- sequence

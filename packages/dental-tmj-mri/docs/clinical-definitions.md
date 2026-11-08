@@ -1,4 +1,4 @@
-# Clinical definitions and labelling guide — v2.5
+# Clinical definitions and labelling guide — v2.6
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
 `docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
@@ -8,7 +8,8 @@ safety metric of stage (а), decided on 2026-11-05 (`docs/inputs/decisions-2026-
 item 4; ADR-0012) and set in its final form on 2026-11-06, with the rule for a missing pixel
 size (`docs/inputs/decisions-2026-11-06.md`, items 1 and 3; ADR-0013); the angle band for
 images whose pixel aspect is assumed square, decided on 2026-11-08
-(`docs/inputs/decisions-2026-11-08.md`, item 2; ADR-0014). Values and rules marked
+(`docs/inputs/decisions-2026-11-08.md`, item 2; ADR-0014), with its scope set the same evening
+(`docs/inputs/decisions-2026-11-08b.md`, item 2; ADR-0015). Values and rules marked
 *provisional* are preliminary; the configuration hash is written into every report. Date:
 2026-11-08. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
 the amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
@@ -157,12 +158,15 @@ to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive. `[decision 2026-10-
   reported as the separate flag `beyond_drace_10deg`, with `drace_borderline` inside the 5°
   band; never the criterion.
 - **Square pixels assumed** `[decision 2026-11-08, item 2; provisional with the band]`: on a 2D
-  export whose pixel aspect is not known the angles assume square pixels (the pixel size may
-  be wrong by a factor, the aspect ratio by a few percent at most: a 10 % stretch moves an
-  angle near 15° by about 1.4°). Such a slice carries the flag `aspect_assumed_square`; every
-  band above — the borderline band around ±15°, the tangent control and the band around
-  ±10° — is `angle_uncertainty_deg_aspect_assumed` = 7° instead of 5°; and such images enter
-  no acceptance criterion (4.14).
+  export the angles assume square pixels (the pixel size may be wrong by a factor, the aspect
+  ratio by a few percent at most: a 10 % stretch moves an angle near 15° by about 1.4°). Such
+  a slice carries the flag `aspect_assumed_square`; every band above — the borderline band
+  around ±15°, the tangent control and the band around ±10° — is
+  `angle_uncertainty_deg_aspect_assumed` = 7° instead of 5°; and such images enter no
+  acceptance criterion (4.14). This holds for every 2D export, with or without a declared
+  pixel size: one declared number is the same assumption; a source that names a size per axis
+  has its images resampled to square pixels by the declared ratio, and the flag and the 7°
+  band stay `[decision 2026-11-08 evening, item 2]`.
 
 **Summary per joint** (amendment 2026-10-29): `normal`, `ddwr`, `ddwor`, `not_visible`,
 `indeterminate` — the five diagnostic types of Ahmad et al. 2009 `[verified]` — plus
@@ -496,3 +500,7 @@ text, splits, the cloud folder) concern the import and the risk analysis, not se
   item 2): 4.2 — on a 2D export whose pixel aspect is assumed square every angle band is 7°
   instead of 5° and the slice carries `aspect_assumed_square`; 4.14 — such images enter no
   acceptance criterion. Rules 0.5.0 (one new param, tables unchanged).
+- v2.6 (2026-11-08, evening): by the clinician's decision (`docs/inputs/decisions-2026-11-08b.md`,
+  item 2): 4.2 — the square-pixel assumption, its flag and the 7° band hold for every 2D
+  export, with or without a declared size; sizes per axis are resampled to square pixels
+  first. Rules unchanged (0.5.0).

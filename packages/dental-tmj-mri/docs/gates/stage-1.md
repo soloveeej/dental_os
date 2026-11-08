@@ -222,15 +222,31 @@ The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 
   bilateral series (TypeError; the indices into the slice positions were used as indices into
   the frames, which could also move a joint centre); fixed and tested.
 
+## Decisions of 2026-11-08, evening (ADR-0015)
+
+- **The 0.7 mm rule stays:** the declared 2D size enters both gates (width, 0.7 mm), never a
+  mm output (assumption 32 now the clinician's).
+- **Sizes per axis of a 2D export:** manifest `pixel_spacing_mm: {horizontal, vertical}`
+  (needs `image_matrix`); images on the declared matrix resampled to square pixels along the
+  coarser axis (image linearly, mask to the nearest pixel); width from both sizes, 0.7 mm on
+  the coarser; another raster excluded even when published; the flag and the 7° band stay;
+  the exporter recomputes the expected raster (assumption 35).
+- **Post-processing of NIfTI:** the in-plane size verified directly (PixelSpacing and
+  Rows/Columns) or through `ReconMatrixPE` along the phase-encoding axis; pixdim against the
+  affine; qform against sform; any sign → `mm_unavailable` unless the manifest records the
+  documented post-processing (then kept, the signs listed per item, a limitation in the data
+  card); provenance and orientation never waived (assumption 37). Data requests ask for
+  PixelSpacing and Rows/Columns of every series.
+
 ## Self-check (prompt §14)
 
 | Question | Answer |
 |---|---|
-| Thresholds or norms with a source or a [PARAM]? | 2026-11-08: the new numbers are the clinician's (tolerances 0.5°, 1 %, 5 %; the band 7°, provisional with the 5° band it widens); the median as the reference of the pixel size, the first frame as that of the orientation and the per-stack slice step are our readings (assumption 31). 2026-11-06: the new numbers are the clinician's (2 % point estimate, 5 % bound, 59 / 93 / 124); the one-sided 95 % exact bound is our reading and reproduces the clinician's minimum sizes (assumption 30); the scale checks of H5 use no number (identity of stored tags); the 140 mm estimate and the pending condyle size are withdrawn. 2026-11-05 (evening): 140 mm and 2 % (both replaced on 2026-11-06). 2026-11-05: the new numbers are the clinician's (200/240 mm, 0.7 mm, ±5 %, box 50 × 50 × 40 mm with our reading of the axes, provisional); the three QA thresholds of the joint localization are pending [PARAM]s (null), so the crop path refuses to run; OCR adds no threshold (the second pass is at twice the resolution of the first). Before: no clinical threshold was added; the decided values of 2026-11-01 carry their basis (`apex_tolerance_mm`: assumption, provisional). Engineering heuristics (face cut plane 35 mm, slab 60 mm, joint spread 20 mm, over-joint margin 5 mm, split ratios, minimum length of searched strings) are labelled "ours" in code and in ADR-0009; the 2D large-FOV limit reuses the stage-0 value (ADR-0004); the secondary-construction guards use no number |
+| Thresholds or norms with a source or a [PARAM]? | 2026-11-08, evening: no new number — the post-processing checks reuse the clinician's tolerances (0.5°, 1 %, exact integers); the qform–sform origin within 1 % of a voxel and sizes per axis within 1 % counting as one are our readings of the 1 % (assumptions 35, 37). 2026-11-08: the new numbers are the clinician's (tolerances 0.5°, 1 %, 5 %; the band 7°, provisional with the 5° band it widens); the median as the reference of the pixel size, the first frame as that of the orientation and the per-stack slice step are our readings (assumption 31). 2026-11-06: the new numbers are the clinician's (2 % point estimate, 5 % bound, 59 / 93 / 124); the one-sided 95 % exact bound is our reading and reproduces the clinician's minimum sizes (assumption 30); the scale checks of H5 use no number (identity of stored tags); the 140 mm estimate and the pending condyle size are withdrawn. 2026-11-05 (evening): 140 mm and 2 % (both replaced on 2026-11-06). 2026-11-05: the new numbers are the clinician's (200/240 mm, 0.7 mm, ±5 %, box 50 × 50 × 40 mm with our reading of the axes, provisional); the three QA thresholds of the joint localization are pending [PARAM]s (null), so the crop path refuses to run; OCR adds no threshold (the second pass is at twice the resolution of the first). Before: no clinical threshold was added; the decided values of 2026-11-01 carry their basis (`apex_tolerance_mm`: assumption, provisional). Engineering heuristics (face cut plane 35 mm, slab 60 mm, joint spread 20 mm, over-joint margin 5 mm, split ratios, minimum length of searched strings) are labelled "ours" in code and in ADR-0009; the 2D large-FOV limit reuses the stage-0 value (ADR-0004); the secondary-construction guards use no number |
 | Indeterminate / not assessable states? | Unmapped values stop the import; reduction is not derived without a clean closed/open pair (reason recorded); external labels keep `opening_adequacy = not_assessable`; mm outputs not assessable when a 2D dataset has no pixel size; a face that cannot be placed excludes the volume |
 | Side checked? | DICOM: stage-0 resolution, a conflict makes the series unclassified; a table side is used only when all rows of the patient agree; 2D / NIfTI: side declared by the dataset and compared with detection where possible |
 | No PHI in code, logs, tests, examples? | Synthetic data only; shareable outputs hold refs salted with a secret kept in a key store apart from the data, no paths, patient keys or received file names, and are scanned after writing (tested); terminal output holds no identifiers, also on unexpected errors (tested); the local-only folder is owner-only |
-| Tests pass, versions pinned, reproducible? | 320 tests pass on Python 3.11 (locked versions) and 3.13 (2026-11-08; 305 on 2026-11-06; 298 on 2026-11-05 evening, 242 on 2026-11-01); mutation runs remove the new safeguards one at a time (15 of ADR-0012, 28 of ADR-0013, 44 of ADR-0014) and every removal is caught by the tests; SimpleITK added to the lock (extra `localize`), the other pins unchanged; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
+| Tests pass, versions pinned, reproducible? | 328 tests pass on Python 3.11 (locked versions) and 3.13 (2026-11-08, evening; 320 earlier that day, 305 on 2026-11-06; 298 on 2026-11-05 evening, 242 on 2026-11-01); mutation runs remove the new safeguards one at a time (15 of ADR-0012, 28 of ADR-0013, 44 of ADR-0014, 24 of ADR-0015) and every removal is caught by the tests; SimpleITK added to the lock (extra `localize`), the other pins unchanged; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
 | Limitations and decision-support label? | Data cards carry limitations and gate reasons; no report format changed |
 | No accuracy claims without data? | None |
 | Section 4 unchanged? | Changed only as the clinician decided on 2026-11-01 (four follow-up points; rules 0.3.0, clinical-definitions v2.1), on 2026-11-03 (clarification 3; rules 0.4.0, clinical-definitions v2.2) on 2026-11-05 (the safety metric in 4.14, its wording only; clinical-definitions v2.3) on 2026-11-06 (4.6: a missing PixelSpacing is unknown, never 1.0; 4.14: the final form of the safety metric; clinical-definitions v2.4) and on 2026-11-08 (4.2: the 7° band with square pixels assumed; 4.14: such images in no acceptance criterion; rules 0.5.0, clinical-definitions v2.5); label targets are the rule domains |
@@ -244,6 +260,6 @@ The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 
 - IXI crops: the QA thresholds of the joint localization, a whole-head template with its joint
   boxes, and (main path) SynthRAD2025 with a mandible model.
 - The H4 gate (pseudo-ID mix-up) is built with the integration.
-- To confirm (ADR-0014): the 0.7 mm rule for 2D exports kept (assumption 32); our readings in
-  assumptions 31 and 35–37.
+- To confirm (ADR-0015): our readings in assumptions 31, 35 (sizes per axis) and 37 (the
+  qform–sform origin, a header with one transform).
 - The planner's handling of `null` ("not cleared") is a gate of the integration, like H4.

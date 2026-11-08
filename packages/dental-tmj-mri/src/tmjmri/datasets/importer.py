@@ -54,7 +54,7 @@ CARD_SCHEMA_VERSION = "0.3.0"   # 0.2.0: labels.reference_standard (2026-11-06, 
 TMJ_REQUIRED = ("sequence", "plane", "side")
 TECH_KEYS = {"Dataset", "SequenceClass", "FatSuppression", "Plane", "Manufacturer", "ManufacturersModelName",
              "MagneticFieldStrength", "Orientation2D", "PixelSpacingDeclared", "ImageMatrixDeclared",
-             "AspectAssumedSquare", "OrientationVerified", "JointSide", "JointCrop"}
+             "AspectAssumedSquare", "ResampledToSquarePixels", "OrientationVerified", "JointSide", "JointCrop"}
 MIN_SECRET_LEN = 4   # ours: shorter strings ("R", "01") occur everywhere and identify nothing
 
 
@@ -503,6 +503,8 @@ def _mm_status(m: Manifest, out_path: Path, it: SRC.Item) -> dict[str, Any]:
                 scale_reasons = list(scale["reasons"])
             if scale.get("checks"):                 # NIfTI: which comparisons with the tags were made
                 out["scale_checks"] = list(scale["checks"])
+            if scale.get("waived"):                 # signs of post-processing the dataset documents
+                out["scale_waived_by_documentation"] = list(scale["waived"])
         else:
             reasons.append("scale_not_from_original_mr_dicom")
     if px is not None and px > MAX_INPLANE_PIXEL_MM:
@@ -525,10 +527,13 @@ def _tech_sidecar(it: SRC.Item, manifest: Manifest, orientation: dict[str, Any] 
     if manifest.format == "image_2d" and orientation:
         o = manifest.data["orientation_2d"]
         # the declared size and matrix let the exporter recheck the width; the file is in pixel
-        # units and its angles assume square pixels (decision 2026-11-08, items 1 and 2)
+        # units and its angles assume square pixels (decision 2026-11-08, items 1 and 2); sizes
+        # per axis: resampled to square pixels (decision 2026-11-08 evening, item 2)
         doc.update({"Orientation2D": {"image_right": orientation["image_right"], "image_down": orientation["image_down"]},
                     "PixelSpacingDeclared": o.get("pixel_spacing_mm"), "ImageMatrixDeclared": o.get("image_matrix"),
-                    "AspectAssumedSquare": True, "OrientationVerified": o["verified"]})
+                    "AspectAssumedSquare": True,
+                    "ResampledToSquarePixels": True if it.geometry.get("resampled_to") else None,
+                    "OrientationVerified": o["verified"]})
     return {k: v for k, v in doc.items() if v is not None}
 
 
@@ -545,8 +550,12 @@ def _write_image_item(it: SRC.Item, root: Path, dest: Path, manifest: Manifest) 
         with SRC.open_image(root / it.rel_paths[0]) as im:
             # grey levels as stored; colour exports (screenshots) are reduced to luminance
             arr = np.asarray(im if im.mode in ("L", "I;16", "I;16B", "I", "F") else im.convert("L"))
+        if it.geometry.get("resampled_to"):
+            # a size per axis: resampled to square pixels by the declared ratio, the coarser axis
+            # linearly (decision 2026-11-08 evening, item 2; assumption 35)
+            arr = SRC.resample_to_square(arr, tuple(it.geometry["declared_pixel_mm_trusted"]), order=1)
         # a 2D export is written in pixel units with the unit "unknown": a declared pixel size
-        # serves only the width check (decisions 2026-11-06 and 2026-11-08, item 1), never 1 mm
+        # serves only the gates (decisions 2026-11-06 and 2026-11-08, item 1), never 1 mm
         save_nifti(target, arr.T[..., None], np.asarray(it.geometry["affine"]), spacing_known=False)
     (out_dir / f"{it.item_ref}.json").write_text(
         json.dumps(_tech_sidecar(it, manifest, orientation), indent=2) + "\n", encoding="utf-8")
@@ -587,7 +596,12 @@ def _write_mask(it: SRC.Item, root: Path, dest: Path, manifest: Manifest, image:
         m, m_aff, _ = load_nifti(root / it.mask_rel)
     else:
         with SRC.open_image(root / it.mask_rel) as im:
-            m = np.asarray(im).T[..., None]
+            raw = np.asarray(im)
+        w, h = it.geometry["shape"][:2]
+        if it.geometry.get("resampled_to") and raw.shape[:2] == (h, w):
+            # the mask follows its image to square pixels, to the nearest pixel (no label mixed)
+            raw = SRC.resample_to_square(raw, tuple(it.geometry["declared_pixel_mm_trusted"]), order=0)
+        m = raw.T[..., None]
         m_aff = img_aff
     m = np.asarray(m)
     if m.ndim > 3 or (m.dtype.kind not in "iub" and (not np.all(np.isfinite(m)) or not np.all(np.mod(m, 1) == 0))):
@@ -946,9 +960,11 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
         raise ImportBlocked("no items found: check source/include and source/path_regex")
     if m.format == "image_2d":
         # decision 2026-11-03, item 4: the defining criterion of a usable 2D export is the
-        # pixel size <= 0.7 mm (stage-0 quality gate); a known larger pixel excludes the image
-        px = m.data["orientation_2d"].get("pixel_spacing_mm")
-        if px and float(px) > MAX_INPLANE_PIXEL_MM:
+        # pixel size <= 0.7 mm (stage-0 quality gate); a declared larger pixel excludes the image
+        # — a gate the declared size enters, like the width check (decision 2026-11-08 evening,
+        # item 1); with a size per axis the coarser one counts
+        declared = SRC.declared_spacing(m.data["orientation_2d"])
+        if declared and max(declared) > MAX_INPLANE_PIXEL_MM:
             for it in items:
                 it.excluded = it.excluded or "inplane_pixel_gt_0_7mm"
     source_findings, source_leaks = _source_audit(root, m, items)
@@ -1022,7 +1038,7 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
             for p in paths:
                 info = _face_one(p, refs.get(_ref_key(it)), face_rule, n_dims, it.attrs.get("plane"),
                                  published=m.data["access"] == "open",
-                                 pixel_mm_2d=it.geometry.get("declared_pixel_mm_trusted") if n_dims == 2 else None)
+                                 pixel_mm_2d=it.geometry.get("square_pixel_mm") if n_dims == 2 else None)
                 infos.append(info)
                 face_basis[info["basis"]] += 1
                 if info["action"] == "exclude":
@@ -1206,6 +1222,10 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
         # H5 (decisions 2026-11-06 and 2026-11-08, item 1): the scale cannot be traced to an
         # original MR image (a NIfTI can, through its dcm2niix JSON or DICOM tags)
         limitations.append("mm_outputs_need_original_mr_dicom")
+    if any(v.get("scale_waived_by_documentation") and v["mm_outputs"] == "available" for v in mm_by_item.values()):
+        # decision 2026-11-08 evening, item 3: mm kept despite signs of post-processing, because
+        # the dataset's documentation describes it (the manifest names where)
+        limitations.append("mm_scale_relies_on_documented_postprocessing")
     if not ocr and m.format != "image_2d":
         limitations.append("pixel_text_not_screened")
     if recipient_deidentified:

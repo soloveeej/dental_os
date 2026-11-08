@@ -131,28 +131,34 @@ def test_a_frame_without_position_neither_breaks_the_joint_centres_nor_keeps_the
 
 # ------------------------------------------------------------------ item 1: NIfTI from DICOM gives mm
 def _tags_case():
-    """A NIfTI geometry as dcm2niix writes it (j axis flipped, pixdim float32) and its tags."""
+    """A NIfTI geometry as dcm2niix writes it (j axis flipped, pixdim float32), its header and
+    its tags (DICOM keywords)."""
     row = np.array([0.34202, -0.939693, 0.0])
     col = np.array([0.0, 0.0, -1.0])
     normal = np.cross(row, col)
     px, step = np.float32(0.4688), np.float32(3.3)
     aff = np.eye(4)
     aff[:3, 0], aff[:3, 1], aff[:3, 2] = row * float(px), -col * float(px), normal * float(step)
+    ras = np.diag([-1.0, -1.0, 1.0, 1.0]) @ aff
+    header = {"pixdim": [float(px), float(px), float(step)], "qform": ras.copy(), "sform": ras.copy()}
     tags = {"Modality": "MR", "SOPClassUID": "1.2.840.10008.5.1.4.1.1.4", "ImageType": "ORIGINAL\\PRIMARY\\M\\ND",
             "ImageOrientationPatient": [float(v) for v in list(row) + list(col)], "PixelSpacing": [0.4688, 0.4688],
             "Rows": 48, "Columns": 40, "SpacingBetweenSlices": 3.3}
-    return tags, aff, (40, 48, 7)
+    return tags, aff, (40, 48, 7), header
+
+
+HEADER_CHECKS = ["pixdim_affine", "qform_sform"]
 
 
 def test_a_nifti_scale_is_trusted_from_matching_dicom_tags():
-    tags, aff, shape = _tags_case()
+    tags, aff, shape, header = _tags_case()
     assert float(np.float32(0.4688)) != 0.4688                           # why exact comparison fails (item 3)
-    full = ["provenance", "orientation", "pixel_spacing", "matrix", "slice_step"]
-    assert C.nifti_scale_from_tags(tags, aff, shape, True) == {"trusted": True, "reasons": [], "checks": full}
+    full = ["provenance", "orientation", "pixel_spacing", "matrix", "slice_step"] + HEADER_CHECKS
+    assert C.nifti_scale_from_tags(tags, aff, shape, True, header) == {"trusted": True, "reasons": [], "checks": full}
 
     def reasons(**change):
         t = {k: v for k, v in {**tags, **change}.items() if v is not None}
-        return C.nifti_scale_from_tags(t, aff, shape, True)["reasons"]
+        return C.nifti_scale_from_tags(t, aff, shape, True, header)["reasons"]
 
     assert reasons(ImageType=["DERIVED", "SECONDARY"]) == ["not_original_image"]
     assert reasons(ImageType=None) == ["image_type_missing"]
@@ -168,13 +174,67 @@ def test_a_nifti_scale_is_trusted_from_matching_dicom_tags():
     assert reasons(Rows=40, Columns=48) == ["matrix_mismatch"]
     assert reasons(SpacingBetweenSlices=3.4) == []                         # 3 %
     assert reasons(SpacingBetweenSlices=3.0) == ["slice_step_tag_mismatch"]
-    assert C.nifti_scale_from_tags(None, aff, shape, True)["reasons"] == ["dicom_tags_missing"]
-    assert "nifti_unit_unknown" in C.nifti_scale_from_tags(tags, aff, shape, False)["reasons"]
-    # a dcm2niix JSON: list ImageType, ImageOrientationPatientDICOM, no PixelSpacing or matrix
+    assert C.nifti_scale_from_tags(None, aff, shape, True, header)["reasons"] == ["dicom_tags_missing"]
+    assert "nifti_unit_unknown" in C.nifti_scale_from_tags(tags, aff, shape, False, header)["reasons"]
+    # the size must be verified directly: PixelSpacing alone or the matrix alone is not enough
+    assert reasons(Rows=None, Columns=None) == ["inplane_size_not_verifiable"]
+    assert reasons(PixelSpacing=None) == ["inplane_size_not_verifiable"]
+
+
+def test_a_dcm2niix_json_needs_recon_matrix_pe_along_the_phase_encoding_axis():
+    # decision 2026-11-08 evening, item 3: provenance and orientation do not show that the volume
+    # was not cropped or resampled after the conversion
+    tags, aff, shape, header = _tags_case()
     d2n = {"Modality": "MR", "ImageType": ["ORIGINAL", "PRIMARY", "M", "ND", "MAGNITUDE"],
-           "ImageOrientationPatientDICOM": [round(v, 6) for v in iop], "SpacingBetweenSlices": 3.3}
-    assert C.nifti_scale_from_tags(d2n, aff, shape, True) == {
-        "trusted": True, "reasons": [], "checks": ["provenance", "orientation", "slice_step"]}
+           "ImageOrientationPatientDICOM": [round(v, 6) for v in tags["ImageOrientationPatient"]],
+           "SpacingBetweenSlices": 3.3}
+    assert C.nifti_scale_from_tags(d2n, aff, shape, True, header) == {
+        "trusted": False, "reasons": ["inplane_size_not_verifiable"],
+        "checks": ["provenance", "orientation", "slice_step"] + HEADER_CHECKS}
+    pe = {**d2n, "ReconMatrixPE": 48, "PhaseEncodingAxis": "j"}             # the file has 48 along j
+    assert C.nifti_scale_from_tags(pe, aff, shape, True, header) == {
+        "trusted": True, "reasons": [], "checks": ["provenance", "orientation", "recon_matrix_pe", "slice_step"]
+        + HEADER_CHECKS}
+    assert C.nifti_scale_from_tags({**pe, "PhaseEncodingAxis": None, "PhaseEncodingDirection": "j-"},
+                                   aff, shape, True, header)["trusted"]     # the direction names the axis too
+    cropped = C.nifti_scale_from_tags({**pe, "ReconMatrixPE": 52}, aff, shape, True, header)
+    assert cropped["reasons"] == ["recon_matrix_pe_mismatch"]
+    assert C.nifti_scale_from_tags({**pe, "PhaseEncodingAxis": "i"}, aff, shape, True, header)["reasons"] == [
+        "recon_matrix_pe_mismatch"]                                         # 40 along i
+    assert C.nifti_scale_from_tags({**pe, "PhaseEncodingAxis": None}, aff, shape, True, header)["reasons"] == [
+        "inplane_size_not_verifiable"]                                      # without the axis: nothing to compare
+    # documented post-processing keeps the mm, provenance and orientation are still required
+    kept = C.nifti_scale_from_tags({**pe, "ReconMatrixPE": 52}, aff, shape, True, header, postprocessing_documented=True)
+    assert (kept["trusted"], kept["reasons"], kept["waived"]) == (True, [], ["recon_matrix_pe_mismatch"])
+    derived = C.nifti_scale_from_tags({**pe, "ImageType": ["DERIVED"], "ReconMatrixPE": 52}, aff, shape, True, header,
+                                      postprocessing_documented=True)
+    assert (derived["trusted"], derived["reasons"]) == (False, ["not_original_image"])
+    assert set(kept["waived"]) <= set(C.POSTPROCESSING_REASONS)
+
+
+def test_a_nifti_header_must_agree_with_itself():
+    tags, aff, shape, header = _tags_case()
+
+    def header_reasons(**change):
+        return C.nifti_scale_from_tags(tags, aff, shape, True, {**header, **change})["reasons"]
+
+    s = header["sform"]
+    assert header_reasons(pixdim=[v * 1.005 for v in header["pixdim"]]) == []                 # 0.5 %
+    assert header_reasons(pixdim=[v * 1.02 for v in header["pixdim"]]) == ["pixdim_affine_mismatch"]
+    turned = s.copy()
+    normal = s[:3, 2] / np.linalg.norm(s[:3, 2])
+    for deg, expected in ((0.3, []), (1.0, ["qform_sform_mismatch"])):
+        turned[:3, :2] = np.stack([_rotate(s[:3, k], normal, deg) for k in range(2)], axis=1)
+        assert header_reasons(qform=turned.copy()) == expected
+    scaled = s.copy()
+    scaled[:3, 0] *= 1.02
+    assert header_reasons(qform=scaled) == ["qform_sform_mismatch"]
+    for shift, expected in ((0.003, []), (0.01, ["qform_sform_mismatch"])):  # 1 % of a 0.47 mm voxel
+        moved = s.copy()
+        moved[0, 3] += shift
+        assert header_reasons(qform=moved) == expected
+    assert header_reasons(qform=None) == ["qform_sform_not_both_set"]
+    assert header_reasons(sform=None) == ["qform_sform_not_both_set"]
 
 
 def _dcm2niix_cohort(tmp_path: Path, root: Path) -> None:
@@ -182,7 +242,7 @@ def _dcm2niix_cohort(tmp_path: Path, root: Path) -> None:
     for pid in ("A01", "A02"):
         for side, x in (("R", -50.0), ("L", 50.0)):
             spec = SeriesSpec(f"PD_TSE_SAG_{side}_CLOSED", joint_x=x, rows=40, cols=40, n_slices=6,
-                              extra={"SpacingBetweenSlices": 3.0})
+                              extra={"SpacingBetweenSlices": 3.0, "InPlanePhaseEncodingDirection": "COL"})
             dicom = tmp_path / "dicom" / f"{pid}_{side}"
             write_series(spec, StudySpec([spec], patient_id=pid, patient_name=pid), dicom)
             (root / "images").mkdir(parents=True, exist_ok=True)
@@ -211,9 +271,10 @@ def test_import_takes_mm_from_a_nifti_whose_dcm2niix_json_matches(tmp_path):
     assert res.card["counts"]["items"] == 4                               # the JSON files are not items
     mm = sorted((r["mm"]["mm_outputs"], tuple(r["mm"].get("mm_scale_reasons", ())),
                  tuple(r["mm"].get("scale_checks", ()))) for r in rows.values())
-    assert mm == [("available", (), ("provenance", "orientation", "slice_step")),
+    full = ("provenance", "orientation", "recon_matrix_pe", "slice_step", "pixdim_affine", "qform_sform")
+    assert mm == [("available", (), full),
                   ("mm_unavailable", ("dicom_tags_missing",), ()),
-                  ("mm_unavailable", ("not_original_image",), ("provenance", "orientation", "slice_step")),
+                  ("mm_unavailable", ("not_original_image",), full),
                   ("mm_unavailable", ("orientation_mismatch",), ("provenance", "orientation"))]
     assert "mm_outputs_need_original_mr_dicom" not in res.card["limitations"]
     assert res.card["acceptance"] == {"eligible": True, "reasons": []}
@@ -226,6 +287,61 @@ def test_import_takes_mm_from_a_nifti_whose_dcm2niix_json_matches(tmp_path):
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out2", **_prov(tmp_path, src))
     assert {json.loads(x)["mm"]["reason"] for x in (res.out_dir / "items.jsonl").read_text().splitlines()} == {
         "scale_not_from_original_mr_dicom"}
+
+
+def _resave(path: Path, data, sform, qform) -> None:
+    import nibabel as nib
+
+    img = nib.Nifti1Image(np.asarray(data), sform)
+    img.set_qform(qform, code=1)                  # pixdim follows the qform
+    img.set_sform(sform, code=1)
+    img.header.set_xyzt_units("mm", "sec")
+    nib.save(img, str(path))
+
+
+@needs_dcm2niix
+def test_post_processed_nifti_keeps_mm_only_when_the_dataset_documents_it(tmp_path):
+    import nibabel as nib
+
+    src = tmp_path / "src"
+    _dcm2niix_cohort(tmp_path, src)
+    images = src / "images"
+
+    def loaded(stem):
+        img = nib.load(str(images / f"{stem}.nii.gz"))
+        return np.asanyarray(img.dataobj), img.header.get_sform(), img.header.get_qform()
+
+    data, s, q = loaded("A01_R")                  # cropped along the phase-encoding axis (j)
+    _resave(images / "A01_R.nii.gz", data[:, :36, :], s, q)
+    data, s, q = loaded("A01_L")                  # the sform moved 1 mm, the qform not
+    moved = s.copy()
+    moved[0, 3] += 1.0
+    _resave(images / "A01_L.nii.gz", data, moved, q)
+    data, s, q = loaded("A02_R")                  # the sform rescaled by 5 %, pixdim not
+    scaled = s.copy()
+    scaled[:3, :3] *= 1.05
+    _resave(images / "A02_R.nii.gz", data, scaled, q)
+    manifest_doc = _manifest("template_nifti_masks", id="processed", status="unverified_layout")
+    del manifest_doc["source"]["masks"]
+    manifest_doc["source"]["dicom_tags"] = {"path_regex": r"\.nii\.gz$", "replace": ".json"}
+    res = import_dataset(_write_manifest(tmp_path, manifest_doc), src, tmp_path / "out", **_prov(tmp_path, src))
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    found = sorted((r["mm"]["mm_outputs"], tuple(r["mm"].get("mm_scale_reasons", ()))) for r in rows)
+    assert found == [("available", ()),
+                     ("mm_unavailable", ("pixdim_affine_mismatch", "qform_sform_mismatch")),
+                     ("mm_unavailable", ("qform_sform_mismatch",)),
+                     ("mm_unavailable", ("recon_matrix_pe_mismatch",))]
+    assert "mm_scale_relies_on_documented_postprocessing" not in res.card["limitations"]
+    # the dataset's documentation describes the post-processing: the mm are kept, the signs recorded
+    manifest_doc["id"] = "processed_documented"
+    manifest_doc["source"]["dicom_tags"]["postprocessing"] = {
+        "documented_in": "synthetic data descriptor, section 2", "description": "cropped and resampled after dcm2niix"}
+    res = import_dataset(_write_manifest(tmp_path, manifest_doc), src, tmp_path / "out2", **_prov(tmp_path, src))
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {r["mm"]["mm_outputs"] for r in rows} == {"available"}
+    assert sorted(tuple(r["mm"].get("scale_waived_by_documentation", ())) for r in rows) == [
+        (), ("pixdim_affine_mismatch", "qform_sform_mismatch"), ("qform_sform_mismatch",), ("recon_matrix_pe_mismatch",)]
+    assert "mm_scale_relies_on_documented_postprocessing" in res.card["limitations"]
 
 
 def test_dicom_tags_are_for_nifti_sources_only(tmp_path):
@@ -299,6 +415,104 @@ def test_an_unpublished_2d_dataset_needs_both_size_and_matrix(tmp_path):
     with pytest.raises(ImportBlocked, match="image matrix"):
         import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o", **_prov(tmp_path, src))
     assert not (tmp_path / "o").exists()
+
+
+# ------------------------------------------------------------------ evening, item 2: a size per axis
+def _aniso_manifest(tmp_path: Path, dataset_id: str, spacing, matrix, access: str = "dua") -> dict:
+    data = yaml.safe_load(_image2d_manifest(tmp_path, dataset_id, access=access).read_text())
+    data["orientation_2d"].update(pixel_spacing_mm=spacing, image_matrix=matrix)
+    data["attributes"]["plane"] = {"from": "constant", "value": "oblique_sagittal"}
+    return data
+
+
+def test_resampling_to_square_pixels_keeps_label_values_and_grey_ramps():
+    from tmjmri.datasets import sources as SRC
+
+    assert SRC.square_raster(64, 48, (0.4, 0.5)) == (64, 60, 0.4)          # rows further apart: more rows
+    assert SRC.square_raster(64, 48, (0.5, 0.4)) == (80, 48, 0.4)
+    assert SRC.square_raster(64, 48, (0.5, 0.503)) == (64, 48, 0.503)       # within 1 %: one size, the larger
+    ramp = np.tile((np.arange(48, dtype=np.uint16) * 10)[:, None], (1, 64))
+    up = SRC.resample_to_square(ramp, (0.4, 0.5), order=1)
+    assert up.shape == (60, 64) and up.dtype == np.uint16
+    assert (int(up[0, 0]), int(up[-1, 0])) == (0, 470) and np.all(np.diff(up[:, 0].astype(int)) >= 0)
+    mask = np.zeros((48, 64), np.uint8)
+    mask[10:20, 5:15], mask[30:40, 40:50] = 1, 3
+    m = SRC.resample_to_square(mask, (0.4, 0.5), order=0)
+    assert m.shape == (60, 64) and set(np.unique(m).tolist()) == {0, 1, 3}  # nearest: no label value mixed
+    assert 120 <= int((m == 1).sum()) <= 130                                # 100 pixels x 1.25
+    assert np.array_equal(SRC.resample_to_square(mask, (0.5, 0.5), order=0), mask)
+
+
+def test_a_size_per_axis_resamples_2d_exports_to_square_pixels(tmp_path):
+    import nibabel as nib
+
+    from tmjmri.datasets import cloud as CL
+
+    src = tmp_path / "src"
+    _image2d_cohort(src)                                                   # 64 x 48 PNGs
+    data = _aniso_manifest(tmp_path, "aniso", {"horizontal": 0.4, "vertical": 0.5}, [64, 48])
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 12
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {(r["face"]["basis"], r["face"]["declared_pixel_mm_for_width"]) for r in rows} == {("single_2d_slice", 0.4)}
+    assert all(r["plane_geometry"]["aspect_assumed_square"] is True for r in rows)   # the flag stays
+    assert {nib.load(str(p)).shape for p in (res.out_dir / "images").rglob("*.nii.gz")} == {(64, 60, 1)}
+    sidecars = [json.loads(p.read_text()) for p in (res.out_dir / "images").rglob("*.json")]
+    assert all((s["ResampledToSquarePixels"], s["PixelSpacingDeclared"], s["AspectAssumedSquare"])
+               == (True, {"horizontal": 0.4, "vertical": 0.5}, True) for s in sidecars)
+    assert res.card["acceptance"]["eligible"] is False
+    assert CL._face_problems(res.out_dir) == []                            # the exporter finds the same raster
+    # another raster than the declared matrix: its aspect cannot be told, so excluded even if published
+    data = _aniso_manifest(tmp_path, "aniso_pub", {"horizontal": 0.4, "vertical": 0.5}, [128, 96], access="open")
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 0
+    assert {"reason": "raster_not_matching_declared_matrix", "count": 12} in res.card["exclusions"]
+
+
+def test_both_declared_sizes_enter_the_gates(tmp_path):
+    src = tmp_path / "src"
+    _wide_2d_cohort(src, (240, 300))                     # at 0.5 x 0.7 mm: 120 mm wide, 210 mm high
+    data = _aniso_manifest(tmp_path, "tall", {"horizontal": 0.5, "vertical": 0.7}, [240, 300])
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 0
+    assert {e["reason"] for e in res.card["exclusions"]} == {"face_not_placeable:large_fov_2d"}
+    data = _aniso_manifest(tmp_path, "coarse", {"horizontal": 0.5, "vertical": 0.75}, [240, 300])
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
+    assert {e["reason"] for e in res.card["exclusions"]} == {"inplane_pixel_gt_0_7mm"}    # the coarser size counts
+
+
+def test_the_mask_of_a_resampled_2d_export_follows_it(tmp_path):
+    import nibabel as nib
+    from PIL import Image
+
+    src = tmp_path / "src"
+    _image2d_cohort(src)
+    for png in sorted(src.glob("p*/*.png")):
+        m = np.zeros((48, 64), np.uint8)
+        m[10:20, 5:15] = 3                          # a linear mix of 0 and 3 would make unknown values
+        target = src / "masks" / png.relative_to(src)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(m, mode="L").save(target)
+    data = _aniso_manifest(tmp_path, "aniso_masks", {"horizontal": 0.4, "vertical": 0.5}, [64, 48])
+    data["source"]["masks"] = {"path_regex": r"^(p\d{3}/[LR]_(?:closed|open))\.png$", "replace": r"masks/\1.png",
+                               "values": {"0": "background", "3": "disc"}}
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 12
+    masks = sorted((res.out_dir / "masks").rglob("*.nii.gz"))
+    assert len(masks) == 12 and {nib.load(str(p)).shape for p in masks} == {(64, 60, 1)}
+    assert all(120 <= int((np.asanyarray(nib.load(str(p)).dataobj) > 0).sum()) <= 130 for p in masks)
+
+
+def test_a_size_per_axis_needs_the_image_matrix(tmp_path):
+    from tmjmri.datasets.manifest import manifest_errors
+
+    data = _manifest("template_image2d_cohort", id="m2", status="unverified_layout")
+    data["orientation_2d"]["pixel_spacing_mm"] = {"horizontal": 0.4, "vertical": 0.5}
+    assert any("per axis needs image_matrix" in e for e in manifest_errors(data))
+    data["orientation_2d"]["image_matrix"] = [64, 48]
+    assert not manifest_errors(data)
+    data["orientation_2d"]["pixel_spacing_mm"] = {"horizontal": 0.4}
+    assert manifest_errors(data)
 
 
 # ------------------------------------------------------------------ item 2: angles with square pixels assumed

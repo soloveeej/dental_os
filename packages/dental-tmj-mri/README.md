@@ -19,8 +19,8 @@ Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data i
 everything that does not need data; its gate waits for the first labelled cohort
 (`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
 (ADR-0011) and the decisions of 2026-11-05, 2026-11-06 and 2026-11-08 (ADR-0012, ADR-0013,
-ADR-0014) applied. Done, with tests (320 passing on Python 3.11 with the locked versions and on
-3.13):
+ADR-0014, ADR-0015) applied. Done, with tests (328 passing on Python 3.11 with the locked
+versions and on 3.13):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -47,11 +47,12 @@ ADR-0014) applied. Done, with tests (320 passing on Python 3.11 with the locked 
 - **Millimetres only from a scale the DICOM vouches for** (H5, decisions 2026-11-06 and
   2026-11-08): an original MR image whose pixel tags agree (UIDs exactly; orientation 0.5°,
   pixel size 1 %, slice step 5 %), or a NIfTI whose dcm2niix JSON or DICOM tags match it
-  within the same tolerances; a missing PixelSpacing is unknown, never 1.0, and an image of
-  unknown size is written with the unit "unknown". 2D exports are written in pixel units:
-  their declared size counts only for the width check and only on a raster of the declared
-  image matrix; their angles assume square pixels (band 7°) and they enter no acceptance
-  criterion.
+  within the same tolerances and which shows no undocumented sign of cropping or resampling;
+  a missing PixelSpacing is unknown, never 1.0, and an image of unknown size is written with
+  the unit "unknown". 2D exports are written in pixel units: their declared size enters only
+  the gates (width check, 0.7 mm) and only on a raster of the declared image matrix; sizes per
+  axis are resampled to square pixels; their angles assume square pixels (band 7°) and they
+  enter no acceptance criterion.
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
   affine registration to a whole-head template with the two joint boxes defined once on the
   temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
@@ -62,7 +63,7 @@ ADR-0014) applied. Done, with tests (320 passing on Python 3.11 with the locked 
 - **Reformatting** of 3D series onto (oblique) sagittal / coronal planes given the condyle axis
   (`ingest/reformat.py`).
 
-- **Clinical definitions v2.5** (`docs/clinical-definitions.md`), approved by the clinician on
+- **Clinical definitions v2.6** (`docs/clinical-definitions.md`), approved by the clinician on
   2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010), clarification 3
   of 2026-11-03 (ADR-0011: Table 2 of Ahmad & Schiffman 2016 as the source of the disc and
   binary-effusion definitions), the safety metric of 2026-11-05 and 2026-11-06 and the rule

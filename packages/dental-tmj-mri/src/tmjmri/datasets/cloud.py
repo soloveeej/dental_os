@@ -146,15 +146,22 @@ def _phi_problems(folder: Path) -> list[str]:
 
 
 def _declared_pixel_2d(sidecar: Path, shape: tuple[int, ...]) -> float | None:
-    """The declared pixel size of a written 2D export when its raster (shape[0] columns,
-    shape[1] rows) is the declared matrix (``sources.declared_pixel_trusted``); else None."""
-    from .sources import declared_pixel_trusted
+    """The pixel size of a written 2D export for the width check: the size its source declared,
+    when the written raster (shape[0] columns, shape[1] rows) is exactly the declared matrix —
+    or, for a size per axis, the raster that matrix gives once resampled to square pixels
+    (``sources.square_raster``; decisions 2026-11-08, item 1, and 2026-11-08 evening, item 2).
+    Else None."""
+    from .sources import declared_spacing, square_raster
 
     try:
         doc = json.loads(sidecar.read_text(encoding="utf-8"))
-        orient = {"pixel_spacing_mm": doc.get("PixelSpacingDeclared"), "image_matrix": doc.get("ImageMatrixDeclared")}
-        return declared_pixel_trusted(orient, int(shape[0]), int(shape[1])) if len(shape) >= 2 else None
-    except (OSError, ValueError, TypeError, UnicodeDecodeError, AttributeError):
+        spacing = declared_spacing({"pixel_spacing_mm": doc.get("PixelSpacingDeclared")})
+        matrix = doc.get("ImageMatrixDeclared")
+        if not spacing or not matrix or len(shape) < 2:
+            return None
+        cols, rows, px = square_raster(int(matrix[0]), int(matrix[1]), spacing)
+        return px if [int(shape[0]), int(shape[1])] == [cols, rows] else None
+    except (OSError, ValueError, TypeError, KeyError, IndexError, UnicodeDecodeError, AttributeError, ZeroDivisionError):
         return None
 
 

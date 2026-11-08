@@ -222,10 +222,31 @@
             },
             "replace": {
               "type": "string",
-              "description": "Replacement (re.sub) giving the path of the JSON: the dcm2niix sidecar of the image, or the DICOM tags of its series by keyword (Modality or SOPClassUID, ImageType, ImageOrientationPatient, PixelSpacing, Rows, Columns, SpacingBetweenSlices)."
+              "description": "Replacement (re.sub) giving the path of the JSON: the dcm2niix sidecar of the image, or the DICOM tags of its series by keyword (Modality or SOPClassUID, ImageType, ImageOrientationPatient, PixelSpacing, Rows, Columns, SpacingBetweenSlices; ReconMatrixPE with PhaseEncodingDirection or PhaseEncodingAxis as dcm2niix writes them)."
+            },
+            "postprocessing": {
+              "type": "object",
+              "required": [
+                "documented_in",
+                "description"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "documented_in": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Where the dataset's own documentation describes it (paper section, data descriptor, README of the delivery)."
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What was done after the conversion, as documented (cropping, resampling, reorientation)."
+                }
+              },
+              "description": "Decision 2026-11-08 evening, item 3: when the volumes were cropped or resampled after the conversion and the dataset's documentation describes it, the signs of that post-processing (sizes or matrix not matching the tags, ReconMatrixPE, pixdim against the affine, qform against sform) no longer remove the millimetres; provenance and orientation are still required. Without it, any such sign gives mm_unavailable."
             }
           },
-          "description": "NIfTI sources converted from DICOM (decision 2026-11-08, item 1): millimetre outputs are available for an image whose JSON shows an original MR image and matches the file within the tolerances of item 3 (orientation 0.5 deg, pixel size 1 %, slice step 5 %; assumption 37). Only the keys listed are read; the JSON files are not items and nothing of them is written out."
+          "description": "NIfTI sources converted from DICOM (decision 2026-11-08, item 1): millimetre outputs are available for an image whose JSON shows an original MR image, whose orientation matches the file, and which shows no sign of cropping or resampling after the conversion — the in-plane size verified directly (PixelSpacing 1 %, Rows and Columns exactly) or through ReconMatrixPE along the phase-encoding axis, SpacingBetweenSlices within 5 %, pixdim matching the affine and the qform matching the sform (decision 2026-11-08 evening, item 3; assumption 37). Only the keys listed are read; the JSON files are not items and nothing of them is written out."
         },
         "archives": {
           "type": "array",
@@ -340,12 +361,34 @@
           ]
         },
         "pixel_spacing_mm": {
-          "type": [
-            "number",
-            "null"
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "horizontal",
+                "vertical"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "horizontal": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "vertical": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            }
           ],
-          "exclusiveMinimum": 0,
-          "description": "Pixel size the source states for its exports. The images are written in pixel units: the size serves only the width (face) check and the 0.7 mm rule, never millimetre outputs (decisions 2026-11-06 and 2026-11-08, item 1). An unpublished dataset is imported only with it and image_matrix."
+          "description": "Pixel size the source states for its exports: one number for both axes (square pixels assumed), or {horizontal, vertical} — mm between columns and between rows of the image as displayed (DICOM PixelSpacing lists them the other way round: [vertical, horizontal]); sizes per axis need image_matrix, and the images are resampled to square pixels by the declared ratio (decision 2026-11-08 evening, item 2). The images are written in pixel units: the size enters only the gates — the width (face) check and the 0.7 mm rule — never millimetre outputs (decisions 2026-11-06, 2026-11-08 and 2026-11-08 evening, item 1). An unpublished dataset is imported only with it and image_matrix."
         },
         "image_matrix": {
           "type": [

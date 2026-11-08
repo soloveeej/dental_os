@@ -81,6 +81,18 @@ def nifti_header_facts(path: str | Path) -> dict[str, Any]:
     return {**_facts(_nib().load(str(path))), "vox_offset": _raw_vox_offset(path)}
 
 
+def nifti_transforms(path: str | Path) -> dict[str, Any]:
+    """pixdim and the two transforms of a NIfTI header (RAS; None when its code is 0), without
+    reading the voxels: the header is checked against itself (decision 2026-11-08 evening,
+    item 3: pixdim against the affine, qform against sform)."""
+    hdr = _nib().load(str(path)).header
+    q, q_code = hdr.get_qform(coded=True)
+    s, s_code = hdr.get_sform(coded=True)
+    return {"pixdim": [float(v) for v in hdr["pixdim"][1:4]], "qform_code": int(q_code), "sform_code": int(s_code),
+            "qform": None if q is None or not q_code else np.asarray(q, dtype=float),
+            "sform": None if s is None or not s_code else np.asarray(s, dtype=float)}
+
+
 def nifti_affine(path: str | Path) -> np.ndarray:
     """LPS affine of a NIfTI file without reading the voxels."""
     return LPS_RAS @ np.asarray(_nib().load(str(path)).affine, dtype=float)
@@ -155,7 +167,8 @@ def affine_2d(orientation: dict[str, Any], pixel_mm: float | None) -> tuple[np.n
     Column index i runs to the right of the image, row index j runs down. The lateral
     direction (+x / -x) is unknown for a 2D image and does not enter the clock angle, which
     uses only anterior and up within the slice (ADR-0001). Pixels are square: one declared size
-    for both axes (assumption 35). Without a pixel size the affine is
+    for both axes, and an image whose source names a size per axis is resampled to square
+    pixels before it is written (assumption 35). Without a pixel size the affine is
     in pixel units (flag ``pixel_spacing_unknown``): it carries the directions only, the file
     is written with the spatial unit "unknown" (``save_nifti(..., spacing_known=False)``) and
     no millimetre output of that dataset exists (decision 2026-11-06, item 1).

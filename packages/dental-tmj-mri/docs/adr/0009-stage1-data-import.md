@@ -95,8 +95,12 @@ series; DVC tracking.
    pixel-geometry tags agree (UIDs exactly; orientation 0.5°, pixel size 1 %, slice step 5 %;
    `mm_scale` of the inventory), or from a NIfTI whose dcm2niix JSON or DICOM tags
    (`source.dicom_tags`) show an original MR image and match the file within the same
-   tolerances; 2D exports and NIfTI sources without tags give `mm_unavailable`. Angles on 2D
-   exports assume square pixels (`aspect_assumed_square`, band 7°) and their datasets are not
+   tolerances, with no undocumented sign of cropping or resampling after the conversion
+   (ReconMatrixPE along the phase-encoding axis or PixelSpacing with Rows/Columns, pixdim
+   against the affine, qform against sform; ADR-0015); 2D exports and NIfTI sources without
+   tags give `mm_unavailable`. Angles on 2D exports assume square pixels
+   (`aspect_assumed_square`, band 7°; a source that names a size per axis has its images
+   resampled to square pixels, the mask to the nearest pixel) and their datasets are not
    eligible for any acceptance criterion (data card `acceptance`). With `--ocr` the written
    pixels are screened and a suspected item is excluded; a 2D dataset passes the gate only after
    this screen.

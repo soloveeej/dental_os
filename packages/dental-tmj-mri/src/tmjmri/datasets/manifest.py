@@ -134,6 +134,10 @@ def _semantic_errors(d: dict[str, Any]) -> list[str]:
     o2d = d.get("orientation_2d") or {}
     if o2d.get("image_matrix") and not o2d.get("pixel_spacing_mm"):
         errs.append("orientation_2d/image_matrix is the matrix of the declared pixel size: set pixel_spacing_mm too")
+    if isinstance(o2d.get("pixel_spacing_mm"), dict) and not o2d.get("image_matrix"):
+        # a size per axis applies to the raster of the declared matrix only (decision 2026-11-08
+        # evening, item 2): without it the aspect of an image cannot be told
+        errs.append("orientation_2d/pixel_spacing_mm per axis needs image_matrix")
     return errs
 
 

@@ -87,7 +87,11 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   JSON or DICOM tags; the declared size of a 2D export counts only on a raster of the declared
   image matrix and only for the width check; angles on 2D exports assume square pixels (band
   7°) and 2D datasets enter no acceptance criterion; the module lives in the monorepo
-  `dental_os` as `packages/dental-tmj-mri`. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  `dental_os` as `packages/dental-tmj-mri`. Decisions of the same evening (ADR-0015): the
+  declared 2D size enters both gates (width, 0.7 mm) and never a mm output; sizes per axis are
+  resampled to square pixels; a NIfTI keeps its millimetres only without undocumented signs of
+  cropping or resampling (ReconMatrixPE or PixelSpacing with Rows/Columns, pixdim against the
+  affine, qform against sform). Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
   labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
