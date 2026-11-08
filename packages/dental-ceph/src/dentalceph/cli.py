@@ -605,6 +605,25 @@ def cmd_device_prior_check(args) -> int:
     return 0
 
 
+def cmd_ear_rods_check(args) -> int:
+    """Етап 2, крок 4: мітки олив на фантомах — docs/ear_rods.md, «Перевірка на фантомах»."""
+    from .validation import ear_rods_check
+
+    cfg = _cfg(args)
+    if args.n < 1 or args.n_points < 6 or args.edge_sd_px <= 0 or args.ball_mm <= 0 or args.offset_sd_mm < 0:
+        print("[помилка] --n ≥ 1, --n-points ≥ 6, --edge-sd-px і --ball-mm додатні, --offset-sd-mm ≥ 0")
+        return 2
+    res = ear_rods_check(cfg, n=args.n, offset_sd_mm=args.offset_sd_mm, shape=args.shape, n_points=args.n_points,
+                         edge_sd_px=args.edge_sd_px, ball_mm=args.ball_mm, samples=args.samples,
+                         sigma_mm=args.sigma_mm, seed=args.seed)
+    text = json.dumps(res, ensure_ascii=False, indent=1)
+    print(text)
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(text + "\n", encoding="utf-8")
+    return 0
+
+
 def cmd_import(args) -> int:
     from .deid import PENDING_DIR, DeidError, import_images
     from .devices import DeviceError, load_profiles
@@ -741,6 +760,20 @@ def main(argv=None) -> int:
                    help="записати файл апарата (schema/device_g.schema.json) — апріорне g його нових знімків: "
                         "dentalceph measure … --device-g (Л5); тримати з результатами, не в git")
     p.set_defaults(func=cmd_device_g)
+
+    p = sub.add_parser("ear-rods-check", help="етап 2, крок 4: мітки олив на фантомах — центральний промінь і "
+                                              "відношення кроків з кульок проти Po + зсув і 1 : 1 (docs/ear_rods.md)")
+    p.add_argument("--n", type=int, default=100, help="фантомів у кожній частині")
+    p.add_argument("--offset-sd-mm", type=float, default=0.0, help="зсув осі олив від центрального променя, SD, мм")
+    p.add_argument("--shape", choices=["ball", "ring"], default="ball")
+    p.add_argument("--n-points", type=int, default=8, help="точок контуру на мітку")
+    p.add_argument("--edge-sd-px", type=float, default=0.7, help="шум точок контуру, пікселі")
+    p.add_argument("--ball-mm", type=float, default=6.0, help="діаметр мітки фантома, мм")
+    p.add_argument("--sigma-mm", type=float, default=0.5, help="шум точок фантома й σ для Монте-Карло, мм")
+    p.add_argument("--samples", type=int, default=1000, help="вибірок Монте-Карло")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--json", default=None, help="записати результат у файл JSON")
+    p.set_defaults(func=cmd_ear_rods_check)
 
     p = sub.add_parser("device-prior-check", help="Л5: апріорне g апарата на фантомах — покриття, |ψ|, конфлікти, "
                                                   "чужий файл апарата (docs/devices.md)")

@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.12"
+   "const": "1.13"
   },
   "module": {
    "type": "object",
@@ -287,6 +287,14 @@
      ],
      "pattern": "^[a-z0-9_]{1,64}$",
      "description": "Профіль апарата (configs/devices/), що доповнив масштаб, D чи g при імпорті (етап 2, крок 3)"
+    },
+    "pixel_aspect_sd_rel": {
+     "type": "number",
+     "description": "σ відношення кроків з кульок олив (відносна; етап 2, крок 4) — у Монте-Карло y × N(1, σ)"
+    },
+    "ear_rod_aspect_check": {
+     "type": "object",
+     "description": "Відношення кроків відоме з тегів — звірка з кульками олив (> 2 % — позначка ear_rod_aspect_disagrees)"
     }
    }
   },
@@ -1417,6 +1425,200 @@
     }
    }
   },
+  "ear_rods": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "required": [
+      "shape",
+      "marks",
+      "central_ray_px",
+      "central_ray_source",
+      "aspect_y_over_x",
+      "aspect_used",
+      "notes"
+     ],
+     "description": "Мітки вушних олив (етап 2, крок 4): підгонки еліпсів (пікселі), ρ по осях (дальня / ближня), центральний промінь — центр подібності (Ж2), відношення кроків з кульок (Ж5), чи їх узято",
+     "properties": {
+      "shape": {
+       "enum": [
+        "ball",
+        "ring",
+        null
+       ]
+      },
+      "marks": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "required": [
+         "role",
+         "fitted"
+        ],
+        "properties": {
+         "role": {
+          "enum": [
+           "near",
+           "far",
+           "single",
+           null
+          ]
+         },
+         "fitted": {
+          "type": "boolean"
+         },
+         "reason": {
+          "type": "string"
+         },
+         "n_points": {
+          "type": "integer"
+         },
+         "center_px": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         },
+         "diameter_px": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         },
+         "center_sd_px": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         },
+         "diameter_sd_px": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         },
+         "residual_sd_px": {
+          "type": "number"
+         },
+         "rotation_t": {
+          "type": [
+           "number",
+           "null"
+          ]
+         }
+        }
+       }
+      },
+      "rho": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "rho_sd": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "central_ray_px": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "central_ray_sd_px": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "central_ray_source": {
+       "enum": [
+        "ear_rod_mark",
+        "ear_rods_similarity",
+        null
+       ]
+      },
+      "central_ray_axes": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "enum": [
+         "similarity",
+         "middle",
+         "mark",
+         null
+        ]
+       },
+       "description": "як визначено промінь по осях x і y знімка: similarity — центр подібності, middle — середина двох центрів (розміри по осі не розходяться), mark — центр єдиної мітки, null — не визначено"
+      },
+      "central_ray_used": {
+       "type": "boolean"
+      },
+      "aspect_y_over_x": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "aspect_sd_rel": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "aspect_marks": {
+       "type": "integer"
+      },
+      "aspect_used": {
+       "type": "boolean"
+      },
+      "aspect_check": {
+       "type": [
+        "object",
+        "null"
+       ]
+      },
+      "residual_sd_px": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "dof": {
+       "type": [
+        "integer",
+        "null"
+       ]
+      },
+      "notes": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   ]
+  },
   "measurements": {
    "type": "object",
    "additionalProperties": {
@@ -1540,6 +1742,12 @@
     "weighted_draws": {
      "type": "object",
      "description": "Л2, Л4: для точок з вагами вибірок (Ar з одним контуром) — скільки вибірок зроблено й лишено (вага > 0), ефективна кількість (Σw)²/Σw², раунди, частки вибірок з вагою 0, з другим Ar за Ba, із серединою за Ba, погано обумовлених, і чи дібрано до n; prior (М2) — P(видно задній контур) з апріорним положенням Ar і без нього"
+    },
+    "aspect_ratio_sd_rel": {
+     "type": [
+      "number",
+      "null"
+     ]
     }
    }
   },

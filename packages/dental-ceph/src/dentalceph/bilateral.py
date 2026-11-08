@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from . import ear_rods as ER
 from .geometry import doubling as D
 from .geometry import primitives as P
 
@@ -215,7 +216,12 @@ def projection(cfg, doc: dict, pts: dict, uncertain: set, frame, unit_per_mm: fl
     alpha, horiz = head_horizontal(cfg, pts, uncertain)
     cr = g["central_ray"]
     center, ccov, csrc, anchor = None, np.zeros((2, 2)), None, None
-    if doc.get("central_ray_px") is not None:
+    er = ER.analyse(doc, cfg)                   # етап 2, крок 4: мітки олив на знімку — самі, з невизначеністю
+    if er is not None and er.get("central_ray_px") is not None:
+        center = frame.to_model(np.asarray(er["central_ray_px"], float))
+        ccov = ER.model_cov(frame, er["central_ray_cov_px"])
+        csrc = er["central_ray_source"]
+    elif doc.get("central_ray_px") is not None:
         center = frame.to_model(np.asarray(doc["central_ray_px"], float))
         csrc = doc.get("central_ray_source") or "input"
     elif cr["from"] in pts and cr["from"] not in uncertain and unit_per_mm is not None:

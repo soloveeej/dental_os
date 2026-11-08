@@ -31,6 +31,7 @@ import numpy as np
 
 from . import DISCLAIMER_UK, SCHEMA_VERSION, __version__
 from . import bilateral as B
+from . import ear_rods as ER
 from . import norms as N
 from . import uncertainty as U
 from .analyses import evaluate
@@ -90,6 +91,9 @@ def validate_input(doc: dict) -> None:
         raise InputError(f"файл точок не відповідає схемі ({path or 'корінь'}): {e.message}") from None
     if doc.get("central_ray_px") is not None and not all(math.isfinite(float(x)) for x in doc["central_ray_px"]):
         raise InputError("central_ray_px: координати мають бути скінченними числами")
+    for k_, m_ in enumerate((doc.get("ear_rods") or {}).get("marks") or []):
+        if not all(math.isfinite(float(x)) for pt in m_.get("outline_px") or [] for x in pt):
+            raise InputError(f"ear_rods: точки контуру мітки {k_ + 1} мають бути скінченними числами")
     for code, d in doc["landmarks"].items():
         coords = [d.get("px"), d.get("contour_tangent_px")] + list(d.get("pair_px") or [])
         if any(c is not None and not all(math.isfinite(float(x)) for x in c) for c in coords):
@@ -103,6 +107,65 @@ def validate_input(doc: dict) -> None:
                 raise InputError(f"{code}: cov_px має бути симетричною матрицею")
             if float(np.min(np.linalg.eigvalsh(c))) < -1e-12 * scale:
                 raise InputError(f"{code}: cov_px має бути невід'ємно визначеною (коваріація)")
+
+
+EAR_ROD_MESSAGES = {
+    "ear_rod_mark_not_fitted": "Мітка олив: еліпс через точки контуру не підігнано (замало точок чи вони не "
+                               "лежать на еліпсі) — мітку не враховано",
+    "ear_rod_single_mark": "Видно одну мітку олив: центральний промінь — через її центр (апарат тримає вісь олив на "
+                           "промені, Ж2)",
+    "ear_rod_aspect_needs_both_balls": "Відношення кроків з однієї кульки не взято: поза серединною площиною "
+                                       "сканувальний апарат витягує її ще й проєкцією — потрібні обидві кульки "
+                                       "(чи відоме однакове g по осях)",
+    "ear_rod_ellipse_rotated": "Еліпс мітки олив повернутий відносно осей знімка — це не розтяг сітки пікселів: "
+                               "для відношення кроків його не взято",
+    "ear_rod_aspect_disagrees": "Відношення кроків з кульок олив розходиться з тегами знімка понад 2 % (і понад "
+                                "похибку еліпса) — перевірте розмір кадру й точки контуру міток (діють теги)",
+    "ear_rods_ray_undetermined": "Мітки олив розійшлися, а різниці їхніх розмірів не видно — центральний промінь з "
+                                 "них не визначити: узято запасний (поле central_ray_px, а без нього — Po + зсув, Ж2)",
+    "central_ray_px_ignored_ear_rods": "Центральний промінь — з міток олив, а не з поля central_ray_px",
+}
+
+
+def _ear_rods_block(doc: dict, cfg, scale: dict, proj, flags: list, messages: list) -> dict | None:
+    """Етап 2, крок 4: блок ``ear_rods`` виходу — підгонки міток, ρ, центральний промінь і відношення кроків, що з
+    них узято; позначки й повідомлення."""
+    er = ER.analyse(doc, cfg)
+    out = ER.report(er)
+    if out is None:
+        return None
+    out["aspect_used"] = scale.get("pixel_aspect_source") == "ear_rod_ellipse"
+    out["aspect_check"] = scale.get("ear_rod_aspect_check")
+    out["central_ray_used"] = er.get("central_ray_px") is not None and proj.center_source == er["central_ray_source"]
+    notes = list(er["notes"])
+    if out["central_ray_used"] and doc.get("central_ray_px") is not None:
+        notes.append("central_ray_px_ignored_ear_rods")
+    out["notes"] = notes
+    # the aspect is known from the tags (А1) — why the balls gave none is not news: in the block only
+    aspect_known = not scale.get("pixel_aspect_assumed") and scale.get("pixel_aspect_source") != "ear_rod_ellipse"
+    for n_ in notes:
+        if aspect_known and n_ in ("ear_rod_aspect_needs_both_balls", "ear_rod_ellipse_rotated",
+                                   "ear_rod_not_ball_no_aspect"):
+            continue
+        if n_ not in flags:
+            flags.append(n_)
+        if n_ in EAR_ROD_MESSAGES and EAR_ROD_MESSAGES[n_] not in messages:
+            messages.append(EAR_ROD_MESSAGES[n_])
+    if "ear_rod_aspect_disagrees" in flags and EAR_ROD_MESSAGES["ear_rod_aspect_disagrees"] not in messages:
+        messages.append(EAR_ROD_MESSAGES["ear_rod_aspect_disagrees"])
+    return out
+
+
+def _ear_rod_aspect_check(info: dict, er: dict, known: float) -> None:
+    """Етап 2, крок 4: відношення кроків відоме з тегів (А1 — вони й діють), еліпс кульок олив — звірка: розходяться
+    понад 2 % (поріг А1) — позначка й повідомлення, мм не ховаються (моє прочитання: еліпс — вимір з шумом ≈ 1–2 %,
+    verify)."""
+    rel = float(er["aspect_y_over_x"]) / float(known) - 1.0
+    sd = float(er["aspect_sd_rel"])
+    info["ear_rod_aspect_check"] = {"ellipse": float(er["aspect_y_over_x"]), "ellipse_sd_rel": sd,
+                                    "known": float(known), "rel_difference": rel}
+    if abs(rel) > ER.ASPECT_DISAGREE_REL and abs(rel) > ER.Z975 * sd:      # понад поріг А1 і понад шум еліпса
+        info["flags"].append("ear_rod_aspect_disagrees")
 
 
 def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, dict]:
@@ -134,23 +197,34 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
     if cl["extra_flag"]:
         info["flags"].append(cl["extra_flag"])
     info["ratio_reference"] = cl["ratio_reference"]
+    er = ER.analyse(doc, cfg)                    # етап 2, крок 4: мітки олив — відношення кроків з кульок (Ж5)
+    er_aspect = None if er is None else er.get("aspect_y_over_x")
     if cls == "C" and why_c != "sources_disagree" or spacing is None:
         if spacing is not None:                  # Ж5: the pixel grid is still known (rows / columns)
             aspect, assumed, src = float(spacing[0]) / float(spacing[1]), False, "pixel_spacing"
         elif img.get("pixel_aspect_y_over_x") is not None:
             aspect, assumed, src = float(img["pixel_aspect_y_over_x"]), False, img.get("pixel_aspect_source")
+        elif er_aspect is not None:
+            # А1: теги спершу — еліпс кульок лише тоді, коли відношення нізвідки не відоме; σ — з підгонки контурів
+            aspect, assumed, src = float(er_aspect), False, "ear_rod_ellipse"
+            info["pixel_aspect_sd_rel"] = float(er["aspect_sd_rel"])
+            info["flags"].append("pixel_aspect_from_ear_rods")
         else:
             aspect, assumed, src = 1.0, True, None
         info.update(status="none", spacing_mm=None, pixel_aspect_assumed=assumed, pixel_aspect_source=src,
                     pixel_aspect_y_over_x=aspect, source_class="C")
         if assumed:
             info["flags"].append("pixel_aspect_assumed_square")
+        if er_aspect is not None and src != "ear_rod_ellipse":
+            _ear_rod_aspect_check(info, er, aspect)
         return PixelFrame(img["width_px"], img["height_px"], mirrored=mirrored, aspect_y_over_x=aspect), info
     if sc.get("plane", "midsagittal") != "midsagittal":
         raise InputError("масштаб має бути приведений до серединно-сагітальної площини (scale.plane: midsagittal)")
     fr = PixelFrame.from_dicom_pixel_spacing(img["width_px"], img["height_px"], spacing, mirrored)
     info.update(spacing_mm={"x": fr.spacing_x_mm, "y": fr.spacing_y_mm}, pixel_aspect_assumed=False,
                 pixel_aspect_source="pixel_spacing", pixel_aspect_y_over_x=fr.spacing_y_mm / fr.spacing_x_mm)
+    if er_aspect is not None:
+        _ear_rod_aspect_check(info, er, fr.spacing_y_mm / fr.spacing_x_mm)
     if cls == "B":
         info["flags"].append("scale_single_source")
     if why_c == "sources_disagree":                 # З6: sources disagree > 2 % → class C, mm hidden
@@ -424,6 +498,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     acquisition = img.get("acquisition")
     no_z_reason = None                                  # Ж5, З7: no z for any measure
     aspect_range = u.get("aspect_ratio_unknown_range") if scale.get("pixel_aspect_assumed") else None
+    aspect_sd = scale.get("pixel_aspect_sd_rel")       # етап 2, крок 4: відношення кроків з кульок олив — N(1, σ)
     if img.get("metadata_conflict"):
         no_z_reason = "metadata_conflict"
         flags.append("metadata_conflict")
@@ -431,6 +506,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     if acquisition == "film_photo":                     # З7: always preliminary
         flags += ["film_photo", "preliminary"]
         e = img.get("aspect_error_rel")
+        e_ball = e is None and aspect_sd is not None
+        if e_ball:          # З7: відношення сторін — з кульок олив; похибка — половина їхнього 95 % інтервалу
+            e = ER.Z975 * float(aspect_sd)
         e_max = float((u.get("film_photo") or {}).get("max_aspect_error_rel", 0.04))
         if not img.get("perspective_corrected"):
             no_z_reason = "film_photo_uncorrected"
@@ -442,8 +520,11 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             flags.append("film_photo_aspect_uncertain")
             messages.append("Фото плівки: похибка відношення сторін після корекції "
                             + ("невідома" if e is None else f"{e:.0%}") + f" (> {e_max:.0%}) — результат попередній, z не показано")
+        elif e_ball:
+            messages.append(f"Фото плівки з корекцією перспективи: результат попередній; відношення сторін — з кульок "
+                            f"олив, z — з його невизначеністю (±{e:.1%})")
         else:
-            aspect_range = [1.0 - float(e), 1.0 + float(e)]
+            aspect_range, aspect_sd = [1.0 - float(e), 1.0 + float(e)], None
             messages.append(f"Фото плівки з корекцією перспективи: результат попередній; z — з невизначеністю "
                             f"відношення сторін ±{e:.0%}")
         if img.get("correction_sigma_px") is None and img.get("perspective_corrected"):
@@ -813,6 +894,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                 "units": units, "rough_scale": rough,
                 "sigma_sources": sorted(cov_src), "fop_pm2_angle_sigma_deg": fop_jitter or None,
                 "aspect_ratio_range": list(aspect_range) if aspect_range else None,
+                "aspect_ratio_sd_rel": float(aspect_sd) if aspect_sd else None,
                 "scale_sigma_rel": scale_sigma or None,
                 "pair_midpoint_sigma": u.get("pair_midpoint_sigma", "contour_over_sqrt2"),
                 "single_contour_mixture": None, "projection_error": None,
@@ -828,7 +910,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     mc_info = {}
     if run_reason is None:
         mc = U.run(cfg, {c: pts[c] for c in pts}, covs, n_samples, seed, ids, fop_jitter, mixture=mixture,
-                   aspect_range=aspect_range, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
+                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
                    proj=proj, sigma_in_pixels=from_point, info=mc_info)
     if mc is not None and mixture is not None and any(lim_["ess"] < min_valid
                                                       for lim_ in (mc_info.get("limited") or {}).values()):
@@ -861,7 +943,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         mixture = B.Mixture(kept, proj, unit_per_mm, {**mixture.meta, "points": sorted(kept)}) if kept else None
         mc_info = {}
         mc = U.run(cfg, {c: pts[c] for c in pts}, covs, n_samples, seed, ids, fop_jitter, mixture=mixture,
-                   aspect_range=aspect_range, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
+                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
                    proj=proj, sigma_in_pixels=from_point, info=mc_info)
     mc_weights = mc_info.get("weights") if mc is not None else None
     for c_, lim_ in (mc_info.get("limited") or {}).items():
@@ -1097,6 +1179,8 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     if derived == "auto_unreviewed":
         flags.append("review_auto_unreviewed")
 
+    er_out = _ear_rods_block(doc, cfg, scale, proj, flags, messages)
+
     orientation = {"profile_in_file": doc["image"].get("profile", "right"), "mirrored": frame.mirrored,
                    "reference_horizontal": None if proj.horizontal == "image" else proj.horizontal,
                    "horizontal_inclination_deg": proj.alpha_deg}
@@ -1130,6 +1214,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         "checks": checks,
         "doubling": doubling,
         "rotation": rotation,
+        "ear_rods": er_out,
         "measurements": meas_out,
         "report_sections": [{"title_uk": s["title_uk"], "measurements": list(s["measurements"])}
                             for s in cfg.report(report)["sections"]],

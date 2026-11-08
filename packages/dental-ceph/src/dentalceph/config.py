@@ -753,6 +753,12 @@ def _check_geometry(cfg, known) -> list[str]:
             out.append(f"{w}: central_ray.{k} — [уперед, угору] мм")
     if isinstance(cr.get("sigma_mm"), list) and any(_is_num(x) and x < 0 for x in cr["sigma_mm"]):
         out.append(f"{w}: central_ray.sigma_mm — невід'ємні")
+    er_ = g.get("ear_rods")                                 # етап 2, крок 4
+    if er_ is not None:
+        if not isinstance(er_, dict) or set(er_) - {"rho_min_sigma"}:
+            out.append(f"{w}: ear_rods — лише rho_min_sigma")
+        elif not (_is_num(er_.get("rho_min_sigma")) and er_["rho_min_sigma"] > 0):
+            out.append(f"{w}: ear_rods.rho_min_sigma — додатне число")
     pri = g.get("half_width_prior_mm") or {}
     d_max = (dd.get("unknown_range") or [None, None])[0]
     for code, v in pri.items():

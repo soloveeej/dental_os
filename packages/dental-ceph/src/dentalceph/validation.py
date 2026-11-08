@@ -20,6 +20,7 @@ Target (З1): the 95 % interval covers the truth in 93–97 % of the phantoms; S
 
 from __future__ import annotations
 
+import copy
 import math
 from dataclasses import dataclass
 
@@ -29,7 +30,7 @@ from . import bilateral as B
 from .analyses import evaluate
 from .geometry import primitives as P
 from .geometry.constructs import build_computed
-from .measure import measure_case
+from .measure import frame_from_input, measure_case
 from .phantoms import random_tracing, tracing_to_input, typical_tracing
 
 
@@ -50,6 +51,7 @@ class Phantom:
     truth_typical: dict | None = None    # М2: the measures with Ar at the prior's typical position (the «pull» check)
     ar_draw: dict | None = None          # М2: how Ar was drawn from the prior (r, its mean, z)
     mark: dict | None = None             # М4: the Л6 mark the phantom set (the contour of RP of Ar's side)
+    ear_rods: dict | None = None         # етап 2, крок 4: the true principal point and pixel aspect behind the marks
 
 
 def _rot2(v, deg):
@@ -180,7 +182,8 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
             rp_other_side: bool = False, mark_rp_other: bool = True, phi_min_deg: float | None = None,
             psi_max_deg: float | None = None, p_two_ar: float | None = None, mark_side: bool = False,
             ar_prior_gen: dict | None = None, ar_h_at_mean: bool = False, device_g=None,
-            device_d_mm: float | None = None, d_in_input: bool = False) -> Phantom:
+            device_d_mm: float | None = None, d_in_input: bool = False, ear_rods: dict | None = None,
+            pixel_spacing_mm=(0.1, 0.1)) -> Phantom:
     """One noisy 3D phantom.  A bilateral structure whose two true contours lie closer than ``coincide_below_mm``
     is seen as one contour and marked «coincide» (one point, И4) — or, with ``mark_coincident`` False, as a single
     contour without that distinction (what the module got before И4); otherwise both contours are traced with
@@ -206,7 +209,10 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
     kept for the «pull toward the norm» check.
     device_g, device_d_mm (Л5) — one device for a series of phantoms: its g and D instead of the draws (the draws still
     happen, so the rest of the phantom is the same); d_in_input — the module is told D (scale.source_to_midsagittal_mm,
-    as from the tags or the device profile)."""
+    as from the tags or the device profile).
+    ear_rods (етап 2, крок 4) — the marks of the ear rods traced on the image (``ear_rod_marks``; drawn after
+    everything else, so the rest of the phantom is the same).  pixel_spacing_mm — (rows, columns) of the image;
+    with scale_class "none" the file carries no scale at all (the pixel aspect unknown, Ж5)."""
     g_cfg = cfg.geometry
     true2d = random_tracing(rng, base or typical_tracing())
     truth_typ, ar_draw = None, None
@@ -368,11 +374,16 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
         else:
             pts[code] = left if pick_left else right
             contours[code] = "single"
-    if scale_class == "C":
-        doc = tracing_to_input(pts, case_id=case_id, scale_method="pixel_spacing", pairs=pairs, contours=contours)
+    origin = (min(v[0] for v in pts.values()) - 30.0, max(v[1] for v in pts.values()) + 30.0)
+    if scale_class in ("C", "none"):
+        doc = tracing_to_input(pts, case_id=case_id, scale_method="pixel_spacing", pairs=pairs, contours=contours,
+                               spacing_mm=pixel_spacing_mm, origin_mm=origin)
         doc["scale"].pop("imager_pixel_spacing_mm", None)          # no calibration tag at all: class C
+        if scale_class == "none":
+            doc["scale"] = {"method": "none"}                        # nothing at all: the pixel aspect unknown (Ж5)
     else:
-        doc = tracing_to_input(pts, case_id=case_id, scale_method="ruler", pairs=pairs, contours=contours)
+        doc = tracing_to_input(pts, case_id=case_id, scale_method="ruler", pairs=pairs, contours=contours,
+                               spacing_mm=pixel_spacing_mm, origin_mm=origin)
     doc["patient"]["dentition"] = "permanent"
     if d_in_input:
         doc["scale"]["source_to_midsagittal_mm"] = float(d_src)
@@ -391,9 +402,53 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
         doc["landmarks"][ar_code]["contour_continues_into"] = {"point": rp_code, "contour": label}
         mark = {"point": rp_code, "contour": label, "side": k_vis,
                 "fwd_separation_mm": abs(float((rp_vis - rp_oth) @ fwd_img))}
+    er_truth = None
+    if ear_rods is not None:
+        er_truth = ear_rod_marks(doc, rng, c, g, d_src, origin, pixel_spacing_mm, **ear_rods)
     return Phantom(doc, truth, psi, phi, (float(g[0]), float(g[1])), float(d_src),
                    {k: float(v[0][1]) for k, v in sides.items()}, c, alpha, pts, ar_image, true2d, truth_typ, ar_draw,
-                   mark)
+                   mark, er_truth)
+
+
+def ear_rod_marks(doc: dict, rng: np.random.Generator, c, g, d_mm: float, origin, spacing_mm, shape: str = "ball",
+                  ball_mm: float = 6.0, half_sep_mm: float = 70.0, offset_sd_mm: float = 0.0, n_points: int = 8,
+                  edge_sd_px: float = 0.7, marks: int = 2) -> dict:
+    """Етап 2, крок 4 (phantoms only — the sizes are not clinical facts): two marks of identical size ``ball_mm`` on
+    the ear rods, ±``half_sep_mm`` from the mid-sagittal plane, on one axis perpendicular to the detector, offset from
+    the central ray ``c`` by δ ~ N(0, offset_sd_mm) per image axis (0 — the device keeps the rods on the ray, Ж2).
+    Each mark is projected like the phantom's points — per image axis 1 + g·z / (D − z), z toward the source — and
+    traced as ``n_points`` points around its outline with noise ``edge_sd_px``; ``marks`` 1 — one of them only.
+    The file gets ``ear_rods`` (format 1.1); returns the truth: the principal point (module mm and pixels), ρ."""
+    from .geometry.frame import PixelFrame
+
+    g = np.asarray(g, float)
+    c = np.asarray(c, float)
+    delta = rng.normal(0.0, float(offset_sd_mm), 2) if offset_sd_mm else np.zeros(2)
+    row, col = float(spacing_mm[0]), float(spacing_mm[1])
+    fr = PixelFrame(doc["image"]["width_px"], doc["image"]["height_px"], spacing_x_mm=col, spacing_y_mm=row,
+                    mirrored=doc["image"].get("profile") == "left")
+
+    def to_px(q):
+        return fr.to_pixels(np.asarray(q, float) - np.asarray(origin, float))
+
+    out, mags = [], {}
+    for role, z in (("far", +half_sep_mm), ("near", -half_sep_mm)):
+        m = 1.0 + g * z / (d_mm - z)
+        mags[role] = m
+        centre = c + delta * m
+        semi = ball_mm / 2.0 * m
+        t0 = rng.uniform(0.0, 2.0 * math.pi)
+        ang = t0 + np.arange(n_points) * 2.0 * math.pi / n_points + rng.uniform(-0.2, 0.2, n_points)
+        pts_mm = np.column_stack([centre[0] + semi[0] * np.cos(ang), centre[1] + semi[1] * np.sin(ang)])
+        px = np.array([to_px(q) for q in pts_mm]) + rng.normal(0.0, float(edge_sd_px), (n_points, 2))
+        out.append({"outline_px": [[float(a), float(b)] for a, b in px]})
+    if marks == 1:
+        out = out[:1]
+    doc["version"] = "1.1"
+    doc.setdefault("study", "ceph")
+    doc["ear_rods"] = {"shape": shape, "marks": out[::-1] if rng.random() < 0.5 else out}
+    return {"center_mm": c.tolist(), "center_px": [float(x) for x in to_px(c)], "delta_mm": delta.tolist(),
+            "rho": (mags["far"] / mags["near"]).tolist(), "aspect_y_over_x": row / col}
 
 
 def _covered(value, truth, ci, kind) -> bool:
@@ -1361,3 +1416,133 @@ def device_prior_check(cfg, g=(0.3, 0.8), n_device: int = 30, n_test: int = 100,
             "device": {"mode": res["value"], "ci95": res["ci95"], "n": res["n"]},
             "same": {"without": stats(base, phs), "with": stats(withp, phs), **priors(withp)},
             "other": {"g": list(g2), "without": stats(wbase, wphs), "with": stats(wrong, wphs), **priors(wrong)}}
+
+
+# ------------------------------------------------------------------------ етап 2, крок 4: мітки олив на фантомах
+def _measure_stats(outs, phs) -> dict:
+    """Coverage of the 95 % intervals of all measurements with a truth (З1) — the stats of device_prior_check."""
+    cov = n = 0
+    for o, ph in zip(outs, phs):
+        for mid, m in o["measurements"].items():
+            u = m.get("uncertainty") or {}
+            if m["value"] is None or ph.truth.get(mid) is None or u.get("status") != "ok":
+                continue
+            n += 1
+            cov += int(_covered(m["value"], ph.truth[mid], u["ci95"], m["kind"]))
+    return {"coverage": cov / n if n else None, "n_measurements": n}
+
+
+def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "ball", n_points: int = 8,
+                   edge_sd_px: float = 0.7, ball_mm: float = 6.0, samples: int = 1000, sigma_mm: float = 0.5,
+                   aspect_range=(0.96, 1.04), seed: int = 0) -> dict:
+    """Етап 2, крок 4 (docs/ear_rods.md): the ear-rod marks on phantoms against the stand-ins of stage 1.
+
+    ray — ``n`` phantoms with a ruler scale and two marks (the rods ``offset_sd_mm`` off the central ray per axis;
+    g and D of each phantom drawn as usual): the central ray from the marks against Po + offset (Ж2) — the share of
+    phantoms where the marks give the ray, its error (mm) and the coverage of its 95 % ellipse, and the coverage of the
+    95 % intervals of all measurements with and without the marks.
+    aspect — ``n`` phantoms without any scale (Ж5) on a pixel grid stretched by A ~ U(aspect_range) (rows over
+    columns): the pixel aspect from the balls against 1 : 1 with the uniform range — the share where the balls give it,
+    its error and coverage, and the coverage of all measurements (angles and ratios) with and without the marks.
+    Seeds ``seed`` + i (ray) and ``seed`` + 50000 + i (aspect).  The sizes are the phantom's, not clinical facts."""
+    from . import ear_rods as ER
+
+    kw = {"shape": shape, "n_points": n_points, "edge_sd_px": edge_sd_px, "ball_mm": ball_mm,
+          "offset_sd_mm": offset_sd_mm}
+    off = np.asarray(cfg.geometry["central_ray"]["offset_mm"], float)
+    sd_off = np.asarray(cfg.geometry["central_ray"]["sigma_mm"], float)
+
+    def without(doc):
+        d = copy.deepcopy(doc)
+        d.pop("ear_rods", None)
+        return d
+
+    used, err_er, cov_er, err_po, cov_po, src = 0, [], [], [], [], {}
+    gw_er, gw_po, by_src, by_axis = [], [], {}, {}
+    phs, o_er, o_po = [], [], []
+    for i in range(n):
+        ph = phantom(cfg, np.random.default_rng(seed + i), sigma_mm=sigma_mm, case_id=f"ERC{i:05d}", ear_rods=kw)
+        frame, _ = frame_from_input(ph.doc, cfg)
+        truth = frame.to_model(np.asarray(ph.ear_rods["center_px"], float))
+        er = ER.analyse(ph.doc, cfg)
+        src[er["central_ray_source"] or "none"] = src.get(er["central_ray_source"] or "none", 0) + 1
+        gv = np.asarray(ph.g, float)
+        if er["central_ray_px"] is not None:
+            used += 1
+            c = frame.to_model(np.asarray(er["central_ray_px"], float))
+            cv = ER.model_cov(frame, er["central_ray_cov_px"])
+            d = c - truth
+            err_er.append(float(np.linalg.norm(d)))
+            cov_er.append(float(d @ np.linalg.solve(cv, d)) <= ER.CHI2_2_95)
+            # what of the error reaches the doubling 2h·g⊙(r)/D: g⊙Δc (an axis with g ≈ 0 does not matter)
+            gw_er.append(float(np.linalg.norm(gv * d)))
+            key = "/".join(str(x) for x in er["central_ray_axes"])
+            b_ = by_src.setdefault(key, {"n": 0, "err": [], "cov": []})
+            b_["n"] += 1
+            b_["err"].append(float(np.linalg.norm(d)))
+            b_["cov"].append(bool(cov_er[-1]))
+            # per image axis (what a linear function of the ray — the doubling — sees): |Δ| ≤ 1.96 σ of that axis
+            for k, how in enumerate(er["central_ray_axes"]):
+                a_ = by_axis.setdefault(how, {"n": 0, "cov": [], "err": []})
+                a_["n"] += 1
+                a_["cov"].append(abs(float(d[k])) <= ER.Z975 * math.sqrt(float(cv[k, k])))
+                a_["err"].append(float(d[k]))
+        # Po + offset (Ж2), as the module would take it: the noisy Po of the file, the FH of the file
+        o = measure_case(without(ph.doc), cfg, samples=samples, sigma_mm=sigma_mm)
+        alpha = float(o["orientation"]["horizontal_inclination_deg"] or 0.0)
+        po = frame.to_model(np.asarray(ph.doc["landmarks"]["Po"]["px"], float))
+        rot = np.array([[math.cos(math.radians(alpha)), -math.sin(math.radians(alpha))],
+                        [math.sin(math.radians(alpha)), math.cos(math.radians(alpha))]])
+        cpo = po + rot @ off
+        cvp = rot @ np.diag(sd_off ** 2) @ rot.T + sigma_mm ** 2 * np.eye(2)    # + the noise of Po itself
+        d = cpo - truth
+        err_po.append(float(np.linalg.norm(d)))
+        cov_po.append(float(d @ np.linalg.solve(cvp, d)) <= ER.CHI2_2_95)
+        if er["central_ray_px"] is not None:
+            gw_po.append(float(np.linalg.norm(gv * d)))
+        phs.append(ph)
+        o_po.append(o)
+        o_er.append(measure_case(ph.doc, cfg, samples=samples, sigma_mm=sigma_mm))
+    def rms(x):
+        return float(np.sqrt(np.mean(np.square(x)))) if len(x) else None
+
+    ray = {"n": n, "offset_sd_mm": offset_sd_mm, "used": used, "sources": src,
+           "ear_rods": {"error_rms_mm": rms(err_er), "error_median_mm": float(np.median(err_er)) if err_er else None,
+                        "g_weighted_error_rms_mm": rms(gw_er),
+                        "ellipse95_coverage": float(np.mean(cov_er)) if cov_er else None,
+                        "by_axes": {k: {"n": v["n"], "error_rms_mm": rms(v["err"]),
+                                        "ellipse95_coverage": float(np.mean(v["cov"]))} for k, v in sorted(by_src.items())},
+                        "per_axis": {k: {"n": v["n"], "error_rms_mm": rms(v["err"]),
+                                         "interval95_coverage": float(np.mean(v["cov"]))}
+                                     for k, v in sorted(by_axis.items())},
+                        "measurements": _measure_stats(o_er, phs)},
+           "po_offset": {"error_rms_mm": rms(err_po), "error_median_mm": float(np.median(err_po)),
+                         "g_weighted_error_rms_mm_where_marks_used": rms(gw_po),
+                         "ellipse95_coverage": float(np.mean(cov_po)),
+                         "measurements": _measure_stats(o_po, phs)}}
+    # the pixel aspect without any scale (Ж5)
+    a_used, a_err, a_cov, z_err, phs2, o_b, o_s = 0, [], [], [], [], [], []
+    for i in range(n):
+        rng = np.random.default_rng(seed + 50000 + i)
+        a_true = float(rng.uniform(*aspect_range))
+        ph = phantom(cfg, rng, sigma_mm=sigma_mm, case_id=f"ERA{i:05d}", ear_rods=kw, scale_class="none",
+                     pixel_spacing_mm=(0.1 * a_true, 0.1))
+        er = ER.analyse(ph.doc, cfg)
+        if er["aspect_y_over_x"] is not None:
+            a_used += 1
+            e = math.log(er["aspect_y_over_x"]) - math.log(a_true)
+            a_err.append(abs(e))
+            a_cov.append(abs(e) <= ER.Z975 * er["aspect_sd_rel"])
+        z_err.append(abs(math.log(a_true)))                          # the error of the 1 : 1 assumption
+        phs2.append(ph)
+        o_b.append(measure_case(ph.doc, cfg, samples=samples, sigma_mm=sigma_mm))
+        o_s.append(measure_case(without(ph.doc), cfg, samples=samples, sigma_mm=sigma_mm))
+    aspect = {"n": n, "range": list(aspect_range), "used": a_used,
+              "balls": {"error_rms_rel": float(np.sqrt(np.mean(np.square(a_err)))) if a_err else None,
+                        "coverage95": float(np.mean(a_cov)) if a_cov else None,
+                        "measurements": _measure_stats(o_b, phs2)},
+              "square": {"error_rms_rel": float(np.sqrt(np.mean(np.square(z_err)))),
+                         "measurements": _measure_stats(o_s, phs2)}}
+    return {"ray": ray, "aspect": aspect,
+            "settings": {"shape": shape, "n_points": n_points, "edge_sd_px": edge_sd_px, "ball_mm": ball_mm,
+                         "samples": samples, "sigma_mm": sigma_mm, "seed": seed}}
