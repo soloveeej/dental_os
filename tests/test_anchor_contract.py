@@ -3,7 +3,10 @@
 The packages exchange files only, so each keeps its own copy of the anchor rules (dentalct.anchor,
 alignerseg.anonymize, dentalceph.deid).  This test holds the copies to the same results, and anonymises a scan, a
 CBCT and a cephalogram of one synthetic patient separately, in different orders: the days in their outputs give the
-right intervals, one anchor row is written, and a table with two different anchors stops every module."""
+right intervals, one anchor row is written, and a table with two different anchors stops every module.  The recheck
+of the anchor review added: an anchor another tool set meanwhile is adopted, a race stops the whole run and leaves one
+anchor, a table saved by Excel (BOM) and a symbolic link to the table are read and written alike, and the three
+locks behave alike (a token of their run; nothing left behind when their content cannot be written)."""
 
 import csv
 import datetime as dt
@@ -148,3 +151,151 @@ def test_two_anchors_stop_every_module_before_it_writes(tmp_path, raw):
         with pytest.raises(error):
             _run(module, tmp_path, ids, raw)
         assert ids.read_bytes() == before and not (tmp_path / f"share_{module}").exists()
+
+
+# ------------------------------------------------------------------- the recheck of the anchor review (N2, N3, N6, BOM)
+MODULES = {"scan": (SEG, "_append_csv", "discover_scans", SEG.AnonymizeError),
+           "cbct": (__import__("dentalct.anonymize", fromlist=["x"]), "_append_csv", "discover_cases", CTError),
+           "ceph": (CEPH, "_append_csv", "discover_cases", CEPH.DeidError)}
+
+
+def _ids(path, rows, encoding="utf-8", fields=CT.MAPPING_FIELDS):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding=encoding) as fh:
+        w = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+
+
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+def test_an_anchor_set_meanwhile_is_adopted_by_every_module(tmp_path, raw, module, monkeypatch):
+    """Recheck N2: another tool sets the patient's anchor after this run read the table (while it lists the export) -
+    every module takes that anchor instead of writing a second one."""
+    mod, _, discover, _ = MODULES[module]
+    ids = tmp_path / "clinic" / "ids.csv"
+    _ids(ids, [_file("GLKFXILD", "upper", "demo")])
+    real, done = getattr(mod, discover), []
+
+    def listing(*a, **k):
+        if not done:
+            done.append(1)
+            with open(ids, "a", newline="", encoding="utf-8") as fh:
+                csv.DictWriter(fh, fieldnames=CT.MAPPING_FIELDS).writerow(_anchor("GLKFXILD", "2026-01-01"))
+        return real(*a, **k)
+
+    monkeypatch.setattr(mod, discover, listing)
+    anon, days = _run(module, tmp_path, ids, raw)
+    assert anon == "GLKFXILD" and days == (DATES[module] - dt.date(2026, 1, 1)).days
+    assert [r["anchor_date"] for r in _rows(ids) if r["jaw"] == "anchor"] == ["2026-01-01"]
+
+
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+def test_a_race_for_the_anchor_stops_every_module(tmp_path, raw, module, monkeypatch):
+    """Recheck N2, R1-R6: an anchor that appears while a module appends its own (the lock bypassed) stops the whole
+    run with the module's error; the table keeps one anchor - the other's - and nothing counts from the module's
+    date."""
+    mod, append, _, error = MODULES[module]
+    ids = tmp_path / "clinic" / "ids.csv"
+    _ids(ids, [_file("GLKFXILD", "upper", "demo")])
+    real = getattr(mod, append)
+
+    def racing(path, fields, rows, *a, **k):
+        if rows and rows[0].get("jaw") == "anchor" and rows[0]["anon_id"] == "GLKFXILD":   # another writer first
+            real(path, fields, [_anchor("GLKFXILD", "2020-02-02")], *a, **k)
+        return real(path, fields, rows, *a, **k)
+
+    monkeypatch.setattr(mod, append, racing)
+    with pytest.raises(error, match="at the same time|одночасно"):
+        _run(module, tmp_path, ids, raw)
+    assert CT.read_anchors(_rows(ids)) == {"GLKFXILD": dt.date(2020, 2, 2)}
+    share = tmp_path / f"share_{module}"
+    for m in share.glob("manifest*.csv"):
+        assert not [r for r in _rows(m) if r.get("anon_id") == "GLKFXILD" and r.get("days_from_anchor")], m.name
+    assert not [p for p in share.glob("GLKFXILD_*") if p.suffix in (".ply", ".json", ".gz", ".png", ".dcm")]
+    assert not ids.with_name("ids.csv.lock").exists()
+
+
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+def test_a_table_saved_by_excel_is_read_alike(tmp_path, raw, module):
+    """Recheck, pre-existing: Excel's "CSV UTF-8" starts the table with a BOM - every module still finds the patient
+    (no second ID, no second anon_id column) and counts from the patient's anchor."""
+    ids = tmp_path / "clinic" / "ids.csv"
+    _ids(ids, [_file("GLKFXILD", "upper", "demo"), _anchor("GLKFXILD", "2026-01-05")], encoding="utf-8-sig")
+    anon, days = _run(module, tmp_path, ids, raw)
+    assert anon == "GLKFXILD" and days == (DATES[module] - dt.date(2026, 1, 5)).days
+    header = next(csv.reader(io.StringIO(ids.read_text(encoding="utf-8-sig"))))
+    assert header == CT.MAPPING_FIELDS
+    assert len([r for r in _rows(ids) if r["jaw"] == "anchor"]) == 1
+
+
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+def test_a_link_to_the_table_stays_a_link(tmp_path, raw, module):
+    """Recheck N6: when ids.csv is a symbolic link to the table, a module that adds the anchor column rewrites the
+    table it points to - the link stays, the shared table does not fork - and its lock sits next to that table."""
+    vault = tmp_path / "vault" / "ids.csv"
+    _ids(vault, [_file("GLKFXILD", "upper", "demo")], fields=CT.MAPPING_FIELDS[:6])      # a table of an earlier version
+    ids = tmp_path / "clinic" / "ids.csv"
+    ids.parent.mkdir()
+    ids.symlink_to(vault)
+    anon, days = _run(module, tmp_path, ids, raw)
+    assert ids.is_symlink() and ids.resolve() == vault.resolve() and anon == "GLKFXILD" and days == 0
+    table = _rows(vault)
+    assert list(table[0]) == CT.MAPPING_FIELDS and CT.read_anchors(table) == {"GLKFXILD": DATES[module]}
+    assert not list(tmp_path.glob("*/ids.csv.lock"))
+
+
+@pytest.mark.parametrize("lock, error", [(CT.table_lock, CT.AnchorError), (SEG.table_lock, SEG.AnonymizeError),
+                                         (CEPH.table_lock, CEPH.DeidError)])
+def test_the_three_locks_behave_alike(tmp_path, lock, error, monkeypatch):
+    """Recheck N3: a lock whose content cannot be written is not left behind (every later run would be refused); a run
+    removes only its own lock (one deleted by hand and taken by another run stays); a held lock stops a second run."""
+    import os
+
+    ids = tmp_path / "clinic" / "ids.csv"
+    held = ids.with_name("ids.csv.lock")
+
+    def full(fd, data):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "write", full)
+    with pytest.raises(OSError):
+        with lock(ids, "tool"):
+            pass
+    monkeypatch.undo()
+    assert not held.exists()
+    with lock(ids, "tool"):
+        assert "token" in held.read_text(encoding="utf-8")
+        with pytest.raises(error, match="another run|інший запуск"):
+            with lock(ids, "second"):
+                pass
+        held.unlink()                                       # deleted by hand while this run goes on ...
+        held.write_text("another run pid 2 token 0123456789abcdef\n", encoding="utf-8")       # ... and taken
+    assert held.read_text(encoding="utf-8").startswith("another run")
+    held.unlink()
+    with lock(ids, "tool"):
+        pass
+    assert not held.exists()
+
+
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+def test_a_table_broken_during_the_run_stops_every_module(tmp_path, raw, module, monkeypatch):
+    """Recheck N2: the table gets two anchors of the patient while a module runs (after it read the table) - the
+    module stops the whole run and says the table changed during it (not "nothing was written")."""
+    mod, _, discover, error = MODULES[module]
+    ids = tmp_path / "clinic" / "ids.csv"
+    _ids(ids, [_file("GLKFXILD", "upper", "demo")])
+    real, done = getattr(mod, discover), []
+
+    def listing(*a, **k):
+        if not done:
+            done.append(1)
+            with open(ids, "a", newline="", encoding="utf-8") as fh:
+                w = csv.DictWriter(fh, fieldnames=CT.MAPPING_FIELDS)
+                w.writerows([_anchor("GLKFXILD", "2026-01-01"), _anchor("GLKFXILD", "2026-02-01")])
+        return real(*a, **k)
+
+    monkeypatch.setattr(mod, discover, listing)
+    with pytest.raises(error, match="changed during this run|змінилася під час запуску"):
+        _run(module, tmp_path, ids, raw)
+    share = tmp_path / f"share_{module}"
+    assert not [p for p in share.glob("GLKFXILD_*") if p.suffix in (".ply", ".json", ".gz", ".png", ".dcm")]

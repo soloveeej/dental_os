@@ -131,34 +131,68 @@ def anchor_row(anon: str, day: dt.date, source: str, now: str) -> dict:
             "anonymized_at": now, "anchor_date": day.isoformat()}
 
 
+class AnchorStop(AnonymizeError):
+    """The ID table's anchors cannot be trusted any more in the middle of a run: the whole run stops."""
+
+
 def check_written(rows, anon: str, day: dt.date) -> None:
     """After appending a patient's anchor: the table holds exactly that one, else nothing may count from it."""
-    if read_anchors(rows).get(anon) != day:
-        raise AnonymizeError(f"another run set the anchor of {anon} at the same time: nothing of this patient "
-                             "counts from it - run again (one run at a time)")
+    try:
+        held = read_anchors(rows).get(anon)
+    except AnonymizeError:
+        raise AnchorStop(f"the ID table now holds two anchors for {anon} (a run at the same time?): fix the table by "
+                         "hand - nothing more of this run counts from either") from None
+    if held != day:
+        raise AnchorStop(f"another run set the anchor of {anon} at the same time: nothing more of this run counts "
+                         "from it - run again (one run at a time)")
+
+
+def held_anchor(path: Path, anon: str) -> dt.date | None:
+    """The patient's anchor as the table holds it right now (another tool may have set it since this run read the
+    table): read just before appending one, so that an anchor is adopted instead of written twice."""
+    try:
+        return read_anchors(_read_csv(Path(path))).get(anon)
+    except AnonymizeError:
+        raise AnchorStop("the ID table changed during this run and its anchors cannot be trusted any more (a run at "
+                         "the same time?): fix the table by hand - nothing more of this run counts from it") from None
+
+
+def real_path(path) -> Path:
+    """The table's own path: a symbolic link to it is followed, so that a rewrite replaces the table, not the link."""
+    p = Path(path)
+    return p.resolve() if p.is_symlink() else p
 
 
 @contextlib.contextmanager
 def table_lock(mapping_csv, tool: str):
     """Hold ``<table>.lock`` next to the ID table for a whole run (two runs at once could each set an anchor, or a
-    new ID, for the same patient); the lock names the tool and its process, never a patient."""
-    p = Path(mapping_csv)
+    new ID, for the same patient).  The lock names the tool, its process and a token of its own, never a patient;
+    it is removed only while it is still this run's (a lock deleted by hand and taken by another run stays)."""
+    p = real_path(mapping_csv)
     lock = p.with_name(p.name + ".lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
+    if not lock.parent.is_dir():
+        lock.parent.mkdir(parents=True, exist_ok=True)          # a first table: the run makes its folder anyway
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
         raise AnonymizeError(f"another run is writing the ID table ({lock.name} next to it): wait until it ends - if "
                              f"none is running (one was killed), delete {lock.name}") from None
+    token = secrets.token_hex(8)
     try:
-        os.write(fd, f"{tool} pid {os.getpid()}\n".encode())
-    finally:
-        os.close(fd)
+        try:
+            os.write(fd, f"{tool} pid {os.getpid()} token {token}\n".encode())
+        finally:
+            os.close(fd)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            lock.unlink()                           # made a moment ago and not written: it is this run's
+        raise
     try:
         yield
     finally:
-        with contextlib.suppress(FileNotFoundError):
-            lock.unlink()
+        with contextlib.suppress(OSError):
+            if token in lock.read_text(encoding="utf-8"):
+                lock.unlink()
 
 
 # ----------------------------------------------------------------------------------------------
@@ -454,20 +488,27 @@ def stats_warnings(st: dict) -> list[str]:
 # ----------------------------------------------------------------------------------------------
 
 def _read_csv(path: Path) -> list[dict]:
+    """``utf-8-sig``: a table saved by Excel ("CSV UTF-8") starts with a BOM, which would hide its first column -
+    the patient would get a second ID (the anchor recheck)."""
     if not path.exists() or path.stat().st_size == 0:
         return []
-    with open(path, newline="", encoding="utf-8") as fh:
+    with open(path, newline="", encoding="utf-8-sig") as fh:
         return list(csv.DictReader(fh))
 
 
-def _append_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
-    """Append rows; an existing file keeps its own header (it may have more columns)."""
+def _append_csv(path: Path, fields: list[str], rows: list[dict], key: tuple[str, ...] | None = None) -> None:
+    """Append rows; an existing file keeps its own header (it may have more columns).  With ``key``, rows whose key
+    columns are already in the file are skipped (the anchor row: one per patient)."""
+    if key is not None:
+        seen = {tuple(str(r.get(k) or "") for k in key) for r in _read_csv(path)}
+        rows = [r for r in rows if tuple(str(r.get(k) or "") for k in key) not in seen]
     if not rows:
         return
+    path = real_path(path)               # a link to the table: the table is rewritten, the link stays
     path.parent.mkdir(parents=True, exist_ok=True)
     header = None
     if path.exists() and path.stat().st_size > 0:
-        with open(path, newline="", encoding="utf-8") as fh:
+        with open(path, newline="", encoding="utf-8-sig") as fh:
             header = next(csv.reader(fh), None)
     if header:
         missing = [f for f in fields if f not in header]
@@ -576,6 +617,7 @@ def _anonymize_folder(src, dst, mapping_csv, private_csv, patient_regex, keep_co
     in_manifest = {r["file"] for r in _read_csv(dst / "manifest.csv") if r.get("file")}
     now = dt.datetime.now().isoformat(timespec="seconds")
     rows, map_rows, priv_rows = [], [], []
+    fatal: AnchorStop | None = None
 
     def anchor_of(anon: str, day: str = "") -> dt.date | None:
         """The patient's anchor; one is set (once) when the patient has none and a dated scan is known: the
@@ -588,11 +630,24 @@ def _anonymize_folder(src, dst, mapping_csv, private_csv, patient_regex, keep_co
         known = [d for d in known if d is not None]
         if not known:
             return None
-        anchors[anon] = min(known)
-        _append_csv(mapping_csv, MAPPING_FIELDS, [anchor_row(anon, anchors[anon], "alignerseg anonymize: the "
-                                                             "earliest scan date of the patient it knew", now)])
-        check_written(_read_csv(mapping_csv), anon, anchors[anon])
-        return anchors[anon]
+        day0 = min(known)
+        try:
+            held = held_anchor(mapping_csv, anon)  # set since this run read the table: adopted, not doubled
+            if held is not None:
+                anchors[anon] = held
+                return held
+            _append_csv(mapping_csv, MAPPING_FIELDS, [anchor_row(anon, day0, "alignerseg anonymize: the earliest "
+                                                                 "scan date of the patient it knew", now)],
+                        key=("anon_id", "jaw"))
+            check_written(_read_csv(mapping_csv), anon, day0)
+        except AnonymizeError as exc:
+            with contextlib.suppress(AnonymizeError):
+                held = held_anchor(mapping_csv, anon)
+                if held is not None:
+                    anchors[anon] = held       # the manifest of the files done counts from the table's anchor
+            raise AnchorStop(str(exc)) from None
+        anchors[anon] = day0
+        return day0
 
     # ---- group by patient. Names that share an exact scan time (to the second) are one session
     # exported under two spellings (Ivanenko / Іваненко): one patient.
@@ -630,7 +685,7 @@ def _anonymize_folder(src, dst, mapping_csv, private_csv, patient_regex, keep_co
         members.setdefault(find(k), set()).add(k)
 
     for pkey, files in sorted(by_patient.items()):
-        if stopped:
+        if stopped or fatal:
             break
         # the ID: same patient key, a CBCT case of that name, or an ID from the first tool version
         anon = next((id_of[m] for m in sorted(members[pkey]) if m in id_of), None)
@@ -776,10 +831,16 @@ def _anonymize_folder(src, dst, mapping_csv, private_csv, patient_regex, keep_co
                     warnings.append(unit_warn)
                 st = scan_stats(V, mesh.faces)
                 warnings += stats_warnings(st)
+                try:
+                    anchor_of(anon, day)                # the first dated scan of a new patient sets it - before
+                except AnchorStop as exc:               # the file: a stop leaves nothing of this scan
+                    log(f"[stop] {exc}")
+                    fatal = exc
+                    tags.discard(tag)
+                    break
                 _save_atomic(dst / out_name, V, mesh.faces, colors=mesh.colors if keep_colors else None)
                 log(f"[ok] {s.source} -> {out_name}  ({how})")
                 rows.append(_with_stats(row, st, warnings, keep_colors and mesh.colors is not None))
-                anchor_of(anon, day)                    # the first dated scan of a new patient sets it
                 map_rows.append({"anon_id": anon, "jaw": tag, "case": s.patient, "source": s.source,
                                  "sha256": sha, "anonymized_at": now})
                 priv_rows.append({"anon_id": anon, "tag": tag, "file": out_name, "case": s.patient,
@@ -790,6 +851,8 @@ def _anonymize_folder(src, dst, mapping_csv, private_csv, patient_regex, keep_co
                 _append_csv(private_csv, PRIVATE_FIELDS, priv_rows[-1:])    # run loses nothing
                 by_sha[sha] = priv_rows[-1]
                 by_quick[priv_rows[-1]["quick"]] = priv_rows[-1]
+            if fatal:
+                break
 
         for s in dups:                                      # after the original was written
             prev = by_quick.get(s.quick_key())
@@ -803,7 +866,10 @@ def _anonymize_folder(src, dst, mapping_csv, private_csv, patient_regex, keep_co
 
     if dry_run:
         return rows
-    _write_manifest(dst / "manifest.csv", rows, _read_csv(private_csv), anchor_of)
+    # the files done keep their manifest rows; after a stop nothing sets an anchor any more
+    _write_manifest(dst / "manifest.csv", rows, _read_csv(private_csv), anchors.get if fatal else anchor_of)
+    if fatal:
+        raise fatal
     if stopped:
         rows.append({"file": "", "warnings": "", "_stopped": True})
         log(f"[stop] time limit of {max_minutes} min reached: run the same command again to continue")

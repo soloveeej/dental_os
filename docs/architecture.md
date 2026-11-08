@@ -73,9 +73,18 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
     in `ids.csv`, in the clinic;
   - an anchor row without a readable date or ID, two different anchors of one patient, or an anchor
     date on a file row stop every module before it writes anything;
-  - one run at a time writes `ids.csv`: every tool holds `ids.csv.lock` next to it for its whole run
-    (a second run stops; a run killed with `kill -9` leaves the lock, to be deleted by hand), and
-    after appending an anchor reads the table again and stops if another anchor is there;
+  - one run at a time writes `ids.csv`: every tool holds `ids.csv.lock` next to the table for its
+    whole run (a second run stops; a run killed with `kill -9` leaves the lock, to be deleted by
+    hand). The lock holds the tool, its process and a token of the run: a run removes only its own
+    lock, and a lock whose content cannot be written is removed at once. The checks that refuse a
+    run (locations, folders, the tables, a device profile) come before the lock, so a refused run
+    creates nothing;
+  - just before appending an anchor a tool reads the table again and takes an anchor another tool
+    set meanwhile; it never appends a second anchor row for a patient, and after appending it reads
+    the table again and stops the whole run if the table holds another anchor (the table keeps one);
+  - `ids.csv` may be a symbolic link: a tool rewrites the table it points to (the link stays) and
+    keeps the lock next to that table; a table saved by Excel ("CSV UTF-8", with a BOM) is read
+    alike by every tool;
   - the earlier day fields (`days_from_first_scan`, `days_from_first_cbct` / `ct_volume.v1`,
     `days_from_first_ceph`) never mix with the new ones: manifests are rewritten whole by their
     tool's next run; `ct_volume.v1` sidecars are refused by every reader until `dentalct migrate`

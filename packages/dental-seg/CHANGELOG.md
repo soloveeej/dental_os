@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0.dev0 — the recheck of the anchor review (G-36, 8.11.2026)
+
+- `alignerseg anonymize`, the shared ID table: an anchor that another tool set after this run read the table is
+  taken instead of a second one, and the anchor row is never appended twice (a race used to leave two anchors and
+  stop every module); a race stops the whole run with an honest message (the scan it stopped on is not written - its
+  anchor now comes before the file - and the scans done keep their manifest rows); the table is read as
+  `utf-8-sig` (a table saved by Excel with a BOM used to give the patient a second ID and a second `anon_id`
+  column); a symbolic link to the table stays a link (the table it points to is rewritten) and the lock sits next to
+  that table; the lock holds a token of its run, is removed only while it is still the run's own and is not left
+  behind when its content cannot be written.
+
 ## 0.2.0.dev0 — one anchor date per patient in the shared ID table (G-36, 8.11.2026)
 
 - `alignerseg anonymize`: the manifest's days count from the patient's anchor date (`days_from_anchor`; was

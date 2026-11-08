@@ -315,9 +315,12 @@ def test_import_with_profiles(tmp_path, cfg, typical):
     assert "DeviceSerialNumber" not in copy_
     stub_png = json.loads((pend / by["png"]["landmarks"]).read_text(encoding="utf-8"))
     assert "device_key" not in stub_png["image"]
+    lock = ids.with_name(ids.name + ".lock")                    # перевірка огляду якоря (N3): апарат — до замка
+    lock.write_text("інший запуск", encoding="utf-8")
     with pytest.raises(D.DeidError) as e:
         D.import_images(src, tmp_path / "dst", ids, profiles=[nat], device="nope", log=lambda *_: None)
-    assert e.value.code == "device_unknown"
+    assert e.value.code == "device_unknown" and lock.read_text(encoding="utf-8") == "інший запуск"
+    lock.unlink()
     # measure: the profile and the key go into the output
     from dentalceph.phantoms import tracing_to_input as t2i
 

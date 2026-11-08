@@ -50,11 +50,15 @@ after its script passes a synthetic smoke run), human tasks in parallel. First t
 
 ## Shared ID table (8.11.2026)
 G-36 (user's answer, R-ANON-07 of dental-ct): one anchor date per patient in `ids.csv` for all modules (a row
-`jaw = anchor`, new column `anchor_date`), set once and never moved; `manifest.csv` has `days_from_anchor` (negative
-for a scan older than the anchor; an earlier manifest is rewritten whole by the next run). Tests:
-`tests/test_anonymize.py` (18 passed; the whole suite `-m "not slow"`: 340 passed, 21 skipped without torch) and
-the repository's `tests/test_anchor_contract.py` (scan, CBCT and cephalogram of one patient anonymised separately
-give the right intervals). One run at a time holds the shared table (`ids.csv.lock`). Phase 2 work is unaffected.
+`jaw = anchor`, new column `anchor_date`), set once and never moved; `manifest.csv` has `days_from_anchor`
+(negative for a scan older than the anchor; an earlier manifest is rewritten whole by the next run). Tests:
+`tests/test_anonymize.py` (20 passed; the whole suite `-m "not slow"`: 342 passed, 21 skipped without torch) and the
+repository's `tests/test_anchor_contract.py` (scan, CBCT and cephalogram of one patient anonymised separately give
+the right intervals; the three copies of the rules, the locks, races, a BOM table and a linked table behave alike).
+One run at a time holds the shared table (`ids.csv.lock`, with a token of its run); an anchor another tool set
+meanwhile is taken, never doubled; a race stops the whole run. Phase 2 work is unaffected. Open for the user: the
+brief (`docs/brief/dental-seg-prompt-v1.2.md`, a copy of the user's master prompt) still describes the ID table with
+six columns - the seventh, `anchor_date`, is G-36; the brief is the user's to update.
 
 ## Decisions
 `docs/decisions.md`: U-01…U-10; D-01…D-26 accepted at the Phase 0 gate; G-01…G-18 gate answers;

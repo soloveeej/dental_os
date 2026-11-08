@@ -214,6 +214,11 @@ def test_earlier_formats_are_refused_until_migrated(tmp_path, small_raw):
     man = {r["file"]: r for r in _rows(share / "manifest_cbct.csv")}
     assert {f: r["days_from_anchor"] for f, r in man.items()} == {a1[0]: "0", a1[1]: "365", b2: "0", c3: "0"}
     assert "days_from_first_cbct" not in next(iter(man.values()))
+    # review N1: the manifest's sex, age and age warnings are the ones read again, as the sidecars have them
+    assert man[c3]["age"] == "015Y" and volmeta.MINOR_IN_YEARS in man[c3]["warnings"]
+    assert volmeta.AGE_UNKNOWN not in man[c3]["warnings"]
+    assert all(volmeta.AGE_UNREADABLE in man[f]["warnings"] for f in a1)
+    assert man[b2]["age"] == docs[b2]["patient"]["age"]
     # after the migration: readers take the files, the anonymiser runs into the folder again, nothing moves
     assert volmeta.read_sidecar(share / b2)["days_from_anchor"] == 0
     anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None)
@@ -279,6 +284,23 @@ def test_migrate_refuses_what_it_cannot_vouch_for(tmp_path, small_raw, capsys):
     assert "ids.csv.lock" in capsys.readouterr().out and lock.exists()
     assert (clinic / "ids.csv").read_bytes() == before and _doc(share, b2)["schema_version"] == "ct_volume.v1"
     lock.unlink()
+    # review D18: an unexpected error shows its type only - its text may hold a path with a card number
+    import dentalct.migrate as M
+
+    def broken(*a, **k):
+        raise RuntimeError("/Users/clinic/demo_Kovalenko_Olena/ids.csv")
+
+    real, M.migrate = M.migrate, broken
+    try:
+        capsys.readouterr()
+        assert cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv")]) == 2
+    finally:
+        M.migrate = real
+    out = capsys.readouterr()
+    assert "RuntimeError" in out.out and "Kovalenko" not in out.out + out.err and "Traceback" not in out.out + out.err
+    # review N3: a mistyped table creates no folder for its lock
+    assert cli.main(["migrate", str(share), "--mapping", str(tmp_path / "typo" / "ids.csv")]) == 2
+    assert not (tmp_path / "typo").exists()
 
 
 def test_migrate_appends_the_anchor_under_the_tables_own_header(tmp_path, small_raw):
@@ -369,6 +391,8 @@ def test_an_existing_patient_gets_the_earliest_date_and_the_anchor_comes_first(t
     table = _rows(clinic / "ids.csv")
     assert [(r["jaw"], r["anchor_date"]) for r in table if r["anon_id"] == "GLKFXILD"][-2:] == \
         [("anchor", "2024-01-05"), ("cbct3", "")]
+    # review G2: the study date is in the private table before the volume (its days can always be counted)
+    assert [(r["tag"], r["study_date"]) for r in _rows(clinic / "cbct_private.csv")][-1] == ("cbct3", "20260105")
     assert not (clinic / "ids.csv.lock").exists()                      # the lock goes with the run
     monkeypatch.undo()
     rows = [r for r in anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv",
@@ -388,13 +412,18 @@ def test_one_run_at_a_time(tmp_path, small_raw):
     with pytest.raises(AnonymizeError, match="another run is writing"):
         anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv", log=lambda *a: None)
     assert (clinic / "ids.csv.lock").exists() and not (tmp_path / "share").exists()
+    # review L8: a dry run writes nothing, so the lock does not stop it - and it leaves the lock alone
+    assert anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv", dry_run=True,
+                          log=lambda *a: None)
+    assert (clinic / "ids.csv.lock").read_text() == "alignerseg anonymize pid 1"
     (clinic / "ids.csv.lock").unlink()
+    write_dicom_series(small_raw, tmp_path / "export" / "0042", patient_id="0042", study_date="20260101")
     import dentalct.anonymize as A
 
     real = A._append_csv
 
     def racing(path, fields, rows, key=("anon_id", "sha256")):
-        if rows and rows[0].get("jaw") == "anchor":                    # another writer got there first
+        if rows and rows[0].get("jaw") == "anchor" and rows[0]["anon_id"] == "GLKFXILD":   # another writer first
             real(path, fields, [_anchor("GLKFXILD", "2025-08-11", "someone")], key=key)
         return real(path, fields, rows, key=key)
 
@@ -404,4 +433,206 @@ def test_one_run_at_a_time(tmp_path, small_raw):
             anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv", log=lambda *a: None)
     finally:
         A._append_csv = real
-    assert not list((tmp_path / "share").glob("*.json"))              # no sidecar counts from its own date
+    share = tmp_path / "share"
+    assert [p.name for p in share.glob("*.json")] == [p.name for p in share.glob("*.json") if "GLKFXILD" not in p.name]
+    assert read_anchors(_rows(clinic / "ids.csv"))["GLKFXILD"] == dt.date(2025, 8, 11)   # one anchor: the other's
+    # review N4: the run stopped after the cases table and the manifest of what it had written (the patient 0042)
+    man = _rows(share / "manifest_cbct.csv")
+    assert [r["days_from_anchor"] for r in man] == ["0"] and "GLKFXILD" not in man[0]["file"]
+    assert [r["status"] for r in _rows(clinic / "cbct_cases_private.csv")] == ["ok", "error"]
+
+
+def test_a_refused_run_creates_nothing(tmp_path, small_raw):
+    """Review L9 / N3: the checks that refuse a run come before the lock - a refused run leaves no folder and no lock
+    behind (a table inside the share; a share holding sidecars of an earlier format)."""
+    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="20260310")
+    share = tmp_path / "share"
+    with pytest.raises(AnonymizeError, match="outside the folder"):
+        anonymize_cbct(tmp_path / "export", share, share / "clinic" / "ids.csv", log=lambda *a: None)
+    assert not share.exists()
+    share.mkdir()
+    (share / "QWERTYUI_cbct.json").write_text(json.dumps({"schema_version": "ct_volume.v1"}), encoding="utf-8")
+    with pytest.raises(AnonymizeError, match="migrate"):
+        anonymize_cbct(tmp_path / "export", share, tmp_path / "clinic" / "ids.csv", log=lambda *a: None)
+    assert not (tmp_path / "clinic").exists()
+
+
+def test_another_tools_anchor_set_during_the_run_is_adopted(tmp_path, small_raw, monkeypatch):
+    """Review N2 / S2: an anchor that another tool set after this run read the table (here: while the export is being
+    listed) is taken - the days count from it and the table keeps one anchor row."""
+    import dentalct.anonymize as A
+
+    clinic = tmp_path / "clinic"
+    clinic.mkdir()
+    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "demo", "a")])
+    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="20260310")
+    real = A.discover_cases
+
+    def listing(src):
+        with open(clinic / "ids.csv", "a", newline="", encoding="utf-8") as fh:
+            csv.DictWriter(fh, fieldnames=MAPPING_FIELDS).writerow(_anchor("GLKFXILD", "2026-03-01", "alignerseg"))
+        return real(src)
+
+    monkeypatch.setattr(A, "discover_cases", listing)
+    rows = [r for r in anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv",
+                                      log=lambda *a: None) if r.get("file")]
+    assert [r["days_from_anchor"] for r in rows] == ["9"]
+    assert [r["anchor_date"] for r in _rows(clinic / "ids.csv") if r["jaw"] == "anchor"] == ["2026-03-01"]
+
+
+def test_a_volume_left_half_written_is_named_as_such(tmp_path, small_raw):
+    """Review N5: a study is registered before its volume is written, so a run stopped while writing leaves half a
+    file; a later export of the same series (other bytes) says that - not just 'RuntimeError' - and overwrites
+    nothing."""
+    import pydicom
+
+    exp = tmp_path / "export"
+    write_dicom_series(small_raw, exp / "demo", patient_id="demo", study_date="20260310")
+    clinic, share = tmp_path / "clinic", tmp_path / "share"
+    anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None)
+    (vol,) = share.glob("*.nii.gz")
+    vol.write_bytes(vol.read_bytes()[:200])                            # half a file
+    half = vol.read_bytes()
+    f = sorted((exp / "demo").iterdir())[0]
+    ds = pydicom.dcmread(f)
+    ds.ImageComments = "exported again"
+    ds.save_as(f)
+    lines = []
+    anonymize_cbct(exp, share, clinic / "ids.csv", log=lines.append)
+    errors = [ln for ln in lines if ln.startswith("[error]")]
+    assert len(errors) == 1 and "does not read" in errors[0] and "RuntimeError" not in errors[0]
+    assert vol.read_bytes() == half
+
+
+def test_migrate_reads_again_only_the_files_it_anonymised(tmp_path, small_raw, monkeypatch):
+    """Review D12-D15: the patient block is read again from a zipped export (extracted into a temporary folder that
+    goes with the run); a series exported again with other bytes is not taken for the one anonymised (unverified);
+    without its export, a number without a unit (0.2.0.dev5's warning) stays 'unknown'."""
+    import shutil
+    import tempfile
+    import zipfile
+
+    import pydicom
+
+    from dentalct import cli
+
+    exp, zipped = tmp_path / "export", tmp_path / "zipped"
+    write_dicom_series(small_raw, zipped / "Z1", patient_id="Z1", study_date="20260201", birth_date=None,
+                       patient_age="15 years")
+    exp.mkdir()
+    with zipfile.ZipFile(exp / "Z1.zip", "w") as z:
+        for f in sorted((zipped / "Z1").iterdir()):
+            z.write(f, f"Z1/{f.name}")
+    shutil.rmtree(zipped)
+    write_dicom_series(small_raw, exp / "N2", patient_id="N2", study_date="20260202", birth_date=None,
+                       patient_age="34")
+    write_dicom_series(small_raw, exp / "U3", patient_id="U3", study_date="20260203", birth_date=None,
+                       patient_age="abc")
+    clinic, share = tmp_path / "clinic", tmp_path / "share"
+    anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None)
+    file_of = {r["case"]: r["file"] for r in _rows(clinic / "cbct_private.csv")}
+    z1, n2, u3 = file_of["Z1"], file_of["N2"], file_of["U3"]
+    _as_v1(share, {z1: 1, n2: 1, u3: 1}, ages={z1: None})
+    man = _rows(share / "manifest_cbct.csv")              # as versions before dev5 wrote Z1 and U3: nothing noted
+    for r in man:
+        if r["file"] in (z1, u3):
+            r["warnings"] = "; ".join(w for w in r["warnings"].split("; ")
+                                      if w not in (volmeta.AGE_UNREADABLE, volmeta.MINOR_IN_YEARS))
+    _write(share / "manifest_cbct.csv", list(man[0]), man)
+    _v1_table(clinic)
+    shutil.rmtree(exp / "N2")                              # N2's export is gone
+    f = sorted((exp / "U3").iterdir())[0]                  # U3's series exported again: same UIDs, other bytes
+    ds = pydicom.dcmread(f)
+    ds.ImageComments = "exported again"
+    ds.save_as(f)
+    tmpd = tmp_path / "tmpdir"
+    tmpd.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmpd))
+    assert cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv")]) == 0
+    patient = {f: _doc(share, f)["patient"] for f in (z1, n2, u3)}
+    assert (patient[z1]["age"], patient[z1]["age_status"]) == ("015Y", "known")       # read again from the zip
+    assert patient[n2]["age_status"] == "unknown" and patient[u3]["age_status"] == "unverified"
+    assert not list(tmpd.iterdir())                         # the extracted copy went with the run
+    man = {r["file"]: r for r in _rows(share / "manifest_cbct.csv")}
+    assert man[z1]["age"] == "015Y" and volmeta.MINOR_IN_YEARS in man[z1]["warnings"]
+
+
+def test_migrate_stops_when_another_run_sets_an_anchor_meanwhile(tmp_path, small_raw):
+    """Review R3 / S2: an anchor that appears while the migration appends its own stops the migration before
+    anything counts from its date; the table keeps one anchor - the other's - and the next migration counts from it."""
+    import dentalct.migrate as M
+
+    from dentalct import cli
+
+    exp, clinic, share, a1, b2, c3 = _old_folder(tmp_path, small_raw)
+    real = M._append_row
+    raced = []
+
+    def racing(path, row):
+        if row.get("jaw") == "anchor" and not raced:                    # another writer got there first
+            raced.append(row["anon_id"])
+            real(path, _anchor(row["anon_id"], "2020-02-02", "someone"))
+        return real(path, row)
+
+    M._append_row = racing
+    try:
+        assert cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv")]) == 2
+    finally:
+        M._append_row = real
+    (anon,) = raced
+    assert read_anchors(_rows(clinic / "ids.csv")) == {anon: dt.date(2020, 2, 2)}
+    assert {_doc(share, f)["schema_version"] for f in (*a1, b2, c3) if f.startswith(anon)} == {"ct_volume.v1"}
+    assert cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv")]) == 0
+    day = {r["file"]: study_day(r["study_date"]) for r in _rows(clinic / "cbct_private.csv")}
+    for f in (*a1, b2, c3):
+        if f.startswith(anon):
+            assert _doc(share, f)["days_from_anchor"] == (day[f] - dt.date(2020, 2, 2)).days
+
+
+def test_a_converters_json_beside_a_phantom_does_not_stop_the_commands(tmp_path, monkeypatch):
+    """Review V2, V3 (M9 at the command line): analyze and predict take a phantom's volume with a converter's JSON
+    beside it as a volume without a sidecar."""
+    import numpy as np
+    import SimpleITK as sitk
+
+    from dentalct import cli, predict
+    from dentalct.io import image_info, write_image
+
+    ph = make_phantom(PhantomConfig(spacing=1.0))
+    d = tmp_path / "in"
+    d.mkdir()
+    inp, lab = d / "phantom-m9.nii.gz", d / "phantom-m9_labels.nii.gz"
+    write_image(ph.raw(), inp)
+    write_image(ph.labels, lab)
+    (d / "phantom-m9.json").write_text(json.dumps({"Modality": "CT", "ConversionSoftware": "dcm2niix"}))
+    assert cli.main(["analyze", "--image", str(inp), "--labels", str(lab), "--out", str(tmp_path / "a"),
+                     "--no-figures"]) == 0
+
+    class FakeModel:
+        index_to_value = np.array(sorted({int(v) for v in np.unique(sitk.GetArrayFromImage(ph.labels))}),
+                                  dtype=np.uint8)
+
+    def fake_segment(img, model, roi=True, log=print):
+        info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": "ab" * 32,
+                "device": "cpu", "input": image_info(img), "warnings": []}
+        return predict.SegResult(sitk.Image(ph.hu), sitk.Image(ph.labels), info)
+
+    monkeypatch.setattr(predict, "segment", fake_segment)
+    predict.run_segmentation(inp, FakeModel(), tmp_path / "p", study="phantom:m9", postprocess=False,
+                             log=lambda *a: None)                     # the study ID as the command line passes it
+    assert (tmp_path / "p").is_dir()
+
+
+def test_a_case_twice_in_an_export_is_one_manifest_row(tmp_path, small_raw):
+    """Recheck (pre-existing): the same case as a folder and as its zip in one export is one study - one row of each
+    table and one manifest row."""
+    import shutil
+
+    exp = tmp_path / "export"
+    write_dicom_series(small_raw, exp / "demo", patient_id="demo", study_date="20260310")
+    shutil.make_archive(str(exp / "demo"), "zip", exp / "demo")
+    clinic, share = tmp_path / "clinic", tmp_path / "share"
+    anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None)
+    assert [r["file"] for r in _rows(share / "manifest_cbct.csv")] == ["{}_cbct.nii.gz".format(
+        _rows(clinic / "cbct_private.csv")[0]["anon_id"])]
+    assert len([r for r in _rows(clinic / "ids.csv") if r["jaw"] != "anchor"]) == 1

@@ -179,33 +179,65 @@ def anchor_row(anon: str, day: dt.date, source: str, now: str) -> dict:
 
 def check_written(rows, anon: str, day: dt.date) -> None:
     """Після дописаного якоря пацієнта в таблиці саме він, інакше від нього нічого не рахують."""
-    if read_anchors(rows).get(anon) != day:
-        raise DeidError("anchor_race", f"інший запуск поставив якір {anon} одночасно: від нього нічого не пораховано — "
-                                       "запустіть знову (по одному запуску)")
+    try:
+        held = read_anchors(rows).get(anon)
+    except DeidError:
+        raise DeidError("anchor_race", f"у таблиці ID тепер два якорі для {anon} (запуск водночас?): виправте таблицю "
+                                       "вручну — від жодного з них цей запуск більше нічого не рахує") from None
+    if held != day:
+        raise DeidError("anchor_race", f"інший запуск поставив якір {anon} одночасно: від нього цей запуск більше "
+                                       "нічого не рахує — запустіть знову (по одному запуску)")
+
+
+def held_anchor(path: Path, anon: str) -> dt.date | None:
+    """Якір пацієнта, як його тримає таблиця просто зараз (інший інструмент міг поставити його, відколи запуск прочитав
+    таблицю): читається перед тим, як дописати якір, — щоб узяти наявний, а не записати другий."""
+    try:
+        return read_anchors(_read_csv(Path(path))).get(anon)
+    except DeidError:
+        raise DeidError("anchor_race", "таблиця ID змінилася під час запуску, і її якорям більше не можна вірити "
+                                       "(запуск водночас?): виправте таблицю вручну — від неї цей запуск більше нічого "
+                                       "не рахує") from None
+
+
+def real_path(path) -> Path:
+    """Власний шлях таблиці: символьне посилання на неї розкрито — переписують таблицю, а не посилання (перевірка
+    огляду якоря, N6)."""
+    p = Path(path)
+    return p.resolve() if p.is_symlink() else p
 
 
 @contextlib.contextmanager
 def table_lock(ids_csv, tool: str):
     """``<таблиця>.lock`` поруч з таблицею ID на весь запуск (два запуски одночасно могли б кожен поставити якір чи
-    новий ID тому самому пацієнтові); у файлі — інструмент і процес, жодного пацієнта."""
-    p = Path(ids_csv)
+    новий ID тому самому пацієнтові).  У файлі — інструмент, процес і власна мітка запуску, жодного пацієнта; запуск
+    видаляє замок, лише поки той ще його (замок, видалений вручну й узятий іншим запуском, лишається)."""
+    p = real_path(ids_csv)
     lock = p.with_name(p.name + ".lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
+    if not lock.parent.is_dir():
+        lock.parent.mkdir(parents=True, exist_ok=True)          # перша таблиця: теку запуск однаково створить
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
         raise DeidError("table_locked", f"таблицю ID зараз пише інший запуск ({lock.name} поруч з нею): дочекайтеся "
                                         f"його кінця — якщо жоден не йде (запуск перервали), видаліть {lock.name}") \
             from None
+    token = secrets.token_hex(8)
     try:
-        os.write(fd, f"{tool} pid {os.getpid()}\n".encode())
-    finally:
-        os.close(fd)
+        try:
+            os.write(fd, f"{tool} pid {os.getpid()} token {token}\n".encode())
+        finally:
+            os.close(fd)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            lock.unlink()                           # щойно створений і не записаний — він цього запуску
+        raise
     try:
         yield
     finally:
-        with contextlib.suppress(FileNotFoundError):
-            lock.unlink()
+        with contextlib.suppress(OSError):
+            if token in lock.read_text(encoding="utf-8"):
+                lock.unlink()
 
 
 def _code(e: BaseException) -> str:
@@ -254,6 +286,7 @@ def _append_csv(path: Path, fields: list[str], rows: list[dict], key: tuple[str,
     rows = [r for r in rows if tuple(str(r.get(k, "")) for k in key) not in seen]
     if not rows:
         return
+    path = real_path(path)              # посилання на таблицю: переписують таблицю, посилання лишається
     path.parent.mkdir(parents=True, exist_ok=True)
     header = None
     if path.exists() and path.stat().st_size > 0:
@@ -896,6 +929,8 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
     Справжній запуск тримає замок таблиці ID увесь запуск (один запис спільної таблиці за раз, R-ANON-07)."""
     args = (src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_devices, magnification_band, dry_run, log,
             profiles, device)
+    if device is not None and not any(p_.name == device for p_ in (profiles or ())):     # до замка (N3)
+        raise DeidError("device_unknown", f"профілю апарата «{device}» немає в configs/devices/")
     if dry_run:
         return _import_images(*args)
     _check_locations(Path(src), Path(dst), Path(ids_csv), private_csv, pairs_csv, salt_csv)   # before the lock
@@ -924,8 +959,6 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
     from .devices import known_devices as _known_devices
 
     profiles = list(profiles or ())
-    if device is not None and not any(p_.name == device for p_ in profiles):
-        raise DeidError("device_unknown", f"профілю апарата «{device}» немає в configs/devices/")
     src, dst, ids_csv = Path(src), Path(dst), Path(ids_csv)
     private_csv = Path(private_csv) if private_csv else ids_csv.with_name("ceph_private.csv")
     salt_csv = Path(salt_csv) if salt_csv else ids_csv.with_name("ceph_salt_private.csv")
@@ -982,12 +1015,17 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
         known = [d for d in [day, *st.dates.get(anon, [])] if d is not None]
         if not known or dry_run:
             return None
-        st.anchors[anon] = min(known)
-        _append_csv(ids_csv, MAPPING_FIELDS, [anchor_row(anon, st.anchors[anon], "dentalceph import: найраніша дата "
-                                                         "знімка ТРГ пацієнта, яку він знав", now)],
+        day0 = min(known)
+        held = held_anchor(ids_csv, anon)       # поставлений, відколи запуск прочитав таблицю: узято, не подвоєно
+        if held is not None:
+            st.anchors[anon] = held
+            return held
+        _append_csv(ids_csv, MAPPING_FIELDS, [anchor_row(anon, day0, "dentalceph import: найраніша дата знімка ТРГ "
+                                                         "пацієнта, яку він знав", now)],
                     key=("anon_id", "jaw"))
-        check_written(_read_csv(ids_csv), anon, st.anchors[anon])
-        return st.anchors[anon]
+        check_written(_read_csv(ids_csv), anon, day0)        # anchor_race — зупиняє весь запуск
+        st.anchors[anon] = day0
+        return day0
 
     ctx = {"dst": dst, "pend": pend, "salt": salt, "band": magnification_band, "profiles": profiles, "device": device,
            "known_devices": frozenset(known_devices) | _known_devices(profiles), "anchor_of": anchor_of}

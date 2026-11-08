@@ -36,12 +36,13 @@ import tempfile
 from pathlib import Path
 
 from . import volmeta
-from .anchor import (ANCHOR_FIELD, MAPPING_FIELDS, AnchorError, add_columns, anchor_row, check_written, days_from,
-                     earliest, read_anchors, study_day, table_header, table_lock)
+from .anchor import (ANCHOR_FIELD, ANCHOR_TAG, MAPPING_FIELDS, AnchorError, add_columns, anchor_row, check_written,
+                     days_from, earliest, held_anchor, read_anchors, study_day, table_header, table_lock)
 from .ids import CLINIC
 from .io import write_json
 
 MANIFEST = "manifest_cbct.csv"
+AGE_WARNINGS = (volmeta.AGE_UNKNOWN, volmeta.MINOR_IN_YEARS, volmeta.AGE_NO_UNIT, volmeta.AGE_UNREADABLE)
 OLD_DAYS = "days_from_first_cbct"
 NEW_DAYS = "days_from_anchor"
 
@@ -67,7 +68,11 @@ def _write_csv_atomic(path: Path, fields: list[str], rows: list[dict]) -> None:
 
 
 def _append_row(path: Path, row: dict) -> None:
-    """One row appended under the table's own header (the columns it lacks added first, review M3)."""
+    """One row appended under the table's own header (the columns it lacks added first, review M3); an anchor row of
+    a patient the table already holds one for is not appended (``check_written`` then says whose it is)."""
+    if row.get("jaw") == ANCHOR_TAG and any(r.get("anon_id") == row.get("anon_id") and r.get("jaw") == ANCHOR_TAG
+                                            for r in _read_csv(path)):
+        return
     header = add_columns(path, MAPPING_FIELDS)
     with open(path, "a", newline="", encoding="utf-8") as fh:
         csv.DictWriter(fh, fieldnames=header, extrasaction="ignore").writerow(row)
@@ -117,6 +122,7 @@ def patient_from_export(row: dict) -> dict | None:
 def migrate(mapping_csv, folders, private_csv=None, dry_run: bool = False, log=print) -> dict:
     """Rewrite the v1 sidecars and old manifests of ``folders``; returns counts, notes and the problems found."""
     mapping_csv = Path(mapping_csv)
+    _preconditions(mapping_csv, folders, private_csv)        # before the lock: a refusal creates nothing (review N3)
     if dry_run:
         return _migrate(mapping_csv, folders, private_csv, True, log)
     try:
@@ -126,7 +132,7 @@ def migrate(mapping_csv, folders, private_csv=None, dry_run: bool = False, log=p
         raise MigrateError(str(exc)) from None
 
 
-def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dict:
+def _preconditions(mapping_csv: Path, folders, private_csv) -> None:
     private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
     folders = [Path(f) for f in folders]
     if not mapping_csv.is_file():
@@ -142,6 +148,12 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
             if res == t.resolve().parent or res in t.resolve().parents:
                 raise MigrateError(f"folder {k} of the command holds the clinic's tables: point the migration at the "
                                    "output folders")
+
+
+def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dict:
+    private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
+    folders = [Path(f) for f in folders]
+    _preconditions(mapping_csv, folders, private_csv)
     try:
         anchors = read_anchors(_read_csv(mapping_csv))
     except AnchorError as exc:
@@ -165,15 +177,19 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
         day0 = earliest(study_day(r.get("study_date")) for r in private if r.get("anon_id") == anon)
         if day0 is None:
             return None
-        anchors[anon] = day0
-        summary["anchors_set"] += 1
         if not dry_run:
-            _append_row(mapping_csv, anchor_row(anon, day0, "dentalct migrate: the earliest CBCT date of the patient",
-                                                now))
             try:
+                held = held_anchor(mapping_csv, anon)  # set by another tool since this run read the table: adopted
+                if held is not None:
+                    anchors[anon] = held
+                    return held
+                _append_row(mapping_csv, anchor_row(anon, day0, "dentalct migrate: the earliest CBCT date of the "
+                                                    "patient", now))
                 check_written(_read_csv(mapping_csv), anon, day0)
             except AnchorError as exc:
                 raise MigrateError(str(exc)) from None
+        anchors[anon] = day0
+        summary["anchors_set"] += 1
         return day0
 
     def days_of(study_id: str) -> tuple[dict | None, int | None]:
@@ -194,6 +210,7 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
                 manifest_row.setdefault(r["file"], r)
 
     patients: dict[str, dict] = {}        # the patient block of each study, once (a share and its copies agree)
+    reread: dict[str, dict] = {}          # the anonymiser's characteristics read again from the export (manifests)
     for k, f in enumerate(folders, 1):
         found = 0
         for n, p in enumerate(jsons[f], 1):
@@ -220,6 +237,7 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
                 old = dict(doc.get("patient") or {})
                 if pc is not None:
                     summary["reread"] += 1
+                    reread[sid] = pc
                     patients[sid] = {"sex": pc["sex"] or None, "age": pc["age"] or None,
                                      "age_source": pc["age_source"] if pc["age"] else None,
                                      "age_status": pc["age_status"]}
@@ -260,6 +278,14 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
             row, days = days_of(sid)
             r.pop(OLD_DAYS, None)
             r[NEW_DAYS] = "" if days is None else str(days)
+            pc = reread.get(sid)
+            if pc is None and row is not None and sid not in patients:
+                pc = patient_from_export(row)       # a manifest row whose sidecar is not in the folders given
+            if pc is not None:
+                # the row says what the sidecar now says (review N1): sex, age and the age warnings of this version
+                r["sex"], r["age"] = pc["sex"], pc["age"]
+                kept = [w for w in (r.get("warnings") or "").split("; ") if w and w not in AGE_WARNINGS]
+                r["warnings"] = "; ".join(kept + list(pc["warnings"]))
             if row is None and sid:
                 summary["problems"].append(f"{sid}: no row in cbct_private.csv - its days in the manifest are empty")
         summary["manifests"] += 1

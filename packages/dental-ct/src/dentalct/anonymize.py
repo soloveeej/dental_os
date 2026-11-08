@@ -31,6 +31,7 @@ NIfTI / NRRD / MHA files already converted elsewhere (e.g. in 3D Slicer) are acc
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import datetime as dt
 import hashlib
@@ -48,7 +49,7 @@ import SimpleITK as sitk
 
 from . import volmeta
 from .anchor import (ANCHOR_TAG, MAPPING_FIELDS, AnchorError, add_columns, anchor_row, check_written, days_from,
-                     earliest, read_anchors, study_day, table_lock)
+                     earliest, held_anchor, read_anchors, study_day, table_lock)
 from .io import (DicomSeries, dicom_dates, dicom_tech_info, find_dicom_series, image_info,
                  is_volume_file, read_dicom_volume, strip_volume_ext, write_image, write_json)
 
@@ -262,9 +263,10 @@ def _hash_files(files: list[str]) -> str:
 # ----------------------------------------------------------------------------------------------
 
 def _read_csv(path: Path) -> list[dict]:
+    """``utf-8-sig``: a table saved by Excel ("CSV UTF-8") starts with a BOM, which would hide its first column."""
     if not path.exists():
         return []
-    with open(path, newline="", encoding="utf-8") as fh:
+    with open(path, newline="", encoding="utf-8-sig") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -311,6 +313,15 @@ def old_sidecars(folder: Path) -> list[str]:
     return sorted(p.name for p in folder.glob("*.json") if volmeta.sidecar_version(p) in volmeta.OLD_SCHEMAS)
 
 
+def _refuse_old_sidecars(dst: Path) -> None:
+    old = old_sidecars(dst)
+    if old:
+        # the folder's days would count from two different days (R-ANON-07): its earlier sidecars go first
+        raise AnonymizeError(f"the output folder holds {len(old)} sidecar(s) of the earlier format (ct_volume.v1, "
+                             "days since the first CBCT): rewrite them first - dentalct migrate --mapping <ids.csv> "
+                             "<the folder>")
+
+
 def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
                    dry_run: bool = False, log=print) -> list[dict]:
     """Anonymise every CBCT case under ``src`` into ``dst``.  Returns the manifest rows.  A dry run writes
@@ -318,10 +329,12 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
     ID table's lock for the whole run (one writer at a time, R-ANON-07)."""
     if dry_run:
         return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, True, log)
-    # the private tables outside the share - checked before the lock, so that a refusal creates nothing
+    # the private tables outside the share and no sidecar of an earlier format - checked before the lock, so that
+    # a refusal creates nothing
     _check_private_location(Path(dst), Path(mapping_csv),
                             Path(private_csv) if private_csv else Path(mapping_csv).with_name("cbct_private.csv"),
                             cases_table(mapping_csv, private_csv))
+    _refuse_old_sidecars(Path(dst))
     try:
         with table_lock(mapping_csv, "dentalct anonymize"):
             return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, False, log)
@@ -334,12 +347,7 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
     cases_csv = cases_table(mapping_csv, private_csv)
     private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
     _check_private_location(dst, mapping_csv, private_csv, cases_csv)
-    old = old_sidecars(dst)
-    if old:
-        # the folder's days would count from two different days (R-ANON-07): its earlier sidecars go first
-        raise AnonymizeError(f"the output folder holds {len(old)} sidecar(s) of the earlier format (ct_volume.v1, "
-                             "days since the first CBCT): rewrite them first - dentalct migrate --mapping <ids.csv> "
-                             "<the folder>")
+    _refuse_old_sidecars(dst)
     mapping = _read_csv(mapping_csv)
     try:
         anchors = read_anchors(mapping)
@@ -370,19 +378,28 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
             return anchors.get(anon)
         day0 = earliest([day] + [study_day(r.get("study_date")) for r in private_rows + priv_rows
                                  if r.get("anon_id") == anon])
-        anchors[anon] = day0
-        if not dry_run:
+        if dry_run:
+            anchors[anon] = day0
+            return day0
+        try:
+            held = held_anchor(mapping_csv, anon)      # set since this run read the table: adopted, not doubled
+            if held is not None:
+                anchors[anon] = held
+                return held
             # written before any file that counts from it (a stopped run leaves no days without their anchor)
             _append_csv(mapping_csv, MAPPING_FIELDS, [anchor_row(anon, day0, "dentalct anonymize: the earliest CBCT "
                                                                  "date of the patient it knew", now)],
                         key=("anon_id", "jaw"))
-            try:
-                check_written(_read_csv(mapping_csv), anon, day0)
-            except AnchorError as exc:
-                raise AnonymizeError(str(exc), fatal=True) from None
+            check_written(_read_csv(mapping_csv), anon, day0)
+        except AnchorError as exc:
+            with contextlib.suppress(AnchorError):       # what the table holds now, for the rows already written
+                anchors[anon] = held_anchor(mapping_csv, anon)
+            raise AnonymizeError(str(exc), fatal=True) from None
+        anchors[anon] = day0
         return day0
 
     manifest, map_rows, priv_rows, case_rows = [], [], [], []
+    stopped: AnonymizeError | None = None
     for ci, case in enumerate(discover_cases(src), 1):
         tmp = None
         where = f"case {ci}"
@@ -456,9 +473,16 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
                     # the same study and series exported again (other file bytes): its own tag (m-3), unless its
                     # voxels differ from the volume already written - then nothing is overwritten
                     prev = dst / f"{anon}_{same['tag']}.nii.gz"
-                    if prev.is_file() and _voxels(sitk.ReadImage(str(prev))) != _voxels(_to_storage_type(img)):
-                        raise AnonymizeError("the same study and series again, with other voxels: check the export "
-                                             "(nothing overwritten)")
+                    if prev.is_file():
+                        try:
+                            before = _voxels(sitk.ReadImage(str(prev)))
+                        except RuntimeError:
+                            raise AnonymizeError("the volume written earlier for this study does not read (a run "
+                                                 "stopped while writing it?): anonymise it again from the export it "
+                                                 "came from (nothing overwritten)") from None
+                        if before != _voxels(_to_storage_type(img)):
+                            raise AnonymizeError("the same study and series again, with other voxels: check the "
+                                                 "export (nothing overwritten)")
                     tag = same["tag"]
                 if tag is None:
                     taken = {r.get("tag") for r in rows_of_id}
@@ -520,7 +544,12 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
                     "warnings": "; ".join(warnings)})
         except Exception as exc:  # noqa: BLE001 - one bad export must not stop the batch
             if getattr(exc, "fatal", False):
-                raise                                     # the ID table cannot be trusted: the run stops
+                # the ID table cannot be trusted: the run stops - after the cases table and the manifest of what it
+                # has written (review N4)
+                log(f"[error] {where}: {_error_code(exc)}")
+                crow.update(status="error", reason=f"{type(exc).__name__}: {exc}")
+                stopped = exc
+                break
             code = _error_code(exc)
             log(f"[error] {where}: {code}")
             crow.update(status="error", reason=f"{type(exc).__name__}: {exc}")     # full text: in the clinic only
@@ -533,13 +562,17 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
     log(f"case numbers -> case names: {cases_csv.name} next to {mapping_csv.name} (keep it in the clinic)")
     if not dry_run:
         old = _read_csv(dst / "manifest_cbct.csv")
-        keep = [r for r in old if r.get("file") and r["file"] not in {m["file"] for m in manifest}]
-        rows = keep + [m for m in manifest if m.get("file")]
-        manifest_days(rows, private_rows + priv_rows, anchor_of)
+        new = {m["file"]: m for m in manifest if m.get("file")}     # a case twice in an export (a folder and its
+        keep = [r for r in old if r.get("file") and r["file"] not in new]          # zip): one row per file
+        rows = keep + list(new.values())
+        manifest_days(rows, private_rows + priv_rows,
+                      (lambda anon, day: anchors.get(anon)) if stopped is not None else anchor_of)
         with open(dst / "manifest_cbct.csv", "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=MANIFEST_FIELDS, extrasaction="ignore")
             w.writeheader()
             w.writerows(rows)
+    if stopped is not None:
+        raise stopped
     return manifest
 
 

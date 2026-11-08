@@ -28,6 +28,7 @@ import csv
 import datetime as dt
 import os
 import re
+import secrets
 from pathlib import Path
 
 ANCHOR_TAG = "anchor"
@@ -95,35 +96,70 @@ def anchor_row(anon: str, day: dt.date, source: str, now: str) -> dict:
 
 def check_written(rows, anon: str, day: dt.date) -> None:
     """After appending a patient's anchor: the table now holds exactly that one, else nothing may count from it."""
-    if read_anchors(rows).get(anon) != day:
-        raise AnchorError(f"another run set the anchor of {anon} at the same time: nothing of this study counts from "
-                          "it - run again (one run at a time)")
+    try:
+        held = read_anchors(rows).get(anon)
+    except AnchorError:
+        raise AnchorError(f"the ID table now holds two anchors for {anon} (a run at the same time?): fix the table by "
+                          "hand - nothing more of this run counts from either") from None
+    if held != day:
+        raise AnchorError(f"another run set the anchor of {anon} at the same time: nothing more of this run counts "
+                          "from it - run again (one run at a time)")
+
+
+def held_anchor(path: Path, anon: str) -> dt.date | None:
+    """The patient's anchor as the table holds it right now (another tool may have set it since this run read the
+    table): read just before appending one, so that an anchor is adopted instead of written twice."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        rows = list(csv.DictReader(fh))
+    try:
+        return read_anchors(rows).get(anon)
+    except AnchorError:
+        raise AnchorError("the ID table changed during this run and its anchors cannot be trusted any more (a run at "
+                          "the same time?): fix the table by hand - nothing more of this run counts from it") from None
 
 
 LOCK_SUFFIX = ".lock"
 
 
+def real_path(path) -> Path:
+    """The table's own path: a symbolic link to it is followed, so that a rewrite replaces the table, not the link."""
+    p = Path(path)
+    return p.resolve() if p.is_symlink() else p
+
+
 @contextlib.contextmanager
 def table_lock(mapping_csv, tool: str):
     """Hold ``<table>.lock`` next to the ID table for a whole run: two runs at once could each set an anchor (or a
-    new ID) for the same patient.  The lock names the tool and its process, never a patient."""
-    p = Path(mapping_csv)
+    new ID) for the same patient.  The lock holds the tool, its process and a token of its own, never a patient;
+    it is removed only while it is still this run's (a lock deleted by hand and taken by another run stays)."""
+    p = real_path(mapping_csv)
     lock = p.with_name(p.name + LOCK_SUFFIX)
-    lock.parent.mkdir(parents=True, exist_ok=True)
+    if not lock.parent.is_dir():
+        lock.parent.mkdir(parents=True, exist_ok=True)          # a first table: the run makes its folder anyway
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
         raise AnchorError(f"another run is writing the ID table ({lock.name} next to it): wait until it ends - if none "
                           f"is running (one was killed), delete {lock.name}") from None
+    token = secrets.token_hex(8)
     try:
-        os.write(fd, f"{tool} pid {os.getpid()}\n".encode())
-    finally:
-        os.close(fd)
+        try:
+            os.write(fd, f"{tool} pid {os.getpid()} token {token}\n".encode())
+        finally:
+            os.close(fd)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            lock.unlink()                           # made a moment ago and not written: it is this run's
+        raise
     try:
         yield
     finally:
-        with contextlib.suppress(FileNotFoundError):
-            lock.unlink()
+        with contextlib.suppress(OSError):
+            if token in lock.read_text(encoding="utf-8"):
+                lock.unlink()
 
 
 def days_from(anchor: dt.date | None, day: dt.date | None) -> int | None:
@@ -149,8 +185,9 @@ def table_header(path: Path) -> list[str] | None:
 
 def add_columns(path: Path, fields: list[str]) -> list[str]:
     """Add the columns of ``fields`` a table lacks at its end (a column added by a newer version), rewriting the
-    file once through a temporary file; returns the header now in force.  A missing file is left alone."""
-    path = Path(path)
+    file once through a temporary file; returns the header now in force.  A missing file is left alone; a symbolic
+    link is followed (the table it points to is rewritten, the link stays)."""
+    path = real_path(path)
     header = table_header(path)
     if header is None:
         return list(fields)

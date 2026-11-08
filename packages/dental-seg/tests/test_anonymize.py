@@ -413,3 +413,67 @@ def test_one_run_at_a_time_on_the_shared_table(tmp_path):
     lock.unlink()
     anonymize_folder(src, tmp_path / "share", mapping)
     assert not lock.exists() and _anchors(mapping) == {"GLKFXILD": "2026-03-10"}
+
+
+def test_a_race_for_the_anchor_stops_the_run_and_keeps_what_was_done(tmp_path, monkeypatch):
+    """R-ANON-07 recheck N2, R4: another run sets the patient's anchor while this run appends its own - this run's row
+    is not added (one anchor stays: the other's), the whole run stops before the patient's scan is written, and the
+    scans done before keep their manifest rows."""
+    import alignerseg.anonymize as A
+    from alignerseg.anonymize import AnonymizeError
+
+    src = tmp_path / "exports"
+    src.mkdir()
+    (src / "democ_20940101092448_UpperJaw.stl").write_bytes(_stl_bytes(b"new patient"))
+    (src / "demo_20940310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"known patient"))
+    dst, mapping = tmp_path / "share", tmp_path / "clinic" / "ids.csv"
+    _table(mapping, [dict(anon_id="GLKFXILD", jaw="cbct", case="demo", source="x", sha256="1", anonymized_at="t",
+                          anchor_date="")])
+    real = A._append_csv
+
+    def racing(path, fields, rows, key=None):
+        if rows and rows[0].get("jaw") == "anchor" and rows[0]["anon_id"] == "GLKFXILD":   # another writer first
+            real(path, fields, [dict(anon_id="GLKFXILD", jaw="anchor", case="", source="someone", sha256="",
+                                     anonymized_at="t", anchor_date="2025-08-11")])
+        return real(path, fields, rows, key=key)
+
+    monkeypatch.setattr(A, "_append_csv", racing)
+    with pytest.raises(AnonymizeError, match="at the same time"):
+        anonymize_folder(src, dst, mapping)
+    anchors = _anchors(mapping)
+    assert anchors["GLKFXILD"] == "2025-08-11" and len([r for r in _read(mapping) if r["jaw"] == "anchor"]) == 2
+    assert not (dst / "GLKFXILD_upper.ply").exists()
+    assert [r["jaw"] for r in _files(mapping) if r["anon_id"] == "GLKFXILD"] == ["cbct"]
+    (done,) = _read(dst / "manifest.csv")
+    assert done["anon_id"] != "GLKFXILD" and done["days_from_anchor"] == "0" and (dst / done["file"]).exists()
+    assert not mapping.with_name("ids.csv.lock").exists()
+    monkeypatch.undo()
+    anonymize_folder(src, dst, mapping)                       # the next run counts from the table's anchor
+    man = {r["file"]: r["days_from_anchor"] for r in _read(dst / "manifest.csv")}
+    assert man["GLKFXILD_upper.ply"] == str((dt.date(2026, 3, 10) - dt.date(2025, 8, 11)).days)
+
+
+def test_the_table_is_rewritten_whole_or_not_at_all(tmp_path, monkeypatch):
+    """R-ANON-07 review M6 (recheck S6): a table of an earlier version gets its new column through a temporary file -
+    a run that fails while rewriting it leaves the table as it was."""
+    import alignerseg.anonymize as A
+
+    src = tmp_path / "exports"
+    src.mkdir()
+    (src / "demo_20940310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
+    mapping = tmp_path / "clinic" / "ids.csv"
+    mapping.parent.mkdir()
+    with open(mapping, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"])
+        w.writeheader()
+        w.writerow(dict(anon_id="GLKFXILD", jaw="cbct", case="demo", source="x", sha256="1", anonymized_at="t"))
+    before = mapping.read_bytes()
+
+    class DiskFull(csv.DictWriter):
+        def writerows(self, rows):
+            raise OSError("no space left on device")
+
+    monkeypatch.setattr(A.csv, "DictWriter", DiskFull)
+    with pytest.raises(OSError):
+        anonymize_folder(src, tmp_path / "share", mapping)
+    assert mapping.read_bytes() == before

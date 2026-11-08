@@ -304,10 +304,19 @@ def test_guard_takes_negative_days_and_checks_the_age_status(tmp_path, ph):
     assert guard_share(share) == []
     for patient, why in (({**side["patient"], "age_status": "Kovalenko Olena"}, "patient's fields"),
                          ({**side["patient"], "age": None, "age_status": "known"}, "patient's fields"),
-                         ({**side["patient"], "age_status": "unknown"}, "patient's fields")):
+                         ({**side["patient"], "age_status": "unknown"}, "patient's fields"),
+                         # review F4: free text in the status of a study without an age
+                         ({**side["patient"], "age": None, "age_source": None,
+                           "age_status": "Kovalenko Olena 12.03.2014"}, "patient's fields")):
         side_p.write_text(json.dumps({**side, "patient": patient}), encoding="utf-8")
         problems = guard_share(share)
-        assert any(why in p for p in problems) and not any("Kovalenko" in p for p in problems), problems
+        assert any(why in p for p in problems) and not any("Kovalenko" in p or "2014" in p for p in problems), problems
+    # review U1: every status of the anonymiser and of the migration may be shared - 'unverified' too (it blocks the
+    # numbering wherever the study goes)
+    for status in ("unknown", "unreadable", "unverified"):
+        side_p.write_text(json.dumps({**side, "patient": {**side["patient"], "age": None, "age_source": None,
+                                                          "age_status": status}}), encoding="utf-8")
+        assert guard_share(share) == [], status
     side_p.write_text(json.dumps(side), encoding="utf-8")
     _manifest([{**ROW, "days_from_anchor": "-36x"}], share / "manifest_cbct.csv")
     assert any("row(s)" in p for p in guard_share(share))
