@@ -47,6 +47,11 @@ after its script passes a synthetic smoke run), human tasks in parallel. First t
 - G-30 records D-27…D-40 as accepted with the gate (as D-01…D-26 at the Phase 0 gate) — the user may correct it.
 - Still open from the Phase 0 gate: the facts left blank in `docs/phase0/GATE.md` (GPU hours per month,
   clinic case types, export volume, reviewers, deadline); lawyer's answer on clinic scans (G-06).
+- Scan dates (the user's note, 8.11.2026): `anonymize` takes a scan's date from the Primescan / Connect file name
+  (`<card>_<YYYYMMDDhhmmss>_UpperJaw.stl`) and otherwise from a date in the case folder's name. On 2–3 patients whose
+  scan dates are known, check in the clinic that this is the date of the scan, not of the export (`anonymize
+  --dry-run` prints each file's date in the clinic console only); otherwise, after a bulk export, the scan-to-CBCT
+  interval is wrong whatever the anchor. Not checked yet.
 
 ## Shared ID table (8.11.2026)
 G-36 (user's answer, R-ANON-07 of dental-ct): one anchor date per patient in `ids.csv` for all modules (a row
@@ -56,9 +61,9 @@ G-36 (user's answer, R-ANON-07 of dental-ct): one anchor date per patient in `id
 repository's `tests/test_anchor_contract.py` (scan, CBCT and cephalogram of one patient anonymised separately give
 the right intervals; the three copies of the rules, the locks, races, a BOM table and a linked table behave alike).
 One run at a time holds the shared table (`ids.csv.lock`, with a token of its run); an anchor another tool set
-meanwhile is taken, never doubled; a race stops the whole run. Phase 2 work is unaffected. Open for the user: the
-brief (`docs/brief/dental-seg-prompt-v1.2.md`, a copy of the user's master prompt) still describes the ID table with
-six columns - the seventh, `anchor_date`, is G-36; the brief is the user's to update.
+meanwhile is taken, never doubled; a race stops the whole run. Phase 2 work is unaffected. The brief
+(`docs/brief/dental-seg-prompt-v1.2.md`, the copy of the project doc) carries the user's text of 8.11.2026 (G-37):
+the seven columns of the shared table, `days_from_anchor` instead of the scan date, and the code in the monorepo.
 
 ## Decisions
 `docs/decisions.md`: U-01…U-10; D-01…D-26 accepted at the Phase 0 gate; G-01…G-18 gate answers;
@@ -67,7 +72,8 @@ answers; D-39 (replicate checks); G-25 (duplicates in the official split); G-26 
 table); G-27 (T-20 from three seeds); G-28 (pod run approved); D-40 (main_v1 in the gate); G-29 (T-20
 approved); G-30 (Phase 1 gate closed, Phase 2 plan first); G-31 (T-03 reading); D-41 (default margins, closing
 note of the gate script); G-32…G-35 (Phase 2 plan approved: candidates, thresholds on the 600, pod run 2-1,
-human tasks); G-36 (one anchor date per patient in the shared ID table, 8.11.2026).
+human tasks); G-36 (one anchor date per patient in the shared ID table, 8.11.2026); G-37 (the brief records the
+shared ID table and the monorepo, 8.11.2026).
 
 ## Next step
 1. The user starts pod run 2-1 (`docs/runpod_phase2_run1.md`; approved, ≈ 3.5 h, G-34) and sends

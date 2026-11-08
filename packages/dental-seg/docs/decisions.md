@@ -366,3 +366,12 @@ file row stop the run before anything is written; one run at a time holds the ta
 `days_from_anchor` (the header is the new version; the manifest is rewritten whole by the next run, so no row keeps a
 day counted from the first scan). The same rules, as their own copies, in `dentalct.anchor` and `dentalceph.deid`
 (contract: `docs/architecture.md` of the repository; test: `tests/test_anchor_contract.py`).
+
+### G-37 The brief records the shared ID table and the monorepo (user's text, 8.11.2026) — accepted
+The user gave the text for the brief (`docs/brief/dental-seg-prompt-v1.2.md`, the copy of the project doc
+`claude/dental-seg-prompt.md`; the file name stays, the title says "ID table updated 8 Nov 2026"): section 2, clinic
+pipeline — `ids.csv` is shared by `dental-seg`, `dental-ct` and `dental-ceph`, 7 columns with `anchor_date`, one
+`jaw = anchor` row per patient, study timing leaves the clinic only as `days_from_anchor`, the contract lives in
+`docs/architecture.md` of the repository (R-ANON-07, G-36); section 3, metadata — the scan's `days_from_anchor`
+instead of the scan date (the date stays in `scans_private.csv`). The placeholder of the code archive is replaced:
+the code is `packages/dental-seg` of the `dental_os` monorepo. No interface changes beyond G-36.
