@@ -29,6 +29,17 @@ models:
       - ~/Downloads/dental-seg-phase1.zip:dental-seg/models/main_v1.pt
       - ~/Downloads/aligner-seg-runpod.zip:aligner-seg/models/main_v1.pt
 
+  - id: dental-seg/jawcheck_v1
+    file: jawcheck_v1.json
+    package: dental-seg
+    sha256: b3b5c9354fe385103bc4f94c5f63039db2add97fba0eba06e5ce35a401ee29d6
+    bytes: 4419
+    trained_on: ground-truth crown and arch features of the 1165 accepted Teeth3DS+ training scans (official training part; pod run 2-1)
+    role: the jaw check of the dental-seg pipeline (CONV-04 v1, decision G-38); L2 logistic regression read with the two-cue rule
+    licence_note: Teeth3DS+ under the written permission from Udini for product development (see packages/dental-seg/docs/licenses.md)
+    lives_at:
+      - packages/dental-seg/src/dentalseg/data/jawcheck_v1.json   # in git: the recorded exception (dental-seg G-42, docs/architecture.md)
+
 # Training outputs still only on the owner's Mac (~/Downloads) and/or the pod volumes, not yet
 # registered here - add an entry with sha256 when a model file is extracted from them:
 #   results_main_20261028_1108.zip, results_teeth3ds_personal_20261028_0628.zip,

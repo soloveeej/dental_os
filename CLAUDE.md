@@ -12,7 +12,8 @@
 4. **Privacy:** no raw filenames, card numbers, dates or patient identifiers in code, tests, logs,
    reports, previews, docs, commit messages or model metadata. `ids.csv`, `*_private.csv`,
    `*mapping*.csv` never leave the clinic Mac. Clinical data, datasets and weights stay outside git
-   (`.gitignore`, `scripts/guard_private_files.py`); test fixtures are synthetic.
+   (`.gitignore`, `scripts/guard_private_files.py`); test fixtures are synthetic. One recorded exception: the
+   dental-seg jaw model and its fixture (`docs/architecture.md`, Data and weights).
 5. **Licences:** every training run writes its dataset manifest into the model metadata; non-commercial
    sources train only separate research weights; record every model file in `models/registry.yaml`.
 6. **Never invent** clinical thresholds, norms, dataset facts or licence terms; mark unknowns and ask.

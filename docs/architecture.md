@@ -102,6 +102,15 @@ package's own gitignored folders (`packages/dental-seg/models/*.pt`, `data/`, `r
 scripts expect them there. `models/registry.yaml` records every model file: sha256, size, package,
 training data, licence note and where the copy lives.
 
+One recorded exception (the user's answer of 08.11.2026; dental-seg decision G-42). Two small files stay in git,
+so that the jaw check always runs and is always tested:
+- `packages/dental-seg/src/dentalseg/data/jawcheck_v1.json` (4 KB) — the packaged jaw model fitted on Teeth3DS+
+  ground-truth features, which `pipeline.jaw_check` loads for every scan;
+- `packages/dental-seg/tests/data/jawcheck/t3d_test_gt_rows.csv` (9 KB) — its fixture: crown features of Teeth3DS+
+  test scans under row names.
+
+Any other model or dataset-derived file stays outside git.
+
 ## Environments
 
 One `uv` workspace (`pyproject.toml` at the root, members `packages/*`), one `uv.lock`, Python ≥ 3.11.
