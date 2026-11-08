@@ -103,8 +103,13 @@ series; DVC tracking.
    grid (the image linearly, its mask to the nearest pixel; still in pixel units), a published
    image of unknown size with sizes per axis is made square by their ratio, and one whose raster
    is not proportional to its declared matrix gets no angle (ADR-0016); their datasets are not
-   eligible for any acceptance criterion (data card `acceptance`). A NIfTI source whose qform
-   and sform have opposite handedness is not processed (H3, ADR-0016). With `--ocr` the written
+   eligible for any acceptance criterion (data card `acceptance`); sizes per axis without the
+   matrix give no angle, and any declared size above 0.7 mm excludes the images on any raster
+   (ADR-0017). A NIfTI source whose qform and sform have opposite handedness, or point an axis
+   in different directions, is not processed unless the DICOM orientation and position tags of
+   that series prove the transform in use (H3, ADR-0016, ADR-0017); a side is taken from
+   coordinates only in a confirmed scanner space, so the crops of a whole head without one carry
+   no side (ADR-0017). With `--ocr` the written
    pixels are screened and a suspected item is excluded; a 2D dataset passes the gate only after
    this screen.
 8. **Content hashes instead of DVC** — accepted on 2026-11-01 with four conditions

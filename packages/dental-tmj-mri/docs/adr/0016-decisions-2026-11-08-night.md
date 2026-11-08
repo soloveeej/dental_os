@@ -1,6 +1,9 @@
 # ADR-0016: Decisions of 2026-11-08, 22:05 (the model grid for 2D exports, published images off the matrix, the whole NIfTI transform)
 
-Status: accepted (decided by the clinician on 2026-11-08 at 22:05, applied the same night).
+Status: accepted (decided by the clinician on 2026-11-08 at 22:05, applied the same night);
+superseded in part by ADR-0017 (23:19): the 0.7 mm rule applies to every declared size on any
+raster, sizes per axis without the matrix are allowed and give no angle, and a turn between
+the qform and the sform stops the series like a mirror.
 Verbatim text: `docs/inputs/decisions-2026-11-08c.md` (answers to the three readings left open
 by ADR-0015). Supersedes in part ADR-0015: a published 2D image whose raster is not the declared
 matrix is no longer excluded, and a 2D export of known size goes onto the model grid instead of
@@ -27,7 +30,7 @@ only being made square.
   computing none, the flag in findings, sidecar and card, the mirror detected, its series not
   processed and the mirror never waived, codes other than 1; every removal makes a test fail.
 
-## Open after this ADR
+## Open after this ADR (both answered on 2026-11-08 at 23:19, ADR-0017)
 
 - A direction disagreement between qform and sform that is not a mirror (a rotation by 180°
   about one axis turns two axes) can also put a joint on the other side; it stays a sign of

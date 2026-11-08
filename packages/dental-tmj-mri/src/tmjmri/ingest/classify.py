@@ -11,6 +11,7 @@ fat saturation; MRAcquisitionType 2D/3D.
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from typing import Any
@@ -168,8 +169,8 @@ def mm_scale(headers: list[FileHeader], frames: list[Frame],
 
 # Keys read from the JSON of a NIfTI source; nothing else in it is read or written out.
 DICOM_TAG_KEYS = ("Modality", "SOPClassUID", "ImageType", "ImageOrientationPatient",
-                  "ImageOrientationPatientDICOM", "PixelSpacing", "Rows", "Columns", "SpacingBetweenSlices",
-                  "ReconMatrixPE", "PhaseEncodingDirection", "PhaseEncodingAxis")
+                  "ImageOrientationPatientDICOM", "ImagePositionPatient", "PixelSpacing", "Rows", "Columns",
+                  "SpacingBetweenSlices", "ReconMatrixPE", "PhaseEncodingDirection", "PhaseEncodingAxis")
 # Signs of post-processing after the conversion (decision 2026-11-08 evening, item 3): they keep
 # the millimetres only when the dataset's documentation describes that post-processing. The
 # other reasons (provenance, orientation, unit) are never waived.
@@ -217,17 +218,104 @@ def transforms_mirrored(header: dict[str, Any]) -> bool:
     return det != 0.0 and math.copysign(1.0, det) != float(header.get("qfac", 1.0))
 
 
+def transforms_rotated(header: dict[str, Any]) -> bool:
+    """True when the qform and the sform point an axis in different directions (more than
+    0.5 deg) without being mirror images of each other — a rotation, for instance by 180 deg
+    about one axis, which can put the joint on the other side or turn anterior-posterior and
+    superior-inferior, and with them the categories of disc displacement (decision 2026-11-08,
+    23:19, item 1: stopped like a mirror). The 0.5 deg is the orientation tolerance of the
+    clinician (2026-11-08, item 3) applied to the turn: our reading, assumption 37."""
+    q, s = header.get("qform"), header.get("sform")
+    if q is None or s is None or transforms_mirrored(header):
+        return False
+    q, s = np.asarray(q, dtype=float), np.asarray(s, dtype=float)
+    return any(angle_deg(q[:3, k], s[:3, k]) > ORIENTATION_TOL_DEG for k in range(3))
+
+
+def orientation_stops(header: dict[str, Any]) -> list[str]:
+    """Why the orientation of a NIfTI header cannot be trusted at all (S4, H3): its two
+    transforms mirror (``transforms_mirrored``) or rotate (``transforms_rotated``) against each
+    other. Only the DICOM orientation and position tags of the series lift this
+    (``orientation_proven``), never documentation (decisions 2026-11-08, 22:05 and 23:19,
+    item 3 and item 1)."""
+    if transforms_mirrored(header):
+        return ["qform_sform_mirrored"]
+    if transforms_rotated(header):
+        return ["qform_sform_rotated"]
+    return []
+
+
+def fits_dicom_geometry(tags: dict[str, Any] | None, affine_lps: Any, shape: tuple[int, ...]) -> bool:
+    """True when a transform places the volume where the DICOM tags of its series say: for
+    every ImagePositionPatient given (one slice or every slice), two axes of the file run along
+    the row and the column of ImageOrientationPatient (within 0.5 deg, either way), and the
+    first pixel of a slice — the corner from which both run forward, the sign included — lies
+    at that position within 1 % of the smallest voxel (the origin tolerance of assumption 37)."""
+    if not tags:
+        return False
+    iop = _tag_numbers(tags.get("ImageOrientationPatient", tags.get("ImageOrientationPatientDICOM")), 6)
+    raw = tags.get("ImagePositionPatient")
+    if iop is None or raw is None or affine_lps is None:
+        return False
+    many = isinstance(raw, (list, tuple)) and len(raw) > 0 and isinstance(raw[0], (list, tuple))
+    points = [_tag_numbers(v, 3) for v in (raw if many else [raw])]
+    if not points or any(pt is None for pt in points):
+        return False
+    a = np.asarray(affine_lps, dtype=float)
+    dims = list(shape[:3]) + [1] * (3 - len(shape[:3]))
+    tol = PIXEL_SPACING_REL_TOL * min(float(np.linalg.norm(a[:3, k])) for k in range(3))
+    row, col = np.asarray(iop[:3], dtype=float), np.asarray(iop[3:], dtype=float)
+
+    def sense(axis: int, direction: np.ndarray) -> int:
+        """+1 if the axis runs along the direction, -1 if against it, 0 otherwise."""
+        ang = angle_deg(a[:3, axis], direction)
+        return 1 if ang <= ORIENTATION_TOL_DEG else (-1 if ang >= 180.0 - ORIENTATION_TOL_DEG else 0)
+
+    def placed(ipp: list[float]) -> bool:
+        for k_slice in range(3):
+            for k_row, k_col in itertools.permutations([k for k in range(3) if k != k_slice]):
+                s_row, s_col = sense(k_row, row), sense(k_col, col)
+                if not s_row or not s_col:
+                    continue
+                corner = [0, 0, 0]
+                corner[k_row] = 0 if s_row > 0 else dims[k_row] - 1
+                corner[k_col] = 0 if s_col > 0 else dims[k_col] - 1
+                base = a[:3, :3] @ np.asarray(corner, dtype=float) + a[:3, 3]
+                step = a[:3, k_slice]
+                m = int(round(float(np.dot(np.asarray(ipp) - base, step) / float(np.dot(step, step)))))
+                if 0 <= m < dims[k_slice] and float(np.linalg.norm(base + step * m - np.asarray(ipp))) <= tol:
+                    return True
+        return False
+
+    return all(placed(pt) for pt in points)
+
+
+def orientation_proven(tags: dict[str, Any] | None, header: dict[str, Any], shape: tuple[int, ...]) -> bool:
+    """The technical proof that lifts an orientation stop (decision 2026-11-08, 23:19, item 1:
+    the DICOM orientation and position tags of this series from its authors, never
+    documentation): the transform in use (the sform when set) fits the DICOM geometry
+    (``fits_dicom_geometry``) and the other transform does not. When both fit — a turn by
+    180 deg about the centre of the volume or a mirror through its middle keeps the volume in
+    the same place — the tags cannot tell which voxel holds which pixel, and the stop stays
+    (our reading, assumption 37)."""
+    to_lps = np.diag([-1.0, -1.0, 1.0, 1.0])
+    q, s = header.get("qform"), header.get("sform")
+    if q is None or s is None:
+        return False
+    in_use, other = to_lps @ np.asarray(s, dtype=float), to_lps @ np.asarray(q, dtype=float)
+    return fits_dicom_geometry(tags, in_use, shape) and not fits_dicom_geometry(tags, other, shape)
+
+
 def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[list[str], list[str], list[str]]:
     """(checks, signs, blocking) of a NIfTI header against itself (decisions 2026-11-08 evening,
-    item 3, and 22:05, item 3). Signs of post-processing: pixdim more than 1 % from the axes of
-    the affine in use (the sform when set, else the qform); the qform not the same transform as
-    the sform — each direction within 0.5 deg, each scale within 1 %, the origins within 1 % of
-    the smallest voxel (our reading, assumption 37); a header with only one of them, or with a
-    code other than 1 (dcm2niix writes both, with code 1). Blocking, never waived: the qform and
-    the sform of opposite handedness (``transforms_mirrored``)."""
+    item 3, 22:05, item 3, and 23:19, item 1). Signs of post-processing: pixdim more than 1 %
+    from the axes of the affine in use (the sform when set, else the qform); the qform and the
+    sform of different scale (1 %) or origin (1 % of the smallest voxel, our reading,
+    assumption 37); a header with only one of them, or with a code other than 1 (dcm2niix writes
+    both, with code 1). Blocking (``orientation_stops``), never waived by documentation: the two
+    transforms mirrored or rotated against each other."""
     checks: list[str] = []
     signs: list[str] = []
-    blocking: list[str] = []
     q, s = header.get("qform"), header.get("sform")
     used = s if s is not None else q
     pixdim = [float(v) for v in header.get("pixdim") or []]
@@ -236,18 +324,16 @@ def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[l
         norms = [float(np.linalg.norm(np.asarray(used, dtype=float)[:3, k])) for k in range(3)]
         if any(p <= 0 or rel_dev([n], p) > PIXEL_SPACING_REL_TOL for n, p in zip(norms, pixdim)):
             signs.append("pixdim_affine_mismatch")
+    blocking = orientation_stops(header)
     if q is None or s is None:
         signs.append("qform_sform_not_both_set")
     else:
         checks.append("qform_sform")
-        if transforms_mirrored(header):
-            blocking.append("qform_sform_mirrored")
         q, s = np.asarray(q, dtype=float), np.asarray(s, dtype=float)
         voxel = min(float(np.linalg.norm(s[:3, k])) for k in range(3))
-        same = all(angle_deg(q[:3, k], s[:3, k]) <= ORIENTATION_TOL_DEG
-                   and rel_dev([float(np.linalg.norm(q[:3, k]))], float(np.linalg.norm(s[:3, k])))
-                   <= PIXEL_SPACING_REL_TOL for k in range(3))
-        if not same or float(np.linalg.norm(q[:3, 3] - s[:3, 3])) > PIXEL_SPACING_REL_TOL * voxel:
+        same_scale = all(rel_dev([float(np.linalg.norm(q[:3, k]))], float(np.linalg.norm(s[:3, k])))
+                         <= PIXEL_SPACING_REL_TOL for k in range(3))
+        if not same_scale or float(np.linalg.norm(q[:3, 3] - s[:3, 3])) > PIXEL_SPACING_REL_TOL * voxel:
             signs.append("qform_sform_mismatch")
     codes = [int(header.get(key) or 0) for key, t in (("qform_code", q), ("sform_code", s)) if t is not None]
     if any(code != 1 for code in codes):
@@ -257,7 +343,7 @@ def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[l
 
 def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: tuple[int, ...],
                           spacing_known: bool, header: dict[str, Any],
-                          postprocessing_documented: bool = False) -> dict[str, Any]:
+                          postprocessing_documented: bool = False, orientation_proven: bool = False) -> dict[str, Any]:
     """Whether millimetres may be taken from a NIfTI converted from DICOM (decisions 2026-11-08,
     item 1, and 2026-11-08 evening, item 3; assumption 37). Its dcm2niix JSON or the DICOM tags
     provided with it (DICOM keywords) must show an original MR image whose size the file still
@@ -284,8 +370,10 @@ def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: t
     * the header against itself (``nifti_header_reasons``): pixdim against the affine, qform
       against sform, both transforms set with code 1.
 
-    Never waived either: a qform and an sform of opposite handedness (H3; the import does not
-    process such a series at all). ``checks`` lists the comparisons made."""
+    Never waived by documentation either: a qform and an sform mirrored or rotated against
+    each other (H3, S4; the import does not process such a series), unless the series' own
+    DICOM orientation and position tags prove the transform in use (``orientation_proven``).
+    ``checks`` lists the comparisons made."""
     if tags is None:
         return {"trusted": False, "reasons": ["dicom_tags_missing"], "checks": []}
     reasons: list[str] = []
@@ -364,7 +452,10 @@ def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: t
     header_checks, header_signs, header_blocking = nifti_header_reasons(header, spacing_known)
     checks += header_checks
     signs += header_signs
-    reasons += header_blocking
+    if header_blocking and orientation_proven:
+        checks.append("orientation_proof")           # the series' own DICOM tags confirm the transform in use
+    else:
+        reasons += header_blocking
     out: dict[str, Any] = {"checks": checks}
     if postprocessing_documented and signs:
         out["waived"] = _dedupe(signs)               # the dataset's documentation describes it

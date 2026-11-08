@@ -1,4 +1,4 @@
-# Clinical definitions and labelling guide — v2.7
+# Clinical definitions and labelling guide — v2.8
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
 `docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
@@ -9,8 +9,9 @@ item 4; ADR-0012) and set in its final form on 2026-11-06, with the rule for a m
 size (`docs/inputs/decisions-2026-11-06.md`, items 1 and 3; ADR-0013); the angle band for
 images whose pixel aspect is assumed square, decided on 2026-11-08
 (`docs/inputs/decisions-2026-11-08.md`, item 2; ADR-0014), with its scope set the same evening
-(`docs/inputs/decisions-2026-11-08b.md`, item 2; ADR-0015) and at 22:05
-(`docs/inputs/decisions-2026-11-08c.md`, item 2; ADR-0016). Values and rules marked
+(`docs/inputs/decisions-2026-11-08b.md`, item 2; ADR-0015), at 22:05
+(`docs/inputs/decisions-2026-11-08c.md`, item 2; ADR-0016) and at 23:19, with the anatomical
+check of each series (`docs/inputs/decisions-2026-11-08d.md`, items 1–2; ADR-0017). Values and rules marked
 *provisional* are preliminary; the configuration hash is written into every report. Date:
 2026-11-08. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
 the amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
@@ -61,6 +62,13 @@ localizer); the central slice (middle of the condyle's greatest mediolateral dim
 the lateral and medial thirds, for partial displacement. Oblique-coronal slices give the
 mediolateral component. The AAOMR/AAOP position statement recommends "corrected sagittal and
 corrected coronal planes through the long axis of the condyle" `[verified: Mallya et al. 2022]`.
+
+**Orientation of each series** `[decision 2026-11-08, 23:19, item 1]`: in every series with
+geometry the roof of the fossa lies at least 3 mm above the centre of the condyle and the apex
+of the eminence at least 3 mm in front of the roof; a series that violates this is not
+processed. This catches a turned orientation even when the two transforms of a NIfTI header
+agree. How the check is applied — a series without these landmarks, reads that name no
+series — is recorded in `docs/assumptions.md`, item 38.
 
 Aggregation (amendment 2026-10-29) `[verified: Ahmad et al. 2009, "Scoring criteria"]`:
 
@@ -171,7 +179,8 @@ to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive. `[decision 2026-10-
   the declared matrix: on a raster proportional to it the angles are measured as usual; on one
   not proportional to it no angle is measured, since cropping cannot be told from non-uniform
   scaling — the posterior-band criterion of that slice is not identified
-  `[decision 2026-11-08, 22:05, item 2]`.
+  `[decision 2026-11-08, 22:05, item 2]`. A source that names different sizes per axis without
+  the image matrix: no angle is measured `[decision 2026-11-08, 23:19, item 2]`.
 
 **Summary per joint** (amendment 2026-10-29): `normal`, `ddwr`, `ddwor`, `not_visible`,
 `indeterminate` — the five diagnostic types of Ahmad et al. 2009 `[verified]` — plus
@@ -512,3 +521,7 @@ text, splits, the cloud folder) concern the import and the risk analysis, not se
 - v2.7 (2026-11-08, 22:05): by the clinician's decision (`docs/inputs/decisions-2026-11-08c.md`,
   item 2): 4.2 — no angle on a published 2D export whose raster is not proportional to the
   declared matrix; angles as usual on a proportional one. Rules unchanged (0.5.0).
+- v2.8 (2026-11-08, 23:19): by the clinician's decision (`docs/inputs/decisions-2026-11-08d.md`):
+  4.1 — the anatomical check of the orientation of each series (item 1); 4.2 — no angle on a 2D
+  export whose source names different sizes per axis without the image matrix (item 2). Rules
+  unchanged (0.5.0).

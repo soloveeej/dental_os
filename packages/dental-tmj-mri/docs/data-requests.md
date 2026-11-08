@@ -36,10 +36,16 @@ each request must ask for, so that the received data pass stage-0 ingest without
    2026-11-08 evening, item 3; otherwise only `ReconMatrixPE` along the phase-encoding axis of
    a dcm2niix JSON can show it). Ask also whether the volumes were **cropped, resampled or
    reoriented** after the conversion and where that is documented: an undocumented sign of it
-   removes the millimetres. Without these a NIfTI cohort serves classification, angles and
-   segmentation only. For 2D exports (PNG, JPEG) the **pixel size
+   removes the millimetres. **Always ask for ImageOrientationPatient and ImagePositionPatient
+   of every series** (of every slice, or at least of the first): a NIfTI whose qform and sform
+   disagree in direction or handedness is not processed at all, and only these tags of its own
+   series can lift that stop — documentation cannot (decision 2026-11-08, 23:19, item 1); they
+   also confirm the scanner space, without which no side is taken from the coordinates. The
+   side of each joint must come from the metadata (a table or the file names). Without these
+   a NIfTI cohort serves classification, angles and segmentation only. For 2D exports (PNG, JPEG) the **pixel size
    and the image matrix** (columns × rows of the exported images; the size per axis when the
-   pixels are not square) are required: an
+   pixels are not square — without the matrix, sizes per axis give no angles, and any declared
+   size above 0.7 mm excludes the images: decision 2026-11-08, 23:19, item 2) are required: an
    unpublished 2D dataset without both is not imported, and the size counts only for images
    whose raster is that matrix (decisions 2026-11-06 and 2026-11-08, item 1; there is no
    anatomical substitute). 2D exports never count toward an acceptance criterion (decision

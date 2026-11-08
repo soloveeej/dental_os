@@ -317,6 +317,7 @@ def test_shaefer_point_and_effusion_present_are_recorded():
 
     j = synthetic_ddwr_right()
     j.closed_slices[1] = ClosedSlice("central", "visible", dict(j.closed_slices[1].pb_angles), "anterior",
+                                     j.closed_slices[1].series_ref, j.closed_slices[1].slice_index,
                                      shaefer_point_lps_mm=[-48.0, 1.5, -18.0], shaefer_point_note=None)
     j.closed_slices[0].shaefer_point_note = "condylar_radius_unknown"
     out = assemble_joint(j, load_rules())

@@ -142,11 +142,12 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     is written in pixel units, and its declared pixel size enters only the gates — the width
     check (H6, under item 36) and the 0.7 mm rule (decision 2026-11-03, item 4) — and the
     resampling to the model grid (item 35), never a mm output (decisions 2026-11-08 evening,
-    item 1, and 22:05, items 1–2). The 0.7 mm rule applies only where the size is known: a
-    published image on another raster than the declared matrix takes the path "published
-    without a size" and the rule does not apply to it (the clinician's, 22:05, item 2). Our
-    reading: the same holds for a published dataset that declares a size without the matrix —
-    that size is not known for any raster (`datasets/importer.py` `_mm_status` and `_run`).
+    item 1, and 22:05, items 1–2). The 0.7 mm rule applies to every declared size, whatever the
+    raster, the matrix or the publication: a size without the matrix gives no millimetres but
+    describes the acquisition itself, so above 0.7 mm every image of the dataset is excluded,
+    and at most 0.7 mm it confirms nothing — the image takes its usual path, with or without a
+    size (the clinician's, 23:19, item 2, replacing 22:05, item 2 on this point). Our reading:
+    with sizes per axis the coarser one counts (`datasets/importer.py` `_mm_status` and `_run`).
 33. A NIfTI file whose spatial unit is not set has an unknown voxel size, like a missing
     PixelSpacing: it is never measured against the joints (the face check excludes it) nor
     localized; a file we write for an unknown pixel size carries the unit "unknown"
@@ -175,7 +176,10 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     already on the grid when within 1 % of 0.4 mm; a raster is proportional when its two scale
     factors from the matrix agree within 1 %; the written file stays in pixel units and records
     the grid in its sidecar (`ModelGridMm`); a slice without angles keeps its other criteria
-    and its posterior-band criterion is `not_identified`; sizes per axis need the matrix
+    and its posterior-band criterion is `not_identified`. Also the clinician's (23:19, item 2):
+    sizes per axis without the matrix give no angle — nothing shows that a raster still has the
+    declared aspect; our reading: a published raster proportional to the declared matrix keeps
+    the ratio and its angles (22:05, item 2), since there the aspect is known
     (`datasets/imageio.py` `affine_2d`, `datasets/sources.py` `grid_raster`, `square_raster`,
     `resample_raster`, `proportional`, `rules/criteria.py` `pb_assess`, `assemble.py`,
     `datasets/integrity.py`).
@@ -218,10 +222,47 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     every NIfTI source with or without tags: a qform and an sform of opposite handedness — qfac
     not matching the sign of the determinant of the sform — mean one of them mirrors the volume
     (lateral and medial slices swap, in a bilateral series the sides: H3), so the series is not
-    processed at all (the clinician's, 22:05, item 3; `classify.transforms_mirrored`). Only
+    processed at all (the clinician's, 22:05, item 3; `classify.transforms_mirrored`). Also his
+    (23:19, item 1): a qform and an sform that point an axis in different directions without
+    being mirror images (a turn: by 180° it swaps the sides, or anterior-posterior and
+    superior-inferior, and with them the disc categories; S4) stop the series in the same way
+    (`classify.transforms_rotated`, `qform_sform_rotated`); only a technical proof lifts either
+    stop — the DICOM orientation and position tags of that series from its authors — never the
+    documentation; the sign of X is a side only in a confirmed scanner space, otherwise the
+    side comes from the dataset's metadata or from DICOM. Our readings: a direction differs
+    when its angle exceeds 0.5° (the orientation tolerance of item 31); the proof is that the
+    transform in use (the sform) fits the tags and the other transform does not — it fits
+    when two of its axes run along the row and the column of ImageOrientationPatient (0.5°,
+    either sign) and, for every ImagePositionPatient given (one slice or every slice), the
+    first pixel of a slice — the corner from which both run forward — lies there within 1 % of
+    the smallest voxel; when both transforms fit (a turn by 180° about the centre of the volume,
+    or a mirror through its middle, keeps the volume in place) the tags cannot tell which voxel
+    holds which pixel and the series stays stopped; the scanner space of a NIfTI is confirmed
+    when its tags fit the transform in use; a side from coordinates (`from: detected`) is
+    allowed for DICOM trees only, as before; the two crops of a whole head whose scanner space
+    is not confirmed carry no side (`JointSide` null, files `_a` and `_b` — the template's
+    right and left, which are positions along X, not sides), and the data card says so. Only
     the listed keys of the JSON are read and nothing of it is written out. Without
     `source.dicom_tags` a NIfTI source gives no millimetres, as before (`ingest/classify.py`
-    `nifti_scale_from_tags`, `nifti_header_reasons`, `datasets/sources.py`).
+    `nifti_scale_from_tags`, `nifti_header_reasons`, `orientation_stops`, `fits_dicom_geometry`,
+    `orientation_proven`, `datasets/sources.py`, `datasets/importer.py` `_write_joint_crops`).
+38. The anatomical check of every series with geometry (decision 2026-11-08, 23:19, item 1, the
+    clinician's): the roof of the fossa at least 3 mm above the centre of the condyle and the
+    apex of the eminence at least 3 mm in front of the roof; a violation means the series is
+    not processed — it catches a turned orientation even when the qform and the sform agree.
+    Our readings: the distances are measured along the patient axes of the scanner space
+    (superior +z and anterior −y of LPS), not along the head's own axes, so a strongly tilted
+    head can stop a correct series (the safe side); the check is a gate, and a check not made
+    is not passed — a series a read comes from without all three landmarks is not processed
+    either (`series_not_processed:orientation_not_checked`), and a read that names no series
+    is not used; when a named series is not processed, its slices, the millimetres of its
+    mouth state and what compares the two states go, and so do the reads that do not say
+    their series (effusion, marrow, bone, joint spaces: the most cautious reading); the
+    mediolateral component needs its coronal series named and passing; the check runs in the
+    assembler on the landmarks that stage (а) gives per series (`rules/geometry.py`
+    `orientation_check`, `ORIENTATION_MARGIN_MM`; `assemble.py` `SeriesLandmarks`,
+    `orientation_failures`, `without_series`). Training imports carry no landmarks yet; the
+    check applies to them once stage (а) gives landmarks for their series.
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
 (last section) and in the gate record `docs/gates/stage-0.md`, not here.

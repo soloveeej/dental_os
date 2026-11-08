@@ -81,6 +81,9 @@ def _semantic_errors(d: dict[str, Any]) -> list[str]:
         if frm == "constant" and "value" not in spec:
             errs.append(f"{name}: 'from: constant' needs a value")
         if frm in ("detected", "dicom_patient_id") and fmt != "dicom_tree":
+            # among them the side: from coordinates only in the confirmed scanner space of a DICOM
+            # series, never from a NIfTI or a 2D export, whose origin may have been moved to the
+            # volume centre (decision 2026-11-08, 23:19, item 1): their side comes from metadata
             errs.append(f"{name}: 'from: {frm}' works only for dicom_tree sources")
         if frm in ("regex", "table") and not name.startswith("labels/") \
                 and name not in ("patient", "age_years", "field_T") and not spec.get("map"):
@@ -134,10 +137,6 @@ def _semantic_errors(d: dict[str, Any]) -> list[str]:
     o2d = d.get("orientation_2d") or {}
     if o2d.get("image_matrix") and not o2d.get("pixel_spacing_mm"):
         errs.append("orientation_2d/image_matrix is the matrix of the declared pixel size: set pixel_spacing_mm too")
-    if isinstance(o2d.get("pixel_spacing_mm"), dict) and not o2d.get("image_matrix"):
-        # a size per axis applies to the raster of the declared matrix only (decision 2026-11-08
-        # evening, item 2): without it the aspect of an image cannot be told
-        errs.append("orientation_2d/pixel_spacing_mm per axis needs image_matrix")
     return errs
 
 

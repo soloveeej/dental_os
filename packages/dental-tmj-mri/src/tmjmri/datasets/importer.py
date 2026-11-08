@@ -790,10 +790,17 @@ def _crop_path_ready(joint_template: str | Path | None) -> dict[str, Any]:
                        "config_sha256": LJ.config_sha256(), "template": jt.as_record()}}
 
 
+# names of the two crops of a whole head whose scanner space is not confirmed: the template's
+# right and left joints, which are positions along X of the file's world space, not sides
+UNCONFIRMED_CROP_LABELS = {"R": "a", "L": "b"}
+
+
 def _write_joint_crops(it: SRC.Item, root: Path, dest: Path, manifest: Manifest,
                        loc: dict[str, Any]) -> tuple[list[Path], F.JointReference | None]:
     """Localize both joints in a whole-head volume and write the crop of each box that passes
-    the automatic QA (decision 2026-11-03, item 6); the full volume is never written."""
+    the automatic QA (decision 2026-11-03, item 6); the full volume is never written. A crop
+    carries a side only when the scanner space of the volume is confirmed by the DICOM tags of
+    its series (decision 2026-11-08, 23:19, item 1); otherwise ``JointSide`` is null."""
     from ..localize import joints as LJ
 
     data, aff, facts = load_nifti(root / it.rel_paths[0])
@@ -808,6 +815,10 @@ def _write_joint_crops(it: SRC.Item, root: Path, dest: Path, manifest: Manifest,
                    "joints": res["joints"]}
     out_dir = dest / "images" / it.subject_ref
     paths, centers = [], {}
+    confirmed = bool(it.geometry.get("scanner_space_confirmed"))
+    it.localize["sides_confirmed"] = confirmed
+    if not confirmed:
+        it.notes.append("crop_sides_unknown_scanner_space_not_confirmed")
     for side in LJ.SIDES:
         j = res["joints"][side]
         if not j["passed"]:
@@ -818,10 +829,12 @@ def _write_joint_crops(it: SRC.Item, root: Path, dest: Path, manifest: Manifest,
             continue
         crop_data, crop_aff = CR.crop(data, aff, bounds)
         out_dir.mkdir(parents=True, exist_ok=True)
-        target = out_dir / f"{it.item_ref}_{side}.nii.gz"
+        label = side if confirmed else UNCONFIRMED_CROP_LABELS[side]
+        target = out_dir / f"{it.item_ref}_{label}.nii.gz"
         save_nifti(target, crop_data, crop_aff)
-        sidecar = {**_tech_sidecar(it, manifest, None), "JointSide": side, "JointCrop": "template_registration"}
-        (out_dir / f"{it.item_ref}_{side}.json").write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
+        sidecar = {**_tech_sidecar(it, manifest, None), "JointSide": side if confirmed else None,
+                   "JointCrop": "template_registration"}
+        (out_dir / f"{it.item_ref}_{label}.json").write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
         paths.append(target)
         centers[side] = res["centers_lps_mm"][side]
     if not paths:
@@ -967,14 +980,13 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
         raise ImportBlocked("no items found: check source/include and source/path_regex")
     if m.format == "image_2d":
         # decision 2026-11-03, item 4: the defining criterion of a usable 2D export is the
-        # pixel size <= 0.7 mm (stage-0 quality gate); a declared larger pixel excludes the image
-        # — a gate the declared size enters where it is known, like the width check (decision
-        # 2026-11-08 evening, item 1); with a size per axis the coarser one counts. A published
-        # image on another raster than the declared matrix has no known size: the rule does not
-        # apply to it (decision 2026-11-08, 22:05, item 2)
-        for it in items:
-            known = it.geometry.get("declared_pixel_mm_trusted")
-            if known and max(known) > MAX_INPLANE_PIXEL_MM:
+        # pixel size <= 0.7 mm (stage-0 quality gate). A declared size describes the acquisition
+        # itself, whatever the raster or the matrix: above 0.7 mm the acquisition is coarse for
+        # any raster, so every image is excluded; at most 0.7 mm it confirms nothing (decisions
+        # 2026-11-08 evening, item 1, and 23:19, item 2). With a size per axis the coarser counts
+        declared = SRC.declared_spacing(m.data["orientation_2d"])
+        if declared and max(declared) > MAX_INPLANE_PIXEL_MM:
+            for it in items:
                 it.excluded = it.excluded or "inplane_pixel_gt_0_7mm"
     source_findings, source_leaks = _source_audit(root, m, items)
     pixel_flagged = any(f["code"].removeprefix("source:") in PIXEL_SOURCE_CODES for f in source_findings)
@@ -1227,10 +1239,14 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
         # such images enter no acceptance criterion
         limitations.append("aspect_assumed_square_not_in_acceptance")
         acceptance_reasons.append("aspect_assumed_square")
-        if any(it.geometry.get("angles_assessable") is False for it in items if not it.excluded):
+        kept = [it for it in items if not it.excluded]
+        if any("raster_not_proportional_to_declared_matrix" in it.notes for it in kept):
             # decision 2026-11-08, 22:05, item 2: a published raster not proportional to the declared
             # matrix — cropping cannot be told from non-uniform scaling, so no angle is computed
             limitations.append("angles_not_assessable_raster_not_proportional_to_declared_matrix")
+        if any("declared_sizes_differ_without_matrix" in it.notes for it in kept):
+            # decision 2026-11-08, 23:19, item 2: sizes per axis without the matrix — no angle
+            limitations.append("angles_not_assessable_sizes_per_axis_without_matrix")
     if m.format == "image_2d" or (m.format == "nifti" and not m.data["source"].get("dicom_tags")):
         # H5 (decisions 2026-11-06 and 2026-11-08, item 1): the scale cannot be traced to an
         # original MR image (a NIfTI can, through its dcm2niix JSON or DICOM tags)

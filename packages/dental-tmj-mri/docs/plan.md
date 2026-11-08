@@ -94,7 +94,14 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   affine, qform against sform). Decisions of 22:05 (ADR-0016): a 2D export of known size is
   written on the 0.4 mm model grid; a published image off the declared matrix is kept without
   a size, and gets no angle unless its raster is proportional to the matrix; a NIfTI whose
-  qform and sform have opposite handedness is not processed (H3). Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  qform and sform have opposite handedness is not processed (H3). Decisions of 23:19
+  (ADR-0017): a turn between qform and sform stops the series like a mirror, and only the
+  DICOM orientation and position tags of the series lift either stop; a side from X only in a
+  confirmed scanner space (whole-head crops otherwise carry no side); every series a read
+  comes from must pass the anatomical check (fossa roof ≥ 3 mm above the condylar centre,
+  eminence apex ≥ 3 mm in front of the roof) or it is not processed — stage (а) must give these
+  three landmarks per series; the 0.7 mm rule applies to any declared size on any raster, and
+  sizes per axis without the matrix give no angles. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
   labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
@@ -123,8 +130,11 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   on the temporal bone for the translation chord and the disc shift (`translation_min_mm`,
   `disc_motion_min_mm`); a continuous IZ measure in mm next to the IZ category (§4.2 asks for
   continuous values; its definition is proposed to the clinician at this stage); evidence
-  slices with overlays; the image-based quality checks listed under "Quality control";
-  external-set report (see "Validation").
+  slices with overlays; the image-based quality checks listed under "Quality control"; for
+  every series a read comes from, the fossa roof, the condylar centre and the eminence apex in
+  scanner coordinates (`assemble.SeriesLandmarks`) and the series of every read, including the
+  coronal series of the mediolateral component — the assembler processes no series without
+  them (anatomical check, ADR-0017, assumption 38); external-set report (see "Validation").
 - **Data:** TISC, Yu 2024, Lee 2022, Validation Project, Ito 2022, Liu 2025 (train); Dong 2021
   surgical reference and another centre's data (external test).
 - **Gate (answers, question 2):** on an external set κ ≥ 0.78 (DDwR) and ≥ 0.94 (DDwoR) against

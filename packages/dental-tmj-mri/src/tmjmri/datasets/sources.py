@@ -326,19 +326,30 @@ def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
         it.geometry = {"plane": label, "obliquity_deg": round(obl, 2), "shape": list(shape),
                        "center_lps_mm": [round(float(v), 2) for v in pts.mean(axis=0)]}
         header = nifti_transforms(root / it.rel_paths[0])
-        if C.transforms_mirrored(header):
-            # the qform and the sform of opposite handedness: one of them mirrors the volume, so
-            # its slices or sides may be swapped (H3) — the series is not processed (decision
-            # 2026-11-08, 22:05, item 3)
-            it.excluded = it.excluded or "qform_sform_mirrored"
+        tags, problem = load_dicom_tags(root, tags_for(it.rel_paths[0], manifest)) if with_tags else (None, None)
+        stops = C.orientation_stops(header)
+        proven = bool(stops) and C.orientation_proven(tags, header, shape)
+        if stops and not proven:
+            # the qform and the sform mirror or rotate against each other: sides, anterior-posterior
+            # and superior-inferior may be swapped, and with them the disc categories (H3, S4) —
+            # the series is not processed; only the DICOM orientation and position tags of this
+            # series lift it, never documentation (decisions 2026-11-08, 22:05, item 3, and
+            # 23:19, item 1)
+            it.excluded = it.excluded or stops[0]
+        if proven:
+            it.notes.append("orientation_proven_by_dicom_tags")
+        # the scanner space is confirmed only when the DICOM orientation and position tags of the
+        # series fit the transform in use; only then may a position along X give a side (decision
+        # 2026-11-08, 23:19, item 1: after post-processing the origin is often moved to the centre
+        # of the volume, and a header mirrored in both transforms cannot be told)
+        it.geometry["scanner_space_confirmed"] = bool(tags) and C.fits_dicom_geometry(tags, affine, shape)
         if with_tags:
             # a NIfTI converted from DICOM gives mm when its dcm2niix JSON or DICOM tags vouch for
             # an original MR image whose size the file still has (decisions 2026-11-08, item 1,
             # and 2026-11-08 evening, item 3; assumption 37)
-            tags, problem = load_dicom_tags(root, tags_for(it.rel_paths[0], manifest))
             it.geometry["mm_scale"] = (
                 C.nifti_scale_from_tags(tags, affine, shape, nifti_header_facts(root / it.rel_paths[0])["spacing_known"],
-                                        header, postprocessing_documented=documented)
+                                        header, postprocessing_documented=documented, orientation_proven=proven)
                 if tags is not None else {"trusted": False, "reasons": [problem], "checks": []})
     return items, skipped
 
@@ -501,6 +512,11 @@ def discover_image2d(root: Path, manifest: Manifest, salt: str) -> tuple[list[It
             target = grid_raster(w, h, trusted)
             if target != (w, h):
                 geometry["resampled_to"] = list(target)
+        elif not matrix and declared and anisotropic(declared):
+            # sizes per axis without the matrix: whether this raster still has the declared aspect
+            # is unknown — no angle (decision 2026-11-08, 23:19, item 2)
+            geometry["angles_assessable"] = False
+            it.notes.append("declared_sizes_differ_without_matrix")
         elif matrix and published:
             # a published image on another raster takes the path "published without a size": no mm,
             # no 0.7 mm rule (decision 2026-11-08, 22:05, item 2). On a raster proportional to the

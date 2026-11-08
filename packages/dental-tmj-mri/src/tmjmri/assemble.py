@@ -11,13 +11,13 @@ from __future__ import annotations
 import datetime as _dt
 import re
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from . import DISCLAIMER_EN, DISCLAIMER_UK, INTENDED_USE, OUT_OF_SCOPE_EN, OUT_OF_SCOPE_UK, __version__
 from .rules import RuleSet
-from .rules import aggregate, criteria
+from .rules import aggregate, criteria, geometry
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
 SCHEMA_VERSION = "0.5.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08)
@@ -69,6 +69,16 @@ class OpenSlice:
 
 
 @dataclass
+class SeriesLandmarks:
+    """Landmarks of one series in scanner coordinates (LPS, mm) for the anatomical orientation
+    check (decision 2026-11-08, 23:19, item 1; ``geometry.orientation_check``)."""
+    series_ref: str
+    fossa_roof_lps_mm: list[float] | None = None
+    condyle_centre_lps_mm: list[float] | None = None
+    eminence_apex_lps_mm: list[float] | None = None
+
+
+@dataclass
 class JointSpace:
     role: str
     anterior_mm: float | None
@@ -107,6 +117,7 @@ class JointInput:
     disc_moves: str = "unknown"                 # used only when disc_shift_mm is not measured
     coronal_available: bool = False
     ml_component: str = "not_assessable"
+    ml_series_ref: str | None = None            # the coronal series the ML component is read on
     effusion_assessed: bool = False
     effusion_sequence: str = "none"             # reference (T2, T2 FS) | non_reference (STIR, PD FS) | none
     larheim_grade: str = "unknown"              # read on reference sequences only
@@ -126,6 +137,10 @@ class JointInput:
     modality: str = "MRI"
     joint_spaces: list[JointSpace] = field(default_factory=list)
     clinical: ClinicalContext | None = None
+    # landmarks of every series a read comes from: a series whose landmarks contradict anatomy
+    # is not processed (decision 2026-11-08, 23:19, item 1), nor one without all three
+    # (assumption 38: a check not made is not passed)
+    series_landmarks: list[SeriesLandmarks] = field(default_factory=list)
 
 
 def clinical_context_from_input(doc: dict[str, Any], side: str | None = None) -> ClinicalContext | None:
@@ -192,11 +207,74 @@ def _key_slices(slices) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- assembly
+NOT_CHECKED = "orientation_not_checked"
+
+
+def orientation_failures(j: JointInput) -> dict[str | None, list[str]]:
+    """The series of this joint's orientation-dependent reads that are not processed, with the
+    reasons (decision 2026-11-08, 23:19, item 1): landmarks contradicting anatomy
+    (``geometry.orientation_check``), and — the check being a gate (assumption 38) — a series
+    without all three landmarks, or a read that names no series (key None)."""
+    needed: set[str | None] = {s.series_ref for s in j.closed_slices} | {s.series_ref for s in j.open_slices}
+    if j.coronal_available and j.ml_component != "not_assessable":
+        needed.add(j.ml_series_ref)
+    out: dict[str | None, list[str]] = {}
+    passed: set[str] = set()
+    for s in j.series_landmarks:
+        points = (s.fossa_roof_lps_mm, s.condyle_centre_lps_mm, s.eminence_apex_lps_mm)
+        if s.series_ref in needed and all(p is not None for p in points):
+            reasons = geometry.orientation_check(*points)
+            if reasons:
+                out.setdefault(s.series_ref, []).extend(r for r in reasons if r not in out.get(s.series_ref, []))
+            else:
+                passed.add(s.series_ref)
+    for ref in needed:
+        if ref not in out and ref not in passed:
+            out[ref] = [NOT_CHECKED]
+    return out
+
+
+def without_series(j: JointInput, failed: set[str | None]) -> JointInput:
+    """The joint without what may come from a series that is not processed (decision
+    2026-11-08, 23:19, item 1): its closed- and open-mouth slices, the millimetres of that mouth
+    state and what compares the two, the ML component of its coronal series, and — when a
+    named series is not processed — the reads that do not say their series (effusion, marrow,
+    bone, joint spaces: the most cautious reading). A read naming no series (None in
+    ``failed``) is dropped alone: nothing says that any series is wrong."""
+    closed = [s for s in j.closed_slices if s.series_ref not in failed]
+    opened = [s for s in j.open_slices if s.series_ref not in failed]
+    lost_closed, lost_open = len(closed) < len(j.closed_slices), len(opened) < len(j.open_slices)
+    named = any(ref is not None for ref in failed)
+    joint_level = {} if not named else dict(
+        effusion_assessed=False, marrow_assessed=False, osseous_assessed=False, osseous_findings=[])
+    return replace(
+        j, closed_slices=closed, open_slices=opened,
+        closed_pixel_spacing_mm=None if lost_closed else j.closed_pixel_spacing_mm,
+        open_pixel_spacing_mm=None if lost_open else j.open_pixel_spacing_mm,
+        translation_mm=None if (lost_open or lost_closed) else j.translation_mm,
+        apex_offset_mm=None if lost_open else j.apex_offset_mm,
+        disc_shift_mm=None if (lost_open or lost_closed) else j.disc_shift_mm,
+        disc_moves="unknown" if (lost_open or lost_closed) else j.disc_moves,
+        ml_component="not_assessable" if j.ml_series_ref in failed else j.ml_component,
+        joint_spaces=[] if (lost_closed or named) else j.joint_spaces,
+        **joint_level)
+
+
 def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     review: list[str] = []
     limitations: list[str] = ["red_flags_not_assessed"]
     if not j.laterality_confirmed:
         review.append("laterality_not_confirmed")
+    failed = orientation_failures(j)
+    if failed:
+        # a series whose landmarks contradict anatomy, or are not given, is not processed (H3, S4)
+        j = without_series(j, set(failed))
+        reasons = [r for rs in failed.values() for r in rs]
+        kinds = (["orientation_contradicts_anatomy"] if any(r != NOT_CHECKED for r in reasons) else []) \
+            + ([NOT_CHECKED] if NOT_CHECKED in reasons else [])
+        for kind in kinds:
+            limitations.append(f"series_not_processed:{kind}")
+            review.append(f"series_not_processed_{kind}")
 
     # ---------------------------------------------------------------- disc, closed mouth
     slice_cats: list[tuple[str, str]] = []

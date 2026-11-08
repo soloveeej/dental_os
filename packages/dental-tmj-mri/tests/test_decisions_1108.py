@@ -225,7 +225,7 @@ def test_a_nifti_header_must_agree_with_itself():
     assert header_reasons(pixdim=[v * 1.02 for v in header["pixdim"]]) == ["pixdim_affine_mismatch"]
     turned = s.copy()
     normal = s[:3, 2] / np.linalg.norm(s[:3, 2])
-    for deg, expected in ((0.3, []), (1.0, ["qform_sform_mismatch"])):
+    for deg, expected in ((0.3, []), (1.0, ["qform_sform_rotated"])):      # a turn stops (23:19, item 1)
         turned[:3, :2] = np.stack([_rotate(s[:3, k], normal, deg) for k in range(2)], axis=1)
         assert header_reasons(qform=turned.copy()) == expected
     scaled = s.copy()
@@ -423,7 +423,7 @@ def _aniso_manifest(tmp_path: Path, dataset_id: str, spacing, matrix, access: st
     data = yaml.safe_load(_image2d_manifest(tmp_path, dataset_id, access=access).read_text())
     data["orientation_2d"].update(pixel_spacing_mm=spacing, image_matrix=matrix)
     data["attributes"]["plane"] = {"from": "constant", "value": "oblique_sagittal"}
-    return data
+    return data                                         # (the caller deletes image_matrix to leave it out)
 
 
 def test_resampling_to_square_pixels_keeps_label_values_and_grey_ramps():
@@ -510,16 +510,30 @@ def test_the_mask_of_a_resampled_2d_export_follows_it(tmp_path):
     assert all(120 <= int((np.asanyarray(nib.load(str(p)).dataobj) > 0).sum()) <= 130 for p in masks)
 
 
-def test_a_size_per_axis_needs_the_image_matrix(tmp_path):
+def test_sizes_per_axis_without_the_matrix_give_no_angles(tmp_path):
+    # decision 2026-11-08, 23:19, item 2: without the matrix it is unknown whether a raster still
+    # has the declared aspect; the size still enters the 0.7 mm rule
     from tmjmri.datasets.manifest import manifest_errors
 
     data = _manifest("template_image2d_cohort", id="m2", status="unverified_layout")
     data["orientation_2d"]["pixel_spacing_mm"] = {"horizontal": 0.4, "vertical": 0.5}
-    assert any("per axis needs image_matrix" in e for e in manifest_errors(data))
-    data["orientation_2d"]["image_matrix"] = [64, 48]
     assert not manifest_errors(data)
     data["orientation_2d"]["pixel_spacing_mm"] = {"horizontal": 0.4}
     assert manifest_errors(data)
+    src = tmp_path / "src"
+    _image2d_cohort(src)
+    data = _aniso_manifest(tmp_path, "aniso_no_matrix", {"horizontal": 0.4, "vertical": 0.5}, None, access="open")
+    del data["orientation_2d"]["image_matrix"]
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 12
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {(r["face"]["basis"], r["plane_geometry"]["angles_assessable"]) for r in rows} == {
+        ("single_2d_slice_fov_unknown", False)}
+    assert "angles_not_assessable_sizes_per_axis_without_matrix" in res.card["limitations"]
+    data = _aniso_manifest(tmp_path, "coarse_no_matrix", {"horizontal": 0.6, "vertical": 0.75}, None, access="open")
+    del data["orientation_2d"]["image_matrix"]
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
+    assert {e["reason"] for e in res.card["exclusions"]} == {"inplane_pixel_gt_0_7mm"}    # coarse for any raster
 
 
 # ------------------------------------------------------------------ 22:05, item 1: the model grid
@@ -559,8 +573,8 @@ def test_a_known_2d_size_puts_the_image_on_the_model_grid(tmp_path):
 def test_a_published_raster_off_the_matrix_takes_the_path_without_a_size(tmp_path):
     src = tmp_path / "src"
     _image2d_cohort(src)                                                   # 64 x 48
-    # proportional to 128 x 96: kept, unmeasured, no 0.7 mm rule (0.8 declared), angles as usual
-    data = _aniso_manifest(tmp_path, "pub_prop", 0.8, [128, 96], access="open")
+    # proportional to 128 x 96: kept, unmeasured, angles as usual
+    data = _aniso_manifest(tmp_path, "pub_prop", 0.6, [128, 96], access="open")
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
     assert res.card["counts"]["items_kept"] == 12
     rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
@@ -580,6 +594,11 @@ def test_a_published_raster_off_the_matrix_takes_the_path_without_a_size(tmp_pat
     data = _aniso_manifest(tmp_path, "unpub_crop", 0.5, [128, 128])
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o3", **_prov(tmp_path, src))
     assert res.card["counts"]["items_kept"] == 0
+    # a declared size above 0.7 mm describes a coarse acquisition for any raster: excluded even
+    # off the matrix (decision 2026-11-08, 23:19, item 2)
+    data = _aniso_manifest(tmp_path, "pub_coarse", 0.8, [128, 96], access="open")
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o4", **_prov(tmp_path, src))
+    assert {e["reason"] for e in res.card["exclusions"]} == {"inplane_pixel_gt_0_7mm"}
 
 
 def test_no_angle_is_computed_where_the_aspect_is_unknown():
@@ -637,6 +656,181 @@ def test_a_nifti_series_with_mirrored_transforms_is_not_processed(tmp_path):
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
     assert {"reason": "qform_sform_mirrored", "count": 1} in res.card["exclusions"]
     assert res.card["counts"]["items_kept"] == 3
+
+
+# ------------------------------------------------------------------ 23:19, item 1: turns stop, the tags prove
+def _turned_180(a, about_centre_of=None):
+    """``a`` turned by 180 deg about its slice axis: through the origin, or through the centre
+    of a volume of the given shape (two in-plane axes reversed, the box kept)."""
+    out = np.asarray(a, dtype=float).copy()
+    if about_centre_of is None:
+        n = out[:3, 2] / np.linalg.norm(out[:3, 2])
+        r = 2.0 * np.outer(n, n) - np.eye(3)
+        out[:3, :3], out[:3, 3] = r @ out[:3, :3], r @ out[:3, 3]
+        return out
+    far = out[:3, :3] @ np.array([about_centre_of[0] - 1, about_centre_of[1] - 1, 0.0]) + out[:3, 3]
+    out[:3, 0], out[:3, 1], out[:3, 3] = -out[:3, 0], -out[:3, 1], far
+    return out
+
+
+def test_a_turned_transform_stops_like_a_mirror_and_only_the_series_tags_prove_it():
+    tags, aff, shape, header = _tags_case()
+    lps = np.diag([-1.0, -1.0, 1.0, 1.0])
+    turned = _turned_180(header["sform"])
+    assert C.transforms_rotated({**header, "qform": turned}) and not C.transforms_mirrored({**header, "qform": turned})
+    assert C.orientation_stops({**header, "qform": turned}) == ["qform_sform_rotated"]
+    # documentation never lifts it
+    kept = C.nifti_scale_from_tags(tags, aff, shape, True, {**header, "qform": turned}, postprocessing_documented=True)
+    assert "qform_sform_rotated" in kept["reasons"] and not kept["trusted"]
+    # the series' own orientation and position: the first pixel of slice 0 and of every slice
+    first = (lps @ header["sform"])[:3, :3] @ np.array([0.0, shape[1] - 1, 0.0]) + (lps @ header["sform"])[:3, 3]
+    every = [list(first + aff[:3, 2] * k) for k in range(shape[2])]
+    for ipp in (list(first), every):
+        proof = {**tags, "ImagePositionPatient": ipp}
+        assert C.fits_dicom_geometry(proof, aff, shape)
+        assert not C.fits_dicom_geometry(proof, lps @ turned, shape)              # turned about the origin: elsewhere
+        assert C.orientation_proven(proof, {**header, "qform": turned}, shape)    # the sform in use, proven
+        assert not C.orientation_proven(proof, {**header, "sform": turned}, shape)   # the sform in use is the turned one
+    # turned about the centre of the volume: the box stays, the tags cannot tell — the stop stays
+    boxed = _turned_180(header["sform"], about_centre_of=shape)
+    proof = {**tags, "ImagePositionPatient": list(first)}
+    assert C.fits_dicom_geometry(proof, lps @ boxed, shape)
+    assert not C.orientation_proven(proof, {**header, "qform": boxed}, shape)
+    assert not C.fits_dicom_geometry({**proof, "ImagePositionPatient": list(first + 1.0)}, aff, shape)   # 1 mm off
+    one_off = every[:-1] + [list(np.asarray(every[-1]) + 1.0)]
+    assert not C.fits_dicom_geometry({**proof, "ImagePositionPatient": one_off}, aff, shape)    # every slice counts
+    turned_iop = _rotated_iop(tags["ImageOrientationPatient"], 2.0)
+    assert not C.fits_dicom_geometry({**proof, "ImageOrientationPatient": turned_iop}, aff, shape)  # 0.5 deg
+    assert C.fits_dicom_geometry({**proof, "ImageOrientationPatient": _rotated_iop(tags["ImageOrientationPatient"],
+                                                                                   0.3)}, aff, shape)
+    assert not C.orientation_proven({k: v for k, v in proof.items() if k != "ImagePositionPatient"},
+                                    {**header, "qform": turned}, shape)                    # no position: no proof
+
+
+def test_a_nifti_or_2d_side_never_comes_from_coordinates():
+    # decision 2026-11-08, 23:19, item 1: the sign of X is a side only in a confirmed scanner
+    # space; a NIfTI or a 2D export takes its side from the dataset's metadata (or DICOM)
+    from tmjmri.datasets.manifest import manifest_errors
+
+    for template in ("template_nifti_masks", "template_image2d_cohort"):
+        data = _manifest(template, id="side_x", status="unverified_layout")
+        assert not manifest_errors(data)
+        data["attributes"]["side"] = {"from": "detected"}
+        assert any("works only for dicom_tree" in e for e in manifest_errors(data))
+
+
+@needs_dcm2niix
+def test_import_stops_turned_nifti_unless_the_series_tags_prove_the_transform_in_use(tmp_path):
+    import nibabel as nib
+    import pydicom
+
+    src = tmp_path / "src"
+    _dcm2niix_cohort(tmp_path, src)
+    images = src / "images"
+    for stem in ("A01_R", "A01_L", "A02_R", "A02_L"):        # the authors' tags: every slice's position
+        doc = json.loads((images / f"{stem}.json").read_text())
+        doc["ImagePositionPatient"] = [[float(v) for v in pydicom.dcmread(f).ImagePositionPatient]
+                                       for f in sorted((tmp_path / "dicom" / stem).rglob("*.dcm"))]
+        (images / f"{stem}.json").write_text(json.dumps(doc))
+
+    def load(stem):
+        img = nib.load(str(images / f"{stem}.nii.gz"))
+        return np.asanyarray(img.dataobj), img.header.get_sform(), img.header.get_qform(), img.shape
+
+    data, s, q, shape = load("A01_R")                        # qform turned about the origin: the sform proven
+    _resave(images / "A01_R.nii.gz", data, s, _turned_180(q))
+    data, s, q, shape = load("A01_L")                        # sform turned about the volume centre: both fit
+    _resave(images / "A01_L.nii.gz", data, _turned_180(s, about_centre_of=shape), q)
+    data, s, q, shape = load("A02_R")                        # the sform in use turned about the origin
+    _resave(images / "A02_R.nii.gz", data, _turned_180(s), q)
+    manifest_doc = _manifest("template_nifti_masks", id="turned", status="unverified_layout")
+    del manifest_doc["source"]["masks"]
+    manifest_doc["source"]["dicom_tags"] = {"path_regex": r"\.nii\.gz$", "replace": ".json",
+                                            "postprocessing": {"documented_in": "synthetic descriptor",
+                                                               "description": "transforms rewritten"}}
+    res = import_dataset(_write_manifest(tmp_path, manifest_doc), src, tmp_path / "out", **_prov(tmp_path, src))
+    assert {"reason": "qform_sform_rotated", "count": 2} in res.card["exclusions"]      # documentation lifts nothing
+    assert res.card["counts"]["items_kept"] == 2
+    # without the positions there is no proof: the proven one stops too
+    for stem in ("A01_R",):
+        doc = json.loads((images / f"{stem}.json").read_text())
+        del doc["ImagePositionPatient"]
+        (images / f"{stem}.json").write_text(json.dumps(doc))
+    manifest_doc["id"] = "turned_no_positions"
+    res = import_dataset(_write_manifest(tmp_path, manifest_doc), src, tmp_path / "out2", **_prov(tmp_path, src))
+    assert {"reason": "qform_sform_rotated", "count": 3} in res.card["exclusions"]
+
+
+# ------------------------------------------------------------------ 23:19, item 1: the anatomical check
+def test_landmarks_that_contradict_anatomy_stop_their_series():
+    from tmjmri.rules import geometry as G
+
+    roof, centre, apex = [0.0, 0.0, 10.0], [0.0, 0.0, 0.0], [0.0, -8.0, 4.0]   # LPS: anterior = -y
+    assert G.ORIENTATION_MARGIN_MM == 3.0
+    assert G.orientation_check(roof, centre, apex) == []
+    assert G.orientation_check([0.0, 0.0, 2.9], centre, [0.0, -8.0, 0.0]) == ["fossa_roof_not_above_condyle_centre"]
+    assert G.orientation_check([0.0, 0.0, 3.0], centre, [0.0, -8.0, 0.0]) == []
+    assert G.orientation_check(roof, centre, [0.0, -2.9, 4.0]) == ["eminence_apex_not_anterior_to_roof"]
+    flipped = [[p[0], -p[1], -p[2]] for p in (roof, centre, apex)]                  # turned 180 deg about x
+    assert G.orientation_check(*flipped) == ["fossa_roof_not_above_condyle_centre", "eminence_apex_not_anterior_to_roof"]
+    rules = load_rules()
+
+    def joint(**landmarks):
+        """The right example joint with the landmarks of some series replaced (None: removed)."""
+        j = EX.synthetic_ddwr_right()
+        keep = [lm for lm in j.series_landmarks if lm.series_ref not in landmarks]
+        j.series_landmarks = keep + [A.SeriesLandmarks(ref, *pts) for ref, pts in landmarks.items() if pts]
+        return j
+
+    def valid(out):
+        findings = A.build_findings(EX.synthetic_study(), [out], rules, models={}, now=EX.FIXED_NOW,
+                                    record_git_sha=False)
+        assert not validation_errors("findings", findings), validation_errors("findings", findings)
+        assert not validation_errors("flags", A.flags_from_findings(findings, now=EX.FIXED_NOW))
+        return out
+
+    closed_ref, open_ref, ml_ref = "se_0123456789ab", "se_ba9876543210", "se_c0c0c0c0c0c1"
+    plain = valid(A.assemble_joint(EX.synthetic_ddwr_right(), rules))
+    assert len(plain["disc_closed"]["per_slice"]) == 3 and plain["effusion"]["status"] == "assessed"
+    assert not [r for r in plain["limitations"] if r.startswith("series_not_processed")]
+    assert plain["direction"]["ml_component"] == "none"
+    # the closed series turned: its slices, the mm of the closed mouth and every read that does
+    # not say its series are gone; the open series stays
+    out = valid(A.assemble_joint(joint(**{closed_ref: flipped}), rules))
+    assert out["disc_closed"]["per_slice"] == [] and out["disc_closed"]["status"] == "not_assessable"
+    assert "series_not_processed:orientation_contradicts_anatomy" in out["limitations"]
+    assert "series_not_processed_orientation_contradicts_anatomy" in out["review_reasons"]
+    assert "series_not_processed:orientation_not_checked" not in out["limitations"]
+    assert out["effusion"]["status"] != "assessed" and out["condyle_mobility"]["condyle_translation_mm"] is None
+    assert out["disc_open"]["per_slice"]                                     # the open series is processed
+    # a series without all three landmarks is not checked, so not processed (assumption 38)
+    for pts in (None, (roof, centre, None)):
+        out = valid(A.assemble_joint(joint(**{closed_ref: pts}), rules))
+        assert out["disc_closed"]["per_slice"] == [] and out["effusion"]["status"] != "assessed"
+        assert "series_not_processed:orientation_not_checked" in out["limitations"]
+        assert "series_not_processed_orientation_not_checked" in out["review_reasons"]
+    # the open series lost: what compares the mouth states goes, the closed mouth stays
+    out = valid(A.assemble_joint(joint(**{open_ref: flipped}), rules))
+    assert out["disc_open"]["per_slice"] == [] and len(out["disc_closed"]["per_slice"]) == 3
+    assert out["condyle_mobility"]["apex_offset_mm"] is None
+    # the coronal series lost: no ML component
+    out = valid(A.assemble_joint(joint(**{ml_ref: flipped}), rules))
+    assert out["direction"]["ml_component"] == "not_assessable" and len(out["disc_closed"]["per_slice"]) == 3
+    # a read naming no series is dropped alone: nothing says a series is wrong
+    j = EX.synthetic_ddwr_right()
+    j.closed_slices[0].series_ref = None
+    out = valid(A.assemble_joint(j, rules))
+    assert len(out["disc_closed"]["per_slice"]) == 2 and out["effusion"]["status"] == "assessed"
+    assert out["direction"]["ml_component"] == "none"
+    assert "series_not_processed:orientation_not_checked" in out["limitations"]
+    j = EX.synthetic_ddwr_right()
+    j.ml_series_ref = None
+    out = valid(A.assemble_joint(j, rules))
+    assert out["direction"]["ml_component"] == "not_assessable"
+    assert len(out["disc_closed"]["per_slice"]) == 3 and out["effusion"]["status"] == "assessed"
+    # landmarks of a series no read comes from change nothing
+    out = valid(A.assemble_joint(joint(se_ffffffffffff=flipped), rules))
+    assert out["disc_closed"] == plain["disc_closed"] and out["limitations"] == plain["limitations"]
 
 
 # ------------------------------------------------------------------ item 2: angles with square pixels assumed

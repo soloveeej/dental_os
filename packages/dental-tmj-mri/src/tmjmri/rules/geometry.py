@@ -44,8 +44,33 @@ SUPERIOR_LPS = np.array([0.0, 0.0, 1.0])
 REFERENCE_METHODS = ("condyle_centre_vertical", "eminence_slope_perpendicular", "frankfort_perpendicular")
 
 
+# Decision 2026-11-08 (23:19), item 1: the anatomical orientation check of every series with
+# geometry — the fossa roof above the condyle centre and the eminence apex in front of the roof,
+# each by at least this margin. It catches a turned orientation even where qform and sform agree.
+# Our readings (assumption 38): measured along the patient axes of the scanner space (superior
+# and anterior of LPS), not the head's own; a series without the three landmarks is not
+# processed either (the assembler, ``orientation_failures``).
+ORIENTATION_MARGIN_MM = 3.0
+
+
 class GeometryError(ValueError):
     """The requested reference frame cannot be built from the given geometry."""
+
+
+def orientation_check(fossa_roof: Sequence[float], condyle_centre: Sequence[float],
+                      eminence_apex: Sequence[float], margin_mm: float = ORIENTATION_MARGIN_MM) -> list[str]:
+    """Why a series' landmarks (scanner coordinates, LPS, mm) contradict anatomy — empty when
+    they do not (decision 2026-11-08, 23:19, item 1). The roof of the fossa must lie at least
+    ``margin_mm`` above the centre of the condyle, and the apex of the eminence at least
+    ``margin_mm`` in front of the roof. Any reason means the series is not processed (H3, S4):
+    its orientation is turned, and with it the side or the categories of disc displacement."""
+    roof, centre, apex = (np.asarray(p, dtype=float) for p in (fossa_roof, condyle_centre, eminence_apex))
+    reasons = []
+    if float(np.dot(roof - centre, SUPERIOR_LPS)) < margin_mm:
+        reasons.append("fossa_roof_not_above_condyle_centre")
+    if float(np.dot(apex - roof, ANTERIOR_LPS)) < margin_mm:
+        reasons.append("eminence_apex_not_anterior_to_roof")
+    return reasons
 
 
 @dataclass(frozen=True)

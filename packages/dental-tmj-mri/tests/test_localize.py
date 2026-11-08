@@ -125,17 +125,21 @@ def test_whole_head_import_writes_only_the_joint_crops(tmp_path, head, monkeypat
     rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
     tpl, taff, _ = head
     for r in rows:
-        assert sorted(o.rsplit("_", 1)[1] for o in r["outputs"]) == ["L.nii.gz", "R.nii.gz"]
+        # no DICOM tags confirm the scanner space: the crops carry no side (decision 2026-11-08,
+        # 23:19, item 1); the template's right and left are only positions along X
+        assert sorted(o.rsplit("_", 1)[1] for o in r["outputs"]) == ["a.nii.gz", "b.nii.gz"]
         assert r["localize"]["joints"]["R"]["passed"] and r["localize"]["joints"]["L"]["passed"]
+        assert r["localize"]["sides_confirmed"] is False
         for o in r["outputs"]:
             img, aff, _ = load_nifti(res.out_dir / o)
             extent = np.array(img.shape[:3]) * np.linalg.norm(aff[:3, :3], axis=0)
             assert np.all(extent <= np.array(CR.TMJ_BOX_MM) + 2 * 3.0 + 1e-6)   # the box, not the head
             assert np.prod(img.shape[:3]) < 0.02 * tpl.size
             sidecar = json.loads((res.out_dir / o.replace(".nii.gz", ".json")).read_text())
-            assert sidecar["JointSide"] in ("R", "L") and sidecar["JointCrop"] == "template_registration"
+            assert sidecar["JointSide"] is None and sidecar["JointCrop"] == "template_registration"
             ref = F.JointReference({s: np.asarray(c) for s, c in r["face"]["joint_reference"]["centers_lps_mm"].items()})
             assert F.face_risk(img.shape, aff, ref)["risk"] == "no"
+    assert "crop_sides_unknown_scanner_space_not_confirmed:2" in card["limitations"]
     assert "no_tmj_labels" in card["gate_stage1"]["reasons"]
     again = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out2", joint_template=definition,
                            **_prov(tmp_path, src))
@@ -153,3 +157,36 @@ def test_cli_defines_a_joint_template_next_to_its_file(tmp_path, head):
     assert LJ.load_joint_template(tmp_path / "jt.json").centers["L"][0] == 50.0
     (tmp_path / "elsewhere").mkdir()
     assert main(args + ["--out", str(tmp_path / "elsewhere" / "jt.json")]) == 6
+
+
+def test_a_crop_has_a_side_only_in_a_scanner_space_the_series_tags_confirm(tmp_path, head, monkeypatch):
+    # decision 2026-11-08, 23:19, item 1: X gives a side only in a confirmed scanner space
+    from tmjmri.datasets.imageio import nifti_affine
+
+    src = tmp_path / "src"
+    src.mkdir()
+    _whole_heads(src, head)
+    definition = _template_files(tmp_path, head)
+    monkeypatch.setattr(LJ, "load_config", _approved_config)
+    files = sorted(src.glob("*.nii.gz"))
+    for k, f in enumerate(files):                        # the series' orientation and first-pixel position
+        a = nifti_affine(f)
+        row, col = a[:3, 0] / np.linalg.norm(a[:3, 0]), a[:3, 1] / np.linalg.norm(a[:3, 1])
+        ipp = a[:3, 3] + (np.array([5.0, 0.0, 0.0]) if k == 1 else 0.0)     # the second: 5 mm off
+        f.with_name(f.name.replace(".nii.gz", ".json")).write_text(json.dumps(
+            {"ImageOrientationPatient": [float(v) for v in [*row, *col]],
+             "ImagePositionPatient": [float(v) for v in ipp]}))
+    data = _manifest("ixi", id="ixi_tags")
+    data["source"]["dicom_tags"] = {"path_regex": r"\.nii\.gz$", "replace": ".json"}
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", joint_template=definition,
+                         **_prov(tmp_path, src))
+    rows = {r["outputs"][0].split("/")[-2]: r for r in
+            (json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines())}
+    sides = sorted((r["localize"]["sides_confirmed"], tuple(sorted(o.rsplit("_", 1)[1] for o in r["outputs"])))
+                   for r in rows.values())
+    assert sides == [(False, ("a.nii.gz", "b.nii.gz")), (True, ("L.nii.gz", "R.nii.gz"))]
+    for r in rows.values():
+        for o in r["outputs"]:
+            sidecar = json.loads((res.out_dir / o.replace(".nii.gz", ".json")).read_text())
+            assert sidecar["JointSide"] == (o.rsplit("_", 1)[1][0] if r["localize"]["sides_confirmed"] else None)
+    assert "crop_sides_unknown_scanner_space_not_confirmed:1" in res.card["limitations"]

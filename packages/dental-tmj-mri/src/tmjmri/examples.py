@@ -9,8 +9,8 @@ import datetime as _dt
 import json
 from pathlib import Path
 
-from .assemble import (ClinicalContext, ClosedSlice, JointInput, JointSpace, OpenSlice, assemble_joint,
-                       build_findings, flags_from_findings)
+from .assemble import (ClinicalContext, ClosedSlice, JointInput, JointSpace, OpenSlice, SeriesLandmarks,
+                       assemble_joint, build_findings, flags_from_findings)
 from .rules import RuleSet, load_rules
 from .schemas import validate
 
@@ -24,6 +24,17 @@ def _angles(v: float, e: float | None = None) -> dict[str, float | None]:
             "frankfort_perpendicular": None}
 
 
+def _landmarks(x: float, *refs: str, open_ref: str | None = None) -> list[SeriesLandmarks]:
+    """Invented landmarks in LPS mm (+x left, -y anterior, +z superior) that agree with anatomy:
+    the fossa roof 6 mm above the condylar centre, the eminence apex 10 mm anterior to the roof;
+    at opening the condyle has moved 12 mm forward and 4 mm down."""
+    centre, roof, apex = [x, 0.0, 0.0], [x, 0.0, 6.0], [x, -10.0, 0.0]
+    out = [SeriesLandmarks(r, roof, centre, apex) for r in refs]
+    if open_ref:
+        out.append(SeriesLandmarks(open_ref, roof, [x, -12.0, -4.0], apex))
+    return out
+
+
 def synthetic_ddwr_right() -> JointInput:
     """Anterior displacement on all thirds, reduces at opening (DDwR)."""
     return JointInput(
@@ -34,8 +45,10 @@ def synthetic_ddwr_right() -> JointInput:
         open_slices=[OpenSlice(r, "between", "se_ba9876543210", i) for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         mouth_state_source="description_tokens", translation_mm=14.2, apex_offset_mm=0.4,
         open_pixel_spacing_mm=0.5, closed_pixel_spacing_mm=0.5, disc_shift_mm=6.5, coronal_available=True, ml_component="none",
+        ml_series_ref="se_c0c0c0c0c0c1",
         effusion_assessed=True, effusion_sequence="reference", larheim_grade="moderate", fluid_beyond_contours="no",
         joint_spaces=[JointSpace("central", anterior_mm=2.1, posterior_mm=3.4)],
+        series_landmarks=_landmarks(-50.0, "se_0123456789ab", "se_c0c0c0c0c0c1", open_ref="se_ba9876543210"),
     )
 
 
@@ -51,6 +64,8 @@ def synthetic_ddwor_left() -> JointInput:
         open_slices=[OpenSlice(r, "anterior", "se_33dd44ee55ff", i) for i, r in ((3, "lateral"), (5, "central"), (7, "medial"))],
         mouth_state_source="description_tokens", translation_mm=9.0, apex_offset_mm=-4.0,
         open_pixel_spacing_mm=0.5, closed_pixel_spacing_mm=0.5, disc_shift_mm=1.0, coronal_available=True, ml_component="medial",
+        ml_series_ref="se_c0c0c0c0c0c2",
+        series_landmarks=_landmarks(50.0, "se_00aa11bb22cc", "se_c0c0c0c0c0c2", open_ref="se_33dd44ee55ff"),
         effusion_assessed=True, effusion_sequence="reference", larheim_grade="marked", fluid_beyond_contours="yes",
         marrow_assessed=True, marrow_edema_sequence="fs_fluid", marrow_sclerosis_sequences_ok=True,
         edema="yes", sclerosis="no",
