@@ -208,6 +208,25 @@
             }
           }
         },
+        "dicom_tags": {
+          "type": "object",
+          "required": [
+            "path_regex",
+            "replace"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "path_regex": {
+              "type": "string",
+              "description": "Regex matched on the image path."
+            },
+            "replace": {
+              "type": "string",
+              "description": "Replacement (re.sub) giving the path of the JSON: the dcm2niix sidecar of the image, or the DICOM tags of its series by keyword (Modality or SOPClassUID, ImageType, ImageOrientationPatient, PixelSpacing, Rows, Columns, SpacingBetweenSlices)."
+            }
+          },
+          "description": "NIfTI sources converted from DICOM (decision 2026-11-08, item 1): millimetre outputs are available for an image whose JSON shows an original MR image and matches the file within the tolerances of item 3 (orientation 0.5 deg, pixel size 1 %, slice step 5 %; assumption 37). Only the keys listed are read; the JSON files are not items and nothing of them is written out."
+        },
         "archives": {
           "type": "array",
           "items": {
@@ -325,7 +344,21 @@
             "number",
             "null"
           ],
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "description": "Pixel size the source states for its exports. The images are written in pixel units: the size serves only the width (face) check and the 0.7 mm rule, never millimetre outputs (decisions 2026-11-06 and 2026-11-08, item 1). An unpublished dataset is imported only with it and image_matrix."
+        },
+        "image_matrix": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[columns, rows] of the exports the source states together with pixel_spacing_mm. The declared size is trusted for an image only when its raster is exactly this matrix (decision 2026-11-08, item 1: an export downscaled by half would turn a 240 mm field into 120 mm); an image of an unpublished dataset whose raster differs is excluded (raster_not_matching_declared_matrix)."
         },
         "verified": {
           "type": "boolean",

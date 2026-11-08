@@ -122,12 +122,18 @@ def _semantic_errors(d: dict[str, Any]) -> list[str]:
     ratios = (d.get("splits") or {}).get("ratios") or {}
     if ratios and sum(ratios.values()) <= 0:
         errs.append("splits/ratios must sum to more than 0")
-    masks = src.get("masks")
-    if masks:
-        try:
-            re.compile(masks["path_regex"])
-        except re.error as exc:
-            errs.append(f"source/masks/path_regex: {exc}")
+    for key in ("masks", "dicom_tags"):
+        spec = src.get(key)
+        if spec:
+            try:
+                re.compile(spec["path_regex"])
+            except re.error as exc:
+                errs.append(f"source/{key}/path_regex: {exc}")
+    if src.get("dicom_tags") and fmt != "nifti":
+        errs.append("source/dicom_tags works for nifti sources only (a DICOM tree is checked from its own files)")
+    o2d = d.get("orientation_2d") or {}
+    if o2d.get("image_matrix") and not o2d.get("pixel_spacing_mm"):
+        errs.append("orientation_2d/image_matrix is the matrix of the declared pixel size: set pixel_spacing_mm too")
     return errs
 
 

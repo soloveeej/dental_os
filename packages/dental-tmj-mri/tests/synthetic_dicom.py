@@ -83,6 +83,7 @@ class SeriesSpec:
 class StudySpec:
     series: list[SeriesSpec]
     study_uid: str = field(default_factory=generate_uid)
+    frame_of_reference_uid: str = field(default_factory=generate_uid)
     patient_id: str = "SYNTH0001"
     patient_name: str = "SYNTH0001"
     age: str | None = "045Y"
@@ -99,6 +100,7 @@ def _base(spec: SeriesSpec, study: StudySpec, sop_class: str, series_uid: str) -
     ds.Modality = "MR"
     ds.StudyInstanceUID = study.study_uid
     ds.SeriesInstanceUID = series_uid
+    ds.FrameOfReferenceUID = study.frame_of_reference_uid
     ds.SeriesNumber = spec.series_number
     ds.PatientID = study.patient_id
     ds.PatientName = study.patient_name

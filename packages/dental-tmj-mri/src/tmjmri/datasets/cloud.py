@@ -145,6 +145,19 @@ def _phi_problems(folder: Path) -> list[str]:
     return problems
 
 
+def _declared_pixel_2d(sidecar: Path, shape: tuple[int, ...]) -> float | None:
+    """The declared pixel size of a written 2D export when its raster (shape[0] columns,
+    shape[1] rows) is the declared matrix (``sources.declared_pixel_trusted``); else None."""
+    from .sources import declared_pixel_trusted
+
+    try:
+        doc = json.loads(sidecar.read_text(encoding="utf-8"))
+        orient = {"pixel_spacing_mm": doc.get("PixelSpacingDeclared"), "image_matrix": doc.get("ImageMatrixDeclared")}
+        return declared_pixel_trusted(orient, int(shape[0]), int(shape[1])) if len(shape) >= 2 else None
+    except (OSError, ValueError, TypeError, UnicodeDecodeError, AttributeError):
+        return None
+
+
 def _face_problems(folder: Path, published: bool = False, spacing_unknown_2d: bool = False) -> list[str]:
     from .imageio import load_nifti
 
@@ -163,11 +176,16 @@ def _face_problems(folder: Path, published: bool = False, spacing_unknown_2d: bo
             data, aff, facts = load_nifti(folder / rel)
             ref_doc = face.get("joint_reference")
             if face.get("dims") == 2 or face.get("basis", "").startswith("single_2d_slice"):
-                # the pixel size counts as unknown when the file, the card or the record says so
-                # (the most cautious of the three); 'published' comes from the card, not the record
-                unknown = (not facts["spacing_known"] or spacing_unknown_2d or face.get("spacing") == "unknown")
-                risk = F.face_risk(data.shape, aff, None, n_dims_image=2, spacing_known=not unknown,
-                                   plane=(it.get("attributes") or {}).get("plane"), published=published)
+                # the width of a 2D export, recomputed: the pixel size its source declared, only on
+                # a raster of the declared matrix (decision 2026-11-08, item 1), read again from the
+                # sidecar and the file itself; unknown when the card or the record says so (the
+                # most cautious); 'published' comes from the card, not the record
+                pixel_mm = _declared_pixel_2d(folder / (rel[:-7] + ".json"), data.shape)
+                if spacing_unknown_2d or face.get("spacing") == "unknown":
+                    pixel_mm = None
+                risk = F.face_risk(data.shape, aff, None, n_dims_image=2, spacing_known=pixel_mm is not None,
+                                   plane=(it.get("attributes") or {}).get("plane"), published=published,
+                                   pixel_mm_2d=pixel_mm)
                 if risk["risk"] != "no":
                     problems.append(f"face_risk_2d:{rel}")
                 continue

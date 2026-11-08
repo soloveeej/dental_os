@@ -50,7 +50,7 @@ def _secondary_criterion(angle_deg: float | None, rules: RuleSet) -> str | None:
 
 
 def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet,
-              tangent_offset_deg: float | None = None) -> PbResult:
+              tangent_offset_deg: float | None = None, aspect_assumed_square: bool = False) -> PbResult:
     """Posterior-band criterion on one slice (section 4.2; decision 2026-10-31, items 1 and 5).
 
     * The primary method (condyle_centre_vertical) decides: anterior > +15 deg, posterior
@@ -68,6 +68,9 @@ def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet,
       the centre to the posterior-most contour of the posterior band (the literal "tangent to
       the posterior band"). A difference above angle_uncertainty_deg -> borderline (needs
       review) with reason pb_tangent_line_disagrees; the category is not changed.
+    * Square pixels assumed (a 2D export whose pixel aspect is not known; decision 2026-11-08,
+      item 2): every band above is angle_uncertainty_deg_aspect_assumed (7 deg) instead, and
+      the slice carries the reason aspect_assumed_square.
     """
     primary = rules.param("primary_reference_method")
     secondary = rules.param("secondary_reference_method")
@@ -81,11 +84,12 @@ def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet,
             continue
         per_method[method] = (_secondary_criterion(value, rules) if method == secondary
                               else pb_criterion(value, rules))
+    aspect = ("aspect_assumed_square",) if aspect_assumed_square else ()
     if theta is None:
-        return PbResult("not_identified", per_method, angles, ("primary_method_not_computable",), primary)
-    reasons: list[str] = []
+        return PbResult("not_identified", per_method, angles, ("primary_method_not_computable",) + aspect, primary)
+    reasons: list[str] = list(aspect)
     criterion = pb_criterion(theta, rules)
-    band = rules.param("angle_uncertainty_deg")
+    band = rules.param("angle_uncertainty_deg_aspect_assumed" if aspect_assumed_square else "angle_uncertainty_deg")
     ant, post = rules.param("pb_anterior_limit_deg"), rules.param("pb_posterior_limit_deg")
     sec = _secondary_criterion(angles.get(secondary), rules)
     primary_anterior = criterion == "anterior"

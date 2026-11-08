@@ -20,12 +20,13 @@
     "exclusions",
     "gate_stage1",
     "intended_use",
+    "acceptance",
     "limitations"
   ],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "0.2.0"
+      "const": "0.3.0"
     },
     "dataset": {
       "type": "object",
@@ -762,6 +763,28 @@
       "items": {
         "type": "string"
       }
+    },
+    "acceptance": {
+      "type": "object",
+      "required": [
+        "eligible",
+        "reasons"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "eligible": {
+          "type": "boolean"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "aspect_assumed_square"
+            ]
+          }
+        }
+      },
+      "description": "Whether the images of this dataset may enter an acceptance criterion at all. 2D exports may not: their angles assume square pixels (decision 2026-11-08, item 2). The safety gate refuses a dataset that may not."
     },
     "limitations": {
       "type": "array",

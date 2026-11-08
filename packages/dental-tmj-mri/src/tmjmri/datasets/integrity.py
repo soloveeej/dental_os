@@ -140,7 +140,8 @@ def _bind_safety_metric(card: dict[str, Any], folders: dict[str, Path]) -> None:
     """The denominator of the safety metric must be every patient with a reference DDwoR in the
     external-test split of the datasets it names, each listed in the card with that split and
     verified above, and each with a consensus or surgical reference standard (decision
-    2026-11-06, item 3; assumption 30)."""
+    2026-11-06, item 3; assumption 30). A dataset whose card does not declare it eligible for
+    acceptance (2D exports: square pixels assumed, decision 2026-11-08, item 2) is refused."""
     import json
 
     from ..validation import DISC_OUTPUTS, METRIC_KEY, REFERENCE_STANDARDS, reference_ddwor_patients
@@ -157,6 +158,11 @@ def _bind_safety_metric(card: dict[str, Any], folders: dict[str, Path]) -> None:
     expected = 0
     for sha in sorted(named):
         data_card = json.loads((folders[sha] / "data_card.json").read_text(encoding="utf-8"))
+        acceptance = data_card.get("acceptance") or {}
+        if acceptance.get("eligible") is not True:
+            why = ", ".join(acceptance.get("reasons") or ["not declared"])
+            raise DatasetIntegrityError(f"safety metric: dataset '{data_card['dataset']['id']}' may not enter an "
+                                        f"acceptance criterion ({why})")
         standard = data_card["labels"].get("reference_standard")
         if standard not in REFERENCE_STANDARDS:
             raise DatasetIntegrityError(f"safety metric: dataset '{data_card['dataset']['id']}' has the reference "

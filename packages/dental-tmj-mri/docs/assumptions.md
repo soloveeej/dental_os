@@ -9,7 +9,10 @@ items 2 and 11 of the same clarification, 20–25 our readings of items 4, 6, 8 
 clinician put into the register; items 27–30 our readings of items 1, 3 and 4 entered under the
 register rule; `docs/inputs/decisions-2026-11-05b.md`) and the decisions of 2026-11-06 (items
 27 and 30 narrowed to what the clinician left open, item 29 withdrawn, items 31–35 our readings
-of items 1 and 3 entered under the register rule; `docs/inputs/decisions-2026-11-06.md`).
+of items 1 and 3 entered under the register rule; `docs/inputs/decisions-2026-11-06.md`) and the
+decisions of 2026-11-08 (items 27, 31, 32 and 35 settled or corrected by the clinician and
+narrowed to what remains ours; items 36–37 our readings of item 1 entered under the register
+rule; `docs/inputs/decisions-2026-11-08.md`).
 Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
 decision of the clinician this file contains exactly these items. Where no fact is available,
 the most cautious option is taken.
@@ -91,15 +94,15 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     crosses a joint box. The cut is measured from the most anterior joint of the study, and a
     cut that would enter any joint box is refused, so the volume is excluded instead
     (`deid/face.py` `deface`, `CutCrossesJointBox`).
-27. The centre of the joint box is placed by the clinician (decisions 2026-11-05, item 1, and
-    2026-11-06, item 2): anterior-posterior midway between the roof of the fossa (12:00) and
-    the apex of the eminence (its lowest point), superior-inferior at the level of the apex.
-    Our reading is only the left-right coordinate: midway between the two points, which lie on
-    the same central sagittal slice. Until stage (а) finds these landmarks, a box around a TMJ
-    series is centred on the joint reference of its study (the mean centre of that side's
-    sagittal series, closed and open mouth together), and the whole-head template path uses
-    centres defined once on the template the same way (`deid/crop.py` `temporal_anchor`,
-    `localize define`).
+27. The centre of the joint box is placed by the clinician (decisions 2026-11-05, item 1,
+    2026-11-06, item 2, and 2026-11-08, item 4): anterior-posterior midway between the roof of
+    the fossa (12:00) and the apex of the eminence (its lowest point), superior-inferior at the
+    level of the apex, left-right midway between the two points in 3D (on an oblique-sagittal
+    slice they differ by a few millimetres left-right). Our reading is only the stand-in: until
+    stage (а) finds these landmarks, a box around a TMJ series is centred on the joint
+    reference of its study (the mean centre of that side's sagittal series, closed and open
+    mouth together), and the whole-head template path uses centres defined once on the
+    template the same way (`deid/crop.py` `temporal_anchor`, `localize define`).
 28. "2D series" / "3D volume" (decision 2026-11-05, item 1) are told apart by MRAcquisitionType
     (DICOM) or the manifest attribute `acquisition`; an unknown type is checked as 3D, the
     stricter rule (`deid/crop.py` `box_inside_volume`, `datasets/sources.py`).
@@ -116,25 +119,72 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     when any such joint gets `ddwor = false`; the reference standard is declared per dataset,
     as published (manifest `labels.reference_standard`) (`validation.py`,
     `datasets/integrity.py`).
-31. The anatomy-independent checks of H5 (decision 2026-11-06, item 1) are read as: "only
-    original MR images" — every file of the series has the SOP class MR or Enhanced MR and
-    ImageType value 1 ORIGINAL; "tag consistency" — PixelSpacing present, positive and
-    identical in every frame, and the same Rows × Columns and ImageOrientationPatient in every
-    frame, compared as stored, without a tolerance. A series that fails gives no millimetres
-    (its translation is not assessable); its other outputs are unaffected
-    (`ingest/classify.py` `mm_scale`, `ingest/gates.py`).
-32. A 2D export or a NIfTI source cannot be traced to an original MR image, so it gives no mm
-    outputs; the declared pixel size of a 2D export still serves the width check (H6) and the
-    0.7 mm rule (`datasets/importer.py` `_mm_status`).
+31. The anatomy-independent checks of H5 (decisions 2026-11-06, item 1, and 2026-11-08, item 3).
+    The clinician's: UIDs are compared exactly, numeric tags within a tolerance — orientation
+    0.5°, pixel size 1 %, slice step 5 % (an exact comparison would also break the check of a
+    NIfTI against its DICOM: pixdim is stored as float32). Our readings: "only original MR
+    images" — every file has the SOP class MR or Enhanced MR, the same UID in every file, and
+    ImageType value 1 ORIGINAL; the UIDs compared are that SOP class and FrameOfReferenceUID
+    (present and the same in every file); each value of PixelSpacing of every frame within 1 %
+    of the series median; Rows × Columns the same in every frame (integers, exactly); the row
+    and the column direction of every frame within 0.5° of the first frame; the slice step:
+    in each stack (each joint of a bilateral series apart) the steps between slice positions
+    within 5 % of their median, and that median within 5 % of SpacingBetweenSlices when the
+    tag is present; a frame without ImagePositionPatient fails it (its step cannot be
+    checked). A series that fails gives no millimetres (its translation is not
+    assessable); its other outputs are unaffected (`ingest/classify.py` `mm_scale`,
+    `ingest/gates.py`).
+32. Millimetres come only from an original MR image (decisions 2026-11-06 and 2026-11-08,
+    item 1, the clinician's): a DICOM series that passes item 31, or a NIfTI converted from
+    DICOM whose dcm2niix JSON or DICOM tags vouch for it (item 37). A 2D export gives no mm
+    outputs: it is written in pixel units, and its declared pixel size goes only into the
+    width check (H6), under item 36. Our reading: a declared pixel above 0.7 mm still excludes
+    the images of a 2D dataset (decision 2026-11-03, item 4), as the most cautious use of a
+    number that only removes images (`datasets/importer.py` `_mm_status` and `_run`).
 33. A NIfTI file whose spatial unit is not set has an unknown voxel size, like a missing
     PixelSpacing: it is never measured against the joints (the face check excludes it) nor
     localized; a file we write for an unknown pixel size carries the unit "unknown"
     (`datasets/imageio.py`, `deid/face.py`).
 34. "null = not cleared" (decision 2026-11-06, item 3) is applied to every flag of tmj_flags,
     not only `ddwor`; every file carries `null_means: not_cleared` (`schemas/tmj_flags.schema.json`).
-35. A 2D export has square pixels: one declared size, or, when it is unknown, one pixel unit
-    for both axes. Angles measured on a 2D export rest on this (`datasets/imageio.py`
-    `affine_2d`).
+35. Angles on a 2D export assume square pixels (decision 2026-11-08, item 2, the clinician's:
+    the pixel size may be wrong by a factor, the aspect ratio by a few percent at most; a 10 %
+    stretch moves an angle near 15° by about 1.4°). His conditions: the flag
+    `aspect_assumed_square`, the angle band 7° instead of 5°, and no acceptance criterion for
+    such images. Our readings: every 2D export carries the flag, with or without a declared
+    size (a declared size is one number for both axes); the 7° band
+    (`angle_uncertainty_deg_aspect_assumed`) replaces `angle_uncertainty_deg` wherever that is
+    used on such a slice — the borderline bands around 15° and 10° and the tangent control;
+    "no acceptance criterion" is enforced per dataset: the data card of a 2D dataset declares
+    `acceptance.eligible: false` and the safety gate refuses it; the other acceptance criteria
+    (κ, sensitivity, specificity) are to read the same field when they are built
+    (`datasets/imageio.py` `affine_2d`, `rules/criteria.py` `pb_assess`,
+    `datasets/integrity.py`).
+36. The declared pixel size of a 2D export counts for an image only when the source also names
+    the image matrix and the raster of that image is exactly that matrix (decision 2026-11-08,
+    item 1, the clinician's rule: an export downscaled by half would turn a 240 mm field into
+    120 mm). Our readings: the matrix is [columns, rows] of the image as displayed (EXIF
+    orientation applied); the rule holds for published datasets too, whose images without a
+    match are kept unmeasured like images without a size (decision 2026-11-05, item 3); an
+    image of an unpublished dataset whose raster differs is excluded
+    (`raster_not_matching_declared_matrix`) — a smaller raster may be a crop or a rescale and
+    the two cannot be told apart; an unpublished dataset is imported only with both the size
+    and the matrix; the exporter recomputes the width from its sidecar and the written file
+    (`datasets/sources.py` `declared_pixel_trusted`, `datasets/cloud.py`).
+37. A NIfTI converted from DICOM gives millimetres (decision 2026-11-08, item 1) when its JSON —
+    the dcm2niix sidecar or the DICOM tags of its series by keyword, one per image
+    (`source.dicom_tags` of the manifest) — shows an original MR image and matches the file
+    within the tolerances of item 31. Our readings: provenance is Modality MR and/or the SOP
+    class MR or Enhanced MR (at least one given, none contradicting) and ImageType value 1
+    ORIGINAL; the orientation is always compared: the row and the column direction of
+    ImageOrientationPatient (`ImageOrientationPatientDICOM` in a dcm2niix JSON) each within
+    0.5° of a different axis of the file, either sign (converters flip axes); PixelSpacing
+    (1 %), Rows and Columns (exactly) and SpacingBetweenSlices (5 %, more than one slice) are
+    compared when the JSON has them. A dcm2niix JSON carries neither PixelSpacing nor the
+    matrix: its in-plane size is the one the converter took from the DICOM, vouched for by the
+    provenance and the orientation. Only these keys are read and nothing of the JSON is written
+    out. Without `source.dicom_tags` a NIfTI source gives no millimetres, as before
+    (`ingest/classify.py` `nifti_scale_from_tags`, `datasets/sources.py`).
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
 (last section) and in the gate record `docs/gates/stage-0.md`, not here.

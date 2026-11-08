@@ -26,6 +26,12 @@ source:
     path_regex: '^images/(.+)\.nii\.gz$'
     replace: 'masks/\1.nii.gz'
     values: {"0": background, "1": disc}
+  # NIfTI converted from DICOM: millimetre outputs need the converter's JSON (dcm2niix) or the
+  # DICOM tags of each image, matching the file within the tolerances (decision 2026-11-08,
+  # item 1; assumption 37). Without it every mm output of the dataset stays unavailable.
+  # dicom_tags:
+  #   path_regex: '\.nii\.gz$'
+  #   replace: '.json'
 attributes:
   patient: {from: regex, key: patient}
   side: {from: regex, key: side, map: {L: L, R: R}}

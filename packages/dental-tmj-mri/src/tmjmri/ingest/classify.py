@@ -86,36 +86,197 @@ def sop_kind(h: FileHeader) -> str:
     return "other"
 
 
-def mm_scale(headers: list[FileHeader], frames: list[Frame]) -> dict[str, Any]:
-    """Whether millimetres may be taken from a series (H5; decision 2026-11-06, item 1).
+# H5 comparison of tags (decision 2026-11-08, item 3): UIDs exactly, numeric tags within these
+# tolerances (exact comparison would also break the check of a NIfTI against its DICOM: pixdim
+# is stored as float32).
+ORIENTATION_TOL_DEG = 0.5
+PIXEL_SPACING_REL_TOL = 0.01
+SLICE_STEP_REL_TOL = 0.05
 
-    No anatomical check: the scale is trusted only from the DICOM itself — every file an
-    original MR image (SOP class MR or Enhanced MR, ImageType value 1 ORIGINAL) and the
-    pixel-geometry tags consistent: PixelSpacing present, positive and identical in every frame,
-    the same Rows x Columns and the same ImageOrientationPatient in every frame (identical
-    stored values, no tolerance; our reading of "tag consistency", assumption 31). A missing
-    PixelSpacing is unknown, never 1.0."""
+
+def angle_deg(u: Any, v: Any) -> float:
+    """Angle between two direction vectors, degrees."""
+    a, b = np.asarray(u, dtype=float), np.asarray(v, dtype=float)
+    c = float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+
+
+def rel_dev(values: list[float], ref: float) -> float:
+    """Largest relative deviation of values from ref."""
+    return max(abs(v - ref) / ref for v in values) if values and ref > 0 else math.inf
+
+
+def mm_scale(headers: list[FileHeader], frames: list[Frame],
+             stacks: list[list[int]] | None = None) -> dict[str, Any]:
+    """Whether millimetres may be taken from a series (H5; decisions 2026-11-06, item 1, and
+    2026-11-08, item 3).
+
+    No anatomical check: the scale is trusted only from the DICOM itself. Provenance: every
+    file an original MR image (SOP class MR or Enhanced MR, the same in every file; ImageType
+    value 1 ORIGINAL). Consistency (assumption 31): one FrameOfReferenceUID (UIDs compared
+    exactly); PixelSpacing present and positive in every frame and within 1 % of the series
+    median; the same Rows x Columns (integers, exactly); ImageOrientationPatient within 0.5 deg
+    of the first frame (row and column directions); every frame placed (ImagePositionPatient);
+    in each stack (``stacks``: frame indices of the two joints of a bilateral series) the
+    steps between slice positions within 5 % of their median, and that median within 5 % of
+    SpacingBetweenSlices when the tag is present. A missing PixelSpacing is unknown, never 1.0."""
     reasons: list[str] = []
     kinds = {sop_kind(h) for h in headers}
     if not kinds or not kinds <= {"mr", "enhanced_mr"}:
         reasons.append("not_mr_image")
+    elif len({h.sop_class_uid for h in headers}) > 1:
+        reasons.append("sop_class_inconsistent")
     if not headers or any(not h.image_type or h.image_type[0] != "ORIGINAL" for h in headers):
         reasons.append("not_original_image")
+    references = {h.frame_of_reference_uid for h in headers}
+    if not headers or None in references:
+        reasons.append("frame_of_reference_missing")
+    elif len(references) > 1:
+        reasons.append("frame_of_reference_inconsistent")
     spacings = [f.pixel_spacing for f in frames]
     if not frames or any(ps is None for ps in spacings):
         reasons.append("pixel_spacing_missing")
     elif any(len(ps) != 2 or min(ps) <= 0 for ps in spacings):
         reasons.append("pixel_spacing_not_positive")
-    elif len({tuple(ps) for ps in spacings}) > 1:
+    elif any(rel_dev([ps[k] for ps in spacings], float(np.median([ps[k] for ps in spacings])))
+             > PIXEL_SPACING_REL_TOL for k in (0, 1)):
         reasons.append("pixel_spacing_inconsistent")
     if len({(f.rows, f.columns) for f in frames}) > 1 or any(not f.rows or not f.columns for f in frames):
         reasons.append("matrix_inconsistent")
-    orientations = {tuple(f.iop) if f.iop is not None else None for f in frames}
-    if None in orientations:
+    if not frames or any(f.iop is None for f in frames):
         reasons.append("orientation_missing")
-    elif len(orientations) > 1:
-        reasons.append("orientation_inconsistent")
-    return {"trusted": not reasons, "reasons": reasons}
+    else:
+        ref = np.asarray(frames[0].iop, dtype=float)
+        if any(max(angle_deg(np.asarray(f.iop[:3]), ref[:3]), angle_deg(np.asarray(f.iop[3:]), ref[3:]))
+               > ORIENTATION_TOL_DEG for f in frames):
+            reasons.append("orientation_inconsistent")
+        if any(f.ipp is None for f in frames):
+            reasons.append("position_missing")          # its slice step cannot be checked
+        tag = next((h.spacing_between_slices for h in headers if h.spacing_between_slices), None)
+        for idx in stacks or [list(range(len(frames)))]:
+            positions = slice_positions([frames[i] for i in idx])
+            steps = list(np.diff(positions))
+            if not steps:
+                continue
+            median = float(np.median(steps))
+            if len(steps) > 1 and rel_dev(steps, median) > SLICE_STEP_REL_TOL:
+                reasons.append("slice_step_inconsistent")
+            if tag and abs(median - tag) / tag > SLICE_STEP_REL_TOL:
+                reasons.append("slice_step_tag_mismatch")
+    return {"trusted": not reasons, "reasons": sorted(set(reasons), key=reasons.index)}
+
+
+# Keys read from the JSON of a NIfTI source; nothing else in it is read or written out.
+DICOM_TAG_KEYS = ("Modality", "SOPClassUID", "ImageType", "ImageOrientationPatient",
+                  "ImageOrientationPatientDICOM", "PixelSpacing", "Rows", "Columns", "SpacingBetweenSlices")
+
+
+def _tag_values(value: Any) -> list[Any] | None:
+    """A multi-valued tag as a list: a JSON list, or a DICOM string with backslashes."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value.split("\\")
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return [value]
+
+
+def _tag_numbers(value: Any, n: int) -> list[float] | None:
+    vals = _tag_values(value)
+    if vals is None or len(vals) != n:
+        return None
+    try:
+        out = [float(v) for v in vals]
+    except (TypeError, ValueError):
+        return None
+    return out if all(math.isfinite(v) for v in out) else None
+
+
+def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: tuple[int, ...],
+                          spacing_known: bool) -> dict[str, Any]:
+    """Whether millimetres may be taken from a NIfTI converted from DICOM (decision 2026-11-08,
+    item 1): its dcm2niix JSON or the DICOM tags provided with it (DICOM keywords) must show an
+    original MR image and agree with the file within the tolerances of item 3 (assumption 37).
+
+    * provenance: Modality MR and/or the SOP class MR or Enhanced MR (at least one given, none
+      contradicting); ImageType value 1 ORIGINAL;
+    * orientation (always): the row and the column direction of ImageOrientationPatient
+      (``ImageOrientationPatientDICOM`` in a dcm2niix JSON) each within 0.5 deg of a different
+      axis of the file, either sign (converters flip axes);
+    * PixelSpacing, when given: the axis along the rows within 1 % of the column spacing, the
+      axis along the columns within 1 % of the row spacing (pixdim is float32);
+    * Rows and Columns, when given: the lengths of those two axes, exactly (integers);
+    * SpacingBetweenSlices, when given and the file has more than one slice: the third axis
+      within 5 %.
+
+    A dcm2niix JSON carries neither PixelSpacing nor Rows and Columns: its in-plane size is the
+    one the converter took from the DICOM, vouched for by the provenance and the orientation.
+    ``checks`` lists the comparisons made; a file whose unit is not set has no size to check."""
+    if tags is None:
+        return {"trusted": False, "reasons": ["dicom_tags_missing"], "checks": []}
+    reasons: list[str] = []
+    checks: list[str] = []
+    modality, sop = tags.get("Modality"), tags.get("SOPClassUID")
+    if modality is None and sop is None:
+        reasons.append("modality_missing")
+    elif (modality is not None and str(modality).strip().upper() != "MR") or \
+            (sop is not None and str(sop).strip() not in (MR_IMAGE, ENHANCED_MR_IMAGE)):
+        reasons.append("not_mr_image")
+    types = [str(v).strip().upper() for v in (_tag_values(tags.get("ImageType")) or [])]
+    if not types:
+        reasons.append("image_type_missing")
+    elif types[0] != "ORIGINAL":
+        reasons.append("not_original_image")
+    checks.append("provenance")
+    if not spacing_known:
+        reasons.append("nifti_unit_unknown")
+    a = np.asarray(affine_lps, dtype=float)[:3, :3]
+    zooms = [float(np.linalg.norm(a[:, k])) for k in range(3)]
+    iop = _tag_numbers(tags.get("ImageOrientationPatient", tags.get("ImageOrientationPatientDICOM")), 6)
+    if iop is None:
+        reasons.append("orientation_missing")
+        return {"trusted": False, "reasons": sorted(set(reasons), key=reasons.index), "checks": checks}
+
+    def axis_along(direction: list[float]) -> int | None:
+        best: tuple[int, float] | None = None
+        for k in range(3):
+            if zooms[k] <= 0:
+                continue
+            ang = angle_deg(a[:, k], direction)
+            ang = min(ang, 180.0 - ang)
+            if ang <= ORIENTATION_TOL_DEG and (best is None or ang < best[1]):
+                best = (k, ang)
+        return None if best is None else best[0]
+
+    k_row, k_col = axis_along(iop[:3]), axis_along(iop[3:])
+    checks.append("orientation")
+    if k_row is None or k_col is None or k_row == k_col:
+        reasons.append("orientation_mismatch")
+        return {"trusted": False, "reasons": sorted(set(reasons), key=reasons.index), "checks": checks}
+    k_slice = ({0, 1, 2} - {k_row, k_col}).pop()
+    dims = list(shape[:3]) + [1] * (3 - len(shape[:3]))
+    ps = _tag_numbers(tags.get("PixelSpacing"), 2)
+    if ps is not None and spacing_known:
+        checks.append("pixel_spacing")
+        # PixelSpacing = (between rows, between columns): along the rows the step is the column spacing
+        if min(ps) <= 0 or rel_dev([zooms[k_row]], ps[1]) > PIXEL_SPACING_REL_TOL \
+                or rel_dev([zooms[k_col]], ps[0]) > PIXEL_SPACING_REL_TOL:
+            reasons.append("pixel_spacing_mismatch")
+    rows, cols = tags.get("Rows"), tags.get("Columns")
+    if rows is not None and cols is not None:
+        checks.append("matrix")
+        try:
+            if int(cols) != dims[k_row] or int(rows) != dims[k_col]:
+                reasons.append("matrix_mismatch")
+        except (TypeError, ValueError):
+            reasons.append("matrix_mismatch")
+    sbs = _tag_numbers(tags.get("SpacingBetweenSlices"), 1)
+    if sbs is not None and spacing_known and dims[k_slice] > 1:
+        checks.append("slice_step")
+        if sbs[0] <= 0 or rel_dev([zooms[k_slice]], sbs[0]) > SLICE_STEP_REL_TOL:
+            reasons.append("slice_step_tag_mismatch")
+    return {"trusted": not reasons, "reasons": sorted(set(reasons), key=reasons.index), "checks": checks}
 
 
 # ----------------------------------------------------------------------- sequence

@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.3.0",
+  "schema_version": "0.4.0",
   "generated_at": "2026-10-30T12:00:00+00:00",
   "software": {
     "name": "dental-tmj-mri",
@@ -184,6 +184,7 @@
             "pb_borderline": false,
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
+            "aspect_assumed_square": false,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -204,6 +205,7 @@
             "pb_borderline": false,
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
+            "aspect_assumed_square": false,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -224,6 +226,7 @@
             "pb_borderline": false,
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
+            "aspect_assumed_square": false,
             "category": "displaced",
             "rule_id": "DCS-03"
           }
@@ -708,6 +711,7 @@
             "pb_borderline": false,
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
+            "aspect_assumed_square": false,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -728,6 +732,7 @@
             "pb_borderline": false,
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
+            "aspect_assumed_square": false,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -748,6 +753,7 @@
             "pb_borderline": false,
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
+            "aspect_assumed_square": false,
             "category": "displaced",
             "rule_id": "DCS-03"
           }
@@ -1131,11 +1137,12 @@
     "en": "Outside the module's assessment: tumours, infection, fractures, synovial chondromatosis, inflammatory arthropathies, extra-articular findings — the whole study must be read by a radiologist."
   },
   "models": {},
-  "rules_version": "0.4.0",
-  "rules_sha256": "5873a5251951a4b3dd82d00acc17140a9257f33bbef993b70e7aa15bde2874a1",
+  "rules_version": "0.5.0",
+  "rules_sha256": "e9f1772b9e7df2ded085b627ac3987506c7034cda3d73ff65f38726ac7462c1f",
   "rules_provisional_params": [
     "pb_line_landmark",
     "angle_uncertainty_deg",
+    "angle_uncertainty_deg_aspect_assumed",
     "apex_tolerance_mm",
     "translation_min_mm",
     "disc_motion_min_mm",

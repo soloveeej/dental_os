@@ -72,6 +72,8 @@ class FileHeader:
     spacing_between_slices: float | None
     burned_in_annotation: str | None
     frames: list[Frame] = field(default_factory=list)
+    # compared exactly between the files of a series (H5, decision 2026-11-08, item 3); never written out
+    frame_of_reference_uid: str | None = None
 
     @property
     def n_frames(self) -> int:
@@ -327,6 +329,7 @@ def header_from_dataset(ds: Dataset, path: Path) -> FileHeader:
         spacing_between_slices=as_float(find_attr(ds, "SpacingBetweenSlices")),
         burned_in_annotation=get(ds, "BurnedInAnnotation"),
         frames=frames,
+        frame_of_reference_uid=get(ds, "FrameOfReferenceUID"),
     )
 
 

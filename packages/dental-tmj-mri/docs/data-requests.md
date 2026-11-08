@@ -27,9 +27,17 @@ each request must ask for, so that the received data pass stage-0 ingest without
    field strength, sequence name, TR, TE, TI, echo-train length, fat suppression, 2D/3D,
    slice thickness, spacing between slices, pixel spacing, plane, mouth state, side.
    **Original DICOM is preferred**: millimetre outputs are taken only from original MR images
-   with consistent pixel tags (decision 2026-11-06, item 1). For 2D exports (PNG, JPEG) the
-   **pixel size is required**: an unpublished 2D dataset without it is not imported (same
-   decision; there is no anatomical substitute).
+   whose pixel tags agree (decisions 2026-11-06, item 1, and 2026-11-08, item 3). **NIfTI**
+   converted from DICOM gives millimetres too when each file comes with its **dcm2niix JSON**
+   (the converter's sidecar, as written) or with the **DICOM tags of its series** (Modality or
+   SOP class, ImageType, ImageOrientationPatient, PixelSpacing, Rows, Columns,
+   SpacingBetweenSlices) — decision 2026-11-08, item 1; without them a NIfTI cohort serves
+   classification, angles and segmentation only. For 2D exports (PNG, JPEG) the **pixel size
+   and the image matrix** (columns × rows of the exported images) are required: an
+   unpublished 2D dataset without both is not imported, and the size counts only for images
+   whose raster is that matrix (decisions 2026-11-06 and 2026-11-08, item 1; there is no
+   anatomical substitute). 2D exports never count toward an acceptance criterion (decision
+   2026-11-08, item 2), so the external test of the safety gate needs DICOM or NIfTI.
 3. **Labels in their native format**, with the label dictionary (class names and values) and
    which reader produced them.
 4. **Reference standard details**: number of readers, experience, calibration, consensus or

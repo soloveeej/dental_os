@@ -81,7 +81,13 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   on our side allowed by the cohorts' consent. Decisions of 2026-11-06 (ADR-0013): no
   anatomical scale — an unpublished 2D dataset without a pixel size is not imported; a missing
   PixelSpacing is unknown, never 1.0; millimetres only from original MR images with consistent
-  pixel tags (H5); the box centre at the level of the eminence apex. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  pixel tags (H5); the box centre at the level of the eminence apex. Decisions of 2026-11-08
+  (ADR-0014): the pixel tags compared with tolerances (UIDs exactly; orientation 0.5°, pixel
+  size 1 %, slice step 5 %); NIfTI converted from DICOM gives millimetres with its dcm2niix
+  JSON or DICOM tags; the declared size of a 2D export counts only on a raster of the declared
+  image matrix and only for the width check; angles on 2D exports assume square pixels (band
+  7°) and 2D datasets enter no acceptance criterion; the module lives in the monorepo
+  `dental_os` as `packages/dental-tmj-mri`. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
   labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
@@ -124,7 +130,10 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   output (`null`) is not a miss, on the condition that the planner treats null as "not
   cleared" (gate of the integration). The check is built: a model card with a disc output is
   refused without a passing metric whose denominator is every such patient of the external
-  test it names (`integrity.verify_model_card`, `validation.py`). Data: Dong 2021 (surgical
+  test it names (`integrity.verify_model_card`, `validation.py`). No acceptance criterion of
+  this stage (κ, sensitivity, specificity, the safety gate) counts 2D exports: their angles
+  assume square pixels (decision 2026-11-08, item 2; data card `acceptance`, enforced in the
+  safety gate). Data: Dong 2021 (surgical
   reference) and the Validation Project (calibrated readers) are the candidates for that test.
 - **Risks:** few labelled open-mouth pairs; label definitions differ between cohorts; the κ
   ceiling (below); vendor shift (see "Robustness").

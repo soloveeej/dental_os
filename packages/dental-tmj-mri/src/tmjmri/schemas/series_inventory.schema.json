@@ -573,7 +573,7 @@
         },
         "mm_scale": {
           "type": "object",
-          "description": "H5 (decision 2026-11-06, item 1): millimetres are taken from a series only when every file is an original MR image and the pixel-geometry tags are consistent; a missing PixelSpacing is unknown, never 1.0.",
+          "description": "H5 (decisions 2026-11-06, item 1, and 2026-11-08, item 3): millimetres are taken from a series only when every file is an original MR image and the pixel-geometry tags agree (UIDs exactly; orientation within 0.5 deg, pixel size within 1 %, slice step within 5 %); a missing PixelSpacing is unknown, never 1.0.",
           "required": [
             "trusted",
             "reasons"
@@ -588,13 +588,19 @@
               "items": {
                 "enum": [
                   "not_mr_image",
+                  "sop_class_inconsistent",
                   "not_original_image",
+                  "frame_of_reference_missing",
+                  "frame_of_reference_inconsistent",
                   "pixel_spacing_missing",
                   "pixel_spacing_not_positive",
                   "pixel_spacing_inconsistent",
                   "matrix_inconsistent",
                   "orientation_missing",
-                  "orientation_inconsistent"
+                  "orientation_inconsistent",
+                  "position_missing",
+                  "slice_step_inconsistent",
+                  "slice_step_tag_mismatch"
                 ]
               }
             }

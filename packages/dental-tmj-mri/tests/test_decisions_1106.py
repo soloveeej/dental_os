@@ -47,8 +47,11 @@ def test_an_unpublished_2d_dataset_without_pixel_size_is_not_imported(tmp_path):
         import_dataset(unpublished, src, tmp_path / "o1", **_prov(tmp_path, src))
     assert not (tmp_path / "o1").exists()                                  # nothing written
     data = yaml.safe_load(unpublished.read_text())
-    data["id"], data["orientation_2d"]["pixel_spacing_mm"] = "unpub_px", 0.5   # with the size: imported
-    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
+    data["id"], data["orientation_2d"]["pixel_spacing_mm"] = "unpub_px", 0.5   # the size alone: still refused
+    with pytest.raises(ImportBlocked, match="image matrix"):                # (decision 2026-11-08, item 1)
+        import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
+    data["orientation_2d"]["image_matrix"] = [64, 48]                      # with size and matrix: imported
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o3", **_prov(tmp_path, src))
     assert res.card["counts"]["items_kept"] == 12
 
 
@@ -152,7 +155,7 @@ def test_dicom_import_keeps_mm_only_where_the_dicom_vouches_for_the_scale(tmp_pa
     assert len(kept) - 1 == sum(1 for r in kept if r["mm"]["mm_outputs"] == "available")
 
 
-def test_nifti_and_2d_sources_never_give_mm_outputs(tmp_path):
+def test_nifti_without_dicom_tags_and_2d_sources_give_no_mm_outputs(tmp_path):
     from test_datasets import _slab
 
     src = tmp_path / "src"

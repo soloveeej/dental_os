@@ -332,6 +332,7 @@ def test_2d_field_of_view_limit_depends_on_the_plane(tmp_path, plane, kept):
     _wide_2d_cohort(src, (320, 240))
     data = yaml.safe_load(_image2d_manifest(tmp_path, f"wide_{plane}").read_text())
     data["orientation_2d"]["pixel_spacing_mm"] = 0.7
+    data["orientation_2d"]["image_matrix"] = [320, 240]          # the size counts only on this raster
     data["attributes"]["plane"] = {"from": "constant", "value": plane}
     card = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o", **_prov(tmp_path, src)).card
     assert card["counts"]["items_kept"] == kept

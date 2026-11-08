@@ -50,11 +50,11 @@ from ..ingest.gates import MAX_INPLANE_PIXEL_MM
 from .imageio import LPS_RAS, load_nifti, nifti_affine, nifti_header_facts, save_nifti
 from .manifest import Manifest, ManifestError, UnknownValue, load_manifest
 
-CARD_SCHEMA_VERSION = "0.2.0"   # 0.2.0: labels.reference_standard (decision 2026-11-06, item 3)
+CARD_SCHEMA_VERSION = "0.3.0"   # 0.2.0: labels.reference_standard (2026-11-06, item 3); 0.3.0: acceptance (2026-11-08, item 2)
 TMJ_REQUIRED = ("sequence", "plane", "side")
 TECH_KEYS = {"Dataset", "SequenceClass", "FatSuppression", "Plane", "Manufacturer", "ManufacturersModelName",
-             "MagneticFieldStrength", "Orientation2D", "PixelSpacingDeclared", "OrientationVerified", "JointSide",
-             "JointCrop"}
+             "MagneticFieldStrength", "Orientation2D", "PixelSpacingDeclared", "ImageMatrixDeclared",
+             "AspectAssumedSquare", "OrientationVerified", "JointSide", "JointCrop"}
 MIN_SECRET_LEN = 4   # ours: shorter strings ("R", "01") occur everywhere and identify nothing
 
 
@@ -434,19 +434,24 @@ def _joint_refs(items: list[SRC.Item]) -> dict[tuple, F.JointReference | None]:
 
 
 def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_image: int,
-              plane: str | None = None, published: bool = False) -> dict[str, Any]:
+              plane: str | None = None, published: bool = False, pixel_mm_2d: float | None = None) -> dict[str, Any]:
     data, aff, facts = load_nifti(path)
-    spacing_known = facts["spacing_known"]      # from the written file: unknown unit = unknown size
+    # a volume: from the written file (unknown unit = unknown size); a 2D export: only the size
+    # its source declared on a raster of the declared matrix (decision 2026-11-08, item 1)
+    spacing_known = (pixel_mm_2d is not None) if n_dims_image == 2 else facts["spacing_known"]
     risk = F.face_risk(data.shape, aff, ref, n_dims_image=n_dims_image, spacing_known=spacing_known,
-                       plane=plane, published=published)
+                       plane=plane, published=published, pixel_mm_2d=pixel_mm_2d)
     # a 2D image is never defaced (no joint geometry to place a cut): kept or excluded
     act = F.decide(risk, ref if n_dims_image == 3 else None, policy)
     info = {"risk": risk["risk"], "basis": risk["basis"], "anterior_reach_mm": risk["anterior_reach_mm"],
             "action": act["action"], "reason": act["reason"], "voxels_zeroed": 0, "dims": n_dims_image}
-    if n_dims_image == 2 and not spacing_known:
-        # kept unmeasured only because the dataset is published (decision 2026-11-05, item 3;
-        # 2026-11-06, item 1); the cloud exporter checks it again
-        info["spacing"] = "unknown"
+    if n_dims_image == 2:
+        # the declared size checked the width only when the raster matched the declared matrix;
+        # otherwise the image is kept unmeasured only because the dataset is published
+        # (decisions 2026-11-05, item 3; 2026-11-06 and 2026-11-08, item 1); the exporter rechecks
+        info["declared_pixel_mm_for_width"] = pixel_mm_2d
+        if pixel_mm_2d is None:
+            info["spacing"] = "unknown"
     if ref is not None and n_dims_image == 3:
         # scanner coordinates of the joints, exact: the cloud exporter recomputes the face check
         # from them (decision 2026-11-03, item 10)
@@ -466,19 +471,23 @@ def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_imag
 def _mm_status(m: Manifest, out_path: Path, it: SRC.Item) -> dict[str, Any]:
     """Whether mm outputs can be derived from one written item.
 
-    H5 (decision 2026-11-06, item 1): no anatomical check; millimetres only from a scale the
-    DICOM itself vouches for — an original MR image with consistent pixel-geometry tags
-    (``mm_scale`` of the inventory). A 2D export or a NIfTI source cannot be traced to such an
-    image, so its mm outputs are ``mm_unavailable`` (assumption 32); a declared pixel size of a
-    2D export still serves the width check and the 0.7 mm rule. A missing pixel size is
-    unknown, never 1.0. The in-plane pixel must also be <= 0.7 mm (stage-0 quality gate;
-    decision 2026-11-03, item 4). ``reasons`` lists every reason, ``reason`` the first."""
+    H5 (decisions 2026-11-06 and 2026-11-08, item 1): no anatomical check; millimetres only
+    from a scale the DICOM itself vouches for — an original MR image with consistent
+    pixel-geometry tags (``mm_scale`` of the inventory), or a NIfTI converted from such an image
+    whose dcm2niix JSON or DICOM tags (``source.dicom_tags``) match it within the tolerances
+    (``classify.nifti_scale_from_tags``). A 2D export is written in pixel units and its scale
+    cannot be traced to an original image: ``mm_unavailable`` (assumption 32). Its declared
+    pixel size serves only the width check, and only on a raster of the declared matrix
+    (assumption 36); a declared size above 0.7 mm still excludes the dataset's images before this
+    point (decision 2026-11-03, item 4). A missing pixel size is unknown, never 1.0. The in-plane
+    pixel of a volume must also be <= 0.7 mm. ``reasons`` lists every reason, ``reason`` the
+    first."""
     reasons: list[str] = []
     scale_reasons: list[str] = []
+    out: dict[str, Any] = {}
     if m.format == "image_2d":
-        px = m.data["orientation_2d"].get("pixel_spacing_mm")
-        px = float(px) if px else None
-        if px is None:
+        px = None                                   # the file carries no scale
+        if it.geometry.get("declared_pixel_mm_trusted") is None:
             reasons.append("pixel_spacing_unknown")
         reasons.append("scale_not_from_original_mr_dicom")
     else:
@@ -487,17 +496,19 @@ def _mm_status(m: Manifest, out_path: Path, it: SRC.Item) -> dict[str, Any]:
         px = max(float(np.linalg.norm(a[:3, 0])), float(np.linalg.norm(a[:3, 1]))) if facts["spacing_known"] else None
         if px is None:
             reasons.append("pixel_spacing_unknown")
-        if m.format == "dicom_tree":
+        if m.format == "dicom_tree" or m.data["source"].get("dicom_tags"):
             scale = it.geometry.get("mm_scale") or {"trusted": False, "reasons": ["not_checked"]}
             if not scale["trusted"]:
                 reasons.append("mm_scale_not_trusted")
                 scale_reasons = list(scale["reasons"])
+            if scale.get("checks"):                 # NIfTI: which comparisons with the tags were made
+                out["scale_checks"] = list(scale["checks"])
         else:
             reasons.append("scale_not_from_original_mr_dicom")
     if px is not None and px > MAX_INPLANE_PIXEL_MM:
         reasons.append("inplane_pixel_gt_0_7mm")
-    out: dict[str, Any] = {"pixel_spacing_mm": None if px is None else round(px, 4),
-                           "mm_outputs": "mm_unavailable" if reasons else "available"}
+    out = {"pixel_spacing_mm": None if px is None else round(px, 4),
+           "mm_outputs": "mm_unavailable" if reasons else "available", **out}
     if reasons:
         out.update(reason=reasons[0], reasons=reasons)
     if scale_reasons:
@@ -513,8 +524,11 @@ def _tech_sidecar(it: SRC.Item, manifest: Manifest, orientation: dict[str, Any] 
            "MagneticFieldStrength": a.get("field_T"), "MRAcquisitionType": a.get("acquisition")}
     if manifest.format == "image_2d" and orientation:
         o = manifest.data["orientation_2d"]
+        # the declared size and matrix let the exporter recheck the width; the file is in pixel
+        # units and its angles assume square pixels (decision 2026-11-08, items 1 and 2)
         doc.update({"Orientation2D": {"image_right": orientation["image_right"], "image_down": orientation["image_down"]},
-                    "PixelSpacingDeclared": o.get("pixel_spacing_mm"), "OrientationVerified": o["verified"]})
+                    "PixelSpacingDeclared": o.get("pixel_spacing_mm"), "ImageMatrixDeclared": o.get("image_matrix"),
+                    "AspectAssumedSquare": True, "OrientationVerified": o["verified"]})
     return {k: v for k, v in doc.items() if v is not None}
 
 
@@ -531,10 +545,9 @@ def _write_image_item(it: SRC.Item, root: Path, dest: Path, manifest: Manifest) 
         with SRC.open_image(root / it.rel_paths[0]) as im:
             # grey levels as stored; colour exports (screenshots) are reduced to luminance
             arr = np.asarray(im if im.mode in ("L", "I;16", "I;16B", "I", "F") else im.convert("L"))
-        # without a declared pixel size the affine is in pixel units: written with the unit
-        # "unknown", never as 1 mm (decision 2026-11-06, item 1)
-        save_nifti(target, arr.T[..., None], np.asarray(it.geometry["affine"]),
-                   spacing_known=bool(manifest.data["orientation_2d"].get("pixel_spacing_mm")))
+        # a 2D export is written in pixel units with the unit "unknown": a declared pixel size
+        # serves only the width check (decisions 2026-11-06 and 2026-11-08, item 1), never 1 mm
+        save_nifti(target, arr.T[..., None], np.asarray(it.geometry["affine"]), spacing_known=False)
     (out_dir / f"{it.item_ref}.json").write_text(
         json.dumps(_tech_sidecar(it, manifest, orientation), indent=2) + "\n", encoding="utf-8")
     return [target]
@@ -819,11 +832,12 @@ def import_dataset(manifest_ref: str | Path, source: str | Path, out: str | Path
     if m.data["face_policy"] == "undecided":
         raise ImportBlocked("face policy of this dataset is undecided (decision requested): not imported")
     if (m.format == "image_2d" and m.data["access"] != "open"
-            and not m.data["orientation_2d"].get("pixel_spacing_mm")):
-        # Decision 2026-11-06, item 1: no anatomical scale; an unpublished 2D dataset without a
-        # declared pixel size is not imported at all (a published one is kept unmeasured)
-        raise ImportBlocked("an unpublished 2D dataset without a declared pixel size is not imported "
-                            "(decision 2026-11-06, item 1): ask the authors for the pixel size")
+            and not (m.data["orientation_2d"].get("pixel_spacing_mm") and m.data["orientation_2d"].get("image_matrix"))):
+        # Decisions 2026-11-06, item 1, and 2026-11-08, item 1: no anatomical scale; an
+        # unpublished 2D dataset is imported only with the pixel size and the image matrix its
+        # source states (the size is trusted only on a raster of that matrix)
+        raise ImportBlocked("an unpublished 2D dataset without a declared pixel size and image matrix is not "
+                            "imported (decisions 2026-11-06, item 1, and 2026-11-08, item 1): ask the authors for both")
     localizer = None
     if m.data["face_policy"] == "crop_to_joints":
         # Decision 2026-11-01, item 1: whole-head data only as crops of the TMJ regions, from a
@@ -1007,7 +1021,8 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
             infos = []
             for p in paths:
                 info = _face_one(p, refs.get(_ref_key(it)), face_rule, n_dims, it.attrs.get("plane"),
-                                 published=m.data["access"] == "open")
+                                 published=m.data["access"] == "open",
+                                 pixel_mm_2d=it.geometry.get("declared_pixel_mm_trusted") if n_dims == 2 else None)
                 infos.append(info)
                 face_basis[info["basis"]] += 1
                 if info["action"] == "exclude":
@@ -1130,7 +1145,10 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
                                  "split": assignment.get(it.subject_key), "attributes": it.attrs,
                                  "declared": {k: v for k, v in it.declared.items() if v is not None},
                                  "detected": {k: v for k, v in it.detected.items() if v is not None},
-                                 "plane_geometry": {k: it.geometry.get(k) for k in ("plane", "obliquity_deg", "center_lps_mm")
+                                 # aspect_assumed_square: a 2D export, whose angles assume square
+                                 # pixels (decision 2026-11-08, item 2)
+                                 "plane_geometry": {k: it.geometry.get(k) for k in ("plane", "obliquity_deg", "center_lps_mm",
+                                                                                   "aspect_assumed_square")
                                                     if it.geometry.get(k) is not None},
                                  "face": face, "mm": mm_by_item.get(it.item_ref),
                                  "localize": it.localize,
@@ -1170,14 +1188,23 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
     limitations = []
     if m.status != "verified_layout":
         limitations.append(f"manifest_{m.status}")
+    acceptance_reasons: list[str] = []
     if m.format == "image_2d":
         o = m.data["orientation_2d"]
         if not o["verified"]:
             limitations.append("orientation_2d_not_verified")
         if not o.get("pixel_spacing_mm"):
             limitations.append("pixel_spacing_unknown_mm_outputs_not_assessable")
-    if m.format != "dicom_tree":
-        # H5 (decision 2026-11-06, item 1): the scale cannot be traced to an original MR image
+        elif not o.get("image_matrix"):
+            # the declared size is trusted only on a raster of the declared matrix (2026-11-08, item 1)
+            limitations.append("image_matrix_not_declared_width_not_checked")
+        # decision 2026-11-08, item 2: angles on a 2D export assume square pixels (band 7 deg) and
+        # such images enter no acceptance criterion
+        limitations.append("aspect_assumed_square_not_in_acceptance")
+        acceptance_reasons.append("aspect_assumed_square")
+    if m.format == "image_2d" or (m.format == "nifti" and not m.data["source"].get("dicom_tags")):
+        # H5 (decisions 2026-11-06 and 2026-11-08, item 1): the scale cannot be traced to an
+        # original MR image (a NIfTI can, through its dcm2niix JSON or DICOM tags)
         limitations.append("mm_outputs_need_original_mr_dicom")
     if not ocr and m.format != "image_2d":
         limitations.append("pixel_text_not_screened")
@@ -1272,6 +1299,9 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
             "gate_stage1": {"labelled_tmj_cohort": labelled, "all_series_classified": all_classified,
                             "zero_phi_leaks": leaks == 0, "met": not reasons, "reasons": reasons},
             "intended_use": list(m.data["use"]),
+            # whether this dataset may enter an acceptance criterion at all (decision 2026-11-08,
+            # item 2); the safety gate refuses a dataset that may not (integrity._bind_safety_metric)
+            "acceptance": {"eligible": not acceptance_reasons, "reasons": list(acceptance_reasons)},
             "limitations": limitations + ([qa_note] if qa_note else []),
         }
 

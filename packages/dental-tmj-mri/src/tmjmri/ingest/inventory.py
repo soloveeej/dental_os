@@ -69,14 +69,15 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str, stack_key: 
     if desc_side:
         strong.append((desc_side, "description"))
     centers = [C.frame_center(f) for f in frames]
-    xs = [float(c[0]) for c in centers if c is not None]
+    with_center = [i for i, c in enumerate(centers) if c is not None]    # indices of xs into frames
+    xs = [float(centers[i][0]) for i in with_center]
     extents = [e for e in (C.frame_x_extent(f) for f in frames) if e is not None]
     x_extent = (min(e[0] for e in extents), max(e[1] for e in extents)) if extents else None
     subseries: list[dict[str, Any]] = []
     split = L.split_by_gap(xs, min_size=2) if not loc else None
     if split:
         for idx, side in ((split[0], "R"), (split[1], "L")):  # larger x = patient left
-            pts = [centers[i] for i in idx]
+            pts = [centers[with_center[i]] for i in idx]
             mean = [round(float(sum(p[k] for p in pts) / len(pts)), 2) for k in range(3)]
             subseries.append({"side": side, "n_slices": len(idx), "center_lps_mm": mean})
         strong.append(("bilateral", "geometry_relative"))
@@ -131,7 +132,8 @@ def _series_record(key: tuple, headers: list[FileHeader], salt: str, stack_key: 
         "side": {"value": "unknown", "method": "none", "evidence": [], "conflict": False},
         "mouth": mouth,
         "geometry": geom,
-        "mm_scale": C.mm_scale(headers, frames),
+        "mm_scale": C.mm_scale(headers, frames, stacks=[[with_center[k] for k in part] for part in split]
+                               if split else None),
         "subseries": subseries,
         "qc": {"gates_failed": failed, "flags": flags + (["localizer"] if loc else [])},
         "needs_confirmation": extra_confirm,

@@ -20,7 +20,7 @@ from .rules import RuleSet
 from .rules import aggregate, criteria
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.3.0"          # tmj_findings (0.3.0: decision 2026-11-03, rules 0.4.0)
+SCHEMA_VERSION = "0.4.0"          # tmj_findings (0.3.0: decision 2026-11-03; 0.4.0: aspect_assumed_square, 2026-11-08)
 FLAGS_SCHEMA_VERSION = "0.4.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
@@ -52,6 +52,8 @@ class ClosedSlice:
     # why it could not be placed (reference_note); recorded, not used for the angle (item 1)
     shaefer_point_lps_mm: list[float] | None = None
     shaefer_point_note: str | None = None
+    # a 2D export: its angles assume square pixels -> the 7 deg band (decision 2026-11-08, item 2)
+    aspect_assumed_square: bool = False
 
 
 @dataclass
@@ -204,7 +206,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     primary = rules.param("primary_reference_method")
     for i, s in enumerate(j.closed_slices):
         if s.visibility == "visible":
-            pb = criteria.pb_assess(s.pb_angles, rules, s.pb_tangent_offset_deg)
+            pb = criteria.pb_assess(s.pb_angles, rules, s.pb_tangent_offset_deg, s.aspect_assumed_square)
         else:
             pb = criteria.PbResult("not_identified", {}, dict(s.pb_angles), (), primary)
         d = rules.decide("disc_closed_slice", visibility=s.visibility, pb=pb.criterion, iz=s.iz)
@@ -221,7 +223,8 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
             "shaefer_reference_point_lps_mm": s.shaefer_point_lps_mm,
             "shaefer_reference_note": s.shaefer_point_note,
             "pb_criterion": pb.criterion, "pb_borderline": pb.borderline, "iz_criterion": s.iz,
-            "condyle_radius_mm": s.condyle_radius_mm, "category": d["category"], "rule_id": d.rule_id,
+            "condyle_radius_mm": s.condyle_radius_mm, "aspect_assumed_square": s.aspect_assumed_square,
+            "category": d["category"], "rule_id": d.rule_id,
         })
         if s.role == "central" and central_pb is None:
             central_pb = (pb, s)

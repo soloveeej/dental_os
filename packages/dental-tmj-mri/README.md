@@ -9,13 +9,18 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 > Personal, non-commercial use (`docs/assumptions.md`, item 11). Private repository: no licence
 > is granted.
 
-## Status: stage 1, part A (2026-11-05)
+**Where the code lives:** since 2026-11-05 this module is the package `packages/dental-tmj-mri`
+of the monorepo `dental_os` (decision 2026-11-08, item 5); there is no separate repository.
+Commits for it carry the prefix `tmj:`.
+
+## Status: stage 1, part A (2026-11-08)
 
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
 (`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
-(ADR-0011) and the decisions of 2026-11-05 and 2026-11-06 (ADR-0012, ADR-0013) applied. Done,
-with tests (305 passing on Python 3.11 with the locked versions and on 3.13):
+(ADR-0011) and the decisions of 2026-11-05, 2026-11-06 and 2026-11-08 (ADR-0012, ADR-0013,
+ADR-0014) applied. Done, with tests (320 passing on Python 3.11 with the locked versions and on
+3.13):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -39,9 +44,14 @@ with tests (305 passing on Python 3.11 with the locked versions and on 3.13):
   given `ddwor = false` have a point estimate ≤ 2 % and a one-sided 95 % exact upper bound
   ≤ 5 % (at least 59 / 93 / 124 patients with 0 / 1 / 2 misses). tmj_flags carry
   `null_means: not_cleared`: null never clears a joint.
-- **Millimetres only from a scale the DICOM vouches for** (H5, decision 2026-11-06, item 1):
-  an original MR image with consistent pixel tags; a missing PixelSpacing is unknown, never
-  1.0, and an image of unknown size is written with the unit "unknown".
+- **Millimetres only from a scale the DICOM vouches for** (H5, decisions 2026-11-06 and
+  2026-11-08): an original MR image whose pixel tags agree (UIDs exactly; orientation 0.5°,
+  pixel size 1 %, slice step 5 %), or a NIfTI whose dcm2niix JSON or DICOM tags match it
+  within the same tolerances; a missing PixelSpacing is unknown, never 1.0, and an image of
+  unknown size is written with the unit "unknown". 2D exports are written in pixel units:
+  their declared size counts only for the width check and only on a raster of the declared
+  image matrix; their angles assume square pixels (band 7°) and they enter no acceptance
+  criterion.
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
   affine registration to a whole-head template with the two joint boxes defined once on the
   temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
@@ -52,13 +62,14 @@ with tests (305 passing on Python 3.11 with the locked versions and on 3.13):
 - **Reformatting** of 3D series onto (oblique) sagittal / coronal planes given the condyle axis
   (`ingest/reformat.py`).
 
-- **Clinical definitions v2.4** (`docs/clinical-definitions.md`), approved by the clinician on
+- **Clinical definitions v2.5** (`docs/clinical-definitions.md`), approved by the clinician on
   2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010), clarification 3
   of 2026-11-03 (ADR-0011: Table 2 of Ahmad & Schiffman 2016 as the source of the disc and
   binary-effusion definitions), the safety metric of 2026-11-05 and 2026-11-06 and the rule
-  for a missing pixel size (ADR-0012, ADR-0013), the amendments
+  for a missing pixel size (ADR-0012, ADR-0013), the 7° band for square pixels assumed
+  (ADR-0014), the amendments
   of 2026-10-29 and literature checks of 2026-10-30, 2026-10-31 and 2026-11-05.
-- **Rule engine**: `src/tmjmri/rules/tmj_rules.yaml` (rules 0.4.0) — 11 decision tables, 92
+- **Rule engine**: `src/tmjmri/rules/tmj_rules.yaml` (rules 0.5.0) — 11 decision tables, 92
   rules, every rule sourced; load-time proof that every input combination is covered and no
   rule is shadowed; no pending [PARAM]; preliminary values marked `provisional`; the
   configuration's SHA-256 and the provisional parameters are written into every report.

@@ -52,13 +52,15 @@ series; DVC tracking.
    (`face_cut_would_cross_joint_box`); with boxes centred on the joints the margin is
    35 − 25 = 10 mm (ADR-0012, "Geometry of the cut"). Without a joint reference the face
    cannot be placed and the volume is excluded. A single 2D image is not defaced: with a
-   declared pixel size, an image wider than 200 mm (oblique-sagittal) or 240 mm (coronal,
-   axial) is excluded and a pixel > 0.7 mm excludes it; the checks are automatic and the QA
+   declared pixel size on a raster of the declared image matrix (decision 2026-11-08, item 1;
+   ADR-0014 — otherwise a downscaled export would halve the width), an image wider than
+   200 mm (oblique-sagittal) or 240 mm (coronal, axial) is excluded; an unpublished image whose
+   raster is not the declared matrix is excluded; a declared pixel > 0.7 mm excludes it; the checks are automatic and the QA
    sheet never blocks (decision 2026-11-03, item 4; ADR-0011; until then a 2D dataset waited
    for a checked QA sheet). Without a pixel size a 2D image is kept unmeasured only when the
    dataset is published (decision 2026-11-05, item 3); an unpublished 2D dataset without a
-   pixel size is not imported at all — no anatomical scale (decision 2026-11-06, item 1;
-   ADR-0013). No dataset is exempt, public ones included (decision 2026-11-01).
+   pixel size and image matrix is not imported at all — no anatomical scale (decisions
+   2026-11-06 and 2026-11-08, item 1; ADR-0013, ADR-0014). No dataset is exempt, public ones included (decision 2026-11-01).
    Whole-head data without TMJ series (IXI) take `face_policy: crop_to_joints`: imported only
    as crops of the joint boxes from a joint localization with automatic QA (`localize/`,
    ADR-0011, item 6; `--joint-template`); while the QA thresholds are pending the import is
@@ -86,11 +88,16 @@ series; DVC tracking.
    never 1.0: the series is excluded rather than given an invented size; decision 2026-11-06,
    item 1), NIfTI only with an sform or qform, masks only with integer values on the image
    grid (axis flips and permutations are reoriented exactly; anything else excludes the item,
-   labels are never resampled). An image whose pixel size is unknown (a published 2D export
-   without one, a NIfTI source with no spatial unit) is written with the unit "unknown" and is
-   never measured in mm. **Millimetre outputs** (H5; ADR-0013): only from a DICOM series that
-   is an original MR image with consistent pixel-geometry tags (`mm_scale` of the inventory);
-   2D exports and NIfTI sources give `mm_unavailable`. With `--ocr` the written
+   labels are never resampled). An image whose pixel size is unknown (a NIfTI source with no
+   spatial unit) and every 2D export (its declared size serves only the width check) are
+   written with the unit "unknown" and never measured in mm. **Millimetre outputs** (H5;
+   ADR-0013, ADR-0014): only from a DICOM series that is an original MR image whose
+   pixel-geometry tags agree (UIDs exactly; orientation 0.5°, pixel size 1 %, slice step 5 %;
+   `mm_scale` of the inventory), or from a NIfTI whose dcm2niix JSON or DICOM tags
+   (`source.dicom_tags`) show an original MR image and match the file within the same
+   tolerances; 2D exports and NIfTI sources without tags give `mm_unavailable`. Angles on 2D
+   exports assume square pixels (`aspect_assumed_square`, band 7°) and their datasets are not
+   eligible for any acceptance criterion (data card `acceptance`). With `--ocr` the written
    pixels are screened and a suspected item is excluded; a 2D dataset passes the gate only after
    this screen.
 8. **Content hashes instead of DVC** — accepted on 2026-11-01 with four conditions

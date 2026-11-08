@@ -192,14 +192,21 @@ def _face_folder(tmp_path: Path, items: list[dict], images: dict[str, tuple[np.n
 
 
 def test_exporter_checks_2d_width_every_frame_and_unlisted_images(tmp_path):
-    aff2d = np.diag([0.7, 0.7, 1.0, 1.0])
+    aff2d = np.eye(4)                       # a 2D export is written in pixel units (2026-11-08, item 1)
     wide = {"item_ref": "w", "excluded": None, "outputs": ["images/p/w.nii.gz"],
             "attributes": {"plane": "oblique_sagittal"}, "face": {"basis": "single_2d_slice", "risk": "no"}}
     folder = _face_folder(tmp_path / "a", [wide], {"images/p/w.nii.gz": (np.ones((320, 240, 1), np.int16), aff2d)})
+    sidecar = folder / "images" / "p" / "w.json"
+    sidecar.write_text(json.dumps({"PixelSpacingDeclared": 0.7, "ImageMatrixDeclared": [320, 240]}), encoding="utf-8")
     assert [p.split(":")[0] for p in CL._face_problems(folder)] == ["face_risk_2d"]     # 224 mm > 200 mm
     wide["attributes"]["plane"] = "coronal"
     (folder / "items.jsonl").write_text(json.dumps(wide) + "\n", encoding="utf-8")
     assert CL._face_problems(folder) == []                                              # within 240 mm
+    # a raster other than the declared matrix: the size is not trusted, the width unknown
+    sidecar.write_text(json.dumps({"PixelSpacingDeclared": 0.7, "ImageMatrixDeclared": [640, 480]}), encoding="utf-8")
+    assert [p.split(":")[0] for p in CL._face_problems(folder)] == ["face_risk_2d"]     # unpublished: unknown
+    assert CL._face_problems(folder, published=True) == []                              # published: kept unmeasured
+    sidecar.write_text(json.dumps({"PixelSpacingDeclared": 0.7, "ImageMatrixDeclared": [320, 240]}), encoding="utf-8")
     save_nifti(folder / "images" / "p" / "orphan.nii.gz", np.zeros((4, 4, 1), np.int16), aff2d)
     assert [p.split(":")[0] for p in CL._face_problems(folder)] == ["file_not_in_items"]
     # 4D: the face left in the second frame only

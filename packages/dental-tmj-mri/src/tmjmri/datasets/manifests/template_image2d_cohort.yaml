@@ -36,7 +36,12 @@ attributes:
 orientation_2d:
   image_right: anterior
   image_down: inferior
-  pixel_spacing_mm: null              # unknown -> every mm output of this dataset is not assessable
+  # The images are written in pixel units: a declared pixel size serves only the width (face)
+  # check, and only on a raster of the declared matrix [columns, rows] (decision 2026-11-08,
+  # item 1). An unpublished dataset is imported only with both (ask the authors). Angles on
+  # 2D exports assume square pixels: band 7 deg, never in an acceptance criterion (item 2).
+  pixel_spacing_mm: null
+  image_matrix: null
   verified: false
 labels:
   level: image

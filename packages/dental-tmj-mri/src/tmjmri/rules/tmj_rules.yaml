@@ -2,8 +2,8 @@
 #
 # This file is the executable form of docs/clinical-definitions.md (section 4 of the
 # project prompt, the amendments approved on 2026-10-29 and the decisions of 2026-10-31,
-# 2026-11-01 and 2026-11-03, see docs/adr/0006, 0008, 0010 and 0011). It is meant to be read and edited by the
-# clinician. Every change must bump rules_version and be recorded in the changelog at the
+# 2026-11-01, 2026-11-03 and 2026-11-08, see docs/adr/0006, 0008, 0010, 0011 and 0014). It is
+# meant to be read and edited by the clinician. Every change must bump rules_version and be recorded in the changelog at the
 # bottom of this file. Its SHA-256 is written into every report.
 #
 # How the engine reads it (src/tmjmri/rules/engine.py):
@@ -19,12 +19,12 @@
 #   * flags    - reason codes attached to a decision; "needs_review" routes the item to
 #                the clinician.
 
-rules_version: "0.4.0"
+rules_version: "0.5.0"
 
 approval:
   status: approved_with_provisional_items
   approved_by: clinician
-  approved_on: "2026-11-03"
+  approved_on: "2026-11-08"
   note: >-
     Clinical-definitions v2.2: open questions 1-8 decided on 2026-10-31
     (docs/inputs/decisions-2026-10-31.md); the four follow-up points resolved on 2026-11-01
@@ -34,7 +34,9 @@ approval:
     secondary perpendicular translated to the condylar centre; the line to the posterior
     band and its tangent control; the register of our assumptions; the pseudocyst size by
     the structure of the criteria; Larheim 2001a grade names confirmed by secondary sources.
-    Values marked provisional and rules marked provisional are preliminary.
+    Decision of 2026-11-08, item 2 (docs/inputs/decisions-2026-11-08.md): the band of 7 deg
+    for slices whose pixel aspect is assumed square. Values marked provisional and rules
+    marked provisional are preliminary.
 
 params:
   pb_anterior_limit_deg:
@@ -113,6 +115,18 @@ params:
       (decision 2026-11-03, item 2). Basis (assumption 17): 1 pixel (0.5 mm) tangential at a
       condylar radius of 5 mm is about 5.7 deg; to be replaced by the empirical spread of the
       ensemble when data exist.
+  angle_uncertainty_deg_aspect_assumed:
+    value: 7.0
+    unit: deg
+    status: approved
+    provisional: true
+    source: >-
+      Decision 2026-11-08, item 2: replaces angle_uncertainty_deg (in the borderline bands and
+      the tangent control) on a slice whose pixel aspect is assumed square (a 2D export, flag
+      aspect_assumed_square). Basis given by the clinician: the pixel size may be wrong by a
+      factor, the aspect ratio by a few percent at most; a 10 % stretch moves an angle near
+      15 deg by about 1.4 deg. Such images enter no acceptance criterion. Provisional with the
+      band it widens.
   lateral_variant_max_deg:
     value: 30.0
     unit: deg
@@ -724,6 +738,14 @@ tables:
         source: "Some routing findings not assessed"
 
 changelog:
+  - version: "0.5.0"
+    date: "2026-11-08"
+    change: >-
+      Decision of 2026-11-08, item 2 (ADR-0014): new param angle_uncertainty_deg_aspect_assumed
+      = 7 deg (approved, provisional), used instead of angle_uncertainty_deg in the borderline
+      bands around 15 and 10 deg and in the tangent control on a slice whose pixel aspect is
+      assumed square (a 2D export); such a slice carries the reason aspect_assumed_square.
+      Tables and the other params unchanged.
   - version: "0.4.0"
     date: "2026-11-05"
     change: >-

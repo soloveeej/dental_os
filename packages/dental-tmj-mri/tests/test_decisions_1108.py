@@ -1,0 +1,367 @@
+"""Decisions of 2026-11-08 (answers to the questions of ADR-0013). SYNTHETIC data only."""
+
+from __future__ import annotations
+
+import json
+import math
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+from pydicom.uid import generate_uid
+
+from synthetic_dicom import SeriesSpec, StudySpec, standard_bilateral_study, write_series, write_study
+from test_datasets import _image2d_cohort, _image2d_manifest, _manifest, _prov, _write_manifest
+from test_datasets_provenance import _wide_2d_cohort
+from test_decisions_1106 import _edit, _series_dir
+from tmjmri import assemble as A
+from tmjmri import examples as EX
+from tmjmri import validation as V
+from tmjmri.datasets.imageio import nifti_header_facts
+from tmjmri.datasets.importer import ImportBlocked, import_dataset
+from tmjmri.datasets.integrity import DatasetIntegrityError, _bind_safety_metric, verify_dataset, verify_model_card
+from tmjmri.ingest import classify as C
+from tmjmri.ingest.inventory import build_inventory
+from tmjmri.rules import criteria
+from tmjmri.rules.engine import load_rules
+from tmjmri.schemas import validation_errors
+
+needs_dcm2niix = pytest.mark.skipif(shutil.which("dcm2niix") is None, reason="dcm2niix not installed")
+
+
+def _rotate(v, axis, deg):
+    """Rodrigues: v rotated about a unit axis by deg."""
+    v, k = np.asarray(v, float), np.asarray(axis, float) / np.linalg.norm(axis)
+    a = math.radians(deg)
+    return v * math.cos(a) + np.cross(k, v) * math.sin(a) + k * np.dot(k, v) * (1 - math.cos(a))
+
+
+def _rotated_iop(iop, deg):
+    """IOP turned in its own plane: the slice normal and the slice positions stay."""
+    r, c = np.asarray(iop[:3], float), np.asarray(iop[3:], float)
+    n = np.cross(r, c)
+    return [float(x) for x in list(_rotate(r, n, deg)) + list(_rotate(c, n, deg))]
+
+
+# ------------------------------------------------------------------ item 3: tolerances, UIDs exactly
+def _scale(tmp_path: Path, name: str, change=None, number: int = 9) -> dict:
+    """mm_scale of one series of the standard study (9: left open-mouth PD) after a change."""
+    spec, _ = standard_bilateral_study("siemens")
+    folder = tmp_path / name
+    write_study(spec, folder)
+    if change is not None:
+        _edit(_series_dir(folder, number), change)
+    doc, _ = build_inventory(folder, salt="t")
+    assert not validation_errors("series_inventory", doc)
+    return {s["series_number"]: s for s in doc["studies"][0]["series"]}[number]["mm_scale"]
+
+
+def _one_file(index, edit):
+    return lambda i, ds: edit(ds) if i == index else None
+
+
+def test_numeric_tags_are_compared_within_tolerances(tmp_path):
+    trusted = {"trusted": True, "reasons": []}
+    # pixel size within 1 % of the series median (the median of 7 frames stays 0.5)
+    assert _scale(tmp_path, "px_ok", _one_file(3, lambda ds: setattr(ds, "PixelSpacing", [0.5, 0.5045]))) == trusted
+    assert _scale(tmp_path, "px_bad", _one_file(3, lambda ds: setattr(ds, "PixelSpacing", [0.5, 0.506]))) == {
+        "trusted": False, "reasons": ["pixel_spacing_inconsistent"]}
+    # orientation within 0.5 deg of the first frame
+    turn = lambda deg: _one_file(3, lambda ds: setattr(ds, "ImageOrientationPatient",  # noqa: E731
+                                                        _rotated_iop(ds.ImageOrientationPatient, deg)))
+    assert _scale(tmp_path, "iop_ok", turn(0.3)) == trusted
+    assert _scale(tmp_path, "iop_bad", turn(1.0)) == {"trusted": False, "reasons": ["orientation_inconsistent"]}
+
+    # slice step within 5 % of the median step (3 mm here): one slice moved along the normal
+    def shift(frac):
+        def edit(ds):
+            iop = np.asarray(ds.ImageOrientationPatient, float)
+            n = np.cross(iop[:3], iop[3:])
+            ds.ImagePositionPatient = [float(x) for x in np.asarray(ds.ImagePositionPatient, float) + n * 3.0 * frac]
+        return _one_file(3, edit)
+
+    assert _scale(tmp_path, "step_ok", shift(0.02)) == trusted
+    assert _scale(tmp_path, "step_bad", shift(0.10)) == {"trusted": False, "reasons": ["slice_step_inconsistent"]}
+    # SpacingBetweenSlices, when present, within 5 % of the median step
+    sbs = lambda v: lambda i, ds: setattr(ds, "SpacingBetweenSlices", v)  # noqa: E731
+    assert _scale(tmp_path, "sbs_ok", sbs(3.09)) == trusted
+    assert _scale(tmp_path, "sbs_bad", sbs(3.3)) == {"trusted": False, "reasons": ["slice_step_tag_mismatch"]}
+
+
+def test_uids_are_compared_exactly(tmp_path):
+    other = _one_file(2, lambda ds: setattr(ds, "FrameOfReferenceUID", generate_uid()))
+    assert _scale(tmp_path, "for_other", other) == {"trusted": False, "reasons": ["frame_of_reference_inconsistent"]}
+    gone = _one_file(2, lambda ds: delattr(ds, "FrameOfReferenceUID"))
+    assert _scale(tmp_path, "for_gone", gone) == {"trusted": False, "reasons": ["frame_of_reference_missing"]}
+    sop = _one_file(2, lambda ds: setattr(ds, "SOPClassUID", "1.2.840.10008.5.1.4.1.1.4.1"))   # enhanced MR UID
+    assert "sop_class_inconsistent" in _scale(tmp_path, "sop", sop)["reasons"]
+
+
+def test_the_slice_step_of_a_bilateral_series_is_checked_per_joint(tmp_path):
+    spec = SeriesSpec("PD_TSE_SAG_BILAT_CLOSED", joint_x=-50.0, bilateral_second_x=50.0, series_number=2)
+    write_study(StudySpec([spec]), tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    (series,) = doc["studies"][0]["series"]
+    assert len(series.get("subseries") or []) == 2                       # one stack per joint
+    assert series["mm_scale"] == {"trusted": True, "reasons": []}          # the gap between them is no step
+
+
+def test_a_frame_without_position_neither_breaks_the_joint_centres_nor_keeps_the_scale(tmp_path):
+    # found on the way: the indices into the slice positions were used as indices into the
+    # frames, so a frame without ImagePositionPatient broke the inventory (TypeError) or moved
+    # the centre of a joint of a bilateral series to the wrong frames
+    import pydicom
+
+    spec = SeriesSpec("PD_TSE_SAG_BILAT_CLOSED", joint_x=-50.0, bilateral_second_x=50.0, series_number=2)
+    write_study(StudySpec([spec]), tmp_path / "in")
+    files = sorted((tmp_path / "in").rglob("*.dcm"))
+    first_right = min(files, key=lambda f: float(pydicom.dcmread(f).ImagePositionPatient[0]))
+    ds = pydicom.dcmread(first_right)
+    del ds.ImagePositionPatient
+    ds.save_as(first_right, enforce_file_format=True)
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    (series,) = doc["studies"][0]["series"]
+    centres = {s["side"]: s["center_lps_mm"] for s in series["subseries"]}
+    assert centres["R"][0] < -45.0 and centres["L"][0] == pytest.approx(50.0, abs=0.01)
+    assert series["mm_scale"] == {"trusted": False, "reasons": ["position_missing"]}   # its step is unknown
+
+
+# ------------------------------------------------------------------ item 1: NIfTI from DICOM gives mm
+def _tags_case():
+    """A NIfTI geometry as dcm2niix writes it (j axis flipped, pixdim float32) and its tags."""
+    row = np.array([0.34202, -0.939693, 0.0])
+    col = np.array([0.0, 0.0, -1.0])
+    normal = np.cross(row, col)
+    px, step = np.float32(0.4688), np.float32(3.3)
+    aff = np.eye(4)
+    aff[:3, 0], aff[:3, 1], aff[:3, 2] = row * float(px), -col * float(px), normal * float(step)
+    tags = {"Modality": "MR", "SOPClassUID": "1.2.840.10008.5.1.4.1.1.4", "ImageType": "ORIGINAL\\PRIMARY\\M\\ND",
+            "ImageOrientationPatient": [float(v) for v in list(row) + list(col)], "PixelSpacing": [0.4688, 0.4688],
+            "Rows": 48, "Columns": 40, "SpacingBetweenSlices": 3.3}
+    return tags, aff, (40, 48, 7)
+
+
+def test_a_nifti_scale_is_trusted_from_matching_dicom_tags():
+    tags, aff, shape = _tags_case()
+    assert float(np.float32(0.4688)) != 0.4688                           # why exact comparison fails (item 3)
+    full = ["provenance", "orientation", "pixel_spacing", "matrix", "slice_step"]
+    assert C.nifti_scale_from_tags(tags, aff, shape, True) == {"trusted": True, "reasons": [], "checks": full}
+
+    def reasons(**change):
+        t = {k: v for k, v in {**tags, **change}.items() if v is not None}
+        return C.nifti_scale_from_tags(t, aff, shape, True)["reasons"]
+
+    assert reasons(ImageType=["DERIVED", "SECONDARY"]) == ["not_original_image"]
+    assert reasons(ImageType=None) == ["image_type_missing"]
+    assert reasons(Modality="CT") == ["not_mr_image"]
+    assert reasons(Modality=None, SOPClassUID=None) == ["modality_missing"]
+    assert reasons(Modality=None) == []                                   # the SOP class alone is enough
+    iop = tags["ImageOrientationPatient"]
+    assert reasons(ImageOrientationPatient=_rotated_iop(iop, 0.3)) == []
+    assert reasons(ImageOrientationPatient=_rotated_iop(iop, 1.0)) == ["orientation_mismatch"]
+    assert reasons(ImageOrientationPatient=None) == ["orientation_missing"]
+    assert reasons(PixelSpacing=[0.4688 * 1.008, 0.4688]) == []           # within 1 %
+    assert reasons(PixelSpacing=[0.5, 0.5]) == ["pixel_spacing_mismatch"]
+    assert reasons(Rows=40, Columns=48) == ["matrix_mismatch"]
+    assert reasons(SpacingBetweenSlices=3.4) == []                         # 3 %
+    assert reasons(SpacingBetweenSlices=3.0) == ["slice_step_tag_mismatch"]
+    assert C.nifti_scale_from_tags(None, aff, shape, True)["reasons"] == ["dicom_tags_missing"]
+    assert "nifti_unit_unknown" in C.nifti_scale_from_tags(tags, aff, shape, False)["reasons"]
+    # a dcm2niix JSON: list ImageType, ImageOrientationPatientDICOM, no PixelSpacing or matrix
+    d2n = {"Modality": "MR", "ImageType": ["ORIGINAL", "PRIMARY", "M", "ND", "MAGNITUDE"],
+           "ImageOrientationPatientDICOM": [round(v, 6) for v in iop], "SpacingBetweenSlices": 3.3}
+    assert C.nifti_scale_from_tags(d2n, aff, shape, True) == {
+        "trusted": True, "reasons": [], "checks": ["provenance", "orientation", "slice_step"]}
+
+
+def _dcm2niix_cohort(tmp_path: Path, root: Path) -> None:
+    """Two patients x two joints: synthetic DICOM series converted by dcm2niix (NIfTI + JSON)."""
+    for pid in ("A01", "A02"):
+        for side, x in (("R", -50.0), ("L", 50.0)):
+            spec = SeriesSpec(f"PD_TSE_SAG_{side}_CLOSED", joint_x=x, rows=40, cols=40, n_slices=6,
+                              extra={"SpacingBetweenSlices": 3.0})
+            dicom = tmp_path / "dicom" / f"{pid}_{side}"
+            write_series(spec, StudySpec([spec], patient_id=pid, patient_name=pid), dicom)
+            (root / "images").mkdir(parents=True, exist_ok=True)
+            subprocess.run(["dcm2niix", "-z", "y", "-f", f"{pid}_{side}", "-o", str(root / "images"), str(dicom)],
+                           check=True, capture_output=True)
+
+
+@needs_dcm2niix
+def test_import_takes_mm_from_a_nifti_whose_dcm2niix_json_matches(tmp_path):
+    src = tmp_path / "src"
+    _dcm2niix_cohort(tmp_path, src)
+    sidecar = lambda stem: src / "images" / f"{stem}.json"  # noqa: E731
+    doc = json.loads(sidecar("A01_R").read_text())
+    doc["ImageType"] = ["DERIVED", "SECONDARY"]
+    sidecar("A01_R").write_text(json.dumps(doc))
+    doc = json.loads(sidecar("A01_L").read_text())
+    doc["ImageOrientationPatientDICOM"] = _rotated_iop(doc["ImageOrientationPatientDICOM"], 1.0)
+    sidecar("A01_L").write_text(json.dumps(doc))
+    sidecar("A02_L").unlink()
+    data = _manifest("template_nifti_masks", id="from_dicom", status="unverified_layout")
+    del data["source"]["masks"]
+    data["source"]["dicom_tags"] = {"path_regex": r"\.nii\.gz$", "replace": ".json"}
+    data["source"]["include"] = ["images/*"]                              # the JSON files are listed too
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
+    rows = {r["item_ref"]: r for r in map(json.loads, (res.out_dir / "items.jsonl").read_text().splitlines())}
+    assert res.card["counts"]["items"] == 4                               # the JSON files are not items
+    mm = sorted((r["mm"]["mm_outputs"], tuple(r["mm"].get("mm_scale_reasons", ())),
+                 tuple(r["mm"].get("scale_checks", ()))) for r in rows.values())
+    assert mm == [("available", (), ("provenance", "orientation", "slice_step")),
+                  ("mm_unavailable", ("dicom_tags_missing",), ()),
+                  ("mm_unavailable", ("not_original_image",), ("provenance", "orientation", "slice_step")),
+                  ("mm_unavailable", ("orientation_mismatch",), ("provenance", "orientation"))]
+    assert "mm_outputs_need_original_mr_dicom" not in res.card["limitations"]
+    assert res.card["acceptance"] == {"eligible": True, "reasons": []}
+    # only the technical keys of the JSON are read; nothing of it is written out
+    texts = [p.read_text(errors="ignore") for p in res.out_dir.rglob("*") if p.is_file() and p.suffix in (".json", ".jsonl", ".md")]
+    assert texts and not any("ConversionSoftware" in t or "PD_TSE_SAG" in t for t in texts)
+    # without dicom_tags the same NIfTI give no mm (decision 2026-11-06 unchanged for them)
+    del data["source"]["dicom_tags"]
+    data["id"], data["source"]["include"] = "from_dicom_no_tags", ["images/*.nii.gz"]
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out2", **_prov(tmp_path, src))
+    assert {json.loads(x)["mm"]["reason"] for x in (res.out_dir / "items.jsonl").read_text().splitlines()} == {
+        "scale_not_from_original_mr_dicom"}
+
+
+def test_dicom_tags_are_for_nifti_sources_only(tmp_path):
+    from tmjmri.datasets.manifest import manifest_errors
+
+    data = _manifest("template_image2d_cohort", id="x2d", status="unverified_layout")
+    data["source"]["dicom_tags"] = {"path_regex": r"\.png$", "replace": ".json"}
+    assert any("nifti sources only" in e for e in manifest_errors(data))
+    data = _manifest("template_nifti_masks", id="xn", status="unverified_layout")
+    data["source"]["dicom_tags"] = {"path_regex": "(", "replace": ".json"}
+    assert any("dicom_tags/path_regex" in e for e in manifest_errors(data))
+
+
+# ------------------------------------------------------------------ item 1: the declared 2D size and its matrix
+def test_the_declared_2d_size_counts_only_on_a_raster_of_the_declared_matrix(tmp_path):
+    src = tmp_path / "src"
+    _image2d_cohort(src)                                                   # 64 x 48 PNGs
+    data = yaml.safe_load(_image2d_manifest(tmp_path, "unpub", access="dua").read_text())
+    data["orientation_2d"].update(pixel_spacing_mm=0.5, image_matrix=[64, 48])
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 12
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {(r["face"]["basis"], r["face"]["declared_pixel_mm_for_width"]) for r in rows} == {("single_2d_slice", 0.5)}
+    # the file stays in pixel units: no mm, whatever the source declared
+    assert {(r["mm"]["pixel_spacing_mm"], tuple(r["mm"]["reasons"])) for r in rows} == {
+        (None, ("scale_not_from_original_mr_dicom",))}
+    assert not any(nifti_header_facts(p)["spacing_known"] for p in res.out_dir.rglob("*.nii.gz"))
+    sidecars = [json.loads(p.read_text()) for p in (res.out_dir / "images").rglob("*.json")]
+    assert all((s["PixelSpacingDeclared"], s["ImageMatrixDeclared"], s["AspectAssumedSquare"]) == (0.5, [64, 48], True)
+               for s in sidecars)
+    # another raster than the declared matrix (here a crop or a rescale: cannot be told apart)
+    data["id"], data["orientation_2d"]["image_matrix"] = "unpub_other", [128, 96]
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 0
+    assert {"reason": "raster_not_matching_declared_matrix", "count": 12} in res.card["exclusions"]
+
+
+def test_a_downscaled_export_cannot_pass_a_whole_head_field_as_a_joint(tmp_path):
+    # the clinician's example: 480 x 480 at 0.5 mm is a 240 mm field; exported at 240 x 240 it
+    # would measure 120 mm with the declared size
+    src = tmp_path / "src"
+    _wide_2d_cohort(src, (240, 240))
+    data = yaml.safe_load(_image2d_manifest(tmp_path, "head", access="dua").read_text())
+    data["orientation_2d"].update(pixel_spacing_mm=0.5, image_matrix=[480, 480])
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 0
+    assert {e["reason"] for e in res.card["exclusions"]} == {"raster_not_matching_declared_matrix"}
+    # published: kept, unmeasured (decision 2026-11-05, item 3), its size never used
+    data["id"], data["access"] = "head_pub", "open"
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {(r["face"]["basis"], r["face"]["declared_pixel_mm_for_width"]) for r in rows} == {
+        ("single_2d_slice_fov_unknown", None)}
+
+
+def test_an_image_matrix_needs_its_pixel_size(tmp_path):
+    from tmjmri.datasets.manifest import manifest_errors
+
+    data = _manifest("template_image2d_cohort", id="m", status="unverified_layout")
+    data["orientation_2d"]["image_matrix"] = [512, 512]
+    assert any("set pixel_spacing_mm too" in e for e in manifest_errors(data))
+    data["orientation_2d"]["image_matrix"] = [512]
+    assert manifest_errors(data)
+
+
+def test_an_unpublished_2d_dataset_needs_both_size_and_matrix(tmp_path):
+    src = tmp_path / "src"
+    _image2d_cohort(src)
+    data = yaml.safe_load(_image2d_manifest(tmp_path, "only_px", access="dua").read_text())
+    data["orientation_2d"]["pixel_spacing_mm"] = 0.5
+    with pytest.raises(ImportBlocked, match="image matrix"):
+        import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o", **_prov(tmp_path, src))
+    assert not (tmp_path / "o").exists()
+
+
+# ------------------------------------------------------------------ item 2: angles with square pixels assumed
+def test_square_pixels_assumed_widen_every_angle_band_to_7_degrees():
+    rules = load_rules()
+    assert rules.param("angle_uncertainty_deg_aspect_assumed") == 7.0
+    assert "angle_uncertainty_deg_aspect_assumed" in rules.provisional_params()
+    primary, secondary = rules.param("primary_reference_method"), rules.param("secondary_reference_method")
+
+    def pb(theta, sec=None, offset=None, aspect=False):
+        return criteria.pb_assess({primary: theta, secondary: sec}, rules, offset, aspect)
+
+    for theta in (21.0, 9.5):                                             # 6 and 5.5 deg from the 15 deg limit
+        assert not pb(theta).borderline and pb(theta, aspect=True).borderline
+    assert "aspect_assumed_square" in pb(21.0, aspect=True).reasons and "aspect_assumed_square" not in pb(21.0).reasons
+    assert "pb_tangent_line_disagrees" in pb(30.0, offset=6.0).reasons   # tangent control: 5 deg ...
+    assert "pb_tangent_line_disagrees" not in pb(30.0, offset=6.0, aspect=True).reasons   # ... or 7 deg
+    assert "drace_borderline" in pb(-16.5, aspect=True).reasons and "drace_borderline" not in pb(-16.5).reasons
+    assert pb(None, aspect=True).reasons == ("primary_method_not_computable", "aspect_assumed_square")
+
+
+def test_the_flag_reaches_the_findings_per_slice():
+    rules = load_rules()
+    j = EX.synthetic_ddwr_right()
+    for s in j.closed_slices:
+        s.aspect_assumed_square = True
+    out = A.assemble_joint(j, rules)
+    per_slice = out["disc_closed"]["per_slice"]
+    assert per_slice and all(s["aspect_assumed_square"] is True for s in per_slice)
+    assert "aspect_assumed_square" in out["disc_closed"]["reasons"]
+    plain = A.assemble_joint(EX.synthetic_ddwr_right(), rules)
+    assert all(s["aspect_assumed_square"] is False for s in plain["disc_closed"]["per_slice"])
+    assert not validation_errors("findings", EX.build_examples()["tmj_findings"])
+
+
+def test_2d_exports_enter_no_acceptance_criterion(tmp_path):
+    src = tmp_path / "src"
+    _image2d_cohort(src)
+    data = yaml.safe_load(_image2d_manifest(tmp_path, "pub2d").read_text())
+    data["labels"]["reference_standard"] = "consensus"
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
+    assert res.card["acceptance"] == {"eligible": False, "reasons": ["aspect_assumed_square"]}
+    assert "aspect_assumed_square_not_in_acceptance" in res.card["limitations"]
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert all(r["plane_geometry"]["aspect_assumed_square"] is True for r in rows)
+    v = verify_dataset(res.out_dir)
+    entry = {"dataset_id": v["dataset_id"], "dataset_sha256": v["dataset_sha256"],
+             "manifest_sha256": v["manifest_sha256"], "splits": ["external_test"]}
+    card = {"schema_version": "0.3.0", "model": {"name": "disc_position", "version": "0.0.1"},
+            "code": {"git_sha": "b" * 40, "git_dirty": False}, "datasets": [entry],
+            "intended_use": "research_use_only", "outputs": ["disc_position"],
+            "safety": {V.METRIC_KEY: V.ddwor_safety([(f"p{i}", "ddwor", "ddwor") for i in range(59)],
+                                                     datasets=[v["dataset_sha256"]])}}
+    with pytest.raises(DatasetIntegrityError, match="may not enter an acceptance criterion"):
+        verify_model_card(card, [res.out_dir])
+
+
+def test_a_card_without_the_acceptance_block_counts_as_not_eligible(tmp_path):
+    folder = tmp_path / "old"
+    folder.mkdir()
+    (folder / "data_card.json").write_text(json.dumps({"dataset": {"id": "old"}, "labels": {
+        "reference_standard": "consensus"}}), encoding="utf-8")
+    card = {"outputs": ["disc_position"], "datasets": [{"dataset_sha256": "a" * 64, "splits": ["external_test"]}],
+            "safety": {V.METRIC_KEY: {"datasets": ["a" * 64], "n_patients": 0}}}
+    with pytest.raises(DatasetIntegrityError, match="not declared"):
+        _bind_safety_metric(card, {"a" * 64: folder})

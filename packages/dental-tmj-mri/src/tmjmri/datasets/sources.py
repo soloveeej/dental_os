@@ -237,10 +237,38 @@ def _mask_for(rel: str, manifest: Manifest) -> str | None:
     return re.sub(spec["path_regex"], spec["replace"], rel)
 
 
+def tags_for(rel: str, manifest: Manifest) -> str | None:
+    """Path of the DICOM-tag JSON of a NIfTI source (``source.dicom_tags``), or None."""
+    import re
+
+    spec = manifest.data["source"].get("dicom_tags")
+    if not spec or not re.search(spec["path_regex"], rel):
+        return None
+    return re.sub(spec["path_regex"], spec["replace"], rel)
+
+
+def load_dicom_tags(root: Path, rel: str | None) -> tuple[dict[str, Any] | None, str | None]:
+    """The technical keys (``classify.DICOM_TAG_KEYS``) of one tag JSON, or why there are none.
+    Nothing else in the file is read; nothing of it is written out."""
+    import json
+
+    if rel is None or not (root / rel).is_file():
+        return None, "dicom_tags_missing"
+    try:
+        doc = json.loads((root / rel).read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None, "dicom_tags_unreadable"
+    if not isinstance(doc, dict):
+        return None, "dicom_tags_unreadable"
+    return {k: doc[k] for k in C.DICOM_TAG_KEYS if k in doc}, None
+
+
 def _file_items(root: Path, manifest: Manifest, salt: str, kind: str) -> tuple[list[Item], dict[str, int]]:
     rels = list_files(root, manifest.data["source"].get("include"), manifest.data["source"].get("exclude"))
     table_path = (manifest.data["source"].get("table") or {}).get("path")
     rels = [r for r in rels if r != table_path]
+    tag_files = {t for t in (tags_for(r, manifest) for r in rels) if t}
+    rels = [r for r in rels if r not in tag_files]
     masks = {m for m in (_mask_for(r, manifest) for r in rels) if m}
     rows, tspec = load_table(root, manifest)
     rx = manifest.path_regex
@@ -277,10 +305,11 @@ def _file_items(root: Path, manifest: Manifest, salt: str, kind: str) -> tuple[l
 
 
 def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item], dict[str, int]]:
-    from .imageio import _nib
+    from .imageio import _nib, nifti_header_facts
 
     nib = _nib()
     items, skipped = _file_items(root, manifest, salt, "volume")
+    with_tags = bool(manifest.data["source"].get("dicom_tags"))
     for it in items:
         img = nib.load(str(root / it.rel_paths[0]))
         if int(img.header["sform_code"]) == 0 and int(img.header["qform_code"]) == 0:
@@ -292,6 +321,13 @@ def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
         it.detected["plane"] = label
         it.geometry = {"plane": label, "obliquity_deg": round(obl, 2), "shape": list(shape),
                        "center_lps_mm": [round(float(v), 2) for v in pts.mean(axis=0)]}
+        if with_tags:
+            # a NIfTI converted from DICOM gives mm when its dcm2niix JSON or DICOM tags vouch for
+            # an original MR image and match the file (decision 2026-11-08, item 1; assumption 37)
+            tags, problem = load_dicom_tags(root, tags_for(it.rel_paths[0], manifest))
+            spacing_known = nifti_header_facts(root / it.rel_paths[0])["spacing_known"]
+            it.geometry["mm_scale"] = (C.nifti_scale_from_tags(tags, affine, shape, spacing_known) if tags is not None
+                                       else {"trusted": False, "reasons": [problem], "checks": []})
     return items, skipped
 
 
@@ -314,9 +350,21 @@ def orientation_for(orient: dict[str, Any], side: str | None) -> dict[str, Any] 
     return {**orient, **by_side[side]}
 
 
+def declared_pixel_trusted(orient: dict[str, Any], width: int, height: int) -> float | None:
+    """The pixel size a source declared for its 2D exports, trusted only when the source also
+    named the image matrix and this raster is exactly that matrix (decision 2026-11-08, item 1:
+    an export downscaled by half would turn a 240 mm field into 120 mm). It serves only the
+    width check; the image itself stays in pixel units (assumption 36)."""
+    px, matrix = orient.get("pixel_spacing_mm"), orient.get("image_matrix")
+    if not px or not matrix:
+        return None
+    return float(px) if [int(width), int(height)] == [int(v) for v in matrix] else None
+
+
 def discover_image2d(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item], dict[str, int]]:
     items, skipped = _file_items(root, manifest, salt, "image")
     orient = manifest.data["orientation_2d"]
+    published = manifest.data["access"] == "open"
     for it in items:
         with open_image(root / it.rel_paths[0]) as im:
             w, h = im.size
@@ -324,8 +372,14 @@ def discover_image2d(root: Path, manifest: Manifest, salt: str) -> tuple[list[It
         if o is None:
             it.excluded = "orientation_needs_side"
             o = orient
-        affine, flags = affine_2d(o, orient.get("pixel_spacing_mm"))
-        it.notes += flags
-        it.geometry = {"plane": "sagittal_declared", "shape": [w, h, 1],
-                       "center_lps_mm": None, "affine": affine.tolist()}
+        trusted = declared_pixel_trusted(orient, w, h)
+        if trusted is None and orient.get("image_matrix") and not published:
+            it.excluded = it.excluded or "raster_not_matching_declared_matrix"
+        affine, flags = affine_2d(o, None)          # pixel units: the file never carries a scale
+        if trusted is None:
+            it.notes += flags
+        it.geometry = {"plane": "sagittal_declared", "shape": [w, h, 1], "center_lps_mm": None,
+                       "affine": affine.tolist(), "declared_pixel_mm_trusted": trusted,
+                       # angles on a 2D export assume square pixels (decision 2026-11-08, item 2)
+                       "aspect_assumed_square": True}
     return items, skipped
