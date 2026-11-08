@@ -298,10 +298,16 @@ def test_2d_pixel_above_0_7_mm_excludes_and_the_qa_sheet_never_blocks(tmp_path):
     src = tmp_path / "src"
     _image2d_cohort(src)                                               # 64 x 48 px images
     data = yaml.safe_load(_image2d_manifest(tmp_path, "coarse").read_text())
-    data["orientation_2d"]["pixel_spacing_mm"] = 0.8
+    data["orientation_2d"].update(pixel_spacing_mm=0.8, image_matrix=[64, 48])
     card = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src)).card
     assert card["counts"]["items_kept"] == 0
     assert {"reason": "inplane_pixel_gt_0_7mm", "count": 12} in card["exclusions"]
+    # a published size without the matrix is not known for any raster: the images take the path
+    # "published without a size" and the rule does not apply (decision 2026-11-08, 22:05, item 2)
+    data["id"] = "coarse_no_matrix"
+    del data["orientation_2d"]["image_matrix"]
+    card = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o0", **_prov(tmp_path, src)).card
+    assert card["counts"]["items_kept"] == 12
     data["id"] = "fine"
     data["orientation_2d"].update(pixel_spacing_mm=0.5, verified=False)  # 32 mm; orientation never checked by hand
     card = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", ocr=False, **_prov(tmp_path, src)).card

@@ -54,7 +54,8 @@ CARD_SCHEMA_VERSION = "0.3.0"   # 0.2.0: labels.reference_standard (2026-11-06, 
 TMJ_REQUIRED = ("sequence", "plane", "side")
 TECH_KEYS = {"Dataset", "SequenceClass", "FatSuppression", "Plane", "Manufacturer", "ManufacturersModelName",
              "MagneticFieldStrength", "Orientation2D", "PixelSpacingDeclared", "ImageMatrixDeclared",
-             "AspectAssumedSquare", "ResampledToSquarePixels", "OrientationVerified", "JointSide", "JointCrop"}
+             "AspectAssumedSquare", "ModelGridMm", "ResampledToSquarePixels", "AnglesAssessable",
+             "OrientationVerified", "JointSide", "JointCrop"}
 MIN_SECRET_LEN = 4   # ours: shorter strings ("R", "01") occur everywhere and identify nothing
 
 
@@ -434,13 +435,13 @@ def _joint_refs(items: list[SRC.Item]) -> dict[tuple, F.JointReference | None]:
 
 
 def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_image: int,
-              plane: str | None = None, published: bool = False, pixel_mm_2d: float | None = None) -> dict[str, Any]:
+              plane: str | None = None, published: bool = False, fov_mm_2d: float | None = None) -> dict[str, Any]:
     data, aff, facts = load_nifti(path)
-    # a volume: from the written file (unknown unit = unknown size); a 2D export: only the size
-    # its source declared on a raster of the declared matrix (decision 2026-11-08, item 1)
-    spacing_known = (pixel_mm_2d is not None) if n_dims_image == 2 else facts["spacing_known"]
+    # a volume: from the written file (unknown unit = unknown size); a 2D export: only the field
+    # its declared sizes give on a raster of the declared matrix (decision 2026-11-08, item 1)
+    spacing_known = (fov_mm_2d is not None) if n_dims_image == 2 else facts["spacing_known"]
     risk = F.face_risk(data.shape, aff, ref, n_dims_image=n_dims_image, spacing_known=spacing_known,
-                       plane=plane, published=published, pixel_mm_2d=pixel_mm_2d)
+                       plane=plane, published=published, fov_mm_2d=fov_mm_2d)
     # a 2D image is never defaced (no joint geometry to place a cut): kept or excluded
     act = F.decide(risk, ref if n_dims_image == 3 else None, policy)
     info = {"risk": risk["risk"], "basis": risk["basis"], "anterior_reach_mm": risk["anterior_reach_mm"],
@@ -449,8 +450,8 @@ def _face_one(path: Path, ref: F.JointReference | None, policy: str, n_dims_imag
         # the declared size checked the width only when the raster matched the declared matrix;
         # otherwise the image is kept unmeasured only because the dataset is published
         # (decisions 2026-11-05, item 3; 2026-11-06 and 2026-11-08, item 1); the exporter rechecks
-        info["declared_pixel_mm_for_width"] = pixel_mm_2d
-        if pixel_mm_2d is None:
+        info["fov_mm_2d"] = fov_mm_2d
+        if fov_mm_2d is None:
             info["spacing"] = "unknown"
     if ref is not None and n_dims_image == 3:
         # scanner coordinates of the joints, exact: the cloud exporter recomputes the face check
@@ -532,7 +533,11 @@ def _tech_sidecar(it: SRC.Item, manifest: Manifest, orientation: dict[str, Any] 
         doc.update({"Orientation2D": {"image_right": orientation["image_right"], "image_down": orientation["image_down"]},
                     "PixelSpacingDeclared": o.get("pixel_spacing_mm"), "ImageMatrixDeclared": o.get("image_matrix"),
                     "AspectAssumedSquare": True,
-                    "ResampledToSquarePixels": True if it.geometry.get("resampled_to") else None,
+                    # the grid of a known size (model input, not a scale) or square pixels by the
+                    # declared ratio (decision 2026-11-08, 22:05, items 1 and 2)
+                    "ModelGridMm": it.geometry.get("model_grid_mm"),
+                    "ResampledToSquarePixels": True if it.geometry.get("square_by_declared_ratio") else None,
+                    "AnglesAssessable": bool(it.geometry.get("angles_assessable", True)),
                     "OrientationVerified": o["verified"]})
     return {k: v for k, v in doc.items() if v is not None}
 
@@ -551,9 +556,10 @@ def _write_image_item(it: SRC.Item, root: Path, dest: Path, manifest: Manifest) 
             # grey levels as stored; colour exports (screenshots) are reduced to luminance
             arr = np.asarray(im if im.mode in ("L", "I;16", "I;16B", "I", "F") else im.convert("L"))
         if it.geometry.get("resampled_to"):
-            # a size per axis: resampled to square pixels by the declared ratio, the coarser axis
-            # linearly (decision 2026-11-08 evening, item 2; assumption 35)
-            arr = SRC.resample_to_square(arr, tuple(it.geometry["declared_pixel_mm_trusted"]), order=1)
+            # a known size: onto the model grid (decision 2026-11-08, 22:05, item 1); a published
+            # image of unknown size with sizes per axis: square pixels by the declared ratio
+            # (evening, item 2); intensities linearly (assumption 35)
+            arr = SRC.resample_raster(arr, *it.geometry["resampled_to"], order=1)
         # a 2D export is written in pixel units with the unit "unknown": a declared pixel size
         # serves only the gates (decisions 2026-11-06 and 2026-11-08, item 1), never 1 mm
         save_nifti(target, arr.T[..., None], np.asarray(it.geometry["affine"]), spacing_known=False)
@@ -599,8 +605,9 @@ def _write_mask(it: SRC.Item, root: Path, dest: Path, manifest: Manifest, image:
             raw = np.asarray(im)
         w, h = it.geometry["shape"][:2]
         if it.geometry.get("resampled_to") and raw.shape[:2] == (h, w):
-            # the mask follows its image to square pixels, to the nearest pixel (no label mixed)
-            raw = SRC.resample_to_square(raw, tuple(it.geometry["declared_pixel_mm_trusted"]), order=0)
+            # the mask follows its image, to the nearest pixel (no label value mixed; decision
+            # 2026-11-08, 22:05, item 1)
+            raw = SRC.resample_raster(raw, *it.geometry["resampled_to"], order=0)
         m = raw.T[..., None]
         m_aff = img_aff
     m = np.asarray(m)
@@ -961,11 +968,13 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
     if m.format == "image_2d":
         # decision 2026-11-03, item 4: the defining criterion of a usable 2D export is the
         # pixel size <= 0.7 mm (stage-0 quality gate); a declared larger pixel excludes the image
-        # — a gate the declared size enters, like the width check (decision 2026-11-08 evening,
-        # item 1); with a size per axis the coarser one counts
-        declared = SRC.declared_spacing(m.data["orientation_2d"])
-        if declared and max(declared) > MAX_INPLANE_PIXEL_MM:
-            for it in items:
+        # — a gate the declared size enters where it is known, like the width check (decision
+        # 2026-11-08 evening, item 1); with a size per axis the coarser one counts. A published
+        # image on another raster than the declared matrix has no known size: the rule does not
+        # apply to it (decision 2026-11-08, 22:05, item 2)
+        for it in items:
+            known = it.geometry.get("declared_pixel_mm_trusted")
+            if known and max(known) > MAX_INPLANE_PIXEL_MM:
                 it.excluded = it.excluded or "inplane_pixel_gt_0_7mm"
     source_findings, source_leaks = _source_audit(root, m, items)
     pixel_flagged = any(f["code"].removeprefix("source:") in PIXEL_SOURCE_CODES for f in source_findings)
@@ -1038,7 +1047,7 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
             for p in paths:
                 info = _face_one(p, refs.get(_ref_key(it)), face_rule, n_dims, it.attrs.get("plane"),
                                  published=m.data["access"] == "open",
-                                 pixel_mm_2d=it.geometry.get("square_pixel_mm") if n_dims == 2 else None)
+                                 fov_mm_2d=it.geometry.get("fov_mm_2d") if n_dims == 2 else None)
                 infos.append(info)
                 face_basis[info["basis"]] += 1
                 if info["action"] == "exclude":
@@ -1164,7 +1173,7 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
                                  # aspect_assumed_square: a 2D export, whose angles assume square
                                  # pixels (decision 2026-11-08, item 2)
                                  "plane_geometry": {k: it.geometry.get(k) for k in ("plane", "obliquity_deg", "center_lps_mm",
-                                                                                   "aspect_assumed_square")
+                                                                                   "aspect_assumed_square", "angles_assessable")
                                                     if it.geometry.get(k) is not None},
                                  "face": face, "mm": mm_by_item.get(it.item_ref),
                                  "localize": it.localize,
@@ -1218,6 +1227,10 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
         # such images enter no acceptance criterion
         limitations.append("aspect_assumed_square_not_in_acceptance")
         acceptance_reasons.append("aspect_assumed_square")
+        if any(it.geometry.get("angles_assessable") is False for it in items if not it.excluded):
+            # decision 2026-11-08, 22:05, item 2: a published raster not proportional to the declared
+            # matrix — cropping cannot be told from non-uniform scaling, so no angle is computed
+            limitations.append("angles_not_assessable_raster_not_proportional_to_declared_matrix")
     if m.format == "image_2d" or (m.format == "nifti" and not m.data["source"].get("dicom_tags")):
         # H5 (decisions 2026-11-06 and 2026-11-08, item 1): the scale cannot be traced to an
         # original MR image (a NIfTI can, through its dcm2niix JSON or DICOM tags)

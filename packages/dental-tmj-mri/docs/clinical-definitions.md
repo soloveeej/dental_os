@@ -1,4 +1,4 @@
-# Clinical definitions and labelling guide — v2.6
+# Clinical definitions and labelling guide — v2.7
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
 `docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
@@ -9,7 +9,8 @@ item 4; ADR-0012) and set in its final form on 2026-11-06, with the rule for a m
 size (`docs/inputs/decisions-2026-11-06.md`, items 1 and 3; ADR-0013); the angle band for
 images whose pixel aspect is assumed square, decided on 2026-11-08
 (`docs/inputs/decisions-2026-11-08.md`, item 2; ADR-0014), with its scope set the same evening
-(`docs/inputs/decisions-2026-11-08b.md`, item 2; ADR-0015). Values and rules marked
+(`docs/inputs/decisions-2026-11-08b.md`, item 2; ADR-0015) and at 22:05
+(`docs/inputs/decisions-2026-11-08c.md`, item 2; ADR-0016). Values and rules marked
 *provisional* are preliminary; the configuration hash is written into every report. Date:
 2026-11-08. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
 the amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
@@ -166,7 +167,11 @@ to 11:30" is strict (θ > 15°); 11:30–12:30 is inclusive. `[decision 2026-10-
   acceptance criterion (4.14). This holds for every 2D export, with or without a declared
   pixel size: one declared number is the same assumption; a source that names a size per axis
   has its images resampled to square pixels by the declared ratio, and the flag and the 7°
-  band stay `[decision 2026-11-08 evening, item 2]`.
+  band stay `[decision 2026-11-08 evening, item 2]`. A published export whose raster is not
+  the declared matrix: on a raster proportional to it the angles are measured as usual; on one
+  not proportional to it no angle is measured, since cropping cannot be told from non-uniform
+  scaling — the posterior-band criterion of that slice is not identified
+  `[decision 2026-11-08, 22:05, item 2]`.
 
 **Summary per joint** (amendment 2026-10-29): `normal`, `ddwr`, `ddwor`, `not_visible`,
 `indeterminate` — the five diagnostic types of Ahmad et al. 2009 `[verified]` — plus
@@ -504,3 +509,6 @@ text, splits, the cloud folder) concern the import and the risk analysis, not se
   item 2): 4.2 — the square-pixel assumption, its flag and the 7° band hold for every 2D
   export, with or without a declared size; sizes per axis are resampled to square pixels
   first. Rules unchanged (0.5.0).
+- v2.7 (2026-11-08, 22:05): by the clinician's decision (`docs/inputs/decisions-2026-11-08c.md`,
+  item 2): 4.2 — no angle on a published 2D export whose raster is not proportional to the
+  declared matrix; angles as usual on a proportional one. Rules unchanged (0.5.0).

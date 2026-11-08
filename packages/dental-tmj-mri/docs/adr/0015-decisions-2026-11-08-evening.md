@@ -1,6 +1,9 @@
 # ADR-0015: Decisions of 2026-11-08, evening (the 0.7 mm gate, sizes per axis of a 2D export, post-processing of NIfTI)
 
-Status: accepted (decided by the clinician on 2026-11-08 at 19:16, applied the same day).
+Status: accepted (decided by the clinician on 2026-11-08 at 19:16, applied the same day);
+superseded in part by ADR-0016 (22:05): a published image off the matrix is kept without a size,
+a 2D export of known size goes onto the 0.4 mm model grid, and a mirrored qform/sform stops a
+NIfTI series.
 Verbatim text: `docs/inputs/decisions-2026-11-08b.md` (answers to the question and two of the
 readings of ADR-0014). Supersedes in part ADR-0014: a dcm2niix JSON alone no longer gives
 millimetres — the file must also show that it was not cropped or resampled after the

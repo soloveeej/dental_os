@@ -37,12 +37,13 @@ orientation_2d:
   image_right: anterior
   image_down: inferior
   # The images are written in pixel units: a declared pixel size enters only the gates — the
-  # width (face) check and the 0.7 mm rule — and only on a raster of the declared matrix
-  # [columns, rows] (decisions 2026-11-08 and 2026-11-08 evening, item 1). An unpublished
-  # dataset is imported only with both (ask the authors). A size per axis is written
-  # {horizontal: <mm between columns>, vertical: <mm between rows>}: the images are then
-  # resampled to square pixels. Angles on 2D exports assume square pixels: band 7 deg, never
-  # in an acceptance criterion (item 2).
+  # width (face) check and the 0.7 mm rule — and the resampling to the 0.4 mm model grid, and
+  # only on a raster of the declared matrix [columns, rows] (decisions of 2026-11-08). An
+  # unpublished dataset is imported only with both (ask the authors), and an image on another
+  # raster is excluded; a published one is kept without a size, with no angle unless its raster
+  # is proportional to the matrix. A size per axis is written {horizontal: <mm between
+  # columns>, vertical: <mm between rows>}. Angles on 2D exports assume square pixels: band
+  # 7 deg, never in an acceptance criterion.
   pixel_spacing_mm: null
   image_matrix: null
   verified: false

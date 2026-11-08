@@ -175,7 +175,7 @@ DICOM_TAG_KEYS = ("Modality", "SOPClassUID", "ImageType", "ImageOrientationPatie
 # other reasons (provenance, orientation, unit) are never waived.
 POSTPROCESSING_REASONS = ("pixel_spacing_mismatch", "matrix_mismatch", "recon_matrix_pe_mismatch",
                           "inplane_size_not_verifiable", "slice_step_tag_mismatch", "pixdim_affine_mismatch",
-                          "qform_sform_mismatch", "qform_sform_not_both_set")
+                          "qform_sform_mismatch", "qform_sform_not_both_set", "xform_code_not_1")
 PHASE_AXES = {"i": 0, "j": 1, "k": 2}
 
 
@@ -205,14 +205,29 @@ def _dedupe(reasons: list[str]) -> list[str]:
     return sorted(set(reasons), key=reasons.index)
 
 
-def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[list[str], list[str]]:
-    """(checks, reasons) of a NIfTI header against itself (decision 2026-11-08 evening, item 3):
-    pixdim within 1 % of the axes of the affine in use (the sform when set, else the qform), and
-    the qform the same transform as the sform — each axis within 0.5 deg and 1 %, the origin
-    within 1 % of the smallest voxel (our reading, assumption 37). A converter writes both; a
-    header with only one of them was rewritten afterwards."""
+def transforms_mirrored(header: dict[str, Any]) -> bool:
+    """True when the qform and the sform of a NIfTI header have opposite handedness: qfac does
+    not match the sign of the determinant of the sform (decision 2026-11-08, 22:05, item 3).
+    One of them mirrors the volume — with the slice axis inverted, lateral and medial slices
+    swap, and in a bilateral series the sides (H3); such a series is not processed."""
+    s = header.get("sform")
+    if header.get("qform") is None or s is None:
+        return False
+    det = float(np.linalg.det(np.asarray(s, dtype=float)[:3, :3]))
+    return det != 0.0 and math.copysign(1.0, det) != float(header.get("qfac", 1.0))
+
+
+def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[list[str], list[str], list[str]]:
+    """(checks, signs, blocking) of a NIfTI header against itself (decisions 2026-11-08 evening,
+    item 3, and 22:05, item 3). Signs of post-processing: pixdim more than 1 % from the axes of
+    the affine in use (the sform when set, else the qform); the qform not the same transform as
+    the sform — each direction within 0.5 deg, each scale within 1 %, the origins within 1 % of
+    the smallest voxel (our reading, assumption 37); a header with only one of them, or with a
+    code other than 1 (dcm2niix writes both, with code 1). Blocking, never waived: the qform and
+    the sform of opposite handedness (``transforms_mirrored``)."""
     checks: list[str] = []
-    reasons: list[str] = []
+    signs: list[str] = []
+    blocking: list[str] = []
     q, s = header.get("qform"), header.get("sform")
     used = s if s is not None else q
     pixdim = [float(v) for v in header.get("pixdim") or []]
@@ -220,19 +235,24 @@ def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[l
         checks.append("pixdim_affine")
         norms = [float(np.linalg.norm(np.asarray(used, dtype=float)[:3, k])) for k in range(3)]
         if any(p <= 0 or rel_dev([n], p) > PIXEL_SPACING_REL_TOL for n, p in zip(norms, pixdim)):
-            reasons.append("pixdim_affine_mismatch")
+            signs.append("pixdim_affine_mismatch")
     if q is None or s is None:
-        reasons.append("qform_sform_not_both_set")
+        signs.append("qform_sform_not_both_set")
     else:
         checks.append("qform_sform")
+        if transforms_mirrored(header):
+            blocking.append("qform_sform_mirrored")
         q, s = np.asarray(q, dtype=float), np.asarray(s, dtype=float)
         voxel = min(float(np.linalg.norm(s[:3, k])) for k in range(3))
         same = all(angle_deg(q[:3, k], s[:3, k]) <= ORIENTATION_TOL_DEG
                    and rel_dev([float(np.linalg.norm(q[:3, k]))], float(np.linalg.norm(s[:3, k])))
                    <= PIXEL_SPACING_REL_TOL for k in range(3))
         if not same or float(np.linalg.norm(q[:3, 3] - s[:3, 3])) > PIXEL_SPACING_REL_TOL * voxel:
-            reasons.append("qform_sform_mismatch")
-    return checks, reasons
+            signs.append("qform_sform_mismatch")
+    codes = [int(header.get(key) or 0) for key, t in (("qform_code", q), ("sform_code", s)) if t is not None]
+    if any(code != 1 for code in codes):
+        signs.append("xform_code_not_1")
+    return checks, signs, blocking
 
 
 def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: tuple[int, ...],
@@ -262,9 +282,10 @@ def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: t
       the JSON has is compared, and a JSON with neither leaves the size not verifiable;
     * SpacingBetweenSlices, when given and the file has more than one slice: within 5 %;
     * the header against itself (``nifti_header_reasons``): pixdim against the affine, qform
-      against sform.
+      against sform, both transforms set with code 1.
 
-    ``checks`` lists the comparisons made."""
+    Never waived either: a qform and an sform of opposite handedness (H3; the import does not
+    process such a series at all). ``checks`` lists the comparisons made."""
     if tags is None:
         return {"trusted": False, "reasons": ["dicom_tags_missing"], "checks": []}
     reasons: list[str] = []
@@ -340,9 +361,10 @@ def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: t
         checks.append("slice_step")
         if sbs[0] <= 0 or rel_dev([zooms[k_slice]], sbs[0]) > SLICE_STEP_REL_TOL:
             signs.append("slice_step_tag_mismatch")
-    header_checks, header_signs = nifti_header_reasons(header, spacing_known)
+    header_checks, header_signs, header_blocking = nifti_header_reasons(header, spacing_known)
     checks += header_checks
     signs += header_signs
+    reasons += header_blocking
     out: dict[str, Any] = {"checks": checks}
     if postprocessing_documented and signs:
         out["waived"] = _dedupe(signs)               # the dataset's documentation describes it

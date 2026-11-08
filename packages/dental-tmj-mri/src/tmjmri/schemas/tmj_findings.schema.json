@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.4.0"},
+    "schema_version": {"const": "0.5.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -244,6 +244,7 @@
               "iz_criterion": {"$ref": "#/$defs/iz_criterion"},
               "condyle_radius_mm": {"$ref": "#/$defs/mm"},
               "aspect_assumed_square": {"type": "boolean", "description": "The slice is a 2D export whose pixel aspect is not known: its angles assume square pixels, every angle band is angle_uncertainty_deg_aspect_assumed (7 deg) instead of angle_uncertainty_deg, and such images enter no acceptance criterion (decision 2026-11-08, item 2)."},
+              "angles_assessable": {"type": "boolean", "description": "False for a published 2D export on a raster neither its declared matrix nor proportional to it: cropping cannot be told from non-uniform scaling, so no angle is computed and any given is dropped (decision 2026-11-08, 22:05, item 2)."},
               "category": {"$ref": "#/$defs/disc_closed_category"},
               "rule_id": {"type": "string"}
             }

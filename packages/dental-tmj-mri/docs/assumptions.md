@@ -13,7 +13,8 @@ of items 1 and 3 entered under the register rule; `docs/inputs/decisions-2026-11
 decisions of 2026-11-08 (items 27, 31, 32 and 35 settled or corrected by the clinician and
 narrowed to what remains ours; items 36–37 our readings of item 1 entered under the register
 rule; `docs/inputs/decisions-2026-11-08.md`) and the decisions of the same evening (items 32,
-35 and 37 settled or extended by the clinician; `docs/inputs/decisions-2026-11-08b.md`).
+35 and 37 settled or extended by the clinician; `docs/inputs/decisions-2026-11-08b.md`) and of
+22:05 (items 32, 35, 36 and 37 settled or extended; `docs/inputs/decisions-2026-11-08c.md`).
 Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
 decision of the clinician this file contains exactly these items. Where no fact is available,
 the most cautious option is taken.
@@ -139,9 +140,13 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     item 1, the clinician's): a DICOM series that passes item 31, or a NIfTI converted from
     DICOM whose JSON or DICOM tags vouch for it (item 37). A 2D export gives no mm outputs: it
     is written in pixel units, and its declared pixel size enters only the gates — the width
-    check (H6, under item 36) and the 0.7 mm rule (decision 2026-11-03, item 4) — never a mm
-    output (decision 2026-11-08 evening, item 1: the 0.7 mm rule only removes images, and 2D
-    exports enter no acceptance criterion) (`datasets/importer.py` `_mm_status` and `_run`).
+    check (H6, under item 36) and the 0.7 mm rule (decision 2026-11-03, item 4) — and the
+    resampling to the model grid (item 35), never a mm output (decisions 2026-11-08 evening,
+    item 1, and 22:05, items 1–2). The 0.7 mm rule applies only where the size is known: a
+    published image on another raster than the declared matrix takes the path "published
+    without a size" and the rule does not apply to it (the clinician's, 22:05, item 2). Our
+    reading: the same holds for a published dataset that declares a size without the matrix —
+    that size is not known for any raster (`datasets/importer.py` `_mm_status` and `_run`).
 33. A NIfTI file whose spatial unit is not set has an unknown voxel size, like a missing
     PixelSpacing: it is never measured against the joints (the face check excludes it) nor
     localized; a file we write for an unknown pixel size carries the unit "unknown"
@@ -152,34 +157,40 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     the pixel size may be wrong by a factor, the aspect ratio by a few percent at most; a 10 %
     stretch moves an angle near 15° by about 1.4°). His conditions: the flag
     `aspect_assumed_square`, the angle band 7° instead of 5°, and no acceptance criterion for
-    such images. Also his (decision 2026-11-08 evening, item 2): every 2D export carries the
-    flag, with or without a declared size — one declared number is the same square-pixel
-    assumption; a source that names a size per axis has its images resampled to square pixels
-    by the declared ratio, and the flag and the 7° band stay. Our readings: the 7° band
-    (`angle_uncertainty_deg_aspect_assumed`) replaces `angle_uncertainty_deg` wherever that is
-    used on such a slice — the borderline bands around 15° and 10° and the tangent control;
-    "no acceptance criterion" is enforced per dataset: the data card of a 2D dataset declares
-    `acceptance.eligible: false` and the safety gate refuses it; the other acceptance criteria
-    (κ, sensitivity, specificity) are to read the same field when they are built. For sizes
-    per axis: the coarser axis is resampled to the finer pixel (no detail lost), the image
-    linearly and its mask to the nearest pixel (no label value mixed); sizes within 1 % (the
-    pixel-size tolerance) count as one, the larger; the sizes apply only to a raster of the
-    declared matrix, which they therefore need, and an image with another raster is excluded
-    even when the dataset is published, since its aspect cannot be told; the width check uses
-    both sizes and the 0.7 mm rule the coarser one (`datasets/imageio.py` `affine_2d`,
-    `datasets/sources.py` `square_raster`, `resample_to_square`, `rules/criteria.py`
-    `pb_assess`, `datasets/integrity.py`).
+    such images. Also his: every 2D export carries the flag, with or without a declared size —
+    one declared number is the same square-pixel assumption (2026-11-08 evening, item 2); an
+    image whose size is known is resampled at once to the 0.4 mm grid of the model input, as
+    the DICOM 2D series are — a normalisation, not a millimetre output (22:05, item 1); an
+    image whose aspect is known but not its size (a published raster proportional to the
+    declared matrix, sizes per axis) is made square by the declared ratio, the coarser axis
+    brought to the finer, since reducing the finer loses detail; intensities linearly (or by
+    B-spline), masks by nearest neighbour; a published raster not proportional to the declared
+    matrix gets no angle at all, since cropping cannot be told from non-uniform scaling (22:05,
+    items 1–2). Our readings: the 7° band (`angle_uncertainty_deg_aspect_assumed`) replaces
+    `angle_uncertainty_deg` wherever that is used on such a slice — the borderline bands around
+    15° and 10° and the tangent control; "no acceptance criterion" is enforced per dataset: the
+    data card of a 2D dataset declares `acceptance.eligible: false` and the safety gate refuses
+    it; the other acceptance criteria (κ, sensitivity, specificity) are to read the same field
+    when they are built. Sizes within 1 % (the pixel-size tolerance) count as one, and as
+    already on the grid when within 1 % of 0.4 mm; a raster is proportional when its two scale
+    factors from the matrix agree within 1 %; the written file stays in pixel units and records
+    the grid in its sidecar (`ModelGridMm`); a slice without angles keeps its other criteria
+    and its posterior-band criterion is `not_identified`; sizes per axis need the matrix
+    (`datasets/imageio.py` `affine_2d`, `datasets/sources.py` `grid_raster`, `square_raster`,
+    `resample_raster`, `proportional`, `rules/criteria.py` `pb_assess`, `assemble.py`,
+    `datasets/integrity.py`).
 36. The declared pixel size of a 2D export counts for an image only when the source also names
     the image matrix and the raster of that image is exactly that matrix (decision 2026-11-08,
     item 1, the clinician's rule: an export downscaled by half would turn a 240 mm field into
-    120 mm). Our readings: the matrix is [columns, rows] of the image as displayed (EXIF
-    orientation applied); the rule holds for published datasets too, whose images without a
-    match are kept unmeasured like images without a size (decision 2026-11-05, item 3); an
-    image of an unpublished dataset whose raster differs is excluded
-    (`raster_not_matching_declared_matrix`) — a smaller raster may be a crop or a rescale and
-    the two cannot be told apart; an unpublished dataset is imported only with both the size
-    and the matrix; the exporter recomputes the width from its sidecar and the written file
-    (`datasets/sources.py` `declared_pixel_trusted`, `datasets/cloud.py`).
+    120 mm). Also his (22:05, item 2): an image of an unpublished dataset whose raster differs
+    is excluded (`raster_not_matching_declared_matrix`) — without a size it cannot pass the
+    privacy check; an image of a published dataset is not excluded but takes the path
+    "published without a size" (unmeasured, `mm_unavailable`, no 0.7 mm rule; its angles under
+    item 35); an unpublished dataset is imported only with both the size and the matrix. Our
+    readings: the matrix is [columns, rows] of the image as displayed (EXIF orientation
+    applied); the exporter recomputes the width from its sidecar and the written file — the
+    declared sizes on the declared matrix, when the written raster is that matrix on the model
+    grid (`datasets/sources.py` `declared_pixel_trusted`, `datasets/cloud.py`).
 37. A NIfTI converted from DICOM gives millimetres (decision 2026-11-08, item 1) when its JSON —
     the dcm2niix sidecar or the DICOM tags of its series by keyword, one per image
     (`source.dicom_tags` of the manifest) — shows an original MR image and matches the file
@@ -200,9 +211,14 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     others; SpacingBetweenSlices (5 %, more than one slice) is compared when given; pixdim is
     compared with the affine in use (the sform when set, else the qform) within 1 %; the qform
     matches the sform when each axis agrees within 0.5° and 1 % and the origins within 1 % of
-    the smallest voxel; a header with only one of the two transforms counts as rewritten (a
-    converter writes both); the documentation is recorded in the manifest (where it is and what
-    was done), the waived signs in each item's record and a limitation in the data card. Only
+    the smallest voxel; a header with only one of the two transforms, or with a code other than
+    1, counts as rewritten (the clinician's, 22:05, item 3: dcm2niix writes both with code 1);
+    the documentation is recorded in the manifest (where it is and what was done), the waived
+    signs in each item's record and a limitation in the data card. Never waived either, and for
+    every NIfTI source with or without tags: a qform and an sform of opposite handedness — qfac
+    not matching the sign of the determinant of the sform — mean one of them mirrors the volume
+    (lateral and medial slices swap, in a bilateral series the sides: H3), so the series is not
+    processed at all (the clinician's, 22:05, item 3; `classify.transforms_mirrored`). Only
     the listed keys of the JSON are read and nothing of it is written out. Without
     `source.dicom_tags` a NIfTI source gives no millimetres, as before (`ingest/classify.py`
     `nifti_scale_from_tags`, `nifti_header_reasons`, `datasets/sources.py`).

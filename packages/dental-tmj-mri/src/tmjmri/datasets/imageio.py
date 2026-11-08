@@ -82,13 +82,16 @@ def nifti_header_facts(path: str | Path) -> dict[str, Any]:
 
 
 def nifti_transforms(path: str | Path) -> dict[str, Any]:
-    """pixdim and the two transforms of a NIfTI header (RAS; None when its code is 0), without
-    reading the voxels: the header is checked against itself (decision 2026-11-08 evening,
-    item 3: pixdim against the affine, qform against sform)."""
+    """pixdim, qfac, the two transforms of a NIfTI header (RAS; None when its code is 0) and
+    their codes, without reading the voxels: the header is checked against itself (decisions
+    2026-11-08 evening, item 3, and 22:05, item 3: pixdim against the affine, qform against
+    sform, qfac against the handedness of the sform, codes other than 1)."""
     hdr = _nib().load(str(path)).header
     q, q_code = hdr.get_qform(coded=True)
     s, s_code = hdr.get_sform(coded=True)
     return {"pixdim": [float(v) for v in hdr["pixdim"][1:4]], "qform_code": int(q_code), "sform_code": int(s_code),
+            # the handedness of the qform (pixdim[0]; 0 is read as 1, as the format says)
+            "qfac": -1.0 if float(hdr["pixdim"][0]) < 0 else 1.0,
             "qform": None if q is None or not q_code else np.asarray(q, dtype=float),
             "sform": None if s is None or not s_code else np.asarray(s, dtype=float)}
 
@@ -166,9 +169,10 @@ def affine_2d(orientation: dict[str, Any], pixel_mm: float | None) -> tuple[np.n
     `orientation`: image_right in {anterior, posterior}, image_down in {inferior, superior}.
     Column index i runs to the right of the image, row index j runs down. The lateral
     direction (+x / -x) is unknown for a 2D image and does not enter the clock angle, which
-    uses only anterior and up within the slice (ADR-0001). Pixels are square: one declared size
-    for both axes, and an image whose source names a size per axis is resampled to square
-    pixels before it is written (assumption 35). Without a pixel size the affine is
+    uses only anterior and up within the slice (ADR-0001). Pixels are square: an image of known
+    size is resampled to the 0.4 mm model grid before it is written, and one of unknown size
+    whose source names a size per axis is made square by their ratio (assumption 35); the
+    affine stays in pixel units either way. Without a pixel size the affine is
     in pixel units (flag ``pixel_spacing_unknown``): it carries the directions only, the file
     is written with the spatial unit "unknown" (``save_nifti(..., spacing_known=False)``) and
     no millimetre output of that dataset exists (decision 2026-11-06, item 1).

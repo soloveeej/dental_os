@@ -20,7 +20,7 @@ from .rules import RuleSet
 from .rules import aggregate, criteria
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.4.0"          # tmj_findings (0.3.0: decision 2026-11-03; 0.4.0: aspect_assumed_square, 2026-11-08)
+SCHEMA_VERSION = "0.5.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08)
 FLAGS_SCHEMA_VERSION = "0.4.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
@@ -54,6 +54,10 @@ class ClosedSlice:
     shaefer_point_note: str | None = None
     # a 2D export: its angles assume square pixels -> the 7 deg band (decision 2026-11-08, item 2)
     aspect_assumed_square: bool = False
+    # False for a published 2D export on a raster neither its declared matrix nor proportional
+    # to it: cropping cannot be told from non-uniform scaling, so no angle is computed (decision
+    # 2026-11-08, 22:05, item 2); any angle given is dropped
+    angles_assessable: bool = True
 
 
 @dataclass
@@ -205,29 +209,33 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     central_pb = None
     primary = rules.param("primary_reference_method")
     for i, s in enumerate(j.closed_slices):
-        if s.visibility == "visible":
-            pb = criteria.pb_assess(s.pb_angles, rules, s.pb_tangent_offset_deg, s.aspect_assumed_square)
+        angles = dict(s.pb_angles) if s.angles_assessable else {}
+        if s.visibility == "visible" and s.angles_assessable:
+            pb = criteria.pb_assess(angles, rules, s.pb_tangent_offset_deg, s.aspect_assumed_square)
+        elif s.visibility == "visible":
+            pb = criteria.PbResult("not_identified", {}, {}, ("angles_not_assessable_aspect_unknown",), primary)
         else:
-            pb = criteria.PbResult("not_identified", {}, dict(s.pb_angles), (), primary)
+            pb = criteria.PbResult("not_identified", {}, angles, (), primary)
         d = rules.decide("disc_closed_slice", visibility=s.visibility, pb=pb.criterion, iz=s.iz)
         slice_cats.append((s.role, d["category"]))
         slice_sags[f"{s.role}#{i}"] = d["sagittal"]
-        variant_rows.append((s.role, d["category"], s.pb_angles.get(primary), s.lateral_order))
+        variant_rows.append((s.role, d["category"], angles.get(primary), s.lateral_order))
         closed_trace.append(_trace(d, s.role))
         closed_reasons += list(pb.reasons) + d.reasons
         closed_review |= d.needs_review or "borderline" in pb.reasons
         per_slice_closed.append({
             "slice_role": s.role, "series_ref": s.series_ref, "slice_index": s.slice_index,
-            "visibility": s.visibility, "pb_angle_by_method": dict(s.pb_angles),
-            "pb_tangent_offset_deg": s.pb_tangent_offset_deg,
+            "visibility": s.visibility, "pb_angle_by_method": angles,
+            "pb_tangent_offset_deg": s.pb_tangent_offset_deg if s.angles_assessable else None,
             "shaefer_reference_point_lps_mm": s.shaefer_point_lps_mm,
             "shaefer_reference_note": s.shaefer_point_note,
             "pb_criterion": pb.criterion, "pb_borderline": pb.borderline, "iz_criterion": s.iz,
             "condyle_radius_mm": s.condyle_radius_mm, "aspect_assumed_square": s.aspect_assumed_square,
+            "angles_assessable": s.angles_assessable,
             "category": d["category"], "rule_id": d.rule_id,
         })
         if s.role == "central" and central_pb is None:
-            central_pb = (pb, s)
+            central_pb = (pb, angles)
 
     if j.closed_slices:
         closed_cat, agg_reasons = aggregate.disc_closed_joint(slice_cats, rules)
@@ -323,8 +331,8 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     pb_crit_by_method: dict[str, str] = {}
     pb_criterion_joint, ref_method, pb_borderline, beyond_drace = "not_identified", "none", None, None
     if central_pb:
-        pb, s = central_pb
-        pb_angles = dict(s.pb_angles)
+        pb, central_angles = central_pb
+        pb_angles = dict(central_angles)
         pb_crit_by_method = dict(pb.per_method)
         pb_criterion_joint, ref_method = pb.criterion, pb.method_used
         pb_borderline, beyond_drace = pb.borderline, pb.beyond_drace_10deg

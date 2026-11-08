@@ -91,7 +91,10 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   declared 2D size enters both gates (width, 0.7 mm) and never a mm output; sizes per axis are
   resampled to square pixels; a NIfTI keeps its millimetres only without undocumented signs of
   cropping or resampling (ReconMatrixPE or PixelSpacing with Rows/Columns, pixdim against the
-  affine, qform against sform). Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  affine, qform against sform). Decisions of 22:05 (ADR-0016): a 2D export of known size is
+  written on the 0.4 mm model grid; a published image off the declared matrix is kept without
+  a size, and gets no angle unless its raster is proportional to the matrix; a NIfTI whose
+  qform and sform have opposite handedness is not processed (H3). Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
   labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
@@ -268,7 +271,7 @@ adequate thickness and pixel size. Not started; after stage 1.
 | Landmarks | from masks (geometric) | heatmap regression needs landmark labels that no dataset has |
 | Uncertainty | ensemble disagreement + calibration (ECE) | MC dropout as a cheap addition |
 | Intensity | N4 + one standardisation for all sets (z-score in a joint mask or Nyúl) | — |
-| Grid | 0.4 × 0.4 × 2.0 mm for 2D series; 0.5 mm isotropic for 3D; left joints mirrored to the right canon; slices ordered lateral → medial; crop to a standard window around the condyle after detection | — |
+| Grid | 0.4 × 0.4 × 2.0 mm for 2D series (2D exports of known size are put on the 0.4 mm grid at import: decision 2026-11-08, 22:05, item 1); 0.5 mm isotropic for 3D; left joints mirrored to the right canon; slices ordered lateral → medial; crop to a standard window around the condyle after detection | — |
 
 Report, viewer, interoperability and deployment: ADR-0007.
 

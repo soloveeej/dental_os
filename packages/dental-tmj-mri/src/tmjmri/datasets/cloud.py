@@ -145,13 +145,12 @@ def _phi_problems(folder: Path) -> list[str]:
     return problems
 
 
-def _declared_pixel_2d(sidecar: Path, shape: tuple[int, ...]) -> float | None:
-    """The pixel size of a written 2D export for the width check: the size its source declared,
-    when the written raster (shape[0] columns, shape[1] rows) is exactly the declared matrix —
-    or, for a size per axis, the raster that matrix gives once resampled to square pixels
-    (``sources.square_raster``; decisions 2026-11-08, item 1, and 2026-11-08 evening, item 2).
-    Else None."""
-    from .sources import declared_spacing, square_raster
+def _declared_fov_2d(sidecar: Path, shape: tuple[int, ...]) -> float | None:
+    """The field of a written 2D export for the width check, recomputed: the sizes its source
+    declared on the declared matrix, when the written raster (shape[0] columns, shape[1] rows)
+    is exactly that matrix once on the model grid (``sources.grid_raster``; decisions
+    2026-11-08, item 1, and 22:05, item 1). Else None (unknown)."""
+    from .sources import declared_spacing, fov_mm_2d, grid_raster
 
     try:
         doc = json.loads(sidecar.read_text(encoding="utf-8"))
@@ -159,8 +158,10 @@ def _declared_pixel_2d(sidecar: Path, shape: tuple[int, ...]) -> float | None:
         matrix = doc.get("ImageMatrixDeclared")
         if not spacing or not matrix or len(shape) < 2:
             return None
-        cols, rows, px = square_raster(int(matrix[0]), int(matrix[1]), spacing)
-        return px if [int(shape[0]), int(shape[1])] == [cols, rows] else None
+        cols, rows = int(matrix[0]), int(matrix[1])
+        if [int(shape[0]), int(shape[1])] != list(grid_raster(cols, rows, spacing)):
+            return None
+        return fov_mm_2d(cols, rows, spacing)
     except (OSError, ValueError, TypeError, KeyError, IndexError, UnicodeDecodeError, AttributeError, ZeroDivisionError):
         return None
 
@@ -187,12 +188,12 @@ def _face_problems(folder: Path, published: bool = False, spacing_unknown_2d: bo
                 # a raster of the declared matrix (decision 2026-11-08, item 1), read again from the
                 # sidecar and the file itself; unknown when the card or the record says so (the
                 # most cautious); 'published' comes from the card, not the record
-                pixel_mm = _declared_pixel_2d(folder / (rel[:-7] + ".json"), data.shape)
+                fov = _declared_fov_2d(folder / (rel[:-7] + ".json"), data.shape)
                 if spacing_unknown_2d or face.get("spacing") == "unknown":
-                    pixel_mm = None
-                risk = F.face_risk(data.shape, aff, None, n_dims_image=2, spacing_known=pixel_mm is not None,
+                    fov = None
+                risk = F.face_risk(data.shape, aff, None, n_dims_image=2, spacing_known=fov is not None,
                                    plane=(it.get("attributes") or {}).get("plane"), published=published,
-                                   pixel_mm_2d=pixel_mm)
+                                   fov_mm_2d=fov)
                 if risk["risk"] != "no":
                     problems.append(f"face_risk_2d:{rel}")
                 continue

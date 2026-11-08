@@ -140,7 +140,9 @@ def _tags_case():
     aff = np.eye(4)
     aff[:3, 0], aff[:3, 1], aff[:3, 2] = row * float(px), -col * float(px), normal * float(step)
     ras = np.diag([-1.0, -1.0, 1.0, 1.0]) @ aff
-    header = {"pixdim": [float(px), float(px), float(step)], "qform": ras.copy(), "sform": ras.copy()}
+    qfac = float(np.sign(np.linalg.det(ras[:3, :3])))                    # a consistent header: as dcm2niix writes
+    header = {"pixdim": [float(px), float(px), float(step)], "qform": ras.copy(), "sform": ras.copy(),
+              "qform_code": 1, "sform_code": 1, "qfac": qfac}
     tags = {"Modality": "MR", "SOPClassUID": "1.2.840.10008.5.1.4.1.1.4", "ImageType": "ORIGINAL\\PRIMARY\\M\\ND",
             "ImageOrientationPatient": [float(v) for v in list(row) + list(col)], "PixelSpacing": [0.4688, 0.4688],
             "Rows": 48, "Columns": 40, "SpacingBetweenSlices": 3.3}
@@ -364,14 +366,14 @@ def test_the_declared_2d_size_counts_only_on_a_raster_of_the_declared_matrix(tmp
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
     assert res.card["counts"]["items_kept"] == 12
     rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
-    assert {(r["face"]["basis"], r["face"]["declared_pixel_mm_for_width"]) for r in rows} == {("single_2d_slice", 0.5)}
+    assert {(r["face"]["basis"], r["face"]["fov_mm_2d"]) for r in rows} == {("single_2d_slice", 32.0)}   # 64 x 0.5 mm
     # the file stays in pixel units: no mm, whatever the source declared
     assert {(r["mm"]["pixel_spacing_mm"], tuple(r["mm"]["reasons"])) for r in rows} == {
         (None, ("scale_not_from_original_mr_dicom",))}
     assert not any(nifti_header_facts(p)["spacing_known"] for p in res.out_dir.rglob("*.nii.gz"))
     sidecars = [json.loads(p.read_text()) for p in (res.out_dir / "images").rglob("*.json")]
-    assert all((s["PixelSpacingDeclared"], s["ImageMatrixDeclared"], s["AspectAssumedSquare"]) == (0.5, [64, 48], True)
-               for s in sidecars)
+    assert all((s["PixelSpacingDeclared"], s["ImageMatrixDeclared"], s["AspectAssumedSquare"], s["ModelGridMm"])
+               == (0.5, [64, 48], True, 0.4) for s in sidecars)
     # another raster than the declared matrix (here a crop or a rescale: cannot be told apart)
     data["id"], data["orientation_2d"]["image_matrix"] = "unpub_other", [128, 96]
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
@@ -393,8 +395,7 @@ def test_a_downscaled_export_cannot_pass_a_whole_head_field_as_a_joint(tmp_path)
     data["id"], data["access"] = "head_pub", "open"
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
     rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
-    assert {(r["face"]["basis"], r["face"]["declared_pixel_mm_for_width"]) for r in rows} == {
-        ("single_2d_slice_fov_unknown", None)}
+    assert {(r["face"]["basis"], r["face"]["fov_mm_2d"]) for r in rows} == {("single_2d_slice_fov_unknown", None)}
 
 
 def test_an_image_matrix_needs_its_pixel_size(tmp_path):
@@ -428,22 +429,22 @@ def _aniso_manifest(tmp_path: Path, dataset_id: str, spacing, matrix, access: st
 def test_resampling_to_square_pixels_keeps_label_values_and_grey_ramps():
     from tmjmri.datasets import sources as SRC
 
-    assert SRC.square_raster(64, 48, (0.4, 0.5)) == (64, 60, 0.4)          # rows further apart: more rows
-    assert SRC.square_raster(64, 48, (0.5, 0.4)) == (80, 48, 0.4)
-    assert SRC.square_raster(64, 48, (0.5, 0.503)) == (64, 48, 0.503)       # within 1 %: one size, the larger
+    assert SRC.square_raster(64, 48, (0.4, 0.5)) == (64, 60)               # rows further apart: more rows
+    assert SRC.square_raster(64, 48, (0.5, 0.4)) == (80, 48)
+    assert SRC.square_raster(64, 48, (0.5, 0.503)) == (64, 48)              # within 1 %: one size
     ramp = np.tile((np.arange(48, dtype=np.uint16) * 10)[:, None], (1, 64))
-    up = SRC.resample_to_square(ramp, (0.4, 0.5), order=1)
+    up = SRC.resample_raster(ramp, 64, 60, order=1)
     assert up.shape == (60, 64) and up.dtype == np.uint16
     assert (int(up[0, 0]), int(up[-1, 0])) == (0, 470) and np.all(np.diff(up[:, 0].astype(int)) >= 0)
     mask = np.zeros((48, 64), np.uint8)
     mask[10:20, 5:15], mask[30:40, 40:50] = 1, 3
-    m = SRC.resample_to_square(mask, (0.4, 0.5), order=0)
+    m = SRC.resample_raster(mask, 64, 60, order=0)
     assert m.shape == (60, 64) and set(np.unique(m).tolist()) == {0, 1, 3}  # nearest: no label value mixed
     assert 120 <= int((m == 1).sum()) <= 130                                # 100 pixels x 1.25
-    assert np.array_equal(SRC.resample_to_square(mask, (0.5, 0.5), order=0), mask)
+    assert np.array_equal(SRC.resample_raster(mask, 64, 48, order=0), mask)
 
 
-def test_a_size_per_axis_resamples_2d_exports_to_square_pixels(tmp_path):
+def test_a_size_per_axis_on_the_matrix_goes_to_the_grid_and_off_it_to_square_pixels(tmp_path):
     import nibabel as nib
 
     from tmjmri.datasets import cloud as CL
@@ -454,19 +455,25 @@ def test_a_size_per_axis_resamples_2d_exports_to_square_pixels(tmp_path):
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
     assert res.card["counts"]["items_kept"] == 12
     rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
-    assert {(r["face"]["basis"], r["face"]["declared_pixel_mm_for_width"]) for r in rows} == {("single_2d_slice", 0.4)}
+    assert {(r["face"]["basis"], r["face"]["fov_mm_2d"]) for r in rows} == {("single_2d_slice", 25.6)}
     assert all(r["plane_geometry"]["aspect_assumed_square"] is True for r in rows)   # the flag stays
-    assert {nib.load(str(p)).shape for p in (res.out_dir / "images").rglob("*.nii.gz")} == {(64, 60, 1)}
+    assert {nib.load(str(p)).shape for p in (res.out_dir / "images").rglob("*.nii.gz")} == {(64, 60, 1)}  # 0.4 mm grid
     sidecars = [json.loads(p.read_text()) for p in (res.out_dir / "images").rglob("*.json")]
-    assert all((s["ResampledToSquarePixels"], s["PixelSpacingDeclared"], s["AspectAssumedSquare"])
-               == (True, {"horizontal": 0.4, "vertical": 0.5}, True) for s in sidecars)
+    assert all((s["ModelGridMm"], s["PixelSpacingDeclared"], s["AspectAssumedSquare"], "ResampledToSquarePixels" in s)
+               == (0.4, {"horizontal": 0.4, "vertical": 0.5}, True, False) for s in sidecars)
     assert res.card["acceptance"]["eligible"] is False
     assert CL._face_problems(res.out_dir) == []                            # the exporter finds the same raster
-    # another raster than the declared matrix: its aspect cannot be told, so excluded even if published
+    # published, on a raster proportional to the declared matrix: the size is not known, the
+    # aspect is — square pixels by the declared ratio (decision 2026-11-08, 22:05, item 2)
     data = _aniso_manifest(tmp_path, "aniso_pub", {"horizontal": 0.4, "vertical": 0.5}, [128, 96], access="open")
     res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
-    assert res.card["counts"]["items_kept"] == 0
-    assert {"reason": "raster_not_matching_declared_matrix", "count": 12} in res.card["exclusions"]
+    assert res.card["counts"]["items_kept"] == 12
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {(r["face"]["basis"], r["plane_geometry"]["angles_assessable"]) for r in rows} == {
+        ("single_2d_slice_fov_unknown", True)}
+    assert {nib.load(str(p)).shape for p in (res.out_dir / "images").rglob("*.nii.gz")} == {(64, 60, 1)}
+    sidecars = [json.loads(p.read_text()) for p in (res.out_dir / "images").rglob("*.json")]
+    assert all(s["ResampledToSquarePixels"] is True and "ModelGridMm" not in s for s in sidecars)
 
 
 def test_both_declared_sizes_enter_the_gates(tmp_path):
@@ -513,6 +520,123 @@ def test_a_size_per_axis_needs_the_image_matrix(tmp_path):
     assert not manifest_errors(data)
     data["orientation_2d"]["pixel_spacing_mm"] = {"horizontal": 0.4}
     assert manifest_errors(data)
+
+
+# ------------------------------------------------------------------ 22:05, item 1: the model grid
+def test_a_known_2d_size_puts_the_image_on_the_model_grid(tmp_path):
+    import nibabel as nib
+
+    from tmjmri.datasets import sources as SRC
+
+    assert SRC.MODEL_GRID_2D_MM == 0.4
+    assert SRC.grid_raster(64, 48, (0.5, 0.5)) == (80, 60)
+    assert SRC.grid_raster(64, 48, (0.4, 0.4)) == (64, 48)
+    assert SRC.grid_raster(64, 48, (0.402, 0.402)) == (64, 48)              # within 1 %: already on the grid
+    assert SRC.grid_raster(64, 48, (0.3, 0.3)) == (48, 36)                  # the grid of the model, finer or not
+    assert SRC.grid_raster(512, 512, (0.403, 0.403)) == (512, 512)          # 0.75 % off: not resampled
+    assert SRC.proportional(64, 48, [129, 96]) and not SRC.proportional(64, 48, [128, 128])
+    src = tmp_path / "src"
+    _image2d_cohort(src)
+    data = yaml.safe_load(_image2d_manifest(tmp_path, "grid", access="dua").read_text())
+    data["orientation_2d"].update(pixel_spacing_mm=0.5, image_matrix=[64, 48])
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
+    assert {nib.load(str(p)).shape for p in (res.out_dir / "images").rglob("*.nii.gz")} == {(80, 60, 1)}
+    # the intensities interpolated linearly (decision 2026-11-08, 22:05, item 1): every written
+    # image is one source image resampled linearly (the records hold no source path)
+    from PIL import Image
+
+    expected = [SRC.resample_raster(np.asarray(Image.open(p)), 80, 60, order=1) for p in sorted(src.glob("p*/*.png"))]
+    for p in (res.out_dir / "images").rglob("*.nii.gz"):
+        written = np.asanyarray(nib.load(str(p)).dataobj)[..., 0].T
+        assert any(np.array_equal(written, e) for e in expected)
+    # still pixel units: the grid normalises the input, it is not a millimetre output
+    assert not any(nifti_header_facts(p)["spacing_known"] for p in res.out_dir.rglob("*.nii.gz"))
+    assert {json.loads(x)["mm"]["mm_outputs"] for x in (res.out_dir / "items.jsonl").read_text().splitlines()} == {
+        "mm_unavailable"}
+
+
+# ------------------------------------------------------------------ 22:05, item 2: published, off the matrix
+def test_a_published_raster_off_the_matrix_takes_the_path_without_a_size(tmp_path):
+    src = tmp_path / "src"
+    _image2d_cohort(src)                                                   # 64 x 48
+    # proportional to 128 x 96: kept, unmeasured, no 0.7 mm rule (0.8 declared), angles as usual
+    data = _aniso_manifest(tmp_path, "pub_prop", 0.8, [128, 96], access="open")
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o1", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 12
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {(r["face"]["basis"], r["mm"]["mm_outputs"], r["plane_geometry"]["angles_assessable"]) for r in rows} == {
+        ("single_2d_slice_fov_unknown", "mm_unavailable", True)}
+    assert "angles_not_assessable_raster_not_proportional_to_declared_matrix" not in res.card["limitations"]
+    # not proportional to 128 x 128: cropping cannot be told from non-uniform scaling, no angle
+    data = _aniso_manifest(tmp_path, "pub_crop", 0.5, [128, 128], access="open")
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o2", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 12
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    assert {r["plane_geometry"]["angles_assessable"] for r in rows} == {False}
+    sidecars = [json.loads(p.read_text()) for p in (res.out_dir / "images").rglob("*.json")]
+    assert {s["AnglesAssessable"] for s in sidecars} == {False}
+    assert "angles_not_assessable_raster_not_proportional_to_declared_matrix" in res.card["limitations"]
+    # unpublished: such an image is still excluded (its width cannot be checked)
+    data = _aniso_manifest(tmp_path, "unpub_crop", 0.5, [128, 128])
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "o3", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 0
+
+
+def test_no_angle_is_computed_where_the_aspect_is_unknown():
+    rules = load_rules()
+    j = EX.synthetic_ddwr_right()
+    for s in j.closed_slices:
+        s.angles_assessable = False
+    out = A.assemble_joint(j, rules)
+    per_slice = out["disc_closed"]["per_slice"]
+    assert per_slice and all(s["angles_assessable"] is False and s["pb_angle_by_method"] == {}
+                             and s["pb_criterion"] == "not_identified" for s in per_slice)
+    assert "angles_not_assessable_aspect_unknown" in out["disc_closed"]["reasons"]
+    assert out["disc_closed"]["pb_angle_by_method"] == {}
+    assert all(s["angles_assessable"] is True for s in A.assemble_joint(EX.synthetic_ddwr_right(), rules)[
+        "disc_closed"]["per_slice"])
+
+
+# ------------------------------------------------------------------ 22:05, item 3: the whole transform
+def test_a_mirrored_header_is_never_waived_and_codes_other_than_1_are_signs():
+    tags, aff, shape, header = _tags_case()
+    pe = {k: v for k, v in tags.items()}
+    mirrored = {**header, "qfac": -header["qfac"]}
+    assert C.transforms_mirrored(mirrored) and not C.transforms_mirrored(header)
+    kept = C.nifti_scale_from_tags(pe, aff, shape, True, mirrored, postprocessing_documented=True)
+    assert (kept["trusted"], kept["reasons"]) == (False, ["qform_sform_mirrored"])          # not waived
+    s_flipped = header["sform"].copy()
+    s_flipped[:3, 2] *= -1                                                 # the slice axis inverted in the sform
+    assert C.transforms_mirrored({**header, "sform": s_flipped})
+    coded = C.nifti_scale_from_tags(pe, aff, shape, True, {**header, "sform_code": 2})
+    assert coded["reasons"] == ["xform_code_not_1"]
+    waived = C.nifti_scale_from_tags(pe, aff, shape, True, {**header, "sform_code": 2}, postprocessing_documented=True)
+    assert (waived["trusted"], waived["waived"]) == (True, ["xform_code_not_1"])
+
+
+def test_a_nifti_series_with_mirrored_transforms_is_not_processed(tmp_path):
+    import nibabel as nib
+
+    from test_datasets import _slab
+    from tmjmri.datasets.imageio import save_nifti
+
+    src = tmp_path / "src"
+    for pid in ("A01", "A02"):
+        for side, x in (("R", -50.0), ("L", 50.0)):
+            shape, aff = _slab([x, 10.0, -20.0], [1.0 if side == "L" else -1.0, 0.2, 0.0], fov=40.0, n=6, px=0.5)
+            ii, jj, kk = np.meshgrid(*(np.arange(n) for n in shape), indexing="ij")
+            save_nifti(src / "images" / f"{pid}_{side}.nii.gz", (100 + ii + jj + kk).astype(np.int16), aff)
+    path = src / "images" / "A01_R.nii.gz"
+    img = nib.load(str(path))
+    s = img.header.get_sform()
+    s[:3, 2] *= -1                                                         # the sform mirrors the slice axis
+    img.set_sform(s, code=1)
+    nib.save(img, str(path))
+    data = _manifest("template_nifti_masks", id="mirrored", status="unverified_layout")
+    del data["source"]["masks"]                                            # no dicom_tags: the rule holds for every NIfTI
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
+    assert {"reason": "qform_sform_mirrored", "count": 1} in res.card["exclusions"]
+    assert res.card["counts"]["items_kept"] == 3
 
 
 # ------------------------------------------------------------------ item 2: angles with square pixels assumed

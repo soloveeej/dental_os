@@ -114,23 +114,23 @@ def fov_limit_2d(plane: str | None) -> float:
 
 def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | None,
               n_dims_image: int = 3, spacing_known: bool = True, plane: str | None = None,
-              published: bool = False, pixel_mm_2d: float | None = None) -> dict[str, Any]:
+              published: bool = False, fov_mm_2d: float | None = None) -> dict[str, Any]:
     """Return {risk: yes|no|unknown, basis, anterior_reach_mm} for one volume.
 
     A single 2D slice cannot be rendered as a face and TMJ datasets hold lateral slices; but a
     2D export wider than the limit of its plane (``fov_limit_2d``) may be a whole-head slice
-    (risk "yes", excluded: a 2D image is never defaced). The width of a 2D export comes only
-    from the pixel size its source declared, and only when the raster matches the matrix the
-    source named (``pixel_mm_2d``, decision 2026-11-08, item 1: a downscaled export would halve
-    the width); the file itself is in pixel units. Without it a published image is kept
-    unmeasured and an unpublished one is unknown (excluded; the import refuses such a dataset
-    before this point, decision 2026-11-06, item 1). A volume whose voxel size is unknown (its
+    (risk "yes", excluded: a 2D image is never defaced). The width of a 2D export
+    (``fov_mm_2d``) comes only from the pixel size its source declared, on the raster of the
+    matrix the source named, along both axes (decisions 2026-11-08, item 1, and 2026-11-08
+    evening, item 2: a downscaled export would halve the width); the file itself is in pixel
+    units. Without it a published image is kept unmeasured and an unpublished one is unknown
+    (excluded; the import refuses such a dataset before this point, decision 2026-11-06,
+    item 1). A volume whose voxel size is unknown (its
     unit not set, assumption 33) cannot be measured against the joints: unknown, excluded.
     Checks are automatic, nothing waits for the QA sheet."""
     if n_dims_image == 2:
-        if pixel_mm_2d:
-            fov = float(pixel_mm_2d) * max(shape[0], shape[1])
-            if fov > fov_limit_2d(plane):
+        if fov_mm_2d:
+            if float(fov_mm_2d) > fov_limit_2d(plane):
                 return {"risk": "yes", "basis": "large_fov_2d", "anterior_reach_mm": None}
             return {"risk": "no", "basis": "single_2d_slice", "anterior_reach_mm": None}
         if published:

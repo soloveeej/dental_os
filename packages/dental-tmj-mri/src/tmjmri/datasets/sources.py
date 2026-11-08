@@ -325,15 +325,20 @@ def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
         it.detected["plane"] = label
         it.geometry = {"plane": label, "obliquity_deg": round(obl, 2), "shape": list(shape),
                        "center_lps_mm": [round(float(v), 2) for v in pts.mean(axis=0)]}
+        header = nifti_transforms(root / it.rel_paths[0])
+        if C.transforms_mirrored(header):
+            # the qform and the sform of opposite handedness: one of them mirrors the volume, so
+            # its slices or sides may be swapped (H3) — the series is not processed (decision
+            # 2026-11-08, 22:05, item 3)
+            it.excluded = it.excluded or "qform_sform_mirrored"
         if with_tags:
             # a NIfTI converted from DICOM gives mm when its dcm2niix JSON or DICOM tags vouch for
             # an original MR image whose size the file still has (decisions 2026-11-08, item 1,
             # and 2026-11-08 evening, item 3; assumption 37)
-            path = root / it.rel_paths[0]
             tags, problem = load_dicom_tags(root, tags_for(it.rel_paths[0], manifest))
             it.geometry["mm_scale"] = (
-                C.nifti_scale_from_tags(tags, affine, shape, nifti_header_facts(path)["spacing_known"],
-                                        nifti_transforms(path), postprocessing_documented=documented)
+                C.nifti_scale_from_tags(tags, affine, shape, nifti_header_facts(root / it.rel_paths[0])["spacing_known"],
+                                        header, postprocessing_documented=documented)
                 if tags is not None else {"trusted": False, "reasons": [problem], "checks": []})
     return items, skipped
 
@@ -357,6 +362,13 @@ def orientation_for(orient: dict[str, Any], side: str | None) -> dict[str, Any] 
     return {**orient, **by_side[side]}
 
 
+# Decision 2026-11-08 (22:05), item 1: a 2D export whose pixel size is known is resampled at
+# once to the standard in-plane grid of the model input, as the DICOM 2D series are (plan,
+# architecture choices: 0.4 x 0.4 mm). A normalisation of the input, never a millimetre output:
+# the file stays in pixel units.
+MODEL_GRID_2D_MM = 0.4
+
+
 def declared_spacing(orient: dict[str, Any]) -> tuple[float, float] | None:
     """The pixel size a source declared for its 2D exports as (horizontal, vertical) mm per
     pixel of the image as displayed: one number for both axes (the square-pixel assumption,
@@ -370,34 +382,54 @@ def declared_spacing(orient: dict[str, Any]) -> tuple[float, float] | None:
     return float(px), float(px)
 
 
+def same_size(a: float, b: float) -> bool:
+    """Two pixel sizes within the pixel-size tolerance (1 %, decision 2026-11-08, item 3)."""
+    return abs(a - b) / min(a, b) <= C.PIXEL_SPACING_REL_TOL
+
+
 def anisotropic(spacing: tuple[float, float]) -> bool:
-    """Sizes per axis that differ by more than the pixel-size tolerance (1 %, decision
-    2026-11-08, item 3); within it they count as one size."""
-    return abs(spacing[0] - spacing[1]) / min(spacing) > C.PIXEL_SPACING_REL_TOL
+    """Sizes per axis that differ by more than the pixel-size tolerance; within it they count
+    as one size."""
+    return not same_size(*spacing)
 
 
-def square_raster(width: int, height: int, spacing: tuple[float, float]) -> tuple[int, int, float]:
-    """(columns, rows, pixel size) of a 2D export after its pixels are made square (decision
-    2026-11-08 evening, item 2: resampled by the declared ratio). The coarser axis is resampled
-    to the finer pixel, so no detail is lost (our reading, assumption 35); sizes within 1 % are
-    one size, the larger of the two (the wider estimate of the field)."""
+def fov_mm_2d(width: int, height: int, spacing: tuple[float, float]) -> float:
+    """The field of a 2D export from its declared sizes on the raster of the declared matrix:
+    the larger of its width and height in mm (both axes, decision 2026-11-08 evening, item 2)."""
+    return max(int(width) * spacing[0], int(height) * spacing[1])
+
+
+def grid_raster(width: int, height: int, spacing: tuple[float, float]) -> tuple[int, int]:
+    """(columns, rows) of a 2D export of known pixel size once on the model grid
+    (``MODEL_GRID_2D_MM``); unchanged when both sizes are within 1 % of it."""
+    h, v = spacing
+    if same_size(h, MODEL_GRID_2D_MM) and same_size(v, MODEL_GRID_2D_MM):
+        return int(width), int(height)
+    return int(round(width * h / MODEL_GRID_2D_MM)), int(round(height * v / MODEL_GRID_2D_MM))
+
+
+def square_raster(width: int, height: int, spacing: tuple[float, float]) -> tuple[int, int]:
+    """(columns, rows) once the pixels are made square by the declared ratio, for an image
+    whose absolute size is not known but whose aspect is (a published export on a raster
+    proportional to the declared matrix): the coarser axis is brought to the finer pixel, since
+    reducing the finer one loses detail (decisions 2026-11-08 evening, item 2, and 22:05,
+    item 1); unchanged when the sizes agree within 1 %."""
     h, v = spacing
     if not anisotropic(spacing):
-        return int(width), int(height), max(h, v)
+        return int(width), int(height)
     if h > v:                                      # columns lie further apart: more columns
-        return int(round(width * h / v)), int(height), v
-    return int(width), int(round(height * v / h)), h
+        return int(round(width * h / v)), int(height)
+    return int(width), int(round(height * v / h))
 
 
-def resample_to_square(arr: np.ndarray, spacing: tuple[float, float], order: int) -> np.ndarray:
-    """A 2D raster (rows x columns, as displayed) resampled to square pixels along its coarser
-    axis (``square_raster``): linearly (order 1) for an image, to the nearest pixel (order 0)
-    for a mask, so a label value is never mixed."""
+def resample_raster(arr: np.ndarray, cols: int, rows: int, order: int) -> np.ndarray:
+    """A 2D raster (rows x columns, as displayed) resampled to ``rows`` x ``cols``: linearly
+    (order 1) for an image, to the nearest pixel (order 0) for a mask, so a label value is never
+    mixed (decision 2026-11-08, 22:05, item 1: intensities linearly or by B-spline, masks by
+    nearest neighbour). Pixel centres are aligned; the edges are held."""
     arr = np.asarray(arr)
-    rows, cols = arr.shape[:2]
-    new_cols, new_rows, _ = square_raster(cols, rows, spacing)
     out = arr
-    for axis, n, n_new in ((0, rows, new_rows), (1, cols, new_cols)):
+    for axis, n, n_new in ((0, arr.shape[0], int(rows)), (1, arr.shape[1], int(cols))):
         if n_new == n:
             continue
         centres = (np.arange(n_new) + 0.5) * n / n_new - 0.5      # pixel centres on the old axis
@@ -415,13 +447,20 @@ def resample_to_square(arr: np.ndarray, spacing: tuple[float, float], order: int
     return out
 
 
+def proportional(width: int, height: int, matrix: list[int]) -> bool:
+    """A raster that is the declared matrix scaled by one factor (within 1 %): cropped by the
+    same factor or scaled uniformly — either keeps the aspect of its pixels."""
+    sx, sy = int(width) / int(matrix[0]), int(height) / int(matrix[1])
+    return abs(sx - sy) / min(sx, sy) <= C.PIXEL_SPACING_REL_TOL
+
+
 def declared_pixel_trusted(orient: dict[str, Any], width: int, height: int) -> tuple[float, float] | None:
-    """The pixel size (horizontal, vertical) a source declared for its 2D exports, trusted only
-    when the source also named the image matrix and this raster is exactly that matrix (decision
-    2026-11-08, item 1: an export downscaled by half would turn a 240 mm field into 120 mm). It
-    serves only the gates — the width check and the 0.7 mm rule (decision 2026-11-08 evening,
-    item 1) — and the resampling to square pixels; the image itself stays in pixel units
-    (assumption 36)."""
+    """The pixel size (horizontal, vertical) a source declared for its 2D exports, known for an
+    image only when the source also named the image matrix and this raster is exactly that
+    matrix (decision 2026-11-08, item 1: an export downscaled by half would turn a 240 mm field
+    into 120 mm). It enters only the gates — the width check and the 0.7 mm rule (decision
+    2026-11-08 evening, item 1) — and the resampling to the model grid (22:05, item 1); the
+    image itself stays in pixel units (assumption 36)."""
     spacing, matrix = declared_spacing(orient), orient.get("image_matrix")
     if not spacing or not matrix:
         return None
@@ -433,7 +472,6 @@ def discover_image2d(root: Path, manifest: Manifest, salt: str) -> tuple[list[It
     orient = manifest.data["orientation_2d"]
     published = manifest.data["access"] == "open"
     declared = declared_spacing(orient)
-    anisotropic_declared = bool(declared) and anisotropic(declared)
     for it in items:
         with open_image(root / it.rel_paths[0]) as im:
             w, h = im.size
@@ -442,21 +480,39 @@ def discover_image2d(root: Path, manifest: Manifest, salt: str) -> tuple[list[It
             it.excluded = "orientation_needs_side"
             o = orient
         trusted = declared_pixel_trusted(orient, w, h)
-        # another raster than the declared matrix: excluded when unpublished; and always when the
-        # source declared a size per axis, since then the aspect of that raster is unknown
-        if trusted is None and orient.get("image_matrix") and (not published or anisotropic_declared):
+        matrix = orient.get("image_matrix")
+        if trusted is None and matrix and not published:
+            # unpublished: without a known size its privacy (width) check cannot be passed
+            # (decisions 2026-11-08, item 1, and 22:05, item 2)
             it.excluded = it.excluded or "raster_not_matching_declared_matrix"
         affine, flags = affine_2d(o, None)          # pixel units: the file never carries a scale
         if trusted is None:
             it.notes += flags
-        it.geometry = {"plane": "sagittal_declared", "shape": [w, h, 1], "center_lps_mm": None,
-                       "affine": affine.tolist(), "declared_pixel_mm_trusted": list(trusted) if trusted else None,
-                       # the pixel of the written raster, for the width check only
-                       "square_pixel_mm": square_raster(w, h, trusted)[2] if trusted else None,
-                       # angles on a 2D export assume square pixels (decision 2026-11-08, item 2)
-                       "aspect_assumed_square": True}
-        if trusted and anisotropic(trusted):
-            # sizes per axis: resampled to square pixels by the declared ratio when written; the
-            # flag and the 7 deg band stay (decision 2026-11-08 evening, item 2)
-            it.geometry["resampled_to"] = list(square_raster(w, h, trusted)[:2])
+        geometry: dict[str, Any] = {
+            "plane": "sagittal_declared", "shape": [w, h, 1], "center_lps_mm": None, "affine": affine.tolist(),
+            "declared_pixel_mm_trusted": list(trusted) if trusted else None,
+            # the field for the width check only (both declared sizes on the declared matrix)
+            "fov_mm_2d": round(fov_mm_2d(w, h, trusted), 3) if trusted else None,
+            # angles on a 2D export assume square pixels (decision 2026-11-08, item 2)
+            "aspect_assumed_square": True, "angles_assessable": True}
+        if trusted:
+            # a known size: resampled at once to the model grid (decision 2026-11-08, 22:05, item 1)
+            geometry["model_grid_mm"] = MODEL_GRID_2D_MM
+            target = grid_raster(w, h, trusted)
+            if target != (w, h):
+                geometry["resampled_to"] = list(target)
+        elif matrix and published:
+            # a published image on another raster takes the path "published without a size": no mm,
+            # no 0.7 mm rule (decision 2026-11-08, 22:05, item 2). On a raster proportional to the
+            # matrix the aspect of its pixels is the declared one: angles as usual, sizes per axis
+            # made square by their ratio; otherwise cropping cannot be told from non-uniform
+            # scaling and no angle is computed
+            if proportional(w, h, matrix):
+                if declared and anisotropic(declared):
+                    geometry["resampled_to"] = list(square_raster(w, h, declared))
+                    geometry["square_by_declared_ratio"] = True
+            else:
+                geometry["angles_assessable"] = False
+                it.notes.append("raster_not_proportional_to_declared_matrix")
+        it.geometry = geometry
     return items, skipped

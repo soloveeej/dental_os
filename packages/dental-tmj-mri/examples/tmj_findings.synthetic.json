@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.4.0",
+  "schema_version": "0.5.0",
   "generated_at": "2026-10-30T12:00:00+00:00",
   "software": {
     "name": "dental-tmj-mri",
@@ -185,6 +185,7 @@
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
             "aspect_assumed_square": false,
+            "angles_assessable": true,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -206,6 +207,7 @@
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
             "aspect_assumed_square": false,
+            "angles_assessable": true,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -227,6 +229,7 @@
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
             "aspect_assumed_square": false,
+            "angles_assessable": true,
             "category": "displaced",
             "rule_id": "DCS-03"
           }
@@ -712,6 +715,7 @@
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
             "aspect_assumed_square": false,
+            "angles_assessable": true,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -733,6 +737,7 @@
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
             "aspect_assumed_square": false,
+            "angles_assessable": true,
             "category": "displaced",
             "rule_id": "DCS-03"
           },
@@ -754,6 +759,7 @@
             "iz_criterion": "anterior",
             "condyle_radius_mm": null,
             "aspect_assumed_square": false,
+            "angles_assessable": true,
             "category": "displaced",
             "rule_id": "DCS-03"
           }

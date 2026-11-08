@@ -99,9 +99,12 @@ series; DVC tracking.
    (ReconMatrixPE along the phase-encoding axis or PixelSpacing with Rows/Columns, pixdim
    against the affine, qform against sform; ADR-0015); 2D exports and NIfTI sources without
    tags give `mm_unavailable`. Angles on 2D exports assume square pixels
-   (`aspect_assumed_square`, band 7°; a source that names a size per axis has its images
-   resampled to square pixels, the mask to the nearest pixel) and their datasets are not
-   eligible for any acceptance criterion (data card `acceptance`). With `--ocr` the written
+   (`aspect_assumed_square`, band 7°): an image of known size is written on the 0.4 mm model
+   grid (the image linearly, its mask to the nearest pixel; still in pixel units), a published
+   image of unknown size with sizes per axis is made square by their ratio, and one whose raster
+   is not proportional to its declared matrix gets no angle (ADR-0016); their datasets are not
+   eligible for any acceptance criterion (data card `acceptance`). A NIfTI source whose qform
+   and sform have opposite handedness is not processed (H3, ADR-0016). With `--ocr` the written
    pixels are screened and a suspected item is excluded; a 2D dataset passes the gate only after
    this screen.
 8. **Content hashes instead of DVC** — accepted on 2026-11-01 with four conditions

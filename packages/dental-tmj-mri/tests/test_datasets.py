@@ -258,10 +258,10 @@ def test_without_joint_reference_the_face_cannot_be_placed_and_the_volume_is_exc
     assert F.decide(r, None, "check")["action"] == "exclude"
     shape, aff = _slab([-50.0, 10.0, -20.0], [1.0, 0.3, 0.0])            # even a TMJ slab: no reference, no upload
     assert F.decide(F.face_risk(shape, aff, None), None, "check")["action"] == "exclude"
-    # the width of a 2D export: only a declared pixel size on a raster of the declared matrix
-    # (pixel_mm_2d); the file itself is in pixel units (decision 2026-11-08, item 1)
-    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2, pixel_mm_2d=0.5)["risk"] == "no"   # 128 mm
-    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2, pixel_mm_2d=1.0)["basis"] == "large_fov_2d"
+    # the width of a 2D export: only the declared sizes on a raster of the declared matrix
+    # (fov_mm_2d); the file itself is in pixel units (decision 2026-11-08, item 1)
+    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2, fov_mm_2d=128.0)["risk"] == "no"
+    assert F.face_risk((256, 256, 1), np.eye(4), None, n_dims_image=2, fov_mm_2d=256.0)["basis"] == "large_fov_2d"
     half = np.diag([0.5, 0.5, 1.0, 1.0])                                  # an affine never gives the width
     assert F.face_risk((256, 256, 1), half, None, n_dims_image=2,
                        published=True)["basis"] == "single_2d_slice_fov_unknown"        # published: kept

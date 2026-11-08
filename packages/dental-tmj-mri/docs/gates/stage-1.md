@@ -238,6 +238,21 @@ The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 
   card); provenance and orientation never waived (assumption 37). Data requests ask for
   PixelSpacing and Rows/Columns of every series.
 
+## Decisions of 2026-11-08, 22:05 (ADR-0016)
+
+- **Model grid for 2D:** an export of known size is written on the 0.4 mm grid of the model
+  input (the image linearly, the mask to the nearest pixel), still in pixel units with the grid
+  in its sidecar; the width check uses the declared sizes on the declared matrix; the exporter
+  accepts the width only for a written raster that is the declared matrix on the grid.
+- **Published images off the matrix:** kept without a size (unmeasured, `mm_unavailable`, no
+  0.7 mm rule — the rule applies per image only where the size is known); angles as usual on a
+  raster proportional to the matrix (sizes per axis made square by their ratio), none on a
+  raster that is not (`angles_assessable: false`; the assembler drops any angle and reads the
+  posterior band as not identified; findings 0.5.0). Unpublished ones are excluded as before.
+- **The whole NIfTI transform:** a qform and an sform of opposite handedness (qfac against the
+  sign of det(sform)) stop the series for every NIfTI source (H3); a code other than 1 is a sign
+  of post-processing; clinical definitions v2.7 (§4.2).
+
 ## Self-check (prompt §14)
 
 | Question | Answer |
@@ -246,7 +261,7 @@ The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 
 | Indeterminate / not assessable states? | Unmapped values stop the import; reduction is not derived without a clean closed/open pair (reason recorded); external labels keep `opening_adequacy = not_assessable`; mm outputs not assessable when a 2D dataset has no pixel size; a face that cannot be placed excludes the volume |
 | Side checked? | DICOM: stage-0 resolution, a conflict makes the series unclassified; a table side is used only when all rows of the patient agree; 2D / NIfTI: side declared by the dataset and compared with detection where possible |
 | No PHI in code, logs, tests, examples? | Synthetic data only; shareable outputs hold refs salted with a secret kept in a key store apart from the data, no paths, patient keys or received file names, and are scanned after writing (tested); terminal output holds no identifiers, also on unexpected errors (tested); the local-only folder is owner-only |
-| Tests pass, versions pinned, reproducible? | 328 tests pass on Python 3.11 (locked versions) and 3.13 (2026-11-08, evening; 320 earlier that day, 305 on 2026-11-06; 298 on 2026-11-05 evening, 242 on 2026-11-01); mutation runs remove the new safeguards one at a time (15 of ADR-0012, 28 of ADR-0013, 44 of ADR-0014, 24 of ADR-0015) and every removal is caught by the tests; SimpleITK added to the lock (extra `localize`), the other pins unchanged; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
+| Tests pass, versions pinned, reproducible? | 333 tests pass on Python 3.11 (locked versions) and 3.13 (2026-11-08, 22:05; 328 that evening, 320 earlier that day, 305 on 2026-11-06; 298 on 2026-11-05 evening, 242 on 2026-11-01); mutation runs remove the new safeguards one at a time (15 of ADR-0012, 28 of ADR-0013, 44 of ADR-0014, 24 of ADR-0015, 21 of ADR-0016) and every removal is caught by the tests; SimpleITK added to the lock (extra `localize`), the other pins unchanged; pyflakes clean; lock regenerated with the new `data` extra (same pinned versions); seeds, manifest hash, received files and their coverage of the source, importer commit and package hash, tool versions and the dataset hash in every data card; re-import reproducibility tested |
 | Limitations and decision-support label? | Data cards carry limitations and gate reasons; no report format changed |
 | No accuracy claims without data? | None |
 | Section 4 unchanged? | Changed only as the clinician decided on 2026-11-01 (four follow-up points; rules 0.3.0, clinical-definitions v2.1), on 2026-11-03 (clarification 3; rules 0.4.0, clinical-definitions v2.2) on 2026-11-05 (the safety metric in 4.14, its wording only; clinical-definitions v2.3) on 2026-11-06 (4.6: a missing PixelSpacing is unknown, never 1.0; 4.14: the final form of the safety metric; clinical-definitions v2.4) and on 2026-11-08 (4.2: the 7° band with square pixels assumed; 4.14: such images in no acceptance criterion; rules 0.5.0, clinical-definitions v2.5); label targets are the rule domains |
@@ -260,6 +275,7 @@ The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 
 - IXI crops: the QA thresholds of the joint localization, a whole-head template with its joint
   boxes, and (main path) SynthRAD2025 with a mandible model.
 - The H4 gate (pseudo-ID mix-up) is built with the integration.
-- To confirm (ADR-0015): our readings in assumptions 31, 35 (sizes per axis) and 37 (the
-  qform–sform origin, a header with one transform).
+- To confirm (ADR-0016): whether a qform–sform direction disagreement that is not a mirror
+  (a 180° rotation) should also stop the series; the 0.7 mm rule not applied to a published
+  size declared without the matrix (assumption 32); our readings in assumption 31.
 - The planner's handling of `null` ("not cleared") is a gate of the integration, like H4.
