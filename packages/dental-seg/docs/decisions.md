@@ -452,3 +452,173 @@ slice of the edge-case suite: no decision on training with them, and the officia
 
 K-26: the user asked how to check whether the volumes of 4.11 and 5.11 still hold `model_seed43.pt` and
 `model_seed44.pt`. The RunPod steps were sent in the chat; the answer is pending.
+
+## Phase 2 stage 0, the D-44 fixes and candidates A and B (user's go-ahead 8.11.2026)
+
+The user asked for stage 0, the D-44 frame fixes and candidates A and B ("роби", 8.11.2026). Everything below runs on
+CPU here; the pilots of A and B need pod run 2-2, which waits for its own approval (D-54).
+
+### D-46 The candidates' training split merges copies before splitting (K-24)
+`dentalseg candidate-split` builds the split from the accepted official training scans and the official test scans
+(`src/dentalseg/candsplit.py`):
+1. Every training scan whose content equals an official test scan leaves training (13 scans). The candidates never
+   train on a test mesh; teeth3ds_v1 did (K-24).
+2. Of a same-content group inside training, the first name in sorted order stays (14 extra copies dropped).
+3. Validation is carved by patient (5 % of patients, seed 42; D-34), patients of copies unified.
+4. The split is checked: names, patients (training/validation) and content disjoint; training and test may share a
+   patient because the official split is per scan (D-34).
+
+Frozen in `docs/phase2/splits/` from run 2-1's fingerprint index: train 1078, val 60 (38 patients), test 600,
+27 dropped. The index lacks the 9 test scans the import excluded, so the pod run rebuilds the split with every
+fingerprint and stops before training if it differs (`--expect`).
+
+### D-47 Frozen slices of the official test set
+`docs/phase2/slices/` (`dentalseg slices`, `src/dentalseg/slices.py`): lists with a manifest of counts and hashes,
+refused when edited by hand. Built from the import report, the fingerprint index and `conv05_groups.csv`:
+
+| slice | scans |
+|---|---|
+| `test_600` | 600 |
+| `test_591` | 591 |
+| `test_clean` | 218 |
+| `teeth_14plus` | 365 |
+| `teeth_11_13` | 220 |
+| `teeth_10_or_fewer` | 15 |
+| `third_molars` / `no_third_molars` | 33 / 567 |
+| `upper` / `lower` | 300 / 300 |
+| `frame_hook_shaped_arch` | 6 |
+| `frame_midline_through_central` | 13 |
+| `frame_teeth_out_of_arch_line` | 3 |
+| `frame_central_incisor_missing` | 1 |
+| `frame_failures` / `frame_ok` | 23 / 577 |
+
+`compare --slices` compares every metric per slice. A slice under 20 scans is indicative only. `slice-report`
+summarises one run per slice.
+
+### D-48 Edge-case suite
+`src/dentalseg/edgesuite.py`, `dentalseg edge-suite`.
+- **Source of truth.** The catalogue is `docs/phase0/tools/reqdata.py`; `build_docs.py` writes the package copy
+  `src/dentalseg/data/edge_cases.json`, and a test keeps the two equal.
+- **Running a case.** Every case goes through `pipeline.predict_scan`. Its outcome is one of:
+  - `pass`;
+  - `fail_flagged` — a review or refuse flag;
+  - `fail_silent` — no flag; crashes count here.
+- **Scoring a row.** At least `n_min` cases, at most `k_silent` silent failures and `k_any` failures in all. With fewer
+  cases the row is "unscored", never passed.
+- **Correct numbering.** Judged with the benchmark's own definitions: every number correct (T-03 as read in G-31)
+  and detection (T-06).
+- **Generated cases:**
+  - EC-24 (T-13): cm, inch, m and µm copies; the mirror image (equivariance against the base run); the other jaw's
+    name.
+  - EC-25: ×4 subdivision and decimation under 50 k faces.
+  - EC-18: three partial crops.
+  - EC-23: holes, a double surface, a flipped patch, floating debris, a non-manifold fin.
+  - EC-20: the impression, every normal inverted.
+- **Real cases** from the frozen slices: EC-01 (11–13 and ≤ 10 teeth), EC-02 (third molars), EC-07 (teeth out of the
+  arch line), EC-31 (hook-shaped arches and midline through a central incisor).
+- **Unscored for now.** EC-07 has only 3 test scans and EC-31 19, so both stay unscored until more cases exist.
+- **Impressions.** No code identifies an impression yet, so an impression can at best be flagged.
+
+### D-49 Mesh defects are logged, safe repairs only, the index contract kept (IN-11, IN-08)
+`src/dentalseg/repair.py`, called in `predict_scan` before the model.
+- **Repaired.** Winding is made consistent per component (`faces_reoriented`).
+- **Left out, as `prepare_mesh` always left them out, but now logged:**
+  - degenerate and duplicate faces (`*_skipped`);
+  - floating pieces under the clean-mesh limit, recorded in `mesh.components.dropped`.
+
+  Their vertices, and vertices on no face, get label 255 instead of the nearest tooth's label.
+- **Counted, not changed:** holes, non-manifold edges and possible double surfaces. Double surfaces are faces whose
+  barycentres lie within 0.05 mm of another face's without a shared vertex; this is a detection limit, not a
+  clinical value.
+- **Vertex map.** No vertex is removed or reordered, so `mesh.vertex_map` is null with the reason `not_applicable`.
+- **Holes are not filled**, because filling would invent geometry.
+
+### D-50 Automated privacy scan (NFR-07)
+`dentalseg privacy-scan PATH… [--deny FILE]` (`dentalseg.privacy.privacy_scan`).
+- **Scanned:** dates and times, and the private identifiers of a deny list.
+- **Where:**
+  - file names;
+  - text files;
+  - image metadata (PNG text chunks, EXIF);
+  - zip archives, opened recursively;
+  - model files (metadata through `torch.load(weights_only=True)`).
+- **Severity:**
+  - an identifier from the deny list is always an error;
+  - a date is an error in outputs, previews and model files, and a warning in logs and reports (pod logs carry
+    clock times by design).
+- **Output.** Excerpts are masked, never echoing the private value.
+- **Where it runs.** The deny list exists only on the clinic Mac (from `ids.csv`). Pod scripts scan their own results
+  without it.
+- **First findings, on our own artefacts.** The packaged jaw model's licence note carried two dates (the
+  permission's and run 2-1's), and so did the run 2-2 pilots' note and the Teeth3DS+ import summary. Licence notes
+  now carry no date; the permission's date stays in `docs/licenses.md`. `models/*.pt` are clean. A test keeps the
+  packaged data and the run 2-2 note clean.
+
+### D-51 The D-44 fixes as code; the baseline unchanged by default
+- **Second pass.** Optional (`bench` / `predict --midline-pass`, `pipeline.MIDLINE`, off by default). The frame is
+  re-centred on the dental midline found in the first pass, and the scan is predicted again. `prepare_mesh` and
+  `Predictor.predict` take `x_shift_mm` for this.
+
+  Two estimators (`src/dentalseg/archshape.py`):
+  - `incisor_contact`: trusts the network's sides;
+  - `central_area_median`: the side-free central-incisor region split at its area median, used only when the region
+    is about two crowns wide.
+
+  The limits are provisional and are calibrated in run 2-2 before the pass can become a default:
+  - the shift that triggers the pass (1 mm);
+  - the pair width (1.5–2.6 typical central widths).
+- **Hook measure.** The angle between the two arch ends, with teeth ordered by the longest path of their minimum
+  spanning tree. It is reported only (`report.arch_shape`, bench columns) until calibrated. Once calibrated, it
+  raises `orientation_uncertain`.
+- **Rotation augmentation.** About the occlusal axis (`augment.rotate_z_deg`, 0 by default, so the baseline recipe
+  and its random streams are unchanged).
+- **Numbering by arch order.** It needs a side-free tooth-type classifier, so it moves to numbering v2 (stage 4).
+  Candidate A keeps stage 1's numbers.
+
+### D-52 Candidate B: a point transformer written from the papers
+`src/alignerseg/models/point_transformer.py`.
+- **Network.** Vector self-attention with a subtraction relation and a learned relative-position encoding (Zhao et
+  al., ICCV 2021), grouped vector attention (Wu et al., NeurIPS 2022), and a U-Net of transition-down and
+  transition-up stages. No code of either implementation is copied.
+- **Input.** Points are face barycentres; the input is MeshSegNet's 15 face features.
+- **Hierarchy.** Built in the data loader with a k-d tree and voxel-grid sub-sampling (plain PyTorch, no custom
+  kernels).
+- **Model families.** A registry (`alignerseg.models.model_io`) gives every family its sample, collate and forward
+  functions, so training, inference, `bench` and the pipeline treat B like MeshSegNet. MeshSegNet's path is
+  unchanged.
+- **Recipe** (`configs/candidate_b_pt.yaml`):
+  - channels 32–512, k 16, stride 4, five levels;
+  - mirror 0.5, z-rotation ±15°;
+  - AdamW, lr 1e-3, weight decay 0.01, bf16.
+
+### D-53 Candidate A: stage 1 as it is, a crop refiner as stage 2
+`src/dentalseg/cand_a.py`.
+- **Stage 1.** teeth3ds_v1, unchanged.
+- **Crops.** For every stage-1 tooth, the full-resolution faces inside a ball around it (the tooth's 98th-percentile
+  radius plus 2.5 mm) are cut out and decimated to at most 8 000 faces.
+- **Refiner.** Decides "this tooth / not this tooth" per face from the 15 features plus stage 1's prior (this tooth /
+  another / gingiva). Per vertex, the tooth with the highest probability above one half wins; otherwise a vertex
+  stage 1 called a tooth becomes gingiva, and other codes (base, 255) stay.
+  Numbers stay stage 1's.
+- **Training crops.** Cut around ground-truth teeth of the candidate split, with a simulated prior: the true region
+  grown or shrunk by up to three face rings, seeded per scan (`dentalseg cand-a-crops`).
+- **Crop labels.** Each face carries `target + 2 × prior`, so the standard training loop and file format serve the
+  refiner. Mirroring is refused for crops.
+- **Running it.** `bench` and `predict` run A with `--refiner`. The document's model name and licence note combine
+  both models.
+- **Recipe:** `configs/candidate_a_refiner.yaml`.
+
+### D-54 Pod run 2-2 (pilots) — proposed, for the user's approval with its hours
+`scripts/runpod_phase2_run2.sh`, `docs/runpod_phase2_run2.md`.
+1. Environment, tests, data and import, reused when on the volume.
+2. The candidate split rebuilt with every fingerprint; it must equal the frozen one.
+3. Crops for A.
+4. One-hour pilots of A, B and the baseline recipe on the same split. Each records epoch time, peak memory and the
+   validation curve.
+5. An early look on 72 test scans (the 23 frame failures and every 12th of the 577 with a good frame, 49):
+   teeth3ds_v1, A and B, compared per slice. This is not a verdict.
+6. The D-44 second pass of teeth3ds_v1 on all 600, for calibration and its effect.
+7. The archive, with the privacy scan.
+
+Estimate on an RTX A6000: about 5 h; about 3.3 h without the baseline-recipe pilot and the D-44 pass
+(`BASELINE_PILOT=0 D44=0`). The synthetic smoke run on CPU is recorded in `docs/phase2/test_run.txt`.

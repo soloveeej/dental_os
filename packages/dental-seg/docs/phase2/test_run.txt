@@ -1,5 +1,5 @@
-Command (repository root, 6.11.2026, Linux, Python 3.13, 2 CPU cores), Phase 2: CONV-04 v1 in the pipeline (G-38),
-schema 2.0.0-draft.3:
+Command (repository root, 8.11.2026, Linux, Python 3.13, 2 CPU cores), Phase 2: stage 0, the D-44 code, candidates A
+and B, run 2-2 script (D-46...D-54):
   python3 -m pytest -q -p no:cacheprovider tests
 
 Output without the progress dots:
@@ -7,45 +7,55 @@ Output without the progress dots:
 tests/test_poseidon3d.py: 22 warnings
 tests/test_teeth3ds.py: 2 warnings
 tests/test_tsinghua.py: 3 warnings
-  /usr/local/lib/python3.13/multiprocessing/popen_fork.py:73: DeprecationWarning: This process (pid=2247) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  /usr/local/lib/python3.13/multiprocessing/popen_fork.py:73: DeprecationWarning: This process (pid=3983) is multi-threaded, use of fork() may lead to deadlocks in the child.
     self.pid = os.fork()
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
-363 passed, 27 warnings in 443.55s (0:07:23)
+398 passed, 27 warnings in 465.48s (0:07:45)
 TESTS_EXIT 0
 
 Schema self-test: 5 valid examples passed, 38 invalid examples caught on their own rule
+Requirement docs (python3 -I docs/phase0/tools/build_docs.py): all checks passed
+Schemas (python3 -I docs/phase0/tools/build_schema.py): schemas 3, label codes 92, valid examples 5, invalid examples 38
 
-Run 2-1 script, synthetic smoke run on CPU after the CLI change (`jaw-fit --licence-note`), SMOKE=1,
-SEED_CKPTS="43=models/teeth3ds_v1.pt". The real model runs on toy jaws, so its prediction-based numbers mean nothing
-here: the packaged jaw model, fitted on Teeth3DS+ crowns, calls 3 of the 10 toy jaws the other jaw.
-  SMOKE=1 WORKSPACE=<tmp> SEED_CKPTS=... bash scripts/runpod_phase2_run1.sh _pipeline
-[step 1] Середовище   (13:24:39)
-[step 2] Самоперевірка коду (автотести)   (13:24:43)
-362 passed, 1 deselected, 27 warnings in 419.42s (0:06:59)
+Run 2-2 script, synthetic smoke run on CPU (pilots 1 min, 2 epochs; toy jaws, so every number below means nothing
+except that each step runs and hands its files to the next):
+  SMOKE=1 WORKSPACE=<tmp> bash scripts/runpod_phase2_run2.sh _pipeline
+[step 1] Середовище   (16:58:06)
+[step 2] Самоперевірка коду (автотести)   (16:58:10)
+395 passed, 3 deselected, 27 warnings in 410.19s (0:06:50)
 5 valid examples passed, 38 invalid examples caught on their own rule
-[step 3] Дані Teeth3DS+   (13:31:46)
-[step 4] Імпорт Teeth3DS+ (як у навчанні teeth3ds_v1)   (13:31:50)
-[step 5] Списки сканів   (13:32:34)
-[step 6] Перевірка витоку і індекс відбитків (NFR-02)   (13:32:34)
-[step 7] CONV-04: ознаки щелепи з еталонної розмітки (навчальні 1165 і тестові 600)   (13:32:35)
-[step 8] CONV-04: teeth3ds_v1 на всіх 600 офіційних тестових сканах (ознаки прогнозів)   (13:33:18)
-Tooth detection (T-06, any number, IoU >= 0.5) on 10 scored scans: F1 0.7570 (precision 0.8407, recall 0.6884; 95 found, 43 missed, 18 extra).
-[step 9] CONV-04: перевірка щелепи — навчання на навчальних ознаках, оцінка на тестових   (13:33:51)
-jaw model: 22 scans (11 upper, 11 lower), lambda 0.001, cross-validated accuracy 1.0000, log-loss 0.0008
-jaw model: 22 scans (11 upper, 11 lower), lambda 0.001, cross-validated accuracy 1.0000, log-loss 0.0008
-10 scans (rule two-cue-v1; frame cue known for 0). Correct names: agree 9, unverified 1, conflict 0 (false alarms). Swapped copies: flagged 10 of 10 (100.0%; conflict 9, unverified 1), missed 0
-10 scans (rule two-cue-v1; frame cue known for 10). Correct names: agree 2, unverified 8, conflict 0 (false alarms). Swapped copies: flagged 10 of 10 (100.0%; conflict 2, unverified 8), missed 0
-10 scans (rule two-cue-v1; frame cue known for 0). Correct names: agree 9, unverified 1, conflict 0 (false alarms). Swapped copies: flagged 10 of 10 (100.0%; conflict 9, unverified 1), missed 0
-10 scans (rule two-cue-v1; frame cue known for 10). Correct names: agree 2, unverified 8, conflict 0 (false alarms). Swapped copies: flagged 10 of 10 (100.0%; conflict 2, unverified 8), missed 0
-[step 10] CONV-05: рамка й рендери 99 сканів зі списку   (13:33:52)
-frame diagnostics: 3 scans; renders in <tmp>/phase2-run1/conv05/renders
-[step 11] K-26: моделі seed 43 і 44 на 600 сканах і межі T-20 там   (13:34:02)
-Tooth detection (T-06, any number, IoU >= 0.5) on 10 scored scans: F1 0.7570 (precision 0.8407, recall 0.6884; 95 found, 43 missed, 18 extra).
-[step 12] Архів результатів   (13:34:35)
-ГОТОВО за 9 хв. Результати: <tmp>/results_phase2_run1.zip
-T-06: Tooth detection (T-06, any number, IoU >= 0.5) on 10 scored scans: F1 0.7570 (precision 0.8407, recall 0.6884; 95 found, 43 missed, 18 extra).
-CONV-05: frame diagnostics: 3 scans; renders in <tmp>/phase2-run1/conv05/renders
+[step 3] Дані Teeth3DS+   (17:05:02)
+[step 4] Імпорт Teeth3DS+ і навчальні дані (16000 граней)   (17:05:06)
+prepared 32 scans -> <tmp>/teeth3ds-data/processed (index.csv); errors: 0; orientation warnings: 0
+[step 5] Списки й розбиття кандидатів (K-24: копії злито до поділу)   (17:06:22)
+[step 6] Кандидат A: кропи навколо зубів еталону (CPU)   (17:06:24)
+crops: 317 from 22 scans (train 290, val 27); 0 scans failed
+[step 7] Пілот A: уточнювач кропів (1 хв)   (17:06:48)
+[step 8] Пілот B: point transformer (1 хв)   (17:07:30)
+[step 9] Пілот базового рецепту на тому ж розбитті (1 хв)   (17:07:46)
+[step 10] Ранній погляд: 72 тестові скани (не вердикт)   (17:08:06)
+[step 11] D-44: teeth3ds_v1 на всіх 600 з другим проходом по різцях   (17:08:44)
+[step 12] Архів результатів   (17:08:58)
+0 errors, 0 warnings; deny list: none.
+ГОТОВО за 10 хв. Результати: <tmp>/results_phase2_run2.zip
 EXIT 0
-(After this run the closing message's CONV-04 lines were matched to the new jaw-eval wording, and a line for the
-pipeline's v1 check was added; checked on this run's files, not by a second run.)
+The archive held 64 files (txt, json, csv, md, png, yaml, log): no model and no mesh.
+
+A first smoke run of the same script (16:44) also ended with exit 0, but its privacy scan found 6 errors: dates in the
+licence notes of the pilots' models, of the bench summaries and of the import summary; and 1 warning, the commit
+date in env.txt. The notes and the commit line were changed (no date; D-50) and the run above repeated in a fresh
+workspace.
+
+Further checks on 8.11.2026:
+- The first run's step 10 label and the docs said 71 early-look scans. The list has 72: the 23 frame failures and
+  every 12th of the 577 with a good frame (49). Corrected.
+- Candidate A's crop step at the density of real Teeth3DS+ scans (run 2-1 import report: median 227,633 faces,
+  14 teeth), on synthetic jaws, one CPU thread:
+  - 285,196 faces: frame 1.1 s, crops of 14 teeth 0.7 s;
+  - 432,776 faces: frame 1.2 s, crops 1.1 s.
+  The ≈ 5 min of step 6 on the pod (24 workers) holds. The point transformer's input took 0.09 s per 8,000-face
+  crop and 0.17 s per 16,000-face arch.
+- Determinism: two refiner trainings with the same seed differ slightly (K-33); with
+  torch.use_deterministic_algorithms(True) they matched exactly. The baseline recipe's pilot repeated exactly
+  across the two smoke runs.

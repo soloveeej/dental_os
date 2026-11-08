@@ -62,8 +62,9 @@ def transfer_labels(src_points: np.ndarray, src_labels: np.ndarray, dst_points: 
 def prepare_mesh(V: np.ndarray, F: np.ndarray, cfg: PrepConfig,
                  vertex_classes: np.ndarray | None = None,
                  face_classes: np.ndarray | None = None,
-                 flip_occlusal: bool = False, flip_anterior: bool = False):
-    """Clean, orient and decimate one scan.
+                 flip_occlusal: bool = False, flip_anterior: bool = False, x_shift_mm: float = 0.0):
+    """Clean, orient and decimate one scan. ``x_shift_mm`` moves the canonical origin along the canonical x axis
+    (dental-seg D-44: a second pass re-centred on the incisors); 0 keeps the estimated frame.
 
     Returns a dict with the decimated canonical mesh (``vertices``, ``faces``), per-face
     ``labels`` (classes, IGNORE where unknown, or None), the ``frame`` and bookkeeping.
@@ -71,6 +72,11 @@ def prepare_mesh(V: np.ndarray, F: np.ndarray, cfg: PrepConfig,
     Vc, Fc, vmap, fmap = clean_mesh(V, F, cfg.min_component_faces, cfg.min_component_frac)
     frame = estimate_frame(Vc, Fc, crown_frac=cfg.crown_frac, flip_occlusal=flip_occlusal,
                            flip_anterior=flip_anterior)
+    if x_shift_mm:
+        from .canonical import CanonicalFrame
+
+        frame = CanonicalFrame(R=frame.R, center=frame.center + float(x_shift_mm) * frame.R[0],
+                               quality=dict(frame.quality, x_shift_mm=float(x_shift_mm)))
     Vcan = frame.apply(Vc)
     Vd, Fd = decimate(Vcan, Fc, cfg.target_faces)
     labels = None

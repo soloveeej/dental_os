@@ -1,0 +1,106 @@
+{
+ "kind": "dentalseg.slices/v1",
+ "sources": {
+  "import_report": "import_report.csv",
+  "index": "index.csv",
+  "conv05": "conv05_groups.csv"
+ },
+ "slices": {
+  "test_600": {
+   "n": 600,
+   "sha256": "1043276acd639ff62f794635373ef8a761342f990df6443df2c71265de06f9f1",
+   "description": "the official Teeth3DS+ test set (G-30: gates are decided here)",
+   "definition": "official list"
+  },
+  "test_591": {
+   "n": 591,
+   "sha256": "79a3d52a958da8fe42db9955303378228c14304112d0dd61515d1a966916b532",
+   "description": "official test scans accepted at import",
+   "definition": "official list minus the import exclusions"
+  },
+  "test_clean": {
+   "n": 218,
+   "sha256": "509cfbb907261e95b4c241ad0c954bea1ccacefc0ae4fc14ddb2333f9fbcbd73",
+   "description": "patient-clean test scans (G-22)",
+   "definition": "no scan of the patient (copies unified by fingerprint where known) in the official training part"
+  },
+  "teeth_14plus": {
+   "n": 365,
+   "sha256": "49ffaa24c312c045f5334ca816ecd6ef27af8291145b161a3b1a6cc8340b7e7a",
+   "description": "14 or more ground-truth teeth",
+   "definition": "import report n_teeth >= 14 (third molars counted)"
+  },
+  "teeth_11_13": {
+   "n": 220,
+   "sha256": "0133dea9169665fc46692b018f153f53a054c15f8175bec63037c93def6d21b5",
+   "description": "11-13 ground-truth teeth (T-03: 1-3 missing)",
+   "definition": "import report n_teeth 11..13"
+  },
+  "teeth_10_or_fewer": {
+   "n": 15,
+   "sha256": "3cfa931784189c0687d83adb521cef5461063890c30884f7be705a757db0932a",
+   "description": "10 or fewer ground-truth teeth",
+   "definition": "import report n_teeth <= 10"
+  },
+  "third_molars": {
+   "n": 33,
+   "sha256": "721d4305155a531cfb54f94ede75164ffd4b886e103718aa65a200b6fbb800de",
+   "description": "a third molar in the ground truth (EC-02)",
+   "definition": "any of 18 28 38 48 labelled"
+  },
+  "no_third_molars": {
+   "n": 567,
+   "sha256": "8f6c12c81746f31677aa367a1457a73a98181d0373cf70d31eb07a18889cd45c",
+   "description": "no third molar in the ground truth",
+   "definition": "none of 18 28 38 48 labelled"
+  },
+  "upper": {
+   "n": 300,
+   "sha256": "7b9ab7da6670453ce23e53734be56d60b4a335656d75aa5e4646afc1505bba10",
+   "description": "upper jaws",
+   "definition": "name suffix"
+  },
+  "lower": {
+   "n": 300,
+   "sha256": "eeba244c366398d9dfde01c1533a766f15d33dbde4e223b7eb00c7cf094d7611",
+   "description": "lower jaws",
+   "definition": "name suffix"
+  },
+  "frame_hook_shaped_arch": {
+   "n": 6,
+   "sha256": "5c319ad88721cc643a0fded17be409f248af4373d7a2adb9f9ac8f6ba7a61fb3",
+   "description": "CONV-05 group hook_shaped_arch (docs/phase2/conv05.md)",
+   "definition": "conv05_groups.csv, official test only"
+  },
+  "frame_midline_through_central": {
+   "n": 13,
+   "sha256": "ef4f39632578e637b8f67f1f2431d2fd4686a665aa04d15b8502e3215ef77b5b",
+   "description": "CONV-05 group midline_through_central (docs/phase2/conv05.md)",
+   "definition": "conv05_groups.csv, official test only"
+  },
+  "frame_teeth_out_of_arch_line": {
+   "n": 3,
+   "sha256": "19d9ffa639084bf504830b95f166fdfb9952e7dbac1fbe1c4e0f01abba0d4a9f",
+   "description": "CONV-05 group teeth_out_of_arch_line (docs/phase2/conv05.md)",
+   "definition": "conv05_groups.csv, official test only"
+  },
+  "frame_central_incisor_missing": {
+   "n": 1,
+   "sha256": "20041aa9643ffd2f5dca6ac35ec8d609d72815565852f4bb51a55f64d8820ee4",
+   "description": "CONV-05 group central_incisor_missing (docs/phase2/conv05.md)",
+   "definition": "conv05_groups.csv, official test only"
+  },
+  "frame_failures": {
+   "n": 23,
+   "sha256": "e6849c545378cc31a32b4c6dc6b241b154e2b42a522d0f8ac08a20a6a5bf7886",
+   "description": "every CONV-05 frame failure in the test set",
+   "definition": "conv05_groups.csv, official test only"
+  },
+  "frame_ok": {
+   "n": 577,
+   "sha256": "c4a45e0be2918cb1055e9db8ea4374d30ed96e4f991d93885555f6764c16465d",
+   "description": "test scans outside the CONV-05 list",
+   "definition": "official test minus conv05_groups.csv"
+  }
+ }
+}

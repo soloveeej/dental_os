@@ -33,6 +33,7 @@ DEFAULTS = {
         "crop_radius_mm": [4.0, 8.0],
         "max_crop_frac": 0.2,
         "mirror_prob": 0.0,
+        "rotate_z_deg": 0.0,
     },
     "model": {"name": "meshsegnet", "dropout": 0.5},
     "train": {

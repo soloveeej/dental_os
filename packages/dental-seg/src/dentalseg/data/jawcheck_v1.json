@@ -205,7 +205,7 @@
   "n_teeth_min": 8.0
  },
  "rule": "two-cue-v1",
- "licence_note": "Teeth3DS+ (CC BY-NC-ND 4.0; Udini permission for product development, user's statement of 28.10.2026, letter to be filed before any release): ground-truth features of the 1165 accepted scans of the official training part (pod run 2-1, 5.11.2026)",
+ "licence_note": "Teeth3DS+ (CC BY-NC-ND 4.0; Udini permission for product development, the user's statement recorded in docs/licenses.md, letter to be filed before any release): ground-truth features of the 1165 accepted scans of the official training part (pod run 2-1)",
  "source": {
   "tables": [
    {

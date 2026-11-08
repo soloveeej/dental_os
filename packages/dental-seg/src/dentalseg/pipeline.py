@@ -23,6 +23,7 @@ from alignerseg.io import load_mesh
 from . import conventions as cv
 from . import document as dm
 from .ingest import classify_scene, near_duplicate_pairs
+from .repair import inspect_mesh
 from .units import declared, detect_units
 
 PLAUSIBILITY_MARGIN = 0.05
@@ -40,8 +41,56 @@ def plausibility(res: dict) -> float:
     return conf * (0.8 ** order_issues) * (0.9 if split else 1.0)
 
 
+# D-44 second pass: off unless a run turns it on (bench / predict --midline-pass); the shift limit is provisional and
+# calibrated on the CONV-05 scans in a pod run before it can become a default
+MIDLINE = {"method": None, "min_shift_mm": 1.0}
+POSE_KW = {"as_estimated": {}, "anterior_flipped": {"flip_anterior": True}, "occlusal_flipped": {"flip_occlusal": True}}
+
+
+def second_pass(model, V, F, jaw: str, name: str, res: dict, pose: str) -> dict:
+    """D-44: the frame re-centred on the dental midline found in the first pass, and the scan predicted again.
+    Needs the result's decimated mesh with probabilities (``alignerseg.infer.Predictor``); without them, or when the
+    midline is close to x = 0 already, the first result stays. The report keeps the estimate either way."""
+    from .archshape import midline_offset
+
+    d = res.get("decimated")
+    if MIDLINE["method"] is None or not d or d.get("probs") is None:
+        return res
+    est = midline_offset(d["vertices"], d["faces"], d["classes"], d["probs"], jaw, MIDLINE["method"])
+    est["second_pass"] = False
+    if est["offset_mm"] is not None and abs(est["offset_mm"]) >= MIDLINE["min_shift_mm"]:
+        res2 = model.predict(V, F, jaw, name, **POSE_KW[pose], x_shift_mm=est["offset_mm"])
+        est["second_pass"] = True
+        res2["report"]["midline"] = est
+        res2["report"].setdefault("auto_fixes", []).append(
+            f"frame re-centred by {est['offset_mm']:+.1f} mm on the central incisors ({est['method']}), scan predicted again")
+        return res2
+    res["report"]["midline"] = est
+    return res
+
+
+def arch_shape(res: dict) -> dict | None:
+    """D-44 hook measure on the final result (report only until calibrated)."""
+    from .archshape import arch_end_angle
+
+    d = res.get("decimated")
+    if not d:
+        return None
+    out = arch_end_angle(d["vertices"], d["faces"], d["classes"])
+    res["report"]["arch_shape"] = out
+    return out
+
+
 def predict_with_candidates(model, V, F, jaw: str, name: str):
-    """Returns (result, candidate_poses, uncertain, chosen_pose_name)."""
+    """Returns (result, candidate_poses, uncertain, chosen_pose_name); with ``MIDLINE["method"]`` set, the chosen
+    pose gets the D-44 second pass."""
+    res, n, uncertain, chosen = _choose_pose(model, V, F, jaw, name)
+    res = second_pass(model, V, F, jaw, name, res, chosen)
+    arch_shape(res)
+    return res, n, uncertain, chosen
+
+
+def _choose_pose(model, V, F, jaw: str, name: str):
     first = model.predict(V, F, jaw, name)
     q = first["report"].get("orientation", {})
     alternatives = []
@@ -157,8 +206,11 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
         dm.write(doc, out_dir)
         return doc
     V = mesh.vertices * ud.scale_to_mm
-    res, n_poses, uncertain, chosen = predict_with_candidates(model, V, mesh.faces, jaw, scan_id)
-    labels = np.asarray(res["labels"], dtype=np.int64)
+    insp = inspect_mesh(V, mesh.faces)         # IN-11 / EC-23: defects logged, winding repaired, nothing deleted
+    res, n_poses, uncertain, chosen = predict_with_candidates(model, V, insp.faces, jaw, scan_id)
+    labels = np.asarray(res["labels"], dtype=np.int64).copy()
+    if len(insp.unlabelled):                   # floating pieces and vertices on no face: not labelled
+        labels[insp.unlabelled] = 255
     codes = sorted(int(c) for c in np.unique(labels) if cv.is_tooth(c))
     instance_of = {c: k for k, c in enumerate(codes, start=1)}
     rep = res["report"]
@@ -191,6 +243,7 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
                    orientation_uncertain=uncertain,
                    deferred_reason="orientation_uncertain" if uncertain else None,
                    model=model_meta, config=config, input_sha256=sha, runtime_s=time.time() - t0, device=device,
-                   seed=0, scene_type=scene["scene_type"], partial=scene["partial"])
+                   seed=0, scene_type=scene["scene_type"], partial=scene["partial"],
+                   repairs=insp.repairs, components=insp.components)
     dm.write(doc, out_dir)
     return doc

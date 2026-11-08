@@ -190,6 +190,26 @@ def score_row(V, F, gt, pred_labels) -> dict:
     return s
 
 
+def arch_diagnostics(res: dict, jaw: str) -> dict:
+    """Per scan for calibrating D-44 (never a verdict): both midline estimates on the final result, whether a
+    second pass ran, and the hook measure."""
+    from .archshape import arch_end_angle, midline_offset
+
+    out = {}
+    d = res.get("decimated")
+    if d and d.get("probs") is not None:
+        for m in ("incisor_contact", "central_area_median"):
+            e = midline_offset(d["vertices"], d["faces"], d["classes"], d["probs"], jaw, m)
+            out[f"midline_{m}"] = "" if e["offset_mm"] is None else round(e["offset_mm"], 3)
+        a = res["report"].get("arch_shape") or arch_end_angle(d["vertices"], d["faces"], d["classes"])
+        out.update(arch_end_angle="" if a["end_angle_deg"] is None else a["end_angle_deg"],
+                   arch_turn="" if a["turn_deg"] is None else a["turn_deg"])
+    mid = res["report"].get("midline") or {}
+    out["midline_second_pass"] = int(bool(mid.get("second_pass")))
+    out["midline_shift_mm"] = round(mid["offset_mm"], 3) if mid.get("second_pass") else ""
+    return out
+
+
 def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=print) -> list[dict]:
     """Score ``predictor`` on every listed scan; a scan that cannot be read or predicted is a row with
     ``failed`` = 1 (never a silent drop)."""
@@ -219,6 +239,7 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             if gt.get("original_instances_differ") is not None:
                 row["gt_instances_differ_from_original"] = gt["original_instances_differ"]
             row.update(score_row(V, F, gt, res["labels"]))
+            row.update(arch_diagnostics(res, jaw))      # D-44: midline estimates and the hook measure
             from .pipeline import jaw_check, jaw_check_v0
 
             _, g = jaw_check_v0(res, jaw)       # CONV-04 v0: how the width check behaves on correctly named scans

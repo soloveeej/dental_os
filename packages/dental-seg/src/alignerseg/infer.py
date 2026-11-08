@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .dataset import FeatureConfig, build_sample, mirror_x
+from .dataset import FeatureConfig, mirror_x
 from .fdi import NUM_CLASSES, class_to_fdi, normalize_jaw, tooth_name
 from .geometry import barycenters, face_adjacency, face_areas, unique_edges, vertex_areas
 from .numbering import NumberingConfig, renumber_teeth
@@ -54,6 +54,9 @@ class Predictor:
     def __init__(self, checkpoint, device: str = "auto", cfg: InferConfig | None = None):
         self.device = pick_device(device)
         self.model, self.meta, _ = load_model_from_checkpoint(checkpoint, self.device)
+        from .models import model_io
+
+        self.io = model_io(self.meta["model"]["name"], self.meta["model"])
         self.fc = FeatureConfig(**self.meta["features"])
         self.prep_cfg = PrepConfig(target_faces=int(self.meta["target_faces"]))
         self.cfg = cfg or InferConfig()
@@ -74,12 +77,7 @@ class Predictor:
             Vr, Fr = V @ R.T, F
             if mirrored:  # x -> -x with the faces re-wound; the face order stays the same
                 Vr, Fr, _ = mirror_x(Vr, Fr, np.zeros(len(F), dtype=np.int64))
-            s = build_sample(Vr, Fr, self.fc)
-            n = len(s["x"])
-            logits = self.model(torch.from_numpy(s["x"]).to(self.device),
-                                torch.from_numpy(s["nbr_s"]).to(self.device),
-                                torch.from_numpy(s["nbr_l"]).to(self.device),
-                                torch.tensor([[0, n]]))
+            logits = self.io.forward(self.model, self.io.collate([self.io.sample(Vr, Fr, self.fc)]), self.device)
             p = logits.float().softmax(-1).cpu().numpy()
             if mirrored:
                 p = swap_sides(p)
@@ -87,11 +85,12 @@ class Predictor:
         return acc / len(passes)
 
     def predict(self, V: np.ndarray, F: np.ndarray, jaw: str, name: str = "scan",
-                flip_occlusal: bool = False, flip_anterior: bool = False) -> dict:
+                flip_occlusal: bool = False, flip_anterior: bool = False, x_shift_mm: float = 0.0) -> dict:
         jaw = normalize_jaw(jaw)
         t0 = time.time()
         timings = {}
-        prep = prepare_mesh(V, F, self.prep_cfg, flip_occlusal=flip_occlusal, flip_anterior=flip_anterior)
+        prep = prepare_mesh(V, F, self.prep_cfg, flip_occlusal=flip_occlusal, flip_anterior=flip_anterior,
+                            x_shift_mm=x_shift_mm)
         frame = prep["frame"]
         Vd, Fd = prep["vertices"].astype(np.float64), prep["faces"].astype(np.int64)
         timings["prepare_s"] = time.time() - t0
@@ -214,11 +213,11 @@ class ModelChooser:
         self.intraoral, self.base, self.names = intraoral, base, names
         self.cfg = intraoral.cfg
 
-    def predict(self, V, F, jaw, name="scan", flip_occlusal=False, flip_anterior=False) -> dict:
-        res = self.intraoral.predict(V, F, jaw, name, flip_occlusal, flip_anterior)
+    def predict(self, V, F, jaw, name="scan", flip_occlusal=False, flip_anterior=False, x_shift_mm=0.0) -> dict:
+        res = self.intraoral.predict(V, F, jaw, name, flip_occlusal, flip_anterior, x_shift_mm)
         used = self.names[0]
         if self.base is not None and res["report"].get("orientation", {}).get("occlusal_method") == "base":
-            res = self.base.predict(V, F, jaw, name, flip_occlusal, flip_anterior)
+            res = self.base.predict(V, F, jaw, name, flip_occlusal, flip_anterior, x_shift_mm)
             used = self.names[1]
         res["report"]["model"] = used
         return res

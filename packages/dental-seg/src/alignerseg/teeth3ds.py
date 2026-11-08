@@ -292,7 +292,7 @@ def import_teeth3ds(sources, out_dir, report_dir, split_dir=None, workers: int =
                "split": {k: len(v) for k, v in split.items()}, "split_source": source, "val_by": val_by,
                "occlusal_method": dict(Counter(r.get("occlusal_method") or "error" for r in rows)),
                "top_exclusion_reasons": dict(reasons.most_common(6)),
-               "license": "Teeth3DS+ CC BY-NC-ND 4.0; product use under Udini's permission of 28.10.2026"}
+               "license": "Teeth3DS+ CC BY-NC-ND 4.0; product use under Udini's permission (docs/licenses.md)"}
     with open(report_dir / "import_summary.json", "w") as fh:
         json.dump(summary, fh, indent=1)
     if render:

@@ -81,10 +81,12 @@ def cluster_bootstrap(diffs: dict, n_boot: int = 5000, seed: int = 0) -> tuple[f
 
 
 def compare(baseline_csv, candidate_csv, margins: dict | None = None, n_boot: int = 5000, seed: int = 0,
-            eps: float = 1e-9, slice_key: str | None = "jaw", clean_names=None) -> dict:
+            eps: float = 1e-9, slice_key: str | None = "jaw", clean_names=None, slices: dict | None = None) -> dict:
     """Paired comparison on the full list; with ``clean_names`` (the patient-clean subset of the benchmark)
     the same comparison on that subset too (G-22): the gate is decided on the full official list, and a
-    subset result worse than the margin becomes an open question in the report."""
+    subset result worse than the margin becomes an open question in the report. ``slices`` (name -> scan
+    names, the frozen lists of ``slices.py``): every metric on each slice too, for T-21 ("better on the slice
+    it was made for"); a slice under 20 scans is indicative and never decides."""
     base, cand = read_per_scan(baseline_csv), read_per_scan(candidate_csv)
     if set(base) != set(cand):
         only_b, only_c = sorted(set(base) - set(cand)), sorted(set(cand) - set(base))
@@ -98,6 +100,15 @@ def compare(baseline_csv, candidate_csv, margins: dict | None = None, n_boot: in
         res["clean"] = sub
         res["open_questions"] = ([f"patient-clean subset: {m} not 'not worse' ({sub['metrics'][m]['n']} scans)"
                                   for m in sub["not_worse_failed"]] if sub else [])
+    if slices:
+        res["named_slices"] = {}
+        for k, names in slices.items():
+            keep = sorted(set(names) & set(base))
+            if keep:
+                sub = _paired(base, cand, keep, margins, n_boot, seed, eps, None)
+                sub["indicative"] = len(keep) < MIN_SLICE_N
+                sub.pop("per_scan", None)
+                res["named_slices"][k] = sub
     return res
 
 
@@ -300,6 +311,19 @@ def write_compare_md(res: dict, path, baseline_name: str, candidate_name: str) -
         for k, s in res["slices"].items():
             L.append(f"| {k} | {s['n']} | {_fmt(s['mean'])} | {_fmt(s['lo'])} … {_fmt(s['hi'])} | "
                      f"{'indicative (n < 20)' if s['indicative'] else ''} |")
+    if res.get("named_slices"):
+        L += ["", "## Frozen slices (docs/phase2/slices)", "",
+              "Each slice compared like the full list; under 20 scans indicative only. Δ = candidate − baseline, "
+              "positive = better; 'better' = CI lower bound > 0 (T-21).", "",
+              "| Slice | n | mIoU Δ (CI) | TIA Δ (CI) | every number correct Δ (CI) | ASSD Δ mm (CI) | better on | |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for k, sub in res["named_slices"].items():
+            def cell(m):
+                r = sub["metrics"].get(m)
+                return "—" if r is None else f"{_fmt(r['mean'])} ({_fmt(r['lo'])} … {_fmt(r['hi'])})"
+            better = ", ".join(m for m, r in sub["metrics"].items() if r["better_ci"]) or "—"
+            L.append(f"| {k} | {sub['n']} | {cell('miou')} | {cell('tooth_identification')} | {cell('all_correct')} | "
+                     f"{cell('boundary_assd_mm')} | {better} | {'indicative' if sub['indicative'] else ''} |")
     L += ["", "## Per-scan deltas (worst mIoU change first)", "",
           "| Scan | mIoU | TIA | all correct | ASSD mm | |", "| --- | --- | --- | --- | --- | --- |"]
     rows = sorted(res["per_scan"], key=lambda r: (r["miou"] is None, r["miou"] if r["miou"] is not None else 0))

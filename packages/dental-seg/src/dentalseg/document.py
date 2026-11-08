@@ -177,7 +177,7 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
           candidate_poses: int = 1, orientation_uncertain: bool = False, model: dict | None = None,
           config: dict | None = None, input_sha256: str | None = None, runtime_s: float = 0.0,
           device: str = "cpu", seed: int | None = None, crown_files: dict | None = None,
-          scene_type: str = "open_scan", partial: bool = False) -> dict:
+          scene_type: str = "open_scan", partial: bool = False, repairs=(), components: dict | None = None) -> dict:
     """Assemble and validate a dental-seg 2.0 document (geometry already in millimetres). Free text from
     outside (flag reasons, auto-fixes, model name and licence note) is scrubbed of dates (D-06)."""
     check_scan_id(scan_id)
@@ -280,9 +280,9 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
                  "scale_to_mm": float(scale_to_mm) if units is not None else None,
                  "rescaled": units not in (None, "mm"), "n_vertices": int(len(V)), "n_faces": int(len(F)),
                  "welded": bool(welded),
-                 "vertex_map": None, "components": {"count": 1, "dropped": []},
+                 "vertex_map": None, "components": components or {"count": 1, "dropped": []},
                  "added_geometry": {"faces": 0, "file": None}, "colour_present": bool(colour_present),
-                 "null_reasons": {"vertex_map": "not_implemented_in_this_version",
+                 "null_reasons": {"vertex_map": "not_applicable",          # identity: no vertex is removed or moved
                                   "added_geometry.file": "not_applicable"}
                                  | ({} if units is not None else {"units_detected": units_null_reason,
                                                                   "scale_to_mm": units_null_reason})},
@@ -300,7 +300,8 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
         "quality": {"confidence_scan": {"value": None, "calibrated": False, "null_reasons": {"value": "not_calibrated"}},
                     "bad_scan_definition": {"spill_gingival_mm": SPILL_GINGIVAL_MM,
                                             "spill_interproximal_mm": SPILL_INTERPROXIMAL_MM, "provisional": True},
-                    "flags": flags, "repairs": [], "auto_fixes": [{"op": "aligner-seg", "detail": scrub(x)}
+                    "flags": flags, "repairs": [{"op": str(r["op"]), "count": int(r["count"])} for r in repairs],
+                    "auto_fixes": [{"op": "aligner-seg", "detail": scrub(x)}
                                                                   for x in auto_fixes]},
         "provenance": {"input_sha256": input_sha256 or "0" * 64, "code_version": __version__,
                        "model": model, "config_sha256": sha256_json(config or {}), "runtime_s": float(runtime_s),

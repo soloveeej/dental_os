@@ -8,6 +8,8 @@ numbering v2: in progress** — plan approved 5.11.2026 (`docs/phase2/PLAN_uk.md
 (C decided after run 2-3), the absolute §9 targets on the 600 scans, human tasks in parallel. Pod run 2-1 done
 (5.11.2026) and analysed (6.11.2026): `docs/phase2/run1_results_uk.md`; D-43…D-45 proposed; D-43 adopted (G-38):
 CONV-04 v1 runs in the pipeline with the new flag `jaw_label_unverified` (schema `2.0.0-draft.3`).
+Stage 0, the D-44 fixes and candidates A and B built on CPU (8.11.2026, D-46…D-53); pod run 2-2 (pilots) proposed
+with its estimate (D-54), waiting for the user's approval.
 
 ## Pod run 2-1 (5.11.2026; RTX A6000, new volume, 1 h 42 min; 355 tests passed on the pod)
 - teeth3ds_v1 on the 600 reproduced its Phase 1 numbers: score 0.9623, mIoU 0.8746, TIA 0.9538, every number
@@ -26,6 +28,26 @@ CONV-04 v1 runs in the pipeline with the new flag `jaw_label_unverified` (schema
   TIA 0.954 → 0.968; fix direction for the candidates (D-44).
 - K-26 not run: no seed-43/44 checkpoints on the new volume (open; the user is asked whether the old volumes
   still exist).
+
+## Stage 0, D-44 and candidates (8.11.2026, CPU; D-46…D-54)
+- K-24 merged for the candidates: frozen split `docs/phase2/splits` (train 1078, val 60, test 600; 27 copies dropped),
+  rebuilt and checked on the pod before any training.
+- Frozen slices `docs/phase2/slices` (600, 591, clean 218, tooth counts, third molars, jaws, the four CONV-05
+  groups); `compare --slices`, `slice-report`.
+- Edge-case suite (`edge-suite`): EC-24, EC-25, EC-18, EC-23, EC-20 generated; EC-01, EC-02, EC-07, EC-31 from
+  slices; per-row verdicts against n_min / k (EC-07 and EC-31 unscored: too few real cases, K-31).
+- Mesh defects logged in every document, winding repaired, floating pieces and loose vertices labelled 255 (IN-11).
+- Privacy scan of artefacts (`privacy-scan`, NFR-07).
+- D-44: optional second pass re-centred on the incisors, hook measure (report only), z-rotation augmentation;
+  provisional limits (K-30).
+- Candidate B: point transformer from the papers, in the training / inference / bench machinery like MeshSegNet.
+- Candidate A: teeth3ds_v1 + a crop refiner at full resolution (simulated stage-1 prior for training).
+- Run 2-2 script `scripts/runpod_phase2_run2.sh`, runbook `docs/runpod_phase2_run2.md`: ≈ 5 h (≈ 3.3 h without the
+  baseline-recipe pilot and the D-44 pass); synthetic smoke run passed (12 steps, exit 0, privacy scan clean).
+- The privacy scan's first findings were dates in our own licence notes (packaged jaw model, import summary, run
+  2-2 note): removed, the permission's date stays in `docs/licenses.md`.
+- Tests 398 passed (all, slow included). Point-transformer training is not bit-reproducible (K-33; seeding
+  complete, nondeterministic kernels).
 
 ## Phase 1 gate (two pod runs, 4.11 and 5.11.2026; RTX A6000; 0 failed scans)
 - Both baselines reproduce their published numbers through the new harness (T-REPRO, CONV-09 done):
@@ -54,13 +76,12 @@ CONV-04 v1 runs in the pipeline with the new flag `jaw_label_unverified` (schema
   margins / calibrate-margins / combine-margins; tooth detection T-06), replicate checks, baseline training split,
   handedness tool (criterion G-26), label stats, CLI (`docs/cli.md`), schemas in `src/dentalseg/schemas` (draft
   `2.0.0-draft.3`: flag `jaw_label_unverified`, G-38).
-- Tests: `python3 -m pytest -q -p no:cacheprovider tests` (363 passed after G-38, `docs/phase2/test_run.txt`; without
-  torch the torch-only tests skip; Phase 1's record in
-  `docs/phase1/test_run_final.txt`); schema
-  self-test `python3 -m dentalseg.validate --self-test tests/data/schema`.
+- Tests: `python3 -m pytest -q -p no:cacheprovider tests` (see `docs/phase2/test_run.txt`; without torch the
+  torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
+  `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-45 and G-19…G-35, thresholds (T-03, T-06, T-20, T-REPRO
-  updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, run 2-1 results), `KNOWN_ISSUES.md` K-01…K-29.
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-54 and G-19…G-39, thresholds (T-03, T-06, T-20, T-REPRO
+  updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, run 2-1 results), `KNOWN_ISSUES.md` K-01…K-33.
 
 ## Open
 - K-26 — whether the volumes of 4.11 and 5.11 with `model_seed43.pt` / `model_seed44.pt` still exist (RunPod steps
@@ -99,14 +120,12 @@ note of the gate script); G-32…G-35 (Phase 2 plan approved: candidates, thresh
 human tasks); G-36 (one anchor date per patient in the shared ID table, 8.11.2026); G-37 (the brief records the
 shared ID table and the monorepo, 8.11.2026); D-42 (CONV-04 v1 design, run 2-1 tools); D-43 (jaw rule; adopted
 with G-38); D-44 (frame failures, fix direction — proposed); D-45 (T-06 strata, first baseline — proposed); G-38
-(jaw check v1 and the flag `jaw_label_unverified` adopted); G-39 (hook-shaped arches: the clinician looks later).
+(jaw check v1 and the flag `jaw_label_unverified` adopted); G-39 (hook-shaped arches: the clinician looks later);
+D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2 proposed).
 
 ## Next step
-1. The user's answer on K-26 (whether the old volumes exist).
-2. CPU work, no pod needed:
-   - stage 0: K-24 merge before splitting; the edge-case suite framework with the CONV-05 groups as slices;
-   - the frame fixes of D-44 as code with tests (midline from the central incisors, arch-order numbering,
-     hook detection), measured on the 99 at the next pod run;
-   - candidates A and B.
-3. Pod run 2-2 (pilots) to be proposed with an hours estimate (G-01). It adds Poseidon3D 34 for the jaw rule, the
-   renders of DG27PDD4_upper and 0IU0UV8E_upper, and K-26 if the checkpoints exist.
+1. The user's approval of pod run 2-2 (D-54, ≈ 5 h or ≈ 3.3 h) and the answer on K-26.
+2. After run 2-2: read the pilots (epoch time, memory, validation curves against the baseline recipe), the
+   early look per slice and the D-44 calibration; propose run 2-3 (full training of A and B) with measured hours.
+3. Still to add to a pod run: Poseidon3D 34 for the jaw rule (independent test), renders of DG27PDD4_upper and
+   0IU0UV8E_upper, K-26 if the checkpoints exist, the edge-case suite on teeth3ds_v1 (≈ 1 h).

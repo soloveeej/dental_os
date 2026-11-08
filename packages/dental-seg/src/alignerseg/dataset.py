@@ -31,6 +31,7 @@ class AugmentConfig:
     crop_radius_mm: tuple = (4.0, 8.0)
     max_crop_frac: float = 0.2
     mirror_prob: float = 0.0  # left-right mirror with the side classes swapped (1..8 <-> 9..16)
+    rotate_z_deg: float = 0.0  # extra rotation about the occlusal axis (dental-seg D-44: frames that miss the midline)
 
 
 def face_features(V: np.ndarray, F: np.ndarray, scale: float):
@@ -98,6 +99,10 @@ def augment(V, F, y, ac: AugmentConfig, rng: np.random.Generator):
             keep &= np.linalg.norm(bary - c, axis=1) > r
         if keep.mean() >= 1.0 - ac.max_crop_frac:
             F, y = F[keep], y[keep]
+    if ac.rotate_z_deg > 0:
+        a = np.deg2rad(rng.uniform(-ac.rotate_z_deg, ac.rotate_z_deg))
+        c, s_ = np.cos(a), np.sin(a)
+        V = V @ np.array([[c, -s_, 0.0], [s_, c, 0.0], [0.0, 0.0, 1.0]]).T
     V = V @ _random_rotation(rng, ac.rotate_deg).T
     V = V * (1.0 + rng.uniform(-ac.scale, ac.scale))
     V = V + rng.uniform(-ac.translate_mm, ac.translate_mm, 3)
@@ -109,7 +114,8 @@ class PreparedScans:
     """torch-style map dataset over prepared ``.npz`` scans (no torch import needed here)."""
 
     def __init__(self, files, fc: FeatureConfig, ac: AugmentConfig | None = None,
-                 max_faces: int | None = None, seed: int = 0):
+                 max_faces: int | None = None, seed: int = 0, sample_fn=None):
+        self.sample_fn = sample_fn or build_sample     # the model family's input (models.model_io)
         self.files = [Path(f) for f in files]
         self.fc, self.ac = fc, ac
         self.max_faces = max_faces
@@ -132,7 +138,7 @@ class PreparedScans:
         if self.max_faces and len(F) > self.max_faces:
             sel = np.sort(rng.choice(len(F), self.max_faces, replace=False))
             F, y = F[sel], y[sel]
-        s = build_sample(V, F, self.fc, y)
+        s = self.sample_fn(V, F, self.fc, y)
         s["name"] = d["name"]
         return s
 
@@ -146,7 +152,7 @@ def collate(batch):
     for b in batch:
         n = len(b["x"])
         xs.append(b["x"])
-        ys.append(b["y"])
+        ys.append(b["y"] if "y" in b else np.full(n, IGNORE, dtype=np.int64))   # inference: no labels
         ns.append(np.where(b["nbr_s"] >= 0, b["nbr_s"] + off, -1))
         nl.append(np.where(b["nbr_l"] >= 0, b["nbr_l"] + off, -1))
         segs.append((off, off + n))

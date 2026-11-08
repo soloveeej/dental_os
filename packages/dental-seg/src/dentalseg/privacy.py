@@ -32,3 +32,131 @@ def scrub(text, limit: int = 300) -> str:
     for r in DATE_RES:
         s = r.sub("<date>", s)
     return s[:limit]
+
+
+# ------------------------------------------------------------------ automated privacy scan of artefacts (NFR-07)
+TEXT_EXTS = {".json", ".md", ".txt", ".csv", ".log", ".yaml", ".yml", ".html", ".htm", ".svg", ".xml", ".tsv"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"}
+STRICT_EXTS = {".json", ".html", ".htm", ".svg", ".xml"} | IMAGE_EXTS | {".pt"}   # outputs, previews, model files
+MAX_TEXT_BYTES = 50_000_000
+
+
+def _mask(line: str, spans) -> str:
+    out, last = [], 0
+    for a, b, tag in sorted(spans):
+        out += [line[last:a], f"<{tag}>"]
+        last = b
+    out.append(line[last:])
+    return "".join(out)[:200]
+
+
+def _date_spans(line: str):
+    spans = [(m.start(), m.end(), "date") for m in _COMPACT_TS.finditer(line)]
+    for r in DATE_RES:
+        spans += [(m.start(), m.end(), "date") for m in r.finditer(line)]
+    return spans
+
+
+def scan_text(text: str, where: str, strict: bool, deny_res=()) -> list[dict]:
+    """Findings in one text: a private identifier from the deny list is always an error; a date or time is an
+    error in an output, preview or model file (``strict``) and a warning in a log or report."""
+    out = []
+    for i, line in enumerate(text.splitlines(), start=1):
+        dspans = _date_spans(line)
+        pspans = [(m.start(), m.end(), f"private id #{k}") for k, r in deny_res for m in r.finditer(line)]
+        if pspans:
+            out.append({"where": f"{where}:{i}", "kind": "private_identifier", "severity": "error",
+                        "excerpt": _mask(line, pspans + dspans)})
+        elif dspans:
+            out.append({"where": f"{where}:{i}", "kind": "date_or_time", "severity": "error" if strict else "warning",
+                        "excerpt": _mask(line, dspans)})
+    return out
+
+
+def _image_text(path) -> str:
+    from PIL import Image
+
+    with Image.open(path) as im:
+        parts = [f"{k}: {v}" for k, v in (im.info or {}).items() if isinstance(v, (str, bytes))]
+        try:
+            exif = im.getexif()
+            parts += [f"exif {k}: {v}" for k, v in exif.items() if isinstance(v, (str, bytes))]
+        except Exception:  # noqa: BLE001 - an image without EXIF
+            pass
+    return "\n".join(p if isinstance(p, str) else p.decode("utf-8", "replace") for p in parts)
+
+
+def _model_text(path) -> str:
+    import json
+
+    import torch
+
+    ck = torch.load(path, map_location="cpu", weights_only=True)
+    keep = {k: ck[k] for k in ("meta", "config", "epoch", "best_metric") if k in ck}
+    return json.dumps(keep, indent=1, default=str)
+
+
+def scan_file(path, deny_res=(), name: str | None = None, data: bytes | None = None) -> list[dict]:
+    from pathlib import Path
+
+    p = Path(path)
+    label = name or str(p)
+    ext = p.suffix.lower()
+    out = scan_text(p.name, f"{label} (file name)", True, deny_res)
+    if ext == ".zip":
+        import io
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(data) if data is not None else p) as z:
+            for info in z.infolist():
+                if info.is_dir():
+                    continue
+                inner = Path(info.filename)
+                if inner.suffix.lower() in TEXT_EXTS | IMAGE_EXTS | {".zip", ".pt"} and info.file_size <= MAX_TEXT_BYTES:
+                    out += scan_file(inner, deny_res, f"{label}!{info.filename}", z.read(info))
+                else:
+                    out += scan_text(inner.name, f"{label}!{info.filename} (file name)", True, deny_res)
+        return out
+    try:
+        if ext in TEXT_EXTS:
+            raw = data if data is not None else p.read_bytes()[:MAX_TEXT_BYTES]
+            out += scan_text(raw.decode("utf-8", "replace"), label, ext in STRICT_EXTS, deny_res)
+        elif ext in IMAGE_EXTS:
+            if data is not None:
+                import io
+
+                out += scan_text(_image_text(io.BytesIO(data)), f"{label} (image metadata)", True, deny_res)
+            else:
+                out += scan_text(_image_text(p), f"{label} (image metadata)", True, deny_res)
+        elif ext == ".pt":
+            if data is not None:
+                import io
+
+                out += scan_text(_model_text(io.BytesIO(data)), f"{label} (model metadata)", True, deny_res)
+            else:
+                out += scan_text(_model_text(p), f"{label} (model metadata)", True, deny_res)
+    except Exception as exc:  # noqa: BLE001 - an unreadable artefact is reported, never skipped silently
+        out.append({"where": label, "kind": "unreadable", "severity": "error", "excerpt": f"{type(exc).__name__}"})
+    return out
+
+
+def deny_patterns(values) -> list:
+    """(k, regex) for the private identifiers of a deny list (whole tokens, case-insensitive)."""
+    vals = sorted({v.strip() for v in values if v and len(v.strip()) >= 3}, key=len, reverse=True)
+    return [(k, re.compile(r"(?<![0-9A-Za-zА-Яа-яІіЇїЄєҐґ])" + re.escape(v) + r"(?![0-9A-Za-zА-Яа-яІіЇїЄєҐґ])", re.I))
+            for k, v in enumerate(vals, start=1)]
+
+
+def privacy_scan(paths, deny_values=()) -> list[dict]:
+    """Every file under ``paths`` (folders recursively, zip archives opened): dates and the private identifiers
+    of the deny list. Scan meshes are skipped (no text); their file names are still checked."""
+    from pathlib import Path
+
+    deny_res = deny_patterns(deny_values)
+    out = []
+    for root in paths:
+        root = Path(root)
+        files = [root] if root.is_file() else sorted(x for x in root.rglob("*") if x.is_file())
+        for f in files:
+            out += scan_file(f, deny_res)
+    return out

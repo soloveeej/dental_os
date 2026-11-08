@@ -4,7 +4,7 @@ Generated from `docs/phase0/tools/reqdata.py` by `build_docs.py`; do not edit by
 
 **204 requirements**: 167 from §2–§5 and §1/§7–§10 (NFR), 37 edge-case rows (§6). Safety-relevant (S): 85; privacy/licence (P): 7. Priority: MVP 141, deferrable 63.
 
-Status: assumed 1, blocked 1, by_design 1, done 15, no_data 32, open 120, partial 17, v1 17. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
+Status: assumed 1, blocked 1, by_design 1, done 15, no_data 32, open 117, partial 21, v1 16. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
 
 Status legend: **v1** exists in aligner-seg (checked against the archive in Phase 1 where a note starts with 'P1:'); **done** built in Phase 1, its test passes (the note cites it); **partial** built, but the acceptance still needs data, a pod run or an answer (named in the note); **open** to build, test defined; **assumed** contains a non-safety assumption awaiting an answer; **blocked** waits for the archive, data or an answer (for safety-relevant rows nothing is assumed meanwhile); **no_data** no test data yet, stays unscored; **by_design** output is null/estimated by design.
 
@@ -37,10 +37,10 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | IN-05 | 1 | MVP |  | ZIP exports from scanner software read without unpacking (__MACOSX skipped). | pass | synthetic | v1 |  |
 | IN-06 | 1 | MVP | S | Units detected by comparing candidate scales (mm, cm, inch, um) against dental dimensions (arch 35-75 mm wide incl. primary dentitions, crowns 3.5-13 mm) and deciding on the ratio between candidates; every rescale flagged. | 100 % recovered (T-13) | synthetic | done |  |
 | IN-07 | 1 | MVP |  | Meshes of 20 000 to 2 000 000 faces accepted; outside the range the scan is refused with flag face_count_out_of_range. | pass | synthetic | done | D-13 |
-| IN-08 | 1 | MVP | S | Repairs, hole filling and decimation run on a working copy; every result is projected back to the original face indices and vertex array; added geometry is reported separately, never inside original-index arrays. | exact index identity | synthetic | open |  |
+| IN-08 | 1 | MVP | S | Repairs, hole filling and decimation run on a working copy; every result is projected back to the original face indices and vertex array; added geometry is reported separately, never inside original-index arrays. | exact index identity | synthetic | partial |  |
 | IN-09 | 2 | DEF |  | Per-source test slices: Primescan/Omnicam, TRIOS 3/4/5, iTero (software-processed), Medit, Carestream/Dexis, Planmeca, Shining 3D; lab scanners; plaster and impression scans; CBCT-derived crowns. | no slice below T-01 slice floor (n >= 20); smaller slices indicative | partial | no_data | Q4, Q5 |
 | IN-10 | 1 | MVP |  | Scene classification (open scan \| closed model with base \| impression \| both arches \| partial \| edentulous \| software-processed) drives ModelChooser and which modules run. | report in P1; scene rows of §6 gate in P2/P4 | partial | partial |  |
-| IN-11 | 1 | MVP | S | Repair then log: duplicate vertices, degenerate/duplicate faces, non-manifold edges, holes, several components (keep the arch, flag the rest), flipped normals, self-intersections, noise and double surfaces, floating artefacts, density extremes; dropped or ignored geometry listed in the QA report. | EC-23 | synthetic | open |  |
+| IN-11 | 1 | MVP | S | Repair then log: duplicate vertices, degenerate/duplicate faces, non-manifold edges, holes, several components (keep the arch, flag the rest), flipped normals, self-intersections, noise and double surfaces, floating artefacts, density extremes; dropped or ignored geometry listed in the QA report. | EC-23 | synthetic | partial |  |
 | IN-12 | 1 | MVP | S | Canonical frame from at least two independent cues that must agree (open scans: consistent-normal sum + a normal-independent cue; closed models: roughness), crown-tip plane, sagittal axis by mirror symmetry, anterior end where the arch crosses it (fallback: transverse spread). | T-13 | available | v1 | A1 |
 | IN-13 | 1 | MVP | S | When cues disagree: segment in every candidate pose, keep the most plausible; if no pose is clearly better, emit orientation_uncertain and defer. | 0 silent wrong poses on the synthetic set | synthetic | partial |  |
 | IN-14 | 1 | MVP | S | Rotation block of every transform has determinant +1; any rescale recorded as its own factor. | pass | synthetic | done |  |
@@ -273,7 +273,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | NFR-04 | 1 | MVP |  | Non-regression gate: paired per-scan test with non-inferiority margins calibrated on a replicate run; better on the target slice; compare.md with per-scan deltas. | T-20, T-21 | available | done | Q13 |
 | NFR-05 | 1 | MVP | P | Every training run writes the dataset manifest with licence and permission into model metadata (model_meta.licence_note); non-commercial sources train only separate research weights. | run refuses unflagged sources for product weights | n/a | partial | D-17 |
 | NFR-06 | 1 | MVP | P | torch.load(weights_only=True) for all checkpoints. | pass | n/a | v1 |  |
-| NFR-07 | 1 | MVP | P | Logging without PHI; automated privacy scan of logs, reports, previews, archives and model metadata. | 0 findings | n/a | open | IN-25 |
+| NFR-07 | 1 | MVP | P | Logging without PHI; automated privacy scan of logs, reports, previews, archives and model metadata. | 0 findings | n/a | partial | IN-25 |
 | NFR-08 | 1 | MVP |  | Smoke mode on CPU for the whole pipeline and every script. | pass | synthetic | v1 |  |
 | NFR-09 | 1 | MVP |  | Deterministic outputs for a fixed seed within GPU tolerance; second run within mIoU +-0.002, TIA +-0.003. | T-REPRO | available | partial |  |
 | NFR-10 | 7 | MVP |  | Full pipeline <= 20 s per 1 M-face scan on a single modern GPU and <= 90 s on CPU; batch mode on pods. | T-16 | available | open | Q1, Q15 |
@@ -281,7 +281,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | NFR-12 | 1 | MVP |  | Pod scripts idempotent and resumable; result archives downloaded and checksummed before any pod volume is released. | pass | synthetic | v1 |  |
 | NFR-13 | 7 | MVP |  | Model registry with versioned weights, dataset manifests and rollback. | rollback works | n/a | open |  |
 | NFR-14 | 2 | MVP | P | Self-training rules: TTA teacher; vertex p < 0.9 or network/graph-cut disagreement -> IGNORE; tooth mean < 0.8 -> tooth IGNORE; reject scans with flags or > 15-20 % uncertain vertices; hold out every 10th patient; product weights only from sources with a product-use permission flag. | rules applied; adoption via NFR-04 | partial | v1 | D-17 |
-| NFR-15 | 2 | MVP |  | Augmentation: rotation +-15 deg plus a full-SO(3) slice for orientation, scale +-10 %, mirror with class swap 1-8 <-> 9-16, noise, holes, partial crops, decimation, synthetic objects and extractions. | pass | synthetic | v1 |  |
+| NFR-15 | 2 | MVP |  | Augmentation: rotation +-15 deg plus a full-SO(3) slice for orientation, scale +-10 %, mirror with class swap 1-8 <-> 9-16, noise, holes, partial crops, decimation, synthetic objects and extractions. | pass | synthetic | partial |  |
 | NFR-16 | 1 | MVP |  | Annotation protocol: two annotators on the calibration batch -> noise floor; clinician reviews every test scan; active time recorded per scan. | noise floor measured before any boundary gate (T-23) | unlabelled | open | Q5 |
 | NFR-17 | 7 | DEF |  | IEC 62304-style documents (plan, requirements, architecture, verification, release notes, SOUP list), ISO 14971 risk management, IEC 62366-1 usability of the review UI. | present at release | n/a | open | Q14 |
 | NFR-18 | 1 | MVP | S | Decision-support positioning: no autonomous diagnostic or planning claims in code, UI text or docs. | 0 findings | n/a | open | Q14 |

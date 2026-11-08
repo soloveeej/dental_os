@@ -16,11 +16,11 @@ from torch.utils.data import DataLoader
 
 from . import __version__
 from .config import save_config
-from .dataset import AugmentConfig, FeatureConfig, PreparedScans, collate
+from .dataset import AugmentConfig, FeatureConfig, PreparedScans
 from .fdi import NUM_CLASSES
 from .losses import segmentation_loss
 from .metrics import accuracy, miou
-from .models import build_model
+from .models import build_model, model_io
 
 
 def pick_device(name: str = "auto") -> torch.device:
@@ -53,8 +53,14 @@ def resolve_files(cfg: dict, subsets: list[str]) -> list[Path]:
     return [available[n] for n in names if n in available]
 
 
+def n_classes(cfg: dict) -> int:
+    """Classes of the model: the 17 positional classes unless the model section says otherwise (a crop
+    refiner of dental-seg candidate A has 2)."""
+    return int(cfg["model"].get("num_classes", NUM_CLASSES))
+
+
 def model_meta(cfg: dict) -> dict:
-    return {"num_classes": NUM_CLASSES, "features": cfg["features"], "model": cfg["model"],
+    return {"num_classes": n_classes(cfg), "features": cfg["features"], "model": cfg["model"],
             "target_faces": cfg["data"]["target_faces"], "version": __version__,
             "class_scheme": "canonical-side positional classes, see alignerseg/fdi.py"}
 
@@ -63,8 +69,8 @@ def load_model_from_checkpoint(path, device="cpu"):
     # weights_only: a model file that comes from another machine must not be able to run code
     ckpt = torch.load(path, map_location=device, weights_only=True)
     meta = ckpt["meta"]
-    model = build_model(meta["model"]["name"], num_classes=meta["num_classes"],
-                        dropout=meta["model"].get("dropout", 0.5))
+    model = build_model(meta["model"]["name"], **{k: v for k, v in meta["model"].items() if k not in ("name", "num_classes")},
+                        num_classes=meta["num_classes"])
     model.load_state_dict(ckpt["model"])
     model.to(device).eval()
     return model, meta, ckpt
@@ -99,18 +105,18 @@ def export_model(checkpoint, out_path, licence_note: str | None = None) -> dict:
 
 
 @torch.no_grad()
-def validate(model, loader, device, amp_on=False, amp_dtype=None) -> dict:
+def validate(model, loader, device, amp_on=False, amp_dtype=None, io=None, num_classes: int = NUM_CLASSES) -> dict:
     model.eval()
+    io = io or model_io("meshsegnet")
     mious, tooth_mious, accs = [], [], []
     for batch in loader:
         with torch.autocast(device.type, dtype=amp_dtype, enabled=amp_on):
-            logits = model(batch["x"].to(device), batch["nbr_s"].to(device),
-                           batch["nbr_l"].to(device), batch["segs"])
+            logits = io.forward(model, batch, device)
         pred = logits.argmax(1).cpu().numpy()
         y = batch["y"].numpy()
         for s, e in batch["segs"].tolist():
-            mious.append(miou(y[s:e], pred[s:e], NUM_CLASSES))
-            tooth_mious.append(miou(y[s:e], pred[s:e], NUM_CLASSES, include_background=False))
+            mious.append(miou(y[s:e], pred[s:e], num_classes))
+            tooth_mious.append(miou(y[s:e], pred[s:e], num_classes, include_background=False))
             accs.append(accuracy(y[s:e], pred[s:e]))
     return {"val_miou": float(np.nanmean(mious)), "val_tooth_miou": float(np.nanmean(tooth_mious)),
             "val_acc": float(np.nanmean(accs))}
@@ -143,17 +149,20 @@ def train(cfg: dict, resume: bool = True) -> dict:
     print(f"[data] train scans: {len(train_files)}  val scans: {len(val_files)}  device: {device}")
 
     nw = int(tc["num_workers"])
-    train_ds = PreparedScans(train_files, fc, ac, cfg["data"].get("max_faces"), seed=int(tc["seed"]))
+    io = model_io(cfg["model"]["name"], cfg["model"])
+    train_ds = PreparedScans(train_files, fc, ac, cfg["data"].get("max_faces"), seed=int(tc["seed"]),
+                             sample_fn=io.sample)
     loader = DataLoader(train_ds, batch_size=int(tc["batch_size"]), shuffle=True, num_workers=nw,
-                        collate_fn=collate, drop_last=len(train_ds) > int(tc["batch_size"]),
+                        collate_fn=io.collate, drop_last=len(train_ds) > int(tc["batch_size"]),
                         persistent_workers=nw > 0, pin_memory=device.type == "cuda")
     val_loader = None
     if val_files:
-        val_loader = DataLoader(PreparedScans(val_files, fc, None), batch_size=1, shuffle=False,
-                                num_workers=min(nw, 2), collate_fn=collate)
+        val_loader = DataLoader(PreparedScans(val_files, fc, None, sample_fn=io.sample), batch_size=1, shuffle=False,
+                                num_workers=min(nw, 2), collate_fn=io.collate)
 
-    model = build_model(cfg["model"]["name"], num_classes=NUM_CLASSES,
-                        dropout=cfg["model"].get("dropout", 0.5)).to(device)
+    ncls = n_classes(cfg)
+    model = build_model(cfg["model"]["name"], **{k: v for k, v in cfg["model"].items() if k not in ("name", "num_classes")},
+                        num_classes=ncls).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"[model] {cfg['model']['name']}  parameters: {n_params / 1e6:.2f} M")
     if tc.get("init_checkpoint"):
@@ -226,13 +235,10 @@ def train(cfg: dict, resume: bool = True) -> dict:
         sums = {"loss": 0.0, "ce": 0.0, "dice": 0.0}
         n = 0
         for step, batch in enumerate(loader):
-            x = batch["x"].to(device, non_blocking=True)
             y = batch["y"].to(device, non_blocking=True)
-            ns = batch["nbr_s"].to(device, non_blocking=True)
-            nl = batch["nbr_l"].to(device, non_blocking=True)
             with torch.autocast(device.type, dtype=amp_dtype, enabled=amp_on):
-                logits = model(x, ns, nl, batch["segs"])
-            loss, parts = segmentation_loss(logits, y, NUM_CLASSES, float(tc["dice_weight"]))
+                logits = io.forward(model, batch, device)
+            loss, parts = segmentation_loss(logits, y, ncls, float(tc["dice_weight"]))
             opt.zero_grad(set_to_none=True)
             if scaler is not None:
                 scaler.scale(loss).backward()
@@ -260,7 +266,7 @@ def train(cfg: dict, resume: bool = True) -> dict:
                "lr": sched.get_last_lr()[0], "epoch_minutes": (time.time() - t_ep) / 60}
         if val_loader is not None and ((epoch + 1) % int(tc["val_every"]) == 0 or stop
                                        or epoch + 1 >= plan["epochs"]):
-            row.update(validate(model, val_loader, device, amp_on, amp_dtype))
+            row.update(validate(model, val_loader, device, amp_on, amp_dtype, io, ncls))
         done = epoch + 1
         elapsed = time.time() - t_start
         per_epoch = elapsed / max(done - start_epoch, 1)

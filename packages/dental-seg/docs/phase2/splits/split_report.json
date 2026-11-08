@@ -1,0 +1,169 @@
+{
+ "kind": "dentalseg.candidate-split/v1",
+ "seed": 42,
+ "val_frac": 0.05,
+ "n": {
+  "train": 1078,
+  "val": 60,
+  "test": 600
+ },
+ "train_pool": 1165,
+ "sha256": {
+  "train": "1d718e359b7be9e505616ea518d3a599364fb61789c5aa550fe1abe7d172f16b",
+  "val": "6c1b2835ed5921c4601ebbc8419d0cd61fa1d71a5e4b59b92333b24c1f514166",
+  "test": "1043276acd639ff62f794635373ef8a761342f990df6443df2c71265de06f9f1"
+ },
+ "content_groups": 23,
+ "groups_touching_test": 12,
+ "dropped": [
+  {
+   "name": "013Z9SM2_lower",
+   "reason": "same content as official test scan patient1_lower",
+   "group": "013Z9SM2_lower"
+  },
+  {
+   "name": "3Y8A14TI_upper",
+   "reason": "same content as official test scan WBR4UERA_upper",
+   "group": "3Y8A14TI_upper"
+  },
+  {
+   "name": "4J24X0ES_lower",
+   "reason": "same content as official test scan BT6UVVI2_lower",
+   "group": "4J24X0ES_lower"
+  },
+  {
+   "name": "BT6UVVI2_upper",
+   "reason": "same content as official test scan 4J24X0ES_upper",
+   "group": "4J24X0ES_upper"
+  },
+  {
+   "name": "C2SF98X5_upper",
+   "reason": "same content as training scan 4A02S6L3_upper (kept)",
+   "group": "4A02S6L3_upper"
+  },
+  {
+   "name": "E11NEPB6_upper",
+   "reason": "same content as official test scan X67M31XQ_upper",
+   "group": "E11NEPB6_upper"
+  },
+  {
+   "name": "IFVHVDFO_lower",
+   "reason": "same content as training scan 3OHU0Q5V_lower (kept)",
+   "group": "3OHU0Q5V_lower"
+  },
+  {
+   "name": "IFVHVDFO_upper",
+   "reason": "same content as training scan 3OHU0Q5V_upper (kept)",
+   "group": "3OHU0Q5V_upper"
+  },
+  {
+   "name": "PY6M5YZ2_lower",
+   "reason": "same content as training scan 4OWAG3SG_lower (kept)",
+   "group": "4OWAG3SG_lower"
+  },
+  {
+   "name": "PY6M5YZ2_upper",
+   "reason": "same content as official test scan 4OWAG3SG_upper",
+   "group": "4OWAG3SG_upper"
+  },
+  {
+   "name": "T21AWMTR_upper",
+   "reason": "same content as training scan 9M60SBBP_upper (kept)",
+   "group": "9M60SBBP_upper"
+  },
+  {
+   "name": "TZRY3HIX_lower",
+   "reason": "same content as training scan 230CAJXL_lower (kept)",
+   "group": "230CAJXL_lower"
+  },
+  {
+   "name": "TZRY3HIX_upper",
+   "reason": "same content as training scan 230CAJXL_upper (kept)",
+   "group": "230CAJXL_upper"
+  },
+  {
+   "name": "U8V34P1M_lower",
+   "reason": "same content as training scan OS06596E_lower (kept)",
+   "group": "OS06596E_lower"
+  },
+  {
+   "name": "U8V34P1M_upper",
+   "reason": "same content as official test scan OS06596E_upper",
+   "group": "OS06596E_upper"
+  },
+  {
+   "name": "V68KILV2_upper",
+   "reason": "same content as official test scan X2J0T3NG_upper",
+   "group": "V68KILV2_upper"
+  },
+  {
+   "name": "VQENDTP2_lower",
+   "reason": "same content as official test scan Z5SBGG6H_lower",
+   "group": "VQENDTP2_lower"
+  },
+  {
+   "name": "WBR4UERA_lower",
+   "reason": "same content as official test scan 3Y8A14TI_lower",
+   "group": "3Y8A14TI_lower"
+  },
+  {
+   "name": "X2J0T3NG_lower",
+   "reason": "same content as official test scan V68KILV2_lower",
+   "group": "V68KILV2_lower"
+  },
+  {
+   "name": "X67M31XQ_lower",
+   "reason": "same content as training scan E11NEPB6_lower (kept)",
+   "group": "E11NEPB6_lower"
+  },
+  {
+   "name": "XGTCZ6LH_lower",
+   "reason": "same content as training scan 3OHU0Q5V_lower (kept)",
+   "group": "3OHU0Q5V_lower"
+  },
+  {
+   "name": "XGTCZ6LH_upper",
+   "reason": "same content as training scan 3OHU0Q5V_upper (kept)",
+   "group": "3OHU0Q5V_upper"
+  },
+  {
+   "name": "Z27UU3OM_lower",
+   "reason": "same content as training scan E11NEPB6_lower (kept)",
+   "group": "E11NEPB6_lower"
+  },
+  {
+   "name": "Z27UU3OM_upper",
+   "reason": "same content as official test scan X67M31XQ_upper",
+   "group": "E11NEPB6_upper"
+  },
+  {
+   "name": "Z5SBGG6H_upper",
+   "reason": "same content as training scan VQENDTP2_upper (kept)",
+   "group": "VQENDTP2_upper"
+  },
+  {
+   "name": "patient2_lower",
+   "reason": "same content as training scan WKDWFB4W_lower (kept)",
+   "group": "WKDWFB4W_lower"
+  },
+  {
+   "name": "patient2_upper",
+   "reason": "same content as official test scan WKDWFB4W_upper",
+   "group": "WKDWFB4W_upper"
+  }
+ ],
+ "val_patients": 38,
+ "patients": 763,
+ "without_print": [
+  "0142CYK4_lower",
+  "4A02S6L3_lower",
+  "6X2UD6H6_lower",
+  "8XVU7PN9_lower",
+  "ANLLPLV7_lower",
+  "EKITH3BB_lower",
+  "FJPU30RL_lower",
+  "SAIQAN8Y_lower",
+  "SL5I9AXM_lower"
+ ],
+ "problems": []
+}

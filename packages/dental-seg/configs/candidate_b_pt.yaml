@@ -1,0 +1,42 @@
+# Phase 2 candidate B (docs/phase2/PLAN_uk.md, stage 3): point transformer backbone, the rest of the pipeline as
+# for teeth3ds_v1 (graph cut, numbering). Data: Teeth3DS+ under the permission Udini gave the project owner on
+# 28.10.2026 (CC BY-NC-ND 4.0 public licence; the letter to be filed before any release); the training split is the
+# K-24 candidate split (docs/phase2/splits/split.json). Paths are set by the pod script.
+experiment: candidate_b_pt
+data:
+  processed_dirs: [data/processed/teeth3ds]
+  split_file: docs/phase2/splits/split.json
+  target_faces: 16000
+  max_faces: null
+features:
+  coord_scale_mm: 20.0
+  radius_small_mm: 1.5
+  radius_large_mm: 3.0
+  k_small: 32
+  k_large: 96
+augment:
+  mirror_prob: 0.5          # left-right mirror with the side classes swapped (as teeth3ds_v1)
+  rotate_z_deg: 15.0        # D-44: frames that miss the midline
+model:
+  name: point_transformer
+  channels: [32, 64, 128, 256, 512]
+  blocks: [1, 2, 2, 2, 1]
+  groups: [4, 8, 8, 16, 16]
+  levels: 5
+  stride: 4
+  k: 16
+  dropout: 0.0
+train:
+  epochs: 400               # upper bound; time_budget_minutes shortens it to fit
+  time_budget_minutes: 60   # pilot (run 2-2); the full run sets its own budget
+  max_minutes: 75
+  batch_size: 4
+  lr: 0.001
+  weight_decay: 0.01
+  warmup_epochs: 2
+  num_workers: 16
+  amp: bf16
+  out_dir: runs/candidate_b_pt
+  save_every: 0
+logging:
+  wandb: false

@@ -44,6 +44,16 @@ def _predictor(a):
         pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device),
                             (Path(a.checkpoint).stem, Path(a.checkpoint_base).stem))
         meta["name"] = f"{meta['name']}+{Path(a.checkpoint_base).stem}"
+    if getattr(a, "refiner", None):          # candidate A: stage 1 + the crop refiner
+        from .cand_a import TwoStagePredictor
+        from .document import sha256_file
+
+        pred = TwoStagePredictor(pred, a.refiner, device=a.device)
+        note = str((pred.meta or {}).get("licence_note") or "not recorded in the checkpoint; see docs/licenses.md")
+        meta = {"name": f"{meta['name']}+{Path(a.refiner).stem}",
+                "sha256": sha256_file(a.refiner),
+                "licence_note": f"stage 1 {Path(a.checkpoint).stem} ({meta['sha256'][:12]}): {meta['licence_note']} | "
+                                f"refiner: {note}"[:1000]}
     return pred, meta
 
 
@@ -53,6 +63,7 @@ def cmd_predict(a):
     from .pipeline import predict_scan
 
     pred, meta = _predictor(a)
+    _midline_args(a)
     import re
 
     src = Path(a.input)
@@ -215,6 +226,15 @@ def cmd_check_leakage(a):
     return 2 if problems else 0
 
 
+def _midline_args(a):
+    """D-44 second pass for this run (pipeline.MIDLINE); off unless asked for."""
+    from . import pipeline
+
+    m = getattr(a, "midline_pass", None)
+    pipeline.MIDLINE.update(method=m or None, min_shift_mm=float(getattr(a, "midline_min_shift", 1.0) or 1.0))
+    return pipeline.MIDLINE
+
+
 def _sources(a):
     from .bench import scan_sources
 
@@ -273,10 +293,14 @@ def cmd_bench(a):
         dup_tests = sorted({n for x, sx, y, sy, _ in cross_subset_duplicates(ev, prints, ("train", "test"))
                             for n, sn in ((x, sx), (y, sy)) if sn == "test"}) if prints else []
     pred, meta = _predictor(a)
+    _midline_args(a)
     rows = bench(pred, names, sources, a.out, mode=a.mode)
     s = summarize_bench(rows, names, list_name=Path(a.list).stem)
     s["model"] = meta
     s["mode"] = a.mode
+    from .pipeline import MIDLINE
+
+    s["midline_pass"] = dict(MIDLINE) if MIDLINE["method"] else None
     from .bench import environment
 
     s["environment"] = environment(a.device, a.mode)       # code, libraries, device: runs compared for seed noise
@@ -325,8 +349,13 @@ def cmd_compare(a):
 
     margins = json.loads(Path(a.margins).read_text()) if a.margins else None
     clean = Path(a.clean_list).read_text(encoding="utf-8").split() if a.clean_list else None
+    slices = None
+    if a.slices:
+        from .slices import read_slices
+
+        slices = read_slices(a.slices)
     try:
-        res = compare(a.baseline, a.candidate, margins=margins, clean_names=clean)
+        res = compare(a.baseline, a.candidate, margins=margins, clean_names=clean, slices=slices)
     except ListMismatch as exc:
         print(f"refused: {exc}")
         return 1
@@ -602,11 +631,153 @@ def cmd_official_lists(a):
     return 0
 
 
+def _lines(path) -> list[str]:
+    return [x.strip() for x in Path(path).read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def cmd_candidate_split(a):
+    from .candsplit import make_candidate_split, same_split, write
+    from .leakage import read_index
+
+    prints = read_index(a.index)
+    train_names, test_names = _lines(a.train), _lines(a.test)
+    if a.data_root or a.zips:      # fingerprints the index lacks (e.g. scans the import excluded) from the data
+        from .leakage import prints_for
+
+        prints = prints_for(train_names + test_names, _sources(a), prints)
+    split, report = make_candidate_split(train_names, test_names, prints, val_frac=a.val_frac, seed=a.seed)
+    write(split, report, a.out)
+    n = report["n"]
+    print(f"candidate split: train {n['train']}, val {n['val']} ({report['val_patients']} patients), test {n['test']}; "
+          f"{len(report['dropped'])} copies dropped; {len(report['without_print'])} scans without a fingerprint; "
+          f"leakage problems {len(report['problems'])}")
+    rc = 2 if report["problems"] else 0
+    if a.expect:
+        diff = same_split(json.loads(Path(a.expect).read_text(encoding="utf-8")), split)
+        print("same as the frozen split" if not diff else "DIFFERS from the frozen split: " + "; ".join(diff))
+        rc = rc or (3 if diff else 0)
+    return rc
+
+
+def cmd_slices(a):
+    import csv
+
+    from .leakage import read_index
+    from .slices import build_slices, write_slices
+
+    with open(a.report, newline="") as fh:
+        report_rows = list(csv.DictReader(fh))
+    conv05 = None
+    if a.conv05:
+        with open(a.conv05, newline="") as fh:
+            conv05 = list(csv.DictReader(fh))
+    prints = read_index(a.index) if a.index else None
+    sl = build_slices(_lines(a.official_test), _lines(a.accepted_test), report_rows,
+                      _lines(a.official_train) if a.official_train else (), prints, conv05)
+    man = write_slices(sl, a.out, sources={"import_report": Path(a.report).name,
+                                           "index": Path(a.index).name if a.index else "",
+                                           "conv05": Path(a.conv05).name if a.conv05 else ""})
+    for k, m in man["slices"].items():
+        print(f"{k:32s} {m['n']:4d}  {m['description']}")
+    return 0
+
+
+def cmd_slice_report(a):
+    from .slices import read_rows, read_slices, slice_report, write_slice_report
+
+    rows = slice_report(read_rows(a.per_scan), read_slices(a.slices))
+    write_slice_report(rows, a.out, a.name or Path(a.per_scan).parent.name)
+    print(Path(a.out).read_text(encoding="utf-8"))
+    return 0
+
+
+def cmd_edge_suite(a):
+    from . import edgesuite as es
+    from .slices import read_slices
+
+    sources = _sources(a)
+    slices = read_slices(a.slices)
+    ecs = [x.strip() for x in a.ec.split(",") if x.strip()]
+    per = {k: a.bases_per_ec for k in es.BASES_PER_EC} if a.bases_per_ec else None
+    cases, need = es.build_cases(ecs, sources, slices, slices[a.bases], seed=a.seed, per_ec=per)
+    pred, meta = _predictor(a)
+    rows = es.run_cases(cases, pred, a.out, base_scans=need, model_meta=meta)
+    scores = es.score(rows)
+    es.write_report(rows, scores, a.out, Path(a.checkpoint).stem)
+    print(Path(a.out, "edge_suite.md").read_text(encoding="utf-8"))
+    return 0
+
+
+def cmd_privacy_scan(a):
+    from .privacy import privacy_scan
+
+    deny = _lines(a.deny) if a.deny else ()
+    found = privacy_scan(a.paths, deny)
+    errors = [f for f in found if f["severity"] == "error"]
+    lines = [f"# Privacy scan (NFR-07)", "", f"{len(errors)} errors, {len(found) - len(errors)} warnings; deny list: "
+             f"{'yes (' + str(len(deny)) + ' entries)' if deny else 'none'}.", "",
+             "| severity | kind | where | excerpt (masked) |", "|---|---|---|---|"]
+    lines += [f"| {f['severity']} | {f['kind']} | {f['where']} | {f['excerpt'].replace('|', '/')} |" for f in found[:2000]]
+    text = "\n".join(lines) + "\n"
+    if a.out:
+        Path(a.out).write_text(text, encoding="utf-8")
+    print(text if len(found) <= 50 else "\n".join(lines[:56]) + f"\n... ({len(found)} findings; full list in --out)")
+    return 2 if errors else 0
+
+
+def cmd_cand_a_crops(a):
+    from .cand_a import CropConfig, crop_split, write_training_crops
+    from .leakage import load_split
+
+    split = load_split(a.split)
+    subsets = [s.strip() for s in a.subsets.split(",") if s.strip()]
+    names = [n for s in subsets for n in split.get(s, [])]
+    sources = _sources(a)
+    missing = [n for n in names if n not in sources]
+    if missing:
+        raise SystemExit(f"{len(missing)} listed scans not found in the data sources, e.g. {missing[:3]}")
+    cfg = CropConfig(margin_mm=a.margin_mm, crop_faces=a.crop_faces)
+    Path(a.out).mkdir(parents=True, exist_ok=True)
+    rows = []
+    if a.workers > 1:
+        from concurrent.futures import ProcessPoolExecutor
+
+        chunks = [names[i::a.workers] for i in range(a.workers)]
+        with ProcessPoolExecutor(a.workers) as ex:
+            for part in ex.map(_crop_chunk, [(ch, sources, a.out, cfg, a.seed) for ch in chunks]):
+                rows += part
+        Path(a.out, "crops.json").write_text(json.dumps(rows, indent=0) + "\n", encoding="utf-8")
+    else:
+        rows = write_training_crops(names, sources, a.out, cfg, seed=a.seed)
+    sp = crop_split({s: split.get(s, []) for s in subsets}, rows)
+    Path(a.out, "crops_split.json").write_text(json.dumps(sp, indent=1) + "\n", encoding="utf-8")
+    bad = [r for r in rows if r.get("error")]
+    print(f"crops: {sum(1 for r in rows if r.get('crop'))} from {len(names)} scans "
+          f"({', '.join(f'{k} {len(v)}' for k, v in sp.items() if v)}); {len(bad)} scans failed")
+    return 2 if bad else 0
+
+
+def _crop_chunk(args):
+    from .cand_a import write_training_crops
+
+    names, sources, out, cfg, seed = args
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:          # each worker writes its own crops.json; files go to out
+        rows = write_training_crops(names, sources, tmp, cfg, seed=seed, log=lambda *_: None)
+        import shutil
+
+        for f in Path(tmp).glob("*.npz"):
+            shutil.move(str(f), Path(out) / f.name)
+    return rows
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="dentalseg", description=f"dental-seg {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def model_args(s):
+        s.add_argument("--refiner", help="candidate A: crop refiner checkpoint run after the whole-arch model")
         s.add_argument("--checkpoint", required=True, help="intraoral model (e.g. models/teeth3ds_v1.pt)")
         s.add_argument("--checkpoint-base", help="model for closed models with a base (e.g. models/main_v1.pt)")
         s.add_argument("--device", default="auto")
@@ -622,6 +793,10 @@ def main(argv=None) -> int:
     s.add_argument("--scan-id", help="anonymised ID_upper / ID_lower (single file only)")
     s.add_argument("--units", default="auto", choices=["auto", "mm", "cm", "inch", "um", "m"])
     model_args(s)
+    s.add_argument("--midline-pass", choices=["incisor_contact", "central_area_median"],
+                   help="D-44: re-centre the frame on the dental midline and predict again (off by default)")
+    s.add_argument("--midline-min-shift", type=float, default=1.0,
+                   help="smallest midline offset (mm) that triggers the second pass (provisional)")
     s.set_defaults(func=cmd_predict)
 
     s = sub.add_parser("validate", help="validate dental-seg 2.0 documents")
@@ -681,6 +856,10 @@ def main(argv=None) -> int:
                                            "content check; listed scans missing from it are fingerprinted here")
     model_args(s)
     data_args(s)
+    s.add_argument("--midline-pass", choices=["incisor_contact", "central_area_median"],
+                   help="D-44: re-centre the frame on the dental midline and predict again (off by default)")
+    s.add_argument("--midline-min-shift", type=float, default=1.0,
+                   help="smallest midline offset (mm) that triggers the second pass (provisional)")
     s.set_defaults(func=cmd_bench)
 
     s = sub.add_parser("summarize", help="summary of a sub-list of an existing bench run (same predictions)")
@@ -696,6 +875,7 @@ def main(argv=None) -> int:
     s.add_argument("--out", required=True)
     s.add_argument("--margins", help="JSON {metric: margin}; default: the T-20 margins approved at the Phase 1 gate (G-29)")
     s.add_argument("--clean-list", help="patient_clean.txt of the bench run: the same comparison on that subset (G-22)")
+    s.add_argument("--slices", help="folder of frozen slices (slices.json, e.g. docs/phase2/slices): every metric per slice")
     s.add_argument("--baseline-name")
     s.add_argument("--candidate-name")
     s.set_defaults(func=cmd_compare)
@@ -802,6 +982,62 @@ def main(argv=None) -> int:
     s.add_argument("--no-render", action="store_true")
     data_args(s)
     s.set_defaults(func=cmd_frame_diagnostics)
+
+    s = sub.add_parser("candidate-split", help="training split of the Phase 2 candidates: copies merged before splitting (K-24)")
+    s.add_argument("--train", required=True, help="training pool, one name per line (accepted official training scans)")
+    s.add_argument("--test", required=True, help="official test scans, one name per line")
+    s.add_argument("--index", required=True, help="fingerprint index (leakage index.csv)")
+    s.add_argument("--out", required=True)
+    s.add_argument("--val-frac", type=float, default=0.05)
+    s.add_argument("--seed", type=int, default=42)
+    s.add_argument("--expect", help="frozen split.json the result must equal (exit 3 if not)")
+    data_args(s)
+    s.set_defaults(func=cmd_candidate_split)
+
+    s = sub.add_parser("slices", help="frozen lists and slices of the official test set (stage 0)")
+    s.add_argument("--report", required=True, help="import_report.csv (ground-truth tooth sets)")
+    s.add_argument("--official-test", required=True)
+    s.add_argument("--accepted-test", required=True)
+    s.add_argument("--official-train", help="official training list: makes the patient-clean slice (G-22)")
+    s.add_argument("--index", help="fingerprint index: unifies copies for the patient-clean slice")
+    s.add_argument("--conv05", help="docs/phase2/conv05_groups.csv: the CONV-05 frame-failure slices")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_slices)
+
+    s = sub.add_parser("slice-report", help="one benchmark run summarised on every frozen slice")
+    s.add_argument("--per-scan", required=True)
+    s.add_argument("--slices", required=True, help="folder with slices.json")
+    s.add_argument("--out", required=True, help="markdown file")
+    s.add_argument("--name")
+    s.set_defaults(func=cmd_slice_report)
+
+    s = sub.add_parser("edge-suite", help="edge-case suite: generated and real cases through the pipeline, per-EC verdicts")
+    s.add_argument("--slices", required=True, help="folder of frozen slices (docs/phase2/slices)")
+    s.add_argument("--bases", default="test_591", help="slice whose scans the generated cases are made from")
+    s.add_argument("--ec", default="EC-24,EC-25,EC-18,EC-23,EC-20,EC-01,EC-02,EC-07,EC-31")
+    s.add_argument("--bases-per-ec", type=int, help="override the number of base scans of every generator")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--out", required=True)
+    model_args(s)
+    data_args(s)
+    s.set_defaults(func=cmd_edge_suite)
+
+    s = sub.add_parser("privacy-scan", help="NFR-07: dates and private identifiers in logs, reports, previews, archives, models")
+    s.add_argument("paths", nargs="+", help="files or folders; zip archives are opened")
+    s.add_argument("--deny", help="private identifiers, one per line (on the clinic Mac only; never leaves it)")
+    s.add_argument("--out", help="markdown report (masked excerpts only)")
+    s.set_defaults(func=cmd_privacy_scan)
+
+    s = sub.add_parser("cand-a-crops", help="candidate A: training crops around ground-truth teeth (simulated stage-1 prior)")
+    s.add_argument("--split", required=True, help="scan split (e.g. docs/phase2/splits/split.json)")
+    s.add_argument("--subsets", default="train,val")
+    s.add_argument("--out", required=True)
+    s.add_argument("--margin-mm", type=float, default=2.5)
+    s.add_argument("--crop-faces", type=int, default=8000)
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--workers", type=int, default=1)
+    data_args(s)
+    s.set_defaults(func=cmd_cand_a_crops)
 
     s = sub.add_parser("label-stats", help="codes, statuses and tags of labelled data (PED-07); counts only")
     s.add_argument("roots", nargs="+")
