@@ -278,7 +278,7 @@ def import_tsinghua(src, out_dir, report_dir, workers: int = 4, include_final: b
     report_dir.mkdir(parents=True, exist_ok=True)
     found = discover(src)
     entries = [e for e in found if include_final or e["stage"] == "ori"][: limit or None]
-    head = [f"Tsinghua import - {time.strftime('%Y-%m-%d %H:%M')}", f"source: {src}",
+    head = ["Tsinghua import", f"source: {src}",
             f"STL files found: {len(found)} (ori {sum(e['stage'] == 'ori' for e in found)}, "
             f"final {sum(e['stage'] == 'final' for e in found)}); cases: {len({e['case_id'] for e in found})}; "
             f"importing {len(entries)} ({'with' if include_final else 'without'} the planned setups)",

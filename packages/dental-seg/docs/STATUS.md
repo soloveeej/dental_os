@@ -14,7 +14,8 @@ of 6–8.11, made outside the monorepo, is now on its `main` (IDs shifted: G-38�
 jaw model and its fixture stay in git). Pod run 2-2 done (8–9.11.2026): the first attempt stopped at step 5 before
 any training (fixed as D-55); the second (code b73518b, same pod) ran through in 4 h 40 min. Analysed 9.11.2026:
 `docs/phase2/run2_results_uk.md`. Candidate B is the one to train; A gets no full training (D-56, proposed); the
-D-44 second pass stays off (D-58). Run 2-3 proposed: B only, ≈ 8.5 h (D-57), waiting for the user's decision.
+D-44 second pass stays off (D-58). Run 2-3 approved (9.11.2026, G-43, G-44): B only, a 4 h training, with the
+edge-case suite and Poseidon3D, ≈ 8.5 h; script `scripts/runpod_phase2_run3.sh`, runbook `docs/runpod_phase2_run3.md`.
 
 ## Pod run 2-2 (8–9.11.2026; RTX A6000; 408 tests passed on the pod; analysed 9.11.2026)
 - **Split.** With every fingerprint (1765 of 1765) the rebuilt candidate split equals the frozen one; none of the 9
@@ -152,14 +153,14 @@ check v1 and the flag `jaw_label_unverified` adopted); G-39 (hook-shaped arches:
 D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); D-55 (run 2-2 stopped at step 5; fix); G-40
 (run 2-2 approved in full); G-41 (K-26: old volumes gone; every pod starts from scratch); G-42 (the packaged jaw model
 and its fixture stay in git); D-56 (A: no full training — proposed); D-57 (run 2-3: B only, ≈ 8.5 h — proposed);
-D-58 (the D-44 second pass stays off; the hook from the scan's geometry).
+D-58 (the D-44 second pass stays off; the hook from the scan's geometry); G-43 (A: no full training); G-44 (run 2-3
+approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h).
 
 ## Next step
-1. The user decides on D-56 and D-57: A parked or not, B's training budget (4 h or 6 h), the extras (edge-case
-   suite, Poseidon3D) and the hours (G-01).
-2. After the decision: write `scripts/runpod_phase2_run3.sh` and its runbook (with when to stop a failed pod), pass
-   the synthetic smoke run, build the pod archive of `packages/dental-seg` with `models/teeth3ds_v1.pt`.
-3. After run 2-3: B against teeth3ds_v1 on 600 / 591 / clean and the slices (T-20; the 9 added scans per scan,
+1. The user runs pod run 2-3 on a new pod with the archive of `packages/dental-seg` (with `models/teeth3ds_v1.pt` and
+   `models/main_v1.pt`; `docs/runpod_phase2_run3.md`). Then `results_phase2_run3.zip` into the chat,
+   `models_phase2_run3.zip` (B's model) kept on the Mac.
+2. After run 2-3: B against teeth3ds_v1 on 600 / 591 / clean and the slices (T-20; the 9 added scans per scan,
    K-26), the edge-case suite, the jaw rule on Poseidon3D; then candidate C (G-32) and stage 4. Every pod starts
    from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are downloaded before it
    stops.

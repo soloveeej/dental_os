@@ -1,6 +1,7 @@
 import json
 import os
 import pickle
+import re
 
 import numpy as np
 import pytest
@@ -97,6 +98,8 @@ def test_import_recognises_every_encoding(tmp_path):
                        for p in (tmp_path / f"out_{enc}").rglob("*.json")}
         split = json.loads((tmp_path / f"rep_{enc}" / "split.json").read_text())
         assert sum(len(v) for v in split.values()) == s["accepted"]
+        # no date in the report (dental-seg D-06: reports carry no dates)
+        assert not re.search(r"(19|20)\d{2}-\d{2}-\d{2}", (tmp_path / f"rep_{enc}" / "format_report.txt").read_text())
     ref = labels["names"]
     for enc, lab in labels.items():
         assert lab.keys() == ref.keys()

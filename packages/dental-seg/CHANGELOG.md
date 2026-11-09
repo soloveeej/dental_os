@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.0.dev0 — pod run 2-3 script: candidate B's full training (G-43, G-44; 9.11.2026)
+
+- `scripts/runpod_phase2_run3.sh` (runbook `docs/runpod_phase2_run3.md`), 13 steps:
+  - candidate B trains for 4 h on the candidate split, resuming after a break;
+  - B and teeth3ds_v1 run on the 600 through the pipeline with the same code, each after its leakage assertion;
+    B's assertion allows no shared content;
+  - comparison with the T-20 margins on the frozen slices; the 9 added test scans per scan; the packaged jaw
+    check on both models' predictions;
+  - the edge-case suite (generated rows and EC-07) on both models;
+  - main_v1 on Poseidon3D's 34 test models, the jaw rule's independent test;
+  - two renders;
+  - the privacy scan, `results_phase2_run3.zip` and `models_phase2_run3.zip`.
+- The frozen slices are rebuilt from the run's import and compared (a report, never a stop).
+- A failure in the edge-case suite, Poseidon3D or the renders is recorded and the run goes on.
+- On a new pod after a late failure, step 6 takes B's model from a downloaded `models_phase2_run3.zip` placed in
+  `/workspace` instead of training again.
+- Decisions: G-43 (A gets no full training), G-44 (run 2-3 approved, ≈ 8.5 h); D-57 corrected — the Poseidon3D
+  test runs main_v1.
+- `alignerseg import-poseidon3d` and `import-tsinghua`: the first line of `format_report.txt` no longer carries the
+  run's date and time (D-06). The smoke run's privacy scan warned on it. Tests check both reports.
+
 ## 0.2.0.dev0 — run 2-2 results; the privacy scan ignores digit runs inside digests (9.11.2026)
 
 - Run 2-2 analysed (`docs/phase2/run2_results_uk.md`):

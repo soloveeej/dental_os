@@ -1,4 +1,5 @@
 import json
+import re
 
 import numpy as np
 
@@ -45,6 +46,8 @@ def test_import_synthetic_cases(tmp_path):
     assert len(lab["labels"]) == len(mesh.vertices)
     for k, v in seg.items():
         assert (lab["labels"] == int(k)).sum() == len(v["vertices"])
+    # no date in the report (dental-seg D-06: reports carry no dates)
+    assert not re.search(r"(19|20)\d{2}-\d{2}-\d{2}", (tmp_path / "rep" / "format_report.txt").read_text())
     split = json.loads((tmp_path / "rep" / "split.json").read_text())
     assert sorted(sum(split.values(), [])) == sorted(
         n for n in ("TSH0001_upper", "TSH0001_lower", "TSH0002_lower", "TSH0003_upper", "TSH0003_lower"))

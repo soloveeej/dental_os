@@ -767,8 +767,10 @@ the pipeline with the same code. Differences from teeth3ds_v1, 95 % CI by patien
    EC-20, plus EC-07.
    - The real-slice rows EC-01, EC-02 and EC-31 are measured per slice on the 600; their per-row verdicts stay for the
      gate run (2-6).
-7. **Poseidon3D (≈ 0.5 h, estimate).** CC BY 4.0, 1 GB from Zenodo: teeth3ds_v1 through the pipeline on its test
-   models, the jaw rule's independent test (D-43).
+7. **Poseidon3D (≈ 0.5 h, estimate).** CC BY 4.0, 1 GB from Zenodo: the jaw rule's independent test (D-43). main_v1
+   runs through the pipeline on its 34 test models: it is the pipeline's model for models with a base and has not
+   seen them, and the gate scored v0 the same way (K-22). This proposal first named teeth3ds_v1; corrected while
+   writing the script (G-44).
 8. **Wrap-up.** Renders of DG27PDD4_upper and 0IU0UV8E_upper (left over from CONV-05); the privacy scan;
    `results_phase2_run3.zip` and `models_phase2_run3.zip` (B's model).
 
@@ -802,3 +804,29 @@ hook is to be measured on the scan's geometry (stage 2) before `orientation_unce
 changed one scan without the pass: EKITH3BB_lower, a hook whose two front checks disagree. The pipeline tried its
 flipped front and kept it, and mIoU went 0.029 → 0.155. Two more scans had two candidate poses and kept their own.
 The other 507 scans without the pass did not change.
+
+## The user's answers on the run 2-2 results (9.11.2026)
+
+### G-43 Candidate A: no full training (user's answer, 9.11.2026)
+Decision (the user chose the recommended option): D-56 adopted. A gets no full training in run 2-3 and its code
+stays. An A v2 comes only if B's boundaries fall short of T-04.
+
+### G-44 Pod run 2-3 approved: B for 4 h, with the edge-case suite and Poseidon3D, about 8.5 h (user's answer, 9.11.2026)
+Decision (the user chose the recommended options): D-57 as proposed.
+- B trains with a 4 h budget (≈ 240 epochs).
+- The edge-case suite on both models and the Poseidon3D test of the jaw rule are included.
+- About 8.5 h on an RTX A6000 is approved (G-01).
+
+Script `scripts/runpod_phase2_run3.sh`, runbook `docs/runpod_phase2_run3.md`. Settled while writing the script:
+- **Poseidon3D.** The jaw rule's test runs main_v1 on Poseidon3D's 34 test models, as the gate did for v0 (K-22).
+  D-57 first named teeth3ds_v1 and is corrected.
+- **B's leakage assertion.** B's bench asserts that its training split and the 600 share no name and no content
+  (K-24); only the per-scan patient overlap of the official split is allowed (D-34). Checked here on run 2-2's
+  fingerprints: 0 cross-subset duplicates.
+- **teeth3ds_v1's bench** keeps the official split's allowances (D-34, G-25), as in run 2-1.
+- **Frozen slices.** They are rebuilt from the run's import and compared with `docs/phase2/slices`: a report, never a
+  stop.
+- **Extras.** A failure in the edge-case suite, Poseidon3D or the renders is recorded and the run goes on; the
+  training, the two benches and the comparison stop the run as before.
+- **Edge-case documents.** The per-case documents stay on the pod, out of the results archive (they label every
+  vertex).

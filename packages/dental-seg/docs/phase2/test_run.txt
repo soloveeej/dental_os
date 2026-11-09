@@ -97,3 +97,27 @@ Run 2-2 analysed; the privacy scan ignores digit runs inside digests (9.11.2026)
 - uv run pytest tests (repository): 31 passed. build_docs "all checks passed".
 - The new privacy test's synthetic row gives a date span without the change and none with it.
 - scripts/guard_private_files.py on the changed files: all allowed.
+
+Run 2-3 script (G-44), 9.11.2026. Synthetic smoke run on CPU (training 1 min, 2 epochs; toy jaws, so the numbers
+mean nothing except that each step runs and hands its files to the next):
+  SMOKE=1 WORKSPACE=<tmp> PYTHONPATH=src bash scripts/runpod_phase2_run3.sh _pipeline
+- First smoke run: 13 steps, exit 0; its privacy scan warned once, on the date in the first line of the Poseidon3D
+  import's format_report.txt. That header (and the Tsinghua import's) no longer carries a date; the edge-case
+  report of B was titled "model" (the file name), so B's exported model is now cand_b.pt.
+- Smoke run with the final code: 13 steps, exit 0, 10 min.
+  - step 2: 409 passed, 3 deselected;
+  - leakage NONE;
+  - test scans excluded by the import: 1, scored by both models;
+  - edge-case suites "teeth3ds_v1" and "cand_b";
+  - Poseidon3D: "main_v1 test: 9 Teeth3DS+ + 2 Poseidon3D", leakage NONE;
+  - privacy scan 0 errors, 0 warnings.
+- Restore path: in the same workspace, steps 6-13 undone and B's model and training folder deleted; the re-run took
+  B's model from models_phase2_run3.zip ("навчання не повторюється", the same sha256), skipped the tests (code
+  unchanged) and finished with exit 0.
+- Failing extra: the renders step made to fail; the run recorded "_renders failed (exit 1)", went on to the archive
+  and exited 0, listing the failure in its closing lines.
+- Slow tests with torch: 3 passed (with step 2: 412).
+- uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 381 passed, 25 skipped, 1 deselected.
+- uv run pytest tests (repository): 31 passed. build_docs "all checks passed".
+- B's leakage assertion (no shared content) checked on run 2-2's fingerprints and the frozen split: 1138 training
+  and 600 test scans, 0 cross-subset duplicates.

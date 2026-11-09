@@ -801,7 +801,7 @@ def import_poseidon3d(src_path, out_dir, report_dir, workers: int = 4, calib_sca
     report_dir.mkdir(parents=True, exist_ok=True)
     src = Source(src_path)
     entries = discover(src)[: limit or None]
-    rep = [f"Poseidon3D import - {time.strftime('%Y-%m-%d %H:%M')}", f"source: {src_path}",
+    rep = ["Poseidon3D import", f"source: {src_path}",
            f"case folders: {len(src.cases)}; scans: {len(entries)} "
            f"(maxilla {sum(e.jaw == 'upper' for e in entries)}, mandible {sum(e.jaw == 'lower' for e in entries)}); "
            f"scans without a REGIONS_FACES file: {sum(not e.label_files for e in entries)}; "
