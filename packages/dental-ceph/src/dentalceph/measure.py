@@ -120,10 +120,20 @@ EAR_ROD_MESSAGES = {
     "ear_rod_ellipse_rotated": "Еліпс мітки олив повернутий відносно осей знімка — це не розтяг сітки пікселів: "
                                "для відношення кроків його не взято",
     "ear_rod_aspect_disagrees": "Відношення кроків з кульок олив розходиться з відомим (теги знімка чи корекція фото "
-                                "плівки) понад 2 % і понад похибку еліпса — перевірте розмір кадру й точки контуру "
-                                "міток (діє відоме)",
-    "ear_rods_ray_undetermined": "Мітки олив розійшлися, а різниці їхніх розмірів не видно — центральний промінь з "
-                                 "них не визначити",
+                                "плівки) понад 2 % і понад похибку еліпса: діє відоме, а інтервали Монте-Карло "
+                                "охоплюють обидва значення (Р14) — перевірте розмір кадру й точки контуру міток",
+    "ear_rods_ray_undetermined": "Центри міток олив розійшлися, а різниці розмірів, з якої видно зсув осі олив, немає "
+                                 "чи її не порівняти (кільце й кулька) — центральний промінь з міток не визначити",
+    "ear_rods_shapes_differ_no_size_ratio": "Мітки олив — кільце й кулька: їхні розміри не порівняти, тож промінь — "
+                                            "середина центрів, і лише там, де вони збігаються (апарат тримає вісь "
+                                            "олив на промені, Ж2)",
+    "ear_rods_shape_unknown_no_size_ratio": "Форму мітки олив не вказано: розміри двох міток не порівняти (може бути "
+                                            "кільце й кулька) — промінь лише за Ж2, де центри збігаються; вкажіть "
+                                            "форму кожної мітки",
+    "ear_rods_ball_outside_ring": "Центр кульки олив на знімку поза кільцем: за критерієм, описаним у патенті Trophy "
+                                  "(US 10,537,298), тримач голови не вирівняний з джерелом (вісь олив не на "
+                                  "центральному промені чи не перпендикулярна до детектора) — варто перевірити "
+                                  "юстування цефалостата",
     "ear_rods_sizes_inconsistent": "Розміри міток олив суперечать проєкції: дальня мітка по одній осі помітно менша "
                                    "(мітки різного розміру чи помилка точок контуру) — центральний промінь з міток не "
                                    "взято",
@@ -136,14 +146,36 @@ EAR_ROD_MESSAGES = {
                                   "— в інтервалах",
     "pixel_aspect_input_from_ear_rods_recomputed": "Відношення кроків «з еліпса олив» у файлі точок замінено "
                                                    "обчисленим із самих міток",
+    "pixel_aspect_corrected_by_device_profile": "Відношення кроків виправлено на підтверджене відношення «кульки олив / "
+                                                "теги» цього апарата (профіль, Р14)",
+    "pixel_aspect_correction_not_applied_not_digital": "Поправку відношення кроків апарата (профіль, Р14) не "
+                                                        "застосовано: знімок — не цифровий експорт апарата (плівка "
+                                                        "чи ТРГ з КПКТ)",
+    "pixel_aspect_correction_not_applied_scale_on_image": "Поправку відношення кроків апарата (профіль, Р14) не "
+                                                           "застосовано: масштаб виміряно на знімку (лінійка, об'єкт "
+                                                           "чи калібрування FIDUCIAL) — його рахують з відношенням, "
+                                                           "яке вважають правильним",
+    "pixel_aspect_correction_not_applied_no_tag_aspect": "Поправку відношення кроків апарата (профіль, Р14) не "
+                                                          "застосовано: ні кроку пікселя, ні відношення кроків з "
+                                                          "тегів немає — виправляти нічого",
+    "pixel_aspect_correction_without_profile": "Поправку відношення кроків у файлі точок не застосовано: вона діє лише "
+                                               "з підтвердженого профілю апарата (scale.device_profile), а його не "
+                                               "названо",
+    "ear_rod_aspect_disagrees_tags_only": "Відношення кроків з кульок олив розходиться з відомим (теги знімка чи "
+                                          "корекція фото плівки) понад 2 % і понад похибку еліпса: діє відоме, "
+                                          "інтервали — з ним самим (інтервалу між відомим і кульками немає: "
+                                          "Монте-Карло не рахувався чи так налаштовано) — перевірте розмір кадру й "
+                                          "точки контуру міток",
 }
 RAY_FALLBACK_UK = {"input": "узято поле central_ray_px", "offset": "узято робочий Po + зсув (Ж2)",
                    None: "запасного променя теж немає (Po немає чи вона невпевнена)"}
 
 
-def _ear_rods_block(doc: dict, cfg, scale: dict, proj, flags: list, messages: list) -> dict | None:
+def _ear_rods_block(doc: dict, cfg, scale: dict, proj, flags: list, messages: list,
+                    aspect_between_used: bool = False) -> dict | None:
     """Етап 2, крок 4: блок ``ear_rods`` виходу — підгонки міток, ρ, центральний промінь і відношення кроків, що з
-    них узято; позначки й повідомлення."""
+    них узято; позначки й повідомлення (розбіжність кульок з тегами — з інтервалом між ними, коли Монте-Карло його
+    брав, Р14)."""
     er = ER.analyse(doc, cfg)
     out = ER.report(er)
     if out is None:
@@ -176,8 +208,9 @@ def _ear_rods_block(doc: dict, cfg, scale: dict, proj, flags: list, messages: li
         if msg and msg not in messages:
             messages.append(msg)
     for f_ in ("pixel_aspect_from_ear_rods", "pixel_aspect_input_from_ear_rods_recomputed", "ear_rod_aspect_disagrees"):
-        if f_ in flags and EAR_ROD_MESSAGES[f_] not in messages:
-            messages.append(EAR_ROD_MESSAGES[f_])
+        key_ = f_ if f_ != "ear_rod_aspect_disagrees" or aspect_between_used else "ear_rod_aspect_disagrees_tags_only"
+        if f_ in flags and EAR_ROD_MESSAGES[key_] not in messages:
+            messages.append(EAR_ROD_MESSAGES[key_])
     return out
 
 
@@ -230,6 +263,35 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
         # marks (with its σ, А1 as for any other source), not the number someone once computed from them
         in_aspect = None
         info["flags"].append("pixel_aspect_input_from_ear_rods_recomputed")
+    corr = sc.get("pixel_aspect_correction")
+    if corr:
+        # Р14 (в) для апарата: відношення «кульки олив / теги», накопичене по знімках апарата (device-aspect) і записане
+        # в профіль з підтвердження лікаря, — крок названої осі (і відношення кроків з тегів) множиться на нього.  Лише
+        # для цифрового експорту апарата з кроком з тегів чи профілю: плівку оцифровує інший пристрій, ТРГ з КПКТ —
+        # сітка вокселів, а масштаб, виміряний на знімку (лінійка, об'єкт), рахують уже з відношенням, яке вважають
+        # правильним, — друга поправка зіпсувала б його
+        cv_, axis_ = float(corr["value"]), str(corr["axis"])
+        tag_aspect = in_aspect is not None and in_src != "ear_rod_ellipse"
+        if not sc.get("device_profile"):
+            # the correction belongs to a confirmed device profile — a file that carries it without one (edited by
+            # hand) does not get it
+            info["flags"].append("pixel_aspect_correction_without_profile")
+        elif img.get("acquisition") in ("film_scan", "film_photo", "cbct_synthetic"):
+            info["flags"].append("pixel_aspect_correction_not_applied_not_digital")
+        elif method in ("ruler", "manual") or sc.get("calibration_type") == "FIDUCIAL":
+            info["flags"].append("pixel_aspect_correction_not_applied_scale_on_image")
+        elif spacing is None and not tag_aspect:
+            # no step and no aspect from the tags (the aspect from the balls or assumed 1 : 1) — nothing the
+            # correction applies to
+            info["flags"].append("pixel_aspect_correction_not_applied_no_tag_aspect")
+        else:
+            if spacing is not None:
+                spacing = ([float(spacing[0]) * cv_, float(spacing[1])] if axis_ == "rows"
+                           else [float(spacing[0]), float(spacing[1]) / cv_])
+            if tag_aspect:
+                in_aspect = float(in_aspect) * cv_
+            info["pixel_aspect_correction"] = {"value": cv_, "axis": axis_}
+            info["flags"].append("pixel_aspect_corrected_by_device_profile")
     # З7: a corrected film photo with its own aspect error — the correction is the source (1 ± e), the balls a check
     film_own = img.get("acquisition") == "film_photo" and img.get("aspect_error_rel") is not None
     if cls == "C" and why_c != "sources_disagree" or spacing is None:
@@ -525,6 +587,11 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     frame, scale = frame_from_input(doc, cfg)
     flags: list[str] = list(scale["flags"])
     messages: list[str] = []
+    for f_ in ("pixel_aspect_corrected_by_device_profile", "pixel_aspect_correction_not_applied_not_digital",
+               "pixel_aspect_correction_not_applied_scale_on_image", "pixel_aspect_correction_not_applied_no_tag_aspect",
+               "pixel_aspect_correction_without_profile"):
+        if f_ in flags:
+            messages.append(EAR_ROD_MESSAGES[f_])
     patient = doc.get("patient") or {}
     sex, age = patient.get("sex"), patient.get("age_years")
     dentition = patient.get("dentition")
@@ -533,6 +600,13 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     no_z_reason = None                                  # Ж5, З7: no z for any measure
     aspect_range = u.get("aspect_ratio_unknown_range") if scale.get("pixel_aspect_assumed") else None
     aspect_sd = scale.get("pixel_aspect_sd_rel")       # етап 2, крок 4: відношення кроків з кульок олив — N(1, σ)
+    er_chk = scale.get("ear_rod_aspect_check")
+    aspect_between = None
+    er_conf = (cfg.geometry.get("ear_rods") or {}) if cfg is not None else {}
+    if (er_chk is not None and "ear_rod_aspect_disagrees" in flags
+            and er_conf.get("aspect_disagreement_interval", "between") == "between"):
+        # Р14 (а) з чесним інтервалом: діє відоме (А1), а в Монте-Карло відношення — між ним і кульками з їхньою σ
+        aspect_between = (math.log(float(er_chk["ellipse"]) / float(er_chk["known"])), float(er_chk["ellipse_sd_rel"]))
     if img.get("metadata_conflict"):
         no_z_reason = "metadata_conflict"
         flags.append("metadata_conflict")
@@ -929,6 +1003,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                 "sigma_sources": sorted(cov_src), "fop_pm2_angle_sigma_deg": fop_jitter or None,
                 "aspect_ratio_range": list(aspect_range) if aspect_range else None,
                 "aspect_ratio_sd_rel": float(aspect_sd) if aspect_sd else None,
+                "aspect_ratio_between": None if aspect_between is None else {
+                    "known": float(er_chk["known"]), "ear_rods": float(er_chk["ellipse"]),
+                    "ear_rods_sd_rel": aspect_between[1]},
                 "scale_sigma_rel": scale_sigma or None,
                 "pair_midpoint_sigma": u.get("pair_midpoint_sigma", "contour_over_sqrt2"),
                 "single_contour_mixture": None, "projection_error": None,
@@ -944,7 +1021,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     mc_info = {}
     if run_reason is None:
         mc = U.run(cfg, {c: pts[c] for c in pts}, covs, n_samples, seed, ids, fop_jitter, mixture=mixture,
-                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
+                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, aspect_between=aspect_between, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
                    proj=proj, sigma_in_pixels=from_point, info=mc_info)
     if mc is not None and mixture is not None and any(lim_["ess"] < min_valid
                                                       for lim_ in (mc_info.get("limited") or {}).values()):
@@ -977,9 +1054,11 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         mixture = B.Mixture(kept, proj, unit_per_mm, {**mixture.meta, "points": sorted(kept)}) if kept else None
         mc_info = {}
         mc = U.run(cfg, {c: pts[c] for c in pts}, covs, n_samples, seed, ids, fop_jitter, mixture=mixture,
-                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
+                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, aspect_between=aspect_between, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
                    proj=proj, sigma_in_pixels=from_point, info=mc_info)
     mc_weights = mc_info.get("weights") if mc is not None else None
+    if mc is None:
+        unc_info["aspect_ratio_between"] = None          # Р14: no Monte-Carlo — no interval between the two either
     for c_, lim_ in (mc_info.get("limited") or {}).items():
         # Л2: the draws weighed by the likelihood of one contour of Ar (weight-0 ones dropped, the rounds go on to
         # the effective number n); the weights say which contour is seen — reported with an estimated rotation only
@@ -1213,7 +1292,8 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     if derived == "auto_unreviewed":
         flags.append("review_auto_unreviewed")
 
-    er_out = _ear_rods_block(doc, cfg, scale, proj, flags, messages)
+    er_out = _ear_rods_block(doc, cfg, scale, proj, flags, messages,
+                             aspect_between_used=mc is not None and aspect_between is not None)
 
     orientation = {"profile_in_file": doc["image"].get("profile", "right"), "mirrored": frame.mirrored,
                    "reference_horizontal": None if proj.horizontal == "image" else proj.horizontal,

@@ -31,6 +31,7 @@ SOURCES_DISAGREE_REL = 0.02        # А1 (30.10): джерела масштаб�
 EQUAL_REL = 1e-3                   # «рівні» кроки — округлення десяткових рядків DICOM (як imageio.EQUAL_REL)
 SOURCE_KEYS = ("match.manufacturer", "match.model", "match.frames_px", "scale.magnification",
                "scale.calibration_plane", "scale.pixel_spacing_convention", "scale.native_pixel_spacing_mm",
+               "scale.pixel_aspect_correction",
                "geometry.source_to_midsagittal_mm", "geometry.source_to_image_mm", "geometry.projection_g")
 
 
@@ -358,3 +359,9 @@ def apply_profile(meta: dict, image: dict, scale: dict, notes: list, p: DevicePr
     if g is not None and scale.get("projection_g") is None:
         scale["projection_g"] = [float(x) for x in g]
         notes.append("projection_g_from_profile")
+    # Р14 (в) для апарата: відношення «кульки олив / теги», накопичене по його знімках (device-aspect) і записане з
+    # підтвердження лікаря, — measure множить на нього крок названої осі (і відношення кроків з тегів)
+    corr = p.value("scale.pixel_aspect_correction")
+    if corr is not None:
+        scale["pixel_aspect_correction"] = {"value": float(corr["value"]), "axis": str(corr["axis"])}
+        notes.append("pixel_aspect_correction_from_profile")

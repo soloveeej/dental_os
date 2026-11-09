@@ -179,11 +179,17 @@ def analyse(doc: dict, cfg=None) -> dict | None:
     conf = ((cfg.geometry if cfg is not None else {}) or {}).get("ear_rods") or {}
     k_rho = float(conf.get("rho_min_sigma", RHO_MIN_SIGMA))
     shape = er.get("shape")
-    fits = [fit_outline(m.get("outline_px") or []) for m in er.get("marks") or []]
+    marks_in = er.get("marks") or []
+    # Р13: a cephalostat may carry a ring in one ear rod and a ball in the other (Planmeca ProMax: ball left,
+    # ring right; Trophy, US 10,537,298: aligned when the ball's image lies inside the ring's) — each mark its own shape,
+    # the block's ``shape`` its default
+    shapes = [m["shape"] if "shape" in m else shape for m in marks_in]
+    fits = [fit_outline(m.get("outline_px") or []) for m in marks_in]
     notes: list[str] = []
-    out = {"shape": shape, "marks": [], "rho": None, "rho_sd": None, "central_ray_px": None,
+    out = {"shape": shape, "shapes": shapes, "marks": [], "rho": None, "rho_sd": None, "central_ray_px": None,
            "central_ray_cov_px": None, "central_ray_source": None, "aspect_y_over_x": None, "aspect_sd_rel": None,
-           "aspect_marks": 0, "residual_sd_px": None, "dof": None, "central_ray_axes": None, "notes": notes}
+           "aspect_marks": 0, "residual_sd_px": None, "dof": None, "central_ray_axes": None, "alignment": None,
+           "notes": notes}
     good = [i for i, f in enumerate(fits) if f["ok"]]
     if len(good) < len(fits):
         notes.append("ear_rod_mark_not_fitted")
@@ -199,7 +205,7 @@ def analyse(doc: dict, cfg=None) -> dict | None:
         out["residual_sd_px"], out["dof"] = float(math.sqrt(s2)), int(dof)
     roles = {i: None for i in range(len(fits))}
     if not good:
-        out["marks"] = [_mark_report(f, None) for f in fits]
+        out["marks"] = [_mark_report(f, None, shapes[i]) for i, f in enumerate(fits)]
         return out
     if len(good) == 1:
         f = fits[good[0]]
@@ -209,6 +215,39 @@ def analyse(doc: dict, cfg=None) -> dict | None:
         source = "ear_rod_mark"
         notes.append("ear_rod_single_mark")
         out["central_ray_axes"] = ["mark", "mark"]
+    elif not (shapes[good[0]] == shapes[good[1]] and shapes[good[0]] in ("ball", "ring")):
+        # Р13: a ring and a ball (or a mark of unknown shape) — their sizes are not one object seen twice: no size
+        # ratio, so no centre of similarity; per image axis the middle of the centres where they coincide (Ж2), else
+        # the marks cannot place the whole ray. The alignment criterion of a ring and a ball described in the Trophy
+        # patent (US 10,537,298, related art): the ball's image inside the ring's — reported, and flagged when it fails
+        i1, i2 = good[0], good[1]
+        roles[i1], roles[i2] = "unordered", "unordered"
+        notes.append("ear_rods_shapes_differ_no_size_ratio" if None not in (shapes[i1], shapes[i2])
+                     else "ear_rods_shape_unknown_no_size_ratio")
+        f1, f2 = fits[i1], fits[i2]
+        p1, p2 = np.asarray(f1["center_px"], float), np.asarray(f2["center_px"], float)
+        s1, s2_ = np.asarray(f1["cov"], float)[:2, :2], np.asarray(f2["cov"], float)[:2, :2]
+        c, how = (p1 + p2) / 2.0, []
+        for k in (0, 1):
+            how.append("middle" if abs(p1[k] - p2[k]) <= Z975 * math.sqrt(s1[k, k] + s2_[k, k]) else None)
+        if {shapes[i1], shapes[i2]} == {"ball", "ring"}:
+            # the ball's centre inside the ellipse of the ring's image (its semi-axes along the image axes)
+            i_ring = i1 if shapes[i1] == "ring" else i2
+            i_ball = i2 if i_ring == i1 else i1
+            ax_, ay_ = (float(v) for v in fits[i_ring]["semi_axes_px"])
+            d_ = np.asarray(fits[i_ball]["center_px"], float) - np.asarray(fits[i_ring]["center_px"], float)
+            inside = (d_[0] / ax_) ** 2 + (d_[1] / ay_) ** 2 < 1.0
+            out["alignment"] = {"ball_inside_ring": bool(inside), "centre_distance_px": float(np.linalg.norm(d_)),
+                                "ring_semi_axes_px": [ax_, ay_]}
+            if not inside:
+                notes.append("ear_rods_ball_outside_ring")
+        if None in how:
+            notes.append("ear_rods_ray_undetermined")
+            c, cov_c, source = None, None, None
+        else:
+            cov_c = (s1 + s2_) / 4.0
+            source = "ear_rod_mark"
+        out["central_ray_axes"] = how
     else:
         i1, i2 = good[0], good[1]
         size = {i: sum(fits[i]["semi_axes_px"]) for i in (i1, i2)}
@@ -280,11 +319,12 @@ def analyse(doc: dict, cfg=None) -> dict | None:
         out.update(central_ray_px=[float(c[0]), float(c[1])], central_ray_cov_px=np.asarray(cov_c).tolist(),
                    central_ray_source=source)
     # the pixel aspect (Ж5): balls only, not rotated, both of them (or one with a known equal g)
-    if shape != "ball":
+    balls = [i for i in good if shapes[i] == "ball"]
+    if not balls:
         notes.append("ear_rod_not_ball_no_aspect")
     else:
-        usable = [i for i in good if not fits[i]["rotated"]]
-        if len(usable) < len(good):
+        usable = [i for i in balls if not fits[i]["rotated"]]
+        if len(usable) < len(balls):
             notes.append("ear_rod_ellipse_rotated")
         g = _projection_g(doc)
         equal_g = g is not None and abs(g[0] - g[1]) < 1e-9
@@ -301,16 +341,16 @@ def analyse(doc: dict, cfg=None) -> dict | None:
             out["aspect_y_over_x"] = float(math.exp(sum(ln_r) / m))
             out["aspect_sd_rel"] = float(math.sqrt(max(sum(var), 0.0)) / m)
             out["aspect_marks"] = m
-    out["marks"] = [_mark_report(f, roles[i]) for i, f in enumerate(fits)]
+    out["marks"] = [_mark_report(f, roles[i], shapes[i]) for i, f in enumerate(fits)]
     return out
 
 
-def _mark_report(f: dict, role) -> dict:
+def _mark_report(f: dict, role, shape=None) -> dict:
     if not f["ok"]:
-        return {"role": None, "fitted": False, "reason": f["reason"], "n_points": f["n"]}
+        return {"role": None, "shape": shape, "fitted": False, "reason": f["reason"], "n_points": f["n"]}
     cv = np.asarray(f["cov"], float)
     sd = np.sqrt(np.clip(np.diag(cv), 0.0, None))
-    return {"role": role, "fitted": True, "n_points": f["n"], "center_px": f["center_px"],
+    return {"role": role, "shape": shape, "fitted": True, "n_points": f["n"], "center_px": f["center_px"],
             "diameter_px": [2.0 * f["semi_axes_px"][0], 2.0 * f["semi_axes_px"][1]],
             "center_sd_px": [float(sd[0]), float(sd[1])], "diameter_sd_px": [float(2.0 * sd[2]), float(2.0 * sd[3])],
             "residual_sd_px": f["residual_sd_px"], "rotation_t": f["rotation_t"]}
@@ -324,12 +364,13 @@ def model_cov(frame, cov_px) -> np.ndarray:
 
 
 def report(er: dict | None) -> dict | None:
-    """The ``ear_rods`` block of the output (schema 1.13)."""
+    """The ``ear_rods`` block of the output (schema 1.14)."""
     if er is None:
         return None
     cov = er.get("central_ray_cov_px")
     sd = None if cov is None else [float(math.sqrt(max(cov[0][0], 0.0))), float(math.sqrt(max(cov[1][1], 0.0)))]
-    return {"shape": er["shape"], "marks": er["marks"], "rho": er["rho"], "rho_sd": er["rho_sd"],
+    return {"shape": er["shape"], "shapes": er["shapes"], "marks": er["marks"], "rho": er["rho"],
+            "rho_sd": er["rho_sd"], "alignment": er["alignment"],
             "central_ray_px": er["central_ray_px"], "central_ray_sd_px": sd,
             "central_ray_source": er["central_ray_source"], "central_ray_axes": er["central_ray_axes"],
             "aspect_y_over_x": er["aspect_y_over_x"],

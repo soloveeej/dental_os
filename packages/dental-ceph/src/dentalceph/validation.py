@@ -412,10 +412,12 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
 
 def ear_rod_marks(doc: dict, rng: np.random.Generator, c, g, d_mm: float, origin, spacing_mm, shape: str = "ball",
                   ball_mm: float = 6.0, half_sep_mm: float = 70.0, offset_sd_mm: float = 0.0, n_points: int = 8,
-                  edge_sd_px: float = 0.7, marks: int = 2) -> dict:
+                  edge_sd_px: float = 0.7, marks: int = 2, ring_mm: float = 10.0) -> dict:
     """Етап 2, крок 4 (phantoms only — the sizes are not clinical facts): two marks of identical size ``ball_mm`` on
     the ear rods, ±``half_sep_mm`` from the mid-sagittal plane, on one axis perpendicular to the detector, offset from
     the central ray ``c`` by δ ~ N(0, offset_sd_mm) per image axis (0 — the device keeps the rods on the ray, Ж2).
+    ``shape`` ``ring_ball`` (Р13: a ring in one ear rod, a ball in the other — Planmeca ProMax, Trophy US 10,537,298): one mark a
+    ring of ``ring_mm``, the other a ball of ``ball_mm``, which side which drawn at random; each mark names its shape.
     Each mark is projected like the phantom's points — per image axis 1 + g·z / (D − z), z toward the source — and
     traced as ``n_points`` points around its outline with noise ``edge_sd_px``; ``marks`` 1 — one of them only.
     The file gets ``ear_rods`` (format 1.1); returns the truth: the principal point (module mm and pixels), ρ."""
@@ -432,21 +434,27 @@ def ear_rod_marks(doc: dict, rng: np.random.Generator, c, g, d_mm: float, origin
         return fr.to_pixels(np.asarray(q, float) - np.asarray(origin, float))
 
     out, mags = [], {}
+    kinds = ({"far": "ring", "near": "ball"} if rng.random() < 0.5 else {"far": "ball", "near": "ring"}) \
+        if shape == "ring_ball" else {"far": shape, "near": shape}
     for role, z in (("far", +half_sep_mm), ("near", -half_sep_mm)):
         m = 1.0 + g * z / (d_mm - z)
         mags[role] = m
         centre = c + delta * m
-        semi = ball_mm / 2.0 * m
+        semi = (ring_mm if kinds[role] == "ring" and shape == "ring_ball" else ball_mm) / 2.0 * m
         t0 = rng.uniform(0.0, 2.0 * math.pi)
         ang = t0 + np.arange(n_points) * 2.0 * math.pi / n_points + rng.uniform(-0.2, 0.2, n_points)
         pts_mm = np.column_stack([centre[0] + semi[0] * np.cos(ang), centre[1] + semi[1] * np.sin(ang)])
         px = np.array([to_px(q) for q in pts_mm]) + rng.normal(0.0, float(edge_sd_px), (n_points, 2))
-        out.append({"outline_px": [[float(a), float(b)] for a, b in px]})
+        mk = {"outline_px": [[float(a), float(b)] for a, b in px]}
+        if shape == "ring_ball":
+            mk["shape"] = kinds[role]
+        out.append(mk)
     if marks == 1:
         out = out[:1]
     doc["version"] = "1.1"
     doc.setdefault("study", "ceph")
-    doc["ear_rods"] = {"shape": shape, "marks": out[::-1] if rng.random() < 0.5 else out}
+    doc["ear_rods"] = {"shape": None if shape == "ring_ball" else shape,
+                       "marks": out[::-1] if rng.random() < 0.5 else out}
     return {"center_mm": c.tolist(), "center_px": [float(x) for x in to_px(c)], "delta_mm": delta.tolist(),
             "rho": (mags["far"] / mags["near"]).tolist(), "aspect_y_over_x": row / col}
 
@@ -1419,10 +1427,13 @@ def device_prior_check(cfg, g=(0.3, 0.8), n_device: int = 30, n_test: int = 100,
 
 
 # ------------------------------------------------------------------------ етап 2, крок 4: мітки олив на фантомах
-def _measure_stats(outs, phs) -> dict:
-    """Coverage of the 95 % intervals of all measurements with a truth (З1) — the stats of device_prior_check."""
+def _measure_stats(outs, phs, keep=None) -> dict:
+    """Coverage of the 95 % intervals of all measurements with a truth (З1) — the stats of device_prior_check;
+    ``keep`` — only the cases whose flag is true."""
     cov = n = 0
-    for o, ph in zip(outs, phs):
+    for k, (o, ph) in enumerate(zip(outs, phs)):
+        if keep is not None and not keep[k]:
+            continue
         for mid, m in o["measurements"].items():
             u = m.get("uncertainty") or {}
             if m["value"] is None or ph.truth.get(mid) is None or u.get("status") != "ok":
@@ -1432,9 +1443,47 @@ def _measure_stats(outs, phs) -> dict:
     return {"coverage": cov / n if n else None, "n_measurements": n}
 
 
+def _width_ratio(outs_a, outs_b, keep) -> float | None:
+    """Mean ratio of the 95 % interval widths, case by case and measurement by measurement: ``outs_a`` / ``outs_b``
+    (the same phantoms), over the cases whose ``keep`` is true."""
+    r = []
+    for k, (a, b) in enumerate(zip(outs_a, outs_b)):
+        if not keep[k]:
+            continue
+        for mid, m in a["measurements"].items():
+            ua, ub = m.get("uncertainty") or {}, (b["measurements"].get(mid) or {}).get("uncertainty") or {}
+            if ua.get("status") != "ok" or ub.get("status") != "ok":
+                continue
+            wa, wb = ua["ci95"][1] - ua["ci95"][0], ub["ci95"][1] - ub["ci95"][0]
+            if wb > 0:
+                r.append(wa / wb)
+    return float(np.mean(r)) if r else None
+
+
+def _device_series(outs, truth: float, sizes=(10, 20)) -> dict:
+    """Р14 for the device: consecutive series of ``size`` results pooled as ``dentalceph device-aspect`` does — how
+    many series find the ratio balls / known stably ≠ 1, its mean, the mean half-width of the 95 % interval
+    (relative) and how many intervals hold ``truth``."""
+    from .device_aspect import pool
+
+    res = {"truth": float(truth)}
+    for size in sizes:
+        rows = [pool(outs[s0:s0 + size]) for s0 in range(0, len(outs) - size + 1, size)]
+        rows = [r for r in rows if r["ci95"] is not None]
+        res[str(size)] = {
+            "series": len(rows), "images_mean": float(np.mean([r["images"] for r in rows])) if rows else None,
+            "differs": int(sum(bool(r["differs"]) for r in rows)),
+            "ratio_mean": float(np.mean([r["ratio"] for r in rows])) if rows else None,
+            "ci95_half_width_rel_mean": float(np.mean([(r["ci95"][1] - r["ci95"][0]) / 2.0 / r["ratio"]
+                                                       for r in rows])) if rows else None,
+            "ci95_covers_truth": int(sum(r["ci95"][0] <= truth <= r["ci95"][1] for r in rows))}
+    return res
+
+
 def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "ball", n_points: int = 8,
                    edge_sd_px: float = 0.7, ball_mm: float = 6.0, samples: int = 1000, sigma_mm: float = 0.5,
-                   aspect_range=(0.96, 1.04), seed: int = 0) -> dict:
+                   aspect_range=(0.96, 1.04), seed: int = 0, ring_mm: float = 10.0,
+                   tag_error_rel: float | None = None) -> dict:
     """Етап 2, крок 4 (docs/ear_rods.md): the ear-rod marks on phantoms against the stand-ins of stage 1.
 
     ray — ``n`` phantoms with a ruler scale and two marks (the rods ``offset_sd_mm`` off the central ray per axis;
@@ -1444,11 +1493,19 @@ def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "b
     aspect — ``n`` phantoms without any scale (Ж5) on a pixel grid stretched by A ~ U(aspect_range) (rows over
     columns): the pixel aspect from the balls against 1 : 1 with the uniform range — the share where the balls give it,
     its error and coverage, and the coverage of all measurements (angles and ratios) with and without the marks.
-    Seeds ``seed`` + i (ray) and ``seed`` + 50000 + i (aspect).  The sizes are the phantom's, not clinical facts."""
+    tags (Р14; only with ``tag_error_rel``) — ``n`` phantoms without a scale whose tags give 1 : 1 while the grid is
+    stretched by 1 + ``tag_error_rel``: how often the balls flag it, and the coverage of all measurements with the
+    interval between the tags and the balls (geometry ``ear_rods.aspect_disagreement_interval: between``) against the
+    tags alone (``none``); and the same phantoms with right tags — the false alarms and what they cost.  On the
+    flagged images alone (``flagged_images``): the coverage both ways and the mean ratio of the 95 % interval widths,
+    between to tags alone; and for the device (``device``): consecutive series of 10 and 20 of these images pooled as
+    ``dentalceph device-aspect`` does.
+    Seeds ``seed`` + i (ray), ``seed`` + 50000 + i (aspect), ``seed`` + 90000 + i (tags).  The sizes are the phantom's,
+    not clinical facts."""
     from . import ear_rods as ER
 
     kw = {"shape": shape, "n_points": n_points, "edge_sd_px": edge_sd_px, "ball_mm": ball_mm,
-          "offset_sd_mm": offset_sd_mm}
+          "offset_sd_mm": offset_sd_mm, "ring_mm": ring_mm}
     off = np.asarray(cfg.geometry["central_ray"]["offset_mm"], float)
     sd_off = np.asarray(cfg.geometry["central_ray"]["sigma_mm"], float)
 
@@ -1543,6 +1600,38 @@ def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "b
                         "measurements": _measure_stats(o_b, phs2)},
               "square": {"error_rms_rel": float(np.sqrt(np.mean(np.square(z_err)))),
                          "measurements": _measure_stats(o_s, phs2)}}
-    return {"ray": ray, "aspect": aspect,
-            "settings": {"shape": shape, "n_points": n_points, "edge_sd_px": edge_sd_px, "ball_mm": ball_mm,
+    tags = None
+    if tag_error_rel is not None:
+        cfg_none = copy.deepcopy(cfg)
+        cfg_none.geometry.setdefault("ear_rods", {})["aspect_disagreement_interval"] = "none"
+        o_w, o_n, o_r, o_rn, phs3, k_w, k_r = [], [], [], [], [], [], []
+        for i in range(n):
+            a_true = 1.0 + float(tag_error_rel)
+            ph = phantom(cfg, np.random.default_rng(seed + 90000 + i), sigma_mm=sigma_mm, case_id=f"ERT{i:05d}",
+                         ear_rods=kw, scale_class="none", pixel_spacing_mm=(0.1 * a_true, 0.1))
+            wrong, right = copy.deepcopy(ph.doc), copy.deepcopy(ph.doc)
+            wrong["image"].update(pixel_aspect_y_over_x=1.0, pixel_aspect_source="pixel_aspect_ratio_tag")
+            right["image"].update(pixel_aspect_y_over_x=a_true, pixel_aspect_source="pixel_aspect_ratio_tag")
+            phs3.append(ph)
+            o_w.append(measure_case(wrong, cfg, samples=samples, sigma_mm=sigma_mm))
+            o_n.append(measure_case(wrong, cfg_none, samples=samples, sigma_mm=sigma_mm))
+            o_r.append(measure_case(right, cfg, samples=samples, sigma_mm=sigma_mm))
+            k_w.append("ear_rod_aspect_disagrees" in o_w[-1]["flags"])
+            k_r.append("ear_rod_aspect_disagrees" in o_r[-1]["flags"])
+            # the false alarms only: what the interval between costs where the tags were right
+            o_rn.append(measure_case(right, cfg_none, samples=samples, sigma_mm=sigma_mm) if k_r[-1] else o_r[-1])
+
+        def flagged(o_between, o_tags, keep):
+            return {"between": _measure_stats(o_between, phs3, keep), "tags_only": _measure_stats(o_tags, phs3, keep),
+                    "width_ratio_between_to_tags_only": _width_ratio(o_between, o_tags, keep)}
+        tags = {"n": n, "tag_error_rel": float(tag_error_rel),
+                "wrong_tags": {"flagged": int(sum(k_w)), "measurements_between": _measure_stats(o_w, phs3),
+                               "measurements_tags_only": _measure_stats(o_n, phs3),
+                               "flagged_images": flagged(o_w, o_n, k_w),
+                               "device": _device_series(o_w, 1.0 + float(tag_error_rel))},
+                "right_tags": {"flagged": int(sum(k_r)), "measurements": _measure_stats(o_r, phs3),
+                               "flagged_images": flagged(o_r, o_rn, k_r), "device": _device_series(o_r, 1.0)}}
+    return {"ray": ray, "aspect": aspect, "tags": tags,
+            "settings": {"shape": shape, "ring_mm": ring_mm if shape == "ring_ball" else None, "n_points": n_points,
+                         "edge_sd_px": edge_sd_px, "ball_mm": ball_mm, "tag_error_rel": tag_error_rel,
                          "samples": samples, "sigma_mm": sigma_mm, "seed": seed}}

@@ -108,9 +108,25 @@ def prior_weights(parts) -> tuple:
     return out, rep
 
 
+def stretch_y(smp: dict, a) -> dict:
+    """The pixel aspect of each draw (Ж5, З7, Р14): y (rows) of every point × the draw's factor, x unchanged."""
+    a = np.asarray(a, float)
+    return {c: np.stack([v[:, 0], v[:, 1] * a], axis=-1) for c, v in smp.items()}
+
+
+def aspect_between_factors(rng, m: int, aspect_between) -> np.ndarray:
+    """Р14: the ear-rod balls disagree with the known aspect — the factor of ``m`` draws anywhere between the known
+    value (u = 0) and the balls' (u = 1), the balls' end with their σ: ln a = u·(ln(balls / known) + σ·z), u ~ U(0, 1),
+    z ~ N(0, 1); ``aspect_between`` = (ln(balls / known), σ)."""
+    lr, sd_ = float(aspect_between[0]), float(aspect_between[1])
+    uu = rng.uniform(0.0, 1.0, m)
+    return np.exp(uu * (lr + sd_ * rng.standard_normal(m)))
+
+
 def run(cfg, points: dict, covs: dict, n: int, seed: int, ids=None, fop_jitter_deg: float = 0.0,
         mixture=None, aspect_range=None, omega=None, projection_error=None, scale_sigma_rel: float = 0.0,
-        proj=None, sigma_in_pixels: set | None = None, info: dict | None = None, aspect_sd_rel: float | None = None
+        proj=None, sigma_in_pixels: set | None = None, info: dict | None = None, aspect_sd_rel: float | None = None,
+        aspect_between: tuple[float, float] | None = None
         ) -> dict:
     """points: code -> (2,) working units; covs: code -> (2,2) (missing = fixed point).
     Returns measurement id -> samples (n,) or None.
@@ -119,8 +135,9 @@ def run(cfg, points: dict, covs: dict, n: int, seed: int, ids=None, fop_jitter_d
     ω tied to it and to the sample's device, И4 г); the same samples drive the single-contour mixture (Ж3) and,
     when configured, a projection error of the angles (bands of З1; removed by И1).
     aspect_range: (lo, hi) of the unknown pixel aspect (Ж5, З7); aspect_sd_rel: σ of a measured one (the ellipse of
-    the ear-rod balls, stage 2 step 4) — y × N(1, σ) per sample instead; scale_sigma_rel: σ of the scale (З6) — every
-    coordinate × (1 + ε) per sample.
+    the ear-rod balls, stage 2 step 4) — y × N(1, σ) per sample instead; aspect_between: (ln(balls / known), σ) when
+    the balls disagree with the known aspect (Р14) — y × exp(u·(ln r + σ·z)), u ~ U(0, 1), on top of the above;
+    scale_sigma_rel: σ of the scale (З6) — every coordinate × (1 + ε) per sample.
     proj: the projection of the case; with a rough scale (І3) its per-draw factor f of the working units per mm
     puts the σ given in mm into working units draw by draw (not those of ``sigma_in_pixels``) — and the rotation and
     the single-contour mixture use the same f.
@@ -167,11 +184,11 @@ def run(cfg, points: dict, covs: dict, n: int, seed: int, ids=None, fop_jitter_d
                     wt = wt * st["weight"]
                     vis[c] = st
         if aspect_range is not None:
-            a = rng.uniform(float(aspect_range[0]), float(aspect_range[1]), m)
-            smp = {c: np.stack([v[:, 0], v[:, 1] * a], axis=-1) for c, v in smp.items()}
+            smp = stretch_y(smp, rng.uniform(float(aspect_range[0]), float(aspect_range[1]), m))
         elif aspect_sd_rel:
-            a = np.maximum(1.0 + float(aspect_sd_rel) * rng.standard_normal(m), 0.5)
-            smp = {c: np.stack([v[:, 0], v[:, 1] * a], axis=-1) for c, v in smp.items()}
+            smp = stretch_y(smp, np.maximum(1.0 + float(aspect_sd_rel) * rng.standard_normal(m), 0.5))
+        if aspect_between is not None:
+            smp = stretch_y(smp, aspect_between_factors(rng, m, aspect_between))
         if scale_sigma_rel:
             f2 = 1.0 + rng.normal(0.0, float(scale_sigma_rel), m)
             smp = {c: v * f2[:, None] for c, v in smp.items()}

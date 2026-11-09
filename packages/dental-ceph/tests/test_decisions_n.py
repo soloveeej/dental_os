@@ -102,7 +102,10 @@ def test_short_chord_takes_the_prior_direction_in_the_draws(cfg_prior, cfg_prior
         share[name] = wd.get("ill_conditioned_share")
         if name == "combined":
             assert out["doubling"]["Ar"]["base_direction"]["prior_weight"] > 0.8
-    assert share["chord"] is not None and share["chord"] > 0.05
+    # chord only: 5.0–6.1 % of the draws rejected over 10 Monte-Carlo seeds (other case ids; the seed also follows the
+    # config hash, and with geometry.yaml 1.12 this case gives exactly 5.0 %), so the bound sits below that range —
+    # the comparison with the combined direction (0–0.05 % on the same seeds) does the work
+    assert share["chord"] is not None and share["chord"] >= 0.03
     assert (share["combined"] or 0.0) < 0.5 * share["chord"]
 
 

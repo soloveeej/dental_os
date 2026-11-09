@@ -446,6 +446,77 @@ def cmd_device_g(args) -> int:
     return 0
 
 
+def cmd_device_aspect(args) -> int:
+    """Р14 (в) для апарата: відношення кроків «кульки олив / теги» по знімках одного апарата — середнє з 95 %
+    інтервалом; стабільно ≠ 1 (чи ≠ поправці, що вже діє) — рядки для профілю (пише лікар, з підтвердженням)."""
+    from .device_aspect import MIN_IMAGES, DeviceAspectError, pool, profile_snippet
+
+    docs, skipped = [], 0
+    for f in args.results:
+        try:
+            d = json.loads(Path(f).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            d = None
+        if not isinstance(d, dict) or "schema_version" not in d or not isinstance(d.get("scale"), dict):
+            skipped += 1                         # not a result of measure (e.g. a saved summary of this command)
+            continue
+        docs.append(d)
+    if skipped:
+        print(f"[!] {skipped} файл(ів) — не результати measure (чи не читаються): пропущено")
+    try:
+        res = pool(docs)
+    except DeviceAspectError as e:
+        print(f"[помилка] {e}")
+        return 2
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    if res["device_key"] is None:
+        print("[!] у знімків немає ключа апарата (растри чи результати до схеми 1.12): що всі вони з одного апарата, "
+              "перевірити нічим — переконайтеся самі")
+    if res["duplicates"]:
+        print(f"[!] той самий знімок кілька разів — враховано один раз ({res['duplicates']} повторів пропущено)")
+    if res["excluded_not_device_export"]:
+        print(f"[!] {res['excluded_not_device_export']} знімків не враховано: плівка, ТРГ з КПКТ чи масштаб, виміряний "
+              "на знімку, — відоме відношення там не з тегів апарата")
+    if not res["images"]:
+        print("[!] жоден знімок не має звірки кульок олив з тегами (потрібні теги відношення кроків і кульки, що його "
+              "дають: дві кульки чи одна з відомим однаковим g)")
+        return 1
+    if res["ci95"] is None:
+        print(f"  кульки / теги: {res['ratio']:.4f} — один знімок, інтервалу немає")
+        return 0
+    lo, hi = res["ci95"]
+    print(f"  кульки / теги (без поправки): {res['ratio']:.4f} (95 % {lo:.4f}–{hi:.4f}), знімків {res['images']}, з "
+          f"позначкою розбіжності {res['flagged_images']}; розкид між знімками χ²/ст. св. {res['chi2_per_dof']:.2f}")
+    checks = res["correction_checks"] or []
+    if res["images"] < MIN_IMAGES:
+        print(f"  [!] знімків менше {MIN_IMAGES}: за оцінкою лікаря середнє 10–20 знімків відоме до 0,3–0,6 % — "
+              "накопичуйте далі; рядків для профілю не друкую")
+        return 0
+    for c in checks:
+        verdict = ("інтервал її містить — поправка підтверджується" if c["consistent"]
+                   else "інтервал її не містить — поправка не відповідає знімкам")
+        print(f"  поправка профілю {c['value']:.4f} (вісь {c['axis']}) у {c['images']} знімках: {verdict}")
+    if checks and all(c["consistent"] for c in checks):
+        return 0
+    if checks and not res["differs"]:
+        print("  95 % інтервал містить 1: теги, схоже, правильні — поправку з профілю, з вашого підтвердження, варто "
+              "прибрати (docs/devices.md, Р14)")
+    elif checks:
+        print("  Нове значення поправки (заміняє чинне, а не множиться на нього) — з вашого підтвердження, у профіль "
+              "апарата (docs/devices.md, Р14):")
+        print(profile_snippet(res))
+    elif res["differs"]:
+        print("  Відношення стабільно відрізняється від тегів (95 % інтервал не містить 1) — властивість апарата чи "
+              "експорту. З вашого підтвердження його можна записати в профіль апарата (docs/devices.md, Р14):")
+        print(profile_snippet(res))
+    else:
+        print("  95 % інтервал містить 1 — відмінності від тегів не видно; поправка профілю не потрібна")
+    return 0
+
+
 def cmd_prior_journal(args) -> int:
     """О2 (а): the journal of the prior from data — the ``doubling.Ar.prior_check`` records of the case outputs (the
     cases with a Л6 mark) summed up, with the clinician's rule (ar_shift.prior_check)."""
@@ -610,14 +681,22 @@ def cmd_ear_rods_check(args) -> int:
     from .validation import ear_rods_check
 
     cfg = _cfg(args)
-    if (args.n < 1 or args.n_points < 6 or args.edge_sd_px <= 0 or args.ball_mm <= 0 or args.offset_sd_mm < 0
-            or args.samples < 1 or args.sigma_mm <= 0):
-        print("[помилка] --n ≥ 1, --n-points ≥ 6, --samples ≥ 1, --edge-sd-px, --ball-mm і --sigma-mm додатні, "
-              "--offset-sd-mm ≥ 0")
+    import math as _m
+    reals = [args.edge_sd_px, args.ball_mm, args.offset_sd_mm, args.sigma_mm, args.ring_mm]
+    if args.tag_error_rel is not None:
+        reals.append(args.tag_error_rel)
+    if (not all(_m.isfinite(x) for x in reals) or args.n < 1 or args.n_points < 6 or args.edge_sd_px <= 0
+            or args.ball_mm <= 0 or args.offset_sd_mm < 0 or args.samples < 1 or args.sigma_mm <= 0
+            or args.ring_mm <= 0 or (args.shape == "ring_ball" and args.ring_mm <= args.ball_mm)
+            or args.tag_error_rel is not None and not (args.tag_error_rel > -1.0 and args.tag_error_rel != 0.0)):
+        print("[помилка] числа скінченні; --n ≥ 1, --n-points ≥ 6, --samples ≥ 1, --edge-sd-px, --ball-mm, --ring-mm "
+              "і --sigma-mm додатні, --offset-sd-mm ≥ 0, --tag-error-rel > −1 і не 0; для ring_ball кільце більше "
+              "за кульку")
         return 2
     res = ear_rods_check(cfg, n=args.n, offset_sd_mm=args.offset_sd_mm, shape=args.shape, n_points=args.n_points,
                          edge_sd_px=args.edge_sd_px, ball_mm=args.ball_mm, samples=args.samples,
-                         sigma_mm=args.sigma_mm, seed=args.seed)
+                         sigma_mm=args.sigma_mm, seed=args.seed, ring_mm=args.ring_mm,
+                         tag_error_rel=args.tag_error_rel)
     text = json.dumps(res, ensure_ascii=False, indent=1)
     print(text)
     if args.json:
@@ -763,11 +842,21 @@ def main(argv=None) -> int:
                         "dentalceph measure … --device-g (Л5); тримати з результатами, не в git")
     p.set_defaults(func=cmd_device_g)
 
+    p = sub.add_parser("device-aspect", help="Р14: відношення кроків «кульки олив / теги» по знімках одного апарата — "
+                                             "середнє з 95 %% інтервалом і, коли воно стабільно ≠ 1, рядки для профілю")
+    p.add_argument("results", nargs="+", help="ceph/<ID>_<знімок>.json знімків одного апарата")
+    p.add_argument("--json", default=None, help="записати підсумок у файл JSON")
+    p.set_defaults(func=cmd_device_aspect)
+
     p = sub.add_parser("ear-rods-check", help="етап 2, крок 4: мітки олив на фантомах — центральний промінь і "
                                               "відношення кроків з кульок проти Po + зсув і 1 : 1 (docs/ear_rods.md)")
     p.add_argument("--n", type=int, default=100, help="фантомів у кожній частині")
     p.add_argument("--offset-sd-mm", type=float, default=0.0, help="зсув осі олив від центрального променя, SD, мм")
-    p.add_argument("--shape", choices=["ball", "ring"], default="ball")
+    p.add_argument("--shape", choices=["ball", "ring", "ring_ball"], default="ball",
+                   help="форма міток: дві кульки, два кільця чи кільце й кулька (Р13)")
+    p.add_argument("--ring-mm", type=float, default=10.0, help="діаметр кільця фантома для ring_ball, мм")
+    p.add_argument("--tag-error-rel", type=float, default=None,
+                   help="Р14: ще й частина, де теги дають 1 : 1, а сітка розтягнута на 1 + це (напр. 0.03)")
     p.add_argument("--n-points", type=int, default=8, help="точок контуру на мітку")
     p.add_argument("--edge-sd-px", type=float, default=0.7, help="шум точок контуру, пікселі")
     p.add_argument("--ball-mm", type=float, default=6.0, help="діаметр мітки фантома, мм")

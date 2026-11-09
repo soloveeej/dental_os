@@ -44,6 +44,21 @@
           "minItems": 2,
           "maxItems": 2,
           "description": "[крок рядків, крок стовпців], мм у серединно-сагітальній площині, для рідного кадру (frames_px) — для експорту без тегів кроку (растр, DICOM без них); кадр не рідний — клас C (З6)"
+        },
+        "pixel_aspect_correction": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["value", "axis"],
+              "additionalProperties": false,
+              "properties": {
+                "value": {"type": "number", "exclusiveMinimum": 0.5, "exclusiveMaximum": 2.0, "description": "кульки / теги: у скільки разів відношення кроків з кульок олив більше за відношення з тегів"},
+                "axis": {"enum": ["rows", "columns"], "description": "крок якої осі виправляти: rows — рядків (y × value), columns — стовпців (x ÷ value); з документації апарата (у сканувального — мабуть, вісь сканування; verify)"}
+              }
+            }
+          ],
+          "description": "Р14: відношення кроків «кульки олив / теги», накопичене по знімках цього апарата (dentalceph device-aspect) — записується лише з підтвердження лікаря, коли 95 % інтервал стабільно не містить 1; null чи без поля — немає"
         }
       }
     },
@@ -67,7 +82,8 @@
       "type": "object",
       "propertyNames": {
         "enum": ["match.manufacturer", "match.model", "match.frames_px", "scale.magnification", "scale.calibration_plane",
-                 "scale.pixel_spacing_convention", "scale.native_pixel_spacing_mm", "geometry.source_to_midsagittal_mm",
+                 "scale.pixel_spacing_convention", "scale.native_pixel_spacing_mm", "scale.pixel_aspect_correction",
+                 "geometry.source_to_midsagittal_mm",
                  "geometry.source_to_image_mm", "geometry.projection_g"]
       },
       "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 300},

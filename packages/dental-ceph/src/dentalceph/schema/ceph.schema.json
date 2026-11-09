@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.13"
+   "const": "1.14"
   },
   "module": {
    "type": "object",
@@ -294,7 +294,27 @@
     },
     "ear_rod_aspect_check": {
      "type": "object",
-     "description": "Відношення кроків відоме з тегів — звірка з кульками олив (> 2 % — позначка ear_rod_aspect_disagrees)"
+     "description": "Відношення кроків відоме з тегів — звірка з кульками олив (> 2 % і > 1,96 σ — позначка ear_rod_aspect_disagrees, тоді Монте-Карло — між ними, Р14)"
+    },
+    "pixel_aspect_correction": {
+     "type": "object",
+     "required": [
+      "value",
+      "axis"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "value": {
+       "type": "number"
+      },
+      "axis": {
+       "enum": [
+        "rows",
+        "columns"
+       ]
+      }
+     },
+     "description": "Р14: застосована поправка відношення кроків з профілю апарата (кульки олив / теги) — крок осі rows × value чи columns ÷ value; немає — не застосовано"
     }
    }
   },
@@ -1450,6 +1470,17 @@
         null
        ]
       },
+      "shapes": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "ball",
+         "ring",
+         null
+        ]
+       },
+       "description": "форма кожної мітки (Р13: часто кільце в одній оливі й кулька в другій); розміри порівнюються лише в однакових"
+      },
       "marks": {
        "type": "array",
        "items": {
@@ -1464,8 +1495,17 @@
            "near",
            "far",
            "single",
+           "unordered",
            null
           ]
+         },
+         "shape": {
+          "enum": [
+           "ball",
+           "ring",
+           null
+          ],
+          "description": "форма цієї мітки (кулька, кільце; null — невідомо)"
          },
          "fitted": {
           "type": "boolean"
@@ -1529,6 +1569,29 @@
        "items": {
         "type": "number"
        }
+      },
+      "alignment": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "ball_inside_ring": {
+         "type": "boolean"
+        },
+        "centre_distance_px": {
+         "type": "number"
+        },
+        "ring_semi_axes_px": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        }
+       },
+       "description": "кільце й кулька: критерій вирівнювання з патенту Trophy US 10,537,298 — центр зображення кульки всередині еліпса кільця (Р13); інакше null"
       },
       "central_ray_px": {
        "type": [
@@ -1748,6 +1811,24 @@
       "number",
       "null"
      ]
+    },
+    "aspect_ratio_between": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "known": {
+       "type": "number"
+      },
+      "ear_rods": {
+       "type": "number"
+      },
+      "ear_rods_sd_rel": {
+       "type": "number"
+      }
+     },
+     "description": "Р14: відношення кроків відоме (теги, А1), кульки олив розходяться — у Монте-Карло відношення між відомим і кульками з їхньою σ"
     }
    }
   },
