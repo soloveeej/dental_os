@@ -40,6 +40,41 @@ models:
     lives_at:
       - packages/dental-seg/src/dentalseg/data/jawcheck_v1.json   # in git: the recorded exception (dental-seg G-42, docs/architecture.md)
 
+  # dental-seg Phase 2, pod run 2-2 (9.11.2026): one-hour pilots on the candidate split, best epoch of each.
+  # Research weights for measuring the candidates, not product models (packages/dental-seg/docs/phase2/run2_results_uk.md).
+  - id: dental-seg/phase2_pilot_a
+    file: model.pt
+    package: dental-seg
+    sha256: 921191b5c490f803923ed0c93350383a13bdff261b92385665e9f2e43f86adc8
+    bytes: 3779689
+    trained_on: Teeth3DS+ only, candidate split (packages/dental-seg/docs/phase2/splits, K-24) - tooth crops of its 1078 training / 60 validation scans (14 382 / 803); 60 min, best epoch 11 of 11
+    role: pilot of candidate A (crop refiner, second stage after teeth3ds_v1); no full training proposed (D-56)
+    licence_note: Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, packages/dental-seg/docs/licenses.md); same note in the model metadata
+    lives_at:
+      - models_phase2_run2.zip:pilot_a/model.pt   # on the owner's Mac (download of run 2-2)
+
+  - id: dental-seg/phase2_pilot_b
+    file: model.pt
+    package: dental-seg
+    sha256: fec22781e6862dc2337688a8b70f9c5a947056d20edd73beaa44dc0520e954e9
+    bytes: 14738554
+    trained_on: Teeth3DS+ only, candidate split (packages/dental-seg/docs/phase2/splits, K-24) - 1078 training / 60 validation scans; 60 min, best epoch 56 of 61
+    role: pilot of candidate B (point transformer); its full training is proposed for run 2-3 (D-57)
+    licence_note: Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, packages/dental-seg/docs/licenses.md); same note in the model metadata
+    lives_at:
+      - models_phase2_run2.zip:pilot_b/model.pt   # on the owner's Mac (download of run 2-2)
+
+  - id: dental-seg/phase2_pilot_base
+    file: model.pt
+    package: dental-seg
+    sha256: d6f2b5702cc5794a74bfc61ee3c604493d9890a90713eee2ba9f4e6ecb96edbc
+    bytes: 7219211
+    trained_on: Teeth3DS+ only, candidate split (packages/dental-seg/docs/phase2/splits, K-24) - 1078 training / 60 validation scans; 60 min, best epoch 11 of 12
+    role: one-hour pilot of the baseline recipe (MeshSegNet) on the candidate split, the reference curve for the pilots
+    licence_note: Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, packages/dental-seg/docs/licenses.md); same note in the model metadata
+    lives_at:
+      - models_phase2_run2.zip:pilot_base/model.pt   # on the owner's Mac (download of run 2-2)
+
 # Training outputs still only on the owner's Mac (~/Downloads) and/or the pod volumes, not yet
 # registered here - add an entry with sha256 when a model file is extracted from them:
 #   results_main_20261028_1108.zip, results_teeth3ds_personal_20261028_0628.zip,
