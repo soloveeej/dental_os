@@ -69,7 +69,7 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
     and never edited or moved;
   - `days_from_anchor` = study date − anchor in whole days: negative for an older study found later,
     empty without a date. Outputs: `manifest.csv` (scans), `manifest_cbct.csv` and the volume
-    sidecar `ct_volume.v2` (CBCT), `manifest_ceph.csv` (cephalograms). The anchor date itself stays
+    sidecar `ct_volume.v3` (CBCT), `manifest_ceph.csv` (cephalograms). The anchor date itself stays
     in `ids.csv`, in the clinic;
   - an anchor row without a readable date or ID, two different anchors of one patient, or an anchor
     date on a file row stop every module before it writes anything;
@@ -87,8 +87,9 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
     alike by every tool;
   - the earlier day fields (`days_from_first_scan`, `days_from_first_cbct` / `ct_volume.v1`,
     `days_from_first_ceph`) never mix with the new ones: manifests are rewritten whole by their
-    tool's next run; `ct_volume.v1` sidecars are refused by every reader until `dentalct migrate`
-    rewrites them in the clinic; a table without the `anchor_date` column gets it once;
+    tool's next run; `ct_volume.v1` sidecars (and `ct_volume.v2`, whose age statuses followed the
+    rules before the decisions of 08.11.2026 evening) are refused by every reader until `dentalct
+    migrate` rewrites them in the clinic; a table without the `anchor_date` column gets it once;
   - each package keeps its own copy of these rules (files only, no imports); the repository test
     `tests/test_anchor_contract.py` holds the copies to the same results and checks the intervals of
     one patient anonymised by the three modules separately.

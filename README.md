@@ -6,7 +6,7 @@
 | Пакет | Що робить | Стан |
 | --- | --- | --- |
 | `packages/dental-seg` | сегментація інтраоральних і лабораторних сканів, нумерація FDI, анатомічна анотація (`alignerseg`, `dentalseg`) | фаза 1 закрита, фаза 2 почата (гейт 05.11) — `packages/dental-seg/docs/STATUS.md` |
-| `packages/dental-ct` | знеособлення КПКТ, навчання nnU-Net (ToothFairy3), аналіз, злиття зі сканами, звіт українською (`dentalct`) | 0.2.0.dev7: виправлення v0 (етап 5.0, частини 1–2: пороги й статуси, правило 3.6, орієнтація, знеособлення й defacing; спільний якір дат пацієнта) — стан у `packages/dental-ct/README.md` |
+| `packages/dental-ct` | знеособлення КПКТ, навчання nnU-Net (ToothFairy3), аналіз, злиття зі сканами, звіт українською (`dentalct`) | 0.2.0.dev8: виправлення v0 (етап 5.0, частини 1–2: пороги й статуси, правило 3.6, орієнтація, знеособлення й defacing; спільний якір дат пацієнта; правила віку від 08.11.2026, вік від лікаря) — стан у `packages/dental-ct/README.md` |
 | `packages/dental-ceph` | аналіз бокової ТРГ: точки → аналізи → норми → невизначеність → JSON (`dentalceph`) | 0.11.0.dev8, етап 2 з 5 — стан у `packages/dental-ceph/README.md` |
 | `packages/dental-tmj-mri` | МРТ СНЩС, підтримка рішень, research use only (`tmjmri`) | етап 1 (ADR-0012) — `packages/dental-tmj-mri/docs/plan.md`, `docs/gates/` |
 | `dental-core`, `dental-plan`, `dental-photo`, `apps/` | спільне ядро, планувальник, фото, веб-інструменти | заплановано |
