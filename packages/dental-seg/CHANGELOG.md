@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0.dev0 — run 2-2 results; the privacy scan ignores digit runs inside digests (9.11.2026)
+
+- Run 2-2 analysed (`docs/phase2/run2_results_uk.md`):
+  - candidate B is the one to train;
+  - A gets no full training (D-56, proposed);
+  - the D-44 second pass stays off (D-58);
+  - run 2-3 proposed: B only, ≈ 8.5 h (D-57).
+- `dentalseg privacy-scan`: a date-like digit run inside a hex run of 16 or more characters (a sha256 or md5 digest)
+  is not reported. Five such false warnings came from `leakage/index.csv`. The validator's rule R12 is unchanged.
+- Test: digit runs inside digests are not dates, and a real date next to a digest still is.
+- Known issues: K-32 closed; K-19, K-29 and K-30 updated with run 2-2.
+
 ## 0.2.0.dev0 — run 2-2 stopped at step 5; the leakage check fingerprints excluded test scans from the zips (D-55)
 
 - `dentalseg check-leakage --zips`: scans missing from the folders (such as test scans the import excluded) are

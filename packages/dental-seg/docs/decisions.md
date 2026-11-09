@@ -692,3 +692,113 @@ training:
 - The smoke run now covers this path: `alignerseg synth --mislabel-test 1` writes one test scan with labels
   mirrored left to right, which the import rejects. On it the old step 5 fails exactly as on the pod
   ("no fingerprint for 1 scans", exit 2), and the fixed one passes (all 32 scans checked).
+
+## Pod run 2-2 — results (run 8–9.11.2026, analysed 9.11.2026)
+
+Report: `docs/phase2/run2_results_uk.md`. The second attempt (code b73518b, same pod) took 4 h 40 min from start to
+archive; 408 tests passed on the pod. No clinic data (G-06).
+- **Split.** With every fingerprint (1765 of 1765) the rebuilt candidate split equals the frozen one. So none of the
+  9 test scans the import excluded has a copy under another ID (D-55's open check), and D-55's replacement path was
+  not needed.
+- **Crops for A:** 15 185 from 1138 scans, 0 failed.
+- **Privacy scan:** 0 errors, 22 warnings — 17 step times in the log and 5 false dates inside sha256 digests of
+  `leakage/index.csv`. The scan now ignores digit runs inside hex runs of 16 or more characters (the validator is
+  unchanged); the rescan gives 0 errors and 17 warnings.
+
+Pilots, 60 min each on the candidate split (1078 train, 60 val; A on their 14 382 / 803 crops), bf16:
+
+| | A: crop refiner | B: point transformer | baseline recipe (MeshSegNet) |
+| --- | --- | --- | --- |
+| epoch | 313 s | 59 s | 281 s |
+| epochs in 60 min | 11 | 61 | 12 |
+| peak GPU memory | 3.4 GB | 1.9 GB | 1.9 GB |
+| val mIoU, last / best | 0.984 / 0.984 (two classes, crops) | 0.906 / 0.909 | 0.827 / 0.829 |
+| val mIoU at epoch 12 | — | 0.849 | 0.827 |
+
+Early look, not a verdict: 72 test scans (the 23 frame failures and 49 with a good frame), all three models through
+the pipeline with the same code. Differences from teeth3ds_v1, 95 % CI by patient bootstrap:
+- **B:**
+  - better on ASSD by 0.165 mm (CI 0.043…0.318) and HD95 by 1.54 mm (CI 0.48…2.90);
+  - mIoU +0.009 and every number correct +0.069, both CIs include 0;
+  - not worse (T-21) is not shown for mIoU, TIA, all GT identified, exp(−TLA) and TIR on 72 scans.
+
+  By slice:
+  - **frame failures (23):** every number correct on 10 vs 5; ASSD better by 0.49 mm;
+  - **good frame (49):** mIoU −0.003 (CI −0.018…+0.009), TIA −0.010 (CI −0.025…+0.003), ASSD better by 0.014 mm (CI
+    0.006…0.022);
+  - **clean (22):** TIA −0.019 (CI −0.048…+0.004).
+- **A:** mIoU −0.0055 (CI −0.0065…−0.0045; worse on 64 of 72), ASSD worse by 0.026 mm, TSA by 0.003; numbers
+  unchanged by design.
+
+### D-56 Candidate A: no full training — proposed, for the user's decision
+**Why.**
+- **Ceiling.** A's path converts labels vertex → crop face → vertex. A perfect refiner (ground truth through the same
+  conversion) reaches mIoU 0.990, not 1.000, on synthetic scans. That holds with or without decimation, and with
+  interpolation instead of the nearest face. So A starts below the labels it refines and must correct more than the
+  conversion loses.
+- **Training prior.** Its refiner learned from a simulated stage-1 prior (ground truth grown or shrunk by up to three
+  face rings, K-32).
+- **Result.** On teeth3ds_v1's real errors it corrected less than the conversion lost.
+- **B.** Candidate B improves the boundaries by itself.
+
+**Proposal.**
+- No full training of A in run 2-3, by the plan's rule: a pilot clearly worse than the baseline does not get its full
+  training. This saves the plan's 4–10 h.
+- The code stays: tests and `bench --refiner`.
+- An A v2 comes only if B's boundaries fall short of T-04. It would predict labels per full-resolution vertex and
+  train on stage 1's real outputs.
+
+### D-57 Pod run 2-3: candidate B only, about 8.5 h — proposed, for the user's decision (G-01)
+`scripts/runpod_phase2_run3.sh`, written and smoke-tested on synthetic data after the decision, on a new pod:
+1. **Setup (≈ 0.9 h, measured in run 2-2).**
+   - Environment, tests, Teeth3DS+ and its import.
+   - The candidate split rebuilt with every fingerprint and checked against the frozen one.
+2. **B's full training (4 h).** `candidate_b_pt.yaml` on the candidate split with a 4 h budget, ≈ 240 epochs at 59 s;
+   the learning-rate schedule fits the budget.
+3. **B on the 600 (≈ 1 h).** Through the pipeline, with the slice report.
+4. **teeth3ds_v1 on the 600 (≈ 0.9 h).** Through the pipeline, with the same code on the same pod and the second pass
+   off.
+   - The existing runs cannot serve as the reference. Run 2-1 used one pose and older code; run 2-2 had the second
+     pass on.
+   - This run also measures the difference between pods (K-27).
+5. **`compare` B against teeth3ds_v1** on 600 / 591 / clean and the frozen slices, with the T-20 margins; the 9
+   added scans are shown per scan (K-26).
+6. **Edge-case suite on both models (≈ 1.2 h).** The generated rows EC-24, EC-25, EC-18 (partial scans), EC-23 and
+   EC-20, plus EC-07.
+   - The real-slice rows EC-01, EC-02 and EC-31 are measured per slice on the 600; their per-row verdicts stay for the
+     gate run (2-6).
+7. **Poseidon3D (≈ 0.5 h, estimate).** CC BY 4.0, 1 GB from Zenodo: teeth3ds_v1 through the pipeline on its test
+   models, the jaw rule's independent test (D-43).
+8. **Wrap-up.** Renders of DG27PDD4_upper and 0IU0UV8E_upper (left over from CONV-05); the privacy scan;
+   `results_phase2_run3.zip` and `models_phase2_run3.zip` (B's model).
+
+Total ≈ 8.5 h on an RTX A6000; the plan's estimate for A and B was 13–27 h.
+
+**Options.**
+- B for 6 h (≈ 360 epochs, teeth3ds_v1's training time): ≈ 10.5 h.
+- Without steps 6–7: ≈ 6.8 h. Those two tasks then wait for another pod, and each pod spends ≈ 0.9 h on setup.
+
+The runbook will say when to stop a failed pod: when the fix will take longer than redoing the finished steps on a
+new pod. Run 2-2's pod idled ≈ 10 h between its two attempts.
+
+### D-58 The D-44 second pass stays off; the hook is to be measured on the scan's geometry
+Run 2-2 measured the pass (`central_area_median`, 1 mm) with teeth3ds_v1 on the 600. "Before" is run 2-1.
+- **Where it ran.** On 92 scans: the shift's magnitude has a median of 1.8 mm, a 90th percentile of ≈ 4 mm and a
+  maximum of 9.0 mm. The pass did re-centre them: the central-incisor region's median ends ≤ 0.7 mm from x = 0 on 91
+  of 92 (median 0.01 mm).
+- **Numbering.** It changed on 6 of the 92 scans: 2 better, 4 worse.
+  - On the 600: TIA 0.9538 → 0.9537, every number correct 480 → 479.
+  - On the 13 midline scans (11 re-centred): TIA 0.828 → 0.827, every number correct 4 → 4.
+- **What it means.** The midline group's numbering errors do not come from the frame's x offset: training already
+  shifts scans by up to ±2 mm and rotates them by up to ±15°. Arch shape is the likelier cause. That is for numbering
+  v2 (stage 4) and candidate B: in the early look B got every number right on 4 more of these 13 scans (indicative).
+- **Hook measure.** On predictions it is missing for 3 of the 6 hook-shaped test scans and above 80° for only 1 (the
+  good-frame maximum is 72.8°), so it cannot flag hooks.
+
+**Decision.** The second pass stays off, as D-51 left it, so no default changes; the code stays for experiments. The
+hook is to be measured on the scan's geometry (stage 2) before `orientation_uncertain` can use it.
+
+**Mode note.** Run 2-1 scored the 600 in the baseline mode with one pose; run 2-2 used the pipeline. That difference
+changed one scan without the pass: EKITH3BB_lower, a hook whose two front checks disagree. The pipeline tried its
+flipped front and kept it, and mIoU went 0.029 → 0.155. Two more scans had two candidate poses and kept their own.
+The other 507 scans without the pass did not change.

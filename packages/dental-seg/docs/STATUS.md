@@ -11,11 +11,31 @@ CONV-04 v1 runs in the pipeline with the new flag `jaw_label_unverified` (schema
 Stage 0, the D-44 fixes and candidates A and B built on CPU (8.11.2026, D-46…D-53); pod run 2-2 (pilots, D-54)
 approved in full (G-40); on a new pod ≈ 5.5 h, approved (G-41: the user's pods are erased when they stop). The work
 of 6–8.11, made outside the monorepo, is now on its `main` (IDs shifted: G-38…G-41, K-29…K-33; G-42: the packaged
-jaw model and its fixture stay in git). First attempt (8.11.2026, code f903aa8): steps 1–4 passed, step 5 stopped
-before any training — the leakage check on all 600 test scans had no fingerprint for the 9 the import excluded.
-Fixed (D-55): the check reads them from the zips, and a split difference those 9 alone explain proceeds. To
-restart: the same pod if it still runs (new archive, the script resumes at step 5 after the tests), otherwise a
-new pod.
+jaw model and its fixture stay in git). Pod run 2-2 done (8–9.11.2026): the first attempt stopped at step 5 before
+any training (fixed as D-55); the second (code b73518b, same pod) ran through in 4 h 40 min. Analysed 9.11.2026:
+`docs/phase2/run2_results_uk.md`. Candidate B is the one to train; A gets no full training (D-56, proposed); the
+D-44 second pass stays off (D-58). Run 2-3 proposed: B only, ≈ 8.5 h (D-57), waiting for the user's decision.
+
+## Pod run 2-2 (8–9.11.2026; RTX A6000; 408 tests passed on the pod; analysed 9.11.2026)
+- **Split.** With every fingerprint (1765 of 1765) the rebuilt candidate split equals the frozen one; none of the 9
+  test scans the import excluded has a copy under another ID. Crops for A: 15 185 from 1138 scans, 0 failed.
+- **Pilots (60 min each, same split).**
+  - **B (point transformer):** 59 s per epoch, 61 epochs, val mIoU 0.909 (best).
+  - **Baseline recipe (MeshSegNet):** 281 s per epoch, 12 epochs, val mIoU 0.829.
+  - **At epoch 12:** B 0.849, baseline 0.827.
+  - **A (crop refiner):** 313 s per epoch, binary crop mIoU 0.984.
+- **Early look (72 test scans: 23 frame failures + 49 good frames; not a verdict).**
+  - **B against teeth3ds_v1:** ASSD 0.335 vs 0.500 mm and HD95 2.19 vs 3.73 mm, both significant. Every number
+    correct on 10 of the 23 frame failures vs 5.
+  - **B on good frames and clean scans:** numbering not yet on par, n.s. (good frames: TIA −0.010; clean scans: TIA
+    −0.019).
+  - **A:** worse on 64 of 72 scans (mIoU −0.0055). A's vertex → face → vertex path caps even a perfect refiner at
+    mIoU 0.990 (synthetic), and its simulated training prior did not transfer.
+- **D-44 second pass** (teeth3ds_v1, 600): it ran on 92 scans and changed nothing that matters (TIA 0.9538 → 0.9537;
+  midline group 0.828 → 0.827). The hook measure on predictions fails (missing on 3 of 6 hooks). Hence D-58.
+- **Privacy scan:** 0 errors. Five false dates inside sha256 digests were fixed in the scan (digit runs inside hex
+  runs of ≥ 16 characters are ignored; the validator is unchanged).
+- **Pilot models:** in `models_phase2_run2.zip` on the Mac, recorded in the root `models/registry.yaml`.
 
 ## Pod run 2-1 (5.11.2026; RTX A6000, new volume, 1 h 42 min; 355 tests passed on the pod)
 - teeth3ds_v1 on the 600 reproduced its Phase 1 numbers: score 0.9623, mIoU 0.8746, TIA 0.9538, every number
@@ -88,8 +108,9 @@ new pod.
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-55 and G-19…G-42, thresholds (T-03, T-06, T-20, T-REPRO
-  updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, run 2-1 results), `KNOWN_ISSUES.md` K-01…K-33.
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-58 and G-19…G-42, thresholds (T-03, T-06, T-20, T-REPRO
+  updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, run 2-1 and run 2-2 results), `KNOWN_ISSUES.md`
+  K-01…K-33.
 
 ## Open
 - The hook-shaped arches — a clinician's look later (G-39): scanning distortion or
@@ -128,17 +149,17 @@ human tasks); G-36 (one anchor date per patient in the shared ID table, 8.11.202
 shared ID table and the monorepo, 8.11.2026); D-42 (CONV-04 v1 design, run 2-1 tools); D-43 (jaw rule; adopted with
 G-38); D-44 (frame failures, fix direction — proposed); D-45 (T-06 strata, first baseline — proposed); G-38 (jaw
 check v1 and the flag `jaw_label_unverified` adopted); G-39 (hook-shaped arches: the clinician looks later);
-D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); D-55 (run 2-2 stopped at step 5; fix); G-40 (run 2-2 approved in full); G-41 (K-26: old
-volumes gone; every pod starts from scratch); G-42 (the packaged jaw model and its fixture stay in git).
+D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); D-55 (run 2-2 stopped at step 5; fix); G-40
+(run 2-2 approved in full); G-41 (K-26: old volumes gone; every pod starts from scratch); G-42 (the packaged jaw model
+and its fixture stay in git); D-56 (A: no full training — proposed); D-57 (run 2-3: B only, ≈ 8.5 h — proposed);
+D-58 (the D-44 second pass stays off; the hook from the scan's geometry).
 
 ## Next step
-1. The user restarts pod run 2-2 with the new archive of `packages/dental-seg` (D-55): on the same pod if it still
-   runs (≈ 4.9 h left), otherwise on a new pod (≈ 5.5 h; G-40, G-41; `docs/runpod_phase2_run2.md`). Then
-   `results_phase2_run2.zip` into the chat, `models_phase2_run2.zip` kept on the Mac. If step 5 reports that the
-   rebuilt split replaces the frozen one (`split/REPLACES_FROZEN`), review the difference and update
-   `docs/phase2/splits`.
-2. After run 2-2: read the pilots (epoch time, memory, validation curves against the baseline recipe), the
-   early look per slice and the D-44 calibration; propose run 2-3 (full training of A and B) with measured hours.
-3. Still to add to a pod run: Poseidon3D 34 for the jaw rule (independent test), renders of DG27PDD4_upper and
-   0IU0UV8E_upper, the edge-case suite on teeth3ds_v1 (≈ 1 h). Every pod starts from scratch (G-41): ≈ 40 min for the
-   data, and the models worth keeping are downloaded before it stops.
+1. The user decides on D-56 and D-57: A parked or not, B's training budget (4 h or 6 h), the extras (edge-case
+   suite, Poseidon3D) and the hours (G-01).
+2. After the decision: write `scripts/runpod_phase2_run3.sh` and its runbook (with when to stop a failed pod), pass
+   the synthetic smoke run, build the pod archive of `packages/dental-seg` with `models/teeth3ds_v1.pt`.
+3. After run 2-3: B against teeth3ds_v1 on 600 / 591 / clean and the slices (T-20; the 9 added scans per scan,
+   K-26), the edge-case suite, the jaw rule on Poseidon3D; then candidate C (G-32) and stage 4. Every pod starts
+   from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are downloaded before it
+   stops.

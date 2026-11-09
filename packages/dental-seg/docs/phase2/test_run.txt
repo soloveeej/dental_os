@@ -89,3 +89,11 @@ After run 2-2's first attempt stopped at step 5 (D-55: check-leakage --zips; can
 - Regression check on synthetic data (alignerseg synth --mislabel-test 1, import, official lists): check-leakage
   without --zips "no fingerprint for 1 scans", exit 2 (the first attempt's failure); with --zips "content checked on
   32 of 32 scans", exit 0. uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 380 passed, 25 skipped.
+
+Run 2-2 analysed; the privacy scan ignores digit runs inside digests (9.11.2026):
+- Pod, second attempt (code b73518b): step 2 408 passed, 3 deselected; all 12 steps ran.
+- uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 381 passed, 25 skipped, 1 deselected.
+- With torch (python3 -m pytest -q -p no:cacheprovider tests, PYTHONPATH=src): 412 passed, slow included.
+- uv run pytest tests (repository): 31 passed. build_docs "all checks passed".
+- The new privacy test's synthetic row gives a date span without the change and none with it.
+- scripts/guard_private_files.py on the changed files: all allowed.
