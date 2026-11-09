@@ -72,3 +72,13 @@ def test_packaged_data_and_pilot_licence_note_carry_no_date():
     assert [f for f in privacy_scan([root / "src" / "dentalseg" / "data"]) if f["severity"] == "error"] == []
     note = re.search(r'local note="([^"]+)"', (root / "scripts" / "runpod_phase2_run2.sh").read_text()).group(1)
     assert "docs/licenses.md" in note and scan_text(note, "note", True) == []
+
+
+def test_digit_runs_inside_digests_are_not_dates():
+    """Pod run 2-2: five sha256 values in the leakage index looked like dates to the scan."""
+    from dentalseg.privacy import scan_text
+
+    line = "SYNTH0AB_upper,0f1e2d3c4b5a69ef20231105a4dc270c25a15cf0187b3e2,8388.70248"   # synthetic row
+    assert scan_text(line, "index.csv", True) == []
+    assert scan_text("model_20261115.pt", "x.json", True)[0]["kind"] == "date_or_time"
+    assert scan_text("scan 15.11.2026 next to 0f1e2d3c4b5a6978a4dc27", "x.json", True)

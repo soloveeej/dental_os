@@ -50,10 +50,16 @@ def _mask(line: str, spans) -> str:
     return "".join(out)[:200]
 
 
+_HEX_RUN = re.compile(r"[0-9a-fA-F]{16,}")       # digests (sha256, md5): digit runs inside them are not dates
+
+
 def _date_spans(line: str):
     spans = [(m.start(), m.end(), "date") for m in _COMPACT_TS.finditer(line)]
     for r in DATE_RES:
         spans += [(m.start(), m.end(), "date") for m in r.finditer(line)]
+    if spans:
+        hexes = [(m.start(), m.end()) for m in _HEX_RUN.finditer(line)]
+        spans = [s for s in spans if not any(h0 <= s[0] and s[1] <= h1 for h0, h1 in hexes)]
     return spans
 
 
