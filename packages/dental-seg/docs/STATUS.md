@@ -158,7 +158,8 @@ approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h).
 
 ## Next step
 1. The user runs pod run 2-3 on a new pod with the archive of `packages/dental-seg` (with `models/teeth3ds_v1.pt` and
-   `models/main_v1.pt`; `docs/runpod_phase2_run3.md`). Then `results_phase2_run3.zip` into the chat,
+   `models/main_v1.pt`; `docs/runpod_phase2_run3.md`). The archive handed over on 9.11.2026 holds `main` @ d395538,
+   code sha256 527fb3c82a2b6320: the run's `env.txt` must show the same. Then `results_phase2_run3.zip` into the chat,
    `models_phase2_run3.zip` (B's model) kept on the Mac.
 2. After run 2-3: B against teeth3ds_v1 on 600 / 591 / clean and the slices (T-20; the 9 added scans per scan,
    K-26), the edge-case suite, the jaw rule on Poseidon3D; then candidate C (G-32) and stage 4. Every pod starts
