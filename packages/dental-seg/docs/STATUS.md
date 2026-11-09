@@ -157,7 +157,8 @@ D-58 (the D-44 second pass stays off; the hook from the scan's geometry); G-43 (
 approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h).
 
 ## Next step
-1. The user runs pod run 2-3 on a new pod with the archive of `packages/dental-seg` (with `models/teeth3ds_v1.pt` and
+1. The user runs pod run 2-3 with the archive of `packages/dental-seg` — on run 2-2's pod, which the user kept
+   running (the script reuses its Teeth3DS+ download, import and training data; ≈ 8 h), or else on a new pod (with `models/teeth3ds_v1.pt` and
    `models/main_v1.pt`; `docs/runpod_phase2_run3.md`). The archive handed over on 9.11.2026 holds `main` @ d395538,
    code sha256 527fb3c82a2b6320: the run's `env.txt` must show the same. Then `results_phase2_run3.zip` into the chat,
    `models_phase2_run3.zip` (B's model) kept on the Mac.

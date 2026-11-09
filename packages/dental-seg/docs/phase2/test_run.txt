@@ -121,3 +121,7 @@ mean nothing except that each step runs and hands its files to the next):
 - uv run pytest tests (repository): 31 passed. build_docs "all checks passed".
 - B's leakage assertion (no shared content) checked on run 2-2's fingerprints and the frozen split: 1138 training
   and 600 test scans, 0 cross-subset duplicates.
+- Run 2-2's pod still running (the user's case, 9.11.2026), simulated on synthetic data: a workspace holding the data,
+  run 2-2's import (split.json, excluded.csv, import_report.csv) and fingerprints. Step 4 printed "імпорт уже на томі:
+  використовую його (.../phase2-run2/import)"; step 5 rebuilt the slices from the reused import report; all 13 steps,
+  exit 0.
