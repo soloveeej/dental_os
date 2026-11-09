@@ -229,38 +229,71 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     (`classify.transforms_rotated`, `qform_sform_rotated`); only a technical proof lifts either
     stop — the DICOM orientation and position tags of that series from its authors — never the
     documentation; the sign of X is a side only in a confirmed scanner space, otherwise the
-    side comes from the dataset's metadata or from DICOM. Our readings: a direction differs
-    when its angle exceeds 0.5° (the orientation tolerance of item 31); the proof is that the
-    transform in use (the sform) fits the tags and the other transform does not — it fits
-    when two of its axes run along the row and the column of ImageOrientationPatient (0.5°,
-    either sign) and, for every ImagePositionPatient given (one slice or every slice), the
-    first pixel of a slice — the corner from which both run forward — lies there within 1 % of
-    the smallest voxel; when both transforms fit (a turn by 180° about the centre of the volume,
-    or a mirror through its middle, keeps the volume in place) the tags cannot tell which voxel
-    holds which pixel and the series stays stopped; the scanner space of a NIfTI is confirmed
-    when its tags fit the transform in use; a side from coordinates (`from: detected`) is
+    side comes from the dataset's metadata or from DICOM. Also his (2026-11-09, item 1): the
+    tags describe where the volume lies, not the order of its voxels, so one DICOM slice of the
+    series with its pixels is a technical proof too, when it is not the central slice, exactly
+    one pair (slice of the file, one of the 8 in-plane orientations) correlates with it at
+    ≥ 0.999, that pair agrees with exactly one transform, and the slice passes the PHI audit; a
+    resampled volume gives no exact match and its series stays stopped. Our readings: a
+    direction differs when its angle exceeds 0.5° (the orientation tolerance of item 31); the
+    tags prove a transform when exactly one of the two fits them — it fits when two of its axes
+    run along the row and the column of ImageOrientationPatient (0.5°, either sign) and, for
+    every ImagePositionPatient given (one slice or every slice), the first pixel of a slice —
+    the corner from which both run forward — lies there within 1 % of the smallest voxel; when
+    both fit (a turn by 180° about the centre of the volume, or a mirror through its middle,
+    keeps the volume in place) only the slice can tell; the slices of the file are taken along
+    each of its three axes, the correlation is Pearson's, "central" is the middle slice of an odd
+    number of slices (with an even number no slice maps onto itself), and a pair agrees with a
+    transform when that transform puts the voxels of the matched slice where the slice's own
+    ImageOrientationPatient, ImagePositionPatient and PixelSpacing put its pixels, at its four
+    corners within 1 % of the smallest voxel; the PHI audit is the rule of the source audit
+    (leaks, and checks the manifest does not acknowledge), and the slices are audited with the
+    source; the proven transform is the one used — the qform included — for the geometry, the
+    millimetre check and the written file; proofs that name different transforms prove
+    nothing; a proven turn or mirror is still a disagreement of the two transforms, so the
+    millimetres keep needing the dataset's documentation (evening, item 3); the scanner space
+    of a NIfTI is confirmed when its tags fit the transform used, or its slice proved it; a
+    side from coordinates (`from: detected`) is
     allowed for DICOM trees only, as before; the two crops of a whole head whose scanner space
     is not confirmed carry no side (`JointSide` null, files `_a` and `_b` — the template's
     right and left, which are positions along X, not sides), and the data card says so. Only
     the listed keys of the JSON are read and nothing of it is written out. Without
     `source.dicom_tags` a NIfTI source gives no millimetres, as before (`ingest/classify.py`
     `nifti_scale_from_tags`, `nifti_header_reasons`, `orientation_stops`, `fits_dicom_geometry`,
-    `orientation_proven`, `datasets/sources.py`, `datasets/importer.py` `_write_joint_crops`).
+    `tags_prove`; `ingest/orientation.py` `slice_matches`, `agrees`, `pixel_proof`;
+    `datasets/sources.py` `proven_transform`, `source_affine`; `datasets/importer.py`
+    `_write_joint_crops`, `_source_audit`).
 38. The anatomical check of every series with geometry (decision 2026-11-08, 23:19, item 1, the
     clinician's): the roof of the fossa at least 3 mm above the centre of the condyle and the
     apex of the eminence at least 3 mm in front of the roof; a violation means the series is
     not processed — it catches a turned orientation even when the qform and the sform agree.
-    Our readings: the distances are measured along the patient axes of the scanner space
-    (superior +z and anterior −y of LPS), not along the head's own axes, so a strongly tilted
-    head can stop a correct series (the safe side); the check is a gate, and a check not made
-    is not passed — a series a read comes from without all three landmarks is not processed
-    either (`series_not_processed:orientation_not_checked`), and a read that names no series
-    is not used; when a named series is not processed, its slices, the millimetres of its
+    Also his (2026-11-09, item 2): a check not made is not passed, and both axes are needed —
+    a series a read comes from without all three landmarks is not processed
+    (`series_not_processed:orientation_not_checked`); a second way through the check is the
+    comparison with a fully checked sagittal series of the same study (same
+    FrameOfReferenceUID, closed mouth) by image similarity under the series' own transform and
+    under six false variants; without the apex and without such a series there is no
+    mediolateral component. Our readings: the distances are measured along the patient axes
+    of the scanner space (superior +z and anterior −y of LPS), not along the head's own axes,
+    so a strongly tilted head can stop a correct series (the safe side); a condition whose
+    landmarks are given is checked even when another landmark is missing, and a violated
+    condition stops the series whatever the comparison says; "fully checked" is both
+    conditions holding on the reference's own landmarks (not a comparison in turn), and the
+    closed mouth is required of both series; the false variants reverse the voxel order inside
+    the box — along one index axis (three mirrors) or two (three turns by 180°) — and we add
+    the inversion of all three, without which an inverted series could pass; the similarity is
+    the normalised mutual information (32 bins, ours; it works across contrasts) over the
+    reference's voxel centres inside the series' box, the same points for every variant; the
+    series passes when its own transform is strictly the most similar of the eight, every
+    variant computed — no margin and no minimal overlap, since none was given; a read that
+    names no series is not used; when a named series is not processed, its slices, the millimetres of its
     mouth state and what compares the two states go, and so do the reads that do not say
     their series (effusion, marrow, bone, joint spaces: the most cautious reading); the
     mediolateral component needs its coronal series named and passing; the check runs in the
-    assembler on the landmarks that stage (а) gives per series (`rules/geometry.py`
-    `orientation_check`, `ORIENTATION_MARGIN_MM`; `assemble.py` `SeriesLandmarks`,
+    assembler on the landmarks and comparisons that stage (а) gives per series
+    (`rules/geometry.py` `orientation_conditions`, `orientation_check`, `ORIENTATION_MARGIN_MM`;
+    `ingest/orientation.py` `FALSE_VARIANTS`, `cross_series_similarity`,
+    `own_transform_most_similar`; `assemble.py` `SeriesLandmarks`, `SeriesCrossCheck`,
     `orientation_failures`, `without_series`). Training imports carry no landmarks yet; the
     check applies to them once stage (а) gives landmarks for their series.
 

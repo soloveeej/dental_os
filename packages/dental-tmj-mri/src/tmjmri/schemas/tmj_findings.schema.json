@@ -4,10 +4,10 @@
   "title": "TMJ MRI findings (dental-tmj-mri)",
   "description": "Per-study report of the TMJ MRI module. Every categorical output has an 'indeterminate' and/or 'not_assessable' state, a confidence, evidence and the rule that produced it. Enumerations are kept identical to the domains in rules/tmj_rules.yaml (checked by tests).",
   "type": "object",
-  "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
+  "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.5.0"},
+    "schema_version": {"const": "0.6.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -43,6 +43,16 @@
       "properties": {
         "uk": {"const": "Поза межами оцінки модуля: пухлини, інфекція, переломи, синовіальний хондроматоз, запальні артропатії, позасуглобові знахідки — потрібне читання всього дослідження рентгенологом."},
         "en": {"const": "Outside the module's assessment: tumours, infection, fractures, synovial chondromatosis, inflammatory arthropathies, extra-articular findings — the whole study must be read by a radiologist."}
+      }
+    },
+    "laterality_notice": {
+      "type": "object",
+      "required": ["uk", "en"],
+      "additionalProperties": false,
+      "description": "Fixed block on every report (decision 2026-11-09): the side is determined from the image headers. A mirror the same for the whole study is a residual risk of H3 that no check sees; it shows only at the level of a cohort with independent side data (side of surgery or of symptoms).",
+      "properties": {
+        "uk": {"const": "Бік визначено за заголовками зображень."},
+        "en": {"const": "The side is determined from the image headers."}
       }
     },
     "models": {"type": "object", "additionalProperties": {"type": "string"}},

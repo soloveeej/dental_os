@@ -13,6 +13,10 @@ DISCLAIMER_EN = "Automated analysis result. The conclusion is made by the clinic
 OUT_OF_SCOPE_UK = ("Поза межами оцінки модуля: пухлини, інфекція, переломи, синовіальний хондроматоз, "
                    "запальні артропатії, позасуглобові знахідки — потрібне читання всього дослідження "
                    "рентгенологом.")
+# Fixed block on every report (decision 2026-11-09, residual risk of H3): the side comes from the
+# image headers, and a mirror the same for the whole study is seen by no check.
+LATERALITY_NOTICE_UK = "Бік визначено за заголовками зображень."
+LATERALITY_NOTICE_EN = "The side is determined from the image headers."
 OUT_OF_SCOPE_EN = ("Outside the module's assessment: tumours, infection, fractures, synovial chondromatosis, "
                    "inflammatory arthropathies, extra-articular findings — the whole study must be read by a "
                    "radiologist.")

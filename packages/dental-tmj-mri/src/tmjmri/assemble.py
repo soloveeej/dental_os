@@ -15,12 +15,14 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import DISCLAIMER_EN, DISCLAIMER_UK, INTENDED_USE, OUT_OF_SCOPE_EN, OUT_OF_SCOPE_UK, __version__
+from . import (DISCLAIMER_EN, DISCLAIMER_UK, INTENDED_USE, LATERALITY_NOTICE_EN, LATERALITY_NOTICE_UK, OUT_OF_SCOPE_EN,
+               OUT_OF_SCOPE_UK, __version__)
 from .rules import RuleSet
+from .ingest import orientation
 from .rules import aggregate, criteria, geometry
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.5.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08)
+SCHEMA_VERSION = "0.6.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09)
 FLAGS_SCHEMA_VERSION = "0.4.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
@@ -76,6 +78,23 @@ class SeriesLandmarks:
     fossa_roof_lps_mm: list[float] | None = None
     condyle_centre_lps_mm: list[float] | None = None
     eminence_apex_lps_mm: list[float] | None = None
+
+
+@dataclass
+class SeriesCrossCheck:
+    """A second way through the anatomical check (decision 2026-11-09, item 2): the series
+    compared with a sagittal series of the same study that passed the check in full by its
+    landmarks — same FrameOfReferenceUID, closed mouth in both — by image similarity under its
+    own transform and under the false variants (``ingest.orientation.cross_series_similarity``).
+    The facts are those of the ingest (UIDs compared exactly there); the assembler checks them
+    and recomputes the verdict from the similarities."""
+    series_ref: str
+    reference_series_ref: str
+    same_frame_of_reference: bool
+    both_closed_mouth: bool
+    reference_sagittal: bool
+    similarity_own: float | None
+    similarity_variants: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -138,9 +157,11 @@ class JointInput:
     joint_spaces: list[JointSpace] = field(default_factory=list)
     clinical: ClinicalContext | None = None
     # landmarks of every series a read comes from: a series whose landmarks contradict anatomy
-    # is not processed (decision 2026-11-08, 23:19, item 1), nor one without all three
-    # (assumption 38: a check not made is not passed)
+    # is not processed (decision 2026-11-08, 23:19, item 1), nor one without all three (a check
+    # not made is not passed: confirmed 2026-11-09, item 2), unless it passes the cross-series
+    # check against a fully checked closed-mouth sagittal series of the same study
     series_landmarks: list[SeriesLandmarks] = field(default_factory=list)
+    series_cross_checks: list[SeriesCrossCheck] = field(default_factory=list)
 
 
 def clinical_context_from_input(doc: dict[str, Any], side: str | None = None) -> ClinicalContext | None:
@@ -212,24 +233,37 @@ NOT_CHECKED = "orientation_not_checked"
 
 def orientation_failures(j: JointInput) -> dict[str | None, list[str]]:
     """The series of this joint's orientation-dependent reads that are not processed, with the
-    reasons (decision 2026-11-08, 23:19, item 1): landmarks contradicting anatomy
-    (``geometry.orientation_check``), and — the check being a gate (assumption 38) — a series
-    without all three landmarks, or a read that names no series (key None)."""
+    reasons (decisions 2026-11-08, 23:19, item 1, and 2026-11-09, item 2). A series passes when
+    both conditions of the anatomical check hold on its landmarks, or — none violated — when it
+    passes the cross-series check against a sagittal series that passed in full by its
+    landmarks (same frame of reference, closed mouth, its own transform more similar than every
+    false variant). A violated condition always stops the series. The check is a gate: a series
+    that passes neither way is not processed (``orientation_not_checked``), nor a read that
+    names no series (key None)."""
     needed: set[str | None] = {s.series_ref for s in j.closed_slices} | {s.series_ref for s in j.open_slices}
     if j.coronal_available and j.ml_component != "not_assessable":
         needed.add(j.ml_series_ref)
-    out: dict[str | None, list[str]] = {}
-    passed: set[str] = set()
+    violated: dict[str, list[str]] = {}
+    complete: set[str] = set()
     for s in j.series_landmarks:
-        points = (s.fossa_roof_lps_mm, s.condyle_centre_lps_mm, s.eminence_apex_lps_mm)
-        if s.series_ref in needed and all(p is not None for p in points):
-            reasons = geometry.orientation_check(*points)
-            if reasons:
-                out.setdefault(s.series_ref, []).extend(r for r in reasons if r not in out.get(s.series_ref, []))
-            else:
-                passed.add(s.series_ref)
+        conditions = geometry.orientation_conditions(s.fossa_roof_lps_mm, s.condyle_centre_lps_mm,
+                                                     s.eminence_apex_lps_mm)
+        reasons = [geometry.ORIENTATION_CONDITIONS[n] for n, holds in conditions.items() if holds is False]
+        if reasons:
+            violated.setdefault(s.series_ref, [])
+            violated[s.series_ref] += [r for r in reasons if r not in violated[s.series_ref]]
+        elif all(holds for holds in conditions.values()):
+            complete.add(s.series_ref)
+    complete -= set(violated)
+    crossed = {c.series_ref for c in j.series_cross_checks
+               if c.reference_series_ref in complete and c.reference_series_ref != c.series_ref
+               and c.same_frame_of_reference and c.both_closed_mouth and c.reference_sagittal
+               and orientation.own_transform_most_similar(c.similarity_own, c.similarity_variants)}
+    out: dict[str | None, list[str]] = {}
     for ref in needed:
-        if ref not in out and ref not in passed:
+        if ref in violated:
+            out[ref] = violated[ref]
+        elif ref is None or not (ref in complete or ref in crossed):
             out[ref] = [NOT_CHECKED]
     return out
 
@@ -705,6 +739,7 @@ def build_findings(study: dict[str, Any], joints: list[dict[str, Any]], rules: R
         "joints": joints,
         "red_flags_assessed": False,
         "out_of_scope_notice": {"uk": OUT_OF_SCOPE_UK, "en": OUT_OF_SCOPE_EN},
+        "laterality_notice": {"uk": LATERALITY_NOTICE_UK, "en": LATERALITY_NOTICE_EN},
         "models": dict(models or {}),
         "rules_version": rules.version,
         "rules_sha256": rules.sha256,

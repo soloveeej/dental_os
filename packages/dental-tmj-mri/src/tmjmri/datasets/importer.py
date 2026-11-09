@@ -40,6 +40,9 @@ import numpy as np
 from .. import __version__
 from ..deid import crop as CR
 from ..deid import face as F
+# the rule of identifying findings lives with the audit (shared with the proof slices)
+from ..deid.audit import PIXEL_SOURCE_CODES
+from ..deid.audit import is_identifying as _identifying
 from ..ingest.convert import SIDECAR_KEYS
 from . import keys as K
 from . import labels as LB
@@ -155,21 +158,6 @@ def _obligations(manifest: Manifest) -> list[str]:
 
 
 # ------------------------------------------------------------------------------- PHI
-# source codes that concern the pixels: rewriting headers cannot remove them, OCR must run
-PIXEL_SOURCE_CODES = {"burned_in_annotation_yes", "secondary_capture_may_contain_burned_in_text"}
-
-
-def _identifying(code: str, severity: str, acknowledged: set[str]) -> bool:
-    """Decision 2026-11-03, item 7: any identifying finding in the source counts - a leak, and a
-    'check' finding (identifiers, dates not retained by agreement, identifiers inside
-    descriptors) unless the manifest acknowledges that code for this dataset (e.g. the owner's
-    pseudonymous PatientID). A secondary capture only *may* hold text in its pixels: it is
-    never imported (not an MR object) and makes OCR a gate condition instead."""
-    if severity == "leak":
-        return True
-    return severity == "check" and code not in acknowledged and code not in PIXEL_SOURCE_CODES
-
-
 def _source_audit(root: Path, manifest: Manifest, items: list[SRC.Item]) -> tuple[list[dict[str, Any]], int]:
     """How well the data owner de-identified the source (the output is scanned separately).
     Returns findings with a 'source:' prefix and the number of identifying findings; options
@@ -186,14 +174,30 @@ def _source_audit(root: Path, manifest: Manifest, items: list[SRC.Item]) -> tupl
         n = sum(f["count"] for f in rep["findings"] if _identifying(f["code"], f["severity"], acknowledged))
         return findings, n
     counts: Counter = Counter()
+    slices: Counter = Counter()
+    n_identifying = 0
     if manifest.format == "nifti":
+        from ..deid.audit import audit_dataset
+        from ..ingest.dicomio import read_dataset
+
+        src = manifest.data["source"]
+        allow, acknowledged = set(src.get("retained_options") or []), set(src.get("acknowledged_findings") or [])
         for it in items:
             meta = nifti_header_facts(root / it.rel_paths[0])
             for k in meta["text_fields_present"]:
                 counts[f"source:nifti_{k}_text_dropped"] += 1
             if meta["extensions"]:
                 counts["source:nifti_extensions_dropped"] += 1
-    return [{"code": k, "count": v, "severity": "info"} for k, v in sorted(counts.items())], 0
+            # the authors' proof slices are DICOM files of the source: audited as any DICOM source
+            # (decision 2026-11-09, item 1: the slice passes the PHI audit)
+            rel = SRC.slice_for(it.rel_paths[0], manifest)
+            ds = read_dataset(root / rel) if rel and (root / rel).is_file() else None
+            for sev, code in audit_dataset(ds, allow) if ds is not None else []:
+                slices[(code, sev)] += 1
+                n_identifying += int(_identifying(code, sev, acknowledged))
+    findings = [{"code": k, "count": v, "severity": "info"} for k, v in sorted(counts.items())]
+    findings += [{"code": f"source:{code}", "count": v, "severity": sev} for (code, sev), v in sorted(slices.items())]
+    return findings, n_identifying
 
 
 def _source_leak_items(root: Path, manifest: Manifest, items: list[SRC.Item]) -> dict[str, list[str]]:
@@ -206,7 +210,10 @@ def _source_leak_items(root: Path, manifest: Manifest, items: list[SRC.Item]) ->
     out: dict[str, list[str]] = {}
     for it in items:
         codes: set[str] = set()
-        for rel in it.rel_paths:
+        # a NIfTI item: its proof slice is the DICOM file it brings (decision 2026-11-09, item 1)
+        rels = it.rel_paths if manifest.format == "dicom_tree" else \
+            [r for r in [SRC.slice_for(it.rel_paths[0], manifest)] if r and (root / r).is_file()]
+        for rel in rels:
             ds = read_dataset(root / rel)
             if ds is not None:
                 codes |= {code for sev, code in audit_dataset(ds, allow) if _identifying(code, sev, acknowledged)}
@@ -548,8 +555,9 @@ def _write_image_item(it: SRC.Item, root: Path, dest: Path, manifest: Manifest) 
     target = out_dir / f"{it.item_ref}.nii.gz"
     orientation = None
     if manifest.format == "nifti":
-        data, aff, facts = load_nifti(root / it.rel_paths[0])
-        save_nifti(target, data, aff, spacing_known=facts["spacing_known"])
+        data, _, facts = load_nifti(root / it.rel_paths[0])
+        # the transform a proof named, the qform included (decision 2026-11-09, item 1)
+        save_nifti(target, data, SRC.source_affine(root, it), spacing_known=facts["spacing_known"])
     else:
         orientation = SRC.orientation_for(manifest.data["orientation_2d"], it.attrs.get("side"))
         with SRC.open_image(root / it.rel_paths[0]) as im:
@@ -803,7 +811,8 @@ def _write_joint_crops(it: SRC.Item, root: Path, dest: Path, manifest: Manifest,
     its series (decision 2026-11-08, 23:19, item 1); otherwise ``JointSide`` is null."""
     from ..localize import joints as LJ
 
-    data, aff, facts = load_nifti(root / it.rel_paths[0])
+    data, _, facts = load_nifti(root / it.rel_paths[0])
+    aff = SRC.source_affine(root, it)             # the transform a proof named (2026-11-09, item 1)
     if not facts["spacing_known"]:
         # the localization works in mm: an unknown spatial unit is an unknown voxel size, never
         # taken as 1 mm (decision 2026-11-06, item 1)
@@ -1183,9 +1192,12 @@ def _run(m: Manifest, root: Path, dest: Path, private: Path, *, convert: bool, o
                                  "declared": {k: v for k, v in it.declared.items() if v is not None},
                                  "detected": {k: v for k, v in it.detected.items() if v is not None},
                                  # aspect_assumed_square: a 2D export, whose angles assume square
-                                 # pixels (decision 2026-11-08, item 2)
+                                 # pixels (decision 2026-11-08, item 2); proven_transform: the one a
+                                 # proof named and the file is written with (2026-11-09, item 1);
+                                 # scanner_space_confirmed: X may give a side (23:19, item 1)
                                  "plane_geometry": {k: it.geometry.get(k) for k in ("plane", "obliquity_deg", "center_lps_mm",
-                                                                                   "aspect_assumed_square", "angles_assessable")
+                                                                                   "aspect_assumed_square", "angles_assessable",
+                                                                                   "proven_transform", "scanner_space_confirmed")
                                                     if it.geometry.get(k) is not None},
                                  "face": face, "mm": mm_by_item.get(it.item_ref),
                                  "localize": it.localize,

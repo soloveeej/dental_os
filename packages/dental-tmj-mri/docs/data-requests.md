@@ -40,7 +40,11 @@ each request must ask for, so that the received data pass stage-0 ingest without
    of every series** (of every slice, or at least of the first): a NIfTI whose qform and sform
    disagree in direction or handedness is not processed at all, and only these tags of its own
    series can lift that stop — documentation cannot (decision 2026-11-08, 23:19, item 1); they
-   also confirm the scanner space, without which no side is taken from the coordinates. The
+   also confirm the scanner space, without which no side is taken from the coordinates. Where
+   the two transforms of a file disagree, ask also for **one DICOM slice of that series with
+   its pixel data, not the middle slice, de-identified**: the tags cannot tell a turn by 180°
+   about the centre of the volume or a mirror through its middle, the pixels can (decision
+   2026-11-09, item 1); a volume resampled after the conversion cannot be proven this way. The
    side of each joint must come from the metadata (a table or the file names). Without these
    a NIfTI cohort serves classification, angles and segmentation only. For 2D exports (PNG, JPEG) the **pixel size
    and the image matrix** (columns × rows of the exported images; the size per axis when the
@@ -51,7 +55,10 @@ each request must ask for, so that the received data pass stage-0 ingest without
    anatomical substitute). 2D exports never count toward an acceptance criterion (decision
    2026-11-08, item 2), so the external test of the safety gate needs DICOM or NIfTI.
 3. **Labels in their native format**, with the label dictionary (class names and values) and
-   which reader produced them.
+   which reader produced them. Where the cohort records it, **the side of each joint from a
+   source independent of the images** (the side of surgery, of symptoms or of the clinical
+   diagnosis): a mirror the same for a whole study is seen by no image check, only as
+   systematically worse agreement with such data across the cohort (decision 2026-11-09).
 4. **Reference standard details**: number of readers, experience, calibration, consensus or
    adjudication procedure, and the readers' own agreement (κ). The model's κ against a
    reference cannot exceed that reference's reliability, so this number is needed to

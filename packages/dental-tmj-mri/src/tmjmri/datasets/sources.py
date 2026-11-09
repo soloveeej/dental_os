@@ -267,7 +267,9 @@ def _file_items(root: Path, manifest: Manifest, salt: str, kind: str) -> tuple[l
     rels = list_files(root, manifest.data["source"].get("include"), manifest.data["source"].get("exclude"))
     table_path = (manifest.data["source"].get("table") or {}).get("path")
     rels = [r for r in rels if r != table_path]
+    # the tag JSONs and the proof slices of NIfTI sources are not items
     tag_files = {t for t in (tags_for(r, manifest) for r in rels) if t}
+    tag_files |= {t for t in (slice_for(r, manifest) for r in rels) if t}
     rels = [r for r in rels if r not in tag_files]
     masks = {m for m in (_mask_for(r, manifest) for r in rels) if m}
     rows, tspec = load_table(root, manifest)
@@ -304,6 +306,46 @@ def _file_items(root: Path, manifest: Manifest, salt: str, kind: str) -> tuple[l
     return items, skipped
 
 
+def slice_for(rel: str, manifest: Manifest) -> str | None:
+    """Path of the DICOM proof slice of a NIfTI source (``source.dicom_slice``), or None."""
+    import re
+
+    spec = manifest.data["source"].get("dicom_slice")
+    if not spec or not re.search(spec["path_regex"], rel):
+        return None
+    return re.sub(spec["path_regex"], spec["replace"], rel)
+
+
+def _pixel_proof(root: Path, rel: str | None, image: Path, header: dict[str, Any],
+                 manifest: Manifest) -> tuple[str | None, list[str]]:
+    """The transform that the authors' DICOM slice of the series proves (decision 2026-11-09,
+    item 1), or None with the reasons. The slice is read here, audited for PHI and compared with
+    the voxels; nothing of it is written out."""
+    import pydicom
+
+    from ..deid.audit import identifying_codes
+    from ..ingest import orientation as O
+    from .imageio import _nib
+
+    if rel is None or not (root / rel).is_file():
+        return None, ["proof_slice_missing"]
+    try:
+        ds = pydicom.dcmread(root / rel)
+    except Exception:  # noqa: BLE001 - an unreadable file proves nothing
+        return None, ["proof_slice_unreadable"]
+    src = manifest.data["source"]
+    phi = identifying_codes(ds, set(src.get("retained_options") or []), set(src.get("acknowledged_findings") or []))
+    volume = np.asanyarray(_nib().load(str(image)).dataobj)
+    return O.pixel_proof(ds, volume, header, phi)
+
+
+def proven_transform(proofs: dict[str, str]) -> str | None:
+    """The transform the proofs name — only when they name the same one (decision 2026-11-09,
+    item 1): the tags of the series and its slice naming different transforms prove nothing."""
+    named = set(proofs.values())
+    return named.pop() if len(named) == 1 else None
+
+
 def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item], dict[str, int]]:
     from .imageio import _nib, nifti_header_facts, nifti_transforms
 
@@ -311,47 +353,81 @@ def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
     items, skipped = _file_items(root, manifest, salt, "volume")
     tag_spec = manifest.data["source"].get("dicom_tags") or {}
     with_tags = bool(tag_spec)
+    with_slices = bool(manifest.data["source"].get("dicom_slice"))
     # decision 2026-11-08 evening, item 3: signs of cropping or resampling keep the mm only when
     # the dataset's documentation describes that post-processing (recorded in the manifest)
     documented = bool(tag_spec.get("postprocessing"))
+    lps = np.diag([-1.0, -1.0, 1.0, 1.0])
     for it in items:
-        img = nib.load(str(root / it.rel_paths[0]))
+        path = root / it.rel_paths[0]
+        img = nib.load(str(path))
         if int(img.header["sform_code"]) == 0 and int(img.header["qform_code"]) == 0:
             it.excluded = "nifti_without_orientation"     # nibabel would invent an affine
-        affine = np.diag([-1.0, -1.0, 1.0, 1.0]) @ np.asarray(img.affine, dtype=float)
         shape = tuple(int(v) for v in img.shape[:3])
+        header = nifti_transforms(path)
+        tags, problem = load_dicom_tags(root, tags_for(it.rel_paths[0], manifest)) if with_tags else (None, None)
+        stops = C.orientation_stops(header)
+        in_use = "sform" if header["sform"] is not None else "qform"
+        proofs: dict[str, str] = {}
+        if stops:
+            # the qform and the sform mirror or rotate against each other: sides, anterior-posterior
+            # and superior-inferior may be swapped, and with them the disc categories (H3, S4) —
+            # the series is not processed unless a technical proof names one transform, never
+            # documentation: the DICOM orientation and position tags of the series, where exactly
+            # one transform fits them (23:19, item 1), or one DICOM slice with its pixels, which
+            # also tells a turn about the centre of the volume or a mirror through its middle
+            # (2026-11-09, item 1). The proven transform is the one used (assumption 37).
+            by_tags = C.tags_prove(tags, header, shape) if tags else None
+            if by_tags:
+                proofs["dicom_tags"] = by_tags
+            if with_slices:
+                by_slice, why = _pixel_proof(root, slice_for(it.rel_paths[0], manifest), path, header, manifest)
+                if by_slice:
+                    proofs["dicom_slice"] = by_slice
+                it.notes += why
+            named = proven_transform(proofs)
+            if named:
+                in_use = named
+                it.notes += [f"orientation_proven_by_{kind}" for kind in proofs]
+                if in_use == "qform":
+                    it.notes.append("qform_used_as_proven")
+                it.geometry["proven_transform"] = in_use
+            else:
+                it.excluded = it.excluded or ("orientation_proofs_disagree" if proofs else stops[0])
+        chosen = header.get(in_use)
+        affine = lps @ np.asarray(chosen if chosen is not None else img.affine, dtype=float)
         label, obl = C.plane_of_normal(slice_normal(affine))
         pts = corners(shape, affine)
         it.detected["plane"] = label
-        it.geometry = {"plane": label, "obliquity_deg": round(obl, 2), "shape": list(shape),
-                       "center_lps_mm": [round(float(v), 2) for v in pts.mean(axis=0)]}
-        header = nifti_transforms(root / it.rel_paths[0])
-        tags, problem = load_dicom_tags(root, tags_for(it.rel_paths[0], manifest)) if with_tags else (None, None)
-        stops = C.orientation_stops(header)
-        proven = bool(stops) and C.orientation_proven(tags, header, shape)
-        if stops and not proven:
-            # the qform and the sform mirror or rotate against each other: sides, anterior-posterior
-            # and superior-inferior may be swapped, and with them the disc categories (H3, S4) —
-            # the series is not processed; only the DICOM orientation and position tags of this
-            # series lift it, never documentation (decisions 2026-11-08, 22:05, item 3, and
-            # 23:19, item 1)
-            it.excluded = it.excluded or stops[0]
-        if proven:
-            it.notes.append("orientation_proven_by_dicom_tags")
-        # the scanner space is confirmed only when the DICOM orientation and position tags of the
-        # series fit the transform in use; only then may a position along X give a side (decision
-        # 2026-11-08, 23:19, item 1: after post-processing the origin is often moved to the centre
-        # of the volume, and a header mirrored in both transforms cannot be told)
-        it.geometry["scanner_space_confirmed"] = bool(tags) and C.fits_dicom_geometry(tags, affine, shape)
+        it.geometry.update({"plane": label, "obliquity_deg": round(obl, 2), "shape": list(shape),
+                            "center_lps_mm": [round(float(v), 2) for v in pts.mean(axis=0)]})
+        # the scanner space is confirmed only when the DICOM orientation and position of the series
+        # fit the transform used — its tags, or its slice whose pixels proved it; only then may a
+        # position along X give a side (decision 2026-11-08, 23:19, item 1: after post-processing
+        # the origin is often moved to the centre of the volume)
+        it.geometry["scanner_space_confirmed"] = bool(
+            (tags and C.fits_dicom_geometry(tags, affine, shape)) or proofs.get("dicom_slice") == in_use)
         if with_tags:
             # a NIfTI converted from DICOM gives mm when its dcm2niix JSON or DICOM tags vouch for
             # an original MR image whose size the file still has (decisions 2026-11-08, item 1,
             # and 2026-11-08 evening, item 3; assumption 37)
             it.geometry["mm_scale"] = (
-                C.nifti_scale_from_tags(tags, affine, shape, nifti_header_facts(root / it.rel_paths[0])["spacing_known"],
-                                        header, postprocessing_documented=documented, orientation_proven=proven)
+                C.nifti_scale_from_tags(tags, affine, shape, nifti_header_facts(path)["spacing_known"],
+                                        {**header, "in_use": in_use}, postprocessing_documented=documented,
+                                        orientation_proven="proven_transform" in it.geometry)
                 if tags is not None else {"trusted": False, "reasons": [problem], "checks": []})
     return items, skipped
+
+
+def source_affine(root: Path, it: Item) -> np.ndarray:
+    """LPS affine of a NIfTI source as the import uses it: the transform a proof named
+    (``proven_transform``, the qform included), else nibabel's (the sform when set)."""
+    from .imageio import LPS_RAS, nifti_affine, nifti_transforms
+
+    name = it.geometry.get("proven_transform")
+    if name:
+        return LPS_RAS @ np.asarray(nifti_transforms(root / it.rel_paths[0])[name], dtype=float)
+    return nifti_affine(root / it.rel_paths[0])
 
 
 def open_image(path: Path):

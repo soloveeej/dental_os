@@ -106,8 +106,10 @@ series; DVC tracking.
    eligible for any acceptance criterion (data card `acceptance`); sizes per axis without the
    matrix give no angle, and any declared size above 0.7 mm excludes the images on any raster
    (ADR-0017). A NIfTI source whose qform and sform have opposite handedness, or point an axis
-   in different directions, is not processed unless the DICOM orientation and position tags of
-   that series prove the transform in use (H3, ADR-0016, ADR-0017); a side is taken from
+   in different directions, is not processed unless a technical proof names one transform —
+   the DICOM orientation and position tags of that series, or one DICOM slice of it with its
+   pixels (`source.dicom_slice`), audited for PHI with the source and never written out — and
+   then that transform is used, the qform included (H3, ADR-0016, ADR-0017, ADR-0018); a side is taken from
    coordinates only in a confirmed scanner space, so the crops of a whole head without one carry
    no side (ADR-0017). With `--ocr` the written
    pixels are screened and a suspected item is excluded; a 2D dataset passes the gate only after

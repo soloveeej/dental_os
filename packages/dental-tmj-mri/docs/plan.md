@@ -101,7 +101,12 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   comes from must pass the anatomical check (fossa roof ≥ 3 mm above the condylar centre,
   eminence apex ≥ 3 mm in front of the roof) or it is not processed — stage (а) must give these
   three landmarks per series; the 0.7 mm rule applies to any declared size on any raster, and
-  sizes per axis without the matrix give no angles. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  sizes per axis without the matrix give no angles. Decisions of 2026-11-09 (ADR-0018): one
+  DICOM slice of a stopped series with its pixels is a technical proof too (not the central
+  one, exactly one pair at r ≥ 0.999 among all slices and 8 in-plane orientations, agreeing with
+  exactly one transform, passing the PHI audit; the proven transform is used, the qform
+  included); a series without the apex may pass the anatomical check by the cross-series check;
+  every report states that the side is determined from the image headers. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
   labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
@@ -134,7 +139,10 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   every series a read comes from, the fossa roof, the condylar centre and the eminence apex in
   scanner coordinates (`assemble.SeriesLandmarks`) and the series of every read, including the
   coronal series of the mediolateral component — the assembler processes no series without
-  them (anatomical check, ADR-0017, assumption 38); external-set report (see "Validation").
+  them (anatomical check, ADR-0017, assumption 38); for a series in which the eminence apex is
+  not found, the cross-series check against the closed-mouth sagittal series of the study
+  (`ingest.orientation.cross_series_similarity` → `assemble.SeriesCrossCheck`, ADR-0018);
+  external-set report (see "Validation").
 - **Data:** TISC, Yu 2024, Lee 2022, Validation Project, Ito 2022, Liu 2025 (train); Dong 2021
   surgical reference and another centre's data (external test).
 - **Gate (answers, question 2):** on an external set κ ≥ 0.78 (DDwR) and ≥ 0.94 (DDwoR) against
@@ -318,6 +326,11 @@ Report, viewer, interoperability and deployment: ADR-0007.
     (doi:10.1038/s41591-021-01517-0), protocol in JMIR Res Protoc 2024;13:e58202
     (doi:10.2196/58202); the final tool **потребує перевірки** (not found on 2026-10-30).
 - No accuracy claim without external-test data.
+- Side (H3, residual risk of a mirror the same for the whole study, decision 2026-11-09): where
+  a cohort has independent side data (side of surgery or of symptoms), the agreement of the
+  side-specific outputs with them is compared with the agreement after swapping the sides; a
+  study-wide mirror shows as systematically worse agreement. Reported per cohort; no threshold
+  is set yet.
 
 ## Validation: sample sizes
 

@@ -1,6 +1,9 @@
 # ADR-0017: Decisions of 2026-11-08, 23:19 (a turned transform stops like a mirror, the side from X only in a confirmed scanner space, the anatomical check; the 0.7 mm rule on the path without a size)
 
-Status: accepted (decided by the clinician on 2026-11-08 at 23:19, applied the same night).
+Status: accepted (decided by the clinician on 2026-11-08 at 23:19, applied the same night);
+superseded in part by ADR-0018 (2026-11-09): one DICOM slice with its pixels is a technical
+proof too, a proof names one transform — the qform included — and a series without the three
+landmarks may pass the anatomical check by the cross-series check.
 Verbatim text: `docs/inputs/decisions-2026-11-08d.md` (answers to the two questions left open
 by ADR-0016). Supersedes in part ADR-0016: the 0.7 mm rule applies to every declared size,
 whatever the raster; a published dataset may declare sizes per axis without the matrix (no
@@ -35,7 +38,7 @@ angles); a turn between the two transforms is no longer a sign the documentation
   the mediolateral component in the same case, and the second alone kept the result; the case
   was split, and the removal is now caught.
 
-## Open after this ADR
+## Open after this ADR (answered on 2026-11-09, ADR-0018)
 
 - The tags cannot prove a transform when both transforms fit them: a turn by 180° about the
   centre of the volume, or a mirror through its middle plane, leaves the volume in place, and

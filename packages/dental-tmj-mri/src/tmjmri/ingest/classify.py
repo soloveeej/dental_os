@@ -14,6 +14,7 @@ from __future__ import annotations
 import itertools
 import math
 import re
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -181,12 +182,13 @@ PHASE_AXES = {"i": 0, "j": 1, "k": 2}
 
 
 def _tag_values(value: Any) -> list[Any] | None:
-    """A multi-valued tag as a list: a JSON list, or a DICOM string with backslashes."""
+    """A multi-valued tag as a list: a JSON list, a pydicom MultiValue, or a DICOM string with
+    backslashes."""
     if value is None:
         return None
     if isinstance(value, str):
         return value.split("\\")
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, Sequence) and not isinstance(value, bytes):
         return list(value)
     return [value]
 
@@ -235,9 +237,10 @@ def transforms_rotated(header: dict[str, Any]) -> bool:
 def orientation_stops(header: dict[str, Any]) -> list[str]:
     """Why the orientation of a NIfTI header cannot be trusted at all (S4, H3): its two
     transforms mirror (``transforms_mirrored``) or rotate (``transforms_rotated``) against each
-    other. Only the DICOM orientation and position tags of the series lift this
-    (``orientation_proven``), never documentation (decisions 2026-11-08, 22:05 and 23:19,
-    item 3 and item 1)."""
+    other. Only a technical proof lifts this, never documentation: the DICOM orientation and
+    position tags of the series (``tags_prove``) or one slice of it with its pixels
+    (``orientation.pixel_proof``) (decisions 2026-11-08, 22:05, item 3, and 23:19, item 1;
+    2026-11-09, item 1)."""
     if transforms_mirrored(header):
         return ["qform_sform_mirrored"]
     if transforms_rotated(header):
@@ -290,20 +293,22 @@ def fits_dicom_geometry(tags: dict[str, Any] | None, affine_lps: Any, shape: tup
     return all(placed(pt) for pt in points)
 
 
-def orientation_proven(tags: dict[str, Any] | None, header: dict[str, Any], shape: tuple[int, ...]) -> bool:
-    """The technical proof that lifts an orientation stop (decision 2026-11-08, 23:19, item 1:
-    the DICOM orientation and position tags of this series from its authors, never
-    documentation): the transform in use (the sform when set) fits the DICOM geometry
-    (``fits_dicom_geometry``) and the other transform does not. When both fit — a turn by
-    180 deg about the centre of the volume or a mirror through its middle keeps the volume in
-    the same place — the tags cannot tell which voxel holds which pixel, and the stop stays
-    (our reading, assumption 37)."""
+def tags_prove(tags: dict[str, Any] | None, header: dict[str, Any], shape: tuple[int, ...]) -> str | None:
+    """The transform ("sform" or "qform") that the DICOM orientation and position tags of the
+    series prove, or None (decision 2026-11-08, 23:19, item 1: the tags of this series from its
+    authors, never documentation): exactly one of the two transforms fits them
+    (``fits_dicom_geometry``). The tags describe where the volume lies, not the order of its
+    voxels: when both fit — a turn by 180 deg about the centre of the volume or a mirror
+    through its middle keeps the volume in place — only a slice with its pixels can tell
+    (``orientation.pixel_proof``, decision 2026-11-09, item 1). Our reading (assumption 37): the
+    proven transform is the one used, the qform included."""
     to_lps = np.diag([-1.0, -1.0, 1.0, 1.0])
     q, s = header.get("qform"), header.get("sform")
     if q is None or s is None:
-        return False
-    in_use, other = to_lps @ np.asarray(s, dtype=float), to_lps @ np.asarray(q, dtype=float)
-    return fits_dicom_geometry(tags, in_use, shape) and not fits_dicom_geometry(tags, other, shape)
+        return None
+    fitting = [name for name, t in (("sform", s), ("qform", q))
+               if fits_dicom_geometry(tags, to_lps @ np.asarray(t, dtype=float), shape)]
+    return fitting[0] if len(fitting) == 1 else None
 
 
 def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[list[str], list[str], list[str]]:
@@ -317,7 +322,9 @@ def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[l
     checks: list[str] = []
     signs: list[str] = []
     q, s = header.get("qform"), header.get("sform")
-    used = s if s is not None else q
+    # the transform the file is used with: the sform when set, else the qform — or the one a
+    # proof names (``in_use``, decision 2026-11-09, item 1)
+    used = header.get(header["in_use"]) if header.get("in_use") else (s if s is not None else q)
     pixdim = [float(v) for v in header.get("pixdim") or []]
     if used is not None and spacing_known and len(pixdim) == 3:
         checks.append("pixdim_affine")
@@ -333,7 +340,11 @@ def nifti_header_reasons(header: dict[str, Any], spacing_known: bool) -> tuple[l
         voxel = min(float(np.linalg.norm(s[:3, k])) for k in range(3))
         same_scale = all(rel_dev([float(np.linalg.norm(q[:3, k]))], float(np.linalg.norm(s[:3, k])))
                          <= PIXEL_SPACING_REL_TOL for k in range(3))
-        if not same_scale or float(np.linalg.norm(q[:3, 3] - s[:3, 3])) > PIXEL_SPACING_REL_TOL * voxel:
+        if not same_scale or float(np.linalg.norm(q[:3, 3] - s[:3, 3])) > PIXEL_SPACING_REL_TOL * voxel \
+                or blocking:
+            # a mirror or a turn is a disagreement of the two transforms too: once a proof lifts
+            # the stop, the millimetres still need the documentation (decision 2026-11-08
+            # evening, item 3: "qform — із sform")
             signs.append("qform_sform_mismatch")
     codes = [int(header.get(key) or 0) for key, t in (("qform_code", q), ("sform_code", s)) if t is not None]
     if any(code != 1 for code in codes):
@@ -372,7 +383,7 @@ def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: t
 
     Never waived by documentation either: a qform and an sform mirrored or rotated against
     each other (H3, S4; the import does not process such a series), unless the series' own
-    DICOM orientation and position tags prove the transform in use (``orientation_proven``).
+    tags or a slice of the series prove one transform (``tags_prove``, ``orientation.pixel_proof``).
     ``checks`` lists the comparisons made."""
     if tags is None:
         return {"trusted": False, "reasons": ["dicom_tags_missing"], "checks": []}

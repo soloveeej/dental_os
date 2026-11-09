@@ -1,4 +1,4 @@
-# Clinical definitions and labelling guide — v2.8
+# Clinical definitions and labelling guide — v2.9
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
 `docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
@@ -11,7 +11,9 @@ images whose pixel aspect is assumed square, decided on 2026-11-08
 (`docs/inputs/decisions-2026-11-08.md`, item 2; ADR-0014), with its scope set the same evening
 (`docs/inputs/decisions-2026-11-08b.md`, item 2; ADR-0015), at 22:05
 (`docs/inputs/decisions-2026-11-08c.md`, item 2; ADR-0016) and at 23:19, with the anatomical
-check of each series (`docs/inputs/decisions-2026-11-08d.md`, items 1–2; ADR-0017). Values and rules marked
+check of each series (`docs/inputs/decisions-2026-11-08d.md`, items 1–2; ADR-0017) and its second way,
+the cross-series check, with the side's source on every report (`docs/inputs/decisions-2026-11-09.md`;
+ADR-0018). Values and rules marked
 *provisional* are preliminary; the configuration hash is written into every report. Date:
 2026-11-08. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
 the amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
@@ -67,8 +69,15 @@ corrected coronal planes through the long axis of the condyle" `[verified: Mally
 geometry the roof of the fossa lies at least 3 mm above the centre of the condyle and the apex
 of the eminence at least 3 mm in front of the roof; a series that violates this is not
 processed. This catches a turned orientation even when the two transforms of a NIfTI header
-agree. How the check is applied — a series without these landmarks, reads that name no
-series — is recorded in `docs/assumptions.md`, item 38.
+agree. A check not made is not passed, and both conditions are needed: any turn by 180° that
+reverses left-right reverses superior-inferior or anterior-posterior with it, and in a coronal
+series without the eminence apex a turn about the vertical would swap medial and lateral
+displacement `[decision 2026-11-09, item 2]`. A second way through the check: the comparison
+with a fully checked sagittal series of the same study (same FrameOfReferenceUID, closed mouth)
+by image similarity under the series' own transform and under the false variants; without the
+apex and without such a series there is no mediolateral component (4.4)
+`[decision 2026-11-09, item 2]`. How the check is applied — partial landmarks, the variants,
+reads that name no series — is recorded in `docs/assumptions.md`, item 38.
 
 Aggregation (amendment 2026-10-29) `[verified: Ahmad et al. 2009, "Scoring criteria"]`:
 
@@ -234,7 +243,9 @@ clinical criterion and is not assessed.
 Sagittal component (none / anterior / posterior) from the oblique-sagittal slices and
 mediolateral component (none / lateral / medial) from the coronal slices; complete vs partial
 for anterior-type displacement (partial = lateral or medial part only). Implemented as the
-Tasaki position (4.2). Without a coronal series: `not_assessable` (prompt §6).
+Tasaki position (4.2). Without a coronal series: `not_assessable` (prompt §6); likewise when the
+coronal series passes neither the anatomical check nor the cross-series check (4.1)
+`[decision 2026-11-09, item 2]`.
 
 ## 4.5 Disc morphology
 
@@ -411,7 +422,8 @@ when all three items are assessed and absent; otherwise `unknown`, with
   clinical findings `[decision 2026-10-31, item 7]`.
 - Confidence per item; limitations blocks per study and per joint; the disclaimer
   "Результат автоматичного аналізу. Висновок формує лікар." and the out-of-scope block on every
-  report.
+  report; every report also states «Бік визначено за заголовками зображень.» — a mirror the same
+  for the whole study is a residual risk no check sees `[decision 2026-11-09]`.
 - Under 18 years: paediatric mode; adult osseous norms are not applied automatically. If age
   is unknown, `pediatric_mode = unknown`.
 - Acceptance targets for any diagnostic output: "sensitivity ≥ 0.70 and specificity ≥ 0.95"
@@ -525,3 +537,8 @@ text, splits, the cloud folder) concern the import and the risk analysis, not se
   4.1 — the anatomical check of the orientation of each series (item 1); 4.2 — no angle on a 2D
   export whose source names different sizes per axis without the image matrix (item 2). Rules
   unchanged (0.5.0).
+- v2.9 (2026-11-09): by the clinician's decision (`docs/inputs/decisions-2026-11-09.md`): 4.1 —
+  a check not made is not passed, and the cross-series check as the second way through it
+  (item 2); 4.4 — no mediolateral component when its coronal series passes neither way; 4.14 —
+  every report states that the side is determined from the image headers. Rules unchanged
+  (0.5.0).

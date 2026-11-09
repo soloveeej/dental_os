@@ -248,6 +248,25 @@
           },
           "description": "NIfTI sources converted from DICOM (decision 2026-11-08, item 1): millimetre outputs are available for an image whose JSON shows an original MR image, whose orientation matches the file, and which shows no sign of cropping or resampling after the conversion — the in-plane size verified directly (PixelSpacing 1 %, Rows and Columns exactly) or through ReconMatrixPE along the phase-encoding axis, SpacingBetweenSlices within 5 %, pixdim matching the affine and the qform matching the sform (decision 2026-11-08 evening, item 3; assumption 37). Only the keys listed are read; the JSON files are not items and nothing of them is written out."
         },
+        "dicom_slice": {
+          "type": "object",
+          "required": [
+            "path_regex",
+            "replace"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "path_regex": {
+              "type": "string",
+              "description": "Regex matched on the image path."
+            },
+            "replace": {
+              "type": "string",
+              "description": "Replacement (re.sub) giving the path of one DICOM file of the image's series with its pixel data, from the authors."
+            }
+          },
+          "description": "NIfTI sources whose qform and sform mirror or turn against each other (decision 2026-11-09, item 1): one DICOM slice of the series with its pixel data proves which transform places the voxels, when it passes the PHI audit, exactly one pair (slice of the file along any axis, one of the 8 in-plane orientations) correlates with it at r >= 0.999, that slice is not the central one, and the pair agrees with exactly one transform. The slices are audited with the source and are not items; nothing of them is written out. Ask for a slice that is not the middle one."
+        },
         "archives": {
           "type": "array",
           "items": {

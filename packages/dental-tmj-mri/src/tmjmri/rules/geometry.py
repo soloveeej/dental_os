@@ -49,7 +49,8 @@ REFERENCE_METHODS = ("condyle_centre_vertical", "eminence_slope_perpendicular", 
 # each by at least this margin. It catches a turned orientation even where qform and sform agree.
 # Our readings (assumption 38): measured along the patient axes of the scanner space (superior
 # and anterior of LPS), not the head's own; a series without the three landmarks is not
-# processed either (the assembler, ``orientation_failures``).
+# processed either (the clinician's, 2026-11-09, item 2) unless it passes the cross-series check
+# (the assembler, ``orientation_failures``).
 ORIENTATION_MARGIN_MM = 3.0
 
 
@@ -57,20 +58,38 @@ class GeometryError(ValueError):
     """The requested reference frame cannot be built from the given geometry."""
 
 
-def orientation_check(fossa_roof: Sequence[float], condyle_centre: Sequence[float],
-                      eminence_apex: Sequence[float], margin_mm: float = ORIENTATION_MARGIN_MM) -> list[str]:
-    """Why a series' landmarks (scanner coordinates, LPS, mm) contradict anatomy — empty when
-    they do not (decision 2026-11-08, 23:19, item 1). The roof of the fossa must lie at least
-    ``margin_mm`` above the centre of the condyle, and the apex of the eminence at least
-    ``margin_mm`` in front of the roof. Any reason means the series is not processed (H3, S4):
-    its orientation is turned, and with it the side or the categories of disc displacement."""
-    roof, centre, apex = (np.asarray(p, dtype=float) for p in (fossa_roof, condyle_centre, eminence_apex))
-    reasons = []
-    if float(np.dot(roof - centre, SUPERIOR_LPS)) < margin_mm:
-        reasons.append("fossa_roof_not_above_condyle_centre")
-    if float(np.dot(apex - roof, ANTERIOR_LPS)) < margin_mm:
-        reasons.append("eminence_apex_not_anterior_to_roof")
-    return reasons
+ORIENTATION_CONDITIONS = {
+    # condition -> the reason when it is violated
+    "fossa_roof_above_condyle_centre": "fossa_roof_not_above_condyle_centre",
+    "eminence_apex_anterior_to_roof": "eminence_apex_not_anterior_to_roof",
+}
+
+
+def orientation_conditions(fossa_roof: Sequence[float] | None, condyle_centre: Sequence[float] | None,
+                           eminence_apex: Sequence[float] | None,
+                           margin_mm: float = ORIENTATION_MARGIN_MM) -> dict[str, bool | None]:
+    """Each condition of the anatomical check (decision 2026-11-08, 23:19, item 1): True holds,
+    False violated, None not checkable — a landmark it needs is missing. The roof of the fossa
+    must lie at least ``margin_mm`` above the centre of the condyle, and the apex of the eminence
+    at least ``margin_mm`` in front of the roof (scanner coordinates, LPS, mm)."""
+    pts = [None if p is None else np.asarray(p, dtype=float) for p in (fossa_roof, condyle_centre, eminence_apex)]
+    roof, centre, apex = pts
+    return {
+        "fossa_roof_above_condyle_centre":
+            None if roof is None or centre is None else bool(float(np.dot(roof - centre, SUPERIOR_LPS)) >= margin_mm),
+        "eminence_apex_anterior_to_roof":
+            None if apex is None or roof is None else bool(float(np.dot(apex - roof, ANTERIOR_LPS)) >= margin_mm),
+    }
+
+
+def orientation_check(fossa_roof: Sequence[float] | None, condyle_centre: Sequence[float] | None,
+                      eminence_apex: Sequence[float] | None, margin_mm: float = ORIENTATION_MARGIN_MM) -> list[str]:
+    """Why a series' landmarks contradict anatomy — empty when no checkable condition is violated
+    (decision 2026-11-08, 23:19, item 1). Any reason means the series is not processed (H3, S4):
+    its orientation is turned, and with it the side or the categories of disc displacement. A
+    condition whose landmarks are missing is not checked here (``orientation_conditions``)."""
+    conditions = orientation_conditions(fossa_roof, condyle_centre, eminence_apex, margin_mm)
+    return [ORIENTATION_CONDITIONS[name] for name, holds in conditions.items() if holds is False]
 
 
 @dataclass(frozen=True)

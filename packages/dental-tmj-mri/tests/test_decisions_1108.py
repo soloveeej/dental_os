@@ -225,9 +225,15 @@ def test_a_nifti_header_must_agree_with_itself():
     assert header_reasons(pixdim=[v * 1.02 for v in header["pixdim"]]) == ["pixdim_affine_mismatch"]
     turned = s.copy()
     normal = s[:3, 2] / np.linalg.norm(s[:3, 2])
-    for deg, expected in ((0.3, []), (1.0, ["qform_sform_rotated"])):      # a turn stops (23:19, item 1)
+    # a turn stops (23:19, item 1) and, once proven, still keeps the mm only with documentation
+    for deg, expected in ((0.3, []), (1.0, ["qform_sform_rotated", "qform_sform_mismatch"])):
         turned[:3, :2] = np.stack([_rotate(s[:3, k], normal, deg) for k in range(2)], axis=1)
         assert header_reasons(qform=turned.copy()) == expected
+        proven = C.nifti_scale_from_tags(tags, aff, shape, True, {**header, "qform": turned.copy()},
+                                         orientation_proven=True)
+        assert proven["reasons"] == [r for r in expected if r != "qform_sform_rotated"]
+        assert C.nifti_scale_from_tags(tags, aff, shape, True, {**header, "qform": turned.copy()},
+                                       postprocessing_documented=True, orientation_proven=True)["trusted"]
     scaled = s.copy()
     scaled[:3, 0] *= 1.02
     assert header_reasons(qform=scaled) == ["qform_sform_mismatch"]
@@ -689,13 +695,14 @@ def test_a_turned_transform_stops_like_a_mirror_and_only_the_series_tags_prove_i
         proof = {**tags, "ImagePositionPatient": ipp}
         assert C.fits_dicom_geometry(proof, aff, shape)
         assert not C.fits_dicom_geometry(proof, lps @ turned, shape)              # turned about the origin: elsewhere
-        assert C.orientation_proven(proof, {**header, "qform": turned}, shape)    # the sform in use, proven
-        assert not C.orientation_proven(proof, {**header, "sform": turned}, shape)   # the sform in use is the turned one
+        assert C.tags_prove(proof, {**header, "qform": turned}, shape) == "sform"
+        # exactly one transform fits: the one proven and used, the qform included (2026-11-09)
+        assert C.tags_prove(proof, {**header, "sform": turned}, shape) == "qform"
     # turned about the centre of the volume: the box stays, the tags cannot tell — the stop stays
     boxed = _turned_180(header["sform"], about_centre_of=shape)
     proof = {**tags, "ImagePositionPatient": list(first)}
     assert C.fits_dicom_geometry(proof, lps @ boxed, shape)
-    assert not C.orientation_proven(proof, {**header, "qform": boxed}, shape)
+    assert C.tags_prove(proof, {**header, "qform": boxed}, shape) is None
     assert not C.fits_dicom_geometry({**proof, "ImagePositionPatient": list(first + 1.0)}, aff, shape)   # 1 mm off
     one_off = every[:-1] + [list(np.asarray(every[-1]) + 1.0)]
     assert not C.fits_dicom_geometry({**proof, "ImagePositionPatient": one_off}, aff, shape)    # every slice counts
@@ -703,8 +710,8 @@ def test_a_turned_transform_stops_like_a_mirror_and_only_the_series_tags_prove_i
     assert not C.fits_dicom_geometry({**proof, "ImageOrientationPatient": turned_iop}, aff, shape)  # 0.5 deg
     assert C.fits_dicom_geometry({**proof, "ImageOrientationPatient": _rotated_iop(tags["ImageOrientationPatient"],
                                                                                    0.3)}, aff, shape)
-    assert not C.orientation_proven({k: v for k, v in proof.items() if k != "ImagePositionPatient"},
-                                    {**header, "qform": turned}, shape)                    # no position: no proof
+    assert C.tags_prove({k: v for k, v in proof.items() if k != "ImagePositionPatient"},
+                        {**header, "qform": turned}, shape) is None                        # no position: no proof
 
 
 def test_a_nifti_or_2d_side_never_comes_from_coordinates():
@@ -720,7 +727,7 @@ def test_a_nifti_or_2d_side_never_comes_from_coordinates():
 
 
 @needs_dcm2niix
-def test_import_stops_turned_nifti_unless_the_series_tags_prove_the_transform_in_use(tmp_path):
+def test_import_stops_turned_nifti_unless_the_series_tags_prove_one_transform(tmp_path):
     import nibabel as nib
     import pydicom
 
@@ -741,16 +748,26 @@ def test_import_stops_turned_nifti_unless_the_series_tags_prove_the_transform_in
     _resave(images / "A01_R.nii.gz", data, s, _turned_180(q))
     data, s, q, shape = load("A01_L")                        # sform turned about the volume centre: both fit
     _resave(images / "A01_L.nii.gz", data, _turned_180(s, about_centre_of=shape), q)
-    data, s, q, shape = load("A02_R")                        # the sform in use turned about the origin
+    data, s, q, shape = load("A02_R")                        # the sform turned about the origin: the qform proven
     _resave(images / "A02_R.nii.gz", data, _turned_180(s), q)
+    qform_lps = np.diag([-1.0, -1.0, 1.0, 1.0]) @ np.asarray(q, dtype=float)
     manifest_doc = _manifest("template_nifti_masks", id="turned", status="unverified_layout")
     del manifest_doc["source"]["masks"]
     manifest_doc["source"]["dicom_tags"] = {"path_regex": r"\.nii\.gz$", "replace": ".json",
                                             "postprocessing": {"documented_in": "synthetic descriptor",
                                                                "description": "transforms rewritten"}}
     res = import_dataset(_write_manifest(tmp_path, manifest_doc), src, tmp_path / "out", **_prov(tmp_path, src))
-    assert {"reason": "qform_sform_rotated", "count": 2} in res.card["exclusions"]      # documentation lifts nothing
-    assert res.card["counts"]["items_kept"] == 2
+    assert {"reason": "qform_sform_rotated", "count": 1} in res.card["exclusions"]      # documentation lifts nothing
+    assert res.card["counts"]["items_kept"] == 3
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    proven = [r for r in rows if "qform_used_as_proven" in r.get("notes", [])]
+    assert len(proven) == 1 and proven[0]["plane_geometry"]["proven_transform"] == "qform"
+    from tmjmri.datasets.imageio import nifti_affine
+    assert np.allclose(nifti_affine(res.out_dir / proven[0]["outputs"][0]), qform_lps, atol=1e-4)   # written with it
+    from tmjmri.datasets.imageio import corners
+    assert np.allclose(proven[0]["plane_geometry"]["center_lps_mm"],                 # its geometry from it too
+                       corners(shape, qform_lps).mean(axis=0), atol=0.01)
+    assert "orientation_proven_by_dicom_tags:2" in res.card["limitations"]
     # without the positions there is no proof: the proven one stops too
     for stem in ("A01_R",):
         doc = json.loads((images / f"{stem}.json").read_text())
@@ -758,7 +775,7 @@ def test_import_stops_turned_nifti_unless_the_series_tags_prove_the_transform_in
         (images / f"{stem}.json").write_text(json.dumps(doc))
     manifest_doc["id"] = "turned_no_positions"
     res = import_dataset(_write_manifest(tmp_path, manifest_doc), src, tmp_path / "out2", **_prov(tmp_path, src))
-    assert {"reason": "qform_sform_rotated", "count": 3} in res.card["exclusions"]
+    assert {"reason": "qform_sform_rotated", "count": 2} in res.card["exclusions"]
 
 
 # ------------------------------------------------------------------ 23:19, item 1: the anatomical check

@@ -104,6 +104,26 @@ def _descriptor_findings(ds) -> list[tuple[str, str]]:
     return out
 
 
+# source codes that concern the pixels: rewriting headers cannot remove them, OCR must run
+PIXEL_SOURCE_CODES = {"burned_in_annotation_yes", "secondary_capture_may_contain_burned_in_text"}
+
+
+def is_identifying(code: str, severity: str, acknowledged: set[str]) -> bool:
+    """Decision 2026-11-03, item 7: any identifying finding in the source counts - a leak, and a
+    'check' finding (identifiers, dates not retained by agreement, identifiers inside
+    descriptors) unless the manifest acknowledges that code for this dataset (e.g. the owner's
+    pseudonymous PatientID). A secondary capture only *may* hold text in its pixels: it is
+    never imported (not an MR object) and makes OCR a gate condition instead."""
+    if severity == "leak":
+        return True
+    return severity == "check" and code not in acknowledged and code not in PIXEL_SOURCE_CODES
+
+
+def identifying_codes(ds, allow: set[str], acknowledged: set[str]) -> list[str]:
+    """The identifying finding codes of one dataset (``is_identifying``); values never returned."""
+    return sorted({code for sev, code in audit_dataset(ds, allow) if is_identifying(code, sev, acknowledged)})
+
+
 def audit_dataset(ds, allow: set[str]) -> list[tuple[str, str]]:
     """(severity, code) findings for one dataset."""
     out: list[tuple[str, str]] = []
