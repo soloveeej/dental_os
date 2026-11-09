@@ -425,6 +425,15 @@ def test_a_phantom_is_trusted_by_its_record_and_a_clinic_volume_never_runs_as_on
     assert "clinic volume" in str(e.value) and not (tmp_path / "o3").exists() and not (tmp_path / "o4").exists()
 
 
+def _unknown_age_sidecar(inp, ph):
+    """The anonymiser's sidecar of a study whose header had no age data (the image decides the dentition)."""
+    from dentalct import volmeta
+    from dentalct.io import image_info, write_json
+
+    write_json(volmeta.sidecar_path(inp), volmeta.sidecar(inp.name.split(".")[0], sex="F", age="",
+                                                          days_from_anchor="0", tech={}, info=image_info(ph.raw())))
+
+
 def test_a_contradiction_found_after_the_confirmation_needs_the_doctor_again(tmp_path, monkeypatch, ph, capsys):
     """S4 end to end: the doctor confirmed the volume before predict; the labels then show the jaws the other way
     round - the confirmation does not cover that, predict names the axis, and only a confirmation that names it
@@ -442,6 +451,7 @@ def test_a_contradiction_found_after_the_confirmation_needs_the_doctor_again(tmp
     monkeypatch.setattr(predict, "segment", upside_down)
     inp = tmp_path / "ABCDEFGH_cbct.nii.gz"
     write_image(ph.raw(), inp)
+    _unknown_age_sidecar(inp, ph)       # a clinic volume without its sidecar would block by rule 3.6 (recheck N2)
     assert cli.main(["confirm-orientation", str(inp), "--by", "dr-1"]) == 0
     capsys.readouterr()
     assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "o1"), "--no-postprocess"]) == 0

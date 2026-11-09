@@ -160,7 +160,8 @@ def test_a_protective_parameter_cannot_be_switched_off(config_copy, value):
     ("resolution_limit_mm", {"voxels": 2, "device_phantom_mm": 0.5, "floor_mm": 0.6}, False),   # adds a bound
     ("resolution_limit_mm", {"voxels": 3, "device_phantom_mm": None, "floor_mm": 0.8}, False),
     ("min_teeth_plane", 4, False), ("below_plane_skip_mm", 6.0, True), ("below_plane_skip_mm", 3.0, False),
-    ("fusion_crown_fit_flag_mm", 0.5, True), ("fusion_moved_flag", {"moved_mm": 0.5, "rotated_deg": 3.0}, True)])
+    ("fusion_crown_fit_flag_mm", 0.5, True), ("fusion_moved_flag", {"moved_mm": 0.5, "rotated_deg": 3.0}, True),
+    ("age_plausible_max_years", 110, True), ("age_plausible_max_years", 90, False)])     # 08.11.2026
 def test_a_softer_protective_value_needs_a_phase4_validation(config_copy, name, value, softer):
     """Decision of 06.11.2026 (option b): an approved protective value may protect less than its start value, but
     only with the phase-4 validation that supports it (V-<n> of phase4-acceptance.csv) in its source."""
@@ -572,9 +573,15 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     from dentalct import cli, predict
     from dentalct.io import image_info, write_image
 
+    from dentalct import volmeta
+    from dentalct.io import write_json
+
     ph = small_phantom
     inp = tmp_path / "ABCDEFGH_cbct.nii.gz"
     write_image(ph.raw(), inp)
+    # the anonymiser's sidecar (no age data: the image decides) - a clinic volume without one blocks (recheck N2)
+    write_json(volmeta.sidecar_path(inp), volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="", days_from_anchor="0",
+                                                          tech={}, info=image_info(ph.raw())))
     assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0      # the doctor looked (R-QA-04)
     sha = "ab" * 32
 
@@ -606,6 +613,7 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     edited.mkdir()
     for k in ("image.nii.gz", "segmentation.json", "orientation.json"):
         shutil.copy(out / f"ABCDEFGH_cbct_{k}", edited / f"ABCDEFGH_cbct_{k}")
+    shutil.copy(out / "ABCDEFGH_cbct.json", edited / "ABCDEFGH_cbct.json")       # the sidecar travels with it
     lab = sitk.ReadImage(str(out / "ABCDEFGH_cbct_labels.nii.gz"))
     arr = sitk.GetArrayFromImage(lab)
     arr[tuple(np.argwhere(arr == 11)[0])] = 0
@@ -622,6 +630,7 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     for k in ("image", "labels"):
         shutil.copy(out / f"ABCDEFGH_cbct_{k}.nii.gz", other / f"ABCDEFGH_cbct_{k}.nii.gz")
     shutil.copy(out / "ABCDEFGH_cbct_orientation.json", other / "ABCDEFGH_cbct_orientation.json")
+    shutil.copy(out / "ABCDEFGH_cbct.json", other / "ABCDEFGH_cbct.json")
     assert cli.main(["analyze", "--image", str(other / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
                      str(other / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(other / "out"), "--no-figures"]) == 0
     b = json.loads((other / "out" / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))

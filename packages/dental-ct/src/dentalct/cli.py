@@ -69,14 +69,15 @@ def _study(study_id, path, *others):
 
 def cmd_anonymize(a):
     from .anonymize import AnonymizeError, anonymize_cbct, cases_table, list_series
+    from .params import ConfigError
 
     try:
         if a.list:
             list_series(a.src, log=_log, cases_csv=cases_table(a.mapping, a.private))
             return 0
         rows = anonymize_cbct(a.src, a.dst, a.mapping, pairs_csv=a.pairs, private_csv=a.private,
-                              dry_run=a.dry_run, log=_log)
-    except AnonymizeError as exc:
+                              dry_run=a.dry_run, log=_log, config=a.config)
+    except (AnonymizeError, ConfigError) as exc:      # a configuration's error names its files, never a patient's
         _log(f"error: {exc}")
         return 2
     except Exception as exc:  # noqa: BLE001 - its text may hold a path with a card number: the type only
@@ -90,10 +91,11 @@ def cmd_anonymize(a):
 def cmd_migrate(a):
     """Sidecars and manifests of earlier versions -> the current format (R-ANON-07: days from the anchor)."""
     from .migrate import MigrateError, migrate
+    from .params import ConfigError
 
     try:
-        s = migrate(a.mapping, a.folders, private_csv=a.private, dry_run=a.dry_run, log=_log)
-    except MigrateError as exc:
+        s = migrate(a.mapping, a.folders, private_csv=a.private, dry_run=a.dry_run, log=_log, config=a.config)
+    except (MigrateError, ConfigError) as exc:
         _log(f"error: {exc}")
         return 2
     except Exception as exc:  # noqa: BLE001 - its text may hold a path with a card number: the type only
@@ -109,6 +111,42 @@ def cmd_migrate(a):
          + ("; the ID table gets the column anchor_date" if s["column_added"] else "")
          + (f"; {len(s['problems'])} problem(s)" if s["problems"] else ""))
     return 1 if s["problems"] else 0
+
+
+def cmd_age_units(a):
+    """Counts per device of the studies whose PatientAge is a number without a unit, against their dates - the
+    record a device profile's rule "a number without a unit is years" needs (08.11.2026), adults and minors apart
+    (review S3: the rule would read a child's months as years).  Counts only: no path, name, ID or date."""
+    from .age_units import check_export
+    from .params import ConfigError, load_params
+
+    if not Path(a.src).exists():
+        _log("error: the export given is not there")
+        return 2
+    try:
+        counts, unread = check_export(a.src, load_params(a.config))
+    except ConfigError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - its text may hold a path with a card number: the type only
+        _log(f"error: age-units stopped: {type(exc).__name__} (no details shown: they may name files)")
+        return 2
+    if unread:
+        _log(f"note: {unread} zip(s) did not read - their studies are not counted")
+    if not counts:
+        _log("no study with a PatientAge without a unit")
+        return 0
+
+    def group(g):
+        return (f"{g['with_dates']} (equal to the whole years {g['years']}, to the whole months {g['months']}, "
+                f"neither {g['neither']})")
+
+    for dev, c in sorted(counts.items()):
+        _log(f"{dev}: {c['unitless']} stud(ies) with a number without a unit, {c['with_dates']} of them with dates "
+             f"that give an age - adults {group(c['adults'])}; minors {group(c['minors'])}")
+        if c["with_dates"] and not c["minors"]["with_dates"]:
+            _log(f"note: {dev}: no minor among the dated studies - they cannot show whether a child's age is "
+                 "written in months (the rule would read it as years)")
+    return 0
 
 
 def cmd_fetch_ditto(a):
@@ -351,6 +389,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
 
     import SimpleITK as sitk
 
+    from . import doctor_age as DA
     from . import provenance as PV
     from . import volmeta
     from .analysis import analyze_case
@@ -388,13 +427,26 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     if native is None:
         _log("[analyze] the original voxel of this scan is unknown (no segmentation.json of predict next to it): "
              "every distance is marked limited; pass --native-voxel-mm to fix that")
+    # the volume a record (a confirmation, the doctor's age) must hold for: the volume analysed, and the scan predict
+    # read when this image is the one predict wrote from it
+    image_sha = PV.image_digest(read_image(image_path))
+    digests = {image_sha}
+    if seg_inputs.get("input_sha256") and seg_inputs.get("image_sha256") == image_sha:
+        digests.add(seg_inputs["input_sha256"])
     meta = _sidecar_next_to([image_path, labels_path], sid)
     patient = (meta or {}).get("patient") or {}
-    age, age_source, age_status = volmeta.patient_age(meta)
-    if age_status in volmeta.BLOCKING_AGE_STATUSES:
+    age, age_source, age_status = volmeta.patient_age(meta, DA.age_for([image_path, labels_path], digests,
+                                                                        sid.study_id, P), clinic=sid.kind == "clinic")
+    if age_status == volmeta.NO_SIDECAR:
+        _log("[analyze] no anonymiser's sidecar next to this clinic study: nothing shows whether its header had an "
+             "age - rule 3.6 blocks the numbering as for a minor (put its sidecar back, or anonymise it again)")
+    elif age_source == "doctor":
+        _log("[analyze] the age at the study is the doctor's (the header gives none that reads)")
+    elif age_status in volmeta.BLOCKING_AGE_STATUSES:
         _log("[analyze] the age of this study " + ("did not read from the header" if age_status == "unreadable" else
                                                    "was not verified after the format update (anonymise it again)")
-             + ": rule 3.6 blocks the numbering as for a minor")
+             + ": rule 3.6 blocks the numbering as for a minor - unless the doctor gives the age "
+               "(confirm-age, or confirm-orientation --age)")
     elif not age:
         _log("[analyze] the age at the study is unknown (" + ("no sidecar of the anonymiser" if meta is None else
                                                               "the anonymiser's sidecar has none")
@@ -405,12 +457,6 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     dent = seg_dent if seg_dent and own_map and same_age else \
         DQ.assess(labels, age, P, age_source=age_source, age_status=age_status)
 
-    # the volume a confirmation must hold for: the volume analysed, and the scan predict read when this image is
-    # the one predict wrote from it
-    image_sha = PV.image_digest(read_image(image_path))
-    digests = {image_sha}
-    if seg_inputs.get("input_sha256") and seg_inputs.get("image_sha256") == image_sha:
-        digests.add(seg_inputs["input_sha256"])
     conf = OQ.read_confirmation(image_path) or OQ.read_confirmation(labels_path)
     phantom = OQ.read_phantom_record(image_path) or OQ.read_phantom_record(labels_path)
     if phantom is not None and not (PV.image_digest(raw_labels) == phantom.get("labels_sha256") or
@@ -543,15 +589,84 @@ def cmd_confirm_orientation(a):
     sid = _study(a.study_id, a.image)
     if not a.by.strip():
         raise SystemExit("error: --by names the doctor who confirms (their ID in the clinic)")
-    doc = OQ.confirmation(sid.study_id, PV.image_digest(read_image(a.image)), user=a.by.strip(), role=a.role,
-                          event_id=uuid.uuid4().hex, contradictions=a.acknowledge or ())
+    digest = PV.image_digest(read_image(a.image))
+    age, old = _doctor_age_check(a, sid, digest) if a.age is not None else (None, None)
+    event = uuid.uuid4().hex
+    doc = OQ.confirmation(sid.study_id, digest, user=a.by.strip(), role=a.role, event_id=event,
+                          contradictions=a.acknowledge or ())
     path = OQ.confirmation_path(a.image)
     write_json(path, doc)
     acked = doc["acknowledges"]["contradictions"]
     _log(f"{sid.study_id}: orientation confirmed by the {a.role} {a.by.strip()} (event {doc['event']['id']}"
          + (f"; contradictions of the labels accepted: {', '.join(acked)}" if acked else "") + f") -> {path.name}; "
          "run predict / run again for this volume")
+    if age is not None:
+        _write_doctor_age(a, sid, digest, event, age, old)
     return 0
+
+
+def cmd_confirm_age(a):
+    """The doctor's age at a study whose header gives none that reads (the user's decision of 08.11.2026), without a
+    new orientation confirmation: the record binds to the volume's voxels and names the doctor's ID, role and a new
+    event, like ``confirm-orientation --age``."""
+    import uuid
+
+    from . import provenance as PV
+    from .io import read_image
+
+    sid = _study(a.study_id, a.image)
+    if not a.by.strip():
+        raise SystemExit("error: --by names the doctor who gives the age (their ID in the clinic)")
+    digest = PV.image_digest(read_image(a.image))
+    age, old = _doctor_age_check(a, sid, digest)
+    if age is not None:
+        _write_doctor_age(a, sid, digest, uuid.uuid4().hex, age, old)
+    return 0
+
+
+def _doctor_age_check(a, sid, digest) -> tuple[str | None, dict | None]:
+    """``--age`` checked before anything is written (08.11.2026): it reads (a number with its unit, under the
+    plausible maximum); the anonymiser's sidecar of a clinic study is there and gives no age (the doctor's age never
+    overrides a header's); an age recorded already changes only with ``--replace-age`` (review S2: the outputs made
+    with it carry it).  Returns ``(age, the record it replaces)``; ``(None, None)`` when the same age is recorded for
+    these voxels already (kept)."""
+    from . import doctor_age as DA
+    from . import volmeta
+    from .params import load_params
+
+    try:
+        age = DA.parse(a.age, load_params(a.config))
+    except DA.DoctorAgeError as exc:
+        raise SystemExit(f"error: {exc}") from None
+    meta = volmeta.read_sidecar(a.image, foreign_ok=sid.kind in ("phantom", "public"))
+    if meta is None and sid.kind == "clinic":
+        raise SystemExit("error: no anonymiser's sidecar next to this volume: the doctor's age is for a study the "
+                         "anonymiser read and found no age that reads in - nothing written (put its sidecar back next "
+                         "to it, or anonymise it again)")
+    if ((meta or {}).get("patient") or {}).get("age"):
+        raise SystemExit("error: the anonymiser's sidecar gives this study's age (it read from the header): the "
+                         "doctor's age is only for a study without one - nothing written")
+    old = DA.read_record(a.image)
+    if old is not None and old.get("age") == age and DA.holds_for(old, digest, sid.study_id):
+        _log(f"{sid.study_id}: the age at the study {age} is recorded for this volume already - kept")
+        return None, None
+    if old is not None and not getattr(a, "replace_age", False):
+        shown = old.get("age") if volmeta.AGE.match(str(old.get("age") or "")) else "an age that does not read"
+        raise SystemExit(f"error: the age at this study is recorded already ({shown}): --replace-age changes it "
+                         "(then predict / run again: the outputs made before carry the earlier age) - nothing written")
+    return age, old
+
+
+def _write_doctor_age(a, sid, digest, event, age, old) -> None:
+    from . import doctor_age as DA
+    from .io import write_json
+
+    apath = DA.record_path(a.image)
+    write_json(apath, DA.record(sid.study_id, digest, age, user=a.by.strip(), role=a.role, event_id=event))
+    _log(f"{sid.study_id}: the age at the study {age}, given by the {a.role} {a.by.strip()} -> {apath.name}")
+    if old is not None:
+        _log(f"{sid.study_id}: the earlier record of the age replaced - run predict / run again for this volume: "
+             "the outputs made before it carry the earlier age")
 
 
 def cmd_deface(a):
@@ -636,6 +751,7 @@ def cmd_meshes(a):
     import numpy as np
     import SimpleITK as sitk
 
+    from . import doctor_age as DA
     from . import labels as L
     from . import provenance as PV
     from . import volmeta
@@ -657,7 +773,16 @@ def cmd_meshes(a):
     seg_inputs = ((seg_info or {}).get("provenance") or {}).get("inputs", {})
     lab_sha = PV.image_digest(labels)
     meta = _sidecar_next_to(paths, sid)
-    age, age_source, age_status = volmeta.patient_age(meta)
+    # the volumes a record (a confirmation, the doctor's age) may hold for: predict's input and image, and --image
+    digests = {seg_inputs.get(k) for k in ("input_sha256", "image_sha256")} - {None}
+    image = None
+    if a.image:
+        from .io import read_image
+
+        image = read_image(a.image)
+        digests.add(PV.image_digest(image))
+    age, age_source, age_status = volmeta.patient_age(meta, DA.age_for(paths, digests, sid.study_id, P),
+                                                      clinic=sid.kind == "clinic")
     own_map = bool(seg_info) and seg_inputs.get("labels_sha256") == lab_sha
     if own_map and seg_info.get("superseded_by"):
         _log(f"error: the scan's numbering replaced this map's numbers: take {seg_info['superseded_by']}")
@@ -669,17 +794,10 @@ def cmd_meshes(a):
     else:
         # another map (corrected in 3D Slicer, a phantom's own labels), or an age predict did not have: both
         # checks on it
-        image = None
-        if a.image:
-            from .io import read_image
+        if image is not None:
             from .preprocess import prepare_labels
 
-            image = read_image(a.image)
             labels = prepare_labels(labels, image)
-        # the volumes a confirmation or a phantom record may hold for: predict's input and image, and --image
-        digests = {seg_inputs.get(k) for k in ("input_sha256", "image_sha256")} - {None}
-        if image is not None:
-            digests.add(PV.image_digest(image))
         conf = next((c for c in (OQ.read_confirmation(p) for p in paths) if c), None)
         phantom = next((c for c in (OQ.read_phantom_record(p) for p in paths) if c), None)
         if phantom is not None and not (lab_sha == phantom.get("labels_sha256") or
@@ -724,16 +842,28 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--private", help="private CSV with names/dates (default: next to --mapping)")
     s.add_argument("--list", action="store_true", help="only list what the export contains")
     s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--config", default=None, help="the configuration folder (the age rules' limits, the device "
+                                                 "profiles); default: the package's")
     s.set_defaults(func=cmd_anonymize)
 
-    s = sub.add_parser("migrate", help="rewrite the anonymiser's sidecars (ct_volume.v1) and manifests of earlier "
-                                       "versions: days from the patient's anchor date (R-ANON-07) - in the clinic")
+    s = sub.add_parser("migrate", help="rewrite the anonymiser's sidecars (ct_volume.v1, v2) and manifests of "
+                                       "earlier versions: days from the patient's anchor date (R-ANON-07), the age "
+                                       "status by the rules of 08.11.2026 - in the clinic")
     s.add_argument("folders", nargs="+", help="the anonymiser's output folders (and predict's or deface's folders "
                                               "holding copies of its sidecars)")
     s.add_argument("--mapping", required=True, help="the clinic's ID table (ids.csv; stays in the clinic)")
     s.add_argument("--private", help="cbct_private.csv (default: next to --mapping)")
     s.add_argument("--dry-run", action="store_true", help="only say what would be rewritten")
+    s.add_argument("--config", default=None, help="the configuration folder (the age rules' limits); default: the "
+                                                 "package's")
     s.set_defaults(func=cmd_migrate)
+
+    s = sub.add_parser("age-units", help="per device, how many studies write PatientAge as a number without a unit "
+                                         "and whether those numbers are whole years or months by their dates - the "
+                                         "record a device profile's rule needs (in the clinic; counts only)")
+    s.add_argument("src", help="an export folder (DICOM; zips in it are read too)")
+    s.add_argument("--config", default=None, help="the configuration folder (the adult age, the plausible maximum)")
+    s.set_defaults(func=cmd_age_units)
 
     s = sub.add_parser("fetch-ditto", help="download ToothFairy3/2 from ditto.ing.unimore.it with your "
                                            "account (DITTO_USER / DITTO_PASSWORD or a prompt); the "
@@ -864,8 +994,27 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--acknowledge", nargs="+", choices=["si", "ap", "lr"], default=[],
                    help="axes on which the labels contradict the header and the doctor, having looked again, "
                         "accepts the header (predict names them)")
+    s.add_argument("--age", default=None,
+                   help="the patient's age at the study, with its unit (15Y, 150M), when the header gives none that "
+                        "reads (age status unknown, unreadable or unverified); never over a header's age")
+    s.add_argument("--replace-age", action="store_true",
+                   help="change an age recorded already (then predict / run again)")
+    s.add_argument("--config", default=None, help="the configuration folder (the plausible maximum of an age)")
     s.add_argument("--study-id", default=None)
     s.set_defaults(func=cmd_confirm_orientation)
+
+    s = sub.add_parser("confirm-age", help="a doctor gives the patient's age at the study when its header gives none "
+                       "that reads (age status unknown, unreadable or unverified), without confirming the orientation "
+                       "again")
+    s.add_argument("image", help="the anonymised volume (<ID>_cbct.nii.gz, its sidecar next to it)")
+    s.add_argument("--by", required=True, help="the doctor's ID in the clinic")
+    s.add_argument("--role", default="doctor", choices=["doctor"])
+    s.add_argument("--age", required=True, help="the age at the study with its unit: 15Y (years) or 150M (months)")
+    s.add_argument("--replace-age", action="store_true",
+                   help="change an age recorded already (then predict / run again)")
+    s.add_argument("--config", default=None, help="the configuration folder (the plausible maximum of an age)")
+    s.add_argument("--study-id", default=None)
+    s.set_defaults(func=cmd_confirm_age)
 
     s = sub.add_parser("deface", help="deface an anonymised volume by its segmentation before it leaves the clinic "
                        "(R-ANON-02)")

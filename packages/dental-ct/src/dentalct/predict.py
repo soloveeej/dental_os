@@ -182,6 +182,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     ``unnumbered_unsided`` (no side either).  The post-processing lines name teeth: they are printed only when
     neither check blocks.  In an adult whose quadrant shows a sign, that quadrant's teeth are left out of the
     ``teeth`` list (their numbers are not assessed)."""
+    from . import doctor_age as DA
     from . import provenance as PV
     from .ids import as_study_id
     from .params import load_params
@@ -213,7 +214,13 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     if postprocess:
         lbl, rep = postprocess_labels(lbl, res.image, log=hold)
         res.info["postprocess"] = rep
-    age, age_source, age_status = volmeta.patient_age(meta)
+    age_doc = DA.read_record(input_path)
+    doctor = age_doc["age"] if age_doc is not None and DA.holds_for(age_doc, input_sha, sid.study_id) else None
+    age, age_source, age_status = volmeta.patient_age(meta, doctor, clinic=sid.kind == "clinic")
+    if age_status == volmeta.NO_SIDECAR:
+        log("[predict] no anonymiser's sidecar next to this clinic volume: nothing shows whether its header had an "
+            "age - rule 3.6 blocks the numbering as for a minor (put its sidecar back next to it, or anonymise it "
+            "again)")
     dent = DQ.assess(lbl, age, P, age_source=age_source, age_status=age_status)
     conf = OQ.read_confirmation(input_path)
     phantom = OQ.read_phantom_record(input_path)
@@ -283,6 +290,10 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     if phantom is not None and OQ.phantom_holds(phantom, input_sha, sid.study_id):
         write_json(OQ.phantom_record_path(out / f"{case_id}_image.nii.gz"),
                    OQ.with_derived(phantom, image_sha, "predict"))
+    if age_source == "doctor":
+        # the doctor's age decided: it holds for the resampled volume too (the same study, the same voxels resampled);
+        # a record the header's age overrode is not carried (review S2)
+        write_json(DA.record_path(out / f"{case_id}_image.nii.gz"), DA.with_derived(age_doc, image_sha, "predict"))
     return {"image": str(out / f"{case_id}_image.nii.gz"),
             "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info, "blocked": blocked,
             "unsided": unsided}

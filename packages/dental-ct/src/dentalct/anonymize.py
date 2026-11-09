@@ -48,10 +48,12 @@ import numpy as np
 import SimpleITK as sitk
 
 from . import volmeta
+from .age_units import unitless_years
 from .anchor import (ANCHOR_TAG, MAPPING_FIELDS, AnchorError, add_columns, anchor_row, check_written, days_from,
                      earliest, held_anchor, read_anchors, study_day, table_lock)
 from .io import (DicomSeries, dicom_dates, dicom_tech_info, find_dicom_series, image_info,
                  is_volume_file, read_dicom_volume, strip_volume_ext, write_image, write_json)
+from .qa.orientation import match_profile
 
 _ALPHABET = string.ascii_uppercase + string.digits
 # MAPPING_FIELDS (anchor.py): the shared ID table of aligner-seg, dental-ct and dental-ceph, with the anchor rows
@@ -306,7 +308,8 @@ def _check_private_location(dst: Path, *private: Path) -> None:
 # ----------------------------------------------------------------------------------------------
 
 def old_sidecars(folder: Path) -> list[str]:
-    """Names of the sidecars of an earlier format (``ct_volume.v1``: days since the first CBCT) in a folder."""
+    """Names of the sidecars of an earlier format (``ct_volume.v1``: days since the first CBCT; ``ct_volume.v2``:
+    the age statuses before 08.11.2026 evening) in a folder."""
     folder = Path(folder)
     if not folder.is_dir():
         return []
@@ -316,19 +319,18 @@ def old_sidecars(folder: Path) -> list[str]:
 def _refuse_old_sidecars(dst: Path) -> None:
     old = old_sidecars(dst)
     if old:
-        # the folder's days would count from two different days (R-ANON-07): its earlier sidecars go first
-        raise AnonymizeError(f"the output folder holds {len(old)} sidecar(s) of the earlier format (ct_volume.v1, "
-                             "days since the first CBCT): rewrite them first - dentalct migrate --mapping <ids.csv> "
-                             "<the folder>")
+        # the folder's days and age statuses would follow two different rules: its earlier sidecars go first
+        raise AnonymizeError(f"the output folder holds {len(old)} sidecar(s) of an earlier format (ct_volume.v1 or "
+                             "v2): rewrite them first - dentalct migrate --mapping <ids.csv> <the folder>")
 
 
 def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
-                   dry_run: bool = False, log=print) -> list[dict]:
+                   dry_run: bool = False, log=print, config=None) -> list[dict]:
     """Anonymise every CBCT case under ``src`` into ``dst``.  Returns the manifest rows.  A dry run writes
     only ``cbct_cases_private.csv`` (in the clinic), so that its console lines can be read.  A real run holds the
     ID table's lock for the whole run (one writer at a time, R-ANON-07)."""
     if dry_run:
-        return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, True, log)
+        return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, True, log, config)
     # the private tables outside the share and no sidecar of an earlier format - checked before the lock, so that
     # a refusal creates nothing
     _check_private_location(Path(dst), Path(mapping_csv),
@@ -337,12 +339,27 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
     _refuse_old_sidecars(Path(dst))
     try:
         with table_lock(mapping_csv, "dentalct anonymize"):
-            return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, False, log)
+            return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, False, log, config)
     except AnchorError as exc:
         raise AnonymizeError(str(exc)) from None
 
 
-def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool, log) -> list[dict]:
+def deidentified_elsewhere(hdr) -> bool:
+    """Was this export de-identified before it came here (the user's decision of 08.11.2026: not taken)?  Patient
+    Identity Removed (0012,0062) is YES, or the header names a De-identification Method (0012,0063) or its code
+    sequence (0012,0064) - the browser anonymiser writes both of the first two."""
+    if str(getattr(hdr, "PatientIdentityRemoved", "") or "").strip().upper() == "YES":
+        return True
+    return bool(str(getattr(hdr, "DeidentificationMethod", "") or "").strip()) or \
+        bool(getattr(hdr, "DeidentificationMethodCodeSequence", None))
+
+
+def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool, log, config=None) -> list[dict]:
+    from .params import load_params
+    from .qa.orientation import load_profiles
+
+    P = load_params(config)                 # the age rules' limits (age_plausible_max_years, the adult age)
+    profiles = load_profiles(config)        # a device profile may read a PatientAge without a unit as years
     src, dst, mapping_csv = Path(src), Path(dst), Path(mapping_csv)
     cases_csv = cases_table(mapping_csv, private_csv)
     private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
@@ -447,6 +464,13 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
 
             for fv in vols:
                 warnings = list(fv.warnings)
+                if fv.header is not None and deidentified_elsewhere(fv.header):
+                    # de-identified elsewhere (the browser anonymiser, another tool): its age, sex and dates are
+                    # gone, so neither the age check nor the days could hold - the original export comes here
+                    raise AnonymizeError("this export was de-identified already (Patient Identity Removed = YES, or "
+                                         "a De-identification Method in its header): its age, sex and dates are gone "
+                                         "- anonymise the original export instead (the browser anonymiser is for "
+                                         "handing files over, not for this pipeline)")
                 if fv.series is not None:
                     img = read_dicom_volume(fv.series)
                     tech = dicom_tech_info(fv.header)
@@ -492,7 +516,10 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
                         n += 1
                     tag = f"cbct{n}" if n > 1 else "cbct"
                 out_name = f"{anon}_{tag}.nii.gz"
-                pc = volmeta.characteristics(fv.header, dates.get("StudyDate", ""))
+                device = {"manufacturer": tech.get("Manufacturer"), "model": tech.get("ManufacturerModelName"),
+                          "software_versions": volmeta._text(tech.get("SoftwareVersions"))}
+                pc = volmeta.characteristics(fv.header, dates.get("StudyDate", ""), params=P,
+                                             unitless_years=unitless_years(match_profile(device, profiles)))
                 if img.GetDimension() != 3:
                     raise AnonymizeError("expected a 3D volume")
                 img = _to_storage_type(img)

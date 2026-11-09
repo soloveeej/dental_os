@@ -16,3 +16,14 @@ orientation:
     result: not_done         # passed | failed | not_done
     record: null             # where the test is recorded: protocol, scans, who, when (phase 4)
     export_path: verify      # the Sidexis version and export settings the test covers
+patient_age:
+  # A PatientAge without a unit (34: years or months?) from 18 on reads as unreadable and blocks the numbering; under
+  # 18 it is a minor's age whatever its unit (decision of 08.11.2026). true only together with a passed check below:
+  # `dentalct age-units <export>` on this device's own studies that carry the birth and study dates - such numbers
+  # equal to the whole years - and only for the export path the match strings above pin. The check needs minors'
+  # studies too: the rule would read a child's age written in months (24 for two years) as years, an adult's. How
+  # many dated studies, and how many minors among them, a passed check needs: open (the user's to set).
+  unitless_number_is_years: false
+  unitless_check:
+    result: not_done         # passed | failed | not_done
+    record: null             # where the counts are recorded: the export, how many studies, who

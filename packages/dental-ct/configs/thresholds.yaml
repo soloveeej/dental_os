@@ -120,6 +120,23 @@ parameters:
       A separate piece of a tooth label counts as a tooth object (a germ, or a second tooth that took the same
       number) from this volume on. Start value: the v0 size from which post-processing keeps a separate tooth
       piece (postprocess.TOOTH_PIECE_MIN_MM3). A smaller value finds more objects, so it protects more.
+  age_plausible_max_years:
+    value: 100
+    start_value: 100
+    unit: years
+    kind: protective
+    used_by: [QA10, R-ANON-01]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найбільший правдоподібний вік на дату знімка
+    note: >-
+      An age at the study over this - from the birth and study dates or from the header's PatientAge, and a
+      doctor's age too - reads as unreadable: the anonymiser writes age_status unreadable and the dentition check
+      blocks the numbering as for a minor. A placeholder birth date such as 1900-01-01 gives 126 years and would
+      otherwise pass as an adult. Start value: the user's decision of 08.11.2026 (about 100 years). A smaller value
+      treats more ages as implausible, so it protects more.
 
   # ------------------------------------------------------------------ bone (verdicts)
   thin_bone_flag_mm:

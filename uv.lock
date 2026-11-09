@@ -718,7 +718,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "dental-ct"
-version = "0.2.0.dev7"
+version = "0.2.0.dev8"
 source = { editable = "packages/dental-ct" }
 dependencies = [
     { name = "jsonschema" },

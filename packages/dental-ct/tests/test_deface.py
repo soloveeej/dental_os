@@ -245,7 +245,7 @@ def test_guard_refuses_whatever_is_not_a_defaced_volume(tmp_path, ph, change, wh
     elif change == "sidecar_malformed":
         side_p.write_bytes(b"\xff\xfe{not json")
     elif change == "foreign_json":
-        (share / "QWERTYUI_cbct.json").write_text(json.dumps({"schema_version": "ct_volume.v2", "x": 1}),
+        (share / "QWERTYUI_cbct.json").write_text(json.dumps({"schema_version": "ct_volume.v3", "x": 1}),
                                                   encoding="utf-8")
     elif change == "sidecar_v1":                # R-ANON-07: days of the earlier basis never pass as the new ones
         side["schema_version"] = "ct_volume.v1"
@@ -320,6 +320,29 @@ def test_guard_takes_negative_days_and_checks_the_age_status(tmp_path, ph):
     side_p.write_text(json.dumps(side), encoding="utf-8")
     _manifest([{**ROW, "days_from_anchor": "-36x"}], share / "manifest_cbct.csv")
     assert any("row(s)" in p for p in guard_share(share))
+
+
+def test_guard_takes_this_version_s_age_sources_and_warnings(tmp_path, ph):
+    """Review m1/m2/S3: every age source and age warning this version writes may be shared - a study read by a device
+    profile's rule says so in both - the earlier versions' texts may not (dentalct migrate first), and no warning
+    holds the manifest's separator."""
+    from dentalct import volmeta
+
+    share = _share(tmp_path, ph)
+    side_p = share / "ABCDEFGH_cbct.json"
+    side = json.loads(side_p.read_text(encoding="utf-8"))
+    for source in (*volmeta.AGE_SOURCES, "the doctor said 40"):
+        side_p.write_text(json.dumps({**side, "patient": {**side["patient"], "age_source": source}}), encoding="utf-8")
+        problems = guard_share(share)
+        assert (problems == []) is (source in volmeta.AGE_SOURCES), (source, problems)
+    side_p.write_text(json.dumps(side), encoding="utf-8")
+    current = [w for w in volmeta.AGE_WARNINGS if w not in volmeta.OLD_AGE_WARNINGS]
+    assert volmeta.AGE_DEVICE_RULE in current and all("; " not in w for w in volmeta.AGE_WARNINGS)
+    _manifest([{**ROW, "warnings": "; ".join(current)}], share / "manifest_cbct.csv")
+    assert guard_share(share) == []
+    for old in volmeta.OLD_AGE_WARNINGS:
+        _manifest([{**ROW, "warnings": old}], share / "manifest_cbct.csv")
+        assert any("row(s)" in p for p in guard_share(share)), old
 
 
 def test_deface_refuses_a_share_holding_the_clinic_s_tables(tmp_path, ph):

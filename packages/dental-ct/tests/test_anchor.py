@@ -1,5 +1,5 @@
 """R-ANON-07 (the user's decision of 08.11.2026): one anchor date per patient in the shared ID table, set once and
-never moved; days from it (negative before it); ct_volume.v2; ``dentalct migrate`` for the files of earlier
+never moved; days from it (negative before it); ct_volume.v3; ``dentalct migrate`` for the files of earlier
 versions; an unreadable header age recorded as such (it blocks the numbering, test_dentition).  All dates and
 names are synthetic."""
 
@@ -94,8 +94,8 @@ def test_a_study_without_a_date_sets_no_anchor(tmp_path, small_raw):
 
 
 def test_an_unreadable_header_age_is_recorded_as_such(tmp_path, small_raw):
-    """Decision of 08.11.2026 (2 a): a PatientAge that does not read is 'unreadable' in the sidecar (it blocks the
-    numbering); no age at all is 'unknown'; a number without a unit from 18 on stays 'unknown' (it may be months)."""
+    """Decisions of 08.11.2026: a PatientAge that does not read is 'unreadable' in the sidecar (it blocks the
+    numbering), and so is a number without a unit (34 may be months); 'unknown' only without any age data."""
     exp = tmp_path / "export"
     for case, age in (("A1", "abc"), ("B2", None), ("C3", "34"), ("D4", "034Y")):
         write_dicom_series(small_raw, exp / case, patient_id=case, birth_date=None, patient_age=age,
@@ -106,7 +106,7 @@ def test_an_unreadable_header_age_is_recorded_as_such(tmp_path, small_raw):
     case_of = {r["file"]: r["case"] for r in _rows(clinic / "cbct_private.csv")}
     status = {case_of[f.name.replace(".json", ".nii.gz")]: json.loads(f.read_text())["patient"]["age_status"]
               for f in share.glob("*.json")}
-    assert status == {"A1": "unreadable", "B2": "unknown", "C3": "unknown", "D4": "known"}
+    assert status == {"A1": "unreadable", "B2": "unknown", "C3": "unreadable", "D4": "known"}
     warnings = {case_of[r["file"]]: r["warnings"] for r in _rows(share / "manifest_cbct.csv")}
     assert volmeta.AGE_UNREADABLE in warnings["A1"] and volmeta.AGE_UNREADABLE not in warnings["B2"]
 
@@ -208,7 +208,7 @@ def test_earlier_formats_are_refused_until_migrated(tmp_path, small_raw):
     assert {f: d["patient"]["age_status"] for f, d in docs.items()} == {
         a1[0]: "unreadable", a1[1]: "unreadable", b2: "known", c3: "known"}
     assert docs[c3]["patient"]["age"] == "015Y"        # read again: a minor, so rule 3.6 blocks
-    assert all(d["schema_version"] == "ct_volume.v2" and "days_from_first_cbct" not in d and
+    assert all(d["schema_version"] == volmeta.SCHEMA and "days_from_first_cbct" not in d and
                d["deidentification"]["profile"] == volmeta.PROFILE for d in docs.values())
     assert _doc(cases / "B2x", b2) == docs[b2]
     man = {r["file"]: r for r in _rows(share / "manifest_cbct.csv")}
@@ -507,7 +507,8 @@ def test_a_volume_left_half_written_is_named_as_such(tmp_path, small_raw):
 def test_migrate_reads_again_only_the_files_it_anonymised(tmp_path, small_raw, monkeypatch):
     """Review D12-D15: the patient block is read again from a zipped export (extracted into a temporary folder that
     goes with the run); a series exported again with other bytes is not taken for the one anonymised (unverified);
-    without its export, a number without a unit (0.2.0.dev5's warning) stays 'unknown'."""
+    without its export, a number without a unit - the warning as 0.2.0.dev5-dev7 wrote it - is 'unreadable' now (the
+    decision of 08.11.2026 evening)."""
     import shutil
     import tempfile
     import zipfile
@@ -534,10 +535,13 @@ def test_migrate_reads_again_only_the_files_it_anonymised(tmp_path, small_raw, m
     z1, n2, u3 = file_of["Z1"], file_of["N2"], file_of["U3"]
     _as_v1(share, {z1: 1, n2: 1, u3: 1}, ages={z1: None})
     man = _rows(share / "manifest_cbct.csv")              # as versions before dev5 wrote Z1 and U3: nothing noted
+    old_no_unit = next(k for k, v in volmeta.OLD_AGE_WARNINGS.items() if v == volmeta.AGE_NO_UNIT)
     for r in man:
         if r["file"] in (z1, u3):
             r["warnings"] = "; ".join(w for w in r["warnings"].split("; ")
-                                      if w not in (volmeta.AGE_UNREADABLE, volmeta.MINOR_IN_YEARS))
+                                      if w not in (volmeta.AGE_UNREADABLE, volmeta.MINOR_IN_YEARS, volmeta.AGE_NO_UNIT))
+        if r["file"] == n2:                          # the text an earlier version wrote
+            r["warnings"] = r["warnings"].replace(volmeta.AGE_NO_UNIT, old_no_unit)
     _write(share / "manifest_cbct.csv", list(man[0]), man)
     _v1_table(clinic)
     shutil.rmtree(exp / "N2")                              # N2's export is gone
@@ -551,7 +555,7 @@ def test_migrate_reads_again_only_the_files_it_anonymised(tmp_path, small_raw, m
     assert cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv")]) == 0
     patient = {f: _doc(share, f)["patient"] for f in (z1, n2, u3)}
     assert (patient[z1]["age"], patient[z1]["age_status"]) == ("015Y", "known")       # read again from the zip
-    assert patient[n2]["age_status"] == "unknown" and patient[u3]["age_status"] == "unverified"
+    assert patient[n2]["age_status"] == "unreadable" and patient[u3]["age_status"] == "unverified"
     assert not list(tmpd.iterdir())                         # the extracted copy went with the run
     man = {r["file"]: r for r in _rows(share / "manifest_cbct.csv")}
     assert man[z1]["age"] == "015Y" and volmeta.MINOR_IN_YEARS in man[z1]["warnings"]

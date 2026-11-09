@@ -51,18 +51,18 @@ SOURCE_TREE = Path(__file__).resolve().parents[2] / "configs"
 # ones the code gates verdicts on (found by check-config); these two sets are fixed here
 PROTECTIVE = frozenset({"resolution_limit_mm", "min_teeth_plane", "below_plane_skip_mm", "fusion_crown_fit_flag_mm",
                         "fusion_moved_flag", "dentition_adult_age_years", "dentition_germ_depth_mm",
-                        "dentition_object_min_mm3"})
+                        "dentition_object_min_mm3", "age_plausible_max_years"})
 MODEL = frozenset({"cres_root_fraction_single_root", "cres_root_fraction_multi_root"})
 # the direction in which each protective parameter protects more: +1 a larger number, -1 a smaller one.  An
 # approved value softer than the start value needs a phase-4 validation (V-<n>) in its source (decision of
 # 06.11.2026, option b): the protection is changed on evidence, never switched off.
 STRICTER = {"resolution_limit_mm": 1, "min_teeth_plane": 1, "below_plane_skip_mm": -1, "fusion_crown_fit_flag_mm": -1,
             "fusion_moved_flag": -1, "dentition_adult_age_years": 1, "dentition_germ_depth_mm": -1,
-            "dentition_object_min_mm3": -1}
+            "dentition_object_min_mm3": -1, "age_plausible_max_years": -1}
 # lower bounds that are geometry, not clinical choice: a plane through crown tips needs three of them
 HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
-START_VALUES_SHA256 = "c556739e5d14937d970062e3b9b99895c70131b225d8a2e3e7c9b9a1736253ad"
+START_VALUES_SHA256 = "5e46dd1ca8548bab9f4c974682224afe85632926341e02ba00e85629594a2a01"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
              "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 
@@ -517,7 +517,9 @@ def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str],
         for n in P:
             if n not in read:
                 warnings.append(f"'{n}' is in thresholds.yaml but no code reads it")
-    from .qa.orientation import profile_errors      # the device profiles decide left-right trust (S-5)
+    from .age_units import profile_errors as age_profile_errors
+    from .qa.orientation import load_profiles, profile_errors      # the device profiles decide left-right trust (S-5)
 
     errors += profile_errors(directory)
+    errors += age_profile_errors(load_profiles(directory))   # and whether a PatientAge without a unit reads as years
     return errors, warnings

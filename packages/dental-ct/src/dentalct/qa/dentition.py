@@ -7,11 +7,12 @@ a primary, mixed or undetermined dentition blocks the numbering (fail-safe):
 
 * a known age under ``dentition_adult_age_years`` (protective; start value 18 years, the decision of 06.11.2026,
   until validation V-03 of the image signs) blocks, whatever the image shows;
-* so does an age the header holds but that does not read (``age_status`` ``unreadable`` in the anonymiser's
-  sidecar; the user's decision of 08.11.2026): it may be a minor's, and an export that writes the age in a form
-  not read here shows at once on all its studies; and an age status ``dentalct migrate`` could not verify
-  (``unverified``: a sidecar of an earlier version without an age, its export gone) until the study is anonymised
-  again;
+* so does age data the header holds from which no unambiguous age follows (``age_status`` ``unreadable`` in the
+  anonymiser's sidecar; the user's decisions of 08.11.2026): it may be a minor's, and an export that writes the
+  age in a form not read here shows at once on all its studies; an age status ``dentalct migrate`` could not verify
+  (``unverified``: a sidecar of an earlier version without an age, its export gone); and an age over
+  ``age_plausible_max_years`` (protective, start value 100 years: a placeholder birth date gives 126) - until the
+  doctor gives the age (``confirm-age`` or ``confirm-orientation --age``; only where no age read from the header);
 * the signs in the image are looked for whatever the age (an unknown age does not cancel them):
   - a primary-tooth class (51-85) in the label map;
   - a germ: a tooth object at positions 1-7 whose crown tip lies deeper than ``dentition_germ_depth_mm``
@@ -124,6 +125,7 @@ def _any_tooth(jaw: str) -> int:
 # the parameters behind each basis of the decision (m3: only these are named as pending)
 BEHIND = {"age_under_adult": ("dentition_adult_age_years",), "adult": ("dentition_adult_age_years",),
           "age_unreadable": ("dentition_adult_age_years",), "age_unverified": ("dentition_adult_age_years",),
+          "age_implausible": ("age_plausible_max_years",),
           "germs": ("dentition_germ_depth_mm", "dentition_object_min_mm3"),
           "extra_objects": ("dentition_object_min_mm3",), "primary_classes": ("dentition_object_min_mm3",),
           "no_teeth": ("dentition_object_min_mm3",), "unnumbered_objects": ("dentition_object_min_mm3",),
@@ -148,7 +150,9 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
            age_source: str | None = None, age_status: str | None = None) -> dict:
     """``qa.dentition`` of a study: the type (``permanent``, ``mixed``, ``primary``, ``unknown``), whether rule 3.6
     blocks the numbering, why, and - in an adult - the quadrants whose numbers are not assessed.  ``age_status``
-    is the sidecar's (``known``, ``unknown``, ``unreadable``; None without a sidecar)."""
+    is the sidecar's (``known``, ``unknown``, ``unreadable``, ``unverified``; None without a sidecar, ``no_sidecar``
+    for a clinic study without it); an age over the plausible maximum, an age given that does not read as DICOM AS
+    (review S4), or a clinic study without its sidecar (recheck N2) blocks as a minor's does."""
     P = params or load_params()
     try:
         s = signs(labels, P)
@@ -156,6 +160,10 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
     except Exception as exc:  # noqa: BLE001 - a check that cannot run must not let the numbers through
         s, failed = {"error": type(exc).__name__}, True
     years = volmeta.age_years(age)
+    implausible = years is not None and years > P["age_plausible_max_years"]
+    malformed = bool(str(age or "").strip()) and years is None     # an age given that does not read: unreadable
+    if implausible:
+        years = None                  # an age over the plausible maximum reads as no age (08.11.2026)
     mixed = [k for k in MIXED_SIGNS if s.get(k)]
     undetermined = ["check_failed"] if failed else []
     if not failed:
@@ -179,11 +187,13 @@ def assess(labels: sitk.Image, age: str | None = None, params: Params | None = N
         basis = ["age_under_adult"] + basis
         if kind == "permanent":
             kind = "unknown"          # the image signs do not clear a minor until V-03 validates them
-    elif years is None and age_status in volmeta.BLOCKING_AGE_STATUSES:
-        # the header has an age this code cannot read (08.11.2026), or a migrated sidecar's age status could not be
-        # verified (no record of it before 0.2.0.dev5): as a minor's
+    elif years is None and (implausible or malformed or age_status in (*volmeta.BLOCKING_AGE_STATUSES,
+                                                                        volmeta.NO_SIDECAR)):
+        # the header has age data from which no age reads (08.11.2026), a migrated sidecar's age status could not be
+        # verified, the age is implausible, an age given does not read, or a clinic study's sidecar is not there: as a
+        # minor's
         blocked = True
-        basis = [f"age_{age_status}"] + basis
+        basis = ["age_implausible" if implausible else "age_unreadable" if malformed else f"age_{age_status}"] + basis
         if kind == "permanent":
             kind = "unknown"
     elif years is None:

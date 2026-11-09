@@ -1,23 +1,35 @@
 """``dentalct migrate``: files of earlier versions rewritten to the current format, in the clinic.
 
-Now: the anonymiser's volume sidecars ``ct_volume.v1`` and ``manifest_cbct.csv`` with ``days_from_first_cbct``
-(days since the patient's first CBCT) become ``ct_volume.v2`` and ``days_from_anchor`` (days from the patient's
-anchor date in the shared ID table, R-ANON-07, the user's decision of 08.11.2026):
+Now: the anonymiser's volume sidecars ``ct_volume.v1`` (days since the patient's first CBCT) and ``ct_volume.v2``
+(age statuses of the rules before the decisions of 08.11.2026 evening) become ``ct_volume.v3``, and
+``manifest_cbct.csv`` with ``days_from_first_cbct`` gets ``days_from_anchor`` (days from the patient's anchor date in
+the shared ID table, R-ANON-07, the user's decision of 08.11.2026):
 
 * the days are counted again from the study dates of the private table (``cbct_private.csv``) and the anchors of
   the ID table; a CBCT patient without an anchor gets one here, as the anonymiser would set it (the earliest CBCT
   date of the patient in the private table, ``anchor.py``), and it never moves afterwards;
-* the patient block (sex, age, its source and ``age_status``, new in v2) is read again from the export the private
-  table names, with this version's rules, when the export is still there and holds the same files (sha256 of the
-  series): versions before 0.2.0.dev5 neither noted an unreadable header age nor read ages such as ``15 years``.
-  Without the export: a sidecar with an age keeps it (``known``); one without an age is ``unreadable`` when the
-  anonymiser's manifest row says so, ``unknown`` when it says the age had no unit, and otherwise ``unverified`` -
-  nothing is guessed: ``unverified`` blocks the numbering as an unreadable age does, until the study is anonymised
-  again from its export (the decision of 08.11.2026, 2 a);
+* the patient block (sex, age, its source and ``age_status``) is read again from the export the private table
+  names, with this version's rules (``volmeta.characteristics``: ``unknown`` only without any age data), when the
+  export is still there and holds the same files (sha256 of the series) - an export de-identified elsewhere (Patient
+  Identity Removed, a De-identification Method: the anonymiser now refuses it) gives ``unverified`` and a problem,
+  never ``unknown`` (recheck N1): versions before 0.2.0.dev5 neither noted
+  an unreadable header age nor read ages such as ``15 years``, and before 0.2.0.dev8 a number without a unit from 18
+  on or a birth date that did not read was ``unknown``.  Without the export only what a record says: an age kept
+  is ``known`` - also a minor's from a number without a unit (under 18 a minor's age whatever its unit, as this
+  version reads it) - unless the manifest row says it was a number without a unit from 18 on or it is over the
+  plausible maximum (then ``unreadable``); without an age, ``unreadable`` when the sidecar or the manifest row says
+  the header's age did not read or had no unit, and otherwise ``unverified`` - "unknown" no longer tells "no age
+  data" from "data that did not read" (the user's decisions of 08.11.2026: it blocks the numbering until the study is
+  anonymised again from its export or the doctor gives the age).  An age kept from the dates is not checked against
+  a PatientAge on the other side of 18 (which this version calls unreadable): no record says what the PatientAge
+  was - whether such ages stay ``known`` or become ``unverified`` is a question to the user (open);
 * copies of a sidecar (``predict``'s output folder, a defaced share) are rewritten the same way; the defacing
   record of a defaced share is kept as it is (it seals the volume and label files, which do not change);
 * a sidecar whose study has no row in the private table, or whose name is not its study ID, is not rewritten (a
-  problem); a study without a date gets no days; a manifest row without a private row gets empty days (a problem).
+  problem); a study without a date gets no days; a manifest row without a private row gets empty days (a problem);
+  a manifest row whose sidecar is not in the folders given is read again from the export, else - also without its
+  private row - gets the age status of what the row itself records, by the rules above (a problem); the rows of
+  studies whose sidecars are of this version stay as they are.
 
 Folders are searched with their sub-folders (``cases/`` with predict's ``cases/<ID>/``).  The console names study IDs
 (pseudonyms) and counts only.  The ID table is changed only by appending anchor rows (and once by adding its
@@ -42,7 +54,7 @@ from .ids import CLINIC
 from .io import write_json
 
 MANIFEST = "manifest_cbct.csv"
-AGE_WARNINGS = (volmeta.AGE_UNKNOWN, volmeta.MINOR_IN_YEARS, volmeta.AGE_NO_UNIT, volmeta.AGE_UNREADABLE)
+AGE_WARNINGS = volmeta.AGE_WARNINGS
 OLD_DAYS = "days_from_first_cbct"
 NEW_DAYS = "days_from_anchor"
 
@@ -78,27 +90,58 @@ def _append_row(path: Path, row: dict) -> None:
         csv.DictWriter(fh, fieldnames=header, extrasaction="ignore").writerow(row)
 
 
-def _status_without_export(row: dict | None) -> str:
-    """The age status of a v1 sidecar without an age whose export cannot be read again: only what a record says."""
-    w = (row or {}).get("warnings") or ""
-    if volmeta.AGE_UNREADABLE in w:
-        return "unreadable"
-    if volmeta.AGE_NO_UNIT in w:
-        return "unknown"            # a number without a unit from 18 on: unknown by the rule of 0.2.0.dev5 on
-    return "unverified"             # before 0.2.0.dev5 an unreadable header age was not noted
+def _age_warnings(row: dict | None) -> list[str]:
+    """The age warnings of a manifest row, the texts of earlier versions read as this version's."""
+    w = [x for x in ((row or {}).get("warnings") or "").split("; ") if x]
+    return [volmeta.OLD_AGE_WARNINGS.get(x, x) for x in w if x in volmeta.AGE_WARNINGS]
 
 
-def patient_from_export(row: dict) -> dict | None:
+def _old_manifest(m: Path) -> bool:
+    """A manifest of an earlier version: the days of v1, or a warning text only earlier versions wrote."""
+    if OLD_DAYS in (table_header(m) or []):
+        return True
+    return any(w in volmeta.OLD_AGE_WARNINGS for r in _read_csv(m) for w in (r.get("warnings") or "").split("; "))
+
+
+def patient_without_export(old: dict, row: dict | None, params=None) -> tuple[dict, list[str]]:
+    """``(patient block, the manifest's age warnings)`` of a sidecar of an earlier format whose export cannot be read
+    again: only what a record says (see the module's docstring); ``old`` is the sidecar's patient block, ``row`` its
+    manifest row (None without one)."""
+    max_years, adult = volmeta.age_limits(params)
+    w = _age_warnings(row)
+    age, status = old.get("age"), old.get("age_status")
+    none = {**old, "age": None, "age_source": None}
+    if age:
+        years = volmeta.age_years(age)
+        if years is None:
+            return {**none, "age_status": "unreadable"}, [volmeta.AGE_UNREADABLE]
+        if years > max_years:
+            return {**none, "age_status": "unreadable"}, [volmeta.AGE_IMPLAUSIBLE]
+        if volmeta.AGE_NO_UNIT in w and years >= adult:     # a number without a unit from 18 on: years or months?
+            return {**none, "age_status": "unreadable"}, [volmeta.AGE_NO_UNIT]
+        # kept as this version reads it: under 18 a number without a unit is a minor's age whatever its unit
+        minor_in_years = str(age).endswith("Y") and years < volmeta.ADULT_YEARS
+        return {**old, "age_status": "known"}, ([volmeta.AGE_NO_UNIT] if volmeta.AGE_NO_UNIT in w else []) + \
+            ([volmeta.MINOR_IN_YEARS] if minor_in_years else [])
+    said = [x for x in (volmeta.AGE_UNREADABLE, volmeta.AGE_NO_UNIT) if x in w]
+    if said or status == "unreadable":
+        return {**none, "age_status": "unreadable"}, said or [volmeta.AGE_UNREADABLE]
+    return {**none, "age_status": "unverified"}, [volmeta.AGE_UNVERIFIED]
+
+
+def patient_from_export(row: dict, params=None, profiles=()) -> dict | None:
     """The patient block this version's anonymiser writes for a study, read again from the export its private row
     names (in the clinic); None when the export is not there or holds other files than the ones anonymised."""
-    from .anonymize import _hash_files, _safe_extract
-    from .io import find_dicom_series, is_volume_file
+    from .age_units import unitless_years
+    from .anonymize import _hash_files, _safe_extract, deidentified_elsewhere
+    from .io import dicom_tech_info, find_dicom_series, is_volume_file
+    from .qa.orientation import match_profile
 
     uid, sha, day = row.get("series_uid") or "", row.get("sha256") or "", row.get("study_date") or ""
     src = Path(row.get("source") or "")
     if not uid:
         # a volume converted elsewhere (NIfTI, NRRD, MHA): it never had a DICOM header, so no age to read again
-        return volmeta.characteristics(None, day) if is_volume_file(src) else None
+        return volmeta.characteristics(None, day, params=params) if is_volume_file(src) else None
     if not src.exists():
         return None
     tmp = None
@@ -110,7 +153,16 @@ def patient_from_export(row: dict) -> dict | None:
             root = tmp
         for s in find_dicom_series(root):
             if s.series_uid == uid and _hash_files(s.files) == sha:
-                return volmeta.characteristics(s.first_header, day)
+                if s.first_header is not None and deidentified_elsewhere(s.first_header):
+                    # de-identified before an earlier version anonymised it: its age, sex and dates are gone - not
+                    # 'unknown' (the user's decision of 08.11.2026: not taken, or at least unverified)
+                    return {"sex": "", "age": "", "age_source": None, "age_status": "unverified",
+                            "warnings": [volmeta.AGE_DEIDENTIFIED]}
+                tech = dicom_tech_info(s.first_header) if s.first_header is not None else {}
+                device = {"manufacturer": tech.get("Manufacturer"), "model": tech.get("ManufacturerModelName"),
+                          "software_versions": volmeta._text(tech.get("SoftwareVersions"))}
+                return volmeta.characteristics(s.first_header, day, params=params,
+                                               unitless_years=unitless_years(match_profile(device, profiles)))
         return None
     except Exception:  # noqa: BLE001 - an export that does not read is an export that is not there
         return None
@@ -119,15 +171,16 @@ def patient_from_export(row: dict) -> dict | None:
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def migrate(mapping_csv, folders, private_csv=None, dry_run: bool = False, log=print) -> dict:
-    """Rewrite the v1 sidecars and old manifests of ``folders``; returns counts, notes and the problems found."""
+def migrate(mapping_csv, folders, private_csv=None, dry_run: bool = False, log=print, config=None) -> dict:
+    """Rewrite the earlier-format sidecars and manifests of ``folders``; returns counts, notes and the problems
+    found."""
     mapping_csv = Path(mapping_csv)
     _preconditions(mapping_csv, folders, private_csv)        # before the lock: a refusal creates nothing (review N3)
     if dry_run:
-        return _migrate(mapping_csv, folders, private_csv, True, log)
+        return _migrate(mapping_csv, folders, private_csv, True, log, config)
     try:
         with table_lock(mapping_csv, "dentalct migrate"):
-            return _migrate(mapping_csv, folders, private_csv, False, log)
+            return _migrate(mapping_csv, folders, private_csv, False, log, config)
     except AnchorError as exc:
         raise MigrateError(str(exc)) from None
 
@@ -150,7 +203,11 @@ def _preconditions(mapping_csv: Path, folders, private_csv) -> None:
                                    "output folders")
 
 
-def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dict:
+def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config=None) -> dict:
+    from .params import load_params
+    from .qa.orientation import load_profiles
+
+    P, profiles = load_params(config), load_profiles(config)
     private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
     folders = [Path(f) for f in folders]
     _preconditions(mapping_csv, folders, private_csv)
@@ -192,6 +249,14 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
         summary["anchors_set"] += 1
         return day0
 
+    def read_again(sid: str, row: dict) -> dict | None:
+        pc = patient_from_export(row, P, profiles)
+        if pc is not None and volmeta.AGE_DEIDENTIFIED in pc["warnings"]:
+            summary["problems"].append(f"{sid}: its export was de-identified elsewhere (Patient Identity Removed or a "
+                                       "De-identification Method) - written as unverified: anonymise the original "
+                                       "export")
+        return pc
+
     def days_of(study_id: str) -> tuple[dict | None, int | None]:
         anon, _, tag = study_id.partition("_")
         row = rows_of.get((anon, tag))
@@ -210,7 +275,9 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
                 manifest_row.setdefault(r["file"], r)
 
     patients: dict[str, dict] = {}        # the patient block of each study, once (a share and its copies agree)
+    current: set[str] = set()             # studies with a sidecar of this version in the folders
     reread: dict[str, dict] = {}          # the anonymiser's characteristics read again from the export (manifests)
+    recorded: dict[str, list[str]] = {}   # the manifest's age warnings of a study not read again
     for k, f in enumerate(folders, 1):
         found = 0
         for n, p in enumerate(jsons[f], 1):
@@ -220,6 +287,8 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
                     summary["problems"].append(f"folder {k}, JSON file {n}: does not read - not migrated")
                 continue
             if version not in volmeta.OLD_SCHEMAS:
+                if version == volmeta.SCHEMA:
+                    current.add(p.name[: -len(".json")])     # its manifest row stays as it is
                 continue
             found += 1
             doc = json.loads(p.read_text(encoding="utf-8"))
@@ -233,7 +302,7 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
                                            "not migrated")
                 continue
             if sid not in patients:
-                pc = patient_from_export(row)
+                pc = read_again(sid, row)
                 old = dict(doc.get("patient") or {})
                 if pc is not None:
                     summary["reread"] += 1
@@ -241,15 +310,13 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
                     patients[sid] = {"sex": pc["sex"] or None, "age": pc["age"] or None,
                                      "age_source": pc["age_source"] if pc["age"] else None,
                                      "age_status": pc["age_status"]}
-                elif old.get("age"):
-                    patients[sid] = {**old, "age_status": "known"}
                 else:
-                    status = _status_without_export(manifest_row.get(f"{sid}.nii.gz"))
-                    patients[sid] = {**old, "age": None, "age_source": None, "age_status": status}
-                    if status == "unverified":
+                    patients[sid], recorded[sid] = patient_without_export(old, manifest_row.get(f"{sid}.nii.gz"), P)
+                    if patients[sid]["age_status"] == "unverified":
                         summary["notes"].append(f"{sid}: no age, its export is not there to read again and no record "
                                                 "says why - written as unverified, which blocks the numbering until "
-                                                "the study is anonymised again from its export")
+                                                "the study is anonymised again from its export or the doctor gives "
+                                                "the age (confirm-age, or confirm-orientation --age)")
             new = {k2: v for k2, v in doc.items() if k2 != OLD_DAYS}
             new["schema_version"] = volmeta.SCHEMA
             new["patient"] = dict(patients[sid])
@@ -262,16 +329,17 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
             summary["sidecars"] += 1
             if not dry_run:
                 write_json(p, new)
-            log(f"[{'plan' if dry_run else 'ok'}] {sid}: sidecar ct_volume.v1 -> {volmeta.SCHEMA}")
-        olds = [m for m in manifests if f in (m.parent, *m.parents) and OLD_DAYS in (table_header(m) or [])]
+            log(f"[{'plan' if dry_run else 'ok'}] {sid}: sidecar {version} -> {volmeta.SCHEMA}")
+        olds = [m for m in manifests if f in (m.parent, *m.parents) and _old_manifest(m)]
         if not found and not olds:
             summary["notes"].append(f"folder {k}: nothing of an earlier format in it")
 
     for k, m in enumerate(manifests, 1):
         header = table_header(m) or []
-        if OLD_DAYS not in header:
-            continue                                 # written by this version: its days already count from the anchor
         rows = _read_csv(m)
+        studies = {str(r.get("file") or "").removesuffix(".nii.gz") for r in rows}
+        if not _old_manifest(m) and not (studies & set(patients)):
+            continue                                 # written by this version and none of its studies migrated now
         fields = [NEW_DAYS if h == OLD_DAYS else h for h in header]
         for r in rows:
             sid = str(r.get("file") or "").removesuffix(".nii.gz")
@@ -279,20 +347,31 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log) -> dic
             r.pop(OLD_DAYS, None)
             r[NEW_DAYS] = "" if days is None else str(days)
             pc = reread.get(sid)
-            if pc is None and row is not None and sid not in patients:
-                pc = patient_from_export(row)       # a manifest row whose sidecar is not in the folders given
+            orphan = bool(sid) and sid not in patients and sid not in current
+            if pc is None and row is not None and orphan:
+                pc = read_again(sid, row)                    # a manifest row whose sidecar is not in the folders given
+            kept = [w for w in (r.get("warnings") or "").split("; ") if w and w not in AGE_WARNINGS]
             if pc is not None:
                 # the row says what the sidecar now says (review N1): sex, age and the age warnings of this version
                 r["sex"], r["age"] = pc["sex"], pc["age"]
-                kept = [w for w in (r.get("warnings") or "").split("; ") if w and w not in AGE_WARNINGS]
                 r["warnings"] = "; ".join(kept + list(pc["warnings"]))
+            elif sid in recorded:
+                r["age"] = patients[sid].get("age") or ""
+                r["warnings"] = "; ".join(kept + recorded[sid])
+            elif orphan:
+                block, said = patient_without_export({"age": r.get("age") or None, "age_status": None}, r, P)
+                r["age"], r["warnings"] = block.get("age") or "", "; ".join(kept + said)
+                why = "its export is not there" if row is not None else "no private row names its export"
+                summary["problems"].append(f"{sid}: its sidecar is not in the folders given and {why} - its manifest "
+                                           "row says only what the row itself records")
             if row is None and sid:
                 summary["problems"].append(f"{sid}: no row in cbct_private.csv - its days in the manifest are empty")
         summary["manifests"] += 1
         summary["manifest_rows"] += len(rows)
         if not dry_run:
             _write_csv_atomic(m, fields, rows)
-        log(f"[{'plan' if dry_run else 'ok'}] {MANIFEST} {k}: {len(rows)} row(s) -> {NEW_DAYS}")
+        log(f"[{'plan' if dry_run else 'ok'}] {MANIFEST} {k}: {len(rows)} row(s) -> {NEW_DAYS}, age statuses of "
+            f"{volmeta.SCHEMA}")
     return summary
 
 

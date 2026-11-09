@@ -11,12 +11,18 @@ PS3.15 Annex E, Basic Application Level Confidentiality Profile with two options
   a CBCT's days give their interval, and an older study found later gets negative days instead of moving the days
   already written.
 
-The sidecar ``<ID>_<tag>.json`` (``ct_volume.v2``) holds these, the device and the acquisition settings, and
+The sidecar ``<ID>_<tag>.json`` (``ct_volume.v3``) holds these, the device and the acquisition settings, and
 the defacing state (R-ANON-02: a volume leaves the clinic only defaced).  It carries no name, ID, date or UID
-of the patient or the study; the in-clinic tables hold those.  ``ct_volume.v1`` counted the days from the first
-CBCT: every reader refuses it until ``dentalct migrate`` rewrites it in the clinic, so the two counts never mix
-unnoticed.  ``patient.age_status`` says whether the age is known, unknown, or present in the header but unreadable
-(the user's decision of 08.11.2026: unreadable blocks the numbering as a minor's age does).
+of the patient or the study; the in-clinic tables hold those.  ``patient.age_status`` (the user's decisions of
+08.11.2026): ``known``; ``unknown`` only when the header holds no age data at all (no birth date, no PatientAge);
+``unreadable`` when it holds some but no unambiguous age at the study follows from them - a PatientAge that does
+not read, a number without a unit from 18 on (years or months?  under 18 it is a minor's age whatever its unit; a
+device profile verified for it reads it as years), a birth date in another form or after the study, a birth date and
+a PatientAge on different sides of 18, an age over the plausible maximum (protective parameter
+``age_plausible_max_years``); it blocks the numbering as a minor's age does.  Earlier formats are refused by every
+reader until ``dentalct migrate`` rewrites them in the clinic, so nothing of theirs mixes in unnoticed:
+``ct_volume.v1`` counted the days from the first CBCT, ``ct_volume.v2`` wrote ``unknown`` for some ages ``v3`` calls
+unreadable.
 """
 
 from __future__ import annotations
@@ -29,12 +35,18 @@ from pathlib import Path
 from .ids import strip_volume_name
 from .io import strip_volume_ext
 
-SCHEMA = "ct_volume.v2"
-OLD_SCHEMAS = {"ct_volume.v1": "days since the patient's first CBCT"}
-# unverified: written only by ``dentalct migrate`` for a v1 sidecar without an age whose export is gone and whose
-# status no record says - versions before 0.2.0.dev5 did not note an unreadable header age; it blocks like unreadable
+SCHEMA = "ct_volume.v3"
+OLD_SCHEMAS = {"ct_volume.v1": "days since the patient's first CBCT",
+               "ct_volume.v2": "age statuses of the rules before the decisions of 08.11.2026 evening: a number "
+                               "without a unit from 18 on or a birth date that did not read was 'unknown'"}
+# unverified: written only by ``dentalct migrate`` for a sidecar of an earlier format (v1, v2) without an age whose
+# export is gone (and no record says why) or was de-identified elsewhere - versions before 0.2.0.dev5 did not note an
+# unreadable header age; it blocks like unreadable
 AGE_STATUSES = ("known", "unknown", "unreadable", "unverified")
 BLOCKING_AGE_STATUSES = ("unreadable", "unverified")
+# not a sidecar's status (never written into one): a clinic study whose anonymiser's sidecar is not next to it -
+# nothing shows whether its header had an age, so it blocks as unverified does (recheck N2)
+NO_SIDECAR = "no_sidecar"
 ADULT_YEARS = 18                       # PS3.15 option as R-ANON-01 states it: months below 18 years
 AGE = re.compile(r"^(\d{3})([DWMY])$")
 # what exports write besides the AS form: 17Y, 17 Y, 0017Y, 15 years, 17yrs, 1.5Y, 17
@@ -49,63 +61,132 @@ PROFILE = ("PS3.15 Annex E Basic Application Level Confidentiality Profile; Reta
 # compute the age and dropped.
 KEPT_ATTRIBUTES = {"(0010,0040)": "PatientSex", "(0010,1010)": "PatientAge"}
 MINOR_IN_YEARS = "age of a minor in whole years only (header PatientAge): the months are unknown"
-AGE_UNKNOWN = "age unknown: the dentition check relies on the image alone"
-AGE_NO_UNIT = "header PatientAge without a unit: under 18 read as years (a minor whatever the unit), else unknown"
-AGE_UNREADABLE = "header PatientAge present but unreadable: the age is unknown"     # status 'unreadable'
+AGE_UNKNOWN = "age unknown: the dentition check relies on the image alone"          # no age data at all
+AGE_NO_UNIT = ("header PatientAge without a unit (years or months?): under the adult age (dentition_adult_age_years) "
+               "a minor's age whatever the unit, from it on unreadable - a device profile verified for it reads it as "
+               "years")
+AGE_DEVICE_RULE = ("header PatientAge without a unit read as years by a device profile "
+                   "(patient_age.unitless_number_is_years)")
+AGE_UNREADABLE = "header PatientAge present but unreadable"                         # status 'unreadable'
+AGE_BIRTH_UNREADABLE = ("header birth date present but no age at the study follows from it (only YYYYMMDD, "
+                        "YYYY-MM-DD and YYYY.MM.DD read, not after the study, and the study's date is needed)")
+AGE_BIRTH_IMPLAUSIBLE = ("header birth date gives an age over the plausible maximum (age_plausible_max_years - a "
+                         "placeholder date?): not used")
+AGE_CONFLICT = ("the birth date and PatientAge give ages on different sides of the adult age "
+                "(dentition_adult_age_years): unreadable")
+AGE_IMPLAUSIBLE = "age over the plausible maximum (age_plausible_max_years): read as unreadable"
+AGE_UNVERIFIED = ("age not recorded by an earlier version and its export is not there to read again: unverified - it "
+                  "blocks the numbering until the study is anonymised again or the doctor gives the age")
+AGE_DEIDENTIFIED = ("the export was de-identified elsewhere (Patient Identity Removed or a De-identification Method): "
+                    "its age is gone - unverified, it blocks the numbering until the original export is anonymised or "
+                    "the doctor gives the age")
+# the texts earlier versions wrote into manifests (dentalct migrate reads old manifests by them)
+OLD_AGE_WARNINGS = {"header PatientAge without a unit: under 18 read as years (a minor whatever the unit), else "
+                    "unknown": AGE_NO_UNIT,
+                    "header PatientAge present but unreadable: the age is unknown": AGE_UNREADABLE}
+AGE_WARNINGS = (AGE_UNKNOWN, MINOR_IN_YEARS, AGE_NO_UNIT, AGE_UNREADABLE, AGE_BIRTH_UNREADABLE, AGE_BIRTH_IMPLAUSIBLE,
+                AGE_CONFLICT, AGE_IMPLAUSIBLE, AGE_UNVERIFIED, AGE_DEVICE_RULE, AGE_DEIDENTIFIED, *OLD_AGE_WARNINGS)
+# where the sidecar's age came from (the share guard accepts these and nothing else)
+AGE_SOURCES = ("birth_and_study_dates", "header_patient_age", "header_patient_age_device_rule")
 
 
 class SidecarError(ValueError):
-    """A file where the anonymiser's sidecar belongs that is not a ct_volume.v2 sidecar; the text names the file
+    """A file where the anonymiser's sidecar belongs that is not a ct_volume.v3 sidecar; the text names the file
     only when its name is a study ID (a pseudonym)."""
 
 
 class OldSidecarError(SidecarError):
-    """A sidecar of an earlier format (``ct_volume.v1``): ``dentalct migrate`` first."""
+    """A sidecar of an earlier format (``ct_volume.v1``, ``ct_volume.v2``): ``dentalct migrate`` first."""
 
 
 class ForeignSidecarError(SidecarError):
     """A JSON file in the sidecar's place that the anonymiser did not write (or that does not read)."""
 
 
-def _date(s: str) -> dt.date | None:
-    try:
-        return dt.datetime.strptime(str(s).strip()[:8], "%Y%m%d").date()
-    except ValueError:
-        return None
+# the birth date forms read (the decision of 08.11.2026): DICOM's DA and the unambiguous forms with the four-digit year
+# first; 12.03.1985 and the like are not guessed
+_BIRTH_FORMS = (re.compile(r"^(\d{4})(\d{2})(\d{2})$"), re.compile(r"^(\d{4})-(\d{2})-(\d{2})$"),
+                re.compile(r"^(\d{4})\.(\d{2})\.(\d{2})$"))
 
 
-def age_string(birth_date: str, study_date: str, dicom_age: str = "") -> str:
-    """DICOM AS age at the study: years from 18 on, months below.  From the birth and study dates when both
-    are valid, else the header's PatientAge as it is; '' when neither is known."""
-    b, s = _date(birth_date), _date(study_date)
-    if b and s and s >= b:
-        years = s.year - b.year - ((s.month, s.day) < (b.month, b.day))
-        if years >= ADULT_YEARS:
-            return f"{years:03d}Y"
-        months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)
-        return f"{months:03d}M"
-    return header_age(dicom_age)[0]
+def birth_day(text) -> dt.date | None:
+    """A birth date as the header may write it: ``YYYYMMDD``, ``YYYY-MM-DD`` or ``YYYY.MM.DD``; None otherwise."""
+    s = str(text or "").strip()
+    for rx in _BIRTH_FORMS:
+        m = rx.match(s)
+        if m:
+            try:
+                return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                return None
+    return None
 
 
-def header_age(text) -> tuple[str, list[str]]:
-    """The header's PatientAge as an AS string, read leniently (m5): ``17Y``, ``17 Y``, ``0017Y``, ``15 years``,
-    ``17yrs`` -> ``017Y``; a fraction of a year under 18 in months (``1.5Y`` -> ``018M``).  A number without a unit
-    is a minor's age whatever its unit when it is under 18 (kept in years, with a warning) and unknown otherwise
-    (34 could be months); text that reads as no age is unknown, with a warning."""
+def age_string(birth_date: str, study_date: str) -> str:
+    """DICOM AS age at the study from the birth and study dates: years from 18 on, months below; '' when the dates
+    do not give one (either missing or unreadable, or the birth after the study)."""
+    from .anchor import study_day
+
+    b, s = birth_day(birth_date), study_day(study_date)
+    if b is None or s is None or s < b:
+        return ""
+    years = s.year - b.year - ((s.month, s.day) < (b.month, b.day))
+    if years >= ADULT_YEARS:
+        return f"{years:03d}Y"
+    months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)
+    return f"{months:03d}M"
+
+
+def _loose(text) -> tuple[float, str] | None:
     t = re.sub(r"\s+", " ", str(text or "").strip().upper())
-    if not t:
-        return "", []
     m = LOOSE_AGE.match(t)
-    if not m:
-        return "", [AGE_UNREADABLE]
-    n, unit = float(m.group(1).replace(",", ".")), (m.group(2) or "")[:1]
+    return (float(m.group(1).replace(",", ".")), (m.group(2) or "")[:1]) if m else None
+
+
+def header_age(text, unitless_years: bool = False, max_years: float | None = None,
+               adult_years: float = ADULT_YEARS) -> tuple[str, list[str], str]:
+    """The header's PatientAge as an AS string, read leniently (m5): ``17Y``, ``17 Y``, ``0017Y``, ``15 years``,
+    ``17yrs`` -> ``017Y``; a fraction of a year under 18 in months (``1.5Y`` -> ``018M``).  Returns ``(age,
+    warnings, state)``, state ``absent`` (no PatientAge), ``ok``, ``unreadable`` (text that reads as no age, or an age
+    over ``max_years``) or, for a number without a unit (the user's decision of 08.11.2026): ``unitless_minor`` under
+    ``adult_years`` - a minor's age whatever its unit, kept in whole years - and ``unitless`` from it on (34 may be
+    months: unreadable); ``unitless_years`` (a device profile verified for it) reads it as years (``device_rule``)."""
+    if not str(text or "").strip():
+        return "", [], "absent"
+    lo = _loose(text)
+    if lo is None:
+        return "", [AGE_UNREADABLE], "unreadable"
+    n, unit = lo
     if not unit:
-        return (f"{int(n):03d}Y" if n < ADULT_YEARS else ""), [AGE_NO_UNIT]
+        if not unitless_years:
+            if n < adult_years:
+                return f"{int(n):03d}Y", [AGE_NO_UNIT], "unitless_minor"
+            return "", [AGE_NO_UNIT], "unitless"
+        age, warnings, state = header_age(f"{lo[0]:g}Y", max_years=max_years, adult_years=adult_years)
+        return age, ([AGE_DEVICE_RULE] if state == "ok" else warnings), ("device_rule" if state == "ok" else state)
     if unit == "Y" and n < ADULT_YEARS and not n.is_integer():
         unit, n = "M", n * 12                       # below 18 the months are what the profile keeps
     if int(n) > 999:
-        return "", [AGE_UNREADABLE]
-    return f"{int(n):03d}{unit}", []
+        return "", [AGE_UNREADABLE], "unreadable"
+    age = f"{int(n):03d}{unit}"
+    if max_years is not None and age_years(age) > max_years:
+        return "", [AGE_IMPLAUSIBLE], "unreadable"
+    return age, [], "ok"
+
+
+def _unitless_sides(n: float, adult: float, max_years: float) -> set[bool]:
+    """Which sides of the adult age (True = a minor) a number without a unit may stand for: ``n`` years and ``n``
+    months, each if it is plausible; both sides when neither is (then nothing contradicts the dates)."""
+    sides = {r < adult for r in (n, n / 12) if r <= max_years}
+    return sides or {True, False}
+
+
+def age_limits(params=None) -> tuple[float, float]:
+    """``(plausible maximum, adult age)`` in years from the parameters (the package's configuration by default)."""
+    from .params import load_params
+
+    P = params or load_params()
+    return float(P["age_plausible_max_years"]), float(P["dentition_adult_age_years"])
 
 
 def age_years(age: str | None) -> float | None:
@@ -122,29 +203,57 @@ def sex_code(sex: str) -> str:
     return s if s in SEXES else ""
 
 
-def characteristics(hdr, study_date: str) -> dict:
-    """Retain Patient Characteristics for one study: ``{"sex", "age", "age_source", "age_status", "warnings"}``.
-    The age is computed from the birth and study dates (``age_source`` ``birth_and_study_dates``), else taken from
-    the header's PatientAge (``header_patient_age``); a minor's header age in whole years is kept as it is, with a
-    warning, since its months are unknown (R-ANON-01 wants months below 18).  ``age_status``: ``known``,
-    ``unreadable`` (a PatientAge that reads as no age - it blocks the numbering, the decision of 08.11.2026) or
-    ``unknown`` (no age at all, or a number without a unit from 18 on, which may be months)."""
+def characteristics(hdr, study_date: str, params=None, unitless_years: bool = False) -> dict:
+    """Retain Patient Characteristics for one study: ``{"sex", "age", "age_source", "age_status", "warnings"}``
+    (the user's decisions of 08.11.2026).  The age comes from the birth and study dates (``age_source``
+    ``birth_and_study_dates``), else from the header's PatientAge (``header_patient_age``); a minor's header age in
+    whole years is kept, with a warning, since its months are unknown (R-ANON-01 wants months below 18).
+    ``age_status`` ``unknown`` only when the header has neither a birth date nor a PatientAge; with either and no
+    unambiguous age at the study, ``unreadable``: a PatientAge that does not read, a number without a unit from 18
+    on (under 18 it is a minor's age whatever its unit, kept in whole years with both warnings; ``unitless_years``: a
+    device profile verified that this device writes years - ``age_source`` ``header_patient_age_device_rule``), a
+    birth date that does not read or lies after the study (then PatientAge decides, if it reads), the two on
+    different sides of 18 (``dentition_adult_age_years``; a number without a unit stands for each side its years and
+    its months may be), an age over ``age_plausible_max_years`` (a placeholder birth date like 1900-01-01 gives 126
+    years)."""
     def g(k):
         v = getattr(hdr, k, "") if hdr is not None else ""
         return str(v or "").strip()
 
+    max_years, adult = age_limits(params)
     sex = sex_code(g("PatientSex"))
-    age, source = age_string(g("PatientBirthDate"), study_date), "birth_and_study_dates"
-    warnings = []
-    if not age:
-        (age, warnings), source = header_age(g("PatientAge")), "header_patient_age"
-    status = "known" if age else "unreadable" if AGE_UNREADABLE in warnings else "unknown"
-    if not age:
-        source = None
-        warnings.append(AGE_UNKNOWN)
-    elif source == "header_patient_age" and age.endswith("Y") and age_years(age) < ADULT_YEARS:
-        warnings.append(MINOR_IN_YEARS)
-    return {"sex": sex, "age": age, "age_source": source, "age_status": status, "warnings": warnings}
+    birth = g("PatientBirthDate")
+    d_age = age_string(birth, study_date) if birth else ""
+    d_state = "absent" if not birth else "ok" if d_age else "unreadable"
+    if d_state == "ok" and age_years(d_age) > max_years:
+        d_age, d_state = "", "implausible"
+    h_age, h_warn, h_state = header_age(g("PatientAge"), unitless_years=unitless_years, max_years=max_years,
+                                        adult_years=adult)
+
+    def out(age, source, status, warnings):
+        return {"sex": sex, "age": age, "age_source": source, "age_status": status, "warnings": warnings}
+
+    if d_state == "ok":
+        minor = age_years(d_age) < adult
+        if h_state in ("ok", "device_rule", "unitless_minor"):
+            conflict = minor != (age_years(h_age) < adult)      # a number without a unit under 18: a minor's
+        elif h_state == "unitless":
+            conflict = minor not in _unitless_sides(_loose(g("PatientAge"))[0], adult, max_years)
+        else:
+            conflict = False
+        if conflict:
+            return out("", None, "unreadable", [AGE_CONFLICT])
+        return out(d_age, "birth_and_study_dates", "known", [])
+    warnings = {"unreadable": [AGE_BIRTH_UNREADABLE], "implausible": [AGE_BIRTH_IMPLAUSIBLE]}.get(d_state, [])
+    if h_state in ("ok", "device_rule", "unitless_minor"):
+        warnings += h_warn
+        if h_age.endswith("Y") and age_years(h_age) < ADULT_YEARS:
+            warnings.append(MINOR_IN_YEARS)
+        source = "header_patient_age_device_rule" if h_state == "device_rule" else "header_patient_age"
+        return out(h_age, source, "known", warnings)
+    if d_state == "absent" and h_state == "absent":
+        return out("", None, "unknown", [AGE_UNKNOWN])
+    return out("", None, "unreadable", warnings + h_warn)
 
 
 def _text(v) -> str | None:
@@ -195,9 +304,9 @@ def _shown(p: Path) -> str:
 
 
 def read_sidecar(image_path: str | Path, foreign_ok: bool = False) -> dict | None:
-    """The sidecar of a volume, or None when there is none.  A file in its place that is not a ct_volume.v2
-    sidecar raises instead of reading as no sidecar (its age would be dropped): ``ct_volume.v1`` counted the days
-    from the first CBCT and waits for ``dentalct migrate`` (``OldSidecarError``); anything else is not the
+    """The sidecar of a volume, or None when there is none.  A file in its place that is not a ct_volume.v3
+    sidecar raises instead of reading as no sidecar (its age would be dropped): an earlier format waits for
+    ``dentalct migrate`` (``OldSidecarError``: v1 days, v2 age statuses); anything else is not the
     anonymiser's (``ForeignSidecarError``) - read as no sidecar only with ``foreign_ok`` (a phantom's or an open
     dataset's volume, whose neighbours may be a converter's JSON; never a clinic study's)."""
     p = sidecar_path(image_path)
@@ -230,10 +339,19 @@ def sidecar_version(path: str | Path) -> str | None:
     return v if isinstance(v, str) else None
 
 
-def patient_age(meta: dict | None) -> tuple[str | None, str | None, str | None]:
-    """``(age, source, status)`` of a study from its sidecar, for the dentition check: the age (DICOM AS) or None,
-    ``"sidecar"`` when the age came from it, and ``age_status`` (None without a sidecar)."""
+def patient_age(meta: dict | None, doctor_age: str | None = None,
+                clinic: bool = False) -> tuple[str | None, str | None, str | None]:
+    """``(age, source, status)`` of a study for the dentition check: the sidecar's age (DICOM AS, source
+    ``"sidecar"``) and ``age_status`` (None without a sidecar); where the sidecar has no age, the doctor's age
+    (``doctor_age``, a record that holds for this volume: source ``"doctor"``, status ``known``) - it never
+    overrides an age that read from the header.  A clinic study (``clinic``) without its sidecar: status
+    ``no_sidecar``, which blocks the numbering - nothing shows whether its header had an age, and the doctor's age is
+    for a study whose sidecar says it has none (recheck N2)."""
+    if meta is None and clinic:
+        return None, None, NO_SIDECAR
     p = (meta or {}).get("patient") or {}
     age = p.get("age") or None
     status = p.get("age_status") if meta is not None else None
+    if age is None and doctor_age and AGE.match(str(doctor_age)):
+        return doctor_age, "doctor", "known"
     return age, ("sidecar" if age else None), status

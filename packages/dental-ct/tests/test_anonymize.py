@@ -107,7 +107,7 @@ def test_days_count_from_the_anchor_set_by_the_first_registered_study(tmp_path, 
     assert manifest == want
     for f, days in want.items():
         doc = json.loads((share / f.replace(".nii.gz", ".json")).read_text())
-        assert doc["schema_version"] == "ct_volume.v2" and doc["days_from_anchor"] == int(days)
+        assert doc["schema_version"] == "ct_volume.v3" and doc["days_from_anchor"] == int(days)
         assert "days_from_first_cbct" not in doc and not {"20260310", "2026-03-10"} & set(json.dumps(doc).split('"'))
 
 
@@ -222,7 +222,7 @@ def test_phi_audit_keeps_only_sex_age_and_intervals(tmp_path, small_raw):
     want_days = str((dt.date(2025, 3, 1) - dt.date(2024, 1, 15)).days)
     for f, row in manifest.items():
         sc = side[f]
-        assert sc["schema_version"] == "ct_volume.v2" and sc["study_id"] == f.removesuffix(".nii.gz")
+        assert sc["schema_version"] == "ct_volume.v3" and sc["study_id"] == f.removesuffix(".nii.gz")
         assert sc["deidentification"]["defaced"] is False
         assert (sc["patient"]["sex"] or "", sc["patient"]["age"] or "") == (row["sex"], row["age"])
         case = case_of[f]
@@ -247,14 +247,17 @@ def test_phi_audit_keeps_only_sex_age_and_intervals(tmp_path, small_raw):
     assert b"19900620" not in priv and b"20160402" not in priv
 
 
-@pytest.mark.parametrize("birth, study, header, want", [
-    ("19900620", "20240115", "", "033Y"), ("20080310", "20260310", "", "018Y"), ("20080311", "20260310", "", "215M"),
-    ("20260101", "20260310", "", "002M"), ("", "20260310", "012W", "012W"), ("", "", "", ""),
-    ("20300101", "20260310", "", ""), ("bad", "20260310", "abc", "")])
-def test_age_at_the_study(birth, study, header, want):
+@pytest.mark.parametrize("birth, study, want", [
+    ("19900620", "20240115", "033Y"), ("20080310", "20260310", "018Y"), ("20080311", "20260310", "215M"),
+    ("20260101", "20260310", "002M"), ("", "20260310", ""), ("19900620", "", ""), ("20300101", "20260310", ""),
+    ("bad", "20260310", ""),
+    # the forms read (08.11.2026): DICOM's DA and the four-digit year first; 20.06.1990 is not guessed
+    ("1990-06-20", "20240115", "033Y"), ("1990.06.20", "20240115", "033Y"), ("20.06.1990", "20240115", ""),
+    ("06/20/1990", "20240115", ""), ("19900230", "20240115", ""), ("199006201200", "20240115", "")])
+def test_age_at_the_study(birth, study, want):
     from dentalct.volmeta import age_string, age_years
 
-    assert age_string(birth, study, header) == want
+    assert age_string(birth, study) == want
     if want.endswith("Y"):
         assert age_years(want) == float(int(want[:3]))
     assert age_years("119M") == pytest.approx(119 / 12) and age_years("") is None
@@ -453,7 +456,9 @@ def test_console_and_outputs_name_no_case(tmp_path, small_raw, monkeypatch):
 
 
 @pytest.mark.parametrize("fields, want", [
-    ({"PatientBirthDate": "20080311", "PatientAge": "018Y"}, ("215M", "birth_and_study_dates", [])),
+    # dates and PatientAge on different sides of 18: no unambiguous age (08.11.2026)
+    ({"PatientBirthDate": "20080311", "PatientAge": "018Y"}, ("", None, ["AGE_CONFLICT"])),
+    ({"PatientBirthDate": "20080311", "PatientAge": "017Y"}, ("215M", "birth_and_study_dates", [])),
     ({"PatientAge": "015Y"}, ("015Y", "header_patient_age", ["MINOR_IN_YEARS"])),
     ({"PatientAge": "200M"}, ("200M", "header_patient_age", [])),
     ({"PatientAge": "045Y"}, ("045Y", "header_patient_age", [])),
@@ -462,19 +467,39 @@ def test_console_and_outputs_name_no_case(tmp_path, small_raw, monkeypatch):
     ({"PatientAge": "17Y"}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),       # m5: not padded
     ({"PatientAge": " 17 y "}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),
     ({"PatientAge": "150 M"}, ("150M", "header_patient_age", [])),
-    ({"PatientAge": "15"}, ("015Y", "header_patient_age", ["AGE_NO_UNIT", "MINOR_IN_YEARS"])),
-    ({"PatientAge": "34"}, ("", None, ["AGE_NO_UNIT", "AGE_UNKNOWN"])),                # 34 may be months
+    ({"PatientAge": "15"}, ("015Y", "header_patient_age", ["AGE_NO_UNIT", "MINOR_IN_YEARS"])),  # a minor's either way
+    ({"PatientAge": "17"}, ("017Y", "header_patient_age", ["AGE_NO_UNIT", "MINOR_IN_YEARS"])),
+    ({"PatientAge": "18"}, ("", None, ["AGE_NO_UNIT"])),                               # from 18: years or months?
+    ({"PatientAge": "34"}, ("", None, ["AGE_NO_UNIT"])),                               # 34 may be months
     ({"PatientAge": "0017Y"}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),     # the recheck's forms
     ({"PatientAge": "15 years"}, ("015Y", "header_patient_age", ["MINOR_IN_YEARS"])),
     ({"PatientAge": "15 Y."}, ("015Y", "header_patient_age", ["MINOR_IN_YEARS"])),
     ({"PatientAge": "17yrs"}, ("017Y", "header_patient_age", ["MINOR_IN_YEARS"])),
     ({"PatientAge": "1.5Y"}, ("018M", "header_patient_age", [])),                      # under 18: in months
-    ({"PatientAge": "1234Y"}, ("", None, ["AGE_UNREADABLE", "AGE_UNKNOWN"])),
-    ({"PatientAge": "about fifteen"}, ("", None, ["AGE_UNREADABLE", "AGE_UNKNOWN"])),
+    ({"PatientAge": "1234Y"}, ("", None, ["AGE_UNREADABLE"])),
+    ({"PatientAge": "about fifteen"}, ("", None, ["AGE_UNREADABLE"])),
+    ({"PatientAge": "126Y"}, ("", None, ["AGE_IMPLAUSIBLE"])),                         # over the plausible maximum
+    ({"PatientAge": "100Y"}, ("100Y", "header_patient_age", [])),                      # the maximum itself is plausible
+    ({"PatientBirthDate": "19000101"}, ("", None, ["AGE_BIRTH_IMPLAUSIBLE"])),          # a placeholder: 126 years
+    ({"PatientBirthDate": "19260310"}, ("100Y", "birth_and_study_dates", [])),          # the maximum itself: plausible
+    ({"PatientBirthDate": "19250310"}, ("", None, ["AGE_BIRTH_IMPLAUSIBLE"])),          # 101 years
+    ({"PatientBirthDate": "19000101", "PatientAge": "034Y"}, ("034Y", "header_patient_age", ["AGE_BIRTH_IMPLAUSIBLE"])),
+    ({"PatientBirthDate": "1980-01-01"}, ("046Y", "birth_and_study_dates", [])),
+    ({"PatientBirthDate": "01.01.1980"}, ("", None, ["AGE_BIRTH_UNREADABLE"])),        # not guessed
+    ({"PatientBirthDate": "01.01.1980", "PatientAge": "046Y"},
+     ("046Y", "header_patient_age", ["AGE_BIRTH_UNREADABLE"])),
+    ({"PatientBirthDate": "20300101"}, ("", None, ["AGE_BIRTH_UNREADABLE"])),          # after the study
+    ({"PatientBirthDate": "19800101", "PatientAge": "15"}, ("", None, ["AGE_CONFLICT"])),   # a minor whatever the unit
+    ({"PatientBirthDate": "20200101", "PatientAge": "15"}, ("074M", "birth_and_study_dates", [])),  # both a minor's
+    ({"PatientBirthDate": "19800101", "PatientAge": "34"}, ("046Y", "birth_and_study_dates", [])),
+    ({"PatientBirthDate": "19800101", "PatientAge": "150"}, ("", None, ["AGE_CONFLICT"])),  # only 150 months plausible
+    ({"PatientBirthDate": "19800101", "PatientAge": "1500"}, ("046Y", "birth_and_study_dates", [])),  # no reading is
     ({}, ("", None, ["AGE_UNKNOWN"]))])
 def test_patient_characteristics(fields, want):
-    """The dates win over the header's age; a minor's age known only in whole years is kept with a warning; an
-    age without a unit is a minor's under 18, else unknown."""
+    """The decisions of 08.11.2026: the dates win over the header's age when both read and agree on the side of 18;
+    a minor's age known only in whole years is kept with a warning; 'unknown' only without any age data - age data
+    from which no unambiguous age follows is 'unreadable' (a number without a unit, a birth date in another form or
+    after the study, the two on different sides of 18, an age over the plausible maximum)."""
     from types import SimpleNamespace
 
     from dentalct import volmeta
@@ -483,7 +508,8 @@ def test_patient_characteristics(fields, want):
     pc = volmeta.characteristics(hdr, "20260310")
     assert (pc["age"], pc["age_source"], pc["warnings"]) == (want[0], want[1],
                                                                [getattr(volmeta, w) for w in want[2]])
-    assert pc["sex"] == "M" and volmeta.characteristics(None, "20260310")["age"] == ""
+    assert pc["age_status"] == ("known" if want[0] else "unknown" if not fields else "unreadable")
+    assert pc["sex"] == "M" and volmeta.characteristics(None, "20260310")["age_status"] == "unknown"
 
 
 def test_predict_carries_the_sidecar(tmp_path, monkeypatch, phantom):

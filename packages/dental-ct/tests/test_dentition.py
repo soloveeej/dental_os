@@ -793,23 +793,23 @@ def test_the_mesh_gate_itself_refuses(tmp_path, permanent):
 
 
 def test_an_age_that_arrives_after_predict_is_checked(tmp_path, monkeypatch, permanent):
-    """S-4 (recheck): predict ran without the sidecar (age unknown, no sign: the usual mask); the sidecar of the
-    12-year-old is put next to the outputs afterwards - analyze and meshes check the age, block, and predict's files
-    lose their numbers."""
+    """S-4 (recheck): predict ran while the age was unknown (no age data in the sidecar, no sign: the usual mask);
+    the sidecar of the 12-year-old is put next to the outputs afterwards - analyze and meshes check the age, block,
+    and predict's files lose their numbers.  (Without any sidecar a clinic volume blocks at once: recheck N2.)"""
     import shutil
 
-    from dentalct import cli, volmeta
+    from dentalct import cli
 
     _fake_model(permanent, monkeypatch)
     (tmp_path / "in").mkdir()
-    inp = _write_input(permanent, tmp_path / "in", "150M")
-    side = volmeta.sidecar_path(inp)
-    shutil.move(side, tmp_path / "kept.json")                        # predict runs without it
+    (tmp_path / "later").mkdir()
+    later = _write_input(permanent, tmp_path / "later", "150M")      # the 12-year-old's sidecar, arriving later
+    inp = _write_input(permanent, tmp_path / "in", None)             # predict runs with no age data
     out = tmp_path / "p"
     assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out)]) == 0
     seg = json.loads((out / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
     assert seg["mask_variant"] == "fdi" and seg["qa"]["dentition"]["age"]["value"] is None
-    shutil.copy(tmp_path / "kept.json", out / "ABCDEFGH_cbct.json")   # what the "age unknown" line invites
+    shutil.copy(later.with_name("ABCDEFGH_cbct.json"), out / "ABCDEFGH_cbct.json")
     labels = out / "ABCDEFGH_cbct_labels.nii.gz"
     assert cli.main(["meshes", "--labels", str(labels), "--out", str(tmp_path / "m")]) == 2
     assert cli.main(["analyze", "--image", str(out / "ABCDEFGH_cbct_image.nii.gz"), "--labels", str(labels),
@@ -914,7 +914,7 @@ def test_an_unreadable_header_age_blocks_like_a_minor(tmp_path, monkeypatch, per
     a = json.loads((tmp_path / "a" / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
     assert a["blocked"]["rule"] == "3.6" and a["qa"]["dentition"]["age"]["status"] == "unreadable"
     report = (tmp_path / "a" / "ABCDEFGH_cbct_report.html").read_text(encoding="utf-8")
-    assert "не читається" in report
+    assert "однозначного віку на дату знімка з них не виходить" in report
     assert_no_tooth_number(out)
     assert_no_tooth_number(tmp_path / "a")
     # the same image with a numbered map edited in a viewer: meshes checks it again, with the sidecar's status

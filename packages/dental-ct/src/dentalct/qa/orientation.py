@@ -70,7 +70,9 @@ def match_profile(device: dict | None, profiles: list[dict]) -> dict | None:
     if not man or not mod:
         return None
     for prof in profiles:
-        m = prof.get("match") or {}
+        m = prof.get("match") if isinstance(prof, dict) else None
+        if not isinstance(m, dict):
+            continue                              # no header strings: matches nothing (check-config refuses it)
         pm, pmod = norm(m.get("manufacturer")), norm(m.get("model"))
         if "verify" in (pm, pmod) or not pm or not pmod:
             continue
@@ -103,9 +105,12 @@ def lr_verified(profile: dict | None) -> bool:
     covers, and a ``match`` that pins that path - the software version of the export (the decision of 06.11 names
     the device *and* the export path: a profile without the version would trust every export of the device, S-5);
     ``verify`` is no value."""
-    o = (profile or {}).get("orientation") or {}
-    v = o.get("lr_phantom_test") or {}
-    m = (profile or {}).get("match") or {}
+    def mapping(v):
+        return v if isinstance(v, dict) else {}
+
+    o = mapping(mapping(profile).get("orientation"))
+    v = mapping(o.get("lr_phantom_test"))
+    m = mapping(mapping(profile).get("match"))
     return bool(o.get("lr_header_verified")) and v.get("result") == "passed" and bool(v.get("record")) and \
         _set(v.get("export_path")) and all(_set(m.get(k)) for k in ("manufacturer", "model", "software_versions"))
 
@@ -116,11 +121,16 @@ def profile_errors(directory=None) -> list[str]:
     version that pin it)."""
     out = []
     for prof in load_profiles(directory):
-        o = prof.get("orientation") or {}
+        m = prof.get("match")
+        if not isinstance(m, dict) or not all(v is None or isinstance(v, str) for v in m.values()):
+            out.append(f"devices/{prof.get('_file')}: match must be a mapping of header strings (manufacturer, model, "
+                       "software_versions)")
+        o = prof.get("orientation") if isinstance(prof.get("orientation"), dict) else {}
         if o.get("lr_header_verified") and not lr_verified(prof):
             out.append(f"devices/{prof.get('_file')}: lr_header_verified without a passed phantom test, its record, "
                        "its export path and match strings (manufacturer, model, software_versions) that pin that path")
-        if (o.get("lr_phantom_test") or {}).get("result") not in ("passed", "failed", "not_done"):
+        if not isinstance(o.get("lr_phantom_test"), dict) or \
+                o["lr_phantom_test"].get("result") not in ("passed", "failed", "not_done"):
             out.append(f"devices/{prof.get('_file')}: lr_phantom_test.result must be passed, failed or not_done")
     return out
 

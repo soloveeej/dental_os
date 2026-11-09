@@ -318,7 +318,7 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
     pat = doc.get("patient") or {}
     if not isinstance(pat, dict) or set(pat) - _PATIENT_KEYS or pat.get("sex") not in (*volmeta.SEXES, None) or \
             not (pat.get("age") is None or volmeta.AGE.match(str(pat.get("age")))) or \
-            pat.get("age_source") not in ("birth_and_study_dates", "header_patient_age", None) or \
+            pat.get("age_source") not in (*volmeta.AGE_SOURCES, None) or \
             pat.get("age_status") not in volmeta.AGE_STATUSES or \
             (pat.get("age_status") == "known") != (pat.get("age") is not None):
         bad.append("the patient's fields (only sex and age)")
@@ -355,11 +355,12 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
         if bad else []
 
 
-# the warnings the anonymiser writes (anonymize.py), joined by "; ": anything else in the manifest is foreign text
+# the warnings the anonymiser writes (anonymize.py), joined by "; ": anything else in the manifest is foreign text;
+# the age warnings are this version's (volmeta.AGE_WARNINGS without the earlier texts: dentalct migrate first)
+_AGE_WARNINGS = [w for w in volmeta.AGE_WARNINGS if w not in volmeta.OLD_AGE_WARNINGS]
 _WARNING = (r"(?:\d+ 3D series in one study; the largest was taken|unusual voxel size \[[0-9., e\-]+\] mm|"
             r"large field of view: the face is in the volume, never publish it|"
-            + re.escape(volmeta.AGE_UNKNOWN) + "|" + re.escape(volmeta.MINOR_IN_YEARS) + "|"
-            + re.escape(volmeta.AGE_NO_UNIT) + "|" + re.escape(volmeta.AGE_UNREADABLE) + ")")
+            + "|".join(re.escape(w) for w in _AGE_WARNINGS) + ")")
 _WARNINGS = re.compile(rf"^(?:{_WARNING}(?:; {_WARNING})*)?$")
 
 
