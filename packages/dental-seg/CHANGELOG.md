@@ -7,7 +7,10 @@
 - `dentalseg candidate-split --expect`: exits 4 when the fingerprints the frozen split lacked alone explain the
   difference. The rebuilt split then replaces the frozen one; any other difference still exits 3.
 - Run 2-2, step 5 passes the zips to the leakage check, and steps 6–9 use the split that step 5 built.
-- Tests: the zips in the leakage check; exits 0, 3 and 4 of `candidate-split`.
+- `alignerseg synth --format teeth3ds-zip --mislabel-test N`: test scans whose labels are mirrored left to right,
+  which the import rejects. Run 2-2's smoke run uses one, so it now covers this path.
+- Tests: the zips in the leakage check; exits 0, 3 and 4 of `candidate-split`; the import rejects the
+  mislabelled test scan, which stays in the official test list.
 
 ## 0.2.0.dev0 — the work of 6–8.11 brought into the monorepo (8.11.2026)
 

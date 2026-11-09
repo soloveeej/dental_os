@@ -339,10 +339,14 @@ def write_poseidon3d_zip(path, n_cases: int = 12, seed: int = 0, encoding: str =
 
 
 def write_teeth3ds_archives(out_dir, n_patients: int = 8, seed: int = 0, spacing: float = 0.6,
-                            orientation: str = "random", parts: int = 2) -> list[str]:
+                            orientation: str = "random", parts: int = 2, mislabel_test: int = 0) -> list[str]:
     """Synthetic scans packed like the Teeth3DS+ download: ``zips/data_part_<k>.zip`` holding
     ``<jaw>/<ID>/<ID>_<jaw>.obj`` (vertex colours, a few unreferenced vertices) + ``.json`` with
-    FDI labels per vertex, and ``split/training_*.txt`` / ``testing_*.txt`` like the official split."""
+    FDI labels per vertex, and ``split/training_*.txt`` / ``testing_*.txt`` like the official split.
+
+    ``mislabel_test``: so many test scans get labels mirrored left to right, which the import's quality check
+    rejects ("on the wrong side of the midline"), like the real test scans the import excludes: they stay in the
+    official test list and live only in the zips (pod run 2-2, D-55)."""
     import zipfile
 
     out_dir = Path(out_dir)
@@ -359,6 +363,11 @@ def write_teeth3ds_archives(out_dir, n_patients: int = 8, seed: int = 0, spacing
                 V, F, cls_v, _ = generate_jaw(jaw, rng, spacing=spacing)
                 Vs, _ = to_scanner_frame(V, jaw, rng, orientation)
                 labels = class_to_fdi(cls_v, jaw)
+                if p % 3 == 2 and mislabel_test > 0:                         # a test scan the import will reject
+                    q = labels // 10
+                    q = np.select([q == 1, q == 2, q == 3, q == 4], [2, 1, 4, 3], q)   # left <-> right
+                    labels = np.where(labels > 0, q * 10 + labels % 10, 0).astype(labels.dtype)
+                    mislabel_test -= 1
                 extra = rng.uniform(-20, 20, (int(rng.integers(3, 12)), 3))  # unreferenced, like the real files
                 Vall = np.concatenate([Vs, extra])
                 lab_all = np.concatenate([labels, np.zeros(len(extra), dtype=labels.dtype)])

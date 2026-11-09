@@ -86,3 +86,6 @@ After run 2-2's first attempt stopped at step 5 (D-55: check-leakage --zips; can
 - uv run pytest tests (repository): 31 passed. build_docs "all checks passed".
 - candidate-split on the pod's real fingerprints (lists and index from the failed run's archive; the 9 excluded test
   scans still without a fingerprint here): "same as the frozen split", exit 0.
+- Regression check on synthetic data (alignerseg synth --mislabel-test 1, import, official lists): check-leakage
+  without --zips "no fingerprint for 1 scans", exit 2 (the first attempt's failure); with --zips "content checked on
+  32 of 32 scans", exit 0. uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 380 passed, 25 skipped.

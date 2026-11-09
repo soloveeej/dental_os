@@ -244,7 +244,7 @@ cmd_pipeline() {
   step 3 "Дані Teeth3DS+"
   if ! is_done 3; then
     if [ "$SMOKE" = 1 ]; then
-      [ -f "$DATA/.synth" ] || { $AS synth --format teeth3ds-zip --patients 16 --spacing 0.7 --seed 5 --out "$DATA"; touch "$DATA/.synth"; }
+      [ -f "$DATA/.synth" ] || { $AS synth --format teeth3ds-zip --patients 16 --spacing 0.7 --seed 5 --mislabel-test 1 --out "$DATA"; touch "$DATA/.synth"; }
     elif [ ! -f "$DATA/zips/.complete" ]; then
       if [ "$OSF" = 1 ]; then
         $AS teeth3ds-download --out "$DATA/zips" --split-out "$DATA/split" --node "$OSF_NODE" --max-gb "${OSF_MAX_GB:-30}"

@@ -31,7 +31,7 @@ def _cmd_synth(a):
         return
     if a.format == "teeth3ds-zip":
         names = write_teeth3ds_archives(a.out, n_patients=a.patients, seed=a.seed, spacing=a.spacing,
-                                        orientation=a.orientation)
+                                        orientation=a.orientation, mislabel_test=a.mislabel_test)
         print(f"wrote {len(names)} synthetic scans as Teeth3DS-like zip parts to {a.out}")
         return
     if a.format == "poseidon3d":
@@ -496,6 +496,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--spacing", type=float, default=0.4)
     s.add_argument("--orientation", choices=["random", "mild", "none"], default="random")
+    s.add_argument("--mislabel-test", type=int, default=0,
+                   help="teeth3ds-zip: so many test scans with labels mirrored left to right, which the import rejects "
+                        "(they stay in the official test list, like the real ones)")
     s.set_defaults(func=_cmd_synth)
 
     s = sub.add_parser("download", help="resumable parallel download with checksum (datasets)")

@@ -50,6 +50,20 @@ def test_import_synthetic_archives(tmp_path):
         assert len(lab) == len(m.vertices)
 
 
+def test_a_mislabelled_test_scan_is_excluded_but_stays_in_the_official_test_list(tmp_path):
+    """Like the real test scans the import rejects (pod run 2-2, D-55): the scan lives only in the zips."""
+    names = write_teeth3ds_archives(tmp_path / "t3ds", n_patients=6, seed=3, spacing=0.9, mislabel_test=1)
+    zips = sorted((tmp_path / "t3ds" / "zips").glob("*.zip"))
+    s = import_teeth3ds(zips, tmp_path / "raw", tmp_path / "rep", split_dir=tmp_path / "t3ds" / "split",
+                        workers=2, render=False)
+    assert s["accepted"] == 11 and s["excluded"] == 1, s
+    assert any("wrong side of the midline" in r for r in s["top_exclusion_reasons"]), s
+    official_test = set((tmp_path / "t3ds" / "split" / "testing_upper.txt").read_text().split()) | \
+        set((tmp_path / "t3ds" / "split" / "testing_lower.txt").read_text().split())
+    rejected = [n for n in names if not (tmp_path / "raw" / n).exists()]
+    assert len(rejected) == 1 and rejected[0] in official_test
+
+
 class _FakeOSF(BaseHTTPRequestHandler):
     files = {}
 

@@ -689,3 +689,6 @@ training:
   exactly the frozen split.
 - Tests cover both paths: the zips in `check-leakage`, and exits 0, 3 and 4 of `candidate-split`.
 - Not checkable here: whether one of the 9 has a training copy, because their meshes exist only in the zips on the pod.
+- The smoke run now covers this path: `alignerseg synth --mislabel-test 1` writes one test scan with labels
+  mirrored left to right, which the import rejects. On it the old step 5 fails exactly as on the pod
+  ("no fingerprint for 1 scans", exit 2), and the fixed one passes (all 32 scans checked).
