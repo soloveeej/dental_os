@@ -79,6 +79,15 @@ def minimum_patients(misses: int) -> int:
     return n
 
 
+def eligible_for_acceptance(joint: dict[str, Any]) -> bool:
+    """Whether a joint of the findings may enter a test set of an acceptance criterion: not when
+    a read comes from a series without a cross-series partner (decision 2026-11-10, item 1:
+    swapped sides can create a miss or hide one) or from a 2D export (decision 2026-11-08,
+    item 2). The evaluation of stage (а) passes only such joints to ``ddwor_safety`` and to the
+    other acceptance metrics."""
+    return bool(joint.get("acceptance_eligible"))
+
+
 def ddwor_safety(joints: Iterable[tuple[str, str, str]], split: str = "external_test",
                  datasets: Iterable[str] = ()) -> dict[str, Any]:
     """joints: (patient, reference summary, model summary) per joint of the test. Returns the

@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.6.0",
+  "schema_version": "0.7.0",
   "generated_at": "2026-10-30T12:00:00+00:00",
   "software": {
     "name": "dental-tmj-mri",
@@ -570,7 +570,9 @@
       "needs_review": true,
       "review_reasons": [
         "laterality_not_confirmed"
-      ]
+      ],
+      "acceptance_eligible": true,
+      "acceptance_exclusions": []
     },
     {
       "side": "L",
@@ -1134,7 +1136,9 @@
       "review_reasons": [
         "laterality_not_confirmed",
         "non_reduction_may_reflect_submaximal_opening"
-      ]
+      ],
+      "acceptance_eligible": true,
+      "acceptance_exclusions": []
     }
   ],
   "red_flags_assessed": false,
@@ -1147,12 +1151,14 @@
     "en": "The side is determined from the image headers."
   },
   "models": {},
-  "rules_version": "0.5.0",
-  "rules_sha256": "e9f1772b9e7df2ded085b627ac3987506c7034cda3d73ff65f38726ac7462c1f",
+  "rules_version": "0.6.0",
+  "rules_sha256": "2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b",
   "rules_provisional_params": [
     "pb_line_landmark",
     "angle_uncertainty_deg",
     "angle_uncertainty_deg_aspect_assumed",
+    "cross_series_margin_min",
+    "cross_series_overlap_min_voxels",
     "apex_tolerance_mm",
     "translation_min_mm",
     "disc_motion_min_mm",

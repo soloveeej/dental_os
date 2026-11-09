@@ -109,7 +109,9 @@ series; DVC tracking.
    in different directions, is not processed unless a technical proof names one transform —
    the DICOM orientation and position tags of that series, or one DICOM slice of it with its
    pixels (`source.dicom_slice`), audited for PHI with the source and never written out — and
-   then that transform is used, the qform included (H3, ADR-0016, ADR-0017, ADR-0018); a side is taken from
+   then that transform is used, the qform included (H3, ADR-0016, ADR-0017, ADR-0018); a slice
+   given for a series whose header raises no stop proves it too, or stops it when it fits
+   neither transform (ADR-0019); a side is taken from
    coordinates only in a confirmed scanner space, so the crops of a whole head without one carry
    no side (ADR-0017). With `--ocr` the written
    pixels are screened and a suspected item is excluded; a 2D dataset passes the gate only after

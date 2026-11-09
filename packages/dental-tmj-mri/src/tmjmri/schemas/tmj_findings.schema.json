@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.6.0"},
+    "schema_version": {"const": "0.7.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -439,7 +439,7 @@
     },
     "joint": {
       "type": "object",
-      "required": ["side", "laterality_confirmed", "laterality_method", "disc_closed", "disc_open", "direction", "morphology", "condyle_mobility", "effusion", "bone_marrow", "osseous", "retrodiscal", "condyle_fossa_position", "lateral_pterygoid", "red_flags", "dc_tmd_candidates", "wilkes_imaging_estimate", "radiologist_reading_recommended", "limitations", "needs_review", "review_reasons"],
+      "required": ["side", "laterality_confirmed", "laterality_method", "disc_closed", "disc_open", "direction", "morphology", "condyle_mobility", "effusion", "bone_marrow", "osseous", "retrodiscal", "condyle_fossa_position", "lateral_pterygoid", "red_flags", "dc_tmd_candidates", "wilkes_imaging_estimate", "radiologist_reading_recommended", "limitations", "needs_review", "review_reasons", "acceptance_eligible", "acceptance_exclusions"],
       "additionalProperties": false,
       "properties": {
         "side": {"enum": ["L", "R"]},
@@ -485,7 +485,9 @@
         },
         "limitations": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
         "needs_review": {"type": "boolean"},
-        "review_reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}}
+        "review_reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "acceptance_eligible": {"type": "boolean", "description": "False when this joint must not enter a test set of an acceptance criterion: a read comes from a series without a performed cross-series comparison (decision 2026-11-10, item 1: swapped sides can create a miss or hide one), or from a 2D export whose pixels are assumed square (decision 2026-11-08, item 2)."},
+        "acceptance_exclusions": {"type": "array", "uniqueItems": true, "items": {"enum": ["series_without_cross_series_partner", "aspect_assumed_square"]}}
       }
     }
   }

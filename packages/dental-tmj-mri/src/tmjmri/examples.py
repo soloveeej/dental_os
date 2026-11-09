@@ -10,7 +10,8 @@ import json
 from pathlib import Path
 
 from .assemble import (ClinicalContext, ClosedSlice, JointInput, JointSpace, OpenSlice, SeriesLandmarks,
-                       assemble_joint, build_findings, flags_from_findings)
+                       SeriesPairCheck, assemble_joint, build_findings, flags_from_findings)
+from .ingest.orientation import FALSE_VARIANTS
 from .rules import RuleSet, load_rules
 from .schemas import validate
 
@@ -35,6 +36,15 @@ def _landmarks(x: float, *refs: str, open_ref: str | None = None) -> list[Series
     return out
 
 
+def _pairs(closed: str, opened: str, coronal: str) -> list[SeriesPairCheck]:
+    """Invented results of the cross-series check of the joint's three series (one frame of
+    reference): every ordered pair matched, the own transform well ahead of every false variant."""
+    series = {closed: ("closed", True), opened: ("open", True), coronal: ("closed", False)}
+    return [SeriesPairCheck(a, b, True, series[a][0], series[b][0], series[b][1], 12000, True, 1.40,
+                            {name: 1.20 for name in FALSE_VARIANTS})
+            for a in series for b in series if a != b]
+
+
 def synthetic_ddwr_right() -> JointInput:
     """Anterior displacement on all thirds, reduces at opening (DDwR)."""
     return JointInput(
@@ -49,6 +59,7 @@ def synthetic_ddwr_right() -> JointInput:
         effusion_assessed=True, effusion_sequence="reference", larheim_grade="moderate", fluid_beyond_contours="no",
         joint_spaces=[JointSpace("central", anterior_mm=2.1, posterior_mm=3.4)],
         series_landmarks=_landmarks(-50.0, "se_0123456789ab", "se_c0c0c0c0c0c1", open_ref="se_ba9876543210"),
+        series_pair_checks=_pairs("se_0123456789ab", "se_ba9876543210", "se_c0c0c0c0c0c1"),
     )
 
 
@@ -66,6 +77,7 @@ def synthetic_ddwor_left() -> JointInput:
         open_pixel_spacing_mm=0.5, closed_pixel_spacing_mm=0.5, disc_shift_mm=1.0, coronal_available=True, ml_component="medial",
         ml_series_ref="se_c0c0c0c0c0c2",
         series_landmarks=_landmarks(50.0, "se_00aa11bb22cc", "se_c0c0c0c0c0c2", open_ref="se_33dd44ee55ff"),
+        series_pair_checks=_pairs("se_00aa11bb22cc", "se_33dd44ee55ff", "se_c0c0c0c0c0c2"),
         effusion_assessed=True, effusion_sequence="reference", larheim_grade="marked", fluid_beyond_contours="yes",
         marrow_assessed=True, marrow_edema_sequence="fs_fluid", marrow_sclerosis_sequences_ok=True,
         edema="yes", sclerosis="no",

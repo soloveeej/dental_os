@@ -100,8 +100,10 @@ def test_the_four_conditions_of_the_slice_proof():
     assert O.pixel_proof(dicom(1, symmetric), symmetric, boxed, []) == (None, ["proof_slice_matches_more_than_once"])
     # the pair must agree with exactly one transform
     assert O.pixel_proof(dicom(1, ipp_shift=1.0), vol, boxed, []) == (None, ["proof_slice_fits_no_transform"])
-    assert O.pixel_proof(dicom(1), vol, {**header, "qform": header["sform"]}, []) == \
-        (None, ["proof_slice_fits_both_transforms"])
+    # transforms that agree count as one (2026-11-10): the slice proves the file it was taken for
+    assert O.pixel_proof(dicom(1), vol, {**header, "qform": header["sform"]}, []) == ("sform", [])
+    assert O.pixel_proof(dicom(1), vol[:, ::-1, :].copy(), {**header, "qform": header["sform"]}, []) == \
+        (None, ["proof_slice_fits_no_transform"])                     # the voxel order mirrored, the header not
     no_position = dicom(1)
     del no_position.ImagePositionPatient
     assert O.pixel_proof(no_position, vol, boxed, []) == (None, ["proof_slice_without_geometry"])
@@ -271,12 +273,12 @@ def test_a_series_is_most_similar_to_the_reference_under_its_own_transform():
     ref, ref_aff = _series(SAGITTAL, (48, 48, 9))
     cor, cor_aff = _series(CORONAL, (48, 48, 9))
     res = O.cross_series_similarity(cor, cor_aff, ref, ref_aff)
-    assert res["points"] > 1000 and set(res["variants"]) == set(O.FALSE_VARIANTS) and len(O.FALSE_VARIANTS) == 7
-    assert O.own_transform_most_similar(res["own"], res["variants"])
+    assert res["points"] > 5000 and set(res["variants"]) == set(O.FALSE_VARIANTS) and len(O.FALSE_VARIANTS) == 7
+    assert O.pair_status(res["own"], res["variants"], res["points"], True, 0.10, 5000) == "match"
     # the voxel order turned about the vertical axis (left-right and front-back: medial and
     # lateral swapped) with the header unchanged: a false variant fits better
     turned = O.cross_series_similarity(cor[::-1, :, ::-1], cor_aff, ref, ref_aff)
-    assert not O.own_transform_most_similar(turned["own"], turned["variants"])
+    assert O.pair_status(turned["own"], turned["variants"], turned["points"], True, 0.10, 5000) == "mismatch"
     assert max(turned["variants"], key=turned["variants"].get) == "turn_ik"
     mirrored = O.cross_series_similarity(cor[::-1], cor_aff, ref, ref_aff)
     assert max(mirrored["variants"], key=mirrored["variants"].get) == "mirror_i"
@@ -285,7 +287,7 @@ def test_a_series_is_most_similar_to_the_reference_under_its_own_transform():
     far = cor_aff.copy()
     far[:3, 3] += 200.0
     assert O.cross_series_similarity(cor, far, ref, ref_aff)["own"] is None   # no overlap: nothing passes
-    assert not O.own_transform_most_similar(None, res["variants"])
+    assert O.pair_status(None, res["variants"], res["points"], True, 0.10, 5000) == "not_performed"
     variant = O.variant_affine(cor_aff, cor.shape, (0, 2))
     assert np.allclose(variant[:3, :3] @ np.array([47.0, 0.0, 8.0]) + variant[:3, 3], cor_aff[:3, 3])  # box kept
 
@@ -298,15 +300,15 @@ def _joint(ml_landmarks, checks=(), extra=()):
     j = EX.synthetic_ddwr_right()
     j.series_landmarks = [lm for lm in j.series_landmarks if lm.series_ref != ML] + \
         ([A.SeriesLandmarks(ML, *ml_landmarks)] if ml_landmarks else []) + list(extra)
-    j.series_cross_checks = list(checks)
+    j.series_pair_checks = [c for c in j.series_pair_checks if c.series_ref != ML] + list(checks)
     return j
 
 
 def _check(**change):
-    base = dict(series_ref=ML, reference_series_ref=CLOSED, same_frame_of_reference=True, both_closed_mouth=True,
-                reference_sagittal=True, similarity_own=1.5,
-                similarity_variants={name: 1.2 for name in O.FALSE_VARIANTS})
-    return A.SeriesCrossCheck(**{**base, **change})
+    base = dict(series_ref=ML, partner_ref=CLOSED, same_frame_of_reference=True, series_mouth="closed",
+                partner_mouth="closed", partner_sagittal=True, overlap_voxels=12000, landmark_in_overlap=True,
+                similarity_own=1.5, similarity_variants={name: 1.2 for name in O.FALSE_VARIANTS})
+    return A.SeriesPairCheck(**{**base, **change})
 
 
 def test_a_coronal_series_without_the_apex_passes_only_by_the_cross_series_check():
@@ -330,15 +332,15 @@ def test_a_coronal_series_without_the_apex_passes_only_by_the_cross_series_check
     unchecked_ref = A.SeriesLandmarks("se_aaaaaaaaaaaa", ROOF, CENTRE, None)
     for check, extra in (
             (_check(similarity_variants={n: 1.2 for n in list(O.FALSE_VARIANTS)[:-1]}), ()),   # a variant missing
-            (_check(similarity_own=1.2), ()),                                           # a tie is not better
+            (_check(similarity_own=1.2), ()),                                           # a tie: no margin
             (_check(similarity_variants={**{n: 1.2 for n in O.FALSE_VARIANTS}, "turn_ik": 1.6}), ()),
             (_check(similarity_own=None), ()),
             (_check(same_frame_of_reference=False), ()),
-            (_check(both_closed_mouth=False), ()),
-            (_check(reference_sagittal=False), ()),
-            (_check(reference_series_ref=ML), ()),                                        # not itself
-            (_check(reference_series_ref="se_aaaaaaaaaaaa"), (unchecked_ref,)),          # reference not checked in full
-            (_check(reference_series_ref="se_ffffffffffff"), ()),                         # reference without landmarks
+            (_check(partner_ref=OPEN, partner_mouth="open"), ()),
+            (_check(partner_sagittal=False), ()),
+            (_check(partner_ref=ML), ()),                                                 # not itself
+            (_check(partner_ref="se_aaaaaaaaaaaa"), (unchecked_ref,)),                   # partner not checked in full
+            (_check(partner_ref="se_ffffffffffff"), ()),                                  # partner without landmarks
     ):
         assert ml(_joint(partial, [check], extra))[0] == "not_assessable", check
     # a violated condition stops the series whatever the cross-check says
@@ -372,7 +374,7 @@ def test_every_report_says_the_side_comes_from_the_image_headers():
     assert findings["laterality_notice"] == {"uk": "Бік визначено за заголовками зображень.",
                                              "en": "The side is determined from the image headers."}
     assert (LATERALITY_NOTICE_UK, LATERALITY_NOTICE_EN) == tuple(findings["laterality_notice"].values())
-    assert findings["schema_version"] == "0.6.0" and not validation_errors("findings", findings)
+    assert findings["schema_version"] == "0.7.0" and not validation_errors("findings", findings)
     for broken in ({**findings, "laterality_notice": {"uk": "Бік визначено.", "en": LATERALITY_NOTICE_EN}},
                    {k: v for k, v in findings.items() if k != "laterality_notice"}):
         assert validation_errors("findings", broken)

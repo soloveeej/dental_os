@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from .classify import PIXEL_SPACING_REL_TOL, _tag_numbers
+from .classify import PIXEL_SPACING_REL_TOL, _tag_numbers, orientation_stops
 
 # --------------------------------------------------------------------------- pixel proof
 # Decision 2026-11-09, item 1 (the clinician's): a slice of the NIfTI file, in one of the 8
@@ -121,7 +121,10 @@ def pixel_proof(ds, volume: np.ndarray, header: dict[str, Any],
       pair correlates with the slice's pixels at least ``PROOF_CORRELATION_MIN`` — a resampled
       volume gives no exact match, so its series stays stopped;
     * that slice is not the central one: a mirror through the middle maps it onto itself;
-    * the pair agrees with exactly one of the two transforms (``agrees``).
+    * the pair agrees with exactly one of the two transforms (``agrees``). Our reading: a header
+      whose two transforms agree in direction and handedness (no orientation stop) has one
+      transform, the one used — so a slice can also prove a file whose header raises no stop,
+      which lifts the stop of a cross-series group (decision 2026-11-10, item 1).
     """
     reasons: list[str] = []
     if phi_codes:
@@ -147,8 +150,11 @@ def pixel_proof(ds, volume: np.ndarray, header: dict[str, Any],
         reasons.append("proof_slice_central")
     if geometry is None:
         return None, reasons
-    fitting = [name for name in TRANSFORMS if header.get(name) is not None
-               and agrees(match, TO_LPS @ np.asarray(header[name], dtype=float), shape, geometry, *pixels.shape)]
+    names = [name for name in TRANSFORMS if header.get(name) is not None]
+    if len(names) == 2 and not orientation_stops(header):
+        names = names[:1]
+    fitting = [name for name in names
+               if agrees(match, TO_LPS @ np.asarray(header[name], dtype=float), shape, geometry, *pixels.shape)]
     if len(fitting) != 1:
         reasons.append("proof_slice_fits_no_transform" if not fitting else "proof_slice_fits_both_transforms")
     return (fitting[0] if not reasons else None), reasons
@@ -204,26 +210,57 @@ def normalised_mutual_information(a: np.ndarray, b: np.ndarray, bins: int = SIMI
     return (entropy(p.sum(axis=1)) + entropy(p.sum(axis=0))) / joint if joint > 0 else float("nan")
 
 
-def cross_series_similarity(volume: np.ndarray, affine_lps: np.ndarray, ref_volume: np.ndarray,
-                            ref_affine_lps: np.ndarray, bins: int = SIMILARITY_BINS) -> dict[str, Any]:
-    """The similarity of a series to a reference series of the same study (same frame of
-    reference, closed mouth) under its own transform and under each false variant (decision
-    2026-11-09, item 2). The sample points are the reference's voxel centres inside the box of
-    the series — the same points for every variant, since a variant keeps the box."""
+def point_in_box(point: Any, affine_lps: np.ndarray, shape: tuple[int, ...]) -> bool:
+    """True when a physical point (LPS, mm) lies among the voxel centres of a volume."""
+    a = np.asarray(affine_lps, dtype=float)
+    idx = np.linalg.inv(a[:3, :3]) @ (np.asarray(point, dtype=float) - a[:3, 3])
+    return bool(np.all(idx >= -1e-6) and np.all(idx <= np.asarray(shape[:3], dtype=float) - 1 + 1e-6))
+
+
+def above_condyle(mask: np.ndarray, affine_lps: np.ndarray, condyle_centre: Any) -> np.ndarray:
+    """The part of a mask on a series' grid (the temporal bone, from segmentation) that lies above
+    the centre of the condyle: where series in different mouth states are compared (decision
+    2026-11-10, item 1). Our reading: above the closed-mouth condylar centre, along the patient's
+    superior axis (+z of LPS)."""
+    m = np.asarray(mask, dtype=bool)
+    a = np.asarray(affine_lps, dtype=float)
+    grid = np.stack(np.meshgrid(*[np.arange(n) for n in m.shape[:3]], indexing="ij"), axis=-1).reshape(-1, 3)
+    height = (grid @ a[:3, :3].T + a[:3, 3])[:, 2] - float(np.asarray(condyle_centre, dtype=float)[2])
+    return m.reshape(-1) & (height > 0.0)
+
+
+def cross_series_similarity(volume: np.ndarray, affine_lps: np.ndarray, partner_volume: np.ndarray,
+                            partner_affine_lps: np.ndarray, region: np.ndarray | None = None,
+                            bins: int = SIMILARITY_BINS, max_points: int | None = None,
+                            seed: int = 0) -> dict[str, Any]:
+    """The similarity of a series to a partner series of the same frame of reference under its
+    own transform and under each false variant (decisions 2026-11-09, item 2, and 2026-11-10).
+    The sample points are the partner's voxel centres inside the box of the series — the same
+    points for every variant, since a variant keeps the box — and, for series in different mouth
+    states, only those in ``region`` (a mask on the partner's grid: the temporal bone above the
+    condyle, ``above_condyle``). ``points`` is their number: the voxels with data in both
+    series. ``max_points`` compares on a random subset of them (the calibration of the
+    overlap)."""
     vol = np.asarray(volume, dtype=float)
     vol = vol.reshape(vol.shape[:3]) if vol.ndim > 3 else vol
-    ref = np.asarray(ref_volume, dtype=float)
+    ref = np.asarray(partner_volume, dtype=float)
     ref = ref.reshape(ref.shape[:3]) if ref.ndim > 3 else ref
     own = np.asarray(affine_lps, dtype=float)
-    r_aff = np.asarray(ref_affine_lps, dtype=float)
+    r_aff = np.asarray(partner_affine_lps, dtype=float)
     grid = np.stack(np.meshgrid(*[np.arange(n) for n in ref.shape], indexing="ij"), axis=-1).reshape(-1, 3)
     world = grid @ r_aff[:3, :3].T + r_aff[:3, 3]
     idx = (world - own[:3, 3]) @ np.linalg.inv(own[:3, :3]).T
     inside = np.all((idx >= -1e-6) & (idx <= np.array(vol.shape) - 1 + 1e-6), axis=1)
-    out: dict[str, Any] = {"points": int(inside.sum()), "own": None, "variants": {}}
-    if not inside.any():
+    if region is not None:
+        inside &= np.asarray(region, dtype=bool).reshape(-1)
+    chosen = np.nonzero(inside)[0]
+    out: dict[str, Any] = {"points": int(len(chosen)), "used": int(len(chosen)), "own": None, "variants": {}}
+    if not len(chosen):
         return out
-    points, ref_values = world[inside], ref.reshape(-1)[inside]
+    if max_points is not None and len(chosen) > max_points:
+        chosen = np.sort(np.random.default_rng(seed).choice(chosen, size=max_points, replace=False))
+        out["used"] = int(max_points)
+    points, ref_values = world[chosen], ref.reshape(-1)[chosen]
 
     def score(affine: np.ndarray) -> float:
         at = (points - affine[:3, 3]) @ np.linalg.inv(affine[:3, :3]).T
@@ -234,9 +271,116 @@ def cross_series_similarity(volume: np.ndarray, affine_lps: np.ndarray, ref_volu
     return out
 
 
-def own_transform_most_similar(own: float | None, variants: dict[str, float]) -> bool:
-    """The series passes the cross-series check when its own transform is more similar to the
-    reference than every false variant, all of them computed (decision 2026-11-09, item 2)."""
-    if own is None or not np.isfinite(own) or set(variants) != set(FALSE_VARIANTS):
-        return False
-    return all(np.isfinite(v) and own > v for v in variants.values())
+def pair_margin(own: float | None, alternatives: dict[str, float]) -> float | None:
+    """(NMI_own - max NMI_alt) / (NMI_own - 1) (decision 2026-11-10, item 2): how far the own
+    transform leads the best alternative, as a share of its gain over independence (NMI 1).
+    None when a value is missing or the own transform gains nothing over independence."""
+    values = list(alternatives.values())
+    if own is None or not np.isfinite(own) or not values or any(v is None or not np.isfinite(v) for v in values):
+        return None
+    if own <= 1.0:
+        return None
+    return float((own - max(values)) / (own - 1.0))
+
+
+def pair_status(own: float | None, variants: dict[str, float], overlap_voxels: int, landmark_in_overlap: bool,
+                margin_min: float, overlap_min: int) -> str:
+    """One comparison of a series with a partner (decision 2026-11-10, item 2): "not_performed"
+    when fewer than ``overlap_min`` voxels have data in both series or the overlap does not hold
+    the condylar centre (the fossa roof for series in different mouth states), or — our reading
+    — when the eight candidates are not all computed; else "match" when the margin
+    (``pair_margin``) is at least ``margin_min``, "mismatch" otherwise, an own transform that
+    gains nothing over independence included."""
+    if overlap_voxels < overlap_min or not landmark_in_overlap:
+        return "not_performed"
+    if set(variants) != set(FALSE_VARIANTS) or own is None or not np.isfinite(own) \
+            or any(v is None or not np.isfinite(v) for v in variants.values()):
+        return "not_performed"
+    margin = pair_margin(own, variants)
+    return "match" if margin is not None and margin >= margin_min else "mismatch"
+
+
+def group_status(pairs: list[dict[str, Any]], margin_min: float, overlap_min: int) -> dict[str, str]:
+    """The verdict of the cross-series check per series (decision 2026-11-10, item 1). Every
+    series is compared with every other series of its frame of reference (``pairs``: ordered
+    pairs with ``series_ref``, ``partner_ref``, ``same_frame_of_reference``, ``overlap_voxels``,
+    ``landmark_in_overlap``, ``own``, ``variants``). Any pair that does not match stops every
+    series of the group — no majority vote: series processed the same way err together, and the
+    majority may be the mirrored one ("mismatch"). Otherwise a series with a matched pair is
+    "partnered"; one without a performed pair is "without_partner" (processed with the residual
+    risk, outside the test sets of acceptance criteria)."""
+    parent: dict[str, str] = {}
+
+    def find(x: str) -> str:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    checked = []
+    for p in pairs:
+        a, b = find(p["series_ref"]), find(p["partner_ref"])
+        if p.get("same_frame_of_reference") and p["series_ref"] != p["partner_ref"]:
+            parent[a] = b
+            checked.append((p, pair_status(p.get("own"), p.get("variants") or {}, int(p.get("overlap_voxels") or 0),
+                                           bool(p.get("landmark_in_overlap")), margin_min, overlap_min)))
+    mismatched = {find(p["series_ref"]) for p, status in checked if status == "mismatch"}
+    matched = {ref for p, status in checked if status == "match" for ref in (p["series_ref"], p["partner_ref"])}
+    return {ref: "mismatch" if find(ref) in mismatched else ("partnered" if ref in matched else "without_partner")
+            for ref in list(parent)}
+
+
+def calibrate_margin(results: list[dict[str, Any]], current: float | None = None) -> dict[str, Any]:
+    """The calibration of the margin on pairs of series that passed every check (decision
+    2026-11-10, item 2). Each own transform is a correct candidate; each false variant, applied
+    to the series artificially, is a false one. The variants compose, so the false series has the
+    same eight candidates: its margin takes that variant as the own transform and the other
+    seven — the true own among them — as the alternatives. A threshold separates the correct
+    candidates from the false ones when it is above every false margin and at most the smallest
+    correct one, and — our reading — above 0, since at 0 or below an own transform that does
+    not lead would pass; a candidate without a margin passes at no threshold. ``proposed`` is the
+    middle of the separating interval (ours; the value stays the clinician's to approve)."""
+    correct: list[float] = []
+    false: list[float] = []
+    for r in results:
+        own, variants = r["own"], dict(r["variants"])
+        m = pair_margin(own, variants)
+        correct.append(m if m is not None else float("-inf"))
+        for name, value in variants.items():
+            alternatives = {**{k: v for k, v in variants.items() if k != name}, "own": own}
+            fm = pair_margin(value, alternatives)
+            false.append(fm if fm is not None else float("-inf"))
+    lo = max([0.0] + false)
+    hi = min(correct) if correct else float("-inf")
+    separates = bool(correct) and lo < hi
+    return {"pairs": len(results), "correct_margins": sorted(correct), "false_margins": sorted(false),
+            "separating_above": lo, "separating_up_to": hi, "separates": separates,
+            "proposed": (lo + hi) / 2 if separates else None,
+            "current_separates": None if current is None else bool(separates and lo < current <= hi)}
+
+
+def calibrate_overlap(pairs: list[dict[str, Any]], sizes: list[int], seed: int = 0,
+                      bins: int = SIMILARITY_BINS) -> dict[str, Any]:
+    """The calibration of the overlap (decision 2026-11-10, item 2): each pair of series that
+    passed every check (``volume``, ``affine``, ``partner_volume``, ``partner_affine``, optional
+    ``region``) is compared on random subsets of its overlap of each size; a size counts when the
+    margins of the correct and the false candidates still separate. ``smallest`` is the smallest
+    tested size from which every larger tested size separates (None when none does)."""
+    curve = []
+    for n in sorted(sizes):
+        results = []
+        for p in pairs:
+            r = cross_series_similarity(p["volume"], p["affine"], p["partner_volume"], p["partner_affine"],
+                                        region=p.get("region"), bins=bins, max_points=n, seed=seed)
+            if r["used"] == n:
+                results.append(r)
+        cal = calibrate_margin(results)
+        curve.append({"size": n, "pairs": len(results), "separates": cal["separates"] and len(results) == len(pairs),
+                      "separating_above": cal["separating_above"], "separating_up_to": cal["separating_up_to"]})
+    smallest = None
+    for point in reversed(curve):
+        if not point["separates"]:
+            break
+        smallest = point["size"]
+    return {"curve": curve, "smallest": smallest}

@@ -369,6 +369,15 @@ def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
         stops = C.orientation_stops(header)
         in_use = "sform" if header["sform"] is not None else "qform"
         proofs: dict[str, str] = {}
+        why: list[str] = []
+        if with_slices:
+            # one DICOM slice of the series with its pixels, from the authors (2026-11-09, item 1):
+            # it proves which transform places the voxels, also where the header raises no stop —
+            # what a stopped cross-series group needs (2026-11-10, item 1)
+            by_slice, why = _pixel_proof(root, slice_for(it.rel_paths[0], manifest), path, header, manifest)
+            if by_slice:
+                proofs["dicom_slice"] = by_slice
+            it.notes += why
         if stops:
             # the qform and the sform mirror or rotate against each other: sides, anterior-posterior
             # and superior-inferior may be swapped, and with them the disc categories (H3, S4) —
@@ -380,20 +389,19 @@ def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
             by_tags = C.tags_prove(tags, header, shape) if tags else None
             if by_tags:
                 proofs["dicom_tags"] = by_tags
-            if with_slices:
-                by_slice, why = _pixel_proof(root, slice_for(it.rel_paths[0], manifest), path, header, manifest)
-                if by_slice:
-                    proofs["dicom_slice"] = by_slice
-                it.notes += why
-            named = proven_transform(proofs)
-            if named:
-                in_use = named
-                it.notes += [f"orientation_proven_by_{kind}" for kind in proofs]
-                if in_use == "qform":
-                    it.notes.append("qform_used_as_proven")
-                it.geometry["proven_transform"] = in_use
-            else:
-                it.excluded = it.excluded or ("orientation_proofs_disagree" if proofs else stops[0])
+        named = proven_transform(proofs)
+        if named:
+            in_use = named
+            it.notes += [f"orientation_proven_by_{kind}" for kind in proofs]
+            if in_use == "qform":
+                it.notes.append("qform_used_as_proven")
+            it.geometry["proven_transform"] = in_use
+        elif stops:
+            it.excluded = it.excluded or ("orientation_proofs_disagree" if proofs else stops[0])
+        if "proof_slice_fits_no_transform" in why:
+            # the slice is the image itself and fits neither transform: the voxels are not where
+            # the header puts them — a turn or a mirror of the voxel order (our reading, assumption 37)
+            it.excluded = it.excluded or "proof_slice_contradicts_transforms"
         chosen = header.get(in_use)
         affine = lps @ np.asarray(chosen if chosen is not None else img.affine, dtype=float)
         label, obl = C.plane_of_normal(slice_normal(affine))

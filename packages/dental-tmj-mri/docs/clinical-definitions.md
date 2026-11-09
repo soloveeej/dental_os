@@ -1,4 +1,4 @@
-# Clinical definitions and labelling guide — v2.9
+# Clinical definitions and labelling guide — v2.10
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
 `docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
@@ -13,7 +13,8 @@ images whose pixel aspect is assumed square, decided on 2026-11-08
 (`docs/inputs/decisions-2026-11-08c.md`, item 2; ADR-0016) and at 23:19, with the anatomical
 check of each series (`docs/inputs/decisions-2026-11-08d.md`, items 1–2; ADR-0017) and its second way,
 the cross-series check, with the side's source on every report (`docs/inputs/decisions-2026-11-09.md`;
-ADR-0018). Values and rules marked
+ADR-0018), and the cross-series check of every series (`docs/inputs/decisions-2026-11-10.md`;
+ADR-0019). Values and rules marked
 *provisional* are preliminary; the configuration hash is written into every report. Date:
 2026-11-08. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
 the amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
@@ -76,8 +77,17 @@ displacement `[decision 2026-11-09, item 2]`. A second way through the check: th
 with a fully checked sagittal series of the same study (same FrameOfReferenceUID, closed mouth)
 by image similarity under the series' own transform and under the false variants; without the
 apex and without such a series there is no mediolateral component (4.4)
-`[decision 2026-11-09, item 2]`. How the check is applied — partial landmarks, the variants,
-reads that name no series — is recorded in `docs/assumptions.md`, item 38.
+`[decision 2026-11-09, item 2]`. Every series is compared with every other series of the same
+FrameOfReferenceUID — series in different mouth states only on the temporal bone above the
+condyle, so the open-mouth series has a partner too; if any pair does not match, every series
+of the group stops (no majority vote: series processed the same way err together, and the
+majority may be the mirrored one), and only a DICOM slice with its pixels releases a series. A
+pair matches when (NMI_own − max NMI_alt) / (NMI_own − 1) ≥ 0.10 over eight candidates, on at
+least 5 000 voxels with data in both series holding the condylar centre (the fossa roof across
+mouth states); with a smaller overlap the comparison is not made. All these numbers are
+provisional, calibrated on series that passed every check with the false variants applied to
+them `[decision 2026-11-10; provisional]`. How the check is applied — partial landmarks, the
+variants, the region, reads that name no series — is recorded in `docs/assumptions.md`, item 38.
 
 Aggregation (amendment 2026-10-29) `[verified: Ahmad et al. 2009, "Scoring criteria"]`:
 
@@ -424,6 +434,9 @@ when all three items are assessed and absent; otherwise `unknown`, with
   "Результат автоматичного аналізу. Висновок формує лікар." and the out-of-scope block on every
   report; every report also states «Бік визначено за заголовками зображень.» — a mirror the same
   for the whole study is a residual risk no check sees `[decision 2026-11-09]`.
+- A series without a cross-series partner (4.1) is processed with the residual risk, but its
+  joint enters no test set of an acceptance criterion: swapped sides can create a miss or hide
+  one `[decision 2026-11-10, item 1]`; the findings mark the joint (`acceptance_eligible`).
 - Under 18 years: paediatric mode; adult osseous norms are not applied automatically. If age
   is unknown, `pediatric_mode = unknown`.
 - Acceptance targets for any diagnostic output: "sensitivity ≥ 0.70 and specificity ≥ 0.95"
@@ -542,3 +555,7 @@ text, splits, the cloud folder) concern the import and the risk analysis, not se
   (item 2); 4.4 — no mediolateral component when its coronal series passes neither way; 4.14 —
   every report states that the side is determined from the image headers. Rules unchanged
   (0.5.0).
+- v2.10 (2026-11-10): by the clinician's decision (`docs/inputs/decisions-2026-11-10.md`): 4.1 —
+  every series compared with the others of its frame of reference, a mismatch stopping the
+  group, the margin and the overlap (provisional); 4.14 — a series without a partner keeps its
+  joint out of acceptance tests. Rules 0.6.0 (two new provisional params, tables unchanged).

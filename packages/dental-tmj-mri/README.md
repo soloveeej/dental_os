@@ -18,8 +18,8 @@ Commits for it carry the prefix `tmj:`.
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
 (`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
-(ADR-0011) and the decisions of 2026-11-05 to 2026-11-09 (ADR-0012 to ADR-0018)
-applied. Done, with tests (350 passing on Python 3.11 with the locked versions and on 3.13):
+(ADR-0011) and the decisions of 2026-11-05 to 2026-11-10 (ADR-0012 to ADR-0019)
+applied. Done, with tests (358 passing on Python 3.11 with the locked versions and on 3.13):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);

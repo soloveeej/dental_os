@@ -22,7 +22,7 @@ from .ingest import orientation
 from .rules import aggregate, criteria, geometry
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.6.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09)
+SCHEMA_VERSION = "0.7.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10)
 FLAGS_SCHEMA_VERSION = "0.4.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
@@ -81,18 +81,22 @@ class SeriesLandmarks:
 
 
 @dataclass
-class SeriesCrossCheck:
-    """A second way through the anatomical check (decision 2026-11-09, item 2): the series
-    compared with a sagittal series of the same study that passed the check in full by its
-    landmarks — same FrameOfReferenceUID, closed mouth in both — by image similarity under its
-    own transform and under the false variants (``ingest.orientation.cross_series_similarity``).
-    The facts are those of the ingest (UIDs compared exactly there); the assembler checks them
-    and recomputes the verdict from the similarities."""
+class SeriesPairCheck:
+    """One ordered pair of the cross-series check (decisions 2026-11-09, item 2, and 2026-11-10,
+    item 1): the series compared with a partner of the same frame of reference under its own
+    transform and the seven false variants (``ingest.orientation.cross_series_similarity``;
+    series in different mouth states on the temporal bone above the condyle only). The caller
+    records every ordered pair of each frame-of-reference group of the study, both joints
+    included; the facts are those of the ingest (UIDs compared exactly there), and the assembler
+    recomputes each verdict from the similarities and the overlap."""
     series_ref: str
-    reference_series_ref: str
+    partner_ref: str
     same_frame_of_reference: bool
-    both_closed_mouth: bool
-    reference_sagittal: bool
+    series_mouth: str                       # closed | open | ... (the mouth state of each series)
+    partner_mouth: str
+    partner_sagittal: bool
+    overlap_voxels: int                     # voxels with data in both series (and in the region)
+    landmark_in_overlap: bool               # the condylar centre; the fossa roof across mouth states
     similarity_own: float | None
     similarity_variants: dict[str, float] = field(default_factory=dict)
 
@@ -161,7 +165,11 @@ class JointInput:
     # not made is not passed: confirmed 2026-11-09, item 2), unless it passes the cross-series
     # check against a fully checked closed-mouth sagittal series of the same study
     series_landmarks: list[SeriesLandmarks] = field(default_factory=list)
-    series_cross_checks: list[SeriesCrossCheck] = field(default_factory=list)
+    # every series is compared with every other series of its frame of reference; a pair that
+    # does not match stops the whole group, and only a DICOM slice with its pixels releases a
+    # series of it (decision 2026-11-10, item 1): the series so proven
+    series_pair_checks: list[SeriesPairCheck] = field(default_factory=list)
+    pixel_proven_series: list[str] = field(default_factory=list)
 
 
 def clinical_context_from_input(doc: dict[str, Any], side: str | None = None) -> ClinicalContext | None:
@@ -229,17 +237,26 @@ def _key_slices(slices) -> list[dict]:
 
 # --------------------------------------------------------------------------- assembly
 NOT_CHECKED = "orientation_not_checked"
+CROSS_SERIES_MISMATCH = "cross_series_mismatch"
+WITHOUT_PARTNER = "series_without_cross_series_partner"
 
 
-def orientation_failures(j: JointInput) -> dict[str | None, list[str]]:
+def orientation_failures(j: JointInput, rules: RuleSet) -> tuple[dict[str | None, list[str]], set[str]]:
     """The series of this joint's orientation-dependent reads that are not processed, with the
-    reasons (decisions 2026-11-08, 23:19, item 1, and 2026-11-09, item 2). A series passes when
-    both conditions of the anatomical check hold on its landmarks, or — none violated — when it
-    passes the cross-series check against a sagittal series that passed in full by its
-    landmarks (same frame of reference, closed mouth, its own transform more similar than every
-    false variant). A violated condition always stops the series. The check is a gate: a series
-    that passes neither way is not processed (``orientation_not_checked``), nor a read that
-    names no series (key None)."""
+    reasons, and those processed without a cross-series partner (decisions 2026-11-08, 23:19,
+    item 1; 2026-11-09, item 2; 2026-11-10, item 1).
+
+    * The anatomical check: a violated condition always stops the series; a series passes when
+      both conditions hold on its landmarks, or — none violated — when it matches a sagittal
+      series that passed in full by its landmarks, closed mouth in both (the second way). The
+      check is a gate: a series that passes neither way is not processed
+      (``orientation_not_checked``), nor a read that names no series (key None).
+    * The cross-series check of every series against the others of its frame of reference
+      (``orientation.group_status``, with the provisional ``cross_series_margin_min`` and
+      ``cross_series_overlap_min_voxels``): any pair that does not match stops every series of
+      the group (``cross_series_mismatch``) except one a DICOM slice with its pixels proved; a
+      series without a performed comparison is processed with the residual risk and returned in
+      the second set — its joint enters no test set of an acceptance criterion."""
     needed: set[str | None] = {s.series_ref for s in j.closed_slices} | {s.series_ref for s in j.open_slices}
     if j.coronal_available and j.ml_component != "not_assessable":
         needed.add(j.ml_series_ref)
@@ -255,17 +272,35 @@ def orientation_failures(j: JointInput) -> dict[str | None, list[str]]:
         elif all(holds for holds in conditions.values()):
             complete.add(s.series_ref)
     complete -= set(violated)
-    crossed = {c.series_ref for c in j.series_cross_checks
-               if c.reference_series_ref in complete and c.reference_series_ref != c.series_ref
-               and c.same_frame_of_reference and c.both_closed_mouth and c.reference_sagittal
-               and orientation.own_transform_most_similar(c.similarity_own, c.similarity_variants)}
+    margin_min = rules.param("cross_series_margin_min")
+    overlap_min = rules.param("cross_series_overlap_min_voxels")
+
+    def status(c: SeriesPairCheck) -> str:
+        return orientation.pair_status(c.similarity_own, c.similarity_variants, c.overlap_voxels,
+                                       c.landmark_in_overlap, margin_min, overlap_min)
+
+    groups = orientation.group_status(
+        [{"series_ref": c.series_ref, "partner_ref": c.partner_ref, "same_frame_of_reference": c.same_frame_of_reference,
+          "overlap_voxels": c.overlap_voxels, "landmark_in_overlap": c.landmark_in_overlap,
+          "own": c.similarity_own, "variants": c.similarity_variants} for c in j.series_pair_checks],
+        margin_min, overlap_min)
+    second_way = {c.series_ref for c in j.series_pair_checks
+                  if c.partner_ref in complete and c.partner_ref != c.series_ref and c.same_frame_of_reference
+                  and c.series_mouth == "closed" and c.partner_mouth == "closed" and c.partner_sagittal
+                  and status(c) == "match"}
+    proven = set(j.pixel_proven_series)
     out: dict[str | None, list[str]] = {}
+    unpartnered: set[str] = set()
     for ref in needed:
         if ref in violated:
             out[ref] = violated[ref]
-        elif ref is None or not (ref in complete or ref in crossed):
+        elif ref is not None and groups.get(ref) == "mismatch" and ref not in proven:
+            out[ref] = [CROSS_SERIES_MISMATCH]
+        elif ref is None or not (ref in complete or ref in second_way):
             out[ref] = [NOT_CHECKED]
-    return out
+        elif groups.get(ref, "without_partner") == "without_partner":
+            unpartnered.add(ref)
+    return out, unpartnered
 
 
 def without_series(j: JointInput, failed: set[str | None]) -> JointInput:
@@ -299,16 +334,26 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     limitations: list[str] = ["red_flags_not_assessed"]
     if not j.laterality_confirmed:
         review.append("laterality_not_confirmed")
-    failed = orientation_failures(j)
+    failed, unpartnered = orientation_failures(j, rules)
     if failed:
-        # a series whose landmarks contradict anatomy, or are not given, is not processed (H3, S4)
+        # a series whose landmarks contradict anatomy, or are not given, or whose cross-series
+        # group does not match, is not processed (H3, S4)
         j = without_series(j, set(failed))
         reasons = [r for rs in failed.values() for r in rs]
-        kinds = (["orientation_contradicts_anatomy"] if any(r != NOT_CHECKED for r in reasons) else []) \
+        kinds = (["orientation_contradicts_anatomy"] if any(r not in (NOT_CHECKED, CROSS_SERIES_MISMATCH)
+                                                            for r in reasons) else []) \
+            + ([CROSS_SERIES_MISMATCH] if CROSS_SERIES_MISMATCH in reasons else []) \
             + ([NOT_CHECKED] if NOT_CHECKED in reasons else [])
         for kind in kinds:
             limitations.append(f"series_not_processed:{kind}")
             review.append(f"series_not_processed_{kind}")
+    # a series without a cross-series partner is processed with the residual risk, and its joint
+    # enters no test set of an acceptance criterion: swapped sides can create a miss or hide one
+    # (decision 2026-11-10, item 1); nor does a 2D export (decision 2026-11-08, item 2)
+    acceptance_exclusions = ([WITHOUT_PARTNER] if unpartnered else []) + \
+        (["aspect_assumed_square"] if any(s.aspect_assumed_square for s in j.closed_slices) else [])
+    if unpartnered:
+        limitations.append(WITHOUT_PARTNER)
 
     # ---------------------------------------------------------------- disc, closed mouth
     slice_cats: list[tuple[str, str]] = []
@@ -648,6 +693,8 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         "limitations": sorted(set(limitations)),
         "needs_review": needs_review,
         "review_reasons": sorted(set(review)),
+        "acceptance_eligible": not acceptance_exclusions,
+        "acceptance_exclusions": acceptance_exclusions,
     }
 
 

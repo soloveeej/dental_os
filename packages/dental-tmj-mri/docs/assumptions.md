@@ -250,7 +250,10 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     (leaks, and checks the manifest does not acknowledge), and the slices are audited with the
     source; the proven transform is the one used — the qform included — for the geometry, the
     millimetre check and the written file; proofs that name different transforms prove
-    nothing; a proven turn or mirror is still a disagreement of the two transforms, so the
+    nothing; a header whose transforms agree in direction and handedness has one transform, so
+    a slice also proves a file whose header raises no stop (which releases it from a stopped
+    cross-series group, item 38), and a slice that fits neither transform stops the series
+    (`proof_slice_contradicts_transforms`); a proven turn or mirror is still a disagreement of the two transforms, so the
     millimetres keep needing the dataset's documentation (evening, item 3); the scanner space
     of a NIfTI is confirmed when its tags fit the transform used, or its slice proved it; a
     side from coordinates (`from: detected`) is
@@ -284,17 +287,39 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     the inversion of all three, without which an inverted series could pass; the similarity is
     the normalised mutual information (32 bins, ours; it works across contrasts) over the
     reference's voxel centres inside the series' box, the same points for every variant; the
-    series passes when its own transform is strictly the most similar of the eight, every
-    variant computed — no margin and no minimal overlap, since none was given; a read that
+    seven false variants make eight candidates (the clinician's, 2026-11-10, item 2). Also his
+    (2026-11-10): every series is compared with every other series of its FrameOfReferenceUID,
+    series in different mouth states only on the temporal bone above the condyle; any pair that
+    does not match stops every series of the group, without a majority vote, and only a DICOM
+    slice with its pixels releases one; a series without a partner is processed with the
+    residual risk but enters no test set of an acceptance criterion; a pair matches when
+    (NMI_own − max NMI_alt) / (NMI_own − 1) ≥ 0.10 over at least 5 000 voxels with data in both
+    series holding the condylar centre (the fossa roof across mouth states), and is not made
+    with a smaller overlap — all provisional, calibrated on series that passed every check with
+    the false variants applied artificially. Our readings: the voxels with data in both series
+    are the partner's voxel centres inside the box of the series (and in the region); the
+    region is the temporal-bone mask (from stage (а)'s segmentation) above the closed-mouth
+    condylar centre, along +z of LPS; the landmark lies in the overlap when every estimate of
+    it given (from either series) lies among the voxel centres of both; a pair whose eight
+    candidates are not all computed is not made; an own transform with no gain over
+    independence over a sufficient overlap is a mismatch; both directions of a pair are
+    compared, each its own comparison; a series is partnered by any matched pair, either
+    direction; the caller records every ordered pair of each group, both joints included;
+    the second way through the anatomical check needs a matched pair; a joint is excluded from
+    acceptance when a read comes from a series without a partner, as when it comes from a 2D
+    export; the calibration keeps thresholds above 0 (at 0 an own transform that does not lead
+    would pass) and proposes the middle of the separating interval; a read that
     names no series is not used; when a named series is not processed, its slices, the millimetres of its
     mouth state and what compares the two states go, and so do the reads that do not say
     their series (effusion, marrow, bone, joint spaces: the most cautious reading); the
     mediolateral component needs its coronal series named and passing; the check runs in the
     assembler on the landmarks and comparisons that stage (а) gives per series
     (`rules/geometry.py` `orientation_conditions`, `orientation_check`, `ORIENTATION_MARGIN_MM`;
-    `ingest/orientation.py` `FALSE_VARIANTS`, `cross_series_similarity`,
-    `own_transform_most_similar`; `assemble.py` `SeriesLandmarks`, `SeriesCrossCheck`,
-    `orientation_failures`, `without_series`). Training imports carry no landmarks yet; the
+    `ingest/orientation.py` `FALSE_VARIANTS`, `cross_series_similarity`, `above_condyle`,
+    `point_in_box`, `pair_margin`, `pair_status`, `group_status`, `calibrate_margin`,
+    `calibrate_overlap`; rules `cross_series_margin_min`, `cross_series_overlap_min_voxels`;
+    `assemble.py` `SeriesLandmarks`, `SeriesPairCheck`, `orientation_failures`,
+    `without_series`; `validation.eligible_for_acceptance`). Training imports carry no landmarks yet; the
     check applies to them once stage (а) gives landmarks for their series.
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`

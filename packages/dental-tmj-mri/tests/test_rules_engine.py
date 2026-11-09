@@ -25,7 +25,7 @@ def raw():
 
 # ---------------------------------------------------------------- loading / validation
 def test_packaged_rules_load_and_cover_every_combination(rules):
-    assert rules.version == "0.5.0"
+    assert rules.version == "0.6.0"
     rules.check()  # raises if any rule is unreachable
     for table in rules.tables.values():
         assert not table.rules[-1].when, f"{table.name}: last rule must be the default"

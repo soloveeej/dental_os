@@ -2,7 +2,7 @@
 #
 # This file is the executable form of docs/clinical-definitions.md (section 4 of the
 # project prompt, the amendments approved on 2026-10-29 and the decisions of 2026-10-31,
-# 2026-11-01, 2026-11-03 and 2026-11-08, see docs/adr/0006, 0008, 0010, 0011 and 0014). It is
+# 2026-11-01, 2026-11-03, 2026-11-08 and 2026-11-10, see docs/adr/0006, 0008, 0010, 0011, 0014 and 0019). It is
 # meant to be read and edited by the clinician. Every change must bump rules_version and be recorded in the changelog at the
 # bottom of this file. Its SHA-256 is written into every report.
 #
@@ -19,12 +19,12 @@
 #   * flags    - reason codes attached to a decision; "needs_review" routes the item to
 #                the clinician.
 
-rules_version: "0.5.0"
+rules_version: "0.6.0"
 
 approval:
   status: approved_with_provisional_items
   approved_by: clinician
-  approved_on: "2026-11-08"
+  approved_on: "2026-11-10"
   note: >-
     Clinical-definitions v2.2: open questions 1-8 decided on 2026-10-31
     (docs/inputs/decisions-2026-10-31.md); the four follow-up points resolved on 2026-11-01
@@ -35,8 +35,9 @@ approval:
     band and its tangent control; the register of our assumptions; the pseudocyst size by
     the structure of the criteria; Larheim 2001a grade names confirmed by secondary sources.
     Decision of 2026-11-08, item 2 (docs/inputs/decisions-2026-11-08.md): the band of 7 deg
-    for slices whose pixel aspect is assumed square. Values marked provisional and rules
-    marked provisional are preliminary.
+    for slices whose pixel aspect is assumed square. Decision of 2026-11-10, item 2
+    (docs/inputs/decisions-2026-11-10.md): the margin and the overlap of the cross-series
+    check. Values marked provisional and rules marked provisional are preliminary.
 
 params:
   pb_anterior_limit_deg:
@@ -127,6 +128,31 @@ params:
       factor, the aspect ratio by a few percent at most; a 10 % stretch moves an angle near
       15 deg by about 1.4 deg. Such images enter no acceptance criterion. Provisional with the
       band it widens.
+  cross_series_margin_min:
+    value: 0.10
+    unit: fraction
+    status: approved
+    provisional: true
+    source: >-
+      Decision 2026-11-10, item 2: two series of the same frame of reference match when
+      (NMI_own - max NMI_alt) / (NMI_own - 1) >= this — the lead of the own transform over the
+      best of the seven false variants, as a share of its gain over independence; eight
+      candidates. Without a margin nearly equal results would pass by chance, and mirrored
+      variants come close on nearly symmetric anatomy. Preliminary: calibrated on series that
+      passed every check, the false variants applied to them artificially
+      (ingest.orientation.calibrate_margin).
+  cross_series_overlap_min_voxels:
+    value: 5000
+    unit: voxels
+    status: approved
+    provisional: true
+    source: >-
+      Decision 2026-11-10, item 2: a comparison counts only over at least this many voxels with
+      data in both series, and the overlap must hold the condylar centre (the fossa roof for
+      series in different mouth states, compared on the temporal bone above the condyle);
+      otherwise the comparison is not made. Our reading (assumption 38): the voxels are the
+      partner's voxel centres inside the box of the series (and its region). Preliminary:
+      calibrated with the margin (ingest.orientation.calibrate_overlap).
   lateral_variant_max_deg:
     value: 30.0
     unit: deg
@@ -738,6 +764,13 @@ tables:
         source: "Some routing findings not assessed"
 
 changelog:
+  - version: "0.6.0"
+    date: "2026-11-10"
+    change: >-
+      Decision of 2026-11-10, item 2 (ADR-0019): new params cross_series_margin_min = 0.10 and
+      cross_series_overlap_min_voxels = 5000 (approved, provisional) for the cross-series check
+      of every series against the others of its frame of reference. Tables and the other params
+      unchanged.
   - version: "0.5.0"
     date: "2026-11-08"
     change: >-

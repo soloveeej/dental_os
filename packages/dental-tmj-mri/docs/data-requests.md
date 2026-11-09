@@ -44,7 +44,10 @@ each request must ask for, so that the received data pass stage-0 ingest without
    the two transforms of a file disagree, ask also for **one DICOM slice of that series with
    its pixel data, not the middle slice, de-identified**: the tags cannot tell a turn by 180°
    about the centre of the volume or a mirror through its middle, the pixels can (decision
-   2026-11-09, item 1); a volume resampled after the conversion cannot be proven this way. The
+   2026-11-09, item 1); a volume resampled after the conversion cannot be proven this way.
+   **One such slice for every series** is worth asking for even where the transforms agree: it
+   proves the order of the voxels against the original, and it is the only way to release a
+   series whose cross-series group does not match (decision 2026-11-10, item 1). The
    side of each joint must come from the metadata (a table or the file names). Without these
    a NIfTI cohort serves classification, angles and segmentation only. For 2D exports (PNG, JPEG) the **pixel size
    and the image matrix** (columns × rows of the exported images; the size per axis when the

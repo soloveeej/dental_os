@@ -106,7 +106,12 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   one, exactly one pair at r ≥ 0.999 among all slices and 8 in-plane orientations, agreeing with
   exactly one transform, passing the PHI audit; the proven transform is used, the qform
   included); a series without the apex may pass the anatomical check by the cross-series check;
-  every report states that the side is determined from the image headers. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
+  every report states that the side is determined from the image headers. Decisions of
+  2026-11-10 (ADR-0019): every series is compared with every other series of its frame of
+  reference; a pair that does not match (margin 0.10 of the gain over independence, overlap
+  5 000 voxels: provisional, rules 0.6.0) stops the whole group, and only a slice with its pixels
+  releases a series; a series without a partner keeps its joint out of acceptance tests; a
+  slice also proves a file whose header raises no stop, and one that contradicts it stops it. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
   labelled cohort arrives (`docs/gates/stage-1.md`).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
@@ -139,10 +144,14 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   every series a read comes from, the fossa roof, the condylar centre and the eminence apex in
   scanner coordinates (`assemble.SeriesLandmarks`) and the series of every read, including the
   coronal series of the mediolateral component — the assembler processes no series without
-  them (anatomical check, ADR-0017, assumption 38); for a series in which the eminence apex is
-  not found, the cross-series check against the closed-mouth sagittal series of the study
-  (`ingest.orientation.cross_series_similarity` → `assemble.SeriesCrossCheck`, ADR-0018);
-  external-set report (see "Validation").
+  them (anatomical check, ADR-0017, assumption 38); the cross-series check of every ordered
+  pair of series of each frame of reference of a study, both joints included
+  (`ingest.orientation.cross_series_similarity` → `assemble.SeriesPairCheck`, ADR-0019), on the
+  temporal bone above the condyle for pairs in different mouth states — so a segmentation of
+  the temporal bone (fossa, eminence) — with the overlap and the landmark it must hold; the
+  calibration of its provisional margin and overlap on series that passed every check
+  (`calibrate_margin`, `calibrate_overlap`), proposed to the clinician; external-set report
+  (see "Validation").
 - **Data:** TISC, Yu 2024, Lee 2022, Validation Project, Ito 2022, Liu 2025 (train); Dong 2021
   surgical reference and another centre's data (external test).
 - **Gate (answers, question 2):** on an external set κ ≥ 0.78 (DDwR) and ≥ 0.94 (DDwoR) against
@@ -326,6 +335,9 @@ Report, viewer, interoperability and deployment: ADR-0007.
     (doi:10.1038/s41591-021-01517-0), protocol in JMIR Res Protoc 2024;13:e58202
     (doi:10.2196/58202); the final tool **потребує перевірки** (not found on 2026-10-30).
 - No accuracy claim without external-test data.
+- Acceptance tests count only joints with `acceptance_eligible` (`validation.eligible_for_acceptance`):
+  not a joint whose reads come from a series without a cross-series partner (decision
+  2026-11-10, item 1), nor a 2D export (decision 2026-11-08, item 2).
 - Side (H3, residual risk of a mirror the same for the whole study, decision 2026-11-09): where
   a cohort has independent side data (side of surgery or of symptoms), the agreement of the
   side-specific outputs with them is compared with the agreement after swapping the sides; a
