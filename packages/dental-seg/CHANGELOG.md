@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0.dev0 — run 2-2 stopped at step 5; the leakage check fingerprints excluded test scans from the zips (D-55)
+
+- `dentalseg check-leakage --zips`: scans missing from the folders (such as test scans the import excluded) are
+  fingerprinted from the dataset zips.
+- `dentalseg candidate-split --expect`: exits 4 when the fingerprints the frozen split lacked alone explain the
+  difference. The rebuilt split then replaces the frozen one; any other difference still exits 3.
+- Run 2-2, step 5 passes the zips to the leakage check, and steps 6–9 use the split that step 5 built.
+- Tests: the zips in the leakage check; exits 0, 3 and 4 of `candidate-split`.
+
 ## 0.2.0.dev0 — the work of 6–8.11 brought into the monorepo (8.11.2026)
 
 - The five commits made outside the monorepo since its import (run 2-1 analysed, CONV-04 v1 in the pipeline, stage 0

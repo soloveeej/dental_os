@@ -470,7 +470,8 @@ CPU here; the pilots of A and B need pod run 2-2, which waits for its own approv
 
 Frozen in `docs/phase2/splits/` from run 2-1's fingerprint index: train 1078, val 60 (38 patients), test 600,
 27 dropped. The index lacks the 9 test scans the import excluded, so the pod run rebuilds the split with every
-fingerprint and stops before training if it differs (`--expect`).
+fingerprint and stops before training if it differs (`--expect`) — unless those 9 alone explain the
+difference (D-55).
 
 ### D-47 Frozen slices of the official test set
 `docs/phase2/slices/` (`dentalseg slices`, `src/dentalseg/slices.py`): lists with a manifest of counts and hashes,
@@ -656,3 +657,35 @@ crown features of Teeth3DS+ test scans under row names, no scan names), which pi
 real rows. Decision (the user chose the recommended option): both stay in git as an explicit, recorded exception, so
 the jaw check always runs and is always tested. Recorded in the repository's `docs/architecture.md`; the model is in
 `models/registry.yaml`. Any other model or dataset-derived file still stays outside git.
+
+### D-55 Run 2-2 stopped at step 5: the leakage check reads excluded scans from the zips; a split difference the missing fingerprints explain proceeds
+**What happened.** The first attempt of run 2-2 (commit f903aa8) ran steps 1–4 and stopped at step 5, before any
+training:
+- **Steps 1–4 passed:** tests 405 passed; Teeth3DS+ 8.9 GB downloaded, md5 checked; import accepted 1756 of 1900
+  scans; preprocessing 1756, 0 errors.
+- **Step 5 stopped, by design (it fails closed):** `check-leakage` over the 1165 training scans and all 600 test scans
+  found no fingerprint for the 9 test scans that the import excluded, because it fingerprints only the import folder.
+  Run 2-1 had checked the import's 591.
+- **Why the smoke runs missed it:** their synthetic data excludes no test scan.
+
+**Fix.**
+- `check-leakage --zips` fingerprints scans missing from the folders from the dataset zips, as `candidate-split`
+  already did. Step 5 passes the zips.
+- The same 9 were also missing when the candidate split was frozen (D-46). Once they are fingerprinted, the rebuilt
+  split differs from the frozen one if one of the 9 has the content of a training scan, and D-46 stopped the run then.
+  Now `candidate-split` exits 4 when the frozen report lists scans without a fingerprint and they alone explain the
+  difference:
+  - the same test list;
+  - every frozen drop kept;
+  - every new drop shares its content with one of those scans;
+  - no leakage.
+- After exit 4 the rebuilt split replaces the frozen one for the run, `split/REPLACES_FROZEN` marks it, and the
+  difference is reviewed after the run (the frozen split is then updated). Any other difference still stops the run
+  (exit 3).
+- Steps 6–9 use the split that step 5 built (`$RUN/split/split.json`): the frozen one, or its explained replacement.
+
+**Checked.**
+- On the pod's real fingerprints (the 1756 accepted scans, from the failed run's archive) `candidate-split` rebuilds
+  exactly the frozen split.
+- Tests cover both paths: the zips in `check-leakage`, and exits 0, 3 and 4 of `candidate-split`.
+- Not checkable here: whether one of the 9 has a training copy, because their meshes exist only in the zips on the pod.

@@ -219,6 +219,18 @@ def test_cli_smoke(dataset, tmp_path, capsys):
     assert "Identical scan lists" in capsys.readouterr().out
 
 
+def test_check_leakage_fingerprints_scans_only_in_the_zips(dataset, tmp_path):
+    """A scan the import rejected lives only in the dataset zip: without --zips it has no fingerprint and the check
+    fails closed (pod run 2-2, step 5); with --zips it is fingerprinted from the zip and written to the index."""
+    root, gt, names, lst = dataset
+    split = tmp_path / "split.json"
+    split.write_text(json.dumps({"train": ["SWAP0000_lower"], "test": ["GOOD0000_upper", "ZIPPED00_lower"]}))
+    common = ["check-leakage", "--split", str(split), "--subsets", "train,test", "--data-root", str(root / "raw")]
+    assert main(common + ["--index", str(tmp_path / "without.csv")]) == 2
+    assert main(common + ["--zips", str(root / "data_part_1.zip"), "--index", str(tmp_path / "with.csv")]) == 0
+    assert "ZIPPED00_lower" in (tmp_path / "with.csv").read_text()
+
+
 def test_tooth_detection_counts_teeth_regardless_of_number():
     g = np.array([0, 0, 11, 11, 11, 11, 12, 12, 12, 12, 13, 13, 0, 99])
     # 11 found under another number, 12 half covered (IoU 0.5: found), 13 missed, 14 extra, objects (99) ignored

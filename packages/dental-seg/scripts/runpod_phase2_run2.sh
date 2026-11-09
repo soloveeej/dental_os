@@ -9,11 +9,13 @@
 #   SMOKE=1 bash scripts/runpod_phase2_run2.sh _pipeline                    # local test on synthetic data (CPU)
 #
 # Steps: 1 environment  2 self-tests  3 Teeth3DS+ data (zips of an earlier run reused)  4 import and preprocessing
-# for training (reused when on the volume)  5 scan lists; the K-24 candidate split rebuilt with every fingerprint -
-# it must equal docs/phase2/splits/split.json  6 candidate A: crops around ground-truth teeth (CPU)
+# for training (reused when on the volume)  5 scan lists, the leakage check on all 600 test scans (those the import
+# excluded fingerprinted from the zips); the K-24 candidate split rebuilt with every fingerprint - it must equal
+# docs/phase2/splits/split.json, or differ only as the fingerprints the frozen split lacked explain (then it
+# replaces it)  6 candidate A: crops around ground-truth teeth (CPU)
 # 7 pilot A: the crop refiner, PILOT_MIN minutes  8 pilot B: the point transformer, PILOT_MIN minutes
 # 9 pilot of the baseline recipe (MeshSegNet) on the same split, PILOT_MIN minutes (BASELINE_PILOT=0 skips it)
-# 10 early look: teeth3ds_v1, A and B on 71 test scans (the 23 CONV-05 frame failures + 48 others) - not a verdict
+# 10 early look: teeth3ds_v1, A and B on 72 test scans (the 23 CONV-05 frame failures + 49 others) - not a verdict
 # 11 D-44: teeth3ds_v1 on all 600 with the second pass re-centred on the incisors (D44=0 skips it)
 # 12 results archive (with the privacy scan of its files). A step that is done is skipped on a re-run.
 set -Eeuo pipefail
@@ -300,8 +302,8 @@ tr = [x for x in open(sys.argv[1]).read().split() if x]
 te = [x for x in open(sys.argv[2]).read().split() if x]
 json.dump({"train": tr, "test": te}, open(sys.argv[3], "w"))
 PYEOF
-    $DS check-leakage --split "$RUN/leakage/all.json" --subsets train,test --data-root "$DATA/raw" --index "$idx" "${ALLOW[@]}" \
-      | tee "$RUN/leakage/all.txt"
+    $DS check-leakage --split "$RUN/leakage/all.json" --subsets train,test --data-root "$DATA/raw" --zips "$DATA"/zips/*.zip \
+      --index "$idx" "${ALLOW[@]}" | tee "$RUN/leakage/all.txt"
     local expect="$CODE/docs/phase2/splits/split.json" rc=0
     [ "$SMOKE" = 1 ] && expect=""
     $DS candidate-split --train "$RUN/lists/accepted_train.txt" --test "$RUN/lists/official_test.txt" --index "$idx" \
@@ -310,11 +312,15 @@ PYEOF
       echo "Розбиття кандидатів відрізняється від замороженого (docs/phase2/splits): зупиняю запуск, нічого не навчено."
       false
     fi
+    if [ "$rc" = 4 ]; then   # the frozen split lacked some fingerprints and the difference follows from them alone
+      echo "Розбиття з усіма відбитками замінює заморожене (різницю пояснюють відбитки, яких тоді бракувало): $RUN/split"
+      touch "$RUN/split/REPLACES_FROZEN"
+      rc=0
+    fi
     [ "$rc" = 0 ] || { echo "candidate-split: код $rc"; false; }
     mark_done 5
   fi
-  local split="$RUN/split/split.json"
-  [ "$SMOKE" = 1 ] || split="$CODE/docs/phase2/splits/split.json"
+  local split="$RUN/split/split.json"     # the frozen split, or the one with every fingerprint that replaces it
 
   step 6 "Кандидат A: кропи навколо зубів еталону (CPU)"
   if ! is_done 6; then

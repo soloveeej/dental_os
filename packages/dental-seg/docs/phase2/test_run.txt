@@ -79,3 +79,10 @@ tests now also skip without torch), with models/teeth3ds_v1.pt and models/main_v
 - uv run pytest tests (repository): 31 passed.
 - Schema self-test 5 / 38; build_schema "schemas 3, label codes 92"; build_docs "all checks passed".
 - scripts/guard_private_files.py on the 128 changed files: all allowed.
+
+After run 2-2's first attempt stopped at step 5 (D-55: check-leakage --zips; candidate-split exit 4), 9.11.2026:
+- uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 379 passed, 25 skipped, 1 deselected.
+- With torch (python3 -m pytest -q -p no:cacheprovider tests, PYTHONPATH=src): 410 passed, slow included.
+- uv run pytest tests (repository): 31 passed. build_docs "all checks passed".
+- candidate-split on the pod's real fingerprints (lists and index from the failed run's archive; the 9 excluded test
+  scans still without a fingerprint here): "same as the frozen split", exit 0.

@@ -166,14 +166,21 @@ def cmd_check_leakage(a):
     prints = None
     if a.index and Path(a.index).exists():
         prints = read_index(a.index)
-    if a.data_root:
+    if a.data_root or a.zips:
         # scans the index lacks (or all, without an index) are fingerprinted from the data roots, and the
-        # index is written back: an index made for one split can seed the check of a larger one (D-40)
+        # index is written back: an index made for one split can seed the check of a larger one (D-40).
+        # Scans the import excluded live only in the dataset zips (--zips), like in candidate-split.
         want = [n for n in names if prints is None or n not in prints]
         if want:
             prints = dict(prints or {})
-            for root in a.data_root:
+            for root in a.data_root or ():
                 prints.update({k: v for k, v in build_index(root, want).items() if k not in prints})
+            still = [n for n in want if n not in prints]
+            if still and a.zips:
+                from .bench import scan_sources
+                from .leakage import prints_for
+
+                prints = prints_for(still, scan_sources((), a.zips), prints)
             if a.index:
                 write_index(prints, a.index)
     from .leakage import content_groups, cross_subset_duplicates, patient_overlaps
@@ -636,7 +643,7 @@ def _lines(path) -> list[str]:
 
 
 def cmd_candidate_split(a):
-    from .candsplit import make_candidate_split, same_split, write
+    from .candsplit import difference_explained, make_candidate_split, same_split, write
     from .leakage import read_index
 
     prints = read_index(a.index)
@@ -653,9 +660,22 @@ def cmd_candidate_split(a):
           f"leakage problems {len(report['problems'])}")
     rc = 2 if report["problems"] else 0
     if a.expect:
-        diff = same_split(json.loads(Path(a.expect).read_text(encoding="utf-8")), split)
-        print("same as the frozen split" if not diff else "DIFFERS from the frozen split: " + "; ".join(diff))
-        rc = rc or (3 if diff else 0)
+        frozen = json.loads(Path(a.expect).read_text(encoding="utf-8"))
+        diff = same_split(frozen, split)
+        if not diff:
+            print("same as the frozen split")
+        else:
+            print("DIFFERS from the frozen split: " + "; ".join(diff))
+            rep_path = Path(a.expect).with_name("split_report.json")       # the frozen split's own report
+            frozen_report = json.loads(rep_path.read_text(encoding="utf-8")) if rep_path.exists() else None
+            why = difference_explained(frozen, frozen_report, split, report)
+            if why:
+                print("not explained by the fingerprints the frozen split lacked: " + "; ".join(why))
+                rc = rc or 3
+            else:
+                print(f"explained: the frozen split lacked the fingerprints of {len(frozen_report['without_print'])} "
+                      "scans; the rebuilt split (every fingerprint) replaces it - review the difference")
+                rc = rc or 4
     return rc
 
 
@@ -821,6 +841,8 @@ def main(argv=None) -> int:
     s.add_argument("--split", required=True)
     s.add_argument("--subsets", default="train,val,test")
     s.add_argument("--data-root", action="append", help="folder(s) with the scans (content check)")
+    s.add_argument("--zips", nargs="*", help="dataset zip parts, for scans not in the folders (e.g. excluded by the "
+                                             "import)")
     s.add_argument("--index", help="fingerprint CSV: read if it exists, else written")
     s.add_argument("--allow-patient-overlap", metavar="REASON",
                    help="benchmark on an official per-scan split only (D-34); names and content stay hard checks")

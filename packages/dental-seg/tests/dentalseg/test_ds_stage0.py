@@ -64,6 +64,39 @@ def test_candidate_split_reports_scans_without_a_fingerprint_and_refuses_overlap
         candsplit.make_candidate_split(train + ["T000_lower"], test, prints)
 
 
+def test_rebuilt_split_replaces_the_frozen_one_only_when_missing_fingerprints_explain_it(tmp_path):
+    """Pod run 2-2: the frozen split could not fingerprint the test scans the import excluded. If one of them has
+    the content of a training scan, the rebuilt split drops that scan: explained (exit 4, the rebuilt split is used).
+    Any other difference stops the run (exit 3)."""
+    from dentalseg.cli import main
+    from dentalseg.leakage import write_index
+
+    train = [f"P{i:03d}_{j}" for i in range(30) for j in ("upper", "lower")]
+    test = ["T000_lower", "T001_lower", "T002_lower"]
+    full = _prints(train + test, [("P005_upper", "T002_lower")])      # T002_lower: excluded by the import
+    partial = {n: p for n, p in full.items() if n != "T002_lower"}
+    frozen, frozen_rep = candsplit.make_candidate_split(train, test, partial)
+    rebuilt, rebuilt_rep = candsplit.make_candidate_split(train, test, full)
+    assert candsplit.same_split(frozen, rebuilt) and frozen_rep["without_print"] == ["T002_lower"]
+    assert candsplit.difference_explained(frozen, frozen_rep, rebuilt, rebuilt_rep) == []
+    assert candsplit.difference_explained(frozen, dict(frozen_rep, without_print=[]), rebuilt, rebuilt_rep)
+    other = _prints(train + test, [("P005_upper", "T002_lower"), ("P007_lower", "T000_lower")])
+    r2, rep2 = candsplit.make_candidate_split(train, test, other)
+    assert any("P007_lower" in w for w in candsplit.difference_explained(frozen, frozen_rep, r2, rep2))
+    # the command: 4 when explained, 3 when not, 0 when the same
+    (tmp_path / "train.txt").write_text("\n".join(train) + "\n")
+    (tmp_path / "test.txt").write_text("\n".join(test) + "\n")
+    write_index(full, tmp_path / "index.csv")
+    candsplit.write(frozen, frozen_rep, tmp_path / "frozen")
+    cmd = ["candidate-split", "--train", str(tmp_path / "train.txt"), "--test", str(tmp_path / "test.txt"),
+           "--index", str(tmp_path / "index.csv"), "--out", str(tmp_path / "out"), "--expect"]
+    assert main(cmd + [str(tmp_path / "frozen" / "split.json")]) == 4
+    assert json.loads((tmp_path / "out" / "split.json").read_text()) == rebuilt
+    candsplit.write(frozen, dict(frozen_rep, without_print=[]), tmp_path / "frozen_full")
+    assert main(cmd + [str(tmp_path / "frozen_full" / "split.json")]) == 3
+    assert main(cmd + [str(tmp_path / "out" / "split.json")]) == 0
+
+
 def test_frozen_candidate_split_is_consistent():
     """The split kept in the repository (built from pod run 2-1's fingerprint index, 6.11.2026)."""
     d = REPO / "docs" / "phase2" / "splits"
