@@ -294,20 +294,29 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         # the doctor's age decided: it holds for the resampled volume too (the same study, the same voxels resampled);
         # a record the header's age overrode is not carried (review S2)
         write_json(DA.record_path(out / f"{case_id}_image.nii.gz"), DA.with_derived(age_doc, image_sha, "predict"))
+    # a later age of the doctor finds this folder (the user's decision of 09.11.2026) - for the clinic's studies and
+    # phantoms, not next to an open dataset's images (recheck m12)
+    if sid.kind in ("clinic", "phantom"):
+        DA.note_output_folder(input_path, out, sid.study_id, config=config, log=log)
     return {"image": str(out / f"{case_id}_image.nii.gz"),
             "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info, "blocked": blocked,
             "unsided": unsided}
 
 
-def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print) -> bool:
+def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print, who: str = "analyze") -> bool:
     """A block decided after predict - by the analysis: the scan's numbering showed a sign, an age arrived that
-    predict did not have, a confirmation no longer holds - takes the numbers out of predict's own files next to the
-    label map too (rule 3.6 / R-QA-04: no number anywhere; S-1): the mask becomes the ``unnumbered`` (or
-    ``unnumbered_unsided``) variant, ``segmentation.json`` and the colour table lose every tooth and carry the
-    analysis' records, and predict's meshes of the study are removed.  Returns whether anything was rewritten."""
+    predict did not have, a confirmation no longer holds; or by the doctor's new age (``who`` ``confirm-age`` or
+    ``confirm-orientation``) - takes the numbers out of predict's own files next to the label map too (rule 3.6 /
+    R-QA-04: no number anywhere; S-1): the mask becomes the ``unnumbered`` (or ``unnumbered_unsided``) variant,
+    ``segmentation.json`` and the colour table lose every tooth and carry the analysis' records (the colour table
+    stays where another study's numbered map shares the folder), and predict's meshes of the study are removed (exact
+    names; a linked meshes folder is not followed).  The meshes, the colour table and the map go first and
+    segmentation.json - the record that says the numbers are withdrawn - last, so that a failure on the way leaves
+    predict's verdict as it was and the same step again redoes all of it (recheck N2); each file is replaced, never
+    written through a link to a file elsewhere (N3).  Returns whether anything was rewritten."""
     from . import provenance as PV
     from .ids import strip_volume_name
-    from .io import read_json, strip_volume_ext
+    from .io import json_text, read_json, replace_image, replace_text, strip_volume_ext
     from .qa import dentition as DQ
     from .qa import orientation as OQ
 
@@ -318,7 +327,6 @@ def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print)
         return False
     unsided = OQ.unconfirmed(orientation)
     new = _unnumbered_image(sitk.ReadImage(str(labels_path)), unsided)
-    write_image(new, labels_path)
     info = _without_numbers(read_json(seg_path))
     info.pop("numbering_not_assessed", None)
     arr = sitk.GetArrayFromImage(new)
@@ -326,18 +334,51 @@ def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print)
     info["volumes_mm3"] = {L.label_name(k): v for k, v in class_volumes(arr, new.GetSpacing()).items()}
     info["qa"] = {"dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
     info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered"
-    info["numbers_withdrawn"] = "the analysis blocked what predict's checks had cleared"
+    info.pop("superseded_by", None)             # a withdrawn map supersedes nothing, and is superseded by nothing
+    info["numbers_withdrawn"] = ("the analysis blocked what predict's checks had cleared" if who == "analyze"
+                                 else "the doctor's new age blocked what predict's checks had cleared")
     ((info.setdefault("provenance", {})).setdefault("inputs", {}))["labels_sha256"] = PV.image_digest(new)
-    write_json(seg_path, info)
-    (labels_path.parent / "dentalct_colors.ctbl").write_text(L.slicer_color_table(values=info["present"]),
-                                                             encoding="utf-8")
-    meshes = labels_path.parent / "meshes"
-    gone = sorted(meshes.glob(f"{stem}_*.stl")) if meshes.is_dir() else []
+    folder = labels_path.parent
+    gone = remove_meshes(folder, stem)
+    others = [q for q in folder.glob("*_segmentation.json") if q != seg_path]
+    if not any(_numbered_record(q) for q in others):
+        # the colour table is the folder's: another study's numbered map there keeps its colours (recheck m6)
+        replace_text(folder / "dentalct_colors.ctbl", L.slicer_color_table(values=info["present"]))
+    seg_tmp = seg_path.with_name(f".{seg_path.name}.tmp")
+    seg_tmp.write_text(json_text(info), encoding="utf-8")     # the record ready before the map changes
+    try:
+        replace_image(new, labels_path)
+        os.replace(seg_tmp, seg_path)
+    finally:
+        seg_tmp.unlink(missing_ok=True)
+    log(f"[{who}] rule 3.6 or an unconfirmed orientation, found only now: predict's mask and segmentation.json of "
+        "this study lose their numbers too" + (f", and its {gone} mesh(es) are removed" if gone else ""))
+    return True
+
+
+def remove_meshes(folder, stem: str) -> int:
+    """Remove the study's meshes from ``<folder>/meshes`` - exact names (``<stem>_<label>.stl``), never another
+    study's whose name starts with this one; a linked meshes folder, or one that leads out of the folder, is not
+    followed (recheck m6, m7).  Returns how many went."""
+    folder = Path(folder)
+    meshes = folder / "meshes"
+    names = {f"{stem}_{L.label_name(v)}.stl" for v in range(1, 256)}
+    linked = meshes.is_symlink() or (meshes.is_dir() and not meshes.resolve().is_relative_to(folder.resolve()))
+    gone = sorted(m for m in meshes.iterdir() if m.name in names) if meshes.is_dir() and not linked else []
     for m in gone:
         m.unlink()
-    log("[analyze] rule 3.6 or an unconfirmed orientation, found only now: predict's mask and segmentation.json of "
-        "this study lose their numbers too" + (f", and its {len(gone)} mesh(es) are removed" if gone else ""))
-    return True
+    return len(gone)
+
+
+def _numbered_record(seg_path) -> bool:
+    """Is this segmentation.json of a map with tooth numbers (another study's, in the same folder)?"""
+    from .io import read_json
+
+    try:
+        doc = read_json(seg_path)
+    except (ValueError, OSError):
+        return False
+    return isinstance(doc, dict) and doc.get("mask_variant") == "fdi"
 
 
 def mark_superseded(labels_path, by: str) -> bool:

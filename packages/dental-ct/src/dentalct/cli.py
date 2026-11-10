@@ -109,22 +109,27 @@ def cmd_migrate(a):
     _log(f"{what} {s['sidecars']} sidecar(s) ({s['reread']} patient block(s) read again from the export) and "
          f"{s['manifests']} manifest(s) ({s['manifest_rows']} row(s)); anchors set: {s['anchors_set']}"
          + ("; the ID table gets the column anchor_date" if s["column_added"] else "")
+         + (f"; {s['unverified']} study(ies) " + ("would be " if a.dry_run else "") + "unverified - "
+            + ("they would block" if a.dry_run else "blocked") + " until anonymised again or the doctor gives the age"
+            if s["unverified"] else "")
          + (f"; {len(s['problems'])} problem(s)" if s["problems"] else ""))
     return 1 if s["problems"] else 0
 
 
 def cmd_age_units(a):
     """Counts per device of the studies whose PatientAge is a number without a unit, against their dates - the
-    record a device profile's rule "a number without a unit is years" needs (08.11.2026), adults and minors apart
-    (review S3: the rule would read a child's months as years).  Counts only: no path, name, ID or date."""
-    from .age_units import check_export
+    record a device profile's rule "a number without a unit is years" needs (08.11.2026) - adults, the children of
+    18-100 months (patients) and the other children apart, and the verdict of the user's decision of 09.11.2026:
+    whether the profile may record the check as passed.  Counts only: no path, name, ID or date."""
+    from .age_units import band_label, check_export, patient_count, verdict
     from .params import ConfigError, load_params
 
     if not Path(a.src).exists():
         _log("error: the export given is not there")
         return 2
+    P = load_params(a.config)
     try:
-        counts, unread = check_export(a.src, load_params(a.config))
+        counts, unread = check_export(a.src, P)
     except ConfigError:
         raise
     except Exception as exc:  # noqa: BLE001 - its text may hold a path with a card number: the type only
@@ -136,16 +141,25 @@ def cmd_age_units(a):
         _log("no study with a PatientAge without a unit")
         return 0
 
-    def group(g):
-        return (f"{g['with_dates']} (equal to the whole years {g['years']}, to the whole months {g['months']}, "
-                f"neither {g['neither']})")
+    def group(g, patients=False):
+        who = f"{patient_count(g)} patient(s), " if patients else ""
+        return (f"{who}{g['with_dates']} stud(ies) (equal to the whole years {g['years']}, to the whole months "
+                f"{g['months']}, neither {g['neither']})")
 
+    band = band_label(P)
     for dev, c in sorted(counts.items()):
         _log(f"{dev}: {c['unitless']} stud(ies) with a number without a unit, {c['with_dates']} of them with dates "
-             f"that give an age - adults {group(c['adults'])}; minors {group(c['minors'])}")
-        if c["with_dates"] and not c["minors"]["with_dates"]:
-            _log(f"note: {dev}: no minor among the dated studies - they cannot show whether a child's age is "
-                 "written in months (the rule would read it as years)")
+             f"that give an age - adults {group(c['adults'])}; children of {band} {group(c['band'], True)}; "
+             f"other children {group(c['other_children'])}")
+        if c["deidentified"]:
+            _log(f"note: {dev}: {c['deidentified']} stud(ies) of exports de-identified elsewhere (Patient Identity "
+                 "Removed or a De-identification Method) - not counted: their IDs and dates may be altered")
+        if c["band"]["no_patient_id"]:
+            _log(f"note: {dev}: {c['band']['no_patient_id']} stud(ies) of children of {band} with neither a patient "
+                 "ID nor a name and birth date - not counted as children")
+        passed, why = verdict(c, P)
+        _log(f"verdict: {dev}: " + ("the check may be recorded as passed (unitless_check.result: passed)" if passed
+                                    else "not passed - " + "; ".join(why)))
     return 0
 
 
@@ -393,7 +407,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     from . import provenance as PV
     from . import volmeta
     from .analysis import analyze_case
-    from .analysis.pipeline import planner_export, to_json
+    from .analysis.pipeline import is_blocked, planner_export, to_json
     from .fusion import fuse, renumber_from_scan
     from .io import read_image, write_image, write_json
     from .params import load_params
@@ -526,6 +540,16 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     prov["model"] = model if labels_source in ("model", "edited_after_model") else None
     prov["inputs"].update(files_sha)
     prov["inputs"]["labels_renumbered_from_scan"] = renumbered
+    if is_blocked(result):
+        # an earlier numbered analysis of the study in this folder leaves no number behind (rule 3.6): its renumbered
+        # map, fusion files and meshes go before the blocked one is written - never the label map analysed now
+        # (recheck N9)
+        from .predict import remove_meshes
+
+        for f in DA.analysis_files(out, stem):
+            if f.resolve() != Path(labels_path).resolve():
+                f.unlink()
+        remove_meshes(out, stem)
     if seg_inputs.get("input_sha256"):
         prov["inputs"]["scan_sha256"] = seg_inputs["input_sha256"]      # the volume predict read
     # research mode: no planner file for a clinic study (A35, R-FUS-08)
@@ -587,6 +611,7 @@ def cmd_confirm_orientation(a):
     from .qa import orientation as OQ
 
     sid = _study(a.study_id, a.image)
+    _refuse_outputs(a.image)
     if not a.by.strip():
         raise SystemExit("error: --by names the doctor who confirms (their ID in the clinic)")
     digest = PV.image_digest(read_image(a.image))
@@ -601,7 +626,9 @@ def cmd_confirm_orientation(a):
          + (f"; contradictions of the labels accepted: {', '.join(acked)}" if acked else "") + f") -> {path.name}; "
          "run predict / run again for this volume")
     if age is not None:
-        _write_doctor_age(a, sid, digest, event, age, old)
+        return 0 if _write_doctor_age(a, sid, digest, event, age, old) else 1
+    if old is not None:                            # the same age again: it reaches predict's folders again (S1)
+        return 0 if _reach_outputs(a, sid, digest, old) else 1
     return 0
 
 
@@ -615,21 +642,22 @@ def cmd_confirm_age(a):
     from .io import read_image
 
     sid = _study(a.study_id, a.image)
+    _refuse_outputs(a.image)
     if not a.by.strip():
         raise SystemExit("error: --by names the doctor who gives the age (their ID in the clinic)")
     digest = PV.image_digest(read_image(a.image))
     age, old = _doctor_age_check(a, sid, digest)
     if age is not None:
-        _write_doctor_age(a, sid, digest, uuid.uuid4().hex, age, old)
-    return 0
+        return 0 if _write_doctor_age(a, sid, digest, uuid.uuid4().hex, age, old) else 1
+    return 0 if _reach_outputs(a, sid, digest, old) else 1      # the same age again: it reaches the folders again
 
 
 def _doctor_age_check(a, sid, digest) -> tuple[str | None, dict | None]:
     """``--age`` checked before anything is written (08.11.2026): it reads (a number with its unit, under the
     plausible maximum); the anonymiser's sidecar of a clinic study is there and gives no age (the doctor's age never
-    overrides a header's); an age recorded already changes only with ``--replace-age`` (review S2: the outputs made
-    with it carry it).  Returns ``(age, the record it replaces)``; ``(None, None)`` when the same age is recorded for
-    these voxels already (kept)."""
+    overrides a header's); an age recorded already changes only with ``--replace-age`` (the new age then reaches
+    predict's folders of the volume).  Returns ``(age, the record it replaces)``; ``(None, the record)`` when the same
+    age is recorded for these voxels already (kept: the caller lets it reach predict's folders again)."""
     from . import doctor_age as DA
     from . import volmeta
     from .params import load_params
@@ -649,24 +677,100 @@ def _doctor_age_check(a, sid, digest) -> tuple[str | None, dict | None]:
     old = DA.read_record(a.image)
     if old is not None and old.get("age") == age and DA.holds_for(old, digest, sid.study_id):
         _log(f"{sid.study_id}: the age at the study {age} is recorded for this volume already - kept")
-        return None, None
+        return None, old
     if old is not None and not getattr(a, "replace_age", False):
         shown = old.get("age") if volmeta.AGE.match(str(old.get("age") or "")) else "an age that does not read"
         raise SystemExit(f"error: the age at this study is recorded already ({shown}): --replace-age changes it "
-                         "(then predict / run again: the outputs made before carry the earlier age) - nothing written")
+                         "(the new age then reaches predict's folders of this volume) - nothing written")
     return age, old
 
 
-def _write_doctor_age(a, sid, digest, event, age, old) -> None:
+def _write_doctor_age(a, sid, digest, event, age, old) -> bool:
+    """The record next to the volume, then into predict's folders of this volume (the user's decision of
+    09.11.2026): the new age reaches them as an age that arrives late reaches analyze.  Returns whether all of it
+    went through."""
     from . import doctor_age as DA
     from .io import write_json
 
     apath = DA.record_path(a.image)
-    write_json(apath, DA.record(sid.study_id, digest, age, user=a.by.strip(), role=a.role, event_id=event))
-    _log(f"{sid.study_id}: the age at the study {age}, given by the {a.role} {a.by.strip()} -> {apath.name}")
-    if old is not None:
-        _log(f"{sid.study_id}: the earlier record of the age replaced - run predict / run again for this volume: "
-             "the outputs made before it carry the earlier age")
+    doc = DA.record(sid.study_id, digest, age, user=a.by.strip(), role=a.role, event_id=event)
+    write_json(apath, doc)
+    _log(f"{sid.study_id}: the age at the study {age}, given by the {a.role} {a.by.strip()} -> {apath.name}"
+         + (" (the earlier record replaced)" if old is not None else ""))
+    return _reach_outputs(a, sid, digest, doc)
+
+
+def _refuse_outputs(path) -> None:
+    """The doctor's records go next to the anonymised volume predict reads - next to predict's outputs nothing reads
+    them, and the age would reach no folder (recheck N6)."""
+    from .ids import OUTPUT_SUFFIXES
+    from .io import strip_volume_ext
+
+    if strip_volume_ext(Path(path).name).endswith(OUTPUT_SUFFIXES):
+        raise SystemExit("error: this is an output of predict (an image or a label map it wrote): give it for the "
+                         "anonymised volume <ID>.nii.gz that predict read - nothing written")
+
+
+def _shown(path: str) -> str:
+    """A noted folder as the console shows it: no control character can start a line of its own (recheck m8)."""
+    return "".join(ch if ch.isprintable() else "?" for ch in str(path))
+
+
+def _reach_outputs(a, sid, digest, doc) -> bool:
+    """The doctor's age (a new record, or the one kept) into predict's folders of this volume, and what the console
+    says about them: the folders updated and withdrawn, those not found, failed, edited, without predict's label map,
+    made under another configuration or of other voxels, and - whenever an age is written or kept - what lies
+    elsewhere (recheck S1, S3, m9, N1, N4, N9).  Returns whether every folder found went through."""
+    from . import doctor_age as DA
+    from .params import load_params
+
+    P = load_params(a.config)
+    who = "confirm-orientation" if a.func is cmd_confirm_orientation else "confirm-age"
+    sid_ = sid.study_id
+    try:
+        res = DA.update_outputs(a.image, doc, digest, sid.study_id, sid.file_stem, P, config=a.config, log=_log,
+                                who=who)
+    except Exception as exc:  # noqa: BLE001 - its text may hold a path with a card number: the type only (N1)
+        _log(f"{sid_}: predict's folders of this volume could not be reached ({type(exc).__name__}; no details shown: "
+             "they may name folders) - give the age again, or run predict / run again there")
+        return False
+    if res["updated"]:
+        _log(f"{sid_}: the age reached {len(res['updated'])} predict folder(s) of this volume"
+             + (f"; numbers withdrawn by rule 3.6 in {len(res['withdrawn'])}, its analysis files there removed - "
+                "analyze again" if res["withdrawn"] else ""))
+    for path in res["edited"]:
+        _log(f"{sid_}: the label map in {_shown(path)} was edited after predict: its numbers stay in the map, its "
+             "analysis files there are removed - analyze it again (rule 3.6 blocks it with this age)")
+    for path in res["no_map"]:
+        _log(f"{sid_}: in {_shown(path)} predict's label map is not there under its name: the age is recorded there "
+             "for its image (an analysis there sees it), predict's own files there are not changed - analyze again "
+             "there, or run predict / run again")
+    if res["stricter"]:
+        _log(f"{sid_}: {len(res['stricter'])} predict folder(s) were made under an age block this age may lift - run "
+             "predict / run again there for their numbers")
+    for path in res["config"]:
+        _log(f"{sid_}: {_shown(path)} was made under another configuration than this command's: judged under both "
+             "where its own still loads (a block of either holds) - give the age with predict's --config to judge it "
+             "as analyze does")
+    for path in res["missing"]:
+        _log(f"{sid_}: predict's folder not found (moved or deleted): {_shown(path)} - if it was moved, run predict "
+             "and analyze (or run) again there: they do not see this age")
+    for path in res["failed"]:
+        _log(f"{sid_}: predict's folder could not be updated: {_shown(path)} - give the age again (the command "
+             "goes on where it stopped) or run predict / run again there")
+    if res["other"]:
+        _log(f"{sid_}: {len(res['other'])} noted folder(s) hold the outputs of other voxels now - not changed: run "
+             "predict again for this volume")
+    if res["list"] != "ok":
+        why = {"absent": "no list of predict's folders lies next to the volume",
+               "unreadable": "the list of predict's folders next to the volume does not read",
+               "foreign": "the list of predict's folders next to the volume is not this study's"}[res["list"]]
+        _log(f"{sid_}: {why} - if predict ran on it before (an earlier version, or one that could not write the "
+             "list), its folders are not updated: run predict again there")
+    _log(f"{sid_}: what lies elsewhere is not updated - copies of predict's folders: run predict and analyze (or run) "
+         "again there, they do not see this age; analyses and meshes written into other folders: analyze / meshes "
+         "again")
+    return not res["failed"]
 
 
 def cmd_deface(a):
@@ -998,8 +1102,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="the patient's age at the study, with its unit (15Y, 150M), when the header gives none that "
                         "reads (age status unknown, unreadable or unverified); never over a header's age")
     s.add_argument("--replace-age", action="store_true",
-                   help="change an age recorded already (then predict / run again)")
-    s.add_argument("--config", default=None, help="the configuration folder (the plausible maximum of an age)")
+                   help="change an age recorded already (it then reaches predict's folders of this volume)")
+    s.add_argument("--config", default=None, help="the configuration folder (the plausible maximum of an age, and "
+                   "the dentition check of predict's folders the age reaches: give predict's)")
     s.add_argument("--study-id", default=None)
     s.set_defaults(func=cmd_confirm_orientation)
 
@@ -1011,8 +1116,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--role", default="doctor", choices=["doctor"])
     s.add_argument("--age", required=True, help="the age at the study with its unit: 15Y (years) or 150M (months)")
     s.add_argument("--replace-age", action="store_true",
-                   help="change an age recorded already (then predict / run again)")
-    s.add_argument("--config", default=None, help="the configuration folder (the plausible maximum of an age)")
+                   help="change an age recorded already (it then reaches predict's folders of this volume)")
+    s.add_argument("--config", default=None, help="the configuration folder (the plausible maximum of an age, and "
+                   "the dentition check of predict's folders the age reaches: give predict's)")
     s.add_argument("--study-id", default=None)
     s.set_defaults(func=cmd_confirm_age)
 

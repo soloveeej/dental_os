@@ -169,6 +169,31 @@ def write_image(img: sitk.Image, path: str | os.PathLike, compress: bool = True)
     sitk.WriteImage(clean_copy(img), str(p), compress)
 
 
+def replace_image(img: sitk.Image, path: str | os.PathLike) -> None:
+    """Write an image as a new file in place of ``path``: never through a link to a file elsewhere, and a failure
+    half-way leaves the previous file (the temporary one keeps the extension, which picks the format)."""
+    p = Path(path)
+    tmp = p.with_name("." + p.name)
+    try:
+        write_image(img, tmp)
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def replace_text(path: str | os.PathLike, text: str) -> None:
+    """A text file written as a new file in place of ``path`` (never through a link; all or nothing)."""
+    p = Path(path)
+    tmp = p.with_name(f".{p.name}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, p)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def array_to_image(arr: np.ndarray, reference: sitk.Image) -> sitk.Image:
     """(z, y, x) array -> image with the reference geometry."""
     img = sitk.GetImageFromArray(arr)
@@ -250,11 +275,16 @@ def load_mesh(path):
     return np.asarray(m.vertices, dtype=float), np.asarray(m.faces, dtype=np.int64)
 
 
+def json_text(obj, indent: int = 2) -> str:
+    """The text ``write_json`` writes."""
+    return json.dumps(obj, indent=indent, ensure_ascii=False, default=_json_default)
+
+
 def write_json(path, obj, indent: int = 2) -> None:
     """Write JSON atomically: a failure half-way leaves the previous file (or none), never a cut-off one."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(obj, indent=indent, ensure_ascii=False, default=_json_default)
+    text = json_text(obj, indent=indent)
     tmp = p.with_name(f".{p.name}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, p)

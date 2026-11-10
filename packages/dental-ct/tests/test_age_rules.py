@@ -115,6 +115,17 @@ def test_an_export_de_identified_elsewhere_is_refused(tmp_path, small_raw):
 
 
 # ------------------------------------------------------------------------------- the device rule (unitless years)
+def _approved_config(tmp_path, name="approved", **values):
+    """A copy of the package's configuration with these parameters approved at these values (stricter ones)."""
+    d = tmp_path / name
+    shutil.copytree(CONFIGS, d)
+    doc = yaml.safe_load((d / "thresholds.yaml").read_text(encoding="utf-8"))
+    for k, v in values.items():
+        doc["parameters"][k].update(value=v, status="approved", approved_by="dr-test", approved_at="1970-01-02")
+    (d / "thresholds.yaml").write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return d
+
+
 def _profile_config(tmp_path, match=None, **patient_age):
     d = tmp_path / "configs"
     shutil.copytree(CONFIGS, d)
@@ -188,10 +199,14 @@ def test_age_units_counts_per_device_adults_and_minors_apart_and_prints_no_patie
     read a child's months as years (review S3).  Born 1980-01-01 or 1979-12-31 and studied 2026-03-10: 46 years, 554
     months; born 2024-03-10: 2 years, 24 months.  A study counts once (its copy in a zip too)."""
     exp = tmp_path / "export"
-    for case, age, birth in (("Y1", "46", "19800101"), ("Y2", "46", "19791231"), ("M3", "554", "19800101"),
-                             ("X4", "34", "19800101"), ("N5", "34", None), ("U6", "046Y", "19800101"),
-                             ("C7", "24", "20240310"), ("S8", "2", "20240310"), ("P9", "34", "19000101")):
-        write_dicom_series(small_raw, exp / case, patient_id=case, patient_name="Kovalenko^Olena", birth_date=birth,
+    for case, pid, age, birth in (("Y1", "Y1", "46", "19800101"), ("Y2", "Y2", "46", "19791231"),
+                                  ("M3", "M3", "554", "19800101"), ("X4", "X4", "34", "19800101"),
+                                  ("N5", "N5", "34", None), ("U6", "U6", "046Y", "19800101"),
+                                  ("C7", "C7", "24", "20240310"), ("S8", "S8", "2", "20240310"),
+                                  ("S8b", "S8", "2", "20240310"), ("P9", "P9", "34", "19000101"),
+                                  ("O10", "O10", "12", "20140101")):
+        name = "Bondar^Maria" if case == "C7" else "Kovalenko^Olena"   # S8's name and birth date: one child
+        write_dicom_series(small_raw, exp / case, patient_id=pid, patient_name=name, birth_date=birth,
                            patient_age=age, study_date="20260310", extra_phi={"SoftwareVersions": "VA20"})
     shutil.make_archive(str(exp / "again"), "zip", exp / "Y1")
     (exp / "Kovalenko_broken.zip").write_bytes(b"not a zip")                  # recheck N5: said, not named
@@ -199,10 +214,14 @@ def test_age_units_counts_per_device_adults_and_minors_apart_and_prints_no_patie
     assert cli.main(["age-units", str(exp)]) == 0
     out = capsys.readouterr().out
     assert "note: 1 zip(s) did not read - their studies are not counted" in out
-    assert ("SYNTHETIC | PHANTOM | VA20: 8 stud(ies) with a number without a unit, 6 of them with dates that give an "
-            "age - adults 4 (equal to the whole years 2, to the whole months 1, neither 1); minors 2 (equal to the "
-            "whole years 1, to the whole months 1, neither 0)") in out
-    for raw in ("Kovalenko", "1980", "2024", "2026", "Y1", "M3", "N5", str(tmp_path)):
+    assert ("SYNTHETIC | PHANTOM | VA20: 10 stud(ies) with a number without a unit, 8 of them with dates that give an "
+            "age - adults 4 stud(ies) (equal to the whole years 2, to the whole months 1, neither 1); children of "
+            "18-100 months 2 patient(s), 3 stud(ies) (equal to the whole years 2, to the whole months 1, neither 0); "
+            "other children 1 stud(ies) (equal to the whole years 1, to the whole months 0, neither 0)") in out
+    # the user's decision of 09.11.2026: no discrepancy anywhere, and at least 36 children of 18-100 months
+    assert ("verdict: SYNTHETIC | PHANTOM | VA20: not passed - 3 number(s) equal to the whole months or to neither "
+            "(none may be); 2 child(ren) of 18-100 months by their dates (36 needed)") in out
+    for raw in ("Kovalenko", "Bondar", "1980", "2014", "2024", "2026", "Y1", "M3", "N5", "S8", str(tmp_path)):
         assert raw not in out
     assert cli.main(["age-units", str(tmp_path / "Kovalenko_777001")]) == 2         # review m8: no path shown
     assert "Kovalenko" not in capsys.readouterr().out
@@ -221,17 +240,105 @@ def test_age_units_stops_without_showing_what_failed(tmp_path, monkeypatch, caps
     assert "age-units stopped: OSError" in out and "Kovalenko" not in out and str(tmp_path) not in out
 
 
-def test_age_units_says_when_no_minor_shows_how_the_device_writes_a_child_s_age(tmp_path, small_raw, capsys):
-    """Without the study's date the series' or the acquisition's stands in, as for the anonymiser; no dated minor -
-    a note."""
+def test_age_units_counts_a_child_once_and_leaves_out_exports_de_identified_elsewhere(tmp_path, small_raw, capsys):
+    """Review m2, m3 (09.11): a child's studies linked by the PatientID (spaces and case aside) or by the name with
+    the birth date are one patient; a study of an export de-identified elsewhere is not counted (said apart)."""
     exp = tmp_path / "export"
-    write_dicom_series(small_raw, exp / "Y1", patient_id="Y1", birth_date="19800101", patient_age="46",
-                       study_date="", extra_phi={"SoftwareVersions": "VA20", "AcquisitionDate": "20260310"})
+    for case, pid, name in (("A1", "abc7", "Petrenko^Ivan"), ("A2", "ABC 7", ""), ("A3", "", "PETRENKO Ivan"),
+                            ("B1", "x9", "Shevchenko^Olha")):
+        write_dicom_series(small_raw, exp / case, patient_id=pid, patient_name=name, birth_date="20240310",
+                           patient_age="2", study_date="20260310", extra_phi={"SoftwareVersions": "VA20"})
+    write_dicom_series(small_raw, exp / "D1", patient_id="d1", birth_date="20240310", patient_age="2",
+                       study_date="20260310", extra_phi={"SoftwareVersions": "VA20", "PatientIdentityRemoved": "YES"})
     capsys.readouterr()
     assert cli.main(["age-units", str(exp)]) == 0
     out = capsys.readouterr().out
-    assert "1 stud(ies) with a number without a unit, 1 of them with dates" in out
-    assert "adults 1 (equal to the whole years 1" in out and "no minor among the dated studies" in out
+    assert "children of 18-100 months 2 patient(s), 4 stud(ies)" in out and "with neither a patient ID" not in out
+    assert "1 stud(ies) of exports de-identified elsewhere" in out and "not counted" in out
+    for raw in ("Petrenko", "PETRENKO", "Shevchenko", "abc7", "x9"):
+        assert raw not in out
+
+
+def test_age_units_judges_under_the_configuration_given(tmp_path, small_raw, capsys):
+    """Review m4, CL8: the band and the number of children needed follow --config (both approved stricter here)."""
+    cfg = _approved_config(tmp_path, dentition_adult_age_years=20, age_device_rule_min_children=72)
+    exp = tmp_path / "export"
+    write_dicom_series(small_raw, exp / "C1", patient_id="c1", birth_date="20240310", patient_age="24",
+                       study_date="20260310", extra_phi={"SoftwareVersions": "VA20"})
+    capsys.readouterr()
+    assert cli.main(["age-units", str(exp), "--config", str(cfg)]) == 0
+    out = capsys.readouterr().out
+    assert "children of 20-100 months 1 patient(s), 1 stud(ies)" in out
+    assert "1 child(ren) of 20-100 months by their dates (72 needed)" in out
+
+
+def test_age_units_takes_the_acquisition_date_and_names_children_without_a_patient_id(tmp_path, small_raw, capsys):
+    """Without the study's date the series' or the acquisition's stands in, as for the anonymiser; a child of
+    18-100 months without a patient ID is not counted as a child (a note); adults alone never pass."""
+    exp = tmp_path / "export"
+    write_dicom_series(small_raw, exp / "Y1", patient_id="Y1", birth_date="19800101", patient_age="46",
+                       study_date="", extra_phi={"SoftwareVersions": "VA20", "AcquisitionDate": "20260310"})
+    write_dicom_series(small_raw, exp / "C2", patient_id="", patient_name="", birth_date="20240310",
+                       patient_age="2", study_date="20260310", extra_phi={"SoftwareVersions": "VA20"})
+    capsys.readouterr()
+    assert cli.main(["age-units", str(exp)]) == 0
+    out = capsys.readouterr().out
+    assert "2 stud(ies) with a number without a unit, 2 of them with dates" in out
+    assert "adults 1 stud(ies) (equal to the whole years 1" in out
+    assert "children of 18-100 months 0 patient(s), 1 stud(ies)" in out
+    assert ("1 stud(ies) of children of 18-100 months with neither a patient ID nor a name and birth date - not "
+            "counted as children") in out
+    assert "not passed - 0 child(ren) of 18-100 months by their dates (36 needed)" in out
+
+
+def test_an_age_block_and_what_the_console_shows_of_a_noted_folder(tmp_path):
+    """Review DA11, m7, m8: predict's verdict blocked by the age (also under an unknown one) - not where a known age
+    let the image decide; a noted folder's control characters never start a console line; a linked fusion folder
+    is not followed, and only this study's exact file names are taken."""
+    from dentalct import doctor_age as DA
+
+    assert DA._age_block({"blocked": True, "basis": ["age_under_adult"]})
+    assert DA._age_block({"blocked": True, "basis": ["age_unknown", "mixed_signs"]})
+    assert not DA._age_block({"blocked": True, "basis": ["adult", "mixed_signs"]})
+    assert not DA._age_block({"blocked": False, "basis": ["age_under_adult"]})
+    assert cli._shown("../out\nproblem: fake") == "../out?problem: fake"
+    folder = tmp_path / "f"
+    (folder / "fusion").mkdir(parents=True)
+    for name in ("S_analysis.json", "S_x_analysis.json", "fusion/S_11_root.stl", "fusion/S_x_11_root.stl",
+                 "fusion/S_fusion.json", "fusion/S_planner_scan_frame.json"):
+        (folder / name).write_text("x", encoding="utf-8")
+    assert sorted(p.name for p in DA.analysis_files(folder, "S")) == [
+        "S_11_root.stl", "S_analysis.json", "S_fusion.json", "S_planner_scan_frame.json"]
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "S_11_root.stl").write_text("x", encoding="utf-8")
+    shutil.rmtree(folder / "fusion")
+    (folder / "fusion").symlink_to(outside, target_is_directory=True)
+    assert [p.name for p in DA.analysis_files(folder, "S")] == ["S_analysis.json"]
+
+
+def test_the_check_of_the_device_rule_needs_children_of_18_to_100_months_and_no_discrepancy():
+    """The user's decision of 09.11.2026: the band of children whose months the rule would read as an adult's years
+    (from dentition_adult_age_years to age_plausible_max_years, as months), at least age_device_rule_min_children of
+    them, and no number of any group equal to the months or to neither."""
+    from dentalct.age_units import GROUPS, _group, _group_of, verdict
+
+    assert [_group_of(w, 18, 100) for w in ((1, 17), (1, 18), (8, 100), (8, 101), (17, 215), (18, 216))] == [
+        "other_children", "band", "band", "other_children", "other_children", "adults"]
+
+    def counts(children, **off):
+        c = {g: _group() for g in GROUPS}
+        c["band"]["patients"] = [frozenset({("id", f"p{i}")}) for i in range(children)]
+        for g, n in off.items():
+            c[g]["months"] = n
+        return c
+
+    assert verdict(counts(36)) == (True, [])
+    assert verdict(counts(35))[0] is False
+    assert verdict(counts(36, adults=1))[0] is False and verdict(counts(36, other_children=1))[0] is False
+    p72 = {"age_device_rule_min_children": 72, "dentition_adult_age_years": 18, "age_plausible_max_years": 100}
+    assert verdict(counts(72), p72)[0]
+    assert verdict(counts(36), p72) == (False, ["36 child(ren) of 18-100 months by their dates (72 needed)"])
 
 
 def test_the_rule_needs_its_switch_a_passed_check_its_record_and_pinned_strings():
@@ -319,6 +426,11 @@ def test_the_adult_age_parameter_sets_both_sides_of_a_conflict():
 
 
 # ------------------------------------------------------------------------------------------- the doctor's age
+def _without_digests(rec: dict) -> dict:
+    """A record without its random or hashed parts (a hex digest or event ID may hold "2026" by chance)."""
+    return {k: v for k, v in rec.items() if k not in ("volume_sha256", "event", "derived")}
+
+
 def _clinic_volume(tmp_path, ph, status="unreadable", age=None):
     from dentalct.io import image_info, write_image, write_json
 
@@ -379,7 +491,7 @@ def test_the_doctor_s_age_decides_where_the_header_gives_none(tmp_path, ph, monk
     rec = DA.read_record(inp)
     conf = json.loads((inp.parent / "ABCDEFGH_cbct_orientation.json").read_text(encoding="utf-8"))
     assert rec["age"] == ("015Y" if given == "15Y" else "034Y") and rec["event"] == conf["event"]
-    assert not any(k in json.dumps(rec) for k in ("date", "2026"))
+    assert "date" not in json.dumps(rec) and "2026" not in json.dumps(_without_digests(rec))
     out = tmp_path / "out"
     assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out)]) == 0
     seg = json.loads((out / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
@@ -469,8 +581,8 @@ def test_the_doctor_s_record_holds_only_when_whole():
 
 def test_a_recorded_age_changes_only_with_replace_age_and_then_predict_again(tmp_path, ph, monkeypatch, capsys):
     """Review S2: the same age again keeps the record; another age needs --replace-age (confirm-age, without a new
-    orientation confirmation), which says that predict / run must be made again - and once it is, its outputs carry
-    the new age."""
+    orientation confirmation); the new age reaches predict's folder of the volume at once (the user's decision of
+    09.11.2026), and predict made again carries it too."""
     from dentalct import doctor_age as DA
 
     _fake_model(ph, monkeypatch)
@@ -493,10 +605,16 @@ def test_a_recorded_age_changes_only_with_replace_age_and_then_predict_again(tmp
     assert not dent["blocked"] and carried == "034Y"
     capsys.readouterr()
     assert cli.main(["confirm-age", str(inp), "--by", "dr-other", "--age", "15Y", "--replace-age"]) == 0
-    assert "run predict / run again" in capsys.readouterr().out
+    said = capsys.readouterr().out
     rec = DA.read_record(inp)
     assert rec["age"] == "015Y" and rec["by"]["user"] == "dr-other" and rec["event"] != first["event"]
-    assert not any(k in json.dumps(rec) for k in ("date", "2026"))
+    assert "date" not in json.dumps(rec) and "2026" not in json.dumps(_without_digests(rec))
+    # the user's decision of 09.11.2026: the new age reaches predict's folder at once - a child's withdraws its
+    # numbers there, as a late age does in analyze
+    assert "the age reached 1 predict folder(s) of this volume; numbers withdrawn by rule 3.6 in 1" in said
+    seg = json.loads((out / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "unnumbered" and "doctor's new age" in seg["numbers_withdrawn"]
+    assert DA.read_record(out / "ABCDEFGH_cbct_image.nii.gz")["age"] == "015Y"
     dent, carried = predicted()
     assert dent["blocked"] and dent["basis"][0] == "age_under_adult" and carried == "015Y"
 
@@ -528,6 +646,439 @@ def test_predict_takes_no_record_of_another_study(tmp_path, ph, monkeypatch):
     cli.main(["predict", str(inp), "--model", "x", "--out", str(out)])
     dent = json.loads((out / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))["qa"]["dentition"]
     assert dent["blocked"] and dent["basis"][0] == "age_unreadable" and dent["age"]["source"] is None
+
+
+def test_a_late_age_of_the_doctor_reaches_predict_s_folders(tmp_path, ph, monkeypatch, capsys):
+    """The user's decision of 09.11.2026: predict notes its folders next to the volume (relative paths, with the
+    configuration it ran under); the doctor's first age, given after predict of an 'unknown' study, reaches them as a
+    late age reaches analyze - here given with a new orientation confirmation (confirm-orientation --age) - a child's
+    withdraws predict's numbers there and the folder's analysis files of the study go (exact names: another study's
+    stay, and so does the colour table of the folder while another study's numbered map is there - review m6, DA8); a
+    folder that moved is named, with predict again as its remedy, and what lies elsewhere is said not to be updated
+    (recheck S3).  A blocked analyze into a folder that holds an earlier numbered analysis of the study leaves no
+    number there (recheck N9)."""
+    from dentalct import doctor_age as DA
+    from dentalct import labels as L
+    from dentalct import provenance as PV
+    from dentalct.io import read_image
+
+    _fake_model(ph, monkeypatch)
+    inp = _clinic_volume(tmp_path, ph, status="unknown")
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0
+    a, b = tmp_path / "out_a", tmp_path / "out_b"
+    for out in (a, b, a):                                   # a folder is noted once
+        assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out)]) == 0
+    noted = json.loads(DA.outputs_path(inp).read_text(encoding="utf-8"))
+    assert noted == {"schema_version": "ct_predict_outputs.v1", "study_id": "ABCDEFGH_cbct",
+                     "folders": [{"path": "../out_b", "config": None}, {"path": "../out_a", "config": None}]}
+    seg = json.loads((a / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "fdi"                     # the age unknown: the image decided
+    mine = ["ABCDEFGH_cbct_analysis.json", "ABCDEFGH_cbct_planner.json", "ABCDEFGH_cbct_report.html",
+            "ABCDEFGH_cbct_labels_scan_numbering.nii.gz", "fusion/ABCDEFGH_cbct_11_root.stl",
+            "fusion/ABCDEFGH_cbct_fusion.json", f"meshes/ABCDEFGH_cbct_{L.label_name(11)}.stl"]
+    theirs = ["ZZZZZZZZ_cbct_analysis.json", "ABCDEFGH_cbct_x_analysis.json", "fusion/ZZZZZZZZ_cbct_11_root.stl",
+              f"meshes/ZZZZZZZZ_cbct_{L.label_name(11)}.stl", f"meshes/ABCDEFGH_cbct_x_{L.label_name(11)}.stl"]
+    for name in mine + theirs:                              # an analysis made into the folder (as run does), meshes
+        (a / name).parent.mkdir(exist_ok=True)
+        (a / name).write_text("{}", encoding="utf-8")
+    (a / "ZZZZZZZZ_cbct_segmentation.json").write_text(json.dumps({"mask_variant": "fdi"}), encoding="utf-8")
+    colours = (a / "dentalct_colors.ctbl").read_text(encoding="utf-8")       # ...and another study numbered there
+    rec = json.loads((a / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    rec["superseded_by"] = "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"      # numbered again from a scan (run)
+    (a / "ABCDEFGH_cbct_segmentation.json").write_text(json.dumps(rec), encoding="utf-8")
+    shutil.rmtree(b)                                        # moved away
+    capsys.readouterr()
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test", "--age", "15Y"]) == 0
+    said = capsys.readouterr().out
+    assert "the age reached 1 predict folder(s) of this volume; numbers withdrawn by rule 3.6 in 1" in said
+    assert ("predict's folder not found (moved or deleted): ../out_b - if it was moved, run predict and analyze (or "
+            "run) again there") in said
+    assert "what lies elsewhere is not updated - copies of predict's folders: run predict and analyze (or run)" in said
+    assert "[confirm-orientation] rule 3.6" in said and str(tmp_path) not in said
+    seg = json.loads((a / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    dent = seg["qa"]["dentition"]
+    assert seg["mask_variant"] == "unnumbered" and "doctor's new age" in seg["numbers_withdrawn"]
+    assert "superseded_by" not in seg                       # it named a map that is gone (review m13)
+    assert (dent["age"]["source"], dent["age"]["status"], dent["basis"][0]) == ("doctor", "known", "age_under_adult")
+    rec = DA.read_record(a / "ABCDEFGH_cbct_image.nii.gz")      # the record for the folder's image ("derived")
+    image_sha = PV.image_digest(read_image(a / "ABCDEFGH_cbct_image.nii.gz"))
+    assert rec["age"] == "015Y" and {"volume_sha256": image_sha, "by": "predict"} in rec["derived"]
+    assert not [n for n in mine if (a / n).exists()]
+    assert all((a / n).exists() for n in theirs)
+    assert (a / "dentalct_colors.ctbl").read_text(encoding="utf-8") == colours
+    # analyze of the folder now: blocked by the doctor's age, nothing to withdraw any more; an earlier numbered
+    # analysis of the study in its folder leaves nothing numbered (N9)
+    res = tmp_path / "res"
+    stale = ["ABCDEFGH_cbct_labels_scan_numbering.nii.gz", "fusion/ABCDEFGH_cbct_11_root.stl",
+             f"meshes/ABCDEFGH_cbct_{L.label_name(11)}.stl"]
+    for name in stale:
+        (res / name).parent.mkdir(parents=True, exist_ok=True)
+        (res / name).write_text("{}", encoding="utf-8")
+    cli.main(["analyze", "--image", str(a / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+              str(a / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(res), "--no-figures"])
+    analysis = json.loads(next(res.glob("*_analysis.json")).read_text(encoding="utf-8"))
+    assert analysis["qa"]["dentition"]["blocked"] and analysis["qa"]["dentition"]["age"]["source"] == "doctor"
+    assert not [n for n in stale if (res / n).exists()]
+    renumbered = res / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"         # ...but never the label map analysed
+    shutil.copy(a / "ABCDEFGH_cbct_labels.nii.gz", renumbered)
+    cli.main(["analyze", "--image", str(a / "ABCDEFGH_cbct_image.nii.gz"), "--labels", str(renumbered), "--out",
+              str(res), "--no-figures"])
+    assert renumbered.exists()
+
+
+def test_a_lifted_age_block_tells_to_predict_again_and_other_voxels_are_left(tmp_path, ph, monkeypatch, capsys):
+    """A child's age replaced by an adult's: predict's folder keeps its block (stricter) and the console says to run
+    predict again; a noted folder that holds the outputs of other voxels is not changed."""
+    from dentalct import doctor_age as DA
+    from dentalct.io import write_image
+
+    _fake_model(ph, monkeypatch)
+    inp = _clinic_volume(tmp_path, ph)
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test", "--age", "15Y"]) == 0
+    a = tmp_path / "out_a"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(a)]) == 0
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "018Y", "--replace-age"]) == 0
+    said = capsys.readouterr().out                          # 18: the adult age itself (review DA13)
+    assert "1 predict folder(s) were made under an age block this age may lift - run predict / run again there" in said
+    assert DA.read_record(a / "ABCDEFGH_cbct_image.nii.gz")["age"] == "018Y"
+    seg = json.loads((a / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "unnumbered" and "numbers_withdrawn" not in seg
+    # other voxels under the same name: the folder of the earlier ones is left as it is
+    arr = sitk.GetArrayFromImage(ph.raw())
+    arr[0, 0, 0] += 1
+    img = sitk.GetImageFromArray(arr)
+    img.CopyInformation(ph.raw())
+    write_image(img, inp)
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y", "--replace-age"]) == 0
+    assert ("1 noted folder(s) hold the outputs of other voxels now - not changed: run predict again for this "
+            "volume") in capsys.readouterr().out
+    assert DA.read_record(a / "ABCDEFGH_cbct_image.nii.gz")["age"] == "018Y"
+
+
+def test_a_folder_that_fails_is_named_and_the_same_age_again_finishes_the_rest(tmp_path, ph, monkeypatch, capsys):
+    """Recheck S1: a predict folder that cannot take the age (here a directory where its record goes; a segmentation
+    record that does not read) is named with the type of the error only, and the other folders are still reached;
+    the same age given again keeps the record and finishes what the first command could not."""
+    from dentalct import doctor_age as DA
+
+    _fake_model(ph, monkeypatch)
+    inp = _clinic_volume(tmp_path, ph, status="unknown")
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0
+    a, b, c, d = (tmp_path / f"out_{x}" for x in "abcd")
+    for out in (a, b, c, d):
+        assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out)]) == 0
+    (a / "ABCDEFGH_cbct_age.json").mkdir()                  # the record cannot be written there
+    (c / "ABCDEFGH_cbct_segmentation.json").write_text("{not json", encoding="utf-8")
+    rec = json.loads((d / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    rec["qa"] = "not a mapping"                             # a record of the wrong shape
+    (d / "ABCDEFGH_cbct_segmentation.json").write_text(json.dumps(rec), encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"                      # review m7: a linked meshes folder is not followed
+    elsewhere.mkdir()
+    (elsewhere / "ABCDEFGH_cbct_tooth_11.stl").write_text("solid", encoding="utf-8")
+    (b / "meshes").symlink_to(elsewhere, target_is_directory=True)
+
+    def variant(folder):
+        return json.loads((folder / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))["mask_variant"]
+
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y"]) == 1      # not all went through
+    said = capsys.readouterr().out
+    assert "predict's folder could not be updated: ../out_a (IsADirectoryError)" in said
+    assert "predict's folder could not be updated: ../out_c (JSONDecodeError)" in said
+    assert "predict's folder could not be updated: ../out_d (AttributeError)" in said
+    assert "the age reached 1 predict folder(s) of this volume; numbers withdrawn by rule 3.6 in 1" in said
+    assert str(tmp_path) not in said and (variant(a), variant(b)) == ("fdi", "unnumbered")
+    assert (elsewhere / "ABCDEFGH_cbct_tooth_11.stl").exists()
+    (a / "ABCDEFGH_cbct_age.json").rmdir()
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y"]) == 1      # c and d still fail
+    said = capsys.readouterr().out
+    assert "the age at the study 015Y is recorded for this volume already - kept" in said
+    assert "the age reached 2 predict folder(s) of this volume; numbers withdrawn by rule 3.6 in 1" in said
+    assert variant(a) == "unnumbered" and DA.read_record(a / "ABCDEFGH_cbct_image.nii.gz")["age"] == "015Y"
+
+
+def test_a_failure_on_the_way_is_finished_by_the_same_age_again(tmp_path, ph, monkeypatch, capsys):
+    """Recheck N1, N2, N3, S1d: whatever fails in a folder - an analysis file or a mesh that cannot be removed, a
+    folder that cannot even be looked into - is named by the type of the error only, predict's record there stays as
+    it was, and the same age again finishes it; a linked label map or colour table is replaced, never written
+    through (the file elsewhere keeps what it had); anything else that escapes is one line without its text.  The
+    doctor's records are refused next to predict's outputs (N6)."""
+    from dentalct import doctor_age as DA
+
+    _fake_model(ph, monkeypatch)
+    inp = _clinic_volume(tmp_path, ph, status="unknown")
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0
+    e, f, g, h = (tmp_path / f"out_{x}" for x in "efgh")
+    for out in (e, f, g, h):
+        assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out)]) == 0
+    carried = (e / "ABCDEFGH_cbct_orientation.json").read_bytes()          # predict's copy of the confirmation
+    for cmd in (["confirm-age", str(e / "ABCDEFGH_cbct_image.nii.gz"), "--by", "dr-test", "--age", "15Y"],
+                ["confirm-orientation", str(e / "ABCDEFGH_cbct_labels.nii.gz"), "--by", "dr-test"]):
+        with pytest.raises(SystemExit, match="an output of predict"):
+            cli.main(cmd)
+    assert not (e / "ABCDEFGH_cbct_age.json").exists()
+    assert (e / "ABCDEFGH_cbct_orientation.json").read_bytes() == carried
+    (e / "ABCDEFGH_cbct_planner.json").write_text("{}", encoding="utf-8")
+    (g / "meshes").mkdir()
+    (g / "meshes" / "ABCDEFGH_cbct_tooth_11.stl").write_text("solid", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    for name, kept in (("ABCDEFGH_cbct_labels.nii.gz", "kept_labels.nii.gz"), ("dentalct_colors.ctbl", "shared.ctbl")):
+        (h / name).rename(outside / kept)
+        (h / name).symlink_to(outside / kept)
+    before = {n: (outside / n).read_bytes() for n in ("kept_labels.nii.gz", "shared.ctbl")}
+    fail_once = {"out_e/ABCDEFGH_cbct_planner.json", "out_g/meshes/ABCDEFGH_cbct_tooth_11.stl"}
+    real_unlink, real_is_file = Path.unlink, Path.is_file
+
+    def unlink(self, *args, **kwargs):
+        hit = next((k for k in fail_once if self.as_posix().endswith(k)), None)
+        if hit:
+            fail_once.discard(hit)
+            raise PermissionError(13, "Permission denied")
+        return real_unlink(self, *args, **kwargs)
+
+    def is_file(self, *args, **kwargs):                     # a folder closed to this user (Python 3.13 raises)
+        if "out_f" in self.parts:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_is_file(self, *args, **kwargs)
+
+    def variant(folder):
+        return json.loads((folder / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))["mask_variant"]
+
+    capsys.readouterr()
+    with monkeypatch.context() as m:
+        m.setattr(Path, "unlink", unlink)
+        m.setattr(Path, "is_file", is_file)
+        assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y"]) == 1
+    said = capsys.readouterr().out
+    for x in "efg":
+        assert f"predict's folder could not be updated: ../out_{x} (PermissionError)" in said
+    assert "Traceback" not in said and str(tmp_path) not in said
+    assert [variant(x) for x in (e, f, g, h)] == ["fdi", "fdi", "fdi", "unnumbered"]
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y"]) == 0
+    said = capsys.readouterr().out
+    assert "the age reached 4 predict folder(s) of this volume; numbers withdrawn by rule 3.6 in 3" in said
+    assert [variant(x) for x in (e, f, g, h)] == ["unnumbered"] * 4
+    assert not (e / "ABCDEFGH_cbct_planner.json").exists()
+    assert not (g / "meshes" / "ABCDEFGH_cbct_tooth_11.stl").exists()
+    assert {n: (outside / n).read_bytes() for n in before} == before
+    assert not (h / "ABCDEFGH_cbct_labels.nii.gz").is_symlink() and not (h / "dentalct_colors.ctbl").is_symlink()
+    assert not [q for q in tmp_path.rglob(".*") if q.is_file()]               # no temporary file left behind
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(f"{tmp_path}/Kovalenko_777001/ABCDEFGH_cbct_image.nii.gz")
+
+    monkeypatch.setattr(DA, "update_outputs", broken)
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y"]) == 1
+    said = capsys.readouterr().out
+    assert "predict's folders of this volume could not be reached (RuntimeError" in said and "Kovalenko" not in said
+
+
+def test_a_folder_without_predict_s_map_or_verdicts_still_takes_the_age(tmp_path, ph, monkeypatch, capsys):
+    """Recheck N4: a folder whose label map is not there under predict's name (saved by another program as
+    <ID>_labels.nrrd, say) gets the record for its image - an analysis there sees the doctor's age - and loses the
+    study's analysis files to a minor's age; N5: predict's record without its verdicts (edited by hand) does not
+    keep the numbers - the map that holds them is withdrawn, without sides as nothing confirms them."""
+    from dentalct import doctor_age as DA
+    from dentalct.io import read_image, write_image
+
+    _fake_model(ph, monkeypatch)
+    inp = _clinic_volume(tmp_path, ph, status="unknown")
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0
+    i, j = tmp_path / "out_i", tmp_path / "out_j"
+    for out in (i, j):
+        assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out)]) == 0
+    write_image(read_image(i / "ABCDEFGH_cbct_labels.nii.gz"), i / "ABCDEFGH_cbct_labels.nrrd")
+    (i / "ABCDEFGH_cbct_labels.nii.gz").unlink()
+    (i / "ABCDEFGH_cbct_planner.json").write_text("{}", encoding="utf-8")
+    rec = json.loads((j / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    rec.pop("qa")
+    (j / "ABCDEFGH_cbct_segmentation.json").write_text(json.dumps(rec), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y"]) == 0
+    said = capsys.readouterr().out
+    assert "in ../out_i predict's label map is not there under its name: the age is recorded there" in said
+    assert "the age reached 2 predict folder(s) of this volume; numbers withdrawn by rule 3.6 in 1" in said
+    assert DA.read_record(i / "ABCDEFGH_cbct_image.nii.gz")["age"] == "015Y"
+    assert not (i / "ABCDEFGH_cbct_planner.json").exists()
+    assert json.loads((j / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))["mask_variant"] == \
+        "unnumbered_unsided"
+    res = tmp_path / "res"
+    cli.main(["analyze", "--image", str(i / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+              str(i / "ABCDEFGH_cbct_labels.nrrd"), "--out", str(res), "--no-figures"])
+    dent = json.loads(next(res.glob("*_analysis.json")).read_text(encoding="utf-8"))["qa"]["dentition"]
+    assert dent["blocked"] and dent["age"]["source"] == "doctor"
+
+
+def test_a_folder_is_judged_under_the_configuration_predict_ran_under(tmp_path, ph, monkeypatch, capsys):
+    """Recheck S2: predict ran under a configuration whose adult age is 20 (approved, stricter); the doctor's 19Y,
+    given without --config, is a minor's age there - predict's numbers in that folder are withdrawn, as analyze under
+    that configuration would block them.  While that configuration is not where predict noted it, the folder is
+    named and judged under this command's only."""
+    from dentalct import doctor_age as DA
+
+    _fake_model(ph, monkeypatch)
+    cfg = _approved_config(tmp_path, "cfg20", dentition_adult_age_years=20)
+    inp = _clinic_volume(tmp_path, ph, status="unknown")
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0
+    out = tmp_path / "out"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out), "--config", str(cfg)]) == 0
+    assert json.loads(DA.outputs_path(inp).read_text(encoding="utf-8"))["folders"] == [
+        {"path": "../out", "config": "../cfg20"}]                       # relative, as the folders (recheck N7)
+
+    def seg():
+        return json.loads((out / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+
+    listed = DA.outputs_path(inp).read_text(encoding="utf-8")
+    assert listed.count('"../cfg20"') == 1
+    DA.outputs_path(inp).write_text(listed.replace('"../cfg20"', "5"), encoding="utf-8")
+    cfg.rename(tmp_path / "cfg20_moved")
+    for _ in ("a configuration that is no path", "a configuration that moved"):
+        capsys.readouterr()
+        assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "19Y"]) == 0
+        assert "../out was made under another configuration than this command's" in capsys.readouterr().out
+        assert seg()["mask_variant"] == "fdi"               # 19 years: an adult's age by the package's configuration
+        DA.outputs_path(inp).write_text(listed, encoding="utf-8")
+    (tmp_path / "cfg20_moved").rename(cfg)
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "19Y"]) == 0
+    said = capsys.readouterr().out
+    assert "numbers withdrawn by rule 3.6 in 1" in said and "another configuration" not in said
+    assert seg()["mask_variant"] == "unnumbered" and seg()["qa"]["dentition"]["basis"][0] == "age_under_adult"
+    # the same age again: 19 years blocks under the folder's own configuration - no advice that it may lift (G2)
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "19Y"]) == 0
+    assert "may lift" not in capsys.readouterr().out
+    # a folder made under the package's configuration, the age given with the stricter one: a block of the
+    # command's configuration holds too (S2b, S2e)
+    pkg = tmp_path / "out_pkg"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(pkg)]) == 0
+    assert json.loads((pkg / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))["mask_variant"] == "fdi"
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "19Y", "--config", str(cfg)]) == 0
+    assert "numbers withdrawn by rule 3.6 in 1" in capsys.readouterr().out
+    assert json.loads((pkg / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))["mask_variant"] == \
+        "unnumbered"
+
+
+@pytest.mark.parametrize("listed, said", [
+    (None, "no list of predict's folders lies next to the volume"),
+    ("{not json", "the list of predict's folders next to the volume does not read"),
+    ({"schema_version": "ct_predict_outputs.v1", "study_id": "ZZZZZZZZ_cbct", "folders": [{"path": "../out"}]},
+     "the list of predict's folders next to the volume is not this study's")])
+def test_without_a_list_of_this_study_s_folders_the_console_says_so(tmp_path, ph, listed, said, capsys):
+    """Recheck S3, DA1: the doctor's age - the first one too, with no folder to reach - always says that what lies
+    elsewhere is not updated, and a list of predict's folders that is absent, does not read or is another study's
+    reaches nothing and is said to (predict again there)."""
+    from dentalct import doctor_age as DA
+
+    inp = _clinic_volume(tmp_path, ph, status="unknown")
+    if listed is not None:
+        DA.outputs_path(inp).write_text(listed if isinstance(listed, str) else json.dumps(listed), encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y"]) == 0
+    out = capsys.readouterr().out
+    assert said in out and "its folders are not updated: run predict again there" in out
+    assert "what lies elsewhere is not updated" in out and "the age reached" not in out
+
+
+def test_predict_says_when_it_writes_the_list_anew_and_notes_none_for_an_open_dataset(tmp_path, ph, monkeypatch,
+                                                                                     capsys):
+    """An earlier list next to the volume that does not read is said to be written anew (the folders it held are no
+    longer reached); next to an open dataset's image predict notes no list (review m12)."""
+    from dentalct import doctor_age as DA
+    from dentalct.io import write_image
+
+    _fake_model(ph, monkeypatch)
+    inp = _clinic_volume(tmp_path, ph, status="unknown")
+    DA.outputs_path(inp).write_text("{not json", encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "out")]) == 0
+    assert "it is written anew with this folder" in capsys.readouterr().out
+    assert DA.read_outputs(inp, "ABCDEFGH_cbct") == ([{"path": "../out", "config": None}], "ok")
+    pub = tmp_path / "pub"
+    pub.mkdir()
+    write_image(ph.raw(), pub / "P042.nii.gz")
+    assert cli.main(["predict", str(pub / "P042.nii.gz"), "--model", "x", "--out", str(tmp_path / "out_pub"),
+                     "--study-id", "pub:toothfairy3:P042"]) == 0
+    assert (tmp_path / "out_pub").is_dir() and not list(pub.glob("*.json"))
+    write_image(ph.raw(), pub / "phantom-test1.nii.gz")      # a phantom's: noted
+    assert cli.main(["predict", str(pub / "phantom-test1.nii.gz"), "--model", "x", "--out",
+                     str(tmp_path / "out_phantom")]) == 0
+    assert DA.read_outputs(pub / "phantom-test1.nii.gz", "phantom:test1") == (
+        [{"path": "../out_phantom", "config": None}], "ok")
+
+
+def test_the_list_of_predict_s_folders_is_this_study_s_and_keeps_entries_with_a_path(tmp_path):
+    """Reviews DA2, DA15: a list of another schema, or whose folders are not a list, is not this study's; entries
+    that are not mappings with a path are left out."""
+    from dentalct import doctor_age as DA
+
+    img = tmp_path / "ABCDEFGH_cbct.nii.gz"
+    assert DA.read_outputs(img, "ABCDEFGH_cbct") == ([], "absent")
+    good = {"path": "../out", "config": None}
+    doc = {"schema_version": "ct_predict_outputs.v1", "study_id": "ABCDEFGH_cbct",
+           "folders": [5, "../x", {"path": ""}, {"path": "  "}, {"config": None}, {"path": 7}, good]}
+    for listed, want in ((doc, ([good], "ok")), ({**doc, "schema_version": "ct_predict_outputs.v0"}, ([], "foreign")),
+                         ({**doc, "folders": "../out"}, ([], "foreign")), ({**doc, "folders": None}, ([], "foreign")),
+                         ([good], ([], "foreign"))):
+        DA.outputs_path(img).write_text(json.dumps(listed), encoding="utf-8")
+        assert DA.read_outputs(img, "ABCDEFGH_cbct") == want, listed
+    assert DA.read_outputs(img, "ZZZZZZZZ_cbct") == ([], "foreign")
+    DA.outputs_path(img).write_text("[" * 200000 + "]" * 200000, encoding="utf-8")     # recheck N1
+    assert DA.read_outputs(img, "ABCDEFGH_cbct") == ([], "unreadable")
+
+
+def test_an_edited_map_keeps_its_numbers_and_a_map_without_sides_has_none_to_withdraw(tmp_path, ph, monkeypatch,
+                                                                                     capsys):
+    """Recheck S4: a label map edited after predict (corrected in 3D Slicer, say) is not rewritten as predict's own:
+    its record keeps predict's digest - the share guard still tells the edited map from predict's - its analysis
+    files go and the folder is named.  Review m1: predict's map of a study whose orientation nobody had confirmed has
+    neither numbers nor sides - no age withdraws anything there, and its analysis files stay."""
+    from dentalct import doctor_age as DA
+    from dentalct import provenance as PV
+    from dentalct.io import read_image, write_image
+
+    _fake_model(ph, monkeypatch)
+    inp = _clinic_volume(tmp_path, ph, status="unknown")
+    unsided, out = tmp_path / "out_unsided", tmp_path / "out"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(unsided)]) == 0
+    assert cli.main(["confirm-orientation", str(inp), "--by", "dr-test"]) == 0
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(out)]) == 0
+
+    def seg(folder):
+        return json.loads((folder / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+
+    assert seg(unsided)["mask_variant"] == "unnumbered_unsided" and seg(out)["mask_variant"] == "fdi"
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "034Y"]) == 0
+    said = capsys.readouterr().out
+    assert "the age reached 2 predict folder(s) of this volume" in said and "rule 3.6" not in said
+    labels = out / "ABCDEFGH_cbct_labels.nii.gz"
+    edited = read_image(labels)
+    arr = sitk.GetArrayFromImage(edited)
+    arr[0, 0, 0] = 1 if arr[0, 0, 0] != 1 else 2
+    corrected = sitk.GetImageFromArray(arr)
+    corrected.CopyInformation(edited)
+    write_image(corrected, labels)                          # corrected by hand after predict
+    digest = PV.image_digest(read_image(labels))
+    for folder in (out, unsided):
+        (folder / "ABCDEFGH_cbct_analysis.json").write_text("{}", encoding="utf-8")
+    capsys.readouterr()
+    assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y", "--replace-age"]) == 0
+    said = capsys.readouterr().out
+    assert "the label map in ../out was edited after predict: its numbers stay in the map" in said
+    assert "the age reached 2 predict folder(s) of this volume" in said and "numbers withdrawn" not in said
+    assert seg(out)["mask_variant"] == "fdi" and seg(out)["provenance"]["inputs"]["labels_sha256"] != digest
+    assert PV.image_digest(read_image(labels)) == digest and not (out / "ABCDEFGH_cbct_analysis.json").exists()
+    assert DA.read_record(out / "ABCDEFGH_cbct_image.nii.gz")["age"] == "015Y"
+    assert seg(unsided)["mask_variant"] == "unnumbered_unsided" and "numbers_withdrawn" not in seg(unsided)
+    assert (unsided / "ABCDEFGH_cbct_analysis.json").exists()
 
 
 def test_predict_carries_the_doctor_s_record_only_when_its_age_decided(tmp_path, ph, monkeypatch):
@@ -631,16 +1182,24 @@ def test_ct_volume_v2_is_refused_until_migrated_by_the_new_rules(tmp_path, small
     if not export:
         shutil.rmtree(exp)
     capsys.readouterr()
+    assert cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv"), "--dry-run"]) == 0
+    planned = capsys.readouterr().out                     # review m10: a dry run counts and words what it would do
+    assert ("2 study(ies) would be unverified - they would block" in planned) is (not export)
+    assert "- written as unverified" not in planned
+    assert ("would be written as unverified" in planned) is (not export)
+    assert _doc(share, file_of["K5"])["schema_version"] == "ct_volume.v2"
     assert cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv")]) == 0
     out = capsys.readouterr().out
     got = {c: _doc(share, f)["patient"]["age_status"] for c, f in file_of.items()}
     want = {"N1": "unreadable", "U2": "unknown" if export else "unverified", "P3": "unreadable", "A4": "unreadable",
-            "K5": "known", "M6": "known"}
+            "K5": "known" if export else "unverified", "M6": "known"}
     assert got == want and all(_doc(share, f)["schema_version"] == volmeta.SCHEMA for f in file_of.values())
     assert _doc(share, file_of["P3"])["patient"]["age"] is None
     assert ("unverified" in out) is (not export)
     man = {r["file"]: r for r in _rows(share / "manifest_cbct.csv")}
-    assert man[file_of["P3"]]["age"] == "" and man[file_of["K5"]]["age"] == "040Y"
+    assert man[file_of["P3"]]["age"] == "" and man[file_of["K5"]]["age"] == ("040Y" if export else "")
+    assert (volmeta.AGE_ADULT_UNVERIFIED in man[file_of["K5"]]["warnings"]) is (not export)
+    assert ("2 study(ies) unverified" in out) is (not export)                  # U2 and K5 (09.11.2026)
     assert volmeta.AGE_NO_UNIT in man[file_of["N1"]]["warnings"] and OLD_NO_UNIT not in man[file_of["N1"]]["warnings"]
     assert (volmeta.AGE_UNVERIFIED in man[file_of["U2"]]["warnings"]) is (not export)
     assert volmeta.read_sidecar(share / file_of["N1"])["patient"]["age_status"] == "unreadable"
@@ -650,12 +1209,25 @@ def test_ct_volume_v2_is_refused_until_migrated_by_the_new_rules(tmp_path, small
     assert man[file_of["M6"]]["warnings"] == f"{volmeta.AGE_NO_UNIT}; {volmeta.MINOR_IN_YEARS}"
 
 
+def test_without_the_export_the_adult_age_is_the_parameter_s():
+    """Review MI6: with dentition_adult_age_years at 20, a 19-year-old's age is a minor's - kept known."""
+    from dentalct.migrate import patient_without_export
+
+    p20 = {"age_plausible_max_years": 100, "dentition_adult_age_years": 20}
+    block, got = patient_without_export({"age": "019Y", "age_status": "known"}, None, p20)
+    assert (block["age"], block["age_status"]) == ("019Y", "known")
+    block, got = patient_without_export({"age": "020Y", "age_status": "known"}, None, p20)
+    assert (block["age"], block["age_status"], got) == (None, "unverified", [volmeta.AGE_ADULT_UNVERIFIED])
+
+
 @pytest.mark.parametrize("old, warnings, want", [
     (("015Y", "known"), ["OLD_NO_UNIT", "MINOR_IN_YEARS"], ("015Y", "known", ["AGE_NO_UNIT", "MINOR_IN_YEARS"])),
     (("015Y", "known"), ["AGE_NO_UNIT"], ("015Y", "known", ["AGE_NO_UNIT", "MINOR_IN_YEARS"])),
     (("015Y", "known"), [], ("015Y", "known", ["MINOR_IN_YEARS"])),
     (("200M", "known"), [], ("200M", "known", [])),
-    (("040Y", "known"), [], ("040Y", "known", [])),
+    (("040Y", "known"), [], (None, "unverified", ["AGE_ADULT_UNVERIFIED"])),         # 09.11.2026: not checked again
+    (("018Y", "known"), [], (None, "unverified", ["AGE_ADULT_UNVERIFIED"])),
+    (("215M", "known"), [], ("215M", "known", [])),
     (("034Y", "known"), ["AGE_NO_UNIT"], (None, "unreadable", ["AGE_NO_UNIT"])),      # from 18: years or months?
     (("126Y", "known"), [], (None, "unreadable", ["AGE_IMPLAUSIBLE"])),
     (("15", "known"), [], (None, "unreadable", ["AGE_UNREADABLE"])),
@@ -715,12 +1287,14 @@ def test_migrate_reads_a_manifest_row_without_its_sidecar_again_or_names_it(tmp_
     out = capsys.readouterr().out
     man = {r["file"]: r for r in _rows(share / "manifest_cbct.csv")}
     assert man[file_of["N1"]]["warnings"] == volmeta.AGE_NO_UNIT and OLD_NO_UNIT not in man[file_of["N1"]]["warnings"]
-    assert man[file_of["K2"]]["age"] == "040Y" and man[file_of["K2"]]["warnings"] == ""
+    assert man[file_of["K2"]]["age"] == ("040Y" if export else "")             # an adult's age not checked again
+    assert man[file_of["K2"]]["warnings"] == ("" if export else volmeta.AGE_ADULT_UNVERIFIED)
     assert (f"problem: {sid['N1']}: its sidecar is not in the folders given and its export is not there" in out) is \
         (not export)
     assert (f"problem: {sid['N1']}: its sidecar is not in the folders given and no private row names its export"
             in out) is (not private)
     assert (f"problem: {sid['K2']}: its sidecar is not in the folders given" in out) is (not export)
+    assert ("1 study(ies) unverified" in out) is (not export)                  # K2 counted (review m10)
     assert f"{sid['C3']}:" not in out and "nothing of an earlier format" not in out
     assert _doc(share, file_of["C3"]) == current and man[file_of["C3"]]["age"] == "046Y"
 
@@ -746,6 +1320,7 @@ def test_migrate_reads_an_export_de_identified_elsewhere_as_unverified(tmp_path,
     assert _doc(share, file_of["A1"])["patient"]["age_status"] == "unverified"
     assert _rows(share / "manifest_cbct.csv")[0]["warnings"] == volmeta.AGE_DEIDENTIFIED
     assert f"problem: {file_of['A1'].removesuffix('.nii.gz')}: its export was de-identified elsewhere" in out
+    assert "1 study(ies) unverified" in out                                     # review MI3
 
 
 @pytest.mark.parametrize("export", [True, False])
@@ -759,7 +1334,7 @@ def test_migrate_rewrites_a_v2_manifest_without_earlier_texts(tmp_path, small_ra
         shutil.rmtree(exp)
     cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv")])
     man = {r["file"]: r for r in _rows(share / "manifest_cbct.csv")}
-    assert man[file_of["P3"]]["age"] == "" and man[file_of["K5"]]["age"] == "040Y"
+    assert man[file_of["P3"]]["age"] == "" and man[file_of["K5"]]["age"] == ("040Y" if export else "")
     assert (volmeta.AGE_BIRTH_IMPLAUSIBLE if export else volmeta.AGE_IMPLAUSIBLE) in man[file_of["P3"]]["warnings"]
 
 

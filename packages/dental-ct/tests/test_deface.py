@@ -337,7 +337,8 @@ def test_guard_takes_this_version_s_age_sources_and_warnings(tmp_path, ph):
         assert (problems == []) is (source in volmeta.AGE_SOURCES), (source, problems)
     side_p.write_text(json.dumps(side), encoding="utf-8")
     current = [w for w in volmeta.AGE_WARNINGS if w not in volmeta.OLD_AGE_WARNINGS]
-    assert volmeta.AGE_DEVICE_RULE in current and all("; " not in w for w in volmeta.AGE_WARNINGS)
+    assert {volmeta.AGE_DEVICE_RULE, volmeta.AGE_DEIDENTIFIED, volmeta.AGE_ADULT_UNVERIFIED} <= set(current)
+    assert all("; " not in w for w in volmeta.AGE_WARNINGS)
     _manifest([{**ROW, "warnings": "; ".join(current)}], share / "manifest_cbct.csv")
     assert guard_share(share) == []
     for old in volmeta.OLD_AGE_WARNINGS:

@@ -14,15 +14,16 @@ the shared ID table, R-ANON-07, the user's decision of 08.11.2026):
   Identity Removed, a De-identification Method: the anonymiser now refuses it) gives ``unverified`` and a problem,
   never ``unknown`` (recheck N1): versions before 0.2.0.dev5 neither noted
   an unreadable header age nor read ages such as ``15 years``, and before 0.2.0.dev8 a number without a unit from 18
-  on or a birth date that did not read was ``unknown``.  Without the export only what a record says: an age kept
-  is ``known`` - also a minor's from a number without a unit (under 18 a minor's age whatever its unit, as this
-  version reads it) - unless the manifest row says it was a number without a unit from 18 on or it is over the
-  plausible maximum (then ``unreadable``); without an age, ``unreadable`` when the sidecar or the manifest row says
-  the header's age did not read or had no unit, and otherwise ``unverified`` - "unknown" no longer tells "no age
-  data" from "data that did not read" (the user's decisions of 08.11.2026: it blocks the numbering until the study is
-  anonymised again from its export or the doctor gives the age).  An age kept from the dates is not checked against
-  a PatientAge on the other side of 18 (which this version calls unreadable): no record says what the PatientAge
-  was - whether such ages stay ``known`` or become ``unverified`` is a question to the user (open);
+  on or a birth date that did not read was ``unknown``.  Without the export only what a record says: a minor's
+  age stays ``known`` (it blocks the numbering anyway - also one from a number without a unit, under 18 a minor's
+  age whatever its unit); an adult's age becomes ``unverified`` (the user's decision of 09.11.2026: ``known`` means
+  an age that passed every check, and without the export its birth date cannot be checked against PatientAge - the
+  earlier formats did not, and read the birth date only as YYYYMMDD); an age over the plausible maximum, or one the
+  manifest row says was a number without a unit from 18 on, ``unreadable``; without an age, ``unreadable`` when the
+  sidecar or the manifest row says the header's age did not read or had no unit, and otherwise ``unverified`` -
+  "unknown" no longer tells "no age data" from "data that did not read" (the user's decisions of 08.11.2026).
+  ``unverified`` blocks the numbering until the study is anonymised again from its export (a new export of the same
+  study and series keeps its tag) or the doctor gives the age; ``--dry-run`` counts them;
 * copies of a sidecar (``predict``'s output folder, a defaced share) are rewritten the same way; the defacing
   record of a defaced share is kept as it is (it seals the volume and label files, which do not change);
 * a sidecar whose study has no row in the private table, or whose name is not its study ID, is not rewritten (a
@@ -119,7 +120,12 @@ def patient_without_export(old: dict, row: dict | None, params=None) -> tuple[di
             return {**none, "age_status": "unreadable"}, [volmeta.AGE_IMPLAUSIBLE]
         if volmeta.AGE_NO_UNIT in w and years >= adult:     # a number without a unit from 18 on: years or months?
             return {**none, "age_status": "unreadable"}, [volmeta.AGE_NO_UNIT]
-        # kept as this version reads it: under 18 a number without a unit is a minor's age whatever its unit
+        if years >= adult:
+            # an adult's age that nothing can check again (the user's decision of 09.11.2026): it would let the
+            # numbering through, so it blocks until the study is anonymised again or the doctor gives the age
+            return {**none, "age_status": "unverified"}, [volmeta.AGE_ADULT_UNVERIFIED]
+        # a minor's age stays (it blocks anyway; unverified would let the doctor replace it): under 18 a number without
+        # a unit is a minor's age whatever its unit
         minor_in_years = str(age).endswith("Y") and years < volmeta.ADULT_YEARS
         return {**old, "age_status": "known"}, ([volmeta.AGE_NO_UNIT] if volmeta.AGE_NO_UNIT in w else []) + \
             ([volmeta.MINOR_IN_YEARS] if minor_in_years else [])
@@ -222,7 +228,8 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
             rows_of.setdefault((r["anon_id"], r["tag"]), r)
     now = dt.datetime.now().isoformat(timespec="seconds")
     summary = {"sidecars": 0, "manifests": 0, "manifest_rows": 0, "anchors_set": 0, "column_added": False,
-               "reread": 0, "notes": [], "problems": []}
+               "unverified": 0, "reread": 0, "notes": [], "problems": []}
+    unverified: set[str] = set()          # the studies left unverified, each once (a share and its copies agree)
     if ANCHOR_FIELD not in (table_header(mapping_csv) or []):
         summary["column_added"] = True
         if not dry_run:
@@ -253,8 +260,10 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
         pc = patient_from_export(row, P, profiles)
         if pc is not None and volmeta.AGE_DEIDENTIFIED in pc["warnings"]:
             summary["problems"].append(f"{sid}: its export was de-identified elsewhere (Patient Identity Removed or a "
-                                       "De-identification Method) - written as unverified: anonymise the original "
-                                       "export")
+                                       "De-identification Method) - " + ("would be written" if dry_run else "written")
+                                       + " as unverified: anonymise the original export")
+        if pc is not None and pc["age_status"] == "unverified":
+            unverified.add(sid)
         return pc
 
     def days_of(study_id: str) -> tuple[dict | None, int | None]:
@@ -313,10 +322,14 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
                 else:
                     patients[sid], recorded[sid] = patient_without_export(old, manifest_row.get(f"{sid}.nii.gz"), P)
                     if patients[sid]["age_status"] == "unverified":
-                        summary["notes"].append(f"{sid}: no age, its export is not there to read again and no record "
-                                                "says why - written as unverified, which blocks the numbering until "
-                                                "the study is anonymised again from its export or the doctor gives "
-                                                "the age (confirm-age, or confirm-orientation --age)")
+                        unverified.add(sid)
+                        why = ("an adult's age it cannot check again" if volmeta.AGE_ADULT_UNVERIFIED in recorded[sid]
+                               else "no age, and no record says why")
+                        summary["notes"].append(f"{sid}: {why} (its export is not there to read again) - "
+                                                + ("would be written" if dry_run else "written")
+                                                + " as unverified, which blocks the numbering until the study is "
+                                                "anonymised again from its export or the doctor gives the age "
+                                                "(confirm-age, or confirm-orientation --age)")
             new = {k2: v for k2, v in doc.items() if k2 != OLD_DAYS}
             new["schema_version"] = volmeta.SCHEMA
             new["patient"] = dict(patients[sid])
@@ -350,6 +363,8 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
             orphan = bool(sid) and sid not in patients and sid not in current
             if pc is None and row is not None and orphan:
                 pc = read_again(sid, row)                    # a manifest row whose sidecar is not in the folders given
+                if pc is not None:
+                    reread[sid] = pc                         # once, also where copies of the manifest list it
             kept = [w for w in (r.get("warnings") or "").split("; ") if w and w not in AGE_WARNINGS]
             if pc is not None:
                 # the row says what the sidecar now says (review N1): sex, age and the age warnings of this version
@@ -361,6 +376,8 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
             elif orphan:
                 block, said = patient_without_export({"age": r.get("age") or None, "age_status": None}, r, P)
                 r["age"], r["warnings"] = block.get("age") or "", "; ".join(kept + said)
+                if block["age_status"] == "unverified":
+                    unverified.add(sid)                      # a study too (recheck m10)
                 why = "its export is not there" if row is not None else "no private row names its export"
                 summary["problems"].append(f"{sid}: its sidecar is not in the folders given and {why} - its manifest "
                                            "row says only what the row itself records")
@@ -372,6 +389,7 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
             _write_csv_atomic(m, fields, rows)
         log(f"[{'plan' if dry_run else 'ok'}] {MANIFEST} {k}: {len(rows)} row(s) -> {NEW_DAYS}, age statuses of "
             f"{volmeta.SCHEMA}")
+    summary["unverified"] = len(unverified)
     return summary
 
 

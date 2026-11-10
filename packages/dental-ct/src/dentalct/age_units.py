@@ -14,14 +14,23 @@ studies that also carry the birth and study dates:
         record: <where the counts of `dentalct age-units` are recorded: the export, how many studies, who>
 
 and only for the export path the profile pins (manufacturer, model and software version, as for left-right trust).
-The rule would read a child's age written in months without a unit (24 for a two-year-old) as years - an adult's -
-so the check has to hold on minors' studies too (review S3): ``dentalct age-units <export>`` gives the counts for the
-record per device, adults and minors (by their dates) apart - the studies whose PatientAge is a number without a unit
-and whose dates give an age, and how many of those numbers equal the age in whole years, in whole months, or
-neither.  It prints counts only - no name, ID or date.  How many dated studies, and how many minors among them, a
-passed check needs is the user's to set (an open question).  A study read by the rule says so: ``age_source``
-``header_patient_age_device_rule`` in its sidecar, a warning in the manifest.  For a single study, the doctor's age
-(``confirm-age``, ``confirm-orientation --age``) lifts the block instead.
+
+Which children it endangers (the user's decision of 09.11.2026): the rule reads a child's age written in months
+without a unit as years, and only a number from ``dentition_adult_age_years`` to ``age_plausible_max_years`` (18 to
+100) would then read as an adult's - a child of 18-100 months (1.5 to 8.3 years).  Younger, the number is under 18:
+a minor's age; older, it is over 100: implausible, unreadable.  ``dentalct age-units <export>`` counts per device
+the studies whose PatientAge is a number without a unit and whose dates give an age, in three groups by those dates -
+adults, the children of 18-100 months (counted as patients, not studies) and the other children - and how many of
+the numbers equal the age in whole years, in whole months, or neither ("neither" may be an age counted at another
+date, the export's: a 15-year-old exported three years later becomes 18).  Its verdict lets a profile record the
+check as passed only with at least ``age_device_rule_min_children`` (36) different children of 18-100 months, every
+number of theirs equal to the whole years, and no number of any group equal to the months or to neither.  It prints
+counts only - no name, ID or date.  Few devices will have that many small children in an archive: the rule then
+stays ``not_done`` and such studies go through the doctor's age.  And the rule decides only where the header has no
+birth date that reads - where the number may have been typed in by hand, while on the dated studies it checks the
+software computed it - so even a passed check does not wholly cover the studies it acts on.  A study read by the
+rule says so: ``age_source`` ``header_patient_age_device_rule`` in its sidecar, a warning in the manifest.  For a
+single study, the doctor's age (``confirm-age``, ``confirm-orientation --age``) lifts the block instead.
 """
 
 from __future__ import annotations
@@ -95,20 +104,90 @@ def _whole(birth, study) -> tuple[int, int] | None:
     return months // 12, months
 
 
+GROUPS = ("adults", "band", "other_children")       # band: the children of 18-100 months
+
+
 def _group() -> dict:
-    return {"with_dates": 0, "years": 0, "months": 0, "neither": 0}
+    return {"with_dates": 0, "years": 0, "months": 0, "neither": 0, "patients": [], "no_patient_id": 0}
+
+
+def _keys(pid: str, name: str, birth: str) -> frozenset:
+    """What names a patient in an export: the PatientID (spaces and case aside) and the name with the birth date -
+    either one shared makes two studies one patient (recheck m2: counting fewer patients is the safe side)."""
+    import re
+
+    keys = set()
+    if pid.strip():
+        keys.add(("id", re.sub(r"\s+", "", pid).casefold()))
+    day = volmeta.birth_day(birth)
+    if name.strip() and day is not None:
+        keys.add(("name", re.sub(r"[\s^]+", " ", name).strip().casefold(), day.isoformat()))
+    return frozenset(keys)
+
+
+def patient_count(group: dict) -> int:
+    """How many patients a group's studies belong to: studies linked by any shared key are one patient."""
+    parent: dict = {}
+
+    def root(k):
+        while parent.setdefault(k, k) != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for keys in group["patients"]:
+        first, *rest = sorted(keys)
+        for k in rest:
+            parent[root(k)] = root(first)
+    return len({root(sorted(keys)[0]) for keys in group["patients"]})
+
+
+def band_label(params=None) -> str:
+    """The band in the configuration in force (recheck m4): from the adult age to the plausible maximum, as months."""
+    max_years, adult = volmeta.age_limits(params)
+    return f"{adult:g}-{max_years:g} months"
+
+
+def _group_of(whole: tuple[int, int], adult: float, max_years: float) -> str:
+    """adults by the whole years; ``band`` - the children whose age in whole months the rule would read as an
+    adult's years (from the adult age to the plausible maximum, both as numbers of months); other children."""
+    years, months = whole
+    if years >= adult:
+        return "adults"
+    return "band" if adult <= months <= max_years else "other_children"
+
+
+def verdict(counts: dict, params=None) -> tuple[bool, list[str]]:
+    """May a device profile record the check of its rule as passed (the user's decision of 09.11.2026)?  At least
+    ``age_device_rule_min_children`` different children of 18-100 months, and no number of any group equal to the
+    months or to neither.  Returns ``(passed, why not)``."""
+    from .params import load_params
+
+    P = params if params is not None else load_params()
+    need = P["age_device_rule_min_children"]
+    why = []
+    off = sum(counts[g]["months"] + counts[g]["neither"] for g in GROUPS)
+    if off:
+        why.append(f"{off} number(s) equal to the whole months or to neither (none may be)")
+    children = patient_count(counts["band"])
+    if children < need:
+        why.append(f"{children} child(ren) of {band_label(P)} by their dates ({need:g} needed)")
+    return not why, why
 
 
 def check_export(src, params=None) -> tuple[dict, int]:
     """Counts per device of the studies under ``src`` (a folder - zips in it read too - or a zip) whose PatientAge
     is a number without a unit, and how many zips did not read (counted nowhere: recheck N5):
-    ``({device: {"unitless", "with_dates", "adults": {...}, "minors": {...}}}, zips)``, each group
-    ``{"with_dates", "years", "months", "neither"}``.  A study counts once (its StudyInstanceUID: a study in a
-    folder and in its zip, or with several series); its dates as the anonymiser reads them (the study's date, else
-    the series' or the acquisition's); dates that give no age, or one over the plausible maximum (a placeholder),
-    give none.  The device is ``manufacturer | model | software versions`` as the header writes them (no patient
-    data)."""
-    from .anonymize import _safe_extract
+    ``({device: {"unitless", "with_dates", "adults": {...}, "band": {...}, "other_children": {...}}}, zips)``, each
+    group ``{"with_dates", "years", "months", "neither", "patients", "no_patient_id"}`` - ``patients`` the keys of
+    each study's patient (PatientID, name with the birth date; kept in memory only, never printed; ``patient_count``
+    counts them), ``no_patient_id`` its studies with neither - and ``deidentified``, the studies of exports
+    de-identified elsewhere, not counted (their IDs and dates may be altered: recheck m3).  A study counts once (its
+    StudyInstanceUID: a study in a folder and in its zip, or with several series); its dates as the anonymiser reads
+    them (the study's date, else the series' or the acquisition's); dates that give no age, or one over the plausible
+    maximum (a placeholder), give none.  The device is ``manufacturer | model | software versions`` as the header
+    writes them (no patient data)."""
+    from .anonymize import _safe_extract, deidentified_elsewhere
     from .io import dicom_dates, find_dicom_series
 
     max_years, adult = volmeta.age_limits(params)
@@ -146,14 +225,23 @@ def check_export(src, params=None) -> tuple[dict, int]:
                     continue
                 dev = " | ".join([g("Manufacturer"), g("ManufacturerModelName"),
                                   volmeta._text(getattr(h, "SoftwareVersions", "")) or ""])
-                c = out.setdefault(dev, {"unitless": 0, "with_dates": 0, "adults": _group(), "minors": _group()})
+                c = out.setdefault(dev, {"unitless": 0, "with_dates": 0, "deidentified": 0,
+                                         **{k: _group() for k in GROUPS}})
+                if deidentified_elsewhere(h):
+                    c["deidentified"] += 1
+                    continue
                 c["unitless"] += 1
                 whole = _whole(g("PatientBirthDate"), dates.get("StudyDate", ""))
                 if whole is None or whole[0] > max_years:
                     continue
                 c["with_dates"] += 1
-                grp = c["minors" if whole[0] < adult else "adults"]
+                grp = c[_group_of(whole, adult, max_years)]
                 grp["with_dates"] += 1
+                keys = _keys(g("PatientID"), g("PatientName"), g("PatientBirthDate"))
+                if keys:
+                    grp["patients"].append(keys)
+                else:
+                    grp["no_patient_id"] += 1
                 n = volmeta._loose(g("PatientAge"))[0]
                 if n == whole[0]:
                     grp["years"] += 1

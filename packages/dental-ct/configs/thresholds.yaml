@@ -137,6 +137,25 @@ parameters:
       blocks the numbering as for a minor. A placeholder birth date such as 1900-01-01 gives 126 years and would
       otherwise pass as an adult. Start value: the user's decision of 08.11.2026 (about 100 years). A smaller value
       treats more ages as implausible, so it protects more.
+  age_device_rule_min_children:
+    value: 36
+    start_value: 36
+    unit: children
+    kind: protective
+    used_by: [R-ANON-01]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменше дітей 18-100 місяців для перевірки правила апарата «число без одиниці = роки»
+    note: >-
+      How many different children aged from dentition_adult_age_years to age_plausible_max_years months by their
+      birth and study dates (18-100 months: the only children whose age in months the rule would read as an
+      adult's) `dentalct age-units` must find on a device, every number equal to the whole years and no number of
+      any group equal to the months or to neither, before its verdict lets a profile record the check as passed.
+      Start value: the user's decision of 09.11.2026 - 36 children without a discrepancy put the upper bound of the
+      two-sided 95 % confidence interval of the discrepancy rate at or under 10 %, as for the per-device barrier
+      (A74, OQ64 b); 72 would put it at 5 % (OQ42 a). A larger value protects more.
 
   # ------------------------------------------------------------------ bone (verdicts)
   thin_bone_flag_mm:

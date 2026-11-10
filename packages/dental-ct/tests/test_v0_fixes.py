@@ -161,7 +161,8 @@ def test_a_protective_parameter_cannot_be_switched_off(config_copy, value):
     ("resolution_limit_mm", {"voxels": 3, "device_phantom_mm": None, "floor_mm": 0.8}, False),
     ("min_teeth_plane", 4, False), ("below_plane_skip_mm", 6.0, True), ("below_plane_skip_mm", 3.0, False),
     ("fusion_crown_fit_flag_mm", 0.5, True), ("fusion_moved_flag", {"moved_mm": 0.5, "rotated_deg": 3.0}, True),
-    ("age_plausible_max_years", 110, True), ("age_plausible_max_years", 90, False)])     # 08.11.2026
+    ("age_plausible_max_years", 110, True), ("age_plausible_max_years", 90, False),      # 08.11.2026
+    ("age_device_rule_min_children", 35, True), ("age_device_rule_min_children", 72, False)])  # 09.11.2026
 def test_a_softer_protective_value_needs_a_phase4_validation(config_copy, name, value, softer):
     """Decision of 06.11.2026 (option b): an approved protective value may protect less than its start value, but
     only with the phase-4 validation that supports it (V-<n> of phase4-acceptance.csv) in its source."""

@@ -39,9 +39,10 @@ SCHEMA = "ct_volume.v3"
 OLD_SCHEMAS = {"ct_volume.v1": "days since the patient's first CBCT",
                "ct_volume.v2": "age statuses of the rules before the decisions of 08.11.2026 evening: a number "
                                "without a unit from 18 on or a birth date that did not read was 'unknown'"}
-# unverified: written only by ``dentalct migrate`` for a sidecar of an earlier format (v1, v2) without an age whose
-# export is gone (and no record says why) or was de-identified elsewhere - versions before 0.2.0.dev5 did not note an
-# unreadable header age; it blocks like unreadable
+# unverified: written only by ``dentalct migrate`` for a sidecar of an earlier format (v1, v2) whose export is gone
+# or was de-identified elsewhere - without an age when no record says why, or with an adult's age it cannot check
+# again (the user's decision of 09.11.2026); versions before 0.2.0.dev5 did not note an unreadable header age, and
+# the earlier formats did not check the birth date against PatientAge; it blocks like unreadable
 AGE_STATUSES = ("known", "unknown", "unreadable", "unverified")
 BLOCKING_AGE_STATUSES = ("unreadable", "unverified")
 # not a sidecar's status (never written into one): a clinic study whose anonymiser's sidecar is not next to it -
@@ -77,6 +78,9 @@ AGE_CONFLICT = ("the birth date and PatientAge give ages on different sides of t
 AGE_IMPLAUSIBLE = "age over the plausible maximum (age_plausible_max_years): read as unreadable"
 AGE_UNVERIFIED = ("age not recorded by an earlier version and its export is not there to read again: unverified - it "
                   "blocks the numbering until the study is anonymised again or the doctor gives the age")
+AGE_ADULT_UNVERIFIED = ("an adult's age written by an earlier version, whose export is not there to check it again "
+                        "(the birth date against PatientAge): unverified - it blocks the numbering until the study is "
+                        "anonymised again or the doctor gives the age")
 AGE_DEIDENTIFIED = ("the export was de-identified elsewhere (Patient Identity Removed or a De-identification Method): "
                     "its age is gone - unverified, it blocks the numbering until the original export is anonymised or "
                     "the doctor gives the age")
@@ -85,7 +89,8 @@ OLD_AGE_WARNINGS = {"header PatientAge without a unit: under 18 read as years (a
                     "unknown": AGE_NO_UNIT,
                     "header PatientAge present but unreadable: the age is unknown": AGE_UNREADABLE}
 AGE_WARNINGS = (AGE_UNKNOWN, MINOR_IN_YEARS, AGE_NO_UNIT, AGE_UNREADABLE, AGE_BIRTH_UNREADABLE, AGE_BIRTH_IMPLAUSIBLE,
-                AGE_CONFLICT, AGE_IMPLAUSIBLE, AGE_UNVERIFIED, AGE_DEVICE_RULE, AGE_DEIDENTIFIED, *OLD_AGE_WARNINGS)
+                AGE_CONFLICT, AGE_IMPLAUSIBLE, AGE_UNVERIFIED, AGE_DEVICE_RULE, AGE_DEIDENTIFIED,
+                AGE_ADULT_UNVERIFIED, *OLD_AGE_WARNINGS)
 # where the sidecar's age came from (the share guard accepts these and nothing else)
 AGE_SOURCES = ("birth_and_study_dates", "header_patient_age", "header_patient_age_device_rule")
 

@@ -230,14 +230,15 @@ def test_earlier_formats_are_refused_until_migrated(tmp_path, small_raw):
 
 
 def test_without_the_export_the_status_is_only_what_a_record_says(tmp_path, small_raw, capsys):
-    """The export is gone: a sidecar with an age keeps it; without an age, the manifest's warning of 0.2.0.dev5 makes
-    it unreadable; a version before dev5 noted nothing, so it is written 'unverified' - it blocks the numbering
-    until the study is anonymised again - and the console says so (nothing guessed)."""
+    """The export is gone: a sidecar with a minor's age keeps it, with an adult's age it becomes 'unverified' (the
+    user's decision of 09.11.2026: nothing can check it again); without an age, the manifest's warning of 0.2.0.dev5
+    makes it unreadable; a version before dev5 noted nothing, so it is written 'unverified' - it blocks the
+    numbering until the study is anonymised again - and the console says so and counts them (nothing guessed)."""
     import shutil
 
     from dentalct import cli
 
-    for before_dev5, want in ((False, "unreadable"), (True, "unverified")):
+    for before_dev5, want, unverified in ((False, "unreadable", 1), (True, "unverified", 4)):
         base = tmp_path / ("old" if before_dev5 else "dev5")
         base.mkdir()
         exp, clinic, share, a1, b2, c3 = _old_folder(base, small_raw, before_dev5=before_dev5)
@@ -246,8 +247,11 @@ def test_without_the_export_the_status_is_only_what_a_record_says(tmp_path, smal
         assert cli.main(["migrate", str(share), "--mapping", str(clinic / "ids.csv")]) == 0
         out = capsys.readouterr().out
         assert {_doc(share, f)["patient"]["age_status"] for f in a1} == {want}
-        assert _doc(share, b2)["patient"]["age_status"] == "known"
-        assert ("note:" in out and "unverified" in out) == before_dev5
+        assert _doc(share, b2)["patient"]["age_status"] == "unverified" and _doc(share, b2)["patient"]["age"] is None
+        assert _doc(share, c3)["patient"]["age_status"] == ("unverified" if before_dev5 else "known")   # 15 years
+        assert "an adult's age it cannot check again" in out
+        assert ("no age, and no record says why" in out) == before_dev5
+        assert f"{unverified} study(ies) unverified" in out
         assert "0 patient block(s) read again" in out
     from dentalct.qa import dentition as DQ
 
