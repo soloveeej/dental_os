@@ -10,7 +10,7 @@ import pytest
 from PIL import Image, PngImagePlugin
 
 from dentalseg.cli import main
-from dentalseg.privacy import privacy_scan
+from dentalseg.privacy import privacy_scan, scan_text
 
 SECRET = "Petrenko"                       # stands for a raw file name / surname that only the clinic Mac knows
 
@@ -70,8 +70,9 @@ def test_packaged_data_and_pilot_licence_note_carry_no_date():
 
     root = Path(__file__).resolve().parents[2]
     assert [f for f in privacy_scan([root / "src" / "dentalseg" / "data"]) if f["severity"] == "error"] == []
-    note = re.search(r'local note="([^"]+)"', (root / "scripts" / "runpod_phase2_run2.sh").read_text()).group(1)
-    assert "docs/licenses.md" in note and scan_text(note, "note", True) == []
+    for script in ("runpod_phase2_run2.sh", "runpod_phase2_run3.sh"):          # the pilots, candidate B
+        note = re.search(r'local note="([^"]+)"', (root / "scripts" / script).read_text()).group(1)
+        assert "docs/licenses.md" in note and scan_text(note, "note", True) == [], script
 
 
 def test_digit_runs_inside_digests_are_not_dates():
@@ -82,3 +83,12 @@ def test_digit_runs_inside_digests_are_not_dates():
     assert scan_text(line, "index.csv", True) == []
     assert scan_text("model_20261115.pt", "x.json", True)[0]["kind"] == "date_or_time"
     assert scan_text("scan 15.11.2026 next to 0f1e2d3c4b5a6978a4dc27", "x.json", True)
+
+
+def test_digits_after_a_decimal_point_are_not_dates():
+    """Pod run 2-3: floats in the edge-case documents (-84.2038041735719) looked like dates to the scan. Digits after
+    the point of a number are not a date; a date after a word, an underscore or with separators still is."""
+    for line in ('"obb": [-19.775840985755313, -84.2038041735719]', "0.20191123, 1.5", "x = 4.1512345678;"):
+        assert scan_text(line, "x.json", True) == [], line
+    for line in ("file1.20261115", "scan_20261115.ply", "v1.2026-11-15", "taken 2026-11-15", "at 1699999999.5"):
+        assert scan_text(line, "x.json", True), line

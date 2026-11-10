@@ -83,6 +83,22 @@ def _doc(labels, flags=(), scale=1.0, unit="mm", repairs=(), partial=False):
                                   for c in flags], "repairs": list(repairs)}}
 
 
+def test_tooth_check_counts_and_lists_extra_teeth(base):
+    """Pod run 2-3: the scorer lists extra teeth as codes ("32 33 34 35"). The check stopped on two or more and
+    reported a single code as a count ("extra teeth 27")."""
+    gum = np.flatnonzero(base.gt == 0)
+    two = base.gt.copy()
+    two[gum[:60]], two[gum[60:120]] = 11, 21                 # codes of the other jaw: extra teeth on a lower jaw
+    t = es.tooth_check(base.V, base.F, base.gt, two)
+    assert not t["ok"] and t["extra"] == 2 and t["extra_codes"] == [11, 21]
+    one = base.gt.copy()
+    one[gum[:60]] = 27
+    t = es.tooth_check(base.V, base.F, base.gt, one)
+    assert not t["ok"] and t["extra"] == 1 and t["extra_codes"] == [27]
+    t = es.tooth_check(base.V, base.F, base.gt, base.gt)
+    assert t["ok"] and t["extra"] == 0 and t["extra_codes"] == []
+
+
 def test_judging(base):
     n = len(base.V)
     u = es.gen_units(base)[0]

@@ -252,8 +252,10 @@ def tooth_check(V, F, gt, pred) -> dict:
     gt, pred = np.asarray(gt, dtype=np.int64), np.asarray(pred, dtype=np.int64)
     s = score_row(np.asarray(V), np.asarray(F), {"labels": gt}, pred)
     maj = _majority_map(gt, pred)
-    return {"ok": s.get("all_correct") == 1.0, "tia": s.get("tooth_identification"), "extra": int(s.get("extra") or 0),
-            "missed": int(s.get("det_fn") or 0), "wrong": sorted(c for c, m in maj.items() if m != c)}
+    extra = sorted(int(c) for c in str(s.get("extra") or "").split())     # the scorer lists the codes: "32 33 34"
+    return {"ok": s.get("all_correct") == 1.0, "tia": s.get("tooth_identification"), "extra": len(extra),
+            "extra_codes": extra, "missed": int(s.get("det_fn") or 0),
+            "wrong": sorted(c for c, m in maj.items() if m != c)}
 
 
 def _majority_map(labels_a, labels_b) -> dict:
@@ -328,9 +330,10 @@ def judge(case: Case, doc: dict, base_doc: dict | None = None) -> dict:
         codes = ({"numbering_uncertain"} if case.ec == "EC-01" else
                  {"partial_scan", "numbering_uncertain"} if case.ec == "EC-18" else None)
         if case.ec == "EC-18" and not t["ok"] and (doc.get("scene") or {}).get("partial"):
-            return {"outcome": "fail_flagged", "detail": f"partial scan detected; wrong {t['wrong']} extra {t['extra']}"}
+            return {"outcome": "fail_flagged",
+                    "detail": f"partial scan detected; wrong {t['wrong']}, extra teeth {t['extra_codes']}"}
         return _verdict(t["ok"], doc, "numbering correct" if t["ok"] else
-                        f"wrong {t['wrong']}, extra teeth {t['extra']}, missed {t['missed']}", codes)
+                        f"wrong {t['wrong']}, extra teeth {t['extra_codes']}, missed {t['missed']}", codes)
     return {"outcome": "not_scored", "detail": "nothing to judge against"}
 
 

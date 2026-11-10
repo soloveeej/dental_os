@@ -151,6 +151,8 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             continue
         if p.suffix in (".pt", ".ply", ".obj", ".stl", ".npz"):
             continue                                    # no models or scans in the results
+        if len(rel.parts) > 2 and rel.parts[0].startswith("edge_") and rel.parts[1] == "docs":
+            continue                                    # per-case documents of the edge-case suite (large)
         z.write(p, Path("results_phase2_run3") / rel)
 print(f"{out} ({out.stat().st_size / 1e6:.1f} MB)")
 PYEOF
@@ -234,19 +236,24 @@ extra() {  # $1 = sub-command of this script; its failure is recorded and the ru
 
 cmd_edge() {  # $1 = teeth3ds_v1 | cand_b
   ctx
-  local m="$1" ck per=() out="$RUN/edge_$1"
+  local m="$1" ck per=() out="$RUN/edge_$1" rc=0
   ck="$CKPT"; [ "$m" = cand_b ] && ck="$RUN/cand_b/cand_b.pt"
   [ "$SMOKE" = 1 ] && per=(--bases-per-ec 1)
   $DS edge-suite --slices "$SL" --bases test_591 --ec EC-24,EC-25,EC-18,EC-23,EC-20,EC-07 "${per[@]}" \
-    --checkpoint "$ck" "${src[@]}" --out "$out" >"$RUN/edge_$m.log" 2>&1 || { tail -n 20 "$RUN/edge_$m.log"; return 1; }
-  tail -n 16 "$out/edge_suite.md"
-  # the per-case documents label every vertex (large): they stay on the pod, out of the results archive
+    --checkpoint "$ck" "${src[@]}" --out "$out" >"$RUN/edge_$m.log" 2>&1 || rc=$?
+  # the per-case documents label every vertex (large): they stay on the pod, out of the results archive, whether
+  # the suite finished or not (run 2-3: a crash left 2 GB of them in the archive)
   if [ -d "$out/docs" ]; then
     mkdir -p "$WS/edge-docs"
     rm -rf "$WS/edge-docs/$m"
     mv "$out/docs" "$WS/edge-docs/$m"
   fi
   rmdir "$out/meshes" 2>/dev/null || true
+  if [ "$rc" != 0 ]; then
+    tail -n 20 "$RUN/edge_$m.log"
+    return "$rc"
+  fi
+  tail -n 16 "$out/edge_suite.md"
 }
 
 cmd_poseidon() {  # the jaw rule's independent test (D-43): main_v1, the pipeline's model for models with a base
