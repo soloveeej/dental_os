@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.2.0.dev0 — stage 4 on CPU: numbering v2, offline evaluation, pod run 2-4 script (D-63; 10.11.2026)
+
+- **Numbering v2** (`alignerseg.numbering`): `FittedTerms` replaces the hand-set terms with a fitted model.
+  - Shape: per jaw and type a Gaussian of log md, bl and crown height after the patient's scale.
+  - Missing teeth: per type the frequency between present teeth; per side the last tooth.
+  - `decide_numbering` takes the terms; `renumber_teeth(..., model=)`.
+  - `tooth_features` also measures bl and height as the jaw check does.
+  - `NumberingConfig` gains `w_shape`, `shape_cap`, the bounds of the missing cost and `free_ends` (partial scans).
+- **`dentalseg.numbering2`**:
+  - records of predictions, ground truth and edge cases;
+  - exact rescoring after a relabelling of whole teeth;
+  - fitting from ground truth (or, coarser, from the jaw check's table) and tuning on validation records;
+  - the modes network / v1 / v2 / v2_flag; two routes' disagreement as a review flag;
+  - edge rows judged offline;
+  - checks that the records reproduce the pipeline.
+- **New commands:** `numbering-gt`, `numbering-fit`, `numbering-tune`, `numbering-eval`.
+- **New options:**
+  - `bench` / `edge-suite --export-numbering` (records; the scores and verdicts are unchanged);
+  - `edge-suite --kinds`;
+  - `--tta-mirror`, `--renumber`, `--numbering-model` on the model commands.
+- **Supporting changes:**
+  - `official_3dteethseg(return_matches=)`, `score_scan` / `score_row(return_matches=)`;
+  - `predict_scan(keep_result=)`;
+  - `edgesuite.corresponding` (one place for the vertex correspondence of relative checks);
+  - `InferConfig.numbering_model` (off by default).
+- **Privacy scan:** `.jsonl` files are read, as strictly as `.json`. Test.
+- `scripts/runpod_phase2_run4.sh` (runbook `docs/runpod_phase2_run4.md`), 11 steps:
+  - both networks with and without mirror augmentation, in parallel, on their validation scans and the 600, with
+    records;
+  - ground-truth records of the training scans;
+  - comparisons; the full edge-case suite;
+  - numbering v2 offline;
+  - the archive.
+- Tests: `tests/dentalseg/test_ds_numbering2.py` (24, synthetic arches). `numbering-eval --gt-check`: the model alone
+  on held-out ground-truth arches; the run 2-4 script also exports the test scans' ground truth for it (never for
+  fitting).
+- Design and the first look at real numbers: `docs/phase2/stage4_numbering_v2_uk.md`.
+
 ## 0.2.0.dev0 — run 2-3 results; edge-suite and privacy-scan fixes (10.11.2026)
 
 - Run 2-3 analysed (`docs/phase2/run3_results_uk.md`):

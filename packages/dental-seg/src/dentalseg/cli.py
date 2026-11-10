@@ -33,15 +33,30 @@ def _safe(exc, *paths) -> str:
     return f"{type(exc).__name__}: {scrub(msg)}"
 
 
+def _infer_config(a):
+    """Inference options of the command line: mirror test-time augmentation (stage 4) and numbering v2 (D-63)."""
+    from alignerseg.infer import InferConfig
+
+    cfg = InferConfig(tta_mirror=bool(getattr(a, "tta_mirror", False)))
+    if getattr(a, "renumber", None):
+        cfg.renumber = a.renumber
+    if getattr(a, "numbering_model", None):
+        from .numbering2 import load_model
+
+        cfg.numbering_model = load_model(a.numbering_model)
+    return cfg
+
+
 def _predictor(a):
     from alignerseg.infer import ModelChooser, Predictor
 
     from .pipeline import model_info
 
-    pred = Predictor(a.checkpoint, device=a.device)
+    cfg = _infer_config(a)
+    pred = Predictor(a.checkpoint, device=a.device, cfg=cfg)
     meta = model_info(pred, a.checkpoint)
     if getattr(a, "checkpoint_base", None):
-        pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device),
+        pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device, cfg=cfg),
                             (Path(a.checkpoint).stem, Path(a.checkpoint_base).stem))
         meta["name"] = f"{meta['name']}+{Path(a.checkpoint_base).stem}"
     if getattr(a, "refiner", None):          # candidate A: stage 1 + the crop refiner
@@ -301,10 +316,22 @@ def cmd_bench(a):
                             for n, sn in ((x, sx), (y, sy)) if sn == "test"}) if prints else []
     pred, meta = _predictor(a)
     _midline_args(a)
-    rows = bench(pred, names, sources, a.out, mode=a.mode)
+    writer = None
+    if a.export_numbering:                    # stage 4: numbering records of every scan (numbering2)
+        from .numbering2 import RecordWriter
+
+        writer = RecordWriter(a.export_numbering)
+    try:
+        rows = bench(pred, names, sources, a.out, mode=a.mode, export=writer,
+                     route=a.route or Path(a.checkpoint).stem, subset=a.subset or Path(a.list).stem)
+    finally:
+        if writer is not None:
+            writer.close()
     s = summarize_bench(rows, names, list_name=Path(a.list).stem)
     s["model"] = meta
     s["mode"] = a.mode
+    s["inference"] = {"tta_mirror": bool(a.tta_mirror), "renumber": a.renumber or "flag",
+                      "numbering_model": Path(a.numbering_model).name if a.numbering_model else None}
     from .pipeline import MIDLINE
 
     s["midline_pass"] = dict(MIDLINE) if MIDLINE["method"] else None
@@ -720,12 +747,189 @@ def cmd_edge_suite(a):
     ecs = [x.strip() for x in a.ec.split(",") if x.strip()]
     per = {k: a.bases_per_ec for k in es.BASES_PER_EC} if a.bases_per_ec else None
     cases, need = es.build_cases(ecs, sources, slices, slices[a.bases], seed=a.seed, per_ec=per)
+    if a.kinds:                               # e.g. mirror,subdivide,decimate: only these generated kinds
+        keep = {x.strip() for x in a.kinds.split(",") if x.strip()}
+        cases = [c for c in cases if c.kind in keep]
+        need = {k: v for k, v in need.items() if any(c.base == k for c in cases)}
     pred, meta = _predictor(a)
-    rows = es.run_cases(cases, pred, a.out, base_scans=need, model_meta=meta)
+    writer = None
+    if a.export_numbering:
+        from .numbering2 import RecordWriter
+
+        writer = RecordWriter(a.export_numbering)
+    try:
+        rows = es.run_cases(cases, pred, a.out, base_scans=need, model_meta=meta, export=writer,
+                            route=a.route or Path(a.checkpoint).stem)
+    finally:
+        if writer is not None:
+            writer.close()
     scores = es.score(rows)
     es.write_report(rows, scores, a.out, Path(a.checkpoint).stem)
     print(Path(a.out, "edge_suite.md").read_text(encoding="utf-8"))
     return 0
+
+
+def _routes(items, what: str) -> dict:
+    """route=path arguments -> {route: [paths]}."""
+    out = {}
+    for it in items or []:
+        if "=" not in it:
+            raise SystemExit(f"{what}: give route=path (e.g. teeth3ds_v1=records.jsonl), not {it!r}")
+        k, v = it.split("=", 1)
+        out.setdefault(k.strip(), []).append(v.strip())
+    return out
+
+
+def _read_routes(items, what: str) -> dict:
+    from .numbering2 import read_records
+
+    return {route: [r for p in paths for r in read_records(p)] for route, paths in _routes(items, what).items()}
+
+
+def cmd_numbering_gt(a):
+    from .numbering2 import gt_records_from_prepared, write_records
+
+    files = sorted(Path(a.prepared).glob("*.npz"))
+    if a.list:
+        keep = set(_lines(a.list))
+        files = [f for f in files if f.stem in keep]
+        missing = sorted(keep - {f.stem for f in files})
+        if missing and not a.allow_missing:
+            raise SystemExit(f"{len(missing)} listed scans have no preprocessed file (e.g. {missing[:3]})")
+        if missing:
+            print(f"{len(missing)} listed scans have no preprocessed file (e.g. {missing[:3]}): left out")
+    recs = gt_records_from_prepared(files, a.subset)
+    write_records(recs, a.out)
+    empty = sum(1 for r in recs if not r.get("regions"))
+    print(f"{len(recs)} ground-truth records ({empty} without two tooth regions) -> {a.out}")
+    return 0
+
+
+def cmd_numbering_fit(a):
+    import math
+
+    import numpy as np
+
+    from .document import sha256_file
+    from .numbering2 import LICENCE_NOTE, fit_from_gt_records, fit_from_jaw_table, read_records, save_model, type_confusion
+
+    exclude = set()
+    for p in a.exclude or []:
+        exclude |= set(_lines(p))
+    if bool(a.gt) == bool(a.jaw_table):
+        raise SystemExit("give either --gt (ground-truth records) or --jaw-table (jaw-check features)")
+    if a.gt:
+        recs = [r for p in a.gt for r in read_records(p)]
+        m = fit_from_gt_records(recs, source="ground-truth regions of preprocessed training scans", exclude=exclude)
+        files, n_in = a.gt, len({r["name"] for r in recs} & exclude)
+    else:
+        from .jawcheck import read_table
+
+        rows = [r for p in a.jaw_table for r in read_table(p)]
+        m = fit_from_jaw_table(rows, source="jaw-check ground-truth table (types 1..7, sides averaged)",
+                               exclude=exclude)
+        files, n_in = a.jaw_table, len({r["name"] for r in rows} & exclude)
+    # the model carries its dataset manifest (rule 8): input files by digest, never scan names
+    m["source_files"] = [{"file": Path(f).name, "sha256": sha256_file(f)} for f in files]
+    m["excluded_scans"] = n_in
+    m["licence_note"] = a.licence_note or LICENCE_NOTE
+    save_model(m, a.out)
+    for jaw, j in m["jaws"].items():
+        md = " ".join(f"{k}:{math.exp(j['mean'][str(k)][0]):.1f}" for k in range(1, 9))
+        pm = " ".join(f"{k}:{j['p_missing_inner'][str(k)]:.3f}" for k in range(1, 9))
+        print(f"{jaw}: {j['n_scans']} scans; typical md (mm, scale 1) {md}")
+        print(f"  P(missing between present teeth) {pm}")
+        if j.get("p_last"):
+            print("  P(last tooth of a side) " + " ".join(f"{k}:{j['p_last'][str(k)]:.3f}" for k in range(9)))
+    if a.check_table:
+        from .jawcheck import read_table
+
+        rows = [r for p in a.check_table for r in read_table(p)]
+        for jaw, C in type_confusion(m, rows).items():
+            C = np.asarray(C)
+            acc = np.trace(C[:, :7]) / max(C.sum(), 1)
+            print(f"{jaw}: crown shape alone gives the right type for {acc:.1%} of {C.sum()} side-averaged teeth "
+                  "(rows: true type 1..7; columns: type given 1..8)")
+            for k in range(7):
+                print(f"  {k + 1}: " + " ".join(f"{x:4d}" for x in C[k]))
+    print(f"model -> {a.out} ({m['n_scans']} scans, {n_in} excluded)")
+    return 0
+
+
+def cmd_numbering_tune(a):
+    from .numbering2 import load_model, save_model, tune
+
+    model = load_model(a.model)
+    val = _read_routes(a.val, "--val")
+    res = tune(model, val, min_scans=a.min_scans)
+    model["config"] = dict(res["chosen"])
+    if a.ambiguous_margin is not None:
+        model["config"]["ambiguous_margin"] = float(a.ambiguous_margin)
+    model["tuning"] = {"rule": res["rule"], "reference": res["reference"], "default": res["default"],
+                       "validation_scans": {r: sum(1 for x in v if "confusion" in x) for r, v in val.items()},
+                       "grid": res["grid"]}
+    save_model(model, a.out)
+    print(f"validation: {model['tuning']['validation_scans']}; network {res['reference']['network']}, "
+          f"v1 {res['reference']['v1']}")
+    for t in sorted(res["grid"], key=lambda t: (-t["all_correct"], -t["tia"]))[:10]:
+        print("  " + ", ".join(f"{k} {v}" for k, v in t.items()))
+    print(f"chosen ({res['rule']}): {res['chosen']} -> {a.out}")
+    return 0
+
+
+def cmd_numbering_eval(a):
+    import csv
+
+    from .numbering2 import (MODES, edge_checks, edge_summary, evaluate, evaluate_edges, load_model, replay_checks,
+                             review_curve, summarize, write_per_scan, write_report)
+
+    model = None
+    if a.model and all("=" not in m for m in a.model):
+        model = load_model(a.model[0])
+    elif a.model:                             # each route's network tuned on its own validation scans
+        model = {route: load_model(paths[-1]) for route, paths in _routes(a.model, "--model").items()}
+    recs = _read_routes(a.records, "--records")
+    if not recs or len(recs) > 2:
+        raise SystemExit("--records: one or two routes")
+    modes = [m.strip() for m in a.modes.split(",") if m.strip()] if a.modes else list(MODES)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    rows = evaluate(recs, model, modes=modes)
+    write_per_scan(rows, out)
+    summ = summarize(rows)
+    checks = replay_checks(recs)
+    edge_rows, ediff = [], []
+    for route, er in _read_routes(a.edge, "--edge").items():
+        r_e = evaluate_edges(er, model, modes=modes, route=route)
+        edge_rows += r_e
+        ediff += edge_checks(er, r_e)
+    edge_sum = edge_summary(edge_rows) if edge_rows else None
+    if edge_rows:
+        with open(out / "edge_cases.csv", "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=["route", "mode", "ec", "kind", "case", "base", "outcome", "detail"])
+            w.writeheader()
+            w.writerows(edge_rows)
+    curve = review_curve(model, recs) if model else []
+    prior = None
+    if a.gt_check and model:
+        from .numbering2 import prior_check, read_records
+
+        gts = [r for p in a.gt_check for r in read_records(p)]
+        first = model if model.get("kind") else next(iter(model.values()))
+        prior = prior_check(gts, first)
+    (out / "summary.json").write_text(json.dumps({"summary": summ, "checks": checks, "edge": edge_sum,
+                                                  "edge_differs": ediff, "review_curve": curve, "prior_check": prior,
+                                                  "model_config": (None if model is None else model.get("config")
+                                                                   if model.get("kind") else
+                                                                   {r: m.get("config") for r, m in model.items()})},
+                                                 indent=1) + "\n",
+                                      encoding="utf-8")
+    write_report(out / "numbering_eval.md", summ, checks, edge_sum, ediff if edge_rows else None, model, prior=prior)
+    print((out / "numbering_eval.md").read_text(encoding="utf-8"))
+    bad = any(c["scores_differ"] or c["review_differs"] or c["v1_differs"] for c in checks.values()) or bool(ediff)
+    if bad:
+        print("records do not reproduce the pipeline on every scan: see summary.json (checks)")
+    return 2 if bad else 0
 
 
 def cmd_privacy_scan(a):
@@ -801,6 +1005,11 @@ def main(argv=None) -> int:
         s.add_argument("--checkpoint", required=True, help="intraoral model (e.g. models/teeth3ds_v1.pt)")
         s.add_argument("--checkpoint-base", help="model for closed models with a base (e.g. models/main_v1.pt)")
         s.add_argument("--device", default="auto")
+        s.add_argument("--tta-mirror", action="store_true",
+                       help="also run the network on the mirrored scan and average (side classes swapped back)")
+        s.add_argument("--renumber", choices=["flag", "apply", "off"],
+                       help="numbering check along the arch: flag (default) / apply / off")
+        s.add_argument("--numbering-model", help="numbering v2 model (numbering-fit / numbering-tune); not adopted yet")
 
     def data_args(s):
         s.add_argument("--data-root", action="append", help="folder(s) of mesh + labels JSON pairs")
@@ -882,6 +1091,10 @@ def main(argv=None) -> int:
                    help="D-44: re-centre the frame on the dental midline and predict again (off by default)")
     s.add_argument("--midline-min-shift", type=float, default=1.0,
                    help="smallest midline offset (mm) that triggers the second pass (provisional)")
+    s.add_argument("--export-numbering", metavar="JSONL",
+                   help="stage 4: also write a numbering record of every scan (regions, confusion, matches)")
+    s.add_argument("--route", help="route name in the records (default: the checkpoint's file stem)")
+    s.add_argument("--subset", help="subset name in the records (default: the list's file stem)")
     s.set_defaults(func=cmd_bench)
 
     s = sub.add_parser("summarize", help="summary of a sub-list of an existing bench run (same predictions)")
@@ -1038,11 +1251,49 @@ def main(argv=None) -> int:
     s.add_argument("--bases", default="test_591", help="slice whose scans the generated cases are made from")
     s.add_argument("--ec", default="EC-24,EC-25,EC-18,EC-23,EC-20,EC-01,EC-02,EC-07,EC-31")
     s.add_argument("--bases-per-ec", type=int, help="override the number of base scans of every generator")
+    s.add_argument("--kinds", help="only these case kinds, comma-separated (e.g. mirror,subdivide,decimate)")
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--out", required=True)
+    s.add_argument("--export-numbering", metavar="JSONL", help="stage 4: also write numbering records of every run")
+    s.add_argument("--route", help="route name in the records (default: the checkpoint's file stem)")
     model_args(s)
     data_args(s)
     s.set_defaults(func=cmd_edge_suite)
+
+    s = sub.add_parser("numbering-gt", help="stage 4: ground-truth tooth regions of preprocessed training scans")
+    s.add_argument("--prepared", required=True, help="folder of preprocessed .npz files (alignerseg preprocess)")
+    s.add_argument("--list", help="only these scans (one name per line); all must have a file")
+    s.add_argument("--allow-missing", action="store_true", help="leave out listed scans without a file (reported)")
+    s.add_argument("--subset", default="train")
+    s.add_argument("--out", required=True, help="records (.jsonl)")
+    s.set_defaults(func=cmd_numbering_gt)
+
+    s = sub.add_parser("numbering-fit", help="stage 4: fit the numbering v2 model (crown shape, missing teeth)")
+    s.add_argument("--gt", nargs="*", help="ground-truth records (numbering-gt)")
+    s.add_argument("--jaw-table", nargs="*", help="or: the jaw check's ground-truth table (first model, coarser)")
+    s.add_argument("--exclude", nargs="*", help="scan lists to leave out (e.g. the validation lists used to tune)")
+    s.add_argument("--check-table", nargs="*", help="jaw-check tables to report how well shape alone tells the type")
+    s.add_argument("--licence-note")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_numbering_fit)
+
+    s = sub.add_parser("numbering-tune", help="stage 4: tune numbering v2's weights on validation records")
+    s.add_argument("--model", required=True)
+    s.add_argument("--val", nargs="+", required=True,
+                   help="route=records.jsonl of scans the route's network did not train on (repeatable)")
+    s.add_argument("--min-scans", type=int, default=2, help="leave the default unless better by this many scans")
+    s.add_argument("--ambiguous-margin", type=float, help="v2's review margin (the user's choice; default v1's 2.0)")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_numbering_tune)
+
+    s = sub.add_parser("numbering-eval", help="stage 4: numbering modes and two routes, offline from records")
+    s.add_argument("--records", nargs="+", required=True, help="route=records.jsonl (one or two routes)")
+    s.add_argument("--model", nargs="*", help="numbering v2 model, or route=model per route (without: network and v1)")
+    s.add_argument("--edge", nargs="*", help="route=edge records.jsonl (edge-suite --export-numbering)")
+    s.add_argument("--modes", help="comma-separated, default network,v1,v2,v2_flag")
+    s.add_argument("--gt-check", nargs="*", help="ground-truth records of held-out scans: the model alone, no network")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_numbering_eval)
 
     s = sub.add_parser("privacy-scan", help="NFR-07: dates and private identifiers in logs, reports, previews, archives, models")
     s.add_argument("paths", nargs="+", help="files or folders; zip archives are opened")

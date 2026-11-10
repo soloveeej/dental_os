@@ -267,6 +267,21 @@ def _majority_map(labels_a, labels_b) -> dict:
     return out
 
 
+def corresponding(case: Case, labels: np.ndarray, base_doc: dict):
+    """(base labels, case labels) on corresponding vertices: the same vertex (mirror), the base vertex a vertex was
+    made from (subdivision, mesh defects), or the nearest base vertex (decimation)."""
+    base = np.asarray(base_doc["labels"], dtype=np.int64)
+    if case.kind == "mirror":
+        return base, labels
+    if case.vertex_of_base is not None:
+        idx = np.flatnonzero(case.vertex_of_base >= 0)
+        return base[case.vertex_of_base[idx]], labels[idx]
+    from scipy.spatial import cKDTree
+
+    nn = cKDTree(np.asarray(base_doc["_V"]) if "_V" in base_doc else case.V).query(case.V)[1]
+    return base[nn], labels
+
+
 def _verdict(ok: bool, doc: dict, detail: str, codes: set | None = None) -> dict:
     if ok:
         return {"outcome": "pass", "detail": detail}
@@ -299,22 +314,14 @@ def judge(case: Case, doc: dict, base_doc: dict | None = None) -> dict:
     if case.kind == "mirror":
         if base_doc is None or refused(base_doc):
             return {"outcome": "not_scored", "detail": "no base run"}
-        base = np.asarray(base_doc["labels"], dtype=np.int64)
+        base, _ = corresponding(case, labels, base_doc)
         m = _majority_map(base, labels)
         bad = sorted(c for c, k in m.items() if int(mirror_fdi([c])[0]) != k)
         return _verdict(not bad, doc, "equivariant" if not bad else f"not mirrored: {bad}", NUMBERING_FLAGS)
     if case.kind in ("subdivide", "decimate") or case.ec == "EC-23":
         if base_doc is None or refused(base_doc):
             return {"outcome": "not_scored", "detail": "no base run"}
-        base = np.asarray(base_doc["labels"], dtype=np.int64)
-        if case.vertex_of_base is not None:
-            idx = np.flatnonzero(case.vertex_of_base >= 0)
-            mine, theirs = labels[idx], base[case.vertex_of_base[idx]]
-        else:                                                  # decimated: nearest base vertex of each vertex
-            from scipy.spatial import cKDTree
-
-            nn = cKDTree(np.asarray(base_doc["_V"]) if "_V" in base_doc else case.V).query(case.V)[1]
-            mine, theirs = labels, base[nn]
+        theirs, mine = corresponding(case, labels, base_doc)
         if case.ec == "EC-23":
             lost = int(((mine == 255) & (theirs != 255)).sum())
             logged = bool((doc.get("quality") or {}).get("repairs"))
@@ -338,8 +345,10 @@ def judge(case: Case, doc: dict, base_doc: dict | None = None) -> dict:
 
 
 # ----------------------------------------------------------------------------------------------- running and scoring
-def run_cases(cases: list[Case], model, out_dir, base_scans: dict | None = None, model_meta=None, log=print) -> list[dict]:
-    """Every case through ``pipeline.predict_scan``; base scans (name -> Scan) run first where a check is relative."""
+def run_cases(cases: list[Case], model, out_dir, base_scans: dict | None = None, model_meta=None, log=print,
+              export=None, route: str = "") -> list[dict]:
+    """Every case through ``pipeline.predict_scan``; base scans (name -> Scan) run first where a check is relative.
+    ``export``: a ``numbering2.RecordWriter`` that gets a numbering record of every base run and case (stage 4)."""
     from alignerseg.io import save_ply
 
     from .pipeline import predict_scan
@@ -352,7 +361,8 @@ def run_cases(cases: list[Case], model, out_dir, base_scans: dict | None = None,
         p = out / "meshes" / f"{case_id}.ply"
         save_ply(p, V, F)
         try:
-            doc = predict_scan(model, p, out / "docs", scan_id=case_id, model_meta=model_meta, units=units)
+            doc = predict_scan(model, p, out / "docs", scan_id=case_id, model_meta=model_meta, units=units,
+                               keep_result=export is not None)
             return doc, ""
         except Exception as exc:  # noqa: BLE001 - recorded as a silent failure
             return None, f"{type(exc).__name__}: {exc}"[:300] + " | " + traceback.format_exc(limit=1).strip()[-200:]
@@ -366,6 +376,14 @@ def run_cases(cases: list[Case], model, out_dir, base_scans: dict | None = None,
         base_docs[name], err = run(name, s.V, s.F)
         if base_docs[name] is not None:
             base_docs[name]["_V"] = s.V
+            if export is not None:
+                from .numbering2 import edge_base_record
+
+                try:
+                    export.write(edge_base_record(name, base_docs[name], route))
+                except Exception as exc:  # noqa: BLE001 - a record failure never changes the suite's verdict
+                    log(f"  numbering record of base {name} failed: {type(exc).__name__}: {str(exc)[:120]}")
+                base_docs[name].pop("_result", None)
         log(f"base {name}: {'ok' if base_docs[name] is not None else err}")
     rows = []
     for c in cases:
@@ -378,6 +396,19 @@ def run_cases(cases: list[Case], model, out_dir, base_scans: dict | None = None,
                      "info": json.dumps(c.info, sort_keys=True), **v,
                      "flags": "" if doc is None else " ".join(sorted(review_codes(doc)))})
         log(f"{c.ec} {c.kind} {c.case_id}: {v['outcome']} - {v['detail'][:120]}")
+        if export is not None:
+            from .numbering2 import edge_record
+
+            if doc is None:
+                export.write({"kind": "dentalseg.numbering-record/1", "name": c.case_id, "route": route,
+                              "subset": "edge", "ec": c.ec, "case_kind": c.kind, "base": c.base, "failed": 1,
+                              "outcome_pipeline": v["outcome"], "detail_pipeline": "pipeline error"})
+            else:
+                try:
+                    export.write(edge_record(c, doc, base_docs.get(c.base), route, v))
+                except Exception as exc:  # noqa: BLE001 - a record failure never changes the suite's verdict
+                    log(f"  numbering record of {c.case_id} failed: {type(exc).__name__}: {str(exc)[:120]}")
+                doc.pop("_result", None)
     return rows
 
 

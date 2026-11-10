@@ -914,3 +914,53 @@ full edge-case suite on both networks.
 Decision (the user chose the recommended option): D-61 adopted. No work and no pod hours go to candidate C now. It
 is revisited after the clinic test (stage 6), whose 30 scans wait for the doctor's review (K-08). This answers the
 question G-32 left for after run 2-3.
+
+## Stage 4 on CPU — numbering v2 (10.11.2026)
+
+### D-63 Numbering v2: terms fitted on ground truth, evaluated offline from records; pod run 2-4 — proposed, for the user's decision (G-01)
+**Built (CPU, synthetic tests).** Design in `docs/phase2/stage4_numbering_v2_uk.md`.
+- `alignerseg.numbering.FittedTerms` keeps v1's search along the arch and fits its terms on ground truth:
+  - **shape:** per jaw and tooth type, a robust Gaussian of log mesiodistal width, log buccolingual width and log
+    crown height after the patient's scale; a region's shape costs at most 12 nats;
+  - **missing teeth:** per type, the probability of being missing between present teeth (its log odds is the cost);
+    per side, the distribution of the last tooth (the ends);
+  - **partial scans:** the ends cost nothing (offline only: the pipeline knows "partial" only after numbering).
+- `dentalseg.numbering2` evaluates offline, from records exported on the pod:
+  - **records:** `bench` / `edge-suite --export-numbering`, `numbering-gt`;
+  - **rescoring:** exact after any relabelling of whole teeth. Exception: a merge with a region under 8 mm², where
+    TIR is approximate;
+  - **fit and tuning:** `numbering-fit`; `numbering-tune` keeps the default unless it gains 2 scans without losing
+    TIA;
+  - **modes:** network / v1 / v2 / v2_flag, with two routes' disagreement as a review flag (candidate D), and the
+    edge rows judged as the suite judges them;
+  - **checks** that the records reproduce the pipeline.
+- **Pipeline plumbing, off by default:** `InferConfig.numbering_model`, `--numbering-model`, `--renumber`, and
+  `--tta-mirror` (mirror test-time augmentation) on the dentalseg commands.
+- **Privacy:** the privacy scan reads `.jsonl` strictly.
+- **First look.** A coarse model from run 2-1's jaw table, checked on the 600 test scans' ground truth.
+  - Shape alone gives the right type for 78.5 % (upper) and 77.7 % (lower) of side-averaged teeth.
+  - It rarely confuses distant types; it often confuses neighbours (4 / 5, 6 / 7, lower 1 / 2, upper 2 / 3).
+
+**Proposal: pod run 2-4, ≈ 3.5–4.5 h on an RTX A6000.** No training. Script `scripts/runpod_phase2_run4.sh`, runbook
+`docs/runpod_phase2_run4.md`.
+- **Both networks through the pipeline,** each with its leakage assertion and records:
+  - on the 600;
+  - on validation scans each did not train on: B — the candidate split's 60; teeth3ds_v1 — its own 58;
+  - with and without mirror augmentation; the four variants run in parallel.
+- **Ground truth:** the regions of the 1165 training scans.
+- **Edge-case suite:** in full on both networks; mirror and density rows on the augmented ones.
+- **Then:** comparisons and the offline evaluation.
+
+`TTA=0` drops the augmented variants and saves only ≈ 15–30 min, since the variants run in parallel. One network
+on the 600 took 51–53 min in run 2-3; how four processes share one GPU is not measured yet, hence the upper bound.
+
+**After run 2-4.** A numbering variant replaces the current one by the rule for networks (plan §7, §9):
+- not worse than any T-20 margin on the 600;
+- better on its target slices (11–13 and ≤ 10 teeth);
+- shown alongside: the edge rows EC-24, EC-25, EC-01, EC-18 and silent errors.
+
+Adoption needs a pod run of the pipeline with v2 (benchmark and edge suite) and, for another network, the jaw rule
+on its predictions (K-35). Three choices stay the user's:
+- v2's review margin;
+- the mode;
+- whether the model file (derived from Teeth3DS+ ground truth) may live in git (as G-42).

@@ -108,8 +108,11 @@ def boundary_distance(V: np.ndarray, F: np.ndarray, gt_fdi, pred_fdi) -> dict:
             "hd95_mm": float(max(np.percentile(d_pg, 95), np.percentile(d_gp, 95)))}
 
 
-def official_3dteethseg(vertices, gt_labels, gt_instances, pred_labels, pred_instances) -> dict:
-    """Per-jaw TLA / TSA / TIR exactly as in the 3DTeethSeg'22 evaluation script."""
+def official_3dteethseg(vertices, gt_labels, gt_instances, pred_labels, pred_instances,
+                        return_matches: bool = False) -> dict:
+    """Per-jaw TLA / TSA / TIR exactly as in the 3DTeethSeg'22 evaluation script. ``return_matches``: also the
+    matched (ground-truth label, predicted label, centroid within half the tooth size) triples, from which TIR
+    follows for any relabelling of whole predicted teeth (dental-seg numbering v2 is evaluated that way)."""
     V = np.asarray(vertices, dtype=np.float64)
     gt_labels = np.asarray(gt_labels).copy()
     gt_inst = np.asarray(gt_instances).copy()
@@ -148,9 +151,14 @@ def official_3dteethseg(vertices, gt_labels, gt_instances, pred_labels, pred_ins
     tla = tla / max(len(gt_dict), 1)
     tsa = float(((gt_inst != 0) == (pred_inst != 0)).mean())
     tir_hits = 0
+    matches = []
     for k, p in match.items():
         d = np.linalg.norm((gt_dict[k]["centroid"] - pred_dict[p]["centroid"]) / gt_dict[k]["size"])
         if d < 0.5 and gt_dict[k]["label"] == pred_dict[p]["label"]:
             tir_hits += 1
+        matches.append((gt_dict[k]["label"], pred_dict[p]["label"], bool(d < 0.5)))
     tir = tir_hits / len(match) if match else 0.0
-    return {"TLA": float(tla), "exp_neg_TLA": float(np.exp(-tla)), "TSA": tsa, "TIR": float(tir)}
+    out = {"TLA": float(tla), "exp_neg_TLA": float(np.exp(-tla)), "TSA": tsa, "TIR": float(tir)}
+    if return_matches:
+        out["matches"] = sorted(matches)
+    return out

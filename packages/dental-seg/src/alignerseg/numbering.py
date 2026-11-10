@@ -20,11 +20,17 @@ ambiguous the numbering is and drives the "check numbering" flag.
 
 Arch positions follow ``fdi.arch_index``: 0 = class 8 (+x third molar) ... 7 = class 1,
 8 = class 9 ... 15 = class 16 (-x third molar).
+
+Numbering v2 (dental-seg stage 4, D-63) keeps the search and replaces the hand-set evidence with a model fitted on
+ground truth (``FittedTerms``; ``dentalseg.numbering2`` fits and evaluates it): the crown's mesiodistal width,
+buccolingual width and height against a Gaussian per tooth type after the patient's scale, the frequency of every
+missing tooth between present ones, and the frequency of the last tooth at each end of the arch.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -62,6 +68,12 @@ class NumberingConfig:
     min_tooth_mm2: float = 8.0    # smaller regions are left alone
     max_width_factor: float = 1.45  # wider than this x the widest typical crown: merged teeth, skip
     max_changed_frac: float = 0.6  # out-of-order network numbering: rewrite at most this share
+    # numbering v2 (FittedTerms) only
+    w_shape: float = 1.0          # weight of the crown-shape log likelihood
+    shape_cap: float = 12.0       # most a single region's shape can cost (nats): merged or split regions
+    miss_cost_min: float = 0.3    # bounds of the fitted cost of a missing tooth between present ones (log odds)
+    miss_cost_max: float = 6.0
+    free_ends: bool = False       # partial scan: the arch ends where the scan ends, no cost for teeth beyond
 
 
 def _wquantile(x: np.ndarray, w: np.ndarray, qs) -> np.ndarray:
@@ -75,7 +87,8 @@ def _wquantile(x: np.ndarray, w: np.ndarray, qs) -> np.ndarray:
 def tooth_features(V: np.ndarray, F: np.ndarray, labels: np.ndarray, probs: np.ndarray,
                    min_tooth_mm2: float = 8.0) -> dict | None:
     """Per tooth region (class present), ordered along the arch from the +x end: class,
-    area, centroid, mean class probabilities, mesiodistal width, space to the next tooth.
+    area, centroid, mean class probabilities, mesiodistal width, space to the next tooth, and (numbering v2)
+    buccolingual width and crown height measured as the jaw check measures them (``dentalseg.jawcheck``).
     Expects the canonical frame (+z occlusal, +y anterior). None if fewer than 2 teeth."""
     area = face_areas(V, F)
     bc = barycenters(V, F)
@@ -94,13 +107,19 @@ def tooth_features(V: np.ndarray, F: np.ndarray, labels: np.ndarray, probs: np.n
     n = len(classes)
     P = np.array([(probs[m] * area[m, None]).sum(0) / area[m].sum() for m in masks])
     widths, gaps = np.zeros(n), np.zeros(max(n - 1, 0))
+    bl, height = np.zeros(n), np.zeros(n)
     for i in range(n):
         a, b = cen[max(i - 1, 0)], cen[min(i + 1, n - 1)]
         t = b - a
         t = t / (np.linalg.norm(t) + 1e-9)
+        w = area[masks[i]]
         proj = (bc[masks[i], :2] - cen[i]) @ t
-        lo, hi = _wquantile(proj, area[masks[i]], [0.03, 0.97])
+        lo, hi = _wquantile(proj, w, [0.03, 0.97])
         widths[i] = hi - lo
+        lo, hi = _wquantile((bc[masks[i], :2] - cen[i]) @ np.array([-t[1], t[0]]), w, [0.03, 0.97])
+        bl[i] = hi - lo
+        lo, hi = _wquantile(bc[masks[i], 2], w, [0.03, 0.97])
+        height[i] = hi - lo
     for i in range(n - 1):
         t = cen[i + 1] - cen[i]
         t = t / (np.linalg.norm(t) + 1e-9)
@@ -108,7 +127,7 @@ def tooth_features(V: np.ndarray, F: np.ndarray, labels: np.ndarray, probs: np.n
         lo_j = _wquantile((bc[masks[i + 1], :2] - cen[i]) @ t, area[masks[i + 1]], [0.03])[0]
         gaps[i] = max(0.0, lo_j - hi_i)
     return {"classes": np.array(classes), "area": np.array([area[m].sum() for m in masks]),
-            "centroid": cen, "probs": P, "width": widths, "gap": gaps, "masks": masks}
+            "centroid": cen, "probs": P, "width": widths, "gap": gaps, "masks": masks, "bl": bl, "h": height}
 
 
 def _unary(feat: dict, jaw: str, scale: float, cfg: NumberingConfig) -> np.ndarray:
@@ -147,6 +166,8 @@ def _transitions(feat: dict, jaw: str, scale: float, cfg: NumberingConfig) -> np
 
 
 def _ends(cfg: NumberingConfig):
+    if cfg.free_ends:
+        return np.zeros(NQ), np.zeros(NQ)
     me = np.asarray(cfg.missing_end)[Q_TOOTH - 1]
     start = -np.concatenate([[0.0], np.cumsum(me)[:-1]])          # positions before q are missing
     end = -np.concatenate([np.cumsum(me[::-1])[:-1][::-1], [0.0]])  # positions after q are missing
@@ -193,36 +214,150 @@ def _scale(feat: dict, jaw: str, q: np.ndarray) -> float:
     return float(np.clip(np.median(ratio), 0.75, 1.35))
 
 
-def renumber_teeth(V: np.ndarray, F: np.ndarray, labels: np.ndarray, probs: np.ndarray, jaw: str,
-                   cfg: NumberingConfig | None = None):
-    """Returns (labels, probs, info). ``labels``/``probs`` are per face of the (decimated,
-    canonical) mesh; classes as in ``fdi.py``. ``info["changes"]``: [(old, new), ...] classes;
-    ``info["margin"]``: score gap to the second-best numbering (small = ambiguous)."""
+# ------------------------------------------------------------------ numbering v2: terms from a fitted model
+FITTED_KIND = "dentalseg.numbering/v2-gauss"
+_LOG2PI = math.log(2.0 * math.pi)
+
+
+class FittedTerms:
+    """The terms of numbering v2 from a fitted model (``dentalseg.numbering2.fit_*``), one jaw:
+
+    - unary: ``w_net`` x log(mean class probability) + ``w_shape`` x the crown's log likelihood as each tooth type
+      (Gaussian of log mesiodistal width, log buccolingual width, log height after the patient's scale), shifted so
+      the most likely type of every region scores 0 and capped at ``-shape_cap``;
+    - transitions: as v1 (a space as wide as the teeth assumed missing supports the gap, a closed space costs a
+      little), with the fitted typical widths and the fitted cost of each missing tooth: the log odds of that tooth
+      being present between present teeth;
+    - ends: the fitted frequency of the last tooth on a side (``missing_end``), unless the scan is partial;
+    - scale: median ratio of the mesiodistal widths to the fitted typical widths of the numbering.
+    """
+
+    def __init__(self, model: dict, jaw: str):
+        if model.get("kind") != FITTED_KIND:
+            raise ValueError(f"not a numbering v2 model: {model.get('kind')!r}")
+        j = model["jaws"][jaw]
+        self.mean = np.array([j["mean"][str(k)] for k in range(1, 9)], dtype=np.float64)        # (8, 3) log mm
+        self.cov = np.array([j["cov"][str(k)] for k in range(1, 9)], dtype=np.float64)          # (8, 3, 3)
+        self.inv = np.linalg.inv(self.cov)
+        self.logdet = np.linalg.slogdet(self.cov)[1]
+        self.p_inner = np.array([float(j["p_missing_inner"][str(k)]) for k in range(1, 9)])
+        self.p_last = ({int(k): float(v) for k, v in j["p_last"].items()} if j.get("p_last") else None)
+        self.md = np.exp(self.mean[:, 0])                                                       # typical widths, mm
+
+    def missing_end(self, cfg: NumberingConfig) -> tuple:
+        """``missing_end`` such that the start (end) score of the Viterbi is log P(last tooth on that side = k)
+        up to a constant: cost of tooth k missing at the end = log P(last = k) - log P(last = k - 1)."""
+        if not self.p_last:
+            return tuple(cfg.missing_end)
+        L = {k: math.log(max(self.p_last.get(k, 0.0), 1e-4)) for k in range(0, 9)}
+        return tuple(L[k] - L[k - 1] for k in range(1, 9))
+
+    def miss_cost(self, cfg: NumberingConfig) -> np.ndarray:
+        p = np.clip(self.p_inner, 1e-4, 1 - 1e-4)
+        return np.clip(np.log1p(-p) - np.log(p), cfg.miss_cost_min, cfg.miss_cost_max)
+
+    def _z(self, feat: dict) -> np.ndarray:
+        n = len(feat["classes"])
+        cols = [feat["width"], feat.get("bl", np.full(n, np.nan)), feat.get("h", np.full(n, np.nan))]
+        return np.log(np.maximum(np.stack([np.asarray(c, dtype=np.float64) for c in cols], 1), 0.2))
+
+    def scale(self, feat: dict, jaw: str, q: np.ndarray) -> float:
+        ratio = np.asarray(feat["width"], dtype=np.float64) / self.md[Q_TOOTH[q] - 1]
+        return float(np.clip(np.median(ratio), 0.75, 1.35))
+
+    def shape_loglik(self, feat: dict, scale: float) -> np.ndarray:
+        """(n, 8): log density of each region's (log md, log bl, log h) as tooth type 1..8, after the scale; a
+        dimension that could not be measured (NaN) is left out (marginal of the Gaussian)."""
+        z = self._z(feat) - math.log(scale)
+        out = np.zeros((len(z), 8))
+        full = np.all(np.isfinite(z), axis=1)
+        if full.any():
+            d = z[full][:, None, :] - self.mean[None, :, :]                          # (m, 8, 3)
+            maha = np.einsum("mki,kij,mkj->mk", d, self.inv, d)
+            out[full] = -0.5 * (maha + self.logdet[None, :] + 3 * _LOG2PI)
+        for i in np.flatnonzero(~full):
+            ok = np.isfinite(z[i])
+            if not ok.any():
+                continue
+            for k in range(8):
+                C = self.cov[k][np.ix_(ok, ok)]
+                dd = z[i, ok] - self.mean[k, ok]
+                out[i, k] = -0.5 * (float(dd @ np.linalg.solve(C, dd)) + np.linalg.slogdet(C)[1] + ok.sum() * _LOG2PI)
+        return out
+
+    def unary(self, feat: dict, jaw: str, scale: float, cfg: NumberingConfig) -> np.ndarray:
+        ll = self.shape_loglik(feat, scale)
+        ll = np.maximum(ll - ll.max(1, keepdims=True), -cfg.shape_cap)
+        net = np.log(np.asarray(feat["probs"], dtype=np.float64)[:, Q_CLASS] + 1e-3)
+        return cfg.w_net * net + cfg.w_shape * ll[:, Q_TOOTH - 1]
+
+    def transitions(self, feat: dict, jaw: str, scale: float, cfg: NumberingConfig) -> np.ndarray:
+        n = len(feat["classes"])
+        mu = self.md[Q_TOOTH - 1] * scale
+        miss = self.miss_cost(cfg)[Q_TOOTH - 1]
+        T = np.full((max(n - 1, 0), NQ, NQ), -np.inf)
+        for i in range(n - 1):
+            g = float(feat["gap"][i])
+            closed_space = _space_cost(g, cfg)
+            for q in range(NQ - 1):
+                T[i, q, q + 1] = -closed_space
+                for q2 in range(q + 2, NQ):
+                    W = float(mu[q + 1:q2].sum())
+                    open_ = -min(cfg.gap_cap, 0.5 * ((g - W) / (cfg.open_space_sd * W + 0.5)) ** 2)
+                    T[i, q, q2] = -float(miss[q + 1:q2].sum()) + max(open_, -cfg.closed_space_cost - closed_space)
+        return T
+
+
+def model_config(model: dict | None, base: NumberingConfig | None = None, partial: bool = False) -> NumberingConfig:
+    """The numbering configuration of a fitted model: its tuned values (``model["config"]``) over ``base``."""
+    cfg = base or NumberingConfig()
+    if model:
+        known = set(NumberingConfig.__dataclass_fields__)
+        cfg = replace(cfg, **{k: v for k, v in (model.get("config") or {}).items() if k in known})
+    return replace(cfg, free_ends=True) if partial else cfg
+
+
+def decide_numbering_v2(feat: dict | None, jaw: str, model: dict, cfg: NumberingConfig | None = None):
+    """``decide_numbering`` with the terms of a fitted model (numbering v2)."""
+    cfg = model_config(model, cfg)
+    if feat is None or jaw not in model.get("jaws", {}):
+        return decide_numbering(None, jaw, cfg)
+    terms = FittedTerms(model, jaw)
+    cfg = replace(cfg, missing_end=terms.missing_end(cfg))
+    return decide_numbering(feat, jaw, cfg, unary=terms.unary, transitions=terms.transitions, scale=terms.scale)
+
+
+def decide_numbering(feat: dict | None, jaw: str, cfg: NumberingConfig | None = None, unary=None, transitions=None,
+                     scale=None):
+    """The decision of ``renumber_teeth`` from the tooth features alone (dental-seg stage 4 replays it on exported
+    features). ``unary``, ``transitions`` and ``scale`` replace this model's terms (numbering v2); each takes
+    ``(feat, jaw, scale, cfg)`` (``scale``: ``(feat, jaw, q)``). Returns (info, new classes per region in arch order,
+    or None when the network's numbering stays)."""
     cfg = cfg or NumberingConfig()
+    unary, transitions, scale = unary or _unary, transitions or _transitions, scale or _scale
     info = {"applied": False, "changes": [], "gain": 0.0, "margin": float("inf"), "reason": ""}
-    feat = tooth_features(V, F, labels, probs, cfg.min_tooth_mm2)
     if feat is None or len(feat["classes"]) < 3:
         info["reason"] = "fewer than 3 teeth"
-        return labels, probs, info
+        return info, None
     n = len(feat["classes"])
     if n > NQ:
         info["reason"] = f"{n} tooth regions"
-        return labels, probs, info
+        return info, None
     q_cur = arch_index(feat["classes"])
-    s = _scale(feat, jaw, q_cur)
+    s = scale(feat, jaw, q_cur)
     if feat["width"].max() > cfg.max_width_factor * MD_WIDTH_MM[jaw].max() * s:
         info["reason"] = "a tooth region is too wide (merged teeth?)"
         info["features"] = _public(feat, jaw, s)
-        return labels, probs, info
+        return info, None
     start, end = _ends(cfg)
     for _ in range(2):                                                # scale from the new numbering
-        U, T = _unary(feat, jaw, s, cfg), _transitions(feat, jaw, s, cfg)
+        U, T = unary(feat, jaw, s, cfg), transitions(feat, jaw, s, cfg)
         q_best, best, margin = _viterbi(U, T, start, end)
-        s_new = _scale(feat, jaw, q_best)
+        s_new = scale(feat, jaw, q_best)
         if abs(s_new - s) < 0.01:
             break
         s = s_new
-    U, T = _unary(feat, jaw, s, cfg), _transitions(feat, jaw, s, cfg)
+    U, T = unary(feat, jaw, s, cfg), transitions(feat, jaw, s, cfg)
     q_best, best, margin = _viterbi(U, T, start, end)
     cur = _path_score(q_cur, U, T, start, end)
     info.update({"scale": round(s, 3), "best_score": round(best, 3),
@@ -234,11 +369,29 @@ def renumber_teeth(V: np.ndarray, F: np.ndarray, labels: np.ndarray, probs: np.n
     n_changed = int((new_classes != feat["classes"]).sum())
     if n_changed == 0 or gain < cfg.min_gain:
         info["reason"] = "network numbering kept"
-        return labels, probs, info
+        return info, None
     if not np.isfinite(cur) and n_changed > cfg.max_changed_frac * n:
         # the network's numbers do not even follow the arch, and fixing them would rewrite most
         # of it: more likely an orientation or segmentation problem than missing teeth
         info["reason"] = "numbering out of arch order; not rewritten"
+        return info, None
+    return info, new_classes
+
+
+def renumber_teeth(V: np.ndarray, F: np.ndarray, labels: np.ndarray, probs: np.ndarray, jaw: str,
+                   cfg: NumberingConfig | None = None, model: dict | None = None):
+    """Returns (labels, probs, info). ``labels``/``probs`` are per face of the (decimated,
+    canonical) mesh; classes as in ``fdi.py``. ``info["changes"]``: [(old, new), ...] classes;
+    ``info["margin"]``: score gap to the second-best numbering (small = ambiguous). With ``model`` (a fitted
+    numbering v2 model) its terms and tuned configuration replace the hand-set ones."""
+    cfg = model_config(model, cfg) if model else (cfg or NumberingConfig())
+    feat = tooth_features(V, F, labels, probs, cfg.min_tooth_mm2)
+    if model:
+        info, new_classes = decide_numbering_v2(feat, jaw, model, cfg)
+        info["version"] = "v2"
+    else:
+        info, new_classes = decide_numbering(feat, jaw, cfg)
+    if new_classes is None:
         return labels, probs, info
     lut = np.arange(NUM_CLASSES)
     for old, new in zip(feat["classes"], new_classes):
@@ -249,7 +402,7 @@ def renumber_teeth(V: np.ndarray, F: np.ndarray, labels: np.ndarray, probs: np.n
         out_probs[:, lut[c]] += probs[:, c]
     info["applied"] = True
     info["changes"] = [(int(o), int(nw)) for o, nw in zip(feat["classes"], new_classes) if o != nw]
-    info["reason"] = "renumbered (crown widths / spaces)"
+    info["reason"] = "renumbered (crown shape / missing teeth)" if model else "renumbered (crown widths / spaces)"
     return out_labels, out_probs, info
 
 

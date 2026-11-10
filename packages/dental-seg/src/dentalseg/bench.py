@@ -173,14 +173,15 @@ def tooth_detection(gt_labels, pred_labels, min_iou: float = 0.5) -> dict:
     return {"det_tp": tp, "det_fn": len(gt_ids) - tp, "det_fp": len(pr_ids) - int(hit.any(axis=0).sum())}
 
 
-def score_row(V, F, gt, pred_labels) -> dict:
+def score_row(V, F, gt, pred_labels, return_matches: bool = False) -> dict:
     """Scores on the v1 view of both labellings (OUT-06): regions 100-102/104 count as gingiva, 103, 255 and
-    supernumerary 2xx as 99, which ``score_scan`` leaves out - so 2.0 ground truth is never scored as teeth."""
+    supernumerary 2xx as 99, which ``score_scan`` leaves out - so 2.0 ground truth is never scored as teeth.
+    ``return_matches``: also ``tir_matches`` (numbering v2's offline evaluation; not a column)."""
     from .document import v1_codes
 
     gt_v1 = v1_codes(gt["labels"])
     pred = v1_codes(pred_labels)
-    s = score_scan(V, F, gt_v1, pred, gt.get("instances"))
+    s = score_scan(V, F, gt_v1, pred, gt.get("instances"), return_matches=return_matches)
     s.update(tooth_detection(gt_v1, pred))
     n_pred = len({int(c) for c in np.unique(pred) if 0 < c < 99})
     s["n_pred_teeth"] = n_pred
@@ -210,9 +211,11 @@ def arch_diagnostics(res: dict, jaw: str) -> dict:
     return out
 
 
-def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=print) -> list[dict]:
+def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=print, export=None,
+          route: str = "", subset: str = "") -> list[dict]:
     """Score ``predictor`` on every listed scan; a scan that cannot be read or predicted is a row with
-    ``failed`` = 1 (never a silent drop)."""
+    ``failed`` = 1 (never a silent drop). ``export``: a ``numbering2.RecordWriter`` that gets the numbering record
+    of every scan (stage 4: numbering v2 is fitted and evaluated offline on them)."""
     from .pipeline import predict_with_candidates
 
     out = Path(out_dir)
@@ -224,11 +227,16 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             row.update(failed=1, error="scan not found")
             rows.append(row)
             log(f"[{k}/{len(names)}] {name}: not found")
+            if export is not None:
+                from .numbering2 import failed_record
+
+                export.write(failed_record(name, "", route, subset, "scan not found"))
             continue
         try:
             V, F, gt, kind = load_scan(sources[name])
             jaw = normalize_jaw(gt.get("jaw") or name.rsplit("_", 1)[1].rstrip("0123456789"))
             t0 = time.time()
+            chosen = "as_estimated"
             if mode == "dentalseg":
                 res, n_poses, uncertain, chosen = predict_with_candidates(predictor, V, F, jaw, name)
                 row.update(candidate_poses=n_poses, orientation_uncertain=int(uncertain), pose=chosen)
@@ -238,7 +246,9 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             row.update(source=kind, jaw=jaw)
             if gt.get("original_instances_differ") is not None:
                 row["gt_instances_differ_from_original"] = gt["original_instances_differ"]
-            row.update(score_row(V, F, gt, res["labels"]))
+            s = score_row(V, F, gt, res["labels"], return_matches=export is not None)
+            matches = s.pop("tir_matches", None)
+            row.update(s)
             row.update(arch_diagnostics(res, jaw))      # D-44: midline estimates and the hook measure
             from .pipeline import jaw_check, jaw_check_v0
 
@@ -258,8 +268,21 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             row.update(front_checks_agree=int(bool(q.get("front_checks_agree", True))),
                        occlusal_method=q.get("occlusal_method", ""), needs_review=int(bool(res["report"].get("needs_review"))),
                        flags=" | ".join(map(str, res["report"].get("flags", [])))[:500])
+            if export is not None:                  # a record that fails never changes the scan's scores
+                from .numbering2 import failed_record, scan_record
+
+                try:
+                    export.write(scan_record(name, jaw, res, route=route, subset=subset, gt=gt, scores=row,
+                                             matches=matches, pose=chosen))
+                except Exception as exc:  # noqa: BLE001
+                    log(f"  numbering record of {name} failed: {type(exc).__name__}: {str(exc)[:120]}")
+                    export.write(failed_record(name, jaw, route, subset, f"record: {type(exc).__name__}"))
         except Exception as exc:   # noqa: BLE001 - one bad scan must not stop the benchmark
             row.update(failed=1, error=f"{type(exc).__name__}: {str(exc)[:200]}")
+            if export is not None:
+                from .numbering2 import failed_record
+
+                export.write(failed_record(name, row.get("jaw", ""), route, subset, row["error"]))
         rows.append(row)
         if row["failed"]:
             log(f"[{k}/{len(names)}] {name}: FAILED {row['error']}")

@@ -174,10 +174,12 @@ def refusal(scan_id: str, jaw: str, V, F, reason: str, code: str, input_sha256: 
 
 def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str | None = None,
                  model_meta: dict | None = None, config: dict | None = None, device: str = "cpu",
-                 units: str = "auto") -> dict:
+                 units: str = "auto", keep_result: bool = False) -> dict:
     """Segment one scan and write ``<scan_id>.json`` (2.0) and ``<scan_id>.v1.json``; returns the 2.0 document.
 
-    ``units``: "auto" (detect, refuse when ambiguous) or a declared unit (mm, cm, inch, um, m)."""
+    ``units``: "auto" (detect, refuse when ambiguous) or a declared unit (mm, cm, inch, um, m).
+    ``keep_result``: the returned document (never the written one) also carries the prediction (``_result``) and
+    the chosen pose (``_pose``), for numbering records (stage 4)."""
     mesh_path = Path(mesh_path)
     t0 = time.time()
     scan_id = scan_id or mesh_path.stem
@@ -246,4 +248,6 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
                    seed=0, scene_type=scene["scene_type"], partial=scene["partial"],
                    repairs=insp.repairs, components=insp.components)
     dm.write(doc, out_dir)
+    if keep_result:
+        doc["_result"], doc["_pose"] = res, chosen
     return doc

@@ -20,6 +20,30 @@ Pod run 2-3 done (9–10.11.2026, run 2-2's pod, 6 h 45 min) and analysed (10.11
 `docs/phase2/run3_results_uk.md`; D-59…D-62. B does not replace teeth3ds_v1 (D-59): better on mIoU, every number
 correct, boundaries and silent errors, but not worse fails on TIA and TIR. Stage 4 (numbering v2) starts on CPU on
 both networks' outputs (D-62); candidate C not now, revisited after the clinic test (D-61, G-45).
+Stage 4 on CPU (10.11.2026, D-63): numbering v2 built and tested on synthetic arches, evaluated offline from records
+the pod exports; pod run 2-4 proposed (≈ 3.5–4.5 h), awaiting the user's approval (G-01): script
+`scripts/runpod_phase2_run4.sh`, runbook `docs/runpod_phase2_run4.md`, design `docs/phase2/stage4_numbering_v2_uk.md`.
+
+## Stage 4 on CPU (10.11.2026; D-63)
+- **Numbering v2** (`alignerseg.numbering.FittedTerms`): v1's search along the arch, with terms fitted on ground truth.
+  - Crown shape: log md, bl and height per jaw and type, after the patient's scale.
+  - Missing-tooth frequencies: between present teeth, and the last tooth of a side.
+  - The network's weight and the change threshold, tuned on validation scans the network did not train on.
+- **Offline evaluation** (`dentalseg.numbering2`, commands `numbering-gt`, `-fit`, `-tune`, `-eval`):
+  - from records that `bench` / `edge-suite --export-numbering` write on the pod;
+  - mIoU, TIA, every number correct, accuracy and TIR are exact after any relabelling of whole teeth;
+  - every scan is checked: the network mode equals the benchmark, its review equals the pipeline's, and v1
+    replayed equals the pipeline's proposals;
+  - two routes' disagreement as a review flag (candidate D); the edge rows judged as the suite judges them.
+- **First look** (coarse model from run 2-1's jaw table, checked on the 600's ground truth):
+  - shape alone gives the right type for 78.5 % (upper) and 77.7 % (lower) of side-averaged teeth;
+  - neighbours (4 / 5, 6 / 7, lower 1 / 2, upper 2 / 3) are where it fails;
+  - a first molar is almost never taken for a premolar.
+- **Off by default in the pipeline:** `--numbering-model`, `--renumber apply`, `--tta-mirror`.
+- **Tests:** 24 new (`tests/dentalseg/test_ds_numbering2.py`); with torch `-m "not slow"` 435 passed; without torch
+  406 passed, 25 skipped; repository 31 passed.
+- **Run 2-4 smoke** on synthetic data (CPU, the real models): 11 steps, exit 0, 14 min. Records replay the pipeline on
+  every scan of both networks and both augmented variants. Privacy scan: 0 errors (`docs/phase2/test_run.txt`).
 
 ## Pod run 2-3 (9–10.11.2026; RTX A6000; 409 tests passed on the pod; analysed 10.11.2026)
 - **B, full training:** 241 epochs in 3 h 54 min, best val mIoU 0.9294 (epoch 181); the curve is flat from about
@@ -125,14 +149,15 @@ both networks' outputs (D-62); candidate C not now, revisited after the clinic t
   ingest checks, leakage assertion, benchmark harness (bench / summarize / compare with the approved T-20
   margins / calibrate-margins / combine-margins; tooth detection T-06), replicate checks, baseline training split,
   handedness tool (criterion G-26), label stats, CLI (`docs/cli.md`), schemas in `src/dentalseg/schemas` (draft
-  `2.0.0-draft.3`: flag `jaw_label_unverified`, G-38).
+  `2.0.0-draft.3`: flag `jaw_label_unverified`, G-38); numbering v2 fitting and offline evaluation (`numbering2`,
+  D-63).
 - Tests: `python3 -m pytest -q -p no:cacheprovider tests` (see `docs/phase2/test_run.txt`; without torch the
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-58 and G-19…G-42, thresholds (T-03, T-06, T-20, T-REPRO
-  updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, run 2-1 and run 2-2 results), `KNOWN_ISSUES.md`
-  K-01…K-33.
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-63 and G-19…G-45, thresholds (T-03, T-06, T-20, T-REPRO
+  updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, results of runs 2-1…2-3, stage 4 numbering v2),
+  `KNOWN_ISSUES.md` K-01…K-35.
 
 ## Open
 - The hook-shaped arches — a clinician's look later (G-39): scanning distortion or
@@ -177,14 +202,17 @@ and its fixture stay in git); D-56 (A: no full training — proposed); D-57 (run
 D-58 (the D-44 second pass stays off; the hook from the scan's geometry); G-43 (A: no full training); G-44 (run 2-3
 approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h); D-59 (teeth3ds_v1 stays; B is the second route);
 D-60 (fixes after run 2-3); D-61 (candidate C not now); D-62 (stage 4 on CPU, both networks); G-45 (C revisited
-after the clinic test).
+after the clinic test); D-63 (numbering v2 built on CPU, offline evaluation; run 2-4 — proposed).
 
 ## Next step
 1. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
    the 30 scans (K-08).
-2. Stage 4 on CPU (D-62): numbering v2 on the outputs of both networks — the shift errors where teeth are missing,
-   stability under mirroring and density changes (EC-24, EC-25), arbitration of the two routes (candidate D). Its
-   design, code and tests first; then pod run 2-4 with measured hours, which also runs the full edge-case suite on
-   both networks (≈ 1.2 h).
+2. Pod run 2-4 (D-63) awaits the user's approval with its hours (G-01): ≈ 3.5–4.5 h; without the mirror augmentation
+   (`TTA=0`) only ≈ 15–30 min shorter, since the variants run in parallel. Then, here on CPU, from its archive:
+   - fit numbering v2 on the training scans' ground truth and tune it per network on its validation scans;
+   - evaluate every mode on the 600 and on the edge rows, with the replay checks;
+   - compare against the pipeline as it is (T-20 / T-21); propose a decision.
+   Adoption would then need a pod run of the pipeline with v2 and, for B, the jaw rule on its predictions (K-35).
+   The boundaries part of stage 4 (gum line, interproximal contacts) comes after the numbering.
 3. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
    downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).

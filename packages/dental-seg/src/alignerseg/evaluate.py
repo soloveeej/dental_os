@@ -17,10 +17,12 @@ from .preprocess import read_index
 GATE = {"miou": 0.90, "tooth_identification": 0.95, "boundary_assd_mm": 0.20}
 
 
-def score_scan(V, F, gt_fdi, pred_fdi, gt_instances=None) -> dict:
+def score_scan(V, F, gt_fdi, pred_fdi, gt_instances=None, return_matches: bool = False) -> dict:
     """Scores of one scan (per-vertex FDI labels). A construction marked in either labelling
     (``PROSTHESIS``: removable denture, abutments) is not scored: the vertex measures leave it out,
-    the boundary and the 3DTeethSeg measures see it as gingiva in both labellings."""
+    the boundary and the 3DTeethSeg measures see it as gingiva in both labellings. ``return_matches``: also the
+    3DTeethSeg tooth matches (``tir_matches``: ground-truth label, predicted label, close), for TIR after a
+    relabelling of whole teeth."""
     gt_fdi = np.asarray(gt_fdi)
     pred_fdi = np.asarray(pred_fdi)
     skip = (gt_fdi == PROSTHESIS) | (pred_fdi == PROSTHESIS)
@@ -36,8 +38,10 @@ def score_scan(V, F, gt_fdi, pred_fdi, gt_instances=None) -> dict:
     tid = tooth_identification(gt_v, pred_v)
     bd = boundary_distance(V, F, gt_fdi, pred_fdi)
     gi = gt_instances if gt_instances is not None else instances_from_labels(gt_fdi)
-    off = official_3dteethseg(V, gt_fdi, gi, pred_fdi, instances_from_labels(pred_fdi))
+    off = official_3dteethseg(V, gt_fdi, gi, pred_fdi, instances_from_labels(pred_fdi), return_matches=return_matches)
+    extra = {"tir_matches": off["matches"]} if return_matches else {}
     return {
+        **extra,
         "miou": miou_fdi(gt_v, pred_v),
         "tooth_miou": miou_fdi(gt_v, pred_v, include_gingiva=False),
         "accuracy": accuracy(gt_v, pred_v),

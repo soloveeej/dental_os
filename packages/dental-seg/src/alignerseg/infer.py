@@ -12,7 +12,7 @@ import torch
 from .dataset import FeatureConfig, mirror_x
 from .fdi import NUM_CLASSES, class_to_fdi, normalize_jaw, tooth_name
 from .geometry import barycenters, face_adjacency, face_areas, unique_edges, vertex_areas
-from .numbering import NumberingConfig, renumber_teeth
+from .numbering import NumberingConfig, model_config, renumber_teeth
 from .postprocess import (check_numbering, cleanup_islands, graphcut_faces, interpolate_to_vertices,
                           refine_vertices, tidy_last_molars)
 from .preprocess import PrepConfig, prepare_mesh
@@ -37,6 +37,9 @@ class InferConfig:
     # them truly bad (mIoU < 0.8).
     renumber: str = "flag"
     numbering: NumberingConfig = field(default_factory=NumberingConfig)
+    # numbering v2 (dental-seg stage 4, D-63): a fitted model (dentalseg.numbering2) replaces the hand-set terms;
+    # None keeps v1. Not adopted yet: it is measured offline first.
+    numbering_model: dict | None = None
     keep_unrenumbered: bool = False  # also return the labels before renumbering (A/B in evaluate)
     min_tooth_confidence: float = 0.80
     tta: int = 0  # extra forward passes with small rotations (averaged)
@@ -118,7 +121,8 @@ class Predictor:
         num = {"applied": False, "changes": [], "margin": float("inf")}
         mode = {True: "apply", False: "off"}.get(self.cfg.renumber, self.cfg.renumber)
         if mode in ("flag", "apply"):
-            new_lab, new_probs, num = renumber_teeth(Vd, Fd, lab_d, probs, jaw, self.cfg.numbering)
+            new_lab, new_probs, num = renumber_teeth(Vd, Fd, lab_d, probs, jaw, self.cfg.numbering,
+                                                     model=self.cfg.numbering_model)
             if mode == "apply":
                 lab_d, probs = new_lab, new_probs
             elif num.get("applied"):          # flag only: keep the network's numbers, note the proposal
@@ -194,7 +198,8 @@ class Predictor:
             fixes.append(f"renumbered {pairs}: crown widths and spaces between teeth (missing teeth?)")
             flags.append(f"numbering changed automatically ({pairs}): check")
         margin = num.get("margin", float("inf"))
-        if margin is not None and np.isfinite(margin) and margin < self.cfg.numbering.ambiguous_margin:
+        ambiguous = model_config(self.cfg.numbering_model, self.cfg.numbering).ambiguous_margin
+        if margin is not None and np.isfinite(margin) and margin < ambiguous:
             flags.append(f"numbering uncertain (margin {margin:.1f}): check")
         return {"name": name, "jaw": jaw, "n_teeth": len(teeth), "teeth": teeth,
                 "needs_review": bool(flags), "flags": flags, "auto_fixes": fixes,

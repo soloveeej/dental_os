@@ -35,9 +35,10 @@ def scrub(text, limit: int = 300) -> str:
 
 
 # ------------------------------------------------------------------ automated privacy scan of artefacts (NFR-07)
-TEXT_EXTS = {".json", ".md", ".txt", ".csv", ".log", ".yaml", ".yml", ".html", ".htm", ".svg", ".xml", ".tsv"}
+TEXT_EXTS = {".json", ".jsonl", ".md", ".txt", ".csv", ".log", ".yaml", ".yml", ".html", ".htm", ".svg", ".xml",
+             ".tsv"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp"}
-STRICT_EXTS = {".json", ".html", ".htm", ".svg", ".xml"} | IMAGE_EXTS | {".pt"}   # outputs, previews, model files
+STRICT_EXTS = {".json", ".jsonl", ".html", ".htm", ".svg", ".xml"} | IMAGE_EXTS | {".pt"}   # outputs, previews, models
 MAX_TEXT_BYTES = 50_000_000
 
 
