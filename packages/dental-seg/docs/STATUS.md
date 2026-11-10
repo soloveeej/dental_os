@@ -208,8 +208,9 @@ the mirror augmentation).
 ## Next step
 1. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
    the 30 scans (K-08).
-2. Pod run 2-4 approved (G-46): ≈ 3.5–4.5 h with the mirror augmentation; archive of `main` sent in the chat
-   (its commit and code sha256 must appear in the run's `env.txt`). Then, here on CPU, from its results archive:
+2. Pod run 2-4 approved (G-46): ≈ 3.5–4.5 h with the mirror augmentation. Archive sent in the chat (10.11.2026):
+   `main` @ 2e14eaf, code sha256 7cadc41747807b82, with teeth3ds_v1, main_v1 and cand_b (sha256 as in the registry);
+   the run's `env.txt` must show the same. Then, here on CPU, from its results archive:
    - fit numbering v2 on the training scans' ground truth and tune it per network on its validation scans;
    - evaluate every mode on the 600 and on the edge rows, with the replay checks;
    - compare against the pipeline as it is (T-20 / T-21); propose a decision.
