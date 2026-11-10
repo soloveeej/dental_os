@@ -964,3 +964,14 @@ on its predictions (K-35). Three choices stay the user's:
 - v2's review margin;
 - the mode;
 - whether the model file (derived from Teeth3DS+ ground truth) may live in git (as G-42).
+
+### G-46 Pod run 2-4 approved, with the mirror augmentation (user's answer, 10.11.2026)
+Decision (the user chose the recommended option): D-63's pod run 2-4 runs as proposed, about 3.5–4.5 h on an RTX
+A6000, no training:
+- both networks, with and without mirror test-time augmentation, on their validation scans and the 600, with
+  numbering records;
+- the ground-truth records;
+- the full edge-case suite.
+
+Approved with its hours (G-01). The other options were `TTA=0` (only about 15–30 min shorter, the augmented variant
+not measured) and not now.

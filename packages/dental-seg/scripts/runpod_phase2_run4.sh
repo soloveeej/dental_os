@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# dental-seg Phase 2, pod run 2-4 (stage 4, numbering v2; D-62, D-63) - one command, safe to re-run.
+# dental-seg Phase 2, pod run 2-4 (stage 4, numbering v2; D-63; approved 10.11.2026, G-46: about 3.5-4.5 h) - one
+# command, safe to re-run.
 # No training and no clinic data. Numbering v2 is fitted and evaluated offline on records exported here:
 # - both networks (teeth3ds_v1 and candidate B) through the pipeline on the 600 official test scans and on the
 #   validation scans each did not train on, with and without mirror test-time augmentation (TTA=0 leaves it out);

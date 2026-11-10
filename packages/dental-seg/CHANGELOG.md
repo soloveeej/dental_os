@@ -37,6 +37,7 @@
   on held-out ground-truth arches; the run 2-4 script also exports the test scans' ground truth for it (never for
   fitting).
 - Design and the first look at real numbers: `docs/phase2/stage4_numbering_v2_uk.md`.
+- G-46: run 2-4 approved with the mirror augmentation (≈ 3.5–4.5 h).
 
 ## 0.2.0.dev0 — run 2-3 results; edge-suite and privacy-scan fixes (10.11.2026)
 

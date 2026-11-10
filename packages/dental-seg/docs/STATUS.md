@@ -21,7 +21,7 @@ Pod run 2-3 done (9–10.11.2026, run 2-2's pod, 6 h 45 min) and analysed (10.11
 correct, boundaries and silent errors, but not worse fails on TIA and TIR. Stage 4 (numbering v2) starts on CPU on
 both networks' outputs (D-62); candidate C not now, revisited after the clinic test (D-61, G-45).
 Stage 4 on CPU (10.11.2026, D-63): numbering v2 built and tested on synthetic arches, evaluated offline from records
-the pod exports; pod run 2-4 proposed (≈ 3.5–4.5 h), awaiting the user's approval (G-01): script
+the pod exports; pod run 2-4 approved with the mirror augmentation (G-46, ≈ 3.5–4.5 h): script
 `scripts/runpod_phase2_run4.sh`, runbook `docs/runpod_phase2_run4.md`, design `docs/phase2/stage4_numbering_v2_uk.md`.
 
 ## Stage 4 on CPU (10.11.2026; D-63)
@@ -202,13 +202,14 @@ and its fixture stay in git); D-56 (A: no full training — proposed); D-57 (run
 D-58 (the D-44 second pass stays off; the hook from the scan's geometry); G-43 (A: no full training); G-44 (run 2-3
 approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h); D-59 (teeth3ds_v1 stays; B is the second route);
 D-60 (fixes after run 2-3); D-61 (candidate C not now); D-62 (stage 4 on CPU, both networks); G-45 (C revisited
-after the clinic test); D-63 (numbering v2 built on CPU, offline evaluation; run 2-4 — proposed).
+after the clinic test); D-63 (numbering v2 built on CPU, offline evaluation; run 2-4); G-46 (run 2-4 approved with
+the mirror augmentation).
 
 ## Next step
 1. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
    the 30 scans (K-08).
-2. Pod run 2-4 (D-63) awaits the user's approval with its hours (G-01): ≈ 3.5–4.5 h; without the mirror augmentation
-   (`TTA=0`) only ≈ 15–30 min shorter, since the variants run in parallel. Then, here on CPU, from its archive:
+2. Pod run 2-4 approved (G-46): ≈ 3.5–4.5 h with the mirror augmentation; archive of `main` sent in the chat
+   (its commit and code sha256 must appear in the run's `env.txt`). Then, here on CPU, from its results archive:
    - fit numbering v2 on the training scans' ground truth and tune it per network on its validation scans;
    - evaluate every mode on the 600 and on the edge rows, with the replay checks;
    - compare against the pipeline as it is (T-20 / T-21); propose a decision.
