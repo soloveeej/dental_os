@@ -125,3 +125,15 @@ mean nothing except that each step runs and hands its files to the next):
   run 2-2's import (split.json, excluded.csv, import_report.csv) and fingerprints. Step 4 printed "імпорт уже на томі:
   використовую його (.../phase2-run2/import)"; step 5 rebuilt the slices from the reused import report; all 13 steps,
   exit 0.
+
+Run 2-3 analysed; edge-suite and privacy-scan fixes (D-60), 10.11.2026:
+- Pod (run 2-2's pod, code d395538): step 2 409 passed, 3 deselected; steps 3-5 reused the data and import; all 13
+  steps ran; the edge-case suites stopped in EC-18 (exit 1 each, recorded, the run went on).
+- New tests: test_tooth_check_counts_and_lists_extra_teeth (it fails on the old code: the run's ValueError);
+  test_digits_after_a_decimal_point_are_not_dates; B's licence note in the run 2-3 script carries no date.
+- Synthetic smoke workspace, steps 10-13 again with the fixed code: both edge-case suites finished; their documents
+  went to edge-docs/; a fake edge_*/docs folder in the results was left out of the archive; privacy scan 0 errors,
+  0 warnings.
+- With torch (python3 -m pytest -q -p no:cacheprovider tests, PYTHONPATH=src): 414 passed, slow included.
+- uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 383 passed, 25 skipped, 1 deselected.
+- uv run pytest tests (repository): 31 passed. build_docs "all checks passed".

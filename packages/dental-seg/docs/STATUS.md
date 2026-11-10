@@ -16,6 +16,27 @@ any training (fixed as D-55); the second (code b73518b, same pod) ran through in
 `docs/phase2/run2_results_uk.md`. Candidate B is the one to train; A gets no full training (D-56, proposed); the
 D-44 second pass stays off (D-58). Run 2-3 approved (9.11.2026, G-43, G-44): B only, a 4 h training, with the
 edge-case suite and Poseidon3D, ≈ 8.5 h; script `scripts/runpod_phase2_run3.sh`, runbook `docs/runpod_phase2_run3.md`.
+Pod run 2-3 done (9–10.11.2026, run 2-2's pod, 6 h 45 min) and analysed (10.11.2026):
+`docs/phase2/run3_results_uk.md`; D-59…D-62. B does not replace teeth3ds_v1 (D-59): better on mIoU, every number
+correct, boundaries and silent errors, but not worse fails on TIA and TIR. Stage 4 (numbering v2) starts on CPU on
+both networks' outputs (D-62); candidate C not now (D-61, proposed, the user's decision under G-32).
+
+## Pod run 2-3 (9–10.11.2026; RTX A6000; 409 tests passed on the pod; analysed 10.11.2026)
+- **B, full training:** 241 epochs in 3 h 54 min, best val mIoU 0.9294 (epoch 181); the curve is flat from about
+  epoch 150. Model `cand_b.pt` (sha256 2394a93a…) in `models_phase2_run3.zip` on the Mac, in the root registry.
+- **B against teeth3ds_v1 on the 600** (pipeline, same code, same pod).
+  - **Better:** mIoU 0.875 → 0.884, every number correct 80.0 → 82.7 %, HD95 1.35 → 1.02 mm, score 0.963 → 0.968,
+    silent errors 43 → 35.
+  - **Not worse fails:** TIA 0.954 → 0.952 (CI lower bound −0.0087, margin 0.008) and TIR 0.961 → 0.958
+    (−0.0092 against 0.006).
+  - **By slice:** full arches all better (mIoU 0.918, every number correct 94.8 %); arches with missing teeth lose
+    TIA through shifted numbers (K-34).
+- **Jaw rule.** Independent test on Poseidon3D (main_v1, 34 models): 0 false conflicts, 34 of 34 swaps flagged. On B's
+  predictions: 1 false conflict and 1 missed swap on one failed scan (K-35).
+- **Edge-case suite** stopped in EC-18 on a bug (fixed, D-60). Completed rows: EC-24 fails for both (mirror: 1 / 4
+  silent); EC-25 passes for teeth3ds_v1, fails for B (3 silent). The full suite goes into the next pod run.
+- **Privacy scan:** 9 false errors (float digits) and 2 GB of edge documents in the archive; both fixed (D-60).
+- **K-27:** teeth3ds_v1 reproduces on a third pod (503 of 508 scans identical to 1e-6, the rest ≤ 4.4e-5).
 
 ## Pod run 2-2 (8–9.11.2026; RTX A6000; 408 tests passed on the pod; analysed 9.11.2026)
 - **Split.** With every fingerprint (1765 of 1765) the rebuilt candidate split equals the frozen one; none of the 9
@@ -154,15 +175,15 @@ D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); D-55 (run 
 (run 2-2 approved in full); G-41 (K-26: old volumes gone; every pod starts from scratch); G-42 (the packaged jaw model
 and its fixture stay in git); D-56 (A: no full training — proposed); D-57 (run 2-3: B only, ≈ 8.5 h — proposed);
 D-58 (the D-44 second pass stays off; the hook from the scan's geometry); G-43 (A: no full training); G-44 (run 2-3
-approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h).
+approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h); D-59 (teeth3ds_v1 stays; B is the second route);
+D-60 (fixes after run 2-3); D-61 (candidate C not now — proposed); D-62 (stage 4 on CPU, both networks).
 
 ## Next step
-1. The user runs pod run 2-3 with the archive of `packages/dental-seg` — on run 2-2's pod, which the user kept
-   running (the script reuses its Teeth3DS+ download, import and training data; ≈ 8 h), or else on a new pod (with `models/teeth3ds_v1.pt` and
-   `models/main_v1.pt`; `docs/runpod_phase2_run3.md`). The archive handed over on 9.11.2026 holds `main` @ d395538,
-   code sha256 527fb3c82a2b6320: the run's `env.txt` must show the same. Then `results_phase2_run3.zip` into the chat,
-   `models_phase2_run3.zip` (B's model) kept on the Mac.
-2. After run 2-3: B against teeth3ds_v1 on 600 / 591 / clean and the slices (T-20; the 9 added scans per scan,
-   K-26), the edge-case suite, the jaw rule on Poseidon3D; then candidate C (G-32) and stage 4. Every pod starts
-   from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are downloaded before it
-   stops.
+1. The user decides on candidate C (D-61; G-32 left it for after run 2-3). Proposed: not now, revisit after the
+   clinic test (stage 6), which waits for the doctor's review of the 30 scans (K-08).
+2. Stage 4 on CPU (D-62): numbering v2 on the outputs of both networks — the shift errors where teeth are missing,
+   stability under mirroring and density changes (EC-24, EC-25), arbitration of the two routes (candidate D). Its
+   design, code and tests first; then pod run 2-4 with measured hours, which also runs the full edge-case suite on
+   both networks (≈ 1.2 h).
+3. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
+   downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).

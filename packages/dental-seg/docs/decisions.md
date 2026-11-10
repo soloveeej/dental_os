@@ -830,3 +830,82 @@ Script `scripts/runpod_phase2_run3.sh`, runbook `docs/runpod_phase2_run3.md`. Se
   training, the two benches and the comparison stop the run as before.
 - **Edge-case documents.** The per-case documents stay on the pod, out of the results archive (they label every
   vertex).
+
+## Pod run 2-3 — results (run 9–10.11.2026, analysed 10.11.2026)
+
+Report: `docs/phase2/run3_results_uk.md`.
+- **Run.** Code d395538, code sha256 527fb3c82a2b6320, on run 2-2's pod. The Teeth3DS+ download, import and
+  training data were reused. 6 h 45 min.
+- **Checks.** 409 tests passed. The candidate split equals the frozen one; the frozen slices rebuilt from the import
+  are 16 of 16 identical.
+- **B's training.** 241 epochs (60 s each), best val mIoU 0.9294 at epoch 181.
+
+B against teeth3ds_v1 on the 600, both through the pipeline with the same code on the same pod:
+
+| Metric | teeth3ds_v1 | B | Δ (95 % CI) | not worse / better |
+| --- | --- | --- | --- | --- |
+| mIoU | 0.8748 | 0.8843 | +0.0095 (+0.0034…+0.0156) | yes / yes |
+| TIA | 0.9540 | 0.9517 | −0.0023 (−0.0087…+0.0045) | **no** / no |
+| every number correct (T-03) | 0.8000 | 0.8267 | +0.0267 (+0.0016…+0.0529) | yes / yes |
+| ASSD mm | 0.1996 | 0.1637 | 0.036 better (−0.003…+0.068) | yes / no |
+| HD95 mm | 1.352 | 1.019 | 0.333 better (+0.165…+0.520) | yes / yes |
+| TIR | 0.9612 | 0.9580 | −0.0032 (−0.0092…+0.0027) | **no** / no |
+
+More measures:
+- **Overall:** TSA and exp(−TLA) better; score 0.9626 → 0.9676; detection F1 0.9810 → 0.9844.
+- **Silent errors** (not every number correct and no review flag): 43 → 35, with 17 in common.
+- **Full arches (≥ 14 teeth, 365):** mIoU 0.903 → 0.918, every number correct 92.6 → 94.8 %.
+- **Arches with 11–13 teeth (220):** TIA 0.927 → 0.918.
+- **Patient-clean scans (218):** TIA −0.011, significant.
+
+Other results:
+- **Jaw check v1 on B's predictions:** 1 false conflict and 1 missed swap (the same frame-failure scan, K-35).
+- **Poseidon3D (main_v1, 34 test models):** agree 31, unverified 3, conflict 0, 34 of 34 swaps flagged (K-22).
+- **Edge-case suite:** both runs stopped in EC-18 (D-60). Rows completed before the stop:
+  - EC-24: teeth3ds_v1 1 silent mirror failure of 120 cases, B 4 — both fail (k = 0);
+  - EC-25: teeth3ds_v1 passes (0 silent, 2 flagged), B fails (3 silent).
+- **Privacy scan:** 9 errors, all false — digits after the decimal point in the edge-case documents (D-60).
+
+### D-59 teeth3ds_v1 stays the pipeline's network; B is the second route for stage 4
+**What run 2-3 showed.** B misses the replacement rule (Phase 2 plan, §7 and §9): not worse fails on TIA and TIR.
+Its numbering is also less stable in EC-24 and EC-25 (K-34). Its segmentation is better: mIoU, every number correct,
+HD95, TSA, exp(−TLA), detection and silent errors.
+
+**Decision.**
+- teeth3ds_v1 stays the default.
+- B stays a research network and the second route.
+- Numbering v2 (stage 4) is built and compared on the outputs of both networks. The replacement is decided again on
+  the 600 with the same rule (run 2-4 or the gate).
+- Before any switch, the jaw rule is checked on the new network's predictions (K-35).
+
+### D-60 Fixes after run 2-3: edge-suite crash, false dates in floats, edge documents kept out of the archive
+- **Edge-case crash.** The edge-case suite read the scorer's `extra` field (codes such as "32 33 34 35") as one
+  integer. It stopped on two or more extra teeth and wrote a single code as a count ("extra teeth 27"). The
+  verdicts were not affected: they come from `all_correct`. `tooth_check` now returns the count and the codes; there
+  is a test.
+- **False dates in floats.** The privacy scan read the digits after the decimal point of a number
+  (-84.2038041735719) as a date. It now skips spans made only of digits that follow the point of a number. A date
+  after a word, an underscore or with separators is still found; there is a test. The validator's R12 is unchanged.
+- **Edge documents in the archive.** The run 2-3 script now moves the per-case documents out of the results whether
+  the suite finished or not, and the archive skips `edge_*/docs`.
+- **Re-run.** The full edge-case suite on both networks (≈ 1.2 h) goes into the next pod run.
+
+### D-61 Candidate C: not now — proposed, for the user's decision (G-32)
+**Why.**
+- **Boundaries.** B brought them close to T-04: 0.164 / 1.02 mm on the 600, 0.152 / 0.94 mm on the 591.
+- **The gap is numbering.** It lies mostly in arches with missing teeth, and C does not target it.
+- **Cost.** C costs ≈ 18–39 pod hours.
+- **Its case.** The brief's argument for C is generalization to clinic scans, which only the clinic test (stage 6)
+  can show; that test waits for the doctor's review of the 30 scans (K-08).
+
+**Proposal.** Revisit C after stage 6.
+
+### D-62 Stage 4 starts on CPU: numbering v2 on both networks' outputs
+Numbering v2 targets three things:
+- the shift errors where teeth are missing;
+- stability under mirroring and density changes (EC-24, EC-25);
+- arbitration of the two routes (candidate D of the plan, OUT-49, T-14). The two networks' silent errors overlap on
+  only 17 of 43 / 35 scans, so their disagreement is a review signal.
+
+Run 2-4 will be proposed with measured hours once the code passes its tests and the synthetic smoke run. It adds the
+full edge-case suite on both networks.

@@ -81,3 +81,16 @@ models:
 #   results_selftrain_20261030_0910.zip, results_phase1_gate.zip / results_phase1_gate-2.zip,
 #   phase1-gate-run.zip (dental-seg, 3-5.11); the ToothFairy3 CBCT run of dental-ct
 #   (model_ct_tf3_*.zip) - status to be confirmed by the owner.
+
+  # dental-seg Phase 2, pod run 2-3 (10.11.2026): candidate B, full training (4 h budget) on the candidate split.
+  # Research weights; it does not replace teeth3ds_v1 (D-59, packages/dental-seg/docs/phase2/run3_results_uk.md).
+  - id: dental-seg/phase2_cand_b
+    file: cand_b.pt
+    package: dental-seg
+    sha256: 2394a93a6496ae4bba07f288668f6ca247b959d19b290811ff04dcf7cad38abd
+    bytes: 14739083
+    trained_on: Teeth3DS+ only, candidate split (packages/dental-seg/docs/phase2/splits, K-24) - 1078 training / 60 validation scans; 240 min, best epoch 181 of 241 (val mIoU 0.9294)
+    role: candidate B (point transformer) of Phase 2; the second route for stage 4 (D-62), not the pipeline's network
+    licence_note: Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, packages/dental-seg/docs/licenses.md); same note in the model metadata
+    lives_at:
+      - models_phase2_run3.zip:models_phase2_run3/cand_b/cand_b.pt   # on the owner's Mac (download of run 2-3)

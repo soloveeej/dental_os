@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0.dev0 — run 2-3 results; edge-suite and privacy-scan fixes (10.11.2026)
+
+- Run 2-3 analysed (`docs/phase2/run3_results_uk.md`):
+  - D-59: teeth3ds_v1 stays the pipeline's network, and B becomes the second route;
+  - D-61: candidate C not now (proposed);
+  - D-62: stage 4 starts on CPU.
+- `edge-suite`: `tooth_check` reads the scorer's extra teeth as a list of codes. It stopped on two or more and wrote
+  a single code as a count. It now returns the count and the codes, and the messages name the codes (D-60). Test.
+- `privacy-scan`: digits after the decimal point of a number are not a date. Run 2-3's 9 false errors came from
+  coordinates in edge-case documents. A date after a word, an underscore or with separators is still found; the
+  validator is unchanged. Test.
+- `scripts/runpod_phase2_run3.sh`: the per-case edge documents leave the results folder whether the suite finished
+  or not, and the archive skips `edge_*/docs`.
+- Known issues: K-34 (B's numbering where teeth are missing; mirror and density stability) and K-35 (the jaw rule on
+  B's predictions) added; K-22 and K-27 updated with run 2-3.
+
 ## 0.2.0.dev0 — pod run 2-3 script: candidate B's full training (G-43, G-44; 9.11.2026)
 
 - `scripts/runpod_phase2_run3.sh` (runbook `docs/runpod_phase2_run3.md`), 13 steps:
