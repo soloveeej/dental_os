@@ -19,7 +19,7 @@ edge-case suite and Poseidon3D, ≈ 8.5 h; script `scripts/runpod_phase2_run3.sh
 Pod run 2-3 done (9–10.11.2026, run 2-2's pod, 6 h 45 min) and analysed (10.11.2026):
 `docs/phase2/run3_results_uk.md`; D-59…D-62. B does not replace teeth3ds_v1 (D-59): better on mIoU, every number
 correct, boundaries and silent errors, but not worse fails on TIA and TIR. Stage 4 (numbering v2) starts on CPU on
-both networks' outputs (D-62); candidate C not now (D-61, proposed, the user's decision under G-32).
+both networks' outputs (D-62); candidate C not now, revisited after the clinic test (D-61, G-45).
 
 ## Pod run 2-3 (9–10.11.2026; RTX A6000; 409 tests passed on the pod; analysed 10.11.2026)
 - **B, full training:** 241 epochs in 3 h 54 min, best val mIoU 0.9294 (epoch 181); the curve is flat from about
@@ -176,11 +176,12 @@ D-46…D-53 (stage 0, D-44 code, candidates A and B); D-54 (run 2-2); D-55 (run 
 and its fixture stay in git); D-56 (A: no full training — proposed); D-57 (run 2-3: B only, ≈ 8.5 h — proposed);
 D-58 (the D-44 second pass stays off; the hook from the scan's geometry); G-43 (A: no full training); G-44 (run 2-3
 approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h); D-59 (teeth3ds_v1 stays; B is the second route);
-D-60 (fixes after run 2-3); D-61 (candidate C not now — proposed); D-62 (stage 4 on CPU, both networks).
+D-60 (fixes after run 2-3); D-61 (candidate C not now); D-62 (stage 4 on CPU, both networks); G-45 (C revisited
+after the clinic test).
 
 ## Next step
-1. The user decides on candidate C (D-61; G-32 left it for after run 2-3). Proposed: not now, revisit after the
-   clinic test (stage 6), which waits for the doctor's review of the 30 scans (K-08).
+1. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
+   the 30 scans (K-08).
 2. Stage 4 on CPU (D-62): numbering v2 on the outputs of both networks — the shift errors where teeth are missing,
    stability under mirroring and density changes (EC-24, EC-25), arbitration of the two routes (candidate D). Its
    design, code and tests first; then pod run 2-4 with measured hours, which also runs the full edge-case suite on

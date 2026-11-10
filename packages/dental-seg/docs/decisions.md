@@ -909,3 +909,8 @@ Numbering v2 targets three things:
 
 Run 2-4 will be proposed with measured hours once the code passes its tests and the synthetic smoke run. It adds the
 full edge-case suite on both networks.
+
+### G-45 Candidate C: not now, revisited after the clinic test (user's answer, 10.11.2026)
+Decision (the user chose the recommended option): D-61 adopted. No work and no pod hours go to candidate C now. It
+is revisited after the clinic test (stage 6), whose 30 scans wait for the doctor's review (K-08). This answers the
+question G-32 left for after run 2-3.

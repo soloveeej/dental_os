@@ -4,7 +4,7 @@
 
 - Run 2-3 analysed (`docs/phase2/run3_results_uk.md`):
   - D-59: teeth3ds_v1 stays the pipeline's network, and B becomes the second route;
-  - D-61: candidate C not now (proposed);
+  - D-61: candidate C not now — adopted (G-45: revisited after the clinic test);
   - D-62: stage 4 starts on CPU.
 - `edge-suite`: `tooth_check` reads the scorer's extra teeth as a list of codes. It stopped on two or more and wrote
   a single code as a count. It now returns the count and the codes, and the messages name the codes (D-60). Test.
