@@ -1,8 +1,9 @@
 # ADR-0007: Report, viewer, interoperability and deployment
 
 Status: **accepted** by the clinician on 2026-11-01 (`docs/inputs/decisions-2026-11-01.md`,
-item 4; proposed 2026-10-30). Nothing here is built yet except the JSON schemas and the
-planner-flag generator; the rest is built in stage R.
+item 4; proposed 2026-10-30). Built: the JSON schemas, the planner-flag generator and, since
+2026-11-11, the human-readable report in Ukrainian and English with its glossary (ADR-0020); the
+rest (key-slice images and overlays, the viewer, the audit log) is built in stage R.
 
 ## Context
 

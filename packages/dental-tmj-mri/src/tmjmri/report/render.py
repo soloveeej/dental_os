@@ -1,0 +1,156 @@
+"""Text and HTML renderings of the report document (document.py).
+
+The HTML page is self-contained: inline styles, no scripts, no fonts or images fetched from
+anywhere, every string escaped. A draft carries its banner at the top and a watermark that
+prints on every page.
+"""
+
+from __future__ import annotations
+
+import html
+import textwrap
+
+from .document import Document, Field, Item, Para, Section, Table
+
+_RULE = {1: "=", 2: "-", 3: "~"}
+
+
+def _text_items(items: list[Item], level: int, out: list[str]) -> None:
+    for it in items:
+        if isinstance(it, Section):
+            out.append("")
+            out.append(it.title)
+            out.append(_RULE.get(level, "~") * len(it.title))
+            _text_items(it.items, level + 1, out)
+        elif isinstance(it, Para):
+            text = it.text.upper() if it.kind in ("banner_draft", "banner_synthetic") else it.text
+            prefix = "!! " if it.kind.startswith("banner") else ""
+            out.append(prefix + text)
+        elif isinstance(it, Field):
+            lines = it.value.split("\n")
+            out.append(f"{it.label}: {lines[0]}")
+            out.extend(textwrap.indent(line, "    ") for line in lines[1:])
+        elif isinstance(it, Table):
+            if it.caption:
+                out.append("")
+                out.append(it.caption + ":")
+            for row in it.rows:
+                out.append("  * " + row[0].replace("\n", "; "))
+                for head, cell in zip(it.header[1:], row[1:]):
+                    out.append(f"      {head}: {cell.replace(chr(10), '; ')}")
+
+
+def render_text(doc: Document) -> str:
+    out: list[str] = [doc.title, "=" * len(doc.title)]
+    _text_items(doc.items, 2, out)
+    out.append("")
+    out.extend(doc.footer)
+    return "\n".join(out).strip() + "\n"
+
+
+_CSS = """
+:root { --ink: #1d232b; --muted: #5a6573; --rule: #c9d0d8; --head: #eef1f4;
+        --draft: #8a1c1c; --draft-bg: #fbecec; --synth: #6b4a00; --synth-bg: #fff5d6;
+        --gloss: #2c4a6b; --gloss-bg: #e9f0f7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--ink);
+       font: 14px/1.45 "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 16px; overflow-wrap: anywhere; }
+h2 { font-size: 18px; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 2px solid var(--rule); }
+h3 { font-size: 15px; margin: 20px 0 8px; }
+.banner { padding: 10px 12px; margin: 0 0 10px; border-left: 6px solid; font-weight: 600; }
+.banner_draft { color: var(--draft); background: var(--draft-bg); border-color: var(--draft); }
+.banner_synthetic { color: var(--synth); background: var(--synth-bg); border-color: var(--synth); }
+.banner_glossary { color: var(--gloss); background: var(--gloss-bg); border-color: var(--gloss); font-weight: 500; }
+.notice { margin: 4px 0; padding: 6px 10px; background: var(--head); overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: minmax(180px, 30%) 1fr; gap: 4px 14px; margin: 8px 0; }
+dt { color: var(--muted); }
+dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+.table-wrap { overflow-x: auto; margin: 8px 0 14px; }
+.table-wrap table { min-width: 640px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+caption { text-align: left; font-weight: 600; padding: 4px 0; }
+th, td { border: 1px solid var(--rule); padding: 5px 7px; vertical-align: top; text-align: left; white-space: pre-line; }
+th { background: var(--head); font-weight: 600; }
+footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: break-all; }
+.watermark { display: none; }
+@media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+@media print {
+  body { font-size: 11px; }
+  main { max-width: none; padding: 0; }
+  .table-wrap { overflow: visible; }
+  .table-wrap table { min-width: 0; }
+  tr, .banner, .notice { break-inside: avoid; }
+  .draft .watermark { display: block; position: fixed; top: 40%; left: 0; right: 0; text-align: center;
+                      font-size: 72px; font-weight: 700; color: rgba(138, 28, 28, 0.12);
+                      transform: rotate(-30deg); z-index: 0; }
+}
+"""
+
+
+def _e(s: str) -> str:
+    return html.escape(s, quote=True)
+
+
+def _html_items(items: list[Item], level: int, out: list[str]) -> None:
+    fields: list[Field] = []
+
+    def flush() -> None:
+        if fields:
+            out.append("<dl>")
+            for f in fields:
+                out.append(f"<dt>{_e(f.label)}</dt><dd>{_e(f.value)}</dd>")
+            out.append("</dl>")
+            fields.clear()
+
+    for it in items:
+        if isinstance(it, Field):
+            fields.append(it)
+            continue
+        flush()
+        if isinstance(it, Section):
+            tag = f"h{min(level, 4)}"
+            out.append(f"<section class=\"{_e(it.kind)}\"><{tag}>{_e(it.title)}</{tag}>")
+            _html_items(it.items, level + 1, out)
+            out.append("</section>")
+        elif isinstance(it, Para):
+            cls = f"banner {it.kind}" if it.kind.startswith("banner") else it.kind
+            out.append(f"<p class=\"{_e(cls)}\">{_e(it.text)}</p>")
+        elif isinstance(it, Table):
+            out.append("<div class=\"table-wrap\"><table>")
+            if it.caption:
+                out.append(f"<caption>{_e(it.caption)}</caption>")
+            out.append("<thead><tr>" + "".join(f"<th scope=\"col\">{_e(h)}</th>" for h in it.header)
+                       + "</tr></thead><tbody>")
+            for row in it.rows:
+                out.append("<tr>" + "".join(f"<td>{_e(c)}</td>" for c in row) + "</tr>")
+            out.append("</tbody></table></div>")
+    flush()
+
+
+def render_html(doc: Document) -> str:
+    title = doc.title
+    body: list[str] = []
+    _html_items(doc.items, 2, body)
+    classes = " ".join(c for c, on in (("draft", doc.draft), ("synthetic", doc.synthetic)) if on)
+    return "\n".join([
+        "<!doctype html>",
+        f"<html lang=\"{_e(doc.lang)}\">",
+        "<head>",
+        "<meta charset=\"utf-8\">",
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+        f"<title>{_e(title)}</title>",
+        f"<style>{_CSS}</style>",
+        "</head>",
+        f"<body class=\"{classes}\">",
+        f"<div class=\"watermark\" aria-hidden=\"true\">{_e(doc.watermark)}</div>" if doc.draft else "",
+        "<main>",
+        f"<h1>{_e(title)}</h1>",
+        *body,
+        "<footer>" + "<br>".join(_e(x) for x in doc.footer) + "</footer>",
+        "</main>",
+        "</body>",
+        "</html>",
+        "",
+    ])

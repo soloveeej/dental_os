@@ -12,6 +12,7 @@ from pathlib import Path
 from .assemble import (ClinicalContext, ClosedSlice, JointInput, JointSpace, OpenSlice, SeriesLandmarks,
                        SeriesPairCheck, assemble_joint, build_findings, flags_from_findings)
 from .ingest.orientation import FALSE_VARIANTS
+from .report import REPORT_LANGS, fill_report_text, report_html
 from .rules import RuleSet, load_rules
 from .schemas import validate
 
@@ -88,7 +89,14 @@ def synthetic_ddwor_left() -> JointInput:
     )
 
 
+def _series(ref: str, plane: str, side: str, mouth: str, group: str) -> dict:
+    return {"series_ref": ref, "sequence_class": "PD", "fat_suppressed": False, "plane": plane, "side": side,
+            "mouth_state": mouth, "used_for": [f"{side.lower()}_{group}"]}
+
+
 def synthetic_study() -> dict:
+    """The six series the two example joints read (invented references; groups in the format of
+    assemble.study_from_inventory: "<side>_<group>")."""
     return {
         "pseudo_id": SYNTHETIC_ID,
         "acquired_at": None,
@@ -96,8 +104,12 @@ def synthetic_study() -> dict:
         "pediatric_mode": "unknown",
         "scanner": {"vendor": "siemens", "model": "SYNTHETIC", "field_T": 3.0, "field_validated": True},
         "series_found": [
-            {"series_ref": "se_0123456789ab", "sequence_class": "PD", "fat_suppressed": False,
-             "plane": "oblique_sagittal", "side": "R", "mouth_state": "closed", "used_for": ["disc_closed"]},
+            _series("se_0123456789ab", "oblique_sagittal", "R", "closed", "closed_sag_pd_t1"),
+            _series("se_ba9876543210", "oblique_sagittal", "R", "open", "open_sag"),
+            _series("se_c0c0c0c0c0c1", "oblique_coronal", "R", "closed", "closed_cor"),
+            _series("se_00aa11bb22cc", "oblique_sagittal", "L", "closed", "closed_sag_pd_t1"),
+            _series("se_33dd44ee55ff", "oblique_sagittal", "L", "open", "open_sag"),
+            _series("se_c0c0c0c0c0c2", "oblique_coronal", "L", "closed", "closed_cor"),
         ],
         "quality": {"status": "diagnostic", "reasons": []},
         "ood_flags": [],
@@ -117,9 +129,12 @@ def synthetic_clinical_input() -> dict:
 
 
 def build_examples(rules: RuleSet | None = None) -> dict[str, dict]:
+    """The example documents; the findings are labelled synthetic and carry their report text."""
     rules = rules or load_rules()
     joints = [assemble_joint(synthetic_ddwr_right(), rules), assemble_joint(synthetic_ddwor_left(), rules)]
-    findings = build_findings(synthetic_study(), joints, rules, models={}, now=FIXED_NOW, record_git_sha=False)
+    findings = build_findings(synthetic_study(), joints, rules, models={}, now=FIXED_NOW, record_git_sha=False,
+                              synthetic=True)
+    findings = fill_report_text(findings)
     flags = flags_from_findings(findings, now=FIXED_NOW)
     docs = {"tmj_findings": findings, "tmj_flags": flags, "clinical_input": synthetic_clinical_input()}
     validate("findings", findings)
@@ -129,11 +144,17 @@ def build_examples(rules: RuleSet | None = None) -> dict[str, dict]:
 
 
 def write_examples(out_dir: str | Path) -> list[Path]:
+    """The example documents and the example report pages (tmj_report.synthetic.<lang>.html)."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths = []
-    for name, doc in build_examples().items():
+    docs = build_examples()
+    for name, doc in docs.items():
         p = out / f"{name}.synthetic.json"
         p.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        paths.append(p)
+    for lang in REPORT_LANGS:
+        p = out / f"tmj_report.synthetic.{lang}.html"
+        p.write_text(report_html(docs["tmj_findings"], lang), encoding="utf-8")
         paths.append(p)
     return paths

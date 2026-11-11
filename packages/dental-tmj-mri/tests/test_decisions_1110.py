@@ -184,7 +184,7 @@ def test_the_examples_carry_every_ordered_pair_of_their_series():
         assert all(O.pair_status(c.similarity_own, c.similarity_variants, c.overlap_voxels, c.landmark_in_overlap,
                                  0.10, 5000) == "match" for c in j.series_pair_checks)
     findings = EX.build_examples()["tmj_findings"]
-    assert findings["schema_version"] == "0.7.0" and all(j["acceptance_eligible"] for j in findings["joints"])
+    assert findings["schema_version"] == "0.8.0" and all(j["acceptance_eligible"] for j in findings["joints"])
 
 
 # ------------------------------------------------------------------ the slice where the header raises no stop

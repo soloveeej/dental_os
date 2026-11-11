@@ -109,6 +109,31 @@ def cmd_examples(args) -> int:
     return 0
 
 
+def cmd_report(args) -> int:
+    """Stage R (ADR-0020): report.uk.html, report.en.html and the findings with report_text."""
+    from .report import GlossaryGap, ReportRefused, write_report
+    from .schemas import validation_errors
+
+    if _refuse_cloud("tmjmri report", args.out):
+        return 5
+    doc = json.loads(Path(args.findings).read_text(encoding="utf-8"))
+    errs = validation_errors("findings", doc)
+    if errs:
+        print("\n".join(errs[:50]), file=sys.stderr)
+        return 1
+    try:
+        paths = write_report(doc, args.out)
+    except ReportRefused as exc:
+        print(f"not written: {exc}", file=sys.stderr)
+        return 5
+    except GlossaryGap as exc:
+        print(f"not written: {exc}", file=sys.stderr)
+        return 6
+    for p in paths:
+        print(p)
+    return 0
+
+
 def cmd_convert(args) -> int:
     """DICOM -> NIfTI + JSON sidecars that hold technical tags only (local use).
 
@@ -360,6 +385,12 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("examples", help="write SYNTHETIC example documents")
     s.add_argument("--out", default="examples")
     s.set_defaults(func=cmd_examples)
+
+    s = sub.add_parser("report", help="human-readable report (UA/EN HTML) from tmj_findings.json (exit 1 invalid "
+                                      "findings, 5 refused, 6 a code without a glossary entry; nothing written)")
+    s.add_argument("findings")
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_report)
 
     s = sub.add_parser("convert", help="DICOM -> NIfTI + technical JSON sidecars for LOCAL use (dcm2niix); for the cloud use 'dataset import'")
     s.add_argument("root")

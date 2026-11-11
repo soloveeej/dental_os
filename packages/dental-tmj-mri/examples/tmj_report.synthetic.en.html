@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TMJ MRI — automated analysis result</title>
+<style>
+:root { --ink: #1d232b; --muted: #5a6573; --rule: #c9d0d8; --head: #eef1f4;
+        --draft: #8a1c1c; --draft-bg: #fbecec; --synth: #6b4a00; --synth-bg: #fff5d6;
+        --gloss: #2c4a6b; --gloss-bg: #e9f0f7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--ink);
+       font: 14px/1.45 "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 16px; overflow-wrap: anywhere; }
+h2 { font-size: 18px; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 2px solid var(--rule); }
+h3 { font-size: 15px; margin: 20px 0 8px; }
+.banner { padding: 10px 12px; margin: 0 0 10px; border-left: 6px solid; font-weight: 600; }
+.banner_draft { color: var(--draft); background: var(--draft-bg); border-color: var(--draft); }
+.banner_synthetic { color: var(--synth); background: var(--synth-bg); border-color: var(--synth); }
+.banner_glossary { color: var(--gloss); background: var(--gloss-bg); border-color: var(--gloss); font-weight: 500; }
+.notice { margin: 4px 0; padding: 6px 10px; background: var(--head); overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: minmax(180px, 30%) 1fr; gap: 4px 14px; margin: 8px 0; }
+dt { color: var(--muted); }
+dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+.table-wrap { overflow-x: auto; margin: 8px 0 14px; }
+.table-wrap table { min-width: 640px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+caption { text-align: left; font-weight: 600; padding: 4px 0; }
+th, td { border: 1px solid var(--rule); padding: 5px 7px; vertical-align: top; text-align: left; white-space: pre-line; }
+th { background: var(--head); font-weight: 600; }
+footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: break-all; }
+.watermark { display: none; }
+@media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+@media print {
+  body { font-size: 11px; }
+  main { max-width: none; padding: 0; }
+  .table-wrap { overflow: visible; }
+  .table-wrap table { min-width: 0; }
+  tr, .banner, .notice { break-inside: avoid; }
+  .draft .watermark { display: block; position: fixed; top: 40%; left: 0; right: 0; text-align: center;
+                      font-size: 72px; font-weight: 700; color: rgba(138, 28, 28, 0.12);
+                      transform: rotate(-30deg); z-index: 0; }
+}
+</style>
+</head>
+<body class="draft synthetic">
+<div class="watermark" aria-hidden="true">DRAFT</div>
+<main>
+<h1>TMJ MRI — automated analysis result</h1>
+<p class="banner banner_synthetic">SYNTHETIC DATA — an invented example, not a patient.</p>
+<p class="banner banner_draft">DRAFT — not a final report: the clinician&#x27;s review is not complete (status: pending); no reviewer is recorded; the side is not confirmed by the clinician: Right TMJ (R), Left TMJ (L).</p>
+<p class="banner banner_glossary">The report&#x27;s terms come from glossary 0.1.0, not yet approved by the clinician (terms proposed by us: 353).</p>
+<section class="section"><h2>Fixed notices</h2>
+<p class="notice">Automated analysis result. The conclusion is made by the clinician.</p>
+<p class="notice">Research use only — not for clinical decision-making</p>
+<p class="notice">The side is determined from the image headers.</p>
+<p class="notice">Outside the module&#x27;s assessment: tumours, infection, fractures, synovial chondromatosis, inflammatory arthropathies, extra-articular findings — the whole study must be read by a radiologist.</p>
+<p class="notice">Red flags were not assessed: version 1 of the module does not screen for them.</p>
+</section>
+<section class="section"><h2>Study</h2>
+<dl>
+<dt>Pseudonymous study ID</dt><dd>SYNTH0001</dd>
+<dt>Study date (de-identification may shift it)</dt><dd>—</dd>
+<dt>Age, years</dt><dd>—</dd>
+<dt>Paediatric case (under 18)</dt><dd>unknown</dd>
+<dt>Manufacturer, model</dt><dd>Siemens, SYNTHETIC</dd>
+<dt>Field, T</dt><dd>3</dd>
+<dt>Field validated (1.5 T or 3 T)</dt><dd>yes</dd>
+<dt>Study quality</dt><dd>diagnostic</dd>
+<dt>Out of distribution (OOD)</dt><dd>none</dd>
+<dt>Study limitations</dt><dd>none</dd>
+</dl>
+<div class="table-wrap"><table>
+<caption>Series found</caption>
+<thead><tr><th scope="col">Series</th><th scope="col">Sequence</th><th scope="col">Fat suppression</th><th scope="col">Plane</th><th scope="col">Side</th><th scope="col">Mouth position</th><th scope="col">Series group (joint)</th></tr></thead><tbody>
+<tr><td>se_0123456789ab</td><td>PD</td><td>no</td><td>oblique sagittal</td><td>right</td><td>closed</td><td>sagittal PD/T1, closed mouth (right)</td></tr>
+<tr><td>se_ba9876543210</td><td>PD</td><td>no</td><td>oblique sagittal</td><td>right</td><td>open</td><td>sagittal, open mouth (right)</td></tr>
+<tr><td>se_c0c0c0c0c0c1</td><td>PD</td><td>no</td><td>oblique coronal</td><td>right</td><td>closed</td><td>coronal, closed mouth (right)</td></tr>
+<tr><td>se_00aa11bb22cc</td><td>PD</td><td>no</td><td>oblique sagittal</td><td>left</td><td>closed</td><td>sagittal PD/T1, closed mouth (left)</td></tr>
+<tr><td>se_33dd44ee55ff</td><td>PD</td><td>no</td><td>oblique sagittal</td><td>left</td><td>open</td><td>sagittal, open mouth (left)</td></tr>
+<tr><td>se_c0c0c0c0c0c2</td><td>PD</td><td>no</td><td>oblique coronal</td><td>left</td><td>closed</td><td>coronal, closed mouth (left)</td></tr>
+</tbody></table></div>
+</section>
+<section class="joint"><h2>Right TMJ (R)</h2>
+<dl>
+<dt>How the side was determined</dt><dd>geometry: the two joints compared</dd>
+<dt>Side confirmed by the clinician</dt><dd>no</dd>
+<dt>Candidate intra-articular DC/TMD diagnoses supported by imaging</dt><dd>disc displacement with reduction (DDwR); basis: MRI; Intermittent locking is a clinical criterion; not assessed.</dd>
+<dt>Radiologist&#x27;s reading recommended</dt><dd>unknown — not assessed: edema + sclerosis; not assessed: loose calcified bodies</dd>
+<dt>Needs the clinician&#x27;s review</dt><dd>yes — side not confirmed by the clinician</dd>
+<dt>Limitations for this joint</dt><dd>opening not standardised; its size in mm unknown; red flags not assessed</dd>
+</dl>
+<div class="table-wrap"><table>
+<caption>Items: the measurements and evidence come first, then the system&#x27;s result</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Measurements and evidence</th><th scope="col">System&#x27;s result</th><th scope="col">Status and reasons</th><th scope="col">Rules</th></tr></thead><tbody>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>Posterior band angle, vertical of the oblique-sagittal image: 48° (10:24), anterior to 11:30
+Posterior band angle, perpendicular to the eminence slope (Shaefer et al., 2012): 38° (10:44), anterior to 11:30
+Posterior band criterion (decided): anterior to 11:30
+Intermediate zone: anterior to the condyle
+12:00 reference (primary method): vertical of the oblique-sagittal image
+12:00 reference (secondary method): perpendicular to the eminence slope (Shaefer et al., 2012)
+Posterior band landmark: junction of the posterior band with the retrodiscal tissue
+Borderline angle: no
+Beyond 12:00 ± 10° (Drace &amp; Enzmann, 1990; an option for comparison, not the criterion): yes
+key slice, series se_0123456789ab, slice 5, central, no image attached yet</td><td>Category: displacement
+Soft-tissue summary category: disc displacement with reduction (DDwR)
+Position (Tasaki): anterior</td><td>assessed; research (not validated)</td><td>DCS-03, PD-03, SUM-04</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>Opening, judged from the images (condyle relative to the eminence apex): to the apex
+Opening standardised: unknown
+Mouth position determined from: series description
+key slice, series se_ba9876543210, slice 5, central, no image attached yet</td><td>Reduction: present
+DDwoR subtype: not applicable</td><td>assessed; research (not validated)</td><td>OA-04, RS-05, SUB-01</td></tr>
+<tr><td>Direction of displacement</td><td>Coronal series available: yes</td><td>Sagittal displacement: anterior
+Mediolateral displacement: none
+Complete or partial: complete</td><td>assessed; research (not validated)</td><td>PD-03</td></tr>
+<tr><td>Disc morphology</td><td>—</td><td>Shape (Murakami et al., 1993): not assessable</td><td>not implemented yet; research (not validated); no model yet</td><td>—</td></tr>
+<tr><td>Condylar translation (open mouth)</td><td>Condylar translation, mm: 14.2
+Condyle relative to the eminence apex at maximal opening, mm (&gt; 0 anterior): 0.4</td><td>Condyle relative to the eminence apex: to the apex</td><td>assessed; research (not validated)</td><td>—</td></tr>
+<tr><td>Effusion</td><td>Grading basis: reference sequence (T2 or T2 FS)</td><td>RDC/TMD scale: slight
+Grade, Larheim et al. (2001): moderate
+«Effusion present» (RDC/TMD: frank only): no</td><td>assessed; research (not validated)</td><td>EG-03, EB-05</td></tr>
+<tr><td>Condylar bone marrow</td><td>—</td><td>Category: not assessable
+Osteonecrosis suspected: unknown</td><td>not implemented yet; research (not validated); no model yet</td><td>—</td></tr>
+<tr><td>Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)</td><td>Findings: none
+Modality: not applicable</td><td>DJD category: not assessable
+CBCT recommended: unknown</td><td>not implemented yet; research (not validated); no model yet</td><td>—</td></tr>
+<tr><td>Retrodiscal tissue</td><td>—</td><td>Signal: not assessable</td><td>not implemented yet; research (not validated); not before stage (b)</td><td>—</td></tr>
+<tr><td>Condylar position in the fossa (research parameter)</td><td>Method: Pullinger et al., 1985: (P − A)/(P + A) × 100
+central: anterior joint space 2.1 mm, posterior 3.4 mm, index 23.64 %</td><td>central: anterior</td><td>assessed; research (not validated); research parameter</td><td>—</td></tr>
+<tr><td>Lateral pterygoid muscle</td><td>—</td><td>Category: not assessable</td><td>not implemented yet; research (not validated); not planned</td><td>—</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Disc position, closed mouth: by slice</caption>
+<thead><tr><th scope="col">Slice</th><th scope="col">Series</th><th scope="col">No.</th><th scope="col">Disc</th><th scope="col">Posterior band angle</th><th scope="col">Posterior band</th><th scope="col">Intermediate zone</th><th scope="col">Notes</th><th scope="col">Category</th><th scope="col">Rule</th></tr></thead><tbody>
+<tr><td>lateral</td><td>se_0123456789ab</td><td>3</td><td>visible</td><td>vertical of the oblique-sagittal image 48°; perpendicular to the eminence slope (Shaefer et al., 2012) 38°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>offset from the tangent to the posterior band: 2°</td><td>displacement</td><td>DCS-03</td></tr>
+<tr><td>central</td><td>se_0123456789ab</td><td>5</td><td>visible</td><td>vertical of the oblique-sagittal image 48°; perpendicular to the eminence slope (Shaefer et al., 2012) 38°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>offset from the tangent to the posterior band: 2°</td><td>displacement</td><td>DCS-03</td></tr>
+<tr><td>medial</td><td>se_0123456789ab</td><td>7</td><td>visible</td><td>vertical of the oblique-sagittal image 48°; perpendicular to the eminence slope (Shaefer et al., 2012) 38°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>offset from the tangent to the posterior band: 2°</td><td>displacement</td><td>DCS-03</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Open mouth: by slice</caption>
+<thead><tr><th scope="col">Slice</th><th scope="col">Series</th><th scope="col">No.</th><th scope="col">Intermediate zone, open mouth</th><th scope="col">Reduction</th><th scope="col">Rule</th></tr></thead><tbody>
+<tr><td>lateral</td><td>se_ba9876543210</td><td>3</td><td>between the condyle and the eminence</td><td>present</td><td>RS-05</td></tr>
+<tr><td>central</td><td>se_ba9876543210</td><td>5</td><td>between the condyle and the eminence</td><td>present</td><td>RS-05</td></tr>
+<tr><td>medial</td><td>se_ba9876543210</td><td>7</td><td>between the condyle and the eminence</td><td>present</td><td>RS-05</td></tr>
+</tbody></table></div>
+<dl>
+<dt>Wilkes stage estimate</dt><dd>not in version 1 (imaging-based estimate)</dd>
+<dt>Comparison with instrument data</dt><dd>JMA chord vs MRI chord of condylar translation: not assessable — JMA comparison disabled (no export parser yet)</dd>
+<dt>Red flags</dt><dd>none recorded — red flags were not assessed (see the fixed notices)</dd>
+<dt>Enters the test sets of the acceptance criteria</dt><dd>yes</dd>
+</dl>
+</section>
+<section class="joint"><h2>Left TMJ (L)</h2>
+<dl>
+<dt>How the side was determined</dt><dd>geometry: the two joints compared</dd>
+<dt>Side confirmed by the clinician</dt><dd>no</dd>
+<dt>Candidate intra-articular DC/TMD diagnoses supported by imaging</dt><dd>disc displacement without reduction (DDwoR) — with limited opening; basis: MRI; Subtype needs clinical data (max assisted opening incl. vertical overlap).</dd>
+<dt>Radiologist&#x27;s reading recommended</dt><dd>yes — marked/extensive effusion with a change in the marrow signal</dd>
+<dt>Needs the clinician&#x27;s review</dt><dd>yes — side not confirmed by the clinician; non-reduction may reflect submaximal opening: the image cannot tell «did not open» from «cannot open because of a lock»</dd>
+<dt>Limitations for this joint</dt><dd>opening not standardised; its size in mm unknown; red flags not assessed</dd>
+</dl>
+<div class="table-wrap"><table>
+<caption>Items: the measurements and evidence come first, then the system&#x27;s result</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Measurements and evidence</th><th scope="col">System&#x27;s result</th><th scope="col">Status and reasons</th><th scope="col">Rules</th></tr></thead><tbody>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>Posterior band angle, vertical of the oblique-sagittal image: 70° (9:40), anterior to 11:30
+Posterior band angle, perpendicular to the eminence slope (Shaefer et al., 2012): 60° (10:00), anterior to 11:30
+Posterior band criterion (decided): anterior to 11:30
+Intermediate zone: anterior to the condyle
+12:00 reference (primary method): vertical of the oblique-sagittal image
+12:00 reference (secondary method): perpendicular to the eminence slope (Shaefer et al., 2012)
+Posterior band landmark: junction of the posterior band with the retrodiscal tissue
+Borderline angle: no
+Beyond 12:00 ± 10° (Drace &amp; Enzmann, 1990; an option for comparison, not the criterion): yes
+key slice, series se_00aa11bb22cc, slice 5, central, no image attached yet</td><td>Category: displacement
+Soft-tissue summary category: disc displacement without reduction (DDwoR)
+Position (Tasaki): rotational anteromedial</td><td>assessed; research (not validated)</td><td>DCS-03, PD-07, SUM-05</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>Opening, judged from the images (condyle relative to the eminence apex): short of the apex
+Opening standardised: unknown
+Mouth position determined from: series description
+key slice, series se_33dd44ee55ff, slice 5, central, no image attached yet</td><td>Reduction: absent
+DDwoR subtype: with limited opening</td><td>assessed; research (not validated); needs review; non-reduction may reflect submaximal opening: the image cannot tell «did not open» from «cannot open because of a lock»</td><td>OA-03, RS-06, SUB-03</td></tr>
+<tr><td>Direction of displacement</td><td>Coronal series available: yes</td><td>Sagittal displacement: anterior
+Mediolateral displacement: medial
+Complete or partial: complete</td><td>assessed; research (not validated)</td><td>PD-07</td></tr>
+<tr><td>Disc morphology</td><td>—</td><td>Shape (Murakami et al., 1993): not assessable</td><td>not implemented yet; research (not validated); no model yet</td><td>—</td></tr>
+<tr><td>Condylar translation (open mouth)</td><td>Condylar translation, mm: 9
+Condyle relative to the eminence apex at maximal opening, mm (&gt; 0 anterior): -4</td><td>Condyle relative to the eminence apex: short of the apex</td><td>assessed; research (not validated)</td><td>—</td></tr>
+<tr><td>Effusion</td><td>Grading basis: reference sequence (T2 or T2 FS)</td><td>RDC/TMD scale: frank
+Grade, Larheim et al. (2001): marked
+«Effusion present» (RDC/TMD: frank only): yes</td><td>assessed; research (not validated)</td><td>EG-04, EB-03</td></tr>
+<tr><td>Condylar bone marrow</td><td>—</td><td>Category: bone marrow edema
+Osteonecrosis suspected: no</td><td>assessed; research (not validated)</td><td>MA-03</td></tr>
+<tr><td>Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)</td><td>flattening (condyle); visible in two orientations: yes
+Modality: MRI screening; CBCT needed</td><td>DJD category: indeterminate for DJD
+CBCT recommended: yes</td><td>assessed; research (not validated); MRI screening; CBCT needed</td><td>DJ-05</td></tr>
+<tr><td>Retrodiscal tissue</td><td>—</td><td>Signal: not assessable</td><td>not implemented yet; research (not validated); not before stage (b)</td><td>—</td></tr>
+<tr><td>Condylar position in the fossa (research parameter)</td><td>Method: Pullinger et al., 1985: (P − A)/(P + A) × 100</td><td>—</td><td>not implemented yet; research (not validated); no model yet</td><td>—</td></tr>
+<tr><td>Lateral pterygoid muscle</td><td>—</td><td>Category: not assessable</td><td>not implemented yet; research (not validated); not planned</td><td>—</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Disc position, closed mouth: by slice</caption>
+<thead><tr><th scope="col">Slice</th><th scope="col">Series</th><th scope="col">No.</th><th scope="col">Disc</th><th scope="col">Posterior band angle</th><th scope="col">Posterior band</th><th scope="col">Intermediate zone</th><th scope="col">Notes</th><th scope="col">Category</th><th scope="col">Rule</th></tr></thead><tbody>
+<tr><td>lateral</td><td>se_00aa11bb22cc</td><td>3</td><td>visible</td><td>vertical of the oblique-sagittal image 70°; perpendicular to the eminence slope (Shaefer et al., 2012) 60°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>—</td><td>displacement</td><td>DCS-03</td></tr>
+<tr><td>central</td><td>se_00aa11bb22cc</td><td>5</td><td>visible</td><td>vertical of the oblique-sagittal image 70°; perpendicular to the eminence slope (Shaefer et al., 2012) 60°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>—</td><td>displacement</td><td>DCS-03</td></tr>
+<tr><td>medial</td><td>se_00aa11bb22cc</td><td>7</td><td>visible</td><td>vertical of the oblique-sagittal image 70°; perpendicular to the eminence slope (Shaefer et al., 2012) 60°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>—</td><td>displacement</td><td>DCS-03</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Open mouth: by slice</caption>
+<thead><tr><th scope="col">Slice</th><th scope="col">Series</th><th scope="col">No.</th><th scope="col">Intermediate zone, open mouth</th><th scope="col">Reduction</th><th scope="col">Rule</th></tr></thead><tbody>
+<tr><td>lateral</td><td>se_33dd44ee55ff</td><td>3</td><td>anterior to the condyle</td><td>absent</td><td>RS-06</td></tr>
+<tr><td>central</td><td>se_33dd44ee55ff</td><td>5</td><td>anterior to the condyle</td><td>absent</td><td>RS-06</td></tr>
+<tr><td>medial</td><td>se_33dd44ee55ff</td><td>7</td><td>anterior to the condyle</td><td>absent</td><td>RS-06</td></tr>
+</tbody></table></div>
+<dl>
+<dt>Wilkes stage estimate</dt><dd>not in version 1 (imaging-based estimate)</dd>
+<dt>Comparison with instrument data</dt><dd>JMA chord vs MRI chord of condylar translation: not assessable — JMA comparison disabled (no export parser yet)</dd>
+<dt>Red flags</dt><dd>none recorded — red flags were not assessed (see the fixed notices)</dd>
+<dt>Enters the test sets of the acceptance criteria</dt><dd>yes</dd>
+</dl>
+</section>
+<section class="section"><h2>Clinician&#x27;s review</h2>
+<dl>
+<dt>Review status</dt><dd>pending</dd>
+<dt>Reviewer</dt><dd>—</dd>
+</dl>
+</section>
+<section class="section"><h2>Technical details</h2>
+<dl>
+<dt>Software</dt><dd>dental-tmj-mri 0.1.0</dd>
+<dt>Findings schema version</dt><dd>0.8.0</dd>
+<dt>Findings generated</dt><dd>2026-10-30T12:00:00+00:00</dd>
+<dt>Rules version</dt><dd>0.6.0 (SHA-256 2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b)</dd>
+<dt>Parameters with provisional values</dt><dd>pb_line_landmark, angle_uncertainty_deg, angle_uncertainty_deg_aspect_assumed, cross_series_margin_min, cross_series_overlap_min_voxels, apex_tolerance_mm, translation_min_mm, disc_motion_min_mm, jma_tolerance_mm</dd>
+<dt>Models</dt><dd>none</dd>
+</dl>
+<div class="table-wrap"><table>
+<caption>Rule trace, Right TMJ (R) (rule sources in English, as in the rule tables)</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Table / rule (status)</th><th scope="col">Inputs → outputs (codes)</th><th scope="col">Source</th></tr></thead><tbody>
+<tr><td>Disc position, closed mouth (maximal intercuspation) (lateral, central, medial)</td><td>disc_closed_slice / DCS-03 (approved)</td><td>iz=anterior, pb=anterior, visibility=visible → category=displaced, sagittal=anterior</td><td>Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad &amp; Schiffman 2016, table 2; decision 2026-11-03, item 0)</td></tr>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>position_detail / PD-03 (approved)</td><td>ml=none, pattern=all_displaced, sagittal=anterior → detail=anterior</td><td>Tasaki et al. 1996; operational definition provisional</td></tr>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>summary / SUM-04 (approved)</td><td>closed=displaced, ml=none, reduction=yes, sagittal=anterior → summary=ddwr</td><td>Ahmad et al. 2009: anterior disc displacement with reduction</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>opening_adequacy / OA-04 (approved)</td><td>category=to_apex, opened=yes → opening=to_apex</td><td>Decision 2026-10-31, item 4</td></tr>
+<tr><td>Open mouth (maximal opening) (lateral, central, medial)</td><td>reduction_slice / RS-05 (approved)</td><td>closed=displaced, disc_moves=yes, iz_open=between, opening=to_apex → reduction=yes</td><td>Section 4.3 DDwR: intermediate zone between condyle and eminence at opening; decision 2026-10-31 item 4: valid also at submaximal opening</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>ddwor_subtype / SUB-01 (approved)</td><td>clinical=absent, opening_below_limit=unknown, summary=other → subtype=not_applicable</td><td>Only for DDwoR</td></tr>
+<tr><td>Direction of displacement</td><td>position_detail / PD-03 (approved)</td><td>ml=none, pattern=all_displaced, sagittal=anterior → detail=anterior</td><td>Tasaki et al. 1996; operational definition provisional</td></tr>
+<tr><td>Effusion</td><td>effusion_grade / EG-03 (approved)</td><td>larheim=moderate, rdc_direct=unknown, sequence=reference → basis=reference_sequence, larheim=moderate, rdc_tmd=slight</td><td>Larheim et al. 2001a; mapping: assumption 7</td></tr>
+<tr><td>Effusion</td><td>effusion_binary / EB-05 (approved)</td><td>beyond_contours=no, more_than_line=unknown, rdc=slight, sequence=reference → binary=absent</td><td>Ahmad &amp; Schiffman 2016, table 2 (decision 2026-11-03, item 0): no effusion = no bright signal, or a signal that follows the contours of the disc, the fossa / eminence and/or the condyle</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Rule trace, Left TMJ (L) (rule sources in English, as in the rule tables)</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Table / rule (status)</th><th scope="col">Inputs → outputs (codes)</th><th scope="col">Source</th></tr></thead><tbody>
+<tr><td>Disc position, closed mouth (maximal intercuspation) (lateral, central, medial)</td><td>disc_closed_slice / DCS-03 (approved)</td><td>iz=anterior, pb=anterior, visibility=visible → category=displaced, sagittal=anterior</td><td>Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad &amp; Schiffman 2016, table 2; decision 2026-11-03, item 0)</td></tr>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>position_detail / PD-07 (approved)</td><td>ml=medial, pattern=all_displaced, sagittal=anterior → detail=rotational_anteromedial</td><td>Tasaki et al. 1996; section 4.4 rotational</td></tr>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>summary / SUM-05 (approved)</td><td>closed=displaced, ml=medial, reduction=no, sagittal=anterior → summary=ddwor</td><td>Ahmad et al. 2009: anterior disc displacement without reduction</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>opening_adequacy / OA-03 (approved)</td><td>category=less_than_apex, opened=yes → opening=less_than_apex</td><td>Decision 2026-10-31, item 4: opening adequacy = category of section 4.6</td></tr>
+<tr><td>Open mouth (maximal opening) (lateral, central, medial)</td><td>reduction_slice / RS-06 (approved)</td><td>closed=displaced, disc_moves=no, iz_open=anterior, opening=less_than_apex → reduction=no</td><td>Decision 2026-10-31, item 4: the image cannot tell &#x27;did not open&#x27; from &#x27;cannot open because of a lock&#x27;</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>ddwor_subtype / SUB-03 (approved)</td><td>clinical=fresh, opening_below_limit=yes, summary=ddwor → subtype=with_limited_opening</td><td>DC/TMD: maximum assisted opening incl. vertical incisal overlap &lt; 40 mm</td></tr>
+<tr><td>Direction of displacement</td><td>position_detail / PD-07 (approved)</td><td>ml=medial, pattern=all_displaced, sagittal=anterior → detail=rotational_anteromedial</td><td>Tasaki et al. 1996; section 4.4 rotational</td></tr>
+<tr><td>Effusion</td><td>effusion_grade / EG-04 (approved)</td><td>larheim=marked, rdc_direct=unknown, sequence=reference → basis=reference_sequence, larheim=marked, rdc_tmd=frank</td><td>Larheim et al. 2001a; mapping: assumption 7</td></tr>
+<tr><td>Effusion</td><td>effusion_binary / EB-03 (approved)</td><td>beyond_contours=yes, more_than_line=unknown, rdc=frank, sequence=reference → binary=present</td><td>Ahmad &amp; Schiffman 2016, table 2 (content as translated in decision 2026-11-03, item 0): effusion present = bright signal in any joint space that extends beyond the bony contours of the fossa / eminence and/or the condyle and has a convex shape in the anterior or posterior recess</td></tr>
+<tr><td>Condylar bone marrow</td><td>marrow / MA-03 (approved)</td><td>edema=yes, sclerosis=no, sequence_ok=yes → category=edema, osteonecrosis_suspected=no</td><td>Larheim et al. 1999, 2001</td></tr>
+<tr><td>Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)</td><td>djd / DJ-05 (approved)</td><td>djd_feature=no, indeterminate_feature=yes, modality=MRI → basis=MRI_suspicion, category=indeterminate, cbct_recommended=yes</td><td>Indeterminate: flattening and/or local subcortical sclerosis only (Ahmad et al. 2009)</td></tr>
+</tbody></table></div>
+</section>
+<footer>Findings SHA-256 (report_text excluded): 8ba85263aa1ded7bc4271c6946a861fbe61a359d84453e65a2c2b545b157b0bc<br>Glossary 0.1.0 (draft, not approved by the clinician)</footer>
+</main>
+</body>
+</html>

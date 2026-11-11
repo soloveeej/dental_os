@@ -1,0 +1,63 @@
+"""Human-readable report (stage R, ADR-0007, ADR-0020): text and HTML in Ukrainian and English
+from `tmj_findings.json`, the single source of truth, in the words of the glossary."""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+from .document import Document, ReportRefused, build_document, draft_reasons, findings_digest
+from .glossary import Glossary, GlossaryError, GlossaryGap, load_glossary
+from .render import render_html, render_text
+
+__all__ = ["Document", "Glossary", "GlossaryError", "GlossaryGap", "ReportRefused", "REPORT_FILES", "REPORT_LANGS",
+           "build_document", "draft_reasons", "fill_report_text", "findings_digest", "load_glossary", "render_html",
+           "render_text", "report_html", "report_text", "write_report"]
+
+REPORT_LANGS = ("uk", "en")
+REPORT_FILES = {"uk": "report.uk.html", "en": "report.en.html"}
+FINDINGS_FILE = "tmj_findings.json"
+
+
+def report_text(findings: dict[str, Any], lang: str, glossary: Glossary | None = None) -> str:
+    return render_text(build_document(findings, lang, glossary or load_glossary()))
+
+
+def report_html(findings: dict[str, Any], lang: str, glossary: Glossary | None = None) -> str:
+    return render_html(build_document(findings, lang, glossary or load_glossary()))
+
+
+def fill_report_text(findings: dict[str, Any], glossary: Glossary | None = None) -> dict[str, Any]:
+    """A copy of the findings with `report_text` rendered in both languages."""
+    glossary = glossary or load_glossary()
+    out = copy.deepcopy(findings)
+    out["report_text"] = {lang: report_text(findings, lang, glossary) for lang in REPORT_LANGS}
+    return out
+
+
+def write_report(findings: dict[str, Any], out_dir: str | Path, glossary: Glossary | None = None) -> list[Path]:
+    """Write report.uk.html, report.en.html and the findings with `report_text` filled.
+
+    Invalid findings raise ValueError; nothing is written when the findings are rejected
+    (ReportRefused) or hold a code the glossary does not name (GlossaryGap)."""
+    from ..schemas import validation_errors
+
+    errs = validation_errors("findings", findings)
+    if errs:
+        raise ValueError("the findings do not match the schema: " + "; ".join(errs[:5]))
+    glossary = glossary or load_glossary()
+    pages = {lang: report_html(findings, lang, glossary) for lang in REPORT_LANGS}  # raises before writing
+    filled = fill_report_text(findings, glossary)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for lang in REPORT_LANGS:
+        p = out / REPORT_FILES[lang]
+        p.write_text(pages[lang], encoding="utf-8")
+        paths.append(p)
+    p = out / FINDINGS_FILE
+    p.write_text(json.dumps(filled, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    paths.append(p)
+    return paths

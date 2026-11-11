@@ -22,7 +22,7 @@ from .ingest import orientation
 from .rules import aggregate, criteria, geometry
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.7.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10)
+SCHEMA_VERSION = "0.8.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R)
 FLAGS_SCHEMA_VERSION = "0.4.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
@@ -761,9 +761,10 @@ def detect_git_sha() -> str | None:
 def build_findings(study: dict[str, Any], joints: list[dict[str, Any]], rules: RuleSet,
                    models: dict[str, str] | None = None, git_sha: str | None = None,
                    now: _dt.datetime | None = None, inventory_study: dict[str, Any] | None = None,
-                   record_git_sha: bool = True) -> dict[str, Any]:
+                   record_git_sha: bool = True, synthetic: bool = False) -> dict[str, Any]:
     """Assemble the report. With `inventory_study`, a side conflict blocks the report and every
-    joint must be one the inventory found."""
+    joint must be one the inventory found. `synthetic` labels invented example documents
+    (prompt section 14); every report rendered from them says so."""
     sides = [j["side"] for j in joints]
     if len(sides) != len(set(sides)):
         raise ValueError("each side may appear only once")
@@ -782,6 +783,7 @@ def build_findings(study: dict[str, Any], joints: list[dict[str, Any]], rules: R
         "software": {"name": "dental-tmj-mri", "version": __version__, "git_sha": git_sha},
         "intended_use": INTENDED_USE,
         "disclaimer": {"uk": DISCLAIMER_UK, "en": DISCLAIMER_EN},
+        "synthetic": bool(synthetic),
         "study": study,
         "joints": joints,
         "red_flags_assessed": False,

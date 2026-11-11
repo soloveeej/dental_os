@@ -4,10 +4,10 @@
   "title": "TMJ MRI findings (dental-tmj-mri)",
   "description": "Per-study report of the TMJ MRI module. Every categorical output has an 'indeterminate' and/or 'not_assessable' state, a confidence, evidence and the rule that produced it. Enumerations are kept identical to the domains in rules/tmj_rules.yaml (checked by tests).",
   "type": "object",
-  "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
+  "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "synthetic", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.7.0"},
+    "schema_version": {"const": "0.8.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -28,6 +28,10 @@
         "uk": {"const": "Результат автоматичного аналізу. Висновок формує лікар."},
         "en": {"const": "Automated analysis result. The conclusion is made by the clinician."}
       }
+    },
+    "synthetic": {
+      "type": "boolean",
+      "description": "true only for invented example documents (prompt section 14: synthetic data only for unit tests, explicitly labelled); every report rendered from them says so (ADR-0020)."
     },
     "study": {"$ref": "#/$defs/study"},
     "joints": {"type": "array", "maxItems": 2, "items": {"$ref": "#/$defs/joint"}},
@@ -63,6 +67,7 @@
       "type": "object",
       "required": ["uk", "en"],
       "additionalProperties": false,
+      "description": "The plain-text report rendered from these findings and the glossary (tmjmri.report, ADR-0020); null until rendered. Derived: the findings stay the single source of truth.",
       "properties": {"uk": {"type": ["string", "null"]}, "en": {"type": ["string", "null"]}}
     },
     "review": {

@@ -1,0 +1,561 @@
+# Report glossary of dental-tmj-mri (stage R, ADR-0020).
+#
+# Every word the human-readable report shows, in English (en) and Ukrainian (uk). The findings
+# JSON is the single source of truth (ADR-0007): this file only names its codes. The prompt's
+# rule: terms in reports follow DC/TMD (English) + the Ukrainian equivalent; entries marked
+# `dctmd: true` show the English term next to the Ukrainian one in the Ukrainian report.
+#
+# src - where the Ukrainian wording comes from:
+#   terminology  verbatim from docs/clinical-definitions.md, Terminology (approved 2026-10-31)
+#   prompt       verbatim from the clinician's prompt (docs/inputs/prompt-v1.md)
+#   answers      verbatim from the clinician's answers (docs/inputs/answers-2026-10-29.md, -11-03.md)
+#   decision     verbatim from the clinician's decisions (docs/inputs/decisions-*.md)
+#   schema       a fixed text of the findings schema
+#   proposed     our wording, pending the clinician's approval (the gate of stage R)
+# ref - where in that text (required unless src is proposed).
+#
+# A code of the findings without an entry here stops the report (GlossaryGap). The glossary
+# becomes `approved` only by the clinician's decision, recorded in `approval`.
+
+glossary_version: "0.1.0"
+status: draft
+approval: null
+
+entries:
+  # ---------------------------------------------------------------- page, banners, notices
+  ui.title: {en: "TMJ MRI — automated analysis result", uk: "МРТ скронево-нижньощелепних суглобів — результат автоматичного аналізу", src: proposed}
+  ui.watermark_draft: {en: "DRAFT", uk: "ЧЕРНЕТКА", src: proposed}
+  ui.banner_draft: {en: "DRAFT — not a final report: {reasons}.", uk: "ЧЕРНЕТКА — не остаточний звіт: {reasons}.", src: proposed}
+  ui.draft_review_status: {en: "the clinician's review is not complete (status: {status})", uk: "перегляд лікарем не завершено (статус: {status})", src: proposed}
+  ui.draft_no_reviewer: {en: "no reviewer is recorded", uk: "не записано, хто переглянув", src: proposed}
+  ui.draft_side_unconfirmed: {en: "the side is not confirmed by the clinician: {sides}", uk: "бік не підтверджено лікарем: {sides}", src: proposed}
+  ui.draft_no_joints: {en: "the findings hold no joint", uk: "у висновках немає жодного суглоба", src: proposed}
+  ui.banner_synthetic: {en: "SYNTHETIC DATA — an invented example, not a patient.", uk: "СИНТЕТИЧНІ ДАНІ — вигаданий приклад, не пацієнт.", src: proposed}
+  ui.banner_glossary: {en: "The report's terms come from glossary {version}, not yet approved by the clinician (terms proposed by us: {count}).", uk: "Терміни звіту взято з глосарію {version}, який лікар ще не затвердив (запропонованих нами термінів: {count}).", src: proposed}
+  ui.section_notices: {en: "Fixed notices", uk: "Обов'язкові застереження", src: proposed}
+  ui.red_flags_not_assessed: {en: "Red flags were not assessed: version 1 of the module does not screen for them.", uk: "Червоні прапорці не оцінювалися: версія 1 модуля їх не скринінгує.", src: proposed}
+  ui.red_flags_assessed: {en: "Red flags were assessed: see each joint.", uk: "Червоні прапорці оцінено: див. кожен суглоб.", src: proposed}
+  ui.pediatric_notice: {en: "Paediatric case: adult norms of osseous changes are not applied automatically.", uk: "Педіатричний випадок: дорослі норми кісткових змін не застосовуються автоматично.", src: proposed}
+  ui.section_study: {en: "Study", uk: "Дослідження", src: proposed}
+  ui.series_caption: {en: "Series found", uk: "Знайдені серії", src: proposed}
+  ui.used_for_item: {en: "{group} ({side})", uk: "{group} ({side})", src: proposed}
+  ui.joint_R: {en: "Right TMJ (R)", uk: "Правий СНЩС (R)", src: proposed}
+  ui.joint_L: {en: "Left TMJ (L)", uk: "Лівий СНЩС (L)", src: proposed}
+  ui.items_caption: {en: "Items: the measurements and evidence come first, then the system's result", uk: "Пункти: спершу вимірювання й докази, потім результат системи", src: proposed}
+  ui.col_item: {en: "Item", uk: "Пункт", src: proposed}
+  ui.col_evidence: {en: "Measurements and evidence", uk: "Вимірювання і докази", src: proposed}
+  ui.col_result: {en: "System's result", uk: "Результат системи", src: proposed}
+  ui.col_status: {en: "Status and reasons", uk: "Статус і причини", src: proposed}
+  ui.col_rules: {en: "Rules", uk: "Правила", src: proposed}
+  ui.rule_provisional: {en: "{rule} (provisional)", uk: "{rule} (попереднє)", src: proposed}
+  ui.confidence: {en: "confidence {value}", uk: "впевненість {value}", src: proposed}
+  ui.needs_review: {en: "needs review", uk: "потрібен перегляд", src: proposed}
+  ui.series_ref: {en: "series {ref}", uk: "серія {ref}", src: proposed}
+  ui.slice_index: {en: "slice {index}", uk: "зріз {index}", src: proposed}
+  ui.image_ref: {en: "image {ref}", uk: "зображення {ref}", src: proposed}
+  ui.image_pending: {en: "no image attached yet", uk: "зображення ще не додано", src: proposed}
+  ui.untranslated: {en: "original text: {text}", uk: "текст без перекладу: {text}", src: proposed}
+  ui.angles_not_assessable: {en: "angles not assessable: the raster is neither the declared matrix nor proportional to it", uk: "кути не можна оцінити: растр не збігається з заявленою матрицею і не пропорційний їй", src: proposed}
+  ui.pb_angle: {en: "Posterior band angle, {method}: {angle}° ({clock}), {criterion}", uk: "Кут заднього потовщення, {method}: {angle}° ({clock}), {criterion}", src: proposed}
+  ui.per_slice_closed: {en: "Disc position, closed mouth: by slice", uk: "Позиція диска, закритий рот: по зрізах", src: proposed}
+  ui.per_slice_open: {en: "Open mouth: by slice", uk: "Відкритий рот: по зрізах", src: proposed}
+  ui.joint_spaces: {en: "{role}: anterior joint space {anterior} mm, posterior {posterior} mm, index {index} %", uk: "{role}: передня суглобова щілина {anterior} мм, задня {posterior} мм, індекс {index} %", src: proposed}
+  ui.red_flags_none: {en: "none recorded — red flags were not assessed (see the fixed notices)", uk: "не зафіксовано — червоні прапорці не оцінювалися (див. обов'язкові застереження)", src: proposed}
+  ui.none: {en: "none", uk: "немає", src: proposed}
+  ui.dash: {en: "—", uk: "—", src: proposed}
+  ui.quality_reason: {en: "{side} joint, {gate}: {detail}", uk: "{side} суглоб, {gate}: {detail}", src: proposed}
+  ui.section_review: {en: "Clinician's review", uk: "Перегляд лікарем", src: proposed}
+  ui.edits_caption: {en: "Changes made by the clinician", uk: "Зміни, внесені лікарем", src: proposed}
+  ui.section_technical: {en: "Technical details", uk: "Технічні відомості", src: proposed}
+  ui.software: {en: "Software", uk: "Програма", src: proposed}
+  ui.schema_version: {en: "Findings schema version", uk: "Версія схеми висновків", src: proposed}
+  ui.generated_at: {en: "Findings generated", uk: "Висновки створено", src: proposed}
+  ui.rules: {en: "Rules version", uk: "Версія правил", src: proposed}
+  ui.provisional_params: {en: "Parameters with provisional values", uk: "Параметри з попередніми значеннями", src: proposed}
+  ui.models: {en: "Models", uk: "Моделі", src: proposed}
+  ui.trace_caption: {en: "Rule trace, {side} (rule sources in English, as in the rule tables)", uk: "Трасування правил, {side} (джерела правил англійською, як у таблицях правил)", src: proposed}
+  ui.trace_where: {en: "Item", uk: "Пункт", src: proposed}
+  ui.trace_rule: {en: "Table / rule (status)", uk: "Таблиця / правило (статус)", src: proposed}
+  ui.trace_io: {en: "Inputs → outputs (codes)", uk: "Входи → виходи (коди)", src: proposed}
+  ui.trace_source: {en: "Source", uk: "Джерело", src: proposed}
+  ui.footer_findings: {en: "Findings SHA-256 (report_text excluded): {digest}", uk: "SHA-256 висновків (без report_text): {digest}", src: proposed}
+  ui.footer_glossary: {en: "Glossary {version} ({status})", uk: "Глосарій {version} ({status})", src: proposed}
+
+  side.R: {en: "right", uk: "правий", src: proposed}
+  side.L: {en: "left", uk: "лівий", src: proposed}
+
+  # ---------------------------------------------------------------- quality gates of the inventory
+  gate.disc_closed: {en: "disc position, closed mouth", uk: "позиція диска, закритий рот", src: prompt, ref: "prompt §4.2"}
+  gate.reduction: {en: "reduction", uk: "вправлення", src: prompt, ref: "prompt §4.3"}
+  gate.translation: {en: "condylar translation", uk: "трансляція виростка", src: prompt, ref: "prompt §4.6"}
+  gate.direction_ml: {en: "mediolateral component", uk: "медіально-латеральна компонента", src: proposed}
+  gate.effusion: {en: "effusion", uk: "випіт", src: terminology, ref: "clinical-definitions, Terminology"}
+  gate.marrow: {en: "condylar bone marrow", uk: "кістковий мозок виростка", src: prompt, ref: "prompt §4.8"}
+  gate.osseous: {en: "osseous changes", uk: "кісткові зміни", src: prompt, ref: "prompt §4.9"}
+
+  # ---------------------------------------------------------------- series groups (used_for)
+  group.closed_sag_pd_t1: {en: "sagittal PD/T1, closed mouth", uk: "сагітальна PD/T1, закритий рот", src: proposed}
+  group.closed_t2_reference: {en: "T2 (the effusion reference), closed mouth", uk: "T2 (еталонна для випоту), закритий рот", src: proposed}
+  group.closed_fluid_sensitive: {en: "fluid-sensitive, closed mouth", uk: "рідинно-чутлива, закритий рот", src: proposed}
+  group.closed_fluid_fs: {en: "fluid-sensitive with fat suppression, closed mouth", uk: "рідинно-чутлива з жиропригніченням, закритий рот", src: proposed}
+  group.closed_t2_no_fs: {en: "T2 without fat suppression, closed mouth", uk: "T2 без жиропригнічення, закритий рот", src: proposed}
+  group.closed_t1_or_pd_no_fs: {en: "T1 or PD without fat suppression, closed mouth", uk: "T1 або PD без жиропригнічення, закритий рот", src: proposed}
+  group.closed_t2_any: {en: "T2, closed mouth", uk: "T2, закритий рот", src: proposed}
+  group.open_sag: {en: "sagittal, open mouth", uk: "сагітальна, відкритий рот", src: proposed}
+  group.closed_cor: {en: "coronal, closed mouth", uk: "корональна, закритий рот", src: proposed}
+  group.cine: {en: "cine (stepwise opening)", uk: "cine (покрокове відкривання)", src: proposed}
+
+  # ---------------------------------------------------------------- study fields
+  field.study.pseudo_id: {en: "Pseudonymous study ID", uk: "Псевдонім дослідження", src: proposed}
+  field.study.acquired_at: {en: "Study date (de-identification may shift it)", uk: "Дата дослідження (знеособлення може її зсунути)", src: proposed}
+  field.study.patient_age_years: {en: "Age, years", uk: "Вік, років", src: proposed}
+  field.study.pediatric_mode: {en: "Paediatric case (under 18)", uk: "Педіатричний випадок (< 18)", src: proposed}
+  field.study.scanner: {en: "Manufacturer, model", uk: "Виробник, модель", src: answers, ref: "answers 2026-10-29, multivendor DICOM"}
+  field.study.scanner.field_T: {en: "Field, T", uk: "Поле, Т", src: proposed}
+  field.study.scanner.field_validated: {en: "Field validated (1.5 T or 3 T)", uk: "Поле валідоване (1,5 Т або 3 Т)", src: proposed}
+  field.study.quality: {en: "Study quality", uk: "Якість дослідження", src: proposed}
+  field.study.ood_flags: {en: "Out of distribution (OOD)", uk: "Вихід за межі розподілу (OOD)", src: prompt, ref: "prompt §6"}
+  field.study.limitations: {en: "Study limitations", uk: "Обмеження дослідження", src: prompt, ref: "prompt §4.14"}
+  field.series_brief.series_ref: {en: "Series", uk: "Серія", src: proposed}
+  field.series_brief.sequence_class: {en: "Sequence", uk: "Послідовність", src: proposed}
+  field.series_brief.fat_suppressed: {en: "Fat suppression", uk: "Жиропригнічення", src: answers, ref: "answers 2026-10-29, multivendor DICOM"}
+  field.series_brief.plane: {en: "Plane", uk: "Площина", src: answers, ref: "answers 2026-10-29, multivendor DICOM"}
+  field.series_brief.side: {en: "Side", uk: "Бік", src: decision, ref: "decision 2026-11-09, item 3"}
+  field.series_brief.mouth_state: {en: "Mouth position", uk: "Позиція рота", src: answers, ref: "answers 2026-10-29, multivendor DICOM"}
+  field.series_brief.used_for: {en: "Series group (joint)", uk: "Група серій (суглоб)", src: proposed}
+
+  # ---------------------------------------------------------------- joint fields
+  field.joint.laterality_method: {en: "How the side was determined", uk: "Як визначено бік", src: proposed}
+  field.joint.laterality_confirmed: {en: "Side confirmed by the clinician", uk: "Бік підтверджено лікарем", src: proposed}
+  field.joint.laterality_confidence: {en: "Side confidence", uk: "Впевненість щодо боку", src: proposed}
+  field.joint.dc_tmd_candidates: {en: "Candidate intra-articular DC/TMD diagnoses supported by imaging", uk: "Кандидатні інтраартикулярні діагнози DC/TMD, які підтримуються зображеннями", src: prompt, ref: "prompt §4.14"}
+  field.joint.radiologist_reading_recommended: {en: "Radiologist's reading recommended", uk: "Рекомендовано читання рентгенологом", src: decision, ref: "decision 2026-10-31, item 7"}
+  field.joint.needs_review: {en: "Needs the clinician's review", uk: "Потрібен перегляд лікарем", src: proposed}
+  field.joint.limitations: {en: "Limitations for this joint", uk: "Обмеження для цього суглоба", src: proposed}
+  field.joint.wilkes_imaging_estimate: {en: "Wilkes stage estimate", uk: "Оцінка стадії Wilkes", src: prompt, ref: "prompt §4.14"}
+  field.joint.instrument_check: {en: "Comparison with instrument data", uk: "Звірка з інструментальними даними", src: proposed}
+  field.joint.red_flags: {en: "Red flags", uk: "Червоні прапорці", src: prompt, ref: "prompt §4.13"}
+  field.joint.acceptance_eligible: {en: "Enters the test sets of the acceptance criteria", uk: "Входить у тестові набори для критеріїв прийняття", src: decision, ref: "decision 2026-11-10, item 1"}
+  field.candidate.basis: {en: "basis", uk: "підстава", src: proposed}
+  field.red_flag.contrast_recommended: {en: "contrast needed", uk: "потрібне контрастування", src: prompt, ref: "prompt §4.13"}
+
+  # ---------------------------------------------------------------- items (prompt section 4)
+  field.disc_closed: {en: "Disc position, closed mouth (maximal intercuspation)", uk: "Позиція диска, закритий рот (максимальна інтеркуспідація)", src: prompt, ref: "prompt §4.2"}
+  field.disc_open: {en: "Open mouth (maximal opening)", uk: "Відкритий рот (максимальне відкривання)", src: proposed}
+  field.direction: {en: "Direction of displacement", uk: "Напрямок зміщення", src: prompt, ref: "prompt §4.4"}
+  field.morphology: {en: "Disc morphology", uk: "Морфологія диска", src: prompt, ref: "prompt §4.5"}
+  field.condyle_mobility: {en: "Condylar translation (open mouth)", uk: "Трансляція виростка (відкритий рот)", src: prompt, ref: "prompt §4.6"}
+  field.effusion: {en: "Effusion", uk: "Випіт", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  field.bone_marrow: {en: "Condylar bone marrow", uk: "Кістковий мозок виростка", src: prompt, ref: "prompt §4.8"}
+  field.osseous: {en: "Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)", uk: "Кісткові зміни (критерії DC/TMD для зображень; референс — КТ/КПКТ)", src: prompt, ref: "prompt §4.9"}
+  field.retrodiscal: {en: "Retrodiscal tissue", uk: "Ретродискальна тканина", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  field.condyle_fossa_position: {en: "Condylar position in the fossa (research parameter)", uk: "Позиція виростка в ямці (дослідницький параметр)", src: proposed}
+  field.lateral_pterygoid: {en: "Lateral pterygoid muscle", uk: "Латеральний крилоподібний м'яз", src: prompt, ref: "prompt §4.12"}
+
+  field.disc_closed.category: {en: "Category", uk: "Категорія", src: proposed}
+  field.disc_closed.summary: {en: "Soft-tissue summary category", uk: "Підсумкова категорія м'яких тканин", src: proposed}
+  field.disc_closed.position_detail: {en: "Position (Tasaki)", uk: "Позиція (Tasaki)", src: proposed}
+  field.disc_closed.pb_criterion: {en: "Posterior band criterion (decided)", uk: "Критерій заднього потовщення (підсумок)", src: proposed}
+  field.disc_closed.iz_criterion: {en: "Intermediate zone", uk: "Проміжна зона", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  field.disc_closed.reference_method: {en: "12:00 reference (primary method)", uk: "Відлік 12:00 (основний метод)", src: proposed}
+  field.disc_closed.secondary_reference_method: {en: "12:00 reference (secondary method)", uk: "Відлік 12:00 (допоміжний метод)", src: proposed}
+  field.disc_closed.pb_line_landmark: {en: "Posterior band landmark", uk: "Орієнтир заднього потовщення", src: proposed}
+  field.disc_closed.pb_borderline: {en: "Borderline angle", uk: "Межовий кут", src: proposed}
+  field.disc_closed.beyond_drace_10deg: {en: "Beyond 12:00 ± 10° (Drace & Enzmann, 1990; an option for comparison, not the criterion)", uk: "Поза «12:00 ± 10°» (Drace & Enzmann, 1990; опція для порівняння, не основний критерій)", src: proposed}
+  field.disc_closed.per_slice.visibility: {en: "Disc", uk: "Диск", src: proposed}
+  field.disc_closed.per_slice.angles: {en: "Posterior band angle", uk: "Кут заднього потовщення", src: proposed}
+  field.disc_closed.per_slice.pb_criterion: {en: "Posterior band", uk: "Заднє потовщення", src: terminology, ref: "clinical-definitions, Terminology"}
+  field.disc_closed.per_slice.iz_criterion: {en: "Intermediate zone", uk: "Проміжна зона", src: terminology, ref: "clinical-definitions, Terminology"}
+  field.disc_closed.per_slice.notes: {en: "Notes", uk: "Примітки", src: proposed}
+  field.disc_closed.per_slice.category: {en: "Category", uk: "Категорія", src: proposed}
+  field.disc_closed.per_slice.pb_tangent_offset_deg: {en: "offset from the tangent to the posterior band", uk: "відхилення від дотичної до заднього потовщення", src: proposed}
+  field.disc_closed.per_slice.condyle_radius_mm: {en: "condylar radius, mm", uk: "радіус виростка, мм", src: proposed}
+  field.disc_closed.per_slice.shaefer_reference_point_lps_mm: {en: "Shaefer reference point (LPS, mm)", uk: "Точка відліку Shaefer (LPS, мм)", src: proposed}
+  field.per_slice.slice_role: {en: "Slice", uk: "Зріз", src: proposed}
+  field.per_slice.series_ref: {en: "Series", uk: "Серія", src: proposed}
+  field.per_slice.slice_index: {en: "No.", uk: "№", src: proposed}
+  field.per_slice.rule_id: {en: "Rule", uk: "Правило", src: proposed}
+  field.disc_open.reduction: {en: "Reduction", uk: "Вправлення", src: prompt, ref: "prompt §4.3"}
+  field.disc_open.ddwor_subtype: {en: "DDwoR subtype", uk: "Підтип DDwoR", src: prompt, ref: "prompt §4.3"}
+  field.disc_open.opening_adequacy: {en: "Opening, judged from the images (condyle relative to the eminence apex)", uk: "Відкривання за зображенням (виросток відносно вершини горбка)", src: proposed}
+  field.disc_open.opening_standardized: {en: "Opening standardised", uk: "Відкривання стандартизоване", src: proposed}
+  field.disc_open.mouth_state_source: {en: "Mouth position determined from", uk: "Позицію рота визначено за", src: proposed}
+  field.disc_open.per_slice.iz_open_criterion: {en: "Intermediate zone, open mouth", uk: "Проміжна зона, відкритий рот", src: proposed}
+  field.disc_open.per_slice.reduction: {en: "Reduction", uk: "Вправлення", src: prompt, ref: "prompt §4.3"}
+  field.direction.sagittal_component: {en: "Sagittal displacement", uk: "Сагітальне зміщення", src: proposed}
+  field.direction.ml_component: {en: "Mediolateral displacement", uk: "Медіально-латеральне зміщення", src: proposed}
+  field.direction.extent: {en: "Complete or partial", uk: "Повне чи часткове", src: proposed}
+  field.direction.coronal_available: {en: "Coronal series available", uk: "Є корональна серія", src: proposed}
+  field.morphology.category: {en: "Shape (Murakami et al., 1993)", uk: "Форма (Murakami et al., 1993)", src: proposed}
+  field.morphology.perforation_suspected: {en: "Perforation suspected", uk: "Підозра на перфорацію", src: proposed}
+  field.morphology.fragmentation_suspected: {en: "Fragmentation suspected", uk: "Підозра на фрагментацію", src: proposed}
+  field.condyle_mobility.condyle_translation_mm: {en: "Condylar translation, mm", uk: "Трансляція виростка, мм", src: proposed}
+  field.condyle_mobility.apex_offset_mm: {en: "Condyle relative to the eminence apex at maximal opening, mm (> 0 anterior)", uk: "Виросток відносно вершини горбка при максимальному відкриванні, мм (> 0 — спереду)", src: proposed}
+  field.condyle_mobility.translation_category: {en: "Condyle relative to the eminence apex", uk: "Виросток відносно вершини горбка", src: proposed}
+  field.condyle_mobility.mobility: {en: "Mobility", uk: "Рухливість", src: proposed}
+  field.effusion.rdc_tmd: {en: "RDC/TMD scale", uk: "Шкала RDC/TMD", src: proposed}
+  field.effusion.larheim: {en: "Grade, Larheim et al. (2001)", uk: "Ступінь за Larheim et al. (2001)", src: proposed}
+  field.effusion.binary: {en: "«Effusion present» (RDC/TMD: frank only)", uk: "«Випіт є» (RDC/TMD: лише frank)", src: proposed}
+  field.effusion.grading_basis: {en: "Grading basis", uk: "Основа оцінки", src: proposed}
+  field.effusion.sequence_used: {en: "Sequence used", uk: "Використана послідовність", src: proposed}
+  field.effusion.area_mm2: {en: "Area, mm²", uk: "Площа, мм²", src: proposed}
+  field.effusion.volume_mm3: {en: "Volume, mm³", uk: "Об'єм, мм³", src: proposed}
+  field.bone_marrow.category: {en: "Category", uk: "Категорія", src: proposed}
+  field.bone_marrow.osteonecrosis_suspected: {en: "Osteonecrosis suspected", uk: "Підозра на остеонекроз", src: answers, ref: "answers 2026-10-29, stage (б)"}
+  field.osseous.findings: {en: "Findings", uk: "Знахідки", src: proposed}
+  field.osseous.modality_basis: {en: "Modality", uk: "Модальність", src: proposed}
+  field.osseous.djd_category: {en: "DJD category", uk: "Категорія DJD", src: proposed}
+  field.osseous.djd_grade: {en: "DJD grade (Ahmad & Schiffman, 2015)", uk: "Ступінь DJD (Ahmad & Schiffman, 2015)", src: proposed}
+  field.osseous.cbct_recommended: {en: "CBCT recommended", uk: "Рекомендовано КПКТ", src: proposed}
+  field.osseous_finding.size_mm: {en: "size, mm", uk: "розмір, мм", src: proposed}
+  field.osseous_finding.visible_in_two_orientations: {en: "visible in two orientations", uk: "видна у двох орієнтаціях", src: answers, ref: "answers 2026-10-29, DJD grades"}
+  field.osseous_finding.merged_with_erosion: {en: "merges with an erosion (= erosion)", uk: "зливається з ерозією (= ерозія)", src: proposed}
+  field.retrodiscal.signal: {en: "Signal", uk: "Сигнал", src: prompt, ref: "prompt §4.10"}
+  field.retrodiscal.posterior_attachment_tear_suspected: {en: "Posterior attachment tear suspected", uk: "Підозра на розрив заднього прикріплення", src: proposed}
+  field.condyle_fossa_position.method: {en: "Method", uk: "Метод", src: proposed}
+  field.lateral_pterygoid.category: {en: "Category", uk: "Категорія", src: proposed}
+  field.review.status: {en: "Review status", uk: "Статус перегляду", src: proposed}
+  field.review.reviewer: {en: "Reviewer", uk: "Хто переглянув", src: proposed}
+  field.review.edits.path: {en: "Field", uk: "Поле", src: proposed}
+  field.review.edits.old: {en: "Was", uk: "Було", src: proposed}
+  field.review.edits.new: {en: "Now", uk: "Стало", src: proposed}
+  field.review.edits.comment: {en: "Comment", uk: "Коментар", src: proposed}
+
+  # ---------------------------------------------------------------- values shared by many fields
+  value.any.yes: {en: "yes", uk: "так", src: proposed}
+  value.any.no: {en: "no", uk: "ні", src: proposed}
+  value.any.unknown: {en: "unknown", uk: "невідомо", src: proposed}
+  value.any.indeterminate: {en: "indeterminate", uk: "невизначено", src: terminology, ref: "clinical-definitions, Terminology"}
+  value.any.not_assessable: {en: "not assessable", uk: "не можна оцінити", src: terminology, ref: "clinical-definitions, Terminology"}
+  value.any.not_visible: {en: "not visible", uk: "не візуалізується", src: terminology, ref: "clinical-definitions, Terminology"}
+  value.any.not_applicable: {en: "not applicable", uk: "не застосовується", src: proposed}
+
+  # ---------------------------------------------------------------- disc, closed mouth
+  value.disc_closed_category.normal: {en: "normal", uk: "норма", src: prompt, ref: "prompt §4.2"}
+  value.disc_closed_category.displaced: {en: "displacement", uk: "зміщення", src: prompt, ref: "prompt §4.2"}
+  value.summary.normal: {en: "normal", uk: "норма", src: prompt, ref: "prompt §4.2"}
+  value.summary.ddwr: {en: "disc displacement with reduction (DDwR)", uk: "зміщення диска з вправленням", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.summary.ddwor: {en: "disc displacement without reduction (DDwoR)", uk: "зміщення диска без вправлення", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.summary.displaced_other: {en: "other displacement (posterior, lateral or medial; not ADD)", uk: "інше зміщення (заднє, латеральне або медіальне; не ADD)", src: proposed}
+  value.position_detail.superior: {en: "superior", uk: "верхня", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.position_detail.anterior: {en: "anterior", uk: "передня", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.position_detail.partial_anterior_lateral: {en: "partial anterolateral", uk: "часткова передньо-латеральна", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.position_detail.partial_anterior_medial: {en: "partial anteromedial", uk: "часткова передньо-медіальна", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.position_detail.rotational_anterolateral: {en: "rotational anterolateral", uk: "ротаційна передньо-латеральна", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.position_detail.rotational_anteromedial: {en: "rotational anteromedial", uk: "ротаційна передньо-медіальна", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.position_detail.lateral: {en: "lateral", uk: "латеральна", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.position_detail.medial: {en: "medial", uk: "медіальна", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.position_detail.posterior: {en: "posterior", uk: "задня", src: answers, ref: "answers 2026-10-29, posterior displacement"}
+  value.pb_criterion.anterior: {en: "anterior to 11:30", uk: "спереду від 11:30", src: prompt, ref: "prompt §4.2"}
+  value.pb_criterion.normal: {en: "11:30–12:30", uk: "11:30–12:30", src: prompt, ref: "prompt §4.2"}
+  value.pb_criterion.posterior: {en: "posterior to 12:30", uk: "ззаду від 12:30", src: proposed}
+  value.pb_criterion.not_identified: {en: "not identified", uk: "не ідентифіковано", src: proposed}
+  value.pb_criterion.method_conflict: {en: "the 12:00 methods disagree", uk: "методи відліку 12:00 розходяться", src: proposed}
+  value.iz_criterion.between: {en: "between the condyle and the eminence", uk: "між виростком і горбком", src: prompt, ref: "prompt §4.3"}
+  value.iz_criterion.anterior: {en: "anterior to the condyle", uk: "спереду від виростка", src: prompt, ref: "prompt §4.2"}
+  value.iz_criterion.posterior: {en: "posterior to the condyle", uk: "позаду виростка", src: proposed}
+  value.iz_criterion.not_identified: {en: "not identified", uk: "не ідентифіковано", src: proposed}
+  value.reference_method.condyle_centre_vertical: {en: "vertical of the oblique-sagittal image", uk: "вертикаль косо-сагітального зрізу", src: prompt, ref: "prompt §4.2"}
+  value.reference_method.eminence_slope_perpendicular: {en: "perpendicular to the eminence slope (Shaefer et al., 2012)", uk: "перпендикуляр до схилу горбка (Shaefer et al., 2012)", src: proposed}
+  value.reference_method.frankfort_perpendicular: {en: "perpendicular to the Frankfort horizontal", uk: "перпендикуляр до франкфуртської горизонталі", src: prompt, ref: "prompt §4.2"}
+  value.reference_method.none: {en: "none (no method could be computed)", uk: "немає (жоден метод не обчислено)", src: proposed}
+  value.disc_closed.pb_line_landmark.junction: {en: "junction of the posterior band with the retrodiscal tissue", uk: "з'єднання заднього потовщення з ретродискальною тканиною", src: prompt, ref: "prompt §4.2"}
+  value.disc_closed.per_slice.visibility.visible: {en: "visible", uk: "візуалізується", src: proposed}
+  value.disc_closed.per_slice.shaefer_reference_note.condylar_radius_unknown: {en: "Shaefer point: condylar radius unknown", uk: "точка Shaefer: радіус виростка невідомий", src: proposed}
+  value.disc_closed.per_slice.shaefer_reference_note.perpendicular_misses_condyle: {en: "Shaefer point: the perpendicular misses the condyle", uk: "точка Shaefer: перпендикуляр не перетинає виросток", src: proposed}
+  value.disc_closed.per_slice.shaefer_reference_note.perpendicular_meets_condyle_below_its_centre: {en: "Shaefer point: the perpendicular meets the condyle below its centre", uk: "точка Shaefer: перпендикуляр перетинає виросток нижче його центру", src: proposed}
+  value.slice_role.lateral: {en: "lateral", uk: "латеральний", src: proposed}
+  value.slice_role.central: {en: "central", uk: "центральний", src: proposed}
+  value.slice_role.medial: {en: "medial", uk: "медіальний", src: proposed}
+  value.slice_role.coronal: {en: "coronal", uk: "корональний", src: proposed}
+  value.slice_role.other: {en: "other", uk: "інший", src: proposed}
+
+  # ---------------------------------------------------------------- open mouth, direction, morphology
+  value.reduction.yes: {en: "present", uk: "є", src: prompt, ref: "prompt §4.3"}
+  value.reduction.no: {en: "absent", uk: "немає", src: prompt, ref: "prompt §4.3"}
+  value.reduction.stuck: {en: "stuck disc (adhesion)", uk: "фіксований диск (stuck disc, адгезія)", src: prompt, ref: "prompt §4.3"}
+  value.ddwor_subtype.with_limited_opening: {en: "with limited opening", uk: "з обмеженням відкривання", src: answers, ref: "answers 2026-10-29, question 6", dctmd: true}
+  value.ddwor_subtype.without_limited_opening: {en: "without limited opening", uk: "без обмеження відкривання", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.ddwor_subtype.unknown: {en: "unknown (needs clinical data)", uk: "невідомо (потрібні клінічні дані)", src: proposed}
+  value.disc_open.opening_adequacy.not_open: {en: "not taken as open (translation below the minimum)", uk: "серія не вважається відкритою (трансляція нижче мінімальної)", src: proposed}
+  value.disc_open.opening_adequacy.less_than_apex: {en: "short of the apex", uk: "не досягає вершини", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.disc_open.opening_adequacy.to_apex: {en: "to the apex", uk: "до вершини", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.disc_open.opening_adequacy.beyond_apex: {en: "beyond the apex", uk: "за вершину", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.disc_open.mouth_state_source.description_tokens: {en: "series description", uk: "опис серії", src: proposed}
+  value.disc_open.mouth_state_source.acquisition_order: {en: "order of acquisition (low confidence)", uk: "порядок отримання серій (низька впевненість)", src: proposed}
+  value.disc_open.mouth_state_source.image_translation: {en: "condylar translation on the images", uk: "трансляція виростка на зображеннях", src: proposed}
+  value.disc_open.mouth_state_source.user_confirmed: {en: "confirmed by the clinician", uk: "підтверджено лікарем", src: proposed}
+  value.sagittal_component.none: {en: "none", uk: "немає", src: proposed}
+  value.sagittal_component.anterior: {en: "anterior", uk: "переднє", src: prompt, ref: "prompt §4.4"}
+  value.sagittal_component.posterior: {en: "posterior", uk: "заднє", src: prompt, ref: "prompt §4.4"}
+  value.ml_component.none: {en: "none", uk: "немає", src: proposed}
+  value.ml_component.lateral: {en: "lateral", uk: "латеральне", src: prompt, ref: "prompt §4.4"}
+  value.ml_component.medial: {en: "medial", uk: "медіальне", src: prompt, ref: "prompt §4.4"}
+  value.direction.extent.complete: {en: "complete", uk: "повне", src: prompt, ref: "prompt §4.4"}
+  value.direction.extent.partial: {en: "partial (only the lateral or the medial part of the disc)", uk: "часткове (лише латеральна або медіальна частина диска)", src: prompt, ref: "prompt §4.4"}
+  value.morphology.category.biconcave: {en: "biconcave (normal)", uk: "двоввігнута (норма)", src: prompt, ref: "prompt §4.5"}
+  value.morphology.category.biplanar: {en: "biplanar", uk: "двоплощинна", src: prompt, ref: "prompt §4.5"}
+  value.morphology.category.hemiconvex: {en: "hemiconvex (thickened posterior pole)", uk: "напівопукла (потовщення заднього полюса)", src: prompt, ref: "prompt §4.5"}
+  value.morphology.category.biconvex: {en: "biconvex", uk: "двоопукла", src: prompt, ref: "prompt §4.5"}
+  value.morphology.category.folded: {en: "folded", uk: "складена", src: prompt, ref: "prompt §4.5"}
+  value.morphology.category.not_identifiable: {en: "not identifiable / amorphous", uk: "не ідентифікується/аморфна", src: prompt, ref: "prompt §4.5"}
+
+  # ---------------------------------------------------------------- translation, effusion, marrow, bone
+  value.condyle_mobility.translation_category.less_than_apex: {en: "short of the apex", uk: "не досягає вершини", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.condyle_mobility.translation_category.to_apex: {en: "to the apex", uk: "до вершини", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.condyle_mobility.translation_category.beyond_apex: {en: "beyond the apex", uk: "за вершину", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.condyle_mobility.mobility.less_than_apex: {en: "short of the apex", uk: "не досягає вершини", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.condyle_mobility.mobility.to_apex: {en: "to the apex", uk: "до вершини", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.condyle_mobility.mobility.beyond_apex: {en: "beyond the apex", uk: "за вершину", src: answers, ref: "answers 2026-10-29, question 6, rule 1"}
+  value.effusion.rdc_tmd.absent: {en: "absent", uk: "відсутній", src: proposed, dctmd: true}
+  value.effusion.rdc_tmd.slight: {en: "slight", uk: "незначний", src: proposed, dctmd: true}
+  value.effusion.rdc_tmd.frank: {en: "frank", uk: "явний", src: proposed, dctmd: true}
+  value.effusion.larheim.none_or_minimal: {en: "none or minimal", uk: "відсутній або мінімальний", src: proposed, dctmd: true}
+  value.effusion.larheim.moderate: {en: "moderate", uk: "помірний", src: prompt, ref: "prompt §4.7", dctmd: true}
+  value.effusion.larheim.marked: {en: "marked", uk: "виражений", src: prompt, ref: "prompt §4.7", dctmd: true}
+  value.effusion.larheim.extensive: {en: "extensive", uk: "значний", src: proposed, dctmd: true}
+  value.effusion.binary.present: {en: "yes", uk: "так", src: proposed}
+  value.effusion.binary.absent: {en: "no", uk: "ні", src: proposed}
+  value.effusion.grading_basis.reference_sequence: {en: "reference sequence (T2 or T2 FS)", uk: "еталонна послідовність (T2 або T2 FS)", src: proposed}
+  value.effusion.grading_basis.non_reference_sequence: {en: "non-reference sequence (STIR or PD FS): RDC/TMD levels and the binary value only", uk: "нееталонна послідовність (STIR або PD FS): лише рівні RDC/TMD і бінарне значення", src: proposed}
+  value.bone_marrow.category.normal: {en: "normal", uk: "норма", src: answers, ref: "answers 2026-10-29, stage (б)"}
+  value.bone_marrow.category.edema: {en: "bone marrow edema", uk: "набряк", src: answers, ref: "answers 2026-10-29, stage (б)", dctmd: true}
+  value.bone_marrow.category.sclerosis: {en: "bone marrow sclerosis", uk: "склероз", src: answers, ref: "answers 2026-10-29, stage (б)", dctmd: true}
+  value.bone_marrow.category.edema_and_sclerosis: {en: "edema + sclerosis", uk: "набряк + склероз", src: answers, ref: "answers 2026-10-29, stage (б)"}
+  value.osseous_finding.type.flattening: {en: "flattening", uk: "сплощення", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.osseous_finding.type.subcortical_sclerosis_local: {en: "subcortical sclerosis (local)", uk: "локальний субкортикальний склероз", src: answers, ref: "answers 2026-10-29, 4.9", dctmd: true}
+  value.osseous_finding.type.generalized_sclerosis: {en: "generalized sclerosis", uk: "генералізований склероз", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.osseous_finding.type.surface_erosion: {en: "surface erosion", uk: "ерозія поверхні", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.osseous_finding.type.osteophyte: {en: "osteophyte", uk: "остеофіт", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.osseous_finding.type.subcortical_pseudocyst: {en: "subcortical pseudocyst", uk: "субкортикальна псевдокіста", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.osseous_finding.type.condylar_resorption: {en: "condylar resorption", uk: "резорбція виростка", src: prompt, ref: "prompt §4.9"}
+  value.osseous_finding.type.condylar_hyperplasia: {en: "condylar hyperplasia", uk: "гіперплазія виростка", src: prompt, ref: "prompt §4.9"}
+  value.osseous_finding.type.eminence_or_fossa_shape_change: {en: "change in the shape of the eminence or fossa", uk: "зміна форми горбка або ямки", src: proposed}
+  value.osseous_finding.type.loose_body: {en: "loose body", uk: "вільне тіло", src: proposed}
+  value.osseous_finding.location.condyle: {en: "condyle", uk: "виросток", src: terminology, ref: "clinical-definitions, Terminology"}
+  value.osseous_finding.location.fossa: {en: "glenoid fossa", uk: "суглобова ямка", src: terminology, ref: "clinical-definitions, Terminology"}
+  value.osseous_finding.location.eminence: {en: "articular eminence", uk: "суглобовий горбок", src: terminology, ref: "clinical-definitions, Terminology"}
+  value.osseous.djd_category.normal: {en: "normal", uk: "норма", src: answers, ref: "answers 2026-10-29, stage (в)"}
+  value.osseous.djd_category.djd: {en: "degenerative joint disease (DJD)", uk: "дегенеративне захворювання суглоба", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.osseous.djd_category.indeterminate: {en: "indeterminate for DJD", uk: "невизначено щодо DJD", src: prompt, ref: "prompt §4.9"}
+  value.osseous.modality_basis.MRI_suspicion: {en: "MRI screening; CBCT needed", uk: "МРТ-скринінг, потрібна КПКТ", src: answers, ref: "answers 2026-10-29, stage (в)"}
+  value.osseous.modality_basis.CBCT: {en: "CBCT", uk: "КПКТ", src: prompt, ref: "prompt §4.9"}
+  value.osseous.modality_basis.CT: {en: "CT", uk: "КТ", src: prompt, ref: "prompt §4.9"}
+  value.retrodiscal.signal.normal: {en: "normal", uk: "норма", src: proposed}
+  value.retrodiscal.signal.increased_t2: {en: "increased on T2", uk: "підвищений на T2", src: proposed}
+  value.retrodiscal.signal.decreased: {en: "decreased", uk: "знижений", src: proposed}
+  value.condyle_fossa_position.method.pullinger_1985: {en: "Pullinger et al., 1985: (P − A)/(P + A) × 100", uk: "Pullinger et al., 1985: (P − A)/(P + A) × 100", src: proposed}
+  value.condyle_fossa_position.per_slice.category.anterior: {en: "anterior", uk: "передня", src: prompt, ref: "prompt §4.11"}
+  value.condyle_fossa_position.per_slice.category.concentric: {en: "concentric", uk: "концентрична", src: prompt, ref: "prompt §4.11"}
+  value.condyle_fossa_position.per_slice.category.posterior: {en: "posterior", uk: "задня", src: prompt, ref: "prompt §4.11"}
+  value.lateral_pterygoid.category.normal: {en: "normal", uk: "норма", src: proposed}
+  value.lateral_pterygoid.category.atrophy: {en: "atrophy", uk: "атрофія", src: prompt, ref: "prompt §4.12"}
+  value.lateral_pterygoid.category.fatty_infiltration: {en: "fatty infiltration", uk: "жирова інфільтрація", src: prompt, ref: "prompt §4.12"}
+  value.lateral_pterygoid.category.hypertrophy: {en: "hypertrophy", uk: "гіпертрофія", src: prompt, ref: "prompt §4.12"}
+
+  # ---------------------------------------------------------------- red flags, candidates, joint
+  value.red_flag.type.mass: {en: "mass", uk: "об'ємне утворення", src: prompt, ref: "prompt §4.13"}
+  value.red_flag.type.bone_destruction: {en: "bone destruction", uk: "деструкція кістки", src: prompt, ref: "prompt §4.13"}
+  value.red_flag.type.inflammatory_arthritis_signs: {en: "signs of inflammatory arthritis", uk: "ознаки запального артриту", src: prompt, ref: "prompt §4.13"}
+  value.red_flag.type.synovial_chondromatosis_loose_bodies: {en: "synovial chondromatosis (loose bodies)", uk: "синовіальний хондроматоз (вільні тіла)", src: prompt, ref: "prompt §4.13"}
+  value.red_flag.type.idiopathic_condylar_resorption: {en: "idiopathic condylar resorption", uk: "ідіопатична резорбція виростка", src: prompt, ref: "prompt §4.13"}
+  value.red_flag.type.fracture: {en: "fracture", uk: "перелом", src: prompt, ref: "prompt §4.13"}
+  value.red_flag.type.infection: {en: "infection", uk: "інфекція", src: prompt, ref: "prompt §4.13"}
+  value.red_flag.type.parotid_pathology: {en: "parotid pathology in the field of view", uk: "патологія привушної залози в полі зору", src: prompt, ref: "prompt §4.13"}
+  value.red_flag.type.atypical_appearance: {en: "atypical appearance", uk: "нетиповий вигляд", src: proposed}
+  value.red_flag.routing.radiologist: {en: "to the radiologist", uk: "до рентгенолога", src: prompt, ref: "prompt §4.13"}
+  value.candidate.diagnosis.DDwR: {en: "disc displacement with reduction (DDwR)", uk: "зміщення диска з вправленням", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.candidate.diagnosis.DDwoR: {en: "disc displacement without reduction (DDwoR)", uk: "зміщення диска без вправлення", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.candidate.diagnosis.DJD: {en: "degenerative joint disease (DJD)", uk: "дегенеративне захворювання суглоба", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.candidate.diagnosis.subluxation: {en: "subluxation", uk: "підвивих", src: terminology, ref: "clinical-definitions, Terminology", dctmd: true}
+  value.joint.laterality_method.tag: {en: "DICOM Laterality tag", uk: "тег DICOM Laterality", src: proposed}
+  value.joint.laterality_method.description: {en: "series description", uk: "опис серії", src: proposed}
+  value.joint.laterality_method.geometry_relative: {en: "geometry: the two joints compared", uk: "геометрія: порівняння двох суглобів", src: proposed}
+  value.joint.laterality_method.geometry_absolute: {en: "geometry: absolute position only (weak)", uk: "геометрія: лише абсолютне положення (слабка ознака)", src: proposed}
+  value.joint.laterality_method.user: {en: "entered by the clinician", uk: "вказав лікар", src: proposed}
+  value.joint.wilkes_imaging_estimate.status.assessed: {en: "assessed", uk: "оцінено", src: proposed}
+  value.joint.wilkes_imaging_estimate.status.not_implemented: {en: "not implemented yet", uk: "ще не реалізовано", src: proposed}
+  value.joint.wilkes_imaging_estimate.status.not_in_v1: {en: "not in version 1", uk: "не у версії 1", src: proposed}
+  value.joint.instrument_check.comparison.jma_chord_vs_mri_chord: {en: "JMA chord vs MRI chord of condylar translation", uk: "хорда JMA проти хорди МРТ (трансляція виростка)", src: proposed}
+  value.joint.instrument_check.result.instrument_discrepancy: {en: "instrument discrepancy", uk: "розбіжність з приладом", src: proposed}
+  value.joint.instrument_check.result.submaximal: {en: "MRI opening submaximal compared with JMA", uk: "відкривання на МРТ субмаксимальне порівняно з JMA", src: proposed}
+  value.joint.instrument_check.result.consistent: {en: "consistent", uk: "узгоджується", src: proposed}
+
+  # ---------------------------------------------------------------- status, study, series
+  value.finding_meta.status.assessed: {en: "assessed", uk: "оцінено", src: proposed}
+  value.finding_meta.status.not_implemented: {en: "not implemented yet", uk: "ще не реалізовано", src: proposed}
+  value.finding_meta.validation_status.research: {en: "research (not validated)", uk: "дослідницький (не валідований)", src: proposed}
+  value.finding_meta.validation_status.validated: {en: "validated", uk: "валідований", src: proposed}
+  value.evidence_item.kind.key_slice: {en: "key slice", uk: "ключовий зріз", src: proposed}
+  value.evidence_item.kind.overlay: {en: "overlay", uk: "накладення", src: proposed}
+  value.evidence_item.kind.measurement: {en: "measurement", uk: "вимірювання", src: proposed}
+  value.evidence_item.kind.series: {en: "series", uk: "серія", src: proposed}
+  value.rule_trace_item.rule_status.approved: {en: "approved", uk: "затверджене", src: proposed}
+  value.rule_trace_item.rule_status.provisional: {en: "provisional", uk: "попереднє", src: proposed}
+  value.review.status.pending: {en: "pending", uk: "очікує перегляду", src: proposed}
+  value.review.status.accepted: {en: "accepted", uk: "прийнято", src: proposed}
+  value.review.status.edited: {en: "edited by the clinician", uk: "змінено лікарем", src: proposed}
+  value.review.status.rejected: {en: "rejected", uk: "відхилено", src: proposed}
+  value.glossary.status.draft: {en: "draft, not approved by the clinician", uk: "чернетка, не затверджена лікарем", src: proposed}
+  value.glossary.status.approved: {en: "approved by the clinician", uk: "затверджено лікарем", src: proposed}
+  value.study.quality.status.diagnostic: {en: "diagnostic", uk: "діагностична", src: prompt, ref: "prompt §6"}
+  value.study.quality.status.limited: {en: "limited diagnostic", uk: "обмежено діагностична", src: prompt, ref: "prompt §6"}
+  value.study.quality.status.nondiagnostic: {en: "nondiagnostic", uk: "недіагностична", src: prompt, ref: "prompt §6"}
+  value.study.scanner.vendor.siemens: {en: "Siemens", uk: "Siemens", src: proposed}
+  value.study.scanner.vendor.ge: {en: "GE", uk: "GE", src: proposed}
+  value.study.scanner.vendor.philips: {en: "Philips", uk: "Philips", src: proposed}
+  value.study.scanner.vendor.canon: {en: "Canon", uk: "Canon", src: proposed}
+  value.study.scanner.vendor.united_imaging: {en: "United Imaging", uk: "United Imaging", src: proposed}
+  value.study.scanner.vendor.fujifilm: {en: "Fujifilm", uk: "Fujifilm", src: proposed}
+  value.study.scanner.vendor.other: {en: "other", uk: "інший", src: proposed}
+  value.sequence_class.PD: {en: "PD", uk: "PD", src: proposed}
+  value.sequence_class.T1: {en: "T1", uk: "T1", src: proposed}
+  value.sequence_class.T2: {en: "T2", uk: "T2", src: proposed}
+  value.sequence_class.STIR: {en: "STIR", uk: "STIR", src: proposed}
+  value.sequence_class.GRE: {en: "GRE", uk: "GRE", src: proposed}
+  value.sequence_class.FLAIR: {en: "FLAIR", uk: "FLAIR", src: proposed}
+  value.sequence_class.IR_other: {en: "other inversion recovery", uk: "інша послідовність з інверсією-відновленням", src: proposed}
+  value.plane.sagittal: {en: "sagittal", uk: "сагітальна", src: proposed}
+  value.plane.oblique_sagittal: {en: "oblique sagittal", uk: "косо-сагітальна", src: proposed}
+  value.plane.coronal: {en: "coronal", uk: "корональна", src: proposed}
+  value.plane.oblique_coronal: {en: "oblique coronal", uk: "косо-корональна", src: proposed}
+  value.plane.axial: {en: "axial", uk: "аксіальна", src: proposed}
+  value.plane.oblique_axial: {en: "oblique axial", uk: "косо-аксіальна", src: proposed}
+  value.plane.oblique_ambiguous: {en: "oblique, ambiguous (beyond 35°)", uk: "коса, неоднозначна (понад 35°)", src: proposed}
+  value.plane.mixed: {en: "mixed", uk: "змішана", src: proposed}
+  value.series_brief.side.R: {en: "right", uk: "правий", src: proposed}
+  value.series_brief.side.L: {en: "left", uk: "лівий", src: proposed}
+  value.series_brief.side.bilateral: {en: "both joints", uk: "обидва суглоби", src: proposed}
+  value.series_brief.mouth_state.closed: {en: "closed", uk: "закритий", src: proposed}
+  value.series_brief.mouth_state.open: {en: "open", uk: "відкритий", src: proposed}
+  value.series_brief.mouth_state.intermediate: {en: "intermediate", uk: "проміжний", src: proposed}
+  value.series_brief.mouth_state.cine: {en: "cine (stepwise opening)", uk: "cine (покрокове відкривання)", src: proposed}
+
+  # ---------------------------------------------------------------- reason codes
+  # composite codes "prefix:detail": the prefix's {detail} is the translated detail code
+  # (param_pending: the parameter's name as it is)
+  reason.param_pending: {en: "parameter awaiting the clinician's value: {detail}", uk: "параметр чекає значення від лікаря: {detail}", src: proposed}
+  reason.series_not_processed: {en: "series not processed: {detail}", uk: "серію не оброблено: {detail}", src: proposed}
+  reason.not_assessed: {en: "not assessed: {detail}", uk: "не оцінено: {detail}", src: proposed}
+  reason.series_gate: {en: "a series failed the quality gate: {detail}", uk: "серія не пройшла ворота якості: {detail}", src: proposed}
+  reason.angles_not_assessable_aspect_unknown: {en: "angles not assessable: the pixel aspect of this 2D export is unknown", uk: "кути не можна оцінити: співвідношення сторін пікселя цього 2D-експорту невідоме", src: proposed}
+  reason.apex_or_condyle_not_identified: {en: "eminence apex or condyle not identified", uk: "вершину горбка або виросток не ідентифіковано", src: proposed}
+  reason.aspect_assumed_square: {en: "2D export: square pixels assumed (wider angle band; enters no acceptance criterion)", uk: "2D-експорт: пікселі прийнято квадратними (ширша смуга кутів; не входить у критерії прийняття)", src: proposed}
+  reason.borderline: {en: "borderline angle", uk: "межовий кут", src: proposed}
+  reason.borderline_methods_disagree: {en: "borderline angle: the 12:00 methods disagree", uk: "межовий кут: методи відліку 12:00 розходяться", src: proposed}
+  reason.both_joints_in_plane: {en: "both joints in one image", uk: "обидва суглоби на одному зображенні", src: proposed}
+  reason.clinical_data_older_than_limit_ignored: {en: "clinical data older than the limit are not used", uk: "клінічні дані, старші за допустимий термін, не використано", src: proposed}
+  reason.clinical_data_unavailable: {en: "no clinical data", uk: "клінічних даних немає", src: answers, ref: "answers 2026-10-29, assumption 2"}
+  reason.closed_position_not_established: {en: "closed-mouth disc position not established", uk: "позицію диска при закритому роті не встановлено", src: proposed}
+  reason.cross_series_mismatch: {en: "the cross-series check found a mismatch in the series group", uk: "міжсерійна звірка виявила розбіжність у групі серій", src: proposed}
+  reason.disc_motion_unknown: {en: "disc motion unknown (a stuck disc is not excluded)", uk: "рух диска невідомий (фіксований диск не виключено)", src: proposed}
+  reason.drace_borderline: {en: "close to 12:00 ± 10° (Drace & Enzmann)", uk: "близько до межі «12:00 ± 10°» (Drace & Enzmann)", src: proposed}
+  reason.dynamic_series: {en: "dynamic series", uk: "динамічна серія", src: proposed}
+  reason.edema_and_sclerosis: {en: "edema + sclerosis", uk: "набряк + склероз", src: decision, ref: "decision 2026-10-31, item 7"}
+  reason.edema_not_assessable: {en: "edema not assessable", uk: "набряк не можна оцінити", src: proposed}
+  reason.edema_not_assessed: {en: "edema not assessed", uk: "набряк не оцінено", src: proposed}
+  reason.edema_on_t2_without_fat_suppression: {en: "edema only on T2 without fat suppression", uk: "набряк лише на T2 без жиропригнічення", src: proposed}
+  reason.edema_on_t2_without_fat_suppression_reduced_confidence: {en: "edema on T2 without fat suppression: reduced confidence", uk: "набряк на T2 без жиропригнічення: знижена впевненість", src: proposed}
+  reason.effusion_criteria_disagree: {en: "the effusion criteria disagree", uk: "критерії випоту розходяться", src: proposed}
+  reason.effusion_fallback_criterion: {en: "fallback effusion criterion (Westesson & Brooks, 1992)", uk: "запасний критерій випоту (Westesson & Brooks, 1992)", src: proposed}
+  reason.effusion_image_criterion_not_available: {en: "the image criterion of effusion is not available", uk: "критерій випоту за зображенням недоступний", src: proposed}
+  reason.eminence_apex_not_anterior_to_roof: {en: "eminence apex not anterior to the fossa roof", uk: "вершина горбка не спереду від даху ямки", src: proposed}
+  reason.eminence_in_fov_not_checked: {en: "eminence apex in the field of view not checked", uk: "наявність вершини горбка в полі зору не перевірено", src: proposed}
+  reason.feature_size_missing: {en: "feature size missing", uk: "немає розміру ознаки", src: proposed}
+  reason.fewer_than_3_slices: {en: "fewer than 3 slices", uk: "менше 3 зрізів", src: answers, ref: "answers 2026-10-29, quality gates"}
+  reason.fewer_than_3_slices_on_this_joint: {en: "fewer than 3 slices through this joint", uk: "менше 3 зрізів через цей суглоб", src: proposed}
+  reason.field_strength_unknown: {en: "field strength unknown", uk: "поле невідоме", src: proposed}
+  reason.field_strength_unvalidated: {en: "field strength not validated (not 1.5 T or 3 T)", uk: "поле не валідоване (не 1,5 Т і не 3 Т)", src: proposed}
+  reason.fossa_roof_not_above_condyle_centre: {en: "fossa roof not above the condylar centre", uk: "дах ямки не вище центру виростка", src: proposed}
+  reason.grade_not_determined: {en: "grade not determined", uk: "ступінь не визначено", src: proposed}
+  reason.incomplete_coverage: {en: "not every third of the joint (lateral, central, medial) assessed", uk: "оцінено не всі третини суглоба (латеральну, центральну, медіальну)", src: proposed}
+  reason.inplane_pixel_gt_0_7mm: {en: "in-plane pixel > 0.7 mm", uk: "піксель у площині > 0,7 мм", src: answers, ref: "answers 2026-10-29, quality gates"}
+  reason.instrument_data_absent_or_older_than_limit: {en: "instrument data absent or older than the limit", uk: "інструментальних даних немає або вони старші за допустимий термін", src: proposed}
+  reason.jma_comparison_not_enabled: {en: "JMA comparison disabled (no export parser yet)", uk: "звірку з JMA вимкнено (парсера експорту ще немає)", src: proposed}
+  reason.large_effusion_with_marrow_change: {en: "marked/extensive effusion with a change in the marrow signal", uk: "marked/extensive випіт разом зі зміною сигналу мозку", src: decision, ref: "decision 2026-10-31, item 7"}
+  reason.large_fov_face_risk: {en: "large field of view: the face may be visible", uk: "велике поле зору: може бути видно обличчя", src: proposed}
+  reason.larheim_needs_t2_or_t2_fs: {en: "Larheim grades only on T2 or T2 FS", uk: "ступені Larheim — лише на T2 або T2 FS", src: proposed}
+  reason.lateral_slice_normal_variant_possible: {en: "displacement on the most lateral slice only, with a small angle: possibly a normal variant (Rammelsberg et al., 1997)", uk: "зміщення лише на крайньому латеральному зрізі з малим кутом: можливий варіант норми (Rammelsberg et al., 1997)", src: proposed}
+  reason.laterality_not_confirmed: {en: "side not confirmed by the clinician", uk: "бік не підтверджено лікарем", src: proposed}
+  reason.loose_body: {en: "loose calcified bodies", uk: "вільні кальциновані тіла", src: decision, ref: "decision 2026-10-31, item 7"}
+  reason.loose_calcified_body: {en: "loose calcified bodies", uk: "вільні кальциновані тіла", src: decision, ref: "decision 2026-10-31, item 7"}
+  reason.marked_or_extensive_effusion_with_marrow_change: {en: "marked/extensive effusion with a change in the marrow signal", uk: "marked/extensive випіт разом зі зміною сигналу мозку", src: decision, ref: "decision 2026-10-31, item 7"}
+  reason.marrow_edema_and_sclerosis: {en: "edema + sclerosis", uk: "набряк + склероз", src: decision, ref: "decision 2026-10-31, item 7"}
+  reason.marrow_sequences_missing: {en: "sequences for the marrow missing", uk: "бракує послідовностей для кісткового мозку", src: proposed}
+  reason.mixed_criteria: {en: "only one of the two criteria is met", uk: "виконано лише один із двох критеріїв", src: prompt, ref: "prompt §4.2"}
+  reason.ml_component_not_assessed: {en: "mediolateral component not assessed", uk: "медіально-латеральну компоненту не оцінено", src: proposed}
+  reason.mm_scale_not_trusted: {en: "millimetre scale not confirmed", uk: "міліметровий масштаб не підтверджено", src: proposed}
+  reason.most_severe_not_in_two_orientations: {en: "the most severe finding is not visible in two orientations", uk: "найвираженіша знахідка не видна у двох орієнтаціях", src: proposed}
+  reason.mouth_state_inferred_from_order: {en: "mouth position inferred from the order of acquisition", uk: "позицію рота визначено за порядком отримання серій", src: proposed}
+  reason.mouth_state_not_confirmed: {en: "mouth position not confirmed", uk: "позицію рота не підтверджено", src: proposed}
+  reason.mouth_state_unknown: {en: "mouth position unknown", uk: "позиція рота невідома", src: proposed}
+  reason.mri_opening_submaximal_vs_jma: {en: "MRI opening submaximal compared with JMA", uk: "відкривання на МРТ субмаксимальне порівняно з JMA", src: proposed}
+  reason.mri_screening_only: {en: "MRI screening; CBCT needed", uk: "МРТ-скринінг, потрібна КПКТ", src: answers, ref: "answers 2026-10-29, stage (в)"}
+  reason.mri_translation_exceeds_recorded_maximum: {en: "MRI translation exceeds the recorded maximum", uk: "трансляція на МРТ перевищує записаний максимум", src: proposed}
+  reason.multiple_scanners_in_study: {en: "several scanners in one study", uk: "кілька апаратів в одному дослідженні", src: proposed}
+  reason.no_assessable_slice: {en: "no assessable slice", uk: "немає зрізу, який можна оцінити", src: proposed}
+  reason.no_closed_pd_or_t1_sagittal: {en: "no closed-mouth sagittal PD or T1", uk: "немає сагітальної PD або T1 при закритому роті", src: proposed}
+  reason.no_closed_sagittal_series: {en: "no closed-mouth sagittal series", uk: "немає сагітальної серії при закритому роті", src: proposed}
+  reason.no_coronal: {en: "no coronal series", uk: "немає корональної серії", src: proposed}
+  reason.no_fluid_sensitive_closed_series: {en: "no fluid-sensitive closed-mouth series (T2, T2 FS, STIR or PD FS)", uk: "немає рідинно-чутливої серії при закритому роті (T2, T2 FS, STIR або PD FS)", src: proposed}
+  reason.no_gradable_feature: {en: "no feature to grade", uk: "немає ознаки для визначення ступеня", src: proposed}
+  reason.no_joint_with_closed_pd_t1_sagittal: {en: "no joint with a closed-mouth sagittal PD/T1", uk: "немає суглоба із сагітальною PD/T1 при закритому роті", src: proposed}
+  reason.no_model_yet: {en: "no model yet", uk: "моделі ще немає", src: proposed}
+  reason.no_open_mouth_sagittal: {en: "no open-mouth sagittal series", uk: "немає сагітальної серії з відкритим ротом", src: proposed}
+  reason.no_open_mouth_series: {en: "no open-mouth series", uk: "немає серії з відкритим ротом", src: answers, ref: "answers 2026-10-29, quality gates"}
+  reason.non_reduction_may_reflect_submaximal_opening: {en: "non-reduction may reflect submaximal opening: the image cannot tell «did not open» from «cannot open because of a lock»", uk: "невправлення може відображати неповне відкривання: за зображенням не відрізнити «пацієнт не відкрив» від «не може відкрити через блок»", src: proposed}
+  reason.non_reference_sequence_only: {en: "only a non-reference sequence (no T2)", uk: "лише нееталонна послідовність (немає T2)", src: proposed}
+  reason.not_before_stage_b: {en: "not before stage (b)", uk: "не раніше етапу (б)", src: decision, ref: "decision 2026-10-31, item 7"}
+  reason.not_planned: {en: "not planned", uk: "не заплановано", src: proposed}
+  reason.open_mouth_disc_not_identified: {en: "open-mouth disc position not established", uk: "позицію диска при відкритому роті не встановлено", src: proposed}
+  reason.opening_not_established: {en: "opening not established", uk: "відкривання не встановлено", src: proposed}
+  reason.opening_not_standardized_unknown: {en: "opening not standardised; its size in mm unknown", uk: "відкривання не стандартизоване і в мм невідоме", src: answers, ref: "answers 2026-11-03, item 4"}
+  reason.orientation_contradicts_anatomy: {en: "orientation contradicts anatomy", uk: "орієнтація суперечить анатомії", src: proposed}
+  reason.orientation_not_checked: {en: "orientation not checked (landmarks missing)", uk: "орієнтацію не перевірено (немає орієнтирів)", src: proposed}
+  reason.pb_tangent_line_disagrees: {en: "the line to the posterior band and its tangent disagree", uk: "лінія до заднього потовщення і дотична до нього розходяться", src: proposed}
+  reason.pixel_spacing_missing: {en: "pixel size missing", uk: "розмір пікселя відсутній", src: proposed}
+  reason.pixel_spacing_unknown: {en: "pixel size unknown: no millimetres", uk: "розмір пікселя невідомий: міліметрів немає", src: proposed}
+  reason.plane_obliquity_gt_35deg: {en: "plane obliquity beyond 35°", uk: "косість площини понад 35°", src: proposed}
+  reason.posterior_displacement_candidate: {en: "possible posterior displacement", uk: "можливе заднє зміщення", src: proposed}
+  reason.primary_method_not_computable: {en: "the primary 12:00 method cannot be computed", uk: "основний метод відліку 12:00 не обчислюється", src: proposed}
+  reason.red_flags_not_assessed: {en: "red flags not assessed", uk: "червоні прапорці не оцінювалися", src: proposed}
+  reason.reduction_not_assessable: {en: "reduction not assessable", uk: "вправлення не можна оцінити", src: prompt, ref: "prompt §4.3"}
+  reason.reference_methods_conflict: {en: "the 12:00 methods conflict near 11:30", uk: "методи відліку 12:00 суперечать один одному біля 11:30", src: proposed}
+  reason.reference_methods_disagree: {en: "the 12:00 methods disagree", uk: "методи відліку 12:00 розходяться", src: proposed}
+  reason.repeated_acquisition: {en: "repeated acquisition", uk: "повторне сканування", src: proposed}
+  reason.research_parameter: {en: "research parameter", uk: "дослідницький параметр", src: prompt, ref: "prompt §4.11"}
+  reason.sclerosis_not_assessable: {en: "sclerosis not assessable", uk: "склероз не можна оцінити", src: proposed}
+  reason.sclerosis_not_assessed: {en: "sclerosis not assessed", uk: "склероз не оцінено", src: proposed}
+  reason.secondary_method_not_computable: {en: "the secondary 12:00 method cannot be computed", uk: "допоміжний метод відліку 12:00 не обчислюється", src: proposed}
+  reason.sequence_class_conflict: {en: "sequence type conflict (tags vs description)", uk: "суперечність типу послідовності (теги проти опису)", src: proposed}
+  reason.sequence_missing_for_marrow: {en: "a sequence needed for the marrow is missing", uk: "бракує послідовності для оцінки кісткового мозку", src: proposed}
+  reason.series_not_processed_cross_series_mismatch: {en: "a series was not processed: the cross-series check found a mismatch", uk: "серію не оброблено: міжсерійна звірка виявила розбіжність", src: proposed}
+  reason.series_not_processed_orientation_contradicts_anatomy: {en: "a series was not processed: its orientation contradicts anatomy", uk: "серію не оброблено: її орієнтація суперечить анатомії", src: proposed}
+  reason.series_not_processed_orientation_not_checked: {en: "a series was not processed: its orientation was not checked", uk: "серію не оброблено: її орієнтацію не перевірено", src: proposed}
+  reason.series_without_cross_series_partner: {en: "a series without a partner for the cross-series check", uk: "серія без партнера для міжсерійної звірки", src: proposed}
+  reason.side_conflict: {en: "side conflict", uk: "суперечність щодо боку", src: proposed}
+  reason.side_conflict_blocks_report: {en: "side conflict: no report until the side is confirmed", uk: "суперечність щодо боку: звіту немає, доки бік не підтверджено", src: proposed}
+  reason.side_from_absolute_position: {en: "side from the absolute position only", uk: "бік визначено лише за абсолютним положенням", src: proposed}
+  reason.side_unknown: {en: "side unknown", uk: "бік невідомий", src: proposed}
+  reason.sideways_displacement: {en: "sideways (lateral or medial) displacement", uk: "бічне (латеральне або медіальне) зміщення", src: proposed}
+  reason.single_joint: {en: "only one joint", uk: "лише один суглоб", src: proposed}
+  reason.single_joint_or_side_unresolved: {en: "only one joint, or a side not resolved", uk: "лише один суглоб або бік не визначено", src: proposed}
+  reason.slice_thickness_gt_3_5mm: {en: "slice thickness > 3.5 mm", uk: "товщина зрізу > 3,5 мм", src: answers, ref: "answers 2026-10-29, quality gates"}
+  reason.stuck_disc_suspected: {en: "stuck disc suspected", uk: "підозра на фіксований диск", src: proposed}
+  reason.translation_below_minimum: {en: "condylar translation below the minimum: the series is not taken as open", uk: "трансляція виростка нижче мінімальної: серія не вважається відкритою", src: proposed}
+  reason.translation_category_not_assessable: {en: "translation category not established", uk: "категорію трансляції не встановлено", src: proposed}
+  reason.translation_not_available: {en: "translation not available", uk: "трансляції немає", src: proposed}
+  reason.translation_not_measured: {en: "translation not measured", uk: "трансляцію не виміряно", src: proposed}
+  reason.vendor_unvalidated: {en: "manufacturer not validated", uk: "виробник не валідований", src: proposed}
+
+  # ---------------------------------------------------------------- fixed English texts of the findings
+  text.intended_use: {en: "Research use only — not for clinical decision-making", uk: "Лише для досліджень — не для прийняття клінічних рішень", src: proposed}
+  text.wilkes_label: {en: "imaging-based estimate", uk: "оцінка лише за зображеннями", src: proposed}
+  text.note_intermittent_locking: {en: "Intermittent locking is a clinical criterion; not assessed.", uk: "Інтермітивний блок — клінічний критерій; не оцінювався.", src: proposed}
+  text.note_ddwor_subtype: {en: "Subtype needs clinical data (max assisted opening incl. vertical overlap).", uk: "Підтип потребує клінічних даних (максимальне відкривання з допомогою, включно з вертикальним перекриттям).", src: proposed}
+  text.note_subluxation: {en: "Subluxation is a clinical diagnosis.", uk: "Підвивих — клінічний діагноз.", src: proposed}
+  text.basis_mri: {en: "MRI", uk: "МРТ", src: proposed}
+  text.basis_mri_screening: {en: "MRI screening; CBCT needed", uk: "МРТ-скринінг, потрібна КПКТ", src: answers, ref: "answers 2026-10-29, stage (в)"}
+  text.basis_hypermobility: {en: "MRI shows hypermobility only", uk: "МРТ показує лише гіпермобільність", src: prompt, ref: "prompt §4.14"}
+  text.basis_cbct: {en: "CBCT", uk: "КПКТ", src: prompt, ref: "prompt §4.9"}
+  text.basis_ct: {en: "CT", uk: "КТ", src: prompt, ref: "prompt §4.9"}

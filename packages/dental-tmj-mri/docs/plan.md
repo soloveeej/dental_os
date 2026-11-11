@@ -225,6 +225,14 @@ time. These are estimates, not commitments; they depend mostly on when data owne
 - **Risks:** automation bias (risk R8); terminology errors in translation; overlay misaligned
   with the slice.
 - **Effort:** 2–3 sessions; CPU.
+- **Status 2026-11-11:** part 1 done (ADR-0020) — `tmjmri report`: the text and HTML report in
+  Ukrainian and English from the findings, evidence first, every item with its rules, the full
+  rule trace; the glossary with the source of each Ukrainian term (draft); a code without a
+  word stops the report; a draft until the review is done and every side confirmed (assumption
+  39); synthetic findings labelled (findings 0.8.0). Left for the gate: the clinician's
+  approval of the glossary; rule traces of the two categories that come from criterion
+  functions (condylar translation, position in the fossa); key-slice images and overlays
+  (after stage (а)); the viewer with accept / reject per item and the local audit log.
 
 ### Stage V — external and silent validation (prompt stage 6)
 

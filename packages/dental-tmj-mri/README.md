@@ -13,13 +13,14 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 of the monorepo `dental_os` (decision 2026-11-08, item 5); there is no separate repository.
 Commits for it carry the prefix `tmj:`.
 
-## Status: stage 1, part A (2026-11-08)
+## Status: stage 1, part A; stage R, part 1 (2026-11-11)
 
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
 (`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
 (ADR-0011) and the decisions of 2026-11-05 to 2026-11-10 (ADR-0012 to ADR-0019)
-applied. Done, with tests (358 passing on Python 3.11 with the locked versions and on 3.13):
+applied; the report generator of stage R built (ADR-0020). Done, with tests (376 passing on
+Python 3.11 with the locked versions and on 3.13):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -54,6 +55,15 @@ applied. Done, with tests (358 passing on Python 3.11 with the locked versions a
   size, with no angle unless its raster is proportional to the matrix; their angles assume
   square pixels (band 7°) and they enter no acceptance criterion. A NIfTI whose qform and sform
   have opposite handedness is not processed.
+- **Human-readable report** (stage R, part 1, ADR-0020; `tmjmri report`): text and HTML in
+  Ukrainian and English from `tmj_findings.json`, the single source of truth; per item the
+  measurements and evidence first, then the system's result, status, reasons and rules; the
+  whole rule trace with its sources; the fixed blocks on every report. Every word comes from a
+  glossary (`report/glossary.yaml`) that names where each Ukrainian term was taken from —
+  verbatim from the clinician's texts or proposed by us — and stays a draft until he approves
+  it; a code without a word stops the report. A report is a draft (banner, watermark on every
+  page) until the review is accepted by a named reviewer and every side is confirmed; rejected
+  findings get no report; synthetic findings say so (findings 0.8.0).
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
   affine registration to a whole-head template with the two joint boxes defined once on the
   temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
@@ -64,14 +74,14 @@ applied. Done, with tests (358 passing on Python 3.11 with the locked versions a
 - **Reformatting** of 3D series onto (oblique) sagittal / coronal planes given the condyle axis
   (`ingest/reformat.py`).
 
-- **Clinical definitions v2.7** (`docs/clinical-definitions.md`), approved by the clinician on
+- **Clinical definitions v2.10** (`docs/clinical-definitions.md`), approved by the clinician on
   2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010), clarification 3
   of 2026-11-03 (ADR-0011: Table 2 of Ahmad & Schiffman 2016 as the source of the disc and
   binary-effusion definitions), the safety metric of 2026-11-05 and 2026-11-06 and the rule
   for a missing pixel size (ADR-0012, ADR-0013), the 7° band for square pixels assumed
   (ADR-0014), the amendments
   of 2026-10-29 and literature checks of 2026-10-30, 2026-10-31 and 2026-11-05.
-- **Rule engine**: `src/tmjmri/rules/tmj_rules.yaml` (rules 0.5.0) — 11 decision tables, 92
+- **Rule engine**: `src/tmjmri/rules/tmj_rules.yaml` (rules 0.6.0) — 11 decision tables, 92
   rules, every rule sourced; load-time proof that every input combination is covered and no
   rule is shadowed; no pending [PARAM]; preliminary values marked `provisional`; the
   configuration's SHA-256 and the provisional parameters are written into every report.
@@ -96,8 +106,9 @@ applied. Done, with tests (358 passing on Python 3.11 with the locked versions a
   descriptors, optional OCR of burned-in text; **conversion** to NIfTI with technical-only
   sidecars, localizers and large-FOV series skipped (`tmjmri convert`).
 
-Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′); report text,
-overlays and viewer (stage R, ADR-0007); image-based quality checks (motion, metal, SNR,
+Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′); the
+clinician's approval of the report glossary, key-slice images, overlays and the viewer (stage R,
+ADR-0007, ADR-0020); image-based quality checks (motion, metal, SNR,
 cropped FOV); the instrument-data comparison (implemented, disabled until a JMA parser and a
 real export exist); the protocol-audit tool for partner centres; an import of a real cohort
 (none received). Plan: `docs/plan.md`; gate records and §14 self-checks: `docs/gates/`.
@@ -122,6 +133,7 @@ tmjmri convert    <one_study_dir> --out nifti/ [--include-all]   # LOCAL use: no
 tmjmri rules-check
 tmjmri validate   findings|flags|clinical_input|series_inventory|data_card|model_card <file.json>
 tmjmri examples   --out examples/
+tmjmri report     <tmj_findings.json> --out <dir>    # report.uk.html, report.en.html, findings + report_text
 tmjmri dataset list                                   # packaged manifests
 tmjmri dataset lint   <manifest.yaml>
 tmjmri dataset import <manifest.yaml|id> <source_dir> --out <out_dir> [--ocr [--ocr-review]] [--no-convert]
@@ -151,9 +163,10 @@ is printed; `--debug` shows the traceback on this machine), 8 = the delivered ve
 quarantined (identifying data in the source DICOM files of a DUA dataset; record and a draft
 notice to the owner in `<out_dir>/<id>.quarantine.private/`); `dataset export` 1 = the
 exporter's own PHI or face check found a problem, 5 = refused (not a cloud folder, licence, an
-unmet gate — only "no TMJ labels" is accepted —, pixels not screened by `--ocr`); `convert`,
-`inventory`, `phi-audit`, `examples` and `localize define` 5 = the target is in the cloud
-folder.
+unmet gate — only "no TMJ labels" is accepted —, pixels not screened by `--ocr`); `report` 1 = the findings do not match the schema, 5 = refused (findings the clinician
+rejected), 6 = a code the glossary does not name — nothing is written in either case; `convert`,
+`inventory`, `phi-audit`, `examples`, `report` and `localize define` 5 = the target is in the
+cloud folder.
 `private_map.csv`, `<out_dir>/<id>.private/`, `<id>.quarantine.private/` (UIDs, paths, patient
 keys) and the key store (secret salt of the refs) stay on the machine: never upload or commit
 them. Only `tmjmri dataset export` writes into the cloud folder; the output of
@@ -185,7 +198,9 @@ src/tmjmri/
                 imageio.py, keys.py (key store), integrity.py (dataset hash), cloud.py
                 (cloud folder, exporter), manifests/*.yaml
   assemble.py   measurements -> rules -> schema-valid findings and planner flags
-  examples.py   synthetic example documents
+  report/       glossary.yaml (every word of the report, UA/EN, with its source), glossary.py,
+                document.py (the report as a document model), render.py (text, HTML)
+  examples.py   synthetic example documents and report pages
   cli.py
 docs/           assumptions, clinical definitions, data licences and requests, label mapping,
                 literature check, risk analysis, plan, adr/, gates/ (gate records),

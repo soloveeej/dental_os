@@ -14,8 +14,11 @@ decisions of 2026-11-08 (items 27, 31, 32 and 35 settled or corrected by the cli
 narrowed to what remains ours; items 36–37 our readings of item 1 entered under the register
 rule; `docs/inputs/decisions-2026-11-08.md`) and the decisions of the same evening (items 32,
 35 and 37 settled or extended by the clinician; `docs/inputs/decisions-2026-11-08b.md`) and of
-22:05 (items 32, 35, 36 and 37 settled or extended; `docs/inputs/decisions-2026-11-08c.md`).
-Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
+22:05 (items 32, 35, 36 and 37 settled or extended; `docs/inputs/decisions-2026-11-08c.md`) and
+of 23:19, 2026-11-09 and 2026-11-10 (item 38, the clinician's anatomical and cross-series checks
+with our readings; `docs/inputs/decisions-2026-11-08d.md`, `-09.md`, `-10.md`) and the report
+generator of stage R (item 39, our reading of prompt section 5 entered under the register rule;
+ADR-0020). Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
 decision of the clinician this file contains exactly these items. Where no fact is available,
 the most cautious option is taken.
 
@@ -321,6 +324,15 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     `assemble.py` `SeriesLandmarks`, `SeriesPairCheck`, `orientation_failures`,
     `without_series`; `validation.eligible_for_acceptance`). Training imports carry no landmarks yet; the
     check applies to them once stage (а) gives landmarks for their series.
+39. A report whose joints' sides the clinician has not confirmed is produced as a draft for his
+    review, not withheld. The prompt (section 5): «Помилка сторони = критичний дефект, блокує
+    звіт»; the findings: the report must not be finalised while `laterality_confirmed` is false.
+    Our reading: the side is confirmed by reviewing the report, so the block applies to the
+    final report — a report is final only when the review is accepted (or edited) by a named
+    reviewer and the side of every joint is confirmed; until then every page says «ЧЕРНЕТКА»
+    and why. A side conflict found by the inventory still blocks the findings themselves
+    (`ReportBlocked`). Findings the clinician rejected get no report. (`report/document.py`
+    `draft_reasons`, `ReportRefused`; ADR-0020.)
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
 (last section) and in the gate record `docs/gates/stage-0.md`, not here.
