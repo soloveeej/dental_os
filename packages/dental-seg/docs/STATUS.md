@@ -211,9 +211,9 @@ the mirror augmentation).
 2. Pod run 2-4 approved (G-46): ≈ 3.5–4.5 h with the mirror augmentation.
    - The first attempt (archive @ 2e14eaf, 11.11.2026) stopped before step 1: a script bug that only shows with
      8 or more CPUs. Fixed and tested; see CHANGELOG.
-   - Archive sent again (11.11.2026) with the fixed script; its commit is recorded in the next commit. Code sha256
-     7cadc41747807b82 (the code is unchanged), with teeth3ds_v1, main_v1 and cand_b (sha256 as in the registry).
-     The run's `env.txt` must show the same.
+   - Archive sent again (11.11.2026) with the fixed script: `main` @ 77e770d, code sha256 7cadc41747807b82 (the code
+     is unchanged), with teeth3ds_v1, main_v1 and cand_b (sha256 as in the registry). The run's `env.txt` must show
+     the same.
    Then, here on CPU, from its results archive:
    - fit numbering v2 on the training scans' ground truth and tune it per network on its validation scans;
    - evaluate every mode on the 600 and on the edge rows, with the replay checks;
