@@ -192,8 +192,9 @@ for name in ("training_upper", "training_lower", "testing_upper", "testing_lower
 PYEOF
 }
 
-ctx() {  # shared by the pipeline and its child processes (chains, edge suites, numbering)
-  nw=$(( $(nproc) > 2 ? $(nproc) - 1 : 1 )); [ "$nw" -gt 24 ] && nw=24
+ctx() {  # shared by the pipeline and its child processes (chains, edge suites, numbering); never ends on a false test
+  nw=$(( $(nproc) > 2 ? $(nproc) - 1 : 1 ))
+  if [ "$nw" -gt 24 ]; then nw=24; fi
   faces=16000
   SL="$CODE/docs/phase2/slices"                  # the frozen slices (D-47)
   lst="$RUN/lists/official_test.txt"             # the benchmark list: all 600
@@ -209,7 +210,10 @@ ctx() {  # shared by the pipeline and its child processes (chains, edge suites, 
   N="$RUN/numbering"
   VARIANTS=(teeth3ds_v1 cand_b)
   [ "$TTA" = 1 ] && VARIANTS+=(teeth3ds_v1_tta cand_b_tta)
-  threads=$(( $(nproc) / ${#VARIANTS[@]} )); [ "$threads" -gt 16 ] && threads=16; [ "$threads" -lt 2 ] && threads=2
+  threads=$(( $(nproc) / ${#VARIANTS[@]} ))
+  if [ "$threads" -gt 16 ]; then threads=16; fi
+  if [ "$threads" -lt 2 ]; then threads=2; fi
+  return 0
 }
 
 ckpt_of() { case "$1" in cand_b*) echo "$CKPT_B" ;; *) echo "$CKPT" ;; esac; }

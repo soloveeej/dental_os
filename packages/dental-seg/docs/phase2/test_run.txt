@@ -174,3 +174,20 @@ Stage 4 on CPU — numbering v2, offline evaluation, run 2-4 script (D-63), 10.1
   - Ground-truth records: training 22, test 4 (the scan the import excluded has no preprocessed file, left out
     and reported).
   - The model-alone table written; exit 0; privacy scan 0 errors, 0 warnings.
+
+Run 2-4, first attempt on the pod (archive main @ 2e14eaf), 11.11.2026: stopped before step 1.
+- results_phase2_run4_FAILED.zip holds only run.log: "ПОМИЛКА на кроці ? (рядок 345 скрипта)". Line 345 is the
+  call of ctx.
+- Cause: ctx ended on `[ "$threads" -lt 2 ] && threads=2`. With 8 or more CPUs that test is false, so ctx returned
+  1, and set -e stopped the run. With the smoke run's 2 CPUs the test is true.
+- Fixed with if statements and `return 0`.
+- New tests (tests/dentalseg/test_ds_runscripts.py), 27 passed on the fixed scripts:
+  - no function of a pod script ends on a conditional assignment;
+  - ctx returns 0 with 1, 2, 8 and 96 CPUs, with and without the augmentation.
+  On the old run 2-4 script, 5 fail (the static check, and ctx with 8 and 96 CPUs).
+- Smoke run with nproc faked to 96 (a PATH shim; the self-tests skipped, the code unchanged since the last run of
+  them, 435 passed):
+  - cpus 96, workers 24, threads per variant 16;
+  - 11 steps, exit 0: all four chains and four edge-case suites ready, no extra failed;
+  - replay checks "all"; edge rows' network mode equal to the suite's own outcomes;
+  - privacy scan 0 errors, 0 warnings.

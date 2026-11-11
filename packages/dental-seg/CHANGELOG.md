@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0.dev0 — run 2-4 script: stopped at once on a real pod (11.11.2026)
+
+- **What happened.** The first attempt of pod run 2-4 (archive `main` @ 2e14eaf) stopped before step 1.
+  - `ctx` in `scripts/runpod_phase2_run4.sh` ended on `[ "$threads" -lt 2 ] && threads=2`.
+  - With 8 or more CPUs that test is false, so the function returned 1, and `set -e` stopped the run.
+  - The smoke run had 2 CPUs, where the test is true, so it could not show this. Nothing ran on the pod.
+- **Fix.** `ctx` uses `if` statements and returns 0.
+- **New tests** (`tests/dentalseg/test_ds_runscripts.py`):
+  - no function of a pod script ends on a conditional assignment;
+  - `ctx` of every pod script returns 0 with 1, 2, 8 and 96 CPUs, with and without the augmentation.
+  - Both fail on the old script, with 8 and 96 CPUs.
+- **Smoke run** repeated with `nproc` faked to 96.
+
 ## 0.2.0.dev0 — stage 4 on CPU: numbering v2, offline evaluation, pod run 2-4 script (D-63; 10.11.2026)
 
 - **Numbering v2** (`alignerseg.numbering`): `FittedTerms` replaces the hand-set terms with a fitted model.
