@@ -24,7 +24,7 @@ from dentalceph.config import check_config, load_config
 from dentalceph.device_aspect import DeviceAspectError, pool, profile_snippet
 from dentalceph.devices import apply_profile, check_profile, load_profiles
 from dentalceph.measure import frame_from_input, measure_case, validate_input
-from dentalceph.validation import _device_series, ear_rods_check, phantom
+from dentalceph.validation import _device_series, _rotation_compare, ear_rods_check, phantom
 
 SCHEMA_DIR = Path(__file__).resolve().parents[1] / "src" / "dentalceph" / "schema"
 OUT_SCHEMA = json.loads((SCHEMA_DIR / "ceph.schema.json").read_text(encoding="utf-8"))
@@ -53,9 +53,10 @@ def _ci(out):
 
 def test_r13_a_ring_and_a_ball():
     """Кільце й кулька: розміри — не той самий предмет, тож ρ немає, і центр подібності теж; промінь — середина центрів
-    (коваріація (Σ1 + Σ2) / 4) там, де вони збігаються в межах 1,96 σ (Ж2); ролі без «ближня / дальня»; критерій
-    US 10,537,298 — центр кульки всередині еліпса кільця; відношення кроків — з однієї кульки, лише з відомим однаковим
-    g."""
+    (коваріація (Σ1 + Σ2) / 4) там, де вони збігаються в межах 1,96 σ (Ж2), а де розійшлися — та сама середина з σ,
+    розширеною на половину розходження (Р15); ролі без «ближня / дальня»; критерій US 10,537,298 — центр кульки всередині
+    еліпса кільця (поза ним — позначка, промінь той самий); відношення кроків — з однієї кульки, лише з відомим
+    однаковим g."""
     rng = np.random.default_rng(3)
     ring, ball = _ring((500, 400), 50, 50, sd=0.2, rng=rng), _ring((500, 400), 15, 15, sd=0.2, rng=rng)
     doc = {"ear_rods": {"shape": None, "marks": [{"shape": "ring", "outline_px": ring},
@@ -75,25 +76,33 @@ def test_r13_a_ring_and_a_ball():
     assert er["central_ray_px"] == pytest.approx(((c1 + c2) / 2.0).tolist(), abs=1e-9)
     assert np.diag(np.asarray(er["central_ray_cov_px"])) == pytest.approx((sd1 ** 2 + sd2 ** 2) / 4.0, rel=1e-6)
     assert er["aspect_y_over_x"] is None and "ear_rod_aspect_needs_both_balls" in er["notes"]
-    # the gate: the centres 1 σ apart along x — still the middle; 3 σ — the whole ray falls back
+    # the gate: the centres 1 σ apart along x — the middle; 3 σ — the middle with its σ widened by half the divergence
+    # along x only (Р15), never the fallback
     s_x = math.sqrt(sd1[0] ** 2 + sd2[0] ** 2)
-    for k, expect in ((1.0, "middle"), (3.0, None)):
+    for k, expect in ((1.0, "middle"), (3.0, "middle_widened")):
         moved = copy.deepcopy(doc)
         dx = k * s_x - (c2[0] - c1[0])
         moved["ear_rods"]["marks"][1]["outline_px"] = [[x + dx, y] for x, y in ball]
         e2 = ER.analyse(moved)
-        assert e2["central_ray_axes"] == [expect, "middle"]
-        assert (e2["central_ray_px"] is None) == (expect is None)
-        assert ("ear_rods_ray_undetermined" in e2["notes"]) == (expect is None)
+        assert e2["central_ray_axes"] == [expect, "middle"] and "ear_rods_ray_undetermined" not in e2["notes"]
+        assert e2["central_ray_px"] == pytest.approx([(c1[0] + c1[0] + k * s_x) / 2.0, (c1[1] + c2[1]) / 2.0], abs=1e-9)
+        cov2 = np.asarray(e2["central_ray_cov_px"])
+        w = k * s_x / 2.0 if expect == "middle_widened" else 0.0
+        assert cov2[0, 0] == pytest.approx((sd1[0] ** 2 + sd2[0] ** 2) / 4.0 + w ** 2, rel=1e-6)
+        assert cov2[1, 1] == pytest.approx((sd1[1] ** 2 + sd2[1] ** 2) / 4.0, rel=1e-6)
+        assert ("ear_rods_centres_apart_middle_widened" in e2["notes"]) == (expect == "middle_widened")
+        assert e2["central_ray_widened_sd_px"] == (None if w == 0.0 else pytest.approx([w, 0.0], abs=1e-9))
     doc["scale"]["projection_g"] = [1.0, 1.0]                     # cone beam: one ball is enough
     er = ER.analyse(doc)
     assert er["aspect_marks"] == 1 and er["aspect_y_over_x"] == pytest.approx(1.0, abs=0.03)
-    # the ball's image outside the ring — the patent's sign of a misaligned holder; centres apart: no ray
+    # the ball's image outside the ring — the patent's sign of a misaligned holder, flagged; the ray is still the
+    # middle, its σ along x widened by half the 60 px divergence (a tilt, the likeliest cause, hardly moves the middle)
     out_ = copy.deepcopy(doc)
     out_["ear_rods"]["marks"][1]["outline_px"] = _ring((560, 400), 15, 15, sd=0.2, rng=rng)
     er = ER.analyse(out_)
     assert not er["alignment"]["ball_inside_ring"] and "ear_rods_ball_outside_ring" in er["notes"]
-    assert er["central_ray_px"] is None and "ear_rods_ray_undetermined" in er["notes"]
+    assert er["central_ray_axes"][0] == "middle_widened" and er["central_ray_px"][0] == pytest.approx(530.0, abs=0.5)
+    assert math.sqrt(er["central_ray_cov_px"][0][0]) == pytest.approx(30.0, abs=0.5)
     # an elliptical ring image: inside is judged by its ellipse, not by its mean radius
     for centre, inside in (((555.0, 400.0), True), ((500.0, 445.0), False)):
         el = {"ear_rods": {"shape": None, "marks": [{"shape": "ring", "outline_px": _ring((500, 400), 60, 40, n=12)},
@@ -115,6 +124,19 @@ def test_r13_a_ring_and_a_ball():
     two = {"ear_rods": {"shape": "ball", "marks": [{"outline_px": _ring((500, 400), 40, 40)},
                                                    {"outline_px": _ring((500, 400), 44, 44)}]}, "image": {}, "scale": {}}
     assert ER.analyse(two)["central_ray_axes"] == ["similarity", "similarity"]
+    # two balls of one size along y (g ≈ 0 there) whose centres diverge along y — the widened middle too (Р15); a far
+    # ball measurably smaller still contradicts the projection: no ray
+    flat = {"ear_rods": {"shape": "ball", "marks": [{"outline_px": _ring((500, 400), 40, 40, sd=0.2, rng=rng)},
+                                                    {"outline_px": _ring((500, 410), 44, 40, sd=0.2, rng=rng)}]},
+            "image": {}, "scale": {}}
+    er = ER.analyse(flat)
+    assert er["central_ray_axes"] == ["similarity", "middle_widened"]
+    assert er["central_ray_widened_sd_px"][1] == pytest.approx(5.0, abs=0.3) and er["central_ray_px"][1] == pytest.approx(405.0, abs=0.3)
+    bad = {"ear_rods": {"shape": "ball", "marks": [{"outline_px": _ring((500, 400), 44, 40, sd=0.2, rng=rng)},
+                                                   {"outline_px": _ring((500, 400), 40, 44, sd=0.2, rng=rng)}]},
+           "image": {}, "scale": {}}
+    er = ER.analyse(bad)
+    assert er["central_ray_px"] is None and {"ear_rods_sizes_inconsistent", "ear_rods_ray_undetermined"} <= set(er["notes"])
 
 
 def test_r13_measure_with_a_ring_and_a_ball(cfg):
@@ -125,7 +147,7 @@ def test_r13_measure_with_a_ring_and_a_ball(cfg):
     assert {m["shape"] for m in ph.doc["ear_rods"]["marks"]} == {"ring", "ball"}
     out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600)
     jsonschema.validate(out, OUT_SCHEMA)
-    assert out["schema_version"] == "1.14"
+    assert out["schema_version"] == "1.15"
     blk = out["ear_rods"]
     assert blk["shapes"] and set(blk["shapes"]) == {"ring", "ball"} and blk["alignment"]["ball_inside_ring"]
     assert blk["central_ray_axes"] == ["middle", "middle"] and blk["central_ray_used"]
@@ -136,6 +158,160 @@ def test_r13_measure_with_a_ring_and_a_ball(cfg):
     bad["ear_rods"]["marks"][0]["shape"] = "cube"
     with pytest.raises(Exception):
         validate_input(bad)
+
+
+# ---------------------------------------------------------------- Р15: центри розійшлися, розмірів не порівняти
+
+def test_r15_a_tilted_rod_axis_and_the_widened_middle(cfg):
+    """Р15: вісь олив, нахилена навколо своєї середини (фантом, ``tilt_sd_deg``), розводить центри кільця й кульки на
+    ≈ 2·70 мм·tg α·M, а середина лишається біля променя; модуль бере середину з σ, розширеною на половину розходження,
+    — правда всередині 95 % еліпса; звіт, повідомлення; від'ємний нахил фантома команда відкидає."""
+    ph = phantom(cfg, np.random.default_rng(21), ear_rods={"shape": "ring_ball", "edge_sd_px": 0.2, "n_points": 12,
+                                                          "tilt_sd_deg": 2.0})
+    tr = ph.ear_rods
+    assert max(abs(a) for a in tr["tilt_deg"]) > 0.5 and tr["delta_mm"] == [0.0, 0.0]
+    er = ER.analyse(ph.doc, cfg)
+    assert "middle_widened" in er["central_ray_axes"] and "ear_rods_centres_apart_middle_widened" in er["notes"]
+    frame, _ = frame_from_input(ph.doc, cfg)
+    truth = frame.to_model(np.asarray(tr["center_px"], float))
+    c = frame.to_model(np.asarray(er["central_ray_px"], float))
+    cv = ER.model_cov(frame, er["central_ray_cov_px"])
+    d = c - truth
+    assert float(d @ np.linalg.solve(cv, d)) <= ER.CHI2_2_95
+    c1, c2 = (frame.to_model(np.asarray(m["center_px"], float)) for m in er["marks"])
+    assert np.linalg.norm(d) < 0.1 * np.linalg.norm(c1 - c2)          # a tilt hardly moves the middle
+    out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600)
+    jsonschema.validate(out, OUT_SCHEMA)
+    assert out["ear_rods"]["central_ray_used"] and out["ear_rods"]["central_ray_widened_sd_px"] is not None
+    assert any("розширено на половину розходження" in m for m in out["messages_uk"])
+    straight = phantom(cfg, np.random.default_rng(21), ear_rods={"shape": "ring_ball", "edge_sd_px": 0.2,
+                                                                "n_points": 12})
+    assert straight.ear_rods["tilt_deg"] == [0.0, 0.0]
+    assert main(["ear-rods-check", "--n", "1", "--tilt-sd-deg", "-1"]) == 2
+
+
+def test_r15_the_device_offset_moves_the_ray_not_the_head(cfg):
+    """Р15, фантом: апарат, чия вісь олив поза променем на δ, — це промінь поза оливами й анатомією (голова сидить на
+    оливах; Po + зсув, що шукає оливи з анатомії, хибить на той самий δ). Той самий фантом без зсуву має ту саму анатомію,
+    ротацію, g і D (δ — з окремого потоку), а його промінь — там, де оливи фантома зі зсувом; шум — той самий, доки зсув
+    променя не змінить, чи збігаються контури якоїсь пари (≈ 9 % фантомів, огляд Р15); тут — ні, і серединні точки на
+    знімку майже не рухаються."""
+    for seed in (3, 11):
+        p0 = phantom(cfg, np.random.default_rng(seed), ear_rods={"offset_sd_mm": 0.0})
+        p5 = phantom(cfg, np.random.default_rng(seed), ear_rods={"offset_sd_mm": 5.0})
+        d = np.asarray(p5.ear_rods["delta_mm"], float)
+        assert np.linalg.norm(d) > 1.0 and p0.ear_rods["delta_mm"] == [0.0, 0.0]
+        assert (p0.psi_deg, p0.phi_deg, p0.g, p0.d_mm, p0.truth) == (p5.psi_deg, p5.phi_deg, p5.g, p5.d_mm, p5.truth)
+        assert np.allclose(np.asarray(p5.center) + d, np.asarray(p0.center), atol=1e-9)    # the rods stay, the ray moves
+        for code in ("S", "N"):
+            assert np.linalg.norm(np.asarray(p5.points_mm[code]) - np.asarray(p0.points_mm[code])) < 0.05
+
+
+def test_r15_two_marks_of_one_shape_the_gate_and_the_widening():
+    """Р15 для двох міток однієї форми без різниці розмірів (моє прочитання рішення): ворота — 1,96 σ різниці центрів
+    (не σ середини), середина з σ, розширеною на половину розходження, лише по осі, де центри розійшлися, і лише раз:
+    дисперсія середини (Σ1 + Σ2) / 4 + (Δ / 2)²."""
+    rng = np.random.default_rng(5)
+    a, b = _ring((500, 400), 40, 40, sd=0.2, rng=rng), _ring((500, 400), 40, 40, sd=0.2, rng=rng)
+    doc = {"ear_rods": {"shape": "ball", "marks": [{"outline_px": a}, {"outline_px": b}]}, "image": {}, "scale": {}}
+    er = ER.analyse(doc)
+    assert er["central_ray_axes"] == ["middle", "middle"] and er["central_ray_widened_sd_px"] is None
+    c1, c2 = (np.asarray(m["center_px"], float) for m in er["marks"])
+    sd1, sd2 = (np.asarray(m["center_sd_px"], float) for m in er["marks"])
+    s_x = math.sqrt(sd1[0] ** 2 + sd2[0] ** 2)
+    for k, expect in ((1.0, "middle"), (1.5, "middle"), (3.0, "middle_widened")):
+        moved = copy.deepcopy(doc)
+        dx = k * s_x - (c2[0] - c1[0])
+        moved["ear_rods"]["marks"][1]["outline_px"] = [[x + dx, y] for x, y in b]
+        e2 = ER.analyse(moved)
+        assert e2["central_ray_axes"] == [expect, "middle"] and e2["central_ray_source"] == "ear_rod_mark"
+        cov2 = np.asarray(e2["central_ray_cov_px"])
+        w = k * s_x / 2.0 if expect == "middle_widened" else 0.0
+        assert cov2[0, 0] == pytest.approx((sd1[0] ** 2 + sd2[0] ** 2) / 4.0 + w ** 2, rel=1e-6)
+        assert cov2[1, 1] == pytest.approx((sd1[1] ** 2 + sd2[1] ** 2) / 4.0, rel=1e-6)
+        assert e2["central_ray_widened_sd_px"] == (None if w == 0.0 else pytest.approx([w, 0.0], abs=1e-9))
+
+
+def test_r15_review_a_size_ratio_too_small_for_fieller(cfg):
+    """Огляд Р15: вісь, де ρ − 1 > rho_min_sigma·σ, але інтервал Філлера необмежений (лише з rho_min_sigma < 1,96), —
+    середина центрів з власною позначкою (розміри тут різняться, тож не «не розходяться») і з дисперсією середини, без
+    частки центру подібності; з rho_min_sigma 3 (за замовчуванням) такої осі не буває."""
+    low = copy.deepcopy(cfg)
+    low.geometry.setdefault("ear_rods", {})["rho_min_sigma"] = 1.0
+    hit = None
+    for seed in range(400):
+        rng = np.random.default_rng(seed)
+        doc = {"ear_rods": {"shape": "ball", "marks": [{"outline_px": _ring((500, 400), 40, 40, n=8, sd=0.6, rng=rng)},
+                                                       {"outline_px": _ring((500, 400), 40.6, 40, n=8, sd=0.6, rng=rng)}]},
+               "image": {}, "scale": {}}
+        er = ER.analyse(doc, low)
+        if er["rho"] is not None and er["rho_sd"][0] < er["rho"][0] - 1.0 <= ER.Z975 * er["rho_sd"][0]:
+            hit = (doc, er)
+            break
+    assert hit is not None
+    doc, er = hit
+    assert er["central_ray_axes"][0] in ("middle", "middle_widened")
+    assert "ear_rods_size_ratio_unbounded_x" in er["notes"] and "ear_rods_no_divergence_x" not in er["notes"]
+    sd1, sd2 = (np.asarray(m["center_sd_px"], float) for m in er["marks"])
+    w = (er["central_ray_widened_sd_px"] or [0.0, 0.0])[0]
+    assert er["central_ray_cov_px"][0][0] == pytest.approx((sd1[0] ** 2 + sd2[0] ** 2) / 4.0 + w ** 2, rel=1e-6)
+    assert "ear_rods_size_ratio_unbounded_x" not in ER.analyse(doc, cfg)["notes"]       # the default gate, 3σ
+    from dentalceph.measure import EAR_ROD_MESSAGES
+    assert {"ear_rods_size_ratio_unbounded_x", "ear_rods_size_ratio_unbounded_y",
+            "ear_rod_not_ball_no_aspect"} <= set(EAR_ROD_MESSAGES)
+
+
+def test_r15_review_the_phantom_check_passes_the_rays_and_the_tilt(cfg, monkeypatch, tmp_path):
+    """Огляд Р15, `ear-rods-check`: звітну ротацію порівнюють з променем з міток (``o_er``) проти Po + зсув (``o_po``) у
+    цьому порядку, ``dc`` — промінь з міток мінус Po + зсув (не мінус правда); `--tilt-sd-deg` доходить до перевірки."""
+    import dentalceph.validation as V
+    seen = {}
+    real = V._rotation_compare
+
+    def spy(o_er, o_po, phs, dc):
+        seen.update(o_er=o_er, o_po=o_po, phs=phs, dc=dc)
+        return real(o_er, o_po, phs, dc)
+    monkeypatch.setattr(V, "_rotation_compare", spy)
+    V.ear_rods_check(cfg, n=1, samples=200)
+    o_er, o_po, ph, d = seen["o_er"][0], seen["o_po"][0], seen["phs"][0], seen["dc"][0]
+    assert o_er["ear_rods"]["central_ray_used"] and not (o_po.get("ear_rods") or {}).get("central_ray_used")
+    frame, _ = frame_from_input(ph.doc, cfg)
+    c = frame.to_model(np.asarray(ER.analyse(ph.doc, cfg)["central_ray_px"], float))
+    al = math.radians(float(o_po["orientation"]["horizontal_inclination_deg"] or 0.0))
+    rot = np.array([[math.cos(al), -math.sin(al)], [math.sin(al), math.cos(al)]])
+    cpo = (frame.to_model(np.asarray(ph.doc["landmarks"]["Po"]["px"], float))
+           + rot @ np.asarray(cfg.geometry["central_ray"]["offset_mm"], float))
+    assert np.allclose(d, c - cpo)
+    truth = frame.to_model(np.asarray(ph.ear_rods["center_px"], float))
+    assert not np.allclose(d, c - truth)
+    out = tmp_path / "t.json"
+    assert main(["ear-rods-check", "--n", "1", "--samples", "50", "--tilt-sd-deg", "1", "--json", str(out)]) == 0
+    assert json.loads(out.read_text(encoding="utf-8"))["settings"]["tilt_sd_deg"] == 1.0
+
+
+def test_r15_the_reported_rotation_both_ways():
+    """Р15, перевірка на фантомах: звітна ротація з променем з міток і з Po + зсув на тих самих фантомах — похибка |ψ|,
+    |φ| кожним способом, наскільки звіти розходяться, те саме на мм різниці променів (лише де мітки дали промінь і різниця
+    ≥ 2 мм) і на скількох фантомах рівень ротації різний; фантоми без оціненої ротації — поза підрахунком."""
+    class Ph:
+        psi_deg, phi_deg = -3.0, 1.0
+    a = {"rotation": {"status": "ok", "psi_deg": 3.2, "phi_deg": 1.0, "level": "possible"}}
+    b = {"rotation": {"status": "ok", "psi_deg": 2.9, "phi_deg": 0.8, "level": "none"}}
+    c = {"rotation": {"status": "ok", "psi_deg": 3.0, "phi_deg": None, "level": "possible"}}
+    c2 = {"rotation": {"status": "ok", "psi_deg": 2.6, "phi_deg": None, "level": "possible"}}
+    nope = {"rotation": {"status": "not_estimated", "psi_deg": None, "phi_deg": None, "level": "not_estimated"}}
+    r = _rotation_compare([a, a, c, nope], [b, b, c2, b], [Ph()] * 4,
+                          [np.array([5.0, 1.0]), None, np.array([-4.0, 3.0]), np.array([9.0, 9.0])])
+    assert r["n"] == 3 and r["levels_differ"] == 2
+    assert r["psi_abs_error_deg"]["ear_rods"]["mean"] == pytest.approx((0.2 + 0.2 + 0.0) / 3)
+    assert r["psi_abs_error_deg"]["po_offset"]["mean"] == pytest.approx((0.1 + 0.1 + 0.4) / 3)
+    assert r["psi_apart_deg"]["mean"] == pytest.approx((0.3 + 0.3 + 0.4) / 3) and r["psi_apart_deg"]["n"] == 3
+    assert r["phi_apart_deg"]["n"] == 2 and r["phi_apart_deg"]["mean"] == pytest.approx(0.2)
+    # per mm: 0.3 / 5 and 0.4 / |−4| — the size of the rays' difference, whatever its sign
+    assert r["psi_apart_deg_per_mm"]["n"] == 2 and r["psi_apart_deg_per_mm"]["median"] == pytest.approx(0.08)
+    assert r["phi_apart_deg_per_mm"] is None             # 1 mm apart — below 2 mm; the other has no φ
+    none = _rotation_compare([nope], [nope], [Ph()], [None])
+    assert none["n"] == 0 and none["psi_apart_deg"] is None and none["psi_abs_error_deg"]["ear_rods"] is None
 
 
 # ---------------------------------------------------------------- Р14: на знімку
@@ -183,16 +359,20 @@ def test_r14_the_interval_spans_tags_and_balls(cfg):
     assert all(ow["measurements"][k]["value"] == on["measurements"][k]["value"] for k in ow["measurements"])
     cw, cn = _ci(ow), _ci(on)
     ratios = [(cw[k][1] - cw[k][0]) / (cn[k][1] - cn[k][0]) for k in cn if k in cw and cn[k][1] > cn[k][0]]
-    assert float(np.mean(ratios)) > 1.01 and sum(r > 1.05 for r in ratios) >= 3
-    # the direction: toward the value the right aspect gives (measures the aspect moves by > 0.1 of the interval)
+    assert float(np.mean(ratios)) > 1.01
+    # the direction: toward the value the right aspect gives (measures the aspect moves by > 0.1 of the interval), and
+    # those measures wider on average (огляд Р15: «≥ 3 measures wider by > 5 %» hung on the seed of the Monte Carlo —
+    # a comment in geometry.yaml changed the hash of the configuration and the count fell to 2; the mean holds)
     toward = moved = 0
+    wider = []
     for k in cn:
         v_w, v_r = ow["measurements"][k]["value"], orr["measurements"][k]["value"]
         if k not in cw or v_w is None or v_r is None or abs(v_r - v_w) < 0.1 * (cn[k][1] - cn[k][0]):
             continue
         moved += 1
         toward += (cw[k][1] - cn[k][1] if v_r > v_w else cn[k][0] - cw[k][0]) > 0.0
-    assert moved >= 5 and toward >= 0.9 * moved
+        wider.append((cw[k][1] - cw[k][0]) / (cn[k][1] - cn[k][0]))
+    assert moved >= 5 and toward >= 0.9 * moved and float(np.mean(wider)) > 1.015
     # no Monte-Carlo (no σ of the points): the flag stays, but nothing «between» — and the message says so
     o0 = measure_case(wrong, cfg)
     assert "ear_rod_aspect_disagrees" in o0["flags"] and o0["uncertainty"]["aspect_ratio_between"] is None

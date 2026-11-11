@@ -100,7 +100,7 @@ def test_two_balls_on_the_ray_and_the_aspect_of_the_balls():
 def test_the_centre_of_similarity():
     """Мітки розійшлися: вісь олив поза променем — центр подібності c = (ρ·p_ближня − p_дальня) / (ρ − 1) по кожній
     осі; без шуму — точно; вісь без різниці розмірів, але з тим самим центром, — середина; розійшлися без різниці
-    розмірів — променя з міток немає (лишається Po + зсув)."""
+    розмірів — середина з σ, розширеною на половину розходження (Р15; до неї — Po + зсув)."""
     c, delta, rho = np.array([450.0, 380.0]), np.array([60.0, -25.0]), 1.12
     pn = c + delta
     pf = c + rho * delta
@@ -111,9 +111,11 @@ def test_the_centre_of_similarity():
     er = ER.analyse(_doc([_ring(pn, 40, 40, sd=0.2), _ring(pf2, 40, 40 * rho, sd=0.2)], shape="ring"))
     assert er["central_ray_source"] == "ear_rods_similarity" and "ear_rods_no_divergence_x" in er["notes"]
     assert er["central_ray_px"] == pytest.approx([pn[0], c[1]], abs=3.0)
-    # apart, but the same size: the marks cannot place the ray
+    # apart, but the same size: the middle, its σ along x widened by half the 8 px (Р15)
     er = ER.analyse(_doc([_ring(pn, 40, 40, sd=0.2), _ring(pn + (8.0, 0.0), 40, 40, sd=0.2)], shape="ring"))
-    assert er["central_ray_px"] is None and "ear_rods_ray_undetermined" in er["notes"]
+    assert er["central_ray_axes"] == ["middle_widened", "middle"] and "ear_rods_ray_undetermined" not in er["notes"]
+    assert er["central_ray_px"] == pytest.approx((pn + (4.0, 0.0)).tolist(), abs=0.3)
+    assert er["central_ray_widened_sd_px"][0] == pytest.approx(4.0, abs=0.3)
 
 
 def test_the_covariance_of_the_similarity_centre(monkeypatch):
@@ -273,7 +275,8 @@ def test_the_marks_against_the_tags_and_the_film_photo(cfg):
 
 def test_inputs_rules_and_the_fallback(cfg):
     """Формат 1.0 мітки не знає; нескінченні точки — помилка; промінь з міток заміняє central_ray_px (позначка);
-    мітки, що не визначають промінь, — Po + зсув (Ж2)."""
+    мітки однакового розміру, що розійшлися на 8 мм, — середина з σ, розширеною на половину розходження (Р15; до
+    неї — Po + зсув)."""
     ph = phantom(cfg, np.random.default_rng(7), ear_rods={})
     d10 = copy.deepcopy(ph.doc)
     d10["version"] = "1.0"
@@ -294,9 +297,12 @@ def test_inputs_rules_and_the_fallback(cfg):
     frame, _ = frame_from_input(apart, cfg)
     pts = {c: frame.to_model(np.asarray(v["px"], float)) for c, v in apart["landmarks"].items()}
     proj = B.projection(cfg, apart, pts, set(), frame, 1.0 / 0.1 / 10.0)
-    assert proj.center_source == "Po_offset"
+    assert proj.center_source != "Po_offset"                                    # Р15: the widened middle
     out = measure_case(apart, cfg, sigma_mm=0.5, samples=600)
-    assert "ear_rods_ray_undetermined" in out["flags"] and not out["ear_rods"]["central_ray_used"]
+    assert "ear_rods_centres_apart_middle_widened" in out["flags"] and out["ear_rods"]["central_ray_used"]
+    assert out["ear_rods"]["central_ray_axes"] == ["middle_widened", "middle"]
+    assert out["ear_rods"]["central_ray_widened_sd_px"][0] == pytest.approx(40.0, abs=0.5)
+    assert any("розширено на половину розходження" in m for m in out["messages_uk"])
 
 
 # ---------------------------------------------------------------- огляд кроку 4 (окремий агент)
@@ -504,9 +510,12 @@ def test_review_fits_stationary_sizes_consistent_null_and_messages(cfg):
     assert measure_case(none, cfg, sigma_mm=0.5, samples=600)["ear_rods"] is None
     apart = copy.deepcopy(ph.doc)
     m0 = apart["ear_rods"]["marks"]
-    m0[1]["outline_px"] = (np.asarray(m0[0]["outline_px"]) + (80.0, 0.0)).tolist()
+    o0 = np.asarray(m0[0]["outline_px"], float)
+    cen = o0.mean(axis=0)
+    m0[1]["outline_px"] = (cen + (o0 - cen) * (0.8, 1.3)).tolist()    # the far mark smaller along x: no ray (Р15 aside)
     apart["landmarks"].pop("Po")
     out = measure_case(apart, cfg, sigma_mm=0.5, samples=600)
+    assert "ear_rods_sizes_inconsistent" in out["flags"] and not out["ear_rods"]["central_ray_used"]
     assert any("запасного променя теж немає" in m for m in out["messages_uk"])
     assert main(["ear-rods-check", "--n", "1", "--samples", "0"]) == 2
     assert main(["ear-rods-check", "--n", "1", "--sigma-mm", "0"]) == 2
@@ -520,6 +529,7 @@ def test_check_config_and_the_phantom_check(cfg, tmp_path):
     assert sum(ray["sources"].values()) == 2 and ray["used"] == 2 - ray["sources"].get("none", 0) >= 1
     assert sum(v["n"] for v in ray["ear_rods"]["by_axes"].values()) == ray["used"]
     assert ray["ear_rods"]["error_rms_mm"] < 2.0 and ray["ear_rods"]["g_weighted_error_rms_mm"] is not None
+    assert ray["rotation"]["n"] <= 2 and {"levels_differ", "psi_apart_deg", "psi_apart_deg_per_mm"} <= set(ray["rotation"])
     assert r["aspect"]["n"] == 2 and r["aspect"]["square"]["error_rms_rel"] is not None
     assert main(["ear-rods-check", "--n", "0"]) == 2
     from dentalceph.config import check_config

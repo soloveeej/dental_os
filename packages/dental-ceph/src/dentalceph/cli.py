@@ -682,21 +682,22 @@ def cmd_ear_rods_check(args) -> int:
 
     cfg = _cfg(args)
     import math as _m
-    reals = [args.edge_sd_px, args.ball_mm, args.offset_sd_mm, args.sigma_mm, args.ring_mm]
+    reals = [args.edge_sd_px, args.ball_mm, args.offset_sd_mm, args.sigma_mm, args.ring_mm, args.tilt_sd_deg]
     if args.tag_error_rel is not None:
         reals.append(args.tag_error_rel)
     if (not all(_m.isfinite(x) for x in reals) or args.n < 1 or args.n_points < 6 or args.edge_sd_px <= 0
-            or args.ball_mm <= 0 or args.offset_sd_mm < 0 or args.samples < 1 or args.sigma_mm <= 0
+            or args.ball_mm <= 0 or args.offset_sd_mm < 0 or args.tilt_sd_deg < 0 or args.samples < 1
+            or args.sigma_mm <= 0
             or args.ring_mm <= 0 or (args.shape == "ring_ball" and args.ring_mm <= args.ball_mm)
             or args.tag_error_rel is not None and not (args.tag_error_rel > -1.0 and args.tag_error_rel != 0.0)):
         print("[помилка] числа скінченні; --n ≥ 1, --n-points ≥ 6, --samples ≥ 1, --edge-sd-px, --ball-mm, --ring-mm "
-              "і --sigma-mm додатні, --offset-sd-mm ≥ 0, --tag-error-rel > −1 і не 0; для ring_ball кільце більше "
-              "за кульку")
+              "і --sigma-mm додатні, --offset-sd-mm і --tilt-sd-deg ≥ 0, --tag-error-rel > −1 і не 0; для ring_ball "
+              "кільце більше за кульку")
         return 2
     res = ear_rods_check(cfg, n=args.n, offset_sd_mm=args.offset_sd_mm, shape=args.shape, n_points=args.n_points,
                          edge_sd_px=args.edge_sd_px, ball_mm=args.ball_mm, samples=args.samples,
                          sigma_mm=args.sigma_mm, seed=args.seed, ring_mm=args.ring_mm,
-                         tag_error_rel=args.tag_error_rel)
+                         tag_error_rel=args.tag_error_rel, tilt_sd_deg=args.tilt_sd_deg)
     text = json.dumps(res, ensure_ascii=False, indent=1)
     print(text)
     if args.json:
@@ -852,6 +853,8 @@ def main(argv=None) -> int:
                                               "відношення кроків з кульок проти Po + зсув і 1 : 1 (docs/ear_rods.md)")
     p.add_argument("--n", type=int, default=100, help="фантомів у кожній частині")
     p.add_argument("--offset-sd-mm", type=float, default=0.0, help="зсув осі олив від центрального променя, SD, мм")
+    p.add_argument("--tilt-sd-deg", type=float, default=0.0,
+                   help="нахил осі олив навколо її середини по кожній осі знімка, SD, градуси (Р15)")
     p.add_argument("--shape", choices=["ball", "ring", "ring_ball"], default="ball",
                    help="форма міток: дві кульки, два кільця чи кільце й кулька (Р13)")
     p.add_argument("--ring-mm", type=float, default=10.0, help="діаметр кільця фантома для ring_ball, мм")

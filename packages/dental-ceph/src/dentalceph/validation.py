@@ -43,7 +43,7 @@ class Phantom:
     g: tuple
     d_mm: float
     h_mm: dict | None = None             # drawn half-width of every bilateral structure
-    center: np.ndarray | None = None     # central ray (ear rods), module mm
+    center: np.ndarray | None = None     # central ray (on the ear-rod axis unless ear_rods offset_sd_mm), module mm
     alpha_deg: float = 0.0               # FH inclination of the true anatomy
     points_mm: dict | None = None        # the image points handed to the module, in the phantom's mm
     ar_image: dict | None = None         # І2: noise-free projected contours of Ar and their crossings (tests)
@@ -211,7 +211,10 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
     happen, so the rest of the phantom is the same); d_in_input — the module is told D (scale.source_to_midsagittal_mm,
     as from the tags or the device profile).
     ear_rods (етап 2, крок 4) — the marks of the ear rods traced on the image (``ear_rod_marks``; drawn after
-    everything else, so the rest of the phantom is the same).  pixel_spacing_mm — (rows, columns) of the image;
+    everything else, so the rest of the phantom is the same); with its ``offset_sd_mm`` the device's central ray is off
+    its rod axis by δ ~ N(0, offset_sd_mm) per image axis, and it is the ray that moves — the head sits on the rods
+    (Р15; δ from a side stream, so the anatomy, rotation, g and D stay those of the phantom without it).
+    pixel_spacing_mm — (rows, columns) of the image;
     with scale_class "none" the file carries no scale at all (the pixel aspect unknown, Ж5)."""
     g_cfg = cfg.geometry
     true2d = random_tracing(rng, base or typical_tracing())
@@ -242,6 +245,16 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
     cr = g_cfg["central_ray"]
     c = true2d[cr["from"]] + _rot2(np.asarray(cr["offset_mm"], float) + rng.normal(0.0, 1.0, 2) * np.asarray(cr["sigma_mm"]),
                                    alpha)
+    er_delta = None
+    if ear_rods is not None and float(ear_rods.get("offset_sd_mm") or 0.0) > 0.0:
+        # a device whose rod axis is off its central ray by δ: the head sits on the rods, so it is the ray that is off
+        # the rods and the anatomy (Po + offset, which finds the rods from the anatomy — Choi 2015 — errs by the same
+        # δ), not the rods off the anatomy (Р15).  δ from a side stream (the generator jumped ahead; the main one is
+        # untouched), so the anatomy, the rotation, g and D are those of the same phantom without the offset — and the
+        # noise too, until the moved ray changes whether some pair's contours coincide (≈ 9 % of the phantoms, огляд
+        # Р15: that branch draws other numbers)
+        er_delta = np.random.Generator(rng.bit_generator.jumped()).normal(0.0, float(ear_rods["offset_sd_mm"]), 2)
+        c = c - er_delta
     # head rotation: total U(0, rot_max), random direction
     tot, beta = rng.uniform(0.0, rot_max_deg), rng.uniform(0.0, 2.0 * math.pi)
     psi, phi = tot * math.cos(beta), tot * math.sin(beta)
@@ -260,7 +273,10 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
 
     def project(p2, z):
         """3D point (image-plane position p2, depth z toward the source) → working mm on the detector."""
-        q = _rot2(np.asarray(p2, float) - c, -alpha)                  # head frame, about the ear-rod axis
+        # head frame, about the central ray — the ear-rod axis when the device keeps the rods on it; with a device
+        # offset δ (Р15) the head turns about the ray, not the rods: a shift of the whole head by ≤ 0.14·δ, second
+        # order for the doubling (a phantom simplification)
+        q = _rot2(np.asarray(p2, float) - c, -alpha)
         x, y = q
         x1, z1 = x * cp + z * sp, -x * sp + z * cp                    # ψ about the head's vertical axis
         y2, z2 = y * cf - z1 * sf, y * sf + z1 * cf                   # φ about the head's AP axis
@@ -404,7 +420,7 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
                 "fwd_separation_mm": abs(float((rp_vis - rp_oth) @ fwd_img))}
     er_truth = None
     if ear_rods is not None:
-        er_truth = ear_rod_marks(doc, rng, c, g, d_src, origin, pixel_spacing_mm, **ear_rods)
+        er_truth = ear_rod_marks(doc, rng, c, g, d_src, origin, pixel_spacing_mm, delta_mm=er_delta, **ear_rods)
     return Phantom(doc, truth, psi, phi, (float(g[0]), float(g[1])), float(d_src),
                    {k: float(v[0][1]) for k, v in sides.items()}, c, alpha, pts, ar_image, true2d, truth_typ, ar_draw,
                    mark, er_truth)
@@ -412,10 +428,14 @@ def phantom(cfg, rng: np.random.Generator, base: dict | None = None, sigma_mm: f
 
 def ear_rod_marks(doc: dict, rng: np.random.Generator, c, g, d_mm: float, origin, spacing_mm, shape: str = "ball",
                   ball_mm: float = 6.0, half_sep_mm: float = 70.0, offset_sd_mm: float = 0.0, n_points: int = 8,
-                  edge_sd_px: float = 0.7, marks: int = 2, ring_mm: float = 10.0) -> dict:
+                  edge_sd_px: float = 0.7, marks: int = 2, ring_mm: float = 10.0, tilt_sd_deg: float = 0.0,
+                  delta_mm=None) -> dict:
     """Етап 2, крок 4 (phantoms only — the sizes are not clinical facts): two marks of identical size ``ball_mm`` on
     the ear rods, ±``half_sep_mm`` from the mid-sagittal plane, on one axis perpendicular to the detector, offset from
-    the central ray ``c`` by δ ~ N(0, offset_sd_mm) per image axis (0 — the device keeps the rods on the ray, Ж2).
+    the central ray ``c`` by δ ~ N(0, offset_sd_mm) per image axis (0 — the device keeps the rods on the ray, Ж2; δ
+    given — ``delta_mm``, as ``phantom`` does, which moves its ray rather than the head, the head sitting on the rods)
+    and tilted about its middle by α ~ N(0, tilt_sd_deg) per image axis (Р15: the lateral place of a mark at depth z
+    is δ + z·tan α; the head's rotation is drawn on its own — a simplification).
     ``shape`` ``ring_ball`` (Р13: a ring in one ear rod, a ball in the other — Planmeca ProMax, Trophy US 10,537,298): one mark a
     ring of ``ring_mm``, the other a ball of ``ball_mm``, which side which drawn at random; each mark names its shape.
     Each mark is projected like the phantom's points — per image axis 1 + g·z / (D − z), z toward the source — and
@@ -425,7 +445,11 @@ def ear_rod_marks(doc: dict, rng: np.random.Generator, c, g, d_mm: float, origin
 
     g = np.asarray(g, float)
     c = np.asarray(c, float)
-    delta = rng.normal(0.0, float(offset_sd_mm), 2) if offset_sd_mm else np.zeros(2)
+    if delta_mm is not None:
+        delta = np.asarray(delta_mm, float)
+    else:
+        delta = rng.normal(0.0, float(offset_sd_mm), 2) if offset_sd_mm else np.zeros(2)
+    tilt = np.tan(np.radians(rng.normal(0.0, float(tilt_sd_deg), 2))) if tilt_sd_deg else np.zeros(2)
     row, col = float(spacing_mm[0]), float(spacing_mm[1])
     fr = PixelFrame(doc["image"]["width_px"], doc["image"]["height_px"], spacing_x_mm=col, spacing_y_mm=row,
                     mirrored=doc["image"].get("profile") == "left")
@@ -439,7 +463,7 @@ def ear_rod_marks(doc: dict, rng: np.random.Generator, c, g, d_mm: float, origin
     for role, z in (("far", +half_sep_mm), ("near", -half_sep_mm)):
         m = 1.0 + g * z / (d_mm - z)
         mags[role] = m
-        centre = c + delta * m
+        centre = c + (delta + z * tilt) * m
         semi = (ring_mm if kinds[role] == "ring" and shape == "ring_ball" else ball_mm) / 2.0 * m
         t0 = rng.uniform(0.0, 2.0 * math.pi)
         ang = t0 + np.arange(n_points) * 2.0 * math.pi / n_points + rng.uniform(-0.2, 0.2, n_points)
@@ -456,6 +480,7 @@ def ear_rod_marks(doc: dict, rng: np.random.Generator, c, g, d_mm: float, origin
     doc["ear_rods"] = {"shape": None if shape == "ring_ball" else shape,
                        "marks": out[::-1] if rng.random() < 0.5 else out}
     return {"center_mm": c.tolist(), "center_px": [float(x) for x in to_px(c)], "delta_mm": delta.tolist(),
+            "tilt_deg": np.degrees(np.arctan(tilt)).tolist(),
             "rho": (mags["far"] / mags["near"]).tolist(), "aspect_y_over_x": row / col}
 
 
@@ -1460,6 +1485,47 @@ def _width_ratio(outs_a, outs_b, keep) -> float | None:
     return float(np.mean(r)) if r else None
 
 
+def _rotation_compare(o_er, o_po, phs, dc) -> dict:
+    """Р15 (the doctor's estimate: the ray's error mostly goes into the fitted rotation, ω′ = ω − g⊙δ / D — about
+    0.04° per mm of the ray at g = 1): the same phantoms measured with the marks' ray (``o_er``) and with Po + offset
+    (``o_po``), over the phantoms whose rotation both estimate — the absolute error of the reported |ψ| and |φ| (the
+    module reports magnitudes) each way (mean, 95th percentile), how far apart the two reports are, the same per mm of
+    the rays' difference along that image axis (``dc``: marks − Po + offset, module mm; only where the marks gave a ray
+    and the difference is ≥ 2 mm), and on how many phantoms the level of the rotation (К2) differs.  ψ is paired with
+    the image x and φ with y; the module's ω lives in the FH frame, so the pairing leaks ≈ sin α between the axes, and
+    Po + offset here is the check's own (as the module would take it) — both negligible for a summary."""
+    e_er = {"psi": [], "phi": []}
+    e_po = {"psi": [], "phi": []}
+    apart = {"psi": [], "phi": []}
+    per_mm = {"psi": [], "phi": []}
+    n = levels = 0
+    for o_a, o_b, ph, d in zip(o_er, o_po, phs, dc):
+        ra, rb = o_a["rotation"], o_b["rotation"]
+        if ra.get("status") != "ok" or rb.get("status") != "ok":
+            continue
+        n += 1
+        levels += int(ra.get("level") != rb.get("level"))
+        for k, (name, true) in enumerate((("psi", ph.psi_deg), ("phi", ph.phi_deg))):
+            a_, b_ = ra.get(f"{name}_deg"), rb.get(f"{name}_deg")
+            if a_ is None or b_ is None:
+                continue
+            e_er[name].append(abs(a_ - abs(true)))
+            e_po[name].append(abs(b_ - abs(true)))
+            apart[name].append(abs(a_ - b_))
+            if d is not None and abs(float(d[k])) >= 2.0:
+                per_mm[name].append(abs(a_ - b_) / abs(float(d[k])))
+
+    def s(x):
+        return None if not x else {"mean": float(np.mean(x)), "p95": float(np.percentile(x, 95)), "n": len(x)}
+
+    def m(x):
+        return None if not x else {"median": float(np.median(x)), "p95": float(np.percentile(x, 95)), "n": len(x)}
+    return {"n": n, "levels_differ": levels,
+            **{f"{nm}_abs_error_deg": {"ear_rods": s(e_er[nm]), "po_offset": s(e_po[nm])} for nm in ("psi", "phi")},
+            **{f"{nm}_apart_deg": s(apart[nm]) for nm in ("psi", "phi")},
+            **{f"{nm}_apart_deg_per_mm": m(per_mm[nm]) for nm in ("psi", "phi")}}
+
+
 def _device_series(outs, truth: float, sizes=(10, 20)) -> dict:
     """Р14 for the device: consecutive series of ``size`` results pooled as ``dentalceph device-aspect`` does — how
     many series find the ratio balls / known stably ≠ 1, its mean, the mean half-width of the 95 % interval
@@ -1483,13 +1549,15 @@ def _device_series(outs, truth: float, sizes=(10, 20)) -> dict:
 def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "ball", n_points: int = 8,
                    edge_sd_px: float = 0.7, ball_mm: float = 6.0, samples: int = 1000, sigma_mm: float = 0.5,
                    aspect_range=(0.96, 1.04), seed: int = 0, ring_mm: float = 10.0,
-                   tag_error_rel: float | None = None) -> dict:
+                   tag_error_rel: float | None = None, tilt_sd_deg: float = 0.0) -> dict:
     """Етап 2, крок 4 (docs/ear_rods.md): the ear-rod marks on phantoms against the stand-ins of stage 1.
 
-    ray — ``n`` phantoms with a ruler scale and two marks (the rods ``offset_sd_mm`` off the central ray per axis;
-    g and D of each phantom drawn as usual): the central ray from the marks against Po + offset (Ж2) — the share of
-    phantoms where the marks give the ray, its error (mm) and the coverage of its 95 % ellipse, and the coverage of the
-    95 % intervals of all measurements with and without the marks.
+    ray — ``n`` phantoms with a ruler scale and two marks (the device's central ray ``offset_sd_mm`` off its rod axis
+    per axis, the head on the rods — ``phantom``; the rod axis tilted about its middle by ``tilt_sd_deg``; g and D of
+    each phantom drawn as usual): the central ray from the marks against Po + offset (Ж2) — the share of
+    phantoms where the marks give the ray, its error (mm) and the coverage of its 95 % ellipse, the coverage of the
+    95 % intervals of all measurements with and without the marks, and the reported rotation both ways (Р15:
+    ``_rotation_compare``).
     aspect — ``n`` phantoms without any scale (Ж5) on a pixel grid stretched by A ~ U(aspect_range) (rows over
     columns): the pixel aspect from the balls against 1 : 1 with the uniform range — the share where the balls give it,
     its error and coverage, and the coverage of all measurements (angles and ratios) with and without the marks.
@@ -1505,7 +1573,7 @@ def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "b
     from . import ear_rods as ER
 
     kw = {"shape": shape, "n_points": n_points, "edge_sd_px": edge_sd_px, "ball_mm": ball_mm,
-          "offset_sd_mm": offset_sd_mm, "ring_mm": ring_mm}
+          "offset_sd_mm": offset_sd_mm, "ring_mm": ring_mm, "tilt_sd_deg": tilt_sd_deg}
     off = np.asarray(cfg.geometry["central_ray"]["offset_mm"], float)
     sd_off = np.asarray(cfg.geometry["central_ray"]["sigma_mm"], float)
 
@@ -1516,7 +1584,7 @@ def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "b
 
     used, err_er, cov_er, err_po, cov_po, src = 0, [], [], [], [], {}
     gw_er, gw_po, by_src, by_axis = [], [], {}, {}
-    phs, o_er, o_po = [], [], []
+    phs, o_er, o_po, dc = [], [], [], []
     for i in range(n):
         ph = phantom(cfg, np.random.default_rng(seed + i), sigma_mm=sigma_mm, case_id=f"ERC{i:05d}", ear_rods=kw)
         frame, _ = frame_from_input(ph.doc, cfg)
@@ -1557,13 +1625,14 @@ def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "b
         cov_po.append(float(d @ np.linalg.solve(cvp, d)) <= ER.CHI2_2_95)
         if er["central_ray_px"] is not None:
             gw_po.append(float(np.linalg.norm(gv * d)))
+        dc.append(c - cpo if er["central_ray_px"] is not None else None)
         phs.append(ph)
         o_po.append(o)
         o_er.append(measure_case(ph.doc, cfg, samples=samples, sigma_mm=sigma_mm))
     def rms(x):
         return float(np.sqrt(np.mean(np.square(x)))) if len(x) else None
 
-    ray = {"n": n, "offset_sd_mm": offset_sd_mm, "used": used, "sources": src,
+    ray = {"n": n, "offset_sd_mm": offset_sd_mm, "tilt_sd_deg": tilt_sd_deg, "used": used, "sources": src,
            "ear_rods": {"error_rms_mm": rms(err_er), "error_median_mm": float(np.median(err_er)) if err_er else None,
                         "g_weighted_error_rms_mm": rms(gw_er),
                         "ellipse95_coverage": float(np.mean(cov_er)) if cov_er else None,
@@ -1576,7 +1645,8 @@ def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "b
            "po_offset": {"error_rms_mm": rms(err_po), "error_median_mm": float(np.median(err_po)),
                          "g_weighted_error_rms_mm_where_marks_used": rms(gw_po),
                          "ellipse95_coverage": float(np.mean(cov_po)),
-                         "measurements": _measure_stats(o_po, phs)}}
+                         "measurements": _measure_stats(o_po, phs)},
+           "rotation": _rotation_compare(o_er, o_po, phs, dc)}
     # the pixel aspect without any scale (Ж5)
     a_used, a_err, a_cov, z_err, phs2, o_b, o_s = 0, [], [], [], [], [], []
     for i in range(n):
@@ -1634,4 +1704,5 @@ def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "b
     return {"ray": ray, "aspect": aspect, "tags": tags,
             "settings": {"shape": shape, "ring_mm": ring_mm if shape == "ring_ball" else None, "n_points": n_points,
                          "edge_sd_px": edge_sd_px, "ball_mm": ball_mm, "tag_error_rel": tag_error_rel,
+                         "offset_sd_mm": offset_sd_mm, "tilt_sd_deg": tilt_sd_deg,
                          "samples": samples, "sigma_mm": sigma_mm, "seed": seed}}

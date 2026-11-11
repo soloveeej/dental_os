@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.14"
+   "const": "1.15"
   },
   "module": {
    "type": "object",
@@ -1627,11 +1627,25 @@
         "enum": [
          "similarity",
          "middle",
+         "middle_widened",
          "mark",
          null
         ]
        },
-       "description": "як визначено промінь по осях x і y знімка: similarity — центр подібності, middle — середина двох центрів (розміри по осі не розходяться), mark — центр єдиної мітки, null — не визначено"
+       "description": "як визначено промінь по осях x і y знімка: similarity — центр подібності, middle — середина двох центрів, що збігаються (розміри по осі не кажуть, де промінь), middle_widened — середина центрів, що розійшлися, з σ, розширеною на половину розходження (Р15), mark — центр єдиної мітки, null — розміри суперечать проєкції; правило кожної осі — і тоді, коли промінь з міток не взято (central_ray_px — null)"
+      },
+      "central_ray_widened_sd_px": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number",
+        "minimum": 0
+       },
+       "minItems": 2,
+       "maxItems": 2,
+       "description": "Р15: доданок w по осях x і y, пікселі — половина розходження центрів; дисперсія середини по осі — σ² з підгонок + w² (0 — не розширено); null — ніде"
       },
       "central_ray_used": {
        "type": "boolean"

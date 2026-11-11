@@ -9,9 +9,10 @@
   джерела, тож більшої) і ближньої вздовж цієї осі (обидві мітки — на одній осі, перпендикулярній до детектора, —
   моє прочитання, verify; обидві мітки однакового фізичного розміру — теж, verify). σ — з коваріацій підгонок,
   розширена до інтервалу Філлера для (p_ближня − p_дальня) / (ρ − 1). Вісь без помітної розбіжності розмірів
-  (|ρ − 1| ≤ ``rho_min_sigma``·σ: тоді й g цієї осі мале, а центр по ній мало важить) — середина двох центрів, якщо по
-  ній вони збігаються, інакше з міток променя не визначити; дальня мітка помітно менша по осі — розміри суперечать
-  одне одному, променя з міток теж немає; одна мітка — її центр (апарат тримає вісь олив на центральному промені);
+  (|ρ − 1| ≤ ``rho_min_sigma``·σ: тоді й g цієї осі мале, а центр по ній мало важить) — середина двох центрів (Ж2), а
+  де вони по ній розійшлися — з σ, розширеною на половину розходження (рішення лікаря Р15); те саме — кільце й кулька
+  чи мітка невідомої форми (розмірів не порівняти, Р13); дальня мітка помітно менша по осі — розміри суперечать
+  одне одному, променя з міток немає; одна мітка — її центр (апарат тримає вісь олив на центральному промені);
 * відношення кроків пікселя (Ж5, З7) — лише з кульок: проєкція сфери — коло, тож відношення діаметрів еліпса вздовж x
   і y — крок рядків / крок стовпців, але лише в серединній площині. Кулька поза нею у сканувального апарата (g різне
   по осях) витягнута ще й проєкцією на ±(w/2)·|g_x − g_y| / D (≈ 5 %), і лише середнє геометричне двох кульок по
@@ -162,6 +163,21 @@ def _fieller_sd(d: float, v: float, var_d: float, var_v: float, cov_dv: float) -
     return math.sqrt(disc) / a / Z975
 
 
+def _widen(cov, p1, p2, how, out: dict, notes: list):
+    """Р15: an image axis whose two centres diverge beyond the noise while the sizes cannot place the ray along it
+    (``middle_widened``) — the variance of the middle there + (half the divergence)²: a tilt of the rod axis about its
+    middle hardly moves the middle, one rod off moves it by exactly half the divergence; a parallel offset of the axis
+    the marks do not show (Ж2, as with coinciding centres).  Records the widening per axis."""
+    cov = np.array(cov, float)
+    w = [abs(float(p1[k]) - float(p2[k])) / 2.0 if how[k] == "middle_widened" else 0.0 for k in (0, 1)]
+    for k in (0, 1):
+        cov[k, k] += w[k] ** 2
+    if any(w):
+        notes.append("ear_rods_centres_apart_middle_widened")
+        out["central_ray_widened_sd_px"] = w
+    return cov
+
+
 def _projection_g(doc: dict):
     img, sc = doc.get("image") or {}, doc.get("scale") or {}
     if img.get("acquisition") == "cbct_synthetic":
@@ -188,8 +204,8 @@ def analyse(doc: dict, cfg=None) -> dict | None:
     notes: list[str] = []
     out = {"shape": shape, "shapes": shapes, "marks": [], "rho": None, "rho_sd": None, "central_ray_px": None,
            "central_ray_cov_px": None, "central_ray_source": None, "aspect_y_over_x": None, "aspect_sd_rel": None,
-           "aspect_marks": 0, "residual_sd_px": None, "dof": None, "central_ray_axes": None, "alignment": None,
-           "notes": notes}
+           "aspect_marks": 0, "residual_sd_px": None, "dof": None, "central_ray_axes": None,
+           "central_ray_widened_sd_px": None, "alignment": None, "notes": notes}
     good = [i for i, f in enumerate(fits) if f["ok"]]
     if len(good) < len(fits):
         notes.append("ear_rod_mark_not_fitted")
@@ -217,9 +233,11 @@ def analyse(doc: dict, cfg=None) -> dict | None:
         out["central_ray_axes"] = ["mark", "mark"]
     elif not (shapes[good[0]] == shapes[good[1]] and shapes[good[0]] in ("ball", "ring")):
         # Р13: a ring and a ball (or a mark of unknown shape) — their sizes are not one object seen twice: no size
-        # ratio, so no centre of similarity; per image axis the middle of the centres where they coincide (Ж2), else
-        # the marks cannot place the whole ray. The alignment criterion of a ring and a ball described in the Trophy
-        # patent (US 10,537,298, related art): the ball's image inside the ring's — reported, and flagged when it fails
+        # ratio, so no centre of similarity; per image axis the middle of the centres — as it is where they coincide
+        # (Ж2), its σ widened by half their divergence where they do not (Р15). The alignment criterion of a ring and
+        # a ball described in the Trophy patent (US 10,537,298, related art): the ball's image inside the ring's —
+        # reported, and flagged when it fails (the ray is still the widened middle: a tilt, the likeliest cause, hardly
+        # moves it)
         i1, i2 = good[0], good[1]
         roles[i1], roles[i2] = "unordered", "unordered"
         notes.append("ear_rods_shapes_differ_no_size_ratio" if None not in (shapes[i1], shapes[i2])
@@ -229,7 +247,7 @@ def analyse(doc: dict, cfg=None) -> dict | None:
         s1, s2_ = np.asarray(f1["cov"], float)[:2, :2], np.asarray(f2["cov"], float)[:2, :2]
         c, how = (p1 + p2) / 2.0, []
         for k in (0, 1):
-            how.append("middle" if abs(p1[k] - p2[k]) <= Z975 * math.sqrt(s1[k, k] + s2_[k, k]) else None)
+            how.append("middle" if abs(p1[k] - p2[k]) <= Z975 * math.sqrt(s1[k, k] + s2_[k, k]) else "middle_widened")
         if {shapes[i1], shapes[i2]} == {"ball", "ring"}:
             # the ball's centre inside the ellipse of the ring's image (its semi-axes along the image axes)
             i_ring = i1 if shapes[i1] == "ring" else i2
@@ -241,12 +259,8 @@ def analyse(doc: dict, cfg=None) -> dict | None:
                                 "ring_semi_axes_px": [ax_, ay_]}
             if not inside:
                 notes.append("ear_rods_ball_outside_ring")
-        if None in how:
-            notes.append("ear_rods_ray_undetermined")
-            c, cov_c, source = None, None, None
-        else:
-            cov_c = (s1 + s2_) / 4.0
-            source = "ear_rod_mark"
+        cov_c = _widen((s1 + s2_) / 4.0, p1, p2, how, out, notes)
+        source = "ear_rod_mark"
         out["central_ray_axes"] = how
     else:
         i1, i2 = good[0], good[1]
@@ -270,11 +284,13 @@ def analyse(doc: dict, cfg=None) -> dict | None:
         s_d = sig[0:2, 0:2] + sig[4:6, 4:6]                    # covariance of the far − near centre
         # per image axis: the centre of similarity wherever the sizes differ measurably — it needs no assumption
         # about where the rod axis is (its σ is what the data allow, ≈ √(ρ² + 1)·σ_centre / (ρ − 1) even for
-        # coinciding marks); an axis along which they do not (its g small, or the fits too rough) keeps the middle of
-        # the centres when they coincide along it — the rod axis on the ray there (Ж2, «центр мітки олив»); otherwise
-        # the marks cannot place the ray (Po + offset, Ж2); a far mark measurably smaller along an axis contradicts
-        # the projection (g ≥ 0) — unequal marks or a wrong tracing: no ray from the marks either
-        c, jac, how = np.zeros(2), np.zeros((2, 8)), []
+        # coinciding marks); an axis along which they do not (its g small, the fits too rough, or Fieller's interval
+        # unbounded) takes the middle of the centres — the rod axis on the ray there (Ж2, «центр мітки олив»), its σ
+        # widened by half their divergence where they diverge (Р15: a tilt of the rod axis hardly moves the middle,
+        # one rod off moves it by half the divergence; a parallel offset the marks do not show); a far mark
+        # measurably smaller along an axis contradicts the projection (g ≥ 0) — unequal marks or a wrong tracing: no
+        # ray from the marks (Po + offset, Ж2)
+        c, jac, how, unbounded = np.zeros(2), np.zeros((2, 8)), [], []
         for k in (0, 1):
             r_, pn, pf = rho[k], th[k], th[4 + k]
             if r_ > 1.0 and r_ - 1.0 > k_rho * rho_sd[k]:
@@ -291,29 +307,34 @@ def analyse(doc: dict, cfg=None) -> dict | None:
                 jt = jd / v_ - d_ / v_ ** 2 * jr_[k]
                 sd_lin = math.sqrt(max(float(jt @ sig @ jt), 0.0))
                 sd_f = _fieller_sd(d_, v_, float(jd @ sig @ jd), rho_sd[k] ** 2, float(jd @ sig @ jr_[k]))
-                if sd_f is None:                       # v not significant enough for a bounded interval
-                    how.append(None)
+                if sd_f is not None:
+                    if sd_lin > 0 and sd_f > sd_lin:
+                        jac[k] *= sd_f / sd_lin
+                    how.append("similarity")
                     continue
-                if sd_lin > 0 and sd_f > sd_lin:
-                    jac[k] *= sd_f / sd_lin
-                how.append("similarity")
+                # v not significant enough for a bounded interval: as no size difference — the middle below (only
+                # with rho_min_sigma below ≈ 1.96: the gate ρ − 1 > 3σ leaves Fieller's interval bounded), with its
+                # own note — the sizes along this axis do differ
+                jac[k] = 0.0
+                unbounded.append(k)
             elif r_ < 1.0 and 1.0 - r_ > k_rho * rho_sd[k]:
                 if "ear_rods_sizes_inconsistent" not in notes:
                     notes.append("ear_rods_sizes_inconsistent")
                 how.append(None)
-            elif abs(pf - pn) <= Z975 * math.sqrt(s_d[k, k]):
-                c[k] = (pn + pf) / 2.0
-                jac[k, k], jac[k, 4 + k] = 0.5, 0.5
-                how.append("middle")
-            else:
-                how.append(None)
+                continue
+            c[k] = (pn + pf) / 2.0
+            jac[k, k], jac[k, 4 + k] = 0.5, 0.5
+            how.append("middle" if abs(pf - pn) <= Z975 * math.sqrt(s_d[k, k]) else "middle_widened")
         if None in how:
             notes.append("ear_rods_ray_undetermined")
             c, cov_c, source = None, None, None
         else:
-            cov_c = jac @ sig @ jac.T
+            cov_c = _widen(jac @ sig @ jac.T, th[0:2], th[4:6], how, out, notes)
             source = "ear_rods_similarity" if "similarity" in how else "ear_rod_mark"
-            notes += [f"ear_rods_no_divergence_{AXES[k]}" for k in (0, 1) if how[k] == "middle"]
+            notes += [f"ear_rods_no_divergence_{AXES[k]}" for k in (0, 1) if how[k] == "middle" and k not in unbounded]
+            notes += [f"ear_rods_size_ratio_unbounded_{AXES[k]}" for k in unbounded]
+        # the rule of each axis, also when the ray falls back (an axis whose sizes contradict the projection makes
+        # the whole ray undetermined: the other axis still says how it would have been taken)
         out["central_ray_axes"] = how
     if c is not None:
         out.update(central_ray_px=[float(c[0]), float(c[1])], central_ray_cov_px=np.asarray(cov_c).tolist(),
@@ -364,7 +385,7 @@ def model_cov(frame, cov_px) -> np.ndarray:
 
 
 def report(er: dict | None) -> dict | None:
-    """The ``ear_rods`` block of the output (schema 1.14)."""
+    """The ``ear_rods`` block of the output (schema 1.15)."""
     if er is None:
         return None
     cov = er.get("central_ray_cov_px")
@@ -373,6 +394,7 @@ def report(er: dict | None) -> dict | None:
             "rho_sd": er["rho_sd"], "alignment": er["alignment"],
             "central_ray_px": er["central_ray_px"], "central_ray_sd_px": sd,
             "central_ray_source": er["central_ray_source"], "central_ray_axes": er["central_ray_axes"],
+            "central_ray_widened_sd_px": er["central_ray_widened_sd_px"],
             "aspect_y_over_x": er["aspect_y_over_x"],
             "aspect_sd_rel": er["aspect_sd_rel"], "aspect_marks": er["aspect_marks"], "aspect_used": False,
             "aspect_check": None, "notes": list(er["notes"])}
