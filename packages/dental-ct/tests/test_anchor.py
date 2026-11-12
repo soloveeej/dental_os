@@ -44,12 +44,12 @@ def _file(anon, jaw, case, sha):
 
 def test_the_anchor_rules_of_the_table():
     assert read_anchors([]) == {}
-    rows = [_file("GLKFXILD", "upper", "demo", "a"), _anchor("GLKFXILD", "2026-01-05")]
+    rows = [_file("GLKFXILD", "upper", "0001", "a"), _anchor("GLKFXILD", "2026-01-05")]
     assert read_anchors(rows) == {"GLKFXILD": dt.date(2026, 1, 5)}
     assert read_anchors(rows + [_anchor("GLKFXILD", "2026-01-05", "dentalct")]) == {"GLKFXILD": dt.date(2026, 1, 5)}
     broken = [rows + [_anchor("GLKFXILD", "2025-01-05")],                       # two different anchors
               [_anchor("GLKFXILD", "05.01.2026")], [_anchor("", "2026-01-05")],  # unreadable date, no patient
-              [{**_file("GLKFXILD", "upper", "demo", "a"), "anchor_date": "2026-01-05"}]]   # a date on a file row
+              [{**_file("GLKFXILD", "upper", "0001", "a"), "anchor_date": "2026-01-05"}]]   # a date on a file row
     for b in broken:
         with pytest.raises(AnchorError):
             read_anchors(b)
@@ -62,11 +62,11 @@ def test_an_anchor_set_by_another_module_is_used_and_never_moved(tmp_path, small
     negative days - and no second anchor row appears."""
     clinic = tmp_path / "clinic"
     clinic.mkdir()
-    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "demo", "a"),
+    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "0001", "a"),
                                                 _anchor("GLKFXILD", "2026-01-05")])
     exp = tmp_path / "export"
-    write_dicom_series(small_raw, exp / "demo" / "a", patient_id="demo", study_date="20260310")
-    write_dicom_series(small_raw, exp / "demo" / "b", patient_id="demo", study_date="20251231")
+    write_dicom_series(small_raw, exp / "0001" / "a", patient_id="0001", study_date="20260310")
+    write_dicom_series(small_raw, exp / "0001" / "b", patient_id="0001", study_date="20251231")
     share = tmp_path / "share"
     rows = [r for r in anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None) if r.get("file")]
     assert sorted(r["days_from_anchor"] for r in rows) == ["-5", "64"]
@@ -77,14 +77,14 @@ def test_a_broken_anchor_table_stops_before_anything_is_written(tmp_path, small_
     clinic = tmp_path / "clinic"
     clinic.mkdir()
     _write(clinic / "ids.csv", MAPPING_FIELDS, [_anchor("GLKFXILD", "2026-01-05"), _anchor("GLKFXILD", "2026-02-05")])
-    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="20260310")
+    write_dicom_series(small_raw, tmp_path / "export" / "0001", patient_id="0001", study_date="20260310")
     with pytest.raises(AnonymizeError, match="two different anchor dates"):
         anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv", log=lambda *a: None)
     assert not (tmp_path / "share").exists() and not (clinic / "cbct_private.csv").exists()
 
 
 def test_a_study_without_a_date_sets_no_anchor(tmp_path, small_raw):
-    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="")
+    write_dicom_series(small_raw, tmp_path / "export" / "0001", patient_id="0001", study_date="")
     clinic = tmp_path / "clinic"
     rows = [r for r in anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv",
                                       log=lambda *a: None) if r.get("file")]
@@ -269,16 +269,16 @@ def test_migrate_refuses_what_it_cannot_vouch_for(tmp_path, small_raw, capsys):
     exp, clinic, share, a1, b2, c3 = _old_folder(tmp_path, small_raw)
     odd = tmp_path / "odd"
     odd.mkdir()
-    (odd / "demo_Kovalenko_Olena.json").write_text((share / b2.replace(".nii.gz", ".json")).read_text())
+    (odd / "0001_Kovalenko_Olena.json").write_text((share / b2.replace(".nii.gz", ".json")).read_text())
     (odd / "QWERTYUI_cbct.json").write_bytes(b"\xff{")
     empty = tmp_path / "empty"
     empty.mkdir()
     capsys.readouterr()
     assert cli.main(["migrate", str(odd), str(empty), "--mapping", str(clinic / "ids.csv")]) == 1
     out = capsys.readouterr().out
-    assert "Kovalenko" not in out and "demo" not in out and out.count("problem:") == 2
+    assert "Kovalenko" not in out and "0001" not in out and out.count("problem:") == 2
     assert "folder 2: nothing of an earlier format" in out
-    assert json.loads((odd / "demo_Kovalenko_Olena.json").read_text())["schema_version"] == "ct_volume.v1"
+    assert json.loads((odd / "0001_Kovalenko_Olena.json").read_text())["schema_version"] == "ct_volume.v1"
     assert cli.main(["migrate", str(clinic), "--mapping", str(clinic / "ids.csv")]) == 2
     lock = clinic / "ids.csv.lock"
     lock.write_text("another run")
@@ -292,7 +292,7 @@ def test_migrate_refuses_what_it_cannot_vouch_for(tmp_path, small_raw, capsys):
     import dentalct.migrate as M
 
     def broken(*a, **k):
-        raise RuntimeError("/Users/clinic/demo_Kovalenko_Olena/ids.csv")
+        raise RuntimeError("/Users/clinic/0001_Kovalenko_Olena/ids.csv")
 
     real, M.migrate = M.migrate, broken
     try:
@@ -340,11 +340,11 @@ def test_a_converters_json_beside_a_phantom_is_no_sidecar(tmp_path):
     (tmp_path / "phantom-x_cbct.json").write_text(json.dumps({"schema_version": "ct_volume.v1"}), encoding="utf-8")
     with pytest.raises(volmeta.OldSidecarError):
         volmeta.read_sidecar(p, foreign_ok=True)                       # a clinic sidecar is never ignored
-    raw = tmp_path / "demo_Kovalenko_Olena.nii.gz"
-    (tmp_path / "demo_Kovalenko_Olena.json").write_text("{}", encoding="utf-8")
+    raw = tmp_path / "0001_Kovalenko_Olena.nii.gz"
+    (tmp_path / "0001_Kovalenko_Olena.json").write_text("{}", encoding="utf-8")
     with pytest.raises(volmeta.ForeignSidecarError) as e:
         volmeta.read_sidecar(raw)
-    assert "Kovalenko" not in str(e.value) and "demo" not in str(e.value)
+    assert "Kovalenko" not in str(e.value) and "0001" not in str(e.value)
 
 
 def test_a_dry_run_writes_nothing_and_kept_rows_are_recounted(tmp_path, small_raw):
@@ -352,8 +352,8 @@ def test_a_dry_run_writes_nothing_and_kept_rows_are_recounted(tmp_path, small_ra
     were; the manifest's rows of other studies are counted again from the anchor, whatever they said."""
     clinic = tmp_path / "clinic"
     clinic.mkdir()
-    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "demo", "a")])
-    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="20260310")
+    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "0001", "a")])
+    write_dicom_series(small_raw, tmp_path / "export" / "0001", patient_id="0001", study_date="20260310")
     before = (clinic / "ids.csv").read_bytes()
     rows = anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv", dry_run=True,
                           log=lambda *a: None)
@@ -377,14 +377,14 @@ def test_an_existing_patient_gets_the_earliest_date_and_the_anchor_comes_first(t
 
     clinic = tmp_path / "clinic"
     clinic.mkdir()
-    _write(clinic / "ids.csv", MAPPING_FIELDS[:6], [{k: v for k, v in _file("GLKFXILD", "cbct", "demo", "a").items()
+    _write(clinic / "ids.csv", MAPPING_FIELDS[:6], [{k: v for k, v in _file("GLKFXILD", "cbct", "0001", "a").items()
                                                      if k != "anchor_date"}])
     _write(clinic / "cbct_private.csv", A.PRIVATE_FIELDS, [
-        {"anon_id": "GLKFXILD", "tag": "cbct", "file": "GLKFXILD_cbct.nii.gz", "case": "demo", "study_date": "20240105",
+        {"anon_id": "GLKFXILD", "tag": "cbct", "file": "GLKFXILD_cbct.nii.gz", "case": "0001", "study_date": "20240105",
          "sha256": "a"},
-        {"anon_id": "GLKFXILD", "tag": "cbct2", "file": "GLKFXILD_cbct2.nii.gz", "case": "demo",
+        {"anon_id": "GLKFXILD", "tag": "cbct2", "file": "GLKFXILD_cbct2.nii.gz", "case": "0001",
          "study_date": "20250105", "sha256": "b"}])
-    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="20260105")
+    write_dicom_series(small_raw, tmp_path / "export" / "0001", patient_id="0001", study_date="20260105")
 
     def killed(*a, **k):
         raise KeyboardInterrupt
@@ -410,9 +410,9 @@ def test_one_run_at_a_time(tmp_path, small_raw):
     another anchor appear after its own append stops the whole run (nothing more counts from its date)."""
     clinic = tmp_path / "clinic"
     clinic.mkdir()
-    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "demo", "a")])
+    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "0001", "a")])
     (clinic / "ids.csv.lock").write_text("alignerseg anonymize pid 1")
-    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="20260310")
+    write_dicom_series(small_raw, tmp_path / "export" / "0001", patient_id="0001", study_date="20260310")
     with pytest.raises(AnonymizeError, match="another run is writing"):
         anonymize_cbct(tmp_path / "export", tmp_path / "share", clinic / "ids.csv", log=lambda *a: None)
     assert (clinic / "ids.csv.lock").exists() and not (tmp_path / "share").exists()
@@ -421,7 +421,7 @@ def test_one_run_at_a_time(tmp_path, small_raw):
                           log=lambda *a: None)
     assert (clinic / "ids.csv.lock").read_text() == "alignerseg anonymize pid 1"
     (clinic / "ids.csv.lock").unlink()
-    write_dicom_series(small_raw, tmp_path / "export" / "0042", patient_id="0042", study_date="20260101")
+    write_dicom_series(small_raw, tmp_path / "export" / "0000", patient_id="0000", study_date="20260101")   # first by name
     import dentalct.anonymize as A
 
     real = A._append_csv
@@ -440,7 +440,7 @@ def test_one_run_at_a_time(tmp_path, small_raw):
     share = tmp_path / "share"
     assert [p.name for p in share.glob("*.json")] == [p.name for p in share.glob("*.json") if "GLKFXILD" not in p.name]
     assert read_anchors(_rows(clinic / "ids.csv"))["GLKFXILD"] == dt.date(2025, 8, 11)   # one anchor: the other's
-    # review N4: the run stopped after the cases table and the manifest of what it had written (the patient 0042)
+    # review N4: the run stopped after the cases table and the manifest of what it had written (the patient 0000)
     man = _rows(share / "manifest_cbct.csv")
     assert [r["days_from_anchor"] for r in man] == ["0"] and "GLKFXILD" not in man[0]["file"]
     assert [r["status"] for r in _rows(clinic / "cbct_cases_private.csv")] == ["ok", "error"]
@@ -449,7 +449,7 @@ def test_one_run_at_a_time(tmp_path, small_raw):
 def test_a_refused_run_creates_nothing(tmp_path, small_raw):
     """Review L9 / N3: the checks that refuse a run come before the lock - a refused run leaves no folder and no lock
     behind (a table inside the share; a share holding sidecars of an earlier format)."""
-    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="20260310")
+    write_dicom_series(small_raw, tmp_path / "export" / "0001", patient_id="0001", study_date="20260310")
     share = tmp_path / "share"
     with pytest.raises(AnonymizeError, match="outside the folder"):
         anonymize_cbct(tmp_path / "export", share, share / "clinic" / "ids.csv", log=lambda *a: None)
@@ -468,8 +468,8 @@ def test_another_tools_anchor_set_during_the_run_is_adopted(tmp_path, small_raw,
 
     clinic = tmp_path / "clinic"
     clinic.mkdir()
-    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "demo", "a")])
-    write_dicom_series(small_raw, tmp_path / "export" / "demo", patient_id="demo", study_date="20260310")
+    _write(clinic / "ids.csv", MAPPING_FIELDS, [_file("GLKFXILD", "upper", "0001", "a")])
+    write_dicom_series(small_raw, tmp_path / "export" / "0001", patient_id="0001", study_date="20260310")
     real = A.discover_cases
 
     def listing(src):
@@ -491,13 +491,13 @@ def test_a_volume_left_half_written_is_named_as_such(tmp_path, small_raw):
     import pydicom
 
     exp = tmp_path / "export"
-    write_dicom_series(small_raw, exp / "demo", patient_id="demo", study_date="20260310")
+    write_dicom_series(small_raw, exp / "0001", patient_id="0001", study_date="20260310")
     clinic, share = tmp_path / "clinic", tmp_path / "share"
     anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None)
     (vol,) = share.glob("*.nii.gz")
     vol.write_bytes(vol.read_bytes()[:200])                            # half a file
     half = vol.read_bytes()
-    f = sorted((exp / "demo").iterdir())[0]
+    f = sorted((exp / "0001").iterdir())[0]
     ds = pydicom.dcmread(f)
     ds.ImageComments = "exported again"
     ds.save_as(f)
@@ -637,8 +637,8 @@ def test_a_case_twice_in_an_export_is_one_manifest_row(tmp_path, small_raw):
     import shutil
 
     exp = tmp_path / "export"
-    write_dicom_series(small_raw, exp / "demo", patient_id="demo", study_date="20260310")
-    shutil.make_archive(str(exp / "demo"), "zip", exp / "demo")
+    write_dicom_series(small_raw, exp / "0001", patient_id="0001", study_date="20260310")
+    shutil.make_archive(str(exp / "0001"), "zip", exp / "0001")
     clinic, share = tmp_path / "clinic", tmp_path / "share"
     anonymize_cbct(exp, share, clinic / "ids.csv", log=lambda *a: None)
     assert [r["file"] for r in _rows(share / "manifest_cbct.csv")] == ["{}_cbct.nii.gz".format(

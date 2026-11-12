@@ -24,7 +24,7 @@ same ID:
   no card numbers or file names in logs).  Errors show their type only: their text may hold a path.
 
 Expected input: one folder (or zip) per patient/case with the DICOM export inside, e.g.
-    export/demo/<any DICOM layout>      export/demob.zip
+    export/<card>/<any DICOM layout>    export/<card>.zip
 A folder that itself holds the DICOM files is treated as one case named after the folder.
 NIfTI / NRRD / MHA files already converted elsewhere (e.g. in 3D Slicer) are accepted as well.
 """

@@ -504,7 +504,7 @@ def test_second_study_of_a_patient_is_not_merged():
     assert parse_study_id("pub:toothfairy3:P042").kind == "public"
 
 
-@pytest.mark.parametrize("name", ["Ivanov_2024.nii.gz", "demo.nii.gz", "q7k2m9xa_cbct.nii.gz", "scan.nii",
+@pytest.mark.parametrize("name", ["Ivanov_2024.nii.gz", "0001.nii.gz", "q7k2m9xa_cbct.nii.gz", "scan.nii",
                                   "12345678_cbct.nii.gz"])           # m7: eight digits read as a card number
 def test_raw_file_names_are_refused(name):
     with pytest.raises(StudyIdError):

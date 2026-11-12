@@ -30,8 +30,8 @@ def _write_mapping(path, rows):
 
 def test_anonymize_pairs_and_strips(tmp_path, small_raw):
     exp = tmp_path / "export"
-    write_dicom_series(small_raw, exp / "demo" / "DICOM", patient_name="Ivanenko^Ivan",
-                       patient_id="demo", study_date="20260310")
+    write_dicom_series(small_raw, exp / "0001" / "DICOM", patient_name="Ivanenko^Ivan",
+                       patient_id="0001", study_date="20260310")
     write_dicom_series(small_raw, exp / "Petrenko_P" / "a", patient_name="Petrenko^Petro",
                        patient_id="5555", study_date="20251001", flip_x=True)
     write_dicom_series(small_raw, exp / "Petrenko_P" / "b", patient_name="Petrenko^Petro",
@@ -42,7 +42,7 @@ def test_anonymize_pairs_and_strips(tmp_path, small_raw):
     private.mkdir()
     mapping = private / "ids.csv"
     _write_mapping(mapping, [
-        dict(anon_id="GLKFXILD", jaw="upper", case="demo", source="x", sha256="a", anonymized_at="t"),
+        dict(anon_id="GLKFXILD", jaw="upper", case="0001", source="x", sha256="a", anonymized_at="t"),
         dict(anon_id="QWERTY12", jaw="lower", case="0042", source="x", sha256="b", anonymized_at="t")])
     share = tmp_path / "share"
     rows = anonymize_cbct(exp, share, mapping, log=lambda *a: None)
