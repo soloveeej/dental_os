@@ -899,9 +899,15 @@ def edge_summary(rows: list[dict]) -> list[dict]:
 def edge_checks(records: list[dict], rows: list[dict]) -> list[str]:
     """Cases whose offline outcome in the network mode differs from the pipeline's: [] when the records reproduce
     the suite."""
-    want = {r["name"]: r.get("outcome_pipeline") for r in records if r.get("subset") == "edge"}
-    return [f"{r['case']}: offline {r['outcome']}, pipeline {want.get(r['case'])}" for r in rows
-            if r["mode"] == "network" and want.get(r["case"]) and r["outcome"] != want[r["case"]]]
+    # a real scan can be a case of several rows (EC-01, EC-07, EC-31 share scans): key by row and case
+    want = {(r["ec"], r["case_kind"], r["name"]): r.get("outcome_pipeline") for r in records
+            if r.get("subset") == "edge"}
+    out = []
+    for r in rows:
+        w = want.get((r["ec"], r["kind"], r["case"]))
+        if r["mode"] == "network" and w and r["outcome"] != w:
+            out.append(f"{r['ec']} {r['case']}: offline {r['outcome']}, pipeline {w}")
+    return out
 
 
 # ------------------------------------------------------------------ report

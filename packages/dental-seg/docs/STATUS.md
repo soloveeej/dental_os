@@ -23,6 +23,36 @@ both networks' outputs (D-62); candidate C not now, revisited after the clinic t
 Stage 4 on CPU (10.11.2026, D-63): numbering v2 built and tested on synthetic arches, evaluated offline from records
 the pod exports; pod run 2-4 approved with the mirror augmentation (G-46, ≈ 3.5–4.5 h): script
 `scripts/runpod_phase2_run4.sh`, runbook `docs/runpod_phase2_run4.md`, design `docs/phase2/stage4_numbering_v2_uk.md`.
+Pod run 2-4 done (11–12.11.2026, NVIDIA A40, 3 h 21 min; the first attempt stopped before step 1 on a script bug,
+fixed in 77e770d) and analysed (12.11.2026): `docs/phase2/run4_results_uk.md`; D-64…D-67 proposed, for the user's
+decision: numbering v2 not adopted (no gain); mirror augmentation on for teeth3ds_v1 (not worse on all nine metrics,
+better on seven); two routes as an option measured on the clinic test; stage 4 goes on with small fragments, partial
+scans and boundaries.
+
+## Pod run 2-4 (11–12.11.2026; NVIDIA A40, 96 CPUs; 462 tests passed on the pod; analysed 12.11.2026)
+- **Run:** code 77e770d (code sha256 7cadc41747807b82, models as in the registry), 3 h 21 min, no training. Leakage
+  NONE; the candidate split equals the frozen one; slices 16 of 16 identical; privacy scan 0 errors.
+- **Four variants on the 600** (every number correct / silent errors / reviews): teeth3ds_v1 80.0 % / 43 / 88;
+  with mirror augmentation 82.2 % / 32 / 98; B 82.7 % / 35 / 86; B with mirror 84.5 % / 22 / 108.
+- **Mirror augmentation on teeth3ds_v1** (D-65): not worse on all nine T-20 metrics, better on seven (mIoU 0.8748 →
+  0.8790, ASSD 0.200 → 0.185 mm, HD95 1.35 → 1.28 mm); jaw rule 575 / 25 / 0 with 600 of 600 swaps flagged; EC-24
+  mirror and EC-25 20 of 20 passed; +6 % time per scan on the pod's GPU. Not run with it: EC-18, EC-23, EC-20 and
+  the real-scan rows; main_v1.
+- **B still does not replace teeth3ds_v1:** B with mirror fails ASSD against the pipeline as it is (CI lower bound
+  −0.0145, margin 0.014), and TIR and ASSD against teeth3ds_v1 with mirror; on its predictions the jaw rule has 2
+  false conflicts and 2 missed swaps; B fails EC-23 (8 silent).
+- **Numbering v2: no gain** (D-64): every number correct −3…+3 scans per variant; validation renumbered nothing at
+  any grid point; weights chosen on the 600 themselves at most +5; the model alone 97.3 % / 99.0 % exact on
+  ground-truth arches; about three quarters of the wrong scans are segmentation errors.
+- **Two routes** (D-66): silent errors 43 → 25 with B beside teeth3ds_v1, 32 → 18 with the mirror; 28–33 more reviews.
+- **Small fragments** (D-67): a predicted tooth under 0.1 of the scan's median tooth becomes gingiva: +12 / −0 scans
+  (teeth3ds_v1), +11 / −1 (with mirror); indicative only, the test rows were seen.
+- **Edge-case suite, first full run:** teeth3ds_v1 passes EC-23 and EC-25; EC-01, EC-02, EC-18, EC-20 and EC-24 fail
+  for both networks; B fails EC-23 and EC-25 too.
+- **K-27:** against run 2-3, B is identical on 600 of 600 scans, teeth3ds_v1 on 593 (the rest ≤ 4.4e-5).
+- **Fixed here:** the offline edge check matched cases by name only and reported 9 false differences; it now matches
+  row, kind and name (test). Tests: with torch 463 passed (`-m "not slow"`); without torch 435 passed, 25 skipped;
+  repository 31 passed (`docs/phase2/test_run.txt`).
 
 ## Stage 4 on CPU (10.11.2026; D-63)
 - **Numbering v2** (`alignerseg.numbering.FittedTerms`): v1's search along the arch, with terms fitted on ground truth.
@@ -155,8 +185,8 @@ the pod exports; pod run 2-4 approved with the mirror augmentation (G-46, ≈ 3.
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-63 and G-19…G-45, thresholds (T-03, T-06, T-20, T-REPRO
-  updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, results of runs 2-1…2-3, stage 4 numbering v2),
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-67 and G-19…G-46, thresholds (T-03, T-06, T-20, T-REPRO
+  updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, results of runs 2-1…2-4, stage 4 numbering v2),
   `KNOWN_ISSUES.md` K-01…K-35.
 
 ## Open
@@ -203,22 +233,21 @@ D-58 (the D-44 second pass stays off; the hook from the scan's geometry); G-43 (
 approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h); D-59 (teeth3ds_v1 stays; B is the second route);
 D-60 (fixes after run 2-3); D-61 (candidate C not now); D-62 (stage 4 on CPU, both networks); G-45 (C revisited
 after the clinic test); D-63 (numbering v2 built on CPU, offline evaluation; run 2-4); G-46 (run 2-4 approved with
-the mirror augmentation).
+the mirror augmentation); D-64…D-67 (run 2-4: numbering v2 not adopted, mirror augmentation for teeth3ds_v1, two
+routes as an option, stage 4 next — proposed).
 
 ## Next step
-1. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
+1. The user's answers on D-64…D-67 (asked 12.11.2026).
+2. If D-65 is adopted: mirror augmentation on by default for teeth3ds_v1 (open intraoral scans; main_v1 unchanged),
+   with a test. The edge rows not yet run with it (EC-18, EC-23, EC-20, EC-02, EC-07, EC-31) go into the next pod
+   run; until then they are "not run".
+3. Stage 4 on CPU (D-67):
+   - the small-fragment rule in the pipeline (off by default), measured from the run 2-4 records;
+   - a "partial" cue before numbering (EC-18);
+   - then the boundaries (gum line, interproximal contacts): code and synthetic tests here;
+   - then a pod run, proposed with hours (G-01): the boundaries, the fragment merge variant, the remaining edge rows
+     with the mirror augmentation, Poseidon3D.
+4. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
    the 30 scans (K-08).
-2. Pod run 2-4 approved (G-46): ≈ 3.5–4.5 h with the mirror augmentation.
-   - The first attempt (archive @ 2e14eaf, 11.11.2026) stopped before step 1: a script bug that only shows with
-     8 or more CPUs. Fixed and tested; see CHANGELOG.
-   - Archive sent again (11.11.2026) with the fixed script: `main` @ 77e770d, code sha256 7cadc41747807b82 (the code
-     is unchanged), with teeth3ds_v1, main_v1 and cand_b (sha256 as in the registry). The run's `env.txt` must show
-     the same.
-   Then, here on CPU, from its results archive:
-   - fit numbering v2 on the training scans' ground truth and tune it per network on its validation scans;
-   - evaluate every mode on the 600 and on the edge rows, with the replay checks;
-   - compare against the pipeline as it is (T-20 / T-21); propose a decision.
-   Adoption would then need a pod run of the pipeline with v2 and, for B, the jaw rule on its predictions (K-35).
-   The boundaries part of stage 4 (gum line, interproximal contacts) comes after the numbering.
-3. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
+5. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
    downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).

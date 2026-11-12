@@ -530,3 +530,19 @@ def test_the_model_alone_numbers_held_out_ground_truth(model):
     assert set(out) == {"upper", "lower"}
     for d in out.values():
         assert d["n"] == 4 and d["skipped"] == 0 and d["exact"] >= 3 and d["teeth_right"] >= 0.9 * d["teeth"]
+
+
+def test_edge_checks_keep_rows_apart_when_a_scan_is_in_several(model):
+    """A real scan can be a case of EC-01 and EC-07 at once, with different verdicts (run 2-4: 9 false 'differ')."""
+    from dentalseg import edgesuite as es
+
+    jaw = "lower"
+    V, F, true, gt_codes = arch(jaw, missing={44})
+    doc = _doc(V, F, *net(true, cls_map(jaw, {45: 44, 46: 45, 47: 46})), jaw, codes=("low_tooth_confidence",))
+    recs = []
+    for ec in ("EC-01", "EC-07"):
+        case = _Case(ec, "real", "REALAAAA_lower", "REALAAAA_lower", V, F, gt=gt_codes)
+        recs.append(n2.edge_record(case, doc, None, "net", es.judge(case, doc)))
+    assert [r["outcome_pipeline"] for r in recs] == ["fail_silent", "fail_flagged"]
+    rows = n2.evaluate_edges(recs, model, modes=("network",))
+    assert n2.edge_checks(recs, rows) == []

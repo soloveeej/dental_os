@@ -191,3 +191,25 @@ Run 2-4, first attempt on the pod (archive main @ 2e14eaf), 11.11.2026: stopped 
   - 11 steps, exit 0: all four chains and four edge-case suites ready, no extra failed;
   - replay checks "all"; edge rows' network mode equal to the suite's own outcomes;
   - privacy scan 0 errors, 0 warnings.
+
+Run 2-4 on the pod (archive main @ 77e770d, code sha256 7cadc41747807b82): NVIDIA A40, 96 CPUs, 3 h 21 min, exit 0.
+- Step 2 on the pod: 462 passed, 3 deselected; schema self-test 5 valid examples passed, 38 invalid caught.
+- Leakage NONE; the candidate split equals the frozen one; frozen slices 16 of 16 identical; privacy scan 0 errors,
+  11 warnings (the step clock times in run.log).
+
+Analysis here (CPU), from results_phase2_run4.zip ($N = its numbering/ folder; run from an empty directory):
+- The offline edge check first reported 9 differences between the edge rows' network mode and the suite's own
+  outcomes. Cause: it matched cases by name, and one real scan can be a case of several rows (EC-01, EC-07,
+  EC-31). Fixed (row, kind and name); test test_edge_checks_keep_rows_apart_when_a_scan_is_in_several.
+- Re-run with the fix:
+    dentalseg numbering-eval --records teeth3ds_v1=$N/records_teeth3ds_v1_test.jsonl \
+      cand_b=$N/records_cand_b_test.jsonl --model teeth3ds_v1=$N/model_teeth3ds_v1.json \
+      cand_b=$N/model_cand_b.json --edge teeth3ds_v1=$N/edge_teeth3ds_v1.jsonl cand_b=$N/edge_cand_b.jsonl \
+      --gt-check $N/gt_test.jsonl --out <tmp>/eval_teeth3ds_v1
+  Result: exit 0; replay "all" on the three checks for both routes on all 600 scans; "Network mode against the
+  suite's own outcomes: all equal"; every other line identical to the evaluation before the fix.
+- Tests after the fix:
+  - with torch (python3 -m pytest -q -p no:cacheprovider tests -m "not slow", PYTHONPATH=src): 463 passed,
+    3 deselected;
+  - uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 435 passed, 25 skipped, 1 deselected;
+  - uv run pytest tests (repository): 31 passed.

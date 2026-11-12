@@ -975,3 +975,143 @@ A6000, no training:
 
 Approved with its hours (G-01). The other options were `TTA=0` (only about 15–30 min shorter, the augmented variant
 not measured) and not now.
+
+## Pod run 2-4 — results (run 11–12.11.2026, analysed 12.11.2026)
+
+Report: `docs/phase2/run4_results_uk.md`.
+- **Run.** Code 77e770d (code sha256 7cadc41747807b82, both models' sha256 as in the registry) on an NVIDIA A40
+  (the A6000s were taken; 96 CPUs); 3 h 21 min against the estimate of 3.5–4.5 h; no training. All 11 steps and
+  every extra step finished. The first attempt (archive @ 2e14eaf) stopped before step 1 on a script bug that only
+  shows with 8 or more CPUs (fixed in 77e770d, see CHANGELOG).
+- **Checks.** 462 tests passed on the pod; leakage NONE; the candidate split equals the frozen one; the frozen slices
+  rebuilt from the import are 16 of 16 identical; privacy scan 0 errors (11 warnings: the step clock times in
+  `run.log`, as in earlier runs).
+- **Reproduction (K-27).** Against run 2-3 on an A6000: B identical on 600 of 600 scans to 1e-6; teeth3ds_v1 on
+  593 of 600 (the rest ≤ 4.4e-5). Every number correct did not change on any scan.
+
+The four variants on the 600, all through the pipeline on the same pod ("mirror": test-time mirror augmentation;
+silent: not every number correct and no review flag):
+
+| Variant | mIoU | TIA | every number correct | TIR | ASSD mm | HD95 mm | detection F1 | score | review | silent |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| teeth3ds_v1 (the pipeline now) | 0.8748 | 0.9540 | 0.8000 | 0.9612 | 0.200 | 1.35 | 0.9810 | 0.9626 | 88 | 43 |
+| teeth3ds_v1 + mirror | 0.8790 | 0.9562 | 0.8217 | 0.9624 | 0.185 | 1.28 | 0.9840 | 0.9661 | 98 | 32 |
+| B | 0.8843 | 0.9517 | 0.8267 | 0.9580 | 0.164 | 1.02 | 0.9844 | 0.9676 | 86 | 35 |
+| B + mirror | 0.8892 | 0.9549 | 0.8450 | 0.9608 | 0.169 | 1.07 | 0.9871 | 0.9677 | 108 | 22 |
+
+Comparisons with the replacement rule (not worse than any T-20 margin, better on the target):
+- **teeth3ds_v1 + mirror against teeth3ds_v1:** not worse on all nine metrics; better on mIoU, all GT identified,
+  every number correct, ASSD, HD95, TSA and exp(−TLA). Median time per scan +6 % (3.63 → 3.85 s on the pod's GPU).
+- **B against teeth3ds_v1:** not worse fails on TIA and TIR (as in run 2-3).
+- **B + mirror against B:** fails on ASSD and HD95.
+- **B + mirror against teeth3ds_v1:** fails on ASSD only (CI lower bound −0.0145, margin 0.014).
+- **B + mirror against teeth3ds_v1 + mirror** (computed here from the same `per_scan.csv`): fails on TIR and ASSD.
+
+Other results:
+- **Jaw rule on each variant's predictions (K-35):**
+  - teeth3ds_v1: agree 572, unverified 28, 0 false conflicts, 600 of 600 swaps flagged;
+  - with mirror: 575 / 25 / 0, 600 of 600;
+  - B: 574 / 25 / 1, 599 of 600;
+  - B + mirror: 572 / 26 / 2, 598 of 600.
+- **Edge-case suite, first full run on both networks** (pass / flagged / silent):
+
+  | Row | teeth3ds_v1 | B |
+  | --- | --- | --- |
+  | EC-01 (235) | 142 / 18 / 75 fail | 150 / 27 / 58 fail |
+  | EC-02 (33) | 22 / 8 / 3 fail | 26 / 4 / 3 fail |
+  | EC-18 (30) | 2 / 22 / 6 fail | 5 / 19 / 6 fail |
+  | EC-20 (100) | 0 / 100 / 0 fail | 0 / 100 / 0 fail |
+  | EC-23 (100) | 100 / 0 / 0 **pass** | 89 / 3 / 8 fail |
+  | EC-24 (120) | 119 / 0 / 1 fail (the mirror) | 116 / 0 / 4 fail |
+  | EC-25 (20) | 18 / 2 / 0 **pass** | 16 / 1 / 3 fail |
+
+  EC-07 and EC-31: too few cases (3 and 19 of 20), unscored. With the mirror augmentation only the mirror and density
+  rows ran: teeth3ds_v1 20 / 0 / 0 on both; B 17 / 0 / 3 (mirror) and 17 / 3 / 0 (density). EC-01 derived from the
+  benchmark records: teeth3ds_v1 + mirror 148 / 22 / 65 against 142 / 17 / 76.
+- **Numbering v2.**
+  - **Replay:** the records reproduce the pipeline on every scan of all four variants (scores, review, v1's
+    proposals); the edge rows in network mode equal the suite's own outcomes.
+  - **Model:** fitted on the ground truth of 1048 training scans (the 117 validation scans held out). Alone, on the
+    ground-truth regions of 589 test arches, it numbers 97.3 % (upper) and 99.0 % (lower) exactly.
+  - **Tuning:** on the validation scans v2 renumbered nothing at any grid point (B + mirror: 1 scan), so v1's values
+    stayed.
+  - **On the 600:** every number correct 80.0 → 79.5 % (teeth3ds_v1), 82.7 → 83.2 % (B), 82.2 → 81.7 % (with mirror),
+    84.5 → 84.2 % (B + mirror). Weights chosen on the 600 themselves (diagnostic only) reach +0 and +5 scans.
+  - **Where the errors are:** about three quarters of the wrong scans are segmentation errors. The best
+    relabelling of whole predicted teeth would fix only 25 of 120 (teeth3ds_v1), 31 of 104 (B), 27 of 107 and 33 of
+    93 (with mirror). v2 fixes 0, 3, 0 and 1 of them: mostly shifts by one tooth in arches with a missing tooth.
+  - **Edge rows** (teeth3ds_v1): EC-01 silent 75 → 74, EC-18 6 → 4, EC-24 and EC-25 unchanged.
+- **Two routes (candidate D)**, the second network's disagreement as a review flag (review / silent / false alarms):
+
+  | Pipeline | Second opinion | review | silent | false alarms |
+  | --- | --- | --- | --- | --- |
+  | teeth3ds_v1 | — | 88 | 43 | 11 |
+  | teeth3ds_v1 | B | 121 | 25 | 26 |
+  | teeth3ds_v1 + mirror | — | 98 | 32 | 23 |
+  | teeth3ds_v1 + mirror | B | 126 | 18 | 37 |
+  | teeth3ds_v1 + mirror | B + mirror | 120 | 20 | 33 |
+
+- **Small fragments** (a finding from the records). 35 of teeth3ds_v1's 120 wrong scans are wrong only through extra
+  regions (36 regions; median 1.2 % of the scan's tooth vertices; 21 lie mostly on gingiva). A predicted tooth with
+  fewer vertices than t × the scan's median predicted tooth becomes gingiva (exact from the records):
+  - t = 0.1: teeth3ds_v1 +12 / −0 scans with every number correct; with mirror +11 / −1; B +0; B + mirror +1 / −0;
+  - validation: no case at t = 0.1;
+  - t = 0.1 rests on the training ground truth: a real tooth below 0.1 of its scan's median tooth area occurs in 2
+    of 1165 training scans. The test rows were seen next to the validation rows, so the test gain is indicative only.
+- **Fixed here:** the offline edge check (`numbering2.edge_checks`) matched cases by name only. One real scan can be
+  a case of several rows (EC-01, EC-07, EC-31), so it reported 9 false differences. It now matches row, kind and
+  name; there is a test.
+
+### D-64 Numbering v2 is not adopted; its offline tools stay — proposed, for the user's decision
+**Why.** v2 changes 14–25 scans per variant and breaks about as many as it fixes. Tuning on validation found nothing
+to change, and even weights chosen on the 600 gain at most 5 scans. The model itself is sound (97–99 % exact on
+ground-truth arches). The errors it was built for are mostly segmentation errors, and the numbering-only ones are
+shifts where the shape evidence loses to the missing-tooth frequencies and the network's confidence.
+
+**Proposal.**
+- The pipeline stays as it is: `numbering_model` None, v1 proposes and flags only.
+- `numbering2` and the `numbering-*` commands stay as diagnostics: records, replay checks, exact rescoring, the model
+  check on ground truth. They are how the next post-processing variants are measured.
+- K-34 is reframed: the shifts in arches with missing teeth are mostly segmentation and genuinely ambiguous cases;
+  numbering weights do not fix them.
+
+### D-65 Mirror test-time augmentation for teeth3ds_v1 — proposed, for the user's decision
+**Why.** On the 600 it passes the replacement rule against the pipeline as it is: not worse on all nine metrics,
+better on seven (every number correct 80.0 → 82.2 %, silent errors 43 → 32, ASSD 0.200 → 0.185 mm). The jaw rule
+holds on its predictions (0 false conflicts, 600 of 600 swaps flagged), and EC-24's mirror row goes from 1 silent
+failure to 0. Cost: +6 % time per scan on the pod's GPU; 98 reviews instead of 88.
+
+**Proposal.**
+- Mirror augmentation on by default for teeth3ds_v1 (open intraoral scans); `main_v1` unchanged until it is measured
+  on Poseidon3D.
+- Not run with the augmentation yet: EC-18, EC-23, EC-20 and the real-scan rows (EC-02, EC-07, EC-31). They run in
+  the next pod run; until then they are "not run". If a row gets worse there, the default is revisited.
+- Time on the clinic Mac's CPU is not measured; it is measured with the clinic test (stage 6).
+- Options for the user: adopt now (recommended) / adopt after the confirming pod run / not now.
+
+### D-66 Two routes (candidate D) as an option, measured on the clinic test — proposed, for the user's decision
+**Why.** The second network's disagreement removes about 40 % of the silent errors: 43 → 25 with B beside
+teeth3ds_v1, 32 → 18 beside teeth3ds_v1 + mirror. Cost: 28–33 more reviews on the 600 (16 → 21 % of scans with the
+mirror) and a second network pass per scan. As the second opinion, B's own errors (EC-23, its numbering) can only
+add reviews, not silent errors: a scan stays silent only when both networks agree on a wrong answer. The jaw rule
+keeps running on the pipeline network's predictions.
+
+**Proposal.**
+- An option, off by default: the second route's disagreement becomes a review flag.
+- It needs a new flag code in the documents' schema (to be named with the decision) and a change of B's role in the
+  registry from research weights to a second route of the product. B is trained on Teeth3DS+ only, so its permission
+  state is that of teeth3ds_v1 (Udini, the user's statement; the letter is not filed yet, D-17).
+- Measured on the clinic test (stage 6): reviews added and silent errors removed on the clinic's scans, on the Mac's
+  CPU.
+
+### D-67 Stage 4 goes on: small fragments, partial scans, then boundaries — proposed, for the user's decision
+**Next on CPU, measured from the run 2-4 records first:**
+- the small-fragment rule (t = 0.1, off by default) in the pipeline, with its exact rescoring from the records; the
+  variant that merges a fragment into the tooth it touches needs the geometry, so it is measured on the next pod;
+- the partial-scan mode (EC-18): a "partial" cue before numbering, so that the arch ends are free only where the
+  scan is partial.
+
+**Then the boundaries** (gum line along the curvature groove, interproximal contacts by a min-cut on curvature) on
+full-resolution outputs. Code and synthetic tests on CPU; measured on the next pod run, together with the merge
+variant, the remaining edge rows with the mirror augmentation (D-65) and Poseidon3D. That run is proposed with
+hours once its code passes the tests and the synthetic smoke run (G-01).

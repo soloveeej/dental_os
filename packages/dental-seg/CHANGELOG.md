@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0.dev0 — run 2-4 analysed; offline edge check matches cases by row (12.11.2026)
+
+- **Run 2-4 results** (`docs/phase2/run4_results_uk.md`; D-64…D-67 proposed in `docs/decisions.md`).
+  - Numbering v2: no gain on the 600 or on validation; proposed not to adopt (D-64).
+  - Mirror test-time augmentation on teeth3ds_v1: not worse on all nine metrics, better on seven; proposed for
+    adoption (D-65).
+  - Two routes as an option for the clinic test (D-66); small fragments, partial scans and boundaries next (D-67).
+- **Fix:** `numbering2.edge_checks` matched the offline edge rows to the suite's outcomes by case name only. A real
+  scan can be a case of several rows (EC-01, EC-07, EC-31), so the check reported 9 false differences on the run 2-4
+  records. It now matches row, kind and name. Test
+  `test_edge_checks_keep_rows_apart_when_a_scan_is_in_several`.
+
 ## 0.2.0.dev0 — run 2-4 script: stopped at once on a real pod (11.11.2026)
 
 - **What happened.** The first attempt of pod run 2-4 (archive `main` @ 2e14eaf) stopped before step 1.
