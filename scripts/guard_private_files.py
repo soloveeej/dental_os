@@ -14,7 +14,16 @@ Blocked:
     burned-in text);
   * the clinic's identifier tables (``ids.csv``, ``*_private.csv``,
     ``*mapping*.csv``, ``pairs.csv``, ``*_pairs.csv``, ``test_patients.txt``);
-  * CSV/TSV files whose header names a person (name, surname, birth date, phone).
+  * CSV/TSV files whose header names a person (name, surname, birth date, phone);
+  * text files holding the name of a real scan export (dental-seg audit P0-01, a first step of
+    NFR-07): a card number with a scan time (``<card>_<YYYYMMDDhhmmss>``, refused in any form),
+    a name or initials with a scan time (``<name>_<YYYYMMDDhhmmss>``) and a card number with a
+    date (``<card>/<YYYY-MM-DD>``). Synthetic examples in code, tests and documents use a word
+    prefix and a year 2090-2099, which no real export carries (``demo_20900101000000_UpperJaw.stl``).
+    The report names the file, the kind and the line numbers - never the text itself.
+
+Not caught: a surname or a card number alone, a date alone, names in other layouts. The rules
+look at the files as they are; git history is not rewritten here.
 
 Exit status 1 with one line per offending file; 0 when everything is allowed.
 """
@@ -39,6 +48,50 @@ PERSON_COLUMNS = re.compile(
     r"прізвище|ім'?я|дата[_ ]народження|телефон)\b",
     re.IGNORECASE,
 )
+# Contents: names of real scan exports. A year in SYNTHETIC_YEARS marks a synthetic example.
+SYNTHETIC_YEARS = range(2090, 2100)
+_SCAN_TIME = (r"(?P<year>(?:19|20)\d{2})(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
+              r"(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?!\d)")
+_DATE = r"(?P<year>(?:19|20)\d{2})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?!\d)"
+CONTENT_RULES = (  # (what it is, pattern, a synthetic year lets it pass and web links are left out)
+    ("a card number with a scan time", re.compile(r"[0-9]{3,}_[0-9]{14}"), False),
+    ("a name or initials with a scan time", re.compile(r"(?:[^\W_]|\.)_" + _SCAN_TIME), True),
+    ("a card number with a date", re.compile(r"(?<!\d)\d{3,}[/_]" + _DATE), True),
+)
+_WEB_LINK = re.compile(r"https?://\S+")     # an EUR-Lex link holds /<number>/<date>/: a law, not a card
+CONTENT_MAX_BYTES = 10_000_000
+
+
+def content_findings(text: str) -> list[tuple[int, str]]:
+    """(line number, kind) for every line of *text* that holds the name of a real scan export."""
+    out = []
+    for no, line in enumerate(text.splitlines(), start=1):
+        bare = _WEB_LINK.sub(" ", line)
+        for kind, rx, synthetic_ok in CONTENT_RULES:
+            hits = rx.finditer(bare if synthetic_ok else line)
+            if any(not (synthetic_ok and int(m.group("year")) in SYNTHETIC_YEARS) for m in hits):
+                out.append((no, kind))
+                break
+    return out
+
+
+def check_contents(path_str: str) -> str | None:
+    """A reason when the text file *path_str* holds the name of a real scan export, else None."""
+    try:
+        with open(path_str, "rb") as fh:
+            data = fh.read(CONTENT_MAX_BYTES)
+    except OSError:
+        return None
+    if b"\0" in data[:8192]:          # binary: meshes, volumes and images are refused by name above
+        return None
+    found = content_findings(data.decode("utf-8", errors="replace"))
+    if not found:
+        return None
+    kinds = sorted({k for _, k in found})
+    lines = ", ".join(str(n) for n, _ in found[:5]) + (" …" if len(found) > 5 else "")
+    return (f"{PurePosixPath(path_str.replace(chr(92), '/'))}: {'; '.join(kinds)} (line {lines}) - names of real "
+            f"exports never enter git; synthetic examples use a word prefix and a year 2090-2099 "
+            f"(demo_20900101000000_UpperJaw.stl)")
 
 
 def suffixes(path: PurePosixPath) -> set[str]:
@@ -63,7 +116,7 @@ def is_figure(path: PurePosixPath) -> bool:
     return _under(path, FIGURE_DIR_PARTS)
 
 
-def check(path_str: str, read_header=True) -> str | None:
+def check(path_str: str, read_header=True, read_contents=True) -> str | None:
     """Return a reason when *path_str* must not be committed, else None."""
     path = PurePosixPath(path_str.replace("\\", "/"))
     name = path.name
@@ -88,6 +141,8 @@ def check(path_str: str, read_header=True) -> str | None:
             return None
         if PERSON_COLUMNS.search(header):
             return f"{path}: CSV header names a person ({PERSON_COLUMNS.search(header).group(0)!r})"
+    if read_contents:
+        return check_contents(path_str)
     return None
 
 

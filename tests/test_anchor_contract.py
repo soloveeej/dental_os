@@ -42,13 +42,13 @@ def _file(anon, jaw, case, value=""):
             "anchor_date": value}
 
 
-GOOD = [[], [_file("GLKFXILD", "upper", "demo")],
-        [_file("GLKFXILD", "upper", "demo"), _anchor("GLKFXILD", "2026-01-05")],
+GOOD = [[], [_file("GLKFXILD", "upper", "0001")],
+        [_file("GLKFXILD", "upper", "0001"), _anchor("GLKFXILD", "2026-01-05")],
         [_anchor("GLKFXILD", "2026-01-05"), _anchor("GLKFXILD", "2026-01-05"), _file("QWERTY12", "cbct", "0042"),
          _anchor("QWERTY12", "2019-12-31")]]
 BROKEN = [[_anchor("GLKFXILD", "2026-01-05"), _anchor("GLKFXILD", "2026-01-06")],
           [_anchor("GLKFXILD", "20260105")], [_anchor("GLKFXILD", "2026-02-30")], [_anchor("", "2026-01-05")],
-          [_file("GLKFXILD", "cbct", "demo", "2026-01-05")]]
+          [_file("GLKFXILD", "cbct", "0001", "2026-01-05")]]
 
 
 def test_the_three_copies_of_the_rules_agree():
@@ -86,23 +86,23 @@ DATES = {"scan": dt.date(2026, 1, 15), "cbct": dt.date(2026, 3, 10), "ceph": dt.
 
 
 def _run(module, base, ids, raw):
-    """Anonymise the patient's study of one module (case: card number demo) into its own folder; its days."""
+    """Anonymise the patient's study of one module (case: card number 0001) into its own folder; its days."""
     d = DATES[module]
     src, dst = base / f"export_{module}", base / f"share_{module}"
     if module == "scan":
         src.mkdir()
-        (src / f"demo_{d:%Y%m%d}093000_UpperJaw.stl").write_bytes(_stl(b"scan"))
+        (src / f"0001_{d:%Y%m%d}093000_UpperJaw.stl").write_bytes(_stl(b"scan"))
         SEG.anonymize_folder(src, dst, ids)
         (row,) = _rows(dst / "manifest.csv")
     elif module == "cbct":
-        write_dicom_series(raw, src / "demo", patient_id="demo", study_date=f"{d:%Y%m%d}")
+        write_dicom_series(raw, src / "0001", patient_id="0001", study_date=f"{d:%Y%m%d}")
         anonymize_cbct(src, dst, ids, log=lambda *a: None)
         (row,) = _rows(dst / "manifest_cbct.csv")
         side = json.loads((dst / row["file"].replace(".nii.gz", ".json")).read_text(encoding="utf-8"))
         assert side["days_from_anchor"] == int(row["days_from_anchor"])
     else:
-        (src / "demo").mkdir(parents=True)
-        SYNTH.make_dicom(src / "demo" / "a.dcm", identifiers=False, extra={"StudyDate": f"{d:%Y%m%d}"})
+        (src / "0001").mkdir(parents=True)
+        SYNTH.make_dicom(src / "0001" / "a.dcm", identifiers=False, extra={"StudyDate": f"{d:%Y%m%d}"})
         s = CEPH.import_images(src, dst, ids, log=lambda *a: None)
         assert s["imported"] == 1, s
         (row,) = _rows(dst / "manifest_ceph.csv")
@@ -144,7 +144,7 @@ def test_two_anchors_stop_every_module_before_it_writes(tmp_path, raw):
     with open(ids, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=CT.MAPPING_FIELDS)
         w.writeheader()
-        w.writerows([_file("GLKFXILD", "upper", "demo"), _anchor("GLKFXILD", "2026-01-05"),
+        w.writerows([_file("GLKFXILD", "upper", "0001"), _anchor("GLKFXILD", "2026-01-05"),
                      _anchor("GLKFXILD", "2025-01-05")])
     before = ids.read_bytes()
     for module, error in (("scan", SEG.AnonymizeError), ("cbct", CTError), ("ceph", CEPH.DeidError)):
@@ -173,7 +173,7 @@ def test_an_anchor_set_meanwhile_is_adopted_by_every_module(tmp_path, raw, modul
     every module takes that anchor instead of writing a second one."""
     mod, _, discover, _ = MODULES[module]
     ids = tmp_path / "clinic" / "ids.csv"
-    _ids(ids, [_file("GLKFXILD", "upper", "demo")])
+    _ids(ids, [_file("GLKFXILD", "upper", "0001")])
     real, done = getattr(mod, discover), []
 
     def listing(*a, **k):
@@ -196,7 +196,7 @@ def test_a_race_for_the_anchor_stops_every_module(tmp_path, raw, module, monkeyp
     date."""
     mod, append, _, error = MODULES[module]
     ids = tmp_path / "clinic" / "ids.csv"
-    _ids(ids, [_file("GLKFXILD", "upper", "demo")])
+    _ids(ids, [_file("GLKFXILD", "upper", "0001")])
     real = getattr(mod, append)
 
     def racing(path, fields, rows, *a, **k):
@@ -220,7 +220,7 @@ def test_a_table_saved_by_excel_is_read_alike(tmp_path, raw, module):
     """Recheck, pre-existing: Excel's "CSV UTF-8" starts the table with a BOM - every module still finds the patient
     (no second ID, no second anon_id column) and counts from the patient's anchor."""
     ids = tmp_path / "clinic" / "ids.csv"
-    _ids(ids, [_file("GLKFXILD", "upper", "demo"), _anchor("GLKFXILD", "2026-01-05")], encoding="utf-8-sig")
+    _ids(ids, [_file("GLKFXILD", "upper", "0001"), _anchor("GLKFXILD", "2026-01-05")], encoding="utf-8-sig")
     anon, days = _run(module, tmp_path, ids, raw)
     assert anon == "GLKFXILD" and days == (DATES[module] - dt.date(2026, 1, 5)).days
     header = next(csv.reader(io.StringIO(ids.read_text(encoding="utf-8-sig"))))
@@ -233,7 +233,7 @@ def test_a_link_to_the_table_stays_a_link(tmp_path, raw, module):
     """Recheck N6: when ids.csv is a symbolic link to the table, a module that adds the anchor column rewrites the
     table it points to - the link stays, the shared table does not fork - and its lock sits next to that table."""
     vault = tmp_path / "vault" / "ids.csv"
-    _ids(vault, [_file("GLKFXILD", "upper", "demo")], fields=CT.MAPPING_FIELDS[:6])      # a table of an earlier version
+    _ids(vault, [_file("GLKFXILD", "upper", "0001")], fields=CT.MAPPING_FIELDS[:6])      # a table of an earlier version
     ids = tmp_path / "clinic" / "ids.csv"
     ids.parent.mkdir()
     ids.symlink_to(vault)
@@ -283,7 +283,7 @@ def test_a_table_broken_during_the_run_stops_every_module(tmp_path, raw, module,
     module stops the whole run and says the table changed during it (not "nothing was written")."""
     mod, _, discover, error = MODULES[module]
     ids = tmp_path / "clinic" / "ids.csv"
-    _ids(ids, [_file("GLKFXILD", "upper", "demo")])
+    _ids(ids, [_file("GLKFXILD", "upper", "0001")])
     real, done = getattr(mod, discover), []
 
     def listing(*a, **k):

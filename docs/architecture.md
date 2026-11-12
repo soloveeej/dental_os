@@ -103,6 +103,12 @@ package's own gitignored folders (`packages/dental-seg/models/*.pt`, `data/`, `r
 scripts expect them there. `models/registry.yaml` records every model file: sha256, size, package,
 training data, licence note and where the copy lives.
 
+Scan names in code, tests and documents are synthetic: a word prefix and scan times in the years 2090–2099
+(`demo_20900101000000_UpperJaw.stl`), never a card number; placeholders (`<card>_<YYYYMMDDhhmmss>`) where a
+document describes a layout. `scripts/guard_private_files.py` reads every staged text file and refuses a card
+number with a scan time, a name or initials with a scan time and a card number with a date (dental-seg audit
+P0-01, decision D-71); it reports the file, the kind and the lines, never the text.
+
 One recorded exception (the user's answer of 08.11.2026; dental-seg decision G-42). Two small files stay in git,
 so that the jaw check always runs and is always tested:
 - `packages/dental-seg/src/dentalseg/data/jawcheck_v1.json` (4 KB) — the packaged jaw model fitted on Teeth3DS+

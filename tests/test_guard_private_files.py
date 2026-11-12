@@ -1,7 +1,11 @@
 """Repository guard: the pre-commit hook refuses data, weights and identifier tables."""
 import importlib.util
 import pathlib
+import re
+import subprocess
 import sys
+
+import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("guard", ROOT / "scripts" / "guard_private_files.py")
@@ -87,3 +91,56 @@ def test_main_exit_codes(tmp_path, capsys):
     assert guard.main([str(ok)]) == 0
     assert guard.main([str(ok), "weights.pt"]) == 1
     assert "BLOCKED" in capsys.readouterr().err
+
+
+# ---------------------------------------- contents: names of real scan exports (dental-seg audit P0-01, NFR-07)
+# The raw names are assembled at run time, so this file holds none.
+RAW = [
+    "see " + "9" * 4 + "_" + "2025" + "0811092448" + "_UpperJaw.stl",       # card number + scan time
+    "card " + "9" * 3 + "_" + "2090" + "0811092448",                        # a synthetic year does not save a card
+    "Ivanenko" + "_" + "2025" + "0811092448" + "_LowerJaw.stl",              # name + scan time
+    "А.Б." + "_" + "2024" + "0922104438" + "_UpperJaw.stl",                  # initials + scan time
+    "exports/" + "9" * 4 + "/" + "2025-10-01" + "/LowerJaw.ply",             # card folder + date folder
+]
+
+
+@pytest.mark.parametrize("text", RAW)
+def test_a_planted_raw_name_is_refused_without_echoing_it(tmp_path, capsys, text):
+    f = tmp_path / "notes.md"
+    f.write_text("intro\n" + text + "\n", encoding="utf-8")
+    reason = guard.check(str(f))
+    assert reason and "(line 2)" in reason
+    assert guard.main([str(f)]) == 1
+    err = capsys.readouterr().err
+    assert "BLOCKED" in err
+    assert not any(part in err for part in re.findall(r"\d{8,}|\d{4}-\d\d-\d\d|Ivanenko|А\.Б\.", text))
+
+
+@pytest.mark.parametrize("text", [
+    "demo_20900101000000_UpperJaw.stl",
+    "Іваненко_20920922113706_UpperJaw.stl",
+    "А.Б._20950922092548_UpperJaw.stl",
+    "exports/<card>_<YYYYMMDDhhmmss>_UpperJaw.stl  exports/<card>/<YYYY-MM-DD>/LowerJaw.ply",
+    "exports/0000/2090-10-01/LowerJaw.ply",
+    "https://eur-lex.europa.eu/eli/reg_impl/2021/2226/2025-07-16/eng/pdf",
+    "run 2-4, 600 scans, teeth3ds_v1, sha256 001fe09d8d3135549b66c378ab6398c63d77cac1a116886760c93d0fcaba6436",
+])
+def test_synthetic_names_and_ordinary_text_pass(tmp_path, text):
+    f = tmp_path / "notes.md"
+    f.write_text(text + "\n", encoding="utf-8")
+    assert guard.check(str(f)) is None
+
+
+def test_binary_files_are_left_to_the_name_rules(tmp_path):
+    f = tmp_path / "blob.bin"
+    f.write_bytes(b"\0\1" + RAW[0].encode())
+    assert guard.check_contents(str(f)) is None
+
+
+def test_no_tracked_file_holds_the_name_of_a_real_export():
+    try:
+        out = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("not a git checkout")
+    bad = [r for r in (guard.check_contents(str(ROOT / p)) for p in out.decode().split("\0") if p) if r]
+    assert not bad, bad
