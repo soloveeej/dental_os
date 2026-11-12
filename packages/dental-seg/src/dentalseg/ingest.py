@@ -29,16 +29,23 @@ def near_duplicate_pairs(V, tol: float = WELD_AMBIGUITY_MM) -> int:
     return len(cKDTree(V).query_pairs(r=tol))
 
 
-def classify_scene(full_arch_like: bool, orientation_quality: dict, stats: dict | None = None) -> dict:
-    """scene_type, partial and the flags that go with them (v0). ``stats``: anonymize.scan_stats."""
+def classify_scene(full_arch_like: bool, orientation_quality: dict, stats: dict | None = None,
+                   cues: dict | None = None, thresholds: dict | None = None) -> dict:
+    """scene_type, partial and the flags that go with them (v0). ``stats``: anonymize.scan_stats. ``cues``: the
+    partial-scan cues of the mesh (``partial.partial_cues``, D-69); they mark a scan partial only with calibrated
+    thresholds (none until the calibration), so until then partial means "not U-shaped"."""
+    from .partial import cue_partial
+
     stats = stats or {}
     closed = orientation_quality.get("occlusal_method") == "base"
     partial = not full_arch_like
+    why = "the scan is not U-shaped (partial arch?)"
+    if not partial:
+        partial, why = cue_partial(cues, thresholds)
     flags = []
     if partial:
         flags.append({"code": "partial_scan", "target": "scan", "severity": "review",
-                      "reason": "the scan is not U-shaped (partial arch?); partial-scan numbering comes in "
-                                "Phase 2, so check the numbers"})
+                      "reason": f"{why}; partial-scan numbering comes in Phase 2, so check the numbers"})
     frac = float(stats.get("second_piece_frac") or 0.0)
     if frac > 0.05:
         flags.append({"code": "both_arches_in_file", "target": "scan", "severity": "review",

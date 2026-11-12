@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0.dev0 — stage 4: partial-scan cues from the mesh, measured and recorded (D-69; 12.11.2026)
+
+- **`dentalseg.partial`**:
+  - `partial_cues`: the open boundary through each tooth's label over the tooth's size (`cut`, `cut_max`), teeth per
+    side by code and by geometry, boundary lengths;
+  - `cue_partial` with calibrated thresholds — none yet (`PARTIAL_CUE_THRESHOLDS = None`).
+- **Where the cues go:**
+  - the pipeline passes them to `classify_scene`; the partial flag stays "not U-shaped" until thresholds exist;
+  - with `keep_result`, documents carry them as `_partial_cues`;
+  - `bench` and `edge-suite` records carry them, with the U-shape cue, as `partial_cues`.
+- **`dentalseg partial-cues`**: calibration data from training scans with their ground truth, whole and cropped as
+  EC-18 crops the test scans, with a summary of how often candidate levels fire on full scans and on each crop kind.
+- **Tests:** `tests/dentalseg/test_ds_partial.py` (7); records of `bench` and `edge-suite` checked for the cues.
+
 ## 0.2.0.dev0 — stage 4 on CPU: the small-fragment rule (off by default), partial scans analysed (D-68, D-69; 12.11.2026)
 
 - **`alignerseg.postprocess.drop_small_teeth`**: after full resolution, a predicted tooth with fewer vertices than a

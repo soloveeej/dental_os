@@ -235,3 +235,11 @@ Stage 4 on CPU: the small-fragment rule (D-68), offline measurement from the run
   3 deselected.
 - uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 448 passed, 28 skipped, 1 deselected.
 - uv run pytest tests (repository): 31 passed.
+
+Stage 4 on CPU: partial-scan cues (D-69):
+- New tests tests/dentalseg/test_ds_partial.py: 7 passed (one with the real model); the bench and edge-suite export
+  tests now check the cues in the records.
+- With torch (python3 -m pytest -q -p no:cacheprovider tests -m "not slow", PYTHONPATH=src): 486 passed,
+  3 deselected.
+- uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 454 passed, 29 skipped, 1 deselected.
+- uv run pytest tests (repository): 31 passed.

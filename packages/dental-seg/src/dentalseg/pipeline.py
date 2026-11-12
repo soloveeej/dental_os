@@ -250,7 +250,16 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
             flags.append({"code": "weld_ambiguous", "target": "scan", "severity": "review",
                           "reason": f"{n_near} vertex pairs closer than 2e-6 mm: the labeler may weld this STL "
                                     "differently; label it through the labeler's PLY export"})
-    scene = classify_scene(ud.full_arch_like, rep.get("orientation", {}), scan_stats(V, mesh.faces))
+    cues = None
+    try:                                       # D-69: recorded with every prediction; no thresholds until calibrated
+        from .partial import partial_cues
+
+        frame = res.get("frame")
+        cues = {**partial_cues(V, insp.faces, labels, frame.apply(V) if frame is not None else None),
+                "u_shape": bool(ud.full_arch_like)}
+    except Exception:  # noqa: BLE001 - a cue never fails the scan
+        cues = None
+    scene = classify_scene(ud.full_arch_like, rep.get("orientation", {}), scan_stats(V, mesh.faces), cues=cues)
     flags += scene["flags"]
     doc = dm.build(scan_id=scan_id, jaw=jaw, V=V, F=mesh.faces, labels=labels, frame=res["frame"],
                    scale_to_mm=ud.scale_to_mm, units=ud.unit, mesh_format=fmt, welded=welded,
@@ -264,5 +273,5 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
                    repairs=insp.repairs, components=insp.components)
     dm.write(doc, out_dir)
     if keep_result:
-        doc["_result"], doc["_pose"] = res, chosen
+        doc["_result"], doc["_pose"], doc["_partial_cues"] = res, chosen, cues
     return doc

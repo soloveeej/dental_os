@@ -1203,3 +1203,23 @@ Decision (the user chose the recommended option): D-68 adopted. The rule stays o
 the pipeline with `--min-tooth-fraction 0.1` (all metrics exact, with the variant that merges a fragment into the
 tooth it touches); it is turned on by default if it passes the replacement rule there. The other options were on by
 default now and not at all.
+
+### D-69 in code: the partial-scan cues are measured and recorded; no thresholds yet (12.11.2026)
+- `dentalseg.partial.partial_cues(V, F, labels, Vc)`:
+  - `cut` per tooth: open boundary between two vertices of the tooth (mm) over the square root of its area;
+    `cut_max` is the largest; a full scan's teeth have none;
+  - `side_fdi`: teeth per side by their codes; `side_geom`: per side by their centroid in the canonical frame;
+  - `boundary_mm` and `boundary_tooth_mm`.
+- **Where they are recorded:**
+  - with every pipeline prediction (`classify_scene(..., cues=...)`);
+  - in the numbering records of `bench` and `edge-suite`, as `partial_cues` together with `u_shape`.
+- **Effect on the pipeline:** none yet. The cues mark a scan partial only with thresholds
+  (`partial.PARTIAL_CUE_THRESHOLDS`, None). So `partial_scan` is still "not U-shaped".
+- **Calibration data: `dentalseg partial-cues`.** Training scans with their ground truth, whole and cropped as EC-18
+  crops the test scans (`edgesuite.gen_crop`). The frame and the U-shape cue are estimated on each mesh. It writes
+  `partial_cues.csv` and a summary of how often each candidate level fires on full scans and on each kind of crop.
+- **Next, on the pod:** the calibration on the training scans, and the records of the 600 and of EC-18 with their
+  cues. Then, here: the trade-off between false "partial" on full scans and caught crops. The thresholds are the
+  user's choice from that table.
+- **Not "before numbering".** With numbering v2 off (G-47), nothing in numbering consumes the cue. It is computed
+  after the network, where the scene is.

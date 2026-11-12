@@ -109,7 +109,8 @@ def review_other(flags) -> bool:
 
 
 def scan_record(name: str, jaw: str, res: dict, route: str = "", subset: str = "", gt: dict | None = None,
-                scores: dict | None = None, matches=None, pose: str = "as_estimated") -> dict:
+                scores: dict | None = None, matches=None, pose: str = "as_estimated",
+                partial_cues: dict | None = None) -> dict:
     """The record of one prediction (``Predictor.predict`` result, renumbering in "flag" mode): the regions as the
     network numbered them, the pipeline's own numbering check, its flags and, with ground truth, the confusion of
     the final labels, the 3DTeethSeg matches and the benchmark's scores (``scores``: the ``score_row`` row)."""
@@ -140,6 +141,8 @@ def scan_record(name: str, jaw: str, res: dict, route: str = "", subset: str = "
         rec["confusion"] = confusion(gt["labels"], res["labels"])
     if matches is not None:
         rec["tir_matches"] = [[int(g), int(p), int(bool(c))] for g, p, c in matches]
+    if partial_cues is not None:
+        rec["partial_cues"] = partial_cues
     return rec
 
 
@@ -817,6 +820,8 @@ def edge_record(case, doc: dict, base_doc: dict | None, route: str, outcome: dic
            "review_codes": sorted(es.review_codes(doc)), "refused": int(es.refused(doc)),
            "partial": int(bool((doc.get("scene") or {}).get("partial"))),
            "outcome_pipeline": outcome.get("outcome", ""), "detail_pipeline": str(outcome.get("detail", ""))[:200]}
+    if doc.get("_partial_cues") is not None:
+        rec["partial_cues"] = doc["_partial_cues"]
     labels = np.asarray(doc.get("labels") or [], dtype=np.int64)
     usable = not es.refused(doc) and len(labels) == len(case.V)
     relative = case.kind in ("mirror", "subdivide", "decimate") or case.ec == "EC-23"

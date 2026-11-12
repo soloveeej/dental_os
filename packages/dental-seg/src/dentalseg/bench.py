@@ -271,9 +271,19 @@ def bench(predictor, names, sources: dict, out_dir, mode: str = "baseline", log=
             if export is not None:                  # a record that fails never changes the scan's scores
                 from .numbering2 import failed_record, scan_record
 
+                cues = None
+                try:                                # D-69: the partial-scan cues of the prediction
+                    from .partial import partial_cues
+                    from .units import detect_units
+
+                    frame = res.get("frame")
+                    Vc = frame.apply(np.asarray(V, dtype=np.float64)) if frame is not None else None
+                    cues = {**partial_cues(V, F, res["labels"], Vc), "u_shape": bool(detect_units(V).full_arch_like)}
+                except Exception as exc:  # noqa: BLE001 - a cue never fails the scan or its record
+                    log(f"  partial cues of {name} failed: {type(exc).__name__}: {str(exc)[:120]}")
                 try:
                     export.write(scan_record(name, jaw, res, route=route, subset=subset, gt=gt, scores=row,
-                                             matches=matches, pose=chosen))
+                                             matches=matches, pose=chosen, partial_cues=cues))
                 except Exception as exc:  # noqa: BLE001
                     log(f"  numbering record of {name} failed: {type(exc).__name__}: {str(exc)[:120]}")
                     export.write(failed_record(name, jaw, route, subset, f"record: {type(exc).__name__}"))

@@ -478,6 +478,8 @@ def test_bench_exports_records_that_reproduce_its_scores(tmp_path):
     recs = n2.read_records(tmp_path / "rec.jsonl")
     assert [r["name"] for r in recs] == names and recs[2]["failed"] == 1
     assert all("tir_matches" not in r for r in rows)                      # matches never become a column
+    pcs = recs[0]["partial_cues"]                                         # D-69: the cues travel with the record
+    assert pcs["n_teeth"] > 0 and pcs["cut_max"] == 0.0 and "u_shape" in pcs and "side_geom" not in pcs
     c = n2.replay_checks({"r": recs})["r"]
     assert c["n"] == 2 and not c["scores_differ"] and not c["review_differs"] and not c["v1_differs"], c
     ev = {(r["name"], r["mode"]): r for r in n2.evaluate({"r": recs}, None, modes=("network", "v1"))}
@@ -514,6 +516,7 @@ def test_edge_suite_exports_records_without_changing_verdicts(tmp_path):
     recs = n2.read_records(tmp_path / "edge.jsonl")
     assert [r["subset"] for r in recs] == ["edge_base", "edge", "edge"]
     assert "pair" in recs[1] and recs[1]["case_kind"] == "mirror" and "pair" not in recs[2]
+    assert recs[1]["partial_cues"]["n_teeth"] > 0 and "side_geom" in recs[1]["partial_cues"]
     out = n2.evaluate_edges(recs, None, modes=("network",))
     assert n2.edge_checks(recs, out) == []
 

@@ -822,6 +822,48 @@ def cmd_numbering_gt(a):
     return 0
 
 
+def cmd_partial_cues(a):
+    """D-69: the partial-scan cues of training scans with their ground truth, whole and cropped as EC-18 does."""
+    import csv
+    from concurrent.futures import ProcessPoolExecutor
+
+    from .partial import CALIBRATION_FIELDS, calibration_summary
+
+    names = _lines(a.list)
+    sources = _sources(a)
+    missing = [n for n in names if n not in sources]
+    if missing and not a.allow_missing:
+        raise SystemExit(f"{len(missing)} listed scans not found in the data sources, e.g. {missing[:3]}")
+    names = [n for n in names if n in sources]
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    jobs = [(n, sources[n], not a.no_crops) for n in names]
+    with ProcessPoolExecutor(max_workers=max(1, a.workers)) as ex:
+        for k, part in enumerate(ex.map(_partial_rows, jobs, chunksize=4), 1):
+            rows += part
+            if k % 100 == 0 or k == len(jobs):
+                print(f"  {k}/{len(jobs)} scans")
+    with open(out / "partial_cues.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=CALIBRATION_FIELDS, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    (out / "partial_cues.md").write_text(calibration_summary(rows))
+    print(f"{len(rows)} meshes from {len(names)} scans -> {out}")
+    return 0
+
+
+def _partial_rows(job):
+    from .edgesuite import load_real
+    from .partial import calibration_rows
+
+    name, src, crops = job
+    try:
+        return calibration_rows(load_real(name, {name: src}), crops=crops)
+    except Exception as exc:  # noqa: BLE001
+        return [{"name": name, "variant": "full", "error": f"{type(exc).__name__}: {str(exc)[:120]}"}]
+
+
 def cmd_numbering_fit(a):
     import math
 
@@ -1310,6 +1352,17 @@ def main(argv=None) -> int:
     s.add_argument("--ambiguous-margin", type=float, help="v2's review margin (the user's choice; default v1's 2.0)")
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_numbering_tune)
+
+    s = sub.add_parser("partial-cues", help="D-69: partial-scan cues of training scans, whole and cropped as "
+                                            "EC-18 does, with their ground truth (calibration data)")
+    s.add_argument("--list", required=True, help="scan names (training scans)")
+    s.add_argument("--data-root", action="append", help="folder(s) with mesh + labels pairs")
+    s.add_argument("--zips", nargs="*", help="dataset zip parts, for scans not in the folders")
+    s.add_argument("--allow-missing", action="store_true")
+    s.add_argument("--no-crops", action="store_true", help="whole scans only")
+    s.add_argument("--workers", type=int, default=1)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_partial_cues)
 
     s = sub.add_parser("numbering-eval", help="stage 4: numbering modes and two routes, offline from records")
     s.add_argument("--records", nargs="+", required=True, help="route=records.jsonl (one or two routes)")

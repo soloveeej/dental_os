@@ -48,6 +48,11 @@ the EC-18 records analysed, a cue from the mesh proposed (D-69), `docs/phase2/st
   open boundary, teeth on one side only — calibrated on full and cropped training scans on the next pod.
 - **Tests:** 5 new (`test_ds_fragments.py`, `test_ds_numbering2.py`); with torch 479 passed (`-m "not slow"`);
   without torch 448 passed, 28 skipped; repository 31 passed.
+- **D-69 in code:** `dentalseg.partial` measures the cues (open boundary through a tooth's label over its size, teeth
+  per side by code and by geometry) with every pipeline prediction and records them, with the U-shape cue, in the
+  `bench` and `edge-suite` records. No thresholds yet (`PARTIAL_CUE_THRESHOLDS = None`): `partial_scan` is still "not
+  U-shaped". `dentalseg partial-cues` writes the calibration data (training scans, whole and cropped as EC-18 does).
+  Tests: 7 new (`test_ds_partial.py`); with torch 486 passed; without torch 454 passed, 29 skipped; repository 31.
 
 ## Decisions on run 2-4 (12.11.2026; G-47…G-50)
 - **G-48 in code:** `dentalseg predict --tta-mirror auto` (the default) runs mirror augmentation only for the model file
@@ -272,8 +277,9 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
 
 ## Next step
 1. Stage 4 on CPU (G-50):
-   - the partial cue of D-69 (tooth labels on the open boundary, teeth on one side) with synthetic tests; its
-     calibration on full and cropped training scans runs on the pod;
+   - the partial cue of D-69: done in code (measured and recorded, no thresholds); its calibration on full and
+     cropped training scans (`partial-cues`) and the records of the 600 and EC-18 with the cues run on the pod; the
+     thresholds then come from the user's choice in the trade-off table;
    - then the boundaries (gum line, interproximal contacts): code and synthetic tests here;
    - then a pod run, proposed with hours (G-01): the boundaries; the small-fragment rule through the pipeline and its
      merge variant (D-68); the partial cue's calibration and check (D-69); the edge rows not yet run with the mirror
