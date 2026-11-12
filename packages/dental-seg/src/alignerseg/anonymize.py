@@ -21,9 +21,9 @@
   added to the tables again.
 
 Accepted input, in any mix:
-    exports/demo_20930811092448_UpperJaw.stl        flat Primescan / Connect SW export
-    exports/Ivanenko_2026-10-01/UpperJaw.stl         one folder per case (date in the name)
-    exports/demo/2026-10-01/LowerJaw.ply             patient folder / visit folder
+    exports/<card>_<YYYYMMDDhhmmss>_UpperJaw.stl    flat Primescan / Connect SW export
+    exports/<surname>_<YYYY-MM-DD>/UpperJaw.stl      one folder per case (date in the name)
+    exports/<card>/<YYYY-MM-DD>/LowerJaw.ply         patient folder / visit folder
     exports/<download>.zip                           zip archives (DS Core), read without extracting
 Patient = the name before the scan time in a Primescan file name; otherwise the innermost case
 folder (dates and words like "export" or "scan" removed); for files directly in ``src``, the

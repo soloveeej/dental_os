@@ -86,20 +86,20 @@ def _anchors(mapping):
 
 
 def test_find_date_and_patient_parsing():
-    assert find_date("demo_20930811092448_UpperJaw")[:2] == (dt.date(2025, 8, 11), "092448")
+    assert find_date("demo_20900102030405_UpperJaw")[:2] == (dt.date(2090, 1, 2), "030405")
     assert find_date("Ivanenko_2026-10-01")[0] == dt.date(2026, 10, 1)
     assert find_date("Ivanenko 01.10.2026")[0] == dt.date(2026, 10, 1)
-    assert find_date("card demo") is None and find_date("born 1814-03-09") is None
-    p = parse_scan_name([], "demo_20930811092448_UpperJaw")
-    assert p["patient"] == "demo" and p["date"] == dt.date(2025, 8, 11)
+    assert find_date("card 0000") is None and find_date("born 1814-03-09") is None
+    p = parse_scan_name([], "demo_20900102030405_UpperJaw")
+    assert p["patient"] == "demo" and p["date"] == dt.date(2090, 1, 2)
     p = parse_scan_name(["Ivanenko_2026-10-01"], "UpperJaw")
     assert p["patient"] == "Ivanenko" and p["date"] == dt.date(2026, 10, 1)
-    p = parse_scan_name(["demo", "2026-10-01"], "LowerJaw")          # patient folder / visit folder
-    assert p["patient"] == "demo" and p["date"] == dt.date(2026, 10, 1)
-    p = parse_scan_name(["october"], "demob_20940529121627_LowerJaw")  # Primescan name wins
+    p = parse_scan_name(["0000", "2090-10-01"], "LowerJaw")          # patient folder / visit folder
+    assert p["patient"] == "0000" and p["date"] == dt.date(2090, 10, 1)
+    p = parse_scan_name(["october"], "demob_20900529121627_LowerJaw")  # Primescan name wins
     assert p["patient"] == "demob"
-    p = parse_scan_name([], "20250811092448_UpperJaw")                # no patient words at all
-    assert p["patient"] == parse_scan_name([], "20250811092448_LowerJaw")["patient"]
+    p = parse_scan_name([], "20900102030405_UpperJaw")                # no patient words at all
+    assert p["patient"] == parse_scan_name([], "20900102030405_LowerJaw")["patient"]
     p = parse_scan_name(["x"], "P-0042_upper", patient_regex=r"P-(?P<patient>\d+)")
     assert p["patient"] == "0042"
 
@@ -107,11 +107,11 @@ def test_find_date_and_patient_parsing():
 def test_primescan_visits_share_one_id_and_only_days_leave(tmp_path):
     src = tmp_path / "exports"
     src.mkdir()
-    for ts in ("20250811092448", "20260115103000"):
+    for ts in ("20900102030405", "20900608103000"):
         for jaw in ("UpperJaw", "LowerJaw"):
             (src / f"demo_{ts}_{jaw}.stl").write_bytes(_stl_bytes(f"demo {ts} {jaw}".encode()))
-    (src / "demo_20930811092448_Buccal.stl").write_bytes(_stl_bytes(b"bite"))
-    (src / "demob_20940529121627_LowerJaw.stl").write_bytes(_stl_bytes(b"demob"))
+    (src / "demo_20900102030405_Buccal.stl").write_bytes(_stl_bytes(b"bite"))
+    (src / "demob_20900529121627_LowerJaw.stl").write_bytes(_stl_bytes(b"demob"))
     dst, mapping = tmp_path / "share", tmp_path / "clinic" / "ids.csv"
     rows = anonymize_folder(src, dst, mapping)
     man = {r["file"]: r for r in _read(dst / "manifest.csv")}
@@ -121,18 +121,18 @@ def test_primescan_visits_share_one_id_and_only_days_leave(tmp_path):
     assert {f"{pid}_{t}.ply" for t in ("upper", "lower", "upper2", "lower2")} <= set(man)
     assert man[f"{pid}_upper2.ply"]["visit"] == "2" and man[f"{pid}_upper2.ply"]["days_from_anchor"] == "157"
     assert man[f"{pid}_lower.ply"]["days_from_anchor"] == "0"
-    assert _anchors(mapping)[pid] == "2025-08-11"                  # the first registered dated scan
+    assert _anchors(mapping)[pid] == "2090-01-02"                  # the first registered dated scan
     assert any("bite" in r.get("warnings", "") for r in rows)
     for p in dst.iterdir():                    # nothing identifying leaves the clinic
         blob = p.read_bytes()
-        assert b"20250811" not in blob and b"2026-01-15" not in blob and b"Buccal" not in blob
+        assert b"20900102" not in blob and b"2090-06-08" not in blob and b"Buccal" not in blob
     priv = _read(mapping.with_name("scans_private.csv"))
-    assert {r["scan_date"] for r in priv if r["anon_id"] == pid} == {"2025-08-11", "2026-01-15"}
+    assert {r["scan_date"] for r in priv if r["anon_id"] == pid} == {"2090-01-02", "2090-06-08"}
     # a second run adds nothing; a later visit gets the next number
     anonymize_folder(src, dst, mapping)
     assert len(_files(mapping)) == 5 and len(_read(mapping.with_name("scans_private.csv"))) == 5
     assert len(_anchors(mapping)) == 2
-    (src / "demo_20940601090000_UpperJaw.stl").write_bytes(_stl_bytes(b"demo third"))
+    (src / "demo_20900701090000_UpperJaw.stl").write_bytes(_stl_bytes(b"demo third"))
     anonymize_folder(src, dst, mapping)
     man = {r["file"]: r for r in _read(dst / "manifest.csv")}
     assert man[f"{pid}_upper3.ply"]["visit"] == "3" and len(_files(mapping)) == 6
@@ -142,15 +142,15 @@ def test_primescan_visits_share_one_id_and_only_days_leave(tmp_path):
 def test_same_id_as_cbct_and_as_the_first_tool_version(tmp_path):
     src = tmp_path / "exports"
     src.mkdir()
-    (src / "demo_20930811092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
-    (src / "democ_20930901100000_LowerJaw.stl").write_bytes(_stl_bytes(b"b"))
+    (src / "demo_20900102030405_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
+    (src / "democ_20900901100000_LowerJaw.stl").write_bytes(_stl_bytes(b"b"))
     mapping = tmp_path / "clinic" / "ids.csv"
     mapping.parent.mkdir()
     with open(mapping, "w", newline="") as fh:   # written by dentalct and by the first version
         w = csv.DictWriter(fh, fieldnames=["anon_id", "jaw", "case", "source", "sha256", "anonymized_at"])
         w.writeheader()
         w.writerow(dict(anon_id="GLKFXILD", jaw="cbct", case="demo", source="x", sha256="1", anonymized_at="t"))
-        w.writerow(dict(anon_id="OLDID042", jaw="upper", case="0042 20250901100000", source="y",
+        w.writerow(dict(anon_id="OLDID042", jaw="upper", case="democ 20900901100000", source="y",
                         sha256="2", anonymized_at="t"))
     anonymize_folder(src, tmp_path / "share", mapping)
     files = sorted(p.name for p in (tmp_path / "share").glob("*.ply"))
@@ -184,9 +184,9 @@ def test_same_scan_in_two_formats_is_kept_once(tmp_path):
 
     src = tmp_path / "exports"
     src.mkdir()
-    (src / "demo_20930811092448_UpperJaw.stl").write_bytes(_stl_bytes(b"u"))
+    (src / "demo_20900102030405_UpperJaw.stl").write_bytes(_stl_bytes(b"u"))
     V = np.array([[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]], dtype=float) * 6
-    save_ply(src / "demo_20930811092448_UpperJaw.ply", V, np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]))
+    save_ply(src / "demo_20900102030405_UpperJaw.ply", V, np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]))
     rows = anonymize_folder(src, tmp_path / "share", tmp_path / "clinic" / "ids.csv")
     assert len(list((tmp_path / "share").glob("*.ply"))) == 1
     assert any("also exported as .ply" in r.get("warnings", "") for r in rows)
@@ -198,11 +198,11 @@ def test_several_sources_are_one_archive(tmp_path):
     drive, nas = tmp_path / "drive", tmp_path / "nas" / "2026"
     drive.mkdir()
     nas.mkdir(parents=True)
-    (drive / "demo_20930811092448_UpperJaw.stl").write_bytes(_stl_bytes(b"d1"))
-    (drive / "demo_20930811092448_LowerJaw.stl").write_bytes(_stl_bytes(b"d2"))
-    (nas / "demo_20940115103000_UpperJaw.stl").write_bytes(_stl_bytes(b"n1"))
-    (nas / "demob_20940529121627_UpperJaw.stl").write_bytes(_stl_bytes(b"n2"))
-    (nas / "copy_of_demo_20930811092448_UpperJaw.stl").write_bytes(_stl_bytes(b"d1"))  # same file again
+    (drive / "demo_20900102030405_UpperJaw.stl").write_bytes(_stl_bytes(b"d1"))
+    (drive / "demo_20900102030405_LowerJaw.stl").write_bytes(_stl_bytes(b"d2"))
+    (nas / "demo_20900608103000_UpperJaw.stl").write_bytes(_stl_bytes(b"n1"))
+    (nas / "demob_20900529121627_UpperJaw.stl").write_bytes(_stl_bytes(b"n2"))
+    (nas / "copy_of_demo_20900102030405_UpperJaw.stl").write_bytes(_stl_bytes(b"d1"))  # same file again
     rows = anonymize_folder([drive, tmp_path / "nas"], tmp_path / "share", tmp_path / "clinic" / "ids.csv")
     s = summarize(rows)
     assert s["patients"] == 2 and s["patients_with_2plus_visits"] == 1 and s["pairs_90_days_plus"] == 1
@@ -233,30 +233,30 @@ def test_real_export_quirks(tmp_path):
     src = tmp_path / "exports"
     src.mkdir()
     files = {
-        "Ivanenko_20900922113706_LowerJaw.stl": b"d1",            # one session, two spellings
-        "Іваненко_20900922113706_UpperJaw.stl": b"d2",
-        "demoimplant_20940515150546_GingivaMaskUpper.stl": b"g",          # implant gingiva mask: skipped
-        "demoimplant_20940515150546_UpperJaw.stl": b"u",
-        "democopy_20930717124257_LowerJaw.stl": b"l",
-        "democopy_20930717124257_LowerJaw(1).stl": b"l",               # browser copy, same content
-        "А.Б._20930922092548_UpperJaw.stl": b"t1",                 # 09:25 upper alone (a rescan)
-        "А.Б._20930922104438_LowerJaw.stl": b"t2",                 # 10:44 both jaws: one session
-        "А.Б._20930922104438_UpperJaw.stl": b"t3",
-        "В.Г._20931105093442_LowerJaw.stl": b"r1",                 # lower in the morning,
-        "В.Г._20931105150717_UpperJaw.stl": b"r2",                 # upper after lunch: one visit
+        "Ivanenko_20920922113706_LowerJaw.stl": b"d1",            # one session, two spellings
+        "Іваненко_20920922113706_UpperJaw.stl": b"d2",
+        "demoimplant_20960515150546_GingivaMaskUpper.stl": b"g",          # implant gingiva mask: skipped
+        "demoimplant_20960515150546_UpperJaw.stl": b"u",
+        "democopy_20950717124257_LowerJaw.stl": b"l",
+        "democopy_20950717124257_LowerJaw(1).stl": b"l",               # browser copy, same content
+        "А.Б._20950922092548_UpperJaw.stl": b"t1",                 # 09:25 upper alone (a rescan)
+        "А.Б._20950922104438_LowerJaw.stl": b"t2",                 # 10:44 both jaws: one session
+        "А.Б._20950922104438_UpperJaw.stl": b"t3",
+        "В.Г._20951105093442_LowerJaw.stl": b"r1",                 # lower in the morning,
+        "В.Г._20951105150717_UpperJaw.stl": b"r2",                 # upper after lunch: one visit
     }
     for name, tag in files.items():
         (src / name).write_bytes(_stl_bytes(tag))
     rows = anonymize_folder(src, tmp_path / "share", tmp_path / "clinic" / "ids.csv")
     priv = _read(tmp_path / "clinic" / "scans_private.csv")
     by_src = {Path(r["source"]).name: r for r in priv}
-    assert by_src["Ivanenko_20900922113706_LowerJaw.stl"]["anon_id"] == \
-        by_src["Іваненко_20900922113706_UpperJaw.stl"]["anon_id"]
-    assert "demoimplant_20940515150546_GingivaMaskUpper.stl" not in by_src
-    assert "democopy_20930717124257_LowerJaw(1).stl" not in by_src
+    assert by_src["Ivanenko_20920922113706_LowerJaw.stl"]["anon_id"] == \
+        by_src["Іваненко_20920922113706_UpperJaw.stl"]["anon_id"]
+    assert "demoimplant_20960515150546_GingivaMaskUpper.stl" not in by_src
+    assert "democopy_20950717124257_LowerJaw(1).stl" not in by_src
     tm = {n: r for n, r in by_src.items() if n.startswith("А.Б.")}
-    assert tm["А.Б._20930922092548_UpperJaw.stl"]["tag"] == "upper"
-    assert {tm["А.Б._20930922104438_LowerJaw.stl"]["tag"], tm["А.Б._20930922104438_UpperJaw.stl"]["tag"]} \
+    assert tm["А.Б._20950922092548_UpperJaw.stl"]["tag"] == "upper"
+    assert {tm["А.Б._20950922104438_LowerJaw.stl"]["tag"], tm["А.Б._20950922104438_UpperJaw.stl"]["tag"]} \
         == {"lower2", "upper2"}
     rm = {n: r for n, r in by_src.items() if n.startswith("В.Г.")}
     assert {r["tag"] for r in rm.values()} == {"upper", "lower"}
@@ -268,10 +268,10 @@ def test_same_name_in_two_folders_is_compared_by_content(tmp_path):
     a, b = tmp_path / "drive", tmp_path / "nas"
     a.mkdir()
     b.mkdir()
-    (a / "demof_20931201090546_LowerJaw.stl").write_bytes(_stl_bytes(b"x"))
-    (b / "demof_20931201090546_LowerJaw.stl").write_bytes(_stl_bytes(b"x"))       # the same file
-    (a / "demof_20931201090546_UpperJaw.stl").write_bytes(_stl_bytes(b"u1"))
-    (b / "demof_20931201090546_UpperJaw.stl").write_bytes(_stl_bytes(b"u2"))      # re-exported, differs
+    (a / "demof_20951201090546_LowerJaw.stl").write_bytes(_stl_bytes(b"x"))
+    (b / "demof_20951201090546_LowerJaw.stl").write_bytes(_stl_bytes(b"x"))       # the same file
+    (a / "demof_20951201090546_UpperJaw.stl").write_bytes(_stl_bytes(b"u1"))
+    (b / "demof_20951201090546_UpperJaw.stl").write_bytes(_stl_bytes(b"u2"))      # re-exported, differs
     rows = anonymize_folder([a, b], tmp_path / "share", tmp_path / "clinic" / "ids.csv")
     assert sorted(p.name.split("_")[1] for p in (tmp_path / "share").glob("*.ply")) == \
         ["lower.ply", "upper.ply", "upper2.ply"]
@@ -283,7 +283,7 @@ def test_a_stopped_run_continues_without_losing_anything(tmp_path):
     src.mkdir()
     for k in range(6):
         for jaw in ("UpperJaw", "LowerJaw"):
-            (src / f"{1000 + k}_2025081{k}092448_{jaw}.stl").write_bytes(_stl_bytes(f"{k}{jaw}".encode()))
+            (src / f"demo{k}_2030011{k}092448_{jaw}.stl").write_bytes(_stl_bytes(f"{k}{jaw}".encode()))
     dst, mapping = tmp_path / "share", tmp_path / "clinic" / "ids.csv"
     rows = anonymize_folder(src, dst, mapping, max_minutes=0)       # stops at the first session
     assert any(r.get("_stopped") for r in rows)
@@ -314,47 +314,47 @@ def test_days_count_from_the_anchor_and_an_older_scan_never_moves_them(tmp_path)
     src1, src2 = tmp_path / "drive", tmp_path / "nas"
     src1.mkdir()
     src2.mkdir()
-    (src1 / "demo_20940115103000_UpperJaw.stl").write_bytes(_stl_bytes(b"late"))
+    (src1 / "demo_20900608103000_UpperJaw.stl").write_bytes(_stl_bytes(b"late"))
     dst, mapping = tmp_path / "share", tmp_path / "clinic" / "ids.csv"
     anonymize_folder(src1, dst, mapping)
     pid = _files(mapping)[0]["anon_id"]
-    assert _anchors(mapping) == {pid: "2026-01-15"}
-    (src2 / "demo_20930811092448_LowerJaw.stl").write_bytes(_stl_bytes(b"early"))
+    assert _anchors(mapping) == {pid: "2090-06-08"}
+    (src2 / "demo_20900102030405_LowerJaw.stl").write_bytes(_stl_bytes(b"early"))
     anonymize_folder([src1, src2], dst, mapping)
     man = {r["file"]: r for r in _read(dst / "manifest.csv")}
     assert {f: r["days_from_anchor"] for f, r in man.items()} == {f"{pid}_upper.ply": "0", f"{pid}_lower2.ply": "-157"}
-    assert _anchors(mapping) == {pid: "2026-01-15"} and len(_read(mapping)) == 3
+    assert _anchors(mapping) == {pid: "2090-06-08"} and len(_read(mapping)) == 3
     for p in dst.iterdir():
-        assert b"2026-01-15" not in p.read_bytes() and b"20260115" not in p.read_bytes()
+        assert b"2090-06-08" not in p.read_bytes() and b"20900608" not in p.read_bytes()
 
 
 def test_an_anchor_set_by_another_module_is_used(tmp_path):
     """The CBCT came first: dentalct wrote the patient's row and anchor; the scans count from that date."""
     src = tmp_path / "exports"
     src.mkdir()
-    (src / "demo_20940310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
+    (src / "demo_20900310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
     mapping = tmp_path / "clinic" / "ids.csv"
     _table(mapping, [dict(anon_id="GLKFXILD", jaw="cbct", case="demo", source="x", sha256="1", anonymized_at="t",
                           anchor_date=""),
                      dict(anon_id="GLKFXILD", jaw="anchor", case="", source="dentalct", sha256="", anonymized_at="t",
-                          anchor_date="2026-03-01")])
+                          anchor_date="2090-03-01")])
     anonymize_folder(src, tmp_path / "share", mapping)
     man = _read(tmp_path / "share" / "manifest.csv")
     assert [(r["file"], r["days_from_anchor"]) for r in man] == [("GLKFXILD_upper.ply", "9")]
-    assert _anchors(mapping) == {"GLKFXILD": "2026-03-01"}
+    assert _anchors(mapping) == {"GLKFXILD": "2090-03-01"}
 
 
 @pytest.mark.parametrize("bad", [
-    [dict(anon_id="GLKFXILD", jaw="anchor", anchor_date="2026-03-01"),
-     dict(anon_id="GLKFXILD", jaw="anchor", anchor_date="2026-03-02")],
-    [dict(anon_id="GLKFXILD", jaw="anchor", anchor_date="01.03.2026")],
-    [dict(anon_id="GLKFXILD", jaw="cbct", case="demo", anchor_date="2026-03-01")]])
+    [dict(anon_id="GLKFXILD", jaw="anchor", anchor_date="2090-03-01"),
+     dict(anon_id="GLKFXILD", jaw="anchor", anchor_date="2090-03-02")],
+    [dict(anon_id="GLKFXILD", jaw="anchor", anchor_date="01.03.2090")],
+    [dict(anon_id="GLKFXILD", jaw="cbct", case="demo", anchor_date="2090-03-01")]])
 def test_a_table_whose_anchors_cannot_be_trusted_stops_everything(tmp_path, bad):
     from alignerseg.anonymize import AnonymizeError
 
     src = tmp_path / "exports"
     src.mkdir()
-    (src / "demo_20940310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
+    (src / "demo_20900310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
     mapping = tmp_path / "clinic" / "ids.csv"
     _table(mapping, [{"case": "", "source": "", "sha256": "", "anonymized_at": "t", **r} for r in bad])
     before = mapping.read_bytes()
@@ -368,7 +368,7 @@ def test_an_earlier_manifest_is_rewritten_with_days_from_the_anchor(tmp_path):
     keeps a day counted from another date; the earlier table gets its column and the patient's anchor."""
     src = tmp_path / "exports"
     src.mkdir()
-    for ts in ("20250811092448", "20260115103000"):
+    for ts in ("20900102030405", "20900608103000"):
         (src / f"demo_{ts}_UpperJaw.stl").write_bytes(_stl_bytes(ts.encode()))
     dst, mapping = tmp_path / "share", tmp_path / "clinic" / "ids.csv"
     anonymize_folder(src, dst, mapping)
@@ -390,7 +390,7 @@ def test_an_earlier_manifest_is_rewritten_with_days_from_the_anchor(tmp_path):
     man = _read(dst / "manifest.csv")
     assert "days_from_first_scan" not in man[0] and sorted(r["days_from_anchor"] for r in man) == ["0", "157"]
     pid = man[0]["anon_id"]
-    assert _anchors(mapping) == {pid: "2025-08-11"}
+    assert _anchors(mapping) == {pid: "2090-01-02"}
 
 
 def test_one_run_at_a_time_on_the_shared_table(tmp_path):
@@ -400,7 +400,7 @@ def test_one_run_at_a_time_on_the_shared_table(tmp_path):
 
     src = tmp_path / "exports"
     src.mkdir()
-    (src / "demo_20940310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
+    (src / "demo_20900310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
     mapping = tmp_path / "clinic" / "ids.csv"
     _table(mapping, [dict(anon_id="GLKFXILD", jaw="cbct", case="demo", source="x", sha256="1", anonymized_at="t",
                           anchor_date="")])
@@ -412,7 +412,7 @@ def test_one_run_at_a_time_on_the_shared_table(tmp_path):
     assert mapping.read_bytes() == before and lock.exists() and not (tmp_path / "share").exists()
     lock.unlink()
     anonymize_folder(src, tmp_path / "share", mapping)
-    assert not lock.exists() and _anchors(mapping) == {"GLKFXILD": "2026-03-10"}
+    assert not lock.exists() and _anchors(mapping) == {"GLKFXILD": "2090-03-10"}
 
 
 def test_a_race_for_the_anchor_stops_the_run_and_keeps_what_was_done(tmp_path, monkeypatch):
@@ -424,8 +424,8 @@ def test_a_race_for_the_anchor_stops_the_run_and_keeps_what_was_done(tmp_path, m
 
     src = tmp_path / "exports"
     src.mkdir()
-    (src / "democ_20940101092448_UpperJaw.stl").write_bytes(_stl_bytes(b"new patient"))
-    (src / "demo_20940310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"known patient"))
+    (src / "anew_20900101092448_UpperJaw.stl").write_bytes(_stl_bytes(b"new patient"))
+    (src / "demo_20900310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"known patient"))
     dst, mapping = tmp_path / "share", tmp_path / "clinic" / "ids.csv"
     _table(mapping, [dict(anon_id="GLKFXILD", jaw="cbct", case="demo", source="x", sha256="1", anonymized_at="t",
                           anchor_date="")])
@@ -434,14 +434,14 @@ def test_a_race_for_the_anchor_stops_the_run_and_keeps_what_was_done(tmp_path, m
     def racing(path, fields, rows, key=None):
         if rows and rows[0].get("jaw") == "anchor" and rows[0]["anon_id"] == "GLKFXILD":   # another writer first
             real(path, fields, [dict(anon_id="GLKFXILD", jaw="anchor", case="", source="someone", sha256="",
-                                     anonymized_at="t", anchor_date="2025-08-11")])
+                                     anonymized_at="t", anchor_date="2090-01-02")])
         return real(path, fields, rows, key=key)
 
     monkeypatch.setattr(A, "_append_csv", racing)
     with pytest.raises(AnonymizeError, match="at the same time"):
         anonymize_folder(src, dst, mapping)
     anchors = _anchors(mapping)
-    assert anchors["GLKFXILD"] == "2025-08-11" and len([r for r in _read(mapping) if r["jaw"] == "anchor"]) == 2
+    assert anchors["GLKFXILD"] == "2090-01-02" and len([r for r in _read(mapping) if r["jaw"] == "anchor"]) == 2
     assert not (dst / "GLKFXILD_upper.ply").exists()
     assert [r["jaw"] for r in _files(mapping) if r["anon_id"] == "GLKFXILD"] == ["cbct"]
     (done,) = _read(dst / "manifest.csv")
@@ -450,7 +450,7 @@ def test_a_race_for_the_anchor_stops_the_run_and_keeps_what_was_done(tmp_path, m
     monkeypatch.undo()
     anonymize_folder(src, dst, mapping)                       # the next run counts from the table's anchor
     man = {r["file"]: r["days_from_anchor"] for r in _read(dst / "manifest.csv")}
-    assert man["GLKFXILD_upper.ply"] == str((dt.date(2026, 3, 10) - dt.date(2025, 8, 11)).days)
+    assert man["GLKFXILD_upper.ply"] == str((dt.date(2090, 3, 10) - dt.date(2090, 1, 2)).days)
 
 
 def test_the_table_is_rewritten_whole_or_not_at_all(tmp_path, monkeypatch):
@@ -460,7 +460,7 @@ def test_the_table_is_rewritten_whole_or_not_at_all(tmp_path, monkeypatch):
 
     src = tmp_path / "exports"
     src.mkdir()
-    (src / "demo_20940310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
+    (src / "demo_20900310092448_UpperJaw.stl").write_bytes(_stl_bytes(b"a"))
     mapping = tmp_path / "clinic" / "ids.csv"
     mapping.parent.mkdir()
     with open(mapping, "w", newline="") as fh:

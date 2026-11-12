@@ -1252,3 +1252,28 @@ default now and not at all.
 Decision (the user chose the recommended option): D-70 approved with Poseidon3D, about 3–4 h of GPU (G-01). The
 code archive is built from the commit that records this approval, with models/teeth3ds_v1.pt and models/main_v1.pt
 (sha256 as in the registry). The other options were the run without Poseidon3D (about 2.5–3.5 h) and not now.
+
+## The independent audit of 8.11.2026 (main @ eaad433): fixes in the user's order (from 12.11.2026)
+The audit report and the user's task are outside the repository. Each finding is closed by its acceptance criterion,
+with the command and its output; the order is the user's: P0-01, P1-01, P1-04, P1-03, P1-02, P1-06, P1-07 with the
+determinism and EC-02 tests, P2-02, P2-03, P2-01, then the human part of Phase 2 (G-35). The user decides Л-1…Л-5.
+
+### D-71 Synthetic scan names in code, tests and documents; the guard reads file contents (audit P0-01)
+- **Found:** real card numbers with scan times in the anonymiser's docstring, its tests and `docs/data-protocol.md`
+  (the audit), and beyond the audit's pattern a patient's surname with a scan time, two patients' initials with scan
+  times and the surname in a code comment (`test_real_export_quirks`, `anonymize.py`). The same card numbers stood in
+  dental-ct's tests, docstring, tool pages and data protocol and in the repository's anchor test.
+- **Now:** synthetic names of the same shape — a word prefix (`demo_…`, `Ivanenko_…`, initials `А.Б.`) and scan times
+  in the years 2090–2099, which no real export carries; placeholders (`<card>_<YYYYMMDDhhmmss>`) in documents; dental-ct
+  and the repository's tests use the card numbers `0001` and `0002`.
+- **The guard** (`scripts/guard_private_files.py`, pre-commit) now reads every staged text file and refuses:
+  - a card number with a scan time (the audit's pattern `[0-9]{3,}_[0-9]{14}`), in any form;
+  - a name or initials with a scan time (`<name>_<YYYYMMDDhhmmss>`) and a card number with a date
+    (`<card>/<YYYY-MM-DD>`), unless the year is 2090–2099; web links are left out of these two.
+
+  It names the file, the kind and the lines, never the text. Repository tests plant raw names (assembled at run time)
+  and check every tracked file.
+- **Not caught:** a surname or a card number alone, a date alone, other layouts. The project notes outside git are
+  checked with the same pattern by hand.
+- **Git history** still holds the earlier names (from 5e73442 on). Rewriting it is the user's decision (Л-5); until then
+  only HEAD is clean (K-36).

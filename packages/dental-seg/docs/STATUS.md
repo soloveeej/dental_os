@@ -33,6 +33,17 @@ then boundaries. Small fragments done on CPU (12.11.2026, D-68: the rule built, 
 first, G-51); partial scans:
 the EC-18 records analysed, a cue from the mesh proposed (D-69), `docs/phase2/stage4_fragments_uk.md`.
 
+## The independent audit of 8.11.2026 (main @ eaad433): fixes from 12.11.2026
+The report and the task are outside the repository (the user's files). Order (the user's): P0-01 → P1-01 → P1-04 →
+P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-02, P2-03 → P2-01 → the human part of Phase 2
+(G-35). No new pod run before P1-01, P1-04 and P1-03 are closed (the user's rule). Decisions Л-1…Л-5 are the user's.
+- **P0-01 — done (D-71, 13.11.2026):** synthetic names in dental-seg, dental-ct and the repository's tests; the guard
+  reads contents. `grep -rnE "[0-9]{3,}_[0-9]{14}" packages/ docs/` is empty; a planted raw name fails the guard's
+  tests. Git history still holds the old names (K-36): Л-5.
+- **P1-01:** the 6–8.11 state is on `main` since 8.11 (G-38…G-42); the evidence is next.
+- **Open:** P1-02 (after Л-1), P1-03, P1-04 (partly: run scripts check model sha256 against the registry; result
+  archives are not hashed, seed-replicate weights not kept), P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08.
+
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
   vertices than T × the scan's median predicted tooth becomes gingiva, listed as an automatic fix. Offline:
@@ -276,6 +287,8 @@ partial scans, then boundaries); D-68 (the small-fragment rule, off by default, 
 pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
 
 ## Next step
+0. The audit fixes in the user's order (section above); no new pod run before P1-01, P1-04 and P1-03
+   are closed.
 1. Stage 4 on CPU (G-50):
    - the partial cue of D-69: done in code (measured and recorded, no thresholds); its calibration on full and
      cropped training scans (`partial-cues`) and the records of the 600 and EC-18 with the cues run on the pod; the

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P0-01: synthetic scan names only; the repository guard reads file contents (D-71; 13.11.2026)
+
+- **Privacy (P0):** the names of real exports are gone from the package — card numbers with scan times in the
+  anonymiser's docstring, its tests and `docs/data-protocol.md`, a patient's surname with a scan time and two patients'
+  initials in `test_real_export_quirks`, the surname in a code comment. In their place synthetic names of the same
+  shape: a word prefix (`demo_…`) and scan times in 2090–2099; placeholders in the documents. The schema's invalid
+  example I35 uses a synthetic name too (`build_schema.py`, regenerated).
+- **Guard:** the repository's pre-commit guard now refuses text files holding a card number with a scan time, a name
+  or initials with a scan time, or a card number with a date (D-71); a year 2090–2099 marks a synthetic example.
+- **History:** unchanged until the user decides (audit Л-5, K-36).
+- **Tests:** `tests/test_anonymize.py` rewritten on synthetic names (20 passed); repository tests +14 (45 passed).
+
 ## 0.2.0.dev0 — stage 4: merge variant, boundary refinement on the command line, pod run 2-5 script (D-70; 12.11.2026)
 
 - **`drop_small_teeth(..., edges=)`:** the merge variant. A fragment joins the label it touches most along its border
