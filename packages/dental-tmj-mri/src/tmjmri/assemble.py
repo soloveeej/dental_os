@@ -20,9 +20,10 @@ from . import (DISCLAIMER_EN, DISCLAIMER_UK, INTENDED_USE, LATERALITY_NOTICE_EN,
 from .rules import RuleSet
 from .ingest import orientation
 from .rules import aggregate, criteria, geometry
+from .rules.engine import ParamPending
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.8.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R)
+SCHEMA_VERSION = "0.9.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R; 0.9.0: routing_trace, 2026-11-12)
 FLAGS_SCHEMA_VERSION = "0.4.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
@@ -215,6 +216,30 @@ def _meta(status: str, reasons: list[str] | None = None, needs_review: bool = Fa
 
 def _trace(decision, slice_role: str | None = None) -> dict:
     t = decision.as_trace()
+    if slice_role:
+        t["slice_role"] = slice_role
+    return t
+
+
+def _fmt(v: Any) -> str:
+    if v is None:
+        return "none"
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    return f"{v:g}" if isinstance(v, float) else str(v)
+
+
+def _criterion_trace(rule_id: str, param: str, section: str, rules: RuleSet, inputs: dict[str, Any],
+                     outputs: dict[str, Any], slice_role: str | None = None) -> dict:
+    """The trace of a category a criterion function gives (no decision table): the function, the
+    parameter it reads with that parameter's source verbatim, the inputs and the output, so
+    every reported category names its rule (gate of stage R, ADR-0021)."""
+    spec = rules.params[param]
+    t = {"table": "criterion", "rule_id": rule_id,
+         "rule_status": "approved" if spec.get("status") == "approved" and not spec.get("provisional") else "provisional",
+         "source": f"Clinical definitions {section}; parameter {param}: {' '.join(str(spec['source']).split())}",
+         "inputs": {k: _fmt(v) for k, v in inputs.items()},
+         "outputs": {k: _fmt(v) for k, v in outputs.items()}}
     if slice_role:
         t["slice_role"] = slice_role
     return t
@@ -427,6 +452,17 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
                       if j.open_slices else ("not_assessable", ["no_open_mouth_series"]))
     if mm_dropped:
         treasons = sorted(set(treasons + ["pixel_spacing_unknown"]))
+    ttrace: list[dict] = []
+    if j.open_slices:
+        try:
+            tol = (criteria.translation_tolerance(rules, j.open_pixel_spacing_mm)
+                   if j.open_pixel_spacing_mm is not None else None)
+        except ParamPending:
+            tol = None
+        ttrace.append(_criterion_trace("translation_category", "apex_tolerance_mm", "4.6", rules,
+                                       {"apex_offset_mm": apex_offset_mm, "pixel_spacing_mm": j.open_pixel_spacing_mm,
+                                        "tolerance_mm": tol},
+                                       {"category": tcat}))
     is_open = criteria.opened(translation_mm, rules) if j.open_slices else "unknown"
 
     # ---------------------------------------------------------------- disc, open mouth
@@ -545,7 +581,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     # ---------------------------------------------------------------- mobility (4.6)
     # Decision 2026-10-31, item 5: no mm thresholds; mobility = the section 4.6 category and
     # translation_mm is reported as a number without classification.
-    condyle_mobility = _meta("assessed" if tcat != "not_assessable" else "not_assessable", treasons)
+    condyle_mobility = _meta("assessed" if tcat != "not_assessable" else "not_assessable", treasons, trace=ttrace)
     condyle_mobility.update({"translation_category": tcat, "mobility": tcat,
                              "condyle_translation_mm": translation_mm, "apex_offset_mm": apex_offset_mm})
 
@@ -590,23 +626,38 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         djd_f, ind_f = criteria.djd_inputs(types)
         dd = rules.decide("djd", djd_feature=djd_f, indeterminate_feature=ind_f, modality=j.modality)
         grade, greasons = (criteria.djd_grade(j.osseous_findings, rules) if dd["category"] == "djd" else (None, []))
-        osseous = _meta("assessed", dd.reasons + greasons, dd.needs_review, [_trace(dd)])
+        otrace = [_trace(dd)]
+        if dd["category"] == "djd":
+            graded = criteria.graded_djd_features(j.osseous_findings)
+            sizes = [f["size_mm"] for f in graded if f.get("size_mm") is not None]
+            otrace.append(_criterion_trace(
+                "djd_grade", "djd_grade2_size_mm", "4.9", rules,
+                {"graded_features": len(graded), "largest_mm": max(sizes) if sizes else None,
+                 "erosions_or_pseudocysts": sum(f["type"] in ("surface_erosion", "subcortical_pseudocyst") for f in graded),
+                 "size_limit_mm": rules.param("djd_grade2_size_mm")},
+                {"grade": grade}))
+        osseous = _meta("assessed", dd.reasons + greasons, dd.needs_review, otrace)
         osseous.update({"findings": [dict(f) for f in j.osseous_findings], "djd_category": dd["category"],
                         "djd_grade": grade, "modality_basis": dd["basis"],
                         "cbct_recommended": dd["cbct_recommended"]})
 
     # ---------------------------------------------------------------- condyle position (4.11)
-    cfp_slices = []
+    cfp_slices, cfp_trace = [], []
     mm_closed = j.closed_pixel_spacing_mm is not None
     for sp in j.joint_spaces:
         ant, post = (sp.anterior_mm, sp.posterior_mm) if mm_closed else (None, None)
         idx, cat = criteria.pullinger(post, ant, rules)
+        index = None if idx is None else round(idx, 2)
         cfp_slices.append({"slice_role": sp.role, "anterior_space_mm": ant, "posterior_space_mm": post,
-                           "index_pct": None if idx is None else round(idx, 2), "category": cat})
+                           "index_pct": index, "category": cat})
+        cfp_trace.append(_criterion_trace("pullinger", "pullinger_concentric_limit_pct", "4.11", rules,
+                                          {"anterior_mm": ant, "posterior_mm": post,
+                                           "limit_pct": rules.param("pullinger_concentric_limit_pct")},
+                                          {"index_pct": index, "category": cat}, sp.role))
     if cfp_slices and not mm_closed:
-        condyle_fossa = _meta("not_assessable", ["research_parameter", "pixel_spacing_unknown"])
+        condyle_fossa = _meta("not_assessable", ["research_parameter", "pixel_spacing_unknown"], trace=cfp_trace)
     elif cfp_slices:
-        condyle_fossa = _meta("assessed", ["research_parameter"])
+        condyle_fossa = _meta("assessed", ["research_parameter"], trace=cfp_trace)
     else:
         condyle_fossa = _meta("not_implemented", ["no_model_yet"])
     condyle_fossa.update({"method": "pullinger_1985", "research_parameter": True, "per_slice": cfp_slices})
@@ -689,6 +740,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
                                     "label": "imaging-based estimate"},
         "radiologist_reading_recommended": rr["recommended"],
         "routing_reasons": sorted(set(routing_reasons)),
+        "routing_trace": [_trace(rr)],
         "instrument_check": instrument_check,
         "limitations": sorted(set(limitations)),
         "needs_review": needs_review,

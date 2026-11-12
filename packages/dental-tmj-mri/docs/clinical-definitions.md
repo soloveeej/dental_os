@@ -1,4 +1,4 @@
-# Clinical definitions and labelling guide — v2.10
+# Clinical definitions and labelling guide — v2.11
 
 Status: **approved by the clinician on 2026-10-31** (decisions on open questions 1–8,
 `docs/inputs/decisions-2026-10-31.md`, ADR-0008); the four follow-up points resolved on
@@ -13,10 +13,11 @@ images whose pixel aspect is assumed square, decided on 2026-11-08
 (`docs/inputs/decisions-2026-11-08c.md`, item 2; ADR-0016) and at 23:19, with the anatomical
 check of each series (`docs/inputs/decisions-2026-11-08d.md`, items 1–2; ADR-0017) and its second way,
 the cross-series check, with the side's source on every report (`docs/inputs/decisions-2026-11-09.md`;
-ADR-0018), and the cross-series check of every series (`docs/inputs/decisions-2026-11-10.md`;
-ADR-0019). Values and rules marked
+ADR-0018), the cross-series check of every series (`docs/inputs/decisions-2026-11-10.md`;
+ADR-0019), and the report's glossary and its draft rule (`docs/inputs/decisions-2026-11-12.md`;
+ADR-0021). Values and rules marked
 *provisional* are preliminary; the configuration hash is written into every report. Date:
-2026-11-08. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
+2026-11-12. Basis: section 4 of the project prompt (`docs/inputs/prompt-v1.md`),
 the amendments approved on 2026-10-29 (`docs/adr/0006-clinical-definition-amendments.md`), the
 decisions of 2026-10-31, 2026-11-01 and 2026-11-03 (ADR-0008, ADR-0010, ADR-0011) and the
 literature checks of 2026-10-30, 2026-10-31 and 2026-11-05
@@ -434,6 +435,12 @@ when all three items are assessed and absent; otherwise `unknown`, with
   "Результат автоматичного аналізу. Висновок формує лікар." and the out-of-scope block on every
   report; every report also states «Бік визначено за заголовками зображень.» — a mirror the same
   for the whole study is a residual risk no check sees `[decision 2026-11-09]`.
+- The words of every report come from the report glossary (`src/tmjmri/report/glossary.yaml`,
+  0.1.0), approved with «заднє потовщення» for the posterior band `[decision 2026-11-12,
+  item 1]`. A report is final only when the clinician's review is accepted (or edited) by a
+  named reviewer and the side of every joint is confirmed; until then it is a draft, marked on
+  every page with why; a side conflict of the inventory still blocks the findings themselves;
+  findings he rejected get no report `[decision 2026-11-12, item 2]`, confirming assumption 39.
 - A series without a cross-series partner (4.1) is processed with the residual risk, but its
   joint enters no test set of an acceptance criterion: swapped sides can create a miss or hide
   one `[decision 2026-11-10, item 1]`; the findings mark the joint (`acceptance_eligible`).

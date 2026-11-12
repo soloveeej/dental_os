@@ -156,9 +156,9 @@ class _Builder:
             out.append(", ".join(parts))
         return out
 
-    def rule_ids(self, block: dict[str, Any]) -> str:
+    def rule_ids(self, block: dict[str, Any], key: str = "rule_trace") -> str:
         seen: dict[str, str] = {}
-        for tr in block.get("rule_trace", []):
+        for tr in block.get(key, []):
             seen.setdefault(tr["rule_id"], tr.get("rule_status", "approved"))
         if not seen:
             return self.T.t("ui.dash")
@@ -376,7 +376,8 @@ class _Builder:
         items.append(Field(self.lbl("joint.dc_tmd_candidates"), "\n".join(cands) if cands else T.t("ui.none")))
         items.append(Field(self.lbl("joint.radiologist_reading_recommended"),
                            f"{self.val('tri', j['radiologist_reading_recommended'])}"
-                           + (f" — {self.reasons(j['routing_reasons'])}" if j["routing_reasons"] else "")))
+                           + (f" — {self.reasons(j['routing_reasons'])}" if j["routing_reasons"] else "")
+                           + f"; {T.t('ui.col_rules')}: {self.rule_ids(j, 'routing_trace')}"))
         items.append(Field(self.lbl("joint.needs_review"),
                            self.yn(j["needs_review"]) + (f" — {self.reasons(j['review_reasons'])}"
                                                          if j["review_reasons"] else "")))
@@ -468,8 +469,10 @@ class _Builder:
         for j in f["joints"]:
             # one row per distinct decision; the slices that took the same decision are listed together
             merged: dict[tuple, list[str]] = {}
-            for name in BLOCKS:
-                for tr in j[name].get("rule_trace", []):
+            sources = [(name, j[name].get("rule_trace", [])) for name in BLOCKS]
+            sources.append(("joint.radiologist_reading_recommended", j.get("routing_trace", [])))
+            for name, trace in sources:
+                for tr in trace:
                     rule = (f"{tr['table']} / {tr['rule_id']} "
                             f"({self.val('rule_trace_item.rule_status', tr.get('rule_status', 'approved'))})")
                     io = (", ".join(f"{k}={v}" for k, v in sorted(tr.get("inputs", {}).items())) + " → "

@@ -3,9 +3,9 @@
 The findings JSON is the single source of truth (ADR-0007); the glossary only names its codes.
 Each entry says where its Ukrainian wording comes from (`src`): verbatim from the clinician's
 texts (the approved terminology table, the prompt, his answers or decisions), a fixed text of the
-findings schema, or `proposed` — our wording, pending his approval (stage R gate). A code
-without an entry stops the report (`GlossaryGap`): a report never shows a word that is not in
-the glossary.
+findings schema, our wording he approved (`approved`, naming his decision), or `proposed` —
+our wording, pending his approval (stage R gate). A code without an entry stops the report
+(`GlossaryGap`): a report never shows a word that is not in the glossary.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Any, Iterable, Mapping
 import yaml
 
 LANGS = ("uk", "en")
-SOURCES = ("terminology", "prompt", "answers", "decision", "schema", "proposed")
+SOURCES = ("terminology", "prompt", "answers", "decision", "schema", "approved", "proposed")
 STATUSES = ("draft", "approved")
 KEY_RE = re.compile(r"^[a-z]+(\.[A-Za-z0-9_]+)+$")
 PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
@@ -70,20 +70,40 @@ class Glossary:
         self.status = data["status"]
         if self.status not in STATUSES:
             raise GlossaryError(f"{origin}: status must be one of {STATUSES}")
-        self.approval = data.get("approval")
-        if (self.status == "approved") != bool(self.approval):
-            raise GlossaryError(f"{origin}: an approved glossary names its approval, a draft has none")
+        self.approvals = self._approvals(data.get("approvals") or [])
         self.entries: dict[str, Entry] = {}
         for key, raw in (data["entries"] or {}).items():
             self.entries[key] = self._entry(key, raw)
-        if self.status == "approved" and self.proposed():
-            raise GlossaryError(f"{origin}: an approved glossary has no proposed entries")
+        refs = {a["ref"] for a in self.approvals}
+        unnamed = sorted(k for k, e in self.entries.items() if e.src == "approved" and e.ref not in refs)
+        if unnamed:
+            raise GlossaryError(f"{origin}: approved terms must name an approval of the glossary: {unnamed[:5]}")
+        # the status follows the terms: approved = no term of ours awaits the clinician, and the
+        # last approval is of this very version
+        if self.status == "approved":
+            if self.proposed():
+                raise GlossaryError(f"{origin}: an approved glossary has no proposed entries")
+            if not self.approvals or self.approvals[-1]["version"] != self.version:
+                raise GlossaryError(f"{origin}: an approved glossary names the approval of version {self.version}")
+        elif not self.proposed():
+            raise GlossaryError(f"{origin}: a draft glossary has proposed entries (else it is approved)")
         self._texts: dict[str, Entry] = {}
         for key, e in self.entries.items():
             if key.startswith("text."):
                 if e.en in self._texts:
                     raise GlossaryError(f"{origin}: two text entries with the same English text: {key}")
                 self._texts[e.en] = e
+
+    def _approvals(self, raw: Any) -> list[dict[str, str]]:
+        if not isinstance(raw, list):
+            raise GlossaryError(f"{self.origin}: approvals is a list")
+        out = []
+        for a in raw:
+            if not isinstance(a, Mapping) or set(a) != {"version", "date", "ref"} or not all(
+                    isinstance(a[k], str) and a[k].strip() for k in a):
+                raise GlossaryError(f"{self.origin}: an approval names version, date and ref")
+            out.append(dict(a))
+        return out
 
     def _entry(self, key: str, raw: Any) -> Entry:
         where = f"{self.origin}: {key}"

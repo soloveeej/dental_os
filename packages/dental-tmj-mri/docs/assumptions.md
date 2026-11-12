@@ -17,8 +17,9 @@ rule; `docs/inputs/decisions-2026-11-08.md`) and the decisions of the same eveni
 22:05 (items 32, 35, 36 and 37 settled or extended; `docs/inputs/decisions-2026-11-08c.md`) and
 of 23:19, 2026-11-09 and 2026-11-10 (item 38, the clinician's anatomical and cross-series checks
 with our readings; `docs/inputs/decisions-2026-11-08d.md`, `-09.md`, `-10.md`) and the report
-generator of stage R (item 39, our reading of prompt section 5 entered under the register rule;
-ADR-0020). Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
+generator of stage R (item 39, our reading of prompt section 5 entered under the register rule,
+confirmed by the clinician on 2026-11-12; item 40, our reading of his approval of the report
+glossary; ADR-0020, ADR-0021). Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
 decision of the clinician this file contains exactly these items. Where no fact is available,
 the most cautious option is taken.
 
@@ -332,7 +333,15 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     reviewer and the side of every joint is confirmed; until then every page says «ЧЕРНЕТКА»
     and why. A side conflict found by the inventory still blocks the findings themselves
     (`ReportBlocked`). Findings the clinician rejected get no report. (`report/document.py`
-    `draft_reasons`, `ReportRefused`; ADR-0020.)
+    `draft_reasons`, `ReportRefused`; ADR-0020.) **Confirmed by the clinician on 2026-11-12**
+    (`docs/inputs/decisions-2026-11-12.md`, item 2: «так»): his rule now, clinical definitions
+    4.14 (v2.11); ADR-0021.
+40. The clinician's approval of the report glossary (decision 2026-11-12, item 1: «так «заднє
+    потовщення»») covers the glossary 0.1.0 as it was presented, including the two other
+    choices the question named, which the answer left as they were: the effusion grade words
+    («значний» for extensive, «незначний» for slight, «явний» for frank, the English names in
+    brackets) and the intended use «Лише для досліджень — не для прийняття клінічних рішень».
+    Our reading. (`report/glossary.yaml`, `approvals`; ADR-0021.)
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
 (last section) and in the gate record `docs/gates/stage-0.md`, not here.

@@ -229,10 +229,12 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   Ukrainian and English from the findings, evidence first, every item with its rules, the full
   rule trace; the glossary with the source of each Ukrainian term (draft); a code without a
   word stops the report; a draft until the review is done and every side confirmed (assumption
-  39); synthetic findings labelled (findings 0.8.0). Left for the gate: the clinician's
-  approval of the glossary; rule traces of the two categories that come from criterion
-  functions (condylar translation, position in the fossa); key-slice images and overlays
-  (after stage (а)); the viewer with accept / reject per item and the local audit log.
+  39); synthetic findings labelled (findings 0.8.0). **2026-11-12** (ADR-0021): the glossary
+  approved by the clinician («заднє потовщення» for the posterior band) and the draft rule
+  confirmed; every category names its rule — criterion traces for the condylar translation,
+  the position in the fossa and the DJD grade, the routing decision traced (findings 0.9.0).
+  Left for the gate: key-slice images and overlays (after stage (а)); the viewer with accept /
+  reject per item and the local audit log, and with it the 10-second confirmation.
 
 ### Stage V — external and silent validation (prompt stage 6)
 

@@ -1,7 +1,8 @@
 # ADR-0020: Stage R, part 1 — the report generator and its glossary
 
-Status: accepted (our design within ADR-0007, 2026-11-11). The glossary is a draft until the
-clinician approves it: that approval is part of the gate of stage R (`docs/plan.md`).
+Status: accepted (our design within ADR-0007, 2026-11-11). The glossary was a draft until the
+clinician approved it on 2026-11-12, with assumption 39 confirmed as his rule (ADR-0021); the
+categories without a rule trace named below are traced since (ADR-0021).
 Context: ADR-0007 (a report from `tmj_findings.json`, the single source of truth, in Ukrainian
 and English, DC/TMD term + Ukrainian equivalent); prompt section 3 («Терміни у звітах — за
 DC/TMD (англійською) + український відповідник», «Кожен звіт містить: «Результат

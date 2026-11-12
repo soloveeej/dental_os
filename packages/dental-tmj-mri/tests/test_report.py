@@ -257,40 +257,68 @@ def test_terms_claimed_from_the_clinicians_texts_are_in_them_verbatim():
     def norm(s):
         return re.sub(r"\s+", " ", s.replace("’", "'").replace("ʼ", "'")).casefold()
 
+    def his(paths):
+        # his words only: the header comments of the input files are ours
+        return norm(" ".join(re.sub(r"<!--.*?-->", " ", p.read_text(encoding="utf-8"), flags=re.S) for p in paths))
+
     cd = (ROOT / "docs" / "clinical-definitions.md").read_text(encoding="utf-8")
     terminology = cd[cd.index("## Terminology"):cd.index("## 4.1")]
+    inputs = ROOT / "docs" / "inputs"
     sources = {
         "terminology": norm(terminology),
-        "prompt": norm((ROOT / "docs" / "inputs" / "prompt-v1.md").read_text(encoding="utf-8")),
-        "answers": norm("".join(p.read_text(encoding="utf-8") for p in (ROOT / "docs" / "inputs").glob("answers-*.md"))),
-        "decision": norm("".join(p.read_text(encoding="utf-8") for p in (ROOT / "docs" / "inputs").glob("decisions-*.md"))),
+        "prompt": his([inputs / "prompt-v1.md"]),
+        "answers": his(sorted(inputs.glob("answers-*.md"))),
+        "decision": his(sorted(inputs.glob("decisions-*.md"))),
     }
     wrong = [k for k, e in GLOSSARY.entries.items() if e.src in sources and norm(e.uk) not in sources[e.src]]
     assert wrong == []
-    assert sum(e.src != "proposed" for e in GLOSSARY.entries.values()) > 80
+    assert sum(e.src in sources for e in GLOSSARY.entries.values()) == 153
 
 
-def test_the_glossary_is_a_draft_until_the_clinician_approves_it():
-    assert GLOSSARY.status == "draft" and GLOSSARY.approval is None and GLOSSARY.proposed()
-    raw = yaml.safe_load((SRC / "report" / "glossary.yaml").read_text(encoding="utf-8"))
+RAW_GLOSSARY = yaml.safe_load((SRC / "report" / "glossary.yaml").read_text(encoding="utf-8"))
+
+
+def _draft(raw=RAW_GLOSSARY, keys=("ui.none",)):
+    """The glossary with some terms back to `proposed` (a term added after the approval)."""
+    d = copy.deepcopy(raw)
+    d["status"] = "draft"
+    for k in keys:
+        d["entries"][k] = {"en": d["entries"][k]["en"], "uk": d["entries"][k]["uk"], "src": "proposed"}
+    return d
+
+
+def test_the_glossary_file_keeps_its_rules():
     for key, change, msg in [
         ("ui.none", {"src": "nowhere"}, "src must be"),
-        ("ui.none", {"src": "prompt"}, "names where"),
+        ("ui.none", {"src": "prompt", "ref": None}, "names where"),
         ("ui.none", {"uk": ""}, "non-empty"),
         ("ui.banner_draft", {"uk": "ЧЕРНЕТКА"}, "same placeholders"),
         ("ui.none", {"extra": 1}, "unknown fields"),
+        ("ui.none", {"ref": "decision 2026-11-11, item 9"}, "must name an approval"),
     ]:
-        bad = copy.deepcopy(raw)
+        bad = copy.deepcopy(RAW_GLOSSARY)
         bad["entries"][key].update(change)
         with pytest.raises(GlossaryError, match=msg):
             Glossary(bad)
-    approved = copy.deepcopy(raw)
-    approved["status"] = "approved"
-    with pytest.raises(GlossaryError, match="names its approval"):
-        Glossary(approved)
-    approved["approval"] = {"date": "2026-11-11", "source": "docs/inputs/x.md"}
+    with_proposed = _draft()
+    with_proposed["status"] = "approved"
     with pytest.raises(GlossaryError, match="no proposed entries"):
-        Glossary(approved)
+        Glossary(with_proposed)
+    older = copy.deepcopy(RAW_GLOSSARY)
+    older["glossary_version"] = "0.2.0"
+    with pytest.raises(GlossaryError, match="approval of version 0.2.0"):
+        Glossary(older)
+    unproposed = copy.deepcopy(RAW_GLOSSARY)
+    unproposed["status"] = "draft"
+    with pytest.raises(GlossaryError, match="draft glossary has proposed"):
+        Glossary(unproposed)
+    for approvals in ([{"version": "0.1.0", "date": "2026-11-12"}], {"version": "0.1.0"}):
+        malformed = copy.deepcopy(RAW_GLOSSARY)
+        malformed["approvals"] = approvals
+        with pytest.raises(GlossaryError, match="approval"):
+            Glossary(malformed)
+    draft = Glossary(_draft())
+    assert draft.status == "draft" and draft.proposed() == ["ui.none"] and draft.approvals
 
 
 # ---------------------------------------------------------------- what every report says
@@ -350,17 +378,14 @@ def test_synthetic_findings_say_so_and_real_ones_do_not(findings):
     assert A.build_findings(EX.synthetic_study(), [], RULES, now=EX.FIXED_NOW, record_git_sha=False)["synthetic"] is False
 
 
-def test_the_glossary_banner_stays_until_the_glossary_is_approved(findings):
-    text = report_text(findings, "uk")
-    assert f"глосарію {GLOSSARY.version}" in text and f"запропонованих нами термінів: {len(GLOSSARY.proposed())}" in text
-    raw = yaml.safe_load((SRC / "report" / "glossary.yaml").read_text(encoding="utf-8"))
-    raw.update(status="approved", approval={"date": "2026-11-11", "source": "test"})
-    for e in raw["entries"].values():
-        e.update(src="decision", ref="test")
-    approved = Glossary(raw)
-    doc = build_document(findings, "uk", approved)
+def test_the_glossary_banner_shows_while_terms_await_approval(findings):
+    doc = build_document(findings, "uk", GLOSSARY)
     assert not any(getattr(i, "kind", "") == "banner_glossary" for i in doc.items)
-    assert "затверджено лікарем" in doc.footer[1]
+    assert doc.footer[1] == "Глосарій 0.1.0 (затверджено лікарем)"
+    draft = build_document(findings, "uk", Glossary(_draft(keys=("ui.none", "ui.dash"))))
+    banners = [i.text for i in draft.items if getattr(i, "kind", "") == "banner_glossary"]
+    assert banners and "глосарію 0.1.0" in banners[0] and "запропонованих нами термінів: 2" in banners[0]
+    assert "чернетка" in draft.footer[1]
 
 
 def test_a_code_the_glossary_does_not_name_stops_the_report(findings, tmp_path):

@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "synthetic", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.8.0"},
+    "schema_version": {"const": "0.9.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -116,7 +116,7 @@
       "required": ["table", "rule_id", "source"],
       "additionalProperties": false,
       "properties": {
-        "table": {"type": "string"},
+        "table": {"type": "string", "description": "A decision table of tmj_rules.yaml, or `criterion` for a category a criterion function gives: rule_id is then the function, source the section of the clinical definitions and the source of the parameter it reads (ADR-0021)."},
         "rule_id": {"type": "string"},
         "rule_status": {"enum": ["approved", "provisional"]},
         "source": {"type": "string"},
@@ -444,7 +444,7 @@
     },
     "joint": {
       "type": "object",
-      "required": ["side", "laterality_confirmed", "laterality_method", "disc_closed", "disc_open", "direction", "morphology", "condyle_mobility", "effusion", "bone_marrow", "osseous", "retrodiscal", "condyle_fossa_position", "lateral_pterygoid", "red_flags", "dc_tmd_candidates", "wilkes_imaging_estimate", "radiologist_reading_recommended", "limitations", "needs_review", "review_reasons", "acceptance_eligible", "acceptance_exclusions"],
+      "required": ["side", "laterality_confirmed", "laterality_method", "disc_closed", "disc_open", "direction", "morphology", "condyle_mobility", "effusion", "bone_marrow", "osseous", "retrodiscal", "condyle_fossa_position", "lateral_pterygoid", "red_flags", "dc_tmd_candidates", "wilkes_imaging_estimate", "radiologist_reading_recommended", "routing_trace", "limitations", "needs_review", "review_reasons", "acceptance_eligible", "acceptance_exclusions"],
       "additionalProperties": false,
       "properties": {
         "side": {"enum": ["L", "R"]},
@@ -477,6 +477,7 @@
         },
         "radiologist_reading_recommended": {"$ref": "#/$defs/tri", "description": "Routing of in-scope findings (loose calcified body; marked/extensive effusion with marrow change; edema + sclerosis), decision 2026-10-31 item 7. Not red-flag screening."},
         "routing_reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "routing_trace": {"type": "array", "items": {"$ref": "#/$defs/rule_trace_item"}, "description": "The decision of the radiologist_routing table behind radiologist_reading_recommended (ADR-0021): every reported category names its rule."},
         "instrument_check": {
           "type": "object",
           "required": ["comparison", "result", "reasons"],

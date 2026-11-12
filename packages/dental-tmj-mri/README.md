@@ -13,14 +13,15 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 of the monorepo `dental_os` (decision 2026-11-08, item 5); there is no separate repository.
 Commits for it carry the prefix `tmj:`.
 
-## Status: stage 1, part A; stage R, part 1 (2026-11-11)
+## Status: stage 1, part A; stage R, part 1 (2026-11-12)
 
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
 (`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
 (ADR-0011) and the decisions of 2026-11-05 to 2026-11-10 (ADR-0012 to ADR-0019)
-applied; the report generator of stage R built (ADR-0020). Done, with tests (376 passing on
-Python 3.11 with the locked versions and on 3.13):
+applied; the report generator of stage R built (ADR-0020), its glossary approved by the
+clinician on 2026-11-12 (ADR-0021). Done, with tests (383 passing on Python 3.11 with the
+locked versions and on 3.13):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -60,10 +61,12 @@ Python 3.11 with the locked versions and on 3.13):
   measurements and evidence first, then the system's result, status, reasons and rules; the
   whole rule trace with its sources; the fixed blocks on every report. Every word comes from a
   glossary (`report/glossary.yaml`) that names where each Ukrainian term was taken from —
-  verbatim from the clinician's texts or proposed by us — and stays a draft until he approves
-  it; a code without a word stops the report. A report is a draft (banner, watermark on every
-  page) until the review is accepted by a named reviewer and every side is confirmed; rejected
-  findings get no report; synthetic findings say so (findings 0.8.0).
+  verbatim from the clinician's texts or our wording he approved (glossary 0.1.0, approved
+  2026-11-12); a term added later waits for his approval and the report says so; a code
+  without a word stops the report. Every category names its rule, the criterion functions
+  and the routing decision included (findings 0.9.0, ADR-0021). A report is a draft (banner,
+  watermark on every page) until the review is accepted by a named reviewer and every side is
+  confirmed; rejected findings get no report; synthetic findings say so.
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
   affine registration to a whole-head template with the two joint boxes defined once on the
   temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
@@ -74,7 +77,7 @@ Python 3.11 with the locked versions and on 3.13):
 - **Reformatting** of 3D series onto (oblique) sagittal / coronal planes given the condyle axis
   (`ingest/reformat.py`).
 
-- **Clinical definitions v2.10** (`docs/clinical-definitions.md`), approved by the clinician on
+- **Clinical definitions v2.11** (`docs/clinical-definitions.md`), approved by the clinician on
   2026-10-31 (ADR-0008) with the follow-ups decided on 2026-11-01 (ADR-0010), clarification 3
   of 2026-11-03 (ADR-0011: Table 2 of Ahmad & Schiffman 2016 as the source of the disc and
   binary-effusion definitions), the safety metric of 2026-11-05 and 2026-11-06 and the rule
@@ -106,9 +109,8 @@ Python 3.11 with the locked versions and on 3.13):
   descriptors, optional OCR of burned-in text; **conversion** to NIfTI with technical-only
   sidecars, localizers and large-FOV series skipped (`tmjmri convert`).
 
-Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′); the
-clinician's approval of the report glossary, key-slice images, overlays and the viewer (stage R,
-ADR-0007, ADR-0020); image-based quality checks (motion, metal, SNR,
+Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′); key-slice
+images, overlays and the viewer (stage R, ADR-0007, ADR-0020); image-based quality checks (motion, metal, SNR,
 cropped FOV); the instrument-data comparison (implemented, disabled until a JMA parser and a
 real export exist); the protocol-audit tool for partner centres; an import of a real cohort
 (none received). Plan: `docs/plan.md`; gate records and §14 self-checks: `docs/gates/`.

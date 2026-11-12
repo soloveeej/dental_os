@@ -50,7 +50,6 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 <h1>МРТ скронево-нижньощелепних суглобів — результат автоматичного аналізу</h1>
 <p class="banner banner_synthetic">СИНТЕТИЧНІ ДАНІ — вигаданий приклад, не пацієнт.</p>
 <p class="banner banner_draft">ЧЕРНЕТКА — не остаточний звіт: перегляд лікарем не завершено (статус: очікує перегляду); не записано, хто переглянув; бік не підтверджено лікарем: Правий СНЩС (R), Лівий СНЩС (L).</p>
-<p class="banner banner_glossary">Терміни звіту взято з глосарію 0.1.0, який лікар ще не затвердив (запропонованих нами термінів: 353).</p>
 <section class="section"><h2>Обов&#x27;язкові застереження</h2>
 <p class="notice">Результат автоматичного аналізу. Висновок формує лікар.</p>
 <p class="notice">Лише для досліджень — не для прийняття клінічних рішень</p>
@@ -87,7 +86,7 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 <dt>Як визначено бік</dt><dd>геометрія: порівняння двох суглобів</dd>
 <dt>Бік підтверджено лікарем</dt><dd>ні</dd>
 <dt>Кандидатні інтраартикулярні діагнози DC/TMD, які підтримуються зображеннями</dt><dd>зміщення диска з вправленням [disc displacement with reduction (DDwR)]; підстава: МРТ; Інтермітивний блок — клінічний критерій; не оцінювався.</dd>
-<dt>Рекомендовано читання рентгенологом</dt><dd>невідомо — не оцінено: набряк + склероз; не оцінено: вільні кальциновані тіла</dd>
+<dt>Рекомендовано читання рентгенологом</dt><dd>невідомо — не оцінено: набряк + склероз; не оцінено: вільні кальциновані тіла; Правила: RR-99</dd>
 <dt>Потрібен перегляд лікарем</dt><dd>так — бік не підтверджено лікарем</dd>
 <dt>Обмеження для цього суглоба</dt><dd>відкривання не стандартизоване і в мм невідоме; червоні прапорці не оцінювалися</dd>
 </dl>
@@ -116,7 +115,7 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 Повне чи часткове: повне</td><td>оцінено; дослідницький (не валідований)</td><td>PD-03</td></tr>
 <tr><td>Морфологія диска</td><td>—</td><td>Форма (Murakami et al., 1993): не можна оцінити</td><td>ще не реалізовано; дослідницький (не валідований); моделі ще немає</td><td>—</td></tr>
 <tr><td>Трансляція виростка (відкритий рот)</td><td>Трансляція виростка, мм: 14,2
-Виросток відносно вершини горбка при максимальному відкриванні, мм (&gt; 0 — спереду): 0,4</td><td>Виросток відносно вершини горбка: до вершини</td><td>оцінено; дослідницький (не валідований)</td><td>—</td></tr>
+Виросток відносно вершини горбка при максимальному відкриванні, мм (&gt; 0 — спереду): 0,4</td><td>Виросток відносно вершини горбка: до вершини</td><td>оцінено; дослідницький (не валідований)</td><td>translation_category (попереднє)</td></tr>
 <tr><td>Випіт [Effusion]</td><td>Основа оцінки: еталонна послідовність (T2 або T2 FS)</td><td>Шкала RDC/TMD: незначний [slight]
 Ступінь за Larheim et al. (2001): помірний [moderate]
 «Випіт є» (RDC/TMD: лише frank): ні</td><td>оцінено; дослідницький (не валідований)</td><td>EG-03, EB-05</td></tr>
@@ -127,7 +126,7 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 Рекомендовано КПКТ: невідомо</td><td>ще не реалізовано; дослідницький (не валідований); моделі ще немає</td><td>—</td></tr>
 <tr><td>Ретродискальна тканина [Retrodiscal tissue]</td><td>—</td><td>Сигнал: не можна оцінити</td><td>ще не реалізовано; дослідницький (не валідований); не раніше етапу (б)</td><td>—</td></tr>
 <tr><td>Позиція виростка в ямці (дослідницький параметр)</td><td>Метод: Pullinger et al., 1985: (P − A)/(P + A) × 100
-центральний: передня суглобова щілина 2,1 мм, задня 3,4 мм, індекс 23,64 %</td><td>центральний: передня</td><td>оцінено; дослідницький (не валідований); дослідницький параметр</td><td>—</td></tr>
+центральний: передня суглобова щілина 2,1 мм, задня 3,4 мм, індекс 23,64 %</td><td>центральний: передня</td><td>оцінено; дослідницький (не валідований); дослідницький параметр</td><td>pullinger</td></tr>
 <tr><td>Латеральний крилоподібний м&#x27;яз</td><td>—</td><td>Категорія: не можна оцінити</td><td>ще не реалізовано; дослідницький (не валідований); не заплановано</td><td>—</td></tr>
 </tbody></table></div>
 <div class="table-wrap"><table>
@@ -156,7 +155,7 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 <dt>Як визначено бік</dt><dd>геометрія: порівняння двох суглобів</dd>
 <dt>Бік підтверджено лікарем</dt><dd>ні</dd>
 <dt>Кандидатні інтраартикулярні діагнози DC/TMD, які підтримуються зображеннями</dt><dd>зміщення диска без вправлення [disc displacement without reduction (DDwoR)] — з обмеженням відкривання [with limited opening]; підстава: МРТ; Підтип потребує клінічних даних (максимальне відкривання з допомогою, включно з вертикальним перекриттям).</dd>
-<dt>Рекомендовано читання рентгенологом</dt><dd>так — marked/extensive випіт разом зі зміною сигналу мозку</dd>
+<dt>Рекомендовано читання рентгенологом</dt><dd>так — marked/extensive випіт разом зі зміною сигналу мозку; Правила: RR-02</dd>
 <dt>Потрібен перегляд лікарем</dt><dd>так — бік не підтверджено лікарем; невправлення може відображати неповне відкривання: за зображенням не відрізнити «пацієнт не відкрив» від «не може відкрити через блок»</dd>
 <dt>Обмеження для цього суглоба</dt><dd>відкривання не стандартизоване і в мм невідоме; червоні прапорці не оцінювалися</dd>
 </dl>
@@ -185,7 +184,7 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 Повне чи часткове: повне</td><td>оцінено; дослідницький (не валідований)</td><td>PD-07</td></tr>
 <tr><td>Морфологія диска</td><td>—</td><td>Форма (Murakami et al., 1993): не можна оцінити</td><td>ще не реалізовано; дослідницький (не валідований); моделі ще немає</td><td>—</td></tr>
 <tr><td>Трансляція виростка (відкритий рот)</td><td>Трансляція виростка, мм: 9
-Виросток відносно вершини горбка при максимальному відкриванні, мм (&gt; 0 — спереду): -4</td><td>Виросток відносно вершини горбка: не досягає вершини</td><td>оцінено; дослідницький (не валідований)</td><td>—</td></tr>
+Виросток відносно вершини горбка при максимальному відкриванні, мм (&gt; 0 — спереду): -4</td><td>Виросток відносно вершини горбка: не досягає вершини</td><td>оцінено; дослідницький (не валідований)</td><td>translation_category (попереднє)</td></tr>
 <tr><td>Випіт [Effusion]</td><td>Основа оцінки: еталонна послідовність (T2 або T2 FS)</td><td>Шкала RDC/TMD: явний [frank]
 Ступінь за Larheim et al. (2001): виражений [marked]
 «Випіт є» (RDC/TMD: лише frank): так</td><td>оцінено; дослідницький (не валідований)</td><td>EG-04, EB-03</td></tr>
@@ -228,7 +227,7 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 <section class="section"><h2>Технічні відомості</h2>
 <dl>
 <dt>Програма</dt><dd>dental-tmj-mri 0.1.0</dd>
-<dt>Версія схеми висновків</dt><dd>0.8.0</dd>
+<dt>Версія схеми висновків</dt><dd>0.9.0</dd>
 <dt>Висновки створено</dt><dd>2026-10-30T12:00:00+00:00</dd>
 <dt>Версія правил</dt><dd>0.6.0 (SHA-256 2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b)</dd>
 <dt>Параметри з попередніми значеннями</dt><dd>pb_line_landmark, angle_uncertainty_deg, angle_uncertainty_deg_aspect_assumed, cross_series_margin_min, cross_series_overlap_min_voxels, apex_tolerance_mm, translation_min_mm, disc_motion_min_mm, jma_tolerance_mm</dd>
@@ -244,8 +243,11 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 <tr><td>Відкритий рот (максимальне відкривання) (латеральний, центральний, медіальний)</td><td>reduction_slice / RS-05 (затверджене)</td><td>closed=displaced, disc_moves=yes, iz_open=between, opening=to_apex → reduction=yes</td><td>Section 4.3 DDwR: intermediate zone between condyle and eminence at opening; decision 2026-10-31 item 4: valid also at submaximal opening</td></tr>
 <tr><td>Відкритий рот (максимальне відкривання)</td><td>ddwor_subtype / SUB-01 (затверджене)</td><td>clinical=absent, opening_below_limit=unknown, summary=other → subtype=not_applicable</td><td>Only for DDwoR</td></tr>
 <tr><td>Напрямок зміщення</td><td>position_detail / PD-03 (затверджене)</td><td>ml=none, pattern=all_displaced, sagittal=anterior → detail=anterior</td><td>Tasaki et al. 1996; operational definition provisional</td></tr>
+<tr><td>Трансляція виростка (відкритий рот)</td><td>criterion / translation_category (попереднє)</td><td>apex_offset_mm=0.4, pixel_spacing_mm=0.5, tolerance_mm=1 → category=to_apex</td><td>Clinical definitions 4.6; parameter apex_tolerance_mm: Decision 2026-10-31, item 5: 1.0 mm, or 2 x PixelSpacing if larger. Delta = horizontal distance between the highest point of the condylar head on the central open-mouth slice and the eminence apex (lowest point); Delta &lt; -tol -&gt; less_than_apex, |Delta| &lt;= tol -&gt; to_apex, Delta &gt; tol -&gt; beyond_apex (branches confirmed on 2026-11-01, item 3(б): the received table had cut the row at the bars of |Delta|). Basis (assumption 17): about 2 pixels of localisation error of the top of the condylar head and of the eminence apex (decision 2026-11-01).</td></tr>
 <tr><td>Випіт [Effusion]</td><td>effusion_grade / EG-03 (затверджене)</td><td>larheim=moderate, rdc_direct=unknown, sequence=reference → basis=reference_sequence, larheim=moderate, rdc_tmd=slight</td><td>Larheim et al. 2001a; mapping: assumption 7</td></tr>
 <tr><td>Випіт [Effusion]</td><td>effusion_binary / EB-05 (затверджене)</td><td>beyond_contours=no, more_than_line=unknown, rdc=slight, sequence=reference → binary=absent</td><td>Ahmad &amp; Schiffman 2016, table 2 (decision 2026-11-03, item 0): no effusion = no bright signal, or a signal that follows the contours of the disc, the fossa / eminence and/or the condyle</td></tr>
+<tr><td>Позиція виростка в ямці (дослідницький параметр) (центральний)</td><td>criterion / pullinger (затверджене)</td><td>anterior_mm=2.1, limit_pct=12, posterior_mm=3.4 → category=anterior, index_pct=23.64</td><td>Clinical definitions 4.11; parameter pullinger_concentric_limit_pct: Pullinger, Hollender, Solberg, Petersson 1985, J Prosthet Dent 53:706-713 (formula and limits, asymptomatic sample; confirmed via secondary sources). See also Pullinger &amp; Hollender 1986, Oral Surg 62:719-727 (comparison of measuring methods) and Pullinger, Solberg, Hollender, Guichet 1986, J Prosthet Dent 55:723-729 (TMD subgroups)</td></tr>
+<tr><td>Рекомендовано читання рентгенологом</td><td>radiologist_routing / RR-99 (затверджене)</td><td>edema_and_sclerosis=unknown, large_effusion_with_marrow_change=no, loose_body=unknown → recommended=unknown</td><td>Some routing findings not assessed</td></tr>
 </tbody></table></div>
 <div class="table-wrap"><table>
 <caption>Трасування правил, Лівий СНЩС (L) (джерела правил англійською, як у таблицях правил)</caption>
@@ -257,13 +259,15 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 <tr><td>Відкритий рот (максимальне відкривання) (латеральний, центральний, медіальний)</td><td>reduction_slice / RS-06 (затверджене)</td><td>closed=displaced, disc_moves=no, iz_open=anterior, opening=less_than_apex → reduction=no</td><td>Decision 2026-10-31, item 4: the image cannot tell &#x27;did not open&#x27; from &#x27;cannot open because of a lock&#x27;</td></tr>
 <tr><td>Відкритий рот (максимальне відкривання)</td><td>ddwor_subtype / SUB-03 (затверджене)</td><td>clinical=fresh, opening_below_limit=yes, summary=ddwor → subtype=with_limited_opening</td><td>DC/TMD: maximum assisted opening incl. vertical incisal overlap &lt; 40 mm</td></tr>
 <tr><td>Напрямок зміщення</td><td>position_detail / PD-07 (затверджене)</td><td>ml=medial, pattern=all_displaced, sagittal=anterior → detail=rotational_anteromedial</td><td>Tasaki et al. 1996; section 4.4 rotational</td></tr>
+<tr><td>Трансляція виростка (відкритий рот)</td><td>criterion / translation_category (попереднє)</td><td>apex_offset_mm=-4, pixel_spacing_mm=0.5, tolerance_mm=1 → category=less_than_apex</td><td>Clinical definitions 4.6; parameter apex_tolerance_mm: Decision 2026-10-31, item 5: 1.0 mm, or 2 x PixelSpacing if larger. Delta = horizontal distance between the highest point of the condylar head on the central open-mouth slice and the eminence apex (lowest point); Delta &lt; -tol -&gt; less_than_apex, |Delta| &lt;= tol -&gt; to_apex, Delta &gt; tol -&gt; beyond_apex (branches confirmed on 2026-11-01, item 3(б): the received table had cut the row at the bars of |Delta|). Basis (assumption 17): about 2 pixels of localisation error of the top of the condylar head and of the eminence apex (decision 2026-11-01).</td></tr>
 <tr><td>Випіт [Effusion]</td><td>effusion_grade / EG-04 (затверджене)</td><td>larheim=marked, rdc_direct=unknown, sequence=reference → basis=reference_sequence, larheim=marked, rdc_tmd=frank</td><td>Larheim et al. 2001a; mapping: assumption 7</td></tr>
 <tr><td>Випіт [Effusion]</td><td>effusion_binary / EB-03 (затверджене)</td><td>beyond_contours=yes, more_than_line=unknown, rdc=frank, sequence=reference → binary=present</td><td>Ahmad &amp; Schiffman 2016, table 2 (content as translated in decision 2026-11-03, item 0): effusion present = bright signal in any joint space that extends beyond the bony contours of the fossa / eminence and/or the condyle and has a convex shape in the anterior or posterior recess</td></tr>
 <tr><td>Кістковий мозок виростка</td><td>marrow / MA-03 (затверджене)</td><td>edema=yes, sclerosis=no, sequence_ok=yes → category=edema, osteonecrosis_suspected=no</td><td>Larheim et al. 1999, 2001</td></tr>
 <tr><td>Кісткові зміни (критерії DC/TMD для зображень; референс — КТ/КПКТ)</td><td>djd / DJ-05 (затверджене)</td><td>djd_feature=no, indeterminate_feature=yes, modality=MRI → basis=MRI_suspicion, category=indeterminate, cbct_recommended=yes</td><td>Indeterminate: flattening and/or local subcortical sclerosis only (Ahmad et al. 2009)</td></tr>
+<tr><td>Рекомендовано читання рентгенологом</td><td>radiologist_routing / RR-02 (затверджене)</td><td>edema_and_sclerosis=no, large_effusion_with_marrow_change=yes, loose_body=no → recommended=yes</td><td>Decision 2026-10-31, item 7: marked or extensive effusion together with a marrow signal change</td></tr>
 </tbody></table></div>
 </section>
-<footer>SHA-256 висновків (без report_text): 8ba85263aa1ded7bc4271c6946a861fbe61a359d84453e65a2c2b545b157b0bc<br>Глосарій 0.1.0 (чернетка, не затверджена лікарем)</footer>
+<footer>SHA-256 висновків (без report_text): b0006600af774392266e205a3031fa6b05175639fed36fcbda550b288e1aca3a<br>Глосарій 0.1.0 (затверджено лікарем)</footer>
 </main>
 </body>
 </html>

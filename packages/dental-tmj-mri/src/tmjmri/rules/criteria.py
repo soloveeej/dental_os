@@ -144,6 +144,16 @@ def opened(translation_mm: float | None, rules: RuleSet) -> str:
     return "yes" if translation_mm >= rules.param("translation_min_mm") else "no"
 
 
+def translation_tolerance(rules: RuleSet, pixel_spacing_mm: float) -> float:
+    """tol = max(apex_tolerance_mm, pixel_multiple x PixelSpacing) (decision 2026-10-31, item 5);
+    raises ParamPending while the value is pending."""
+    tol = float(rules.param("apex_tolerance_mm"))
+    multiple = rules.params["apex_tolerance_mm"].get("pixel_multiple")
+    if multiple:
+        tol = max(tol, float(multiple) * pixel_spacing_mm)
+    return tol
+
+
 def translation_category(apex_offset_mm: float | None, rules: RuleSet,
                          pixel_spacing_mm: float | None = None) -> tuple[str, list[str]]:
     """Condylar position at opening relative to the eminence apex (section 4.6).
@@ -160,13 +170,10 @@ def translation_category(apex_offset_mm: float | None, rules: RuleSet,
     if apex_offset_mm is None:
         return "not_assessable", ["apex_or_condyle_not_identified"]
     try:
-        tol = float(rules.param("apex_tolerance_mm"))
+        tol = translation_tolerance(rules, pixel_spacing_mm)
     except ParamPending as exc:
         return "not_assessable", [exc.reason]
     reasons: list[str] = []
-    multiple = rules.params["apex_tolerance_mm"].get("pixel_multiple")
-    if multiple:
-        tol = max(tol, float(multiple) * pixel_spacing_mm)
     if apex_offset_mm < -tol:
         return "less_than_apex", reasons
     if apex_offset_mm > tol:
@@ -247,6 +254,12 @@ def djd_inputs(finding_types: Iterable[str]) -> tuple[str, str]:
     )
 
 
+def graded_djd_features(findings: Sequence[Mapping]) -> list[Mapping]:
+    """The findings the DJD grade counts: graded features, an erosion-merged pseudocyst not
+    counted again (it is one erosion)."""
+    return [f for f in findings if f.get("type") in MRI_GRADED_DJD_FEATURES and not f.get("merged_with_erosion")]
+
+
 def djd_grade(findings: Sequence[Mapping], rules: RuleSet) -> tuple[int | None, list[str]]:
     """DJD grade 1/2 (Ahmad & Schiffman 2016, Validation Project criteria).
 
@@ -256,7 +269,7 @@ def djd_grade(findings: Sequence[Mapping], rules: RuleSet) -> tuple[int | None, 
     merge count as one erosion (done upstream, finding flag ``merged_with_erosion``).
     """
     size_limit = rules.param("djd_grade2_size_mm")
-    graded = [f for f in findings if f.get("type") in MRI_GRADED_DJD_FEATURES and not f.get("merged_with_erosion")]
+    graded = graded_djd_features(findings)
     if not graded:
         return None, ["no_gradable_feature"]
     if any(f.get("size_mm") is None for f in graded):
