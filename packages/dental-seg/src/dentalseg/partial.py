@@ -139,8 +139,12 @@ def calibration_summary(rows: list[dict]) -> str:
         L.append(f"| {v} | {len(rs)} | {sum(1 for r in rs if not int(r['u_shape']))} | "
                  + " | ".join(f"{np.percentile(cm, q):.3f}" for q in (50, 90, 99)) + f" | {cm.max():.3f} | "
                  + f"{sum(1 for s in sg if int(s) <= 1)} |")
-    levels = sorted({round(float(np.percentile([float(r['cut_max']) for r in ok if r['variant'] == 'full'], q)), 3)
-                     for q in (90, 95, 99, 99.5, 100)} | {0.0}) if any(r["variant"] == "full" for r in ok) else []
+    full = [float(r["cut_max"]) for r in ok if r["variant"] == "full"]
+    crop = [float(r["cut_max"]) for r in ok if r["variant"] != "full" and float(r["cut_max"]) > 0]
+    levels = {0.0} | {round(float(np.percentile(full, q)), 3) for q in (90, 95, 99, 99.5, 100)} if full else set()
+    if full and crop:                       # where the crops lie too, so that the table shows the trade-off
+        levels |= {round(float(np.percentile(crop, q)), 3) for q in (10, 25, 50)}
+    levels = sorted(levels)
     if levels:
         L += ["", "Fires at cut_max ≥ level (full scans: false alarms; crops: caught), together with \"not U-shaped\":",
               "", "| level | " + " | ".join(variants) + " |", "|---|" + "---|" * len(variants)]

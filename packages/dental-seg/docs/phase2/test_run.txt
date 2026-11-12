@@ -243,3 +243,19 @@ Stage 4 on CPU: partial-scan cues (D-69):
   3 deselected.
 - uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 454 passed, 29 skipped, 1 deselected.
 - uv run pytest tests (repository): 31 passed.
+
+Run 2-5 script (proposed, D-70), synthetic smoke run on CPU here:
+  SMOKE=1 WORKSPACE=<tmp> bash scripts/runpod_phase2_run5.sh _pipeline   (step 2's self-tests were run separately)
+- First attempt: stopped at step 6, "extra: command not found" - the helpers extra() and parallel() had not been
+  carried over from run 2-4. Added; a new static test (test_every_helper_called_is_defined) now finds a helper
+  called but not defined in any run script, and finds this one in a copy without it.
+- Second attempt: exit 0, all 12 steps in 5 min. Step 7 ran the seven validation variants in parallel and chose
+  the boundary setting for the 600 by its rule; step 8 the four variants on the test list with the edge-case suite
+  beside them; the records carry the partial-scan cues; numbering-eval: "Network mode against the suite's own
+  outcomes: all equal"; Poseidon3D: main_v1 without and with the augmentation, the jaw rule on both; privacy scan
+  0 errors, 0 warnings. (The synthetic meshes are small: the edge cases are mostly refused, and step 6 has no
+  crops, which need 20 000 faces.)
+- Tests with the merge variant, the boundary options, the run 2-5 script and its static checks:
+  with torch (python3 -m pytest -q -p no:cacheprovider tests -m "not slow", PYTHONPATH=src): 509 passed,
+  3 deselected; uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 476 passed, 30 skipped,
+  1 deselected; uv run pytest tests (repository): 31 passed.

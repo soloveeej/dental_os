@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0.dev0 — stage 4: merge variant, boundary refinement on the command line, pod run 2-5 script (D-70; 12.11.2026)
+
+- **`drop_small_teeth(..., edges=)`:** the merge variant. A fragment joins the label it touches most along its border
+  when that is a tooth not dropped itself, gingiva otherwise.
+  - `InferConfig.min_tooth_merge`, `--min-tooth-merge`.
+  - The decimated labels and probabilities follow the same target; the automatic fix names it.
+- **`--refine-full`, `--refine-lam`, `--band-mm`** on `predict`, `bench` and `edge-suite`: the full-resolution
+  boundary refinement, which was in the core but off. Default unchanged (off), recorded in the documents' config and
+  the bench summary.
+- **`scripts/runpod_phase2_run5.sh`** and runbook `docs/runpod_phase2_run5.md` (proposed, D-70): boundaries,
+  fragments, partial-scan cues, the edge-case suite with the mirror augmentation, main_v1 on Poseidon3D.
+  - Bench variants run as `_bench:<variant>@<val|test>`; the boundary setting for the 600 is chosen on the
+    validation scans by a fixed rule.
+- **Tests:**
+  - 1 more in `test_ds_numbering2.py` (merge);
+  - 1 more in `test_ds_fragments.py` (options reach the predictor);
+  - the run-script lint and the `ctx` test cover the new script.
+
 ## 0.2.0.dev0 — stage 4: partial-scan cues from the mesh, measured and recorded (D-69; 12.11.2026)
 
 - **`dentalseg.partial`**:

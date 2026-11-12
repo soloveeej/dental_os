@@ -604,3 +604,20 @@ def test_evaluation_mode_with_the_small_tooth_rule(model):
     assert rows["network+frag"]["renumbered"] == 0 and rows["network"]["fragments"] == ""
     s = {d["mode"]: d for d in n2.summarize(list(rows.values()))}
     assert s["network+frag"]["fragment_scans"] == 1 and s["network"]["fragment_scans"] == 0
+
+
+def test_the_merge_variant_joins_a_fragment_to_the_tooth_it_touches():
+    from alignerseg.postprocess import drop_small_teeth
+
+    # a strip of vertices 0..9: gingiva 0-1, tooth 1 at 2-4, a 1-vertex fragment of 5 at 5, tooth 2 at 6-8, gingiva 9
+    lab = np.array([0, 0, 1, 1, 1, 5, 2, 2, 2, 0] + [1] * 20 + [2] * 20 + [3] * 23)
+    edges = np.array([[i, i + 1] for i in range(9)])
+    out, notes = drop_small_teeth(lab, 0.1)
+    assert notes[0]["class"] == 5 and notes[0]["into"] == 0 and out[5] == 0
+    out, notes = drop_small_teeth(lab, 0.1, edges=edges)                 # touches 1 and 2 once each: the first
+    assert notes[0]["into"] in (1, 2) and out[5] == notes[0]["into"] and (out[:5] == lab[:5]).all()
+    lone = lab.copy()
+    lone[5], edges2 = 5, np.array([[4, 5]])
+    lone[4] = 0                                                           # only gingiva around it: gingiva
+    out, notes = drop_small_teeth(lone, 0.1, edges=edges2)
+    assert notes[0]["into"] == 0 and out[5] == 0

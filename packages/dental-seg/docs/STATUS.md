@@ -280,11 +280,17 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    - the partial cue of D-69: done in code (measured and recorded, no thresholds); its calibration on full and
      cropped training scans (`partial-cues`) and the records of the 600 and EC-18 with the cues run on the pod; the
      thresholds then come from the user's choice in the trade-off table;
-   - then the boundaries (gum line, interproximal contacts): code and synthetic tests here;
-   - then a pod run, proposed with hours (G-01): the boundaries; the small-fragment rule through the pipeline and its
-     merge variant (D-68); the partial cue's calibration and check (D-69); the edge rows not yet run with the mirror
-     augmentation (EC-18, EC-23, EC-20, EC-02, EC-07, EC-31; G-48); Poseidon3D. It passes `--tta-mirror auto` to
-     measure the pipeline as adopted.
+   - the boundaries: the full-resolution refinement (graph cut in a band, concave edges cheap) has been in the code
+     since Phase 1 but off and never measured on real scans; it is now on the command line (`--refine-full`,
+     `--refine-lam`, `--band-mm`), as is the fragment merge variant (`--min-tooth-merge`);
+   - **pod run 2-5 proposed (D-70, ≈ 3–4 h; awaiting the user's approval, G-01):** `scripts/runpod_phase2_run5.sh`,
+     runbook `docs/runpod_phase2_run5.md`. On the validation scans: the pipeline, drop, merge, four boundary
+     settings, the one for the 600 chosen there by the lowest ASSD. On the 600: pipeline, drop, merge, the chosen
+     setting. Beside it: the edge-case suite in full with the mirror augmentation (G-48's "not run" rows), the
+     partial-scan calibration data and cues (D-69), offline checks, main_v1 on Poseidon3D without and with the
+     augmentation. Smoke run on synthetic data: all 12 steps, exit 0 (the first attempt found two helpers missing:
+     fixed, and a static test now catches that). Tests: with torch 509 passed; without torch 476 passed, 30
+     skipped; repository 31 passed.
 2. Two routes (G-49): an option, off by default, built before the clinic test (stage 6), with a new flag code in the
    schema and B's new role in the registry.
 3. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of

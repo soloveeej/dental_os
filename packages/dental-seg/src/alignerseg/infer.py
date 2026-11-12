@@ -47,6 +47,7 @@ class InferConfig:
     # dental-seg stage 4 (G-50): a predicted tooth smaller than this fraction of the scan's median predicted tooth
     # (vertices at full resolution) becomes gingiva; 0 = off (the default until it is measured and adopted)
     min_tooth_fraction: float = 0.0
+    min_tooth_merge: bool = False  # the merge variant (D-68): a fragment joins the tooth it touches, else gingiva
 
 
 def swap_sides(p: np.ndarray) -> np.ndarray:
@@ -139,12 +140,13 @@ class Predictor:
         lab_v = self._full_resolution(V, F, Vc, Vd, Fd, lab_d, probs, clean_rep)
         clean_rep["small_teeth"] = []
         if self.cfg.min_tooth_fraction > 0:          # stage 4, G-50: fragments -> gingiva (off by default)
-            lab_v, clean_rep["small_teeth"] = drop_small_teeth(lab_v, self.cfg.min_tooth_fraction)
+            lab_v, clean_rep["small_teeth"] = drop_small_teeth(
+                lab_v, self.cfg.min_tooth_fraction, edges=unique_edges(F) if self.cfg.min_tooth_merge else None)
             if clean_rep["small_teeth"]:             # the decimated result follows, so that later readers agree
                 lab_d, probs = lab_d.copy(), probs.copy()
                 for n in clean_rep["small_teeth"]:
-                    lab_d[lab_d == n["class"]] = 0
-                    probs[:, 0] += probs[:, n["class"]]
+                    lab_d[lab_d == n["class"]] = n["into"]
+                    probs[:, n["into"]] += probs[:, n["class"]]
                     probs[:, n["class"]] = 0.0
         alt = None
         if self.cfg.keep_unrenumbered and num.get("applied"):
@@ -205,7 +207,8 @@ class Predictor:
             fixes.append(f"{src} -> {dst or 'gingiva'}: {n['reason']}")
         for n in clean_rep.get("small_teeth", []):
             src = int(class_to_fdi(np.array([n["class"]]), jaw)[0])
-            fixes.append(f"{src} -> gingiva: {n['n_vertices']} vertices, {n['n_vertices'] / n['median']:.2f} of the "
+            dst = int(class_to_fdi(np.array([n["into"]]), jaw)[0]) if n.get("into") else "gingiva"
+            fixes.append(f"{src} -> {dst}: {n['n_vertices']} vertices, {n['n_vertices'] / n['median']:.2f} of the "
                          f"scan's median tooth (a fragment)")
         num = clean_rep.get("numbering") or {}
         if num.get("applied"):

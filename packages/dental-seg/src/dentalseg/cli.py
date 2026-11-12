@@ -47,7 +47,13 @@ def _infer_config(a, sha256: str | None = None):
     from .pipeline import mirror_tta_for
 
     cfg = InferConfig(tta_mirror=mirror_tta_for(sha256, _tta_choice(a)),
-                      min_tooth_fraction=float(getattr(a, "min_tooth_fraction", None) or 0.0))
+                      min_tooth_fraction=float(getattr(a, "min_tooth_fraction", None) or 0.0),
+                      min_tooth_merge=bool(getattr(a, "min_tooth_merge", False)),
+                      refine_full=bool(getattr(a, "refine_full", False)))
+    if getattr(a, "refine_lam", None) is not None:          # stage 4 boundaries: measured on the pod first
+        cfg.refine_lam = float(a.refine_lam)
+    if getattr(a, "band_mm", None) is not None:
+        cfg.band_mm = float(a.band_mm)
     if getattr(a, "renumber", None):
         cfg.renumber = a.renumber
     if getattr(a, "numbering_model", None):
@@ -69,7 +75,8 @@ def _predictor(a):
     pred = Predictor(a.checkpoint, device=a.device, cfg=cfg)
     meta = model_info(pred, a.checkpoint)
     inference = {"tta_mirror": bool(cfg.tta_mirror), "tta_mirror_base": None,
-                 "min_tooth_fraction": float(cfg.min_tooth_fraction)}
+                 "min_tooth_fraction": float(cfg.min_tooth_fraction), "min_tooth_merge": bool(cfg.min_tooth_merge),
+                 "refine_full": bool(cfg.refine_full), "refine_lam": float(cfg.refine_lam), "band_mm": float(cfg.band_mm)}
     if getattr(a, "checkpoint_base", None):
         cfg_base = _infer_config(a, sha256_file(a.checkpoint_base))
         pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device, cfg=cfg_base),
@@ -1076,6 +1083,13 @@ def main(argv=None) -> int:
         s.add_argument("--min-tooth-fraction", type=float, default=0.0,
                        help="stage 4 (G-50): a predicted tooth smaller than this fraction of the scan's median "
                             "predicted tooth becomes gingiva (e.g. 0.1); 0 = off (default, not adopted yet)")
+        s.add_argument("--min-tooth-merge", action="store_true",
+                       help="with --min-tooth-fraction: a fragment joins the tooth it touches most (gingiva if none)")
+        s.add_argument("--refine-full", action="store_true",
+                       help="stage 4 boundaries: graph cut on the full-resolution vertices in a band around the "
+                            "boundaries, concave edges cheap to cut (off by default, not measured on real scans yet)")
+        s.add_argument("--refine-lam", type=float, help="weight of the boundary term of --refine-full (default 0.3)")
+        s.add_argument("--band-mm", type=float, help="band around the boundaries for --refine-full (default 1.0)")
         s.add_argument("--numbering-model", help="numbering v2 model (numbering-fit / numbering-tune); not adopted yet")
 
     def data_args(s):

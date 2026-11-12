@@ -60,3 +60,19 @@ def test_ctx_returns_zero_whatever_the_cpu_count(script, cpus, tta, tmp_path):
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "WORKSPACE": str(tmp_path / "ws"), "TTA": tta}
     r = subprocess.run(["bash", str(prog)], capture_output=True, text=True, timeout=30, env=env, cwd=tmp_path)
     assert r.returncode == 0 and "ok nw=" in r.stdout, (r.returncode, r.stdout[-300:], r.stderr[-300:])
+
+
+HELPERS = ("extra", "parallel", "report", "step", "is_done", "mark_done", "package", "fetch_split", "ctx", "args_of",
+           "ckpt_of", "net_of", "show_log", "running_pid", "on_error")
+
+
+@pytest.mark.parametrize("script", SCRIPTS, ids=lambda p: p.name)
+def test_every_helper_called_is_defined(script):
+    """A helper called as a command is defined in the same script (run 2-5's first smoke run stopped on a missing
+    ``extra``, which bash only finds when the line runs)."""
+    text = script.read_text(encoding="utf-8")
+    code = "\n".join(line.split(" #")[0] for line in text.splitlines() if not line.lstrip().startswith("#"))
+    defined = set(re.findall(r"^([A-Za-z_][A-Za-z0-9_]*)\(\) \{", code, re.M))
+    called = {h for h in HELPERS
+              if re.search(rf"(^\s*|[;&|(]\s*|\bthen\s+|\belse\s+|\bdo\s+){h}\b(?!\(\)|\+?=|\[)", code, re.M)}
+    assert called <= defined, sorted(called - defined)

@@ -1223,3 +1223,27 @@ default now and not at all.
   user's choice from that table.
 - **Not "before numbering".** With numbering v2 off (G-47), nothing in numbering consumes the cue. It is computed
   after the network, where the scene is.
+
+### D-70 Pod run 2-5: boundaries, small fragments, partial-scan cues — proposed, for the user's approval (G-01)
+**Code for it (12.11.2026):**
+- The merge variant of the small-fragment rule (`--min-tooth-merge`): a fragment joins the tooth it touches most
+  along its border, gingiva when it touches none.
+- The full-resolution boundary refinement on the command line (`--refine-full`, `--refine-lam`, `--band-mm`). It was
+  in the code since Phase 1 but off, "until it is A/B-tested on real scans".
+- All of these enter the documents' config and the bench summary.
+- `scripts/runpod_phase2_run5.sh`, runbook `docs/runpod_phase2_run5.md`.
+
+**The run** (teeth3ds_v1 as the pipeline runs it now, with mirror augmentation; no training, no clinic data):
+- **Validation scans (58):** the pipeline, the fragment rule (drop, merge) and four boundary settings (weight 0.3 / 1.0
+  × band 0.5 / 1.0 mm). The setting for the 600 is fixed in advance: the lowest mean ASSD on the validation scans,
+  ties by HD95.
+- **The 600:** the pipeline, drop, merge and the chosen boundary setting, each compared with the pipeline by the
+  replacement rule.
+- **Beside it:**
+  - the edge-case suite in full with the augmentation (the rows G-48 left "not run");
+  - the partial-scan calibration data (D-69) from the training scans;
+  - the cues in every record;
+  - the offline checks;
+  - main_v1 on Poseidon3D without and with the augmentation, with the jaw rule on both.
+- **Estimate ≈ 3–4 h** (≈ 2.5–3.5 h with `POSEIDON=0`), from run 2-4's measured steps. Not measured yet: the
+  refinement's time on real scans and the Poseidon3D step on its own.

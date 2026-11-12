@@ -253,12 +253,15 @@ def tidy_last_molars(V: np.ndarray, F: np.ndarray, labels: np.ndarray, pairs: np
     return labels, notes
 
 
-def drop_small_teeth(lab_v: np.ndarray, fraction: float, min_teeth: int = 3) -> tuple[np.ndarray, list[dict]]:
+def drop_small_teeth(lab_v: np.ndarray, fraction: float, min_teeth: int = 3,
+                     edges: np.ndarray | None = None) -> tuple[np.ndarray, list[dict]]:
     """Predicted teeth smaller than ``fraction`` x the scan's median predicted tooth (vertex counts of the final
     full-resolution classes) become gingiva (dental-seg stage 4, G-50: a fragment, not a tooth). Nothing changes with
     fewer than ``min_teeth`` predicted teeth or ``fraction`` <= 0. The rule reads the same counts as the offline
     evaluation from the numbering records (`dentalseg.numbering2.small_teeth_map`).
-    Returns (labels, notes): one {"class", "n_vertices", "median"} per dropped class."""
+    With the mesh's ``edges`` (the merge variant, D-68) a fragment instead joins the label it touches most along its
+    border, when that is a tooth not dropped itself; gingiva otherwise.
+    Returns (labels, notes): one {"class", "n_vertices", "median", "into"} per dropped class (``into`` 0: gingiva)."""
     lab_v = np.asarray(lab_v)
     classes, counts = np.unique(lab_v[lab_v > 0], return_counts=True)
     if fraction <= 0 or len(classes) < min_teeth:
@@ -267,10 +270,21 @@ def drop_small_teeth(lab_v: np.ndarray, fraction: float, min_teeth: int = 3) -> 
     small = [(int(c), int(n)) for c, n in zip(classes, counts) if n < fraction * med]
     if not small:
         return lab_v, []
+    gone = {c for c, _ in small}
+    into = {c: 0 for c in gone}
+    if edges is not None and len(edges):
+        a, b = lab_v[edges[:, 0]], lab_v[edges[:, 1]]
+        for c in gone:
+            m = (a == c) ^ (b == c)                          # edges across the fragment's border
+            other = np.where(a[m] == c, b[m], a[m])
+            other = other[(other > 0) & ~np.isin(other, list(gone))]
+            if len(other):
+                vals, cnt = np.unique(other, return_counts=True)
+                into[c] = int(vals[np.argmax(cnt)])
     out = lab_v.copy()
-    for c, _ in small:
-        out[out == c] = 0
-    return out, [{"class": c, "n_vertices": n, "median": med} for c, n in small]
+    for c in gone:
+        out[lab_v == c] = into[c]
+    return out, [{"class": c, "n_vertices": n, "median": med, "into": into[c]} for c, n in small]
 
 
 # ---------------------------------------------------------------- numbering check

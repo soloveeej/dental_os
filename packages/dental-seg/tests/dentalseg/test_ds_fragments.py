@@ -80,3 +80,27 @@ def test_documents_record_the_rule_in_their_config(scan, tmp_path):
     a = json.loads((tmp_path / "a" / "AAAAAAAA_lower.json").read_text())
     b = json.loads((tmp_path / "b" / "AAAAAAAA_lower.json").read_text())
     assert a["provenance"]["config_sha256"] != b["provenance"]["config_sha256"]
+
+
+@needs_model
+def test_the_merge_variant_and_the_boundary_options_reach_the_predictor(scan, monkeypatch):
+    import argparse
+
+    from dentalseg import cli
+
+    a = argparse.Namespace(checkpoint=str(CKPT), checkpoint_base=None, device="cpu", tta_mirror="off", refiner=None,
+                           renumber=None, numbering_model=None, min_tooth_fraction=0.1, min_tooth_merge=True,
+                           refine_full=True, refine_lam=0.7, band_mm=0.5)
+    pred, _, inf = cli._predictor(a)
+    assert (pred.cfg.min_tooth_fraction, pred.cfg.min_tooth_merge, pred.cfg.refine_full) == (0.1, True, True)
+    assert (pred.cfg.refine_lam, pred.cfg.band_mm) == (0.7, 0.5)
+    assert inf["min_tooth_merge"] is True and inf["refine_full"] is True and inf["band_mm"] == 0.5
+    _, _, inf = cli._predictor(argparse.Namespace(checkpoint=str(CKPT), device="cpu"))
+    assert inf["refine_full"] is False and inf["min_tooth_fraction"] == 0.0 and inf["refine_lam"] == 0.3
+
+    V, F = scan
+    seen = _with_fragment(monkeypatch)
+    r = pred.predict(V, F, "lower", "AAAAAAAA_lower")
+    c = seen["class"]
+    assert not (r["classes"] == c).any()                       # merged or dropped, never kept
+    assert any("a fragment" in x for x in r["report"]["auto_fixes"])
