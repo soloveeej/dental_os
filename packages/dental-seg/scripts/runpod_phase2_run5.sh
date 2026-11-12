@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# dental-seg Phase 2, pod run 2-5 (stage 4: boundaries, small fragments, partial-scan cues; G-48, G-50, G-51, D-69;
-# PROPOSED, not approved yet: about 3-4 h) - one command, safe to re-run.
+# dental-seg Phase 2, pod run 2-5 (stage 4: boundaries, small fragments, partial-scan cues; G-48, G-50, G-51, D-69,
+# D-70; approved 12.11.2026, G-52: about 3-4 h) - one command, safe to re-run.
 # No training and no clinic data. Only teeth3ds_v1, the pipeline's network, as the pipeline runs it now (mirror
 # test-time augmentation, G-48), and main_v1 on Poseidon3D:
 # - boundaries: the full-resolution refinement (graph cut in a band, concave edges cheap) in four settings on the 58

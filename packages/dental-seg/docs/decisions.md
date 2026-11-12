@@ -1247,3 +1247,8 @@ default now and not at all.
   - main_v1 on Poseidon3D without and with the augmentation, with the jaw rule on both.
 - **Estimate ≈ 3–4 h** (≈ 2.5–3.5 h with `POSEIDON=0`), from run 2-4's measured steps. Not measured yet: the
   refinement's time on real scans and the Poseidon3D step on its own.
+
+### G-52 Pod run 2-5 approved in full (user's answer, 12.11.2026)
+Decision (the user chose the recommended option): D-70 approved with Poseidon3D, about 3–4 h of GPU (G-01). The
+code archive is built from the commit that records this approval, with models/teeth3ds_v1.pt and models/main_v1.pt
+(sha256 as in the registry). The other options were the run without Poseidon3D (about 2.5–3.5 h) and not now.
