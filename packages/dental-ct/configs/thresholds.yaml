@@ -156,6 +156,24 @@ parameters:
       Start value: the user's decision of 09.11.2026 - 36 children without a discrepancy put the upper bound of the
       two-sided 95 % confidence interval of the discrepancy rate at or under 10 %, as for the per-device barrier
       (A74, OQ64 b); 72 would put it at 5 % (OQ42 a). A larger value protects more.
+  age_device_rule_min_birthday_studies:
+    value: 10
+    start_value: 10
+    unit: studies
+    kind: protective
+    used_by: [R-ANON-01]
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменше знімків із днем народження між знімком і експортом для перевірки правила апарата
+    note: >-
+      How many studies with a number without a unit, whose patient had a birthday between the study date and the
+      export date (the day `dentalct age-units` runs: it is meant for an export made that day), the check of a
+      device's rule "a number without a unit is years" must find - only they show whether the device writes the
+      age at the study date or at the export date, and every number of theirs must equal the whole years at the
+      study. Start value: the user's proposal of 11.11.2026 - the age at the export date would be the program's
+      behaviour, not a random error, so few such studies tell it. A larger value protects more.
 
   # ------------------------------------------------------------------ bone (verdicts)
   thin_bone_flag_mm:

@@ -1,7 +1,9 @@
 """``dentalct migrate``: files of earlier versions rewritten to the current format, in the clinic.
 
 Now: the anonymiser's volume sidecars ``ct_volume.v1`` (days since the patient's first CBCT) and ``ct_volume.v2``
-(age statuses of the rules before the decisions of 08.11.2026 evening) become ``ct_volume.v3``, and
+(age statuses of the rules before the decisions of 08.11.2026 evening) become ``ct_volume.v3``, as does a
+``ct_volume.v3`` without the version mark (``written_by``: written by 0.2.0.dev8 or dev9, which kept an adult's age
+of an earlier sidecar without its export ``known`` - the user's decision of 11.11.2026), and
 ``manifest_cbct.csv`` with ``days_from_first_cbct`` gets ``days_from_anchor`` (days from the patient's anchor date in
 the shared ID table, R-ANON-07, the user's decision of 08.11.2026):
 
@@ -26,6 +28,21 @@ the shared ID table, R-ANON-07, the user's decision of 08.11.2026):
   study and series keeps its tag) or the doctor gives the age; ``--dry-run`` counts them;
 * copies of a sidecar (``predict``'s output folder, a defaced share) are rewritten the same way; the defacing
   record of a defaced share is kept as it is (it seals the volume and label files, which do not change);
+* where a study's age blocks the numbering (``unverified``, ``unreadable``, a minor's age - also one read again from
+  the export where the earlier sidecar had none - or an age read by a device rule whose record no longer passes),
+  predict's numbers are withdrawn in its folders, as the doctor's late age withdraws them (the user's decision of
+  11.11.2026): predict's folders of the study among the folders given, and the ones noted next to its volume
+  (``<ID>_predict_outputs.json``).  The study's age is its anonymiser's sidecar's (the one next to its volume),
+  else the strictest of predict's copies, and a copy that differs is said (recheck N6).  Each folder judges the age
+  as analyze takes it there - the doctor's age for the voxels predict read lifts a status that blocks (review S2;
+  of the record next to the volume and the folder's copy, the stricter: recheck N2) - under its own configuration
+  and the command's (a block of either holds: S4); a label map edited after predict is kept with its numbers (the
+  doctor's work, named in the console whenever the age blocks there) while predict's own files lose theirs; the
+  study's numbered analysis files there go.  This runs
+  for every study with an age or a status that blocks - also one migrated before - so a migration again finishes
+  what failed; ``--dry-run`` counts the folders it would change.  A folder noted outside the folders given keeps
+  its sidecar copy: it is named when this run changed the study's age (migrate it too: analyze and meshes there
+  refuse a copy whose age differs from the volume's sidecar);
 * a sidecar whose study has no row in the private table, or whose name is not its study ID, is not rewritten (a
   problem); a study without a date gets no days; a manifest row without a private row gets empty days (a problem);
   a manifest row whose sidecar is not in the folders given is read again from the export, else - also without its
@@ -33,7 +50,7 @@ the shared ID table, R-ANON-07, the user's decision of 08.11.2026):
   studies whose sidecars are of this version stay as they are.
 
 Folders are searched with their sub-folders (``cases/`` with predict's ``cases/<ID>/``).  The console names study IDs
-(pseudonyms) and counts only.  The ID table is changed only by appending anchor rows (and once by adding its
+(pseudonyms), counts and the predict folders of edited maps (relative to the working folder) - never an age.  The ID table is changed only by appending anchor rows (and once by adding its
 ``anchor_date`` column), under its lock.  The outputs of the analysis (``ct_analysis.v0.2``, ``planner_export.v1``)
 come with the v3 formats (phase 2, section 13, item 1).
 """
@@ -168,7 +185,7 @@ def patient_from_export(row: dict, params=None, profiles=()) -> dict | None:
                 device = {"manufacturer": tech.get("Manufacturer"), "model": tech.get("ManufacturerModelName"),
                           "software_versions": volmeta._text(tech.get("SoftwareVersions"))}
                 return volmeta.characteristics(s.first_header, day, params=params,
-                                               unitless_years=unitless_years(match_profile(device, profiles)))
+                                               unitless_years=unitless_years(match_profile(device, profiles), params))
         return None
     except Exception:  # noqa: BLE001 - an export that does not read is an export that is not there
         return None
@@ -210,6 +227,7 @@ def _preconditions(mapping_csv: Path, folders, private_csv) -> None:
 
 
 def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config=None) -> dict:
+    from .age_units import effective_sidecar
     from .params import load_params
     from .qa.orientation import load_profiles
 
@@ -228,7 +246,7 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
             rows_of.setdefault((r["anon_id"], r["tag"]), r)
     now = dt.datetime.now().isoformat(timespec="seconds")
     summary = {"sidecars": 0, "manifests": 0, "manifest_rows": 0, "anchors_set": 0, "column_added": False,
-               "unverified": 0, "reread": 0, "notes": [], "problems": []}
+               "unverified": 0, "reread": 0, "withdrawn": 0, "notes": [], "problems": []}
     unverified: set[str] = set()          # the studies left unverified, each once (a share and its copies agree)
     if ANCHOR_FIELD not in (table_header(mapping_csv) or []):
         summary["column_added"] = True
@@ -283,6 +301,10 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
             if r.get("file"):
                 manifest_row.setdefault(r["file"], r)
 
+    blocking: dict[str, dict] = {}        # studies whose age may block: their predict folders judged (_withdraw)
+    age_changed: set[str] = set()         # studies whose patient block this run changed
+    found_blocks: dict[str, list] = {}    # the patient blocks of the sidecars of this version: (next to its volume?, block)
+    rule_said: set[str] = set()           # studies whose device-rule age no longer holds, said once
     patients: dict[str, dict] = {}        # the patient block of each study, once (a share and its copies agree)
     current: set[str] = set()             # studies with a sidecar of this version in the folders
     reread: dict[str, dict] = {}          # the anonymiser's characteristics read again from the export (manifests)
@@ -295,9 +317,27 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
                 if not _parses(p):
                     summary["problems"].append(f"folder {k}, JSON file {n}: does not read - not migrated")
                 continue
-            if version not in volmeta.OLD_SCHEMAS:
-                if version == volmeta.SCHEMA:
-                    current.add(p.name[: -len(".json")])     # its manifest row stays as it is
+            if version == volmeta.SCHEMA:
+                cur = _doc_of(p)
+                if volmeta.marked(cur):
+                    sid0 = p.name[: -len(".json")]
+                    current.add(sid0)                        # its manifest row stays as it is
+                    # its age as every run reads it now (a device rule whose record no longer passes: review S5)
+                    now, why = effective_sidecar(cur, P, config)
+                    if why and sid0 not in rule_said and CLINIC.match(sid0):
+                        rule_said.add(sid0)
+                        summary["notes"].append(f"{sid0}: its age was read by its device profile's rule, which does "
+                                                f"not hold under this configuration ({why}) - it reads as no age "
+                                                "(recheck N8)")
+                    if CLINIC.match(sid0):
+                        # the anonymiser's sidecar next to its volume (not a defaced copy) decides over predict's
+                        # copies, whatever order the folders are read in (recheck N6)
+                        own_volume = p.with_name(f"{sid0}.nii.gz").is_file() and \
+                            ((cur.get("deidentification") or {}).get("defaced") is not True)
+                        found_blocks.setdefault(sid0, []).append((own_volume, ((now or {}).get("patient")) or {}))
+                    continue
+                version = f"{volmeta.SCHEMA} without a version mark"     # 0.2.0.dev8 / dev9: read again as v2
+            elif version not in volmeta.OLD_SCHEMAS:
                 continue
             found += 1
             doc = json.loads(p.read_text(encoding="utf-8"))
@@ -330,14 +370,17 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
                                                 + " as unverified, which blocks the numbering until the study is "
                                                 "anonymised again from its export or the doctor gives the age "
                                                 "(confirm-age, or confirm-orientation --age)")
+                if {k2: old.get(k2) for k2 in patients[sid]} != patients[sid]:
+                    age_changed.add(sid)
             new = {k2: v for k2, v in doc.items() if k2 != OLD_DAYS}
             new["schema_version"] = volmeta.SCHEMA
+            new["written_by"] = volmeta.written_by()
             new["patient"] = dict(patients[sid])
             new[NEW_DAYS] = days
             deid = dict(new.get("deidentification") or {})
             deid["profile"] = volmeta.PROFILE
             new["deidentification"] = deid
-            order = ["schema_version", "study_id", "patient", NEW_DAYS]
+            order = ["schema_version", "written_by", "study_id", "patient", NEW_DAYS]
             new = {**{k2: new[k2] for k2 in order if k2 in new}, **{k2: v for k2, v in new.items() if k2 not in order}}
             summary["sidecars"] += 1
             if not dry_run:
@@ -389,13 +432,171 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
             _write_csv_atomic(m, fields, rows)
         log(f"[{'plan' if dry_run else 'ok'}] {MANIFEST} {k}: {len(rows)} row(s) -> {NEW_DAYS}, age statuses of "
             f"{volmeta.SCHEMA}")
+    for sid, found in found_blocks.items():
+        if sid in patients:
+            continue                                 # migrated in this run: its new block decides (below)
+        volume_blocks = [b for own_volume, b in found if own_volume]
+        block = volume_blocks[0] if volume_blocks else _strictest([b for _own, b in found])
+        if needs_a_look(block):
+            blocking[sid] = block                    # migrated before: finished now
+        if len({json.dumps({k: (b or {}).get(k) for k in ("age", "age_status")}, sort_keys=True)
+                for _own, b in found}) > 1:
+            summary["notes"].append(f"{sid}: predict's copies of its sidecar give another age than "
+                                    + ("the volume's - the volume's decides" if volume_blocks else
+                                       "each other - the strictest decides")
+                                    + ": run predict again where a copy differs (analyze and meshes there refuse it)")
+    for sid, block in patients.items():
+        if needs_a_look(block):
+            blocking[sid] = block
+    _withdraw(blocking, folders, P, config, dry_run, summary, log, age_changed)
     summary["unverified"] = len(unverified)
     return summary
+
+
+def blocks_numbering(block, P) -> bool:
+    """Does a study's patient block (the sidecar's ``patient``) block the numbering by its age under the configuration
+    of the command - a status that blocks (``unverified``, ``unreadable``) or a minor's age?"""
+    block = block if isinstance(block, dict) else {}
+    if block.get("age_status") in volmeta.BLOCKING_AGE_STATUSES:
+        return True
+    years = volmeta.age_years(block.get("age"))
+    return block.get("age_status") == "known" and years is not None and years < P["dentition_adult_age_years"]
+
+
+def needs_a_look(block) -> bool:
+    """Does migrate look into the study's predict folders (the user's decision of 11.11.2026)?  Where its age may
+    block the numbering there: a status that blocks, or any age - a folder's own configuration may judge it a
+    minor's (a block of either holds: review S4).  Each folder judges it there (``doctor_age.update_outputs``: the
+    doctor's age lifts a status that blocks, review S2)."""
+    block = block if isinstance(block, dict) else {}
+    return block.get("age_status") in volmeta.BLOCKING_AGE_STATUSES or volmeta.age_years(block.get("age")) is not None
+
+
+def _strictest(blocks) -> dict:
+    """Of patient blocks that differ (predict's copies without the anonymiser's sidecar beside them), the one that
+    blocks the most: a status that blocks, then the youngest age, then the rest (recheck N6)."""
+    def rank(b):
+        b = b if isinstance(b, dict) else {}
+        if b.get("age_status") in volmeta.BLOCKING_AGE_STATUSES:
+            return (0, 0.0)
+        years = volmeta.age_years(b.get("age"))
+        return (1, years) if years is not None else (2, 0.0)
+
+    return min(blocks, key=rank) if blocks else {}
+
+
+def _where(entry: str, vol) -> str:
+    """A predict folder as migrate's console names it (review m6): relative to the working folder, never a control
+    character (as confirm-age names them)."""
+    p = Path(entry)
+    if not p.is_absolute() and vol is not None:
+        p = Path(vol).resolve().parent / p
+    try:
+        shown = Path(os.path.relpath(p.resolve(), Path.cwd())).as_posix()
+    except (OSError, ValueError):                       # another drive: its own name only
+        shown = p.name
+    return "".join(ch if ch.isprintable() else "?" for ch in shown)
+
+
+def _withdraw(blocking: dict, folders, P, config, dry_run: bool, summary: dict, log, age_changed=()) -> None:
+    """Predict's numbers out of the folders of every study whose age blocks there (the user's decision of
+    11.11.2026): its predict folders among ``folders`` and the ones noted next to its volume - the anonymiser's
+    volume, not a defaced copy.  ``blocking``: study -> its patient block (``needs_a_look``); the age is the study's,
+    so folders made of other voxels of it are judged too (review m5).  ``age_changed``: the studies whose patient block
+    this run changed - their noted folders outside ``folders`` keep the old copy of the sidecar, and are named
+    (m1).  The console names study IDs, counts and the folders of edited maps - not the age."""
+    from . import doctor_age as DA
+
+    if not blocking:
+        return
+    roots = [Path(f).resolve() for f in folders]
+    segs: dict[str, list[Path]] = {}
+    volumes: dict[str, Path] = {}
+    for f in roots:
+        for q in sorted(f.rglob("*_segmentation.json")):
+            segs.setdefault(q.name[: -len("_segmentation.json")], []).append(q.parent)
+        for v in sorted(f.rglob("*.nii.gz")):
+            stem = v.name[: -len(".nii.gz")]
+            side = _doc_of(v.with_name(f"{stem}.json"))
+            if stem in blocking and isinstance(side, dict) and side.get("study_id") == stem and \
+                    ((side.get("deidentification") or {}).get("defaced") is not True):
+                volumes.setdefault(stem, v)
+    for sid in sorted(blocking):
+        vol = volumes.get(sid)
+        block = blocking[sid]
+        status = block.get("age_status") or "known"
+        res = DA.update_outputs(vol, None, None, sid, sid, P, config=config, log=log, who="migrate",
+                                age_status=status, age=block.get("age"), age_source=block.get("age_source"),
+                                folders=segs.get(sid, []), dry_run=dry_run)
+        changed = res["removed"]
+
+        def at(e, vol=vol):
+            q = Path(e)
+            return q if q.is_absolute() or vol is None else Path(vol).resolve().parent / q
+
+        outside = [e for e in res["updated"] if not any(_under(at(e), r) for r in roots)]
+        would, lose = ("would be ", "would lose") if dry_run else ("", "lose")
+        if changed:
+            summary["withdrawn"] += len(changed)
+            kind = status if status in volmeta.BLOCKING_AGE_STATUSES else \
+                "a minor's" if blocks_numbering(block, P) else "an age that blocks under a folder's own configuration"
+            summary["notes"].append(
+                f"{sid}: its age ({kind}) blocks the numbering - predict's numbers {would}withdrawn in {len(changed)} "
+                f"predict folder(s), the study's numbered analysis files there {would}removed")
+        for e in res["edited"]:
+            summary["notes"].append(f"{sid}: the label map in {_where(e, vol)} was edited after predict: {would}kept "
+                                    "with its numbers (the doctor's work) - rule 3.6 blocks it with this age"
+                                    + (f"; predict's own files there {lose} theirs" if e in changed else ""))
+        for e in res["no_map"]:
+            if e in changed:
+                summary["notes"].append(f"{sid}: in {_where(e, vol)} predict's label map is not there under its name: "
+                                        f"predict's own record, colour table and meshes there {lose} their numbers "
+                                        "(a map kept under another name is not changed)")
+        if outside and sid in age_changed:
+            # their copies keep the age predict ran with: a copy of an earlier version migrate rewrites when it is
+            # given that folder too; one of this version only predict there again replaces (recheck N3)
+            old = sum(not volmeta.marked(_doc_of(at(e) / f"{sid}.json")) for e in outside)
+            summary["notes"].append(
+                f"{sid}: {len(outside)} predict folder(s) noted next to its volume lie outside the folders given - "
+                "their copies of the sidecar keep the age predict ran with (analyze and meshes there refuse them): "
+                + (f"{old} of them of an earlier version - give them to migrate too" if old else "")
+                + ("; " if old and old < len(outside) else "")
+                + (f"{len(outside) - old} of this version - run predict there again" if old < len(outside) else ""))
+        for e in res["config"]:
+            summary["notes"].append(f"{sid}: {_where(e, vol)} was made under a configuration no longer where predict "
+                                    "noted it - judged under this command's only (give --config as predict ran)")
+        if res["failed"]:
+            kinds = sorted({e.rsplit("(", 1)[-1].rstrip(")") for e in res["failed"]})
+            if blocks_numbering(block, P) or sid in age_changed:
+                summary["problems"].append(f"{sid}: {len(res['failed'])} predict folder(s) could not be updated "
+                                           f"({', '.join(kinds)}) - migrate again (it goes on where it stopped)")
+            else:
+                # its age blocks nothing under this configuration: not judged, said - no problem (recheck N7)
+                summary["notes"].append(f"{sid}: {len(res['failed'])} predict folder(s) could not be read "
+                                        f"({', '.join(kinds)}) - not judged (its age blocks nothing under this "
+                                        "configuration)")
+        if res["missing"] and (blocks_numbering(block, P) or sid in age_changed):
+            summary["problems"].append(f"{sid}: {len(res['missing'])} predict folder(s) noted next to its volume are "
+                                       "not there (moved or deleted) - run predict and analyze (or run) again there")
+
+
+def _under(path: Path, root: Path) -> bool:
+    try:
+        return path.resolve().is_relative_to(root)
+    except (OSError, ValueError):
+        return False
+
+
+def _doc_of(p: Path):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        return None
 
 
 def _parses(p: Path) -> bool:
     try:
         json.loads(p.read_text(encoding="utf-8"))
         return True
-    except (OSError, ValueError, UnicodeDecodeError):
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
         return False

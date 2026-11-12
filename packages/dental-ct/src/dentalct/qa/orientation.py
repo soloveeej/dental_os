@@ -50,13 +50,14 @@ COVERED_BY_LOOKING = ("lr_no_device_profile", "lr_header_not_verified", "anatomy
 # ----------------------------------------------------------------------------------------------
 
 def load_profiles(directory=None) -> list[dict]:
-    """Device profiles; a profile whose header strings are still ``verify`` matches nothing."""
+    """Device profiles (``_file`` their file name, ``_dir`` their folder, where the records they name lie); a profile
+    whose header strings are still ``verify`` matches nothing."""
     d = config_dir(directory) / "devices"
     out = []
     for p in sorted(d.glob("*.yaml")) if d.is_dir() else []:
         doc = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
         if isinstance(doc, dict):
-            out.append({**doc, "_file": p.name})
+            out.append({**doc, "_file": p.name, "_dir": str(d)})
     return out
 
 

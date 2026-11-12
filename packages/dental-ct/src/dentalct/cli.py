@@ -112,6 +112,8 @@ def cmd_migrate(a):
          + (f"; {s['unverified']} study(ies) " + ("would be " if a.dry_run else "") + "unverified - "
             + ("they would block" if a.dry_run else "blocked") + " until anonymised again or the doctor gives the age"
             if s["unverified"] else "")
+         + (f"; predict's numbers {'would be ' if a.dry_run else ''}withdrawn in {s['withdrawn']} predict folder(s)"
+            if s["withdrawn"] else "")
          + (f"; {len(s['problems'])} problem(s)" if s["problems"] else ""))
     return 1 if s["problems"] else 0
 
@@ -119,9 +121,14 @@ def cmd_migrate(a):
 def cmd_age_units(a):
     """Counts per device of the studies whose PatientAge is a number without a unit, against their dates - the
     record a device profile's rule "a number without a unit is years" needs (08.11.2026) - adults, the children of
-    18-100 months (patients) and the other children apart, and the verdict of the user's decision of 09.11.2026:
-    whether the profile may record the check as passed.  Counts only: no path, name, ID or date."""
-    from .age_units import band_label, check_export, patient_count, verdict
+    18-100 months (patients) and the other children apart, the studies with a birthday between the study and the
+    export (11.11.2026), and the verdict of the user's decisions of 09.11.2026 and 11.11.2026: whether the profile may
+    record the check as passed.  ``--write``: the record of each device, written by the program for the profile to
+    name with its sha256.  Counts only: no path, name, ID or date."""
+    import hashlib
+
+    from .age_units import band_label, check_export, patient_count, record, record_name, verdict
+    from .io import write_json
     from .params import ConfigError, load_params
 
     if not Path(a.src).exists():
@@ -147,10 +154,13 @@ def cmd_age_units(a):
                 f"{g['months']}, neither {g['neither']})")
 
     band = band_label(P)
+    _log("note: the export's date is taken as today: run it on an export made today (the studies with a birthday "
+         "between the study and the export show whether the device writes the age at the study or at the export)")
     for dev, c in sorted(counts.items()):
         _log(f"{dev}: {c['unitless']} stud(ies) with a number without a unit, {c['with_dates']} of them with dates "
              f"that give an age - adults {group(c['adults'])}; children of {band} {group(c['band'], True)}; "
-             f"other children {group(c['other_children'])}")
+             f"other children {group(c['other_children'])}; with a birthday between the study and the export "
+             f"{group(c['birthday_since'])}")
         if c["deidentified"]:
             _log(f"note: {dev}: {c['deidentified']} stud(ies) of exports de-identified elsewhere (Patient Identity "
                  "Removed or a De-identification Method) - not counted: their IDs and dates may be altered")
@@ -160,6 +170,12 @@ def cmd_age_units(a):
         passed, why = verdict(c, P)
         _log(f"verdict: {dev}: " + ("the check may be recorded as passed (unitless_check.result: passed)" if passed
                                     else "not passed - " + "; ".join(why)))
+        if a.write:
+            out = Path(a.write) / record_name(c["device"])
+            write_json(out, record(c, P))
+            _log(f"record: {dev}: {out.name}, sha256 {hashlib.sha256(out.read_bytes()).hexdigest()} - put it in the "
+                 "device profiles' folder and name it in the profile (patient_age.unitless_check: record, sha256); "
+                 "the rule applies only while it passes under the configuration in force")
     return 0
 
 
@@ -354,9 +370,9 @@ def cmd_predict(a):
     return 0
 
 
-def _seg_info_next_to(paths, sid) -> dict | None:
-    """``<ID>_segmentation.json`` written by ``predict`` next to the image or the label map, if it belongs to
-    this study."""
+def _seg_path_next_to(paths, sid) -> Path | None:
+    """Where ``<ID>_segmentation.json`` written by ``predict`` lies next to the image or the label map, if it belongs
+    to this study - predict's folder (review m7)."""
     from .io import read_json
 
     for path in paths:
@@ -364,8 +380,39 @@ def _seg_info_next_to(paths, sid) -> dict | None:
         if p.is_file():
             info = read_json(p)
             if info.get("study_id") in (None, sid.study_id):
-                return info
+                return p
     return None
+
+
+def _seg_info_next_to(paths, sid) -> dict | None:
+    """``<ID>_segmentation.json`` written by ``predict`` next to the image or the label map, if it belongs to
+    this study."""
+    from .io import read_json
+
+    p = _seg_path_next_to(paths, sid)
+    return read_json(p) if p is not None else None
+
+
+def _check_source(paths, sid, who: str, seg_info=None) -> None:
+    """In predict's folder, its copies of the sidecar and of the doctor's age against the volume predict read (the
+    user's decision of 11.11.2026): refused when the volume is there and the age differs - it changed after predict
+    and did not reach this folder (a copy of it, say), with the advice for what differs (review m1); said when the
+    volume is not where the folder notes it, and where predict's folder has no record of its volume (m2)."""
+    from . import doctor_age as DA
+
+    if sid.kind != "clinic":
+        return
+    for path in paths:
+        state, why = DA.source_state(path, sid.study_id)
+        if state == "differs":
+            raise SystemExit(f"error: {why} - nothing written")
+        if state == "unchecked":
+            _log(f"[{who}] {why}: the copies here (the sidecar, the doctor's age) are used unchecked")
+        if state != "none":
+            return
+    if seg_info is not None:
+        _log(f"[{who}] predict's folder holds no record of the volume it read (predict before 0.2.0.dev10, or a copy "
+             "without it): the copies here (the sidecar, the doctor's age) are used unchecked")
 
 
 def _sidecar_next_to(paths, sid) -> dict | None:
@@ -406,6 +453,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     from . import doctor_age as DA
     from . import provenance as PV
     from . import volmeta
+    from .age_units import effective_sidecar
     from .analysis import analyze_case
     from .analysis.pipeline import is_blocked, planner_export, to_json
     from .fusion import fuse, renumber_from_scan
@@ -419,10 +467,11 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
 
     P = load_params(config)
     out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
     stem = sid.file_stem
     seg_info = seg_info or _seg_info_next_to([image_path, labels_path], sid)
     check_config_of(seg_info, P, config)          # predict's blocks were decided by its configuration (C6)
+    _check_source([image_path, labels_path], sid, "analyze", seg_info)
+    out.mkdir(parents=True, exist_ok=True)        # after the refusals: a refused run leaves no folder behind
     # LPS + HU-like grey scale (no-op for volumes written by `predict`)
     prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True)
     image = prep.image
@@ -447,7 +496,10 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     digests = {image_sha}
     if seg_inputs.get("input_sha256") and seg_inputs.get("image_sha256") == image_sha:
         digests.add(seg_inputs["input_sha256"])
-    meta = _sidecar_next_to([image_path, labels_path], sid)
+    meta, rule_ended = effective_sidecar(_sidecar_next_to([image_path, labels_path], sid), P, config)
+    if rule_ended:
+        _log(f"[analyze] the age of this study was read by its device profile's rule, which does not hold under this "
+             f"configuration ({rule_ended}): it reads as no age")
     patient = (meta or {}).get("patient") or {}
     age, age_source, age_status = volmeta.patient_age(meta, DA.age_for([image_path, labels_path], digests,
                                                                         sid.study_id, P), clinic=sid.kind == "clinic")
@@ -522,10 +574,19 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
                 _log(line)
     # predict's own files keep no number the analysis takes away (S-1): a block decided only now (the scan's
     # numbering, an age predict did not have) withdraws them; a renumbering supersedes predict's map
-    if own_map and not (DQ.blocked(seg_dent) or OQ.unconfirmed(seg_ori)) and (DQ.blocked(dent) or OQ.unconfirmed(ori)):
+    late = not (DQ.blocked(seg_dent) or OQ.unconfirmed(seg_ori)) and (DQ.blocked(dent) or OQ.unconfirmed(ori))
+    seg_path = _seg_path_next_to([image_path, labels_path], sid) if seg_info is not None else None
+    if late and seg_path is not None and (own_map or labels_source == "edited_after_model"):
         from .predict import withdraw_numbers
 
-        if withdraw_numbers(labels_path, dent, ori, log=_log):
+        # in predict's folder, where its record lies - not where --labels lies (review m7): predict's own map there
+        # loses its numbers; a map edited after predict keeps them (the doctor's work), predict's own files there
+        # lose theirs (the user's decision of 11.11.2026: no number anywhere that is not the doctor's)
+        target = seg_path.with_name(f"{stem}_labels.nii.gz")
+        own_there = target.is_file() and \
+            PV.image_digest(sitk.ReadImage(str(target))) == seg_inputs.get("labels_sha256")
+        if withdraw_numbers(target, dent, ori, log=_log, keep_map=not own_there) and own_there and \
+                target.resolve() == Path(labels_path).resolve():
             # the blocked analysis is made of the map as it now is on disk: its provenance names that file (m-4)
             labels = prepare_labels(sitk.ReadImage(str(labels_path)), image)
             files_sha["labels_file_sha256"] = PV.file_digest(labels_path)
@@ -660,6 +721,7 @@ def _doctor_age_check(a, sid, digest) -> tuple[str | None, dict | None]:
     age is recorded for these voxels already (kept: the caller lets it reach predict's folders again)."""
     from . import doctor_age as DA
     from . import volmeta
+    from .age_units import effective_sidecar
     from .params import load_params
 
     try:
@@ -667,6 +729,11 @@ def _doctor_age_check(a, sid, digest) -> tuple[str | None, dict | None]:
     except DA.DoctorAgeError as exc:
         raise SystemExit(f"error: {exc}") from None
     meta = volmeta.read_sidecar(a.image, foreign_ok=sid.kind in ("phantom", "public"))
+    # an age read by a device rule that no longer holds reads as none: the doctor's age may lift it (review S5)
+    meta, rule_ended = effective_sidecar(meta, load_params(a.config), a.config)
+    if rule_ended:
+        _log(f"{sid.study_id}: the age of this study was read by its device profile's rule, which does not hold under "
+             f"this configuration ({rule_ended}): it reads as no age, and the doctor's age is taken for it")
     if meta is None and sid.kind == "clinic":
         raise SystemExit("error: no anonymiser's sidecar next to this volume: the doctor's age is for a study the "
                          "anonymiser read and found no age that reads in - nothing written (put its sidecar back next "
@@ -736,15 +803,17 @@ def _reach_outputs(a, sid, digest, doc) -> bool:
         return False
     if res["updated"]:
         _log(f"{sid_}: the age reached {len(res['updated'])} predict folder(s) of this volume"
-             + (f"; numbers withdrawn by rule 3.6 in {len(res['withdrawn'])}, its analysis files there removed - "
-                "analyze again" if res["withdrawn"] else ""))
+             + (f"; numbers withdrawn by rule 3.6 in {len(res['withdrawn'])}, the study's numbered analysis files "
+                "there removed - analyze again" if res["withdrawn"] else ""))
     for path in res["edited"]:
-        _log(f"{sid_}: the label map in {_shown(path)} was edited after predict: its numbers stay in the map, its "
-             "analysis files there are removed - analyze it again (rule 3.6 blocks it with this age)")
+        _log(f"{sid_}: the label map in {_shown(path)} was edited after predict: kept with its numbers (the doctor's "
+             "work) - rule 3.6 blocks it with this age, nothing numbered comes from it"
+             + ("; predict's own files there lose theirs and the study's numbered analysis files there are removed - "
+                "analyze it again" if path in res["removed"] else ""))
     for path in res["no_map"]:
         _log(f"{sid_}: in {_shown(path)} predict's label map is not there under its name: the age is recorded there "
-             "for its image (an analysis there sees it), predict's own files there are not changed - analyze again "
-             "there, or run predict / run again")
+             "for its image (an analysis there sees it); where it blocks, predict's own record, colour table and "
+             "meshes there lose their numbers - analyze again there, or run predict / run again")
     if res["stricter"]:
         _log(f"{sid_}: {len(res['stricter'])} predict folder(s) were made under an age block this age may lift - run "
              "predict / run again there for their numbers")
@@ -859,6 +928,7 @@ def cmd_meshes(a):
     from . import labels as L
     from . import provenance as PV
     from . import volmeta
+    from .age_units import effective_sidecar
     from .params import load_params
     from .predict import check_config_of
     from .qa import dentition as DQ
@@ -874,9 +944,13 @@ def cmd_meshes(a):
     paths = [p for p in (a.labels, a.image) if p]
     seg_info = _seg_info_next_to(paths, sid)
     check_config_of(seg_info, P, a.config)
+    _check_source(paths, sid, "meshes", seg_info)
     seg_inputs = ((seg_info or {}).get("provenance") or {}).get("inputs", {})
     lab_sha = PV.image_digest(labels)
-    meta = _sidecar_next_to(paths, sid)
+    meta, rule_ended = effective_sidecar(_sidecar_next_to(paths, sid), P, a.config)
+    if rule_ended:
+        _log(f"[meshes] the age of this study was read by its device profile's rule, which does not hold under this "
+             f"configuration ({rule_ended}): it reads as no age")
     # the volumes a record (a confirmation, the doctor's age) may hold for: predict's input and image, and --image
     digests = {seg_inputs.get(k) for k in ("input_sha256", "image_sha256")} - {None}
     image = None
@@ -950,9 +1024,10 @@ def build_parser() -> argparse.ArgumentParser:
                                                  "profiles); default: the package's")
     s.set_defaults(func=cmd_anonymize)
 
-    s = sub.add_parser("migrate", help="rewrite the anonymiser's sidecars (ct_volume.v1, v2) and manifests of "
-                                       "earlier versions: days from the patient's anchor date (R-ANON-07), the age "
-                                       "status by the rules of 08.11.2026 - in the clinic")
+    s = sub.add_parser("migrate", help="rewrite the anonymiser's sidecars (ct_volume.v1, v2, v3 without the version "
+                                       "mark) and manifests of earlier versions: days from the patient's anchor date "
+                                       "(R-ANON-07), the age status by the rules of 08.11.2026; predict's numbers "
+                                       "withdrawn where the age blocks (11.11.2026) - in the clinic")
     s.add_argument("folders", nargs="+", help="the anonymiser's output folders (and predict's or deface's folders "
                                               "holding copies of its sidecars)")
     s.add_argument("--mapping", required=True, help="the clinic's ID table (ids.csv; stays in the clinic)")
@@ -966,7 +1041,11 @@ def build_parser() -> argparse.ArgumentParser:
                                          "and whether those numbers are whole years or months by their dates - the "
                                          "record a device profile's rule needs (in the clinic; counts only)")
     s.add_argument("src", help="an export folder (DICOM; zips in it are read too)")
-    s.add_argument("--config", default=None, help="the configuration folder (the adult age, the plausible maximum)")
+    s.add_argument("--config", default=None, help="the configuration folder (the adult age, the plausible maximum, "
+                                                  "the minimums of the check)")
+    s.add_argument("--write", default=None, metavar="FOLDER",
+                   help="write each device's record of the check into FOLDER (counts only: for its profile to name "
+                        "with its sha256)")
     s.set_defaults(func=cmd_age_units)
 
     s = sub.add_parser("fetch-ditto", help="download ToothFairy3/2 from ditto.ing.unimore.it with your "

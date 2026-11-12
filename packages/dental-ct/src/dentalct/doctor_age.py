@@ -214,6 +214,26 @@ def analysis_files(folder: Path, stem: str) -> list[Path]:
     return [f for f in out if f.is_file() or f.is_symlink()]
 
 
+def _analysis_numbered(folder: Path, stem: str) -> bool:
+    """May the study's analysis files in the folder hold tooth numbers?  Any of them there, unless they are only a
+    blocked analysis's: its record says it was blocked (rule 3.6 or the orientation) and no renumbered map or fusion
+    file of the study lies beside it - a blocked analyze removes those (recheck N9; review S1)."""
+    from .analysis.pipeline import is_blocked
+
+    files = analysis_files(folder, stem)
+    if not files:
+        return False
+    a = folder / f"{stem}_analysis.json"
+    plain = {a, folder / f"{stem}_planner.json", folder / f"{stem}_report.html"}
+    if any(f not in plain for f in files):
+        return True
+    try:
+        doc = json.loads(a.read_text(encoding="utf-8")) if a.is_file() and not a.is_symlink() else None
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        doc = None
+    return not (isinstance(doc, dict) and is_blocked(doc))
+
+
 def _judges(entry: dict, seg: dict, P_now, config_now, vol_dir: Path):
     """The configurations that judge a folder: the one predict noted for it (relative to the volume's folder), if it
     still is the one its record was made under, and the one in force for this command - the age blocks there if any
@@ -239,20 +259,30 @@ def _judges(entry: dict, seg: dict, P_now, config_now, vol_dir: Path):
     return judges, own
 
 
-def update_outputs(image_path, doc: dict, volume_sha256: str, study_id: str, file_stem: str, params=None,
-                   config=None, log=print, who: str = "confirm-age") -> dict:
-    """The doctor's age (``doc``, the record next to the volume) reaches predict's folders of this volume, as an age
-    that arrives late reaches analyze: each found folder whose outputs are of these voxels gets the record for its
-    image (``derived``); where the age blocks - judged under the folder's own configuration and the one in force (S2)
-    - and the folder still holds numbers (its map or predict's record of it: as they are on disk, whatever predict's
-    verdict there says - recheck N2, N5), predict's numbers are withdrawn there (its own map only; an edited map keeps
-    its numbers and is named, S4; a map without sides has none, m1) and the folder's analysis files of the study go.
-    A folder whose label map is not there under predict's name (saved by another program under another name) gets the
-    record all the same, and loses the study's analysis files to a minor's age (N4).  A folder that fails - also where
-    the folder itself cannot be looked into (N1) - is named by the type of the error only and the rest go on (S1); one
-    is counted as reached only when all of it went through.  Returns ``{"list", "updated", "withdrawn", "edited",
-    "no_map", "stricter", "missing", "other", "failed", "config"}`` (folder paths as noted; ``list`` what the list
-    was)."""
+def update_outputs(image_path, doc: dict | None, volume_sha256: str | None, study_id: str, file_stem: str,
+                   params=None, config=None, log=print, who: str = "confirm-age", *, age_status: str = "known",
+                   age: str | None = None, age_source: str | None = None, folders=(),
+                   dry_run: bool = False) -> dict:
+    """A new age reaches predict's folders of this volume, as an age that arrives late reaches analyze - the
+    doctor's (``doc``, the record next to the volume) or, with ``doc`` None, the patient block ``migrate`` writes
+    (``age_status`` with ``age`` and ``age_source`` - the user's decision of 11.11.2026), taken in each folder as
+    analyze takes it there: where its status blocks, the doctor's age for the voxels predict read lifts it (review
+    S2) - of the record next to the volume and the folder's copy, the stricter (recheck N2).  The folders: the ones noted next to the volume (``image_path``) and ``folders`` (absolute paths: predict's
+    folders migrate finds among the folders it is given).  Each found folder whose outputs are of these voxels (any,
+    with ``volume_sha256`` None: migrate's age is the study's) gets the doctor's record for its image (``derived``);
+    where the age blocks - judged under the folder's own configuration and the one in force (S2, S4) - and numbers
+    remain there (predict's own files, as they are on disk whatever predict's verdict says - recheck N2, N5 - or the
+    study's analysis files: review S1), predict's numbers are withdrawn (a map edited after predict is the doctor's
+    work and keeps its numbers while predict's own files lose theirs, 11.11.2026; a map without sides has none, m1)
+    and the study's numbered analysis files there go.  A folder whose label map is not there under predict's name
+    gets the record all the same; an age that blocks takes the numbers out of predict's record, colour table and
+    meshes there, and the study's numbered analysis files go (N4, review m5).  A folder that fails - also where the
+    folder itself cannot be looked into (N1) - is named by the type of the error only and the rest go on (S1); one
+    is counted as reached only when all of it went through.  ``dry_run``: nothing is written or removed, the folders
+    are counted as they would be.  Returns ``{"list", "updated", "withdrawn", "edited", "removed", "no_map",
+    "stricter", "missing", "other", "failed", "config"}`` (folder paths as noted; ``list`` what the list was;
+    ``removed``: the folders where anything numbered was taken away; ``edited``: the folders of an edited numbered
+    map where the age blocks, named whether or not anything else went - recheck N4)."""
     import numpy as np
     import SimpleITK as sitk
 
@@ -264,15 +294,24 @@ def update_outputs(image_path, doc: dict, volume_sha256: str, study_id: str, fil
     from .qa import dentition as DQ
 
     P = params if params is not None else load_params(config)
-    vol_dir = Path(image_path).resolve().parent
-    entries, state = read_outputs(image_path, study_id)
-    res = {"list": state, "updated": [], "withdrawn": [], "edited": [], "no_map": [], "stricter": [], "missing": [],
-           "other": [], "failed": [], "config": []}
+    res = {"list": "absent", "updated": [], "withdrawn": [], "edited": [], "removed": [], "no_map": [], "stricter": [],
+           "missing": [], "other": [], "failed": [], "config": []}
+    entries, vol_dir = [], Path.cwd()
+    if image_path is not None:
+        vol_dir = Path(image_path).resolve().parent
+        entries, res["list"] = read_outputs(image_path, study_id)
+    seen = set()
+    for f in folders:
+        entries.append({"path": Path(f).resolve().as_posix(), "config": None})
+    age = doc["age"] if doc is not None else age
     for entry in entries:
         done = []                                       # what happened in the folder, said once it all went through
         try:
             folder = Path(entry["path"])
             folder = folder if folder.is_absolute() else vol_dir / folder
+            if folder.resolve() in seen:
+                continue                                # noted next to the volume and found among the folders too
+            seen.add(folder.resolve())
             image = folder / f"{file_stem}_image.nii.gz"
             labels = folder / f"{file_stem}_labels.nii.gz"
             seg_path = folder / f"{file_stem}_segmentation.json"
@@ -282,40 +321,88 @@ def update_outputs(image_path, doc: dict, volume_sha256: str, study_id: str, fil
                 continue
             seg = read_json(seg_path)
             inputs = ((seg.get("provenance") or {}).get("inputs") or {}) if isinstance(seg, dict) else {}
-            if inputs.get("input_sha256") != volume_sha256:
+            if volume_sha256 is not None and inputs.get("input_sha256") != volume_sha256:
                 res["other"].append(entry["path"])      # it holds the outputs of other voxels now: not changed
                 continue
-            write_json(record_path(image), with_derived(doc, PV.image_digest(read_image(image)), "predict"))
+            if doc is not None and not dry_run:
+                write_json(record_path(image), with_derived(doc, PV.image_digest(read_image(image)), "predict"))
             qa = seg.get("qa") or {}
             old, ori = qa.get("dentition"), qa.get("orientation") or {}
             judges, own = _judges(entry, seg, P, config, vol_dir)
             if not own:
                 done.append("config")
-            minor = (volmeta.age_years(doc["age"]) or 0) < max(Pj["dentition_adult_age_years"] for Pj in judges)
+            adult = max(Pj["dentition_adult_age_years"] for Pj in judges)
+            plausible = min(Pj["age_plausible_max_years"] for Pj in judges)
+            if doc is not None:
+                f_age, f_source, f_status = age, "doctor", "known"
+                blocks = (volmeta.age_years(age) or 0) < adult
+            else:
+                # migrate: the age as analyze takes it in this folder - where the sidecar's status blocks, the
+                # doctor's age (its record here or next to the volume, for the voxels predict read) lifts it
+                # (08.11.2026; review S2) - judged under the folder's configuration and the command's (S4)
+                f_age, f_source, f_status = age, age_source, age_status
+                if f_age is None:
+                    want = {x for x in (inputs.get("input_sha256"), volume_sha256) if isinstance(x, str)}
+                    # the record next to the volume is the doctor's current statement, the folder's is a copy:
+                    # where both hold and differ, the younger age - the stricter - decides (recheck N2)
+                    ages = [a for a in ((age_for([Path(image_path)], want, study_id, P) if image_path is not None
+                                         else None), age_for([image], want, study_id, P)) if a]
+                    if ages:
+                        doctor = min(ages, key=lambda a: volmeta.age_years(a) or 0)
+                        f_age, f_source, f_status = doctor, "doctor", "known"
+                years = volmeta.age_years(f_age)
+                blocks = f_status in volmeta.BLOCKING_AGE_STATUSES or (f_age is not None and years is None) or \
+                    (years is not None and (years < adult or years > plausible))
+            # migrate looks further only where the age blocks; the doctor's age goes on to say "stricter" too
+            proceed = doc is not None or blocks
             if not labels.is_file():
-                if minor and seg.get("mask_variant") == "fdi":
-                    for f in analysis_files(folder, file_stem):
-                        f.unlink()
-                elif _age_block(old) and not minor:
+                if proceed and blocks:
+                    # no map under predict's name (another program's, say): predict's own record, colour table and
+                    # meshes lose their numbers, and the study's numbered analysis files go (N4, review m5)
+                    record_numbered = seg.get("mask_variant") == "fdi"
+                    analysis_numbered = _analysis_numbered(folder, file_stem)
+                    if (record_numbered or analysis_numbered) and not dry_run:
+                        if analysis_numbered:
+                            for f in analysis_files(folder, file_stem):
+                                f.unlink()
+                        if record_numbered:
+                            withdraw_numbers(labels, None, ori, log=log, who=who, keep_map=True)
+                    if record_numbered or analysis_numbered:
+                        done += ["withdrawn", "removed"]
+                elif doc is not None and _age_block(old) and not blocks:
                     done.append("stricter")
                 done.append("no_map")
-            else:
+            elif proceed:
                 lbl = sitk.ReadImage(str(labels))
-                new = next((d for d in (DQ.assess(lbl, doc["age"], Pj, age_source="doctor", age_status="known")
-                                        for Pj in judges) if DQ.blocked(d)), None)
-                numbered = seg.get("mask_variant") == "fdi" or \
-                    bool(L.numbered_values(np.unique(sitk.GetArrayViewFromImage(lbl))))
-                if new is not None and numbered:
+                # numbers as they are on disk (N2, N5): predict's own files hold them where its record says so or
+                # its own map has them; a map edited after predict is the doctor's (11.11.2026), and the study's
+                # analysis files may hold the numbers of either (review S1)
+                own_map = inputs.get("labels_sha256") == PV.image_digest(lbl)
+                map_numbered = bool(L.numbered_values(np.unique(sitk.GetArrayViewFromImage(lbl))))
+                predict_numbered = seg.get("mask_variant") == "fdi" or (own_map and map_numbered)
+                analysis_numbered = _analysis_numbered(folder, file_stem)
+                edited = map_numbered and not own_map           # the doctor's numbered map: named (answer 7)
+                # the dentition check only where there are numbers to take away or to name
+                new = next((d for d in (DQ.assess(lbl, f_age, Pj, age_source=f_source, age_status=f_status)
+                                        for Pj in judges) if DQ.blocked(d)), None) \
+                    if (predict_numbered or analysis_numbered or edited) else None
+                if new is not None:
                     # the analysis files first, predict's record last (withdraw_numbers): should anything fail on the
                     # way, the folder still holds numbers and the same command again does it all (S1, N2)
-                    for f in analysis_files(folder, file_stem):
-                        f.unlink()
-                    if inputs.get("labels_sha256") == PV.image_digest(lbl):
-                        withdraw_numbers(labels, new, ori, log=log, who=who)
-                        done.append("withdrawn")
-                    else:
-                        done.append("edited")           # edited after predict: its numbers stay in the map (S4)
-                elif _age_block(old) and not minor:
+                    if not dry_run:
+                        if analysis_numbered:
+                            for f in analysis_files(folder, file_stem):
+                                f.unlink()
+                        if predict_numbered:
+                            # an edited map (S4) is the doctor's work and keeps its numbers; predict's own files
+                            # lose theirs (the user's decision of 11.11.2026)
+                            withdraw_numbers(labels, new, ori, log=log, who=who, keep_map=not own_map)
+                    if predict_numbered or analysis_numbered:
+                        done.append("removed")
+                    # an edited numbered map is named whenever the age blocks there - nothing of it is rewritten, so
+                    # the same age again names it again (recheck N4)
+                    done.append("edited" if edited else "withdrawn")
+                elif doc is not None and _age_block(old) and not blocks:
                     # predict's map there is without numbers by the age: an adult's age may lift it, but numbers come
                     # only from predict again (the map has none to give back; judged on it, it blocks anyway)
                     done.append("stricter")
@@ -326,3 +413,92 @@ def update_outputs(image_path, doc: dict, volume_sha256: str, study_id: str, fil
         for key in done:
             res[key].append(entry["path"])
     return res
+
+
+SOURCE_SCHEMA = "ct_predict_source.v1"
+
+
+def source_path(image_path) -> Path:
+    """``<ID>_predict_source.json`` in predict's folder: the volume predict read, relative to the folder, and its
+    voxels' sha256 (the user's decision of 11.11.2026)."""
+    from .ids import strip_volume_name
+    from .io import strip_volume_ext
+
+    p = Path(image_path)
+    return p.with_name(strip_volume_name(strip_volume_ext(p.name)) + "_predict_source.json")
+
+
+def note_source(image_path, volume_path, volume_sha256: str, study_id: str) -> None:
+    """Note in predict's folder the volume it read: its path relative to the folder - none where they lie on two
+    drives (no absolute path, with its folder names, goes into the folder: review m10) - and its voxels' sha256."""
+    from .io import write_json
+
+    folder = Path(image_path).resolve().parent
+    try:
+        rel = Path(os.path.relpath(Path(volume_path).resolve(), folder)).as_posix()
+    except ValueError:                                    # another drive
+        rel = None
+    write_json(source_path(image_path), {"schema_version": SOURCE_SCHEMA, "study_id": study_id, "volume": rel,
+                                         "volume_sha256": volume_sha256})
+
+
+_UNREADABLE = "<does not read>"
+
+
+def _plain(path: Path):
+    """A JSON file as it compares: None when it is not there, without ``derived`` (each copy of the doctor's record
+    names its own image), a marker when it does not read."""
+    try:
+        if not path.is_file():
+            return None
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+        return _UNREADABLE
+    return {k: v for k, v in doc.items() if k != "derived"} if isinstance(doc, dict) else doc
+
+
+def _age_part(doc):
+    """What the refusal compares of a sidecar: its study and patient block (sex, age, its source and status) - not
+    the version mark, the days or the de-identification text, which a later version or migrate rewrites without
+    changing the age (review m1)."""
+    return {"study_id": doc.get("study_id"), "patient": doc.get("patient")} if isinstance(doc, dict) else doc
+
+
+def source_state(image_path, study_id: str) -> tuple[str, str]:
+    """Does predict's folder of this image still agree with the volume predict read (the user's decision of
+    11.11.2026)?  ``("none", "")`` - no record of the volume (not predict's folder, or predict before 0.2.0.dev10);
+    ``("checked", "")``; ``("differs", why)`` - the volume is where the folder notes it, with the voxels predict
+    read, and the age its sidecar gives or the doctor's record next to it differ from the copies here (the advice
+    by which of them: review m1); ``("unchecked", why)`` - the volume is not there, no path is noted (two drives),
+    or the record does not read.  The texts name no path."""
+    from . import provenance as PV
+    from .io import read_image
+
+    rec = _plain(source_path(image_path))
+    if rec is None:
+        return "none", ""
+    if isinstance(rec, dict) and rec.get("schema_version") == SOURCE_SCHEMA and rec.get("study_id") == study_id and \
+            rec.get("volume") is None and _text(rec.get("volume_sha256")):
+        return "unchecked", "predict's folder and the volume it read lie on two drives (no path noted)"
+    if not isinstance(rec, dict) or rec.get("schema_version") != SOURCE_SCHEMA or rec.get("study_id") != study_id or \
+            not _text(rec.get("volume")) or not _text(rec.get("volume_sha256")):
+        return "unchecked", "the record of the volume predict read in this folder does not read as this study's"
+    folder = Path(image_path).resolve().parent
+    vol = Path(rec["volume"])
+    vol = vol if vol.is_absolute() else folder / vol
+    try:
+        found = vol.is_file() and PV.image_digest(read_image(vol)) == rec["volume_sha256"]
+    except (OSError, RuntimeError, ValueError):
+        found = False
+    if not found:
+        return "unchecked", ("the volume predict read is not where this folder notes it (moved, or other voxels "
+                             "there)")
+    if _age_part(_plain(volmeta.sidecar_path(vol))) != _age_part(_plain(volmeta.sidecar_path(image_path))):
+        return "differs", ("the anonymiser's sidecar next to the volume predict read gives another age than its copy "
+                           "in this folder (the sidecar rewritten after predict - by migrate or a new anonymisation - "
+                           "or no copy here): run predict here again")
+    if _plain(record_path(vol)) != _plain(record_path(image_path)):
+        return "differs", ("the doctor's age next to the volume predict read differs from its copy in this folder "
+                           "(given after predict, and it did not reach this folder): give the same age again - "
+                           "confirm-age on the volume reaches the folders predict noted - or run predict here again")
+    return "checked", ""

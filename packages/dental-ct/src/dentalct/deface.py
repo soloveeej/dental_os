@@ -136,7 +136,7 @@ def defaced_sidecar(meta: dict | None, study_id: str, defaced: sitk.Image, label
     """The sidecar of the defaced volume: the anonymiser's record with the defacing state (R-ANON-02); device
     strings that no device profile names are left out (null).  The file digests are added by ``seal`` once the
     files are written."""
-    base = dict(meta or {"schema_version": volmeta.SCHEMA, "study_id": study_id})
+    base = dict(meta or {"schema_version": volmeta.SCHEMA, "written_by": volmeta.written_by(), "study_id": study_id})
     if base.get("study_id") != study_id:
         raise DefaceError("the sidecar belongs to another study")
     known = known_device_strings()
@@ -283,8 +283,8 @@ def _volume_problems(p: Path, rel: str) -> list[str]:
 
 
 # the fields the anonymiser (volmeta.sidecar) and the defacing write, and nothing else
-_SIDE_KEYS = {"schema_version", "study_id", "patient", "days_from_anchor", "device", "acquisition", "geometry",
-              "deidentification"}
+_SIDE_KEYS = {"schema_version", "written_by", "study_id", "patient", "days_from_anchor", "device", "acquisition",
+              "geometry", "deidentification"}
 _PATIENT_KEYS = {"sex", "age", "age_source", "age_status"}
 _DEFACING_KEYS = {"method", "volume_sha256", "labels_sha256", "labels_from", "segmentation_input_sha256",
                   "validation", "volume_file_sha256", "labels_file_sha256"}
@@ -313,6 +313,10 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
         bad.append("its name and study ID")
     if f"{stem}.nii.gz" not in volumes:
         return [f"{rel}: a sidecar without its volume in the folder"]
+    if not volmeta.marked(doc):
+        # 0.2.0.dev8 / dev9 kept an adult's age of an earlier sidecar without its export known (11.11.2026)
+        return [f"{rel}: a sidecar without the version mark (written by 0.2.0.dev8 or dev9): dentalct migrate, then "
+                "deface again"]
     if set(doc) != _SIDE_KEYS:
         bad.append("its fields")
     pat = doc.get("patient") or {}

@@ -794,8 +794,10 @@ def test_the_mesh_gate_itself_refuses(tmp_path, permanent):
 
 def test_an_age_that_arrives_after_predict_is_checked(tmp_path, monkeypatch, permanent):
     """S-4 (recheck): predict ran while the age was unknown (no age data in the sidecar, no sign: the usual mask);
-    the sidecar of the 12-year-old is put next to the outputs afterwards - analyze and meshes check the age, block,
-    and predict's files lose their numbers.  (Without any sidecar a clinic volume blocks at once: recheck N2.)"""
+    the sidecar of the 12-year-old comes afterwards, next to the volume and to the outputs (as migrate rewrites a
+    sidecar and its copies) - analyze and meshes check the age, block, and predict's files lose their numbers.
+    Next to the outputs only, it differs from the volume's: analyze and meshes refuse the folder and write nothing
+    (the user's decision of 11.11.2026).  (Without any sidecar a clinic volume blocks at once: recheck N2.)"""
     import shutil
 
     from dentalct import cli
@@ -811,6 +813,15 @@ def test_an_age_that_arrives_after_predict_is_checked(tmp_path, monkeypatch, per
     assert seg["mask_variant"] == "fdi" and seg["qa"]["dentition"]["age"]["value"] is None
     shutil.copy(later.with_name("ABCDEFGH_cbct.json"), out / "ABCDEFGH_cbct.json")
     labels = out / "ABCDEFGH_cbct_labels.nii.gz"
+    before = {p.name: p.read_bytes() for p in out.iterdir() if p.is_file()}
+    with pytest.raises(SystemExit, match="gives another age than its copy in this folder"):
+        cli.main(["meshes", "--labels", str(labels), "--out", str(tmp_path / "m")])
+    with pytest.raises(SystemExit, match="gives another age than its copy in this folder"):
+        cli.main(["analyze", "--image", str(out / "ABCDEFGH_cbct_image.nii.gz"), "--labels", str(labels),
+                  "--out", str(tmp_path / "a"), "--no-figures"])
+    assert {p.name: p.read_bytes() for p in out.iterdir() if p.is_file()} == before
+    assert not (tmp_path / "m").exists() and not (tmp_path / "a").exists()
+    shutil.copy(later.with_name("ABCDEFGH_cbct.json"), inp.with_name("ABCDEFGH_cbct.json"))
     assert cli.main(["meshes", "--labels", str(labels), "--out", str(tmp_path / "m")]) == 2
     assert cli.main(["analyze", "--image", str(out / "ABCDEFGH_cbct_image.nii.gz"), "--labels", str(labels),
                      "--out", str(tmp_path / "a"), "--no-figures"]) == 0

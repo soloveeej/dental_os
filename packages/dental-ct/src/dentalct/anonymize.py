@@ -35,6 +35,7 @@ import contextlib
 import csv
 import datetime as dt
 import hashlib
+import json
 import re
 import secrets
 import shutil
@@ -48,7 +49,7 @@ import numpy as np
 import SimpleITK as sitk
 
 from . import volmeta
-from .age_units import unitless_years
+from .age_units import record_problems, unitless_years
 from .anchor import (ANCHOR_TAG, MAPPING_FIELDS, AnchorError, add_columns, anchor_row, check_written, days_from,
                      earliest, held_anchor, read_anchors, study_day, table_lock)
 from .io import (DicomSeries, dicom_dates, dicom_tech_info, find_dicom_series, image_info,
@@ -307,21 +308,52 @@ def _check_private_location(dst: Path, *private: Path) -> None:
 # Main entry
 # ----------------------------------------------------------------------------------------------
 
+def _say_rule_refused(prof, rule: bool, P, said: set, log) -> None:
+    """Once per run and profile: its rule "a number without a unit is years" is switched on, but its record of the
+    check does not pass under this configuration - the number reads as no age (review m11; the user's decision of
+    11.11.2026: every run judges the record).  The profile's file name and the reasons only."""
+    pa = (prof or {}).get("patient_age") if isinstance(prof, dict) else None
+    if rule or not isinstance(pa, dict) or pa.get("unitless_number_is_years") is not True:
+        return
+    name = str(prof.get("_file") or "a device profile")
+    if name in said:
+        return
+    said.add(name)
+    why = "; ".join(record_problems(prof, P)) or "its check is not recorded as passed, or its match strings do not " \
+                                                  "pin the export path"
+    log(f"note: devices/{name} reads a PatientAge without a unit as years, but not under this configuration ({why}) "
+        "- such numbers from 18 on read as no age (unreadable): dentalct check-config says why")
+
+
 def old_sidecars(folder: Path) -> list[str]:
     """Names of the sidecars of an earlier format (``ct_volume.v1``: days since the first CBCT; ``ct_volume.v2``:
-    the age statuses before 08.11.2026 evening) in a folder."""
+    the age statuses before 08.11.2026 evening; a ``ct_volume.v3`` without the version mark: 0.2.0.dev8-dev9,
+    11.11.2026) in a folder."""
     folder = Path(folder)
     if not folder.is_dir():
         return []
-    return sorted(p.name for p in folder.glob("*.json") if volmeta.sidecar_version(p) in volmeta.OLD_SCHEMAS)
+    out = []
+    for p in sorted(folder.glob("*.json")):
+        version = volmeta.sidecar_version(p)
+        if version in volmeta.OLD_SCHEMAS:
+            out.append(p.name)
+        elif version == volmeta.SCHEMA:
+            try:
+                doc = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError, UnicodeDecodeError, RecursionError):
+                doc = None
+            if not volmeta.marked(doc):
+                out.append(p.name)
+    return out
 
 
 def _refuse_old_sidecars(dst: Path) -> None:
     old = old_sidecars(dst)
     if old:
         # the folder's days and age statuses would follow two different rules: its earlier sidecars go first
-        raise AnonymizeError(f"the output folder holds {len(old)} sidecar(s) of an earlier format (ct_volume.v1 or "
-                             "v2): rewrite them first - dentalct migrate --mapping <ids.csv> <the folder>")
+        raise AnonymizeError(f"the output folder holds {len(old)} sidecar(s) of an earlier format (ct_volume.v1, "
+                             "v2, or v3 without the version mark): rewrite them first - dentalct migrate --mapping "
+                             "<ids.csv> <the folder>")
 
 
 def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
@@ -360,6 +392,7 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
 
     P = load_params(config)                 # the age rules' limits (age_plausible_max_years, the adult age)
     profiles = load_profiles(config)        # a device profile may read a PatientAge without a unit as years
+    said: set[str] = set()                  # the profiles whose rule the run said it does not apply
     src, dst, mapping_csv = Path(src), Path(dst), Path(mapping_csv)
     cases_csv = cases_table(mapping_csv, private_csv)
     private_csv = Path(private_csv) if private_csv else mapping_csv.with_name("cbct_private.csv")
@@ -518,8 +551,10 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
                 out_name = f"{anon}_{tag}.nii.gz"
                 device = {"manufacturer": tech.get("Manufacturer"), "model": tech.get("ManufacturerModelName"),
                           "software_versions": volmeta._text(tech.get("SoftwareVersions"))}
-                pc = volmeta.characteristics(fv.header, dates.get("StudyDate", ""), params=P,
-                                             unitless_years=unitless_years(match_profile(device, profiles)))
+                prof = match_profile(device, profiles)
+                rule = unitless_years(prof, P)
+                _say_rule_refused(prof, rule, P, said, log)
+                pc = volmeta.characteristics(fv.header, dates.get("StudyDate", ""), params=P, unitless_years=rule)
                 if img.GetDimension() != 3:
                     raise AnonymizeError("expected a 3D volume")
                 img = _to_storage_type(img)

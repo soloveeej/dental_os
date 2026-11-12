@@ -22,7 +22,9 @@ a PatientAge on different sides of 18, an age over the plausible maximum (protec
 ``age_plausible_max_years``); it blocks the numbering as a minor's age does.  Earlier formats are refused by every
 reader until ``dentalct migrate`` rewrites them in the clinic, so nothing of theirs mixes in unnoticed:
 ``ct_volume.v1`` counted the days from the first CBCT, ``ct_volume.v2`` wrote ``unknown`` for some ages ``v3`` calls
-unreadable.
+unreadable.  From 0.2.0.dev10 on a sidecar says which version wrote or rewrote it (``written_by``, the user's decision
+of 11.11.2026): ``ct_volume.v3`` without that mark was written by 0.2.0.dev8 or dev9, and ``dentalct migrate`` reads
+it again as it reads ``v2``.
 """
 
 from __future__ import annotations
@@ -53,6 +55,30 @@ AGE = re.compile(r"^(\d{3})([DWMY])$")
 # what exports write besides the AS form: 17Y, 17 Y, 0017Y, 15 years, 17yrs, 1.5Y, 17
 LOOSE_AGE = re.compile(r"^(\d{1,4}(?:[.,]\d+)?)\s*(Y|YRS?|YEARS?|M|MOS?|MONTHS?|W|WKS?|WEEKS?|D|DAYS?)?\.?$")
 SEXES = ("M", "F", "O")
+WRITTEN_BY = re.compile(r"^dental-ct \d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?$")
+# a ct_volume.v3 without the version mark: written by 0.2.0.dev8 or dev9, whose migrate kept an adult's age of an
+# earlier sidecar without its export ``known`` - read by no command until ``dentalct migrate`` rewrites it, as v1 and
+# v2 are (the user's decision of 11.11.2026: not to rely on memory whether that migrate ran; review S3)
+UNMARKED = "written by 0.2.0.dev8 or dev9 without the version mark, whose migrate kept an adult's age without its " \
+           "export known"
+
+
+def written_by() -> str:
+    """The version mark of a sidecar this version writes or rewrites (the user's decision of 11.11.2026)."""
+    from importlib import metadata
+
+    try:
+        return f"dental-ct {metadata.version('dental-ct')}"
+    except metadata.PackageNotFoundError:
+        return "dental-ct unknown"
+
+
+def marked(doc) -> bool:
+    """A sidecar that says which version wrote it (from 0.2.0.dev10 on; dev8 and dev9 wrote ``v3`` without it)."""
+    return isinstance(doc, dict) and isinstance(doc.get("written_by"), str) and \
+        bool(WRITTEN_BY.match(doc["written_by"]))
+
+
 PROFILE = ("PS3.15 Annex E Basic Application Level Confidentiality Profile; Retain Patient Characteristics "
            "Option; Retain Longitudinal Temporal Information with Modified Dates Option (days from the patient's "
            "anchor date in the clinic's ID table)")
@@ -101,7 +127,8 @@ class SidecarError(ValueError):
 
 
 class OldSidecarError(SidecarError):
-    """A sidecar of an earlier format (``ct_volume.v1``, ``ct_volume.v2``): ``dentalct migrate`` first."""
+    """A sidecar of an earlier format (``ct_volume.v1``, ``ct_volume.v2``, a ``ct_volume.v3`` without the version
+    mark): ``dentalct migrate`` first."""
 
 
 class ForeignSidecarError(SidecarError):
@@ -276,7 +303,7 @@ def _days(v) -> int | None:
 def sidecar(study_id: str, *, sex: str, age: str, days_from_anchor, tech: dict, info: dict,
             age_source: str | None = None, age_status: str | None = None) -> dict:
     status = "known" if age else (age_status if age_status in ("unknown", *BLOCKING_AGE_STATUSES) else "unknown")
-    return {"schema_version": SCHEMA, "study_id": study_id,
+    return {"schema_version": SCHEMA, "written_by": written_by(), "study_id": study_id,
             "patient": {"sex": sex or None, "age": age or None, "age_source": age_source if age else None,
                         "age_status": status},
             "days_from_anchor": _days(days_from_anchor),
@@ -310,22 +337,26 @@ def _shown(p: Path) -> str:
 
 def read_sidecar(image_path: str | Path, foreign_ok: bool = False) -> dict | None:
     """The sidecar of a volume, or None when there is none.  A file in its place that is not a ct_volume.v3
-    sidecar raises instead of reading as no sidecar (its age would be dropped): an earlier format waits for
-    ``dentalct migrate`` (``OldSidecarError``: v1 days, v2 age statuses); anything else is not the
-    anonymiser's (``ForeignSidecarError``) - read as no sidecar only with ``foreign_ok`` (a phantom's or an open
-    dataset's volume, whose neighbours may be a converter's JSON; never a clinic study's)."""
+    sidecar of this version raises instead of reading as no sidecar (its age would be dropped): an earlier format
+    waits for ``dentalct migrate`` (``OldSidecarError``: v1 days, v2 age statuses, a v3 without the version mark -
+    11.11.2026); anything else is not the anonymiser's (``ForeignSidecarError``) - read as no sidecar only with
+    ``foreign_ok`` (a phantom's or an open dataset's volume, whose neighbours may be a converter's JSON; never a
+    clinic study's)."""
     p = sidecar_path(image_path)
     if not p.is_file():
         return None
     try:
         doc = json.loads(p.read_text(encoding="utf-8"))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         if foreign_ok:
             return None
         raise ForeignSidecarError(f"{_shown(p)} does not read as the anonymiser's sidecar") from None
     version = doc.get("schema_version") if isinstance(doc, dict) else None
-    if version == SCHEMA:
+    if version == SCHEMA and marked(doc):
         return doc
+    if version == SCHEMA:
+        raise OldSidecarError(f"{_shown(p)} is {SCHEMA} {UNMARKED}: migrate it in the clinic first - dentalct "
+                              "migrate --mapping <ids.csv> <its folder>")
     if version in OLD_SCHEMAS:
         raise OldSidecarError(f"{_shown(p)} is {version} ({OLD_SCHEMAS[version]}): migrate it in the clinic first "
                               "- dentalct migrate --mapping <ids.csv> <its folder>")
@@ -338,7 +369,7 @@ def sidecar_version(path: str | Path) -> str | None:
     """``schema_version`` of a JSON file, or None when it does not read as one."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError, UnicodeDecodeError):
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError):
         return None
     v = doc.get("schema_version") if isinstance(doc, dict) else None
     return v if isinstance(v, str) else None

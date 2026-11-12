@@ -4,6 +4,7 @@ age, ct_volume.v3 and its migration, the doctor's age (confirm-orientation --age
 without a unit, and the refusal of an export de-identified elsewhere.  All data are synthetic."""
 
 import csv
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -126,15 +127,46 @@ def _approved_config(tmp_path, name="approved", **values):
     return d
 
 
-def _profile_config(tmp_path, match=None, **patient_age):
+MATCH = {"manufacturer": "SYNTHETIC", "model": "PHANTOM", "software_versions": "VA20"}
+
+
+def _record(match=None):
+    """A record of the check as age-units --write writes it, passing under the package's configuration (36 children
+    of 18-100 months, 10 studies with a birthday between the study and the export, no discrepancy)."""
+    def tally(patients, studies):
+        return {"patients": patients, "studies": studies, "years": studies, "months": 0, "neither": 0}
+
+    return {"schema_version": "ct_age_units_record.v1", "device": dict(match or MATCH),
+            "groups": {"adults": tally(50, 60), "band": tally(36, 40), "other_children": tally(5, 5)},
+            "birthday_since_study": tally(10, 10),
+            "studies": {"number_without_a_unit": 105, "with_dates": 105, "deidentified_elsewhere": 0},
+            "limits": {"dentition_adult_age_years": 18, "age_plausible_max_years": 100,
+                       "age_device_rule_min_children": 36, "age_device_rule_min_birthday_studies": 10,
+                       "thresholds_sha256": "0" * 64},
+            "dentalct_version": "0.2.0.dev10", "series_sha256": "1" * 64, "verdict": {"passed": True, "why": []}}
+
+
+def _write_record(devices, doc, name="age_units/record.json"):
+    """The record next to the device profiles; returns (its path as the profile names it, its sha256)."""
+    p = Path(devices) / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+    return name, hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _profile_config(tmp_path, match=None, record=None, **patient_age):
+    """A copy of the package's configuration whose Axeos profile matches the synthetic exports and carries the rule
+    "a number without a unit is years" with a passing record (the user's decision of 11.11.2026)."""
     d = tmp_path / "configs"
     shutil.copytree(CONFIGS, d)
+    m = MATCH if match is None else match
+    rel, sha = _write_record(d / "devices", record if record is not None else _record(m if isinstance(m, dict)
+                                                                                      else MATCH))
     p = d / "devices" / "sirona_axeos.yaml"
     doc = yaml.safe_load(p.read_text(encoding="utf-8"))
-    doc["match"] = match or {"manufacturer": "SYNTHETIC", "model": "PHANTOM", "software_versions": "VA20"}
+    doc["match"] = m
     doc["patient_age"] = {"unitless_number_is_years": True,
-                          "unitless_check": {"result": "passed", "record": "age-units of a test export: 3 of 3"},
-                          **patient_age}
+                          "unitless_check": {"result": "passed", "record": rel, "sha256": sha}, **patient_age}
     p.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     return d
 
@@ -326,9 +358,10 @@ def test_the_check_of_the_device_rule_needs_children_of_18_to_100_months_and_no_
     assert [_group_of(w, 18, 100) for w in ((1, 17), (1, 18), (8, 100), (8, 101), (17, 215), (18, 216))] == [
         "other_children", "band", "band", "other_children", "other_children", "adults"]
 
-    def counts(children, **off):
-        c = {g: _group() for g in GROUPS}
+    def counts(children, birthdays=10, **off):
+        c = {g: _group() for g in (*GROUPS, "birthday_since")}
         c["band"]["patients"] = [frozenset({("id", f"p{i}")}) for i in range(children)]
+        c["birthday_since"]["with_dates"] = birthdays
         for g, n in off.items():
             c[g]["months"] = n
         return c
@@ -336,34 +369,94 @@ def test_the_check_of_the_device_rule_needs_children_of_18_to_100_months_and_no_
     assert verdict(counts(36)) == (True, [])
     assert verdict(counts(35))[0] is False
     assert verdict(counts(36, adults=1))[0] is False and verdict(counts(36, other_children=1))[0] is False
-    p72 = {"age_device_rule_min_children": 72, "dentition_adult_age_years": 18, "age_plausible_max_years": 100}
+    passed, why = verdict(counts(36, birthdays=9))                  # the user's decision of 11.11.2026
+    assert not passed and why == ["9 stud(ies) with a birthday between the study and the export (10 needed: the export "
+                                  "date is the day age-units runs - a fresh export of an archive)"]
+    p72 = {"age_device_rule_min_children": 72, "dentition_adult_age_years": 18, "age_plausible_max_years": 100,
+           "age_device_rule_min_birthday_studies": 10}
     assert verdict(counts(72), p72)[0]
     assert verdict(counts(36), p72) == (False, ["36 child(ren) of 18-100 months by their dates (72 needed)"])
 
 
-def test_the_rule_needs_its_switch_a_passed_check_its_record_and_pinned_strings():
+def test_the_rule_needs_its_switch_a_passed_check_its_record_and_pinned_strings(tmp_path):
     """Reviews AU1, AU2, AU4, m6: anything short of the whole rule - also a section that is not a mapping - is no
-    rule."""
-    from dentalct.age_units import unitless_years
+    rule; and the user's decision of 11.11.2026: the check is a record age-units --write wrote, named with its
+    sha256 next to the profiles, and it passes only while its counts pass under the configuration in force - a larger
+    minimum or other bounds end it by themselves."""
+    from dentalct.age_units import record_problems, unitless_years
+    from dentalct.params import load_params
 
-    match = {"manufacturer": "SYNTHETIC", "model": "PHANTOM", "software_versions": "VA20"}
-    rule = {"unitless_number_is_years": True, "unitless_check": {"result": "passed", "record": "3 of 3"}}
-    assert unitless_years({"match": match, "patient_age": rule})
+    match, folder = dict(MATCH), str(tmp_path)
+    rel, sha = _write_record(tmp_path, _record())
+    rule = {"unitless_number_is_years": True, "unitless_check": {"result": "passed", "record": rel, "sha256": sha}}
+    base = {"match": match, "patient_age": rule, "_dir": folder}
+    assert unitless_years(base) and record_problems(base) == []
     check = rule["unitless_check"]
-    for prof in ({"match": match, "patient_age": {**rule, "unitless_number_is_years": False}},
-                 {"match": match, "patient_age": {**rule, "unitless_number_is_years": "true"}},
-                 {"match": match, "patient_age": {**rule, "unitless_number_is_years": 1}},
-                 {"match": match, "patient_age": {**rule, "unitless_check": {**check, "result": "failed"}}},
-                 {"match": match, "patient_age": {**rule, "unitless_check": {**check, "result": "not_done"}}},
-                 {"match": match, "patient_age": {**rule, "unitless_check": {**check, "record": None}}},
-                 {"match": match, "patient_age": {**rule, "unitless_check": {**check, "record": "verify"}}},
-                 {"match": match, "patient_age": {**rule, "unitless_check": "passed"}},
-                 {"match": match, "patient_age": "yes"},
-                 {"match": {**match, "software_versions": None}, "patient_age": rule},
-                 {"match": {**match, "model": "verify"}, "patient_age": rule},
-                 {"match": {**match, "manufacturer": ["SYNTHETIC"]}, "patient_age": rule},
-                 {"match": "SYNTHETIC", "patient_age": rule}, {"patient_age": rule}, None, "profile"):
+    for prof in ({**base, "patient_age": {**rule, "unitless_number_is_years": False}},
+                 {**base, "patient_age": {**rule, "unitless_number_is_years": "true"}},
+                 {**base, "patient_age": {**rule, "unitless_number_is_years": 1}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "result": "failed"}}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "result": "not_done"}}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "record": None}}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "record": "verify"}}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "sha256": None}}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "sha256": "0" * 64}}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "sha256": sha.upper()}}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "record": "../record.json"}}},
+                 {**base, "patient_age": {**rule, "unitless_check": {**check, "record": str(tmp_path / rel)}}},
+                 {"match": match, "patient_age": rule},                     # no folder: the record is not there
+                 {**base, "patient_age": {**rule, "unitless_check": "passed"}},
+                 {**base, "patient_age": "yes"},
+                 {**base, "match": {**match, "software_versions": None}},
+                 {**base, "match": {**match, "model": "verify"}},
+                 {**base, "match": {**match, "manufacturer": ["SYNTHETIC"]}},
+                 {**base, "match": "SYNTHETIC"}, {"patient_age": rule, "_dir": folder}, None, "profile"):
         assert not unitless_years(prof), prof
+
+    def judged(change, params=None):
+        doc = _record()
+        change(doc)
+        name, digest = _write_record(tmp_path, doc, "age_units/changed.json")
+        prof = {**base, "patient_age": {**rule, "unitless_check": {**check, "record": name, "sha256": digest}}}
+        return unitless_years(prof, params), record_problems(prof, params)
+
+    def at(path, value, *more):
+        def change(doc):
+            for p_, v_ in ((path, value), *zip(more[::2], more[1::2])):
+                d = doc
+                for k in p_[:-1]:
+                    d = d[k]
+                d[p_[-1]] = v_
+        return change
+
+    # each change keeps the record's counts adding up (review m4 refuses one whose counts do not)
+    for change, why in ((at(("device", "software_versions"), "VA21"), "device strings are not the profile's"),
+                        (at(("groups", "band", "patients"), 35), "35 child(ren) of 18-100 months (36 needed)"),
+                        (at(("groups", "adults", "months"), 1, ("groups", "adults", "years"), 59),
+                         "1 number(s) equal to the whole months or to neither"),
+                        (at(("birthday_since_study", "neither"), 1, ("birthday_since_study", "years"), 9),
+                         "1 number(s) equal to the whole months"),
+                        (at(("limits", "dentition_adult_age_years"), 20), "other bounds than the ones in force"),
+                        (at(("limits", "age_plausible_max_years"), 110), "other bounds than the ones in force"),
+                        (at(("birthday_since_study", "studies"), 9, ("birthday_since_study", "years"), 9,
+                            ("birthday_since_study", "patients"), 9), "9 stud(ies) with a birthday between"),
+                        (at(("groups", "band", "patients"), "36"), "counts do not read"),
+                        (at(("groups", "band", "patients"), True), "counts do not read"),
+                        (at(("schema_version",), "ct_age_units_record.v0"), "not one age-units --write writes")):
+        ok, problems = judged(change)
+        assert not ok and any(why in x for x in problems), (why, problems)
+    # the record holds no more once the minimum in force is larger (an approved, stricter value)
+    cfg = tmp_path / "cfg72"
+    shutil.copytree(CONFIGS, cfg)
+    doc = yaml.safe_load((cfg / "thresholds.yaml").read_text(encoding="utf-8"))
+    doc["parameters"]["age_device_rule_min_children"].update(value=72, status="approved", approved_by="dr-test",
+                                                             approved_at="1970-01-02")
+    (cfg / "thresholds.yaml").write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    assert not unitless_years(base, load_params(cfg))
+    assert record_problems(base, load_params(cfg)) == ["36 child(ren) of 18-100 months (72 needed)"]
+    (tmp_path / "age_units" / "linked.json").symlink_to(tmp_path / rel)          # a link is not the record
+    assert not unitless_years({**base, "patient_age": {**rule, "unitless_check": {**check, "record":
+                                                                                    "age_units/linked.json"}}})
 
 
 # ------------------------------------------------------------------------------------------ the dentition gate
@@ -882,7 +975,7 @@ def test_a_failure_on_the_way_is_finished_by_the_same_age_again(tmp_path, ph, mo
 def test_a_folder_without_predict_s_map_or_verdicts_still_takes_the_age(tmp_path, ph, monkeypatch, capsys):
     """Recheck N4: a folder whose label map is not there under predict's name (saved by another program as
     <ID>_labels.nrrd, say) gets the record for its image - an analysis there sees the doctor's age - and loses the
-    study's analysis files to a minor's age; N5: predict's record without its verdicts (edited by hand) does not
+    study's analysis files to a minor's age, and predict's own record there its numbers (review 10 m5); N5: predict's record without its verdicts (edited by hand) does not
     keep the numbers - the map that holds them is withdrawn, without sides as nothing confirms them."""
     from dentalct import doctor_age as DA
     from dentalct.io import read_image, write_image
@@ -903,9 +996,12 @@ def test_a_folder_without_predict_s_map_or_verdicts_still_takes_the_age(tmp_path
     assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y"]) == 0
     said = capsys.readouterr().out
     assert "in ../out_i predict's label map is not there under its name: the age is recorded there" in said
-    assert "the age reached 2 predict folder(s) of this volume; numbers withdrawn by rule 3.6 in 1" in said
+    assert "the age reached 2 predict folder(s) of this volume; numbers withdrawn by rule 3.6 in 2" in said
     assert DA.read_record(i / "ABCDEFGH_cbct_image.nii.gz")["age"] == "015Y"
     assert not (i / "ABCDEFGH_cbct_planner.json").exists()
+    # review 10 m5: predict's own record there loses its numbers too
+    rec_i = json.loads((i / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert rec_i["mask_variant"] == "unnumbered" and rec_i["labels_not_found_at_withdrawal"] and "teeth" not in rec_i
     assert json.loads((j / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))["mask_variant"] == \
         "unnumbered_unsided"
     res = tmp_path / "res"
@@ -1038,8 +1134,12 @@ def test_an_edited_map_keeps_its_numbers_and_a_map_without_sides_has_none_to_wit
                                                                                      capsys):
     """Recheck S4: a label map edited after predict (corrected in 3D Slicer, say) is not rewritten as predict's own:
     its record keeps predict's digest - the share guard still tells the edited map from predict's - its analysis
-    files go and the folder is named.  Review m1: predict's map of a study whose orientation nobody had confirmed has
-    neither numbers nor sides - no age withdraws anything there, and its analysis files stay."""
+    files go and the folder is named; the user's decision of 11.11.2026: the edited map is the doctor's work and
+    keeps its numbers, while predict's own files there (the tooth list of segmentation.json, the colour table, its
+    meshes) lose theirs.  Review m1: predict's map of a study whose orientation nobody had confirmed has neither
+    numbers nor sides - no age withdraws anything there, and its analysis files stay (a blocked analysis: review 10
+    S1 removes only analysis files that may hold numbers)."""
+    from dentalct import labels as L
     from dentalct import doctor_age as DA
     from dentalct import provenance as PV
     from dentalct.io import read_image, write_image
@@ -1059,6 +1159,7 @@ def test_an_edited_map_keeps_its_numbers_and_a_map_without_sides_has_none_to_wit
     assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "034Y"]) == 0
     said = capsys.readouterr().out
     assert "the age reached 2 predict folder(s) of this volume" in said and "rule 3.6" not in said
+    predict_digest = seg(out)["provenance"]["inputs"]["labels_sha256"]
     labels = out / "ABCDEFGH_cbct_labels.nii.gz"
     edited = read_image(labels)
     arr = sitk.GetArrayFromImage(edited)
@@ -1067,15 +1168,28 @@ def test_an_edited_map_keeps_its_numbers_and_a_map_without_sides_has_none_to_wit
     corrected.CopyInformation(edited)
     write_image(corrected, labels)                          # corrected by hand after predict
     digest = PV.image_digest(read_image(labels))
-    for folder in (out, unsided):
-        (folder / "ABCDEFGH_cbct_analysis.json").write_text("{}", encoding="utf-8")
+    (out / "ABCDEFGH_cbct_analysis.json").write_text("{}", encoding="utf-8")         # may hold numbers
+    (unsided / "ABCDEFGH_cbct_analysis.json").write_text(json.dumps({"blocked": {"reasons": ["orientation"]}}),
+                                                         encoding="utf-8")       # what analyze writes there
+    (out / "meshes").mkdir()
+    (out / "meshes" / f"ABCDEFGH_cbct_{L.label_name(11)}.stl").write_text("solid", encoding="utf-8")
     capsys.readouterr()
     assert cli.main(["confirm-age", str(inp), "--by", "dr-test", "--age", "15Y", "--replace-age"]) == 0
     said = capsys.readouterr().out
-    assert "the label map in ../out was edited after predict: its numbers stay in the map" in said
-    assert "the age reached 2 predict folder(s) of this volume" in said and "numbers withdrawn" not in said
-    assert seg(out)["mask_variant"] == "fdi" and seg(out)["provenance"]["inputs"]["labels_sha256"] != digest
+    assert ("the label map in ../out was edited after predict: kept with its numbers (the doctor's work) - rule 3.6 "
+            "blocks it with this age, nothing numbered comes from it; predict's own files there lose theirs") in said
+    assert "the age reached 2 predict folder(s) of this volume" in said and "numbers withdrawn by rule" not in said
+    rec = seg(out)
+    assert rec["mask_variant"] == "unnumbered" and rec["labels_edited_after_predict"] is True
+    assert "doctor's new age" in rec["numbers_withdrawn"] and "teeth" not in rec
+    assert not any(L.numbered_values([v]) for v in rec["present"])
+    assert rec["provenance"]["inputs"]["labels_sha256"] != digest           # predict's digest: the guard refuses
+    assert rec["provenance"]["inputs"]["labels_sha256"] == predict_digest   # kept as predict wrote it (review R02)
     assert PV.image_digest(read_image(labels)) == digest and not (out / "ABCDEFGH_cbct_analysis.json").exists()
+    assert L.numbered_values(np.unique(sitk.GetArrayFromImage(read_image(labels))))    # the doctor's map: as it was
+    assert not list((out / "meshes").glob("*.stl"))
+    ctbl = (out / "dentalct_colors.ctbl").read_text(encoding="utf-8").splitlines()
+    assert not L.numbered_values([int(x.split()[0]) for x in ctbl if x and not x.startswith("#")])
     assert DA.read_record(out / "ABCDEFGH_cbct_image.nii.gz")["age"] == "015Y"
     assert seg(unsided)["mask_variant"] == "unnumbered_unsided" and "numbers_withdrawn" not in seg(unsided)
     assert (unsided / "ABCDEFGH_cbct_analysis.json").exists()

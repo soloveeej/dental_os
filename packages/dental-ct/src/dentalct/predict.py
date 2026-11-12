@@ -184,6 +184,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     ``teeth`` list (their numbers are not assessed)."""
     from . import doctor_age as DA
     from . import provenance as PV
+    from .age_units import effective_sidecar
     from .ids import as_study_id
     from .params import load_params
     from .postprocess import postprocess_labels
@@ -216,7 +217,13 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         res.info["postprocess"] = rep
     age_doc = DA.read_record(input_path)
     doctor = age_doc["age"] if age_doc is not None and DA.holds_for(age_doc, input_sha, sid.study_id) else None
-    age, age_source, age_status = volmeta.patient_age(meta, doctor, clinic=sid.kind == "clinic")
+    # an age read by a device profile's rule holds only while its record passes in this run (11.11.2026, review S5)
+    meta_now, rule_ended = effective_sidecar(meta, P, config)
+    if rule_ended:
+        log(f"[predict] the age of this study was read by its device profile's rule, which does not hold under this "
+            f"configuration ({rule_ended}): it reads as no age - rule 3.6 blocks the numbering as for a minor, "
+            "unless the doctor gives the age (confirm-age)")
+    age, age_source, age_status = volmeta.patient_age(meta_now, doctor, clinic=sid.kind == "clinic")
     if age_status == volmeta.NO_SIDECAR:
         log("[predict] no anonymiser's sidecar next to this clinic volume: nothing shows whether its header had an "
             "age - rule 3.6 blocks the numbering as for a minor (put its sidecar back next to it, or anonymise it "
@@ -298,12 +305,16 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
     # phantoms, not next to an open dataset's images (recheck m12)
     if sid.kind in ("clinic", "phantom"):
         DA.note_output_folder(input_path, out, sid.study_id, config=config, log=log)
+    if sid.kind == "clinic":
+        # and this folder finds the volume: analyze and meshes here hold its copies against it (11.11.2026)
+        DA.note_source(out / f"{case_id}_image.nii.gz", input_path, input_sha, sid.study_id)
     return {"image": str(out / f"{case_id}_image.nii.gz"),
             "labels": str(out / f"{case_id}_labels.nii.gz"), "info": res.info, "blocked": blocked,
             "unsided": unsided}
 
 
-def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print, who: str = "analyze") -> bool:
+def withdraw_numbers(labels_path, dentition: dict | None, orientation: dict, log=print, who: str = "analyze",
+                     keep_map: bool = False) -> bool:
     """A block decided after predict - by the analysis: the scan's numbering showed a sign, an age arrived that
     predict did not have, a confirmation no longer holds; or by the doctor's new age (``who`` ``confirm-age`` or
     ``confirm-orientation``) - takes the numbers out of predict's own files next to the label map too (rule 3.6 /
@@ -313,7 +324,12 @@ def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print,
     names; a linked meshes folder is not followed).  The meshes, the colour table and the map go first and
     segmentation.json - the record that says the numbers are withdrawn - last, so that a failure on the way leaves
     predict's verdict as it was and the same step again redoes all of it (recheck N2); each file is replaced, never
-    written through a link to a file elsewhere (N3).  Returns whether anything was rewritten."""
+    written through a link to a file elsewhere (N3).  ``keep_map``: a label map edited after predict is the doctor's
+    work and keeps its numbers - only predict's own files lose theirs, and the record keeps predict's digest, so the
+    edited map is never taken for predict's (the user's decision of 11.11.2026).  With ``keep_map``, or where no map
+    lies under predict's name (review m5), the record's classes and volumes are predict's own as the unnumbered
+    variant gives them - read from the record, not from a map that is not predict's (m8); ``dentition`` None keeps
+    the record's check (no map to judge).  Returns whether anything was rewritten."""
     from . import provenance as PV
     from .ids import strip_volume_name
     from .io import json_text, read_json, replace_image, replace_text, strip_volume_ext
@@ -326,18 +342,35 @@ def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print,
     if not seg_path.is_file():
         return False
     unsided = OQ.unconfirmed(orientation)
-    new = _unnumbered_image(sitk.ReadImage(str(labels_path)), unsided)
-    info = _without_numbers(read_json(seg_path))
+    old = read_json(seg_path)
+    own = not keep_map and labels_path.is_file()       # predict's own map, rewritten without numbers
+    info = _without_numbers(old)
     info.pop("numbering_not_assessed", None)
-    arr = sitk.GetArrayFromImage(new)
-    info["present"] = [int(v) for v in np.unique(arr) if v]
-    info["volumes_mm3"] = {L.label_name(k): v for k, v in class_volumes(arr, new.GetSpacing()).items()}
-    info["qa"] = {"dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
+    if own:
+        new = _unnumbered_image(sitk.ReadImage(str(labels_path)), unsided)
+        arr = sitk.GetArrayFromImage(new)
+        info["present"] = [int(v) for v in np.unique(arr) if v]
+        info["volumes_mm3"] = {L.label_name(k): v for k, v in class_volumes(arr, new.GetSpacing()).items()}
+    else:
+        info["present"], info["volumes_mm3"] = _unnumbered_record(old, unsided)
+        if not labels_path.is_file():
+            info["labels_not_found_at_withdrawal"] = True     # nothing to rewrite there: predict's own files only
+    if dentition is not None:
+        info["qa"] = {"dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
     info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered"
     info.pop("superseded_by", None)             # a withdrawn map supersedes nothing, and is superseded by nothing
-    info["numbers_withdrawn"] = ("the analysis blocked what predict's checks had cleared" if who == "analyze"
-                                 else "the doctor's new age blocked what predict's checks had cleared")
-    ((info.setdefault("provenance", {})).setdefault("inputs", {}))["labels_sha256"] = PV.image_digest(new)
+    info["numbers_withdrawn"] = {"analyze": "the analysis blocked what predict's checks had cleared",
+                                 "migrate": "the age the migration wrote (unverified, unreadable or a minor's) "
+                                            "blocked what predict's checks had cleared"}.get(
+        who, "the doctor's new age blocked what predict's checks had cleared")
+    # a copy of the array, not a view: the image read here is not kept alive (a view into a freed buffer reads noise)
+    kept_numbers = not own and labels_path.is_file() and \
+        bool(L.numbered_values(np.unique(sitk.GetArrayFromImage(sitk.ReadImage(str(labels_path))))))
+    if not own:
+        if kept_numbers:
+            info["labels_edited_after_predict"] = True  # kept, with its numbers: the record keeps predict's digest
+    else:
+        ((info.setdefault("provenance", {})).setdefault("inputs", {}))["labels_sha256"] = PV.image_digest(new)
     folder = labels_path.parent
     gone = remove_meshes(folder, stem)
     others = [q for q in folder.glob("*_segmentation.json") if q != seg_path]
@@ -347,13 +380,38 @@ def withdraw_numbers(labels_path, dentition: dict, orientation: dict, log=print,
     seg_tmp = seg_path.with_name(f".{seg_path.name}.tmp")
     seg_tmp.write_text(json_text(info), encoding="utf-8")     # the record ready before the map changes
     try:
-        replace_image(new, labels_path)
+        if own:
+            replace_image(new, labels_path)
         os.replace(seg_tmp, seg_path)
     finally:
         seg_tmp.unlink(missing_ok=True)
-    log(f"[{who}] rule 3.6 or an unconfirmed orientation, found only now: predict's mask and segmentation.json of "
-        "this study lose their numbers too" + (f", and its {gone} mesh(es) are removed" if gone else ""))
+    log(f"[{who}] rule 3.6 or an unconfirmed orientation, found only now: "
+        + ("predict's mask and segmentation.json of this study lose their numbers too" if own else
+           "predict's segmentation.json and colour table of this study lose their numbers too (the label map, edited "
+           "after predict, is kept with its numbers: the doctor's work)" if kept_numbers else
+           "predict's segmentation.json and colour table of this study lose their numbers too (the label map there "
+           "holds none)" if labels_path.is_file() else
+           "predict's segmentation.json and colour table of this study lose their numbers too (its label map is not "
+           "there under predict's name)")
+        + (f", and its {gone} mesh(es) are removed" if gone else ""))
     return True
+
+
+def _unnumbered_record(old: dict, unsided: bool) -> tuple[list[int], dict]:
+    """``present`` and ``volumes_mm3`` of predict's own map as its unnumbered variant gives them, from predict's
+    record - for a map edited after predict (the doctor's, kept) or not there under predict's name (review m8)."""
+    lut = L.UNSIDED_LUT if unsided else L.UNNUMBERED_LUT
+    values = [v for v in (old.get("present") or []) if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 256]
+    present = sorted({int(lut[v]) for v in values} - {0})
+    by_name = {L.label_name(v): v for v in range(1, 256)}
+    volumes: dict = {}
+    for name, mm3 in (old.get("volumes_mm3") or {}).items() if isinstance(old.get("volumes_mm3"), dict) else ():
+        v = by_name.get(name)
+        if v is None or not isinstance(mm3, (int, float)) or isinstance(mm3, bool) or not int(lut[v]):
+            continue
+        key = L.label_name(int(lut[v]))
+        volumes[key] = round(volumes.get(key, 0) + mm3, 3)
+    return present, volumes
 
 
 def remove_meshes(folder, stem: str) -> int:
@@ -376,9 +434,10 @@ def _numbered_record(seg_path) -> bool:
 
     try:
         doc = read_json(seg_path)
-    except (ValueError, OSError):
+    except (ValueError, OSError, RecursionError):
         return False
-    return isinstance(doc, dict) and doc.get("mask_variant") == "fdi"
+    # an edited map kept with its numbers shares the colour table as a numbered map of predict's does (review m8)
+    return isinstance(doc, dict) and (doc.get("mask_variant") == "fdi" or doc.get("labels_edited_after_predict") is True)
 
 
 def mark_superseded(labels_path, by: str) -> bool:

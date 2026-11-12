@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dental-ct"
-version = "0.2.0.dev9"
+version = "0.2.0.dev10"
 description = "CBCT segmentation and analysis for the clinic: data intake, nnU-Net training, Primescan fusion, measurements, reports"
 readme = "README.md"
 requires-python = ">=3.10"
