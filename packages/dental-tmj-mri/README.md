@@ -13,16 +13,16 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 of the monorepo `dental_os` (decision 2026-11-08, item 5); there is no separate repository.
 Commits for it carry the prefix `tmj:`.
 
-## Status: stage 1, part A; stage R, parts 1 and 2 (2026-11-12)
+## Status: stage 1, part A; stage R, parts 1 to 3 (2026-11-13)
 
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
 (`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
 (ADR-0011) and the decisions of 2026-11-05 to 2026-11-10 (ADR-0012 to ADR-0019)
 applied; the report generator of stage R built (ADR-0020), its glossary approved by the
-clinician on 2026-11-12 (ADR-0021); the review page and the audit log built (ADR-0022). Done,
-with tests (416 passing on Python 3.13; on Python 3.11 with the locked versions 415, the
-browser test skipped):
+clinician on 2026-11-12 (ADR-0021); the review page and the audit log built (ADR-0022); the
+key images with their overlay built (ADR-0023). Done, with tests (442 passing on Python 3.13;
+on Python 3.11 with the locked versions 440, the two browser tests skipped):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -78,6 +78,17 @@ browser test skipped):
   item makes the planner flags it feeds null («not cleared»); comments are screened for dates,
   long numbers and e-mail addresses. The new words (glossary 0.2.0) wait for the clinician's
   approval.
+- **Key images** (stage R, part 3, ADR-0023): `tmjmri key-images` renders every key slice of the
+  findings from the study's DICOM files — on its own voxel grid, enlarged without resampling,
+  sagittal slices with the face to the left and the top up (the clock of the report reads on
+  the image), the overlay of its evidence (points, lines, contours in patient millimetres)
+  mapped through the slice's geometry; an element off its slice is never drawn, and an image
+  that would leave one out is not made. Every image carries the joint's side, which must be
+  the side the inventory gives the slice's series (a mismatch: exit 2, nothing written), the
+  patient's directions, a 10 mm bar and, for synthetic findings, «SYNTHETIC». Images are named
+  by the SHA-256 of their pixels; the report and the review page show each in its item's row
+  with its legend and name one that is missing or changed. The new words (glossary 0.3.0) wait
+  for the clinician's approval.
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
   affine registration to a whole-head template with the two joint boxes defined once on the
   temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
@@ -146,9 +157,10 @@ tmjmri convert    <one_study_dir> --out nifti/ [--include-all]   # LOCAL use: no
 tmjmri rules-check
 tmjmri validate   findings|flags|review|clinical_input|series_inventory|data_card|model_card <file.json>
 tmjmri examples   --out examples/
-tmjmri report     <tmj_findings.json> --out <dir>    # report.uk.html, report.en.html, findings + report_text
-tmjmri review-page   <tmj_findings.json> --out <dir> [--lang uk|en]    # review.<lang>.html: decide each item
-tmjmri review-apply  <tmj_findings.json> <tmj-review-….json> --out <dir> [--log <audit-log.jsonl>]
+tmjmri key-images <tmj_findings.json> <dicom_dir> --salt <salt> --out <dir>   # images/<sha256>.png + findings
+tmjmri report     <tmj_findings.json> --out <dir> [--images <dir>]   # report.uk.html, report.en.html, findings + report_text
+tmjmri review-page   <tmj_findings.json> --out <dir> [--lang uk|en] [--images <dir>]   # review.<lang>.html: decide each item
+tmjmri review-apply  <tmj_findings.json> <tmj-review-….json> --out <dir> [--log <audit-log.jsonl>] [--images <dir>]
 tmjmri review-verify <tmj_findings.json> [--log <audit-log.jsonl>]     # the audit log ends with these findings
 tmjmri dataset list                                   # packaged manifests
 tmjmri dataset lint   <manifest.yaml>
@@ -187,8 +199,15 @@ glossary entry; `review-apply` 1 = a file does not match its schema or the event
 comment that looks like patient data), 5 = refused (the review was saved from other findings or
 for another study, the audit log is broken or does not end with these findings), 6 = a word
 without a glossary entry — nothing is written; `review-verify` 5 = the audit log is broken or
-does not end with these findings; `convert`, `inventory`, `phi-audit`, `examples`, `report`,
-`review-page`, `review-apply` and `localize define` 5 = the target is in the cloud folder.
+does not end with these findings; `key-images` 1 = invalid findings, a series not found (the
+salt is not the inventory's), a slice that does not exist or cannot be named (repeated
+positions, multi-frame objects), an overlay element that does not lie on its slice inside the
+image, 2 = side conflict (the joint's side is not the side of the slice's series), 5 = refused
+(findings that already have a review) — nothing is written; `convert`, `inventory`,
+`phi-audit`, `examples`, `report`, `review-page`, `review-apply`, `key-images` and
+`localize define` 5 = the target is in the cloud folder. `report`, `review-page` and
+`review-apply` take the key images from `--images` or from the folder `images` next to the
+findings.
 `private_map.csv`, `<out_dir>/<id>.private/`, `<id>.quarantine.private/` (UIDs, paths, patient
 keys) and the key store (secret salt of the refs) stay on the machine: never upload or commit
 them. Only `tmjmri dataset export` writes into the cloud folder; the output of
@@ -223,7 +242,7 @@ src/tmjmri/
   report/       glossary.yaml (every word of the report, UA/EN, with its source), glossary.py,
                 document.py (the report as a document model), render.py (text, HTML),
                 review_page.py (the clinician's review page), review.py (applying a review,
-                the audit log)
+                the audit log), keyimage.py (key images with their overlay)
   examples.py   synthetic example documents, report and review pages
   cli.py
 docs/           assumptions, clinical definitions, data licences and requests, label mapping,

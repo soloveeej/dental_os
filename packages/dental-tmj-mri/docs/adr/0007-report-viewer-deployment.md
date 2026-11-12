@@ -3,8 +3,9 @@
 Status: **accepted** by the clinician on 2026-11-01 (`docs/inputs/decisions-2026-11-01.md`,
 item 4; proposed 2026-10-30). Built: the JSON schemas, the planner-flag generator and, since
 2026-11-11, the human-readable report in Ukrainian and English with its glossary (ADR-0020;
-the glossary approved on 2026-11-12, ADR-0021) and, since 2026-11-12, the viewer as a review
-page with the local audit log (ADR-0022); key-slice images and overlays wait for stage (а).
+the glossary approved on 2026-11-12, ADR-0021), since 2026-11-12 the viewer as a review
+page with the local audit log (ADR-0022) and, since 2026-11-13, the key images with their
+overlay (ADR-0023); the landmarks and masks that fill the overlay come with stage (а).
 
 ## Context
 

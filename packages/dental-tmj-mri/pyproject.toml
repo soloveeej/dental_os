@@ -16,6 +16,7 @@ dependencies = [
   "pydicom>=3.0,<4",
   "jsonschema>=4.21,<5",
   "PyYAML>=6.0,<7",
+  "pillow>=10.1",   # key images: drawn by tmjmri key-images, checked by the report and the review page
 ]
 
 [project.optional-dependencies]

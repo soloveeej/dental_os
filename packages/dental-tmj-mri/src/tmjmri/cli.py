@@ -124,6 +124,14 @@ def _read_findings(path) -> tuple[dict | None, int]:
     return doc, 0
 
 
+def _images(args, doc) -> dict:
+    """The key images the findings name, from --images or the images folder next to them."""
+    from .report import IMAGES_DIR, load_images
+
+    folder = Path(args.images) if getattr(args, "images", None) else Path(args.findings).parent / IMAGES_DIR
+    return load_images(doc, folder)
+
+
 def cmd_report(args) -> int:
     """Stage R (ADR-0020): report.uk.html, report.en.html and the findings with report_text."""
     from .report import GlossaryGap, ReportRefused, write_report
@@ -134,7 +142,7 @@ def cmd_report(args) -> int:
     if doc is None:
         return code
     try:
-        paths = write_report(doc, args.out)
+        paths = write_report(doc, args.out, images=_images(args, doc))
     except ReportRefused as exc:
         print(f"not written: {exc}", file=sys.stderr)
         return 5
@@ -157,7 +165,7 @@ def cmd_review_page(args) -> int:
     if doc is None:
         return code
     try:
-        page = build_review_page(doc, args.lang)
+        page = build_review_page(doc, args.lang, images=_images(args, doc))
     except GlossaryGap as exc:
         print(f"not written: {exc}", file=sys.stderr)
         return 6
@@ -184,7 +192,8 @@ def cmd_review_apply(args) -> int:
             raise ReviewInvalid("not a findings document")
         if _refuse_cloud("tmjmri review-apply", log_path_for(findings, args.out, args.log)):
             return 5
-        done = apply_review(findings, review, args.out, log=args.log, review_bytes=raw)
+        done = apply_review(findings, review, args.out, log=args.log, review_bytes=raw,
+                            images=_images(args, findings))
     except (ReviewInvalid, ValueError) as exc:
         print(f"not applied: {exc}", file=sys.stderr)
         return 1
@@ -219,6 +228,31 @@ def cmd_review_verify(args) -> int:
         print(f"not verified: {exc}", file=sys.stderr)
         return 5
     print(f"audit log intact: {len(read_audit_log(log).lines)} entries, ends with these findings (head {head[:12]}…)")
+    return 0
+
+
+def cmd_key_images(args) -> int:
+    """Stage R, part 3 (ADR-0023): the key image of every key slice of the findings."""
+    from .report.keyimage import KeyImageError, KeyImagesRefused, SideConflict, write_key_images
+
+    if _refuse_cloud("tmjmri key-images", args.out):
+        return 5
+    doc, code = _read_findings(args.findings)
+    if doc is None:
+        return code
+    try:
+        paths = write_key_images(doc, args.dicom_root, args.salt, args.out)
+    except KeyImagesRefused as exc:
+        print(f"not written: {exc}", file=sys.stderr)
+        return 5
+    except SideConflict as exc:
+        print(f"not written: SIDE CONFLICT: {exc}", file=sys.stderr)
+        return 2
+    except KeyImageError as exc:
+        print(f"not written: {exc}", file=sys.stderr)
+        return 1
+    for p in paths:
+        print(p)
     return 0
 
 
@@ -479,7 +513,19 @@ def main(argv: list[str] | None = None) -> int:
                                       "findings, 5 refused, 6 a code without a glossary entry; nothing written)")
     s.add_argument("findings")
     s.add_argument("--out", required=True)
+    s.add_argument("--images", help="the key images (default: the images folder next to the findings)")
     s.set_defaults(func=cmd_report)
+
+    s = sub.add_parser("key-images", help="the key image of every key slice: the slice on its own pixels with its "
+                                          "overlay, from the study's DICOM files (exit 1 an overlay that does not fit "
+                                          "its slice or a series not found, 2 the joint's side is not the side of "
+                                          "its series, 5 findings already reviewed or the cloud folder; nothing "
+                                          "written)")
+    s.add_argument("findings")
+    s.add_argument("dicom_root", help="the study's DICOM folder (as given to tmjmri inventory)")
+    s.add_argument("--salt", required=True, help="the salt of the inventory the findings came from")
+    s.add_argument("--out", required=True, help="writes images/<sha256>.png and tmj_findings.json there")
+    s.set_defaults(func=cmd_key_images)
 
     s = sub.add_parser("review-page", help="the clinician's review page of tmj_findings.json: accept or reject each "
                                            "item, save the decisions to a file (exit 1 invalid findings, 5 refused, "
@@ -487,6 +533,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("findings")
     s.add_argument("--out", required=True)
     s.add_argument("--lang", choices=["uk", "en"], default="uk")
+    s.add_argument("--images", help="the key images (default: the images folder next to the findings)")
     s.set_defaults(func=cmd_review_page)
 
     s = sub.add_parser("review-apply", help="apply a review saved on the review page: the findings, flags and report "
@@ -497,6 +544,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("review", help="the file the review page saved (tmj-review-<sha>-<time>.json)")
     s.add_argument("--out", required=True)
     s.add_argument("--log", help="the audit log (default: the one the findings name, else audit-log.jsonl, in --out)")
+    s.add_argument("--images", help="the key images (default: the images folder next to the findings)")
     s.set_defaults(func=cmd_review_apply)
 
     s = sub.add_parser("review-verify", help="check that the audit log is intact and ends with these reviewed findings "

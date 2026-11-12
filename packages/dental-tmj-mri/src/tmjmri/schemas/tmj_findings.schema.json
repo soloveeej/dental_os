@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "synthetic", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.10.0"},
+    "schema_version": {"const": "0.11.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -153,6 +153,7 @@
         "slice_role": {"$ref": "#/$defs/slice_role"}
       }
     },
+    "lps_mm": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "A point in patient coordinates (DICOM LPS), mm."},
     "evidence_item": {
       "type": "object",
       "required": ["kind"],
@@ -160,9 +161,28 @@
       "properties": {
         "kind": {"enum": ["key_slice", "overlay", "measurement", "series"]},
         "series_ref": {"type": ["string", "null"]},
-        "slice_index": {"type": ["integer", "null"], "minimum": 0},
+        "slice_index": {"type": ["integer", "null"], "minimum": 0, "description": "0-based index of the slice in its series (stack): the slices ordered by their position along the slice normal (row direction x column direction), ascending (ADR-0023)."},
         "slice_role": {"$ref": "#/$defs/slice_role"},
-        "image_ref": {"type": ["string", "null"]},
+        "image_ref": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}[.]png$", "description": "The key image of this slice (tmjmri key-images): a PNG next to the findings, in images/, named by the SHA-256 of its pixels (ADR-0023)."},
+        "overlay": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "description": "What the key image draws on the slice, in patient coordinates, as measured (ADR-0023): every element must lie on the slice's plane (within half the spacing between slice centres) and inside the image, or no image is made.",
+          "properties": {
+            "points": {"type": "array", "items": {"type": "object", "required": ["name", "lps_mm"], "additionalProperties": false, "properties": {
+              "name": {"enum": ["condyle_centre", "condyle_apex", "fossa_roof", "eminence_apex", "eminence_base", "pb_junction", "shaefer_reference_point"]},
+              "lps_mm": {"$ref": "#/$defs/lps_mm"}}}},
+            "lines": {"type": "array", "items": {"type": "object", "required": ["name", "from_lps_mm", "to_lps_mm"], "additionalProperties": false, "properties": {
+              "name": {"enum": ["reference_12", "pb_line"]},
+              "method": {"$ref": "#/$defs/reference_method"},
+              "from_lps_mm": {"$ref": "#/$defs/lps_mm"},
+              "to_lps_mm": {"$ref": "#/$defs/lps_mm"}},
+              "allOf": [{"if": {"properties": {"name": {"const": "reference_12"}}}, "then": {"required": ["method"]}}]}},
+            "contours": {"type": "array", "items": {"type": "object", "required": ["name", "lps_mm"], "additionalProperties": false, "properties": {
+              "name": {"enum": ["condyle", "disc", "effusion", "temporal_bone"]},
+              "lps_mm": {"type": "array", "minItems": 3, "items": {"$ref": "#/$defs/lps_mm"}}}}}
+          }
+        },
         "description": {"type": ["string", "null"]}
       }
     },

@@ -374,7 +374,7 @@ def test_every_report_says_the_side_comes_from_the_image_headers():
     assert findings["laterality_notice"] == {"uk": "Бік визначено за заголовками зображень.",
                                              "en": "The side is determined from the image headers."}
     assert (LATERALITY_NOTICE_UK, LATERALITY_NOTICE_EN) == tuple(findings["laterality_notice"].values())
-    assert findings["schema_version"] == "0.10.0" and not validation_errors("findings", findings)
+    assert findings["schema_version"] == "0.11.0" and not validation_errors("findings", findings)
     for broken in ({**findings, "laterality_notice": {"uk": "Бік визначено.", "en": LATERALITY_NOTICE_EN}},
                    {k: v for k, v in findings.items() if k != "laterality_notice"}):
         assert validation_errors("findings", broken)

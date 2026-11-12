@@ -25,7 +25,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from .document import (LATERALITY, REVIEW_ITEMS, _said, findings_digest, review_errors, reviewable_items)
 from .glossary import Glossary, load_glossary
@@ -252,7 +252,8 @@ def log_path_for(findings: dict[str, Any], out_dir: str | Path, log: str | Path 
 
 def apply_review(findings: dict[str, Any], review_doc: dict[str, Any], out_dir: str | Path, *,
                  log: str | Path | None = None, review_bytes: bytes | None = None,
-                 glossary: Glossary | None = None, now: _dt.datetime | None = None) -> Applied:
+                 glossary: Glossary | None = None, now: _dt.datetime | None = None,
+                 images: Mapping[str, bytes] | None = None) -> Applied:
     """Apply a saved review to the findings it was built from and write, in `out_dir`: the
     reviewed findings (tmj_findings.json), the planner flags (tmj_flags.json), the report pages
     (report.uk.html, report.en.html; removed for a rejected analysis, which gets no report) and
@@ -304,12 +305,12 @@ def apply_review(findings: dict[str, Any], review_doc: dict[str, Any], out_dir: 
     rejected = reviewed["review"]["status"] == "rejected"
     pages: dict[str, str] = {}
     if not rejected:
-        pages = {REPORT_FILES[lang]: report_html(reviewed, lang, glossary) for lang in REPORT_LANGS}
+        pages = {REPORT_FILES[lang]: report_html(reviewed, lang, glossary, images) for lang in REPORT_LANGS}
         reviewed = fill_report_text(reviewed, glossary)
     errs = validation_errors("findings", reviewed)
     if errs:
         raise ReviewInvalid("the reviewed findings do not match the schema: " + "; ".join(errs[:5]))
-    pages |= {name: build_review_page(reviewed, lang, glossary)
+    pages |= {name: build_review_page(reviewed, lang, glossary, images)
               for lang, name in REVIEW_PAGE_FILES.items() if (out / name).exists()}
     flags = flags_from_findings(reviewed, now=now)
     flags["source"]["findings_ref"] = f"sha256:{findings_digest(reviewed)}"

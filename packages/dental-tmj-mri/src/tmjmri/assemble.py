@@ -23,7 +23,7 @@ from .rules import aggregate, criteria, geometry
 from .rules.engine import ParamPending
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.10.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R; 0.9.0: routing_trace, 2026-11-12; 0.10.0: review items and audit, ADR-0022)
+SCHEMA_VERSION = "0.11.0"         # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R; 0.9.0: routing_trace, 2026-11-12; 0.10.0: review items and audit, ADR-0022; 0.11.0: overlay of key images, ADR-0023)
 FLAGS_SCHEMA_VERSION = "0.5.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3; 0.5.0: review_status, rejected_by_clinician, ADR-0022)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
@@ -251,12 +251,33 @@ def _not_implemented(**fields: Any) -> dict[str, Any]:
     return out
 
 
-def _key_slices(slices) -> list[dict]:
+def _overlay(landmarks: "SeriesLandmarks | None", shaefer_point: list[float] | None = None) -> dict | None:
+    """What the key image of a slice draws (ADR-0023): the landmarks of its series (the fossa
+    roof, the condylar centre, the eminence apex) and Shaefer's reference point where it was
+    placed, in patient coordinates as measured. The key image draws them only if they lie on
+    the slice; stage (а) adds the posterior-band junction, the 12:00 lines and the contours."""
+    points = []
+    if landmarks is not None:
+        for name, value in (("condyle_centre", landmarks.condyle_centre_lps_mm),
+                            ("fossa_roof", landmarks.fossa_roof_lps_mm),
+                            ("eminence_apex", landmarks.eminence_apex_lps_mm)):
+            if value is not None:
+                points.append({"name": name, "lps_mm": [float(v) for v in value]})
+    if shaefer_point is not None:
+        points.append({"name": "shaefer_reference_point", "lps_mm": [float(v) for v in shaefer_point]})
+    return {"points": points} if points else None
+
+
+def _key_slices(slices, landmarks: dict[str, "SeriesLandmarks"] | None = None) -> list[dict]:
     ev = []
     for s in slices:
         if s.series_ref is not None and s.role == "central":
-            ev.append({"kind": "key_slice", "series_ref": s.series_ref, "slice_index": s.slice_index,
-                       "slice_role": "central", "image_ref": None, "description": None})
+            item = {"kind": "key_slice", "series_ref": s.series_ref, "slice_index": s.slice_index,
+                    "slice_role": "central", "image_ref": None, "description": None}
+            overlay = _overlay((landmarks or {}).get(s.series_ref), getattr(s, "shaefer_point_lps_mm", None))
+            if overlay is not None:
+                item["overlay"] = overlay
+            ev.append(item)
     return ev
 
 
@@ -530,7 +551,8 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         pb_criterion_joint, ref_method = pb.criterion, pb.method_used
         pb_borderline, beyond_drace = pb.borderline, pb.beyond_drace_10deg
     central_iz = next((s.iz for s in j.closed_slices if s.role == "central"), "not_identified")
-    disc_closed = _meta(closed_status, closed_reasons, closed_review, closed_trace, _key_slices(j.closed_slices))
+    landmarks = {m.series_ref: m for m in j.series_landmarks}
+    disc_closed = _meta(closed_status, closed_reasons, closed_review, closed_trace, _key_slices(j.closed_slices, landmarks))
     disc_closed.update({
         "category": closed_cat,
         "summary": sdec["summary"],
@@ -550,7 +572,7 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
 
     disc_open = _meta(open_status, open_reasons,
                       any(t.get("rule_id") in ("RS-04", "RS-06", "RS-99") for t in open_trace),
-                      open_trace, _key_slices(j.open_slices))
+                      open_trace, _key_slices(j.open_slices, landmarks))
     disc_open.update({
         "reduction": reduction,
         "opening_adequacy": opening,

@@ -16,7 +16,7 @@ import html
 import textwrap
 from typing import Protocol
 
-from .document import Document, Field, Item, Para, Section, Table
+from .document import Document, Field, Figure, Item, Para, Section, Table
 
 _RULE = {1: "=", 2: "-", 3: "~"}
 
@@ -77,12 +77,28 @@ dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
 .table-wrap table { min-width: 640px; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 caption { text-align: left; font-weight: 600; padding: 4px 0; }
-th, td { border: 1px solid var(--rule); padding: 5px 7px; vertical-align: top; text-align: left; white-space: pre-line; }
+th, td { border: 1px solid var(--rule); padding: 5px 7px; vertical-align: top; text-align: left; white-space: pre-line;
+         overflow-wrap: anywhere; }
 th { background: var(--head); font-weight: 600; }
 footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: break-all; }
 .watermark { display: none; }
+figure.key { margin: 8px 0 4px; max-width: 320px; }
+figure.key img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); background: #000; }
+figure.key figcaption { font-size: 12px; color: var(--muted); margin-top: 3px; white-space: normal; }
+.lg { display: inline-block; min-width: 1.3em; text-align: center; background: #1d232b; border-radius: 3px;
+      margin-right: 3px; font-weight: 700; }
+.lg-condyle_centre, .lg-condyle_apex, .lg-reference_12-condyle_centre_vertical, .lg-condyle { color: #ffd600; }
+.lg-fossa_roof, .lg-eminence_apex, .lg-eminence_base, .lg-reference_12-eminence_slope_perpendicular,
+.lg-temporal_bone { color: #00c8ff; }
+.lg-pb_junction, .lg-pb_line { color: #ff4040; }
+.lg-shaefer_reference_point { color: #ff00ff; }
+.lg-reference_12-frankfort_perpendicular { color: #ffffff; }
+.lg-disc { color: #ff8c00; }
+.lg-effusion { color: #50a0ff; }
+.image-problem { color: var(--draft); font-weight: 600; white-space: normal; }
 @media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
 @media print {
+  figure.key { max-width: 60mm; }
   body { font-size: 11px; }
   main { max-width: none; padding: 0; }
   .table-wrap { overflow: visible; }
@@ -97,6 +113,24 @@ footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: bre
 
 def _e(s: str) -> str:
     return html.escape(s, quote=True)
+
+
+# The glyph of each overlay element in the legend (its colour comes from the style sheet).
+_GLYPH = {"condyle_centre": "⊕", "condyle_apex": "△", "fossa_roof": "□", "eminence_apex": "▽", "eminence_base": "○",
+          "pb_junction": "◆", "shaefer_reference_point": "×", "pb_line": "—", "condyle": "◯", "disc": "◯",
+          "effusion": "◯", "temporal_bone": "◯"}
+
+
+def _figure_html(fig: Figure) -> str:
+    if fig.png is None:
+        return f"<p class=\"image-problem\">{_e(fig.problem or '')}</p>"
+    import base64
+
+    legend = "; ".join(f"<span class=\"lg lg-{_e(key)}\">{_GLYPH.get(key.split('-')[0], '╌')}</span>{_e(words)}"
+                       for key, words in fig.legend)
+    data = base64.b64encode(fig.png).decode("ascii")
+    return (f"<figure class=\"key\"><img src=\"data:image/png;base64,{data}\" alt=\"{_e(fig.alt)}\">"
+            f"<figcaption>{_e(fig.alt)}{'. ' + legend if legend else ''}</figcaption></figure>")
 
 
 class Controls(Protocol):
@@ -142,15 +176,22 @@ def _html_items(items: list[Item], level: int, out: list[str], ctl: Controls | N
                 out.append(f"<caption>{_e(it.caption)}</caption>")
             out.append("<thead><tr>" + "".join(f"<th scope=\"col\">{_e(h)}</th>" for h in it.header)
                        + "</tr></thead><tbody>")
+            figures = it.figures or {}
             for i, row in enumerate(it.rows):
                 key = it.row_keys[i] if keyed else None
+
+                def cell(c: int, text: str) -> str:
+                    inner = ctl.cell(joint, key, text) if keyed and key and c == it.decision_col else _e(text)
+                    if c == it.figure_col and i in figures:
+                        inner += "".join(_figure_html(f) for f in figures[i])
+                    return inner
+
                 if not keyed:
-                    out.append("<tr>" + "".join(f"<td>{_e(c)}</td>" for c in row) + "</tr>")
+                    out.append("<tr>" + "".join(f"<td>{cell(c, text)}</td>" for c, text in enumerate(row)) + "</tr>")
                     continue
                 cells = []
                 for c, (h, text) in enumerate(zip(it.header, row)):
-                    inner = ctl.cell(joint, key, text) if key and c == it.decision_col else _e(text)
-                    cells.append(f"<td data-col=\"{_e(h)}\">{inner}</td>")
+                    cells.append(f"<td data-col=\"{_e(h)}\">{cell(c, text)}</td>")
                 attr = f" data-item=\"{_e(key)}\"" if key else ""
                 out.append(f"<tr{attr}>" + "".join(cells) + "</tr>")
             out.append("</tbody></table></div>")

@@ -239,8 +239,16 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   decisions applied by `tmjmri review-apply` (findings 0.10.0, flags 0.5.0) and written to a
   hash-chained local audit log (`tmjmri review-verify`); a side found wrong rejects the analysis
   (assumption 41); a rejected item nulls the flags it feeds (assumption 42); the new words
-  proposed (glossary 0.2.0). Left for the gate: key-slice images and overlays (after stage
-  (а)) and, with them, the 10-second confirmation; the clinician's word on the new terms.
+  proposed (glossary 0.2.0). **2026-11-13, part 3** (ADR-0023): key images (`tmjmri
+  key-images`) — each key slice on its own voxel grid, enlarged without resampling, sagittal
+  slices with the face to the left; the overlay contract in patient millimetres (findings
+  0.11.0), mapped through the slice's geometry, an element off its slice never drawn and an
+  image that would leave one out not made; the joint's side on every image, checked against the
+  side of the slice's series (exit 2); images named by the SHA-256 of their pixels and checked
+  by the report and the review page, which show each in its item's row with its legend; the new
+  words proposed (glossary 0.3.0). Left for the gate: the landmarks and masks of stage (а) in
+  the overlay and, with them, the 10-second confirmation; the clinician's word on the new terms
+  and the display defaults.
 
 ### Stage V — external and silent validation (prompt stage 6)
 

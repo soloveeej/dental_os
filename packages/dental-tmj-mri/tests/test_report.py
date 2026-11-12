@@ -254,6 +254,20 @@ def test_the_glossary_names_every_fixed_text_and_series_group():
     assert _missing(lambda T: ([T.text(t) for t in texts], [T.used_for(f"{s}_{g}") for s in "rl" for g in groups])) == []
 
 
+def _pages_alike(a: str, b: str) -> bool:
+    """Two pages are the same when they are equal with each embedded PNG replaced by the SHA-256
+    of its pixels (the PNG bytes depend on the compressor of the platform)."""
+    import base64
+
+    from tmjmri.report.keyimage import png_content_sha256
+
+    def norm(page: str) -> str:
+        return re.sub(r"data:image/png;base64,([A-Za-z0-9+/=]+)",
+                      lambda m: "png:" + png_content_sha256(base64.b64decode(m.group(1))), page)
+
+    return norm(a) == norm(b)
+
+
 # ---------------------------------------------------------------- the glossary file
 
 def test_terms_claimed_from_the_clinicians_texts_are_in_them_verbatim():
@@ -277,7 +291,7 @@ def test_terms_claimed_from_the_clinicians_texts_are_in_them_verbatim():
     }
     wrong = [k for k, e in GLOSSARY.entries.items() if e.src in sources and norm(e.uk) not in sources[e.src]]
     assert wrong == []
-    assert sum(e.src in sources for e in GLOSSARY.entries.values()) == 157
+    assert sum(e.src in sources for e in GLOSSARY.entries.values()) == 161
 
 
 RAW_GLOSSARY = yaml.safe_load((SRC / "report" / "glossary.yaml").read_text(encoding="utf-8"))
@@ -325,8 +339,8 @@ def test_the_glossary_file_keeps_its_rules():
     with pytest.raises(GlossaryError, match="no proposed entries"):
         Glossary(with_proposed)
     newer = copy.deepcopy(base)
-    newer["glossary_version"] = "0.3.0"
-    with pytest.raises(GlossaryError, match="approval of version 0.3.0"):
+    newer["glossary_version"] = "9.9.9"
+    with pytest.raises(GlossaryError, match="approval of version 9.9.9"):
         Glossary(newer)
     unproposed = copy.deepcopy(base)
     unproposed["status"] = "draft"
@@ -413,10 +427,10 @@ def test_the_glossary_banner_counts_the_terms_of_the_page_that_await_approval(fi
 
     approved = build_document(findings, "uk", Glossary(_approved()))
     assert banners(approved) == [] and approved.proposed_terms == []
-    assert approved.footer[1] == "Глосарій 0.2.0 (затверджено лікарем)"
+    assert approved.footer[1] == "Глосарій 0.3.0 (затверджено лікарем)"
     draft = build_document(findings, "uk", Glossary(_draft(keys=("ui.none", "ui.dash", "ui.software"))))
     assert draft.proposed_terms == ["ui.dash", "ui.none", "ui.software"]
-    assert banners(draft) == ["Терміни звіту взято з глосарію 0.2.0, який лікар ще не затвердив "
+    assert banners(draft) == ["Терміни звіту взято з глосарію 0.3.0, який лікар ще не затвердив "
                               "(запропонованих нами термінів: 3)."]
     assert "чернетка" in draft.footer[1]
     unused = build_document(findings, "uk", Glossary(_draft(keys=("value.osseous_finding.type.osteophyte",))))
@@ -515,7 +529,7 @@ def _every_branch(findings):
     j["dc_tmd_candidates"].append({"diagnosis": "DJD", "subtype": None, "basis": "CBCT", "confidence": 0.5, "note": None})
     j["disc_closed"]["confidence"] = 0.8
     j["disc_closed"]["evidence"].append({"kind": "overlay", "series_ref": "se_x", "slice_index": 1, "slice_role": "lateral",
-                                         "image_ref": "img_1.png", "description": "free text"})
+                                         "image_ref": "a" * 64 + ".png", "description": "free text"})
     s = j["disc_closed"]["per_slice"][0]
     s.update(pb_borderline=True, aspect_assumed_square=True, angles_assessable=False, condyle_radius_mm=4.0,
              shaefer_reference_point_lps_mm=[1.0, 2.0, 3.0], shaefer_reference_note="perpendicular_misses_condyle")
@@ -540,7 +554,7 @@ def test_every_part_of_the_report_renders_in_both_languages(findings):
     assert validation_errors("findings", full) == []
     for lang in ("uk", "en"):
         text = report_text(full, lang)
-        assert "img_1.png" in text and "free text" in text and "apex_tolerance_mm" in text
+        assert "a" * 64 + ".png" in text and "free text" in text and "apex_tolerance_mm" in text
     uk = report_text(full, "uk")
     assert "правий суглоб, позиція диска, закритий рот: серія не пройшла ворота якості: менше 3 зрізів" in uk
     assert "серію не оброблено: міжсерійна звірка виявила розбіжність у групі серій" in uk
@@ -586,10 +600,21 @@ def test_cli_report_writes_the_pages_and_refuses_what_it_must(findings, tmp_path
 
 
 def test_the_committed_examples_are_the_generated_ones(tmp_path):
+    from tmjmri.report.keyimage import png_content_sha256
+
     paths = EX.write_examples(tmp_path)
     names = sorted(p.name for p in paths)
     assert "tmj_report.synthetic.uk.html" in names and "tmj_report.synthetic.en.html" in names
+    committed = sorted(str(p.relative_to(ROOT / "examples")) for p in (ROOT / "examples").rglob("*") if p.is_file())
+    assert committed == sorted(str(p.relative_to(tmp_path)) for p in paths)       # nothing stale left behind
     for p in paths:
-        assert (ROOT / "examples" / p.name).read_text(encoding="utf-8") == p.read_text(encoding="utf-8"), p.name
+        rel = p.relative_to(tmp_path)
+        if p.suffix == ".png":       # an image is its pixels (the name): the compressor may differ elsewhere
+            assert png_content_sha256((ROOT / "examples" / rel).read_bytes()) == png_content_sha256(p.read_bytes()) \
+                == p.stem, rel
+        elif p.suffix == ".html":    # a page embeds its images: compared with each image as its pixels' hash
+            assert _pages_alike((ROOT / "examples" / rel).read_text(encoding="utf-8"), p.read_text(encoding="utf-8")), rel
+        else:
+            assert (ROOT / "examples" / rel).read_text(encoding="utf-8") == p.read_text(encoding="utf-8"), rel
     doc = json.loads((ROOT / "examples" / "tmj_findings.synthetic.json").read_text(encoding="utf-8"))
     assert doc["synthetic"] is True and doc["report_text"]["uk"] and not validation_errors("findings", doc)

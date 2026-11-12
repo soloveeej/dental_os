@@ -481,12 +481,19 @@ def test_the_review_page_is_self_contained_and_runs_only_its_own_script(findings
     assert "<script" not in report
 
 
+IMAGE_WORDS = {"ui.image_convention", "ui.image_missing", "ui.image_altered", "ui.image_alt"}   # ADR-0023
+
+
 def test_the_glossary_names_every_word_of_the_review_and_proposes_only_them(findings, tmp_path):
     review_words = {k for k in GLOSSARY.entries if k.startswith("viewer.")} | {
         "ui.col_decision", "ui.decision_comment", "ui.draft_items_without_decision", "ui.audit_ref",
         "field.review.reviewed_at", "field.review.comment", "field.review.audit"}
+    image_words = IMAGE_WORDS | {k for k in GLOSSARY.entries if k.startswith("value.evidence_item.overlay.")}
     verbatim = {"viewer.accept", "viewer.reject", "viewer.comment", "field.review.audit"}
-    assert set(GLOSSARY.proposed()) == review_words - verbatim
+    verbatim_images = {"value.evidence_item.overlay.points.name." + n
+                       for n in ("condyle_centre", "condyle_apex", "fossa_roof", "eminence_apex")}
+    assert set(GLOSSARY.proposed()) == (review_words - verbatim) | (image_words - verbatim_images)
+    review_proposed = review_words - verbatim
     assert {k: (GLOSSARY.get(k).src, GLOSSARY.get(k).ref) for k in verbatim} == {k: ("prompt", "prompt §7.9")
                                                                                  for k in verbatim}
     # every proposed term is shown somewhere (none would be approved for nothing), and the pages
@@ -504,7 +511,7 @@ def test_the_glossary_names_every_word_of_the_review_and_proposes_only_them(find
             shown |= set(review_page(f, lang)[1].proposed_terms)
         for f in (findings, reviewed, undecided):
             shown |= set(build_document(f, lang, GLOSSARY).proposed_terms)
-    assert shown == set(GLOSSARY.proposed())
+    assert shown == review_proposed                     # the image words: test_key_images
 
 
 # ---------------------------------------------------------------- the commands

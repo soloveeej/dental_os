@@ -14,7 +14,7 @@ import copy
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Any, Union
+from typing import Any, Mapping, Union
 
 from .glossary import Glossary, GlossaryGap, Terms
 
@@ -37,12 +37,26 @@ class Para:
 
 
 @dataclass
+class Figure:
+    """A key image (ADR-0023): its file name (the SHA-256 of its pixels), the PNG when it was
+    found and matches its name, what it shows, the legend of its overlay and, when it is not
+    shown, why."""
+    ref: str
+    png: bytes | None
+    alt: str
+    legend: list[tuple[str, str]]          # (overlay element, its words)
+    problem: str | None = None
+
+
+@dataclass
 class Table:
     header: list[str]
     rows: list[list[str]]
     caption: str | None = None
     row_keys: list[str | None] | None = None   # the review item of each row (review page)
     decision_col: int | None = None            # the column with the clinician's decision
+    figures: dict[int, list[Figure]] | None = None   # key images shown in a row's evidence cell
+    figure_col: int | None = None
 
 
 @dataclass
@@ -54,6 +68,8 @@ class Section:
 
 
 Item = Union[Field, Para, Table, Section]
+OVERLAY_KINDS = (("points", "evidence_item.overlay.points.name"), ("lines", "evidence_item.overlay.lines.name"),
+                 ("contours", "evidence_item.overlay.contours.name"))
 
 
 @dataclass
@@ -188,13 +204,15 @@ def draft_reasons(findings: dict[str, Any], refuse_rejected: bool = True) -> lis
 
 
 class _Builder:
-    def __init__(self, findings: dict[str, Any], glossary: Glossary, lang: str, interactive: bool = False):
+    def __init__(self, findings: dict[str, Any], glossary: Glossary, lang: str, interactive: bool = False,
+                 images: Mapping[str, bytes] | None = None):
         self.f = findings
         self.g = glossary
         self.T = Terms(glossary, lang)
         self.lang = lang
         self.interactive = interactive    # the review page: its controls show the decisions
         self.dec = review_decisions(findings)
+        self.images = images              # key images by file name; None: none shown (the text report)
 
     # ------------------------------------------------------------------ small helpers
     def num(self, x: Any, unit: str = "") -> str:
@@ -274,6 +292,42 @@ class _Builder:
     def decision_line(self, side: str, item: str) -> str:
         """The decision under a summary field of the report; the review page shows its control."""
         return "" if self.interactive else f"\n{self.T.t('ui.col_decision')}: {self.decision(side, item)}"
+
+    def figure(self, block: str, ev: dict[str, Any]) -> Figure:
+        """The key image of an evidence item, checked against its name (the SHA-256 of its
+        pixels): a missing or altered image is named, never shown."""
+        from .keyimage import png_content_sha256
+
+        T, ref = self.T, ev["image_ref"]
+        where = ", ".join(x for x in (T.t("ui.series_ref", ref=ev["series_ref"]) if ev.get("series_ref") else "",
+                                      T.t("ui.slice_index", index=ev["slice_index"])
+                                      if ev.get("slice_index") is not None else "",
+                                      self.val("slice_role", ev["slice_role"]) if ev.get("slice_role") else "") if x)
+        legend = []
+        for kind, domain in OVERLAY_KINDS:
+            for el in (ev.get("overlay") or {}).get(kind, []):
+                words = self.val(domain, el["name"])
+                key = el["name"]
+                if el.get("method"):
+                    words += f" ({self.val('reference_method', el['method'])})"
+                    key = f"{key}-{el['method']}"
+                legend.append((key, words))
+        png, problem = None, None
+        data = (self.images or {}).get(ref)
+        if data is None:
+            problem = T.t("ui.image_missing", ref=ref)
+        else:
+            try:
+                same = png_content_sha256(data) == ref[:-len(".png")]
+            except ImportError:                     # Pillow missing: an installation error, not a changed image
+                raise
+            except Exception:                       # not an image at all
+                same = False
+            if same:
+                png = data
+            else:
+                problem = T.t("ui.image_altered", ref=ref)
+        return Figure(ref, png, T.t("ui.image_alt", item=self.lbl(block), where=where), legend, problem)
 
     def item_label(self, item: str) -> str:
         if item == LATERALITY:
@@ -495,17 +549,25 @@ class _Builder:
         header = [T.t("ui.col_item"), T.t("ui.col_evidence"), T.t("ui.col_result"), T.t("ui.col_status"),
                   T.t("ui.col_rules"), T.t("ui.col_decision")]
         rows, keys, extras = [], [], []
+        figures: dict[int, list[Figure]] = {}
         decided = reviewable_items(j)
         for name in BLOCKS:
             b = j[name]
             ev, res, extra = getattr(self, name)(b)
             ev = ev + self.evidence(b.get("evidence", []))
             reviewable = name in decided
+            if self.images is not None:
+                shown = [self.figure(name, e) for e in b.get("evidence", []) if e.get("image_ref")]
+                if shown:
+                    figures[len(rows)] = shown
             rows.append([self.lbl(name), "\n".join(ev) or T.t("ui.dash"), "\n".join(res), self.status_cell(b),
                          self.rule_ids(b), self.decision(side, name) if reviewable else T.t("ui.dash")])
             keys.append(name if reviewable else None)
             extras += extra
-        items.append(Table(header, rows, caption=T.t("ui.items_caption"), row_keys=keys, decision_col=len(header) - 1))
+        items.append(Table(header, rows, caption=T.t("ui.items_caption"), row_keys=keys, decision_col=len(header) - 1,
+                           figures=figures or None, figure_col=1))
+        if figures:
+            items.append(Para(T.t("ui.image_convention"), "notice"))
         items += extras
         w = j["wilkes_imaging_estimate"]
         items.append(Field(self.lbl("joint.wilkes_imaging_estimate"),
@@ -675,13 +737,16 @@ class _Builder:
         return doc
 
 
-def build_document(findings: dict[str, Any], lang: str, glossary: Glossary) -> Document:
+def build_document(findings: dict[str, Any], lang: str, glossary: Glossary,
+                   images: Mapping[str, bytes] | None = None) -> Document:
     """The report document; raises ReportRefused for rejected findings and GlossaryGap when
-    the glossary does not name a code of the findings."""
-    return _Builder(findings, glossary, lang).build()
+    the glossary does not name a code of the findings. With ``images`` (key images by file
+    name) every key image the findings name is shown in its row, or named as missing."""
+    return _Builder(findings, glossary, lang, images=images).build()
 
 
-def review_builder(findings: dict[str, Any], lang: str, glossary: Glossary) -> _Builder:
+def review_builder(findings: dict[str, Any], lang: str, glossary: Glossary,
+                   images: Mapping[str, bytes] | None = None) -> _Builder:
     """The builder of the review page (report/review_page.py): the page looks up its own words
     with it first, so the glossary banner of the page counts them too."""
-    return _Builder(findings, glossary, lang, interactive=True)
+    return _Builder(findings, glossary, lang, interactive=True, images=images)

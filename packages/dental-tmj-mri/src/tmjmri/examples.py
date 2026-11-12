@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import math
 from pathlib import Path
+
+import numpy as np
 
 from .assemble import (ClinicalContext, ClosedSlice, JointInput, JointSpace, OpenSlice, SeriesLandmarks,
                        SeriesPairCheck, assemble_joint, build_findings, flags_from_findings)
 from .ingest.orientation import FALSE_VARIANTS
-from .report import REPORT_LANGS, fill_report_text, report_html
+from .report import IMAGES_DIR, REPORT_LANGS, fill_report_text, report_html
 from .report.review_page import build_review_page
 from .rules import RuleSet, load_rules
 from .schemas import validate
@@ -90,6 +93,44 @@ def synthetic_ddwor_left() -> JointInput:
     )
 
 
+def synthetic_tmj_slice(side: str = "R", mouth: str = "closed", disc_angle_deg: float = 48.0):
+    """An invented sagittal slice through a joint (SYNTHETIC, not an image of anyone): the
+    temporal bone with its fossa and eminence, the condyle and a dark disc, drawn around the
+    landmarks of ``_landmarks`` (centre at y = 0, z = 0; roof 6 mm above; apex 10 mm in front;
+    open: the condyle 12 mm forward and 4 mm down). 256 x 256 pixels of 0.5 mm stored as a
+    DICOM slice would be: rows run anterior, columns inferior. Returns (pixels, SliceGeometry)."""
+    from .report.keyimage import SliceGeometry
+
+    x = -50.0 if side == "R" else 50.0
+    n, px = 256, 0.5
+    row, col = np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.0, -1.0])
+    centre_view = np.array([x, -5.0, 0.0])
+    ipp = centre_view - row * px * (n - 1) / 2.0 - col * px * (n - 1) / 2.0
+    rr, cc = np.mgrid[0:n, 0:n].astype(float)
+    y = ipp[1] - cc * px                     # anterior is -y
+    z = ipp[2] - rr * px
+    roof = np.where(y > 0, 6.0 - 0.9 * y,
+                    np.where(y >= -10.0, 3.0 + 3.0 * np.cos(np.pi * y / 10.0), 0.5 * (-10.0 - y)))
+    img = np.full((n, n), 300.0)
+    above = z - roof
+    img = np.where(above > 0, np.where(above < 1.2, 60.0, np.where(above < 12.0, 250.0, 200.0)), img)
+    cy, cz = (0.0, 0.0) if mouth == "closed" else (-12.0, -4.0)
+    head = ((y - cy) / 5.0) ** 2 + ((z - cz) / 4.5) ** 2
+    neck = (np.abs(y - cy) < 3.5 - 0.15 * (cz - z)) & (z < cz) & (z > cz - 25.0)
+    condyle = (head <= 1.0) | neck
+    rim = (head > 0.72) & (head <= 1.0)
+    img = np.where(condyle, np.where(rim, 60.0, 260.0), img)
+    theta = math.radians(disc_angle_deg if mouth == "closed" else 0.0)
+    dy, dz = cy - 6.0 * math.sin(theta), cz + 6.0 * math.cos(theta)
+    u = ((y - dy) * math.cos(theta) + (z - dz) * math.sin(theta)) / 4.5          # along the band
+    v = (-(y - dy) * math.sin(theta) + (z - dz) * math.cos(theta)) / 1.6         # across it
+    img = np.where(u ** 2 + v ** 2 <= 1.0, 40.0, img)
+    rng = np.random.default_rng(20261112 + (0 if side == "R" else 1) + (0 if mouth == "closed" else 2))
+    img = img + rng.normal(0.0, 8.0, img.shape)
+    geom = SliceGeometry(ipp=ipp, row_dir=row, col_dir=col, spacing=(px, px), plane_tolerance_mm=1.5)
+    return np.clip(img, 0, None), geom
+
+
 def _series(ref: str, plane: str, side: str, mouth: str, group: str) -> dict:
     return {"series_ref": ref, "sequence_class": "PD", "fat_suppressed": False, "plane": plane, "side": side,
             "mouth_state": mouth, "used_for": [f"{side.lower()}_{group}"]}
@@ -129,38 +170,71 @@ def synthetic_clinical_input() -> dict:
     }
 
 
-def build_examples(rules: RuleSet | None = None) -> dict[str, dict]:
-    """The example documents; the findings are labelled synthetic and carry their report text."""
+def example_key_images(findings: dict) -> tuple[dict, dict[str, bytes]]:
+    """The key image of every key slice of the example findings, drawn from the invented slices
+    of ``synthetic_tmj_slice`` (SYNTHETIC: each image says so) with the overlay the findings
+    hold; returns the findings with ``image_ref`` set and the PNGs by file name."""
+    import copy
+
+    from .report.keyimage import render_key_image
+
+    out = copy.deepcopy(findings)
+    images: dict[str, bytes] = {}
+    angles = {"R": 48.0, "L": 70.0}                       # as the example angles of each joint
+    for j in out["joints"]:
+        for block, mouth in (("disc_closed", "closed"), ("disc_open", "open")):
+            for ev in j[block]["evidence"]:
+                if ev.get("kind") != "key_slice":
+                    continue
+                pixels, geom = synthetic_tmj_slice(j["side"], mouth, angles[j["side"]])
+                img = render_key_image(pixels, geom, ev.get("overlay"), j["side"], synthetic=True)
+                if img.not_drawn:                         # the invented landmarks lie on the invented slice
+                    raise RuntimeError(f"example overlay off its slice: {img.not_drawn}")
+                images[img.file_name] = img.png
+                ev["image_ref"] = img.file_name
+    return out, images
+
+
+def build_examples(rules: RuleSet | None = None, with_images: bool = False):
+    """The example documents; the findings are labelled synthetic, name their key images and
+    carry their report text. With ``with_images``: (documents, key images by file name)."""
     rules = rules or load_rules()
     joints = [assemble_joint(synthetic_ddwr_right(), rules), assemble_joint(synthetic_ddwor_left(), rules)]
     findings = build_findings(synthetic_study(), joints, rules, models={}, now=FIXED_NOW, record_git_sha=False,
                               synthetic=True)
+    findings, images = example_key_images(findings)
     findings = fill_report_text(findings)
     flags = flags_from_findings(findings, now=FIXED_NOW)
     docs = {"tmj_findings": findings, "tmj_flags": flags, "clinical_input": synthetic_clinical_input()}
     validate("findings", findings)
     validate("flags", flags)
     validate("clinical_input", docs["clinical_input"])
-    return docs
+    return (docs, images) if with_images else docs
 
 
 def write_examples(out_dir: str | Path) -> list[Path]:
-    """The example documents, the example report pages (tmj_report.synthetic.<lang>.html) and
-    the example review pages (tmj_review.synthetic.<lang>.html)."""
+    """The example documents, their key images (images/<sha256>.png), the example report pages
+    (tmj_report.synthetic.<lang>.html) and the example review pages
+    (tmj_review.synthetic.<lang>.html), the pages with the images."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths = []
-    docs = build_examples()
+    docs, images = build_examples(with_images=True)
     for name, doc in docs.items():
         p = out / f"{name}.synthetic.json"
         p.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         paths.append(p)
+    (out / IMAGES_DIR).mkdir(exist_ok=True)
+    for name, data in sorted(images.items()):
+        p = out / IMAGES_DIR / name
+        p.write_bytes(data)
+        paths.append(p)
     for lang in REPORT_LANGS:
         p = out / f"tmj_report.synthetic.{lang}.html"
-        p.write_text(report_html(docs["tmj_findings"], lang), encoding="utf-8")
+        p.write_text(report_html(docs["tmj_findings"], lang, images=images), encoding="utf-8")
         paths.append(p)
     for lang in REPORT_LANGS:
         p = out / f"tmj_review.synthetic.{lang}.html"
-        p.write_text(build_review_page(docs["tmj_findings"], lang), encoding="utf-8")
+        p.write_text(build_review_page(docs["tmj_findings"], lang, images=images), encoding="utf-8")
         paths.append(p)
     return paths

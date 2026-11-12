@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Any, Mapping
 
 from .document import LATERALITY, Document, Para, _Builder, findings_digest, review_builder, reviewable_items
 from .glossary import Glossary, GlossaryGap, load_glossary
@@ -412,18 +412,19 @@ def review_page_data(findings: dict[str, Any], b: _Builder) -> dict[str, Any]:
     }
 
 
-def build_review_page(findings: dict[str, Any], lang: str = "uk", glossary: Glossary | None = None) -> str:
-    """The review page of these findings in one language. Raises GlossaryGap when the glossary
-    does not name a word of the page; findings the clinician rejected get a page too (he may
-    withdraw the rejection there)."""
-    return review_page(findings, lang, glossary)[0]
+def build_review_page(findings: dict[str, Any], lang: str = "uk", glossary: Glossary | None = None,
+                      images: Mapping[str, bytes] | None = None) -> str:
+    """The review page of these findings in one language, with their key images when given.
+    Raises GlossaryGap when the glossary does not name a word of the page; findings the
+    clinician rejected get a page too (he may withdraw the rejection there)."""
+    return review_page(findings, lang, glossary, images)[0]
 
 
-def review_page(findings: dict[str, Any], lang: str = "uk",
-                glossary: Glossary | None = None) -> tuple[str, Document]:
+def review_page(findings: dict[str, Any], lang: str = "uk", glossary: Glossary | None = None,
+                images: Mapping[str, bytes] | None = None) -> tuple[str, Document]:
     """The page and the document it shows (with the proposed terms the page uses)."""
     glossary = glossary or load_glossary()
-    b = review_builder(findings, lang, glossary)
+    b = review_builder(findings, lang, glossary, images)
     controls = _Controls(b, findings)
     top = _bar(b)
     data = review_page_data(findings, b)

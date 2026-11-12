@@ -23,8 +23,11 @@
 # 0.2.0 (2026-11-12, ADR-0022): the words of the clinician's review — the decision column and
 # the review fields of the report, and the review page (`viewer.*`); proposed, except four
 # taken verbatim from the prompt. The 353 terms approved for 0.1.0 keep their approval.
+# 0.3.0 (2026-11-13, ADR-0023): the words of the key images — the legend of the overlay and
+# the notes on how the images are shown; proposed, except four taken verbatim from the
+# clinician's texts. Neither 0.2.0 nor 0.3.0 is approved yet.
 
-glossary_version: "0.2.0"
+glossary_version: "0.3.0"
 status: draft
 approvals:
   # «1 - так «заднє потовщення»» — the glossary 0.1.0 approved, «заднє потовщення» for the
@@ -130,6 +133,25 @@ entries:
   viewer.progress: {en: "Decisions: {done} of {total}", uk: "Рішень: {done} з {total}", src: proposed}
   viewer.outcome: {en: "status once applied: {status}", uk: "статус після застосування: {status}", src: proposed}
   viewer.problems: {en: "Not saved. Fix: {list}", uk: "Не збережено. Виправте: {list}", src: proposed}
+
+  # ---------------------------------------------------------------- key images (0.3.0)
+  ui.image_convention: {en: "Key slices are shown on their own pixels, enlarged, not resampled: sagittal slices with the patient's front on the left and the top up (so the clock of the report reads on the image), coronal slices with the patient's right on the left; R or L in the corner is the joint's side; the bar is 10 mm.", uk: "Ключові зрізи показано на їхніх власних пікселях, збільшених без перерахунку: сагітальні — передній бік пацієнта ліворуч і верх угорі (так годинник звіту читається на зображенні), корональні — правий бік пацієнта ліворуч; R або L у куті — бік суглоба; шкала — 10 мм.", src: proposed}
+  ui.image_missing: {en: "image {ref} was not found next to the findings (folder images)", uk: "зображення {ref} не знайдено поруч із висновками (тека images)", src: proposed}
+  ui.image_altered: {en: "image {ref} was changed after the analysis (the SHA-256 of its pixels does not match): not shown", uk: "зображення {ref} змінено після аналізу (SHA-256 пікселів не збігається): не показано", src: proposed}
+  ui.image_alt: {en: "Key image: {item}, {where}", uk: "Ключове зображення: {item}, {where}", src: proposed}
+  value.evidence_item.overlay.points.name.condyle_centre: {en: "condylar centre", uk: "центр виростка", src: decision, ref: "decision 2026-10-31, item 1"}
+  value.evidence_item.overlay.points.name.condyle_apex: {en: "condylar apex", uk: "верхівка виростка", src: prompt, ref: "prompt §7.4"}
+  value.evidence_item.overlay.points.name.fossa_roof: {en: "roof of the fossa", uk: "дах ямки", src: decision, ref: "decision 2026-11-10, item 2"}
+  value.evidence_item.overlay.points.name.eminence_apex: {en: "eminence apex", uk: "вершина горбка", src: prompt, ref: "prompt §7.4"}
+  value.evidence_item.overlay.points.name.eminence_base: {en: "lowest posterior point of the eminence base (Shaefer et al., 2012)", uk: "найнижча задня точка основи горбка (Shaefer et al., 2012)", src: proposed}
+  value.evidence_item.overlay.points.name.pb_junction: {en: "junction of the posterior band with the retrodiscal tissue", uk: "з'єднання заднього потовщення з ретродискальною тканиною", src: proposed}
+  value.evidence_item.overlay.points.name.shaefer_reference_point: {en: "Shaefer reference point", uk: "точка відліку Shaefer", src: proposed}
+  value.evidence_item.overlay.lines.name.reference_12: {en: "12:00 line", uk: "лінія 12:00", src: proposed}
+  value.evidence_item.overlay.lines.name.pb_line: {en: "line from the condylar centre to the posterior band", uk: "лінія від центру виростка до заднього потовщення", src: proposed}
+  value.evidence_item.overlay.contours.name.condyle: {en: "contour of the condyle", uk: "контур виростка", src: proposed}
+  value.evidence_item.overlay.contours.name.disc: {en: "contour of the disc", uk: "контур диска", src: proposed}
+  value.evidence_item.overlay.contours.name.effusion: {en: "contour of the effusion", uk: "контур випоту", src: proposed}
+  value.evidence_item.overlay.contours.name.temporal_bone: {en: "contour of the temporal bone (fossa and eminence)", uk: "контур скроневої кістки (ямка й горбок)", src: proposed}
 
   side.R: {en: "right", uk: "правий", src: approved, ref: "decision 2026-11-12, item 1"}
   side.L: {en: "left", uk: "лівий", src: approved, ref: "decision 2026-11-12, item 1"}
