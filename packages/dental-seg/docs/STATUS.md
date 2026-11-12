@@ -283,7 +283,9 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    - the boundaries: the full-resolution refinement (graph cut in a band, concave edges cheap) has been in the code
      since Phase 1 but off and never measured on real scans; it is now on the command line (`--refine-full`,
      `--refine-lam`, `--band-mm`), as is the fragment merge variant (`--min-tooth-merge`);
-   - **pod run 2-5 approved in full, with Poseidon3D (12.11.2026, G-52; ≈ 3–4 h):** `scripts/runpod_phase2_run5.sh`,
+   - **pod run 2-5 approved in full, with Poseidon3D (12.11.2026, G-52; ≈ 3–4 h).** Archive for the pod sent in the
+     chat on 12.11.2026: `main` @ 8d728b0, code sha256 76c8ffaf0ea87cf5, models teeth3ds_v1 and main_v1 (sha256 as
+     in the registry); `env.txt` of the run must show the same. Then: `scripts/runpod_phase2_run5.sh`,
      runbook `docs/runpod_phase2_run5.md`. On the validation scans: the pipeline, drop, merge, four boundary
      settings, the one for the 600 chosen there by the lowest ASSD. On the 600: pipeline, drop, merge, the chosen
      setting. Beside it: the edge-case suite in full with the mirror augmentation (G-48's "not run" rows), the
