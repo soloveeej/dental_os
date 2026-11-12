@@ -652,6 +652,15 @@ def cmd_docs(args) -> int:
     return 0
 
 
+def cmd_annotator(args) -> int:
+    from .annotator import write_html
+
+    p = write_html(_cfg(args), args.out)
+    print(f"[ok] {p.name}: відкрийте в браузері (Chrome, Edge чи Safari) — вид знімка й файл точок відкриваються в ньому; "
+          "мережі сторінка не використовує й нічого не зберігає в браузері (docs/annotator.md)")
+    return 0
+
+
 def cmd_device_prior_check(args) -> int:
     """Л5 (етап 2, крок 3): the device prior of g on phantoms — docs/devices.md, «Перевірка на фантомах»."""
     from .validation import device_prior_check
@@ -890,6 +899,12 @@ def main(argv=None) -> int:
     p = sub.add_parser("docs", help="docs/landmarks.md і docs/measurements.md з конфігурації")
     p.add_argument("--out", default="docs")
     p.set_defaults(func=cmd_docs)
+
+    p = sub.add_parser("annotator", help="етап 2, крок 5: анотатор — одна сторінка HTML (точки, контури, мітки олив, "
+                                         "лінійка, вшитий текст), відкривається в браузері локально")
+    p.add_argument("--out", default="dentalceph_annotator.html",
+                   help="файл чи тека (за замовчуванням — dentalceph_annotator.html у поточній теці)")
+    p.set_defaults(func=cmd_annotator)
 
     p = sub.add_parser("import", help="етап 2: знеособити знімки ТРГ (нова копія за білим списком, ID зі спільної "
                                       "таблиці, маніфест) — у ceph_pending/ поруч з ids.csv до перевірки вшитого "

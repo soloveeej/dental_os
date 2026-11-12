@@ -52,10 +52,13 @@ def _num(v):
 
 
 def _not_device_export(r: dict) -> bool:
-    """Відоме відношення не з тегів цифрового експорту апарата: плівка, ТРГ з КПКТ чи масштаб, виміряний на знімку."""
+    """Відоме відношення не з тегів цифрового експорту апарата: плівка, ТРГ з КПКТ чи масштаб, виміряний на знімку
+    (крок з файлу точок). Лінійка поділками (етап 2, крок 5; у результаті — ``scale.ruler``) — не виняток: відношення
+    кроків там — з тегів (з поправкою профілю), і звірка кульок олив — та сама."""
     img, sc = r.get("image") or {}, r.get("scale") or {}
+    measured_on_image = sc.get("method") == "manual" or (sc.get("method") == "ruler" and sc.get("ruler") is None)
     return (img.get("acquisition") in ("film_scan", "film_photo", "cbct_synthetic")
-            or sc.get("method") in ("ruler", "manual") or sc.get("calibration_type") == "FIDUCIAL"
+            or measured_on_image or sc.get("calibration_type") == "FIDUCIAL"
             or any(f in (r.get("flags") or []) for f in NOT_DEVICE_EXPORT_FLAGS))
 
 

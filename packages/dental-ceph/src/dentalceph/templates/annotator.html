@@ -1,0 +1,1527 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src __SCRIPT_HASH__; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Анотатор ТРГ</title>
+<style>
+:root{--bg:#111417;--panel:#1b2026;--panel2:#222932;--line:#323b46;--text:#e7ecf1;--muted:#97a3af;--accent:#4fc3f7;
+--ok:#3ddc84;--warn:#ff9f1c;--bad:#ff5c5c;--sel:#ffd400;--ear1:#e040fb;--ear2:#ff80ab;--ruler:#c6ff00;}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:#1e4f66;border-color:#2c7da1}
+button.danger{border-color:#7a2f2f}
+button.on{background:#244a2f;border-color:var(--ok)}
+button:disabled{opacity:.45;cursor:default}
+select,input[type=text],input[type=number]{background:#0f1317;border:1px solid var(--line);border-radius:5px;padding:3px 6px}
+input[type=range]{width:100%}
+header{height:46px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:14px;margin:0 8px 0 0;font-weight:600;white-space:nowrap}
+header .case{font-weight:600;color:var(--accent)}
+header .sp{flex:1}
+#dirty{color:var(--warn);font-weight:600}
+main{display:flex;height:calc(100% - 46px - 26px)}
+aside{width:270px;flex:0 0 auto;background:var(--panel);border-right:1px solid var(--line);overflow:auto}
+aside#right{width:330px;border-right:none;border-left:1px solid var(--line)}
+#stage{flex:1;position:relative;overflow:hidden;background:#000}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#drop{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);padding:30px}
+#drop.over{background:rgba(79,195,247,.08);outline:2px dashed var(--accent);outline-offset:-12px}
+#drop .box{max-width:520px}
+#drop h2{color:var(--text);font-size:16px}
+footer{height:26px;display:flex;align-items:center;gap:16px;padding:0 12px;background:var(--panel);border-top:1px solid var(--line);color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden}
+.grp{padding:6px 10px 2px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.lm{display:flex;align-items:center;gap:8px;padding:3px 10px;cursor:pointer;border-left:3px solid transparent}
+.lm:hover{background:var(--panel2)}
+.lm.sel{background:#2a3340;border-left-color:var(--sel)}
+.lm .code{width:46px;font-weight:600}
+.lm .nm{flex:1;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;border:1px solid var(--muted);flex:0 0 auto}
+.dot.placed{background:var(--accent);border-color:var(--accent)}
+.dot.conf{background:var(--ok);border-color:var(--ok)}
+.dot.unc{background:var(--warn);border-color:var(--warn)}
+.dot.part{background:linear-gradient(90deg,var(--accent) 50%,transparent 50%);border-color:var(--accent)}
+.listtools{padding:8px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button{padding:3px 8px;font-size:12px}
+.tabs button.act{background:#2c7da1;border-color:#2c7da1}
+.pane{display:none;padding:10px 12px}
+.pane.act{display:block}
+.pane h3{font-size:14px;margin:0 0 4px}
+.pane h4{font-size:12px;margin:12px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.def{color:var(--muted);margin:2px 0 8px}
+.row{display:flex;align-items:center;gap:6px;margin:5px 0;flex-wrap:wrap}
+.row label{color:var(--muted)}
+.note{color:var(--muted);font-size:12px}
+.warn{color:var(--warn)}
+.err{color:var(--bad)}
+.okc{color:var(--ok)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:none;border-radius:0;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:none}
+.seg button.act{background:#2c7da1}
+table.mini{border-collapse:collapse;width:100%;font-size:12px}
+table.mini td,table.mini th{border-bottom:1px solid var(--line);padding:3px 4px;text-align:left}
+table.mini input{width:70px}
+.log{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;white-space:pre-wrap;color:var(--muted)}
+#msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#2b1d1d;border:1px solid var(--bad);color:#ffd9d9;padding:8px 12px;border-radius:7px;max-width:70%;display:none;z-index:5;white-space:pre-wrap}
+#msg.info{background:#1d2b22;border-color:var(--ok);color:#d9ffe6}
+#banner{position:absolute;left:12px;bottom:12px;background:rgba(43,29,29,.92);border:1px solid var(--warn);color:#ffe7c2;padding:6px 10px;border-radius:7px;display:none;z-index:4;max-width:60%}
+code.cmd{display:block;background:#0f1317;border:1px solid var(--line);border-radius:5px;padding:6px;margin:4px 0;white-space:pre-wrap;word-break:break-all;font-size:11.5px}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;font-size:11px;background:#0f1317}
+</style>
+</head>
+<body>
+<header>
+  <h1>Анотатор ТРГ</h1>
+  <span class="case" id="caseLabel">—</span>
+  <button id="btnOpen" class="primary" title="Вид знімка (…_view.png) і файл точок (…_landmarks.json); можна ще результат розрахунку чи файл областей">Відкрити файли…</button>
+  <input id="fileIn" type="file" multiple accept=".png,.json,image/png,application/json" hidden>
+  <button id="btnSave" title="Ctrl/⌘ + S">Зберегти точки</button>
+  <span id="dirty"></span>
+  <span class="sp"></span>
+  <label for="staff" class="note">Код працівника</label>
+  <input id="staff" type="text" maxlength="4" size="5" placeholder="напр. IS" autocomplete="off" spellcheck="false">
+  <button id="btnUndo" title="Ctrl/⌘ + Z">↶</button>
+  <button id="btnRedo" title="Ctrl/⌘ + Shift + Z">↷</button>
+  <button id="btnFit" title="F — увесь знімок">⤢</button>
+</header>
+<main>
+  <aside id="left">
+    <div class="listtools">
+      <div class="row"><label><input type="checkbox" id="auto" checked> після точки — до наступної</label></div>
+      <div class="row"><label><input type="checkbox" id="onlyTodo"> лише непоставлені</label></div>
+      <div class="row"><span id="progress" class="note"></span></div>
+      <div class="row"><button id="btnConfirmAll">Підтвердити всі поставлені</button></div>
+    </div>
+    <div id="lmList"></div>
+  </aside>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="drop"><div class="box">
+      <h2>Відкрийте вид знімка й файл точок</h2>
+      <p>Перетягніть сюди <b>&lt;ID&gt;_&lt;знімок&gt;_view.png</b> і <b>&lt;ID&gt;_&lt;знімок&gt;_landmarks.json</b> (заготовку з <code>dentalceph import</code> чи вже розмічений файл) — або натисніть «Відкрити файли…».</p>
+      <p class="note">Анотатор працює лише з файлами на цьому комп'ютері: нічого не надсилає в мережу й нічого не зберігає в браузері. Точки — у пікселях знімка; модуль (<code>dentalceph measure</code>) рахує все решта.</p>
+    </div></div>
+    <div id="msg"></div>
+    <div id="banner"></div>
+  </div>
+  <aside id="right">
+    <div class="tabs" id="tabs">
+      <button data-tab="point" class="act">Точка</button>
+      <button data-tab="image">Знімок і пацієнт</button>
+      <button data-tab="ear">Мітки олив</button>
+      <button data-tab="ruler">Лінійка</button>
+      <button data-tab="text">Вшитий текст</button>
+      <button data-tab="result">Розрахунок</button>
+      <button data-tab="log">Журнал</button>
+      <button data-tab="help">?</button>
+    </div>
+    <div class="pane act" id="pane-point"></div>
+    <div class="pane" id="pane-image">
+      <h3>Знімок</h3>
+      <div class="row"><label>Обличчя на знімку дивиться</label>
+        <select id="profile"><option value="">— не вказано —</option><option value="right">праворуч</option><option value="left">ліворуч</option></select></div>
+      <div class="row"><label>Звідки знімок</label>
+        <select id="acq"><option value="">— не вказано —</option><option value="digital">цифровий цефалостат</option><option value="film_scan">скан плівки</option><option value="film_photo">фото плівки</option><option value="cbct_synthetic">ТРГ з КПКТ</option></select></div>
+      <div class="note" id="imgFromTags"></div>
+      <h4>Показ (лише на екрані)</h4>
+      <div class="row"><label style="width:70px">Яскравість</label><input type="range" id="bri" min="-100" max="100" value="0"></div>
+      <div class="row"><label style="width:70px">Контраст</label><input type="range" id="con" min="-100" max="100" value="0"></div>
+      <div class="row"><label><input type="checkbox" id="inv"> негатив</label> <button id="dispReset">скинути</button></div>
+      <h3 style="margin-top:14px">Пацієнт</h3>
+      <div class="row"><label>Стать</label><select id="sex"><option value="">— не вказано —</option><option value="M">чоловіча</option><option value="F">жіноча</option></select>
+        <label>Вік, роки</label><input type="number" id="age" min="0" max="120" step="1" style="width:70px"></div>
+      <div class="row"><label>Прикус</label><select id="dent"><option value="">— не вказано —</option><option value="permanent">постійний</option><option value="mixed">змінний</option></select></div>
+      <div class="row"><label>U1</label><select id="u1"><option value="">— не вказано —</option><option value="natural">свій, закрита верхівка</option><option value="open_apex">відкрита верхівка</option><option value="crown">коронка</option><option value="implant">імплантат</option><option value="missing">немає</option></select></div>
+      <div class="note" id="patFromTags"></div>
+      <h3 style="margin-top:14px">Функціональна оклюзійна площина</h3>
+      <div class="row"><label>Премоляр FOP</label><select id="fop"><option value="">— не вказано (PM1) —</option><option value="PM1">перший премоляр</option><option value="PM2">другий премоляр</option><option value="other">інший наявний зуб</option></select></div>
+      <div class="row" id="fopTeethRow" style="display:none"><label>Зуби (FDI)</label>
+        <input type="text" id="fopUP" size="3" maxlength="2" placeholder="в. прем."><input type="text" id="fopLP" size="3" maxlength="2" placeholder="н. прем."><input type="text" id="fopUM" size="3" maxlength="2" placeholder="в. мол."><input type="text" id="fopLM" size="3" maxlength="2" placeholder="н. мол."></div>
+    </div>
+    <div class="pane" id="pane-ear">
+      <h3>Мітки вушних олив</h3>
+      <p class="def">Клацайте по краю мітки — щонайменше 6 точок, краще 12, рівномірно по колу. Перетягуйте точку, щоб виправити; <kbd>Alt</kbd> + клац по точці — видалити. Форма — для кожної мітки окремо (буває кільце в одній оливі й кулька в другій, Р13).</p>
+      <div id="earMarks"></div>
+      <p class="note">Центр, промінь і відношення кроків рахує модуль (<code>docs/ear_rods.md</code>); коло тут — лише підказка.</p>
+    </div>
+    <div class="pane" id="pane-ruler">
+      <h3>Лінійка назіон-упора</h3>
+      <p class="def">Клацайте по поділках лінійки — щонайменше дві; що більше поділок уздовж видимої частини, то точніше (з двох похибку кроку не оцінити). Значення поділки (мм, як написано на лінійці) — у таблиці. Крок і його похибку рахує модуль (клас A, З6); лінійка міряє крок уздовж себе, поперек — з відношення кроків пікселя; крок з тегів знімка, що розходиться з лінійкою понад 2 %, ховає мм (А1).</p>
+      <div class="row"><label>Крок нових поділок, мм</label><input type="number" id="rulerStep" value="10" step="0.5" style="width:70px"></div>
+      <div id="rulerTable"></div>
+      <div class="row"><button id="rulerClear" class="danger">Прибрати лінійку</button></div>
+      <div id="rulerPreview" class="note"></div>
+    </div>
+    <div class="pane" id="pane-text">
+      <h3>Вшитий текст (Р3)</h3>
+      <p class="def">Перегляньте знімок. Якщо на ньому є текст з даними пацієнта — обведіть кожну область прямокутником (тягніть мишею) і збережіть файл областей; <code>dentalceph redact … --regions</code> зафарбує їх у копії й виді. Якщо тексту немає — підтвердьте це командою <code>--no-text</code>.</p>
+      <div id="regionList"></div>
+      <div class="row"><button id="btnSaveRegions">Зберегти файл областей</button><button id="regionsClear" class="danger">Прибрати всі</button></div>
+      <h4>Команди</h4>
+      <div id="redactCmds"></div>
+    </div>
+    <div class="pane" id="pane-result">
+      <h3>Розрахунок (Л6)</h3>
+      <p class="def">Відкрийте <code>ceph/&lt;ID&gt;_&lt;знімок&gt;.json</code> з <code>dentalceph measure</code>: для Ar з одним контуром тут видно обидва положення середини з імовірностями — це розрахунок, не точка: маркер не перетягується й у файл точок не пишеться.</p>
+      <div class="row"><button id="btnOpenResult">Відкрити результат…</button><label><input type="checkbox" id="showResult" checked> показувати</label></div>
+      <input id="resultIn" type="file" accept=".json,application/json" hidden>
+      <div id="resultInfo"></div>
+    </div>
+    <div class="pane" id="pane-log">
+      <h3>Журнал дій</h3>
+      <p class="def">Підтвердження й зміни точок — з кодом працівника й порядковим номером, без дати й часу (у знеособленій теці дат немає).</p>
+      <div id="logView" class="log"></div>
+    </div>
+    <div class="pane" id="pane-help">
+      <h3>Як працювати</h3>
+      <p class="def">Виберіть точку в списку ліворуч і клацніть на знімку: клац ставить вибрану точку, поки її не поставлено (навіть біля іншої точки). Поставлену точку посуньте, перетягнувши її, чи поставте наново Shift + клацом; клац по іншій точці тоді її вибирає. Двобічні точки (Or, Po, Go, Ar, Co, U6, L6, UPM, LPM, RP, MT): «Два контури» — клацніть контур 1, потім контур 2 (робоча точка — середина); «Контури збігаються» — обидва видно, і вони одне на одному; «Один контур» — другого не видно (И4).</p>
+      <table class="mini">
+        <tr><td><kbd>N</kbd> / <kbd>P</kbd></td><td>наступна / попередня точка</td></tr>
+        <tr><td><kbd>1</kbd> / <kbd>2</kbd></td><td>контур 1 / 2 (чи мітка олив 1 / 2)</td></tr>
+        <tr><td><kbd>C</kbd></td><td>підтвердити точку</td></tr>
+        <tr><td><kbd>U</kbd></td><td>невпевнена / впевнена</td></tr>
+        <tr><td><kbd>Delete</kbd>, <kbd>Backspace</kbd></td><td>видалити точку</td></tr>
+        <tr><td><kbd>Shift</kbd> + клац</td><td>поставити вибрану точку тут (і поставлену)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>скасувати перетягування</td></tr>
+        <tr><td>колесо, <kbd>+</kbd> / <kbd>-</kbd></td><td>масштаб</td></tr>
+        <tr><td><kbd>Пробіл</kbd> + тягнути, права кнопка</td><td>посунути знімок</td></tr>
+        <tr><td><kbd>F</kbd></td><td>увесь знімок</td></tr>
+        <tr><td><kbd>Ctrl/⌘</kbd> + <kbd>Z</kbd> / + <kbd>Shift</kbd></td><td>скасувати / повторити</td></tr>
+        <tr><td><kbd>Ctrl/⌘</kbd> + <kbd>S</kbd></td><td>зберегти точки</td></tr>
+      </table>
+      <p class="note" id="versionNote"></p>
+    </div>
+  </aside>
+</main>
+<footer><span id="stCursor">—</span><span id="stZoom"></span><span id="stHint"></span></footer>
+<script id="dc-config" type="application/json">__DENTALCEPH_CONFIG__</script>
+<script>
+'use strict';
+(function () {
+const CFG = JSON.parse(document.getElementById('dc-config').textContent);
+const LM = CFG.landmarks;
+const LMI = Object.fromEntries(LM.map(l => [l.code, l]));
+const GROUP_UK = CFG.groups;
+const REASONS = CFG.reasons;
+const STAFF_RE = new RegExp(CFG.staff_code_pattern);
+const PARAMS = new URLSearchParams(location.search);
+const SAVE_MODE = PARAMS.get('save') === 'download' ? 'download' : 'auto';
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const fmt = (v, d = 1) => (v == null || !isFinite(v)) ? '—' : Number(v).toFixed(d).replace('.', ',');
+// 1 точка, 2–4 точки, 5–20 точок, 21 точка …
+const points = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'точка' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'точки' : 'точок'}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+const S = {
+  doc: null, docName: null, img: null, raw: null, off: null, W: 0, H: 0,
+  disp: {b: 0, c: 0, inv: false}, view: {z: 1, ox: 0, oy: 0}, dpr: 1,
+  sel: null, tab: 'point', contour: 0, partial: {},
+  ear: {active: 0, marks: [{pts: [], shape: 'ball'}, {pts: [], shape: 'ball'}]},
+  ruler: [], regions: [], result: null, showResult: true, resultBase: null, resultMoved: [],
+  log: [], dirty: false, dirtyRegions: false, undo: [], redo: [],
+  drag: null, pan: null, rect: null, space: false, mouse: null, by: ''
+};
+
+// ------------------------------------------------------------------ messages
+let msgTimer = null;
+function say(text, kind) {
+  const m = $('msg');
+  m.textContent = text;
+  m.className = kind === 'info' ? 'info' : '';
+  m.style.display = 'block';
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { m.style.display = 'none'; }, kind === 'info' ? 2600 : 7000);
+}
+
+// ------------------------------------------------------------------ geometry helpers
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const r3 = v => Math.round(v * 1000) / 1000;
+const pt3 = p => [r3(p[0]), r3(p[1])];
+const imgToScr = (x, y) => [x * S.view.z + S.view.ox, y * S.view.z + S.view.oy];
+const scrToImg = (x, y) => [(x - S.view.ox) / S.view.z, (y - S.view.oy) / S.view.z];
+const inImage = p => p[0] >= 0 && p[1] >= 0 && p[0] <= S.W && p[1] <= S.H;
+
+function circleFit(pts) {           // Kåsa: a preview only — the module fits the ellipse itself
+  if (pts.length < 3) return null;
+  let sx = 0, sy = 0;
+  for (const p of pts) { sx += p[0]; sy += p[1]; }
+  const cx0 = sx / pts.length, cy0 = sy / pts.length;
+  let suu = 0, svv = 0, suv = 0, suuu = 0, svvv = 0, suvv = 0, svuu = 0;
+  for (const p of pts) {
+    const u = p[0] - cx0, v = p[1] - cy0;
+    suu += u * u; svv += v * v; suv += u * v; suuu += u * u * u; svvv += v * v * v; suvv += u * v * v; svuu += v * u * u;
+  }
+  const det = suu * svv - suv * suv;
+  if (Math.abs(det) < 1e-9) return null;
+  const b1 = 0.5 * (suuu + suvv), b2 = 0.5 * (svvv + svuu);
+  const uc = (b1 * svv - b2 * suv) / det, vc = (suu * b2 - suv * b1) / det;
+  const r = Math.sqrt(uc * uc + vc * vc + (suu + svv) / pts.length);
+  return {c: [uc + cx0, vc + cy0], r};
+}
+
+// the same fit as dentalceph.measure.ruler_fit — here only a preview
+function rulerFit(ticks, aspect) {
+  if (ticks.length < 2) return {err: 'потрібні щонайменше дві поділки'};
+  const q = ticks.map(t => [t.px[0], t.px[1] * aspect]);
+  const n = q.length;
+  const m = q.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]);
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const p of q) { const dx = p[0] - m[0], dy = p[1] - m[1]; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const d = [Math.cos(th), Math.sin(th)];
+  const u = q.map(p => (p[0] - m[0]) * d[0] + (p[1] - m[1]) * d[1]);
+  const mm = ticks.map(t => Number(t.mm));
+  const span = Math.max(...u) - Math.min(...u);
+  if (!(span >= CFG.ruler_min_span_px)) return {err: 'поділки надто близько одна до одної'};
+  if (Math.max(...mm) - Math.min(...mm) <= 0) return {err: 'усі поділки мають те саме значення'};
+  const mu = u.reduce((a, b) => a + b, 0) / n, mmm = mm.reduce((a, b) => a + b, 0) / n;
+  let suu = 0, sum = 0;
+  for (let i = 0; i < n; i++) { suu += (u[i] - mu) ** 2; sum += (u[i] - mu) * (mm[i] - mmm); }
+  const sl = sum / suu, s = Math.abs(sl);
+  if (!(s > 0)) return {err: 'значення не змінюються вздовж лінійки'};
+  let rss = 0;
+  for (let i = 0; i < n; i++) rss += (mm[i] - mmm - sl * (u[i] - mu)) ** 2;
+  const sig = n >= 3 ? Math.sqrt(rss / (n - 2) / suu) / s : null;
+  return {s, rows: aspect * s, sigma: sig, n, rms: Math.sqrt(rss / n), line: {m, d, umin: Math.min(...u), umax: Math.max(...u)}};
+}
+
+// the aspect of the pixel grid the module will fit the ruler with — the same order as measure (_ruler_frame): the
+// step from the tags (with the device profile's correction, Р14), the aspect from the tags, then the ear-rod balls
+// (only the module fits those: here 1 : 1) — a preview only
+function tagAspect() {
+  if (!S.doc) return {a: 1, src: 'невідоме'};
+  const sc = S.doc.scale || {}, img = S.doc.image || {};
+  let a = null, src = null;
+  if (Array.isArray(sc.pixel_spacing_mm) && sc.pixel_spacing_mm.length === 2 && sc.pixel_spacing_mm[1] > 0) {
+    a = sc.pixel_spacing_mm[0] / sc.pixel_spacing_mm[1]; src = 'з кроку пікселя в тегах';
+  } else if (img.pixel_aspect_y_over_x && img.pixel_aspect_source !== 'ear_rod_ellipse') {
+    a = img.pixel_aspect_y_over_x; src = 'з тегів';
+  }
+  const corr = sc.pixel_aspect_correction;
+  if (a != null && corr && sc.device_profile && !['film_scan', 'film_photo', 'cbct_synthetic'].includes(img.acquisition)
+      && !['ruler', 'manual'].includes(sc.method) && sc.calibration_type !== 'FIDUCIAL') {
+    a *= corr.value; src += ', з поправкою профілю апарата (Р14)';     // rows × v and columns ÷ v both give aspect × v
+  }
+  return a == null ? {a: 1, src: 'теги його не дають — тут 1 : 1; модуль візьме кульки олив, якщо їх розмічено'} : {a, src};
+}
+
+// ------------------------------------------------------------------ state <-> file
+function emptyEar() { return [{pts: [], shape: 'ball'}, {pts: [], shape: 'ball'}]; }
+
+function loadDoc(doc, name) {
+  S.doc = clone(doc);
+  S.docName = name;
+  S.doc.landmarks = S.doc.landmarks || {};
+  for (const e of Object.values(S.doc.landmarks)) {
+    // a bilateral point given only as its two contours: its working point is their midpoint (as measure takes it)
+    if (e.px == null && e.pair_px) e.px = mid(e.pair_px[0], e.pair_px[1]);
+  }
+  S.partial = {};
+  const er = S.doc.ear_rods;
+  S.ear.marks = emptyEar();
+  if (er && Array.isArray(er.marks)) {
+    er.marks.slice(0, 2).forEach((m, i) => {
+      const sh = m.shape !== undefined ? m.shape : (er.shape !== undefined ? er.shape : null);
+      S.ear.marks[i] = {pts: (m.outline_px || []).map(p => [p[0], p[1]]), shape: sh === null ? 'unknown' : sh};
+    });
+  }
+  const ru = (S.doc.scale || {}).ruler;
+  S.ruler = ru && Array.isArray(ru.ticks) ? ru.ticks.map(t => ({px: [t.px[0], t.px[1]], mm: t.mm})) : [];
+  S.log = clone(((S.doc.review || {}).log) || []);
+  S.undo = []; S.redo = [];
+  S.dirty = false;
+  S.sel = LM[0].code;
+  S.contour = 0;
+}
+
+function nextSeq() {
+  let m = 0;
+  for (const e of S.log) if (e.seq > m) m = e.seq;
+  return Math.max(m, S.log.length) + 1;
+}
+
+function logAct(action, code, from, to, reason) {
+  const e = {seq: nextSeq(), by: STAFF_RE.test(S.by) ? S.by : null, action};
+  if (code !== undefined) e.landmark = code;
+  if (from) e.from_px = pt3(from);
+  if (to) e.to_px = pt3(to);
+  if (reason) e.reason = reason;
+  S.log.push(e);
+}
+
+function placedCodes() { return LM.map(l => l.code).filter(c => S.doc && S.doc.landmarks[c] && S.doc.landmarks[c].px); }
+
+function reviewStatus() {
+  const pl = placedCodes();
+  const conf = pl.filter(c => S.doc.landmarks[c].confirmed && S.doc.landmarks[c].status !== 'uncertain');
+  return pl.length && conf.length === pl.length ? 'confirmed' : conf.length ? 'partially_confirmed' : 'auto_unreviewed';
+}
+
+function buildDoc() {
+  const errors = [];
+  const d = clone(S.doc);
+  d.version = '1.2';
+  for (const c of Object.keys(S.partial)) errors.push(`${c}: поставлено лише контур ${S.partial[c].i + 1} — поставте другий або виберіть «Один контур»`);
+  const marks = [];
+  S.ear.marks.forEach((m, i) => {
+    if (!m.pts.length) return;
+    if (m.pts.length < CFG.ear_rods.min_points) errors.push(`Мітка олив ${i + 1}: ${points(m.pts.length)} — потрібно щонайменше ${CFG.ear_rods.min_points}`);
+    marks.push({shape: m.shape === 'unknown' ? null : m.shape, outline_px: m.pts.map(pt3)});
+  });
+  if (marks.length) {
+    const shapes = new Set(marks.map(m => m.shape));
+    d.ear_rods = {shape: shapes.size === 1 ? marks[0].shape : null, marks};
+  } else delete d.ear_rods;
+  d.scale = d.scale || {};
+  if (S.ruler.length === 1) errors.push('Лінійка: одна поділка — поставте ще хоч одну або приберіть лінійку');
+  if (S.ruler.length > 64) errors.push(`Лінійка: ${S.ruler.length} поділок — щонайбільше 64`);
+  if (S.ruler.length >= 2) {
+    if (S.ruler.some(t => !isFinite(Number(t.mm)) || t.mm === '' || t.mm === null)) errors.push('Лінійка: у кожної поділки має бути значення в мм');
+    else {
+      const f = rulerFit(S.ruler, tagAspect().a);
+      if (f.err) errors.push('Лінійка: ' + f.err);
+    }
+    d.scale.ruler = {ticks: S.ruler.map(t => ({px: pt3(t.px), mm: Number(t.mm)}))};
+  } else delete d.scale.ruler;
+  if (!Object.keys(d.scale).length) delete d.scale;
+  const lms = {};
+  for (const l of LM) if (d.landmarks[l.code]) lms[l.code] = d.landmarks[l.code];      // the order of the list
+  for (const c of Object.keys(d.landmarks)) if (!LMI[c]) lms[c] = d.landmarks[c];      // codes this build does not know
+  d.landmarks = lms;
+  d.review = Object.assign({}, d.review || {}, {status: reviewStatus(), log: clone(S.log)});
+  return {doc: d, errors};
+}
+
+// ------------------------------------------------------------------ undo
+// the document and what is selected in it (undo puts back both: the next click goes where it went before)
+function snapshot() {
+  return JSON.stringify({lm: S.doc.landmarks, partial: S.partial, ear: S.ear.marks, ruler: S.ruler, regions: S.regions,
+    log: S.log, image: S.doc.image, patient: S.doc.patient, fop: S.doc.fop_variant, fopt: S.doc.fop_teeth,
+    ui: {sel: S.sel, contour: S.contour, ear: S.ear.active}});
+}
+function restore(js) {
+  const o = JSON.parse(js);
+  S.doc.landmarks = o.lm; S.partial = o.partial; S.ear.marks = o.ear; S.ruler = o.ruler; S.regions = o.regions;
+  S.log = o.log; S.doc.image = o.image;
+  if (o.ui) { S.sel = o.ui.sel; S.contour = o.ui.contour; S.ear.active = o.ui.ear; }
+  if (o.patient === undefined) delete S.doc.patient; else S.doc.patient = o.patient;
+  if (o.fop === undefined) delete S.doc.fop_variant; else S.doc.fop_variant = o.fop;
+  if (o.fopt === undefined) delete S.doc.fop_teeth; else S.doc.fop_teeth = o.fopt;
+}
+function change(fn, opts) {
+  if (!S.doc) return;
+  const before = snapshot();
+  fn();
+  if (snapshot() === before) return;
+  S.undo.push(before);
+  if (S.undo.length > 300) S.undo.shift();
+  S.redo = [];
+  if (opts && opts.regions) S.dirtyRegions = true; else S.dirty = true;
+  refresh();
+}
+function undo() { if (!S.undo.length) return; S.redo.push(snapshot()); restore(S.undo.pop()); S.dirty = true; refresh(); }
+function redo() { if (!S.redo.length) return; S.undo.push(snapshot()); restore(S.redo.pop()); S.dirty = true; refresh(); }
+
+// ------------------------------------------------------------------ landmark edits
+function entry(code) { return S.doc.landmarks[code]; }
+function contourMode(code) {
+  const e = entry(code), l = LMI[code];
+  if (!l || !l.bilateral) return 'single';
+  if (S.partial[code] || (e && e.pair_px)) return 'pair';
+  // a placed point without pair_px: «coincident», or one contour (stated, or — in older files — not stated: the module
+  // takes it as one contour, with a flag)
+  if (e && e.px) return e.contours === 'coincident' ? 'coincident' : 'single';
+  return S.modePref[code] || 'pair';
+}
+S.modePref = {};
+
+function unconfirm(e) { if (e.confirmed) e.confirmed = false; }
+
+// К4 and Л6 are the doctor's statements: they stay in the file when the contours change so that they no longer apply
+// (measure then says so and leaves them out, and they apply again when the contours come back); the page shows why
+const oneContour = e => !!(e && e.px && !e.pair_px && e.contours !== 'coincident' && e.status !== 'uncertain');
+function k4Why() {
+  if (!oneContour(entry('Ar'))) return 'Ar зараз не з одним контуром (чи невпевнена)';
+  if (!oneContour(entry('RP'))) return 'RP зараз не з одним контуром (чи невпевнена)';
+  return null;
+}
+function l6Why(mark) {
+  if (!oneContour(entry('Ar'))) return 'Ar зараз не з одним контуром (чи невпевнена)';
+  const t = mark && entry(mark.point);
+  if (mark && !(t && t.pair_px && t.status !== 'uncertain')) return `у ${mark.point} зараз немає двох контурів (чи точка невпевнена)`;
+  return null;
+}
+
+// a point the doctor places where there was none: the doctor's, nothing of what a model said of it stays (position,
+// uncertainty, confidence, status) — only the doctor's own К4 / Л6 marks
+function freshEntry(e) {
+  const n = {source: 'manual'};
+  if (e && e.same_contour_as_ar !== undefined) n.same_contour_as_ar = e.same_contour_as_ar;
+  if (e && e.contour_continues_into) n.contour_continues_into = e.contour_continues_into;
+  return n;
+}
+
+// the selected point is still to be placed (or the other contour of its pair): a click puts it where clicked
+function awaitingPlacement(code) { const e = entry(code); return !(e && e.px) || !!S.partial[code]; }
+
+function placeAt(code, p) {
+  const l = LMI[code];
+  if (!l || needStaff()) return;
+  if (!inImage(p)) { say('Точка поза знімком — клацніть на самому знімку'); return; }
+  const mode = contourMode(code);
+  change(() => {
+    const e = entry(code);
+    if (l.bilateral && mode === 'pair') {
+      const part = S.partial[code];
+      if (e && e.pair_px && !part) {
+        const i = S.contour, old = e.px;
+        e.pair_px[i] = p;
+        e.px = mid(e.pair_px[0], e.pair_px[1]);
+        unconfirm(e); markMoved(e);
+        logAct('move', code, old, e.px);
+        S.contour = 1 - i;
+      } else if (part && part.i !== S.contour) {
+        const pair = part.i === 0 ? [part.p, p] : [p, part.p];
+        const oldPx = e && e.px ? e.px.slice() : null;
+        const ne = Object.assign(oldPx ? e : freshEntry(e), {px: mid(pair[0], pair[1]), pair_px: pair});
+        delete ne.contours;
+        if (!ne.source) ne.source = 'manual';
+        if (oldPx) markMoved(ne);
+        delete S.partial[code];
+        S.doc.landmarks[code] = ne;
+        unconfirm(ne);
+        logAct(oldPx ? 'move' : 'add', code, oldPx, ne.px);
+        S.contour = 0;
+        if (!oldPx) advance(code);
+      } else {
+        S.partial[code] = {i: S.contour, p};
+        S.contour = 1 - S.contour;
+      }
+    } else {
+      const old = e && e.px;
+      const ne = old ? e : freshEntry(e);
+      ne.px = p;
+      delete ne.pair_px;
+      // a new bilateral point: what the doctor chose (И4); a moved one keeps what it had (stated or not)
+      if (l.bilateral && !old) ne.contours = mode === 'coincident' ? 'coincident' : 'single';
+      if (!ne.source) ne.source = 'manual';
+      if (old) markMoved(ne);
+      S.doc.landmarks[code] = ne;
+      unconfirm(ne);
+      logAct(old ? 'move' : 'add', code, old || null, p);
+      if (!old) advance(code);
+    }
+  });
+}
+
+// a moved point is the doctor's: the uncertainty a model gave for it (cov_px, confidence) no longer describes it, and
+// a point from another source (a model, an import) says it was moved — an uncertain one keeps why it is uncertain
+function markMoved(e) {
+  delete e.cov_px; delete e.confidence;
+  if (e.source && e.source !== 'manual' && e.status !== 'uncertain') e.reason = 'moved_by_clinician';
+}
+
+function advance(code) {
+  if (!$('auto').checked) return;
+  const i = LM.findIndex(l => l.code === code);
+  for (let k = i + 1; k < LM.length; k++) {
+    const c = LM[k].code;
+    if (!(entry(c) && entry(c).px)) { S.pendingSel = c; return; }
+  }
+}
+
+function setMode(code, mode) {
+  const l = LMI[code];
+  if (!l || !l.bilateral) return;
+  const e = entry(code);
+  if (e && e.px && needStaff()) return;
+  S.modePref[code] = mode;
+  change(() => {
+    delete S.partial[code];
+    if (!e || !e.px) return;
+    if (mode === 'pair') {
+      // the placed point becomes contour 1; the entry stays as it is until contour 2 is placed (then — a move)
+      if (!e.pair_px) { S.partial[code] = {i: 0, p: e.px.slice()}; S.contour = 1; }
+    } else {
+      const was = e.pair_px ? 'pair' : e.contours, oldPx = e.px.slice();
+      // from two contours: the point is the contour selected now (no longer their midpoint)
+      if (e.pair_px) { e.px = (e.pair_px[S.contour] || e.px).slice(); delete e.pair_px; markMoved(e); }
+      e.contours = mode;
+      if (was !== mode) { unconfirm(e); logAct(mode === 'coincident' ? 'mark_coincident' : 'mark_single', code, was === 'pair' ? oldPx : null, e.px); }
+    }
+  });
+  refresh();          // the chosen mode of a point not yet placed is not part of the document: show it anyway
+}
+
+function deletePoint(code) {
+  const e = entry(code);
+  if (!e && !S.partial[code]) return;
+  if (e && e.px && needStaff()) return;
+  change(() => {
+    if (e && e.px) logAct('delete', code, e.px);
+    delete S.doc.landmarks[code];
+    delete S.partial[code];
+  });
+}
+
+// every action on a point goes to the journal with the staff code (a code, not a name — who it is stays in the clinic)
+function needStaff() {
+  if (STAFF_RE.test(S.by)) return false;
+  say('Спершу введіть код працівника вгорі (до 4 знаків: латинські великі літери й цифри) — дії з точками записуються в журнал з ним');
+  $('staff').focus();
+  return true;
+}
+
+function confirmPoint(code) {
+  const e = entry(code);
+  if (!e || !e.px) return;
+  if (needStaff()) return;
+  change(() => { e.confirmed = true; logAct('confirm', code); });
+}
+
+function confirmAll() {
+  if (needStaff()) return;
+  if (Object.keys(S.partial).length) { say('Спершу завершіть пари: ' + Object.keys(S.partial).join(', ')); return; }
+  // an uncertain point is not counted as confirmed (measure: confirmed_but_uncertain) — it is checked on its own
+  const unc = placedCodes().filter(c => entry(c).status === 'uncertain' && !entry(c).confirmed);
+  const todo = placedCodes().filter(c => !entry(c).confirmed && entry(c).status !== 'uncertain');
+  if (!todo.length) { say(unc.length ? `Непідтверджені лише невпевнені точки (${unc.join(', ')}) — їх підтверджують окремо` : 'Немає непідтверджених поставлених точок', 'info'); return; }
+  change(() => { for (const c of todo) { entry(c).confirmed = true; logAct('confirm_all', c); } });
+  if (unc.length) say(`Невпевнені точки (${unc.join(', ')}) не підтверджено — перевірте їх окремо`, 'info');
+}
+
+function setUncertain(code, on, reason) {
+  const e = entry(code);
+  if (!e || !e.px || needStaff()) { refresh(); return; }
+  change(() => {
+    if (on) {
+      e.status = 'uncertain'; e.reason = reason || e.reason || 'contour_unclear';
+      if (e.reason === 'moved_by_clinician') e.reason = 'contour_unclear';
+      unconfirm(e);
+      logAct('mark_uncertain', code, null, null, e.reason);
+    } else if (e.status === 'uncertain') {
+      delete e.status;
+      delete e.reason;
+      // a point of another source that the doctor moved says so again (the uncertainty's reason stood in its place)
+      if (e.source && e.source !== 'manual' && S.log.some(x => x.landmark === code && x.action === 'move')) e.reason = 'moved_by_clinician';
+      unconfirm(e);
+      logAct('mark_certain', code);
+    }
+  });
+}
+
+// ------------------------------------------------------------------ rendering
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+function resize() {
+  S.dpr = window.devicePixelRatio || 1;
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.max(1, Math.round(r.width * S.dpr));
+  cv.height = Math.max(1, Math.round(r.height * S.dpr));
+  draw();
+}
+
+function fit() {
+  if (!S.W) return;
+  const r = cv.getBoundingClientRect();
+  const z = Math.min(r.width / S.W, r.height / S.H) * 0.96;
+  S.view = {z, ox: (r.width - S.W * z) / 2, oy: (r.height - S.H * z) / 2};
+  draw();
+}
+
+function zoomAt(sx, sy, f) {
+  const z0 = S.view.z, z = Math.min(64, Math.max(0.02, z0 * f));
+  const [ix, iy] = scrToImg(sx, sy);
+  S.view = {z, ox: sx - ix * z, oy: sy - iy * z};
+  draw();
+}
+
+function applyDisplay() {
+  if (!S.raw) return;
+  const {b, c, inv} = S.disp;
+  const k = Math.tan((c / 100 + 1) * Math.PI / 4);
+  const lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) {
+    let x = (v / 255 - 0.5) * k + 0.5 + b / 200;
+    if (inv) x = 1 - x;
+    lut[v] = Math.round(Math.min(1, Math.max(0, x)) * 255);
+  }
+  const src = S.raw.data, out = new ImageData(S.W, S.H), o = out.data;
+  for (let i = 0; i < src.length; i += 4) { o[i] = lut[src[i]]; o[i + 1] = lut[src[i + 1]]; o[i + 2] = lut[src[i + 2]]; o[i + 3] = 255; }
+  S.off.getContext('2d').putImageData(out, 0, 0);
+  draw();
+}
+
+function label(text, x, y, color) {
+  ctx.font = '12px -apple-system,Segoe UI,Roboto,sans-serif';
+  ctx.lineJoin = 'round'; ctx.miterLimit = 2;          // a round outline: mitred joins spike on some glyphs
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(text, x, y);
+  ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+
+function colorOf(code) {
+  const e = entry(code);
+  if (code === S.sel) return '#ffd400';
+  if (e && e.status === 'uncertain') return '#ff9f1c';
+  if (e && e.confirmed) return '#3ddc84';
+  return '#4fc3f7';
+}
+
+function drawCircle(p, r, color, fill, dash) {
+  const [x, y] = imgToScr(p[0], p[1]);
+  ctx.beginPath(); ctx.setLineDash(dash || []); ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke(); ctx.setLineDash([]);
+  return [x, y];
+}
+
+function drawDiamond(p, r, color, fill) {
+  const [x, y] = imgToScr(p[0], p[1]);
+  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+  ctx.setLineDash(fill ? [] : [3, 2]);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke(); ctx.setLineDash([]);
+  return [x, y];
+}
+
+function draw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!S.off) return;
+  const d = S.dpr;
+  ctx.imageSmoothingEnabled = S.view.z < 2;
+  ctx.setTransform(S.view.z * d, 0, 0, S.view.z * d, S.view.ox * d, S.view.oy * d);
+  ctx.drawImage(S.off, 0, 0);
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  // redaction regions
+  for (const [i, r] of S.regions.entries()) {
+    const [x0, y0] = imgToScr(r[0], r[1]), [x1, y1] = imgToScr(r[2], r[3]);
+    ctx.fillStyle = 'rgba(255,40,40,.28)'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = '#ff5c5c'; ctx.lineWidth = 1.5; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    label(String(i + 1), x0 + 3, y0 + 13, '#ffd9d9');
+  }
+  if (S.rect) {
+    const [x0, y0] = imgToScr(S.rect.a[0], S.rect.a[1]), [x1, y1] = imgToScr(S.rect.b[0], S.rect.b[1]);
+    ctx.strokeStyle = '#ff5c5c'; ctx.setLineDash([4, 3]); ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); ctx.setLineDash([]);
+  }
+  // ruler
+  if (S.ruler.length) {
+    const f = S.ruler.length >= 2 ? rulerFit(S.ruler, tagAspect().a) : null;
+    if (f && !f.err) {
+      const a = tagAspect().a, L = f.line;
+      const p0 = [L.m[0] + L.d[0] * L.umin, (L.m[1] + L.d[1] * L.umin) / a], p1 = [L.m[0] + L.d[0] * L.umax, (L.m[1] + L.d[1] * L.umax) / a];
+      const [x0, y0] = imgToScr(p0[0], p0[1]), [x1, y1] = imgToScr(p1[0], p1[1]);
+      ctx.strokeStyle = 'rgba(198,255,0,.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    }
+    for (const t of S.ruler) {
+      const [x, y] = imgToScr(t.px[0], t.px[1]);
+      ctx.strokeStyle = '#c6ff00'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.stroke();
+      label(`${fmt(t.mm, 1)} мм`, x + 8, y - 6, '#c6ff00');
+    }
+  }
+  // ear-rod marks
+  S.ear.marks.forEach((m, i) => {
+    const col = i === 0 ? '#e040fb' : '#ff80ab';
+    const c = circleFit(m.pts);
+    if (c) {
+      const [cx, cy] = imgToScr(c.c[0], c.c[1]);
+      ctx.beginPath(); ctx.setLineDash([5, 4]); ctx.arc(cx, cy, c.r * S.view.z, 0, Math.PI * 2);
+      ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const p of m.pts) drawCircle(p, 3.5, col, (S.tab === 'ear' && S.ear.active === i) ? col : null);
+    if (m.pts.length) {
+      const [x, y] = imgToScr(m.pts[0][0], m.pts[0][1]);
+      label(`мітка ${i + 1}`, x + 7, y - 7, col);
+    }
+  });
+  // the module's calculation (Л6): never draggable, never saved
+  if (S.result && S.showResult) drawResult();
+  // landmarks
+  for (const l of LM) {
+    const c = l.code, e = entry(c), col = colorOf(c);
+    const part = S.partial[c];
+    if (part) {
+      const [x, y] = drawCircle(part.p, 4, col);
+      label(`${c} · ${part.i + 1}`, x + 7, y - 7, col);
+      continue;
+    }
+    if (!e || !e.px) continue;
+    if (e.pair_px) {
+      const [ax, ay] = imgToScr(e.pair_px[0][0], e.pair_px[0][1]), [bx, by] = imgToScr(e.pair_px[1][0], e.pair_px[1][1]);
+      ctx.beginPath(); ctx.setLineDash([4, 3]); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+      drawCircle(e.pair_px[0], 3.5, col); drawCircle(e.pair_px[1], 3.5, col);
+      label('1', ax + 5, ay + 13, col); label('2', bx + 5, by + 13, col);
+      const [x, y] = drawCircle(e.px, 2.5, col, col);
+      label(c, x + 7, y - 7, col);
+    } else {
+      const [x, y] = drawCircle(e.px, 5, col);
+      if (e.contours === 'coincident') drawCircle(e.px, 8, col);
+      ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.lineTo(x + 2, y); ctx.moveTo(x, y - 2); ctx.lineTo(x, y + 2); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.stroke();
+      label(c, x + 8, y - 8, col);
+    }
+  }
+  $('stZoom').textContent = `масштаб ${Math.round(S.view.z * 100)} %`;
+}
+
+const SIDE_UK = {visible_posterior: 'видно задній', visible_anterior: 'видно передній', visible_plus: 'бік +', visible_minus: 'бік −'};
+
+// what the module's calculation depends on: the document as it would be saved, without the review (the journal and
+// the confirmations change no marker)
+function calcState() {
+  const {doc} = buildDoc();
+  delete doc.review;
+  for (const e of Object.values(doc.landmarks || {})) delete e.confirmed;
+  return JSON.stringify(doc);
+}
+
+// a result opened with points elsewhere than in the open file is of another state of the file
+function pxMismatch(R) {
+  const changed = [];
+  for (const c of Object.keys(R.landmarks || {})) {
+    const r = R.landmarks[c], e = entry(c);
+    if (!e || !isPt(e.px) || !r || !isPt(r.px) || dist(e.px, r.px) > 0.01) changed.push(c);
+  }
+  for (const c of placedCodes()) if (!(R.landmarks || {})[c] && !changed.includes(c)) changed.push(c);
+  return changed;
+}
+
+// after it is opened, any change that reaches the calculation (points, contours, К4, Л6, ear-rod marks, the ruler,
+// the image and patient fields) makes its markers stale; undoing back to that state makes them current again
+function resultStale() {
+  if (!S.result || !S.doc) return null;
+  if (S.resultBase === null) return S.resultMoved;
+  const now = calcState();
+  if (now === S.resultBase) return [];
+  const a = JSON.parse(S.resultBase).landmarks || {}, b = JSON.parse(now).landmarks || {};
+  const ch = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(c => JSON.stringify(a[c]) !== JSON.stringify(b[c]));
+  return ch.length ? ch : ['мітки олив, лінійка чи дані знімка'];
+}
+
+function drawResult() {
+  const R = S.result;
+  for (const [c, ent] of Object.entries(R.doubling || {})) {
+    if (!ent || !ent.sides) continue;
+    for (const [nm, s] of Object.entries(ent.sides)) {
+      if (!s || !isPt(s.midpoint_px)) continue;
+      const [x, y] = drawDiamond(s.midpoint_px, 6, '#ffffff');
+      label(`${c}: середина — розрахунок (${SIDE_UK[nm] || nm}) ${s.probability == null ? '' : fmt(s.probability, 2)}`, x + 9, y + 4, '#ffffff');
+    }
+    if (ent.midpoint_estimate && isPt(ent.midpoint_estimate.px)) drawDiamond(ent.midpoint_estimate.px, 4, '#ffffff', '#ffffff');
+  }
+  const er = R.ear_rods;
+  if (er && isPt(er.central_ray_px) && er.central_ray_used) {
+    const [x, y] = imgToScr(er.central_ray_px[0], er.central_ray_px[1]);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+    ctx.beginPath(); ctx.moveTo(x - 14, y); ctx.lineTo(x + 14, y); ctx.moveTo(x, y - 14); ctx.lineTo(x, y + 14); ctx.stroke(); ctx.setLineDash([]);
+    label('промінь (мітки олив) — розрахунок', x + 10, y + 16, '#ffffff');
+  }
+}
+
+// ------------------------------------------------------------------ hit testing & mouse
+function hit(sx, sy) {
+  const near = (p, extra) => { const [x, y] = imgToScr(p[0], p[1]); const dd = Math.hypot(x - sx, y - sy); return dd <= 9 ? Object.assign({dd}, extra) : null; };
+  let best = null;
+  const take = h => { if (h && (!best || h.dd < best.dd)) best = h; };
+  if (S.tab === 'ear') S.ear.marks.forEach((m, i) => m.pts.forEach((p, j) => take(near(p, {kind: 'ear', i, j}))));
+  else if (S.tab === 'ruler') S.ruler.forEach((t, j) => take(near(t.px, {kind: 'tick', j})));
+  else if (S.tab === 'text') {
+    S.regions.forEach((r, j) => { take(near([r[0], r[1]], {kind: 'reg', j, k: 0})); take(near([r[2], r[3]], {kind: 'reg', j, k: 1})); });
+  } else {
+    for (const l of LM) {
+      const c = l.code, e = entry(c);
+      if (S.partial[c]) take(near(S.partial[c].p, {kind: 'partial', code: c}));
+      if (!e || !e.px) continue;
+      if (e.pair_px) { take(near(e.pair_px[0], {kind: 'pair', code: c, i: 0})); take(near(e.pair_px[1], {kind: 'pair', code: c, i: 1})); }
+      else take(near(e.px, {kind: 'lm', code: c}));
+    }
+  }
+  return best;
+}
+
+function rel(ev) { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+
+// a region of whole pixels inside the frame: [x0, y0, x1, y1], x1 and y1 exclusive (schema/redaction.schema.json)
+function normRect(r) {
+  const x0 = Math.max(0, Math.min(r[0], r[2])), x1 = Math.min(S.W, Math.max(r[0], r[2]));
+  const y0 = Math.max(0, Math.min(r[1], r[3])), y1 = Math.min(S.H, Math.max(r[1], r[3]));
+  return [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)];
+}
+
+cv.addEventListener('contextmenu', ev => ev.preventDefault());
+cv.addEventListener('mousedown', ev => {
+  if (!S.doc) return;
+  // a canvas takes no focus: without this the field typed in last (the staff code, a ruler value) would keep it and
+  // get the keys meant for the shortcuts
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  const [sx, sy] = rel(ev);
+  if (ev.button === 1 || ev.button === 2 || S.space) { S.pan = {sx, sy, ox: S.view.ox, oy: S.view.oy}; ev.preventDefault(); return; }
+  if (ev.button !== 0) return;
+  const p = scrToImg(sx, sy);
+  const h = hit(sx, sy);
+  if (h && ev.altKey) {
+    if (h.kind === 'ear') change(() => S.ear.marks[h.i].pts.splice(h.j, 1));
+    else if (h.kind === 'tick') change(() => S.ruler.splice(h.j, 1));
+    else if (h.kind === 'reg') change(() => S.regions.splice(h.j, 1), {regions: true});
+    return;
+  }
+  if (h) {
+    // a press on a point: a drag (from 3 screen pixels, keeping the offset to the cursor) moves it; a click — on
+    // release: puts the selected point here while it is still to be placed (a point close by must not take that click,
+    // nor be moved by the next), else selects the point clicked
+    S.drag = {h, start: p, orig: hitPos(h), sx, sy, before: snapshot(), moved: false, shift: ev.shiftKey,
+      noStaff: (h.kind === 'lm' || h.kind === 'pair') && !STAFF_RE.test(S.by)};
+    return;
+  }
+  if (S.tab === 'ear') {
+    if (!inImage(p)) return;
+    change(() => S.ear.marks[S.ear.active].pts.push(p));
+  } else if (S.tab === 'ruler') {
+    if (!inImage(p)) return;
+    const step = Number($('rulerStep').value) || 10;
+    const last = S.ruler.length ? Number(S.ruler[S.ruler.length - 1].mm) : null;
+    change(() => S.ruler.push({px: p, mm: last == null || !isFinite(last) ? 0 : last + step}));
+  } else if (S.tab === 'text') {
+    if (!inImage(p)) return;
+    S.rect = {a: p, b: p};
+  } else if (S.tab === 'point' && S.sel) {
+    if (awaitingPlacement(S.sel) || ev.shiftKey) placeHere(S.sel, p);
+    else say(`${S.sel} уже поставлено: щоб посунути — перетягніть точку, щоб поставити наново тут — Shift + клац`, 'info');
+  } else if (S.sel) {
+    say('Щоб ставити точки, відкрийте вкладку «Точка» (чи виберіть точку в списку ліворуч)', 'info');
+  }
+});
+
+function placeHere(code, p) {
+  placeAt(code, p);
+  if (S.pendingSel) { select(S.pendingSel); S.pendingSel = null; }
+}
+
+function hitPos(h) {
+  if (h.kind === 'ear') return S.ear.marks[h.i].pts[h.j].slice();
+  if (h.kind === 'tick') return S.ruler[h.j].px.slice();
+  if (h.kind === 'reg') { const r = S.regions[h.j]; return h.k === 0 ? [r[0], r[1]] : [r[2], r[3]]; }
+  if (h.kind === 'partial') return S.partial[h.code].p.slice();
+  if (h.kind === 'pair') return entry(h.code).pair_px[h.i].slice();
+  return entry(h.code).px.slice();
+}
+
+window.addEventListener('mousemove', ev => {
+  if (!S.doc) return;
+  const [sx, sy] = rel(ev);
+  const p = scrToImg(sx, sy);
+  S.mouse = p;
+  // the button was released outside the window: finish what it was doing
+  if ((S.drag || S.pan || S.rect) && ev.buttons === 0) { endPointer(); return; }
+  $('stCursor').textContent = inImage(p) ? `x ${fmt(p[0], 1)}  y ${fmt(p[1], 1)} пікс.` : '—';
+  if (S.pan) { S.view.ox = S.pan.ox + sx - S.pan.sx; S.view.oy = S.pan.oy + sy - S.pan.sy; draw(); return; }
+  if (S.rect) { S.rect.b = [Math.min(S.W, Math.max(0, p[0])), Math.min(S.H, Math.max(0, p[1]))]; draw(); return; }
+  if (!S.drag) return;
+  if (!S.drag.moved && Math.hypot(sx - S.drag.sx, sy - S.drag.sy) < 3) return;
+  if (S.drag.noStaff) { S.drag = null; needStaff(); return; }
+  if (!S.drag.moved && S.drag.h.code && S.drag.h.code !== S.sel) select(S.drag.h.code, S.drag.h.kind === 'pair' ? S.drag.h.i : undefined);
+  const o = S.drag.orig, st = S.drag.start;
+  const q = [Math.min(S.W, Math.max(0, o[0] + p[0] - st[0])), Math.min(S.H, Math.max(0, o[1] + p[1] - st[1]))];
+  const h = S.drag.h;
+  S.drag.moved = true;
+  if (h.kind === 'ear') S.ear.marks[h.i].pts[h.j] = q;
+  else if (h.kind === 'tick') S.ruler[h.j].px = q;
+  else if (h.kind === 'reg') {
+    const r = S.regions[h.j];
+    if (h.k === 0) { r[0] = Math.round(q[0]); r[1] = Math.round(q[1]); } else { r[2] = Math.round(q[0]); r[3] = Math.round(q[1]); }
+  } else if (h.kind === 'partial') S.partial[h.code].p = q;
+  else if (h.kind === 'pair') { const e = entry(h.code); e.pair_px[h.i] = q; e.px = mid(e.pair_px[0], e.pair_px[1]); }
+  else if (h.kind === 'lm') entry(h.code).px = q;
+  draw();
+});
+
+window.addEventListener('mouseup', () => endPointer());
+
+function endPointer() {
+  if (S.pan) { S.pan = null; return; }
+  if (S.rect) {
+    const a = S.rect.a, b = S.rect.b;
+    S.rect = null;
+    const r = normRect([a[0], a[1], b[0], b[1]]);
+    if (r[2] - r[0] >= 2 && r[3] - r[1] >= 2) change(() => S.regions.push(r), {regions: true});
+    else draw();
+    return;
+  }
+  if (!S.drag) return;
+  const d = S.drag; S.drag = null;
+  if (!d.moved) {
+    const h = d.h, sel = S.sel;
+    if (!h.code) return;                                 // a click on a mark, a tick or a corner: nothing
+    if (S.tab === 'point' && sel && h.code !== sel && (d.shift || awaitingPlacement(sel))) placeHere(sel, d.start);
+    else select(h.code, h.kind === 'pair' ? h.i : undefined);
+    return;
+  }
+  const after = snapshot();
+  const h = d.h;
+  // record the move against the state before the drag
+  const now = JSON.parse(after);
+  restore(d.before);
+  change(() => {
+    S.doc.landmarks = now.lm; S.partial = now.partial; S.ear.marks = now.ear; S.ruler = now.ruler;
+    S.sel = now.ui.sel; S.contour = now.ui.contour;
+    S.regions = now.regions.map(normRect).filter(r => r[2] > r[0] && r[3] > r[1]);
+    if (h.code && (h.kind === 'lm' || h.kind === 'pair')) {
+      const e = entry(h.code), before = JSON.parse(d.before).lm[h.code];
+      unconfirm(e); markMoved(e);
+      logAct('move', h.code, before && before.px, e.px);
+    }
+  }, {regions: h.kind === 'reg'});
+}
+
+// Esc during a drag puts everything back as it was before it (the drag moves things before it is recorded)
+function cancelPointer() {
+  if (S.drag && S.drag.moved) restore(S.drag.before);
+  S.drag = null; S.rect = null; S.pan = null;
+  refresh();
+}
+
+cv.addEventListener('wheel', ev => {
+  if (!S.doc) return;
+  ev.preventDefault();
+  const [sx, sy] = rel(ev);
+  if (ev.shiftKey) { S.view.ox -= ev.deltaX || ev.deltaY; draw(); return; }
+  zoomAt(sx, sy, Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015)));
+}, {passive: false});
+
+// ------------------------------------------------------------------ keyboard
+// shortcuts by the physical key (ev.code): they work in any keyboard layout, the Ukrainian one too
+window.addEventListener('keydown', ev => {
+  if (S.drag || S.rect || S.pan) {                       // a drag in progress: Esc cancels it, every other key waits
+    if (ev.key === 'Escape') cancelPointer();
+    ev.preventDefault();
+    return;
+  }
+  const tag = (ev.target && ev.target.tagName) || '';
+  const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(tag) && ev.target.type !== 'checkbox' && ev.target.type !== 'range';
+  const mod = ev.ctrlKey || ev.metaKey;
+  const code = ev.code || '';
+  if (mod && code === 'KeyS') { ev.preventDefault(); savePoints(); return; }
+  if (typing) return;
+  if (mod && code === 'KeyZ') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+  if (mod && code === 'KeyY') { ev.preventDefault(); redo(); return; }
+  if (mod) return;
+  if (code === 'Space') { S.space = true; ev.preventDefault(); return; }
+  if (!S.doc) return;
+  if (code === 'KeyN' || ev.key === 'ArrowDown') { step(1); ev.preventDefault(); }
+  else if (code === 'KeyP' || ev.key === 'ArrowUp') { step(-1); ev.preventDefault(); }
+  else if (code === 'KeyF' || code === 'Digit0' || code === 'Numpad0') fit();
+  else if (code === 'Equal' || code === 'NumpadAdd') { const r = cv.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25); }
+  else if (code === 'Minus' || code === 'NumpadSubtract') { const r = cv.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 0.8); }
+  else if (['Digit1', 'Digit2', 'Numpad1', 'Numpad2'].includes(code)) {
+    const i = code.endsWith('1') ? 0 : 1;
+    if (S.tab === 'ear') { S.ear.active = i; refresh(); } else { S.contour = i; refresh(); }
+  } else if (code === 'KeyC' && S.sel) confirmPoint(S.sel);
+  else if (code === 'KeyU' && S.sel) { const e = entry(S.sel); if (e && e.px) setUncertain(S.sel, e.status !== 'uncertain'); }
+  else if ((ev.key === 'Delete' || ev.key === 'Backspace') && S.sel && S.tab === 'point') { deletePoint(S.sel); ev.preventDefault(); }
+  else if (ev.key === 'Escape') cancelPointer();
+});
+window.addEventListener('keyup', ev => { if (ev.code === 'Space') S.space = false; });
+
+function step(dir) {
+  const i = LM.findIndex(l => l.code === S.sel);
+  const n = LM.length;
+  select(LM[(i + dir + n) % n].code);
+}
+
+// ------------------------------------------------------------------ panels
+function select(code, contour) {
+  S.sel = code;
+  if (contour !== undefined) S.contour = contour;
+  else {
+    const part = S.partial[code];
+    S.contour = part ? 1 - part.i : 0;
+  }
+  setTab('point');
+  refresh();
+}
+
+function setTab(t) {
+  S.tab = t;
+  for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('act', b.dataset.tab === t);
+  for (const p of document.querySelectorAll('.pane')) p.classList.toggle('act', p.id === 'pane-' + t);
+  const hints = {point: 'клац — поставити вибрану точку (поставлену — Shift + клац); тягніть точку, щоб посунути; клац по точці — вибрати', ear: 'клац — точка контуру мітки олив; Alt + клац — видалити',
+    ruler: 'клац — поділка лінійки; Alt + клац — видалити', text: 'тягніть — область вшитого тексту; Alt + клац по куту — видалити'};
+  $('stHint').textContent = hints[t] || '';
+  draw();
+}
+
+function statusDot(code) {
+  const e = entry(code);
+  if (S.partial[code]) return 'part';
+  if (!e || !e.px) return '';
+  if (e.status === 'uncertain') return 'unc';
+  if (e.confirmed) return 'conf';
+  return 'placed';
+}
+
+function renderList() {
+  const only = $('onlyTodo').checked;
+  let html = '', grp = null;
+  for (const l of LM) {
+    const st = statusDot(l.code);
+    if (only && st && st !== 'part') continue;
+    if (l.group !== grp) { grp = l.group; html += `<div class="grp">${esc(GROUP_UK[grp] || grp)}</div>`; }
+    html += `<div class="lm${l.code === S.sel ? ' sel' : ''}" data-code="${esc(l.code)}"><span class="dot ${st}"></span><span class="code">${esc(l.code)}</span><span class="nm">${esc(l.name_uk)}${l.bilateral ? ' · двобічна' : ''}</span></div>`;
+  }
+  $('lmList').innerHTML = html;
+  const cur = $('lmList').querySelector('.lm.sel');
+  if (cur) cur.scrollIntoView({block: 'nearest'});
+  const pl = placedCodes();
+  const conf = pl.filter(c => entry(c).confirmed).length;
+  $('progress').textContent = `поставлено ${pl.length} з ${LM.length}, підтверджено ${conf}`;
+}
+
+function renderPoint() {
+  const p = $('pane-point');
+  const code = S.sel;
+  if (!S.doc || !code) { p.innerHTML = '<p class="note">Відкрийте файли.</p>'; return; }
+  const l = LMI[code], e = entry(code), part = S.partial[code];
+  const mode = contourMode(code);
+  let h = `<h3>${esc(code)} — ${esc(l.name_uk)}</h3><p class="def">${esc(l.definition_uk || '')}${l.verify ? ' <span class="note">(визначення ще чекає звірки — verify)</span>' : ''}</p>`;
+  if (l.note_uk) h += `<p class="note">${esc(l.note_uk)}</p>`;
+  if (l.bilateral) {
+    h += `<div class="row"><span class="seg">` +
+      [['pair', 'Два контури'], ['single', 'Один контур'], ['coincident', 'Контури збігаються']].map(([m, t]) =>
+        `<button data-mode="${m}" class="${mode === m ? 'act' : ''}">${t}</button>`).join('') + `</span></div>`;
+    h += `<p class="note">${mode === 'pair' ? 'Робоча точка — середина двох контурів.' : mode === 'single' ? 'Другого контуру не видно (И4): подвоєння передбачає модуль.' : 'Обидва контури видно, і вони збігаються (пара з розходженням ≈ 0, И4).'}</p>`;
+    if (mode === 'single' && e && e.px && !e.pair_px && !e.contours) {
+      h += `<p class="warn">У файлі не сказано, чи видно другий контур: модуль вважає «Один контур» з позначкою. Виберіть, як на знімку.</p>`;
+    }
+    if (mode === 'pair') {
+      h += `<div class="row"><span class="seg">${[0, 1].map(i => `<button data-contour="${i}" class="${S.contour === i ? 'act' : ''}">Контур ${i + 1}${(e && e.pair_px) || (part && part.i === i) ? ' ✓' : ''}</button>`).join('')}</span><span class="note">${awaitingPlacement(code) ? `клац ставить контур ${S.contour + 1}` : `Shift + клац ставить контур ${S.contour + 1} наново`}</span></div>`;
+    }
+  }
+  if (part) h += `<p class="warn">Поставлено лише контур ${part.i + 1} — клацніть контур ${2 - part.i}.</p>`;
+  if (e && e.px) {
+    h += `<div class="row"><span class="note">x ${fmt(e.px[0], 1)}, y ${fmt(e.px[1], 1)} пікс.${e.source && e.source !== 'manual' ? ' · джерело: ' + esc(e.source) : ''}</span></div>`;
+    h += `<div class="row"><label><input type="checkbox" id="unc" ${e.status === 'uncertain' ? 'checked' : ''}> невпевнена</label>
+      <select id="uncReason" ${e.status === 'uncertain' ? '' : 'disabled'}>${REASONS.map(([v, t]) => `<option value="${v}" ${e.reason === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`;
+    h += `<div class="row"><button id="btnConfirm" class="${e.confirmed ? 'on' : ''}">${e.confirmed ? '✓ підтверджено' : 'Підтвердити (C)'}</button><button id="btnDel" class="danger">Видалити</button></div>`;
+    if (e.confirmed && e.status === 'uncertain') h += `<p class="note">Невпевнену точку measure не рахує підтвердженою (позначка confirmed_but_uncertain): зніміть «невпевнена», якщо контур зрозумілий.</p>`;
+  } else if (!part) {
+    h += `<p class="note">Не поставлено — клацніть на знімку.</p>`;
+  }
+  // К4 — shown where it applies, and wherever it was given (then with why it does not apply now)
+  if (code === 'RP' && e && e.px) {
+    const why = k4Why(), v = e.same_contour_as_ar === undefined ? '' : String(e.same_contour_as_ar);
+    if (!why || v !== '') {
+      h += `<h4>Ar і RP (К4)</h4><div class="row"><select id="k4"><option value="" ${v === '' ? 'selected' : ''}>— не вказано (вважається той самий) —</option><option value="true" ${v === 'true' ? 'selected' : ''}>той самий контур (суцільна лінія від виростка до кута)</option><option value="false" ${v === 'false' ? 'selected' : ''}>різні контури (RP — іншого боку, ніж Ar)</option></select></div>`;
+      if (why) h += `<p class="warn">Позначка зараз не діє: ${esc(why)} — measure її не врахує (у файлі вона лишається; щоб прибрати — «не вказано»).</p>`;
+    }
+  }
+  // Л6 — the same
+  if (code === 'Ar' && e && e.px) {
+    const mark = e.contour_continues_into, why = l6Why(mark);
+    if (!why || mark) {
+      const cur = mark ? `${mark.point}:${mark.contour}` : '';
+      const opts = (CFG.continuation_points || []).filter(c => (entry(c) && entry(c).pair_px) || (mark && mark.point === c));
+      h += `<h4>Контур Ar переходить у (Л6)</h4>`;
+      if (!opts.length) h += `<p class="note">Поставте ${esc((CFG.continuation_points || []).join(' чи '))} двома контурами — тоді можна вказати, у котрий з них переходить контур Ar (це визначає бік Ar).</p>`;
+      else {
+        h += `<div class="row"><select id="l6"><option value="">— не вказано —</option>`;
+        for (const c of opts) for (const [k, t] of [['posterior', 'задній'], ['anterior', 'передній']]) {
+          const v = `${c}:${k}`;
+          h += `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${t} контур ${esc(c)}</option>`;
+        }
+        h += `</select></div><p class="note">Задній — далі назад уздовж FH. Позначка визначає бік Ar прямо, а не лише ймовірностями (модуль перевіряє, чи вона можлива).</p>`;
+        if (why) h += `<p class="warn">Позначка зараз не діє: ${esc(why)} — measure її не врахує (у файлі вона лишається; щоб прибрати — «не вказано»).</p>`;
+      }
+    }
+  }
+  // the module's calculation for this point
+  const R = S.result && S.result.doubling && S.result.doubling[code];
+  if (R && R.sides) {
+    h += `<h4>Розрахунок (Л6)</h4><table class="mini">` + Object.entries(R.sides).map(([nm, s]) =>
+      `<tr><td>${esc(SIDE_UK[nm] || nm)}</td><td>імовірність ${s.probability == null ? '—' : fmt(s.probability, 2)}</td></tr>`).join('') + `</table>`;
+  }
+  p.innerHTML = h;
+  for (const b of p.querySelectorAll('[data-mode]')) b.onclick = () => setMode(code, b.dataset.mode);
+  for (const b of p.querySelectorAll('[data-contour]')) b.onclick = () => { S.contour = Number(b.dataset.contour); refresh(); };
+  if ($('unc')) $('unc').onchange = ev => setUncertain(code, ev.target.checked, $('uncReason').value);
+  if ($('uncReason')) $('uncReason').onchange = ev => {
+    const en = entry(code);
+    if (needStaff()) { refresh(); return; }
+    change(() => { en.reason = ev.target.value; logAct('mark_uncertain', code, null, null, en.reason); });
+  };
+  if ($('btnConfirm')) $('btnConfirm').onclick = () => confirmPoint(code);
+  if ($('btnDel')) $('btnDel').onclick = () => deletePoint(code);
+  if ($('k4')) $('k4').onchange = ev => change(() => { const en = entry('RP'); if (ev.target.value === '') delete en.same_contour_as_ar; else en.same_contour_as_ar = ev.target.value === 'true'; unconfirm(en); });
+  if ($('l6')) $('l6').onchange = ev => change(() => {
+    const en = entry('Ar');
+    if (!ev.target.value) delete en.contour_continues_into;
+    else { const [pt, ct] = ev.target.value.split(':'); en.contour_continues_into = {point: pt, contour: ct}; }
+    unconfirm(en);
+  });
+}
+
+function renderImage() {
+  if (!S.doc) return;
+  const img = S.doc.image || {}, pat = S.doc.patient || {};
+  $('profile').value = img.profile || '';
+  $('acq').value = img.acquisition || '';
+  $('sex').value = pat.sex || '';
+  $('age').value = pat.age_years == null ? '' : pat.age_years;
+  $('dent').value = pat.dentition || '';
+  $('u1').value = pat.u1_status || '';
+  $('fop').value = S.doc.fop_variant || '';
+  $('fopTeethRow').style.display = S.doc.fop_variant === 'other' ? 'flex' : 'none';
+  const ft = S.doc.fop_teeth || {};
+  $('fopUP').value = ft.upper_premolar || ''; $('fopLP').value = ft.lower_premolar || '';
+  $('fopUM').value = ft.upper_molar || ''; $('fopLM').value = ft.lower_molar || '';
+  const o = S.orig || {};
+  $('imgFromTags').textContent = `З заготовки: профіль — ${o.profile || 'не вказано'}, джерело — ${o.acquisition || 'не вказано'}. Що вписано з тегів, лікар бачить і може виправити (Р4).`;
+  $('patFromTags').textContent = `З заготовки (теги DICOM): стать — ${o.sex || 'не вказано'}, вік — ${o.age == null ? 'не вказано' : fmt(o.age, 1)}; виправте, якщо теги помиляються (Р9).`;
+}
+
+function setImageField(key, val) {
+  change(() => { S.doc.image = S.doc.image || {}; if (val === '' || val == null) delete S.doc.image[key]; else S.doc.image[key] = val; });
+}
+function setPatient(key, val) {
+  change(() => {
+    const p = S.doc.patient = S.doc.patient || {};
+    if (val === '' || val == null) delete p[key]; else p[key] = val;
+    if (!Object.keys(p).length) delete S.doc.patient;
+  });
+}
+
+function renderEar() {
+  const box = $('earMarks');
+  let h = '';
+  S.ear.marks.forEach((m, i) => {
+    const n = m.pts.length, ok = n >= CFG.ear_rods.min_points;
+    h += `<div class="row"><button data-ear="${i}" class="${S.ear.active === i ? 'act on' : ''}">Мітка ${i + 1}</button>
+      <select data-shape="${i}"><option value="ball" ${m.shape === 'ball' ? 'selected' : ''}>кулька</option><option value="ring" ${m.shape === 'ring' ? 'selected' : ''}>кільце</option><option value="unknown" ${m.shape === 'unknown' ? 'selected' : ''}>не знаю</option></select>
+      <span class="${n === 0 ? 'note' : ok ? 'okc' : 'warn'}">${points(n)}${n && !ok ? ` (потрібно ≥ ${CFG.ear_rods.min_points})` : n >= CFG.ear_rods.recommended_points ? ' ✓' : n ? ` (краще ${CFG.ear_rods.recommended_points})` : ''}</span>
+      <button data-earclear="${i}" class="danger" ${n ? '' : 'disabled'}>Прибрати</button></div>`;
+  });
+  box.innerHTML = h;
+  for (const b of box.querySelectorAll('[data-ear]')) b.onclick = () => { S.ear.active = Number(b.dataset.ear); refresh(); };
+  for (const s of box.querySelectorAll('[data-shape]')) s.onchange = ev => change(() => { S.ear.marks[Number(s.dataset.shape)].shape = ev.target.value; });
+  for (const b of box.querySelectorAll('[data-earclear]')) b.onclick = () => change(() => { S.ear.marks[Number(b.dataset.earclear)].pts = []; });
+}
+
+function renderRuler() {
+  let h = '';
+  if (S.ruler.length) {
+    h += '<table class="mini"><tr><th>#</th><th>мм</th><th>x, y пікс.</th><th></th></tr>';
+    S.ruler.forEach((t, j) => {
+      h += `<tr><td>${j + 1}</td><td><input type="number" step="0.5" data-tick="${j}" value="${esc(t.mm)}"></td><td>${fmt(t.px[0], 1)}, ${fmt(t.px[1], 1)}</td><td><button data-tickdel="${j}" class="danger">×</button></td></tr>`;
+    });
+    h += '</table>';
+  } else h = '<p class="note">Поділок ще немає.</p>';
+  $('rulerTable').innerHTML = h;
+  for (const inp of $('rulerTable').querySelectorAll('[data-tick]')) inp.onchange = ev => change(() => { const v = ev.target.value; S.ruler[Number(inp.dataset.tick)].mm = v === '' ? null : Number(v); });
+  for (const b of $('rulerTable').querySelectorAll('[data-tickdel]')) b.onclick = () => change(() => S.ruler.splice(Number(b.dataset.tickdel), 1));
+  const ta = tagAspect();
+  let pv = `Відношення кроків для лінійки: ${fmt(ta.a, 4)} (${esc(ta.src)}).`;
+  if (S.ruler.length >= 2) {
+    const f = rulerFit(S.ruler, ta.a);
+    pv += f.err ? ` <span class="err">${esc(f.err)}</span>` : ` Орієнтовно: ${fmt(f.s, 4)} мм на піксель по стовпцях, ${fmt(f.rows, 4)} по рядках` +
+      (f.sigma == null ? ' (σ — лише з трьох поділок)' : `, σ ${fmt(f.sigma * 100, 2)} %`) + `, залишок ${fmt(f.rms, 2)} мм. Остаточно — <code>dentalceph measure</code>.`;
+  }
+  $('rulerPreview').innerHTML = pv;
+}
+
+function renderText() {
+  let h = '';
+  if (S.regions.length) {
+    h += '<table class="mini"><tr><th>#</th><th>x0, y0 – x1, y1 пікс.</th><th></th></tr>' + S.regions.map((r, j) =>
+      `<tr><td>${j + 1}</td><td>${esc(r[0])}, ${esc(r[1])} – ${esc(r[2])}, ${esc(r[3])}</td><td><button data-regdel="${j}" class="danger">×</button></td></tr>`).join('') + '</table>';
+  } else h = '<p class="note">Областей немає.</p>';
+  $('regionList').innerHTML = h;
+  for (const b of $('regionList').querySelectorAll('[data-regdel]')) b.onclick = () => change(() => S.regions.splice(Number(b.dataset.regdel), 1), {regions: true});
+  const id = S.doc ? `${S.doc.case_id}_${S.doc.study || 'ceph'}` : '<ID>_<знімок>';
+  const by = STAFF_RE.test(S.by) ? S.by : '<код>';
+  $('redactCmds').innerHTML = `<p class="note">Тексту з даними пацієнта немає:</p><code class="cmd">dentalceph redact &lt;тека копій&gt; ${esc(id)} --ids &lt;ids.csv&gt; --no-text --by ${esc(by)}</code>` +
+    `<p class="note">Є області (файл <b>${esc(id)}_regions.json</b>):</p><code class="cmd">dentalceph redact &lt;тека копій&gt; ${esc(id)} --ids &lt;ids.csv&gt; --regions ${esc(id)}_regions.json --by ${esc(by)}</code>`;
+}
+
+function renderResult() {
+  const box = $('resultInfo');
+  if (!S.result) { box.innerHTML = '<p class="note">Результату не відкрито.</p>'; $('banner').style.display = 'none'; return; }
+  const R = S.result;
+  let h = `<p class="note">Результат ${esc(R.case_id)}_${esc(R.study || 'ceph')}, модуль ${esc((R.module || {}).version || '')}.</p>`;
+  let any = false;
+  for (const [c, ent] of Object.entries(R.doubling || {})) {
+    if (!ent || !ent.sides) continue;
+    any = true;
+    h += `<h4>${esc(c)} з одним контуром</h4><table class="mini">` + Object.entries(ent.sides).map(([nm, s]) =>
+      `<tr><td>${esc(SIDE_UK[nm] || nm)}</td><td>${s.probability == null ? '—' : fmt(s.probability, 2)}</td><td>${s.midpoint_px ? fmt(s.midpoint_px[0], 1) + ', ' + fmt(s.midpoint_px[1], 1) : '—'}</td></tr>`).join('') + '</table>';
+  }
+  if (!any) h += '<p class="note">Двобічних точок з одним контуром, для яких модуль рахував бік, немає.</p>';
+  box.innerHTML = h;
+  const st = resultStale();
+  const b = $('banner');
+  if (st && st.length) { b.textContent = `Змінено після розрахунку (${st.slice(0, 8).join(', ')}${st.length > 8 ? ' …' : ''}): маркери розрахунку застарілі — збережіть і перерахуйте (dentalceph measure).`; b.style.display = 'block'; }
+  else b.style.display = 'none';
+}
+
+function renderLog() {
+  $('logView').textContent = S.log.length ? S.log.map(e => {
+    const w = [e.seq != null ? `#${e.seq}` : (e.at || ''), e.by || '—', e.action, e.landmark || ''];
+    if (e.from_px) w.push(`з ${fmt(e.from_px[0], 1)},${fmt(e.from_px[1], 1)}`);
+    if (e.to_px) w.push(`до ${fmt(e.to_px[0], 1)},${fmt(e.to_px[1], 1)}`);
+    if (e.reason) w.push(e.reason);
+    return w.join('  ');
+  }).join('\n') : 'Порожньо.';
+}
+
+let refreshing = false, refreshAgain = false;
+function refresh() {
+  if (!S.doc) return;
+  if (refreshing) { refreshAgain = true; return; }
+  refreshing = true;
+  try {
+    do { refreshAgain = false; renderAll(); } while (refreshAgain);
+  } finally { refreshing = false; }
+}
+
+function renderAll() {
+  $('caseLabel').textContent = `${S.doc.case_id}_${S.doc.study || 'ceph'}`;
+  $('dirty').textContent = S.dirty ? '● не збережено' : (S.dirtyRegions ? '● області не збережено' : '');
+  $('btnUndo').disabled = !S.undo.length; $('btnRedo').disabled = !S.redo.length;
+  renderList(); renderPoint(); renderImage(); renderEar(); renderRuler(); renderText(); renderResult(); renderLog();
+  draw();
+}
+
+// ------------------------------------------------------------------ files
+async function readJSON(f) {
+  try { return JSON.parse(await f.text()); } catch (e) { throw new Error(`${f.name}: не JSON`); }
+}
+
+async function openFiles(list) {
+  const files = Array.from(list || []);
+  if (!files.length) return;
+  let png = null, lmDoc = null, lmName = null, result = null, regions = null;
+  try {
+    for (const f of files) {
+      if (/\.png$/i.test(f.name) || f.type === 'image/png') { png = f; continue; }
+      if (!/\.json$/i.test(f.name) && f.type !== 'application/json') throw new Error(`${f.name}: очікую PNG чи JSON`);
+      const j = await readJSON(f);
+      if (j && j.format === 'dentalceph-landmarks') { lmDoc = j; lmName = f.name; }
+      else if (j && j.format === 'dentalceph-redaction') regions = j;
+      else if (j && j.schema_version && j.measurements) result = j;
+      else throw new Error(`${f.name}: це не файл точок, не результат і не файл областей dentalceph`);
+    }
+    let warn = null;
+    if (lmDoc || png) {
+      if (!lmDoc) throw new Error('Відкрийте вид разом з його файлом точок (…_landmarks.json)');
+      if (!png) throw new Error('Відкрийте файл точок разом з видом знімка (…_view.png)');
+      warn = checkDoc(lmDoc);                            // a file that cannot be opened is refused before asking
+      if ((S.dirty || S.dirtyRegions) && !window.confirm('Зміни цього знімка не збережено. Відкрити інший і відкинути їх?')) return;
+      let bmp;
+      try { bmp = await createImageBitmap(png, {colorSpaceConversion: 'none', premultiplyAlpha: 'none'}); }
+      catch (e) { bmp = await createImageBitmap(png); }          // a browser without these options
+      const iw = lmDoc.image.width_px, ih = lmDoc.image.height_px;
+      if (bmp.width !== iw || bmp.height !== ih) throw new Error(`Розмір виду ${bmp.width} × ${bmp.height} пікс., а у файлі точок ${iw} × ${ih} — це вид іншого знімка`);
+      const exp = `${lmDoc.case_id}_${lmDoc.study || 'ceph'}_view.png`;
+      S.W = bmp.width; S.H = bmp.height;
+      S.off = document.createElement('canvas'); S.off.width = S.W; S.off.height = S.H;
+      const octx = S.off.getContext('2d', {willReadFrequently: true});
+      octx.drawImage(bmp, 0, 0);
+      S.raw = octx.getImageData(0, 0, S.W, S.H);
+      S.regions = []; S.dirtyRegions = false; S.result = null;
+      loadDoc(lmDoc, lmName);
+      S.orig = {profile: (lmDoc.image || {}).profile, acquisition: (lmDoc.image || {}).acquisition,
+        sex: (lmDoc.patient || {}).sex, age: (lmDoc.patient || {}).age_years};
+      $('drop').style.display = 'none';
+      resize(); fit(); applyDisplay();
+      if (png.name !== exp) warn = (warn ? warn + '\n' : '') + `Вид названо ${png.name}, а очікувалося ${exp} — перевірте, що це вид того самого знімка (розмір збігається)`;
+    }
+    if (!S.doc && (result || regions)) throw new Error('Спершу відкрийте вид і файл точок');
+    if (regions) {
+      if (regions.case_id !== S.doc.case_id || (regions.study || 'ceph') !== (S.doc.study || 'ceph')) throw new Error('Файл областей — іншого знімка');
+      const rs = checkRegions(regions);
+      if (S.dirtyRegions && S.regions.length && !window.confirm('Області цього знімка не збережено. Замінити їх областями з файлу?')) return;
+      change(() => { S.regions = rs; }, {regions: true});
+      S.dirtyRegions = false;
+    }
+    if (result) setResult(result);
+    refresh();
+    if (warn) say(warn);
+    if (lmDoc && !STAFF_RE.test(S.by)) $('staff').focus();
+  } catch (e) {
+    say(e.message || String(e));
+  }
+}
+
+const isPt = p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && isFinite(v));
+
+// a regions file as dentalceph redact checks it (schema/redaction.schema.json, deid._regions): 1–64 regions of whole
+// pixels inside the frame, not empty
+function checkRegions(doc) {
+  if (doc.version !== '1.0' || !/^[A-Z0-9]{8}$/.test(String(doc.case_id))) throw new Error('Файл областей: не та версія чи ID');
+  const rs = doc.regions;
+  if (!Array.isArray(rs) || rs.length < 1 || rs.length > 64) throw new Error('Файл областей: має бути 1–64 області');
+  for (const r of rs) {
+    if (!(Array.isArray(r) && r.length === 4 && r.every(v => Number.isInteger(v) && v >= 0)
+          && r[0] < r[2] && r[2] <= S.W && r[1] < r[3] && r[3] <= S.H)) throw new Error('Файл областей: область — чотири цілі числа всередині кадру, непорожня');
+  }
+  return rs.map(r => r.slice());
+}
+
+// the parts of schema/landmarks.schema.json the page relies on; the rest the module checks (measure)
+function checkDoc(d) {
+  if (!['1.0', '1.1', '1.2'].includes(String(d.version))) throw new Error(`Формат файлу точок ${d.version} — цей анотатор знає 1.0–1.2`);
+  const img = d.image || {};
+  if (!(Number.isInteger(img.width_px) && Number.isInteger(img.height_px) && img.width_px > 0 && img.height_px > 0)) throw new Error('У файлі точок немає розміру знімка (image.width_px, image.height_px)');
+  if (typeof d.case_id !== 'string' || !d.case_id) throw new Error('У файлі точок немає ID справи (case_id)');
+  if (d.landmarks == null || typeof d.landmarks !== 'object' || Array.isArray(d.landmarks)) throw new Error('У файлі точок немає блоку landmarks');
+  for (const [c, e] of Object.entries(d.landmarks)) {
+    if (!e || typeof e !== 'object') throw new Error(`${c}: запис точки — не об'єкт`);
+    if (e.px != null && !isPt(e.px)) throw new Error(`${c}: px — не дві координати`);
+    if (e.pair_px != null && !(Array.isArray(e.pair_px) && e.pair_px.length === 2 && e.pair_px.every(isPt))) throw new Error(`${c}: pair_px — не два контури`);
+  }
+  const er = d.ear_rods;
+  if (er && (!Array.isArray(er.marks) || er.marks.length > 2 || er.marks.some(m => !m || !Array.isArray(m.outline_px) || !m.outline_px.every(isPt)))) throw new Error('ear_rods: очікуються одна чи дві мітки з точками контуру');
+  const ru = (d.scale || {}).ruler;
+  if (ru && (!Array.isArray(ru.ticks) || ru.ticks.some(t => !t || !isPt(t.px) || typeof t.mm !== 'number'))) throw new Error('scale.ruler: очікуються поділки {px, mm}');
+  const unknown = Object.keys(d.landmarks).filter(c => !LMI[c]);
+  return unknown.length ? `У файлі є коди точок, яких немає в цій конфігурації: ${unknown.join(', ')} — анотатор їх не показує й зберігає як є, але measure такий файл не прийме` : null;
+}
+
+function setResult(R) {
+  if (!S.doc) throw new Error('Спершу відкрийте вид і файл точок');
+  if (R.case_id !== S.doc.case_id || (R.study || 'ceph') !== (S.doc.study || 'ceph')) throw new Error(`Результат — ${R.case_id}_${R.study || 'ceph'}, а відкрито ${S.doc.case_id}_${S.doc.study || 'ceph'}`);
+  if ((R.image || {}).width_px !== S.W || (R.image || {}).height_px !== S.H) throw new Error('Результат — для знімка іншого розміру');
+  S.result = R;
+  S.resultMoved = pxMismatch(R);
+  S.resultBase = S.resultMoved.length ? null : calcState();
+  S.showResult = true; $('showResult').checked = true;
+}
+
+async function saveText(name, text) {
+  if (SAVE_MODE !== 'download' && window.showSaveFilePicker) {
+    try {
+      const h = await window.showSaveFilePicker({suggestedName: name, types: [{description: 'JSON', accept: {'application/json': ['.json']}}]});
+      const w = await h.createWritable(); await w.write(text); await w.close();
+      return true;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return false;
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+  a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  return true;
+}
+
+// a value still being typed (age, a ruler value, a tooth) is committed — its change runs on blur — before saving
+function commitTyping() { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); }
+
+async function savePoints() {
+  if (!S.doc) return;
+  commitTyping();
+  const {doc, errors} = buildDoc();
+  if (errors.length) { say('Не збережено:\n' + errors.join('\n')); return; }
+  const name = S.docName && /_landmarks\.json$/.test(S.docName) ? S.docName : `${doc.case_id}_${doc.study || 'ceph'}_landmarks.json`;
+  if (await saveText(name, JSON.stringify(doc, null, 1) + '\n')) {
+    S.dirty = false; S.doc.version = '1.2'; refresh();
+    say(`Збережено ${name}. Далі: dentalceph measure ${name}`, 'info');
+  }
+}
+
+async function saveRegions() {
+  if (!S.doc) return;
+  commitTyping();
+  if (!/^[A-Z0-9]{8}$/.test(S.doc.case_id)) { say('ID справи має бути 8 знаків A–Z і 0–9 (з dentalceph import), щоб записати файл областей'); return; }
+  if (!S.regions.length) { say('Областей немає: якщо тексту з даними пацієнта немає — команда з --no-text'); return; }
+  if (S.regions.length > 64) { say('Забагато областей (до 64)'); return; }
+  const name = `${S.doc.case_id}_${S.doc.study || 'ceph'}_regions.json`;
+  const doc = {format: 'dentalceph-redaction', version: '1.0', case_id: S.doc.case_id, study: S.doc.study || 'ceph', regions: S.regions.map(r => r.slice())};
+  if (await saveText(name, JSON.stringify(doc, null, 1) + '\n')) { S.dirtyRegions = false; refresh(); say(`Збережено ${name}`, 'info'); }
+}
+
+// ------------------------------------------------------------------ wiring
+$('btnOpen').onclick = () => $('fileIn').click();
+$('fileIn').onchange = ev => { openFiles(ev.target.files); ev.target.value = ''; };
+$('btnSave').onclick = savePoints;
+$('btnSaveRegions').onclick = saveRegions;
+$('btnOpenResult').onclick = () => $('resultIn').click();
+$('resultIn').onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = '';
+  if (!f) return;
+  try { setResult(await readJSON(f)); refresh(); } catch (e) { say(e.message || String(e)); }
+};
+$('showResult').onchange = ev => { S.showResult = ev.target.checked; draw(); };
+$('btnUndo').onclick = undo; $('btnRedo').onclick = redo; $('btnFit').onclick = fit;
+$('btnConfirmAll').onclick = confirmAll;
+$('auto').onchange = () => {};
+$('onlyTodo').onchange = renderList;
+$('staff').oninput = ev => {
+  const v = ev.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  ev.target.value = v; S.by = v; if (S.doc) renderText();
+};
+$('staff').onkeydown = ev => { if (ev.key === 'Enter' || ev.key === 'Escape') ev.target.blur(); };
+// a clicked button gives the focus back: Space and Enter are the page's keys, not a second press of that button
+document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('button'); if (b) b.blur(); });
+// so does a list after a choice: the arrow keys then go to the page (next point), not to a new value in the list
+document.addEventListener('change', ev => { if (ev.target && ev.target.tagName === 'SELECT' && ev.target.blur) ev.target.blur(); });
+$('lmList').onclick = ev => { const d = ev.target.closest('.lm'); if (d) select(d.dataset.code); };
+$('tabs').onclick = ev => { const b = ev.target.closest('button'); if (b) { setTab(b.dataset.tab); refresh(); } };
+$('profile').onchange = ev => setImageField('profile', ev.target.value);
+$('acq').onchange = ev => setImageField('acquisition', ev.target.value);
+$('sex').onchange = ev => setPatient('sex', ev.target.value);
+$('age').onchange = ev => { const v = ev.target.value; setPatient('age_years', v === '' ? null : Math.max(0, Math.min(120, Number(v)))); };
+$('dent').onchange = ev => setPatient('dentition', ev.target.value);
+$('u1').onchange = ev => setPatient('u1_status', ev.target.value);
+$('fop').onchange = ev => change(() => {
+  const v = ev.target.value;
+  if (!v) delete S.doc.fop_variant; else S.doc.fop_variant = v;
+  if (v !== 'other') delete S.doc.fop_teeth;
+});
+for (const [id, key] of [['fopUP', 'upper_premolar'], ['fopLP', 'lower_premolar'], ['fopUM', 'upper_molar'], ['fopLM', 'lower_molar']]) {
+  $(id).onchange = ev => {
+    const v = ev.target.value.trim();
+    if (v && !/^[1-8][1-8]$/.test(v)) { say('Номер зуба FDI — дві цифри 1–8, напр. 14'); renderImage(); return; }
+    change(() => {
+      const t = S.doc.fop_teeth = S.doc.fop_teeth || {};
+      if (v) t[key] = v; else delete t[key];
+      if (!Object.keys(t).length) delete S.doc.fop_teeth;
+    });
+  };
+}
+const dispSet = () => { S.disp = {b: Number($('bri').value), c: Number($('con').value), inv: $('inv').checked}; applyDisplay(); };
+$('bri').oninput = dispSet; $('con').oninput = dispSet; $('inv').onchange = dispSet;
+$('dispReset').onclick = () => { $('bri').value = 0; $('con').value = 0; $('inv').checked = false; dispSet(); };
+$('rulerClear').onclick = () => change(() => { S.ruler = []; });
+$('regionsClear').onclick = () => change(() => { S.regions = []; }, {regions: true});
+const stage = $('stage'), drop = $('drop');
+stage.addEventListener('dragover', ev => { ev.preventDefault(); drop.style.display = 'flex'; drop.classList.add('over'); });
+stage.addEventListener('dragleave', ev => { if (ev.target === drop) { drop.classList.remove('over'); if (S.doc) drop.style.display = 'none'; } });
+stage.addEventListener('drop', ev => { ev.preventDefault(); drop.classList.remove('over'); if (S.doc) drop.style.display = 'none'; openFiles(ev.dataTransfer.files); });
+window.addEventListener('resize', resize);
+window.addEventListener('beforeunload', ev => { if (S.dirty || S.dirtyRegions) { ev.preventDefault(); ev.returnValue = ''; } });
+$('versionNote').textContent = `dental-ceph ${CFG.version}; файл точок ${CFG.landmarks_format}; точок у конфігурації — ${LM.length}.`;
+resize();
+
+// for the package's tests (Playwright): image ↔ page coordinates and the document that would be saved
+window.dentalcephAnnotator = {
+  imageToClient(x, y) { const r = cv.getBoundingClientRect(); const [sx, sy] = imgToScr(x, y); return [r.left + sx, r.top + sy]; },
+  state: () => S,
+  build: () => buildDoc(),
+  rulerFit: (ticks, aspect) => rulerFit(ticks, aspect),
+  tagAspect: () => tagAspect(),
+  zoomTo(x, y, z) { const r = cv.getBoundingClientRect(); S.view = {z, ox: r.width / 2 - x * z, oy: r.height / 2 - y * z}; draw(); },
+  fit,
+};
+})();
+</script>
+</body>
+</html>

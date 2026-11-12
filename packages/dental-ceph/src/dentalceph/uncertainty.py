@@ -10,7 +10,8 @@ Extra terms:
   midpoint is the found contour ∓ half the predicted doubling, side unknown (±1 with probability ½); a draw in
   which the second Ar would lie beyond Ba is impossible and rejected whole, then replaced (К1);
 * FOP not through the first premolar (PM2 / other): angular jitter of the FOP (B10);
-* unknown pixel aspect (Ж5): every y coordinate × a, a uniform in ``aspect_ratio_unknown_range``.
+* unknown pixel aspect (Ж5): every y coordinate × a, a uniform in ``aspect_ratio_unknown_range`` (with a ruler —
+  across the ruler, ``stretch_aspect``).
 Without a trusted mm scale the run is in the working units of the image; σ given in mm is converted
 with the rough anatomical scale (U1, measure.py) — for the intervals only (Ж5).
 Landmarks are sampled independently (correlations between landmarks are not modelled — assumption).
@@ -114,6 +115,19 @@ def stretch_y(smp: dict, a) -> dict:
     return {c: np.stack([v[:, 0], v[:, 1] * a], axis=-1) for c, v in smp.items()}
 
 
+def stretch_aspect(smp: dict, a, axis=None) -> dict:
+    """The pixel aspect of each draw × a.  Without ``axis`` the step of the columns is the fixed one (``stretch_y``);
+    with it — the unit direction (working frame) along which the scale was measured (the ruler, stage 2 step 5) — the
+    step along that direction stays: x × 1/√(dx² + a²dy²), y × a/√(dx² + a²dy²)."""
+    if axis is None:
+        return stretch_y(smp, a)
+    a = np.asarray(a, float)
+    dx, dy = float(axis[0]), float(axis[1])
+    fx = 1.0 / np.sqrt(dx * dx + (a * dy) ** 2)
+    fy = a * fx
+    return {c: np.stack([v[:, 0] * fx, v[:, 1] * fy], axis=-1) for c, v in smp.items()}
+
+
 def aspect_between_factors(rng, m: int, aspect_between) -> np.ndarray:
     """Р14: the ear-rod balls disagree with the known aspect — the factor of ``m`` draws anywhere between the known
     value (u = 0) and the balls' (u = 1), the balls' end with their σ: ln a = u·(ln(balls / known) + σ·z), u ~ U(0, 1),
@@ -126,7 +140,7 @@ def aspect_between_factors(rng, m: int, aspect_between) -> np.ndarray:
 def run(cfg, points: dict, covs: dict, n: int, seed: int, ids=None, fop_jitter_deg: float = 0.0,
         mixture=None, aspect_range=None, omega=None, projection_error=None, scale_sigma_rel: float = 0.0,
         proj=None, sigma_in_pixels: set | None = None, info: dict | None = None, aspect_sd_rel: float | None = None,
-        aspect_between: tuple[float, float] | None = None
+        aspect_between: tuple[float, float] | None = None, aspect_axis=None
         ) -> dict:
     """points: code -> (2,) working units; covs: code -> (2,2) (missing = fixed point).
     Returns measurement id -> samples (n,) or None.
@@ -137,6 +151,8 @@ def run(cfg, points: dict, covs: dict, n: int, seed: int, ids=None, fop_jitter_d
     aspect_range: (lo, hi) of the unknown pixel aspect (Ж5, З7); aspect_sd_rel: σ of a measured one (the ellipse of
     the ear-rod balls, stage 2 step 4) — y × N(1, σ) per sample instead; aspect_between: (ln(balls / known), σ) when
     the balls disagree with the known aspect (Р14) — y × exp(u·(ln r + σ·z)), u ~ U(0, 1), on top of the above;
+    aspect_axis: the direction along which the scale was measured (a ruler): these factors then keep the step along it
+    and change it across it (``stretch_aspect``) instead of the rows;
     scale_sigma_rel: σ of the scale (З6) — every coordinate × (1 + ε) per sample.
     proj: the projection of the case; with a rough scale (І3) its per-draw factor f of the working units per mm
     puts the σ given in mm into working units draw by draw (not those of ``sigma_in_pixels``) — and the rotation and
@@ -184,11 +200,11 @@ def run(cfg, points: dict, covs: dict, n: int, seed: int, ids=None, fop_jitter_d
                     wt = wt * st["weight"]
                     vis[c] = st
         if aspect_range is not None:
-            smp = stretch_y(smp, rng.uniform(float(aspect_range[0]), float(aspect_range[1]), m))
+            smp = stretch_aspect(smp, rng.uniform(float(aspect_range[0]), float(aspect_range[1]), m), aspect_axis)
         elif aspect_sd_rel:
-            smp = stretch_y(smp, np.maximum(1.0 + float(aspect_sd_rel) * rng.standard_normal(m), 0.5))
+            smp = stretch_aspect(smp, np.maximum(1.0 + float(aspect_sd_rel) * rng.standard_normal(m), 0.5), aspect_axis)
         if aspect_between is not None:
-            smp = stretch_y(smp, aspect_between_factors(rng, m, aspect_between))
+            smp = stretch_aspect(smp, aspect_between_factors(rng, m, aspect_between), aspect_axis)
         if scale_sigma_rel:
             f2 = 1.0 + rng.normal(0.0, float(scale_sigma_rel), m)
             smp = {c: v * f2[:, None] for c, v in smp.items()}

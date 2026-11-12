@@ -308,6 +308,8 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
             info["flags"].append("pixel_aspect_corrected_by_device_profile")
     # З7: a corrected film photo with its own aspect error — the correction is the source (1 ± e), the balls a check
     film_own = img.get("acquisition") == "film_photo" and img.get("aspect_error_rel") is not None
+    if sc.get("ruler"):
+        return _ruler_frame(img, sc, info, cls, why_c, spacing, in_aspect, in_src, er, er_aspect, film_own, mirrored)
     if cls == "C" and why_c != "sources_disagree" or spacing is None:
         from_balls = False
         if spacing is not None:                  # Ж5: the pixel grid is still known (rows / columns)
@@ -339,6 +341,104 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
         info["flags"].append("scale_single_source")
     if why_c == "sources_disagree":                 # З6: sources disagree > 2 % → class C, mm hidden
         info["status"], info["hidden_reason"] = "hidden", "scale_sources_disagree"
+    return fr, info
+
+
+RULER_MIN_SPAN_PX = 10.0          # technical: ticks closer than this along the ruler give no step worth the name
+RULER_SOURCES_DISAGREE_REL = 0.02  # А1 (30.10): sources of the scale disagree > 2 % — mm hidden (as imageio, devices)
+
+
+class RulerError(InputError):
+    """The ticks of the ruler give no step (fewer than two, one place, one value)."""
+
+
+def ruler_fit(ticks: list, aspect: float) -> dict:
+    """Етап 2, крок 5: the nasion-relator ruler from its ticks — the points the clinician put on its divisions, each
+    with its value in mm (``scale.ruler.ticks``).  In «column pixels» (rows × a, a = step of rows / step of columns)
+    the ruler is a straight line: the ticks are projected on its principal direction u and mm = c + s·u is fitted by
+    least squares — s is the step of the columns (mm per column pixel), the step of the rows a·s.  σ(s)/s — from the
+    residuals of that fit (З6: «σ масштабу A — з підгонки лінійки»), with three ticks or more; two give no residuals
+    (σ not given).  The ruler stands in the mid-sagittal plane (on the nasion relator), so the step is that plane's.
+    A ruler measures the step only along itself: across it the step follows from a (``direction_px`` — its unit
+    direction in pixels, towards larger values; the Monte-Carlo spreads an uncertain a across it, not along it)."""
+    if not ticks or len(ticks) < 2:
+        raise RulerError("лінійка: потрібні щонайменше дві поділки")
+    p = np.asarray([t["px"] for t in ticks], float)
+    mm = np.asarray([t["mm"] for t in ticks], float)
+    if not (np.all(np.isfinite(p)) and np.all(np.isfinite(mm))):
+        raise RulerError("лінійка: координати й значення поділок мають бути скінченними числами")
+    q = np.column_stack([p[:, 0], p[:, 1] * float(aspect)])
+    qc = q - q.mean(axis=0)
+    _, _, vt = np.linalg.svd(qc, full_matrices=False)
+    u = qc @ vt[0]
+    if float(np.ptp(u)) < RULER_MIN_SPAN_PX:
+        raise RulerError(f"лінійка: поділки ближчі одна до одної, ніж {RULER_MIN_SPAN_PX:g} пікселів, — кроку не визначити")
+    if float(np.ptp(mm)) <= 0.0:
+        raise RulerError("лінійка: усі поділки мають те саме значення в мм — кроку не визначити")
+    a_ = np.column_stack([np.ones_like(u), u])
+    coef, *_ = np.linalg.lstsq(a_, mm, rcond=None)
+    s = abs(float(coef[1]))
+    if not s > 0.0:
+        raise RulerError("лінійка: значення поділок не змінюються вздовж лінійки — кроку не визначити")
+    resid = mm - a_ @ coef
+    n = len(mm)
+    sigma_rel = None
+    if n >= 3:
+        s2 = float(resid @ resid) / (n - 2)
+        sigma_rel = math.sqrt(s2 / float(u @ u)) / s
+    d = np.array([vt[0][0], vt[0][1] / float(aspect)]) * (1.0 if coef[1] > 0 else -1.0)    # q → pixels, to larger mm
+    d = d / float(np.linalg.norm(d))
+    return {"spacing_mm": [float(aspect) * s, s], "sigma_rel": sigma_rel, "n_ticks": n,
+            "residual_rms_mm": float(math.sqrt(float(resid @ resid) / n)), "span_mm": float(np.ptp(mm)),
+            "aspect_y_over_x": float(aspect), "direction_px": [float(d[0]), float(d[1])]}
+
+
+def _ruler_frame(img, sc, info, cls, why_c, spacing, in_aspect, in_src, er, er_aspect, film_own, mirrored):
+    """Етап 2, крок 5: the scale from the ruler the clinician marked (``scale.ruler``) — class A (the top source of
+    А1).  The pixel grid's aspect is the one the image has otherwise (the tags' step or aspect — with the device
+    profile's correction when it applies, Р14 —, else the balls of the ear rods, else 1 : 1 assumed, Ж5), so the step
+    from the ruler already carries it and nothing corrects it again.  The tags' own mid-sagittal step (classes A and
+    B) is a second source: > 2 % apart on either axis — the mm hidden (А1), within — two sources agree.  Tags that are
+    no scale (class C, also when they disagree among themselves) are not compared — the ruler alone.  The fit takes
+    the tags' aspect, so the two can differ only along the ruler: one relative difference, the same on both axes.
+    Disagreement > 2 % is class C like any disagreement of sources (З6), the mm hidden."""
+    from_balls = False
+    if spacing is not None:                      # the pixel grid of the tags (rows / columns), whatever its plane
+        aspect, assumed, src = float(spacing[0]) / float(spacing[1]), False, "pixel_spacing"
+    elif in_aspect is not None:
+        aspect, assumed, src = float(in_aspect), False, in_src
+    elif er_aspect is not None and not film_own:
+        aspect, assumed, src, from_balls = float(er_aspect), False, "ear_rod_ellipse", True
+        info["pixel_aspect_sd_rel"] = float(er["aspect_sd_rel"])
+        info["flags"].append("pixel_aspect_from_ear_rods")
+    else:
+        aspect, assumed, src = 1.0, True, None
+        info["flags"].append("pixel_aspect_assumed_square")
+    fit = ruler_fit(sc["ruler"].get("ticks") or [], aspect)
+    fr = PixelFrame.from_dicom_pixel_spacing(img["width_px"], img["height_px"], fit["spacing_mm"], mirrored)
+    tags = None
+    if cls in ("A", "B") and spacing is not None and why_c is None:
+        rel = [fit["spacing_mm"][k] / float(spacing[k]) - 1.0 for k in (0, 1)]
+        agree = max(abs(r) for r in rel) <= RULER_SOURCES_DISAGREE_REL
+        tags = {"source_class": cls, "rule": info.get("class_rule"), "spacing_mm": [float(x) for x in spacing],
+                "rel_difference": rel, "agree": bool(agree)}
+    info.update(method="ruler", source_class="A", class_rule="ruler_ticks", spacing_mm={"x": fr.spacing_x_mm,
+                "y": fr.spacing_y_mm}, pixel_aspect_assumed=assumed, pixel_aspect_source=src,
+                pixel_aspect_y_over_x=fr.spacing_y_mm / fr.spacing_x_mm, plane="midsagittal",
+                ruler={**fit, "tags": tags})
+    if tags is not None:
+        if tags["agree"]:
+            # the ruler and the tags (themselves maybe already ≥ 2 sources agreeing): one more source
+            info["sources_agreeing"] = max(2, int(sc.get("sources_agreeing") or 1) + 1)
+            info["flags"].append("scale_ruler_agrees_with_tags")
+        else:
+            info["status"], info["hidden_reason"] = "hidden", "scale_sources_disagree"
+            info["source_class"], info["class_rule"], info["sources_agreeing"] = "C", "sources_disagree", 1
+            info["flags"].append("scale_ruler_disagrees_with_tags")
+    if fit["sigma_rel"] is None:
+        info["flags"].append("scale_ruler_two_ticks")
+    if er_aspect is not None and not from_balls and (not assumed or film_own):
+        _ear_rod_aspect_check(info, er, aspect)
     return fr, info
 
 
@@ -493,6 +593,24 @@ def _scale_class_messages(scale: dict, cfg: Config) -> list:
             "клас B, мм лише після перевірки",
     }.get(rule)
     out = [text] if text else []
+    ru = scale.get("ruler")
+    if ru is not None:                            # етап 2, крок 5: the ruler the clinician marked
+        sd_ = f", σ {ru['sigma_rel'] * 100.0:.1f} %" if ru.get("sigma_rel") is not None else ""
+        cls_ = " (клас A)" if scale.get("source_class") == "A" else ""
+        out.append(f"Масштаб — з лінійки назіон-упора{cls_}: поділок {ru['n_ticks']}, крок "
+                   f"{ru['spacing_mm'][1]:.4f} мм на піксель по стовпцях{sd_}".replace(".", ","))
+        tg = ru.get("tags")
+        if tg is not None and tg["agree"]:
+            out.append("Крок з тегів знімка згоден з лінійкою в межах 2 % (А1)")
+        elif tg is None and any(f.startswith("scale_class_c:") for f in scale.get("flags", [])):
+            out.append("Теги знімка масштабом не є (клас C): лінійку ні з чим звірити — масштаб з одного джерела")
+        elif tg is not None:
+            worst = max(abs(r) for r in tg["rel_difference"])
+            out.append(f"Лінійка й теги знімка дають крок, що розходиться на {worst * 100.0:.1f} %".replace(".", ",")
+                       + " (понад 2 %, А1): мм приховано (клас C) — перевірте поділки лінійки (значення й місця) і "
+                         "теги")
+        if ru.get("sigma_rel") is None:
+            out.append("На лінійці лише дві поділки: похибки масштабу з них не оцінити — поставте три й більше")
     if "scale_dx_export_without_imager_pixel_spacing" in scale.get("flags", []):
         out.append("DX без ImagerPixelSpacing (у DX він обов'язковий) — експорт обрізаний; клас — за рештою тегів")
     if any(f.startswith("scale_metadata_conflict:") for f in scale.get("flags", [])):
@@ -621,6 +739,13 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             and er_conf.get("aspect_disagreement_interval", "between") == "between"):
         # Р14 (а) з чесним інтервалом: діє відоме (А1), а в Монте-Карло відношення — між ним і кульками з їхньою σ
         aspect_between = (math.log(float(er_chk["ellipse"]) / float(er_chk["known"])), float(er_chk["ellipse_sd_rel"]))
+    # етап 2, крок 5 (огляд, 9): the ruler fixes the step along itself, so an uncertain aspect of the pixel grid spreads
+    # the step across it, not along it — the ruler's direction in the working frame (only its squares matter)
+    aspect_axis = None
+    ru_ = scale.get("ruler")
+    if ru_ is not None and ru_.get("direction_px") is not None:
+        v_ = np.array([float(ru_["direction_px"][0]) * frame.spacing_x_mm, float(ru_["direction_px"][1]) * frame.spacing_y_mm])
+        aspect_axis = [float(x) for x in v_ / float(np.linalg.norm(v_))]
     if img.get("metadata_conflict"):
         no_z_reason = "metadata_conflict"
         flags.append("metadata_conflict")
@@ -656,7 +781,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                         "в інтервалах Монте-Карло враховано відношення "
                         + "–".join(f"{x:g}" for x in u.get("aspect_ratio_unknown_range") or []))
     if "imager_spacing_without_magnification" in flags:
-        messages.append("ImagerPixelSpacing без збільшення M: масштабу немає (мм приховано), відношення кроків — "
+        messages.append("ImagerPixelSpacing без збільшення M масштабом не є: масштаб — з лінійки, відношення кроків — з "
+                        "кроку пікселя" if scale.get("ruler") is not None else
+                        "ImagerPixelSpacing без збільшення M: масштабу немає (мм приховано), відношення кроків — "
                         "з кроку пікселя")
     messages += _scale_class_messages(scale, cfg)
     fop_variant = doc.get("fop_variant", "PM1")
@@ -808,7 +935,12 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                     flags.append("u1_status_not_stated")
     if scale["status"] == "absolute" and frame.absolute:       # З6: σ of the scale in the Monte-Carlo
         sig_in = (doc.get("scale") or {}).get("sigma_rel")
-        if sig_in is not None:
+        if scale.get("ruler") is not None:
+            # етап 2, крок 5: the ruler's own σ — from the fit of its ticks (З6); two ticks give none
+            sig_r = scale["ruler"].get("sigma_rel")
+            scale["sigma_rel"], scale["sigma_rel_source"] = ((float(sig_r), "ruler_fit") if sig_r is not None
+                                                             else (0.0, "not_given"))
+        elif sig_in is not None:
             scale["sigma_rel"], scale["sigma_rel_source"] = float(sig_in), "input"
         elif scale["source_class"] == "B":
             scale["sigma_rel"], scale["sigma_rel_source"] = float((u.get("scale_sigma_rel") or {}).get("B") or 0.0), "config"
@@ -973,6 +1105,14 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     elif g_prior is None and g_prior_info is not None and g_prior_info.get("reason") != "g_known":
         bil["rotation"]["g_prior"] = g_prior_info
     doubling, rotation = bil["doubling"], bil["rotation"]
+    # етап 2, крок 5 (Л6): both positions of a single-contour Ar's midpoint in the image's pixels — for the annotator's
+    # «середина — розрахунок» marker (a calculation, not a landmark: it is never written to the landmarks file)
+    for c_, ent_ in doubling.items():
+        for side_ in (((ent_ or {}).get("sides") or {}).values() if isinstance(ent_, dict) else ()):
+            w_ = side_.pop("_midpoint_shift_w", None)
+            if w_ is not None and c_ in pts:
+                v_ = pts[c_] + np.asarray(w_, float)
+                side_["midpoint_px"] = _xy(frame.to_pixels(v_)) if bool(np.all(np.isfinite(v_))) else None
     undetermined = bil["undetermined"]
     flags += bil["flags"]
     messages += bil["messages"]
@@ -992,7 +1132,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                                       "definition_verify": bool(cfg.computed[code].get("verify", False))}
         for c_, sh_ in bil["det_shift"].items():
             if isinstance(doubling.get(c_), dict):
-                doubling[c_]["midpoint_estimate"] = coords(pts_det[c_])
+                doubling[c_]["midpoint_estimate"] = {**coords(pts_det[c_]), "px": _xy(frame.to_pixels(pts_det[c_]))}
     values_alt = None
     if bil.get("det_shift_alt"):
         # М1: the rule of the deterministic side (К1) and the model (Л2) disagree — the values of the other side, for the
@@ -1020,6 +1160,8 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                 "aspect_ratio_between": None if aspect_between is None else {
                     "known": float(er_chk["known"]), "ear_rods": float(er_chk["ellipse"]),
                     "ear_rods_sd_rel": aspect_between[1]},
+                "aspect_ratio_fixed_along": (aspect_axis if (aspect_range or aspect_sd or aspect_between is not None)
+                                             else None),
                 "scale_sigma_rel": scale_sigma or None,
                 "pair_midpoint_sigma": u.get("pair_midpoint_sigma", "contour_over_sqrt2"),
                 "single_contour_mixture": None, "projection_error": None,
@@ -1035,7 +1177,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     mc_info = {}
     if run_reason is None:
         mc = U.run(cfg, {c: pts[c] for c in pts}, covs, n_samples, seed, ids, fop_jitter, mixture=mixture,
-                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, aspect_between=aspect_between, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
+                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, aspect_between=aspect_between, aspect_axis=aspect_axis, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
                    proj=proj, sigma_in_pixels=from_point, info=mc_info)
     if mc is not None and mixture is not None and any(lim_["ess"] < min_valid
                                                       for lim_ in (mc_info.get("limited") or {}).values()):
@@ -1068,7 +1210,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         mixture = B.Mixture(kept, proj, unit_per_mm, {**mixture.meta, "points": sorted(kept)}) if kept else None
         mc_info = {}
         mc = U.run(cfg, {c: pts[c] for c in pts}, covs, n_samples, seed, ids, fop_jitter, mixture=mixture,
-                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, aspect_between=aspect_between, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
+                   aspect_range=aspect_range, aspect_sd_rel=aspect_sd, aspect_between=aspect_between, aspect_axis=aspect_axis, omega=bil["omega"], projection_error=pe_spec, scale_sigma_rel=scale_sigma,
                    proj=proj, sigma_in_pixels=from_point, info=mc_info)
     mc_weights = mc_info.get("weights") if mc is not None else None
     if mc is None:

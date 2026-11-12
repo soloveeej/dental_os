@@ -1584,7 +1584,10 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                                 "probability": (((1.0 - p_mk_) if i_ == i_mark else p_mk_) if p_mk_ is not None else
                                                 float(i_ == i_mark) if mark_ok else
                                                 (wts_m[i_] / tot_w) if tot_w > 0 else None),
-                                "midpoint_shift": [float(x) / k for x in sh_]}
+                                "midpoint_shift": [float(x) / k for x in sh_],
+                                # working units, for measure to put the midpoint in the image's pixels (Л6: the
+                                # annotator's «середина — розрахунок» marker); never reaches the output
+                                "_midpoint_shift_w": [float(x) for x in sh_]}
                         if lp_ is not None and not mark_ok:
                             ent_.update(prior_weight=wts_m[i_] / w_ if w_ > 0 else None,
                                         probability_without_prior=(w_ / sum(wts)) if sum(wts) > 0 else None)
