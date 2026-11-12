@@ -13,8 +13,8 @@ from .dataset import FeatureConfig, mirror_x
 from .fdi import NUM_CLASSES, class_to_fdi, normalize_jaw, tooth_name
 from .geometry import barycenters, face_adjacency, face_areas, unique_edges, vertex_areas
 from .numbering import NumberingConfig, model_config, renumber_teeth
-from .postprocess import (check_numbering, cleanup_islands, graphcut_faces, interpolate_to_vertices,
-                          refine_vertices, tidy_last_molars)
+from .postprocess import (check_numbering, cleanup_islands, drop_small_teeth, graphcut_faces,
+                          interpolate_to_vertices, refine_vertices, tidy_last_molars)
 from .preprocess import PrepConfig, prepare_mesh
 from .train import load_model_from_checkpoint, pick_device
 
@@ -44,6 +44,9 @@ class InferConfig:
     min_tooth_confidence: float = 0.80
     tta: int = 0  # extra forward passes with small rotations (averaged)
     tta_mirror: bool = False  # also every view mirrored left-right (side classes swapped back)
+    # dental-seg stage 4 (G-50): a predicted tooth smaller than this fraction of the scan's median predicted tooth
+    # (vertices at full resolution) becomes gingiva; 0 = off (the default until it is measured and adopted)
+    min_tooth_fraction: float = 0.0
 
 
 def swap_sides(p: np.ndarray) -> np.ndarray:
@@ -134,6 +137,15 @@ class Predictor:
         t = time.time()
         Vc = frame.apply(V)
         lab_v = self._full_resolution(V, F, Vc, Vd, Fd, lab_d, probs, clean_rep)
+        clean_rep["small_teeth"] = []
+        if self.cfg.min_tooth_fraction > 0:          # stage 4, G-50: fragments -> gingiva (off by default)
+            lab_v, clean_rep["small_teeth"] = drop_small_teeth(lab_v, self.cfg.min_tooth_fraction)
+            if clean_rep["small_teeth"]:             # the decimated result follows, so that later readers agree
+                lab_d, probs = lab_d.copy(), probs.copy()
+                for n in clean_rep["small_teeth"]:
+                    lab_d[lab_d == n["class"]] = 0
+                    probs[:, 0] += probs[:, n["class"]]
+                    probs[:, n["class"]] = 0.0
         alt = None
         if self.cfg.keep_unrenumbered and num.get("applied"):
             alt = class_to_fdi(self._full_resolution(V, F, Vc, Vd, Fd, lab_before, probs_before, {}), jaw)
@@ -191,6 +203,10 @@ class Predictor:
             src = int(class_to_fdi(np.array([n["from"]]), jaw)[0])
             dst = int(class_to_fdi(np.array([n["to"]]), jaw)[0]) if n["to"] else 0
             fixes.append(f"{src} -> {dst or 'gingiva'}: {n['reason']}")
+        for n in clean_rep.get("small_teeth", []):
+            src = int(class_to_fdi(np.array([n["class"]]), jaw)[0])
+            fixes.append(f"{src} -> gingiva: {n['n_vertices']} vertices, {n['n_vertices'] / n['median']:.2f} of the "
+                         f"scan's median tooth (a fragment)")
         num = clean_rep.get("numbering") or {}
         if num.get("applied"):
             pairs = ", ".join(f"{int(class_to_fdi(np.array([o]), jaw)[0])} -> {int(class_to_fdi(np.array([n]), jaw)[0])}"

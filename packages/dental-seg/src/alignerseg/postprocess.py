@@ -253,6 +253,26 @@ def tidy_last_molars(V: np.ndarray, F: np.ndarray, labels: np.ndarray, pairs: np
     return labels, notes
 
 
+def drop_small_teeth(lab_v: np.ndarray, fraction: float, min_teeth: int = 3) -> tuple[np.ndarray, list[dict]]:
+    """Predicted teeth smaller than ``fraction`` x the scan's median predicted tooth (vertex counts of the final
+    full-resolution classes) become gingiva (dental-seg stage 4, G-50: a fragment, not a tooth). Nothing changes with
+    fewer than ``min_teeth`` predicted teeth or ``fraction`` <= 0. The rule reads the same counts as the offline
+    evaluation from the numbering records (`dentalseg.numbering2.small_teeth_map`).
+    Returns (labels, notes): one {"class", "n_vertices", "median"} per dropped class."""
+    lab_v = np.asarray(lab_v)
+    classes, counts = np.unique(lab_v[lab_v > 0], return_counts=True)
+    if fraction <= 0 or len(classes) < min_teeth:
+        return lab_v, []
+    med = float(np.median(counts))
+    small = [(int(c), int(n)) for c, n in zip(classes, counts) if n < fraction * med]
+    if not small:
+        return lab_v, []
+    out = lab_v.copy()
+    for c, _ in small:
+        out[out == c] = 0
+    return out, [{"class": c, "n_vertices": n, "median": med} for c, n in small]
+
+
 # ---------------------------------------------------------------- numbering check
 
 def check_numbering(points: np.ndarray, classes: np.ndarray, weights: np.ndarray | None = None) -> list[str]:

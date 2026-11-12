@@ -60,6 +60,10 @@ def test_a_namespace_without_the_option_means_auto():
     assert cli._tta_choice(argparse.Namespace(tta_mirror="off")) == "off"
 
 
+def _tta(inf):
+    return {k: inf[k] for k in ("tta_mirror", "tta_mirror_base")}
+
+
 def _ns(**kw):
     base = dict(checkpoint=str(MODELS / "teeth3ds_v1.pt"), checkpoint_base=None, device="cpu", tta_mirror="auto",
                 refiner=None, renumber=None, numbering_model=None)
@@ -75,12 +79,12 @@ def test_predictor_turns_the_augmentation_on_only_for_the_adopted_model():
     if sha256_file(MODELS / "teeth3ds_v1.pt") != T3D_SHA:
         pytest.skip("models/teeth3ds_v1.pt is not the registered file")
     pred, meta, inf = cli._predictor(_ns(checkpoint_base=str(MODELS / "main_v1.pt")))
-    assert inf == {"tta_mirror": True, "tta_mirror_base": False}       # main_v1: not measured with it yet
+    assert _tta(inf) == {"tta_mirror": True, "tta_mirror_base": False}  # main_v1: not measured with it yet
     assert pred.intraoral.cfg.tta_mirror is True and pred.base.cfg.tta_mirror is False
     assert meta["name"] == "teeth3ds_v1+main_v1" and set(meta) == {"name", "sha256", "licence_note"}
     _, _, inf = cli._predictor(_ns(checkpoint_base=str(MODELS / "main_v1.pt"), tta_mirror="off"))
-    assert inf == {"tta_mirror": False, "tta_mirror_base": False}
+    assert _tta(inf) == {"tta_mirror": False, "tta_mirror_base": False}
     _, _, inf = cli._predictor(_ns(checkpoint_base=str(MODELS / "main_v1.pt"), tta_mirror="on"))
-    assert inf == {"tta_mirror": True, "tta_mirror_base": True}
+    assert _tta(inf) == {"tta_mirror": True, "tta_mirror_base": True}
     pred, _, inf = cli._predictor(_ns(checkpoint=str(MODELS / "cand_b.pt")))
     assert inf["tta_mirror"] is False and pred.cfg.tta_mirror is False  # B + mirror was not adopted

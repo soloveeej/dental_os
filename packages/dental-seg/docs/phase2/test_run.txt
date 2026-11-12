@@ -222,3 +222,16 @@ Mirror test-time augmentation on by default in predict for teeth3ds_v1 (G-48):
   3 deselected.
 - uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 445 passed, 26 skipped, 1 deselected.
 - uv run pytest tests (repository): 31 passed.
+
+Stage 4 on CPU: the small-fragment rule (D-68), offline measurement from the run 2-4 records:
+  dentalseg numbering-eval --records teeth3ds_v1=$N/records_teeth3ds_v1_test.jsonl \
+    cand_b=$N/records_cand_b_test.jsonl --modes network --fragments 0.1 --out <tmp>/test
+  (and the same for the validation records and for the pair with mirror augmentation; then dentalseg compare of
+  per_scan_<route>_network.csv against per_scan_<route>_network+frag.csv with --slices docs/phase2/slices)
+- Exit 0 on all four runs. teeth3ds_v1 on the 600: every number correct 0.8000 -> 0.8200, mIoU 0.8748 -> 0.8764,
+  TIA unchanged, a tooth dropped in 20 scans; compare: no metric failed its not-worse test.
+- New tests: tests/dentalseg/test_ds_fragments.py (2, the real model), test_ds_numbering2.py (3 more, 28 in all).
+- With torch (python3 -m pytest -q -p no:cacheprovider tests -m "not slow", PYTHONPATH=src): 479 passed,
+  3 deselected.
+- uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 448 passed, 28 skipped, 1 deselected.
+- uv run pytest tests (repository): 31 passed.

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0.dev0 — stage 4 on CPU: the small-fragment rule (off by default), partial scans analysed (D-68, D-69; 12.11.2026)
+
+- **`alignerseg.postprocess.drop_small_teeth`**: after full resolution, a predicted tooth with fewer vertices than a
+  fraction of the scan's median predicted tooth becomes gingiva (nothing below three teeth).
+  - `InferConfig.min_tooth_fraction` (default 0 = off); `Predictor.predict` updates the decimated labels and
+    probabilities too and lists each drop among the automatic fixes.
+  - `--min-tooth-fraction` on `predict`, `bench` and `edge-suite`; recorded in the documents' config and the bench
+    summary.
+- **`numbering2.small_teeth_map`** and `numbering-eval --fragments T` (mode `network+frag`): the same rule on the
+  records, exact for mIoU, TIA and every number correct; `summarize` counts the scans with a dropped tooth.
+- **Measured** on the run 2-4 records (note `docs/phase2/stage4_fragments_uk.md`): teeth3ds_v1 +12 / −0 scans with
+  every number correct at 0.1. Proposed for the next pod run (D-68); a partial cue from the mesh proposed for EC-18
+  (D-69).
+- **Tests:**
+  - `tests/dentalseg/test_ds_fragments.py` (2, with the real model);
+  - 3 more in `tests/dentalseg/test_ds_numbering2.py`.
+
 ## 0.2.0.dev0 — mirror test-time augmentation on by default for teeth3ds_v1 (G-48; 12.11.2026)
 
 - **Decisions:** the user adopted D-64…D-67 (G-47…G-50). Numbering v2 stays off; two routes become an option for

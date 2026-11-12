@@ -295,6 +295,25 @@ def scores(rec: dict, code_map: dict | None = None) -> dict:
     return out
 
 
+def small_teeth_map(rec: dict, fraction: float, code_map: dict | None = None, min_teeth: int = 3) -> dict:
+    """The pipeline's small-tooth rule (``alignerseg.postprocess.drop_small_teeth``, stage 4, G-50) on a record:
+    after ``code_map``, a predicted tooth with fewer full-resolution vertices than ``fraction`` x the scan's median
+    predicted tooth becomes gingiva; nothing with fewer than ``min_teeth`` teeth. Returns the combined map
+    {old code: new code} (``code_map`` included). Exact for the label scores; TIR, boundaries, TSA and TLA need the
+    geometry (copied, as for any relabelling)."""
+    conf = rec["confusion"]
+    pred = [int(c) for c in conf["pred"]]
+    N = np.asarray(conf["n"], dtype=np.float64).reshape(len(conf["gt"]), len(pred))
+    M, codes = _merge_cols(N, _relabel(pred, code_map))
+    size = {c: float(M[:, j].sum()) for j, c in enumerate(codes) if 0 < c < 99 and M[:, j].sum() > 0}
+    new = {c: int((code_map or {}).get(c, c)) for c in pred}
+    if fraction > 0 and len(size) >= min_teeth:
+        med = float(np.median(list(size.values())))
+        small = {c for c, v in size.items() if v < fraction * med}
+        new = {c: (0 if n in small else n) for c, n in new.items()}
+    return {c: n for c, n in new.items() if c != n}
+
+
 def check_scores(rec: dict, tol: float = 1e-9) -> list[str]:
     """Differences between the record's own scores (no relabelling) and the benchmark's: [] when they agree."""
     if "confusion" not in rec or "bench" not in rec:
@@ -561,11 +580,15 @@ def model_for(model, route: str):
 
 
 def evaluate(records_by_route: dict, model: dict | None = None, modes=MODES, cfg: NumberingConfig | None = None,
-             cfg_v1: NumberingConfig | None = None) -> list[dict]:
+             cfg_v1: NumberingConfig | None = None, fragments: float = 0.0) -> list[dict]:
     """One row per (route, mode, scan): the scores after the mode, whether it renumbered, and the review it would
     get (``needs_review``: the pipeline's other flags plus the mode's own numbering flag). With two routes also
     ``disagree`` and ``needs_review_routes`` (candidate D). Failed scans are rows with ``failed`` = 1. ``model``: one
-    model or {route: model}."""
+    model or {route: model}. A mode ``<mode>+frag`` applies the small-tooth rule (``small_teeth_map``, fraction
+    ``fragments``) after ``<mode>``; its review keeps the recorded flags (approximate: a dropped tooth's own flags,
+    e.g. low confidence, would go)."""
+    if any(m.endswith("+frag") for m in modes) and fragments <= 0:
+        raise ValueError("a +frag mode needs fragments > 0")
     finals, rows = {}, []
     for route, recs in records_by_route.items():
         mdl = model_for(model, route)
@@ -579,14 +602,18 @@ def evaluate(records_by_route: dict, model: dict | None = None, modes=MODES, cfg
                 if rec.get("failed"):
                     rows.append({**base, "error": rec.get("error", "")})
                     continue
-                cls, info, flag = final_classes(rec, mode, mdl, cfg_v1 if mode == "v1" else cfg)
+                num_mode, frag = (mode[:-5], True) if mode.endswith("+frag") else (mode, False)
+                cls, info, flag = final_classes(rec, num_mode, mdl, cfg_v1 if num_mode == "v1" else cfg)
                 old = (rec.get("regions") or {}).get("classes") or []
                 cmap = class_map_to_fdi(old, cls, rec["jaw"]) if cls else {}
+                full = small_teeth_map(rec, fragments, cmap) if frag else cmap
+                dropped = sorted(c for c, n in full.items() if n == 0 and cmap.get(c, c) != 0)
                 review = bool(rec.get("review_other")) or flag
                 finals[(route, mode, rec["name"])] = (rec, cls)
                 m = info.get("margin")
-                rows.append({**base, **scores(rec, cmap), "renumbered": int(bool(cmap)),
+                rows.append({**base, **scores(rec, full), "renumbered": int(bool(cmap)),
                              "changes": " ".join(f"{a}>{b}" for a, b in sorted(cmap.items())),
+                             "fragments": " ".join(map(str, dropped)),
                              "margin": "" if m is None or not np.isfinite(m) else round(float(m), 3),
                              "needs_review": int(review)})
     routes = list(records_by_route)
@@ -623,7 +650,8 @@ def summarize(rows: list[dict]) -> list[dict]:
         d = {"route": key[0], "mode": key[1], "n": len(rs), "failed": len(allr) - len(rs)}
         for k in ("miou", "tooth_identification", "all_gt_identified", "all_correct", "TIR", "accuracy"):
             d[k] = mean(k)
-        d.update(renumbered=sum(r["renumbered"] for r in rs), not_all_correct=len(wrong),
+        d.update(renumbered=sum(r["renumbered"] for r in rs), fragment_scans=sum(1 for r in rs if r.get("fragments")),
+                 not_all_correct=len(wrong),
                  review=sum(r["needs_review"] for r in rs), silent=sum(1 for r in wrong if not r["needs_review"]),
                  false_alarm=sum(1 for r in right if r["needs_review"]))
         if any(r.get("needs_review_routes") not in ("", None) for r in rs):
@@ -951,6 +979,12 @@ def write_report(path, summary: list[dict], checks: dict | None = None, edge: li
                  f"{_f(d['all_correct'])} | {_f(d['TIR'])} | {d['renumbered']} | {d['review']} | {d['silent']} | "
                  f"{d['false_alarm']} | {d.get('review_routes', '-')} | {d.get('silent_routes', '-')} | "
                  f"{d.get('false_alarm_routes', '-')} |")
+    frag = [d for d in summary if d["mode"].endswith("+frag")]
+    if frag:
+        L += ["", "`+frag`: the small-tooth rule after the mode (a predicted tooth under the given fraction of the "
+              "scan's median tooth becomes gingiva). mIoU, TIA and every number correct are exact; TIR is approximate "
+              "(the tooth matching is not redone); the review keeps the recorded flags. Scans with a dropped tooth: "
+              + "; ".join(f"{d['route']} {d['mode']} {d['fragment_scans']}" for d in frag) + "."]
     if edge:
         L += ["", "## Edge-case rows", "", "| route | mode | row | n | pass | flagged | silent | status |",
               "|---|---|---|---|---|---|---|---|"]

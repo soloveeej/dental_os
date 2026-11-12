@@ -546,3 +546,58 @@ def test_edge_checks_keep_rows_apart_when_a_scan_is_in_several(model):
     assert [r["outcome_pipeline"] for r in recs] == ["fail_silent", "fail_flagged"]
     rows = n2.evaluate_edges(recs, model, modes=("network",))
     assert n2.edge_checks(recs, rows) == []
+
+
+def _fragment_record():
+    """Ground truth 0 / 11 / 12 / 13; the network adds a 4-vertex '18' on the gingiva (counts at full resolution)."""
+    gt, pred = [0, 11, 12, 13], [0, 11, 12, 13, 18]
+    n = np.zeros((4, 5))
+    n[0, 0], n[0, 4], n[1, 1], n[2, 2], n[3, 3] = 500, 4, 100, 90, 110
+    return {"confusion": {"gt": gt, "pred": pred, "n": n.ravel().tolist()}}, gt, pred, n
+
+
+def test_small_teeth_map_is_the_pipelines_rule_on_the_records():
+    from alignerseg.postprocess import drop_small_teeth
+
+    rec, gt, pred, n = _fragment_record()
+    assert n2.scores(rec)["all_correct"] == 0.0 and n2.scores(rec)["extra"] == "18"
+    m = n2.small_teeth_map(rec, 0.1)
+    assert m == {18: 0} and n2.scores(rec, m)["all_correct"] == 1.0
+    assert n2.small_teeth_map(rec, 0.0) == {} and n2.small_teeth_map(rec, 0.1, min_teeth=5) == {}
+    assert n2.small_teeth_map(rec, 0.1, {13: 14}) == {13: 14, 18: 0}   # after a mode's renumbering
+    labels = np.repeat(pred, n.sum(0).astype(int))                     # the same counts as vertex labels
+    out, notes = drop_small_teeth(labels, 0.1)
+    assert [x["class"] for x in notes] == [c for c, v in m.items() if v == 0]
+    assert notes[0]["n_vertices"] == 4 and notes[0]["median"] == 95.0 and not (out == 18).any()
+
+
+def test_drop_small_teeth_needs_three_teeth_and_a_positive_fraction():
+    from alignerseg.postprocess import drop_small_teeth
+
+    two = np.array([0] * 10 + [1] * 100 + [2] * 3)
+    assert drop_small_teeth(two, 0.1)[1] == [] and (drop_small_teeth(two, 0.1)[0] == two).all()
+    four = np.array([0] * 10 + [1] * 100 + [2] * 100 + [3] * 100 + [4] * 30)
+    assert drop_small_teeth(four, 0.0)[1] == [] and drop_small_teeth(four, 0.1)[1] == []
+    assert [x["class"] for x in drop_small_teeth(four, 0.5)[1]] == [4]
+
+
+def test_evaluation_mode_with_the_small_tooth_rule(model):
+    jaw = "upper"
+    V, F, true, gt_codes = arch(jaw)
+    lab, probs = net(true)
+    c18 = int(fdi_to_class(np.array([18]), jaw)[0])
+    far = V.max(0) + 5.0                                        # a lone triangle off the arch: the fragment
+    V2 = np.vstack([V, far, far + [0.4, 0, 0], far + [0, 0.4, 0]])
+    F2 = np.vstack([F, [[len(V), len(V) + 1, len(V) + 2]]])
+    lab2, probs2 = np.append(lab, c18), np.vstack([probs, np.eye(NUM_CLASSES)[c18]])
+    gt2 = np.append(gt_codes, [0, 0, 0])
+    rec = record("AAAAAAAA_upper", jaw, fake_result(V2, F2, lab2, probs2, jaw), gt2, V2, F2)
+    with pytest.raises(ValueError):
+        n2.evaluate({"net": [rec]}, None, modes=("network+frag",))
+    rows = {r["mode"]: r for r in n2.evaluate({"net": [rec]}, None, modes=("network", "network+frag"),
+                                              fragments=0.2)}           # 3 vertices against 30 per tooth
+    assert rows["network"]["all_correct"] == 0.0 and rows["network"]["extra"] == "18"
+    assert rows["network+frag"]["all_correct"] == 1.0 and rows["network+frag"]["fragments"] == "18"
+    assert rows["network+frag"]["renumbered"] == 0 and rows["network"]["fragments"] == ""
+    s = {d["mode"]: d for d in n2.summarize(list(rows.values()))}
+    assert s["network+frag"]["fragment_scans"] == 1 and s["network"]["fragment_scans"] == 0

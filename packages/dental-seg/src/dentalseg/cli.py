@@ -46,7 +46,8 @@ def _infer_config(a, sha256: str | None = None):
 
     from .pipeline import mirror_tta_for
 
-    cfg = InferConfig(tta_mirror=mirror_tta_for(sha256, _tta_choice(a)))
+    cfg = InferConfig(tta_mirror=mirror_tta_for(sha256, _tta_choice(a)),
+                      min_tooth_fraction=float(getattr(a, "min_tooth_fraction", None) or 0.0))
     if getattr(a, "renumber", None):
         cfg.renumber = a.renumber
     if getattr(a, "numbering_model", None):
@@ -67,7 +68,8 @@ def _predictor(a):
     cfg = _infer_config(a, sha256_file(a.checkpoint))
     pred = Predictor(a.checkpoint, device=a.device, cfg=cfg)
     meta = model_info(pred, a.checkpoint)
-    inference = {"tta_mirror": bool(cfg.tta_mirror), "tta_mirror_base": None}
+    inference = {"tta_mirror": bool(cfg.tta_mirror), "tta_mirror_base": None,
+                 "min_tooth_fraction": float(cfg.min_tooth_fraction)}
     if getattr(a, "checkpoint_base", None):
         cfg_base = _infer_config(a, sha256_file(a.checkpoint_base))
         pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device, cfg=cfg_base),
@@ -907,15 +909,18 @@ def cmd_numbering_eval(a):
     if not recs or len(recs) > 2:
         raise SystemExit("--records: one or two routes")
     modes = [m.strip() for m in a.modes.split(",") if m.strip()] if a.modes else list(MODES)
+    fragments = float(getattr(a, "fragments", 0.0) or 0.0)
+    if fragments > 0 and not any(m.endswith("+frag") for m in modes):
+        modes.append("network+frag")          # the pipeline's numbering, then the small-tooth rule (G-50)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    rows = evaluate(recs, model, modes=modes)
+    rows = evaluate(recs, model, modes=modes, fragments=fragments)
     write_per_scan(rows, out)
     summ = summarize(rows)
     checks = replay_checks(recs)
     edge_rows, ediff = [], []
     for route, er in _read_routes(a.edge, "--edge").items():
-        r_e = evaluate_edges(er, model, modes=modes, route=route)
+        r_e = evaluate_edges(er, model, modes=[m for m in modes if not m.endswith("+frag")], route=route)
         edge_rows += r_e
         ediff += edge_checks(er, r_e)
     edge_sum = edge_summary(edge_rows) if edge_rows else None
@@ -1026,6 +1031,9 @@ def main(argv=None) -> int:
                             f"(teeth3ds_v1, D-65 / G-48); a bare flag = on (default here: {tta_default})")
         s.add_argument("--renumber", choices=["flag", "apply", "off"],
                        help="numbering check along the arch: flag (default) / apply / off")
+        s.add_argument("--min-tooth-fraction", type=float, default=0.0,
+                       help="stage 4 (G-50): a predicted tooth smaller than this fraction of the scan's median "
+                            "predicted tooth becomes gingiva (e.g. 0.1); 0 = off (default, not adopted yet)")
         s.add_argument("--numbering-model", help="numbering v2 model (numbering-fit / numbering-tune); not adopted yet")
 
     def data_args(s):
@@ -1309,6 +1317,9 @@ def main(argv=None) -> int:
     s.add_argument("--edge", nargs="*", help="route=edge records.jsonl (edge-suite --export-numbering)")
     s.add_argument("--modes", help="comma-separated, default network,v1,v2,v2_flag")
     s.add_argument("--gt-check", nargs="*", help="ground-truth records of held-out scans: the model alone, no network")
+    s.add_argument("--fragments", type=float, default=0.0,
+                   help="stage 4 (G-50): also the small-tooth rule with this fraction of the scan's median tooth "
+                        "(adds mode network+frag unless --modes names a +frag mode)")
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_numbering_eval)
 

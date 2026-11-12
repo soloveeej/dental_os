@@ -28,7 +28,25 @@ fixed in 77e770d) and analysed (12.11.2026): `docs/phase2/run4_results_uk.md`. D
 (12.11.2026, G-47…G-50): numbering v2 stays off (no gain); mirror augmentation on by default in `predict` for
 teeth3ds_v1 (not worse on all nine metrics, better on seven; `--tta-mirror auto`, while `bench` and `edge-suite` keep
 `off`); two routes as an option measured on the clinic test; stage 4 goes on with small fragments and partial scans,
-then boundaries.
+then boundaries. Small fragments done on CPU (12.11.2026, D-68: the rule built, off by default, measured from the run
+2-4 records: +12 / −0 scans with every number correct on teeth3ds_v1; proposed for the next pod run); partial scans:
+the EC-18 records analysed, a cue from the mesh proposed (D-69), `docs/phase2/stage4_fragments_uk.md`.
+
+## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
+- **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
+  vertices than T × the scan's median predicted tooth becomes gingiva, listed as an automatic fix. Offline:
+  `numbering-eval --fragments T` (mode `network+frag`; mIoU, TIA, every number correct exact; TIR approximate).
+- **Run 2-4 records, T = 0.1:** teeth3ds_v1 every number correct 80.0 → 82.0 % (+12 / −0); with mirror augmentation
+  82.2 → 83.8 % (+11 / −1); arches with 11–13 teeth +5.0 / +4.1 points; no metric worse than its T-20 margin; B +0,
+  B with mirror +1; validation unchanged. The test rows were seen while choosing T: indicative.
+- **D-68 (proposed):** run the pipeline with T = 0.1 on the next pod (all metrics exact, with the merge variant);
+  turn it on by default if it passes there.
+- **EC-18:** the six silent crops of teeth3ds_v1 (ANT 1, DIS 3, QUA 2) all carry other review codes in the product,
+  but not `partial_scan` / `numbering_uncertain`, which EC-18 requires. The records cannot tell a DIS crop from a full
+  arch without second molars. **D-69 (proposed):** a partial cue from the mesh before numbering — tooth labels on the
+  open boundary, teeth on one side only — calibrated on full and cropped training scans on the next pod.
+- **Tests:** 5 new (`test_ds_fragments.py`, `test_ds_numbering2.py`); with torch 479 passed (`-m "not slow"`);
+  without torch 448 passed, 28 skipped; repository 31 passed.
 
 ## Decisions on run 2-4 (12.11.2026; G-47…G-50)
 - **G-48 in code:** `dentalseg predict --tta-mirror auto` (the default) runs mirror augmentation only for the model file
@@ -197,7 +215,7 @@ then boundaries.
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-67 and G-19…G-50, thresholds (T-03, T-06, T-20, T-REPRO
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-69 and G-19…G-50, thresholds (T-03, T-06, T-20, T-REPRO
   updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, results of runs 2-1…2-4, stage 4 numbering v2),
   `KNOWN_ISSUES.md` K-01…K-35.
 
@@ -248,19 +266,22 @@ after the clinic test); D-63 (numbering v2 built on CPU, offline evaluation; run
 the mirror augmentation); D-64…D-67 (run 2-4: numbering v2 not adopted, mirror augmentation for teeth3ds_v1, two
 routes as an option, stage 4 next); G-47…G-50 (all four adopted: numbering v2 stays off, mirror augmentation on
 by default in `predict` for teeth3ds_v1, two routes as an option for the clinic test, stage 4 next: fragments and
-partial scans, then boundaries).
+partial scans, then boundaries); D-68 (the small-fragment rule, off by default, on the next pod — proposed); D-69 (a
+partial cue from the mesh — proposed).
 
 ## Next step
-1. Stage 4 on CPU (G-50):
-   - the small-fragment rule in the pipeline (off by default), measured exactly from the run 2-4 records;
-   - a "partial" cue before numbering (EC-18), measured on the EC-18 records;
+1. The user's answer on D-68 (the small-fragment rule: through the pipeline on the next pod, or on by default now).
+2. Stage 4 on CPU (G-50):
+   - the partial cue of D-69 (tooth labels on the open boundary, teeth on one side) with synthetic tests; its
+     calibration on full and cropped training scans runs on the pod;
    - then the boundaries (gum line, interproximal contacts): code and synthetic tests here;
-   - then a pod run, proposed with hours (G-01): the boundaries, the fragment merge variant, the edge rows not yet
-     run with the mirror augmentation (EC-18, EC-23, EC-20, EC-02, EC-07, EC-31; G-48), Poseidon3D. It passes
-     `--tta-mirror auto` to measure the pipeline as adopted.
-2. Two routes (G-49): an option, off by default, built before the clinic test (stage 6), with a new flag code in the
+   - then a pod run, proposed with hours (G-01): the boundaries; the small-fragment rule through the pipeline and its
+     merge variant (D-68); the partial cue's calibration and check (D-69); the edge rows not yet run with the mirror
+     augmentation (EC-18, EC-23, EC-20, EC-02, EC-07, EC-31; G-48); Poseidon3D. It passes `--tta-mirror auto` to
+     measure the pipeline as adopted.
+3. Two routes (G-49): an option, off by default, built before the clinic test (stage 6), with a new flag code in the
    schema and B's new role in the registry.
-3. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
+4. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
    the 30 scans (K-08). The clinic evaluation passes `--tta-mirror auto`.
-4. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
+5. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
    downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).

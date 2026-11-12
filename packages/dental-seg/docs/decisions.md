@@ -1148,3 +1148,52 @@ Decision (the user chose the recommended option): D-67 adopted. Next on CPU, mea
 small-fragment rule (off by default) and a "partial" cue before numbering (EC-18); then the boundaries (gum line,
 interproximal contacts) with code and synthetic tests here; then a pod run proposed with hours (G-01). The other
 options were the boundaries first and moving on to stage 5.
+
+## Stage 4 on CPU — small fragments and partial scans (12.11.2026; G-50)
+
+Note: `docs/phase2/stage4_fragments_uk.md`.
+
+### D-68 The small-fragment rule: built, off by default; through the pipeline on the next pod — proposed, for the user's decision
+**Built.**
+- `alignerseg.postprocess.drop_small_teeth`, called in `Predictor.predict` right after full resolution, when
+  `InferConfig.min_tooth_fraction` > 0. A predicted tooth with fewer full-resolution vertices than that fraction of
+  the scan's median predicted tooth becomes gingiva; nothing changes with fewer than three predicted teeth.
+- The decimated labels and probabilities follow, and the report lists each drop as an automatic fix; no review flag.
+- CLI: `--min-tooth-fraction` (default 0 = off) on `predict`, `bench` and `edge-suite`; recorded in the documents'
+  config and the bench summary.
+- Offline: `numbering2.small_teeth_map` (the same rule on the records' vertex counts) and `numbering-eval --fragments T`
+  (mode `network+frag`). Exact for mIoU, TIA and every number correct; TIR approximate; boundaries, TSA and TLA
+  copied; the review keeps the recorded flags.
+
+**Measured from the run 2-4 records (t = 0.1).**
+- teeth3ds_v1 on the 600: every number correct 80.0 → 82.0 % (+12 / −0, CI +1.0…+3.2 points); mIoU better; TIA and
+  all GT identified unchanged; TIR −0.0003 (approximate).
+- With mirror augmentation (the pipeline now, G-48): every number correct 82.2 → 83.8 % (+11 / −1, CI +0.7…+2.9
+  points); mIoU better; TIA −0.0001; TIR −0.0005 (CI lower bound −0.0011, margin 0.006).
+- Arches with 11–13 teeth: +5.0 points (CI +2.3…+8.0) and +4.1 points (+1.4…+7.1) — K-34's target slice.
+- B: +0 scans; B with mirror: +1. Validation (58 / 60 scans): no change in every number correct (B with mirror +1).
+- t = 0.1 rests on the training ground truth (a real tooth under 0.1 of its scan's median tooth area in 2 of 1165
+  training scans), but the test rows were seen while choosing it: the test gain is indicative.
+
+**Proposal.** Keep it off now; run the pipeline with `--min-tooth-fraction 0.1` on the next pod, where TIR, the
+boundaries, TSA and TLA are exact, together with the merge variant; turn it on by default if it passes the replacement
+rule there. Options for the user: as proposed (recommended) / on by default now / not at all.
+
+### D-69 A partial-scan cue from the mesh, before numbering (EC-18) — proposed
+**What the EC-18 records show** (teeth3ds_v1, 30 crops of test scans):
+- ANT: 0 / 9 / 1 (pass / flagged / silent); DIS: 2 / 5 / 3; QUA: 0 / 8 / 2.
+- The present cue ("not U-shaped") fires on 9 ANT, 4 QUA and 4 DIS crops.
+- All six silent crops carry other review codes in the product (few teeth, low tooth confidence, split label, arch
+  order, jaw unverified, arch size), so a clinician would see them. EC-18 still counts them silent, because it
+  requires `partial_scan` or `numbering_uncertain`, and these say what to check.
+- The records hold only tooth centres and areas. A DIS crop then looks like a full arch without second molars; only
+  the mesh tells them apart.
+
+**Proposal.**
+- Two cues from the mesh, before numbering:
+  - how much of a tooth label lies on the open boundary of the mesh — a crop cuts through teeth, while a real scan's
+    boundary runs along the gingiva;
+  - teeth on one side of the midline only (QUA).
+- Thresholds are calibrated on training scans, full and cropped as EC-18 crops them, and checked on EC-18 and on
+  the 600 full test scans (false "partial"). No threshold is set by hand.
+- Code and synthetic tests here; calibration and the check need the meshes, so they run on the next pod.
