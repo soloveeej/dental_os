@@ -17,10 +17,15 @@
 #
 # A code of the findings without an entry here stops the report (GlossaryGap). The glossary is
 # `approved` only by the clinician's decision, recorded in `approvals`; a term added later is
-# `proposed`, and the glossary is a draft again until he approves it.
+# `proposed`, and the glossary is a draft again until he approves it. A page counts the
+# proposed terms it shows and says so in a banner.
+#
+# 0.2.0 (2026-11-12, ADR-0022): the words of the clinician's review — the decision column and
+# the review fields of the report, and the review page (`viewer.*`); proposed, except four
+# taken verbatim from the prompt. The 353 terms approved for 0.1.0 keep their approval.
 
-glossary_version: "0.1.0"
-status: approved
+glossary_version: "0.2.0"
+status: draft
 approvals:
   # «1 - так «заднє потовщення»» — the glossary 0.1.0 approved, «заднє потовщення» for the
   # posterior band (docs/inputs/decisions-2026-11-12.md, item 1; ADR-0021)
@@ -85,6 +90,46 @@ entries:
   ui.trace_source: {en: "Source", uk: "Джерело", src: approved, ref: "decision 2026-11-12, item 1"}
   ui.footer_findings: {en: "Findings SHA-256 (report_text excluded): {digest}", uk: "SHA-256 висновків (без report_text): {digest}", src: approved, ref: "decision 2026-11-12, item 1"}
   ui.footer_glossary: {en: "Glossary {version} ({status})", uk: "Глосарій {version} ({status})", src: approved, ref: "decision 2026-11-12, item 1"}
+
+  # ---------------------------------------------------------------- the clinician's review in the report (0.2.0)
+  # an item's decision is shown in the words of the review statuses (approved for 0.1.0):
+  # «прийнято», «відхилено», «очікує перегляду»
+  ui.col_decision: {en: "Clinician's decision", uk: "Рішення лікаря", src: proposed}
+  ui.decision_comment: {en: "{decision}; comment: {comment}", uk: "{decision}; коментар: {comment}", src: proposed}
+  ui.draft_items_without_decision: {en: "no decision of the clinician on: {items}", uk: "немає рішення лікаря щодо: {items}", src: proposed}
+  ui.audit_ref: {en: "{log}, SHA-256 of the last entry: {head}", uk: "{log}, SHA-256 останнього запису: {head}", src: proposed}
+  field.review.reviewed_at: {en: "Time of the last decision", uk: "Час останнього рішення", src: proposed}
+  field.review.comment: {en: "Why the clinician rejected the analysis", uk: "Чому лікар відхилив аналіз", src: proposed}
+  field.review.audit: {en: "Audit log", uk: "Журнал аудиту", src: prompt, ref: "prompt §7.9"}
+
+  # ---------------------------------------------------------------- the review page (0.2.0)
+  viewer.title: {en: "Review of the automated TMJ MRI analysis", uk: "Перегляд результатів автоматичного аналізу МРТ СНЩС", src: proposed}
+  viewer.intro: {en: "Look at the evidence of each item and accept or reject it; a rejection needs a comment. Items are decided one at a time, from their evidence. The decisions are saved to a file; the command tmjmri review-apply writes them into the findings, and only then can the report become final.", uk: "Перегляньте докази кожного пункту і прийміть або відхиліть його; відхилення потребує коментаря. Рішення ухвалюються по одному пункту, за його доказами. Рішення зберігаються у файл; команда tmjmri review-apply вносить їх у висновки, і лише тоді звіт може стати остаточним.", src: proposed}
+  viewer.no_patient_data: {en: "Do not put patient data (names, dates, numbers) into the comments.", uk: "Не вносьте в коментарі даних пацієнта (імен, дат, номерів).", src: proposed}
+  viewer.item_laterality: {en: "Side of the joint", uk: "Бік суглоба", src: proposed}
+  viewer.accept: {en: "Accept", uk: "Прийняти", src: prompt, ref: "prompt §7.9"}
+  viewer.reject: {en: "Reject", uk: "Відхилити", src: prompt, ref: "prompt §7.9"}
+  viewer.clear: {en: "Clear the decision", uk: "Скасувати рішення", src: proposed}
+  viewer.comment: {en: "Comment", uk: "Коментар", src: prompt, ref: "prompt §7.9"}
+  viewer.side_accept: {en: "The side is right", uk: "Бік правильний", src: proposed}
+  viewer.side_reject: {en: "The side is wrong", uk: "Бік хибний", src: proposed}
+  viewer.side_accepted: {en: "side confirmed", uk: "бік підтверджено", src: proposed}
+  viewer.side_rejected: {en: "side found wrong", uk: "бік визнано хибним", src: proposed}
+  viewer.side_warning: {en: "A wrong side is a critical defect: the analysis is rejected and there is no report.", uk: "Хибний бік — критичний дефект: аналіз відхиляється, звіту немає.", src: proposed}
+  viewer.need_comment: {en: "a rejection needs a comment", uk: "відхилення потребує коментаря", src: proposed}
+  viewer.phi_suspect: {en: "the comment looks like patient data (a date, a long number or an e-mail address): remove it", uk: "коментар схожий на дані пацієнта (дата, довге число або e-mail): приберіть їх", src: proposed}
+  viewer.reject_analysis: {en: "Reject the whole analysis", uk: "Відхилити весь аналіз", src: proposed}
+  viewer.analysis_reason: {en: "Why the analysis is rejected (required)", uk: "Чому аналіз відхилено (обов'язково)", src: proposed}
+  viewer.confirm_reject_analysis: {en: "Confirm the rejection", uk: "Підтвердити відхилення", src: proposed}
+  viewer.reopen_analysis: {en: "Withdraw the rejection of the analysis", uk: "Скасувати відхилення аналізу", src: proposed}
+  viewer.analysis_rejected: {en: "The clinician rejected the analysis: {comment}", uk: "Лікар відхилив аналіз: {comment}", src: proposed}
+  viewer.draft_rejected: {en: "the clinician rejected this analysis: there is no report while the rejection stands", uk: "лікар відхилив цей аналіз: звіту немає, доки відхилення не скасовано", src: proposed}
+  viewer.save: {en: "Save the decisions to a file", uk: "Зберегти рішення у файл", src: proposed}
+  viewer.saved: {en: "Saved to {file}. Apply the last saved file: tmjmri review-apply.", uk: "Збережено у файл {file}. Застосуйте останній збережений файл: tmjmri review-apply.", src: proposed}
+  viewer.unsaved: {en: "There are unsaved decisions.", uk: "Є незбережені рішення.", src: proposed}
+  viewer.progress: {en: "Decisions: {done} of {total}", uk: "Рішень: {done} з {total}", src: proposed}
+  viewer.outcome: {en: "status once applied: {status}", uk: "статус після застосування: {status}", src: proposed}
+  viewer.problems: {en: "Not saved. Fix: {list}", uk: "Не збережено. Виправте: {list}", src: proposed}
 
   side.R: {en: "right", uk: "правий", src: approved, ref: "decision 2026-11-12, item 1"}
   side.L: {en: "left", uk: "лівий", src: approved, ref: "decision 2026-11-12, item 1"}

@@ -12,6 +12,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 SCHEMAS = {
     "findings": "tmj_findings.schema.json",
     "flags": "tmj_flags.schema.json",
+    "review": "tmj_review.schema.json",
     "clinical_input": "clinical_input.schema.json",
     "series_inventory": "series_inventory.schema.json",
     "dataset_manifest": "dataset_manifest.schema.json",

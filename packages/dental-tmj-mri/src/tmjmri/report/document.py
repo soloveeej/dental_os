@@ -3,7 +3,9 @@
 The text and the HTML report are two renderings of this one model, so they cannot say different
 things. The model shows only what the findings hold, in the words of the glossary: no threshold,
 norm or reference is added here. Per item the measurements and evidence come before the
-system's category (evidence first, risk R8), and every category names the rules that gave it.
+system's category (evidence first, risk R8), and every category names the rules that gave it,
+then the clinician's decision on it (ADR-0022). The review page is the same model built with
+`interactive=True`: the items carry their keys, and the page adds its controls to them.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ class ReportRefused(RuntimeError):
 class Field:
     label: str
     value: str
+    key: str | None = None   # the review item this field shows (review page)
 
 
 @dataclass
@@ -38,6 +41,8 @@ class Table:
     header: list[str]
     rows: list[list[str]]
     caption: str | None = None
+    row_keys: list[str | None] | None = None   # the review item of each row (review page)
+    decision_col: int | None = None            # the column with the clinician's decision
 
 
 @dataclass
@@ -45,6 +50,7 @@ class Section:
     title: str
     items: list["Item"] = field(default_factory=list)
     kind: str = "section"    # section | joint
+    key: str | None = None   # the joint's side (R | L)
 
 
 Item = Union[Field, Para, Table, Section]
@@ -59,17 +65,24 @@ class Document:
     items: list[Item]
     footer: list[str]
     watermark: str = ""      # printed on every page of a draft
+    proposed_terms: list[str] = field(default_factory=list)   # glossary terms used that await approval
 
 
 BLOCKS = ("disc_closed", "disc_open", "direction", "morphology", "condyle_mobility", "effusion",
           "bone_marrow", "osseous", "retrodiscal", "condyle_fossa_position", "lateral_pterygoid")
 METHODS = ("condyle_centre_vertical", "eminence_slope_perpendicular", "frankfort_perpendicular")
 FINAL_REVIEW = ("accepted", "edited")
+# The items the clinician decides on (ADR-0022): the side of the joint, the items of section 4 and
+# the two summaries. Order: the side first (a side error is a critical defect), then the report's.
+LATERALITY = "laterality"
+SUMMARY_ITEMS = ("dc_tmd_candidates", "radiologist_reading_recommended")
+REVIEW_ITEMS = (LATERALITY,) + BLOCKS + SUMMARY_ITEMS
 # Enumerated fields shown under another domain's words (the schema repeats the enumeration).
 DOMAIN_ALIASES = {
     "disc_closed.reference_method": "reference_method",
     "disc_closed.secondary_reference_method": "reference_method",
     "series_brief.plane": "plane",
+    "review.items.decision": "review.status",      # «прийнято», «відхилено»: the words of the review
 }
 # Enumerated fields shown as they are (Roman stage numbers, DJD grade numbers).
 VERBATIM_DOMAINS = frozenset({"joint.wilkes_imaging_estimate.stage", "osseous.djd_grade"})
@@ -83,14 +96,80 @@ def findings_digest(findings: dict[str, Any]) -> str:
                                      separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def draft_reasons(findings: dict[str, Any]) -> list[tuple[str, Any]]:
+def _said(text: Any) -> bool:
+    return isinstance(text, str) and bool(text.strip())
+
+
+def reviewable_items(joint: dict[str, Any]) -> list[str]:
+    """The items of a joint the clinician decides on: its side, every item of section 4 the
+    module assessed or found not assessable (an item it does not implement says nothing to
+    judge), the candidate diagnoses and the radiologist routing (ADR-0022)."""
+    return [LATERALITY] + [b for b in BLOCKS if joint[b]["status"] != "not_implemented"] + list(SUMMARY_ITEMS)
+
+
+def review_decisions(findings: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
+    return {(d["joint"], d["item"]): d for d in findings["review"]["items"]}
+
+
+def undecided_items(findings: dict[str, Any]) -> list[tuple[str, str]]:
+    dec = review_decisions(findings)
+    return [(j["side"], item) for j in findings["joints"] for item in reviewable_items(j)
+            if (j["side"], item) not in dec]
+
+
+def review_errors(findings: dict[str, Any]) -> list[str]:
+    """What the schema cannot see in the review (ADR-0022): a decision on a joint or item the
+    findings do not hold or the clinician cannot judge, two decisions on one item, a rejection
+    without the clinician's comment, a side flag that disagrees with his side decision, a status
+    that contradicts the decisions. Findings with such errors are invalid: no report, no review."""
+    review = findings["review"]
+    joints = {j["side"]: j for j in findings["joints"]}
+    errs: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for d in review["items"]:
+        where = f"review.items {d['joint']} {d['item']}"
+        if (d["joint"], d["item"]) in seen:
+            errs.append(f"{where}: two decisions on one item")
+        seen.add((d["joint"], d["item"]))
+        if d["joint"] not in joints:
+            errs.append(f"{where}: the findings hold no such joint")
+        elif d["item"] not in reviewable_items(joints[d["joint"]]):
+            errs.append(f"{where}: the module does not implement this item, there is nothing to decide")
+        if d["decision"] == "rejected" and not _said(d.get("comment")):
+            errs.append(f"{where}: a rejection without the clinician's comment")
+    dec = review_decisions(findings)
+    for side, j in joints.items():
+        decided = dec.get((side, LATERALITY), {}).get("decision")
+        if j["laterality_confirmed"] != (decided == "accepted"):
+            errs.append(f"joint {side}: laterality_confirmed is {str(j['laterality_confirmed']).lower()} "
+                        f"but the clinician's side decision is {decided or 'none'}")
+    wrong_side = any(d["item"] == LATERALITY and d["decision"] == "rejected" for d in review["items"])
+    rejected_items = any(d["item"] != LATERALITY and d["decision"] == "rejected" for d in review["items"])
+    status = review["status"]
+    if wrong_side and status != "rejected":
+        errs.append("review: a side found wrong rejects the analysis (prompt section 5)")
+    if status == "rejected" and not wrong_side and not _said(review.get("comment")):
+        errs.append("review: a rejected analysis without the clinician's reason (comment)")
+    if status != "rejected" and _said(review.get("comment")):
+        errs.append("review: the comment is the reason of a rejected analysis, but the analysis is not rejected")
+    if status == "accepted" and rejected_items:
+        errs.append("review: status accepted with a rejected item (that is edited)")
+    if status == "edited" and not rejected_items and not review["edits"]:
+        errs.append("review: status edited without a rejected item or an edit")
+    return errs
+
+
+def draft_reasons(findings: dict[str, Any], refuse_rejected: bool = True) -> list[tuple[str, Any]]:
     """Why the report is a draft; empty = final. A report is final only when the clinician's
-    review is accepted (or edited) by a named reviewer and the side of every joint is confirmed
-    (prompt section 5: a side error is a critical defect; findings: laterality_confirmed).
-    Rejected findings get no report."""
+    review is accepted (or edited) by a named reviewer, the side of every joint is confirmed
+    (prompt section 5: a side error is a critical defect; findings: laterality_confirmed) and
+    every item has his decision. Rejected findings get no report (the review page shows them:
+    `refuse_rejected=False`)."""
     review = findings["review"]
     if review["status"] == "rejected":
-        raise ReportRefused("the clinician rejected these findings: no report")
+        if refuse_rejected:
+            raise ReportRefused("the clinician rejected these findings: no report")
+        return [("review_rejected", None)]
     out: list[tuple[str, Any]] = []
     if review["status"] not in FINAL_REVIEW:
         out.append(("review_status", review["status"]))
@@ -99,17 +178,23 @@ def draft_reasons(findings: dict[str, Any]) -> list[tuple[str, Any]]:
     unconfirmed = [j["side"] for j in findings["joints"] if not j["laterality_confirmed"]]
     if unconfirmed:
         out.append(("side_unconfirmed", unconfirmed))
+    if review["status"] in FINAL_REVIEW:
+        undecided = [(side, item) for side, item in undecided_items(findings) if item != LATERALITY]
+        if undecided:
+            out.append(("items_without_decision", undecided))
     if not findings["joints"]:
         out.append(("no_joints", None))
     return out
 
 
 class _Builder:
-    def __init__(self, findings: dict[str, Any], glossary: Glossary, lang: str):
+    def __init__(self, findings: dict[str, Any], glossary: Glossary, lang: str, interactive: bool = False):
         self.f = findings
         self.g = glossary
         self.T = Terms(glossary, lang)
         self.lang = lang
+        self.interactive = interactive    # the review page: its controls show the decisions
+        self.dec = review_decisions(findings)
 
     # ------------------------------------------------------------------ small helpers
     def num(self, x: Any, unit: str = "") -> str:
@@ -175,6 +260,25 @@ class _Builder:
         if block["reasons"]:
             parts.append(self.reasons(block["reasons"]))
         return "; ".join(parts)
+
+    def decision(self, side: str, item: str) -> str:
+        """The clinician's decision on an item: «прийнято», «відхилено» with his comment, or
+        «очікує перегляду» (the words of the review statuses, approved 2026-11-12)."""
+        d = self.dec.get((side, item))
+        if d is None:
+            return self.val("review.status", "pending")
+        word = self.val("review.items.decision", d["decision"])
+        return self.T.t("ui.decision_comment", decision=word, comment=d["comment"].strip()) \
+            if _said(d.get("comment")) else word
+
+    def decision_line(self, side: str, item: str) -> str:
+        """The decision under a summary field of the report; the review page shows its control."""
+        return "" if self.interactive else f"\n{self.T.t('ui.col_decision')}: {self.decision(side, item)}"
+
+    def item_label(self, item: str) -> str:
+        if item == LATERALITY:
+            return self.T.t("viewer.item_laterality")
+        return self.lbl(f"joint.{item}" if item in SUMMARY_ITEMS else item)
 
     # ------------------------------------------------------------------ the blocks
     def disc_closed(self, b: dict[str, Any]) -> tuple[list[str], list[str], list[Item]]:
@@ -365,34 +469,43 @@ class _Builder:
         return out
 
     def joint(self, j: dict[str, Any]) -> Section:
-        T = self.T
+        T, side = self.T, j["side"]
         items: list[Item] = [
             Field(self.lbl("joint.laterality_method"), self.val("joint.laterality_method", j["laterality_method"])),
-            Field(self.lbl("joint.laterality_confirmed"), self.yn(j["laterality_confirmed"])),
+            # the review page shows the side decision in its control, not the flag it will set
+            Field(self.lbl("joint.laterality_confirmed"), "" if self.interactive else self.yn(j["laterality_confirmed"]),
+                  key=LATERALITY),
         ]
         if j.get("laterality_confidence") is not None:
             items.append(Field(self.lbl("joint.laterality_confidence"), self.num(j["laterality_confidence"])))
         cands = self.candidates(j["dc_tmd_candidates"])
-        items.append(Field(self.lbl("joint.dc_tmd_candidates"), "\n".join(cands) if cands else T.t("ui.none")))
+        items.append(Field(self.lbl("joint.dc_tmd_candidates"),
+                           ("\n".join(cands) if cands else T.t("ui.none"))
+                           + self.decision_line(side, "dc_tmd_candidates"), key="dc_tmd_candidates"))
         items.append(Field(self.lbl("joint.radiologist_reading_recommended"),
                            f"{self.val('tri', j['radiologist_reading_recommended'])}"
                            + (f" — {self.reasons(j['routing_reasons'])}" if j["routing_reasons"] else "")
-                           + f"; {T.t('ui.col_rules')}: {self.rule_ids(j, 'routing_trace')}"))
+                           + f"; {T.t('ui.col_rules')}: {self.rule_ids(j, 'routing_trace')}"
+                           + self.decision_line(side, "radiologist_reading_recommended"),
+                           key="radiologist_reading_recommended"))
         items.append(Field(self.lbl("joint.needs_review"),
                            self.yn(j["needs_review"]) + (f" — {self.reasons(j['review_reasons'])}"
                                                          if j["review_reasons"] else "")))
         items.append(Field(self.lbl("joint.limitations"), self.reasons(j["limitations"])))
         header = [T.t("ui.col_item"), T.t("ui.col_evidence"), T.t("ui.col_result"), T.t("ui.col_status"),
-                  T.t("ui.col_rules")]
-        rows, extras = [], []
+                  T.t("ui.col_rules"), T.t("ui.col_decision")]
+        rows, keys, extras = [], [], []
+        decided = reviewable_items(j)
         for name in BLOCKS:
             b = j[name]
             ev, res, extra = getattr(self, name)(b)
             ev = ev + self.evidence(b.get("evidence", []))
+            reviewable = name in decided
             rows.append([self.lbl(name), "\n".join(ev) or T.t("ui.dash"), "\n".join(res), self.status_cell(b),
-                         self.rule_ids(b)])
+                         self.rule_ids(b), self.decision(side, name) if reviewable else T.t("ui.dash")])
+            keys.append(name if reviewable else None)
             extras += extra
-        items.append(Table(header, rows, caption=T.t("ui.items_caption")))
+        items.append(Table(header, rows, caption=T.t("ui.items_caption"), row_keys=keys, decision_col=len(header) - 1))
         items += extras
         w = j["wilkes_imaging_estimate"]
         items.append(Field(self.lbl("joint.wilkes_imaging_estimate"),
@@ -418,8 +531,7 @@ class _Builder:
         items.append(Field(self.lbl("joint.acceptance_eligible"),
                            self.yn(j["acceptance_eligible"]) + (f" — {self.reasons(j['acceptance_exclusions'])}"
                                                                 if j["acceptance_exclusions"] else "")))
-        side = j["side"]
-        return Section(T.t(f"ui.joint_{side}"), items, kind="joint")
+        return Section(T.t(f"ui.joint_{side}"), items, kind="joint", key=side)
 
     def study(self) -> list[Item]:
         T, s = self.T, self.f["study"]
@@ -490,6 +602,13 @@ class _Builder:
         T, r = self.T, self.f["review"]
         items: list[Item] = [Field(self.lbl("review.status"), self.val("review.status", r["status"])),
                              Field(self.lbl("review.reviewer"), r.get("reviewer") or T.t("ui.dash"))]
+        if r.get("reviewed_at"):
+            items.append(Field(self.lbl("review.reviewed_at"), r["reviewed_at"]))
+        if _said(r.get("comment")):
+            items.append(Field(self.lbl("review.comment"), r["comment"]))
+        if r.get("audit"):
+            items.append(Field(self.lbl("review.audit"), T.t("ui.audit_ref", log=r["audit"]["log"],
+                                                                head=r["audit"]["head_sha256"])))
         if r["edits"]:
             hdr = [self.lbl(k) for k in ("review.edits.path", "review.edits.old", "review.edits.new",
                                          "review.edits.comment")]
@@ -501,11 +620,11 @@ class _Builder:
     # ------------------------------------------------------------------ the document
     def build(self) -> Document:
         T, f = self.T, self.f
-        reasons = draft_reasons(f)
+        reasons = draft_reasons(f, refuse_rejected=not self.interactive)
         synthetic = bool(f.get("synthetic"))
-        items: list[Item] = []
+        banners: list[Item] = []
         if synthetic:
-            items.append(Para(T.t("ui.banner_synthetic"), "banner_synthetic"))
+            banners.append(Para(T.t("ui.banner_synthetic"), "banner_synthetic"))
         if reasons:
             why = []
             for code, arg in reasons:
@@ -514,12 +633,18 @@ class _Builder:
                 elif code == "side_unconfirmed":
                     why.append(T.t("ui.draft_side_unconfirmed",
                                    sides=", ".join(T.t(f"ui.joint_{s}") for s in arg)))
+                elif code == "items_without_decision":
+                    by_joint: dict[str, list[str]] = {}
+                    for side, item in arg:
+                        by_joint.setdefault(side, []).append(self.item_label(item))
+                    why.append(T.t("ui.draft_items_without_decision", items="; ".join(
+                        f"{T.t(f'ui.joint_{s}')}: {', '.join(labels)}" for s, labels in by_joint.items())))
+                elif code == "review_rejected":
+                    why.append(T.t("viewer.draft_rejected"))
                 else:
                     why.append(T.t(f"ui.draft_{code}"))
-            items.append(Para(T.t("ui.banner_draft", reasons="; ".join(why)), "banner_draft"))
-        if not self.g.approved:
-            items.append(Para(T.t("ui.banner_glossary", version=self.g.version, count=len(self.g.proposed())),
-                              "banner_glossary"))
+            banners.append(Para(T.t("ui.banner_draft", reasons="; ".join(why)), "banner_draft"))
+        items: list[Item] = []
         notices = [Para(f["disclaimer"][self.lang], "notice"),
                    Para(T.text(f["intended_use"]), "notice"),
                    Para(f["laterality_notice"][self.lang], "notice"),
@@ -536,8 +661,15 @@ class _Builder:
         footer = [T.t("ui.footer_findings", digest=findings_digest(f)),
                   T.t("ui.footer_glossary", version=self.g.version,
                       status=self.val("glossary.status", self.g.status))]
-        doc = Document(self.lang, T.t("ui.title"), bool(reasons), synthetic, items, footer,
-                       T.t("ui.watermark_draft") if reasons else "")
+        title = T.t("viewer.title" if self.interactive else "ui.title")
+        watermark = T.t("ui.watermark_draft") if reasons else ""
+        # the glossary banner counts the terms of this page that await the clinician's approval;
+        # a page that shows none of them needs none (an approved glossary has none at all)
+        proposed = sorted(k for k in T.used if self.g.entries[k].src == "proposed")
+        if proposed:
+            banners.append(Para(T.t("ui.banner_glossary", version=self.g.version, count=len(proposed)),
+                                "banner_glossary"))
+        doc = Document(self.lang, title, bool(reasons), synthetic, banners + items, footer, watermark, proposed)
         if T.missing:
             raise GlossaryGap(T.missing)
         return doc
@@ -547,3 +679,9 @@ def build_document(findings: dict[str, Any], lang: str, glossary: Glossary) -> D
     """The report document; raises ReportRefused for rejected findings and GlossaryGap when
     the glossary does not name a code of the findings."""
     return _Builder(findings, glossary, lang).build()
+
+
+def review_builder(findings: dict[str, Any], lang: str, glossary: Glossary) -> _Builder:
+    """The builder of the review page (report/review_page.py): the page looks up its own words
+    with it first, so the glossary banner of the page counts them too."""
+    return _Builder(findings, glossary, lang, interactive=True)

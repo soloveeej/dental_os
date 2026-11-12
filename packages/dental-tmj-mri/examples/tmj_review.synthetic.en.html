@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; style-src &#x27;sha256-LmO3ZUOCM9cbKDrsMwSGn4jtMDF287UgXyG8sdmbjb8=&#x27;; img-src data:; script-src &#x27;sha256-3peNHMXghr+cBw3hhXsDWs+FWBq2W4YIvziQDkQold8=&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Review of the automated TMJ MRI analysis</title>
+<style>
+:root { --ink: #1d232b; --muted: #5a6573; --rule: #c9d0d8; --head: #eef1f4;
+        --draft: #8a1c1c; --draft-bg: #fbecec; --synth: #6b4a00; --synth-bg: #fff5d6;
+        --gloss: #2c4a6b; --gloss-bg: #e9f0f7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--ink);
+       font: 14px/1.45 "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 16px; overflow-wrap: anywhere; }
+h2 { font-size: 18px; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 2px solid var(--rule); }
+h3 { font-size: 15px; margin: 20px 0 8px; }
+.banner { padding: 10px 12px; margin: 0 0 10px; border-left: 6px solid; font-weight: 600; }
+.banner_draft { color: var(--draft); background: var(--draft-bg); border-color: var(--draft); }
+.banner_synthetic { color: var(--synth); background: var(--synth-bg); border-color: var(--synth); }
+.banner_glossary { color: var(--gloss); background: var(--gloss-bg); border-color: var(--gloss); font-weight: 500; }
+.notice { margin: 4px 0; padding: 6px 10px; background: var(--head); overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: minmax(180px, 30%) 1fr; gap: 4px 14px; margin: 8px 0; }
+dt { color: var(--muted); }
+dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+.table-wrap { overflow-x: auto; margin: 8px 0 14px; }
+.table-wrap table { min-width: 640px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+caption { text-align: left; font-weight: 600; padding: 4px 0; }
+th, td { border: 1px solid var(--rule); padding: 5px 7px; vertical-align: top; text-align: left; white-space: pre-line; }
+th { background: var(--head); font-weight: 600; }
+footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: break-all; }
+.watermark { display: none; }
+@media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+@media print {
+  body { font-size: 11px; }
+  main { max-width: none; padding: 0; }
+  .table-wrap { overflow: visible; }
+  .table-wrap table { min-width: 0; }
+  tr, .banner, .notice { break-inside: avoid; }
+  .draft .watermark { display: block; position: fixed; top: 40%; left: 0; right: 0; text-align: center;
+                      font-size: 72px; font-weight: 700; color: rgba(138, 28, 28, 0.12);
+                      transform: rotate(-30deg); z-index: 0; }
+}
+
+:root { --ok: #1e6b3a; --ok-bg: #e5f2e9; --bad: #8a1c1c; --bad-bg: #fbecec; --wait: #7a5200; --wait-bg: #fff1cc;
+        --focus: #2c6bd6; }
+[hidden] { display: none !important; }
+.review .table-wrap table.keyed { min-width: 1000px; }
+.review table.keyed td:last-child { min-width: 15em; }
+.rv-bar { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--rule);
+          box-shadow: 0 2px 8px rgba(29, 35, 43, 0.08); }
+.rv-bar-in { max-width: 1100px; margin: 0 auto; padding: 8px 16px; display: flex; flex-wrap: wrap;
+             gap: 8px 14px; align-items: center; }
+.rv-progress { font-weight: 600; flex: 1 1 260px; }
+.rv-name { display: flex; gap: 6px; align-items: center; }
+.rv-name span { color: var(--muted); }
+.rv-name input { font: inherit; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 4px; width: 15em;
+                 max-width: 100%; }
+.rv-bar-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.rv-message { flex: 1 1 100%; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.rv-message:empty { display: none; }
+.rv-message[data-kind="error"] { color: var(--bad); font-weight: 600; }
+.rv-message[data-kind="ok"] { color: var(--ok); font-weight: 600; }
+.rv-analysis-state { color: var(--bad); font-weight: 600; overflow-wrap: anywhere; }
+.rv-panel { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.rv-panel label { flex: 1 1 320px; }
+.rv-panel label span, .rv-comment span { display: block; font-size: 12px; color: var(--muted); }
+.rv-intro { margin: 4px 0 10px; padding: 8px 10px; border-left: 4px solid var(--rule); background: var(--head); }
+.review button { font: inherit; font-size: 13px; cursor: pointer; border-radius: 4px; padding: 4px 10px;
+                 border: 1px solid var(--rule); background: #fff; color: var(--ink); }
+.review button:focus-visible, .review textarea:focus-visible, .review input:focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 1px; }
+.review .rv-save { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+.review .rv-accept { border-color: var(--ok); color: var(--ok); }
+.review .rv-accept[aria-pressed="true"] { background: var(--ok); color: #fff; }
+.review .rv-reject { border-color: var(--bad); color: var(--bad); }
+.review .rv-reject[aria-pressed="true"] { background: var(--bad); color: #fff; }
+.review .rv-link, .review .rv-clear { border: none; background: none; padding: 4px 2px; color: var(--muted);
+                                      text-decoration: underline; }
+.rv { margin-top: 6px; white-space: normal; }
+dd .rv { padding-top: 6px; border-top: 1px dashed var(--rule); }
+.rv-state { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px;
+            background: var(--wait-bg); color: var(--wait); margin-bottom: 4px; }
+.rv[data-state="accepted"] .rv-state { background: var(--ok-bg); color: var(--ok); }
+.rv[data-state="rejected"] .rv-state { background: var(--bad-bg); color: var(--bad); }
+.rv-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.rv-comment { display: block; margin-top: 6px; }
+.rv textarea, .rv-panel textarea { box-sizing: border-box; width: 100%; min-width: 10em; font: inherit; font-size: 13px;
+                                   padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px;
+                                   resize: vertical; }
+.rv-error, .rv-warn { display: block; margin-top: 4px; font-size: 12px; color: var(--bad); }
+.rv-warn { font-weight: 600; }
+tr[data-item] > td:first-child { box-shadow: inset 4px 0 0 var(--wait); }
+tr[data-state="accepted"] > td:first-child { box-shadow: inset 4px 0 0 var(--ok); }
+tr[data-state="rejected"] > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
+@media (max-width: 760px) {
+  .rv-bar { position: static; }
+  .review .table-wrap table.keyed { min-width: 0; }
+  .review table.keyed td:last-child { min-width: 0; }
+  .review table.keyed, .review table.keyed tbody, .review table.keyed tr, .review table.keyed td {
+    display: block; width: auto; }
+  .review table.keyed thead { display: none; }
+  .review table.keyed tr { border: 1px solid var(--rule); margin: 0 0 10px; }
+  .review table.keyed td { border: none; border-top: 1px solid var(--rule); }
+  .review table.keyed td:first-child { border-top: none; font-weight: 600; }
+  .review table.keyed td::before { content: attr(data-col); display: block; font-size: 12px; font-weight: 400;
+                                   color: var(--muted); }
+  .rv-name input { width: 11em; }
+}
+@media print { .rv-bar, .rv-buttons, .rv-comment, .rv-error, .rv-intro { display: none; } }
+</style>
+</head>
+<body class="draft synthetic review">
+<div class="watermark" aria-hidden="true">DRAFT</div>
+<div class="rv-bar"><div class="rv-bar-in"><span id="rv-progress" class="rv-progress" aria-live="polite"></span><label class="rv-name"><span>Reviewer</span><input id="rv-reviewer" type="text" maxlength="200" autocomplete="off" spellcheck="false"></label><button type="button" id="rv-save" class="rv-save">Save the decisions to a file</button><div class="rv-bar-row"><button type="button" id="rv-analysis-open" class="rv-link">Reject the whole analysis</button><span id="rv-analysis-state" class="rv-analysis-state" hidden></span><button type="button" id="rv-analysis-reopen" class="rv-link" hidden>Withdraw the rejection of the analysis</button></div><div id="rv-analysis-panel" class="rv-panel" hidden><label><span>Why the analysis is rejected (required)</span><textarea id="rv-analysis-comment" rows="2" maxlength="4000"></textarea></label><button type="button" id="rv-analysis-confirm" class="rv-reject">Confirm the rejection</button></div><p id="rv-message" class="rv-message" role="status"></p></div></div>
+<main>
+<h1>Review of the automated TMJ MRI analysis</h1>
+<p class="banner banner_synthetic">SYNTHETIC DATA — an invented example, not a patient.</p>
+<p class="banner banner_draft">DRAFT — not a final report: the clinician&#x27;s review is not complete (status: pending); no reviewer is recorded; the side is not confirmed by the clinician: Right TMJ (R), Left TMJ (L).</p>
+<p class="banner banner_glossary">The report&#x27;s terms come from glossary 0.2.0, not yet approved by the clinician (terms proposed by us: 24).</p>
+<p class="rv-intro">Look at the evidence of each item and accept or reject it; a rejection needs a comment. Items are decided one at a time, from their evidence. The decisions are saved to a file; the command tmjmri review-apply writes them into the findings, and only then can the report become final. Do not put patient data (names, dates, numbers) into the comments.</p>
+<section class="section"><h2>Fixed notices</h2>
+<p class="notice">Automated analysis result. The conclusion is made by the clinician.</p>
+<p class="notice">Research use only — not for clinical decision-making</p>
+<p class="notice">The side is determined from the image headers.</p>
+<p class="notice">Outside the module&#x27;s assessment: tumours, infection, fractures, synovial chondromatosis, inflammatory arthropathies, extra-articular findings — the whole study must be read by a radiologist.</p>
+<p class="notice">Red flags were not assessed: version 1 of the module does not screen for them.</p>
+</section>
+<section class="section"><h2>Study</h2>
+<dl>
+<dt>Pseudonymous study ID</dt><dd>SYNTH0001</dd>
+<dt>Study date (de-identification may shift it)</dt><dd>—</dd>
+<dt>Age, years</dt><dd>—</dd>
+<dt>Paediatric case (under 18)</dt><dd>unknown</dd>
+<dt>Manufacturer, model</dt><dd>Siemens, SYNTHETIC</dd>
+<dt>Field, T</dt><dd>3</dd>
+<dt>Field validated (1.5 T or 3 T)</dt><dd>yes</dd>
+<dt>Study quality</dt><dd>diagnostic</dd>
+<dt>Out of distribution (OOD)</dt><dd>none</dd>
+<dt>Study limitations</dt><dd>none</dd>
+</dl>
+<div class="table-wrap"><table>
+<caption>Series found</caption>
+<thead><tr><th scope="col">Series</th><th scope="col">Sequence</th><th scope="col">Fat suppression</th><th scope="col">Plane</th><th scope="col">Side</th><th scope="col">Mouth position</th><th scope="col">Series group (joint)</th></tr></thead><tbody>
+<tr><td>se_0123456789ab</td><td>PD</td><td>no</td><td>oblique sagittal</td><td>right</td><td>closed</td><td>sagittal PD/T1, closed mouth (right)</td></tr>
+<tr><td>se_ba9876543210</td><td>PD</td><td>no</td><td>oblique sagittal</td><td>right</td><td>open</td><td>sagittal, open mouth (right)</td></tr>
+<tr><td>se_c0c0c0c0c0c1</td><td>PD</td><td>no</td><td>oblique coronal</td><td>right</td><td>closed</td><td>coronal, closed mouth (right)</td></tr>
+<tr><td>se_00aa11bb22cc</td><td>PD</td><td>no</td><td>oblique sagittal</td><td>left</td><td>closed</td><td>sagittal PD/T1, closed mouth (left)</td></tr>
+<tr><td>se_33dd44ee55ff</td><td>PD</td><td>no</td><td>oblique sagittal</td><td>left</td><td>open</td><td>sagittal, open mouth (left)</td></tr>
+<tr><td>se_c0c0c0c0c0c2</td><td>PD</td><td>no</td><td>oblique coronal</td><td>left</td><td>closed</td><td>coronal, closed mouth (left)</td></tr>
+</tbody></table></div>
+</section>
+<section class="joint" data-joint="R"><h2>Right TMJ (R)</h2>
+<dl>
+<dt>How the side was determined</dt><dd>geometry: the two joints compared</dd>
+<dt>Side confirmed by the clinician</dt><dd><div class="rv" data-kind="side" data-joint="R" data-item="laterality" data-label="Right TMJ (R) — Side of the joint" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">The side is right</button><button type="button" class="rv-reject" aria-pressed="false">The side is wrong</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span><span class="rv-warn" hidden>A wrong side is a critical defect: the analysis is rejected and there is no report.</span></div></dd>
+<dt>Candidate intra-articular DC/TMD diagnoses supported by imaging</dt><dd>disc displacement with reduction (DDwR); basis: MRI; Intermittent locking is a clinical criterion; not assessed.<div class="rv" data-kind="item" data-joint="R" data-item="dc_tmd_candidates" data-label="Right TMJ (R) — Candidate intra-articular DC/TMD diagnoses supported by imaging" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></dd>
+<dt>Radiologist&#x27;s reading recommended</dt><dd>unknown — not assessed: edema + sclerosis; not assessed: loose calcified bodies; Rules: RR-99<div class="rv" data-kind="item" data-joint="R" data-item="radiologist_reading_recommended" data-label="Right TMJ (R) — Radiologist&#x27;s reading recommended" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></dd>
+<dt>Needs the clinician&#x27;s review</dt><dd>yes — side not confirmed by the clinician</dd>
+<dt>Limitations for this joint</dt><dd>opening not standardised; its size in mm unknown; red flags not assessed</dd>
+</dl>
+<div class="table-wrap"><table class="keyed">
+<caption>Items: the measurements and evidence come first, then the system&#x27;s result</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Measurements and evidence</th><th scope="col">System&#x27;s result</th><th scope="col">Status and reasons</th><th scope="col">Rules</th><th scope="col">Clinician&#x27;s decision</th></tr></thead><tbody>
+<tr data-item="disc_closed"><td data-col="Item">Disc position, closed mouth (maximal intercuspation)</td><td data-col="Measurements and evidence">Posterior band angle, vertical of the oblique-sagittal image: 48° (10:24), anterior to 11:30
+Posterior band angle, perpendicular to the eminence slope (Shaefer et al., 2012): 38° (10:44), anterior to 11:30
+Posterior band criterion (decided): anterior to 11:30
+Intermediate zone: anterior to the condyle
+12:00 reference (primary method): vertical of the oblique-sagittal image
+12:00 reference (secondary method): perpendicular to the eminence slope (Shaefer et al., 2012)
+Posterior band landmark: junction of the posterior band with the retrodiscal tissue
+Borderline angle: no
+Beyond 12:00 ± 10° (Drace &amp; Enzmann, 1990; an option for comparison, not the criterion): yes
+key slice, series se_0123456789ab, slice 5, central, no image attached yet</td><td data-col="System&#x27;s result">Category: displacement
+Soft-tissue summary category: disc displacement with reduction (DDwR)
+Position (Tasaki): anterior</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">DCS-03, PD-03, SUM-04</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="R" data-item="disc_closed" data-label="Right TMJ (R) — Disc position, closed mouth (maximal intercuspation)" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="disc_open"><td data-col="Item">Open mouth (maximal opening)</td><td data-col="Measurements and evidence">Opening, judged from the images (condyle relative to the eminence apex): to the apex
+Opening standardised: unknown
+Mouth position determined from: series description
+key slice, series se_ba9876543210, slice 5, central, no image attached yet</td><td data-col="System&#x27;s result">Reduction: present
+DDwoR subtype: not applicable</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">OA-04, RS-05, SUB-01</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="R" data-item="disc_open" data-label="Right TMJ (R) — Open mouth (maximal opening)" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="direction"><td data-col="Item">Direction of displacement</td><td data-col="Measurements and evidence">Coronal series available: yes</td><td data-col="System&#x27;s result">Sagittal displacement: anterior
+Mediolateral displacement: none
+Complete or partial: complete</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">PD-03</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="R" data-item="direction" data-label="Right TMJ (R) — Direction of displacement" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Item">Disc morphology</td><td data-col="Measurements and evidence">—</td><td data-col="System&#x27;s result">Shape (Murakami et al., 1993): not assessable</td><td data-col="Status and reasons">not implemented yet; research (not validated); no model yet</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+<tr data-item="condyle_mobility"><td data-col="Item">Condylar translation (open mouth)</td><td data-col="Measurements and evidence">Condylar translation, mm: 14.2
+Condyle relative to the eminence apex at maximal opening, mm (&gt; 0 anterior): 0.4</td><td data-col="System&#x27;s result">Condyle relative to the eminence apex: to the apex</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">translation_category (provisional)</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="R" data-item="condyle_mobility" data-label="Right TMJ (R) — Condylar translation (open mouth)" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="effusion"><td data-col="Item">Effusion</td><td data-col="Measurements and evidence">Grading basis: reference sequence (T2 or T2 FS)</td><td data-col="System&#x27;s result">RDC/TMD scale: slight
+Grade, Larheim et al. (2001): moderate
+«Effusion present» (RDC/TMD: frank only): no</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">EG-03, EB-05</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="R" data-item="effusion" data-label="Right TMJ (R) — Effusion" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Item">Condylar bone marrow</td><td data-col="Measurements and evidence">—</td><td data-col="System&#x27;s result">Category: not assessable
+Osteonecrosis suspected: unknown</td><td data-col="Status and reasons">not implemented yet; research (not validated); no model yet</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+<tr><td data-col="Item">Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)</td><td data-col="Measurements and evidence">Findings: none
+Modality: not applicable</td><td data-col="System&#x27;s result">DJD category: not assessable
+CBCT recommended: unknown</td><td data-col="Status and reasons">not implemented yet; research (not validated); no model yet</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+<tr><td data-col="Item">Retrodiscal tissue</td><td data-col="Measurements and evidence">—</td><td data-col="System&#x27;s result">Signal: not assessable</td><td data-col="Status and reasons">not implemented yet; research (not validated); not before stage (b)</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+<tr data-item="condyle_fossa_position"><td data-col="Item">Condylar position in the fossa (research parameter)</td><td data-col="Measurements and evidence">Method: Pullinger et al., 1985: (P − A)/(P + A) × 100
+central: anterior joint space 2.1 mm, posterior 3.4 mm, index 23.64 %</td><td data-col="System&#x27;s result">central: anterior</td><td data-col="Status and reasons">assessed; research (not validated); research parameter</td><td data-col="Rules">pullinger</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="R" data-item="condyle_fossa_position" data-label="Right TMJ (R) — Condylar position in the fossa (research parameter)" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Item">Lateral pterygoid muscle</td><td data-col="Measurements and evidence">—</td><td data-col="System&#x27;s result">Category: not assessable</td><td data-col="Status and reasons">not implemented yet; research (not validated); not planned</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Disc position, closed mouth: by slice</caption>
+<thead><tr><th scope="col">Slice</th><th scope="col">Series</th><th scope="col">No.</th><th scope="col">Disc</th><th scope="col">Posterior band angle</th><th scope="col">Posterior band</th><th scope="col">Intermediate zone</th><th scope="col">Notes</th><th scope="col">Category</th><th scope="col">Rule</th></tr></thead><tbody>
+<tr><td>lateral</td><td>se_0123456789ab</td><td>3</td><td>visible</td><td>vertical of the oblique-sagittal image 48°; perpendicular to the eminence slope (Shaefer et al., 2012) 38°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>offset from the tangent to the posterior band: 2°</td><td>displacement</td><td>DCS-03</td></tr>
+<tr><td>central</td><td>se_0123456789ab</td><td>5</td><td>visible</td><td>vertical of the oblique-sagittal image 48°; perpendicular to the eminence slope (Shaefer et al., 2012) 38°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>offset from the tangent to the posterior band: 2°</td><td>displacement</td><td>DCS-03</td></tr>
+<tr><td>medial</td><td>se_0123456789ab</td><td>7</td><td>visible</td><td>vertical of the oblique-sagittal image 48°; perpendicular to the eminence slope (Shaefer et al., 2012) 38°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>offset from the tangent to the posterior band: 2°</td><td>displacement</td><td>DCS-03</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Open mouth: by slice</caption>
+<thead><tr><th scope="col">Slice</th><th scope="col">Series</th><th scope="col">No.</th><th scope="col">Intermediate zone, open mouth</th><th scope="col">Reduction</th><th scope="col">Rule</th></tr></thead><tbody>
+<tr><td>lateral</td><td>se_ba9876543210</td><td>3</td><td>between the condyle and the eminence</td><td>present</td><td>RS-05</td></tr>
+<tr><td>central</td><td>se_ba9876543210</td><td>5</td><td>between the condyle and the eminence</td><td>present</td><td>RS-05</td></tr>
+<tr><td>medial</td><td>se_ba9876543210</td><td>7</td><td>between the condyle and the eminence</td><td>present</td><td>RS-05</td></tr>
+</tbody></table></div>
+<dl>
+<dt>Wilkes stage estimate</dt><dd>not in version 1 (imaging-based estimate)</dd>
+<dt>Comparison with instrument data</dt><dd>JMA chord vs MRI chord of condylar translation: not assessable — JMA comparison disabled (no export parser yet)</dd>
+<dt>Red flags</dt><dd>none recorded — red flags were not assessed (see the fixed notices)</dd>
+<dt>Enters the test sets of the acceptance criteria</dt><dd>yes</dd>
+</dl>
+</section>
+<section class="joint" data-joint="L"><h2>Left TMJ (L)</h2>
+<dl>
+<dt>How the side was determined</dt><dd>geometry: the two joints compared</dd>
+<dt>Side confirmed by the clinician</dt><dd><div class="rv" data-kind="side" data-joint="L" data-item="laterality" data-label="Left TMJ (L) — Side of the joint" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">The side is right</button><button type="button" class="rv-reject" aria-pressed="false">The side is wrong</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span><span class="rv-warn" hidden>A wrong side is a critical defect: the analysis is rejected and there is no report.</span></div></dd>
+<dt>Candidate intra-articular DC/TMD diagnoses supported by imaging</dt><dd>disc displacement without reduction (DDwoR) — with limited opening; basis: MRI; Subtype needs clinical data (max assisted opening incl. vertical overlap).<div class="rv" data-kind="item" data-joint="L" data-item="dc_tmd_candidates" data-label="Left TMJ (L) — Candidate intra-articular DC/TMD diagnoses supported by imaging" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></dd>
+<dt>Radiologist&#x27;s reading recommended</dt><dd>yes — marked/extensive effusion with a change in the marrow signal; Rules: RR-02<div class="rv" data-kind="item" data-joint="L" data-item="radiologist_reading_recommended" data-label="Left TMJ (L) — Radiologist&#x27;s reading recommended" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></dd>
+<dt>Needs the clinician&#x27;s review</dt><dd>yes — side not confirmed by the clinician; non-reduction may reflect submaximal opening: the image cannot tell «did not open» from «cannot open because of a lock»</dd>
+<dt>Limitations for this joint</dt><dd>opening not standardised; its size in mm unknown; red flags not assessed</dd>
+</dl>
+<div class="table-wrap"><table class="keyed">
+<caption>Items: the measurements and evidence come first, then the system&#x27;s result</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Measurements and evidence</th><th scope="col">System&#x27;s result</th><th scope="col">Status and reasons</th><th scope="col">Rules</th><th scope="col">Clinician&#x27;s decision</th></tr></thead><tbody>
+<tr data-item="disc_closed"><td data-col="Item">Disc position, closed mouth (maximal intercuspation)</td><td data-col="Measurements and evidence">Posterior band angle, vertical of the oblique-sagittal image: 70° (9:40), anterior to 11:30
+Posterior band angle, perpendicular to the eminence slope (Shaefer et al., 2012): 60° (10:00), anterior to 11:30
+Posterior band criterion (decided): anterior to 11:30
+Intermediate zone: anterior to the condyle
+12:00 reference (primary method): vertical of the oblique-sagittal image
+12:00 reference (secondary method): perpendicular to the eminence slope (Shaefer et al., 2012)
+Posterior band landmark: junction of the posterior band with the retrodiscal tissue
+Borderline angle: no
+Beyond 12:00 ± 10° (Drace &amp; Enzmann, 1990; an option for comparison, not the criterion): yes
+key slice, series se_00aa11bb22cc, slice 5, central, no image attached yet</td><td data-col="System&#x27;s result">Category: displacement
+Soft-tissue summary category: disc displacement without reduction (DDwoR)
+Position (Tasaki): rotational anteromedial</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">DCS-03, PD-07, SUM-05</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="L" data-item="disc_closed" data-label="Left TMJ (L) — Disc position, closed mouth (maximal intercuspation)" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="disc_open"><td data-col="Item">Open mouth (maximal opening)</td><td data-col="Measurements and evidence">Opening, judged from the images (condyle relative to the eminence apex): short of the apex
+Opening standardised: unknown
+Mouth position determined from: series description
+key slice, series se_33dd44ee55ff, slice 5, central, no image attached yet</td><td data-col="System&#x27;s result">Reduction: absent
+DDwoR subtype: with limited opening</td><td data-col="Status and reasons">assessed; research (not validated); needs review; non-reduction may reflect submaximal opening: the image cannot tell «did not open» from «cannot open because of a lock»</td><td data-col="Rules">OA-03, RS-06, SUB-03</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="L" data-item="disc_open" data-label="Left TMJ (L) — Open mouth (maximal opening)" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="direction"><td data-col="Item">Direction of displacement</td><td data-col="Measurements and evidence">Coronal series available: yes</td><td data-col="System&#x27;s result">Sagittal displacement: anterior
+Mediolateral displacement: medial
+Complete or partial: complete</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">PD-07</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="L" data-item="direction" data-label="Left TMJ (L) — Direction of displacement" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Item">Disc morphology</td><td data-col="Measurements and evidence">—</td><td data-col="System&#x27;s result">Shape (Murakami et al., 1993): not assessable</td><td data-col="Status and reasons">not implemented yet; research (not validated); no model yet</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+<tr data-item="condyle_mobility"><td data-col="Item">Condylar translation (open mouth)</td><td data-col="Measurements and evidence">Condylar translation, mm: 9
+Condyle relative to the eminence apex at maximal opening, mm (&gt; 0 anterior): -4</td><td data-col="System&#x27;s result">Condyle relative to the eminence apex: short of the apex</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">translation_category (provisional)</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="L" data-item="condyle_mobility" data-label="Left TMJ (L) — Condylar translation (open mouth)" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="effusion"><td data-col="Item">Effusion</td><td data-col="Measurements and evidence">Grading basis: reference sequence (T2 or T2 FS)</td><td data-col="System&#x27;s result">RDC/TMD scale: frank
+Grade, Larheim et al. (2001): marked
+«Effusion present» (RDC/TMD: frank only): yes</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">EG-04, EB-03</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="L" data-item="effusion" data-label="Left TMJ (L) — Effusion" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="bone_marrow"><td data-col="Item">Condylar bone marrow</td><td data-col="Measurements and evidence">—</td><td data-col="System&#x27;s result">Category: bone marrow edema
+Osteonecrosis suspected: no</td><td data-col="Status and reasons">assessed; research (not validated)</td><td data-col="Rules">MA-03</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="L" data-item="bone_marrow" data-label="Left TMJ (L) — Condylar bone marrow" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="osseous"><td data-col="Item">Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)</td><td data-col="Measurements and evidence">flattening (condyle); visible in two orientations: yes
+Modality: MRI screening; CBCT needed</td><td data-col="System&#x27;s result">DJD category: indeterminate for DJD
+CBCT recommended: yes</td><td data-col="Status and reasons">assessed; research (not validated); MRI screening; CBCT needed</td><td data-col="Rules">DJ-05</td><td data-col="Clinician&#x27;s decision"><div class="rv" data-kind="item" data-joint="L" data-item="osseous" data-label="Left TMJ (L) — Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)" data-state="pending"><span class="rv-state">pending</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Accept</button><button type="button" class="rv-reject" aria-pressed="false">Reject</button><button type="button" class="rv-clear" hidden>Clear the decision</button></span><label class="rv-comment" hidden><span>Comment</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Item">Retrodiscal tissue</td><td data-col="Measurements and evidence">—</td><td data-col="System&#x27;s result">Signal: not assessable</td><td data-col="Status and reasons">not implemented yet; research (not validated); not before stage (b)</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+<tr><td data-col="Item">Condylar position in the fossa (research parameter)</td><td data-col="Measurements and evidence">Method: Pullinger et al., 1985: (P − A)/(P + A) × 100</td><td data-col="System&#x27;s result">—</td><td data-col="Status and reasons">not implemented yet; research (not validated); no model yet</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+<tr><td data-col="Item">Lateral pterygoid muscle</td><td data-col="Measurements and evidence">—</td><td data-col="System&#x27;s result">Category: not assessable</td><td data-col="Status and reasons">not implemented yet; research (not validated); not planned</td><td data-col="Rules">—</td><td data-col="Clinician&#x27;s decision">—</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Disc position, closed mouth: by slice</caption>
+<thead><tr><th scope="col">Slice</th><th scope="col">Series</th><th scope="col">No.</th><th scope="col">Disc</th><th scope="col">Posterior band angle</th><th scope="col">Posterior band</th><th scope="col">Intermediate zone</th><th scope="col">Notes</th><th scope="col">Category</th><th scope="col">Rule</th></tr></thead><tbody>
+<tr><td>lateral</td><td>se_00aa11bb22cc</td><td>3</td><td>visible</td><td>vertical of the oblique-sagittal image 70°; perpendicular to the eminence slope (Shaefer et al., 2012) 60°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>—</td><td>displacement</td><td>DCS-03</td></tr>
+<tr><td>central</td><td>se_00aa11bb22cc</td><td>5</td><td>visible</td><td>vertical of the oblique-sagittal image 70°; perpendicular to the eminence slope (Shaefer et al., 2012) 60°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>—</td><td>displacement</td><td>DCS-03</td></tr>
+<tr><td>medial</td><td>se_00aa11bb22cc</td><td>7</td><td>visible</td><td>vertical of the oblique-sagittal image 70°; perpendicular to the eminence slope (Shaefer et al., 2012) 60°</td><td>anterior to 11:30</td><td>anterior to the condyle</td><td>—</td><td>displacement</td><td>DCS-03</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Open mouth: by slice</caption>
+<thead><tr><th scope="col">Slice</th><th scope="col">Series</th><th scope="col">No.</th><th scope="col">Intermediate zone, open mouth</th><th scope="col">Reduction</th><th scope="col">Rule</th></tr></thead><tbody>
+<tr><td>lateral</td><td>se_33dd44ee55ff</td><td>3</td><td>anterior to the condyle</td><td>absent</td><td>RS-06</td></tr>
+<tr><td>central</td><td>se_33dd44ee55ff</td><td>5</td><td>anterior to the condyle</td><td>absent</td><td>RS-06</td></tr>
+<tr><td>medial</td><td>se_33dd44ee55ff</td><td>7</td><td>anterior to the condyle</td><td>absent</td><td>RS-06</td></tr>
+</tbody></table></div>
+<dl>
+<dt>Wilkes stage estimate</dt><dd>not in version 1 (imaging-based estimate)</dd>
+<dt>Comparison with instrument data</dt><dd>JMA chord vs MRI chord of condylar translation: not assessable — JMA comparison disabled (no export parser yet)</dd>
+<dt>Red flags</dt><dd>none recorded — red flags were not assessed (see the fixed notices)</dd>
+<dt>Enters the test sets of the acceptance criteria</dt><dd>yes</dd>
+</dl>
+</section>
+<section class="section"><h2>Clinician&#x27;s review</h2>
+<dl>
+<dt>Review status</dt><dd>pending</dd>
+<dt>Reviewer</dt><dd>—</dd>
+</dl>
+</section>
+<section class="section"><h2>Technical details</h2>
+<dl>
+<dt>Software</dt><dd>dental-tmj-mri 0.1.0</dd>
+<dt>Findings schema version</dt><dd>0.10.0</dd>
+<dt>Findings generated</dt><dd>2026-10-30T12:00:00+00:00</dd>
+<dt>Rules version</dt><dd>0.6.0 (SHA-256 2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b)</dd>
+<dt>Parameters with provisional values</dt><dd>pb_line_landmark, angle_uncertainty_deg, angle_uncertainty_deg_aspect_assumed, cross_series_margin_min, cross_series_overlap_min_voxels, apex_tolerance_mm, translation_min_mm, disc_motion_min_mm, jma_tolerance_mm</dd>
+<dt>Models</dt><dd>none</dd>
+</dl>
+<div class="table-wrap"><table>
+<caption>Rule trace, Right TMJ (R) (rule sources in English, as in the rule tables)</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Table / rule (status)</th><th scope="col">Inputs → outputs (codes)</th><th scope="col">Source</th></tr></thead><tbody>
+<tr><td>Disc position, closed mouth (maximal intercuspation) (lateral, central, medial)</td><td>disc_closed_slice / DCS-03 (approved)</td><td>iz=anterior, pb=anterior, visibility=visible → category=displaced, sagittal=anterior</td><td>Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad &amp; Schiffman 2016, table 2; decision 2026-11-03, item 0)</td></tr>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>position_detail / PD-03 (approved)</td><td>ml=none, pattern=all_displaced, sagittal=anterior → detail=anterior</td><td>Tasaki et al. 1996; operational definition provisional</td></tr>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>summary / SUM-04 (approved)</td><td>closed=displaced, ml=none, reduction=yes, sagittal=anterior → summary=ddwr</td><td>Ahmad et al. 2009: anterior disc displacement with reduction</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>opening_adequacy / OA-04 (approved)</td><td>category=to_apex, opened=yes → opening=to_apex</td><td>Decision 2026-10-31, item 4</td></tr>
+<tr><td>Open mouth (maximal opening) (lateral, central, medial)</td><td>reduction_slice / RS-05 (approved)</td><td>closed=displaced, disc_moves=yes, iz_open=between, opening=to_apex → reduction=yes</td><td>Section 4.3 DDwR: intermediate zone between condyle and eminence at opening; decision 2026-10-31 item 4: valid also at submaximal opening</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>ddwor_subtype / SUB-01 (approved)</td><td>clinical=absent, opening_below_limit=unknown, summary=other → subtype=not_applicable</td><td>Only for DDwoR</td></tr>
+<tr><td>Direction of displacement</td><td>position_detail / PD-03 (approved)</td><td>ml=none, pattern=all_displaced, sagittal=anterior → detail=anterior</td><td>Tasaki et al. 1996; operational definition provisional</td></tr>
+<tr><td>Condylar translation (open mouth)</td><td>criterion / translation_category (provisional)</td><td>apex_offset_mm=0.4, pixel_spacing_mm=0.5, tolerance_mm=1 → category=to_apex</td><td>Clinical definitions 4.6; parameter apex_tolerance_mm: Decision 2026-10-31, item 5: 1.0 mm, or 2 x PixelSpacing if larger. Delta = horizontal distance between the highest point of the condylar head on the central open-mouth slice and the eminence apex (lowest point); Delta &lt; -tol -&gt; less_than_apex, |Delta| &lt;= tol -&gt; to_apex, Delta &gt; tol -&gt; beyond_apex (branches confirmed on 2026-11-01, item 3(б): the received table had cut the row at the bars of |Delta|). Basis (assumption 17): about 2 pixels of localisation error of the top of the condylar head and of the eminence apex (decision 2026-11-01).</td></tr>
+<tr><td>Effusion</td><td>effusion_grade / EG-03 (approved)</td><td>larheim=moderate, rdc_direct=unknown, sequence=reference → basis=reference_sequence, larheim=moderate, rdc_tmd=slight</td><td>Larheim et al. 2001a; mapping: assumption 7</td></tr>
+<tr><td>Effusion</td><td>effusion_binary / EB-05 (approved)</td><td>beyond_contours=no, more_than_line=unknown, rdc=slight, sequence=reference → binary=absent</td><td>Ahmad &amp; Schiffman 2016, table 2 (decision 2026-11-03, item 0): no effusion = no bright signal, or a signal that follows the contours of the disc, the fossa / eminence and/or the condyle</td></tr>
+<tr><td>Condylar position in the fossa (research parameter) (central)</td><td>criterion / pullinger (approved)</td><td>anterior_mm=2.1, limit_pct=12, posterior_mm=3.4 → category=anterior, index_pct=23.64</td><td>Clinical definitions 4.11; parameter pullinger_concentric_limit_pct: Pullinger, Hollender, Solberg, Petersson 1985, J Prosthet Dent 53:706-713 (formula and limits, asymptomatic sample; confirmed via secondary sources). See also Pullinger &amp; Hollender 1986, Oral Surg 62:719-727 (comparison of measuring methods) and Pullinger, Solberg, Hollender, Guichet 1986, J Prosthet Dent 55:723-729 (TMD subgroups)</td></tr>
+<tr><td>Radiologist&#x27;s reading recommended</td><td>radiologist_routing / RR-99 (approved)</td><td>edema_and_sclerosis=unknown, large_effusion_with_marrow_change=no, loose_body=unknown → recommended=unknown</td><td>Some routing findings not assessed</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Rule trace, Left TMJ (L) (rule sources in English, as in the rule tables)</caption>
+<thead><tr><th scope="col">Item</th><th scope="col">Table / rule (status)</th><th scope="col">Inputs → outputs (codes)</th><th scope="col">Source</th></tr></thead><tbody>
+<tr><td>Disc position, closed mouth (maximal intercuspation) (lateral, central, medial)</td><td>disc_closed_slice / DCS-03 (approved)</td><td>iz=anterior, pb=anterior, visibility=visible → category=displaced, sagittal=anterior</td><td>Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad &amp; Schiffman 2016, table 2; decision 2026-11-03, item 0)</td></tr>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>position_detail / PD-07 (approved)</td><td>ml=medial, pattern=all_displaced, sagittal=anterior → detail=rotational_anteromedial</td><td>Tasaki et al. 1996; section 4.4 rotational</td></tr>
+<tr><td>Disc position, closed mouth (maximal intercuspation)</td><td>summary / SUM-05 (approved)</td><td>closed=displaced, ml=medial, reduction=no, sagittal=anterior → summary=ddwor</td><td>Ahmad et al. 2009: anterior disc displacement without reduction</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>opening_adequacy / OA-03 (approved)</td><td>category=less_than_apex, opened=yes → opening=less_than_apex</td><td>Decision 2026-10-31, item 4: opening adequacy = category of section 4.6</td></tr>
+<tr><td>Open mouth (maximal opening) (lateral, central, medial)</td><td>reduction_slice / RS-06 (approved)</td><td>closed=displaced, disc_moves=no, iz_open=anterior, opening=less_than_apex → reduction=no</td><td>Decision 2026-10-31, item 4: the image cannot tell &#x27;did not open&#x27; from &#x27;cannot open because of a lock&#x27;</td></tr>
+<tr><td>Open mouth (maximal opening)</td><td>ddwor_subtype / SUB-03 (approved)</td><td>clinical=fresh, opening_below_limit=yes, summary=ddwor → subtype=with_limited_opening</td><td>DC/TMD: maximum assisted opening incl. vertical incisal overlap &lt; 40 mm</td></tr>
+<tr><td>Direction of displacement</td><td>position_detail / PD-07 (approved)</td><td>ml=medial, pattern=all_displaced, sagittal=anterior → detail=rotational_anteromedial</td><td>Tasaki et al. 1996; section 4.4 rotational</td></tr>
+<tr><td>Condylar translation (open mouth)</td><td>criterion / translation_category (provisional)</td><td>apex_offset_mm=-4, pixel_spacing_mm=0.5, tolerance_mm=1 → category=less_than_apex</td><td>Clinical definitions 4.6; parameter apex_tolerance_mm: Decision 2026-10-31, item 5: 1.0 mm, or 2 x PixelSpacing if larger. Delta = horizontal distance between the highest point of the condylar head on the central open-mouth slice and the eminence apex (lowest point); Delta &lt; -tol -&gt; less_than_apex, |Delta| &lt;= tol -&gt; to_apex, Delta &gt; tol -&gt; beyond_apex (branches confirmed on 2026-11-01, item 3(б): the received table had cut the row at the bars of |Delta|). Basis (assumption 17): about 2 pixels of localisation error of the top of the condylar head and of the eminence apex (decision 2026-11-01).</td></tr>
+<tr><td>Effusion</td><td>effusion_grade / EG-04 (approved)</td><td>larheim=marked, rdc_direct=unknown, sequence=reference → basis=reference_sequence, larheim=marked, rdc_tmd=frank</td><td>Larheim et al. 2001a; mapping: assumption 7</td></tr>
+<tr><td>Effusion</td><td>effusion_binary / EB-03 (approved)</td><td>beyond_contours=yes, more_than_line=unknown, rdc=frank, sequence=reference → binary=present</td><td>Ahmad &amp; Schiffman 2016, table 2 (content as translated in decision 2026-11-03, item 0): effusion present = bright signal in any joint space that extends beyond the bony contours of the fossa / eminence and/or the condyle and has a convex shape in the anterior or posterior recess</td></tr>
+<tr><td>Condylar bone marrow</td><td>marrow / MA-03 (approved)</td><td>edema=yes, sclerosis=no, sequence_ok=yes → category=edema, osteonecrosis_suspected=no</td><td>Larheim et al. 1999, 2001</td></tr>
+<tr><td>Osseous changes (DC/TMD image criteria; CT/CBCT is the reference)</td><td>djd / DJ-05 (approved)</td><td>djd_feature=no, indeterminate_feature=yes, modality=MRI → basis=MRI_suspicion, category=indeterminate, cbct_recommended=yes</td><td>Indeterminate: flattening and/or local subcortical sclerosis only (Ahmad et al. 2009)</td></tr>
+<tr><td>Radiologist&#x27;s reading recommended</td><td>radiologist_routing / RR-02 (approved)</td><td>edema_and_sclerosis=no, large_effusion_with_marrow_change=yes, loose_body=no → recommended=yes</td><td>Decision 2026-10-31, item 7: marked or extensive effusion together with a marrow signal change</td></tr>
+</tbody></table></div>
+</section>
+<footer>Findings SHA-256 (report_text excluded): 136bfcb63698cfd049f4ef2f4d36d77b90a41a875dc7d5e814a9175dd73058b4<br>Glossary 0.2.0 (draft, not approved by the clinician)</footer>
+</main>
+<script type="application/json" id="rv-data">{"analysis": {"comment": null, "rejected": false}, "decisions": {}, "edits": false, "findings_sha256": "136bfcb63698cfd049f4ef2f4d36d77b90a41a875dc7d5e814a9175dd73058b4", "format": "0.1.0", "joints": 2, "phi_patterns": ["[^\\s@]+@[^\\s@]+\\.[^\\s@]+", "(?\u003c![0-9])[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}(?![0-9])", "(?\u003c![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])", "[0-9]{6,}", "(?:[0-9][ ()-]{0,2}){8,}[0-9]"], "pseudo_id": "SYNTH0001", "reviewer": "", "words": {"analysis_rejected": "The clinician rejected the analysis: {comment}", "need_comment": "a rejection needs a comment", "outcome": "status once applied: {status}", "phi_suspect": "the comment looks like patient data (a date, a long number or an e-mail address): remove it", "problems": "Not saved. Fix: {list}", "progress": "Decisions: {done} of {total}", "saved": "Saved to {file}. Apply the last saved file: tmjmri review-apply.", "side_accepted": "side confirmed", "side_rejected": "side found wrong", "state_accepted": "accepted", "state_pending": "pending", "state_rejected": "rejected", "status_accepted": "accepted", "status_edited": "edited by the clinician", "status_pending": "pending", "status_rejected": "rejected", "unsaved": "There are unsaved decisions."}}</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("rv-data").textContent);
+  var W = D.words;
+  var PHI = D.phi_patterns.map(function (p) { return new RegExp(p); });
+  var events = [];
+  var dirty = false;
+  var shown = {};   // the decision on screen per item
+  var sent = {};    // the decision and comment last recorded per item
+  Object.keys(D.decisions).forEach(function (k) {
+    shown[k] = D.decisions[k].decision;
+    sent[k] = D.decisions[k].decision + "\u0000" + (D.decisions[k].comment || "");
+  });
+  var reviewer = D.reviewer;
+  var analysis = {rejected: D.analysis.rejected, comment: D.analysis.comment};
+  var controls = Array.prototype.slice.call(document.querySelectorAll(".rv"));
+  var msg = document.getElementById("rv-message");
+  var prog = document.getElementById("rv-progress");
+
+  function fmt(s, kw) {
+    return s.replace(/\{([a-z_]+)\}/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(kw, k) ? String(kw[k]) : m;
+    });
+  }
+  function clean(s) { s = (s || "").trim(); return s === "" ? null : s; }
+  function phi(s) { return !!s && PHI.some(function (re) { return re.test(s); }); }
+  function say(text, kind) { msg.textContent = text; msg.setAttribute("data-kind", kind); }
+  function record(ev) {
+    ev.seq = events.length + 1;
+    ev.at = new Date().toISOString();
+    events.push(ev);
+    if (ev.type !== "opened" && ev.type !== "saved") { dirty = true; }
+  }
+  function key(el) { return el.getAttribute("data-joint") + ":" + el.getAttribute("data-item"); }
+  function area(el) { return el.querySelector("textarea"); }
+  function problem(el) {
+    var dec = shown[key(el)], c = clean(area(el).value);
+    if (dec === "rejected" && !c) { return W.need_comment; }
+    if (dec && phi(c)) { return W.phi_suspect; }
+    return null;
+  }
+  function commit(el) {
+    var k = key(el), dec = shown[k], c = clean(area(el).value);
+    if (!dec || problem(el)) { return; }
+    var sig = dec + "\u0000" + (c || "");
+    if (sent[k] === sig) { return; }
+    sent[k] = sig;
+    record({type: "item", joint: el.getAttribute("data-joint"), item: el.getAttribute("data-item"),
+            decision: dec, comment: c});
+  }
+  function paint(el) {
+    var dec = shown[key(el)] || "pending";
+    var side = el.getAttribute("data-kind") === "side";
+    el.setAttribute("data-state", dec);
+    var row = el.closest("tr");
+    if (row) { row.setAttribute("data-state", dec); }
+    el.querySelector(".rv-state").textContent = side && dec !== "pending" ? W["side_" + dec] : W["state_" + dec];
+    el.querySelector(".rv-accept").setAttribute("aria-pressed", String(dec === "accepted"));
+    el.querySelector(".rv-reject").setAttribute("aria-pressed", String(dec === "rejected"));
+    el.querySelector(".rv-clear").hidden = dec === "pending";
+    el.querySelector(".rv-comment").hidden = dec === "pending";
+    var warn = el.querySelector(".rv-warn");
+    if (warn) { warn.hidden = !(side && dec === "rejected"); }
+    var p = problem(el), err = el.querySelector(".rv-error");
+    err.hidden = !p;
+    err.textContent = p || "";
+  }
+  function outcome() {
+    var wrongSide = controls.some(function (el) {
+      return el.getAttribute("data-kind") === "side" && shown[key(el)] === "rejected";
+    });
+    if (analysis.rejected || wrongSide) { return "rejected"; }
+    var all = controls.length > 0 && controls.every(function (el) { return !!shown[key(el)]; });
+    if (!all || !reviewer || !D.joints) { return "pending"; }
+    var rejected = controls.some(function (el) { return shown[key(el)] === "rejected"; });
+    return rejected || D.edits ? "edited" : "accepted";
+  }
+  function progress() {
+    var done = controls.filter(function (el) { return !!shown[key(el)]; }).length;
+    prog.textContent = fmt(W.progress, {done: done, total: controls.length}) + " · "
+      + fmt(W.outcome, {status: W["status_" + outcome()]}) + (dirty ? " · " + W.unsaved : "");
+  }
+  function decide(el, dec) {
+    var k = key(el);
+    if (dec === "cleared") {
+      delete shown[k];
+      area(el).value = "";
+      if (sent[k] !== undefined) {
+        delete sent[k];
+        record({type: "item", joint: el.getAttribute("data-joint"), item: el.getAttribute("data-item"),
+                decision: "cleared", comment: null});
+      }
+    } else {
+      shown[k] = dec;
+      commit(el);
+    }
+    paint(el);
+    progress();
+    if (dec === "rejected" && problem(el)) { area(el).focus(); }
+  }
+
+  controls.forEach(function (el) {
+    var d = D.decisions[key(el)];
+    area(el).value = d && d.comment ? d.comment : "";
+    el.querySelector(".rv-accept").addEventListener("click", function () { decide(el, "accepted"); });
+    el.querySelector(".rv-reject").addEventListener("click", function () { decide(el, "rejected"); });
+    el.querySelector(".rv-clear").addEventListener("click", function () { decide(el, "cleared"); });
+    area(el).addEventListener("input", function () { paint(el); });
+    area(el).addEventListener("change", function () { commit(el); paint(el); progress(); });
+    paint(el);
+  });
+
+  var name = document.getElementById("rv-reviewer");
+  name.value = reviewer;
+  name.addEventListener("change", function () {
+    var n = name.value.trim();
+    if (n === reviewer) { return; }
+    reviewer = n;
+    record({type: "reviewer", name: n});
+    progress();
+  });
+
+  var aOpen = document.getElementById("rv-analysis-open"), aPanel = document.getElementById("rv-analysis-panel"),
+      aText = document.getElementById("rv-analysis-comment"), aState = document.getElementById("rv-analysis-state"),
+      aReopen = document.getElementById("rv-analysis-reopen");
+  function paintAnalysis() {
+    aOpen.hidden = analysis.rejected;
+    aReopen.hidden = !analysis.rejected;
+    aState.hidden = !analysis.rejected;
+    aState.textContent = analysis.rejected ? fmt(W.analysis_rejected, {comment: analysis.comment}) : "";
+    if (analysis.rejected) { aPanel.hidden = true; }
+  }
+  aOpen.addEventListener("click", function () { aPanel.hidden = false; aText.focus(); });
+  document.getElementById("rv-analysis-confirm").addEventListener("click", function () {
+    var c = clean(aText.value);
+    if (!c || phi(c)) { say(c ? W.phi_suspect : W.need_comment, "error"); aText.focus(); return; }
+    analysis = {rejected: true, comment: c};
+    record({type: "analysis", decision: "rejected", comment: c});
+    say("", "");
+    paintAnalysis();
+    progress();
+  });
+  aReopen.addEventListener("click", function () {
+    analysis = {rejected: false, comment: null};
+    aText.value = "";
+    record({type: "analysis", decision: "reopened", comment: null});
+    paintAnalysis();
+    progress();
+  });
+
+  document.getElementById("rv-save").addEventListener("click", function () {
+    controls.forEach(commit);
+    var bad = controls.filter(function (el) { return !!problem(el); });
+    if (bad.length) {
+      controls.forEach(paint);
+      say(fmt(W.problems, {list: bad.map(function (el) {
+        return el.getAttribute("data-label") + ": " + problem(el);
+      }).join("; ")}), "error");
+      area(bad[0]).focus();
+      return;
+    }
+    record({type: "saved"});
+    var doc = {kind: "tmj_review", format: D.format, findings_sha256: D.findings_sha256, pseudo_id: D.pseudo_id,
+               events: events};
+    var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.[0-9]+Z$/, "Z");
+    var file = "tmj-review-" + D.findings_sha256.slice(0, 8) + "-" + stamp + ".json";
+    var url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2) + "\n"], {type: "application/json"}));
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = file;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    dirty = false;
+    progress();
+    say(fmt(W.saved, {file: file}), "ok");
+  });
+
+  window.addEventListener("beforeunload", function (e) {
+    if (dirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+  record({type: "opened"});
+  paintAnalysis();
+  progress();
+}());
+</script>
+</body>
+</html>

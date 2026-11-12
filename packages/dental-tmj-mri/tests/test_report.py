@@ -18,7 +18,7 @@ from tmjmri import assemble as A
 from tmjmri import examples as EX
 from tmjmri.cli import main as cli_main
 from tmjmri.report import (GlossaryGap, ReportRefused, build_document, draft_reasons, fill_report_text,
-                           findings_digest, load_glossary, report_html, report_text, write_report)
+                           findings_digest, load_glossary, report_html, report_text, reviewable_items, write_report)
 from tmjmri.report.document import DOMAIN_ALIASES, VERBATIM_DOMAINS
 from tmjmri.report.glossary import Glossary, GlossaryError, Terms
 from tmjmri.rules import geometry, load_rules
@@ -36,8 +36,11 @@ def findings():
 
 
 def _final(findings):
+    """The findings as a complete review leaves them: every item accepted (the sides too)."""
     f = copy.deepcopy(findings)
-    f["review"].update(status="accepted", reviewer="clinician")
+    f["review"].update(status="accepted", reviewer="clinician",
+                       items=[{"joint": j["side"], "item": item, "decision": "accepted", "comment": None}
+                              for j in f["joints"] for item in reviewable_items(j)])
     for j in f["joints"]:
         j["laterality_confirmed"] = True
     return f
@@ -92,7 +95,8 @@ NOT_VALUES = {"schema_version", "software.name", "disclaimer.uk", "disclaimer.en
               "joint.side",                                   # section titles ui.joint_R / ui.joint_L
               "condyle_fossa_position.research_parameter",    # always true; the item's title says it
               "intended_use", "joint.wilkes_imaging_estimate.label",  # fixed English texts: text.*
-              "joint.acceptance_exclusions"}                  # codes: reason.*
+              "joint.acceptance_exclusions",                  # codes: reason.*
+              "review.items.joint", "review.items.item"}      # shown as the joint and the item they name
 
 
 def test_the_glossary_names_every_enumerated_value_of_the_findings():
@@ -238,6 +242,7 @@ def test_the_glossary_names_every_fixed_text_and_series_group():
                 if isinstance(k, ast.Constant) and k.value in ("note", "basis"):
                     texts.update(_consts(v))
     texts |= {"CBCT", "CT"}                       # a DJD candidate's basis may be the modality itself
+    texts -= {"rejected_by_clinician"}            # a basis of the planner flags (flags_from_findings), not a text
     assert {"MRI", "Subluxation is a clinical diagnosis."} <= texts
     gates_tree = ast.parse((SRC / "ingest" / "gates.py").read_text(encoding="utf-8"))
     groups = set()
@@ -272,15 +277,28 @@ def test_terms_claimed_from_the_clinicians_texts_are_in_them_verbatim():
     }
     wrong = [k for k, e in GLOSSARY.entries.items() if e.src in sources and norm(e.uk) not in sources[e.src]]
     assert wrong == []
-    assert sum(e.src in sources for e in GLOSSARY.entries.values()) == 153
+    assert sum(e.src in sources for e in GLOSSARY.entries.values()) == 157
 
 
 RAW_GLOSSARY = yaml.safe_load((SRC / "report" / "glossary.yaml").read_text(encoding="utf-8"))
 
 
-def _draft(raw=RAW_GLOSSARY, keys=("ui.none",)):
-    """The glossary with some terms back to `proposed` (a term added after the approval)."""
+def _approved(raw=RAW_GLOSSARY):
+    """The glossary as if the clinician had approved every proposed term (a test fixture: no such
+    approval exists; the reference says so)."""
     d = copy.deepcopy(raw)
+    ref = "test fixture, not an approval of the clinician"
+    for e in d["entries"].values():
+        if e["src"] == "proposed":
+            e.update(src="approved", ref=ref)
+    d["status"] = "approved"
+    d["approvals"] = d["approvals"] + [{"version": d["glossary_version"], "date": "2026-11-12", "ref": ref}]
+    return d
+
+
+def _draft(raw=None, keys=("ui.none",)):
+    """An approved glossary with some terms back to `proposed` (a term added after the approval)."""
+    d = copy.deepcopy(raw or _approved())
     d["status"] = "draft"
     for k in keys:
         d["entries"][k] = {"en": d["entries"][k]["en"], "uk": d["entries"][k]["uk"], "src": "proposed"}
@@ -288,6 +306,8 @@ def _draft(raw=RAW_GLOSSARY, keys=("ui.none",)):
 
 
 def test_the_glossary_file_keeps_its_rules():
+    base = _approved()
+    assert Glossary(base).approved and Glossary(RAW_GLOSSARY).status == "draft"
     for key, change, msg in [
         ("ui.none", {"src": "nowhere"}, "src must be"),
         ("ui.none", {"src": "prompt", "ref": None}, "names where"),
@@ -296,7 +316,7 @@ def test_the_glossary_file_keeps_its_rules():
         ("ui.none", {"extra": 1}, "unknown fields"),
         ("ui.none", {"ref": "decision 2026-11-11, item 9"}, "must name an approval"),
     ]:
-        bad = copy.deepcopy(RAW_GLOSSARY)
+        bad = copy.deepcopy(base)
         bad["entries"][key].update(change)
         with pytest.raises(GlossaryError, match=msg):
             Glossary(bad)
@@ -304,16 +324,16 @@ def test_the_glossary_file_keeps_its_rules():
     with_proposed["status"] = "approved"
     with pytest.raises(GlossaryError, match="no proposed entries"):
         Glossary(with_proposed)
-    older = copy.deepcopy(RAW_GLOSSARY)
-    older["glossary_version"] = "0.2.0"
-    with pytest.raises(GlossaryError, match="approval of version 0.2.0"):
-        Glossary(older)
-    unproposed = copy.deepcopy(RAW_GLOSSARY)
+    newer = copy.deepcopy(base)
+    newer["glossary_version"] = "0.3.0"
+    with pytest.raises(GlossaryError, match="approval of version 0.3.0"):
+        Glossary(newer)
+    unproposed = copy.deepcopy(base)
     unproposed["status"] = "draft"
     with pytest.raises(GlossaryError, match="draft glossary has proposed"):
         Glossary(unproposed)
     for approvals in ([{"version": "0.1.0", "date": "2026-11-12"}], {"version": "0.1.0"}):
-        malformed = copy.deepcopy(RAW_GLOSSARY)
+        malformed = copy.deepcopy(base)
         malformed["approvals"] = approvals
         with pytest.raises(GlossaryError, match="approval"):
             Glossary(malformed)
@@ -348,6 +368,7 @@ def test_a_report_is_a_draft_until_the_review_is_done_and_every_side_confirmed(f
         assert 'class="watermark"' not in report_html(final, lang)
     one = copy.deepcopy(final)
     one["joints"][1]["laterality_confirmed"] = False
+    one["review"]["items"] = [d for d in one["review"]["items"] if (d["joint"], d["item"]) != ("L", "laterality")]
     assert draft_reasons(one) == [("side_unconfirmed", ["L"])]
     assert "бік не підтверджено лікарем: Лівий СНЩС (L)" in report_html(one, "uk")
     assert "бік не підтверджено лікарем: Лівий СНЩС (L)".upper() in report_text(one, "uk")
@@ -356,7 +377,15 @@ def test_a_report_is_a_draft_until_the_review_is_done_and_every_side_confirmed(f
     assert draft_reasons(nobody) == [("no_reviewer", None)]
     edited = copy.deepcopy(final)
     edited["review"]["status"] = "edited"
+    edited["review"]["items"][1].update(decision="rejected", comment="synthetic reason")
     assert draft_reasons(edited) == []
+    undecided = copy.deepcopy(final)
+    del undecided["review"]["items"][2]                    # an item without a decision under status accepted
+    gone = (undecided["joints"][0]["side"], reviewable_items(undecided["joints"][0])[2])
+    assert draft_reasons(undecided) == [("items_without_decision", [gone])]
+    assert gone == ("R", "disc_open")
+    assert "немає рішення лікаря щодо: Правий СНЩС (R): Відкритий рот (максимальне відкривання)" \
+        in report_html(undecided, "uk")
     rejected = copy.deepcopy(final)
     rejected["review"]["status"] = "rejected"
     with pytest.raises(ReportRefused):
@@ -378,14 +407,23 @@ def test_synthetic_findings_say_so_and_real_ones_do_not(findings):
     assert A.build_findings(EX.synthetic_study(), [], RULES, now=EX.FIXED_NOW, record_git_sha=False)["synthetic"] is False
 
 
-def test_the_glossary_banner_shows_while_terms_await_approval(findings):
-    doc = build_document(findings, "uk", GLOSSARY)
-    assert not any(getattr(i, "kind", "") == "banner_glossary" for i in doc.items)
-    assert doc.footer[1] == "Глосарій 0.1.0 (затверджено лікарем)"
-    draft = build_document(findings, "uk", Glossary(_draft(keys=("ui.none", "ui.dash"))))
-    banners = [i.text for i in draft.items if getattr(i, "kind", "") == "banner_glossary"]
-    assert banners and "глосарію 0.1.0" in banners[0] and "запропонованих нами термінів: 2" in banners[0]
+def test_the_glossary_banner_counts_the_terms_of_the_page_that_await_approval(findings):
+    def banners(doc):
+        return [i.text for i in doc.items if getattr(i, "kind", "") == "banner_glossary"]
+
+    approved = build_document(findings, "uk", Glossary(_approved()))
+    assert banners(approved) == [] and approved.proposed_terms == []
+    assert approved.footer[1] == "Глосарій 0.2.0 (затверджено лікарем)"
+    draft = build_document(findings, "uk", Glossary(_draft(keys=("ui.none", "ui.dash", "ui.software"))))
+    assert draft.proposed_terms == ["ui.dash", "ui.none", "ui.software"]
+    assert banners(draft) == ["Терміни звіту взято з глосарію 0.2.0, який лікар ще не затвердив "
+                              "(запропонованих нами термінів: 3)."]
     assert "чернетка" in draft.footer[1]
+    unused = build_document(findings, "uk", Glossary(_draft(keys=("value.osseous_finding.type.osteophyte",))))
+    assert banners(unused) == [] and unused.proposed_terms == []          # a draft term this page does not show
+    assert "чернетка" in unused.footer[1]
+    packaged = build_document(findings, "uk", GLOSSARY)
+    assert packaged.proposed_terms == ["ui.col_decision"] and len(banners(packaged)) == 1
 
 
 def test_a_code_the_glossary_does_not_name_stops_the_report(findings, tmp_path):
@@ -532,9 +570,13 @@ def test_cli_report_writes_the_pages_and_refuses_what_it_must(findings, tmp_path
     src.write_text(json.dumps(bad), encoding="utf-8")
     assert cli_main(["report", str(src), "--out", str(tmp_path / "o1")]) == 1 and not (tmp_path / "o1").exists()
     rejected = copy.deepcopy(findings)
-    rejected["review"]["status"] = "rejected"
+    rejected["review"].update(status="rejected", comment="synthetic reason")
     src.write_text(json.dumps(rejected), encoding="utf-8")
     assert cli_main(["report", str(src), "--out", str(tmp_path / "o2")]) == 5 and not (tmp_path / "o2").exists()
+    unreasoned = copy.deepcopy(findings)
+    unreasoned["review"]["status"] = "rejected"            # a rejection without its reason: invalid findings
+    src.write_text(json.dumps(unreasoned), encoding="utf-8")
+    assert cli_main(["report", str(src), "--out", str(tmp_path / "o4")]) == 1 and not (tmp_path / "o4").exists()
     with pytest.raises(ValueError, match="schema"):
         write_report(bad, tmp_path / "o3")
     src.write_text(json.dumps(findings, ensure_ascii=False), encoding="utf-8")

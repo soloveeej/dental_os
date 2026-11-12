@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dental-os.local/schemas/tmj_review.schema.json",
+  "title": "tmj_review",
+  "description": "The decisions a clinician saved from the review page (tmjmri review-page) for one findings document, as the events of his session; tmjmri review-apply derives the review from them, the last decision on an item standing (ADR-0022). Holds no patient data: the findings' digest and pseudonymous ID, the items, the reviewer's name, comments (screened for dates, long numbers and e-mail addresses) and times.",
+  "type": "object",
+  "required": [
+    "kind",
+    "format",
+    "findings_sha256",
+    "pseudo_id",
+    "events"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "tmj_review"
+    },
+    "format": {
+      "const": "0.1.0"
+    },
+    "findings_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "findings_digest of the findings the page was built from; the review applies to those findings only."
+    },
+    "pseudo_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "seq",
+          "at",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "enum": [
+              "opened",
+              "item",
+              "reviewer",
+              "analysis",
+              "saved"
+            ]
+          },
+          "joint": {
+            "enum": [
+              "L",
+              "R"
+            ]
+          },
+          "item": {
+            "enum": [
+              "laterality",
+              "disc_closed",
+              "disc_open",
+              "direction",
+              "morphology",
+              "condyle_mobility",
+              "effusion",
+              "bone_marrow",
+              "osseous",
+              "retrodiscal",
+              "condyle_fossa_position",
+              "lateral_pterygoid",
+              "dc_tmd_candidates",
+              "radiologist_reading_recommended"
+            ]
+          },
+          "decision": {
+            "enum": [
+              "accepted",
+              "rejected",
+              "cleared",
+              "reopened"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "item"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "joint",
+                "item",
+                "decision"
+              ],
+              "properties": {
+                "decision": {
+                  "enum": [
+                    "accepted",
+                    "rejected",
+                    "cleared"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "reviewer"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "name"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "analysis"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "decision"
+              ],
+              "properties": {
+                "decision": {
+                  "enum": [
+                    "rejected",
+                    "reopened"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "description": "One thing the clinician did on the page, in the order he did it. item: a decision on one item of one joint (laterality = the side of the joint; cleared = the decision withdrawn; a rejection carries its comment); reviewer: his name; analysis: the whole analysis rejected (with the reason) or the rejection withdrawn (reopened); opened, saved: when the page was opened and the file saved."
+      }
+    }
+  }
+}

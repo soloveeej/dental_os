@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "synthetic", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.9.0"},
+    "schema_version": {"const": "0.10.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -72,11 +72,39 @@
     },
     "review": {
       "type": "object",
-      "required": ["status", "reviewer", "edits"],
+      "required": ["status", "reviewer", "edits", "items"],
       "additionalProperties": false,
+      "description": "The clinician's review (stage R, review page; ADR-0022), written by tmjmri review-apply. status: pending until every item he decides on (the side of each joint, the items of section 4 the module assessed or found not assessable, the candidate diagnoses, the routing) has his decision and the reviewer is named; accepted = every item accepted; edited = at least one item rejected (or, later, a value corrected); rejected = the whole analysis rejected, or a side found wrong (prompt section 5): no report.",
       "properties": {
         "status": {"enum": ["pending", "accepted", "edited", "rejected"]},
         "reviewer": {"type": ["string", "null"]},
+        "reviewed_at": {"type": ["string", "null"], "format": "date-time", "description": "Time of the clinician's last decision (the clock of the browser the review page ran in, UTC)."},
+        "comment": {"type": ["string", "null"], "description": "Why the clinician rejected the whole analysis; null unless he did."},
+        "items": {
+          "type": "array",
+          "description": "The clinician's decision per item of each joint; a rejection carries his comment. laterality: the side of the joint (accepted = the side is right, and laterality_confirmed is true; rejected = the side is wrong, which rejects the analysis).",
+          "items": {
+            "type": "object",
+            "required": ["joint", "item", "decision", "comment"],
+            "additionalProperties": false,
+            "properties": {
+              "joint": {"enum": ["L", "R"]},
+              "item": {"enum": ["laterality", "disc_closed", "disc_open", "direction", "morphology", "condyle_mobility", "effusion", "bone_marrow", "osseous", "retrodiscal", "condyle_fossa_position", "lateral_pterygoid", "dc_tmd_candidates", "radiologist_reading_recommended"]},
+              "decision": {"enum": ["accepted", "rejected"]},
+              "comment": {"type": ["string", "null"]}
+            }
+          }
+        },
+        "audit": {
+          "type": ["object", "null"],
+          "required": ["log", "head_sha256"],
+          "additionalProperties": false,
+          "description": "The local audit log the review was written to, and the SHA-256 of its last entry.",
+          "properties": {
+            "log": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+            "head_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
         "edits": {
           "type": "array",
           "items": {
@@ -448,7 +476,7 @@
       "additionalProperties": false,
       "properties": {
         "side": {"enum": ["L", "R"]},
-        "laterality_confirmed": {"type": "boolean", "description": "Side confirmed by the clinician. A side error is a critical defect: the report must not be finalised while false."},
+        "laterality_confirmed": {"type": "boolean", "description": "Side confirmed by the clinician (his decision on the item laterality of review.items, ADR-0022). A side error is a critical defect: the report must not be finalised while false."},
         "laterality_method": {"enum": ["tag", "description", "geometry_relative", "geometry_absolute", "user"]},
         "laterality_confidence": {"$ref": "#/$defs/confidence"},
         "disc_closed": {"$ref": "#/$defs/disc_closed"},

@@ -19,7 +19,8 @@ of 23:19, 2026-11-09 and 2026-11-10 (item 38, the clinician's anatomical and cro
 with our readings; `docs/inputs/decisions-2026-11-08d.md`, `-09.md`, `-10.md`) and the report
 generator of stage R (item 39, our reading of prompt section 5 entered under the register rule,
 confirmed by the clinician on 2026-11-12; item 40, our reading of his approval of the report
-glossary; ADR-0020, ADR-0021). Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
+glossary; ADR-0020, ADR-0021) and the review page of stage R (items 41–42, our readings of
+prompt section 5 and of the planner's null contract, entered under the register rule; ADR-0022). Engineering numbers of the import stay in ADR-0009, not here (decision 2026-11-05, item 2). By
 decision of the clinician this file contains exactly these items. Where no fact is available,
 the most cautious option is taken.
 
@@ -342,6 +343,22 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     («значний» for extensive, «незначний» for slight, «явний» for frank, the English names in
     brackets) and the intended use «Лише для досліджень — не для прийняття клінічних рішень».
     Our reading. (`report/glossary.yaml`, `approvals`; ADR-0021.)
+41. A side the clinician finds wrong on the review page rejects the whole analysis: no report,
+    every planner flag null («not cleared»), until he withdraws that decision. The prompt
+    (section 5): «Помилка сторони = критичний дефект, блокує звіт». Our reading: findings read
+    on the other joint cannot be kept item by item, so his side decision is the first item of
+    each joint and its rejection stands for the analysis; the side flag of a joint
+    (`laterality_confirmed`) is true only with his decision that the side is right. Our
+    reading, entered under the register rule. (`report/review.py` `derive_review`,
+    `report/document.py` `review_errors`; ADR-0022.)
+42. A planner flag whose item the clinician rejected is null («not cleared», assumption 34),
+    whatever the system said, and every flag of an analysis he rejected is null: a rejected
+    item could hold a «false» that would clear. The items of each flag: DDwoR — the disc with
+    the mouth closed, the disc with the mouth open, the candidate diagnoses; DJD — the osseous
+    changes, the candidate diagnoses; resorption — the osseous changes; both effusion flags —
+    the effusion. The flags name the review status. Our reading of the null contract (decision
+    2026-11-06, item 3), entered under the register rule. (`assemble.py` `FLAG_ITEMS`,
+    `flags_from_findings`; flags 0.5.0; ADR-0022.)
 
 Questions raised by the literature checks are tracked in `docs/clinical-definitions.md`
 (last section) and in the gate record `docs/gates/stage-0.md`, not here.

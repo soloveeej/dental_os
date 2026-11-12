@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; style-src &#x27;sha256-LmO3ZUOCM9cbKDrsMwSGn4jtMDF287UgXyG8sdmbjb8=&#x27;; img-src data:; script-src &#x27;sha256-3peNHMXghr+cBw3hhXsDWs+FWBq2W4YIvziQDkQold8=&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Перегляд результатів автоматичного аналізу МРТ СНЩС</title>
+<style>
+:root { --ink: #1d232b; --muted: #5a6573; --rule: #c9d0d8; --head: #eef1f4;
+        --draft: #8a1c1c; --draft-bg: #fbecec; --synth: #6b4a00; --synth-bg: #fff5d6;
+        --gloss: #2c4a6b; --gloss-bg: #e9f0f7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--ink);
+       font: 14px/1.45 "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 22px; margin: 0 0 16px; overflow-wrap: anywhere; }
+h2 { font-size: 18px; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 2px solid var(--rule); }
+h3 { font-size: 15px; margin: 20px 0 8px; }
+.banner { padding: 10px 12px; margin: 0 0 10px; border-left: 6px solid; font-weight: 600; }
+.banner_draft { color: var(--draft); background: var(--draft-bg); border-color: var(--draft); }
+.banner_synthetic { color: var(--synth); background: var(--synth-bg); border-color: var(--synth); }
+.banner_glossary { color: var(--gloss); background: var(--gloss-bg); border-color: var(--gloss); font-weight: 500; }
+.notice { margin: 4px 0; padding: 6px 10px; background: var(--head); overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: minmax(180px, 30%) 1fr; gap: 4px 14px; margin: 8px 0; }
+dt { color: var(--muted); }
+dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+.table-wrap { overflow-x: auto; margin: 8px 0 14px; }
+.table-wrap table { min-width: 640px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+caption { text-align: left; font-weight: 600; padding: 4px 0; }
+th, td { border: 1px solid var(--rule); padding: 5px 7px; vertical-align: top; text-align: left; white-space: pre-line; }
+th { background: var(--head); font-weight: 600; }
+footer { margin-top: 32px; color: var(--muted); font-size: 12px; word-break: break-all; }
+.watermark { display: none; }
+@media (max-width: 640px) { dl { grid-template-columns: 1fr; } dt { margin-top: 6px; } }
+@media print {
+  body { font-size: 11px; }
+  main { max-width: none; padding: 0; }
+  .table-wrap { overflow: visible; }
+  .table-wrap table { min-width: 0; }
+  tr, .banner, .notice { break-inside: avoid; }
+  .draft .watermark { display: block; position: fixed; top: 40%; left: 0; right: 0; text-align: center;
+                      font-size: 72px; font-weight: 700; color: rgba(138, 28, 28, 0.12);
+                      transform: rotate(-30deg); z-index: 0; }
+}
+
+:root { --ok: #1e6b3a; --ok-bg: #e5f2e9; --bad: #8a1c1c; --bad-bg: #fbecec; --wait: #7a5200; --wait-bg: #fff1cc;
+        --focus: #2c6bd6; }
+[hidden] { display: none !important; }
+.review .table-wrap table.keyed { min-width: 1000px; }
+.review table.keyed td:last-child { min-width: 15em; }
+.rv-bar { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--rule);
+          box-shadow: 0 2px 8px rgba(29, 35, 43, 0.08); }
+.rv-bar-in { max-width: 1100px; margin: 0 auto; padding: 8px 16px; display: flex; flex-wrap: wrap;
+             gap: 8px 14px; align-items: center; }
+.rv-progress { font-weight: 600; flex: 1 1 260px; }
+.rv-name { display: flex; gap: 6px; align-items: center; }
+.rv-name span { color: var(--muted); }
+.rv-name input { font: inherit; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 4px; width: 15em;
+                 max-width: 100%; }
+.rv-bar-row { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.rv-message { flex: 1 1 100%; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.rv-message:empty { display: none; }
+.rv-message[data-kind="error"] { color: var(--bad); font-weight: 600; }
+.rv-message[data-kind="ok"] { color: var(--ok); font-weight: 600; }
+.rv-analysis-state { color: var(--bad); font-weight: 600; overflow-wrap: anywhere; }
+.rv-panel { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.rv-panel label { flex: 1 1 320px; }
+.rv-panel label span, .rv-comment span { display: block; font-size: 12px; color: var(--muted); }
+.rv-intro { margin: 4px 0 10px; padding: 8px 10px; border-left: 4px solid var(--rule); background: var(--head); }
+.review button { font: inherit; font-size: 13px; cursor: pointer; border-radius: 4px; padding: 4px 10px;
+                 border: 1px solid var(--rule); background: #fff; color: var(--ink); }
+.review button:focus-visible, .review textarea:focus-visible, .review input:focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 1px; }
+.review .rv-save { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+.review .rv-accept { border-color: var(--ok); color: var(--ok); }
+.review .rv-accept[aria-pressed="true"] { background: var(--ok); color: #fff; }
+.review .rv-reject { border-color: var(--bad); color: var(--bad); }
+.review .rv-reject[aria-pressed="true"] { background: var(--bad); color: #fff; }
+.review .rv-link, .review .rv-clear { border: none; background: none; padding: 4px 2px; color: var(--muted);
+                                      text-decoration: underline; }
+.rv { margin-top: 6px; white-space: normal; }
+dd .rv { padding-top: 6px; border-top: 1px dashed var(--rule); }
+.rv-state { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px;
+            background: var(--wait-bg); color: var(--wait); margin-bottom: 4px; }
+.rv[data-state="accepted"] .rv-state { background: var(--ok-bg); color: var(--ok); }
+.rv[data-state="rejected"] .rv-state { background: var(--bad-bg); color: var(--bad); }
+.rv-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.rv-comment { display: block; margin-top: 6px; }
+.rv textarea, .rv-panel textarea { box-sizing: border-box; width: 100%; min-width: 10em; font: inherit; font-size: 13px;
+                                   padding: 4px 6px; border: 1px solid var(--rule); border-radius: 4px;
+                                   resize: vertical; }
+.rv-error, .rv-warn { display: block; margin-top: 4px; font-size: 12px; color: var(--bad); }
+.rv-warn { font-weight: 600; }
+tr[data-item] > td:first-child { box-shadow: inset 4px 0 0 var(--wait); }
+tr[data-state="accepted"] > td:first-child { box-shadow: inset 4px 0 0 var(--ok); }
+tr[data-state="rejected"] > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
+@media (max-width: 760px) {
+  .rv-bar { position: static; }
+  .review .table-wrap table.keyed { min-width: 0; }
+  .review table.keyed td:last-child { min-width: 0; }
+  .review table.keyed, .review table.keyed tbody, .review table.keyed tr, .review table.keyed td {
+    display: block; width: auto; }
+  .review table.keyed thead { display: none; }
+  .review table.keyed tr { border: 1px solid var(--rule); margin: 0 0 10px; }
+  .review table.keyed td { border: none; border-top: 1px solid var(--rule); }
+  .review table.keyed td:first-child { border-top: none; font-weight: 600; }
+  .review table.keyed td::before { content: attr(data-col); display: block; font-size: 12px; font-weight: 400;
+                                   color: var(--muted); }
+  .rv-name input { width: 11em; }
+}
+@media print { .rv-bar, .rv-buttons, .rv-comment, .rv-error, .rv-intro { display: none; } }
+</style>
+</head>
+<body class="draft synthetic review">
+<div class="watermark" aria-hidden="true">ЧЕРНЕТКА</div>
+<div class="rv-bar"><div class="rv-bar-in"><span id="rv-progress" class="rv-progress" aria-live="polite"></span><label class="rv-name"><span>Хто переглянув</span><input id="rv-reviewer" type="text" maxlength="200" autocomplete="off" spellcheck="false"></label><button type="button" id="rv-save" class="rv-save">Зберегти рішення у файл</button><div class="rv-bar-row"><button type="button" id="rv-analysis-open" class="rv-link">Відхилити весь аналіз</button><span id="rv-analysis-state" class="rv-analysis-state" hidden></span><button type="button" id="rv-analysis-reopen" class="rv-link" hidden>Скасувати відхилення аналізу</button></div><div id="rv-analysis-panel" class="rv-panel" hidden><label><span>Чому аналіз відхилено (обов&#x27;язково)</span><textarea id="rv-analysis-comment" rows="2" maxlength="4000"></textarea></label><button type="button" id="rv-analysis-confirm" class="rv-reject">Підтвердити відхилення</button></div><p id="rv-message" class="rv-message" role="status"></p></div></div>
+<main>
+<h1>Перегляд результатів автоматичного аналізу МРТ СНЩС</h1>
+<p class="banner banner_synthetic">СИНТЕТИЧНІ ДАНІ — вигаданий приклад, не пацієнт.</p>
+<p class="banner banner_draft">ЧЕРНЕТКА — не остаточний звіт: перегляд лікарем не завершено (статус: очікує перегляду); не записано, хто переглянув; бік не підтверджено лікарем: Правий СНЩС (R), Лівий СНЩС (L).</p>
+<p class="banner banner_glossary">Терміни звіту взято з глосарію 0.2.0, який лікар ще не затвердив (запропонованих нами термінів: 24).</p>
+<p class="rv-intro">Перегляньте докази кожного пункту і прийміть або відхиліть його; відхилення потребує коментаря. Рішення ухвалюються по одному пункту, за його доказами. Рішення зберігаються у файл; команда tmjmri review-apply вносить їх у висновки, і лише тоді звіт може стати остаточним. Не вносьте в коментарі даних пацієнта (імен, дат, номерів).</p>
+<section class="section"><h2>Обов&#x27;язкові застереження</h2>
+<p class="notice">Результат автоматичного аналізу. Висновок формує лікар.</p>
+<p class="notice">Лише для досліджень — не для прийняття клінічних рішень</p>
+<p class="notice">Бік визначено за заголовками зображень.</p>
+<p class="notice">Поза межами оцінки модуля: пухлини, інфекція, переломи, синовіальний хондроматоз, запальні артропатії, позасуглобові знахідки — потрібне читання всього дослідження рентгенологом.</p>
+<p class="notice">Червоні прапорці не оцінювалися: версія 1 модуля їх не скринінгує.</p>
+</section>
+<section class="section"><h2>Дослідження</h2>
+<dl>
+<dt>Псевдонім дослідження</dt><dd>SYNTH0001</dd>
+<dt>Дата дослідження (знеособлення може її зсунути)</dt><dd>—</dd>
+<dt>Вік, років</dt><dd>—</dd>
+<dt>Педіатричний випадок (&lt; 18)</dt><dd>невідомо</dd>
+<dt>Виробник, модель</dt><dd>Siemens, SYNTHETIC</dd>
+<dt>Поле, Т</dt><dd>3</dd>
+<dt>Поле валідоване (1,5 Т або 3 Т)</dt><dd>так</dd>
+<dt>Якість дослідження</dt><dd>діагностична</dd>
+<dt>Вихід за межі розподілу (OOD)</dt><dd>немає</dd>
+<dt>Обмеження дослідження</dt><dd>немає</dd>
+</dl>
+<div class="table-wrap"><table>
+<caption>Знайдені серії</caption>
+<thead><tr><th scope="col">Серія</th><th scope="col">Послідовність</th><th scope="col">Жиропригнічення</th><th scope="col">Площина</th><th scope="col">Бік</th><th scope="col">Позиція рота</th><th scope="col">Група серій (суглоб)</th></tr></thead><tbody>
+<tr><td>se_0123456789ab</td><td>PD</td><td>ні</td><td>косо-сагітальна</td><td>правий</td><td>закритий</td><td>сагітальна PD/T1, закритий рот (правий)</td></tr>
+<tr><td>se_ba9876543210</td><td>PD</td><td>ні</td><td>косо-сагітальна</td><td>правий</td><td>відкритий</td><td>сагітальна, відкритий рот (правий)</td></tr>
+<tr><td>se_c0c0c0c0c0c1</td><td>PD</td><td>ні</td><td>косо-корональна</td><td>правий</td><td>закритий</td><td>корональна, закритий рот (правий)</td></tr>
+<tr><td>se_00aa11bb22cc</td><td>PD</td><td>ні</td><td>косо-сагітальна</td><td>лівий</td><td>закритий</td><td>сагітальна PD/T1, закритий рот (лівий)</td></tr>
+<tr><td>se_33dd44ee55ff</td><td>PD</td><td>ні</td><td>косо-сагітальна</td><td>лівий</td><td>відкритий</td><td>сагітальна, відкритий рот (лівий)</td></tr>
+<tr><td>se_c0c0c0c0c0c2</td><td>PD</td><td>ні</td><td>косо-корональна</td><td>лівий</td><td>закритий</td><td>корональна, закритий рот (лівий)</td></tr>
+</tbody></table></div>
+</section>
+<section class="joint" data-joint="R"><h2>Правий СНЩС (R)</h2>
+<dl>
+<dt>Як визначено бік</dt><dd>геометрія: порівняння двох суглобів</dd>
+<dt>Бік підтверджено лікарем</dt><dd><div class="rv" data-kind="side" data-joint="R" data-item="laterality" data-label="Правий СНЩС (R) — Бік суглоба" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Бік правильний</button><button type="button" class="rv-reject" aria-pressed="false">Бік хибний</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span><span class="rv-warn" hidden>Хибний бік — критичний дефект: аналіз відхиляється, звіту немає.</span></div></dd>
+<dt>Кандидатні інтраартикулярні діагнози DC/TMD, які підтримуються зображеннями</dt><dd>зміщення диска з вправленням [disc displacement with reduction (DDwR)]; підстава: МРТ; Інтермітивний блок — клінічний критерій; не оцінювався.<div class="rv" data-kind="item" data-joint="R" data-item="dc_tmd_candidates" data-label="Правий СНЩС (R) — Кандидатні інтраартикулярні діагнози DC/TMD, які підтримуються зображеннями" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></dd>
+<dt>Рекомендовано читання рентгенологом</dt><dd>невідомо — не оцінено: набряк + склероз; не оцінено: вільні кальциновані тіла; Правила: RR-99<div class="rv" data-kind="item" data-joint="R" data-item="radiologist_reading_recommended" data-label="Правий СНЩС (R) — Рекомендовано читання рентгенологом" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></dd>
+<dt>Потрібен перегляд лікарем</dt><dd>так — бік не підтверджено лікарем</dd>
+<dt>Обмеження для цього суглоба</dt><dd>відкривання не стандартизоване і в мм невідоме; червоні прапорці не оцінювалися</dd>
+</dl>
+<div class="table-wrap"><table class="keyed">
+<caption>Пункти: спершу вимірювання й докази, потім результат системи</caption>
+<thead><tr><th scope="col">Пункт</th><th scope="col">Вимірювання і докази</th><th scope="col">Результат системи</th><th scope="col">Статус і причини</th><th scope="col">Правила</th><th scope="col">Рішення лікаря</th></tr></thead><tbody>
+<tr data-item="disc_closed"><td data-col="Пункт">Позиція диска, закритий рот (максимальна інтеркуспідація)</td><td data-col="Вимірювання і докази">Кут заднього потовщення, вертикаль косо-сагітального зрізу: 48° (10:24), спереду від 11:30
+Кут заднього потовщення, перпендикуляр до схилу горбка (Shaefer et al., 2012): 38° (10:44), спереду від 11:30
+Критерій заднього потовщення (підсумок): спереду від 11:30
+Проміжна зона [Intermediate zone]: спереду від виростка
+Відлік 12:00 (основний метод): вертикаль косо-сагітального зрізу
+Відлік 12:00 (допоміжний метод): перпендикуляр до схилу горбка (Shaefer et al., 2012)
+Орієнтир заднього потовщення: з&#x27;єднання заднього потовщення з ретродискальною тканиною
+Межовий кут: ні
+Поза «12:00 ± 10°» (Drace &amp; Enzmann, 1990; опція для порівняння, не основний критерій): так
+ключовий зріз, серія se_0123456789ab, зріз 5, центральний, зображення ще не додано</td><td data-col="Результат системи">Категорія: зміщення
+Підсумкова категорія м&#x27;яких тканин: зміщення диска з вправленням [disc displacement with reduction (DDwR)]
+Позиція (Tasaki): передня</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">DCS-03, PD-03, SUM-04</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="R" data-item="disc_closed" data-label="Правий СНЩС (R) — Позиція диска, закритий рот (максимальна інтеркуспідація)" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="disc_open"><td data-col="Пункт">Відкритий рот (максимальне відкривання)</td><td data-col="Вимірювання і докази">Відкривання за зображенням (виросток відносно вершини горбка): до вершини
+Відкривання стандартизоване: невідомо
+Позицію рота визначено за: опис серії
+ключовий зріз, серія se_ba9876543210, зріз 5, центральний, зображення ще не додано</td><td data-col="Результат системи">Вправлення: є
+Підтип DDwoR: не застосовується</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">OA-04, RS-05, SUB-01</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="R" data-item="disc_open" data-label="Правий СНЩС (R) — Відкритий рот (максимальне відкривання)" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="direction"><td data-col="Пункт">Напрямок зміщення</td><td data-col="Вимірювання і докази">Є корональна серія: так</td><td data-col="Результат системи">Сагітальне зміщення: переднє
+Медіально-латеральне зміщення: немає
+Повне чи часткове: повне</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">PD-03</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="R" data-item="direction" data-label="Правий СНЩС (R) — Напрямок зміщення" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Пункт">Морфологія диска</td><td data-col="Вимірювання і докази">—</td><td data-col="Результат системи">Форма (Murakami et al., 1993): не можна оцінити</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); моделі ще немає</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+<tr data-item="condyle_mobility"><td data-col="Пункт">Трансляція виростка (відкритий рот)</td><td data-col="Вимірювання і докази">Трансляція виростка, мм: 14,2
+Виросток відносно вершини горбка при максимальному відкриванні, мм (&gt; 0 — спереду): 0,4</td><td data-col="Результат системи">Виросток відносно вершини горбка: до вершини</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">translation_category (попереднє)</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="R" data-item="condyle_mobility" data-label="Правий СНЩС (R) — Трансляція виростка (відкритий рот)" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="effusion"><td data-col="Пункт">Випіт [Effusion]</td><td data-col="Вимірювання і докази">Основа оцінки: еталонна послідовність (T2 або T2 FS)</td><td data-col="Результат системи">Шкала RDC/TMD: незначний [slight]
+Ступінь за Larheim et al. (2001): помірний [moderate]
+«Випіт є» (RDC/TMD: лише frank): ні</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">EG-03, EB-05</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="R" data-item="effusion" data-label="Правий СНЩС (R) — Випіт [Effusion]" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Пункт">Кістковий мозок виростка</td><td data-col="Вимірювання і докази">—</td><td data-col="Результат системи">Категорія: не можна оцінити
+Підозра на остеонекроз: невідомо</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); моделі ще немає</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+<tr><td data-col="Пункт">Кісткові зміни (критерії DC/TMD для зображень; референс — КТ/КПКТ)</td><td data-col="Вимірювання і докази">Знахідки: немає
+Модальність: не застосовується</td><td data-col="Результат системи">Категорія DJD: не можна оцінити
+Рекомендовано КПКТ: невідомо</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); моделі ще немає</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+<tr><td data-col="Пункт">Ретродискальна тканина [Retrodiscal tissue]</td><td data-col="Вимірювання і докази">—</td><td data-col="Результат системи">Сигнал: не можна оцінити</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); не раніше етапу (б)</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+<tr data-item="condyle_fossa_position"><td data-col="Пункт">Позиція виростка в ямці (дослідницький параметр)</td><td data-col="Вимірювання і докази">Метод: Pullinger et al., 1985: (P − A)/(P + A) × 100
+центральний: передня суглобова щілина 2,1 мм, задня 3,4 мм, індекс 23,64 %</td><td data-col="Результат системи">центральний: передня</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований); дослідницький параметр</td><td data-col="Правила">pullinger</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="R" data-item="condyle_fossa_position" data-label="Правий СНЩС (R) — Позиція виростка в ямці (дослідницький параметр)" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Пункт">Латеральний крилоподібний м&#x27;яз</td><td data-col="Вимірювання і докази">—</td><td data-col="Результат системи">Категорія: не можна оцінити</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); не заплановано</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Позиція диска, закритий рот: по зрізах</caption>
+<thead><tr><th scope="col">Зріз</th><th scope="col">Серія</th><th scope="col">№</th><th scope="col">Диск</th><th scope="col">Кут заднього потовщення</th><th scope="col">Заднє потовщення</th><th scope="col">Проміжна зона</th><th scope="col">Примітки</th><th scope="col">Категорія</th><th scope="col">Правило</th></tr></thead><tbody>
+<tr><td>латеральний</td><td>se_0123456789ab</td><td>3</td><td>візуалізується</td><td>вертикаль косо-сагітального зрізу 48°; перпендикуляр до схилу горбка (Shaefer et al., 2012) 38°</td><td>спереду від 11:30</td><td>спереду від виростка</td><td>відхилення від дотичної до заднього потовщення: 2°</td><td>зміщення</td><td>DCS-03</td></tr>
+<tr><td>центральний</td><td>se_0123456789ab</td><td>5</td><td>візуалізується</td><td>вертикаль косо-сагітального зрізу 48°; перпендикуляр до схилу горбка (Shaefer et al., 2012) 38°</td><td>спереду від 11:30</td><td>спереду від виростка</td><td>відхилення від дотичної до заднього потовщення: 2°</td><td>зміщення</td><td>DCS-03</td></tr>
+<tr><td>медіальний</td><td>se_0123456789ab</td><td>7</td><td>візуалізується</td><td>вертикаль косо-сагітального зрізу 48°; перпендикуляр до схилу горбка (Shaefer et al., 2012) 38°</td><td>спереду від 11:30</td><td>спереду від виростка</td><td>відхилення від дотичної до заднього потовщення: 2°</td><td>зміщення</td><td>DCS-03</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Відкритий рот: по зрізах</caption>
+<thead><tr><th scope="col">Зріз</th><th scope="col">Серія</th><th scope="col">№</th><th scope="col">Проміжна зона, відкритий рот</th><th scope="col">Вправлення</th><th scope="col">Правило</th></tr></thead><tbody>
+<tr><td>латеральний</td><td>se_ba9876543210</td><td>3</td><td>між виростком і горбком</td><td>є</td><td>RS-05</td></tr>
+<tr><td>центральний</td><td>se_ba9876543210</td><td>5</td><td>між виростком і горбком</td><td>є</td><td>RS-05</td></tr>
+<tr><td>медіальний</td><td>se_ba9876543210</td><td>7</td><td>між виростком і горбком</td><td>є</td><td>RS-05</td></tr>
+</tbody></table></div>
+<dl>
+<dt>Оцінка стадії Wilkes</dt><dd>не у версії 1 (оцінка лише за зображеннями)</dd>
+<dt>Звірка з інструментальними даними</dt><dd>хорда JMA проти хорди МРТ (трансляція виростка): не можна оцінити — звірку з JMA вимкнено (парсера експорту ще немає)</dd>
+<dt>Червоні прапорці</dt><dd>не зафіксовано — червоні прапорці не оцінювалися (див. обов&#x27;язкові застереження)</dd>
+<dt>Входить у тестові набори для критеріїв прийняття</dt><dd>так</dd>
+</dl>
+</section>
+<section class="joint" data-joint="L"><h2>Лівий СНЩС (L)</h2>
+<dl>
+<dt>Як визначено бік</dt><dd>геометрія: порівняння двох суглобів</dd>
+<dt>Бік підтверджено лікарем</dt><dd><div class="rv" data-kind="side" data-joint="L" data-item="laterality" data-label="Лівий СНЩС (L) — Бік суглоба" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Бік правильний</button><button type="button" class="rv-reject" aria-pressed="false">Бік хибний</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span><span class="rv-warn" hidden>Хибний бік — критичний дефект: аналіз відхиляється, звіту немає.</span></div></dd>
+<dt>Кандидатні інтраартикулярні діагнози DC/TMD, які підтримуються зображеннями</dt><dd>зміщення диска без вправлення [disc displacement without reduction (DDwoR)] — з обмеженням відкривання [with limited opening]; підстава: МРТ; Підтип потребує клінічних даних (максимальне відкривання з допомогою, включно з вертикальним перекриттям).<div class="rv" data-kind="item" data-joint="L" data-item="dc_tmd_candidates" data-label="Лівий СНЩС (L) — Кандидатні інтраартикулярні діагнози DC/TMD, які підтримуються зображеннями" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></dd>
+<dt>Рекомендовано читання рентгенологом</dt><dd>так — marked/extensive випіт разом зі зміною сигналу мозку; Правила: RR-02<div class="rv" data-kind="item" data-joint="L" data-item="radiologist_reading_recommended" data-label="Лівий СНЩС (L) — Рекомендовано читання рентгенологом" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></dd>
+<dt>Потрібен перегляд лікарем</dt><dd>так — бік не підтверджено лікарем; невправлення може відображати неповне відкривання: за зображенням не відрізнити «пацієнт не відкрив» від «не може відкрити через блок»</dd>
+<dt>Обмеження для цього суглоба</dt><dd>відкривання не стандартизоване і в мм невідоме; червоні прапорці не оцінювалися</dd>
+</dl>
+<div class="table-wrap"><table class="keyed">
+<caption>Пункти: спершу вимірювання й докази, потім результат системи</caption>
+<thead><tr><th scope="col">Пункт</th><th scope="col">Вимірювання і докази</th><th scope="col">Результат системи</th><th scope="col">Статус і причини</th><th scope="col">Правила</th><th scope="col">Рішення лікаря</th></tr></thead><tbody>
+<tr data-item="disc_closed"><td data-col="Пункт">Позиція диска, закритий рот (максимальна інтеркуспідація)</td><td data-col="Вимірювання і докази">Кут заднього потовщення, вертикаль косо-сагітального зрізу: 70° (9:40), спереду від 11:30
+Кут заднього потовщення, перпендикуляр до схилу горбка (Shaefer et al., 2012): 60° (10:00), спереду від 11:30
+Критерій заднього потовщення (підсумок): спереду від 11:30
+Проміжна зона [Intermediate zone]: спереду від виростка
+Відлік 12:00 (основний метод): вертикаль косо-сагітального зрізу
+Відлік 12:00 (допоміжний метод): перпендикуляр до схилу горбка (Shaefer et al., 2012)
+Орієнтир заднього потовщення: з&#x27;єднання заднього потовщення з ретродискальною тканиною
+Межовий кут: ні
+Поза «12:00 ± 10°» (Drace &amp; Enzmann, 1990; опція для порівняння, не основний критерій): так
+ключовий зріз, серія se_00aa11bb22cc, зріз 5, центральний, зображення ще не додано</td><td data-col="Результат системи">Категорія: зміщення
+Підсумкова категорія м&#x27;яких тканин: зміщення диска без вправлення [disc displacement without reduction (DDwoR)]
+Позиція (Tasaki): ротаційна передньо-медіальна</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">DCS-03, PD-07, SUM-05</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="L" data-item="disc_closed" data-label="Лівий СНЩС (L) — Позиція диска, закритий рот (максимальна інтеркуспідація)" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="disc_open"><td data-col="Пункт">Відкритий рот (максимальне відкривання)</td><td data-col="Вимірювання і докази">Відкривання за зображенням (виросток відносно вершини горбка): не досягає вершини
+Відкривання стандартизоване: невідомо
+Позицію рота визначено за: опис серії
+ключовий зріз, серія se_33dd44ee55ff, зріз 5, центральний, зображення ще не додано</td><td data-col="Результат системи">Вправлення: немає
+Підтип DDwoR: з обмеженням відкривання [with limited opening]</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований); потрібен перегляд; невправлення може відображати неповне відкривання: за зображенням не відрізнити «пацієнт не відкрив» від «не може відкрити через блок»</td><td data-col="Правила">OA-03, RS-06, SUB-03</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="L" data-item="disc_open" data-label="Лівий СНЩС (L) — Відкритий рот (максимальне відкривання)" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="direction"><td data-col="Пункт">Напрямок зміщення</td><td data-col="Вимірювання і докази">Є корональна серія: так</td><td data-col="Результат системи">Сагітальне зміщення: переднє
+Медіально-латеральне зміщення: медіальне
+Повне чи часткове: повне</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">PD-07</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="L" data-item="direction" data-label="Лівий СНЩС (L) — Напрямок зміщення" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Пункт">Морфологія диска</td><td data-col="Вимірювання і докази">—</td><td data-col="Результат системи">Форма (Murakami et al., 1993): не можна оцінити</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); моделі ще немає</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+<tr data-item="condyle_mobility"><td data-col="Пункт">Трансляція виростка (відкритий рот)</td><td data-col="Вимірювання і докази">Трансляція виростка, мм: 9
+Виросток відносно вершини горбка при максимальному відкриванні, мм (&gt; 0 — спереду): -4</td><td data-col="Результат системи">Виросток відносно вершини горбка: не досягає вершини</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">translation_category (попереднє)</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="L" data-item="condyle_mobility" data-label="Лівий СНЩС (L) — Трансляція виростка (відкритий рот)" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="effusion"><td data-col="Пункт">Випіт [Effusion]</td><td data-col="Вимірювання і докази">Основа оцінки: еталонна послідовність (T2 або T2 FS)</td><td data-col="Результат системи">Шкала RDC/TMD: явний [frank]
+Ступінь за Larheim et al. (2001): виражений [marked]
+«Випіт є» (RDC/TMD: лише frank): так</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">EG-04, EB-03</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="L" data-item="effusion" data-label="Лівий СНЩС (L) — Випіт [Effusion]" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="bone_marrow"><td data-col="Пункт">Кістковий мозок виростка</td><td data-col="Вимірювання і докази">—</td><td data-col="Результат системи">Категорія: набряк [bone marrow edema]
+Підозра на остеонекроз: ні</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований)</td><td data-col="Правила">MA-03</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="L" data-item="bone_marrow" data-label="Лівий СНЩС (L) — Кістковий мозок виростка" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr data-item="osseous"><td data-col="Пункт">Кісткові зміни (критерії DC/TMD для зображень; референс — КТ/КПКТ)</td><td data-col="Вимірювання і докази">сплощення [flattening] (виросток); видна у двох орієнтаціях: так
+Модальність: МРТ-скринінг, потрібна КПКТ</td><td data-col="Результат системи">Категорія DJD: невизначено щодо DJD
+Рекомендовано КПКТ: так</td><td data-col="Статус і причини">оцінено; дослідницький (не валідований); МРТ-скринінг, потрібна КПКТ</td><td data-col="Правила">DJ-05</td><td data-col="Рішення лікаря"><div class="rv" data-kind="item" data-joint="L" data-item="osseous" data-label="Лівий СНЩС (L) — Кісткові зміни (критерії DC/TMD для зображень; референс — КТ/КПКТ)" data-state="pending"><span class="rv-state">очікує перегляду</span><span class="rv-buttons"><button type="button" class="rv-accept" aria-pressed="false">Прийняти</button><button type="button" class="rv-reject" aria-pressed="false">Відхилити</button><button type="button" class="rv-clear" hidden>Скасувати рішення</button></span><label class="rv-comment" hidden><span>Коментар</span><textarea rows="2" maxlength="4000" spellcheck="true"></textarea></label><span class="rv-error" role="alert" hidden></span></div></td></tr>
+<tr><td data-col="Пункт">Ретродискальна тканина [Retrodiscal tissue]</td><td data-col="Вимірювання і докази">—</td><td data-col="Результат системи">Сигнал: не можна оцінити</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); не раніше етапу (б)</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+<tr><td data-col="Пункт">Позиція виростка в ямці (дослідницький параметр)</td><td data-col="Вимірювання і докази">Метод: Pullinger et al., 1985: (P − A)/(P + A) × 100</td><td data-col="Результат системи">—</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); моделі ще немає</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+<tr><td data-col="Пункт">Латеральний крилоподібний м&#x27;яз</td><td data-col="Вимірювання і докази">—</td><td data-col="Результат системи">Категорія: не можна оцінити</td><td data-col="Статус і причини">ще не реалізовано; дослідницький (не валідований); не заплановано</td><td data-col="Правила">—</td><td data-col="Рішення лікаря">—</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Позиція диска, закритий рот: по зрізах</caption>
+<thead><tr><th scope="col">Зріз</th><th scope="col">Серія</th><th scope="col">№</th><th scope="col">Диск</th><th scope="col">Кут заднього потовщення</th><th scope="col">Заднє потовщення</th><th scope="col">Проміжна зона</th><th scope="col">Примітки</th><th scope="col">Категорія</th><th scope="col">Правило</th></tr></thead><tbody>
+<tr><td>латеральний</td><td>se_00aa11bb22cc</td><td>3</td><td>візуалізується</td><td>вертикаль косо-сагітального зрізу 70°; перпендикуляр до схилу горбка (Shaefer et al., 2012) 60°</td><td>спереду від 11:30</td><td>спереду від виростка</td><td>—</td><td>зміщення</td><td>DCS-03</td></tr>
+<tr><td>центральний</td><td>se_00aa11bb22cc</td><td>5</td><td>візуалізується</td><td>вертикаль косо-сагітального зрізу 70°; перпендикуляр до схилу горбка (Shaefer et al., 2012) 60°</td><td>спереду від 11:30</td><td>спереду від виростка</td><td>—</td><td>зміщення</td><td>DCS-03</td></tr>
+<tr><td>медіальний</td><td>se_00aa11bb22cc</td><td>7</td><td>візуалізується</td><td>вертикаль косо-сагітального зрізу 70°; перпендикуляр до схилу горбка (Shaefer et al., 2012) 60°</td><td>спереду від 11:30</td><td>спереду від виростка</td><td>—</td><td>зміщення</td><td>DCS-03</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Відкритий рот: по зрізах</caption>
+<thead><tr><th scope="col">Зріз</th><th scope="col">Серія</th><th scope="col">№</th><th scope="col">Проміжна зона, відкритий рот</th><th scope="col">Вправлення</th><th scope="col">Правило</th></tr></thead><tbody>
+<tr><td>латеральний</td><td>se_33dd44ee55ff</td><td>3</td><td>спереду від виростка</td><td>немає</td><td>RS-06</td></tr>
+<tr><td>центральний</td><td>se_33dd44ee55ff</td><td>5</td><td>спереду від виростка</td><td>немає</td><td>RS-06</td></tr>
+<tr><td>медіальний</td><td>se_33dd44ee55ff</td><td>7</td><td>спереду від виростка</td><td>немає</td><td>RS-06</td></tr>
+</tbody></table></div>
+<dl>
+<dt>Оцінка стадії Wilkes</dt><dd>не у версії 1 (оцінка лише за зображеннями)</dd>
+<dt>Звірка з інструментальними даними</dt><dd>хорда JMA проти хорди МРТ (трансляція виростка): не можна оцінити — звірку з JMA вимкнено (парсера експорту ще немає)</dd>
+<dt>Червоні прапорці</dt><dd>не зафіксовано — червоні прапорці не оцінювалися (див. обов&#x27;язкові застереження)</dd>
+<dt>Входить у тестові набори для критеріїв прийняття</dt><dd>так</dd>
+</dl>
+</section>
+<section class="section"><h2>Перегляд лікарем</h2>
+<dl>
+<dt>Статус перегляду</dt><dd>очікує перегляду</dd>
+<dt>Хто переглянув</dt><dd>—</dd>
+</dl>
+</section>
+<section class="section"><h2>Технічні відомості</h2>
+<dl>
+<dt>Програма</dt><dd>dental-tmj-mri 0.1.0</dd>
+<dt>Версія схеми висновків</dt><dd>0.10.0</dd>
+<dt>Висновки створено</dt><dd>2026-10-30T12:00:00+00:00</dd>
+<dt>Версія правил</dt><dd>0.6.0 (SHA-256 2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b)</dd>
+<dt>Параметри з попередніми значеннями</dt><dd>pb_line_landmark, angle_uncertainty_deg, angle_uncertainty_deg_aspect_assumed, cross_series_margin_min, cross_series_overlap_min_voxels, apex_tolerance_mm, translation_min_mm, disc_motion_min_mm, jma_tolerance_mm</dd>
+<dt>Моделі</dt><dd>немає</dd>
+</dl>
+<div class="table-wrap"><table>
+<caption>Трасування правил, Правий СНЩС (R) (джерела правил англійською, як у таблицях правил)</caption>
+<thead><tr><th scope="col">Пункт</th><th scope="col">Таблиця / правило (статус)</th><th scope="col">Входи → виходи (коди)</th><th scope="col">Джерело</th></tr></thead><tbody>
+<tr><td>Позиція диска, закритий рот (максимальна інтеркуспідація) (латеральний, центральний, медіальний)</td><td>disc_closed_slice / DCS-03 (затверджене)</td><td>iz=anterior, pb=anterior, visibility=visible → category=displaced, sagittal=anterior</td><td>Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad &amp; Schiffman 2016, table 2; decision 2026-11-03, item 0)</td></tr>
+<tr><td>Позиція диска, закритий рот (максимальна інтеркуспідація)</td><td>position_detail / PD-03 (затверджене)</td><td>ml=none, pattern=all_displaced, sagittal=anterior → detail=anterior</td><td>Tasaki et al. 1996; operational definition provisional</td></tr>
+<tr><td>Позиція диска, закритий рот (максимальна інтеркуспідація)</td><td>summary / SUM-04 (затверджене)</td><td>closed=displaced, ml=none, reduction=yes, sagittal=anterior → summary=ddwr</td><td>Ahmad et al. 2009: anterior disc displacement with reduction</td></tr>
+<tr><td>Відкритий рот (максимальне відкривання)</td><td>opening_adequacy / OA-04 (затверджене)</td><td>category=to_apex, opened=yes → opening=to_apex</td><td>Decision 2026-10-31, item 4</td></tr>
+<tr><td>Відкритий рот (максимальне відкривання) (латеральний, центральний, медіальний)</td><td>reduction_slice / RS-05 (затверджене)</td><td>closed=displaced, disc_moves=yes, iz_open=between, opening=to_apex → reduction=yes</td><td>Section 4.3 DDwR: intermediate zone between condyle and eminence at opening; decision 2026-10-31 item 4: valid also at submaximal opening</td></tr>
+<tr><td>Відкритий рот (максимальне відкривання)</td><td>ddwor_subtype / SUB-01 (затверджене)</td><td>clinical=absent, opening_below_limit=unknown, summary=other → subtype=not_applicable</td><td>Only for DDwoR</td></tr>
+<tr><td>Напрямок зміщення</td><td>position_detail / PD-03 (затверджене)</td><td>ml=none, pattern=all_displaced, sagittal=anterior → detail=anterior</td><td>Tasaki et al. 1996; operational definition provisional</td></tr>
+<tr><td>Трансляція виростка (відкритий рот)</td><td>criterion / translation_category (попереднє)</td><td>apex_offset_mm=0.4, pixel_spacing_mm=0.5, tolerance_mm=1 → category=to_apex</td><td>Clinical definitions 4.6; parameter apex_tolerance_mm: Decision 2026-10-31, item 5: 1.0 mm, or 2 x PixelSpacing if larger. Delta = horizontal distance between the highest point of the condylar head on the central open-mouth slice and the eminence apex (lowest point); Delta &lt; -tol -&gt; less_than_apex, |Delta| &lt;= tol -&gt; to_apex, Delta &gt; tol -&gt; beyond_apex (branches confirmed on 2026-11-01, item 3(б): the received table had cut the row at the bars of |Delta|). Basis (assumption 17): about 2 pixels of localisation error of the top of the condylar head and of the eminence apex (decision 2026-11-01).</td></tr>
+<tr><td>Випіт [Effusion]</td><td>effusion_grade / EG-03 (затверджене)</td><td>larheim=moderate, rdc_direct=unknown, sequence=reference → basis=reference_sequence, larheim=moderate, rdc_tmd=slight</td><td>Larheim et al. 2001a; mapping: assumption 7</td></tr>
+<tr><td>Випіт [Effusion]</td><td>effusion_binary / EB-05 (затверджене)</td><td>beyond_contours=no, more_than_line=unknown, rdc=slight, sequence=reference → binary=absent</td><td>Ahmad &amp; Schiffman 2016, table 2 (decision 2026-11-03, item 0): no effusion = no bright signal, or a signal that follows the contours of the disc, the fossa / eminence and/or the condyle</td></tr>
+<tr><td>Позиція виростка в ямці (дослідницький параметр) (центральний)</td><td>criterion / pullinger (затверджене)</td><td>anterior_mm=2.1, limit_pct=12, posterior_mm=3.4 → category=anterior, index_pct=23.64</td><td>Clinical definitions 4.11; parameter pullinger_concentric_limit_pct: Pullinger, Hollender, Solberg, Petersson 1985, J Prosthet Dent 53:706-713 (formula and limits, asymptomatic sample; confirmed via secondary sources). See also Pullinger &amp; Hollender 1986, Oral Surg 62:719-727 (comparison of measuring methods) and Pullinger, Solberg, Hollender, Guichet 1986, J Prosthet Dent 55:723-729 (TMD subgroups)</td></tr>
+<tr><td>Рекомендовано читання рентгенологом</td><td>radiologist_routing / RR-99 (затверджене)</td><td>edema_and_sclerosis=unknown, large_effusion_with_marrow_change=no, loose_body=unknown → recommended=unknown</td><td>Some routing findings not assessed</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table>
+<caption>Трасування правил, Лівий СНЩС (L) (джерела правил англійською, як у таблицях правил)</caption>
+<thead><tr><th scope="col">Пункт</th><th scope="col">Таблиця / правило (статус)</th><th scope="col">Входи → виходи (коди)</th><th scope="col">Джерело</th></tr></thead><tbody>
+<tr><td>Позиція диска, закритий рот (максимальна інтеркуспідація) (латеральний, центральний, медіальний)</td><td>disc_closed_slice / DCS-03 (затверджене)</td><td>iz=anterior, pb=anterior, visibility=visible → category=displaced, sagittal=anterior</td><td>Section 4.2 displaced: posterior band anterior to 11:30 AND intermediate zone anterior to the condyle (Ahmad &amp; Schiffman 2016, table 2; decision 2026-11-03, item 0)</td></tr>
+<tr><td>Позиція диска, закритий рот (максимальна інтеркуспідація)</td><td>position_detail / PD-07 (затверджене)</td><td>ml=medial, pattern=all_displaced, sagittal=anterior → detail=rotational_anteromedial</td><td>Tasaki et al. 1996; section 4.4 rotational</td></tr>
+<tr><td>Позиція диска, закритий рот (максимальна інтеркуспідація)</td><td>summary / SUM-05 (затверджене)</td><td>closed=displaced, ml=medial, reduction=no, sagittal=anterior → summary=ddwor</td><td>Ahmad et al. 2009: anterior disc displacement without reduction</td></tr>
+<tr><td>Відкритий рот (максимальне відкривання)</td><td>opening_adequacy / OA-03 (затверджене)</td><td>category=less_than_apex, opened=yes → opening=less_than_apex</td><td>Decision 2026-10-31, item 4: opening adequacy = category of section 4.6</td></tr>
+<tr><td>Відкритий рот (максимальне відкривання) (латеральний, центральний, медіальний)</td><td>reduction_slice / RS-06 (затверджене)</td><td>closed=displaced, disc_moves=no, iz_open=anterior, opening=less_than_apex → reduction=no</td><td>Decision 2026-10-31, item 4: the image cannot tell &#x27;did not open&#x27; from &#x27;cannot open because of a lock&#x27;</td></tr>
+<tr><td>Відкритий рот (максимальне відкривання)</td><td>ddwor_subtype / SUB-03 (затверджене)</td><td>clinical=fresh, opening_below_limit=yes, summary=ddwor → subtype=with_limited_opening</td><td>DC/TMD: maximum assisted opening incl. vertical incisal overlap &lt; 40 mm</td></tr>
+<tr><td>Напрямок зміщення</td><td>position_detail / PD-07 (затверджене)</td><td>ml=medial, pattern=all_displaced, sagittal=anterior → detail=rotational_anteromedial</td><td>Tasaki et al. 1996; section 4.4 rotational</td></tr>
+<tr><td>Трансляція виростка (відкритий рот)</td><td>criterion / translation_category (попереднє)</td><td>apex_offset_mm=-4, pixel_spacing_mm=0.5, tolerance_mm=1 → category=less_than_apex</td><td>Clinical definitions 4.6; parameter apex_tolerance_mm: Decision 2026-10-31, item 5: 1.0 mm, or 2 x PixelSpacing if larger. Delta = horizontal distance between the highest point of the condylar head on the central open-mouth slice and the eminence apex (lowest point); Delta &lt; -tol -&gt; less_than_apex, |Delta| &lt;= tol -&gt; to_apex, Delta &gt; tol -&gt; beyond_apex (branches confirmed on 2026-11-01, item 3(б): the received table had cut the row at the bars of |Delta|). Basis (assumption 17): about 2 pixels of localisation error of the top of the condylar head and of the eminence apex (decision 2026-11-01).</td></tr>
+<tr><td>Випіт [Effusion]</td><td>effusion_grade / EG-04 (затверджене)</td><td>larheim=marked, rdc_direct=unknown, sequence=reference → basis=reference_sequence, larheim=marked, rdc_tmd=frank</td><td>Larheim et al. 2001a; mapping: assumption 7</td></tr>
+<tr><td>Випіт [Effusion]</td><td>effusion_binary / EB-03 (затверджене)</td><td>beyond_contours=yes, more_than_line=unknown, rdc=frank, sequence=reference → binary=present</td><td>Ahmad &amp; Schiffman 2016, table 2 (content as translated in decision 2026-11-03, item 0): effusion present = bright signal in any joint space that extends beyond the bony contours of the fossa / eminence and/or the condyle and has a convex shape in the anterior or posterior recess</td></tr>
+<tr><td>Кістковий мозок виростка</td><td>marrow / MA-03 (затверджене)</td><td>edema=yes, sclerosis=no, sequence_ok=yes → category=edema, osteonecrosis_suspected=no</td><td>Larheim et al. 1999, 2001</td></tr>
+<tr><td>Кісткові зміни (критерії DC/TMD для зображень; референс — КТ/КПКТ)</td><td>djd / DJ-05 (затверджене)</td><td>djd_feature=no, indeterminate_feature=yes, modality=MRI → basis=MRI_suspicion, category=indeterminate, cbct_recommended=yes</td><td>Indeterminate: flattening and/or local subcortical sclerosis only (Ahmad et al. 2009)</td></tr>
+<tr><td>Рекомендовано читання рентгенологом</td><td>radiologist_routing / RR-02 (затверджене)</td><td>edema_and_sclerosis=no, large_effusion_with_marrow_change=yes, loose_body=no → recommended=yes</td><td>Decision 2026-10-31, item 7: marked or extensive effusion together with a marrow signal change</td></tr>
+</tbody></table></div>
+</section>
+<footer>SHA-256 висновків (без report_text): 136bfcb63698cfd049f4ef2f4d36d77b90a41a875dc7d5e814a9175dd73058b4<br>Глосарій 0.2.0 (чернетка, не затверджена лікарем)</footer>
+</main>
+<script type="application/json" id="rv-data">{"analysis": {"comment": null, "rejected": false}, "decisions": {}, "edits": false, "findings_sha256": "136bfcb63698cfd049f4ef2f4d36d77b90a41a875dc7d5e814a9175dd73058b4", "format": "0.1.0", "joints": 2, "phi_patterns": ["[^\\s@]+@[^\\s@]+\\.[^\\s@]+", "(?\u003c![0-9])[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}(?![0-9])", "(?\u003c![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])", "[0-9]{6,}", "(?:[0-9][ ()-]{0,2}){8,}[0-9]"], "pseudo_id": "SYNTH0001", "reviewer": "", "words": {"analysis_rejected": "Лікар відхилив аналіз: {comment}", "need_comment": "відхилення потребує коментаря", "outcome": "статус після застосування: {status}", "phi_suspect": "коментар схожий на дані пацієнта (дата, довге число або e-mail): приберіть їх", "problems": "Не збережено. Виправте: {list}", "progress": "Рішень: {done} з {total}", "saved": "Збережено у файл {file}. Застосуйте останній збережений файл: tmjmri review-apply.", "side_accepted": "бік підтверджено", "side_rejected": "бік визнано хибним", "state_accepted": "прийнято", "state_pending": "очікує перегляду", "state_rejected": "відхилено", "status_accepted": "прийнято", "status_edited": "змінено лікарем", "status_pending": "очікує перегляду", "status_rejected": "відхилено", "unsaved": "Є незбережені рішення."}}</script>
+<script>
+(function () {
+  "use strict";
+  var D = JSON.parse(document.getElementById("rv-data").textContent);
+  var W = D.words;
+  var PHI = D.phi_patterns.map(function (p) { return new RegExp(p); });
+  var events = [];
+  var dirty = false;
+  var shown = {};   // the decision on screen per item
+  var sent = {};    // the decision and comment last recorded per item
+  Object.keys(D.decisions).forEach(function (k) {
+    shown[k] = D.decisions[k].decision;
+    sent[k] = D.decisions[k].decision + "\u0000" + (D.decisions[k].comment || "");
+  });
+  var reviewer = D.reviewer;
+  var analysis = {rejected: D.analysis.rejected, comment: D.analysis.comment};
+  var controls = Array.prototype.slice.call(document.querySelectorAll(".rv"));
+  var msg = document.getElementById("rv-message");
+  var prog = document.getElementById("rv-progress");
+
+  function fmt(s, kw) {
+    return s.replace(/\{([a-z_]+)\}/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(kw, k) ? String(kw[k]) : m;
+    });
+  }
+  function clean(s) { s = (s || "").trim(); return s === "" ? null : s; }
+  function phi(s) { return !!s && PHI.some(function (re) { return re.test(s); }); }
+  function say(text, kind) { msg.textContent = text; msg.setAttribute("data-kind", kind); }
+  function record(ev) {
+    ev.seq = events.length + 1;
+    ev.at = new Date().toISOString();
+    events.push(ev);
+    if (ev.type !== "opened" && ev.type !== "saved") { dirty = true; }
+  }
+  function key(el) { return el.getAttribute("data-joint") + ":" + el.getAttribute("data-item"); }
+  function area(el) { return el.querySelector("textarea"); }
+  function problem(el) {
+    var dec = shown[key(el)], c = clean(area(el).value);
+    if (dec === "rejected" && !c) { return W.need_comment; }
+    if (dec && phi(c)) { return W.phi_suspect; }
+    return null;
+  }
+  function commit(el) {
+    var k = key(el), dec = shown[k], c = clean(area(el).value);
+    if (!dec || problem(el)) { return; }
+    var sig = dec + "\u0000" + (c || "");
+    if (sent[k] === sig) { return; }
+    sent[k] = sig;
+    record({type: "item", joint: el.getAttribute("data-joint"), item: el.getAttribute("data-item"),
+            decision: dec, comment: c});
+  }
+  function paint(el) {
+    var dec = shown[key(el)] || "pending";
+    var side = el.getAttribute("data-kind") === "side";
+    el.setAttribute("data-state", dec);
+    var row = el.closest("tr");
+    if (row) { row.setAttribute("data-state", dec); }
+    el.querySelector(".rv-state").textContent = side && dec !== "pending" ? W["side_" + dec] : W["state_" + dec];
+    el.querySelector(".rv-accept").setAttribute("aria-pressed", String(dec === "accepted"));
+    el.querySelector(".rv-reject").setAttribute("aria-pressed", String(dec === "rejected"));
+    el.querySelector(".rv-clear").hidden = dec === "pending";
+    el.querySelector(".rv-comment").hidden = dec === "pending";
+    var warn = el.querySelector(".rv-warn");
+    if (warn) { warn.hidden = !(side && dec === "rejected"); }
+    var p = problem(el), err = el.querySelector(".rv-error");
+    err.hidden = !p;
+    err.textContent = p || "";
+  }
+  function outcome() {
+    var wrongSide = controls.some(function (el) {
+      return el.getAttribute("data-kind") === "side" && shown[key(el)] === "rejected";
+    });
+    if (analysis.rejected || wrongSide) { return "rejected"; }
+    var all = controls.length > 0 && controls.every(function (el) { return !!shown[key(el)]; });
+    if (!all || !reviewer || !D.joints) { return "pending"; }
+    var rejected = controls.some(function (el) { return shown[key(el)] === "rejected"; });
+    return rejected || D.edits ? "edited" : "accepted";
+  }
+  function progress() {
+    var done = controls.filter(function (el) { return !!shown[key(el)]; }).length;
+    prog.textContent = fmt(W.progress, {done: done, total: controls.length}) + " · "
+      + fmt(W.outcome, {status: W["status_" + outcome()]}) + (dirty ? " · " + W.unsaved : "");
+  }
+  function decide(el, dec) {
+    var k = key(el);
+    if (dec === "cleared") {
+      delete shown[k];
+      area(el).value = "";
+      if (sent[k] !== undefined) {
+        delete sent[k];
+        record({type: "item", joint: el.getAttribute("data-joint"), item: el.getAttribute("data-item"),
+                decision: "cleared", comment: null});
+      }
+    } else {
+      shown[k] = dec;
+      commit(el);
+    }
+    paint(el);
+    progress();
+    if (dec === "rejected" && problem(el)) { area(el).focus(); }
+  }
+
+  controls.forEach(function (el) {
+    var d = D.decisions[key(el)];
+    area(el).value = d && d.comment ? d.comment : "";
+    el.querySelector(".rv-accept").addEventListener("click", function () { decide(el, "accepted"); });
+    el.querySelector(".rv-reject").addEventListener("click", function () { decide(el, "rejected"); });
+    el.querySelector(".rv-clear").addEventListener("click", function () { decide(el, "cleared"); });
+    area(el).addEventListener("input", function () { paint(el); });
+    area(el).addEventListener("change", function () { commit(el); paint(el); progress(); });
+    paint(el);
+  });
+
+  var name = document.getElementById("rv-reviewer");
+  name.value = reviewer;
+  name.addEventListener("change", function () {
+    var n = name.value.trim();
+    if (n === reviewer) { return; }
+    reviewer = n;
+    record({type: "reviewer", name: n});
+    progress();
+  });
+
+  var aOpen = document.getElementById("rv-analysis-open"), aPanel = document.getElementById("rv-analysis-panel"),
+      aText = document.getElementById("rv-analysis-comment"), aState = document.getElementById("rv-analysis-state"),
+      aReopen = document.getElementById("rv-analysis-reopen");
+  function paintAnalysis() {
+    aOpen.hidden = analysis.rejected;
+    aReopen.hidden = !analysis.rejected;
+    aState.hidden = !analysis.rejected;
+    aState.textContent = analysis.rejected ? fmt(W.analysis_rejected, {comment: analysis.comment}) : "";
+    if (analysis.rejected) { aPanel.hidden = true; }
+  }
+  aOpen.addEventListener("click", function () { aPanel.hidden = false; aText.focus(); });
+  document.getElementById("rv-analysis-confirm").addEventListener("click", function () {
+    var c = clean(aText.value);
+    if (!c || phi(c)) { say(c ? W.phi_suspect : W.need_comment, "error"); aText.focus(); return; }
+    analysis = {rejected: true, comment: c};
+    record({type: "analysis", decision: "rejected", comment: c});
+    say("", "");
+    paintAnalysis();
+    progress();
+  });
+  aReopen.addEventListener("click", function () {
+    analysis = {rejected: false, comment: null};
+    aText.value = "";
+    record({type: "analysis", decision: "reopened", comment: null});
+    paintAnalysis();
+    progress();
+  });
+
+  document.getElementById("rv-save").addEventListener("click", function () {
+    controls.forEach(commit);
+    var bad = controls.filter(function (el) { return !!problem(el); });
+    if (bad.length) {
+      controls.forEach(paint);
+      say(fmt(W.problems, {list: bad.map(function (el) {
+        return el.getAttribute("data-label") + ": " + problem(el);
+      }).join("; ")}), "error");
+      area(bad[0]).focus();
+      return;
+    }
+    record({type: "saved"});
+    var doc = {kind: "tmj_review", format: D.format, findings_sha256: D.findings_sha256, pseudo_id: D.pseudo_id,
+               events: events};
+    var stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.[0-9]+Z$/, "Z");
+    var file = "tmj-review-" + D.findings_sha256.slice(0, 8) + "-" + stamp + ".json";
+    var url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2) + "\n"], {type: "application/json"}));
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = file;
+    a.hidden = true;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    dirty = false;
+    progress();
+    say(fmt(W.saved, {file: file}), "ok");
+  });
+
+  window.addEventListener("beforeunload", function (e) {
+    if (dirty) { e.preventDefault(); e.returnValue = ""; }
+  });
+  record({type: "opened"});
+  paintAnalysis();
+  progress();
+}());
+</script>
+</body>
+</html>

@@ -10,13 +10,14 @@
     "generated_at",
     "source",
     "intended_use",
+    "review_status",
     "null_means",
     "joints"
   ],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "0.4.0"
+      "const": "0.5.0"
     },
     "pseudo_id": {
       "type": "string",
@@ -58,6 +59,10 @@
     },
     "intended_use": {
       "const": "Research use only — not for clinical decision-making"
+    },
+    "review_status": {
+      "enum": ["pending", "accepted", "edited", "rejected"],
+      "description": "The clinician's review of the findings these flags come from (ADR-0022). Information for the planner; a flag whose item he rejected, or every flag of an analysis he rejected, is null with basis rejected_by_clinician."
     },
     "null_means": {
       "const": "not_cleared",
@@ -149,7 +154,8 @@
             "MRI_suspicion",
             "CBCT",
             "CT",
-            "not_assessed"
+            "not_assessed",
+            "rejected_by_clinician"
           ]
         },
         "validation_status": {

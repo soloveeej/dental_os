@@ -13,15 +13,16 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 of the monorepo `dental_os` (decision 2026-11-08, item 5); there is no separate repository.
 Commits for it carry the prefix `tmj:`.
 
-## Status: stage 1, part A; stage R, part 1 (2026-11-12)
+## Status: stage 1, part A; stage R, parts 1 and 2 (2026-11-12)
 
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
 (`docs/gates/stage-1.md`). Decisions of 2026-11-01 (ADR-0010), clarification 3 of 2026-11-03
 (ADR-0011) and the decisions of 2026-11-05 to 2026-11-10 (ADR-0012 to ADR-0019)
 applied; the report generator of stage R built (ADR-0020), its glossary approved by the
-clinician on 2026-11-12 (ADR-0021). Done, with tests (383 passing on Python 3.11 with the
-locked versions and on 3.13):
+clinician on 2026-11-12 (ADR-0021); the review page and the audit log built (ADR-0022). Done,
+with tests (416 passing on Python 3.13; on Python 3.11 with the locked versions 415, the
+browser test skipped):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -64,9 +65,19 @@ locked versions and on 3.13):
   verbatim from the clinician's texts or our wording he approved (glossary 0.1.0, approved
   2026-11-12); a term added later waits for his approval and the report says so; a code
   without a word stops the report. Every category names its rule, the criterion functions
-  and the routing decision included (findings 0.9.0, ADR-0021). A report is a draft (banner,
+  and the routing decision included (ADR-0021). A report is a draft (banner,
   watermark on every page) until the review is accepted by a named reviewer and every side is
   confirmed; rejected findings get no report; synthetic findings say so.
+- **Review page and audit log** (stage R, part 2, ADR-0022): `tmjmri review-page` writes a
+  self-contained page (no network, its own script only) where the clinician accepts or rejects
+  each item from its evidence — the side of each joint first, a comment for every rejection,
+  nothing accepted in bulk — and saves his decisions to a file; `tmjmri review-apply` applies
+  that file only to the findings it was made from, writes the reviewed findings, the planner
+  flags and the report pages, and every event to a hash-chained local audit log
+  (`tmjmri review-verify`). A side found wrong rejects the analysis (no report); a rejected
+  item makes the planner flags it feeds null («not cleared»); comments are screened for dates,
+  long numbers and e-mail addresses. The new words (glossary 0.2.0) wait for the clinician's
+  approval.
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
   affine registration to a whole-head template with the two joint boxes defined once on the
   temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
@@ -110,7 +121,7 @@ locked versions and on 3.13):
   sidecars, localizers and large-FOV series skipped (`tmjmri convert`).
 
 Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′); key-slice
-images, overlays and the viewer (stage R, ADR-0007, ADR-0020); image-based quality checks (motion, metal, SNR,
+images and overlays (stage R, after stage (а)); image-based quality checks (motion, metal, SNR,
 cropped FOV); the instrument-data comparison (implemented, disabled until a JMA parser and a
 real export exist); the protocol-audit tool for partner centres; an import of a real cohort
 (none received). Plan: `docs/plan.md`; gate records and §14 self-checks: `docs/gates/`.
@@ -133,9 +144,12 @@ tmjmri inventory  <dicom_dir> --out inventory.json --private-map private_map.csv
 tmjmri phi-audit  <dicom_dir> --out phi_report.json [--allow dates,institution,device] [--ocr]
 tmjmri convert    <one_study_dir> --out nifti/ [--include-all]   # LOCAL use: no face check
 tmjmri rules-check
-tmjmri validate   findings|flags|clinical_input|series_inventory|data_card|model_card <file.json>
+tmjmri validate   findings|flags|review|clinical_input|series_inventory|data_card|model_card <file.json>
 tmjmri examples   --out examples/
 tmjmri report     <tmj_findings.json> --out <dir>    # report.uk.html, report.en.html, findings + report_text
+tmjmri review-page   <tmj_findings.json> --out <dir> [--lang uk|en]    # review.<lang>.html: decide each item
+tmjmri review-apply  <tmj_findings.json> <tmj-review-….json> --out <dir> [--log <audit-log.jsonl>]
+tmjmri review-verify <tmj_findings.json> [--log <audit-log.jsonl>]     # the audit log ends with these findings
 tmjmri dataset list                                   # packaged manifests
 tmjmri dataset lint   <manifest.yaml>
 tmjmri dataset import <manifest.yaml|id> <source_dir> --out <out_dir> [--ocr [--ocr-review]] [--no-convert]
@@ -166,9 +180,15 @@ quarantined (identifying data in the source DICOM files of a DUA dataset; record
 notice to the owner in `<out_dir>/<id>.quarantine.private/`); `dataset export` 1 = the
 exporter's own PHI or face check found a problem, 5 = refused (not a cloud folder, licence, an
 unmet gate — only "no TMJ labels" is accepted —, pixels not screened by `--ocr`); `report` 1 = the findings do not match the schema, 5 = refused (findings the clinician
-rejected), 6 = a code the glossary does not name — nothing is written in either case; `convert`,
-`inventory`, `phi-audit`, `examples`, `report` and `localize define` 5 = the target is in the
-cloud folder.
+rejected), 6 = a code the glossary does not name — nothing is written in either case; `review-page`
+1 = invalid findings (the schema, or a review that contradicts itself), 6 = a word without a
+glossary entry; `review-apply` 1 = a file does not match its schema or the events are invalid
+(order, time, an item the clinician does not decide on, a rejection without its comment, a
+comment that looks like patient data), 5 = refused (the review was saved from other findings or
+for another study, the audit log is broken or does not end with these findings), 6 = a word
+without a glossary entry — nothing is written; `review-verify` 5 = the audit log is broken or
+does not end with these findings; `convert`, `inventory`, `phi-audit`, `examples`, `report`,
+`review-page`, `review-apply` and `localize define` 5 = the target is in the cloud folder.
 `private_map.csv`, `<out_dir>/<id>.private/`, `<id>.quarantine.private/` (UIDs, paths, patient
 keys) and the key store (secret salt of the refs) stay on the machine: never upload or commit
 them. Only `tmjmri dataset export` writes into the cloud folder; the output of
@@ -201,8 +221,10 @@ src/tmjmri/
                 (cloud folder, exporter), manifests/*.yaml
   assemble.py   measurements -> rules -> schema-valid findings and planner flags
   report/       glossary.yaml (every word of the report, UA/EN, with its source), glossary.py,
-                document.py (the report as a document model), render.py (text, HTML)
-  examples.py   synthetic example documents and report pages
+                document.py (the report as a document model), render.py (text, HTML),
+                review_page.py (the clinician's review page), review.py (applying a review,
+                the audit log)
+  examples.py   synthetic example documents, report and review pages
   cli.py
 docs/           assumptions, clinical definitions, data licences and requests, label mapping,
                 literature check, risk analysis, plan, adr/, gates/ (gate records),

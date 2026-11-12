@@ -42,23 +42,26 @@ def _every_item_assessed():
                    joint_spaces=[A.JointSpace("central", anterior_mm=3.0, posterior_mm=2.0)])
 
 
-def test_the_glossary_is_approved_with_the_posterior_band_term():
-    assert GLOSSARY.status == "approved" and GLOSSARY.proposed() == []
+def test_the_approved_terms_keep_their_approval_and_the_posterior_band_term():
+    """The approval of 2026-11-12 stays with the 0.1.0 terms; the words added since (the review,
+    ADR-0022) are proposed and make the glossary a draft again (test_review checks which)."""
     assert GLOSSARY.approvals == [{"version": "0.1.0", "date": "2026-11-12", "ref": "decision 2026-11-12, item 1"}]
     ours = [e for e in GLOSSARY.entries.values() if e.src == "approved"]
     assert len(ours) == 353 and {e.ref for e in ours} == {"decision 2026-11-12, item 1"}
+    assert GLOSSARY.status == "draft" and GLOSSARY.version == "0.2.0"
     words = " ".join(e.uk for e in GLOSSARY.entries.values())
     assert "заднього потовщення" in GLOSSARY.get("ui.pb_angle").uk
     assert "задній край" not in words and "заднього краю" not in words
 
 
-def test_reports_carry_no_draft_glossary_banner_and_keep_the_draft_rule():
+def test_reports_keep_the_draft_rule_and_count_only_the_terms_they_show():
     findings = EX.build_examples()["tmj_findings"]
     for lang in ("uk", "en"):
         doc = build_document(findings, lang, GLOSSARY)
-        assert not any(getattr(i, "kind", "") == "banner_glossary" for i in doc.items)
         assert doc.draft                                   # pending review, sides not confirmed
-    assert "Глосарій 0.1.0 (затверджено лікарем)" in findings["report_text"]["uk"]
+        assert doc.proposed_terms == ["ui.col_decision"]  # the one new word a pending report shows
+    assert "Глосарій 0.2.0 (чернетка, не затверджена лікарем)" in findings["report_text"]["uk"]
+    assert "(запропонованих нами термінів: 1)" in findings["report_text"]["uk"]
     assert [c for c, _ in draft_reasons(findings)] == ["review_status", "no_reviewer", "side_unconfirmed"]
 
 
@@ -97,7 +100,7 @@ def test_a_criterion_trace_names_the_function_the_parameter_and_its_source():
     [c] = full["condyle_fossa_position"]["rule_trace"]
     assert c["outputs"] == {"index_pct": "-20", "category": "posterior"}
     findings = A.build_findings(EX.synthetic_study(), [right, full], RULES, now=EX.FIXED_NOW, record_git_sha=False)
-    assert findings["schema_version"] == "0.9.0" and validation_errors("findings", findings) == []
+    assert findings["schema_version"] == "0.10.0" and validation_errors("findings", findings) == []
     untraced = copy.deepcopy(findings)
     del untraced["joints"][0]["routing_trace"]
     assert validation_errors("findings", untraced)

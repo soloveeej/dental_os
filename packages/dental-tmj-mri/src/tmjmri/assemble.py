@@ -23,8 +23,8 @@ from .rules import aggregate, criteria, geometry
 from .rules.engine import ParamPending
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.9.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R; 0.9.0: routing_trace, 2026-11-12)
-FLAGS_SCHEMA_VERSION = "0.4.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3)
+SCHEMA_VERSION = "0.10.0"          # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R; 0.9.0: routing_trace, 2026-11-12; 0.10.0: review items and audit, ADR-0022)
+FLAGS_SCHEMA_VERSION = "0.5.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3; 0.5.0: review_status, rejected_by_clinician, ADR-0022)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
 # (decision 2026-11-06, item 3); the safety metric of stage (а) counts a miss as ddwor = false.
@@ -846,19 +846,40 @@ def build_findings(study: dict[str, Any], joints: list[dict[str, Any]], rules: R
         "rules_sha256": rules.sha256,
         "rules_provisional_params": rules.provisional_params(),
         "report_text": {"uk": None, "en": None},
-        "review": {"status": "pending", "reviewer": None, "edits": []},
+        "review": {"status": "pending", "reviewer": None, "edits": [], "items": []},
     }
 
 
+# The items each planner flag comes from: a flag whose item the clinician rejected is null (not
+# cleared) whatever the system said, so a rejected false never clears (ADR-0022).
+FLAG_ITEMS = {
+    "ddwor": ("disc_closed", "disc_open", "dc_tmd_candidates"),
+    "djd": ("osseous", "dc_tmd_candidates"),
+    "resorption_suspected": ("osseous",),
+    "effusion_frank": ("effusion",),
+    "effusion_present": ("effusion",),
+}
+
+
 def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = None) -> dict[str, Any]:
-    """tmj_flags.json for the planner. MRI-only absence never becomes 'false' for bone flags."""
+    """tmj_flags.json for the planner. MRI-only absence never becomes 'false' for bone flags.
+
+    The clinician's review: a flag whose item he rejected, and every flag of an analysis he
+    rejected, is null with basis rejected_by_clinician (null = not cleared)."""
     now = now or _dt.datetime.now(_dt.timezone.utc)
+    review = findings["review"]
+    rejected = {(d["joint"], d["item"]) for d in review.get("items", []) if d["decision"] == "rejected"}
 
     def flag(value, basis, block) -> dict:
         ev = (block.get("evidence") or [None])[0]
         ref = f"{ev['series_ref']}#{ev['slice_index']}" if ev and ev.get("series_ref") else None
         return {"value": value, "confidence": block.get("confidence"), "evidence_ref": ref, "basis": basis,
                 "validation_status": block.get("validation_status", RESEARCH)}
+
+    def reviewed(side: str, name: str, f: dict) -> dict:
+        if review["status"] == "rejected" or any((side, item) in rejected for item in FLAG_ITEMS[name]):
+            return {**f, "value": None, "basis": "rejected_by_clinician"}
+        return f
 
     joints = []
     for j in findings["joints"]:
@@ -881,15 +902,16 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
         # the operational criterion of effusion_present is table 2 of Ahmad & Schiffman 2016
         # (decision 2026-11-03, item 0); effusion_frank stays the RDC/TMD grade
         epr = {"present": True, "absent": False}.get(eff["binary"])
+        side = j["side"]
         joints.append({
-            "side": j["side"],
+            "side": side,
             "laterality_confirmed": j["laterality_confirmed"],
-            "ddwor": flag(ddwor, "MRI" if ddwor is not None else "not_assessed",
-                          {**j["disc_closed"], "evidence": ddwor_block.get("evidence", [])}),
-            "djd": flag(djd, obasis, os_),
-            "resorption_suspected": flag(resorption, obasis, os_),
-            "effusion_frank": flag(efr, "MRI" if efr is not None else "not_assessed", eff),
-            "effusion_present": flag(epr, "MRI" if epr is not None else "not_assessed", eff),
+            "ddwor": reviewed(side, "ddwor", flag(ddwor, "MRI" if ddwor is not None else "not_assessed",
+                                                  {**j["disc_closed"], "evidence": ddwor_block.get("evidence", [])})),
+            "djd": reviewed(side, "djd", flag(djd, obasis, os_)),
+            "resorption_suspected": reviewed(side, "resorption_suspected", flag(resorption, obasis, os_)),
+            "effusion_frank": reviewed(side, "effusion_frank", flag(efr, "MRI" if efr is not None else "not_assessed", eff)),
+            "effusion_present": reviewed(side, "effusion_present", flag(epr, "MRI" if epr is not None else "not_assessed", eff)),
         })
     return {
         "schema_version": FLAGS_SCHEMA_VERSION,
@@ -899,6 +921,7 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
                    "rules_version": findings["rules_version"], "rules_sha256": findings["rules_sha256"],
                    "findings_ref": None},
         "intended_use": INTENDED_USE,
+        "review_status": review["status"],
         # interface contract (decision 2026-11-06, item 3): only false clears; null never does,
         # for every flag (assumption 34)
         "null_means": "not_cleared",

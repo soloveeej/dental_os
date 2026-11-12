@@ -233,8 +233,14 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   approved by the clinician («заднє потовщення» for the posterior band) and the draft rule
   confirmed; every category names its rule — criterion traces for the condylar translation,
   the position in the fossa and the DJD grade, the routing decision traced (findings 0.9.0).
-  Left for the gate: key-slice images and overlays (after stage (а)); the viewer with accept /
-  reject per item and the local audit log, and with it the 10-second confirmation.
+  **2026-11-12, part 2** (ADR-0022): the review page (`tmjmri review-page`) — accept or reject
+  each item from its evidence, the side of each joint first, a comment for every rejection, no
+  control for several items at once, one self-contained file with no network; the saved
+  decisions applied by `tmjmri review-apply` (findings 0.10.0, flags 0.5.0) and written to a
+  hash-chained local audit log (`tmjmri review-verify`); a side found wrong rejects the analysis
+  (assumption 41); a rejected item nulls the flags it feeds (assumption 42); the new words
+  proposed (glossary 0.2.0). Left for the gate: key-slice images and overlays (after stage
+  (а)) and, with them, the 10-second confirmation; the clinician's word on the new terms.
 
 ### Stage V — external and silent validation (prompt stage 6)
 

@@ -13,6 +13,7 @@ from .assemble import (ClinicalContext, ClosedSlice, JointInput, JointSpace, Ope
                        SeriesPairCheck, assemble_joint, build_findings, flags_from_findings)
 from .ingest.orientation import FALSE_VARIANTS
 from .report import REPORT_LANGS, fill_report_text, report_html
+from .report.review_page import build_review_page
 from .rules import RuleSet, load_rules
 from .schemas import validate
 
@@ -144,7 +145,8 @@ def build_examples(rules: RuleSet | None = None) -> dict[str, dict]:
 
 
 def write_examples(out_dir: str | Path) -> list[Path]:
-    """The example documents and the example report pages (tmj_report.synthetic.<lang>.html)."""
+    """The example documents, the example report pages (tmj_report.synthetic.<lang>.html) and
+    the example review pages (tmj_review.synthetic.<lang>.html)."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     paths = []
@@ -156,5 +158,9 @@ def write_examples(out_dir: str | Path) -> list[Path]:
     for lang in REPORT_LANGS:
         p = out / f"tmj_report.synthetic.{lang}.html"
         p.write_text(report_html(docs["tmj_findings"], lang), encoding="utf-8")
+        paths.append(p)
+    for lang in REPORT_LANGS:
+        p = out / f"tmj_review.synthetic.{lang}.html"
+        p.write_text(build_review_page(docs["tmj_findings"], lang), encoding="utf-8")
         paths.append(p)
     return paths

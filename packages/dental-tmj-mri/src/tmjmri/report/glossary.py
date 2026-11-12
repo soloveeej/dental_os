@@ -166,12 +166,14 @@ class Terms:
         self.g = glossary
         self.lang = lang
         self.missing: list[str] = []
+        self.used: set[str] = set()      # the entries shown, to count those awaiting approval
 
     def _miss(self, key: str) -> str:
         self.missing.append(key)
         return f"[{key}]"
 
     def _say(self, e: Entry) -> str:
+        self.used.add(e.key)
         s = getattr(e, self.lang)
         # the DC/TMD term next to its Ukrainian equivalent (prompt: terms in reports follow DC/TMD
         # in English + the Ukrainian equivalent); brackets, since the English term may hold parentheses

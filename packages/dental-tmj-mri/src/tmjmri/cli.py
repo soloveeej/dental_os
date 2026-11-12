@@ -109,18 +109,30 @@ def cmd_examples(args) -> int:
     return 0
 
 
+def _read_findings(path) -> tuple[dict | None, int]:
+    """The findings if they match the schema and their review does not contradict itself."""
+    from .report import review_errors
+    from .schemas import validation_errors
+
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    errs = validation_errors("findings", doc)
+    if not errs:
+        errs = review_errors(doc)
+    if errs:
+        print("\n".join(errs[:50]), file=sys.stderr)
+        return None, 1
+    return doc, 0
+
+
 def cmd_report(args) -> int:
     """Stage R (ADR-0020): report.uk.html, report.en.html and the findings with report_text."""
     from .report import GlossaryGap, ReportRefused, write_report
-    from .schemas import validation_errors
 
     if _refuse_cloud("tmjmri report", args.out):
         return 5
-    doc = json.loads(Path(args.findings).read_text(encoding="utf-8"))
-    errs = validation_errors("findings", doc)
-    if errs:
-        print("\n".join(errs[:50]), file=sys.stderr)
-        return 1
+    doc, code = _read_findings(args.findings)
+    if doc is None:
+        return code
     try:
         paths = write_report(doc, args.out)
     except ReportRefused as exc:
@@ -131,6 +143,82 @@ def cmd_report(args) -> int:
         return 6
     for p in paths:
         print(p)
+    return 0
+
+
+def cmd_review_page(args) -> int:
+    """Stage R, part 2 (ADR-0022): the review page of the findings (review.<lang>.html)."""
+    from .report import GlossaryGap
+    from .report.review_page import REVIEW_PAGE_FILES, build_review_page
+
+    if _refuse_cloud("tmjmri review-page", args.out):
+        return 5
+    doc, code = _read_findings(args.findings)
+    if doc is None:
+        return code
+    try:
+        page = build_review_page(doc, args.lang)
+    except GlossaryGap as exc:
+        print(f"not written: {exc}", file=sys.stderr)
+        return 6
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    p = out / REVIEW_PAGE_FILES[args.lang]
+    p.write_text(page, encoding="utf-8")
+    print(p)
+    return 0
+
+
+def cmd_review_apply(args) -> int:
+    """Stage R, part 2 (ADR-0022): apply the decisions saved on the review page."""
+    from .report import GlossaryGap
+    from .report.review import ReviewInvalid, ReviewRefused, apply_review, log_path_for
+
+    if _refuse_cloud("tmjmri review-apply", args.out):
+        return 5
+    findings = json.loads(Path(args.findings).read_text(encoding="utf-8"))
+    raw = Path(args.review).read_bytes()
+    try:
+        review = json.loads(raw.decode("utf-8"))
+        if not isinstance(findings, dict) or not isinstance(findings.get("review"), dict):
+            raise ReviewInvalid("not a findings document")
+        if _refuse_cloud("tmjmri review-apply", log_path_for(findings, args.out, args.log)):
+            return 5
+        done = apply_review(findings, review, args.out, log=args.log, review_bytes=raw)
+    except (ReviewInvalid, ValueError) as exc:
+        print(f"not applied: {exc}", file=sys.stderr)
+        return 1
+    except ReviewRefused as exc:
+        print(f"not applied: {exc}", file=sys.stderr)
+        return 5
+    except GlossaryGap as exc:
+        print(f"not applied: {exc}", file=sys.stderr)
+        return 6
+    print(f"review {done.status}; audit log {done.log} (head {done.head[:12]}…)")
+    if done.status == "rejected":
+        print("the analysis is rejected: no report")
+    for p in done.written:
+        print(p)
+    for p in done.removed:
+        print(f"removed (no report for a rejected analysis): {p}")
+    return 0
+
+
+def cmd_review_verify(args) -> int:
+    """Stage R, part 2 (ADR-0022): check the audit log against the reviewed findings."""
+    from .report.review import ReviewRefused, read_audit_log, verify_review
+
+    doc, code = _read_findings(args.findings)
+    if doc is None:
+        return code
+    audit = doc["review"].get("audit")
+    log = Path(args.log) if args.log else Path(args.findings).parent / (audit["log"] if audit else "audit-log.jsonl")
+    try:
+        head = verify_review(doc, log)
+    except ReviewRefused as exc:
+        print(f"not verified: {exc}", file=sys.stderr)
+        return 5
+    print(f"audit log intact: {len(read_audit_log(log).lines)} entries, ends with these findings (head {head[:12]}…)")
     return 0
 
 
@@ -378,7 +466,8 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(func=cmd_rules_check)
 
     s = sub.add_parser("validate", help="validate a JSON file against a schema")
-    s.add_argument("kind", choices=["findings", "flags", "clinical_input", "series_inventory", "data_card", "model_card"])
+    s.add_argument("kind", choices=["findings", "flags", "review", "clinical_input", "series_inventory", "data_card",
+                                   "model_card"])
     s.add_argument("file")
     s.set_defaults(func=cmd_validate)
 
@@ -391,6 +480,30 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("findings")
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_report)
+
+    s = sub.add_parser("review-page", help="the clinician's review page of tmj_findings.json: accept or reject each "
+                                           "item, save the decisions to a file (exit 1 invalid findings, 5 refused, "
+                                           "6 a word without a glossary entry)")
+    s.add_argument("findings")
+    s.add_argument("--out", required=True)
+    s.add_argument("--lang", choices=["uk", "en"], default="uk")
+    s.set_defaults(func=cmd_review_page)
+
+    s = sub.add_parser("review-apply", help="apply a review saved on the review page: the findings, flags and report "
+                                            "pages in --out, every event in the audit log (exit 1 invalid, 5 refused: "
+                                            "other findings, a broken or foreign audit log; 6 glossary gap; nothing "
+                                            "written)")
+    s.add_argument("findings")
+    s.add_argument("review", help="the file the review page saved (tmj-review-<sha>-<time>.json)")
+    s.add_argument("--out", required=True)
+    s.add_argument("--log", help="the audit log (default: the one the findings name, else audit-log.jsonl, in --out)")
+    s.set_defaults(func=cmd_review_apply)
+
+    s = sub.add_parser("review-verify", help="check that the audit log is intact and ends with these reviewed findings "
+                                             "(exit 5 if not)")
+    s.add_argument("findings")
+    s.add_argument("--log", help="the audit log (default: the one the findings name, next to them)")
+    s.set_defaults(func=cmd_review_verify)
 
     s = sub.add_parser("convert", help="DICOM -> NIfTI + technical JSON sidecars for LOCAL use (dcm2niix); for the cloud use 'dataset import'")
     s.add_argument("root")
