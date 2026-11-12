@@ -24,10 +24,21 @@ Stage 4 on CPU (10.11.2026, D-63): numbering v2 built and tested on synthetic ar
 the pod exports; pod run 2-4 approved with the mirror augmentation (G-46, ≈ 3.5–4.5 h): script
 `scripts/runpod_phase2_run4.sh`, runbook `docs/runpod_phase2_run4.md`, design `docs/phase2/stage4_numbering_v2_uk.md`.
 Pod run 2-4 done (11–12.11.2026, NVIDIA A40, 3 h 21 min; the first attempt stopped before step 1 on a script bug,
-fixed in 77e770d) and analysed (12.11.2026): `docs/phase2/run4_results_uk.md`; D-64…D-67 proposed, for the user's
-decision: numbering v2 not adopted (no gain); mirror augmentation on for teeth3ds_v1 (not worse on all nine metrics,
-better on seven); two routes as an option measured on the clinic test; stage 4 goes on with small fragments, partial
-scans and boundaries.
+fixed in 77e770d) and analysed (12.11.2026): `docs/phase2/run4_results_uk.md`. D-64…D-67 adopted by the user
+(12.11.2026, G-47…G-50): numbering v2 stays off (no gain); mirror augmentation on by default in `predict` for
+teeth3ds_v1 (not worse on all nine metrics, better on seven; `--tta-mirror auto`, while `bench` and `edge-suite` keep
+`off`); two routes as an option measured on the clinic test; stage 4 goes on with small fragments and partial scans,
+then boundaries.
+
+## Decisions on run 2-4 (12.11.2026; G-47…G-50)
+- **G-48 in code:** `dentalseg predict --tta-mirror auto` (the default) runs mirror augmentation only for the model file
+  it was adopted for — teeth3ds_v1, by sha256 (`pipeline.MIRROR_TTA_ADOPTED`); main_v1, B or a retrained model run
+  without it unless `--tta-mirror on`. `bench` and `edge-suite` default to `off` (earlier run scripts keep their
+  meaning); a run measuring the pipeline as adopted passes `--tta-mirror auto`. The resolved setting enters the
+  documents' `config_sha256` and the bench summary (`inference`).
+- **Tests:** 11 new (`tests/dentalseg/test_ds_tta_default.py`); with torch 474 passed (`-m "not slow"`); without torch
+  445 passed, 26 skipped; repository 31 passed.
+- G-47: numbering v2 stays off; G-49: two routes as an option before the clinic test; G-50: next step below.
 
 ## Pod run 2-4 (11–12.11.2026; NVIDIA A40, 96 CPUs; 462 tests passed on the pod; analysed 12.11.2026)
 - **Run:** code 77e770d (code sha256 7cadc41747807b82, models as in the registry), 3 h 21 min, no training. Leakage
@@ -69,7 +80,8 @@ scans and boundaries.
   - shape alone gives the right type for 78.5 % (upper) and 77.7 % (lower) of side-averaged teeth;
   - neighbours (4 / 5, 6 / 7, lower 1 / 2, upper 2 / 3) are where it fails;
   - a first molar is almost never taken for a premolar.
-- **Off by default in the pipeline:** `--numbering-model`, `--renumber apply`, `--tta-mirror`.
+- **Off by default in the pipeline:** `--numbering-model`, `--renumber apply`. Mirror augmentation is on by default
+  in `predict` for teeth3ds_v1 since G-48 (`--tta-mirror auto`).
 - **Tests:** 24 new (`tests/dentalseg/test_ds_numbering2.py`); with torch `-m "not slow"` 435 passed; without torch
   406 passed, 25 skipped; repository 31 passed.
 - **Run 2-4 smoke** on synthetic data (CPU, the real models): 11 steps, exit 0, 14 min. Records replay the pipeline on
@@ -185,7 +197,7 @@ scans and boundaries.
   torch-only tests skip; Phase 1's record in `docs/phase1/test_run_final.txt`); schema self-test
   `python3 -m dentalseg.validate --self-test tests/data/schema`.
 - Docs: requirements map with Phase 1 statuses and the Phase 2 notes (`docs/requirements/`, overlay in
-  `docs/phase0/tools/reqdata.py`), decisions D-27…D-67 and G-19…G-46, thresholds (T-03, T-06, T-20, T-REPRO
+  `docs/phase0/tools/reqdata.py`), decisions D-27…D-67 and G-19…G-50, thresholds (T-03, T-06, T-20, T-REPRO
   updated), `docs/phase1/`, `docs/phase2/` (plan, CONV-04, CONV-05, results of runs 2-1…2-4, stage 4 numbering v2),
   `KNOWN_ISSUES.md` K-01…K-35.
 
@@ -234,20 +246,21 @@ approved: B for 4 h, the edge-case suite and Poseidon3D, ≈ 8.5 h); D-59 (teeth
 D-60 (fixes after run 2-3); D-61 (candidate C not now); D-62 (stage 4 on CPU, both networks); G-45 (C revisited
 after the clinic test); D-63 (numbering v2 built on CPU, offline evaluation; run 2-4); G-46 (run 2-4 approved with
 the mirror augmentation); D-64…D-67 (run 2-4: numbering v2 not adopted, mirror augmentation for teeth3ds_v1, two
-routes as an option, stage 4 next — proposed).
+routes as an option, stage 4 next); G-47…G-50 (all four adopted: numbering v2 stays off, mirror augmentation on
+by default in `predict` for teeth3ds_v1, two routes as an option for the clinic test, stage 4 next: fragments and
+partial scans, then boundaries).
 
 ## Next step
-1. The user's answers on D-64…D-67 (asked 12.11.2026).
-2. If D-65 is adopted: mirror augmentation on by default for teeth3ds_v1 (open intraoral scans; main_v1 unchanged),
-   with a test. The edge rows not yet run with it (EC-18, EC-23, EC-20, EC-02, EC-07, EC-31) go into the next pod
-   run; until then they are "not run".
-3. Stage 4 on CPU (D-67):
-   - the small-fragment rule in the pipeline (off by default), measured from the run 2-4 records;
-   - a "partial" cue before numbering (EC-18);
+1. Stage 4 on CPU (G-50):
+   - the small-fragment rule in the pipeline (off by default), measured exactly from the run 2-4 records;
+   - a "partial" cue before numbering (EC-18), measured on the EC-18 records;
    - then the boundaries (gum line, interproximal contacts): code and synthetic tests here;
-   - then a pod run, proposed with hours (G-01): the boundaries, the fragment merge variant, the remaining edge rows
-     with the mirror augmentation, Poseidon3D.
-4. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
-   the 30 scans (K-08).
-5. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
+   - then a pod run, proposed with hours (G-01): the boundaries, the fragment merge variant, the edge rows not yet
+     run with the mirror augmentation (EC-18, EC-23, EC-20, EC-02, EC-07, EC-31; G-48), Poseidon3D. It passes
+     `--tta-mirror auto` to measure the pipeline as adopted.
+2. Two routes (G-49): an option, off by default, built before the clinic test (stage 6), with a new flag code in the
+   schema and B's new role in the registry.
+3. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
+   the 30 scans (K-08). The clinic evaluation passes `--tta-mirror auto`.
+4. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
    downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).

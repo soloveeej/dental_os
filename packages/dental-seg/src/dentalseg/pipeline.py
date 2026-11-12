@@ -156,6 +156,21 @@ def jaw_check_v0(res: dict, jaw: str):
     return None, g
 
 
+# Mirror test-time augmentation, adopted per model file (D-65, G-48): measured on the 600 official test scans with
+# exactly this file. Another or a retrained model gets it by default only after its own measurement.
+MIRROR_TTA_ADOPTED = {
+    "001fe09d8d3135549b66c378ab6398c63d77cac1a116886760c93d0fcaba6436": "teeth3ds_v1 (D-65, G-48)",
+}
+
+
+def mirror_tta_for(sha256: str | None, choice: str = "auto") -> bool:
+    """Whether a model runs with mirror test-time augmentation: ``on`` / ``off`` as asked; ``auto`` only for the model
+    files it was adopted for (``MIRROR_TTA_ADOPTED``)."""
+    if choice not in ("auto", "on", "off"):
+        raise ValueError(f"tta_mirror must be auto, on or off, not {choice!r}")
+    return choice == "on" or (choice == "auto" and (sha256 or "") in MIRROR_TTA_ADOPTED)
+
+
 def model_info(predictor, checkpoint) -> dict:
     meta = getattr(predictor, "meta", {}) or {}
     note = str(meta.get("licence_note") or "not recorded in the checkpoint; see docs/licenses.md")

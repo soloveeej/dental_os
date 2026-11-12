@@ -213,3 +213,12 @@ Analysis here (CPU), from results_phase2_run4.zip ($N = its numbering/ folder; r
     3 deselected;
   - uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 435 passed, 25 skipped, 1 deselected;
   - uv run pytest tests (repository): 31 passed.
+
+Mirror test-time augmentation on by default in predict for teeth3ds_v1 (G-48):
+- New tests tests/dentalseg/test_ds_tta_default.py: 11 passed (with torch and the real models; without torch 10
+  passed, 1 skipped).
+- The tests that run predict with the real model (test_ds_gate_decisions, test_ds_safety, test_ds_pipeline): 39 passed.
+- With torch (python3 -m pytest -q -p no:cacheprovider tests -m "not slow", PYTHONPATH=src): 474 passed,
+  3 deselected.
+- uv run pytest packages/dental-seg/tests -m "not slow" (no torch): 445 passed, 26 skipped, 1 deselected.
+- uv run pytest tests (repository): 31 passed.

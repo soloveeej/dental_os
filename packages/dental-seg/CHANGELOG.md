@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0.dev0 — mirror test-time augmentation on by default for teeth3ds_v1 (G-48; 12.11.2026)
+
+- **Decisions:** the user adopted D-64…D-67 (G-47…G-50). Numbering v2 stays off; two routes become an option for
+  the clinic test; stage 4 goes on with small fragments and partial scans, then boundaries.
+- **`--tta-mirror auto|on|off`** on `predict`, `bench` and `edge-suite` (a bare flag still means `on`).
+  - `auto` turns the augmentation on only for the model files it was adopted for:
+    `pipeline.MIRROR_TTA_ADOPTED`, keyed by sha256 — the registered teeth3ds_v1.
+  - Default: `auto` in `predict`, the product path. In `bench` and `edge-suite` the default stays `off`, so earlier
+    run scripts measure what they measured.
+  - With `--checkpoint-base` each model gets its own setting; main_v1 stays off until measured.
+- **Records:**
+  - `predict` puts the resolved setting into the documents' config (`config_sha256`);
+  - `bench` writes it per model into the summary (`inference.tta_mirror`, `inference.tta_mirror_base`);
+  - `edge-suite` names it in its report title.
+- **`_predictor`** returns the resolved inference options as a third value.
+- **Tests:** `tests/dentalseg/test_ds_tta_default.py`, 11 tests:
+  - the adoption per model file; the adopted hash equals the registry's teeth3ds_v1;
+  - the defaults per command;
+  - the real models: teeth3ds_v1 on, main_v1 and B off under `auto`.
+
 ## 0.2.0.dev0 — run 2-4 analysed; offline edge check matches cases by row (12.11.2026)
 
 - **Run 2-4 results** (`docs/phase2/run4_results_uk.md`; D-64…D-67 proposed in `docs/decisions.md`).

@@ -1115,3 +1115,36 @@ keeps running on the pipeline network's predictions.
 full-resolution outputs. Code and synthetic tests on CPU; measured on the next pod run, together with the merge
 variant, the remaining edge rows with the mirror augmentation (D-65) and Poseidon3D. That run is proposed with
 hours once its code passes the tests and the synthetic smoke run (G-01).
+
+## The user's answers on the run 2-4 results (12.11.2026)
+
+### G-47 Numbering v2 is not adopted; its offline tools stay (user's answer, 12.11.2026)
+Decision (the user chose the recommended option): D-64 adopted. The pipeline keeps v1's numbering check (flag only,
+`numbering_model` None). `numbering2` and the `numbering-*` commands stay as diagnostics and as the way the next
+post-processing variants are measured. The other options were a flag-only v2 (on the 600: silent errors 43 → 46) and
+removing the v2 code.
+
+### G-48 Mirror test-time augmentation on for teeth3ds_v1 now; the remaining edge rows on the next pod (user's answer, 12.11.2026)
+Decision (the user chose the recommended option): D-65 adopted.
+- **Pipeline:** `dentalseg predict` runs mirror augmentation by default (`--tta-mirror auto`) for the model file it
+  was measured with — teeth3ds_v1, recognised by its sha256 (`pipeline.MIRROR_TTA_ADOPTED`). Any other or retrained
+  model, main_v1 included, runs without it unless asked (`--tta-mirror on`); it gets the default only after its own
+  measurement. The resolved setting enters the documents' `config_sha256`.
+- **Measuring commands:** `bench` and `edge-suite` keep `off` as their default, so that the scripts of earlier runs
+  measure what they measured; a run that measures the pipeline as adopted passes `--tta-mirror auto`. The summary of
+  `bench` records the setting per model (`inference.tta_mirror`, `inference.tta_mirror_base`).
+- **Not run yet with the augmentation:** EC-18, EC-23, EC-20 and the real-scan rows (EC-02, EC-07, EC-31). They go
+  into the next pod run; until then they are "not run". If a row gets worse there, the default is revisited.
+- The other options were a confirming pod run first (≈ 2–2.5 h) and not now.
+
+### G-49 Two routes as an option, measured on the clinic test (user's answer, 12.11.2026)
+Decision (the user chose the recommended option): D-66 adopted. The second route (B's disagreement as a review flag)
+becomes an option, off by default, built before the clinic test (stage 6) and measured there. It brings a new flag
+code in the documents' schema and B's new role in the registry (a second route of the product, not only research
+weights); both are recorded when they are made. The other options were on by default now and not at all.
+
+### G-50 Stage 4 goes on: small fragments and partial scans, then boundaries (user's answer, 12.11.2026)
+Decision (the user chose the recommended option): D-67 adopted. Next on CPU, measured from the run 2-4 records: the
+small-fragment rule (off by default) and a "partial" cue before numbering (EC-18); then the boundaries (gum line,
+interproximal contacts) with code and synthetic tests here; then a pod run proposed with hours (G-01). The other
+options were the boundaries first and moving on to stage 5.

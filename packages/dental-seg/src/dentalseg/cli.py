@@ -33,11 +33,20 @@ def _safe(exc, *paths) -> str:
     return f"{type(exc).__name__}: {scrub(msg)}"
 
 
-def _infer_config(a):
-    """Inference options of the command line: mirror test-time augmentation (stage 4) and numbering v2 (D-63)."""
+def _tta_choice(a) -> str:
+    """``--tta-mirror`` as auto / on / off (a bare flag means on; a namespace without it means auto)."""
+    v = getattr(a, "tta_mirror", None)
+    return {True: "on", False: "off", None: "auto"}.get(v, v) if isinstance(v, (bool, type(None))) else str(v)
+
+
+def _infer_config(a, sha256: str | None = None):
+    """Inference options of the command line for the model with this sha256: mirror test-time augmentation
+    (``auto`` = on only for the model files it was adopted for, D-65 / G-48) and numbering v2 (D-63)."""
     from alignerseg.infer import InferConfig
 
-    cfg = InferConfig(tta_mirror=bool(getattr(a, "tta_mirror", False)))
+    from .pipeline import mirror_tta_for
+
+    cfg = InferConfig(tta_mirror=mirror_tta_for(sha256, _tta_choice(a)))
     if getattr(a, "renumber", None):
         cfg.renumber = a.renumber
     if getattr(a, "numbering_model", None):
@@ -48,20 +57,25 @@ def _infer_config(a):
 
 
 def _predictor(a):
+    """The predictor, its model note for the documents, and the inference options as resolved per model
+    (``{"tta_mirror": bool, "tta_mirror_base": bool | None}``)."""
     from alignerseg.infer import ModelChooser, Predictor
 
+    from .document import sha256_file
     from .pipeline import model_info
 
-    cfg = _infer_config(a)
+    cfg = _infer_config(a, sha256_file(a.checkpoint))
     pred = Predictor(a.checkpoint, device=a.device, cfg=cfg)
     meta = model_info(pred, a.checkpoint)
+    inference = {"tta_mirror": bool(cfg.tta_mirror), "tta_mirror_base": None}
     if getattr(a, "checkpoint_base", None):
-        pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device, cfg=cfg),
+        cfg_base = _infer_config(a, sha256_file(a.checkpoint_base))
+        pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device, cfg=cfg_base),
                             (Path(a.checkpoint).stem, Path(a.checkpoint_base).stem))
         meta["name"] = f"{meta['name']}+{Path(a.checkpoint_base).stem}"
+        inference["tta_mirror_base"] = bool(cfg_base.tta_mirror)
     if getattr(a, "refiner", None):          # candidate A: stage 1 + the crop refiner
         from .cand_a import TwoStagePredictor
-        from .document import sha256_file
 
         pred = TwoStagePredictor(pred, a.refiner, device=a.device)
         note = str((pred.meta or {}).get("licence_note") or "not recorded in the checkpoint; see docs/licenses.md")
@@ -69,7 +83,7 @@ def _predictor(a):
                 "sha256": sha256_file(a.refiner),
                 "licence_note": f"stage 1 {Path(a.checkpoint).stem} ({meta['sha256'][:12]}): {meta['licence_note']} | "
                                 f"refiner: {note}"[:1000]}
-    return pred, meta
+    return pred, meta, inference
 
 
 def cmd_predict(a):
@@ -77,7 +91,7 @@ def cmd_predict(a):
 
     from .pipeline import predict_scan
 
-    pred, meta = _predictor(a)
+    pred, meta, inference = _predictor(a)
     _midline_args(a)
     import re
 
@@ -91,7 +105,8 @@ def cmd_predict(a):
     for k, f in enumerate(files, 1):
         try:
             doc = predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=a.scan_id if len(files) == 1 else None,
-                               model_meta=meta, config={"units": a.units, "device": a.device}, device=a.device,
+                               model_meta=meta, config={"units": a.units, "device": a.device, **inference},
+                               device=a.device,
                                units=a.units)
         except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
             bad += 1
@@ -314,7 +329,7 @@ def cmd_bench(a):
         clean = clean_test_scans(ev, prints)
         dup_tests = sorted({n for x, sx, y, sy, _ in cross_subset_duplicates(ev, prints, ("train", "test"))
                             for n, sn in ((x, sx), (y, sy)) if sn == "test"}) if prints else []
-    pred, meta = _predictor(a)
+    pred, meta, inference = _predictor(a)
     _midline_args(a)
     writer = None
     if a.export_numbering:                    # stage 4: numbering records of every scan (numbering2)
@@ -330,7 +345,7 @@ def cmd_bench(a):
     s = summarize_bench(rows, names, list_name=Path(a.list).stem)
     s["model"] = meta
     s["mode"] = a.mode
-    s["inference"] = {"tta_mirror": bool(a.tta_mirror), "renumber": a.renumber or "flag",
+    s["inference"] = {**inference, "renumber": a.renumber or "flag",
                       "numbering_model": Path(a.numbering_model).name if a.numbering_model else None}
     from .pipeline import MIDLINE
 
@@ -751,7 +766,7 @@ def cmd_edge_suite(a):
         keep = {x.strip() for x in a.kinds.split(",") if x.strip()}
         cases = [c for c in cases if c.kind in keep]
         need = {k: v for k, v in need.items() if any(c.base == k for c in cases)}
-    pred, meta = _predictor(a)
+    pred, meta, inference = _predictor(a)
     writer = None
     if a.export_numbering:
         from .numbering2 import RecordWriter
@@ -764,7 +779,7 @@ def cmd_edge_suite(a):
         if writer is not None:
             writer.close()
     scores = es.score(rows)
-    es.write_report(rows, scores, a.out, Path(a.checkpoint).stem)
+    es.write_report(rows, scores, a.out, Path(a.checkpoint).stem + (" + mirror" if inference["tta_mirror"] else ""))
     print(Path(a.out, "edge_suite.md").read_text(encoding="utf-8"))
     return 0
 
@@ -1000,13 +1015,15 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="dentalseg", description=f"dental-seg {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    def model_args(s):
+    def model_args(s, tta_default="off"):
         s.add_argument("--refiner", help="candidate A: crop refiner checkpoint run after the whole-arch model")
         s.add_argument("--checkpoint", required=True, help="intraoral model (e.g. models/teeth3ds_v1.pt)")
         s.add_argument("--checkpoint-base", help="model for closed models with a base (e.g. models/main_v1.pt)")
         s.add_argument("--device", default="auto")
-        s.add_argument("--tta-mirror", action="store_true",
-                       help="also run the network on the mirrored scan and average (side classes swapped back)")
+        s.add_argument("--tta-mirror", nargs="?", const="on", default=tta_default, choices=["auto", "on", "off"],
+                       help="mirror test-time augmentation: also run the network on the mirrored scan and average "
+                            "(side classes swapped back); auto = on only for the model files it was adopted for "
+                            f"(teeth3ds_v1, D-65 / G-48); a bare flag = on (default here: {tta_default})")
         s.add_argument("--renumber", choices=["flag", "apply", "off"],
                        help="numbering check along the arch: flag (default) / apply / off")
         s.add_argument("--numbering-model", help="numbering v2 model (numbering-fit / numbering-tune); not adopted yet")
@@ -1021,7 +1038,7 @@ def main(argv=None) -> int:
     s.add_argument("--jaw", choices=["upper", "lower"])
     s.add_argument("--scan-id", help="anonymised ID_upper / ID_lower (single file only)")
     s.add_argument("--units", default="auto", choices=["auto", "mm", "cm", "inch", "um", "m"])
-    model_args(s)
+    model_args(s, tta_default="auto")           # the product path: mirror augmentation where adopted (G-48)
     s.add_argument("--midline-pass", choices=["incisor_contact", "central_area_median"],
                    help="D-44: re-centre the frame on the dental midline and predict again (off by default)")
     s.add_argument("--midline-min-shift", type=float, default=1.0,
