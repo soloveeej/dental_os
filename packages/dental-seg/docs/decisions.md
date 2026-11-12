@@ -1197,3 +1197,9 @@ rule there. Options for the user: as proposed (recommended) / on by default now 
 - Thresholds are calibrated on training scans, full and cropped as EC-18 crops them, and checked on EC-18 and on
   the 600 full test scans (false "partial"). No threshold is set by hand.
 - Code and synthetic tests here; calibration and the check need the meshes, so they run on the next pod.
+
+### G-51 The small-fragment rule goes through the pipeline on the next pod first (user's answer, 12.11.2026)
+Decision (the user chose the recommended option): D-68 adopted. The rule stays off by default. The next pod run runs
+the pipeline with `--min-tooth-fraction 0.1` (all metrics exact, with the variant that merges a fragment into the
+tooth it touches); it is turned on by default if it passes the replacement rule there. The other options were on by
+default now and not at all.
