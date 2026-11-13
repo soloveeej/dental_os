@@ -123,7 +123,15 @@ decision.
 When it is adopted, `pipeline.jaw_check` loads the packaged model fitted on all 1165 scans (`jaw_model_all`). The
 JSON keeps the training list's sha256 and drops the training scans' names.
 
+**What is in-sample (audit P1-03, D-73).** The classifier and its thresholds come from the training part only
+(out-of-fold probabilities above, never the test scans). The two-cue rule itself — "unverified" when the frame's
+front checks disagree or when the classifier and v0's width fit name different jaws — was formulated after the six
+misses on the 600 official test scans were seen. Every result on the 600 is therefore in-sample for the rule
+(here and in run 2-1…2-5); T-13 is judged on lists the rule has not seen.
+
 Independent tests:
 
-- Poseidon3D's 34 test models, in the next pod run;
-- the clinic's 30 test scans on the Mac CPU (stage 6).
+- Poseidon3D's 34 test models — done in run 2-3 with `main_v1`'s predictions: 31 agree, 3 unverified, 0 false
+  conflicts, 34 of 34 swapped names flagged (a small list: the 95 % lower bound for 34 of 34 is about 91 %);
+- the clinic's 30 test scans on the Mac CPU (stage 6) — not run yet;
+- synthetic arches are no test of the rule (K-37).

@@ -1321,3 +1321,15 @@ The other option was to turn it off until the EC-02 test, which would change tee
   - The repository's `models/registry.yaml` has an `archives:` section with the archives sent so far.
 - **Checked:** step 12 of the run 2-5 script in a smoke run: `results_phase2_run5.zip: OK` with `shasum -a 256 -c`;
   the archive holds `registry_phase2_run5.yaml` ("no model files in this run") and `SHA256SUMS_models.txt`.
+
+### D-73 The jaw rule's results on the 600 are in-sample; T-13 rests on lists the rule has not seen (audit P1-03)
+- **Found:** `docs/phase2/conv04.md` said the thresholds come "never from the test scans" — true for the classifier
+  and its thresholds (out-of-fold probabilities of the 1165 training scans) — while the two-cue rule itself was
+  formulated after six misses on the 600 official test scans were seen (D-43 said so; the summaries did not).
+- **Now:** every jaw result on the 600 (run 2-1 to 2-5) is marked in-sample for the rule: conv04.md, thresholds.md
+  (T-13), STATUS, K-35. T-13's jaw criterion is judged on lists the rule has not seen: Poseidon3D (run 2-3,
+  `main_v1`: 31 agree, 3 unverified, 0 false conflicts, 34 of 34 swaps flagged) and the clinic's test scans (stage 6,
+  not run yet). Synthetic arches are no test of it (K-37).
+- **Already in place (audit acceptance):** `src/dentalseg/data/jawcheck_v1.json` holds the rule (`two-cue-v1`), the
+  thresholds (t_conflict 0.5, t_verified 0.5, safety 0.02, with the out-of-fold margins) and the training list's
+  sha256 (1165 scans: 597 upper, 568 lower; 5 folds by patient). No model change.

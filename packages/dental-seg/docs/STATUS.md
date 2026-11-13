@@ -59,7 +59,12 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   repository's `models/registry.yaml` gained `archives:` — the twelve results and models archives sent in the chat,
   with sha256; every model inside them, and teeth3ds_v1 / main_v1 in the code archive and on disk, equals its
   registry entry. The Phase 1 seed-replicate weights are lost (K-26, G-41): nothing to register.
-- **Open:** P1-02 (G-55), P1-03, P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08.
+- **P1-03 — done (D-73, 13.11.2026):** the packaged jaw model already holds its rule (`two-cue-v1`), thresholds and
+  the training list's sha256 (1165 scans, 5 folds); thresholds came from out-of-fold training probabilities only.
+  The two-cue rule was formulated after six misses on the 600 were seen, so every 600-scan jaw result is now
+  marked in-sample (conv04.md, thresholds.md T-13, here); T-13 rests on Poseidon3D (34 of 34, run 2-3) and the
+  clinic test (not run yet).
+- **Open:** P1-02 (G-55), P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08.
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
@@ -98,7 +103,7 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 - **Four variants on the 600** (every number correct / silent errors / reviews): teeth3ds_v1 80.0 % / 43 / 88;
   with mirror augmentation 82.2 % / 32 / 98; B 82.7 % / 35 / 86; B with mirror 84.5 % / 22 / 108.
 - **Mirror augmentation on teeth3ds_v1** (D-65): not worse on all nine T-20 metrics, better on seven (mIoU 0.8748 →
-  0.8790, ASSD 0.200 → 0.185 mm, HD95 1.35 → 1.28 mm); jaw rule 575 / 25 / 0 with 600 of 600 swaps flagged; EC-24
+  0.8790, ASSD 0.200 → 0.185 mm, HD95 1.35 → 1.28 mm); jaw rule 575 / 25 / 0 with 600 of 600 swaps flagged (in-sample for the rule, D-73); EC-24
   mirror and EC-25 20 of 20 passed; +6 % time per scan on the pod's GPU. Not run with it: EC-18, EC-23, EC-20 and
   the real-scan rows; main_v1.
 - **B still does not replace teeth3ds_v1:** B with mirror fails ASSD against the pipeline as it is (CI lower bound
@@ -186,7 +191,7 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 - CONV-04 v1 (`docs/phase2/conv04.md`): out-of-fold accuracy 1.0 on 1165 training scans; on predictions the 0.5
   cut misses 6 of 600 swapped names. The two-cue rule (D-43) flags all 600, no false conflict, 27 correct scans
   unverified (4.5 %; 9 without another review flag). Adopted (G-38) and in the pipeline, with one more condition
-  (fewer teeth than any training scan): 572 agree, 28 unverified, 0 conflicts, 600 of 600 swaps flagged.
+  (fewer teeth than any training scan): 572 agree, 28 unverified, 0 conflicts, 600 of 600 swaps flagged (in-sample for the rule, D-73).
   Formulated after seeing the misses: independent test on Poseidon3D 34 and the clinic's 30.
 - CONV-05 (`docs/phase2/conv05.md`, `conv05_groups.csv`): the 99 renders reviewed — 32 hook-shaped arches (the
   network segments almost nothing: 6 test scans mIoU 0.035), 54 mirror axes 2–9 mm off the central incisors (13
