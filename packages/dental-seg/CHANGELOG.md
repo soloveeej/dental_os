@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P1-03: the jaw rule's results on the 600 marked in-sample (D-73; 13.11.2026)
+
+- **Documents only, no model change:** every jaw result on the 600 official test scans (runs 2-1 to 2-5) is marked
+  in-sample for the two-cue rule, which was formulated after six misses there were seen; its classifier and
+  thresholds come from out-of-fold training probabilities only (`docs/phase2/conv04.md`, `docs/thresholds.md` T-13,
+  STATUS, K-35). T-13's jaw criterion rests on lists the rule has not seen: Poseidon3D (34 of 34 swaps flagged, run
+  2-3) and the clinic test (not run yet). K-37: synthetic arches are no test of the rule.
+
 ## 0.2.0.dev0 — audit P1-04: pod outputs sealed on the pod (D-72; 13.11.2026)
 
 - **`dentalseg register-models`** (`dentalseg.podseal`): registry entries and sha256 for every model file of a pod run,
