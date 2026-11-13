@@ -78,9 +78,9 @@ models:
 # Training outputs still only on the owner's Mac (~/Downloads) and/or the pod volumes, not yet
 # registered here - add an entry with sha256 when a model file is extracted from them:
 #   results_main_20261028_1108.zip, results_teeth3ds_personal_20261028_0628.zip,
-#   results_selftrain_20261030_0910.zip, results_phase1_gate.zip / results_phase1_gate-2.zip,
-#   phase1-gate-run.zip (dental-seg, 3-5.11); the ToothFairy3 CBCT run of dental-ct
-#   (model_ct_tf3_*.zip) - status to be confirmed by the owner.
+#   results_selftrain_20261030_0910.zip, phase1-gate-run.zip (dental-seg, 3-5.11); the ToothFairy3 CBCT
+#   run of dental-ct (model_ct_tf3_*.zip) - status to be confirmed by the owner. The dental-seg results
+#   archives sent in the chat are under `archives:` below.
 
   # dental-seg Phase 2, pod run 2-3 (10.11.2026): candidate B, full training (4 h budget) on the candidate split.
   # Research weights; it does not replace teeth3ds_v1 (D-59, packages/dental-seg/docs/phase2/run3_results_uk.md).
@@ -94,3 +94,104 @@ models:
     licence_note: Teeth3DS+ only (CC BY-NC-ND 4.0; used under Udini's written permission, packages/dental-seg/docs/licenses.md); same note in the model metadata
     lives_at:
       - models_phase2_run3.zip:models_phase2_run3/cand_b/cand_b.pt   # on the owner's Mac (download of run 2-3)
+
+# Archives downloaded from pods (dental-seg audit P1-04): sha256 and size, so that a copy can be checked with
+#   shasum -a 256 <file>
+# Names as the owner sent them in the chat. `code` is the code sha256 written in the
+# archive's env.txt. Results archives hold no models or scans; a models archive holds the weights registered
+# under `models:`. The weights of the Phase 1 seed replicates were never downloaded and are lost (K-26, G-41).
+archives:
+  - file: results_phase1_gate.zip
+    package: dental-seg
+    sha256: 8bd8fc96829fc4f4896a922073a6e24dcac16b325fd3e0f8a207fed5f2b75b45
+    bytes: 1622261
+    run: Phase 1 gate, first pod run (entries dated 3.11 by the pod's clock)
+    code: not recorded in its env.txt
+    lives_at:
+    - ~/Downloads/results_phase1_gate.zip (the owner's Mac; sent in the chat)
+  - file: results_phase1_gate-2.zip
+    package: dental-seg
+    sha256: e81ee1a97e3e4187af852a31aaf449113febcd1af672c6d9cab0fbd5c3ea60cc
+    bytes: 4640288
+    run: Phase 1 gate, second pod run on a new volume (entries dated 5.11)
+    code: c73c79e13a26fb0f
+    lives_at:
+    - ~/Downloads/results_phase1_gate-2.zip (the owner's Mac; sent in the chat)
+  - file: results_phase1_gate_FAILED.zip
+    package: dental-seg
+    sha256: e8a0ea7b9d52fd32809bf953c1310f77ab12d6134226328c3196098f63b0ea85
+    bytes: 1257356
+    run: Phase 1 gate, a stopped attempt (diagnostic archive, entries dated 3.11)
+    code: not recorded in its env.txt
+    lives_at:
+    - ~/Downloads/results_phase1_gate_FAILED.zip (the owner's Mac; sent in the chat)
+  - file: results_phase1_gate_FAILED-2.zip
+    package: dental-seg
+    sha256: 55854486c2b168aebe8758d1ec3986e4935fbde001b722b26957d1f81b29d96f
+    bytes: 1257537
+    run: Phase 1 gate, another stopped attempt (diagnostic archive, entries dated 3.11)
+    code: not recorded in its env.txt
+    lives_at:
+    - ~/Downloads/results_phase1_gate_FAILED-2.zip (the owner's Mac; sent in the chat)
+  - file: results_phase2_run1.zip
+    package: dental-seg
+    sha256: ac24cd5f39052c03fa89d67b9a4392b9d882dbb64f3102d51daddaefb69d37e0
+    bytes: 25555136
+    run: Phase 2, pod run 2-1 (docs/phase2/run1_results_uk.md)
+    code: 3d2808ae100ac986
+    lives_at:
+    - ~/Downloads/results_phase2_run1.zip (the owner's Mac; sent in the chat)
+  - file: results_phase2_run2_FAILED.zip
+    package: dental-seg
+    sha256: 07ce8b2f3af22fda40eec64ecbfed85d27188bc8b48557b773f6af503f937efd
+    bytes: 1246612
+    run: Phase 2, pod run 2-2, the first attempt stopped at step 5 (D-55)
+    code: 6078c292adb4b1d0
+    lives_at:
+    - ~/Downloads/results_phase2_run2_FAILED.zip (the owner's Mac; sent in the chat)
+  - file: results_phase2_run2.zip
+    package: dental-seg
+    sha256: fc914a086c1804cc258ecce305f9ecaaa6e5070d951150f87d527411aa898152
+    bytes: 1730233
+    run: Phase 2, pod run 2-2 (docs/phase2/run2_results_uk.md)
+    code: 99ef3f59ad9223a5
+    lives_at:
+    - ~/Downloads/results_phase2_run2.zip (the owner's Mac; sent in the chat)
+  - file: models_phase2_run2.zip
+    package: dental-seg
+    sha256: d9d66d0f2355b1940174bb43a2206b133c61dc480b2fd2f34df0282b0458b80f
+    bytes: 25737920
+    run: 'Phase 2, pod run 2-2: the three pilot models (entries dental-seg/phase2_pilot_* above; their sha256 checked inside
+      the archive)'
+    lives_at:
+    - ~/Downloads/models_phase2_run2.zip (the owner's Mac; sent in the chat)
+  - file: results_phase2_run3.zip
+    package: dental-seg
+    sha256: ccfcc33f17133ed9d734c5a508f4a9aef40193897116290430f4c4abe5f3eba9
+    bytes: 131170546
+    run: Phase 2, pod run 2-3 (docs/phase2/run3_results_uk.md)
+    code: 527fb3c82a2b6320
+    lives_at:
+    - ~/Downloads/results_phase2_run3.zip (the owner's Mac; sent in the chat)
+  - file: models_phase2_run3.zip
+    package: dental-seg
+    sha256: f2ec537d2862b97e243212e7e26979632753b8c7044b0a03ae8c6a1a4b474b81
+    bytes: 14739251
+    run: 'Phase 2, pod run 2-3: candidate B (entry dental-seg/phase2_cand_b above; its sha256 checked inside the archive)'
+    lives_at:
+    - ~/Downloads/models_phase2_run3.zip (the owner's Mac; sent in the chat)
+  - file: results_phase2_run4_FAILED.zip
+    package: dental-seg
+    sha256: 24cf0042ecfe19e223deecd773a7a64d183aebb216dbe344a209de56b47996e1
+    bytes: 257
+    run: Phase 2, pod run 2-4, the first attempt stopped before step 1 (an empty diagnostic archive)
+    lives_at:
+    - ~/Downloads/results_phase2_run4_FAILED.zip (the owner's Mac; sent in the chat)
+  - file: results_phase2_run4.zip
+    package: dental-seg
+    sha256: 128e29f839f951cef64533d10c947f1fec7bdd51abbec7b10232261aa4a38e85
+    bytes: 7010452
+    run: Phase 2, pod run 2-4 (docs/phase2/run4_results_uk.md)
+    code: 7cadc41747807b82
+    lives_at:
+    - ~/Downloads/results_phase2_run4.zip (the owner's Mac; sent in the chat)
