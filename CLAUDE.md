@@ -27,3 +27,8 @@
    `uv run pytest packages/dental-seg/tests -m "not slow"`; `uv run pytest packages/dental-ct/tests`
    (torch-only tests skip unless `uv pip install torch`); `uv run pytest packages/dental-ceph`;
    `uv run pytest packages/dental-tmj-mri/tests`; `uv run pre-commit install` once per clone.
+10. **History rewritten once** (dental-seg audit P0-01, the user's decision): `main` was rewritten to remove
+    real patient identifiers from past versions of files. A clone made before it must not push its old history:
+    with no unpushed commits, `git fetch && git reset --hard origin/main` (or clone again); with unpushed commits,
+    `git fetch` and then `git rebase --onto origin/main origin/main@{1} <branch>` (`origin/main@{1}` is the old tip
+    the clone last fetched). Old commit hashes in docs and notes map to new ones in `docs/history-rewrite-map.txt`.
