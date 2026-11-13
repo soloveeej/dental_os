@@ -126,6 +126,7 @@ _FLAG_RULES = [
     (re.compile(r"^low confidence on tooth (\d+)"), "low_tooth_confidence", "tooth"),
     (re.compile(r"^numbering changed automatically"), "numbering_uncertain", "scan"),
     (re.compile(r"^numbering uncertain"), "numbering_uncertain", "scan"),
+    (re.compile(r"^last molars tidied"), "numbering_uncertain", "scan"),        # G-56: a tooth taken away
     (re.compile(r"^numbering: "), "arch_order_violation", "scan"),
     (re.compile(r"^label split across separate regions"), "split_label", "scan"),
     (re.compile(r"^orientation: (occlusal direction uncertain|could not find incisors)"), "orientation_uncertain", "scan"),

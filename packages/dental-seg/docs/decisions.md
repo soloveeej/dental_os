@@ -1418,3 +1418,24 @@ the dentition stage only, not the age (taking an age would need a rule from age 
   weights needed, so it runs wherever torch is), once with teeth3ds_v1 where the file exists.
 - **Not covered:** the GPU (K-27: last-digit differences on a few of the 600 scans) and training (K-33: not
   bit-reproducible). NFR-09 stays partial.
+
+### D-78 tidy_last_molars raises a review flag when it takes a tooth away; the EC-02 test (G-56; audit P2-07)
+- **Found (audit P2-07):** `tidy_last_molars` is on by default with thresholds set on a few clinic scans (the audit
+  counts two; the code notes split crowns of 0.5-0.65 of a first molar), and what it did appeared only among the
+  automatic fixes - no flag, no EC-02 test (EC-02: "a real 7 merged or relabelled as 8, or
+  the other way round, without a flag" is a silent failure).
+- **Now (G-56: the behaviour and the thresholds stay):** every change of `tidy_last_molars` takes a tooth class
+  away - a split "8" merged into "7", an "8" patch or a tiny isolated region turned to gingiva - so the scan gets
+  one review flag naming the changes. aligner-seg's report says "last molars tidied (38 -> 37): the tooth count
+  changed, check" (`postprocess.tidy_flags`) and `needs_review` turns on; dental-seg maps it to
+  `numbering_uncertain`, severity review, target scan - an existing code, so the schema does not change. The fix
+  stays listed among the automatic fixes.
+- **The EC-02 test** (`tests/dentalseg/test_ds_ec02.py`, synthetic arches, thresholds loosened as in
+  `tests/test_postprocess.py`): a real third molar is kept and not flagged (both jaws); a split second molar is
+  merged and flagged; an "8" patch on the gingiva is removed and flagged; the flag names the right teeth in either
+  jaw; `Predictor._report` carries the flag and the fix, and no flag without a change.
+- **What it changes in runs:** a scan tidied by the step is counted for review; in the edge-case suite an EC-02
+  case where the step took a real tooth away is `fail_flagged`, no longer `fail_silent`. Pod run 2-5's archive
+  (code @ cde830b) predates this: its review counts do not include the flag. EC-02's real slices are scored by the
+  edge-case suite on a pod; on synthetic arches nothing is scored.
+- **Not changed:** the thresholds (K-39) - recorded, not re-derived.

@@ -14,7 +14,7 @@ from .fdi import NUM_CLASSES, class_to_fdi, normalize_jaw, tooth_name
 from .geometry import barycenters, face_adjacency, face_areas, unique_edges, vertex_areas
 from .numbering import NumberingConfig, model_config, renumber_teeth
 from .postprocess import (check_numbering, cleanup_islands, drop_small_teeth, graphcut_faces,
-                          interpolate_to_vertices, refine_vertices, tidy_last_molars)
+                          interpolate_to_vertices, refine_vertices, tidy_flags, tidy_last_molars)
 from .preprocess import PrepConfig, prepare_mesh
 from .train import load_model_from_checkpoint, pick_device
 
@@ -205,6 +205,7 @@ class Predictor:
             src = int(class_to_fdi(np.array([n["from"]]), jaw)[0])
             dst = int(class_to_fdi(np.array([n["to"]]), jaw)[0]) if n["to"] else 0
             fixes.append(f"{src} -> {dst or 'gingiva'}: {n['reason']}")
+        flags += tidy_flags(clean_rep.get("tidy", []), jaw)    # G-56: the tooth count changed -> review (EC-02)
         for n in clean_rep.get("small_teeth", []):
             src = int(class_to_fdi(np.array([n["class"]]), jaw)[0])
             dst = int(class_to_fdi(np.array([n["into"]]), jaw)[0]) if n.get("into") else "gingiva"

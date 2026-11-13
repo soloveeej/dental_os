@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P2-07 / G-56: a review flag whenever tidy_last_molars takes a tooth away; the EC-02 test (D-78; 13.11.2026)
+
+- **`alignerseg.postprocess.tidy_flags`:** one flag text per tidied scan ("last molars tidied (38 -> 37): the tooth
+  count changed, check"); `Predictor._report` adds it, so `needs_review` turns on. The step and its thresholds stay.
+- **dental-seg:** the text maps to `numbering_uncertain` (review, scan); no schema change.
+- **Tests:** `tests/dentalseg/test_ds_ec02.py` (7).
+
 ## 0.2.0.dev0 — audit P2-04: a determinism test (D-77; 13.11.2026)
 
 - **Tests:** `tests/dentalseg/test_ds_determinism.py` (2): the same scan twice on CPU gives byte-identical documents

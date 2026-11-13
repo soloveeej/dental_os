@@ -17,7 +17,7 @@ from scipy.sparse import coo_matrix, csr_matrix
 from scipy.sparse.csgraph import breadth_first_order, connected_components, maximum_flow
 from scipy.spatial import cKDTree
 
-from .fdi import arch_index
+from .fdi import arch_index, class_to_fdi
 from .geometry import (barycenters, face_adjacency, face_areas, face_normals, unique_edges,
                        vertex_areas, vertex_normals)
 
@@ -251,6 +251,20 @@ def tidy_last_molars(V: np.ndarray, F: np.ndarray, labels: np.ndarray, pairs: np
                 labels[m] = 0
                 notes.append({"from": c, "to": 0, "reason": f"{a:.0f} mm2 isolated patch"})
     return labels, notes
+
+
+def tidy_flags(notes: list[dict], jaw: str) -> list[str]:
+    """dental-seg G-56 (audit P2-07): ``tidy_last_molars`` stays on, but every change it makes takes a tooth away (a
+    class merged into its neighbour, or turned to gingiva), so a scan it changed gets one review flag naming the
+    changes: whoever reviews the scan checks the last molars (EC-02: a real 7 or 8 never goes away silently)."""
+    if not notes:
+        return []
+
+    def fdi(c):
+        return int(class_to_fdi(np.array([c]), jaw)[0]) if c else "gingiva"
+
+    moves = ", ".join(f"{fdi(n['from'])} -> {fdi(n['to'])}" for n in notes)
+    return [f"last molars tidied ({moves}): the tooth count changed, check"]
 
 
 def drop_small_teeth(lab_v: np.ndarray, fraction: float, min_teeth: int = 3,
