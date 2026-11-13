@@ -122,9 +122,11 @@ def cmd_age_units(a):
     """Counts per device of the studies whose PatientAge is a number without a unit, against their dates - the
     record a device profile's rule "a number without a unit is years" needs (08.11.2026) - adults, the children of
     18-100 months (patients) and the other children apart, the studies with a birthday between the study and the
-    export (11.11.2026), and the verdict of the user's decisions of 09.11.2026 and 11.11.2026: whether the profile may
-    record the check as passed.  ``--write``: the record of each device, written by the program for the profile to
-    name with its sha256.  Counts only: no path, name, ID or date."""
+    export (11.11.2026), the studies whose PatientAge has its unit on a line of their own (12.11.2026: they can stop
+    the rule, never help it pass), and the verdict of the user's decisions of 09.11.2026, 11.11.2026 and 12.11.2026:
+    whether the profile may record the check as passed.  ``--write``: the record of each device with numbers without
+    a unit, written by the program for the profile to name with its sha256.  Counts only: no path, name, ID or
+    date."""
     import hashlib
 
     from .age_units import band_label, check_export, patient_count, record, record_name, verdict
@@ -145,7 +147,7 @@ def cmd_age_units(a):
     if unread:
         _log(f"note: {unread} zip(s) did not read - their studies are not counted")
     if not counts:
-        _log("no study with a PatientAge without a unit")
+        _log("no study with a PatientAge that reads as a number (with or without a unit)")
         return 0
 
     def group(g, patients=False):
@@ -157,16 +159,33 @@ def cmd_age_units(a):
     _log("note: the export's date is taken as today: run it on an export made today (the studies with a birthday "
          "between the study and the export show whether the device writes the age at the study or at the export)")
     for dev, c in sorted(counts.items()):
+        u = c["unit"]
         _log(f"{dev}: {c['unitless']} stud(ies) with a number without a unit, {c['with_dates']} of them with dates "
              f"that give an age - adults {group(c['adults'])}; children of {band} {group(c['band'], True)}; "
              f"other children {group(c['other_children'])}; with a birthday between the study and the export "
              f"{group(c['birthday_since'])}")
+        _log(f"{dev}: {u['count']} stud(ies) with a unit (015Y, 180M) of its manufacturer and model, any software "
+             f"version - never toward a minimum: {u['with_dates']} of them with dates that give an age, "
+             f"{u['dates_differ']} of these with another age at the export than at the study (only they show the "
+             f"date) - equal to the age at the study {u['at_study']}, at the export {u['at_export']}, neither "
+             f"{u['neither']}")
+        if u["at_export"] + u["neither"]:
+            _log(f"note: {dev}: its PatientAge with a unit is not always the whole age at the study ({u['at_export']} "
+                 f"at the export date, {u['neither']} at neither) - where the header has no birth date, a patient "
+                 "under the adult age at the study may read as an adult (17 at the study, exported two years later: "
+                 "019Y); "
+                 "if export_check.py shows the device counting it at the export date (or rounding it up), "
+                 "patient_age.without_birth_date: unreadable in its device profile makes such an age read as none")
         if c["deidentified"]:
             _log(f"note: {dev}: {c['deidentified']} stud(ies) of exports de-identified elsewhere (Patient Identity "
                  "Removed or a De-identification Method) - not counted: their IDs and dates may be altered")
         if c["band"]["no_patient_id"]:
             _log(f"note: {dev}: {c['band']['no_patient_id']} stud(ies) of children of {band} with neither a patient "
                  "ID nor a name and birth date - not counted as children")
+        if not c["unitless"]:
+            _log(f"verdict: {dev}: no number without a unit counted - nothing for the rule \"a number without a unit "
+                 "is years\" to read (no record written)")
+            continue
         passed, why = verdict(c, P)
         _log(f"verdict: {dev}: " + ("the check may be recorded as passed (unitless_check.result: passed)" if passed
                                     else "not passed - " + "; ".join(why)))
@@ -498,8 +517,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
         digests.add(seg_inputs["input_sha256"])
     meta, rule_ended = effective_sidecar(_sidecar_next_to([image_path, labels_path], sid), P, config)
     if rule_ended:
-        _log(f"[analyze] the age of this study was read by its device profile's rule, which does not hold under this "
-             f"configuration ({rule_ended}): it reads as no age")
+        _log(f"[analyze] the age of this study {rule_ended}: it reads as no age")
     patient = (meta or {}).get("patient") or {}
     age, age_source, age_status = volmeta.patient_age(meta, DA.age_for([image_path, labels_path], digests,
                                                                         sid.study_id, P), clinic=sid.kind == "clinic")
@@ -732,8 +750,8 @@ def _doctor_age_check(a, sid, digest) -> tuple[str | None, dict | None]:
     # an age read by a device rule that no longer holds reads as none: the doctor's age may lift it (review S5)
     meta, rule_ended = effective_sidecar(meta, load_params(a.config), a.config)
     if rule_ended:
-        _log(f"{sid.study_id}: the age of this study was read by its device profile's rule, which does not hold under "
-             f"this configuration ({rule_ended}): it reads as no age, and the doctor's age is taken for it")
+        _log(f"{sid.study_id}: the age of this study {rule_ended}: it reads as no age, and the doctor's age is taken "
+             "for it")
     if meta is None and sid.kind == "clinic":
         raise SystemExit("error: no anonymiser's sidecar next to this volume: the doctor's age is for a study the "
                          "anonymiser read and found no age that reads in - nothing written (put its sidecar back next "
@@ -949,8 +967,7 @@ def cmd_meshes(a):
     lab_sha = PV.image_digest(labels)
     meta, rule_ended = effective_sidecar(_sidecar_next_to(paths, sid), P, a.config)
     if rule_ended:
-        _log(f"[meshes] the age of this study was read by its device profile's rule, which does not hold under this "
-             f"configuration ({rule_ended}): it reads as no age")
+        _log(f"[meshes] the age of this study {rule_ended}: it reads as no age")
     # the volumes a record (a confirmation, the doctor's age) may hold for: predict's input and image, and --image
     digests = {seg_inputs.get(k) for k in ("input_sha256", "image_sha256")} - {None}
     image = None
@@ -1038,14 +1055,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_migrate)
 
     s = sub.add_parser("age-units", help="per device, how many studies write PatientAge as a number without a unit "
-                                         "and whether those numbers are whole years or months by their dates - the "
-                                         "record a device profile's rule needs (in the clinic; counts only)")
+                                         "and whether those numbers are whole years or months by their dates, and "
+                                         "whether a PatientAge with its unit is the age at the study or at the export "
+                                         "- the record a device profile's rule needs (in the clinic; counts only)")
     s.add_argument("src", help="an export folder (DICOM; zips in it are read too)")
     s.add_argument("--config", default=None, help="the configuration folder (the adult age, the plausible maximum, "
                                                   "the minimums of the check)")
     s.add_argument("--write", default=None, metavar="FOLDER",
-                   help="write each device's record of the check into FOLDER (counts only: for its profile to name "
-                        "with its sha256)")
+                   help="write the record of the check of each device with numbers without a unit into FOLDER "
+                        "(counts only: for its profile to name with its sha256)")
     s.set_defaults(func=cmd_age_units)
 
     s = sub.add_parser("fetch-ditto", help="download ToothFairy3/2 from ditto.ing.unimore.it with your "

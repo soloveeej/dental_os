@@ -217,12 +217,12 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         res.info["postprocess"] = rep
     age_doc = DA.read_record(input_path)
     doctor = age_doc["age"] if age_doc is not None and DA.holds_for(age_doc, input_sha, sid.study_id) else None
-    # an age read by a device profile's rule holds only while its record passes in this run (11.11.2026, review S5)
+    # an age read by a device profile's rule holds only while its record passes in this run (11.11.2026, review S5),
+    # and PatientAge without a birth date only while the device's profile takes it as an age (12.11.2026)
     meta_now, rule_ended = effective_sidecar(meta, P, config)
     if rule_ended:
-        log(f"[predict] the age of this study was read by its device profile's rule, which does not hold under this "
-            f"configuration ({rule_ended}): it reads as no age - rule 3.6 blocks the numbering as for a minor, "
-            "unless the doctor gives the age (confirm-age)")
+        log(f"[predict] the age of this study {rule_ended}: it reads as no age - rule 3.6 blocks the numbering as for "
+            "a minor, unless the doctor gives the age (confirm-age)")
     age, age_source, age_status = volmeta.patient_age(meta_now, doctor, clinic=sid.kind == "clinic")
     if age_status == volmeta.NO_SIDECAR:
         log("[predict] no anonymiser's sidecar next to this clinic volume: nothing shows whether its header had an "

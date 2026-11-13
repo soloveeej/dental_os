@@ -49,7 +49,7 @@ import numpy as np
 import SimpleITK as sitk
 
 from . import volmeta
-from .age_units import record_problems, unitless_years
+from .age_units import age_needs_birth_date, record_problems, unitless_years
 from .anchor import (ANCHOR_TAG, MAPPING_FIELDS, AnchorError, add_columns, anchor_row, check_written, days_from,
                      earliest, held_anchor, read_anchors, study_day, table_lock)
 from .io import (DicomSeries, dicom_dates, dicom_tech_info, find_dicom_series, image_info,
@@ -554,7 +554,16 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
                 prof = match_profile(device, profiles)
                 rule = unitless_years(prof, P)
                 _say_rule_refused(prof, rule, P, said, log)
-                pc = volmeta.characteristics(fv.header, dates.get("StudyDate", ""), params=P, unitless_years=rule)
+                # a device whose PatientAge may be counted at another date than the study's: without a birth date
+                # it is no age from the adult age on (the user's advice of 12.11.2026; a minor's stays a minor's)
+                needs = age_needs_birth_date(device, profiles)
+                pc = volmeta.characteristics(fv.header, dates.get("StudyDate", ""), params=P, unitless_years=rule,
+                                             age_without_birth_date=needs is None)
+                if needs and volmeta.AGE_NEEDS_BIRTH_DATE in pc["warnings"] and f"birth:{needs}" not in said:
+                    said.add(f"birth:{needs}")
+                    log(f"note: PatientAge without a birth date reads as no age from the adult age on ({needs}) - "
+                        "such studies read as unreadable, and the doctor gives the age (confirm-age); under the adult "
+                        "age it stays a minor's")
                 if img.GetDimension() != 3:
                     raise AnonymizeError("expected a 3D volume")
                 img = _to_storage_type(img)

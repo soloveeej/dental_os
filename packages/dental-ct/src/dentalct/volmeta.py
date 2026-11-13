@@ -110,13 +110,18 @@ AGE_ADULT_UNVERIFIED = ("an adult's age written by an earlier version, whose exp
 AGE_DEIDENTIFIED = ("the export was de-identified elsewhere (Patient Identity Removed or a De-identification Method): "
                     "its age is gone - unverified, it blocks the numbering until the original export is anonymised or "
                     "the doctor gives the age")
+# the user's advice of 12.11.2026: a device that counts PatientAge at another date than the study's (the export's);
+# an age under the adult age stays a minor's (review S1)
+AGE_NEEDS_BIRTH_DATE = ("header PatientAge without a birth date that reads, from the adult age on: a device profile "
+                        "takes it as no age at the study (patient_age.without_birth_date: unreadable - the device may "
+                        "count it at a later date) - unreadable")
 # the texts earlier versions wrote into manifests (dentalct migrate reads old manifests by them)
 OLD_AGE_WARNINGS = {"header PatientAge without a unit: under 18 read as years (a minor whatever the unit), else "
                     "unknown": AGE_NO_UNIT,
                     "header PatientAge present but unreadable: the age is unknown": AGE_UNREADABLE}
 AGE_WARNINGS = (AGE_UNKNOWN, MINOR_IN_YEARS, AGE_NO_UNIT, AGE_UNREADABLE, AGE_BIRTH_UNREADABLE, AGE_BIRTH_IMPLAUSIBLE,
                 AGE_CONFLICT, AGE_IMPLAUSIBLE, AGE_UNVERIFIED, AGE_DEVICE_RULE, AGE_DEIDENTIFIED,
-                AGE_ADULT_UNVERIFIED, *OLD_AGE_WARNINGS)
+                AGE_ADULT_UNVERIFIED, AGE_NEEDS_BIRTH_DATE, *OLD_AGE_WARNINGS)
 # where the sidecar's age came from (the share guard accepts these and nothing else)
 AGE_SOURCES = ("birth_and_study_dates", "header_patient_age", "header_patient_age_device_rule")
 
@@ -235,7 +240,8 @@ def sex_code(sex: str) -> str:
     return s if s in SEXES else ""
 
 
-def characteristics(hdr, study_date: str, params=None, unitless_years: bool = False) -> dict:
+def characteristics(hdr, study_date: str, params=None, unitless_years: bool = False,
+                    age_without_birth_date: bool = True) -> dict:
     """Retain Patient Characteristics for one study: ``{"sex", "age", "age_source", "age_status", "warnings"}``
     (the user's decisions of 08.11.2026).  The age comes from the birth and study dates (``age_source``
     ``birth_and_study_dates``), else from the header's PatientAge (``header_patient_age``); a minor's header age in
@@ -247,7 +253,10 @@ def characteristics(hdr, study_date: str, params=None, unitless_years: bool = Fa
     birth date that does not read or lies after the study (then PatientAge decides, if it reads), the two on
     different sides of 18 (``dentition_adult_age_years``; a number without a unit stands for each side its years and
     its months may be), an age over ``age_plausible_max_years`` (a placeholder birth date like 1900-01-01 gives 126
-    years)."""
+    years), and - with ``age_without_birth_date`` False, where a device profile says the device's PatientAge may be
+    counted at another date than the study's (``patient_age.without_birth_date: unreadable``, the user's advice of
+    12.11.2026) - a PatientAge without a birth date that reads from the adult age on (one under it stays a minor's:
+    counted at a later date, it was a minor's at the study too - review S1)."""
     def g(k):
         v = getattr(hdr, k, "") if hdr is not None else ""
         return str(v or "").strip()
@@ -277,6 +286,9 @@ def characteristics(hdr, study_date: str, params=None, unitless_years: bool = Fa
             return out("", None, "unreadable", [AGE_CONFLICT])
         return out(d_age, "birth_and_study_dates", "known", [])
     warnings = {"unreadable": [AGE_BIRTH_UNREADABLE], "implausible": [AGE_BIRTH_IMPLAUSIBLE]}.get(d_state, [])
+    if h_state in ("ok", "device_rule", "unitless_minor") and not age_without_birth_date and \
+            age_years(h_age) >= adult:
+        return out("", None, "unreadable", warnings + [AGE_NEEDS_BIRTH_DATE])
     if h_state in ("ok", "device_rule", "unitless_minor"):
         warnings += h_warn
         if h_age.endswith("Y") and age_years(h_age) < ADULT_YEARS:

@@ -90,14 +90,17 @@ def test_age_units_writes_the_record_of_a_device_and_counts_birthdays_since_the_
     digest = hashlib.sha256(files[0].read_bytes()).hexdigest()
     assert f"record: SYNTHETIC | PHANTOM | VA20: {files[0].name}, sha256 {digest}" in out
     doc = json.loads(files[0].read_text(encoding="utf-8"))
-    assert set(doc) == {"schema_version", "device", "groups", "birthday_since_study", "studies", "limits",
-                        "dentalct_version", "series_sha256", "verdict"}
-    assert doc["schema_version"] == "ct_age_units_record.v1" and doc["device"] == MATCH
+    assert set(doc) == {"schema_version", "device", "groups", "birthday_since_study", "with_a_unit", "studies",
+                        "limits", "dentalct_version", "series_sha256", "verdict"}
+    assert doc["schema_version"] == "ct_age_units_record.v2" and doc["device"] == MATCH
     assert doc["groups"] == {"adults": {"patients": 2, "studies": 2, "years": 1, "months": 0, "neither": 1},
                              "band": {"patients": 2, "studies": 3, "years": 3, "months": 0, "neither": 0},
                              "other_children": {"patients": 1, "studies": 1, "years": 1, "months": 0, "neither": 0}}
     assert doc["birthday_since_study"] == {"patients": 4, "studies": 4, "years": 3, "months": 0, "neither": 1}
-    assert doc["studies"] == {"number_without_a_unit": 6, "with_dates": 6, "deidentified_elsewhere": 0}
+    assert doc["studies"] == {"number_without_a_unit": 6, "with_dates": 6, "with_a_unit": 0,
+                              "deidentified_elsewhere": 0}
+    assert doc["with_a_unit"] == {"patients": 0, "studies": 0, "dates_differ": 0, "at_study": 0, "at_export": 0,
+                                  "neither": 0}
     import pydicom  # review A12: the digest of the series counted, their UIDs sorted
 
     uids = sorted({str(pydicom.dcmread(next(d.iterdir()), stop_before_pixels=True).SeriesInstanceUID)

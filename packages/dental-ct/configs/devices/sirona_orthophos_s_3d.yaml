@@ -26,10 +26,22 @@ patient_age:
   # record again under the configuration in force: the device strings above, at least age_device_rule_min_children
   # (start value 36) different children of 18-100 months (the only children whose age in months the rule would read
   # as an adult's), every number equal to the whole years at the study date and none to the months or to neither in
-  # any group, at least age_device_rule_min_birthday_studies (start value 10) studies with a birthday between the
-  # study and the export, and the bounds in force - a larger minimum or other bounds end an old "passed" by
-  # themselves. Few archives will have that many small children: then not_done, and such studies go through the
-  # doctor's age (confirm-age).
+  # any group, no PatientAge with a unit (015Y) equal to the age at the export or to neither (12.11.2026: those
+  # studies never count toward a minimum, but they stop the rule), at least age_device_rule_min_birthday_studies
+  # (start value 10) studies with a birthday between the study and the export, and the bounds in force - a larger
+  # minimum or other bounds end an old "passed" by themselves. Few archives will have that many small children: then
+  # not_done, and such studies go through the doctor's age (confirm-age). The studies with a unit are counted for the
+  # manufacturer and model, any software version.
+  # PatientAge without a birth date that reads (advice of 12.11.2026): read - taken as the age at the study;
+  # unreadable - from the adult age on it is no age (it blocks the numbering; the doctor's age lifts it), also for the
+  # studies anonymised before; under the adult age it stays a minor's (counted at a later date, it was a minor's at
+  # the study too). Set unreadable when export_check.py shows this device counting PatientAge at the export date (or
+  # rounding it up); the line of studies with a unit in `dentalct age-units` shows the export's date or neither. It
+  # acts for every export of the manufacturer and model above, whatever the software version, once they are filled in
+  # (OQ23), and for a study whose sidecar or header names no device (a defaced copy of a device no profile names -
+  # deface cuts those strings -, an export without Manufacturer or ManufacturerModelName). check-config refuses it
+  # together with unitless_number_is_years: true (the rule would never act).
+  without_birth_date: read   # read | unreadable
   unitless_number_is_years: false
   unitless_check:
     result: not_done         # passed | failed | not_done

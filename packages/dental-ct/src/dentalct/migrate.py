@@ -155,7 +155,7 @@ def patient_without_export(old: dict, row: dict | None, params=None) -> tuple[di
 def patient_from_export(row: dict, params=None, profiles=()) -> dict | None:
     """The patient block this version's anonymiser writes for a study, read again from the export its private row
     names (in the clinic); None when the export is not there or holds other files than the ones anonymised."""
-    from .age_units import unitless_years
+    from .age_units import age_needs_birth_date, unitless_years
     from .anonymize import _hash_files, _safe_extract, deidentified_elsewhere
     from .io import dicom_tech_info, find_dicom_series, is_volume_file
     from .qa.orientation import match_profile
@@ -185,7 +185,8 @@ def patient_from_export(row: dict, params=None, profiles=()) -> dict | None:
                 device = {"manufacturer": tech.get("Manufacturer"), "model": tech.get("ManufacturerModelName"),
                           "software_versions": volmeta._text(tech.get("SoftwareVersions"))}
                 return volmeta.characteristics(s.first_header, day, params=params,
-                                               unitless_years=unitless_years(match_profile(device, profiles), params))
+                                               unitless_years=unitless_years(match_profile(device, profiles), params),
+                                               age_without_birth_date=age_needs_birth_date(device, profiles) is None)
         return None
     except Exception:  # noqa: BLE001 - an export that does not read is an export that is not there
         return None
@@ -303,8 +304,9 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
 
     blocking: dict[str, dict] = {}        # studies whose age may block: their predict folders judged (_withdraw)
     age_changed: set[str] = set()         # studies whose patient block this run changed
-    found_blocks: dict[str, list] = {}    # the patient blocks of the sidecars of this version: (next to its volume?, block)
-    rule_said: set[str] = set()           # studies whose device-rule age no longer holds, said once
+    # the patient blocks of the sidecars of this version, as every run reads them: (where it lies - next to its volume,
+    # a copy of predict's, a defaced copy -, block, why its age reads as none)
+    found_blocks: dict[str, list] = {}
     patients: dict[str, dict] = {}        # the patient block of each study, once (a share and its copies agree)
     current: set[str] = set()             # studies with a sidecar of this version in the folders
     reread: dict[str, dict] = {}          # the anonymiser's characteristics read again from the export (manifests)
@@ -322,19 +324,16 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
                 if volmeta.marked(cur):
                     sid0 = p.name[: -len(".json")]
                     current.add(sid0)                        # its manifest row stays as it is
-                    # its age as every run reads it now (a device rule whose record no longer passes: review S5)
+                    # its age as every run reads it now (a device rule whose record no longer passes: review S5; a
+                    # profile's flag for PatientAge without a birth date: 12.11.2026)
                     now, why = effective_sidecar(cur, P, config)
-                    if why and sid0 not in rule_said and CLINIC.match(sid0):
-                        rule_said.add(sid0)
-                        summary["notes"].append(f"{sid0}: its age was read by its device profile's rule, which does "
-                                                f"not hold under this configuration ({why}) - it reads as no age "
-                                                "(recheck N8)")
                     if CLINIC.match(sid0):
-                        # the anonymiser's sidecar next to its volume (not a defaced copy) decides over predict's
-                        # copies, whatever order the folders are read in (recheck N6)
-                        own_volume = p.with_name(f"{sid0}.nii.gz").is_file() and \
-                            ((cur.get("deidentification") or {}).get("defaced") is not True)
-                        found_blocks.setdefault(sid0, []).append((own_volume, ((now or {}).get("patient")) or {}))
+                        # the anonymiser's sidecar next to its volume decides over predict's copies, whatever order
+                        # the folders are read in (recheck N6); a defaced copy - deface cuts the device strings no
+                        # profile names, so it may read otherwise - only where nothing else is found (recheck 12.11 N3)
+                        defaced = (cur.get("deidentification") or {}).get("defaced") is True
+                        kind = "defaced" if defaced else "volume" if p.with_name(f"{sid0}.nii.gz").is_file() else "copy"
+                        found_blocks.setdefault(sid0, []).append((kind, ((now or {}).get("patient")) or {}, why))
                     continue
                 version = f"{volmeta.SCHEMA} without a version mark"     # 0.2.0.dev8 / dev9: read again as v2
             elif version not in volmeta.OLD_SCHEMAS:
@@ -435,14 +434,21 @@ def _migrate(mapping_csv: Path, folders, private_csv, dry_run: bool, log, config
     for sid, found in found_blocks.items():
         if sid in patients:
             continue                                 # migrated in this run: its new block decides (below)
-        volume_blocks = [b for own_volume, b in found if own_volume]
-        block = volume_blocks[0] if volume_blocks else _strictest([b for _own, b in found])
+        by = {k: [(b, w) for kind, b, w in found if kind == k] for k in ("volume", "copy", "defaced")}
+        used = next(k for k in ("volume", "copy", "defaced") if by[k])
+        block = by["volume"][0][0] if used == "volume" else _strictest([b for b, _w in by[used]])
+        why = next((w for b, w in by[used] if b is block), None)
         if needs_a_look(block):
             blocking[sid] = block                    # migrated before: finished now
+        if used == "defaced":
+            summary["notes"].append(f"{sid}: only its defaced copy is among the folders given - its age decides (deface "
+                                    "cuts the device strings no profile names: give migrate the volume's folder too)")
+        if why:
+            summary["notes"].append(f"{sid}: its age {why} - it reads as no age")
         if len({json.dumps({k: (b or {}).get(k) for k in ("age", "age_status")}, sort_keys=True)
-                for _own, b in found}) > 1:
+                for b, _w in by["volume"] + by["copy"]}) > 1:
             summary["notes"].append(f"{sid}: predict's copies of its sidecar give another age than "
-                                    + ("the volume's - the volume's decides" if volume_blocks else
+                                    + ("the volume's - the volume's decides" if by["volume"] else
                                        "each other - the strictest decides")
                                     + ": run predict again where a copy differs (analyze and meshes there refuse it)")
     for sid, block in patients.items():

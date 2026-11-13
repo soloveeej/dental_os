@@ -132,14 +132,18 @@ MATCH = {"manufacturer": "SYNTHETIC", "model": "PHANTOM", "software_versions": "
 
 def _record(match=None):
     """A record of the check as age-units --write writes it, passing under the package's configuration (36 children
-    of 18-100 months, 10 studies with a birthday between the study and the export, no discrepancy)."""
+    of 18-100 months, 10 studies with a birthday between the study and the export, no discrepancy - also none among
+    the studies with a unit, 12.11.2026)."""
     def tally(patients, studies):
         return {"patients": patients, "studies": studies, "years": studies, "months": 0, "neither": 0}
 
-    return {"schema_version": "ct_age_units_record.v1", "device": dict(match or MATCH),
+    return {"schema_version": "ct_age_units_record.v2", "device": dict(match or MATCH),
             "groups": {"adults": tally(50, 60), "band": tally(36, 40), "other_children": tally(5, 5)},
             "birthday_since_study": tally(10, 10),
-            "studies": {"number_without_a_unit": 105, "with_dates": 105, "deidentified_elsewhere": 0},
+            "with_a_unit": {"patients": 3, "studies": 4, "dates_differ": 2, "at_study": 4, "at_export": 0,
+                            "neither": 0},
+            "studies": {"number_without_a_unit": 105, "with_dates": 105, "with_a_unit": 5,
+                        "deidentified_elsewhere": 0},
             "limits": {"dentition_adult_age_years": 18, "age_plausible_max_years": 100,
                        "age_device_rule_min_children": 36, "age_device_rule_min_birthday_studies": 10,
                        "thresholds_sha256": "0" * 64},

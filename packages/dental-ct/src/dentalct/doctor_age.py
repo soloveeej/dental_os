@@ -457,20 +457,51 @@ def _plain(path: Path):
     return {k: v for k, v in doc.items() if k != "derived"} if isinstance(doc, dict) else doc
 
 
-def _age_part(doc):
-    """What the refusal compares of a sidecar: its study and patient block (sex, age, its source and status) - not
-    the version mark, the days or the de-identification text, which a later version or migrate rewrites without
-    changing the age (review m1)."""
-    return {"study_id": doc.get("study_id"), "patient": doc.get("patient")} if isinstance(doc, dict) else doc
+# what predict, analyze and meshes take from the anonymiser's sidecar for their decisions, and so what the refusal
+# compares of the volume's sidecar and its copy in predict's folder - these and nothing else (the user's decision of
+# 12.11.2026; a test holds this list against the fields and keys they read): the study (whose sidecar it is), the age
+# of the patient block (rule 3.6, the doctor's age, the source a device profile's reading is judged by) and the device
+# strings (the profile that trusts left-right of the header, the record of the device rule, the flag for PatientAge
+# without a birth date).  Field -> the keys read (None: the whole value).
+DECISION_FIELDS = {"study_id": None, "patient": ("age", "age_source", "age_status"),
+                   "device": ("manufacturer", "model", "software_versions")}
+# what none of the three reads: the version mark, the days, the acquisition, the geometry, the de-identification text
+# - a later version or migrate rewrites them without changing a decision, and a refusal for them would be noise (review
+# m1) - and the patient's sex (review 12.11 m2); the same test holds both lists against the sidecar the anonymiser
+# writes
+OTHER_FIELDS = ("schema_version", "written_by", "days_from_anchor", "acquisition", "geometry", "deidentification")
+OTHER_KEYS = {"patient": ("sex",), "device": ()}
+
+
+def _norm_text(value) -> str:
+    """A device string as the decisions read it: spaces at the ends and case aside (match_profile)."""
+    return str(value or "").strip().lower()
+
+
+def _decision_part(doc):
+    """What the refusal compares of a sidecar: the fields and keys that enter a decision of predict, analyze or meshes
+    - the device strings as the decisions read them (review 12.11 m3)."""
+    if not isinstance(doc, dict):
+        return doc
+    out = {}
+    for field, keys in DECISION_FIELDS.items():
+        value = doc.get(field)
+        if keys is not None:
+            block = _mapping(value)
+            value = {k: (_norm_text(block.get(k)) if field == "device" else block.get(k)) for k in keys}
+        out[field] = value
+    return out
 
 
 def source_state(image_path, study_id: str) -> tuple[str, str]:
-    """Does predict's folder of this image still agree with the volume predict read (the user's decision of
-    11.11.2026)?  ``("none", "")`` - no record of the volume (not predict's folder, or predict before 0.2.0.dev10);
-    ``("checked", "")``; ``("differs", why)`` - the volume is where the folder notes it, with the voxels predict
-    read, and the age its sidecar gives or the doctor's record next to it differ from the copies here (the advice
-    by which of them: review m1); ``("unchecked", why)`` - the volume is not there, no path is noted (two drives),
-    or the record does not read.  The texts name no path."""
+    """Does predict's folder of this image still agree with the volume predict read (the user's decisions of
+    11.11.2026 and 12.11.2026)?  ``("none", "")`` - no record of the volume (not predict's folder, or predict before
+    0.2.0.dev10); ``("checked", "")``; ``("differs", why)`` - the volume is where the folder notes it, with the
+    voxels predict read, and what its sidecar gives for the decisions (``DECISION_FIELDS``: the study, the age, the
+    device strings) or the doctor's record next to it differ from the copies here (the advice by which of them:
+    review m1);
+    ``("unchecked", why)`` - the volume is not there, no path is noted (two drives), or the record does not read.
+    The texts name no path."""
     from . import provenance as PV
     from .io import read_image
 
@@ -493,10 +524,18 @@ def source_state(image_path, study_id: str) -> tuple[str, str]:
     if not found:
         return "unchecked", ("the volume predict read is not where this folder notes it (moved, or other voxels "
                              "there)")
-    if _age_part(_plain(volmeta.sidecar_path(vol))) != _age_part(_plain(volmeta.sidecar_path(image_path))):
-        return "differs", ("the anonymiser's sidecar next to the volume predict read gives another age than its copy "
-                           "in this folder (the sidecar rewritten after predict - by migrate or a new anonymisation - "
-                           "or no copy here): run predict here again")
+    there, here = _decision_part(_plain(volmeta.sidecar_path(vol))), \
+        _decision_part(_plain(volmeta.sidecar_path(image_path)))
+    if there != here:
+        if isinstance(there, dict) and isinstance(here, dict):
+            what = [w for k, w in (("study_id", "another study"), ("patient", "another age"),
+                                   ("device", "other device strings")) if there[k] != here[k]]
+            gives = f"gives {' and '.join(dict.fromkeys(what))} than its copy in this folder"
+        else:
+            gives = "and its copy in this folder differ (one of them is not there or does not read)"
+        return "differs", (f"the anonymiser's sidecar next to the volume predict read {gives} (the sidecar rewritten "
+                           "after predict - by migrate, or by a new anonymisation of a new export after a software "
+                           "update, say): what predict decided here by it may no longer hold - run predict here again")
     if _plain(record_path(vol)) != _plain(record_path(image_path)):
         return "differs", ("the doctor's age next to the volume predict read differs from its copy in this folder "
                            "(given after predict, and it did not reach this folder): give the same age again - "
