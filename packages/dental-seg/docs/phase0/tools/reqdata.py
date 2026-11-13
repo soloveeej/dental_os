@@ -598,7 +598,7 @@ P1 = {
     "NFR-01": ("partial", "P1: exact environment in requirements.lock.txt; seed, config hash, model hash and input hash in every document; dataset sha256 recorded by the gate run; per-output audit record still to come."),
     "NFR-05": ("partial", "P1: `alignerseg export-model --licence-note` writes meta.licence_note (tests/test_export_licence.py); dental-seg copies it into provenance; the training command itself does not yet require it."),
     "NFR-19": ("partial", "P1: KNOWN_ISSUES.md updated (K-01…K-26); the release known-limitations document comes in Phase 7."),
-    "IN-22": ("partial", "P1: jaw and units can be declared (--jaw, --units); age, chart, scanner and other metadata are not read yet."),
+    "IN-22": ("partial", "P1: jaw and units can be declared (--jaw, --units); age, chart, scanner and other metadata are not read yet. P2 (audit P1-02, G-55, G-57, D-74): the dentition stage can be declared for a run or per scan (--dentition, --dentition-list): mixed or primary -> a refusal document (primary_permanent_ambiguous, deferred), no pre-labels, left out of selection; the age is not taken (G-57)."),
     "PED-07": ("partial", "P1: `dentalseg label-stats` (folders and zip parts, counts only); gate run: Teeth3DS+ has no primary or supernumerary codes in its 1800 label files; other datasets via PED_ROOTS."),
 }
 

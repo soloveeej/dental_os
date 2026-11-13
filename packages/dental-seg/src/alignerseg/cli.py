@@ -345,18 +345,37 @@ def _cmd_predict(a):
 
 
 def _cmd_prelabel(a):
-    from .prelabel import prelabel
+    from .dentition import NOT_DECLARED_NOTE
+    from .prelabel import REFUSED, prelabel
 
     only = None
     if a.only:
         only = {ln.strip() for ln in Path(a.only).read_text().splitlines() if ln.strip()}
+    listed = _read_dentition_list(a.dentition_list)
+    if not a.dentition and not listed:
+        print(f"note: {NOT_DECLARED_NOTE}")
     rows = prelabel(a.input, a.checkpoint, a.out, checkpoint_base=a.checkpoint_base, device=a.device,
                     infer_cfg=_infer_cfg(a), render=not a.no_render, limit=a.limit, only=only,
-                    retry_errors=a.retry_errors, workers=a.workers)
-    bad = [r for r in rows if r.get("error")]
+                    retry_errors=a.retry_errors, workers=a.workers, dentition=a.dentition, dentition_list=listed)
+    refused = [r for r in rows if str(r.get("error") or "").startswith(REFUSED)]
+    bad = [r for r in rows if r.get("error") and r not in refused]
     review = [r for r in rows if not r.get("error") and int(r.get("n_flags") or 0) > 0]
-    print(f"pre-labelled {len(rows) - len(bad)} scans -> {a.out} (summary.csv); "
-          f"flagged for review: {len(review)}; errors: {len(bad)}")
+    print(f"pre-labelled {len(rows) - len(bad) - len(refused)} scans -> {a.out} (summary.csv); "
+          f"flagged for review: {len(review)}; errors: {len(bad)}"
+          + (f"; not pre-labelled, declared mixed or primary dentition: {len(refused)}" if refused else ""))
+
+
+def _read_dentition_list(path) -> dict | None:
+    """The ``--dentition-list`` of prelabel and select (dental-seg G-55); a list with an error stops the command."""
+    from .dentition import read_dentition_list
+
+    if not path:
+        return None
+    try:
+        return read_dentition_list(path)
+    except (OSError, ValueError) as exc:      # the message gives the row, never a scan name
+        print(f"error: {exc}")
+        raise SystemExit(2) from None
 
 
 def _cmd_select(a):
@@ -365,7 +384,8 @@ def _cmd_select(a):
     counts = select_from_files(a.summary, a.out, previous=a.previous, n_train=a.train, n_test=a.test,
                                n_calib=a.calib, test_hard_frac=a.test_hard_frac,
                                max_per_patient=a.max_per_patient, seed=a.seed,
-                               include_base_models=a.include_base_models)
+                               include_base_models=a.include_base_models,
+                               dentition=_read_dentition_list(a.dentition_list))
     print("selection -> " + str(Path(a.out) / "selection.csv") + ": " +
           ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     print(f"  labelling order: {Path(a.out) / 'to_label.txt'}; test patients for 'split --test-list': "
@@ -753,6 +773,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--workers", type=int, default=1,
                    help="parallel processes (CPU cores / 2 is a good start; a GPU is shared)")
     s.add_argument("--no-render", action="store_true")
+    s.add_argument("--dentition", choices=["permanent", "mixed", "primary"],
+                   help="dentition stage declared for every scan of this run (dental-seg G-55): mixed or primary "
+                        "-> not pre-labelled ('refused' row in summary.csv)")
+    s.add_argument("--dentition-list", metavar="CSV",
+                   help="stage per scan: rows 'name,dentition' (anonymised file name, permanent|mixed|primary); "
+                        "a scan the list names takes its stage, the others --dentition")
     add_infer_args(s)
     s.set_defaults(func=_cmd_prelabel)
 
@@ -768,6 +794,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--previous", help="selection.csv of an earlier round: its choices stay")
     s.add_argument("--include-base-models", action="store_true",
                    help="also select closed models with a base")
+    s.add_argument("--dentition-list", metavar="CSV",
+                   help="rows 'name,dentition': scans declared mixed or primary are excluded, also when they were "
+                        "pre-labelled before the list existed (dental-seg G-55)")
     s.add_argument("--seed", type=int, default=42)
     s.set_defaults(func=_cmd_select)
 

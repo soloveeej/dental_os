@@ -43,8 +43,9 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   to new ones in the repository's `docs/history-rewrite-map.txt` (root `CLAUDE.md` rule 10 says how older clones
   recover). K-36 closed.
 - **The user's answers of 13.11:** pod run 2-5 held until P1-01, P1-04 and P1-03 are closed (G-54); children's scans
-  — an input for the dentition stage or age and a flag (G-55, P1-02); `tidy_last_molars` stays on with a review flag
-  whenever it changes the tooth count (G-56, P2-07).
+  — an input for the dentition stage or age and a flag (G-55, P1-02), then: a refusal document for a declared mixed
+  or primary dentition, and the stage only, no age (G-57); `tidy_last_molars` stays on with a review flag whenever it
+  changes the tooth count (G-56, P2-07).
 - **P1-01 — done (already on `main` since 8.11; checked 13.11):** commits 2eeab3b (run 2-1 analysed, D-43…D-45),
   6d5cf6f (CONV-04 v1 in the pipeline, flag `jaw_label_unverified`, G-38), 376c995 (stage 0, D-46…D-54), merge 3066107
   (IDs shifted past main's: the audit's G-36 is G-38 here; G-36 here is the shared anchor date); schema
@@ -64,7 +65,16 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   The two-cue rule was formulated after six misses on the 600 were seen, so every 600-scan jaw result is now
   marked in-sample (conv04.md, thresholds.md T-13, here); T-13 rests on Poseidon3D (34 of 34, run 2-3) and the
   clinic test (not run yet).
-- **Open:** P1-02 (G-55), P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08.
+- **P1-02 — done (D-74, 13.11.2026):** the dentition stage is declared — for a run (`--dentition`) or per scan in a
+  list of rows `name,dentition` (`--dentition-list`). In `dentalseg predict` a scan declared mixed or primary gets a
+  refusal document (`primary_permanent_ambiguous`, deferred `primary_or_supernumerary`, no teeth, no numbers, a row
+  in `refusals.csv`); the network does not run on it. `alignerseg prelabel` gives it no pre-labels, `alignerseg
+  select` leaves it out. A run with nothing declared prints a note. Technician's instruction: `docs/data-protocol.md`
+  §4 and §6, `docs/labeling-guidelines.md`. The audit's "synthetic arch with primary widths" became a synthetic arch
+  declared mixed or primary: nothing reads widths (no sourced thresholds, G-55). Still open as K-38: a child's scan
+  nobody declared is numbered as permanent. For P2-01: H15's mitigation now has this test.
+- **Open:** P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08. **Next: P1-06** (units: auto only µm/m and mm,
+  inch only declared).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution

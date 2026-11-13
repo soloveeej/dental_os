@@ -11,6 +11,8 @@ For every scan under ``input`` (``<ID>_upper.ply``, ``<ID>_lower2.ply`` ... from
                                 numbering margin, crowding and spacing along the arch)
 
 An interrupted run continues where it stopped: scans already in summary.csv are skipped.
+A scan declared mixed or primary dentition (``--dentition`` / ``--dentition-list``, dental-seg G-55) is not
+pre-labelled: its row says "refused: ..." in ``error``, so ``select`` leaves it out.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
+from .dentition import NO_NUMBERS, refusal_reason, stage_of
 from .io import MESH_EXTS, jaw_from_name, load_mesh
 from .numbering import tooth_features
 from .splits import patient_of
@@ -34,6 +37,7 @@ SUMMARY_FIELDS = ["name", "patient", "jaw", "tag", "visit", "n_teeth", "teeth", 
                   "arch_width_mm", "arch_depth_mm", "occlusal_method", "n_faces_raw", "model",
                   "seconds", "error"]
 _OUTPUT_SUFFIXES = ("_segmented", "_labeled", "_preview", "_report")
+REFUSED = "refused: "        # an ``error`` that is a decision, not a failure: a declared mixed or primary dentition
 _TAG = re.compile(r"_((?:upper|lower)(\d*)|unknown\d+)$")
 
 
@@ -173,10 +177,14 @@ def _worker(args):
 def prelabel(input_dir, checkpoint, out_dir, checkpoint_base=None, device: str = "auto",
              infer_cfg=None, render: bool = True, limit: int | None = None,
              only: set | None = None, retry_errors: bool = False, workers: int = 1,
-             summary_name: str = "summary.csv", log=print) -> list[dict]:
+             summary_name: str = "summary.csv", log=print, dentition: str | None = None,
+             dentition_list: dict | None = None) -> list[dict]:
     """Pre-label every scan under ``input_dir``; returns the summary rows written by this run.
     ``workers`` > 1 runs that many processes (each with its own copy of the model; a GPU is
-    shared), for large archives: preparing a 1M-face scan is CPU work of several seconds."""
+    shared), for large archives: preparing a 1M-face scan is CPU work of several seconds.
+    ``dentition`` / ``dentition_list``: the stage declared for every scan / per scan name (G-55); a scan declared
+    mixed or primary gets no pre-labels, only a row with ``error`` "refused: ..." (``--retry-errors`` looks at
+    it again, e.g. after the list changed)."""
     from .export import export_prediction
     from .infer import ModelChooser, Predictor
 
@@ -208,7 +216,8 @@ def prelabel(input_dir, checkpoint, out_dir, checkpoint_base=None, device: str =
         threads = max(1, (os.cpu_count() or n) // n)
         kw = dict(input_dir=str(input_dir), checkpoint=str(checkpoint), out_dir=str(out),
                   checkpoint_base=str(checkpoint_base) if checkpoint_base else None, device=device,
-                  infer_cfg=infer_cfg, render=render, retry_errors=False)
+                  infer_cfg=infer_cfg, render=render, retry_errors=False, dentition=dentition,
+                  dentition_list=dentition_list)
         jobs = [({**kw, "only": {p.stem for p in scans[k::n]}}, k, threads) for k in range(n)]
         log(f"{len(scans)} scans, {n} worker processes x {threads} threads")
         with mp.get_context("spawn").Pool(n) as pool:
@@ -223,6 +232,14 @@ def prelabel(input_dir, checkpoint, out_dir, checkpoint_base=None, device: str =
     for k, f in enumerate(scans, 1):
         name = f.stem
         t0 = time.time()
+        stage = stage_of(name, dentition, dentition_list)
+        if stage in NO_NUMBERS:              # G-55: no numbers for a declared child's dentition, not even as a draft
+            row = {"name": name, "patient": patient_of(name), "jaw": jaw_from_name(name) or "",
+                   "error": REFUSED + refusal_reason(stage), "seconds": 0.0}
+            log(f"[{k}/{len(scans)}] {name}: not pre-labelled, declared {stage} dentition (G-55)")
+            _append(summary_path, row)
+            rows.append(row)
+            continue
         try:
             jaw = jaw_from_name(name)
             if jaw is None:

@@ -96,16 +96,22 @@ def _predictor(a):
 
 
 def cmd_predict(a):
+    import re
+
+    from alignerseg.dentition import stage_of
     from alignerseg.io import MESH_EXTS
 
     from .pipeline import predict_scan
 
-    pred, meta, inference = _predictor(a)
-    _midline_args(a)
-    import re
-
     src = Path(a.input)
     files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix.lower() in MESH_EXTS)
+    try:                                       # a bad list stops the run before the model loads
+        listed = _dentition_list(a, [a.scan_id or f.stem for f in files])
+    except (OSError, ValueError) as exc:
+        print(f"x {exc}")
+        return 2
+    pred, meta, inference = _predictor(a)
+    _midline_args(a)
     unlike = sum(1 for f in files if not re.match(r"^[A-Z0-9]{8}_(upper|lower)\d*$", a.scan_id or f.stem))
     if unlike:
         print(f"note: {unlike} of {len(files)} names do not look like anonymiser IDs (8 capitals/digits + jaw); "
@@ -113,10 +119,13 @@ def cmd_predict(a):
     bad = n_refused = 0
     for k, f in enumerate(files, 1):
         try:
-            doc = predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=a.scan_id if len(files) == 1 else None,
-                               model_meta=meta, config={"units": a.units, "device": a.device, **inference},
+            sid = a.scan_id if len(files) == 1 else None
+            stage = stage_of(sid or f.stem, a.dentition, listed)
+            doc = predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=sid,
+                               model_meta=meta, config={"units": a.units, "device": a.device, **inference,
+                                                        "dentition": stage or "not_declared"},
                                device=a.device,
-                               units=a.units)
+                               units=a.units, dentition=stage)
         except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
             bad += 1
             print(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
@@ -131,6 +140,24 @@ def cmd_predict(a):
     if n_refused:
         print(f"refused: {n_refused} of {len(files)} (logged in {Path(a.out) / 'refusals.csv'})")
     return 1 if bad else 0
+
+
+def _dentition_list(a, names) -> dict:
+    """G-55: the per-scan stages of ``--dentition-list`` (scans it names take its stage; the others ``--dentition``);
+    prints how many scans each stage covers, and a note when no scan has a declared stage."""
+    from alignerseg.dentition import NOT_DECLARED_NOTE, read_dentition_list
+
+    listed = read_dentition_list(a.dentition_list) if getattr(a, "dentition_list", None) else {}
+    if listed:
+        hit = [n for n in names if n in listed]
+        stages = sorted({listed[n] for n in hit})
+        print(f"dentition list: {len(hit)} of {len(names)} scans listed"
+              + (f" ({', '.join(f'{s} {sum(listed[n] == s for n in hit)}' for s in stages)})" if hit else "")
+              + (f"; {len(listed) - len(set(hit))} listed names match no scan of this run"
+                 if len(listed) > len(set(hit)) else ""))
+    if not getattr(a, "dentition", None) and not any(n in listed for n in names):
+        print(f"note: {NOT_DECLARED_NOTE}")
+    return listed
 
 
 def _log_refusals(out_dir, scan_id: str, flags) -> None:
@@ -1122,6 +1149,13 @@ def main(argv=None) -> int:
     s.add_argument("--jaw", choices=["upper", "lower"])
     s.add_argument("--scan-id", help="anonymised ID_upper / ID_lower (single file only)")
     s.add_argument("--units", default="auto", choices=["auto", "mm", "cm", "inch", "um", "m"])
+    s.add_argument("--dentition", choices=["permanent", "mixed", "primary"],
+                   help="the dentition stage the technician or doctor declares for every scan of this run (G-55): "
+                        "mixed or primary -> a refusal document flagged primary_permanent_ambiguous and deferred, "
+                        "no numbers; not declared -> numbered as a permanent dentition (declare children's scans)")
+    s.add_argument("--dentition-list", metavar="CSV",
+                   help="the stage per scan: rows 'name,dentition' (anonymised file name, permanent|mixed|primary); "
+                        "a scan the list names takes its stage, the others --dentition (G-55)")
     model_args(s, tta_default="auto")           # the product path: mirror augmentation where adopted (G-48)
     s.add_argument("--midline-pass", choices=["incisor_contact", "central_area_median"],
                    help="D-44: re-centre the frame on the dental midline and predict again (off by default)")

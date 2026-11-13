@@ -18,6 +18,8 @@ from pathlib import Path
 import numpy as np
 
 from alignerseg.anonymize import scan_stats
+from alignerseg.dentition import NO_NUMBERS, refusal_reason
+from alignerseg.dentition import STAGES as DENTITION_STAGES
 from alignerseg.io import load_mesh
 
 from . import conventions as cv
@@ -178,23 +180,30 @@ def model_info(predictor, checkpoint) -> dict:
 
 
 def refusal(scan_id: str, jaw: str, V, F, reason: str, code: str, input_sha256: str, mesh_format: str,
-            welded: bool, units_null_reason: str = "not_applicable") -> dict:
+            welded: bool, units_null_reason: str = "not_applicable", deferred_reason: str | None = None) -> dict:
     """A valid 2.0 document that says why the scan was not processed (NFR-21: flags never abort)."""
     labels = np.full(len(V), cv.UNKNOWN, dtype=np.int64)
     flag = {"code": code, "target": "scan", "severity": "refuse", "reason": reason[:300]}
     return dm.build(scan_id=scan_id, jaw=jaw, V=V, F=np.asarray(F, dtype=np.int64).reshape(-1, 3), labels=labels,
                     status="auto", flags=[flag], input_sha256=input_sha256, mesh_format=mesh_format,
-                    welded=welded, units=None, scale_to_mm=None, units_null_reason=units_null_reason)
+                    welded=welded, units=None, scale_to_mm=None, units_null_reason=units_null_reason,
+                    deferred_reason=deferred_reason)
 
 
 def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str | None = None,
                  model_meta: dict | None = None, config: dict | None = None, device: str = "cpu",
-                 units: str = "auto", keep_result: bool = False) -> dict:
+                 units: str = "auto", keep_result: bool = False, dentition: str | None = None) -> dict:
     """Segment one scan and write ``<scan_id>.json`` (2.0) and ``<scan_id>.v1.json``; returns the 2.0 document.
 
     ``units``: "auto" (detect, refuse when ambiguous) or a declared unit (mm, cm, inch, um, m).
     ``keep_result``: the returned document (never the written one) also carries the prediction (``_result``) and
-    the chosen pose (``_pose``), for numbering records (stage 4)."""
+    the chosen pose (``_pose``), for numbering records (stage 4).
+    ``dentition``: the stage the technician or doctor declared (G-55, audit P1-02) - "permanent", "mixed",
+    "primary", or None when not given. A mixed or primary dentition gets a refusal document flagged
+    ``primary_permanent_ambiguous`` and deferred (``primary_or_supernumerary``), with no teeth and no numbers: the
+    network knows permanent teeth only and would number a primary tooth as the permanent one of its position."""
+    if dentition not in (None, *DENTITION_STAGES):
+        raise ValueError(f"dentition must be one of {DENTITION_STAGES} or not given, not {dentition!r}")
     mesh_path = Path(mesh_path)
     t0 = time.time()
     scan_id = scan_id or mesh_path.stem
@@ -214,6 +223,11 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
         doc = refusal(scan_id, jaw, mesh.vertices, mesh.faces,
                       f"{nf} faces is outside {FACE_RANGE[0]}-{FACE_RANGE[1]} (IN-07, D-13)",
                       "face_count_out_of_range", sha, fmt, welded)
+        dm.write(doc, out_dir)
+        return doc
+    if dentition in NO_NUMBERS:      # G-55: deferred, as the labeller's tag "deferred" defers primary teeth
+        doc = refusal(scan_id, jaw, mesh.vertices, mesh.faces, refusal_reason(dentition),
+                      "primary_permanent_ambiguous", sha, fmt, welded, deferred_reason="primary_or_supernumerary")
         dm.write(doc, out_dir)
         return doc
     ud = detect_units(mesh.vertices) if units == "auto" else declared(units, mesh.vertices)

@@ -9,7 +9,9 @@
   inside each stratum the most different scans first (farthest point sampling). At most
   ``max_per_patient`` scans per patient.
 * **calib** (default 10, part of train): labelled by two technicians to measure agreement.
-* **excluded**: failed pre-labelling, very few teeth (partial scans), models with a base.
+* **excluded**: failed pre-labelling, very few teeth (partial scans), models with a base, and scans declared
+  mixed or primary dentition (``dentition``, dental-seg G-55: no automatic numbers for them, deferred as the
+  labelling guidelines defer primary teeth).
 * **pool**: everything else, for later rounds (``previous`` keeps earlier choices fixed).
 
 The hard-case signals come from the model's own pre-labels, so they are proxies: the technician
@@ -23,7 +25,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .prelabel import read_summary
+from .dentition import NO_NUMBERS
+from .prelabel import REFUSED, read_summary
 
 SELECTION_FIELDS = ["order", "name", "patient", "jaw", "tag", "visit", "subset", "calib", "stratum",
                     "hard_score", "reasons", "n_teeth", "missing", "min_conf", "n_flags",
@@ -143,7 +146,7 @@ def _allocate(sizes: dict, weights: dict, total: int) -> dict:
 def select_scans(summary_rows: list[dict], n_train: int = 200, n_test: int = 36, n_calib: int = 10,
                  test_hard_frac: float = 0.7, max_per_patient: int = 2, seed: int = 42,
                  previous: list[dict] | None = None, include_base_models: bool = False,
-                 max_test_frac: float = 0.25) -> list[dict]:
+                 max_test_frac: float = 0.25, dentition: dict | None = None) -> list[dict]:
     rng = np.random.default_rng(seed)
     rows = [dict(r) for r in summary_rows]
     for r in rows:
@@ -155,7 +158,12 @@ def select_scans(summary_rows: list[dict], n_train: int = 200, n_test: int = 36,
     usable = []
     for r in rows:
         why = ""
-        if r.get("error"):
+        stage = (dentition or {}).get(r["name"])
+        if stage in NO_NUMBERS:
+            why = f"declared {stage} dentition (G-55): no automatic numbers, deferred"
+        elif str(r.get("error") or "").startswith(REFUSED):
+            why = r["error"][:80]
+        elif r.get("error"):
             why = f"pre-labelling failed: {r['error'][:80]}"
         elif _f(r, "n_teeth", 0) < 6:
             why = f"only {r.get('n_teeth')} teeth found: partial scan?"

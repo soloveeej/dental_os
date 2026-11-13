@@ -74,3 +74,22 @@ def test_test_set_never_takes_a_small_pool_whole():
     test_p = {r["patient"] for r in sel if r["subset"] == "test"}
     assert 1 <= len(test_p) <= 2                                   # 25% of the patients at most
     assert any(r["subset"] == "train" for r in sel)
+
+
+def test_declared_mixed_or_primary_dentition_is_excluded():
+    """dental-seg G-55 (audit P1-02): a scan declared mixed or primary is never selected for labelling - neither one
+    pre-labelled before the list existed nor one that prelabel refused."""
+    from alignerseg.dentition import refusal_reason
+    from alignerseg.prelabel import REFUSED
+
+    rows = _summary(n_patients=20, seed=5)
+    kid = next(r for r in rows if r["name"].endswith("_lower") and not r.get("error"))
+    refused = {"name": "P9999999_upper", "patient": "P9999999", "jaw": "upper",
+               "error": REFUSED + refusal_reason("primary")}
+    sel = select_scans(rows + [refused], n_train=20, n_test=6, n_calib=2, dentition={kid["name"]: "mixed"})
+    by = {r["name"]: r for r in sel}
+    assert by[kid["name"]]["subset"] == "excluded"
+    assert by[kid["name"]]["reasons"].startswith("declared mixed dentition (G-55)")
+    assert by["P9999999_upper"]["subset"] == "excluded"
+    assert by["P9999999_upper"]["reasons"].startswith("refused: declared primary dentition")
+    assert by["BROKEN01_upper"]["reasons"].startswith("pre-labelling failed")        # a failure is still a failure

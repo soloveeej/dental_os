@@ -1333,3 +1333,39 @@ The other option was to turn it off until the EC-02 test, which would change tee
 - **Already in place (audit acceptance):** `src/dentalseg/data/jawcheck_v1.json` holds the rule (`two-cue-v1`), the
   thresholds (t_conflict 0.5, t_verified 0.5, safety 0.02, with the out-of-fold margins) and the training list's
   sha256 (1165 scans: 597 upper, 568 lower; 5 folds by patient). No model change.
+
+### G-57 Children's scans: a refusal document for a declared mixed or primary dentition; the stage only (user's answers, 13.11.2026)
+Decision (the user chose the recommended option in both questions) for G-55: a scan declared mixed or primary
+dentition gets a refusal document - no teeth and no numbers - rather than numbers under a review flag; the input is
+the dentition stage only, not the age (taking an age would need a rule from age to stage, and none is given).
+
+### D-74 The declared dentition stage: a refusal document, per run or per scan (audit P1-02; G-55, G-57)
+- **Found (audit P1-02):** on a child's scan the networks number a primary tooth as the permanent one of its
+  position (55 as 15), with high confidence and no flag: Teeth3DS+ has no primary codes and labels primary molars as
+  premolar positions (PED-07), the flag `primary_permanent_ambiguous` was in the schema but nothing raised it, and no
+  input said that the patient was a child.
+- **Now:**
+  - `alignerseg.dentition`: the stages `permanent`, `mixed`, `primary`; a list of rows `name,dentition` (the
+    anonymised scan name, with or without its extension; comma or semicolon; Excel's BOM); its errors give the row,
+    never the name.
+  - `dentalseg predict --dentition STAGE` (every scan of the run) or `--dentition-list CSV` (per scan; the list wins
+    for the scans it names): a scan declared mixed or primary gets a refusal document - flag
+    `primary_permanent_ambiguous`, severity `refuse`; deferred with the reason `primary_or_supernumerary`, as the
+    labeller's tag «відкласти» already defers primary teeth; no teeth; every vertex 255 (99 in v1) - and a row in
+    `refusals.csv`. The network does not run on it. On a numbered scan the stage enters the document's config
+    (`not_declared` when there is none). A run in which no scan has a declared stage prints a note; a list with an
+    error stops the run before the model loads (exit 2).
+  - `alignerseg prelabel --dentition | --dentition-list`: such a scan gets no pre-labels, only a summary row whose
+    `error` reads "refused: declared ... dentition" (summary.csv keeps its columns); `--retry-errors` looks at it
+    again after the list changes. `alignerseg select --dentition-list` leaves declared scans out also when the model
+    pre-labelled them before the list existed; refused rows are always left out.
+  - The technician's instruction: `docs/data-protocol.md` §4 and §6, `docs/labeling-guidelines.md`.
+- **The acceptance, adapted:** the audit asked for "a synthetic arch with primary widths -> flag". Under G-55 nothing
+  reads widths (a width cue needs thresholds from a source; none is invented), so the flag follows the declaration:
+  the tests declare a synthetic arch mixed or primary and pin that an undeclared one is numbered as before
+  (`tests/dentalseg/test_ds_dentition.py`, `tests/test_dentition.py`, `tests/test_selection.py`).
+- **Not closed (K-38):** a child's scan that nobody declared is still numbered as a permanent dentition. In labelling
+  the guidelines' «відкласти» catches it; in `dentalseg predict` nothing does. An automatic cue (arch size, tooth
+  count, crown widths at positions 4-5) needs thresholds from a source and the user's decision.
+- **Interfaces:** optional arguments only; `predict_scan(..., dentition=None)`, `prelabel(..., dentition=None,
+  dentition_list=None)` and `select_scans(..., dentition=None)` behave as before when they are not given.

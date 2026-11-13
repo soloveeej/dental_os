@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P1-02: children's scans, the declared dentition stage (D-74, G-55, G-57; 13.11.2026)
+
+- **`alignerseg.dentition`:** the stages `permanent`, `mixed`, `primary` and the list of rows `name,dentition` (comma
+  or semicolon, Excel's BOM; errors give the row, never the name).
+- **`dentalseg predict --dentition STAGE | --dentition-list CSV`:** a scan declared mixed or primary gets a refusal
+  document - `primary_permanent_ambiguous` (refuse), deferred `primary_or_supernumerary`, no teeth, no numbers - and
+  a row in `refusals.csv`; the network does not run on it. `predict_scan(..., dentition=)`; the stage enters the
+  config of a numbered document; a run with nothing declared prints a note; a bad list exits 2 before the model
+  loads.
+- **`alignerseg prelabel --dentition | --dentition-list`:** no pre-labels for such a scan, a "refused: ..." row in
+  `summary.csv` (same columns); **`alignerseg select --dentition-list`** leaves declared scans out, also those
+  pre-labelled before the list existed.
+- **Technician's instruction:** `docs/data-protocol.md` §4 and §6, `docs/labeling-guidelines.md`; `docs/cli.md`;
+  K-38 (an undeclared child's scan is still numbered as permanent); IN-22 noted.
+- **Tests:** `tests/dentalseg/test_ds_dentition.py` (8), `tests/test_dentition.py` (9), `tests/test_selection.py`
+  (+1).
+
 ## 0.2.0.dev0 — audit P1-03: the jaw rule's results on the 600 marked in-sample (D-73; 13.11.2026)
 
 - **Documents only, no model change:** every jaw result on the 600 official test scans (runs 2-1 to 2-5) is marked
