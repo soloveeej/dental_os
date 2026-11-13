@@ -215,15 +215,20 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     scan_id = scan_id or mesh_path.stem
     dm.check_scan_id(scan_id)
     m = dm.SCAN_ID_RE.match(scan_id)
-    jaw = jaw or m.group(1)
-    if jaw != m.group(1):
-        # two statements of the jaw disagree before any geometry is seen: refused, so that the document's jaw is
-        # never a guess (the geometry check, CONV-04, then tests the one name that remains)
-        raise ValueError(f"the jaw given ({jaw}) contradicts the scan id ({m.group(1)}): fix the name or the jaw")
+    jaw_given, jaw = jaw, m.group(1)
     fmt = mesh_path.suffix.lower().lstrip(".")
     mesh = load_mesh(mesh_path)
     welded = fmt == "stl"
     sha = dm.sha256_file(mesh_path)
+    if jaw_given is not None and jaw_given != jaw:
+        # two statements of the jaw disagree before any geometry is seen: a refusal document (audit P1-05, G-58;
+        # NFR-21: never an exception), so that the document's jaw is never a guess - it keeps the scan id's (R21);
+        # the geometry check (CONV-04) tests the one name that remains once the user fixes the other
+        doc = refusal(scan_id, jaw, mesh.vertices, mesh.faces,
+                      f"the jaw given ({jaw_given}) contradicts the scan id ({jaw}): fix the name or the jaw",
+                      "jaw_label_conflict", sha, fmt, welded)
+        dm.write(doc, out_dir)
+        return doc
     nf = len(mesh.faces)
     if not FACE_RANGE[0] <= nf <= FACE_RANGE[1]:
         doc = refusal(scan_id, jaw, mesh.vertices, mesh.faces,

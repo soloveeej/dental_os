@@ -1492,3 +1492,32 @@ the dentition stage only, not the age (taking an age would need a rule from age 
   the other way: a planted unknown decision, answer, known issue, missing test file and unknown status each fail the
   build.
 - **When:** the register is refreshed at every gate (the docstring says so), with the gate's evidence.
+
+### G-58 An unverified jaw keeps the review flag; a contradicting --jaw gets a refusal document (user's answer Л-2, 13.11.2026)
+Decision (the user chose the recommended option) for audit P1-05: a jaw the rule cannot verify keeps the review flag
+`jaw_label_unverified` and its numbers (≈ 4.5 % of correctly named scans go to review: 28 of the 600 on
+teeth3ds_v1's predictions, in-sample for the rule); a `--jaw` that contradicts the scan id becomes a refusal document
+instead of an exception. The other option was a refusal document for every unverified jaw.
+
+### G-59 The side check on 5–10 clinic scans with the clinician's dental chart, on the Mac (user's answer Л-3, 13.11.2026)
+Decision (the user chose the recommended option) for audit P2-05: the clinician checks the side of one-sided features
+(a missing tooth, an implant, a crown) from the patients' dental charts against the numbers the model put on 5–10
+anonymised clinic scans; everything stays on the clinic Mac and only the table of anonymised scan names and FDI codes
+comes to the chat. Procedure: `docs/phase2/side_check_clinic_uk.md`. One opposite side stops the work until it is
+explained (H02). The other options were Poseidon3D only, or no independent check.
+
+### G-60 No children among the clinic scans selected for the test and calibration (user's answer, 13.11.2026)
+The user states that none of the 30 test and 10 calibration scans selected on 29.10.2026 has a mixed or primary
+dentition, so the selection stays (D-74 would leave declared scans out) and the technician may start with
+`batch_00_calib` (G-35).
+
+### D-82 A --jaw that contradicts the scan id gets a refusal document (audit P1-05; G-58)
+- **Found (audit P1-05):** `predict_scan` raised an exception when the stated jaw contradicted the scan id, against
+  NFR-21 (a refusal is a document, never an exception).
+- **Now:** the scan gets a refusal document - flag `jaw_label_conflict`, severity `refuse`, the reason naming both
+  statements; no teeth, every vertex 255; the document keeps the scan id's jaw (R21), so its jaw is never a guess; a
+  row in `refusals.csv` through `dentalseg predict`. The model does not run. An unverifiable jaw keeps the review
+  flag `jaw_label_unverified` (G-58).
+- **The audit's acceptance:** the test (`tests/dentalseg/test_ds_pipeline.py`,
+  `test_a_jaw_that_contradicts_the_scan_id_gets_a_refusal_document`); T-13 on lists the rule has not seen:
+  Poseidon3D 34 of 34 swaps flagged (run 2-3), the clinic test not run yet (stage 6).

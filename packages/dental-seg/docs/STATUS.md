@@ -96,8 +96,21 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 - **P2-01 — done (D-81, 13.11.2026):** the risk register has statuses with evidence (open 27, mitigated 12, closed 3;
   none verified on real data yet), H15 and P02 brought up to date, new P17 and P18; `build_docs.py` checks the
   evidence and prints the count per status. Refreshed at every gate from now on.
-- **Open:** P1-05 (after Л-2), P2-05, P2-06, P2-08…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
-  **Next:** the human part of Phase 2 (G-35), step 10 of the audit order.
+- **The user's answers of 13.11, second round:** Л-2 — an unverifiable jaw keeps the review flag, a contradicting
+  `--jaw` gets a refusal document (G-58); Л-3 — the side check on 5–10 clinic scans with the clinician's dental
+  chart, on the Mac (G-59); no children among the 30 test and 10 calibration scans of 29.10, so the selection stays
+  (G-60).
+- **P1-05 — done (D-82, 13.11.2026):** a `--jaw` that contradicts the scan id gets a refusal document
+  (`jaw_label_conflict`, refuse), no longer an exception; T-13 on unseen lists: Poseidon3D 34 of 34, the clinic test
+  not run yet.
+- **Step 10, the human part of Phase 2 (G-35), with what each person does:**
+  - two annotators label `batch_00_calib` independently (T-23 noise floor) - `docs/data-protocol.md` §6–7;
+  - the technician labels the 30 test scans (`batch_01`, `batch_02`), then the clinician reviews them (status
+    `reviewed`; K-08) - the clinic test (stage 6) waits for this;
+  - the clinician's side check on 5–10 scans with dental charts (G-59): `docs/phase2/side_check_clinic_uk.md`; it
+    closes P2-05;
+  - the batches of 29.10 stay as they are (G-60). Children's scans from now on: `dentition.csv` (D-74).
+- **Open:** P2-05 (the side check), P2-06, P2-08…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
@@ -343,8 +356,9 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
 
 ## Next step
 0. The audit fixes (section above): steps 1–9 of the user's order are done (13.11.2026: P0-01, P1-01, P1-04, P1-03,
-   P1-02, P1-06, P1-07 with the determinism and EC-02 tests, P2-02, P2-03, P2-01). Next: step 10, the human part of
-   Phase 2 (G-35), and the user's answers Л-2 (P1-05) and Л-3 (P2-05); then the remaining P2 and P3 findings.
+   P1-02, P1-06, P1-07 with the determinism and EC-02 tests, P2-02, P2-03, P2-01), and P1-05 after the answer Л-2
+   (G-58). Step 10, the human part of Phase 2 (G-35), is with the people named in the section above; the side check
+   (G-59) closes P2-05. Then the remaining P2 and P3 findings.
 1. Stage 4 on CPU (G-50):
    - the partial cue of D-69: done in code (measured and recorded, no thresholds); its calibration on full and
      cropped training scans (`partial-cues`) and the records of the 600 and EC-18 with the cues run on the pod; the

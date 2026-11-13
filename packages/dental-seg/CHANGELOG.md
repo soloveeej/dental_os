@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P1-05: a contradicting --jaw gets a refusal document; the clinic side check (D-82, G-58…G-60; 13.11.2026)
+
+- **`predict_scan`:** a `--jaw` that contradicts the scan id gets a refusal document (`jaw_label_conflict`, severity
+  refuse; the scan id's jaw kept) instead of an exception; an unverifiable jaw keeps its review flag (G-58).
+- **`docs/phase2/side_check_clinic_uk.md`:** the clinician's side check on 5–10 clinic scans with dental charts (G-59).
+- **Tests:** `test_a_jaw_that_contradicts_the_scan_id_gets_a_refusal_document`.
+
 ## 0.2.0.dev0 — audit P2-01: the risk register refreshed (D-81; 13.11.2026)
 
 - **`docs/phase0/tools/riskdata.py`:** statuses open / mitigated / verified / closed with an `evidence` column; 12

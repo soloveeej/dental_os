@@ -193,7 +193,18 @@ def test_scan_id_must_be_anonymised_and_agree_with_the_jaw(jaw, tmp_path):
     save_ply(raw, V, F)
     with pytest.raises(ValueError, match="anonymised"):
         pl.predict_scan(m, raw, tmp_path)
-    with pytest.raises(ValueError, match="contradicts"):
-        pl.predict_scan(m, d / "AAAAAAAA_lower.ply", tmp_path, jaw="upper")
     doc = pl.predict_scan(m, raw, tmp_path, scan_id="BBBBBBBB_lower")
     assert doc["scan_id"] == "BBBBBBBB_lower" and m.calls == ["as_estimated"]
+
+
+def test_a_jaw_that_contradicts_the_scan_id_gets_a_refusal_document(jaw, tmp_path):
+    """Audit P1-05 (G-58): a refusal document, not an exception (NFR-21); the model never runs."""
+    d, V, F, fdi = jaw
+    m = FakeModel(V, F, fdi, {"as_estimated": 0.9})
+    doc = pl.predict_scan(m, d / "AAAAAAAA_lower.ply", tmp_path, jaw="upper")
+    assert m.calls == [] and validate(doc)[0] == []
+    assert doc["jaw"] == "lower" and doc["teeth"] == [] and set(doc["labels"]) == {255}     # the scan id's jaw (R21)
+    (flag,) = [f for f in doc["quality"]["flags"] if f["severity"] == "refuse"]
+    assert flag["code"] == "jaw_label_conflict"
+    assert "jaw given (upper) contradicts the scan id (lower)" in flag["reason"]
+    assert (tmp_path / "AAAAAAAA_lower.json").exists() and (tmp_path / "AAAAAAAA_lower.v1.json").exists()

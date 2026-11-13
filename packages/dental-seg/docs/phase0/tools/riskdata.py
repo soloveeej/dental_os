@@ -196,8 +196,8 @@ REFRESH = {
     "H03": ("mitigated", "CONV-04 v1 in the pipeline (G-38): a flag for a jaw conflict or an unverifiable jaw, never a "
                          "renumbering (tests/dentalseg/test_ds_gate_decisions.py); Poseidon3D 34 of 34 swapped names "
                          "flagged, no false conflict (run 2-3); the 600 are in-sample for the rule (D-73); clinic test not "
-                         "run; a --jaw that contradicts the scan id still stops with an error, not a document (audit "
-                         "P1-05, open)"),
+                         "run; an unverifiable jaw keeps the review flag (G-58); a --jaw that contradicts the scan id "
+                         "gets a refusal document (D-82, tests/dentalseg/test_ds_pipeline.py)"),
     "H04": ("mitigated", "the size gives mm, um and m only, cm and inch are refused until stated (D-75, G-20); "
                          "tests/dentalseg/test_ds_units.py: never a wrong unit at any size; every rescale or stated "
                          "unit flagged (R24)"),
