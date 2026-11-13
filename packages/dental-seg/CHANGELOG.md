@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P2-02: the model that labelled the scan in its provenance (D-79; 13.11.2026)
+
+- **`predict_scan(..., model_metas=)`:** with a model chooser (`--checkpoint-base`), `provenance.model` is the model
+  the report names for the scan (name, sha256, licence note); `dentalseg predict` and `edge-suite` pass the notes.
+- **Tests:** `tests/dentalseg/test_ds_provenance.py` (4).
+
 ## 0.2.0.dev0 — audit P2-07 / G-56: a review flag whenever tidy_last_molars takes a tooth away; the EC-02 test (D-78; 13.11.2026)
 
 - **`alignerseg.postprocess.tidy_flags`:** one flag text per tidied scan ("last molars tidied (38 -> 37): the tooth

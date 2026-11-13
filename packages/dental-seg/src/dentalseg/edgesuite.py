@@ -346,7 +346,7 @@ def judge(case: Case, doc: dict, base_doc: dict | None = None) -> dict:
 
 # ----------------------------------------------------------------------------------------------- running and scoring
 def run_cases(cases: list[Case], model, out_dir, base_scans: dict | None = None, model_meta=None, log=print,
-              export=None, route: str = "") -> list[dict]:
+              export=None, route: str = "", model_metas: dict | None = None) -> list[dict]:
     """Every case through ``pipeline.predict_scan``; base scans (name -> Scan) run first where a check is relative.
     ``export``: a ``numbering2.RecordWriter`` that gets a numbering record of every base run and case (stage 4)."""
     from alignerseg.io import save_ply
@@ -362,7 +362,7 @@ def run_cases(cases: list[Case], model, out_dir, base_scans: dict | None = None,
         save_ply(p, V, F)
         try:
             doc = predict_scan(model, p, out / "docs", scan_id=case_id, model_meta=model_meta, units=units,
-                               keep_result=export is not None)
+                               keep_result=export is not None, model_metas=model_metas)
             return doc, ""
         except Exception as exc:  # noqa: BLE001 - recorded as a silent failure
             return None, f"{type(exc).__name__}: {exc}"[:300] + " | " + traceback.format_exc(limit=1).strip()[-200:]

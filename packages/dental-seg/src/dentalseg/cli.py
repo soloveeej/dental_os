@@ -65,7 +65,9 @@ def _infer_config(a, sha256: str | None = None):
 
 def _predictor(a):
     """The predictor, its model note for the documents, and the inference options as resolved per model
-    (``{"tta_mirror": bool, "tta_mirror_base": bool | None}``)."""
+    (``{"tta_mirror": bool, "tta_mirror_base": bool | None}``). With ``--checkpoint-base`` the chooser also carries
+    the note of each model by the name it reports (``model_metas``; audit P2-02: a document names the model that
+    labelled its scan)."""
     from alignerseg.infer import ModelChooser, Predictor
 
     from .document import sha256_file
@@ -79,9 +81,12 @@ def _predictor(a):
                  "refine_full": bool(cfg.refine_full), "refine_lam": float(cfg.refine_lam), "band_mm": float(cfg.band_mm)}
     if getattr(a, "checkpoint_base", None):
         cfg_base = _infer_config(a, sha256_file(a.checkpoint_base))
-        pred = ModelChooser(pred, Predictor(a.checkpoint_base, device=a.device, cfg=cfg_base),
-                            (Path(a.checkpoint).stem, Path(a.checkpoint_base).stem))
-        meta["name"] = f"{meta['name']}+{Path(a.checkpoint_base).stem}"
+        base = Predictor(a.checkpoint_base, device=a.device, cfg=cfg_base)
+        names = (Path(a.checkpoint).stem, Path(a.checkpoint_base).stem)
+        metas = {names[0]: dict(meta), names[1]: model_info(base, a.checkpoint_base)}
+        pred = ModelChooser(pred, base, names)
+        pred.model_metas = metas
+        meta["name"] = f"{meta['name']}+{names[1]}"         # only when a report names no model
         inference["tta_mirror_base"] = bool(cfg_base.tta_mirror)
     if getattr(a, "refiner", None):          # candidate A: stage 1 + the crop refiner
         from .cand_a import TwoStagePredictor
@@ -91,7 +96,7 @@ def _predictor(a):
         meta = {"name": f"{meta['name']}+{Path(a.refiner).stem}",
                 "sha256": sha256_file(a.refiner),
                 "licence_note": f"stage 1 {Path(a.checkpoint).stem} ({meta['sha256'][:12]}): {meta['licence_note']} | "
-                                f"refiner: {note}"[:1000]}
+                                f"refiner: {note}"[:1000]}       # the refiner's combined note: every scan
     return pred, meta, inference
 
 
@@ -125,7 +130,7 @@ def cmd_predict(a):
                                model_meta=meta, config={"units": a.units, "device": a.device, **inference,
                                                         "dentition": stage or "not_declared"},
                                device=a.device,
-                               units=a.units, dentition=stage)
+                               units=a.units, dentition=stage, model_metas=getattr(pred, "model_metas", None))
         except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
             bad += 1
             print(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
@@ -810,6 +815,7 @@ def cmd_edge_suite(a):
         writer = RecordWriter(a.export_numbering)
     try:
         rows = es.run_cases(cases, pred, a.out, base_scans=need, model_meta=meta, export=writer,
+                            model_metas=getattr(pred, "model_metas", None),
                             route=a.route or Path(a.checkpoint).stem)
     finally:
         if writer is not None:

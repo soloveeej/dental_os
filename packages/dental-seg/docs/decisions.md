@@ -1439,3 +1439,16 @@ the dentition stage only, not the age (taking an age would need a rule from age 
   (code @ cde830b) predates this: its review counts do not include the flag. EC-02's real slices are scored by the
   edge-case suite on a pod; on synthetic arches nothing is scored.
 - **Not changed:** the thresholds (K-39) - recorded, not re-derived.
+
+### D-79 With two models, a document names the model that labelled its scan (audit P2-02)
+- **Found (audit P2-02, X11):** with `--checkpoint-base` the document's `provenance.model` carried the name
+  "teeth3ds_v1+main_v1" and the sha256 of the first model only, so a closed model labelled by main_v1 carried
+  teeth3ds_v1's hash; which model had worked (`report.model`) was not written anywhere.
+- **Now:** `_predictor` gives the chooser the note of each model by the name it reports (`model_metas`: name,
+  sha256, licence note); `predict_scan(..., model_metas=)` puts into `provenance.model` the model the report names
+  for this scan - `dentalseg predict` and `edge-suite` pass them. The combined note stays only for a report that
+  names no model, and for candidate A's refiner (its note covers both stages). No schema change.
+- **Checked:** `tests/dentalseg/test_ds_provenance.py` - with stand-in models, the document names the model its
+  report names (either one) and keeps the note given when the report names none; through `dentalseg predict` with
+  teeth3ds_v1 and main_v1, a synthetic closed model with a base carries main_v1's name and sha256 and an open
+  scan teeth3ds_v1's.

@@ -192,7 +192,8 @@ def refusal(scan_id: str, jaw: str, V, F, reason: str, code: str, input_sha256: 
 
 def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str | None = None,
                  model_meta: dict | None = None, config: dict | None = None, device: str = "cpu",
-                 units: str = "auto", keep_result: bool = False, dentition: str | None = None) -> dict:
+                 units: str = "auto", keep_result: bool = False, dentition: str | None = None,
+                 model_metas: dict | None = None) -> dict:
     """Segment one scan and write ``<scan_id>.json`` (2.0) and ``<scan_id>.v1.json``; returns the 2.0 document.
 
     ``units``: "auto" (detect, refuse when ambiguous) or a declared unit (mm, cm, inch, um, m).
@@ -201,7 +202,10 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     ``dentition``: the stage the technician or doctor declared (G-55, audit P1-02) - "permanent", "mixed",
     "primary", or None when not given. A mixed or primary dentition gets a refusal document flagged
     ``primary_permanent_ambiguous`` and deferred (``primary_or_supernumerary``), with no teeth and no numbers: the
-    network knows permanent teeth only and would number a primary tooth as the permanent one of its position."""
+    network knows permanent teeth only and would number a primary tooth as the permanent one of its position.
+    ``model_metas``: the note of each model by name, for a predictor that picks one per scan (``ModelChooser``,
+    ``--checkpoint-base``); the document's ``provenance.model`` is then the model that labelled this scan, as its
+    report names it (audit P2-02), and ``model_meta`` is kept only when the report names none."""
     if dentition not in (None, *DENTITION_STAGES):
         raise ValueError(f"dentition must be one of {DENTITION_STAGES} or not given, not {dentition!r}")
     mesh_path = Path(mesh_path)
@@ -239,6 +243,9 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     V = mesh.vertices * ud.scale_to_mm
     insp = inspect_mesh(V, mesh.faces)         # IN-11 / EC-23: defects logged, winding repaired, nothing deleted
     res, n_poses, uncertain, chosen = predict_with_candidates(model, V, insp.faces, jaw, scan_id)
+    used = (res.get("report") or {}).get("model")
+    if model_metas and used in model_metas:    # P2-02: the model that labelled this scan, not the first one given
+        model_meta = model_metas[used]
     labels = np.asarray(res["labels"], dtype=np.int64).copy()
     if len(insp.unlabelled):                   # floating pieces and vertices on no face: not labelled
         labels[insp.unlabelled] = 255
