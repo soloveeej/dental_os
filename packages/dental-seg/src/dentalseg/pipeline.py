@@ -181,13 +181,15 @@ def model_info(predictor, checkpoint) -> dict:
 
 def refusal(scan_id: str, jaw: str, V, F, reason: str, code: str, input_sha256: str, mesh_format: str,
             welded: bool, units_null_reason: str = "not_applicable", deferred_reason: str | None = None) -> dict:
-    """A valid 2.0 document that says why the scan was not processed (NFR-21: flags never abort)."""
+    """A valid 2.0 document that says why the scan was not processed (NFR-21: flags never abort). Nothing of the
+    mesh or the scene is measured for it: components, repairs, scene type and partial are null, not applicable
+    (audit P2-03)."""
     labels = np.full(len(V), cv.UNKNOWN, dtype=np.int64)
     flag = {"code": code, "target": "scan", "severity": "refuse", "reason": reason[:300]}
     return dm.build(scan_id=scan_id, jaw=jaw, V=V, F=np.asarray(F, dtype=np.int64).reshape(-1, 3), labels=labels,
                     status="auto", flags=[flag], input_sha256=input_sha256, mesh_format=mesh_format,
                     welded=welded, units=None, scale_to_mm=None, units_null_reason=units_null_reason,
-                    deferred_reason=deferred_reason)
+                    deferred_reason=deferred_reason, unmeasured="not_applicable")
 
 
 def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str | None = None,

@@ -1452,3 +1452,22 @@ the dentition stage only, not the age (taking an age would need a rule from age 
   report names (either one) and keeps the note given when the report names none; through `dentalseg predict` with
   teeth3ds_v1 and main_v1, a synthetic closed model with a base carries main_v1's name and sha256 and an open
   scan teeth3ds_v1's.
+
+### D-80 A document claims nothing it did not measure: components, repairs, scene type and partial (audit P2-03; schema draft 4)
+- **Found (audit P2-03, X12, at eaad433):** `document.build` wrote `mesh.components = {count: 1, dropped: []}`,
+  `quality.repairs = []` and `scene.scene_type = "open_scan"` (with `partial = false`) whatever the mesh.
+- **Already done after eaad433 (rule 2 of the task):** the product path measures components and repairs since D-49
+  (commit 376c995: `dentalseg.repair.inspect_mesh`; `tests/dentalseg/test_ds_repair.py` - a floating piece gives
+  `components.count` 2 and one dropped piece) and classifies the scene (`ingest.classify_scene`).
+- **What was left, now fixed:** the documents that measure nothing of the mesh or the scene still made those claims -
+  every refusal (face count, units, a declared mixed or primary dentition) and every import of labels (`from_v1`,
+  `import-v1`). `document.build` now writes `components`, `repairs`, `scene_type` and `partial` null when the caller
+  did not measure them, with the reason the caller gives: a refusal `not_applicable`, an import
+  `not_implemented_in_this_version` (the default). Schema `2.0.0-draft.4` allows these nulls (`build_schema.py`;
+  `document.SCHEMA_DRAFT`); R09 needs the reason, and three new invalid examples (I36-I38: a null without its reason)
+  are caught on R09. The product path is unchanged.
+- **Not changed:** what the scene classifier can tell (K-14): `open_scan` means "neither closed nor partial";
+  impressions, edentulism and both arches as one scene type are not recognised (both arches only as a flag).
+- **Checked:** `tests/dentalseg/test_ds_unmeasured.py` - the product path measures all four; a units refusal and a
+  dentition refusal measure nothing and say so; an import says so, and its v1 view is unchanged; the validator accepts
+  all of them. Schema self-test: 5 valid examples pass, 41 invalid are caught on their own rule.

@@ -283,37 +283,44 @@
      ]
     },
     "components": {
-     "type": "object",
-     "properties": {
-      "count": {
-       "type": "integer",
-       "minimum": 1
-      },
-      "dropped": {
-       "type": "array",
-       "items": {
-        "type": "object",
-        "properties": {
-         "faces": {
-          "type": "integer"
-         },
-         "reason": {
-          "type": "string"
-         }
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "count": {
+         "type": "integer",
+         "minimum": 1
         },
-        "required": [
-         "faces",
-         "reason"
-        ],
-        "additionalProperties": false
-       }
+        "dropped": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "faces": {
+            "type": "integer"
+           },
+           "reason": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "faces",
+           "reason"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       "required": [
+        "count",
+        "dropped"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
       }
-     },
-     "required": [
-      "count",
-      "dropped"
-     ],
-     "additionalProperties": false
+     ]
     },
     "added_geometry": {
      "type": "object",
@@ -433,15 +440,22 @@
    "type": "object",
    "properties": {
     "scene_type": {
-     "enum": [
-      "open_scan",
-      "closed_model",
-      "impression",
-      "both_arches",
-      "bite_scan",
-      "partial",
-      "edentulous",
-      "mixed"
+     "anyOf": [
+      {
+       "enum": [
+        "open_scan",
+        "closed_model",
+        "impression",
+        "both_arches",
+        "bite_scan",
+        "partial",
+        "edentulous",
+        "mixed"
+       ]
+      },
+      {
+       "type": "null"
+      }
      ]
     },
     "edentulous": {
@@ -459,7 +473,14 @@
      ]
     },
     "partial": {
-     "type": "boolean"
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "processed_by_software": {
      "anyOf": [
@@ -642,23 +663,30 @@
      }
     },
     "repairs": {
-     "type": "array",
-     "items": {
-      "type": "object",
-      "properties": {
-       "op": {
-        "type": "string"
-       },
-       "count": {
-        "type": "integer"
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "op": {
+          "type": "string"
+         },
+         "count": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "op",
+         "count"
+        ],
+        "additionalProperties": false
        }
       },
-      "required": [
-       "op",
-       "count"
-      ],
-      "additionalProperties": false
-     }
+      {
+       "type": "null"
+      }
+     ]
     },
     "auto_fixes": {
      "type": "array",

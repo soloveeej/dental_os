@@ -30,7 +30,7 @@ from .v1map import v1_code  # noqa: F401 - the one v1 table (OUT-06, audit P1-07
 from .validate import validate
 
 SCHEMA = "dental-seg/2.0"
-SCHEMA_DRAFT = "2.0.0-draft.3"
+SCHEMA_DRAFT = "2.0.0-draft.4"
 SPILL_GINGIVAL_MM = 1.0        # T-17 X_g, provisional until the calibration batch is labelled twice
 SPILL_INTERPROXIMAL_MM = 0.5   # T-17 X_t (G-11)
 # the schema's scan_id pattern (D-26): an anonymised ID of letters and digits with at least one letter
@@ -174,9 +174,14 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
           candidate_poses: int = 1, orientation_uncertain: bool = False, model: dict | None = None,
           config: dict | None = None, input_sha256: str | None = None, runtime_s: float = 0.0,
           device: str = "cpu", seed: int | None = None, crown_files: dict | None = None,
-          scene_type: str = "open_scan", partial: bool = False, repairs=(), components: dict | None = None) -> dict:
+          scene_type: str | None = None, partial: bool | None = None, repairs=None, components: dict | None = None,
+          unmeasured: str = "not_implemented_in_this_version") -> dict:
     """Assemble and validate a dental-seg 2.0 document (geometry already in millimetres). Free text from
-    outside (flag reasons, auto-fixes, model name and licence note) is scrubbed of dates (D-06)."""
+    outside (flag reasons, auto-fixes, model name and licence note) is scrubbed of dates (D-06).
+
+    ``scene_type``, ``partial``, ``repairs`` and ``components`` are what the caller measured; one left as None is
+    written null with the reason ``unmeasured`` - a document claims nothing it did not measure (audit P2-03,
+    schema draft 4): a refusal passes ``not_applicable``, an import the default."""
     check_scan_id(scan_id)
     V = np.asarray(V, dtype=np.float64)
     F = np.asarray(F, dtype=np.int64)
@@ -277,18 +282,22 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
                  "scale_to_mm": float(scale_to_mm) if units is not None else None,
                  "rescaled": units not in (None, "mm"), "n_vertices": int(len(V)), "n_faces": int(len(F)),
                  "welded": bool(welded),
-                 "vertex_map": None, "components": components or {"count": 1, "dropped": []},
+                 "vertex_map": None, "components": components,
                  "added_geometry": {"faces": 0, "file": None}, "colour_present": bool(colour_present),
                  "null_reasons": {"vertex_map": "not_applicable",          # identity: no vertex is removed or moved
                                   "added_geometry.file": "not_applicable"}
                                  | ({} if units is not None else {"units_detected": units_null_reason,
-                                                                  "scale_to_mm": units_null_reason})},
+                                                                  "scale_to_mm": units_null_reason})
+                                 | ({} if components is not None else {"components": unmeasured})},
         "frames": {"to_canonical": to_c, "from_canonical": from_c,
                    "side_table_version": cv.side_table()["version"],
                    "orientation": _orientation_block(quality, candidate_poses, orientation_uncertain)},
-        "scene": {"scene_type": scene_type, "edentulous": None, "partial": bool(partial), "processed_by_software": None,
+        "scene": {"scene_type": scene_type, "edentulous": None,
+                  "partial": None if partial is None else bool(partial), "processed_by_software": None,
                   "null_reasons": {"edentulous": "not_implemented_in_this_version",
-                                   "processed_by_software": "not_implemented_in_this_version"}},
+                                   "processed_by_software": "not_implemented_in_this_version"}
+                                  | ({} if scene_type is not None else {"scene_type": unmeasured})
+                                  | ({} if partial is not None else {"partial": unmeasured})},
         "per_vertex": {"probability": None, "uncertain": None,
                        "null_reasons": {"probability": "not_implemented_in_this_version",
                                         "uncertain": "not_implemented_in_this_version"}},
@@ -297,7 +306,9 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
         "quality": {"confidence_scan": {"value": None, "calibrated": False, "null_reasons": {"value": "not_calibrated"}},
                     "bad_scan_definition": {"spill_gingival_mm": SPILL_GINGIVAL_MM,
                                             "spill_interproximal_mm": SPILL_INTERPROXIMAL_MM, "provisional": True},
-                    "flags": flags, "repairs": [{"op": str(r["op"]), "count": int(r["count"])} for r in repairs],
+                    "flags": flags,
+                    "repairs": None if repairs is None else [{"op": str(r["op"]), "count": int(r["count"])}
+                                                             for r in repairs],
                     "auto_fixes": [{"op": "aligner-seg", "detail": scrub(x)}
                                                                   for x in auto_fixes]},
         "provenance": {"input_sha256": input_sha256 or "0" * 64, "code_version": __version__,
@@ -305,7 +316,8 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
                        "device": device, "seed": seed,
                        "null_reasons": ({} if model is not None else {"model": "not_applicable"}) |
                                        ({} if seed is not None else {"seed": "not_applicable"})},
-        "null_reasons": {"occlusion": "single_arch_document", "longitudinal": "no_previous_visit"},
+        "null_reasons": {"occlusion": "single_arch_document", "longitudinal": "no_previous_visit"}
+                        | ({} if repairs is not None else {"quality.repairs": unmeasured}),
     }
     if input_sha256 is None:
         doc["provenance"]["input_sha256"] = hashlib.sha256(V.tobytes() + F.tobytes()).hexdigest()

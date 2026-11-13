@@ -22,7 +22,7 @@ from dentalseg.v1map import v1_code  # noqa: E402 - the one v1 table, shared wit
 
 SCHEMA_DIR = ROOT / "src" / "dentalseg" / "schemas"
 EXAMPLE_DIR = ROOT / "tests" / "data" / "schema"
-DRAFT = "2.0.0-draft.3"
+DRAFT = "2.0.0-draft.4"
 
 # ------------------------------------------------------------------ label codes
 PERM = [q * 10 + t for q in (1, 2, 3, 4) for t in range(1, 9)]
@@ -335,9 +335,9 @@ SCAN_SCHEMA = {
             "n_faces": {"type": "integer", "minimum": 0},
             "welded": {"type": "boolean"},
             "vertex_map": nullable({"$ref": "#/$defs/array_store"}),
-            "components": obj({"count": {"type": "integer", "minimum": 1},
-                               "dropped": {"type": "array", "items": obj({"faces": {"type": "integer"},
-                                                                          "reason": {"type": "string"}})}}),
+            "components": nullable(obj({"count": {"type": "integer", "minimum": 1},     # null: not measured (draft 4)
+                                        "dropped": {"type": "array", "items": obj({"faces": {"type": "integer"},
+                                                                                   "reason": {"type": "string"}})}})),
             "added_geometry": obj({"faces": {"type": "integer", "minimum": 0},
                                    "file": nullable({"$ref": "#/$defs/file_ref"})}),
             "colour_present": {"type": "boolean"},
@@ -356,9 +356,9 @@ SCAN_SCHEMA = {
                 "uncertain": {"type": "boolean"}}),
         }),
         "scene": obj({
-            "scene_type": {"enum": SCENE_TYPES},
+            "scene_type": nullable({"enum": SCENE_TYPES}),                  # null: not classified (draft 4)
             "edentulous": nullable({"enum": ["none", "partial", "complete"]}),
-            "partial": {"type": "boolean"},
+            "partial": nullable({"type": "boolean"}),                       # null: not classified (draft 4)
             "processed_by_software": nullable({"type": "boolean"}),
             "null_reasons": {"$ref": "#/$defs/null_reasons"},
         }),
@@ -380,7 +380,8 @@ SCAN_SCHEMA = {
                                         "spill_interproximal_mm": {"type": "number", "exclusiveMinimum": 0},
                                         "provisional": {"type": "boolean"}}),
             "flags": {"type": "array", "items": {"$ref": "#/$defs/flag"}},
-            "repairs": {"type": "array", "items": obj({"op": {"type": "string"}, "count": {"type": "integer"}})},
+            "repairs": nullable({"type": "array",                           # null: the mesh was not inspected (draft 4)
+                                 "items": obj({"op": {"type": "string"}, "count": {"type": "integer"}})}),
             "auto_fixes": {"type": "array", "items": obj({"op": {"type": "string"}, "detail": {"type": "string"}})},
         }),
         "provenance": obj({
@@ -795,6 +796,9 @@ def invalid_examples(lower, upper, edent, occl, longi):
         d["scene"].__setitem__("edentulous", "none"), d["scene"].__setitem__("scene_type", "open_scan"),
         d["edentulous"].__setitem__("state", "none")))
     mut("I32_rescaled_flag_mismatch", "R24", lower, lambda d: d["mesh"].__setitem__("rescaled", True))
+    mut("I36_components_null_without_reason", "R09", lower, lambda d: d["mesh"].__setitem__("components", None))
+    mut("I37_scene_type_null_without_reason", "R09", lower, lambda d: d["scene"].__setitem__("scene_type", None))
+    mut("I38_repairs_null_without_reason", "R09", lower, lambda d: d["quality"].__setitem__("repairs", None))
     mut("I33_rescale_unflagged", "R24", lower, lambda d: (
         d["mesh"].__setitem__("units_detected", "inch"), d["mesh"].__setitem__("scale_to_mm", 25.4),
         d["mesh"].__setitem__("rescaled", True)))

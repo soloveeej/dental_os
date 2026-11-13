@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P2-03: no unmeasured claims in refusals and imports; schema draft 4 (D-80; 13.11.2026)
+
+- **Schema `2.0.0-draft.4`:** `mesh.components`, `quality.repairs`, `scene.scene_type` and `scene.partial` may be null
+  with a reason; invalid examples I36-I38 (a null without its reason, R09).
+- **`document.build`:** these four are null unless the caller measured them (`unmeasured=` names the reason); a
+  refusal passes `not_applicable`, an import of labels gets `not_implemented_in_this_version`. The product path
+  (`predict_scan`) still measures all four.
+- **Tests:** `tests/dentalseg/test_ds_unmeasured.py` (4).
+
 ## 0.2.0.dev0 — audit P2-02: the model that labelled the scan in its provenance (D-79; 13.11.2026)
 
 - **`predict_scan(..., model_metas=)`:** with a model chooser (`--checkpoint-base`), `provenance.model` is the model

@@ -89,8 +89,12 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   second molar merged and flagged; a patch removed and flagged. Pod run 2-5 (code @ cde830b) predates the flag.
 - **P2-02 — done (D-79, 13.11.2026):** with `--checkpoint-base` a document's `provenance.model` is the model that
   labelled its scan (a synthetic closed model with a base: main_v1's name and sha256; an open scan: teeth3ds_v1's).
-- **Open:** P1-05 (after Л-2), P2-01, P2-03, P2-05, P2-06, P2-08…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
-  **Next:** P2-03, then P2-01.
+- **P2-03 — done (D-80, 13.11.2026):** the product path measured components and repairs since D-49 (376c995); now a
+  refusal and an import of labels, which measure nothing of the mesh or the scene, write `components`, `repairs`,
+  `scene_type` and `partial` null with a reason instead of "one component, no repairs, an open scan". Schema
+  `2.0.0-draft.4` (`document.SCHEMA_DRAFT`).
+- **Open:** P1-05 (after Л-2), P2-01, P2-05, P2-06, P2-08…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
+  **Next:** P2-01 (the risk register), then the human part of Phase 2 (G-35).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
