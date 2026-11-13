@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P1-06: cm and inch only when stated (D-75; 13.11.2026)
+
+- **`dentalseg.units.detect_units`:** the size is read only as mm, µm or m; inches are no longer taken from the size
+  (they were below 50.8 mm), so a 15 mm object stored in cm is refused instead of read as a 38 mm arch in inches.
+  The refusal gives the size read as cm and as inch side by side and asks for `--units`. G-20, T-13 and the code
+  now agree; K-13, IN-06 and `docs/cli.md` updated.
+- **Tests:** `test_ds_units.py`: the 15 mm case, arches in inches refused until stated, the size sweep with "never a
+  wrong unit" at every size.
+
 ## 0.2.0.dev0 — audit P1-02: children's scans, the declared dentition stage (D-74, G-55, G-57; 13.11.2026)
 
 - **`alignerseg.dentition`:** the stages `permanent`, `mixed`, `primary` and the list of rows `name,dentition` (comma

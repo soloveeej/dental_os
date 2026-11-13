@@ -1369,3 +1369,21 @@ the dentition stage only, not the age (taking an age would need a rule from age 
   count, crown widths at positions 4-5) needs thresholds from a source and the user's decision.
 - **Interfaces:** optional arguments only; `predict_scan(..., dentition=None)`, `prelabel(..., dentition=None,
   dentition_list=None)` and `select_scans(..., dentition=None)` behave as before when they are not given.
+
+### D-75 Units: the size gives mm, µm and m only; cm and inch only when stated (audit P1-06; G-20)
+- **Found (audit P1-06):** G-20 says refusal with an explanation and no heuristics, and T-13 "a unit is taken only
+  from the size (mm/µm/m), the user or the file … never a wrong scale"; `detect_units` still took inches from the
+  size (arches below 50.8 mm) and so read an object under 20 mm stored in cm as inches - a 15 mm die in cm became a
+  38 mm "arch" (×25.4 instead of ×10), flagged `rescaled_units` with a reason that said "as inch". K-13 recorded
+  that residual.
+- **Now:** the size is read only as mm, µm or m (a factor of 1000 apart, so two arch-sized readings cannot collide);
+  cm and inch are never taken from the size. A scan whose mm reading is crown-sized or no dental size is refused
+  (`unusual_arch_size`), and the reason gives the size read as cm and as inch side by side, without choosing; the
+  user states the unit the file was written in (`--units cm|inch`, flag `units_declared`, G-20). G-20, T-13 and the
+  code now say the same; K-13 and IN-06 are updated.
+- **Not changed:** µm and m from the size, as T-13 has said since the Phase 1 gate. Taking only mm from the size
+  (the audit's other option) would refuse µm and m files too; it is the user's call if wanted.
+- **Checked:** `detect_units` on a synthetic arch scaled to 15 mm and stored in cm: before `inch` (×25.4), now
+  refused ("read as cm it is 15.0 mm, as inch 38.1 mm: declare the unit…"); a 40 mm arch in inches: before `inch`,
+  now refused until stated; 50 mm arches in m and µm: taken as before. Tests: the 15 mm case, arches in inches at 25,
+  40 and 50 mm, and the size sweep (10-140 mm, five units, full and half arches: never a wrong unit at any size).

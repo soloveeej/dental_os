@@ -73,8 +73,11 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   §4 and §6, `docs/labeling-guidelines.md`. The audit's "synthetic arch with primary widths" became a synthetic arch
   declared mixed or primary: nothing reads widths (no sourced thresholds, G-55). Still open as K-38: a child's scan
   nobody declared is numbered as permanent. For P2-01: H15's mitigation now has this test.
-- **Open:** P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08. **Next: P1-06** (units: auto only µm/m and mm,
-  inch only declared).
+- **P1-06 — done (D-75, 13.11.2026):** the size gives mm, µm or m only; cm and inch are taken only when stated
+  (`--units`, `units_declared`), as G-20 and T-13 say. A 15 mm object stored in cm was read as a 38 mm arch in
+  inches; now it is refused, and the refusal shows the cm and inch readings side by side. K-13, IN-06 updated.
+- **Open:** P1-05 (after Л-2), P1-07, P2-01…P2-12, P3-01…P3-08. **Next: P1-07** with the determinism test and the
+  EC-02 test (G-56).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution

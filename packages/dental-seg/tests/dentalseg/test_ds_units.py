@@ -1,5 +1,6 @@
-"""Unit detection (IN-06): a unit is accepted only when it is the single plausible reading; cm/inch ties
-and implausible sizes are refused, never ranked. Every non-mm result is flagged by the pipeline."""
+"""Unit detection (IN-06, G-20, audit P1-06): the size gives mm, um or m only; cm and inch are refused with an
+explanation and taken only when declared; implausible sizes are refused, never ranked. Every non-mm result is
+flagged by the pipeline."""
 
 import numpy as np
 import pytest
@@ -23,14 +24,8 @@ def _random_pose(V, seed):
 
 def _expected(unit, E):
     """Documented behaviour for a scan of true extent E mm (module docstring): the unit, or None."""
-    if unit == "cm" and 20 / 2.54 <= E < 20:
-        return "inch"                     # documented residual: objects < 20 mm stored in cm read as inch
-    if not 20 <= E <= 130:
-        return None
-    if unit == "cm":
-        return None                       # crown-sized as mm (E >= 35) or a tie with inch (E < 35)
-    if unit == "inch":
-        return "inch" if E < 20 * 2.54 else None
+    if unit in ("cm", "inch") or not 20 <= E <= 130:
+        return None                       # cm and inch only declared (G-20, P1-06); outside the arch range refused
     return unit
 
 
@@ -44,8 +39,7 @@ def test_size_sweep_is_never_wrong_and_refuses_only_where_documented(unit, shape
     for E in np.arange(10.25, 140.0, 1.5):          # steps avoid landing exactly on a bound
         d = detect_units(V * (E / e0) / CANDIDATES[unit])
         assert d.full_arch_like == (shape == "full")
-        if E >= 20:
-            assert d.unit in (unit, None), (E, d.reason)             # never a wrong unit in scope
+        assert d.unit in (unit, None), (E, d.reason)                 # never a wrong unit, at any size
         assert d.unit == _expected(unit, E), (E, d.reason)
         if d.unit is None and 20 <= E <= 130:
             assert "declare the unit" in d.reason
@@ -63,6 +57,24 @@ def test_synthetic_arches_and_random_poses(jaw, seed, unit):
         assert d.unit == want, (E, d.reason)
         if d.unit is not None:
             assert d.scale_to_mm == CANDIDATES[unit] and d.rescaled == (unit != "mm")
+
+
+def test_a_15_mm_object_in_cm_is_refused_not_read_as_inch():
+    """Audit P1-06: a 15 mm die or crown stored in cm (extent 1.5) was read as a 38 mm arch in inches (x25.4)."""
+    V, _ = _arch("lower", 0)
+    e0 = principal_extents(V)[0]
+    d = detect_units(V * (15.0 / e0) / CANDIDATES["cm"])
+    assert d.unit is None and d.scale_to_mm is None
+    assert "read as cm it is 15.0 mm, as inch 38.1 mm" in d.reason and "declare the unit" in d.reason
+    assert declared("cm", V * (15.0 / e0) / 10.0).scale_to_mm == 10.0          # stated, it is taken
+
+
+@pytest.mark.parametrize("E", [25.0, 40.0, 50.0])
+def test_arches_in_inches_are_refused_until_declared(E):
+    """G-20: an arch in inches is refused with an explanation (it was taken from the size below 50.8 mm)."""
+    V, _ = _arch("lower", 0)
+    d = detect_units(V * (E / principal_extents(V)[0]) / CANDIDATES["inch"])
+    assert d.unit is None and f"as inch {E:.1f} mm" in d.reason
 
 
 def test_small_mm_objects_are_refused_not_rescaled():
