@@ -32,6 +32,8 @@ report_path = ROOT / "docs" / "phase0" / "PHASE0_REPORT_uk.md"
 report = report_path.read_text(encoding="utf-8") if report_path.exists() else ""
 T_IDS = ids_in(thresholds, r"\| (T-\d\d) \|") | ids_in(thresholds, r"### (T-\d\d|T-REPRO)")
 D_IDS = ids_in(decisions, r"### ([DU]-\d\d)")
+G_IDS = ids_in(decisions, r"### (G-\d\d)")
+K_IDS = ids_in((ROOT / "KNOWN_ISSUES.md").read_text(encoding="utf-8"), r"\| (K-\d\d) \|")
 Q_IDS = ids_in(report, r"\*\*(Q\d{1,2})\.") | ids_in(report, r"\*\*(C\d{1,2})\.")
 EXTRA = {"A1"}
 
@@ -148,22 +150,41 @@ for prefix, title in reqdata.GROUPS:
 # ---------------------------------------------------------------- risk register
 risk_rows = [dict(zip(riskdata.RISK_COLUMNS, r)) for r in riskdata.RISKS]
 for r in risk_rows:
+    if len(r) != len(riskdata.RISK_COLUMNS):
+        errors.append(f"risk {r['id']}: {len(r)} fields, expected {len(riskdata.RISK_COLUMNS)}")
     for ref in [x.strip() for x in r["verification"].split(",")]:
         if ref and ref not in known:
             errors.append(f"risk {r['id']}: unknown verification reference {ref}")
+    if r["status"] not in riskdata.STATUSES:
+        errors.append(f"risk {r['id']}: unknown status {r['status']}")
+    if r["status"] != "open" and not r["evidence"]:
+        errors.append(f"risk {r['id']}: status {r['status']} without evidence")
+    ev = r["evidence"]                      # every decision, known issue and file the evidence names must exist
+    for ref in ids_in(ev, r"\b([DU]-\d\d)\b") - D_IDS:
+        errors.append(f"risk {r['id']}: evidence names an unknown decision {ref}")
+    for ref in ids_in(ev, r"\b(G-\d\d)\b") - G_IDS:
+        errors.append(f"risk {r['id']}: evidence names an unknown answer {ref}")
+    for ref in ids_in(ev, r"\b(K-\d\d)\b") - K_IDS:
+        errors.append(f"risk {r['id']}: evidence names an unknown known issue {ref}")
+    for path in ids_in(ev, r"((?:tests|docs)/[\w./-]+\.(?:py|md|csv))"):
+        if not (ROOT / path).exists():
+            errors.append(f"risk {r['id']}: evidence names a missing file {path}")
+if len({r["id"] for r in risk_rows}) != len(risk_rows):
+    errors.append("risk register: duplicate IDs")
 with open(ROOT / "docs" / "risk_register.csv", "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=riskdata.RISK_COLUMNS)
     w.writeheader()
     w.writerows(risk_rows)
-rmd = ["# Risk register (ISO 14971-style, Phase 0 draft 1)", "",
+rmd = ["# Risk register (ISO 14971-style, living document)", "",
        "Generated from `docs/phase0/tools/riskdata.py`. " + riskdata.__doc__.split("\n", 1)[1].strip().replace("\n", " "), ""]
 for kind, title in (("hazard", "Clinical hazards"), ("project", "Project risks")):
-    rmd += [f"## {title}", "", "| ID | Hazard | Cause | Harm | Severity | Controls | Verification | Status |",
-            "|---|---|---|---|---|---|---|---|"]
+    rmd += [f"## {title}", "",
+            "| ID | Hazard | Cause | Harm | Severity | Controls | Verification | Status | Evidence |",
+            "|---|---|---|---|---|---|---|---|---|"]
     for r in risk_rows:
         if r["kind"] == kind:
             rmd.append(f"| {r['id']} | {esc(r['hazard'])} | {esc(r['cause'])} | {esc(r['harm'])} | {r['severity']} | "
-                       f"{esc(r['controls'])} | {esc(r['verification'])} | {r['status']} |")
+                       f"{esc(r['controls'])} | {esc(r['verification'])} | {r['status']} | {esc(r['evidence'])} |")
     rmd.append("")
 (ROOT / "docs" / "risk_register.md").write_text("\n".join(rmd), encoding="utf-8")
 
@@ -178,7 +199,8 @@ untraced_ec_a = [e[0] for e in reqdata.EC_ROWS if e[4] == "A" and e[0] not in tr
 print(f"requirements: {len(all_rows)} ({len(rows)} + {len(ec_req)} edge cases); status {dict(by_status)}")
 print(f"phases {dict(sorted(by_phase.items()))}; priority {dict(by_prio)}; S {safety_n}, P {privacy_n}")
 print(f"risks: {sum(1 for r in risk_rows if r['kind'] == 'hazard')} hazards, "
-      f"{sum(1 for r in risk_rows if r['kind'] == 'project')} project risks")
+      f"{sum(1 for r in risk_rows if r['kind'] == 'project')} project risks; status "
+      f"{dict(collections.Counter(r['status'] for r in risk_rows))}")
 print(f"ids known: T {len(T_IDS)}, D/U {len(D_IDS)}, Q/C {len(Q_IDS)}")
 if untraced_ec_a:
     print("note: tier-A edge cases not referenced by a hazard:", untraced_ec_a)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P2-01: the risk register refreshed (D-81; 13.11.2026)
+
+- **`docs/phase0/tools/riskdata.py`:** statuses open / mitigated / verified / closed with an `evidence` column; 12
+  rows mitigated, 3 closed, 27 open; H15 and P02 brought up to date; new P17 (state split between chats and the
+  repository) and P18 (a rule chosen on the test set).
+- **`build_docs.py`:** checks the statuses, that every status other than open has evidence and that every ID and
+  file the evidence names exists; prints the count per status. `docs/risk_register.csv|md` regenerated.
+
 ## 0.2.0.dev0 — audit P2-03: no unmeasured claims in refusals and imports; schema draft 4 (D-80; 13.11.2026)
 
 - **Schema `2.0.0-draft.4`:** `mesh.components`, `quality.repairs`, `scene.scene_type` and `scene.partial` may be null

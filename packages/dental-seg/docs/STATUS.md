@@ -93,8 +93,11 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   refusal and an import of labels, which measure nothing of the mesh or the scene, write `components`, `repairs`,
   `scene_type` and `partial` null with a reason instead of "one component, no repairs, an open scan". Schema
   `2.0.0-draft.4` (`document.SCHEMA_DRAFT`).
-- **Open:** P1-05 (after Л-2), P2-01, P2-05, P2-06, P2-08…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
-  **Next:** P2-01 (the risk register), then the human part of Phase 2 (G-35).
+- **P2-01 — done (D-81, 13.11.2026):** the risk register has statuses with evidence (open 27, mitigated 12, closed 3;
+  none verified on real data yet), H15 and P02 brought up to date, new P17 and P18; `build_docs.py` checks the
+  evidence and prints the count per status. Refreshed at every gate from now on.
+- **Open:** P1-05 (after Л-2), P2-05, P2-06, P2-08…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
+  **Next:** the human part of Phase 2 (G-35), step 10 of the audit order.
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
@@ -339,8 +342,9 @@ partial scans, then boundaries); D-68 (the small-fragment rule, off by default, 
 pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
 
 ## Next step
-0. The audit fixes in the user's order (section above); no new pod run before P1-01, P1-04 and P1-03
-   are closed.
+0. The audit fixes (section above): steps 1–9 of the user's order are done (13.11.2026: P0-01, P1-01, P1-04, P1-03,
+   P1-02, P1-06, P1-07 with the determinism and EC-02 tests, P2-02, P2-03, P2-01). Next: step 10, the human part of
+   Phase 2 (G-35), and the user's answers Л-2 (P1-05) and Л-3 (P2-05); then the remaining P2 and P3 findings.
 1. Stage 4 on CPU (G-50):
    - the partial cue of D-69: done in code (measured and recorded, no thresholds); its calibration on full and
      cropped training scans (`partial-cues`) and the records of the 600 and EC-18 with the cues run on the pod; the

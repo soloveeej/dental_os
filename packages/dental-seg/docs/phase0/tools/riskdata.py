@@ -1,14 +1,20 @@
-"""Risk register of dental-seg (ISO 14971-style, living document), Phase 0 draft 1 (1 Nov 2026).
+"""Risk register of dental-seg (ISO 14971-style, living document): Phase 0 draft 1 (1 Nov 2026), refreshed at the
+audit fixes (13 Nov 2026, audit P2-01) and to be refreshed at every gate.
 
 Severity scale (proposed, to confirm with the clinician in the risk-management plan):
   critical - can lead to irreversible wrong treatment (wrong tooth extracted or prepared, wrong-side procedure)
   serious  - reversible but significant wrong treatment, remake or treatment delay
   moderate - extra chair time, re-scan or re-planning
   minor    - report or cosmetic issue without clinical effect
-Probability is not estimated before data exist; every hazard is `open` until its verification rows pass.
+Status: open - controls planned or partly in place, nothing verified; mitigated - the controls are in the code and
+pass their tests, the residual risk stays until the verification rows pass on real data; verified - the verification
+rows passed on real data; closed - the cause no longer exists (project risks). A status other than open names its
+evidence (decisions, known issues, tests), and an open row may note what is in place. Probability is not estimated
+before data exist.
 """
 
-RISK_COLUMNS = ["id", "kind", "hazard", "cause", "harm", "severity", "controls", "verification", "status"]
+RISK_COLUMNS = ["id", "kind", "hazard", "cause", "harm", "severity", "controls", "verification", "status", "evidence"]
+STATUSES = ("open", "mitigated", "verified", "closed")
 
 RISKS = [
     ("H01", "hazard", "Wrong FDI number (sequence shift such as 45->44)",
@@ -175,3 +181,103 @@ RISKS = [
      "inventory based on project records, not code", "moderate", "attach the archive; re-check inventory at the start of Phase 1",
      "CONV-01, OUT-06, OUT-15", "open"),
 ]
+
+
+# ---------------------------------------------------------------- refreshed at the audit fixes (13 Nov 2026, P2-01)
+# id -> (status, evidence[, controls, cause]) laid over the Phase 0 rows; rows not named keep "open" with no evidence.
+REFRESH = {
+    "H01": ("open", "numbering check flags and never renumbers silently (U-04); numbering v2 not adopted (D-64); "
+                    "tidy_last_molars changes flagged (D-78); T-03 on the 600: 80.0 % of scans with every number "
+                    "correct against the target 90 % (G-31, G-33)"),
+    "H02": ("mitigated", "side table conv-1 verified against the labelled Teeth3DS+ scans at the Phase 1 gate (CONV-02: "
+                         "upper 888/888, lower 821/821; G-26; tests/dentalseg/test_ds_gate2.py); mirror equivariance "
+                         "EC-24 20 of 20 with the mirror augmentation (run 2-4, D-65); no anatomical check against an "
+                         "independent source yet (audit P2-05, the user's question Л-3)"),
+    "H03": ("mitigated", "CONV-04 v1 in the pipeline (G-38): a flag for a jaw conflict or an unverifiable jaw, never a "
+                         "renumbering (tests/dentalseg/test_ds_gate_decisions.py); Poseidon3D 34 of 34 swapped names "
+                         "flagged, no false conflict (run 2-3); the 600 are in-sample for the rule (D-73); clinic test not "
+                         "run; a --jaw that contradicts the scan id still stops with an error, not a document (audit "
+                         "P1-05, open)"),
+    "H04": ("mitigated", "the size gives mm, um and m only, cm and inch are refused until stated (D-75, G-20); "
+                         "tests/dentalseg/test_ds_units.py: never a wrong unit at any size; every rescale or stated "
+                         "unit flagged (R24)"),
+    "H08": ("open", "two cues, candidate poses and deferral of an uncertain pose in the pipeline "
+                    "(tests/dentalseg/test_ds_pipeline.py); 99 frame failures on the official scans analysed (CONV-05, "
+                    "D-44); the second pass stays off (D-58)"),
+    "H09": ("open", "confidence not calibrated: quality.confidence_scan is null (not_calibrated)"),
+    "H13": ("mitigated", "mesial_direction follows the quadrant, checked by the validator (R05, invalid example I03) "
+                         "and tests/dentalseg/test_conventions.py"),
+    "H14": ("mitigated", "non-regression margins approved (T-20, G-29) and used by dentalseg compare; every model and "
+                         "archive in models/registry.yaml with its sha256; pod outputs sealed on the pod (D-72, "
+                         "tests/dentalseg/test_ds_podseal.py); the margins rest on two seed replicates (audit P2-06)"),
+    "H15": ("open", "the declared case only: D-74, tests/dentalseg/test_ds_dentition.py; a child's scan nobody declared "
+                    "is still numbered as permanent (K-38)",
+            "the dentition stage is declared (per run or per scan): a mixed or primary dentition gets a refusal document "
+            "with no numbers (D-74, G-55, G-57); no tooth-type classifier and no automatic cue (no sourced thresholds); "
+            "pediatric outputs not claimed while rows are no_data",
+            "no labelled mixed-dentition data (primary molars labelled as premolar positions in Teeth3DS+); positional "
+            "model; width overlap of E and 6; nothing tells the stage unless it is declared"),
+    "H17": ("mitigated", "mesh defects found and logged before the model, nothing deleted (D-49, "
+                         "tests/dentalseg/test_ds_repair.py); EC-23 passed by teeth3ds_v1 (run 2-4); what is not "
+                         "measured is null with a reason (D-80)"),
+    "H21": ("mitigated", "anonymiser with the shared ID table (tests/test_anonymize.py); privacy scan of pod outputs "
+                         "(D-50, tests/dentalseg/test_ds_privacyscan.py); synthetic names only and a repository guard "
+                         "that reads file contents (D-71); git history rewritten (G-53); clinic scans stay on the "
+                         "clinic Mac (G-06)"),
+    "H23": ("open", "detection F1 on the 600: 0.9804 against the target 0.99 (D-45)"),
+    "H24": ("mitigated", "collect turns opened-and-saved pre-labels back to auto (CONV-11, G-23, "
+                         "tests/test_collect_conv11.py); preprocess skips auto, draft and deferred labels "
+                         "(tests/test_preprocess.py)"),
+    "P01": ("mitigated", "leakage assertion before every job; same-content IDs merged before the split (D-46, "
+                         "tests/dentalseg/test_ds_leakage.py)"),
+    "P02": ("mitigated", "D-72, tests/dentalseg/test_ds_podseal.py; run 2-5 is the first pod run that seals its "
+                         "outputs",
+            "download and checksum before stop: every pod run writes the sha256 of each archive and a registry entry "
+            "for each model before it is packed, checked with shasum on the Mac before the pod stops (D-72)",
+            "container disk instead of a volume; stop before download (30.10 CT run); the Phase 1 seed-replicate "
+            "weights were lost with their pod (K-26); pods are erased when they stop (G-41)"),
+    "P03": ("open", "permission letters are not filed in the repository (audit P2-12)"),
+    "P04": ("closed", "merged in Phase 1 with all tests green (CONV-07); branch A's archive no longer looked for "
+                      "(G-21); one repository since November 2026"),
+    "P05": ("closed", "all 600 scored with the official aggregation at the Phase 1 gate, 0 failed (K-03 closed)"),
+    "P16": ("closed", "the archive was read at the start of Phase 1 (docs/phase1/inventory-check.md)"),
+}
+
+NEW_RISKS = [
+    ("P17", "project", "Module state split between chat archives and the repository",
+     "work done in chats without write access to the repository; zip archives taken as the source",
+     "decisions and code lost, duplicated or contradicted; a review sees an old state", "serious",
+     "the repository is the only source (root CLAUDE.md and the project's instruction); work from chats is applied as "
+     "commits; every module's state file is updated before a session ends",
+     "NFR-01", "mitigated",
+     "audit P1-01: the work of 6-8.11 is on main (merge 3066107), checked 13.11; dental-tmj-mri still has commits "
+     "made in chats that wait to be applied"),
+    ("P18", "project", "A rule or threshold chosen on the test set",
+     "the two-cue jaw rule was formulated after six misses on the 600 official test scans were seen (D-43)",
+     "in-sample results reported as independent; a gate passed on the data a rule was tuned on", "serious",
+     "rules and thresholds fixed on training data only (out of fold) with the training list's hash; results on lists "
+     "a rule has seen marked in-sample; gates judged on lists it has not seen",
+     "D-73, T-13", "mitigated",
+     "D-73: every 600-scan jaw result marked in-sample, T-13 rests on Poseidon3D and the clinic test; the "
+     "small-fragment threshold (D-68) goes through the pipeline on a pod before any adoption (G-51)"),
+]
+
+
+def _refresh(rows):
+    out = []
+    for r in rows:
+        r = tuple(r) + (("",) if len(r) == len(RISK_COLUMNS) - 1 else ())
+        if r[0] in REFRESH:
+            status, evidence, *more = REFRESH[r[0]]
+            r = list(r)
+            r[8], r[9] = status, evidence
+            if more:
+                r[6] = more[0]
+            if len(more) > 1:
+                r[3] = more[1]
+            r = tuple(r)
+        out.append(r)
+    return out
+
+
+RISKS = _refresh(RISKS + NEW_RISKS)

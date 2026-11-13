@@ -1471,3 +1471,24 @@ the dentition stage only, not the age (taking an age would need a rule from age 
 - **Checked:** `tests/dentalseg/test_ds_unmeasured.py` - the product path measures all four; a units refusal and a
   dentition refusal measure nothing and say so; an import says so, and its v1 view is unchanged; the validator accepts
   all of them. Schema self-test: 5 valid examples pass, 41 invalid are caught on their own rule.
+
+### D-81 The risk register refreshed: statuses with evidence, checked by the build (audit P2-01)
+- **Found (audit P2-01):** the register was the Phase 0 draft - all 40 rows `open`; closed known issues and done
+  project risks (P05, P16) not shown; no rows for the module's state split between chats and the repository, for a
+  rule chosen on the test set, nor any word on primary teeth going without a flag.
+- **Now (`docs/phase0/tools/riskdata.py`, `REFRESH` and `NEW_RISKS` over the Phase 0 rows):**
+  - statuses `open` / `mitigated` (controls in the code and passing their tests; residual risk until the verification
+    rows pass on real data) / `verified` (they passed on real data) / `closed` (the cause is gone); a new column
+    `evidence` names the decisions, known issues and tests behind each status;
+  - 12 rows `mitigated` (H02, H03, H04, H13, H14, H17, H21, H24, P01, P02 and the new P17, P18), 3 `closed` (P04, P05,
+    P16), 27 `open`; none `verified` - no verification row has passed on real data as a whole;
+  - H15 (primary/permanent confusion) and P02 (pod results lost) get their controls and causes of now (D-74, K-38;
+    D-72, K-26); H15 stays `open` - a child's scan nobody declared is still numbered as permanent;
+  - new P17 (module state split between chat archives and the repository; audit P1-01) and P18 (a rule or threshold
+    chosen on the test set; D-73).
+- **The build checks it (`build_docs.py`):** every status is one of the four; a status other than `open` has evidence;
+  every decision, answer (G-), known issue and test or document file the evidence names exists; IDs are unique. It
+  prints the count per status (the audit's acceptance): `status {'open': 27, 'mitigated': 12, 'closed': 3}`. Checked
+  the other way: a planted unknown decision, answer, known issue, missing test file and unknown status each fail the
+  build.
+- **When:** the register is refreshed at every gate (the docstring says so), with the gate's evidence.
