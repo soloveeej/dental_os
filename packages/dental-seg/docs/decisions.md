@@ -1408,3 +1408,13 @@ the dentition stage only, not the age (taking an age would need a rule from age 
 - **Checked:** B12 on the code before this change (the old `_V1_DOWN[103] = 0`): every dental-seg test passes, as
   the audit found; B12 on the new table (`V1_DOWN[103] = 0`): 4 tests of `test_ds_v1map.py` fail. OUT-06 stays
   `done`, now with this evidence.
+
+### D-77 A determinism test: the same scan twice on CPU gives the same bytes (audit P2-04)
+- **Found (audit P2-04):** NFR-09 is partial and no test said that the pipeline is deterministic; the audit's own run
+  on CPU gave byte-identical documents, so the behaviour was there without a test.
+- **Now:** `tests/dentalseg/test_ds_determinism.py` runs `predict_scan` twice on a synthetic arch, each time with a
+  freshly loaded model, and compares the written files: the 2.0 documents byte for byte with only `runtime_s` set
+  aside, the v1 files whole. Once with a randomly initialised MeshSegNet in the training checkpoint layout (no
+  weights needed, so it runs wherever torch is), once with teeth3ds_v1 where the file exists.
+- **Not covered:** the GPU (K-27: last-digit differences on a few of the 600 scans) and training (K-33: not
+  bit-reproducible). NFR-09 stays partial.

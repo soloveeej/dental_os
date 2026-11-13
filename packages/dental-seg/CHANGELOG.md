@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P2-04: a determinism test (D-77; 13.11.2026)
+
+- **Tests:** `tests/dentalseg/test_ds_determinism.py` (2): the same scan twice on CPU gives byte-identical documents
+  (`runtime_s` aside; v1 files whole), with a random-weight network and with teeth3ds_v1. No code changed.
+
 ## 0.2.0.dev0 — audit P1-07: one v1 table, checked code by code (D-76; 13.11.2026)
 
 - **`dentalseg.v1map`:** the one table from 2.0 codes down to v1, used by `dentalseg.document` (`v1_code`,

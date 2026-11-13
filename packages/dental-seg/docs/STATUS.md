@@ -80,8 +80,11 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   by `build_schema.py`; `test_ds_v1map.py` checks every code of `label_codes.csv`, the rule itself and each code's
   training role against `fdi_to_class`. The audit's breakage B12 (artifact -> gingiva) passed every test before and
   fails 4 now. Two stale role texts in the CSV corrected; no mapping changed.
-- **Open:** P1-05 (after Л-2), P2-01…P2-12, P3-01…P3-08. **Next:** the determinism test (P2-04) and the EC-02 test
-  with the `tidy_last_molars` flag (G-56, P2-07).
+- **P2-04 — done (D-77, 13.11.2026):** `test_ds_determinism.py` — the same scan twice on CPU gives byte-identical
+  documents (`runtime_s` aside), with a random-weight network and with teeth3ds_v1. GPU and training not covered
+  (K-27, K-33).
+- **Open:** P1-05 (after Л-2), P2-01…P2-03, P2-05…P2-12, P3-02…P3-08 (P3-01 went with P1-07). **Next:** the EC-02
+  test with the `tidy_last_molars` flag (G-56, P2-07), then P2-02, P2-03.
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
