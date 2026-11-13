@@ -39,9 +39,14 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 (G-35). No new pod run before P1-01, P1-04 and P1-03 are closed (the user's rule). Decisions Л-1…Л-5 are the user's.
 - **P0-01 — done (D-71, 13.11.2026):** synthetic names in dental-seg, dental-ct and the repository's tests; the guard
   reads contents. `grep -rnE "[0-9]{3,}_[0-9]{14}" packages/ docs/` is empty; a planted raw name fails the guard's
-  tests. Git history still holds the old names (K-36): Л-5.
+  tests. **History rewritten (G-53, the user's answer Л-5):** no commit holds the old names any more; old hashes map
+  to new ones in the repository's `docs/history-rewrite-map.txt` (root `CLAUDE.md` rule 10 says how older clones
+  recover). K-36 closed.
+- **The user's answers of 13.11:** pod run 2-5 held until P1-01, P1-04 and P1-03 are closed (G-54); children's scans
+  — an input for the dentition stage or age and a flag (G-55, P1-02); `tidy_last_molars` stays on with a review flag
+  whenever it changes the tooth count (G-56, P2-07).
 - **P1-01:** the 6–8.11 state is on `main` since 8.11 (G-38…G-42); the evidence is next.
-- **Open:** P1-02 (after Л-1), P1-03, P1-04 (partly: run scripts check model sha256 against the registry; result
+- **Open:** P1-02 (G-55), P1-03, P1-04 (partly: run scripts check model sha256 against the registry; result
   archives are not hashed, seed-replicate weights not kept), P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08.
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
@@ -296,7 +301,8 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    - the boundaries: the full-resolution refinement (graph cut in a band, concave edges cheap) has been in the code
      since Phase 1 but off and never measured on real scans; it is now on the command line (`--refine-full`,
      `--refine-lam`, `--band-mm`), as is the fragment merge variant (`--min-tooth-merge`);
-   - **pod run 2-5 approved in full, with Poseidon3D (12.11.2026, G-52; ≈ 3–4 h).** Archive for the pod sent in the
+   - **pod run 2-5 approved in full, with Poseidon3D (12.11.2026, G-52; ≈ 3–4 h); held since 13.11 (G-54): the archive
+     below is withdrawn (it predates P0-01 and the history rewrite) and a new one follows P1-04 and P1-03.** Archive for the pod sent in the
      chat on 12.11.2026: `main` @ 8d728b0, code sha256 76c8ffaf0ea87cf5, models teeth3ds_v1 and main_v1 (sha256 as
      in the registry); `env.txt` of the run must show the same. Then: `scripts/runpod_phase2_run5.sh`,
      runbook `docs/runpod_phase2_run5.md`. On the validation scans: the pipeline, drop, merge, four boundary

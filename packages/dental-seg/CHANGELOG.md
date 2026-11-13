@@ -9,7 +9,8 @@
   example I35 uses a synthetic name too (`build_schema.py`, regenerated).
 - **Guard:** the repository's pre-commit guard now refuses text files holding a card number with a scan time, a name
   or initials with a scan time, or a card number with a date (D-71); a year 2090–2099 marks a synthetic example.
-- **History:** unchanged until the user decides (audit Л-5, K-36).
+- **History:** rewritten on the user's decision (G-53, audit Л-5): no commit holds the old names; old hashes map to
+  new ones in the repository's `docs/history-rewrite-map.txt`. K-36 closed.
 - **Tests:** `tests/test_anonymize.py` rewritten on synthetic names (20 passed); repository tests +14 (45 passed).
 
 ## 0.2.0.dev0 — stage 4: merge variant, boundary refinement on the command line, pod run 2-5 script (D-70; 12.11.2026)

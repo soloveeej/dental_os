@@ -1277,3 +1277,31 @@ determinism and EC-02 tests, P2-02, P2-03, P2-01, then the human part of Phase 2
   checked with the same pattern by hand.
 - **Git history** still holds the earlier names (from 5e73442 on). Rewriting it is the user's decision (Л-5); until then
   only HEAD is clean (K-36).
+
+### G-53 Git history rewritten without patient identifiers (user's answer Л-5, 13.11.2026)
+Decision (the user chose "rewrite now"): `main` was rewritten with git filter-repo. In every past version of every
+text file the real card numbers, the scan times with them, the surname and the two patients' initials became
+synthetic values (binary files untouched); the tree of the last commit did not change. 99 of 109 commits got new
+hashes, from the dental-seg import on; the push used a lease on the old tip, so no commit pushed by another session
+was lost. Checks: the audit pattern matches in no commit (every commit grepped, `git log -p` too); no card number,
+surname or initials in any blob. The map of old to new hashes is `docs/history-rewrite-map.txt` at the repository
+root; root `CLAUDE.md` rule 10 says how a clone made before recovers. Hashes written before in these documents are
+old ones. Not covered: copies made before — pod archives and chat zips hold the old test file (K-36); GitHub may serve
+old commits by their hash until its own clean-up (only GitHub support can force it). The other options were HEAD only.
+
+### G-54 Pod run 2-5 held until P1-01, P1-04 and P1-03 are closed (user's answer, 13.11.2026)
+Decision (the user chose the recommended option): the run approved by G-52 has not started and waits, as the audit's
+order says. The archive built for it (code before P0-01) is withdrawn; a new one is built after P1-04 (hashing and
+registration of archives and weights, also in this run's script) and P1-03. The plan of the run stays as approved.
+The other options were to run it as it is, or that it had already started.
+
+### G-55 Children's scans: an input for the dentition stage or age, and a flag (user's answer Л-1, 13.11.2026)
+Decision (the user chose the recommended option) for audit P1-02: the technician or doctor states the dentition stage
+(or age); for a mixed or primary dentition the document carries `primary_permanent_ambiguous` and gives no automatic
+numbers there. No threshold is invented for it. The other options were a heuristic from crown widths (needs sourced
+thresholds) or nothing for now.
+
+### G-56 tidy_last_molars stays on, with a review flag when it changes the tooth count (user's answer Л-4, 13.11.2026)
+Decision (the user chose the recommended option) for audit P2-07: the behaviour and the measured numbers stay; every
+change of the tooth count by `tidy_last_molars` raises a review flag; an EC-02 test comes with it (audit step 7).
+The other option was to turn it off until the EC-02 test, which would change teeth3ds_v1's numbers.
