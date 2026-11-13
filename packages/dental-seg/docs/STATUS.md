@@ -318,8 +318,11 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    - the boundaries: the full-resolution refinement (graph cut in a band, concave edges cheap) has been in the code
      since Phase 1 but off and never measured on real scans; it is now on the command line (`--refine-full`,
      `--refine-lam`, `--band-mm`), as is the fragment merge variant (`--min-tooth-merge`);
-   - **pod run 2-5 approved in full, with Poseidon3D (12.11.2026, G-52; ≈ 3–4 h); held since 13.11 (G-54): the archive
-     below is withdrawn (it predates P0-01 and the history rewrite) and a new one follows P1-04 and P1-03.** Archive for the pod sent in the
+   - **pod run 2-5 approved in full, with Poseidon3D (12.11.2026, G-52; ≈ 3–4 h); held on 13.11 (G-54) and released
+     the same day once P1-01, P1-04 and P1-03 were closed. New archive, sent in the chat on 13.11.2026: `main` @ cde830b,
+     dental-seg-runpod.zip sha256 7d1cd1c672a012ef…, models teeth3ds_v1 and main_v1 (sha256 as in the registry); the
+     run ends with SHA256SUMS_phase2_run5.txt (D-72). The archive below is withdrawn (it predates P0-01 and the history
+     rewrite).** Archive for the pod sent in the
      chat on 12.11.2026: `main` @ 8d728b0, code sha256 76c8ffaf0ea87cf5, models teeth3ds_v1 and main_v1 (sha256 as
      in the registry); `env.txt` of the run must show the same. Then: `scripts/runpod_phase2_run5.sh`,
      runbook `docs/runpod_phase2_run5.md`. On the validation scans: the pipeline, drop, merge, four boundary
