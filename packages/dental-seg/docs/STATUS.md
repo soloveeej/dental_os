@@ -45,7 +45,13 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 - **The user's answers of 13.11:** pod run 2-5 held until P1-01, P1-04 and P1-03 are closed (G-54); children's scans
   — an input for the dentition stage or age and a flag (G-55, P1-02); `tidy_last_molars` stays on with a review flag
   whenever it changes the tooth count (G-56, P2-07).
-- **P1-01:** the 6–8.11 state is on `main` since 8.11 (G-38…G-42); the evidence is next.
+- **P1-01 — done (already on `main` since 8.11; checked 13.11):** commits 2eeab3b (run 2-1 analysed, D-43…D-45),
+  6d5cf6f (CONV-04 v1 in the pipeline, flag `jaw_label_unverified`, G-38), 376c995 (stage 0, D-46…D-54), merge 3066107
+  (IDs shifted past main's: the audit's G-36 is G-38 here; G-36 here is the shared anchor date); schema
+  `2.0.0-draft.3` (`document.SCHEMA_DRAFT`). `dentalseg predict` with teeth3ds_v1 on a real Teeth3DS+ sample (the
+  challenge repository's example, a training scan) named as it is: no jaw flag; the same file named as the other
+  jaw: `jaw_label_conflict` (both cues, P 1.00) — `jaw_label_unverified` is for cues that disagree or a check that
+  cannot run (tests `test_jaw_check_v1_*`, 5 passed). On synthetic arches the rule is not meaningful (K-37).
 - **Open:** P1-02 (G-55), P1-03, P1-04 (partly: run scripts check model sha256 against the registry; result
   archives are not hashed, seed-replicate weights not kept), P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08.
 
