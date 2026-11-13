@@ -198,29 +198,50 @@ def test_an_image_is_its_pixels_and_carries_nothing_else():
 
 # ---------------------------------------------------------------- slices of a DICOM series
 
-def _series(tmp_path, order=(2, 0, 4, 1, 3), gap=3.0, iop=None, frames=1):
-    """Five synthetic slices along x, written in a shuffled order; each slice's pixels hold its
-    position along the normal."""
-    import pydicom
+def _dataset(sop_class):
+    """A SYNTHETIC MR image header: 8 x 8 pixels, 16-bit greyscale."""
     from pydicom.dataset import FileDataset, FileMetaDataset
     from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+
+    meta = FileMetaDataset()
+    meta.MediaStorageSOPClassUID = sop_class
+    meta.MediaStorageSOPInstanceUID = generate_uid()
+    meta.TransferSyntaxUID = ExplicitVRLittleEndian
+    ds = FileDataset(None, {}, file_meta=meta, preamble=b"\0" * 128)
+    ds.SOPClassUID, ds.SOPInstanceUID = meta.MediaStorageSOPClassUID, meta.MediaStorageSOPInstanceUID
+    ds.Modality = "MR"
+    ds.Rows = ds.Columns = 8
+    ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
+    ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 16, 16, 15, 0
+    return ds
+
+
+SAG = [0.0, -1.0, 0.0, 0.0, 0.0, -1.0]
+
+
+def _position(k, gap=3.0):
+    return [-50.0 + gap * (k - 2), 8.0, 8.0]
+
+
+def _series(tmp_path, order=(2, 0, 4, 1, 3), gap=3.0, iop=None, frames=1, lat=None, series_lat=None):
+    """SYNTHETIC classic images along x, written in a shuffled order; each slice's pixels hold
+    its position along the normal (100 + k); ``lat``: ImageLaterality of some slices,
+    ``series_lat``: Laterality of every slice."""
+    import pydicom
+    from pydicom.uid import generate_uid
 
     series_uid, paths = generate_uid(), []
     tmp_path.mkdir(parents=True, exist_ok=True)
     for k in order:
-        meta = FileMetaDataset()
-        meta.MediaStorageSOPClassUID = "1.2.840.10008.5.1.4.1.1.4"
-        meta.MediaStorageSOPInstanceUID = generate_uid()
-        meta.TransferSyntaxUID = ExplicitVRLittleEndian
-        ds = FileDataset(None, {}, file_meta=meta, preamble=b"\0" * 128)
-        ds.SOPClassUID, ds.SOPInstanceUID = meta.MediaStorageSOPClassUID, meta.MediaStorageSOPInstanceUID
-        ds.Modality, ds.SeriesInstanceUID, ds.InstanceNumber = "MR", series_uid, 10 - k
-        ds.ImageOrientationPatient = list(iop[k]) if iop else [0.0, -1.0, 0.0, 0.0, 0.0, -1.0]
-        ds.ImagePositionPatient = [-50.0 + gap * (k - 2), 8.0, 8.0]
+        ds = _dataset("1.2.840.10008.5.1.4.1.1.4")
+        ds.SeriesInstanceUID, ds.InstanceNumber = series_uid, 10 - k
+        ds.ImageOrientationPatient = list(iop[k]) if iop else SAG
+        ds.ImagePositionPatient = _position(k, gap)
         ds.PixelSpacing, ds.SliceThickness = [0.5, 0.5], 3.0
-        ds.Rows = ds.Columns = 8
-        ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
-        ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 16, 16, 15, 0
+        if lat and k in lat:
+            ds.ImageLaterality = lat[k]
+        if series_lat:
+            ds.Laterality = series_lat
         if frames > 1:
             ds.NumberOfFrames = frames
         ds.PixelData = np.full((frames, 8, 8) if frames > 1 else (8, 8), 100 + k, dtype=np.uint16).tobytes()
@@ -230,26 +251,149 @@ def _series(tmp_path, order=(2, 0, 4, 1, 3), gap=3.0, iop=None, frames=1):
     return paths
 
 
+def _enhanced(path, order=(2, 0, 4, 1, 3), gap=3.0, per_frame=False, slopes=None, lat=None, iop=None,
+              no_position=None, photometric="MONOCHROME2"):
+    """One SYNTHETIC Enhanced MR image whose frames lie along x in a shuffled order; each frame's
+    pixels hold its position along the normal (100 + k). Geometry in the shared functional
+    groups, or per frame (``per_frame``, needed for ``iop``); a rescale of slope 1 shared and
+    the ``slopes`` of some frames in their own groups; ``lat``: FrameLaterality of some frames;
+    ``no_position``: a frame without one."""
+    import pydicom
+    from pydicom.dataset import Dataset
+    from pydicom.sequence import Sequence
+
+    def item(**kw):
+        d = Dataset()
+        for k, v in kw.items():
+            setattr(d, k, v)
+        return Sequence([d])
+
+    ds = _dataset("1.2.840.10008.5.1.4.1.1.4.1")
+    ds.InstanceNumber, ds.NumberOfFrames, ds.PhotometricInterpretation = 1, len(order), photometric
+    shared = Dataset()
+    shared.PixelValueTransformationSequence = item(RescaleSlope=1.0, RescaleIntercept=0.0, RescaleType="US")
+    if not per_frame:
+        shared.PixelMeasuresSequence = item(PixelSpacing=[0.5, 0.5], SliceThickness=3.0)
+        shared.PlaneOrientationSequence = item(ImageOrientationPatient=SAG)
+    ds.SharedFunctionalGroupsSequence = Sequence([shared])
+    per = []
+    for k in order:
+        fg = Dataset()
+        if k != no_position:
+            fg.PlanePositionSequence = item(ImagePositionPatient=_position(k, gap))
+        if per_frame:
+            fg.PixelMeasuresSequence = item(PixelSpacing=[0.5, 0.5], SliceThickness=3.0)
+            fg.PlaneOrientationSequence = item(ImageOrientationPatient=list(iop[k]) if iop and k in iop else SAG)
+        if slopes and k in slopes:
+            fg.PixelValueTransformationSequence = item(RescaleSlope=slopes[k], RescaleIntercept=0.0, RescaleType="US")
+        if lat and k in lat:
+            fg.FrameAnatomySequence = item(FrameLaterality=lat[k])
+        per.append(fg)
+    ds.PerFrameFunctionalGroupsSequence = Sequence(per)
+    ds.PixelData = b"".join(np.full((8, 8), 100 + k, dtype=np.uint16).tobytes() for k in order)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pydicom.dcmwrite(path, ds, enforce_file_format=True)
+    return [path]
+
+
 def test_slice_index_counts_along_the_slice_normal(tmp_path):
     paths = _series(tmp_path)
     for index in range(5):
-        pixels, geom = dicom_stack_slice(paths, index)
-        assert pixels[0, 0] == 100 + index                          # the files were written shuffled
-        assert geom.ipp[0] == pytest.approx(-50.0 + 3.0 * (index - 2))
-        assert geom.plane_tolerance_mm == pytest.approx(1.5) and geom.spacing == (0.5, 0.5)
+        sl = dicom_stack_slice(paths, index)
+        assert sl.pixels[0, 0] == 100 + index                       # the files were written shuffled
+        assert sl.geom.ipp[0] == pytest.approx(-50.0 + 3.0 * (index - 2))
+        assert sl.geom.plane_tolerance_mm == pytest.approx(1.5) and sl.geom.spacing == (0.5, 0.5)
+        assert sl.laterality is None
     with pytest.raises(KeyImageError, match="does not exist"):
         dicom_stack_slice(paths, 5)
 
 
-def test_a_stack_must_be_one_orientation_of_single_frames(tmp_path):
-    iop = {k: [0.0, -1.0, 0.0, 0.0, 0.0, -1.0] for k in range(5)}
-    iop[3] = [0.0, -0.9, 0.1, 0.0, 0.0, -1.0]
+@pytest.mark.parametrize("per_frame", [False, True])
+def test_the_frames_of_an_enhanced_image_are_its_slices(tmp_path, per_frame):
+    """ADR-0024: a frame of an enhanced MR image is a slice like any other, with the geometry of
+    its own functional groups (else the shared ones), in the order along the normal."""
+    paths = _enhanced(tmp_path / "enh.dcm", per_frame=per_frame)
+    for index in range(5):
+        sl = dicom_stack_slice(paths, index)
+        assert sl.pixels.shape == (8, 8) and sl.pixels[0, 0] == 100 + index    # stored shuffled
+        assert sl.geom.ipp[0] == pytest.approx(-50.0 + 3.0 * (index - 2))
+        assert sl.geom.plane_tolerance_mm == pytest.approx(1.5) and sl.geom.spacing == (0.5, 0.5)
+        assert sl.geom.plane == "sagittal"
+    with pytest.raises(KeyImageError, match="does not exist"):
+        dicom_stack_slice(paths, 5)
+
+
+def test_each_frame_keeps_its_own_rescale_and_laterality(tmp_path):
+    paths = _enhanced(tmp_path / "enh.dcm", slopes={3: 2.0}, lat={1: "L", 4: "U"})
+    assert [dicom_stack_slice(paths, i).pixels[0, 0] for i in range(5)] == [100, 101, 102, 206, 104]
+    assert [dicom_stack_slice(paths, i).laterality for i in range(5)] == [None, "L", None, None, None]
+    classic = _series(tmp_path / "c", lat={1: "R", 3: "B"})
+    assert [dicom_stack_slice(classic, i).laterality for i in range(5)] == [None, "R", None, None, None]
+    both = _series(tmp_path / "d", lat={1: "R", 3: "L"}, series_lat="L")    # the image's two tags disagree on 1
+    assert [dicom_stack_slice(both, i).laterality for i in range(5)] == ["L", "RL", "L", "L", "L"]
+
+
+def test_the_frames_of_several_files_are_one_stack(tmp_path):
+    """Frames of an enhanced image and classic images of one series: one stack, one order."""
+    paths = _enhanced(tmp_path / "enh.dcm", order=(4, 0, 2)) + _series(tmp_path / "c", order=(3, 1))
+    assert [dicom_stack_slice(paths, i).pixels[0, 0] for i in range(5)] == [100, 101, 102, 103, 104]
+
+
+def test_a_stack_names_one_slice_per_index(tmp_path):
     with pytest.raises(KeyImageError, match="orientation"):
-        dicom_stack_slice(_series(tmp_path / "a", iop=iop), 0)
-    with pytest.raises(KeyImageError, match="multi-frame"):
-        dicom_stack_slice(_series(tmp_path / "b", frames=2), 0)
+        dicom_stack_slice(_series(tmp_path / "a", iop={k: SAG if k != 3 else [0.0, -0.9, 0.1, 0.0, 0.0, -1.0]
+                                                        for k in range(5)}), 0)
+    with pytest.raises(KeyImageError, match="orientation"):
+        dicom_stack_slice(_enhanced(tmp_path / "b.dcm", per_frame=True,
+                                    iop={3: [0.0, -0.9, 0.1, 0.0, 0.0, -1.0]}), 0)
+    with pytest.raises(KeyImageError, match="without functional groups"):
+        dicom_stack_slice(_series(tmp_path / "c", frames=2), 0)        # frames without a geometry of their own
+    import pydicom
+
+    lost = _dataset("1.2.840.10008.5.1.4.1.1.4")
+    lost.ImageOrientationPatient, lost.PixelSpacing = SAG, [0.5, 0.5]
+    lost.PixelData = np.zeros((8, 8), dtype=np.uint16).tobytes()
+    pydicom.dcmwrite(tmp_path / "lost.dcm", lost, enforce_file_format=True)
+    with pytest.raises(KeyImageError, match="without its position"):
+        dicom_stack_slice([tmp_path / "lost.dcm"], 0)                   # a classic image without a position
+    with pytest.raises(KeyImageError, match="frame 3 of a multi-frame image has no position"):
+        dicom_stack_slice(_enhanced(tmp_path / "d.dcm", no_position=4), 0)   # the third frame stored is k = 4
     with pytest.raises(KeyImageError, match="repeats slice positions"):
-        dicom_stack_slice(_series(tmp_path / "c", gap=0.0), 0)       # five images at one position
+        dicom_stack_slice(_series(tmp_path / "e", gap=0.0), 0)        # five images at one position
+    with pytest.raises(KeyImageError, match="repeats slice positions"):
+        dicom_stack_slice(_enhanced(tmp_path / "f.dcm", gap=0.0), 0)  # a cine: five frames at one position
+
+
+def test_a_monochrome1_slice_is_shown_as_stored(tmp_path):
+    """MONOCHROME1: the lowest value is white; negated, the display window shows it so."""
+    paths = _enhanced(tmp_path / "enh.dcm", photometric="MONOCHROME1")
+    assert [dicom_stack_slice(paths, i).pixels[0, 0] for i in range(5)] == [-100, -101, -102, -103, -104]
+
+
+def test_pixels_that_cannot_be_decoded_are_refused_without_naming_the_file(tmp_path):
+    import pydicom
+    from pydicom.encaps import encapsulate
+    from pydicom.uid import JPEGLossless
+
+    ds = _dataset("1.2.840.10008.5.1.4.1.1.4")
+    ds.file_meta.TransferSyntaxUID = JPEGLossless
+    ds.ImageOrientationPatient, ds.ImagePositionPatient, ds.PixelSpacing = SAG, _position(2), [0.5, 0.5]
+    ds.PixelData = encapsulate([b"\xff\xd8 not a JPEG stream \xff\xd9"])
+    ds["PixelData"].VR = "OB"
+    path = tmp_path / "secret-name" / "f.dcm"
+    path.parent.mkdir()
+    pydicom.dcmwrite(path, ds, enforce_file_format=True)
+    with pytest.raises(KeyImageError, match="cannot be decoded") as err:
+        dicom_stack_slice([path], 0)
+    assert "secret-name" not in str(err.value) and JPEGLossless in str(err.value)
+    rgb = _dataset("1.2.840.10008.5.1.4.1.1.4")
+    rgb.ImageOrientationPatient, rgb.ImagePositionPatient, rgb.PixelSpacing = SAG, _position(2), [0.5, 0.5]
+    rgb.SamplesPerPixel, rgb.PhotometricInterpretation, rgb.PlanarConfiguration = 3, "RGB", 0
+    rgb.BitsAllocated, rgb.BitsStored, rgb.HighBit = 8, 8, 7
+    rgb.PixelData = np.zeros((8, 8, 3), dtype=np.uint8).tobytes()
+    pydicom.dcmwrite(tmp_path / "rgb.dcm", rgb, enforce_file_format=True)
+    with pytest.raises(KeyImageError, match="not one greyscale image"):
+        dicom_stack_slice([tmp_path / "rgb.dcm"], 0)
 
 
 # ---------------------------------------------------------------- the command
@@ -266,8 +410,11 @@ def _study(tmp_path):
     """A SYNTHETIC study (sagittal, 5 slices 3 mm apart, 256 x 256 of 0.5 mm, the invented slice
     of the examples as pixels): series 3 the right joint, 4 the left joint, 5 both joints in
     one series (two slabs, x = -50 and +50), 6 the right joint acquired twice over (repeated
-    positions). The findings of the examples with the closed-mouth key slice of each joint on
-    the central slice of its own series; the other key slices removed."""
+    positions), 7 the right joint as one enhanced (multi-frame) image, as series 3 in all else,
+    8 the right joint whose central slice alone is tagged as the left one (ImageLaterality L;
+    the series' side, from its first image and its description, stays R). The findings of the
+    examples with the closed-mouth key slice of each joint on the central slice of its own
+    series; the other key slices removed."""
     from tmjmri.ingest.inventory import build_inventory
 
     pixels, _ = EX.synthetic_tmj_slice("R", "closed")
@@ -275,12 +422,23 @@ def _study(tmp_path):
     specs = [SeriesSpec("PD_TSE_SAG_R_CLOSED", joint_x=-50.0, series_number=3, **common),
              SeriesSpec("PD_TSE_SAG_L_CLOSED", joint_x=50.0, series_number=4, **common),
              SeriesSpec("PD_TSE_SAG_CLOSED", joint_x=-50.0, bilateral_second_x=50.0, series_number=5, **common),
-             SeriesSpec("PD_TSE_SAG_R_CLOSED", joint_x=-50.0, series_number=6, repeat_positions=2, **common)]
+             SeriesSpec("PD_TSE_SAG_R_CLOSED", joint_x=-50.0, series_number=6, repeat_positions=2, **common),
+             SeriesSpec("PD_TSE_SAG_R_CLOSED", joint_x=-50.0, series_number=7, enhanced=True, **common),
+             SeriesSpec("PD_TSE_SAG_R_CLOSED", joint_x=-50.0, series_number=8, **common)]
     root = tmp_path / "dicom"
     write_study(StudySpec(specs), root)
+    import pydicom
+
+    central = root / "series_008" / "s008_0003.dcm"                    # the third of five positions: x = -50
+    ds = pydicom.dcmread(central)
+    assert float(ds.ImagePositionPatient[0]) == pytest.approx(-50.0)
+    ds.ImageLaterality = "L"
+    ds.save_as(central, enforce_file_format=True)
     doc, _ = build_inventory(root, salt="synthetic-salt")
     series = {s["series_number"]: s for s in doc["studies"][0]["series"]}
-    assert (series[3]["side"]["value"], series[4]["side"]["value"], series[5]["side"]["value"]) == ("R", "L", "bilateral")
+    assert [series[n]["side"]["value"] for n in (3, 4, 5, 7, 8)] == ["R", "L", "bilateral", "R", "R"]
+    assert not series[8]["side"]["conflict"]
+    assert series[7]["sop_class"] == "enhanced_mr" and series[7]["n_files"] == 1 and series[7]["n_frames"] == 5
     refs = {n: s["series_ref"] for n, s in series.items()}
     f = copy.deepcopy(EXAMPLE)
     for j in f["joints"]:
@@ -320,14 +478,16 @@ def test_key_images_from_a_synthetic_study(tmp_path):
 
 def test_the_side_of_an_image_is_the_side_of_its_series(tmp_path):
     """Prompt section 5: a side error is a critical defect. The right joint's key slice taken
-    from the left joint's series, or from the left slab of a series with both joints, gets no
-    image (exit 2, nothing written); from the right slab it does."""
+    from the left joint's series, from the left slab of a series with both joints, or from a
+    slice tagged as the left one gets no image (exit 2, nothing written); from the right slab,
+    or from an untagged slice of the right joint's series, it does."""
     root, f, refs = _study(tmp_path)
     src = tmp_path / "f.json"
 
-    def run(series, index, out):
+    def run(series, index, out, x=-50.0):
         doc = copy.deepcopy(f)
-        doc["joints"][0]["disc_closed"]["evidence"][0].update(series_ref=refs[series], slice_index=index)
+        doc["joints"][0]["disc_closed"]["evidence"][0].update(series_ref=refs[series], slice_index=index,
+                                                              overlay=_overlay(x))
         doc["joints"][1]["disc_closed"]["evidence"] = []
         src.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
         code = cli_main(["key-images", str(src), str(root), "--salt", "synthetic-salt", "--out", str(tmp_path / out)])
@@ -338,6 +498,26 @@ def test_the_side_of_an_image_is_the_side_of_its_series(tmp_path):
     assert run(5, 7, "left_slab") == (2, False)                       # slices 5-9: the left slab, ascending x
     assert run(5, 2, "right_slab") == (0, True)                       # slices 0-4: the right slab
     assert run(6, 2, "repeated") == (1, False)                        # the slice index names no one slice
+    assert run(8, 2, "slice_tagged_left") == (2, False)               # the slice itself says L (ADR-0024)
+    assert run(8, 1, "slice_untagged", x=-53.0) == (0, True)          # its neighbour says nothing
+
+
+def test_an_enhanced_series_gives_the_image_of_its_classic_twin(tmp_path):
+    """ADR-0024: the frames of an enhanced image of the right joint (series 7) are the slices of
+    its classic twin (series 3): the same key slice, the same pixels, the same image."""
+    root, f, refs = _study(tmp_path)
+    src = tmp_path / "f.json"
+    names = []
+    for series in (3, 7):
+        doc = copy.deepcopy(f)
+        doc["joints"][0]["disc_closed"]["evidence"][0].update(series_ref=refs[series], slice_index=2)
+        doc["joints"][1]["disc_closed"]["evidence"] = []
+        src.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        out = tmp_path / f"out{series}"
+        assert cli_main(["key-images", str(src), str(root), "--salt", "synthetic-salt", "--out", str(out)]) == 0
+        written = json.loads((out / "tmj_findings.json").read_text(encoding="utf-8"))
+        names.append(written["joints"][0]["disc_closed"]["evidence"][0]["image_ref"])
+    assert names[0] == names[1]
 
 
 def test_check_side_confirms_or_refuses():
@@ -349,6 +529,7 @@ def test_check_side_confirms_or_refuses():
           ({"side": {"value": "bilateral", "conflict": False}, "subseries": slabs}, "R")]
     for series, side in ok:
         check_side(series, side, shape, geom)
+        check_side(series, side, shape, geom, side)                   # the slice says the same side
     refused = [
         (None, "R", "not in the inventory"),
         ({"side": {"value": "L", "conflict": False}}, "R", "of the L joint"),
@@ -361,6 +542,10 @@ def test_check_side_confirms_or_refuses():
     for series, side, why in refused:
         with pytest.raises(SideConflict, match=why):
             check_side(series, side, shape, geom)
+    # the slice's own laterality tags (ADR-0024): another side, or both sides at once
+    for laterality, why in (("L", "the slice itself is labelled L"), ("RL", "name both sides")):
+        with pytest.raises(SideConflict, match=why):
+            check_side({"side": {"value": "R", "conflict": False}}, "R", shape, geom, laterality)
 
 
 def test_key_images_refuse_what_they_must(tmp_path):

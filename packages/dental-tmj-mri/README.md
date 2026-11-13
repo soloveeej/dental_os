@@ -21,8 +21,9 @@ everything that does not need data; its gate waits for the first labelled cohort
 (ADR-0011) and the decisions of 2026-11-05 to 2026-11-10 (ADR-0012 to ADR-0019)
 applied; the report generator of stage R built (ADR-0020), its glossary approved by the
 clinician on 2026-11-12 (ADR-0021); the review page and the audit log built (ADR-0022); the
-key images with their overlay built (ADR-0023). Done, with tests (442 passing on Python 3.13;
-on Python 3.11 with the locked versions 440, the two browser tests skipped):
+key images with their overlay built (ADR-0023), also from enhanced MR images (ADR-0024). Done,
+with tests (449 passing on Python 3.13; on Python 3.11 with the locked versions 447, the two
+browser tests skipped):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -87,8 +88,10 @@ on Python 3.11 with the locked versions 440, the two browser tests skipped):
   the side the inventory gives the slice's series (a mismatch: exit 2, nothing written), the
   patient's directions, a 10 mm bar and, for synthetic findings, «SYNTHETIC». Images are named
   by the SHA-256 of their pixels; the report and the review page show each in its item's row
-  with its legend and name one that is missing or changed. The new words (glossary 0.3.0) wait
-  for the clinician's approval.
+  with its legend and name one that is missing or changed. A frame of an enhanced (multi-frame)
+  MR image is a slice like a classic one, with the geometry, rescaling and laterality of its own
+  functional groups; the slice's own laterality tag, when it names a side, must be the joint's
+  side too (ADR-0024). The new words (glossary 0.3.0) wait for the clinician's approval.
 - **Joint localization** of whole-head volumes (`localize/`, decision 2026-11-03, item 6):
   affine registration to a whole-head template with the two joint boxes defined once on the
   temporal bone (`tmjmri localize define`), automatic QA (box inside the volume — in-plane for
@@ -201,8 +204,9 @@ for another study, the audit log is broken or does not end with these findings),
 without a glossary entry — nothing is written; `review-verify` 5 = the audit log is broken or
 does not end with these findings; `key-images` 1 = invalid findings, a series not found (the
 salt is not the inventory's), a slice that does not exist or cannot be named (repeated
-positions, multi-frame objects), an overlay element that does not lie on its slice inside the
-image, 2 = side conflict (the joint's side is not the side of the slice's series), 5 = refused
+positions, a frame without its geometry) or read (pixels that cannot be decoded), an overlay
+element that does not lie on its slice inside the image, 2 = side conflict (the joint's side is
+not the side of the slice's series, or of the slice's own laterality tag), 5 = refused
 (findings that already have a review) — nothing is written; `convert`, `inventory`,
 `phi-audit`, `examples`, `report`, `review-page`, `review-apply`, `key-images` and
 `localize define` 5 = the target is in the cloud folder. `report`, `review-page` and

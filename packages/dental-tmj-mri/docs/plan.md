@@ -246,7 +246,9 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   image that would leave one out not made; the joint's side on every image, checked against the
   side of the slice's series (exit 2); images named by the SHA-256 of their pixels and checked
   by the report and the review page, which show each in its item's row with its legend; the new
-  words proposed (glossary 0.3.0). Left for the gate: the landmarks and masks of stage (а) in
+  words proposed (glossary 0.3.0). The same day (ADR-0024): the frames of enhanced (multi-frame)
+  MR images as slices, each with the geometry of its own functional groups, and the slice's own
+  laterality tag in the side check. Left for the gate: the landmarks and masks of stage (а) in
   the overlay and, with them, the 10-second confirmation; the clinician's word on the new terms
   and the display defaults.
 

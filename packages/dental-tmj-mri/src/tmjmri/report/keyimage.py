@@ -27,6 +27,11 @@ What the image shows and how:
   that holds both joints (two sagittal slabs), the side of the slab the slice lies in. A
   series of the other joint, a series whose side is unknown or in conflict, or one image with
   both joints in it gets no image (prompt section 5: a side error is a critical defect).
+* **A slice is a slice, however it was stored** (ADR-0024): a classic image, or a frame of an
+  enhanced (multi-frame) MR image with the geometry, rescaling and laterality of its own
+  per-frame functional groups (else the shared ones); the slices of a series, from any mix of
+  files, are ordered along their normal. The slice's own laterality tag, when it names R or
+  L, must be the joint's side as well.
 * **The joint, not the head.** With the landmarks of the temporal bone the image is cropped to
   the joint box of ADR-0009 (50 mm anterior-posterior and superior-inferior, 40 mm
   left-right) around its centre (``deid.crop.temporal_anchor``), else around the condylar
@@ -415,54 +420,149 @@ def _float_list(value, n: int) -> list[float] | None:
 REPEATED_POSITION_MM = 0.01   # two slices closer than this along the normal are one position (engineering)
 
 
-def dicom_stack_slice(paths: Sequence[str | Path], index: int) -> tuple[np.ndarray, SliceGeometry]:
-    """Slice ``index`` of a stack of classic (single-frame) MR images: the slices ordered by
-    their position along the slice normal, ascending (the convention of ``slice_index`` in the
-    findings). Every slice must share one orientation and lie at its own position (a dynamic
-    series or a repeated acquisition repeats positions, and an index would not name one
-    slice); the plane tolerance is half the median spacing between neighbouring slice centres
-    (half the slice thickness for one slice)."""
+@dataclass(frozen=True)
+class StackSlice:
+    """One slice of a series: its pixels (rescaled; a MONOCHROME1 image negated, so that it is
+    shown as stored), its geometry and its own laterality: R or L when the image
+    (ImageLaterality, Laterality) or the frame (FrameLaterality) states it, "RL" when the
+    image's two tags name different sides, None when nothing names a side."""
+
+    pixels: np.ndarray
+    geom: SliceGeometry
+    laterality: str | None
+
+
+@dataclass(frozen=True)
+class _Frame:
+    path: Path
+    index: int | None                  # the frame of a multi-frame image (0-based); None: a single-frame image
+    row: np.ndarray
+    col: np.ndarray
+    ipp: np.ndarray
+    spacing: list[float] | None
+    thickness: float | None
+    slope: float
+    intercept: float
+    laterality: str | None
+    monochrome1: bool
+    transfer_syntax: str
+
+
+def _side_tag(value: Any) -> str | None:
+    v = str(value).strip().upper() if value not in (None, "") else ""
+    return v if v in ("R", "L") else None
+
+
+def _number(value: Any, default: float | None) -> float | None:
+    try:
+        return float(value) if value not in (None, "") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _frames_of(path: Path) -> list[_Frame]:
+    """The slices one DICOM object holds, each with its own geometry: a classic image is one;
+    an enhanced (multi-frame) image has one per frame, read from that frame's functional
+    groups, else from the shared ones (PS3.3 C.7.6.16). Headers only: no pixel is read."""
     import pydicom
 
-    frames = []
-    for p in paths:
-        ds = pydicom.dcmread(str(p))
-        if int(getattr(ds, "NumberOfFrames", 1) or 1) != 1:
-            raise KeyImageError("multi-frame (enhanced) images are not shown yet: key images need single-frame "
-                                "slices")
-        iop = _float_list(getattr(ds, "ImageOrientationPatient", None), 6)
-        ipp = _float_list(getattr(ds, "ImagePositionPatient", None), 3)
+    ds = pydicom.dcmread(str(path), stop_before_pixels=True)
+    n = int(_number(ds.get("NumberOfFrames"), 1) or 1)
+    meta = getattr(ds, "file_meta", None)
+    common = dict(monochrome1=str(ds.get("PhotometricInterpretation") or "").strip().upper() == "MONOCHROME1",
+                  transfer_syntax=str(meta.get("TransferSyntaxUID") or "") if meta is not None else "")
+    shared_seq, per_seq = ds.get("SharedFunctionalGroupsSequence"), ds.get("PerFrameFunctionalGroupsSequence")
+    if shared_seq is None and per_seq is None:
+        if n != 1:
+            raise KeyImageError("a multi-frame image without functional groups: its frames have no geometry of "
+                                "their own")
+        iop = _float_list(ds.get("ImageOrientationPatient"), 6)
+        ipp = _float_list(ds.get("ImagePositionPatient"), 3)
         if iop is None or ipp is None:
             raise KeyImageError("a slice without its position or orientation cannot be shown with an overlay")
-        frames.append((ds, np.array(iop[:3]), np.array(iop[3:]), np.array(ipp)))
+        tags = {t for t in (_side_tag(ds.get("ImageLaterality")), _side_tag(ds.get("Laterality"))) if t}
+        return [_Frame(path, None, np.array(iop[:3]), np.array(iop[3:]), np.array(ipp),
+                       _float_list(ds.get("PixelSpacing"), 2), _number(ds.get("SliceThickness"), None),
+                       _number(ds.get("RescaleSlope"), 1.0) or 1.0, _number(ds.get("RescaleIntercept"), 0.0) or 0.0,
+                       tags.pop() if len(tags) == 1 else ("RL" if tags else None), **common)]
+    shared = shared_seq[0] if shared_seq else None
+    per = list(per_seq or [])
+    frames = []
+    for i in range(n):
+        groups = [g for g in (per[i] if i < len(per) else None, shared) if g is not None]
+
+        def pick(seq_kw: str, kw: str) -> Any:
+            for g in groups:                                     # the frame's own groups first
+                seq = g.get(seq_kw)
+                if seq:
+                    v = seq[0].get(kw)
+                    if v not in (None, ""):
+                        return v
+            return None
+
+        iop = _float_list(pick("PlaneOrientationSequence", "ImageOrientationPatient"), 6)
+        ipp = _float_list(pick("PlanePositionSequence", "ImagePositionPatient"), 3)
+        if iop is None or ipp is None:
+            raise KeyImageError(f"frame {i + 1} of a multi-frame image has no position or orientation: it cannot be "
+                                "shown with an overlay")
+        frames.append(_Frame(path, i, np.array(iop[:3]), np.array(iop[3:]), np.array(ipp),
+                             _float_list(pick("PixelMeasuresSequence", "PixelSpacing"), 2),
+                             _number(pick("PixelMeasuresSequence", "SliceThickness"), None),
+                             _number(pick("PixelValueTransformationSequence", "RescaleSlope"), 1.0) or 1.0,
+                             _number(pick("PixelValueTransformationSequence", "RescaleIntercept"), 0.0) or 0.0,
+                             _side_tag(pick("FrameAnatomySequence", "FrameLaterality")), **common))
+    return frames
+
+
+def _pixels_of(f: _Frame) -> np.ndarray:
+    """The stored values of one slice (one frame read alone from a multi-frame image), rescaled.
+    Pixels that cannot be decoded (a compressed image without its decoder, broken data) are
+    refused; the message names the transfer syntax, never the file."""
+    from pydicom.pixels import pixel_array
+
+    try:
+        arr = pixel_array(str(f.path), index=f.index)
+    except Exception as exc:                                     # the decoder's own error, whatever its kind
+        raise KeyImageError(f"the pixels of the slice cannot be decoded ({type(exc).__name__}; transfer syntax "
+                            f"{f.transfer_syntax or 'unknown'}): a compressed image needs its decoder") from None
+    if arr.ndim != 2:
+        raise KeyImageError("the slice is not one greyscale image")
+    pixels = arr.astype(float) * f.slope + f.intercept
+    return -pixels if f.monochrome1 else pixels
+
+
+def dicom_stack_slice(paths: Sequence[str | Path], index: int) -> StackSlice:
+    """Slice ``index`` of a series: its slices — classic images and the frames of enhanced
+    (multi-frame) images alike — ordered by their position along the slice normal, ascending
+    (the convention of ``slice_index`` in the findings). Every slice must share one orientation
+    and lie at its own position (a dynamic series or a repeated acquisition repeats positions,
+    and an index would not name one slice); the plane tolerance is half the median spacing
+    between neighbouring slice centres (half the slice thickness for one slice). Only the
+    chosen slice's pixels are read."""
+    frames = [f for p in paths for f in _frames_of(Path(p))]
     if not frames:
         raise KeyImageError("the series has no image")
-    row0, col0 = frames[0][1], frames[0][2]
-    if any(np.max(np.abs(f[1] - row0)) > 1e-3 or np.max(np.abs(f[2] - col0)) > 1e-3 for f in frames):
+    row0, col0 = frames[0].row, frames[0].col
+    if any(np.max(np.abs(f.row - row0)) > 1e-3 or np.max(np.abs(f.col - col0)) > 1e-3 for f in frames):
         raise KeyImageError("the slices of the stack do not share one orientation")
     normal = np.cross(row0, col0)
-    frames.sort(key=lambda f: float(f[3] @ normal))
-    positions = [float(f[3] @ normal) for f in frames]
+    frames.sort(key=lambda f: float(f.ipp @ normal))
+    positions = [float(f.ipp @ normal) for f in frames]
     gaps = np.diff(positions)
     if len(gaps) and float(np.min(gaps)) < REPEATED_POSITION_MM:
         raise KeyImageError("the stack repeats slice positions (a dynamic series or a repeated acquisition): a "
                             "slice index does not name one slice")
     if not 0 <= index < len(frames):
         raise KeyImageError(f"slice {index} does not exist: the stack has {len(frames)} slices")
-    ds, row, col, ipp = frames[index]
-    spacing = _float_list(getattr(ds, "PixelSpacing", None), 2)
+    f = frames[index]
     if len(gaps) and np.median(gaps) > 0:
         tol = float(np.median(gaps)) / 2.0
     else:
-        thick = getattr(ds, "SliceThickness", None)
-        tol = float(thick) / 2.0 if thick not in (None, "") and float(thick) > 0 else None
-    pixels = ds.pixel_array.astype(float)
-    slope = float(getattr(ds, "RescaleSlope", 1) or 1)
-    intercept = float(getattr(ds, "RescaleIntercept", 0) or 0)
-    geom = SliceGeometry(ipp=ipp, row_dir=row, col_dir=col,
-                         spacing=(spacing[0], spacing[1]) if spacing and min(spacing) > 0 else None,
+        tol = f.thickness / 2.0 if f.thickness and f.thickness > 0 else None
+    geom = SliceGeometry(ipp=f.ipp, row_dir=f.row, col_dir=f.col,
+                         spacing=(f.spacing[0], f.spacing[1]) if f.spacing and min(f.spacing) > 0 else None,
                          plane_tolerance_mm=tol)
-    return pixels * slope + intercept, geom
+    return StackSlice(_pixels_of(f), geom, f.laterality)
 
 
 # ---------------------------------------------------------------------------------- the command
@@ -481,15 +581,21 @@ def _slice_centre(shape: tuple[int, ...], geom: SliceGeometry) -> np.ndarray:
             + geom.col_dir * geom.spacing[0] * (rows - 1) / 2.0)
 
 
-def check_side(series: Mapping[str, Any] | None, side: str, shape: tuple[int, ...], geom: SliceGeometry) -> None:
+def check_side(series: Mapping[str, Any] | None, side: str, shape: tuple[int, ...], geom: SliceGeometry,
+               laterality: str | None = None) -> None:
     """The badge of the image is the joint's side: it must be the side the inventory gives the
     slice's series (``series``: its record in the inventory) — for one series that holds both
-    joints in two sagittal slabs, the side of the slab nearer the slice. Anything else raises
-    SideConflict: another joint's series, a side unknown or in conflict, a series without
-    slabs that holds both joints in one image (prompt section 5)."""
+    joints in two sagittal slabs, the side of the slab nearer the slice — and the slice's own
+    laterality, when its tags name a side (``laterality``: R, L or "RL"; ADR-0024). Anything
+    else raises SideConflict: another joint's series or slice, a side unknown or in conflict, a
+    series without slabs that holds both joints in one image (prompt section 5)."""
     if series is None:
         raise SideConflict("the series of the slice is not in the inventory: the side of the image cannot be "
                            "confirmed")
+    if laterality is not None and laterality != side:
+        raise SideConflict(f"the joint is {side}, but the slice itself is labelled {laterality}: no image is made"
+                           if laterality in ("R", "L") else
+                           "the slice's own laterality tags name both sides: no image is made")
     s = series.get("side") or {}
     value = s.get("value")
     if s.get("conflict"):
@@ -553,9 +659,9 @@ def make_key_images(findings: dict[str, Any], dicom_root: str | Path, salt: str)
                     if not files:
                         raise KeyImageError(f"series {ev['series_ref']} is not in this folder (or the salt is not "
                                             f"the one of the inventory)")
-                    pixels, geom = dicom_stack_slice(files, ev["slice_index"])
-                    check_side(records.get(ev["series_ref"]), j["side"], pixels.shape, geom)
-                    img = render_key_image(pixels, geom, ev.get("overlay"), j["side"], synthetic=synthetic)
+                    sl = dicom_stack_slice(files, ev["slice_index"])
+                    check_side(records.get(ev["series_ref"]), j["side"], sl.pixels.shape, sl.geom, sl.laterality)
+                    img = render_key_image(sl.pixels, sl.geom, ev.get("overlay"), j["side"], synthetic=synthetic)
                     if img.not_drawn:
                         raise KeyImageError(f"{j['side']} {block}, series {ev['series_ref']} slice {ev['slice_index']}: "
                                             "the overlay does not fit its slice: "
@@ -599,5 +705,5 @@ def write_key_images(findings: dict[str, Any], dicom_root: str | Path, salt: str
 
 
 __all__ = ["CONTOURS", "Display", "KeyImage", "KeyImageError", "KeyImagesRefused", "LINES", "METHODS", "POINTS",
-           "SideConflict", "SliceGeometry", "check_side", "content_sha256", "dicom_stack_slice", "make_key_images",
-           "png_content_sha256", "render_key_image", "write_key_images"]
+           "SideConflict", "SliceGeometry", "StackSlice", "check_side", "content_sha256", "dicom_stack_slice",
+           "make_key_images", "png_content_sha256", "render_key_image", "write_key_images"]
