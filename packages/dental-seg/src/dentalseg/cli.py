@@ -1018,6 +1018,26 @@ def cmd_privacy_scan(a):
     return 2 if errors else 0
 
 
+def cmd_register_models(a):
+    """Audit P1-04: registry entries and sha256 lines for the model files of a pod run, written before the pod stops."""
+    from .podseal import find_models, registry_entries, registry_yaml, sha256sums
+
+    run_dir, out = Path(a.run_dir), Path(a.out or a.run_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    models = find_models(run_dir)
+    entries = registry_entries(models, a.run, run_dir, a.archive or f"models_{a.run}.zip", package=a.package)
+    (out / f"registry_{a.run}.yaml").write_text(registry_yaml(entries, a.run), encoding="utf-8")
+    (out / "SHA256SUMS_models.txt").write_text(sha256sums(models, base=run_dir), encoding="utf-8")
+    for e in entries:
+        print(f"{e['sha256']}  {e['lives_at'][0]}  ({e['bytes']} bytes)")
+    missing = [e["id"] for e in entries if e["licence_note"].startswith("not recorded")]
+    print(f"{len(entries)} model file(s) -> {out / f'registry_{a.run}.yaml'}")
+    if missing:
+        print("no licence note in the metadata (NFR-05): " + ", ".join(missing))
+        return 2
+    return 0
+
+
 def cmd_cand_a_crops(a):
     from .cand_a import CropConfig, crop_split, write_training_crops
     from .leakage import load_split
@@ -1395,6 +1415,15 @@ def main(argv=None) -> int:
     s.add_argument("--deny", help="private identifiers, one per line (on the clinic Mac only; never leaves it)")
     s.add_argument("--out", help="markdown report (masked excerpts only)")
     s.set_defaults(func=cmd_privacy_scan)
+
+    s = sub.add_parser("register-models", help="audit P1-04: registry entries and sha256 of a pod run's model files, "
+                                               "written before the pod stops")
+    s.add_argument("run_dir", help="the run folder on the pod; every .pt / .pth under it is a model of the run")
+    s.add_argument("--run", required=True, help="run name, e.g. phase2_run6 (entry ids: <package>/<run>_<path>)")
+    s.add_argument("--archive", help="name of the models archive the files go into (default models_<run>.zip)")
+    s.add_argument("--package", default="dental-seg")
+    s.add_argument("--out", help="folder for registry_<run>.yaml and SHA256SUMS_models.txt (default: the run folder)")
+    s.set_defaults(func=cmd_register_models)
 
     s = sub.add_parser("cand-a-crops", help="candidate A: training crops around ground-truth teeth (simulated stage-1 prior)")
     s.add_argument("--split", required=True, help="scan split (e.g. docs/phase2/splits/split.json)")

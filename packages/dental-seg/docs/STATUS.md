@@ -52,8 +52,14 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   challenge repository's example, a training scan) named as it is: no jaw flag; the same file named as the other
   jaw: `jaw_label_conflict` (both cues, P 1.00) — `jaw_label_unverified` is for cues that disagree or a check that
   cannot run (tests `test_jaw_check_v1_*`, 5 passed). On synthetic arches the rule is not meaningful (K-37).
-- **Open:** P1-02 (G-55), P1-03, P1-04 (partly: run scripts check model sha256 against the registry; result
-  archives are not hashed, seed-replicate weights not kept), P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08.
+- **P1-04 — done (D-72, 13.11.2026):** `dentalseg register-models` writes, on the pod and before the archives are
+  packed, a registry entry and sha256 for every model file of the run into the run folder (so the results archive
+  carries them); the run 2-5 script ends with the archives' sha256 (`SHA256SUMS_phase2_run5.txt`) and asks for
+  `shasum -a 256 -c` on the Mac before the pod stops (smoke run of step 12: `results_phase2_run5.zip: OK`). The
+  repository's `models/registry.yaml` gained `archives:` — the twelve results and models archives sent in the chat,
+  with sha256; every model inside them, and teeth3ds_v1 / main_v1 in the code archive and on disk, equals its
+  registry entry. The Phase 1 seed-replicate weights are lost (K-26, G-41): nothing to register.
+- **Open:** P1-02 (G-55), P1-03, P1-05 (after Л-2), P1-06, P1-07, P2-01…P2-12, P3-01…P3-08.
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution

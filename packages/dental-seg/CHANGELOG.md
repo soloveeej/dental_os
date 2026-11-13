@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P1-04: pod outputs sealed on the pod (D-72; 13.11.2026)
+
+- **`dentalseg register-models`** (`dentalseg.podseal`): registry entries and sha256 for every model file of a pod run,
+  written before the archives are packed; the licence note and training summary come from the model's metadata;
+  a model without a licence note exits 2.
+- **`scripts/runpod_phase2_run5.sh`:** step 12 writes the registry entries into the run folder, packs the results and
+  ends with `SHA256SUMS_phase2_run5.txt` and the `shasum -a 256 -c` check for the Mac; the diagnostic archive of a
+  stopped run gets its sha256 too. Runbook updated.
+- **Tests:** `test_ds_podseal.py` (5).
+
 ## 0.2.0.dev0 — audit P0-01: synthetic scan names only; the repository guard reads file contents (D-71; 13.11.2026)
 
 - **Privacy (P0):** the names of real exports are gone from the package — card numbers with scan times in the

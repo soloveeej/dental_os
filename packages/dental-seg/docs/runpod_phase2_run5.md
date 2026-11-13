@@ -90,9 +90,14 @@ cd /workspace && python3 -m zipfile -e "$(ls -t /workspace/dental-seg-*.zip | he
 
 ## Результати
 
-1. JupyterLab: права кнопка → Download на `results_phase2_run5.zip`.
-2. Надішліть його в чат.
-3. Лише тоді зупиніть под: після зупинки все на ньому стирається.
+1. JupyterLab: права кнопка → Download на `results_phase2_run5.zip` і `SHA256SUMS_phase2_run5.txt`, в одну теку.
+2. На Mac у тій теці: `shasum -a 256 -c SHA256SUMS_phase2_run5.txt` — має бути `results_phase2_run5.zip: OK`
+   (аудит P1-04). Те саме число скрипт друкує в кінці.
+3. Надішліть архів у чат.
+4. Лише тоді зупиніть под: після зупинки все на ньому стирається.
+
+Записи реєстру моделей (`registry_phase2_run5.yaml`) і sha256 моделей скрипт кладе в архів результатів. Цей запуск
+моделей не навчає, тож там буде «no model files in this run».
 
 ## Якщо скрипт зупинився з помилкою
 

@@ -1305,3 +1305,19 @@ thresholds) or nothing for now.
 Decision (the user chose the recommended option) for audit P2-07: the behaviour and the measured numbers stay; every
 change of the tooth count by `tidy_last_molars` raises a review flag; an EC-02 test comes with it (audit step 7).
 The other option was to turn it off until the EC-02 test, which would change teeth3ds_v1's numbers.
+
+### D-72 Pod outputs are sealed on the pod: sha256 of every archive, a registry entry for every model (audit P1-04)
+- **Why:** the Phase 1 seed replicates were lost with their pod (K-26) and no downloaded archive could be checked
+  afterwards; the brief (§11) asks for archives downloaded and checksummed before any pod volume is released.
+- **Now:**
+  - `dentalseg register-models <run folder> --run <name>` (`dentalseg.podseal`) writes `registry_<run>.yaml` — one
+    `models/registry.yaml` entry per model file: sha256, size, and the licence note and training summary from the
+    model's own metadata; the role is left for the registration, nothing is invented — and `SHA256SUMS_models.txt`.
+    It runs before the results archive is packed, so the archive carries both to the chat even when the models
+    archive stays on the Mac. A model without a licence note is a finding (exit 2), not a silent entry.
+  - Every pod script from run 2-5 on ends with the archives' sha256 in `SHA256SUMS_<run>.txt` and asks for
+    `shasum -a 256 -c SHA256SUMS_<run>.txt` on the Mac before the pod is stopped. A training run also packs its
+    models into `models_<run>.zip` with `SHA256SUMS_models.txt` inside (as runs 2-2 and 2-3 already packed them).
+  - The repository's `models/registry.yaml` has an `archives:` section with the archives sent so far.
+- **Checked:** step 12 of the run 2-5 script in a smoke run: `results_phase2_run5.zip: OK` with `shasum -a 256 -c`;
+  the archive holds `registry_phase2_run5.yaml` ("no model files in this run") and `SHA256SUMS_models.txt`.

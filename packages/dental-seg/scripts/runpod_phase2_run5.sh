@@ -64,6 +64,7 @@ JAWM="$CODE/src/dentalseg/data/jawcheck_v1.json"
 SHA_V1=001fe09d8d3135549b66c378ab6398c63d77cac1a116886760c93d0fcaba6436   # models/registry.yaml
 SHA_MAIN=86b78e2ec2a4fa331be8ff794ac7aa721ea47caeaeb13dafbb4ed665d5786cef
 RESULT="$WS/results_phase2_run5.zip"
+SUMS="$WS/SHA256SUMS_phase2_run5.txt"      # audit P1-04: the archives' sha256, checked on the Mac before the pod stops
 mkdir -p "$RUN" "$DATA"
 
 running_pid() {
@@ -176,7 +177,8 @@ on_error() {
   echo "ПОМИЛКА на кроці $(cat "$RUN/.current_step" 2>/dev/null || echo '?') (рядок $1 скрипта)."
   echo -n "Звіт для діагностики: "
   package "${RESULT%.zip}_FAILED.zip" || true
-  echo "Завантажте його (JupyterLab: права кнопка -> Download) і надішліть у чат."
+  (cd "$WS" && sha256sum "$(basename "${RESULT%.zip}_FAILED.zip")" >"$SUMS") 2>/dev/null && sed 's/^/  sha256 /' "$SUMS" || true
+  echo "Завантажте його й $(basename "$SUMS") (JupyterLab: права кнопка -> Download) і надішліть архів у чат."
   echo "Продовжити з цього кроку можна лише на цьому поді. Якщо відповідь буде не скоро (довше, ніж повтор уже"
   echo "зроблених кроків на новому поді), под дешевше зупинити: після зупинки все на ньому стирається."
   echo "=================================================================="
@@ -627,10 +629,13 @@ PYEOF
     mark_done 11
   fi
 
-  step 12 "Архів результатів"
+  step 12 "Архів результатів, sha256 і записи реєстру"
   $DS privacy-scan "$RUN" --out "$RUN/privacy_scan.md" >/dev/null 2>&1 || true
   head -n 3 "$RUN/privacy_scan.md" | tail -n 1 || true
+  # audit P1-04: registry entries and sha256 of every model file of the run go into the results archive
+  report "$RUN/register_models.txt" $DS register-models "$RUN" --run phase2_run5 --out "$RUN"
   package "$RESULT"
+  (cd "$WS" && sha256sum "$(basename "$RESULT")" >"$SUMS")
   mark_done 12
   trap - ERR
   echo
@@ -642,9 +647,12 @@ PYEOF
   if [ -s "$RUN/extras_failed.txt" ]; then
     echo "Не вдалося (решта результатів є):"; sed 's/^/  /' "$RUN/extras_failed.txt"
   fi
-  echo "1) JupyterLab: права кнопка -> Download на results_phase2_run5.zip"
-  echo "2) надішліть його в чат"
-  echo "3) лише тоді зупиніть под: після зупинки все на ньому стирається."
+  echo "sha256 (те саме у $(basename "$SUMS")):"
+  sed 's/^/  /' "$SUMS"
+  echo "1) JupyterLab: права кнопка -> Download на results_phase2_run5.zip і $(basename "$SUMS") (в одну теку)"
+  echo "2) на Mac у тій теці: shasum -a 256 -c $(basename "$SUMS")   -> має бути «results_phase2_run5.zip: OK»"
+  echo "3) надішліть results_phase2_run5.zip у чат"
+  echo "4) лише тоді зупиніть под: після зупинки все на ньому стирається."
   echo "=================================================================="
   rm -f "$PIDF"
 }
