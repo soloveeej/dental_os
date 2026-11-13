@@ -14,8 +14,12 @@ import copy
 import csv
 import json
 import pathlib
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "src"))
+from dentalseg.v1map import v1_code  # noqa: E402 - the one v1 table, shared with the code (OUT-06, audit P1-07)
+
 SCHEMA_DIR = ROOT / "src" / "dentalseg" / "schemas"
 EXAMPLE_DIR = ROOT / "tests" / "data" / "schema"
 DRAFT = "2.0.0-draft.3"
@@ -29,23 +33,15 @@ TOOTH_CODES = PERM + PRIM + SUPER
 ALL_CODES = [0] + PERM + PRIM + [99] + sorted(REGIONS) + SUPER + [255]
 
 
-def v1_code(c):
-    if c in REGIONS:
-        return 99 if c == 103 else 0
-    if c in SUPER or c == 255:
-        return 99
-    return c
-
-
 def label_rows():
     rows = []
     for c in ALL_CODES:
         if c == 0:
             kind, name, role = "gingiva", "gingiva", "class 0"
         elif c in PERM:
-            kind, name, role = "tooth", f"permanent {c}", "positional class (jaw-dependent; side table UNVERIFIED)"
+            kind, name, role = "tooth", f"permanent {c}", "positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
         elif c in PRIM:
-            kind, name, role = "tooth", f"primary {c}", "no positional class in labeler 1.1; fdi.py behaviour to check"
+            kind, name, role = "tooth", f"primary {c}", "IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
         elif c == 99:
             kind, name, role = "object", "object (umbrella; type in objects[])", "IGNORE"
         elif c in REGIONS:

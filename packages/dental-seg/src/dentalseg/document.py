@@ -23,13 +23,16 @@ from alignerseg.splits import patient_of
 from . import __version__
 from . import conventions as cv
 from .privacy import scrub
+from .v1map import SUPERNUMERARY as _V1_SUPERNUMERARY
+from .v1map import V1_DOWN as _V1_DOWN
+from .v1map import V1_IGNORE as _V1_IGNORE
+from .v1map import v1_code  # noqa: F401 - the one v1 table (OUT-06, audit P1-07); dentalseg.document.v1_code stays
 from .validate import validate
 
 SCHEMA = "dental-seg/2.0"
 SCHEMA_DRAFT = "2.0.0-draft.3"
 SPILL_GINGIVAL_MM = 1.0        # T-17 X_g, provisional until the calibration batch is labelled twice
 SPILL_INTERPROXIMAL_MM = 0.5   # T-17 X_t (G-11)
-_V1_DOWN = {100: 0, 101: 0, 102: 0, 104: 0, 103: 99, 255: 99}
 # the schema's scan_id pattern (D-26): an anonymised ID of letters and digits with at least one letter
 SCAN_ID_RE = re.compile(r"^(?=[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*_)[A-Za-z0-9]{4,40}_(upper|lower)[0-9]*$")
 
@@ -51,19 +54,12 @@ def v1_codes(labels) -> np.ndarray:
     out = a.copy()
     for k, v in _V1_DOWN.items():
         out[a == k] = v
-    out[(a >= 200) & (a < 255)] = 99
+    out[(a >= _V1_SUPERNUMERARY.start) & (a < _V1_SUPERNUMERARY.stop)] = _V1_IGNORE
     return out
 
 
 class DocumentInvalid(ValueError):
     """The builder produced a document that fails its own schema: a bug, never a data condition."""
-
-
-def v1_code(code: int) -> int:
-    code = int(code)
-    if code in _V1_DOWN:
-        return _V1_DOWN[code]
-    return 99 if 200 <= code < 255 else code
 
 
 def _metric_null(definition: str, reason: str, unit: str = "mm") -> dict:

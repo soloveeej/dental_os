@@ -1387,3 +1387,24 @@ the dentition stage only, not the age (taking an age would need a rule from age 
   refused ("read as cm it is 15.0 mm, as inch 38.1 mm: declare the unit…"); a 40 mm arch in inches: before `inch`,
   now refused until stated; 50 mm arches in m and µm: taken as before. Tests: the 15 mm case, arches in inches at 25,
   40 and 50 mm, and the size sweep (10-140 mm, five units, full and half arches: never a wrong unit at any size).
+
+### D-76 One table from 2.0 codes down to v1, checked code by code (audit P1-07)
+- **Found (audit P1-07):** OUT-06 was `done` with "unit test", yet no test covered the v1 mapping of the artifact
+  (103): the audit's breakage B12 (`_V1_DOWN[103] = 0` in `dentalseg/document.py`, which would send artifacts into
+  training as gingiva) left the suite green, and the table was written twice - in `dentalseg.document` and in
+  `docs/phase0/tools/build_schema.py` - with no test between them.
+- **Now:** `dentalseg.v1map` holds the one table (pure Python, so the build tool imports it without the package's
+  dependencies). `dentalseg.document` takes `v1_code` and the vectorised `v1_codes` from it; `build_schema.py`
+  writes the `v1_code` column of `schemas/label_codes.csv` from it. `tests/dentalseg/test_ds_v1map.py`:
+  - every code of the CSV (it covers all 92 codes of 2.0) maps to its `v1_code`, scalar and vectorised;
+  - the rule written out once more, so that a change of the table has to change the test too;
+  - every code's `v1_training_role` against what training does with it (`alignerseg.fdi.fdi_to_class`): an
+    `IGNORE` role never trains - the artifact included -, a `class 0` role trains as gingiva, a permanent tooth
+    as a positional class of its own jaw.
+- **The table's wording, brought up to date (no code or mapping changed):** the role of the 32 permanent codes still
+  said "side table UNVERIFIED" from Phase 0 - the table is verified since the Phase 1 gate (`conv-1`, G-26); the
+  role of the 20 primary codes said "fdi.py behaviour to check" - checked now: IGNORE (`deciduous='ignore'`). The
+  regenerated schemas and examples are otherwise byte-identical; every `v1_code` is unchanged.
+- **Checked:** B12 on the code before this change (the old `_V1_DOWN[103] = 0`): every dental-seg test passes, as
+  the audit found; B12 on the new table (`V1_DOWN[103] = 0`): 4 tests of `test_ds_v1map.py` fail. OUT-06 stays
+  `done`, now with this evidence.

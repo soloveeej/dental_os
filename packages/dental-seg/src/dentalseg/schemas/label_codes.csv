@@ -1,57 +1,57 @@
 code,kind,name,v1_code,v1_training_role
 0,gingiva,gingiva,0,class 0
-11,tooth,permanent 11,11,positional class (jaw-dependent; side table UNVERIFIED)
-12,tooth,permanent 12,12,positional class (jaw-dependent; side table UNVERIFIED)
-13,tooth,permanent 13,13,positional class (jaw-dependent; side table UNVERIFIED)
-14,tooth,permanent 14,14,positional class (jaw-dependent; side table UNVERIFIED)
-15,tooth,permanent 15,15,positional class (jaw-dependent; side table UNVERIFIED)
-16,tooth,permanent 16,16,positional class (jaw-dependent; side table UNVERIFIED)
-17,tooth,permanent 17,17,positional class (jaw-dependent; side table UNVERIFIED)
-18,tooth,permanent 18,18,positional class (jaw-dependent; side table UNVERIFIED)
-21,tooth,permanent 21,21,positional class (jaw-dependent; side table UNVERIFIED)
-22,tooth,permanent 22,22,positional class (jaw-dependent; side table UNVERIFIED)
-23,tooth,permanent 23,23,positional class (jaw-dependent; side table UNVERIFIED)
-24,tooth,permanent 24,24,positional class (jaw-dependent; side table UNVERIFIED)
-25,tooth,permanent 25,25,positional class (jaw-dependent; side table UNVERIFIED)
-26,tooth,permanent 26,26,positional class (jaw-dependent; side table UNVERIFIED)
-27,tooth,permanent 27,27,positional class (jaw-dependent; side table UNVERIFIED)
-28,tooth,permanent 28,28,positional class (jaw-dependent; side table UNVERIFIED)
-31,tooth,permanent 31,31,positional class (jaw-dependent; side table UNVERIFIED)
-32,tooth,permanent 32,32,positional class (jaw-dependent; side table UNVERIFIED)
-33,tooth,permanent 33,33,positional class (jaw-dependent; side table UNVERIFIED)
-34,tooth,permanent 34,34,positional class (jaw-dependent; side table UNVERIFIED)
-35,tooth,permanent 35,35,positional class (jaw-dependent; side table UNVERIFIED)
-36,tooth,permanent 36,36,positional class (jaw-dependent; side table UNVERIFIED)
-37,tooth,permanent 37,37,positional class (jaw-dependent; side table UNVERIFIED)
-38,tooth,permanent 38,38,positional class (jaw-dependent; side table UNVERIFIED)
-41,tooth,permanent 41,41,positional class (jaw-dependent; side table UNVERIFIED)
-42,tooth,permanent 42,42,positional class (jaw-dependent; side table UNVERIFIED)
-43,tooth,permanent 43,43,positional class (jaw-dependent; side table UNVERIFIED)
-44,tooth,permanent 44,44,positional class (jaw-dependent; side table UNVERIFIED)
-45,tooth,permanent 45,45,positional class (jaw-dependent; side table UNVERIFIED)
-46,tooth,permanent 46,46,positional class (jaw-dependent; side table UNVERIFIED)
-47,tooth,permanent 47,47,positional class (jaw-dependent; side table UNVERIFIED)
-48,tooth,permanent 48,48,positional class (jaw-dependent; side table UNVERIFIED)
-51,tooth,primary 51,51,no positional class in labeler 1.1; fdi.py behaviour to check
-52,tooth,primary 52,52,no positional class in labeler 1.1; fdi.py behaviour to check
-53,tooth,primary 53,53,no positional class in labeler 1.1; fdi.py behaviour to check
-54,tooth,primary 54,54,no positional class in labeler 1.1; fdi.py behaviour to check
-55,tooth,primary 55,55,no positional class in labeler 1.1; fdi.py behaviour to check
-61,tooth,primary 61,61,no positional class in labeler 1.1; fdi.py behaviour to check
-62,tooth,primary 62,62,no positional class in labeler 1.1; fdi.py behaviour to check
-63,tooth,primary 63,63,no positional class in labeler 1.1; fdi.py behaviour to check
-64,tooth,primary 64,64,no positional class in labeler 1.1; fdi.py behaviour to check
-65,tooth,primary 65,65,no positional class in labeler 1.1; fdi.py behaviour to check
-71,tooth,primary 71,71,no positional class in labeler 1.1; fdi.py behaviour to check
-72,tooth,primary 72,72,no positional class in labeler 1.1; fdi.py behaviour to check
-73,tooth,primary 73,73,no positional class in labeler 1.1; fdi.py behaviour to check
-74,tooth,primary 74,74,no positional class in labeler 1.1; fdi.py behaviour to check
-75,tooth,primary 75,75,no positional class in labeler 1.1; fdi.py behaviour to check
-81,tooth,primary 81,81,no positional class in labeler 1.1; fdi.py behaviour to check
-82,tooth,primary 82,82,no positional class in labeler 1.1; fdi.py behaviour to check
-83,tooth,primary 83,83,no positional class in labeler 1.1; fdi.py behaviour to check
-84,tooth,primary 84,84,no positional class in labeler 1.1; fdi.py behaviour to check
-85,tooth,primary 85,85,no positional class in labeler 1.1; fdi.py behaviour to check
+11,tooth,permanent 11,11,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+12,tooth,permanent 12,12,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+13,tooth,permanent 13,13,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+14,tooth,permanent 14,14,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+15,tooth,permanent 15,15,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+16,tooth,permanent 16,16,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+17,tooth,permanent 17,17,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+18,tooth,permanent 18,18,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+21,tooth,permanent 21,21,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+22,tooth,permanent 22,22,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+23,tooth,permanent 23,23,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+24,tooth,permanent 24,24,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+25,tooth,permanent 25,25,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+26,tooth,permanent 26,26,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+27,tooth,permanent 27,27,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+28,tooth,permanent 28,28,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+31,tooth,permanent 31,31,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+32,tooth,permanent 32,32,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+33,tooth,permanent 33,33,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+34,tooth,permanent 34,34,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+35,tooth,permanent 35,35,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+36,tooth,permanent 36,36,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+37,tooth,permanent 37,37,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+38,tooth,permanent 38,38,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+41,tooth,permanent 41,41,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+42,tooth,permanent 42,42,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+43,tooth,permanent 43,43,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+44,tooth,permanent 44,44,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+45,tooth,permanent 45,45,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+46,tooth,permanent 46,46,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+47,tooth,permanent 47,47,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+48,tooth,permanent 48,48,"positional class (jaw-dependent; side table conv-1, verified at the Phase 1 gate, G-26)"
+51,tooth,primary 51,51,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+52,tooth,primary 52,52,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+53,tooth,primary 53,53,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+54,tooth,primary 54,54,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+55,tooth,primary 55,55,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+61,tooth,primary 61,61,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+62,tooth,primary 62,62,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+63,tooth,primary 63,63,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+64,tooth,primary 64,64,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+65,tooth,primary 65,65,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+71,tooth,primary 71,71,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+72,tooth,primary 72,72,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+73,tooth,primary 73,73,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+74,tooth,primary 74,74,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+75,tooth,primary 75,75,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+81,tooth,primary 81,81,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+82,tooth,primary 82,82,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+83,tooth,primary 83,83,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+84,tooth,primary 84,84,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
+85,tooth,primary 85,85,"IGNORE (fdi_to_class, deciduous='ignore'); no class in labeler 1.1"
 99,object,object (umbrella; type in objects[]),99,IGNORE
 100,region,base,0,class 0 (gingiva)
 101,region,palate,0,class 0 (gingiva)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P1-07: one v1 table, checked code by code (D-76; 13.11.2026)
+
+- **`dentalseg.v1map`:** the one table from 2.0 codes down to v1, used by `dentalseg.document` (`v1_code`,
+  `v1_codes`) and by `build_schema.py` (the `v1_code` column of `schemas/label_codes.csv`). No mapping changed.
+- **`schemas/label_codes.csv`:** two stale role texts corrected (side table verified since G-26; primary codes are
+  IGNORE in training); `v1_code` unchanged.
+- **Tests:** `tests/dentalseg/test_ds_v1map.py` (4): every code of the CSV, the rule itself, each code's training
+  role against `fdi_to_class`. The audit's breakage B12 now fails them.
+
 ## 0.2.0.dev0 — audit P1-06: cm and inch only when stated (D-75; 13.11.2026)
 
 - **`dentalseg.units.detect_units`:** the size is read only as mm, µm or m; inches are no longer taken from the size

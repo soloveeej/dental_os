@@ -76,8 +76,12 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 - **P1-06 — done (D-75, 13.11.2026):** the size gives mm, µm or m only; cm and inch are taken only when stated
   (`--units`, `units_declared`), as G-20 and T-13 say. A 15 mm object stored in cm was read as a 38 mm arch in
   inches; now it is refused, and the refusal shows the cm and inch readings side by side. K-13, IN-06 updated.
-- **Open:** P1-05 (after Л-2), P1-07, P2-01…P2-12, P3-01…P3-08. **Next: P1-07** with the determinism test and the
-  EC-02 test (G-56).
+- **P1-07 — done (D-76, 13.11.2026):** one table from 2.0 codes down to v1 (`dentalseg.v1map`), used by the code and
+  by `build_schema.py`; `test_ds_v1map.py` checks every code of `label_codes.csv`, the rule itself and each code's
+  training role against `fdi_to_class`. The audit's breakage B12 (artifact -> gingiva) passed every test before and
+  fails 4 now. Two stale role texts in the CSV corrected; no mapping changed.
+- **Open:** P1-05 (after Л-2), P2-01…P2-12, P3-01…P3-08. **Next:** the determinism test (P2-04) and the EC-02 test
+  with the `tidy_last_molars` flag (G-56, P2-07).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution

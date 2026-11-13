@@ -585,7 +585,7 @@ P1 = {
     "OUT-03": ("done", "P1: validator R09 (null <=> reason) on every built document."),
     "OUT-04": ("partial", "P1: labels per vertex and face_labels per face; STL vertex_map not yet written."),
     "OUT-05": ("done", "P1: codes checked against label_codes.csv / schema enum (fast path in validate)."),
-    "OUT-06": ("done", "P1: down-mapping in dentalseg.document.v1_code; main_v1 trained the base as gingiva (100 -> 0 consistent)."),
+    "OUT-06": ("done", "P1: down-mapping in dentalseg.document.v1_code; main_v1 trained the base as gingiva (100 -> 0 consistent). P2 (audit P1-07, D-76): one table (dentalseg.v1map) for the code and for label_codes.csv; tests/dentalseg/test_ds_v1map.py checks every code of the CSV, the rule itself and each code's training role against fdi_to_class (an artifact never trains); the audit's breakage B12 fails it."),
     "OUT-13": ("done", "P1: tests/dentalseg/test_conventions.py derives mesial_direction from geometry for one tooth per quadrant."),
     "OUT-48": ("partial", "P1: scene_type, orientation cues and candidate poses, flags with codes, auto_fixes; repairs and dropped components wait for IN-11. P2: repairs and dropped components are filled (IN-11, D-49)."),
     "OUT-50": ("open", "P1: X_g provisional 1.0 mm, X_t 0.5 mm recorded in every document (quality.bad_scan_definition, G-11)."),
