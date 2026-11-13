@@ -153,7 +153,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;paddi
     </div>
     <div class="pane" id="pane-ruler">
       <h3>Лінійка назіон-упора</h3>
-      <p class="def">Клацайте по поділках лінійки — щонайменше дві; що більше поділок уздовж видимої частини, то точніше (з двох похибку кроку не оцінити). Значення поділки (мм, як написано на лінійці) — у таблиці. Крок і його похибку рахує модуль (клас A, З6); лінійка міряє крок уздовж себе, поперек — з відношення кроків пікселя; крок з тегів знімка, що розходиться з лінійкою понад 2 %, ховає мм (А1).</p>
+      <p class="def">Позначте всі великі поділки вздовж видимої лінійки — щонайменше три, зокрема крайні; наблизьте знімок, щоб клацати точно. З трьох поділок модуль перевіряє, чи не пропущено поділку (залишок кожної — у таблиці); точність дає довжина позначеного відрізка. Значення поділки (мм, як написано на лінійці) — у таблиці; нова поділка отримує «попередня + крок». Клас A — від трьох поділок, коли перевірку пройдено й похибка кроку не більша, ніж у класу B; дві поділки — клас B. Лінійка міряє крок уздовж себе, поперек — з відношення кроків пікселя; крок з тегів знімка, що розходиться з лінійкою понад 2 %, ховає мм (А1).</p>
       <div class="row"><label>Крок нових поділок, мм</label><input type="number" id="rulerStep" value="10" step="0.5" style="width:70px"></div>
       <div id="rulerTable"></div>
       <div class="row"><button id="rulerClear" class="danger">Прибрати лінійку</button></div>
@@ -268,9 +268,16 @@ function circleFit(pts) {           // Kåsa: a preview only — the module fits
   return {c: [uc + cx0, vc + cy0], r};
 }
 
-// the same fit as dentalceph.measure.ruler_fit — here only a preview
+const tickValueOk = t => t.mm !== '' && t.mm !== null && t.mm !== undefined && isFinite(Number(t.mm));
+
+// the same fit and check as dentalceph.measure.ruler_fit (Р18) — here a preview only, the module decides: u (column
+// pixels along the ruler) = α + β·mm — the clicks carry the error, the values are exact; each tick's residual = the
+// value its place gives − the value written on it; from three ticks χ² = Σ residual² / σ² of a click along the ruler
+// against the threshold of n − 2 degrees of freedom; σ of the step never 0 — the estimate t-widened, not below the
+// click's; class A — three ticks or more, the check passed and σ ≤ σ of class B
 function rulerFit(ticks, aspect) {
   if (ticks.length < 2) return {err: 'потрібні щонайменше дві поділки'};
+  const R = CFG.ruler;
   const q = ticks.map(t => [t.px[0], t.px[1] * aspect]);
   const n = q.length;
   const m = q.reduce((a, p) => [a[0] + p[0] / n, a[1] + p[1] / n], [0, 0]);
@@ -281,17 +288,38 @@ function rulerFit(ticks, aspect) {
   const u = q.map(p => (p[0] - m[0]) * d[0] + (p[1] - m[1]) * d[1]);
   const mm = ticks.map(t => Number(t.mm));
   const span = Math.max(...u) - Math.min(...u);
-  if (!(span >= CFG.ruler_min_span_px)) return {err: 'поділки надто близько одна до одної'};
+  if (!(span >= R.min_span_px)) return {err: 'поділки надто близько одна до одної'};
   if (Math.max(...mm) - Math.min(...mm) <= 0) return {err: 'усі поділки мають те саме значення'};
-  const mu = u.reduce((a, b) => a + b, 0) / n, mmm = mm.reduce((a, b) => a + b, 0) / n;
-  let suu = 0, sum = 0;
-  for (let i = 0; i < n; i++) { suu += (u[i] - mu) ** 2; sum += (u[i] - mu) * (mm[i] - mmm); }
-  const sl = sum / suu, s = Math.abs(sl);
-  if (!(s > 0)) return {err: 'значення не змінюються вздовж лінійки'};
-  let rss = 0;
-  for (let i = 0; i < n; i++) rss += (mm[i] - mmm - sl * (u[i] - mu)) ** 2;
-  const sig = n >= 3 ? Math.sqrt(rss / (n - 2) / suu) / s : null;
-  return {s, rows: aspect * s, sigma: sig, n, rms: Math.sqrt(rss / n), line: {m, d, umin: Math.min(...u), umax: Math.max(...u)}};
+  const mmm = mm.reduce((a, b) => a + b, 0) / n;
+  let smm = 0, sum = 0;
+  for (let i = 0; i < n; i++) { smm += (mm[i] - mmm) ** 2; sum += (mm[i] - mmm) * u[i]; }
+  const beta = sum / smm;
+  if (!(Math.abs(beta) > 0)) return {err: 'значення не змінюються вздовж лінійки'};
+  const s = 1 / Math.abs(beta);
+  const e = u.map((x, i) => x - beta * (mm[i] - mmm));
+  const root = Math.abs(beta) * Math.sqrt(smm);
+  const along = R.click_sigma_px * Math.sqrt(d[0] ** 2 + (aspect * d[1]) ** 2);
+  const sigClick = along / root;
+  const dof = n - 2;
+  let chi2 = null, thr = null, status = 'not_possible', sigma = sigClick;
+  if (dof >= 1) {
+    const rss = e.reduce((a, x) => a + x * x, 0);
+    const k = Math.min(dof, R.chi2_threshold.length) - 1;
+    chi2 = rss / along ** 2; thr = R.chi2_threshold[k];
+    status = chi2 <= thr ? 'passed' : 'failed';
+    sigma = Math.max(R.t_widen[k] * Math.sqrt(rss / dof) / root, sigClick);
+  }
+  const resMm = e.map(x => x / beta);
+  const cls = status === 'failed' ? null : (n >= R.class_a_min_ticks && sigma <= R.sigma_b ? 'A' : 'B');
+  // the check failed: the ticks whose residual alone is beyond the level (√ of the threshold of one degree of
+  // freedom), or else the one with the largest residual — a hint where to look, not a verdict on a tick
+  let off = e.map(x => status === 'failed' && Math.abs(x) / along > Math.sqrt(R.chi2_threshold[0]));
+  if (status === 'failed' && !off.some(Boolean)) {
+    const big = e.reduce((j, x, i) => (Math.abs(x) > Math.abs(e[j]) ? i : j), 0);
+    off = e.map((_, i) => i === big);
+  }
+  return {s, rows: aspect * s, sigma, sigClick, n, chi2, thr, status, cls, resMm, off,
+    rms: Math.sqrt(resMm.reduce((a, x) => a + x * x, 0) / n), line: {m, d, umin: Math.min(...u), umax: Math.max(...u)}};
 }
 
 // the aspect of the pixel grid the module will fit the ruler with — the same order as measure (_ruler_frame): the
@@ -336,11 +364,50 @@ function loadDoc(doc, name) {
   }
   const ru = (S.doc.scale || {}).ruler;
   S.ruler = ru && Array.isArray(ru.ticks) ? ru.ticks.map(t => ({px: [t.px[0], t.px[1]], mm: t.mm})) : [];
-  S.log = clone(((S.doc.review || {}).log) || []);
+  S.log = logWithoutTime(clone(((S.doc.review || {}).log) || []));
   S.undo = []; S.redo = [];
   S.dirty = false;
   S.sel = LM[0].code;
   S.contour = 0;
+}
+
+// Р17 (13.11): the journal without the time of the actions (no dates in the de-identified folder) — as
+// dentalceph.measure.log_without_time: entries with a time (formats 1.0 / 1.1) first, numbered in the order of their
+// times (a time without an offset — as UTC; equal times — in the order of the file), the time dropped; then the
+// entries with a number, in its order; all numbered 1, 2 … anew.  Done when a file is opened, saved with it.
+const AT_RE = /^(20\d{2})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?$/;
+// [0, milliseconds since the epoch in UTC] — no offset: as UTC, fractions of a millisecond dropped — or [1, the text]
+// for a time that is no real moment (30 February, 24:00, second 60, offset past 23:59): as measure._time_key
+function timeKey(at) {
+  const s = String(at), m = AT_RE.exec(s);
+  if (m) {
+    const [y, mo, d, h, mi] = [1, 2, 3, 4, 5].map(i => Number(m[i]));
+    const sec = Number(m[6] || 0), ms = Number(((m[7] || '0') + '00').slice(0, 3));
+    const t = Date.UTC(y, mo - 1, d, h, mi, sec), dt = new Date(t);
+    let ok = dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d
+      && dt.getUTCHours() === h && dt.getUTCMinutes() === mi && dt.getUTCSeconds() === sec, off = 0;
+    if (ok && m[8] && m[8] !== 'Z') {
+      const oh = Number(m[8].slice(1, 3)), om = Number(m[8].slice(4, 6));
+      ok = oh <= 23 && om <= 59;
+      off = (m[8][0] === '+' ? 1 : -1) * (oh * 60 + om);
+    }
+    if (ok) return [0, t + ms - off * 60000];
+  }
+  return [1, s];
+}
+
+function logWithoutTime(log) {
+  if (!log.some(e => e && e.at != null)) return log;
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const timed = log.map((e, i) => [i, e, e.at != null ? timeKey(e.at) : null]).filter(x => x[2])
+    .sort((a, b) => a[2][0] - b[2][0] || cmp(a[2][1], b[2][1]) || a[0] - b[0]);
+  const numbered = log.map((e, i) => [i, e]).filter(([, e]) => e.at == null)
+    .sort((a, b) => ((a[1].seq == null) - (b[1].seq == null)) || ((a[1].seq || 0) - (b[1].seq || 0)) || a[0] - b[0]);
+  return timed.concat(numbered).map(([, e], k) => {
+    const o = {seq: k + 1};
+    for (const [kk, v] of Object.entries(e)) if (kk !== 'at' && kk !== 'seq') o[kk] = v;
+    return o;
+  });
 }
 
 function nextSeq() {
@@ -367,7 +434,7 @@ function reviewStatus() {
 }
 
 function buildDoc() {
-  const errors = [];
+  const errors = [], notes = [];
   const d = clone(S.doc);
   d.version = '1.2';
   for (const c of Object.keys(S.partial)) errors.push(`${c}: поставлено лише контур ${S.partial[c].i + 1} — поставте другий або виберіть «Один контур»`);
@@ -383,12 +450,14 @@ function buildDoc() {
   } else delete d.ear_rods;
   d.scale = d.scale || {};
   if (S.ruler.length === 1) errors.push('Лінійка: одна поділка — поставте ще хоч одну або приберіть лінійку');
-  if (S.ruler.length > 64) errors.push(`Лінійка: ${S.ruler.length} поділок — щонайбільше 64`);
+  if (S.ruler.length > CFG.ruler.max_ticks) errors.push(`Лінійка: ${S.ruler.length} поділок — щонайбільше ${CFG.ruler.max_ticks}`);
   if (S.ruler.length >= 2) {
-    if (S.ruler.some(t => !isFinite(Number(t.mm)) || t.mm === '' || t.mm === null)) errors.push('Лінійка: у кожної поділки має бути значення в мм');
+    if (!S.ruler.every(tickValueOk)) errors.push('Лінійка: у кожної поділки має бути значення в мм');
     else {
       const f = rulerFit(S.ruler, tagAspect().a);
       if (f.err) errors.push('Лінійка: ' + f.err);
+      else if (f.status === 'failed') notes.push('Лінійка не пройшла перевірку поділок: модуль її не візьме (масштаб — як без лінійки). Перевірте, чи не пропущено поділку, — залишки у вкладці «Лінійка».');
+      else if (f.n < CFG.ruler.class_a_min_ticks) notes.push(`Лінійка: дві поділки — пропущеної поділки з двох не видно, сама лінійка буде класу B; позначте всі великі поділки, щонайменше ${CFG.ruler.class_a_min_ticks}.`);
     }
     d.scale.ruler = {ticks: S.ruler.map(t => ({px: pt3(t.px), mm: Number(t.mm)}))};
   } else delete d.scale.ruler;
@@ -398,7 +467,7 @@ function buildDoc() {
   for (const c of Object.keys(d.landmarks)) if (!LMI[c]) lms[c] = d.landmarks[c];      // codes this build does not know
   d.landmarks = lms;
   d.review = Object.assign({}, d.review || {}, {status: reviewStatus(), log: clone(S.log)});
-  return {doc: d, errors};
+  return {doc: d, errors, notes};
 }
 
 // ------------------------------------------------------------------ undo
@@ -715,19 +784,20 @@ function draw() {
   }
   // ruler
   if (S.ruler.length) {
-    const f = S.ruler.length >= 2 ? rulerFit(S.ruler, tagAspect().a) : null;
+    const f = S.ruler.length >= 2 && S.ruler.every(tickValueOk) ? rulerFit(S.ruler, tagAspect().a) : null;
     if (f && !f.err) {
       const a = tagAspect().a, L = f.line;
       const p0 = [L.m[0] + L.d[0] * L.umin, (L.m[1] + L.d[1] * L.umin) / a], p1 = [L.m[0] + L.d[0] * L.umax, (L.m[1] + L.d[1] * L.umax) / a];
       const [x0, y0] = imgToScr(p0[0], p0[1]), [x1, y1] = imgToScr(p1[0], p1[1]);
       ctx.strokeStyle = 'rgba(198,255,0,.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
     }
-    for (const t of S.ruler) {
+    S.ruler.forEach((t, j) => {
       const [x, y] = imgToScr(t.px[0], t.px[1]);
-      ctx.strokeStyle = '#c6ff00'; ctx.lineWidth = 2;
+      const col = f && !f.err && f.off[j] ? '#ff5c5c' : '#c6ff00';      // Р18: a tick the check points at
+      ctx.strokeStyle = col; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x - 6, y); ctx.lineTo(x + 6, y); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.stroke();
-      label(`${fmt(t.mm, 1)} мм`, x + 8, y - 6, '#c6ff00');
-    }
+      label(`${fmt(t.mm, 1)} мм`, x + 8, y - 6, col);
+    });
   }
   // ear-rod marks
   S.ear.marks.forEach((m, i) => {
@@ -1215,23 +1285,36 @@ function renderEar() {
 }
 
 function renderRuler() {
+  const ta = tagAspect();
+  const f = S.ruler.length >= 2 && S.ruler.every(tickValueOk) ? rulerFit(S.ruler, ta.a) : null;
+  const fit = f && !f.err ? f : null;
   let h = '';
   if (S.ruler.length) {
-    h += '<table class="mini"><tr><th>#</th><th>мм</th><th>x, y пікс.</th><th></th></tr>';
+    h += '<table class="mini"><tr><th>#</th><th>мм</th><th>x, y пікс.</th><th>залишок, мм</th><th></th></tr>';
     S.ruler.forEach((t, j) => {
-      h += `<tr><td>${j + 1}</td><td><input type="number" step="0.5" data-tick="${j}" value="${esc(t.mm)}"></td><td>${fmt(t.px[0], 1)}, ${fmt(t.px[1], 1)}</td><td><button data-tickdel="${j}" class="danger">×</button></td></tr>`;
+      const r = fit ? `<span${fit.off[j] ? ' class="err"' : ''}>${fit.resMm[j] >= 0 ? '+' : ''}${fmt(fit.resMm[j], 2)}</span>` : '';
+      h += `<tr><td>${j + 1}</td><td><input type="number" step="0.5" data-tick="${j}" value="${esc(t.mm)}"></td><td>${fmt(t.px[0], 1)}, ${fmt(t.px[1], 1)}</td><td data-resid="${j}">${r}</td><td><button data-tickdel="${j}" class="danger">×</button></td></tr>`;
     });
     h += '</table>';
   } else h = '<p class="note">Поділок ще немає.</p>';
   $('rulerTable').innerHTML = h;
   for (const inp of $('rulerTable').querySelectorAll('[data-tick]')) inp.onchange = ev => change(() => { const v = ev.target.value; S.ruler[Number(inp.dataset.tick)].mm = v === '' ? null : Number(v); });
   for (const b of $('rulerTable').querySelectorAll('[data-tickdel]')) b.onclick = () => change(() => S.ruler.splice(Number(b.dataset.tickdel), 1));
-  const ta = tagAspect();
+  const R = CFG.ruler, pct = x => `${fmt(x * 100, 2)} %`;
   let pv = `Відношення кроків для лінійки: ${fmt(ta.a, 4)} (${esc(ta.src)}).`;
-  if (S.ruler.length >= 2) {
-    const f = rulerFit(S.ruler, ta.a);
-    pv += f.err ? ` <span class="err">${esc(f.err)}</span>` : ` Орієнтовно: ${fmt(f.s, 4)} мм на піксель по стовпцях, ${fmt(f.rows, 4)} по рядках` +
-      (f.sigma == null ? ' (σ — лише з трьох поділок)' : `, σ ${fmt(f.sigma * 100, 2)} %`) + `, залишок ${fmt(f.rms, 2)} мм. Остаточно — <code>dentalceph measure</code>.`;
+  if (f && f.err) pv += ` <span class="err">${esc(f.err)}</span>`;
+  else if (fit) {
+    pv += ` Орієнтовно: ${fmt(fit.s, 4)} мм на піксель по стовпцях, ${fmt(fit.rows, 4)} по рядках, σ ${pct(fit.sigma)}.`;
+    if (fit.status === 'failed') {
+      pv += ` <span class="err" id="rulerCheck">Залишки завеликі для точності кліку (χ² ${fmt(fit.chi2, 1)} &gt; ${fmt(fit.thr, 1)}): перевірте, чи не пропущено поділку, чи не поставлено поділку на сусідню міліметрову і чи правильні значення — модуль цієї лінійки не візьме.</span>`;
+    } else if (fit.status === 'not_possible') {
+      pv += ` <span id="rulerCheck">Дві поділки: пропущеної поділки з двох не видно — лінійка буде клас B. Позначте всі великі поділки, щонайменше ${R.class_a_min_ticks}.</span>`;
+    } else {
+      pv += ` <span id="rulerCheck">Залишки сумісні з точністю кліку (χ² ${fmt(fit.chi2, 1)} ≤ ${fmt(fit.thr, 1)}) — ` + (fit.cls === 'A'
+        ? `клас A (σ не більша за ${pct(R.sigma_b)} класу B).</span>`
+        : `клас B: σ більша за ${pct(R.sigma_b)} класу B — позначте більше поділок, зокрема крайні.</span>`);
+    }
+    pv += ' Остаточно — <code>dentalceph measure</code>.';
   }
   $('rulerPreview').innerHTML = pv;
 }
@@ -1390,6 +1473,8 @@ function checkDoc(d) {
   if (er && (!Array.isArray(er.marks) || er.marks.length > 2 || er.marks.some(m => !m || !Array.isArray(m.outline_px) || !m.outline_px.every(isPt)))) throw new Error('ear_rods: очікуються одна чи дві мітки з точками контуру');
   const ru = (d.scale || {}).ruler;
   if (ru && (!Array.isArray(ru.ticks) || ru.ticks.some(t => !t || !isPt(t.px) || typeof t.mm !== 'number'))) throw new Error('scale.ruler: очікуються поділки {px, mm}');
+  const lg = (d.review || {}).log;
+  if (lg != null && (!Array.isArray(lg) || lg.some(e => !e || typeof e !== 'object' || Array.isArray(e)))) throw new Error('review.log: очікується список записів журналу');
   const unknown = Object.keys(d.landmarks).filter(c => !LMI[c]);
   return unknown.length ? `У файлі є коди точок, яких немає в цій конфігурації: ${unknown.join(', ')} — анотатор їх не показує й зберігає як є, але measure такий файл не прийме` : null;
 }
@@ -1428,12 +1513,13 @@ function commitTyping() { const a = document.activeElement; if (a && a !== docum
 async function savePoints() {
   if (!S.doc) return;
   commitTyping();
-  const {doc, errors} = buildDoc();
+  const {doc, errors, notes} = buildDoc();
   if (errors.length) { say('Не збережено:\n' + errors.join('\n')); return; }
   const name = S.docName && /_landmarks\.json$/.test(S.docName) ? S.docName : `${doc.case_id}_${doc.study || 'ceph'}_landmarks.json`;
   if (await saveText(name, JSON.stringify(doc, null, 1) + '\n')) {
     S.dirty = false; S.doc.version = '1.2'; refresh();
-    say(`Збережено ${name}. Далі: dentalceph measure ${name}`, 'info');
+    if (notes.length) say(`Збережено ${name}, але:\n` + notes.join('\n'));
+    else say(`Збережено ${name}. Далі: dentalceph measure ${name}`, 'info');
   }
 }
 
@@ -1517,6 +1603,7 @@ window.dentalcephAnnotator = {
   state: () => S,
   build: () => buildDoc(),
   rulerFit: (ticks, aspect) => rulerFit(ticks, aspect),
+  logWithoutTime: log => logWithoutTime(clone(log)),
   tagAspect: () => tagAspect(),
   zoomTo(x, y, z) { const r = cv.getBoundingClientRect(); S.view = {z, ox: r.width / 2 - x * z, oy: r.height / 2 - y * z}; draw(); },
   fit,

@@ -724,6 +724,14 @@ def _check_uncertainty_zh(u) -> list[str]:
     fe = (u.get("film_photo") or {}).get("max_aspect_error_rel")
     if not (_is_num(fe) and 0 < fe < 0.5):
         out.append(f"{w}: film_photo.max_aspect_error_rel — частка 0…0,5")
+    ru = u.get("ruler")                          # Р18: the check of the ruler's ticks (technical values, verify)
+    if not isinstance(ru, dict):
+        out.append(f"{w}: ruler — блок з click_sigma_px і residual_check_level (Р18)")
+    else:
+        if not (_is_num(ru.get("click_sigma_px")) and 0 < ru["click_sigma_px"] <= 20):
+            out.append(f"{w}: ruler.click_sigma_px — пікселі, 0…20")
+        if not (_is_num(ru.get("residual_check_level")) and 0.5 <= ru["residual_check_level"] < 1):
+            out.append(f"{w}: ruler.residual_check_level — імовірність 0,5…1 (без 1)")
     return out
 
 

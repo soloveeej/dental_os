@@ -483,8 +483,9 @@ def test_review_o_m2_mark_never_hides_an_ar_the_unmarked_case_would_show(tmp_pat
     assert "ar_safeguard_kept_despite_mark" in hid["flags"] and hid["measurements"]["S_Ar_Go"]["value"] is None
 
 
-def _rec_file(d, name, case_id, agrees, t, sha="aaa", confident=True):
-    rec = {"recorded_at": t, "prior": {"file": "priors/x.yaml", "file_sha256": sha, "synthetic": False},
+def _rec_file(d, name, case_id, agrees, no, sha="aaa", confident=True):
+    rec = {"record_no": no, "first_record_no": no,
+           "prior": {"file": "priors/x.yaml", "file_sha256": sha, "synthetic": False},
            "known_side": {"source": "marked", "visible_contour": "posterior"}, "without_mark": {}, "agrees": agrees,
            "prior_chose": True, "shown_without_mark": True, "confident": confident, "threshold": 0.025}
     (d / name).write_text(json.dumps({"case_id": case_id, "doubling": {"Ar": {"prior_check": rec}}}), encoding="utf-8")
@@ -493,8 +494,8 @@ def _rec_file(d, name, case_id, agrees, t, sha="aaa", confident=True):
 def test_review_o_m3_journal_counts_a_case_once_the_latest(tmp_path):
     """M3: a case twice (a copy «…_ceph (1).json», the directory and the file both given, measured again) — one record,
     the latest; a path that does not exist — an error, not «0 records»."""
-    _rec_file(tmp_path, "CASE0001_ceph.json", "CASE0001", False, "2026-11-01T10:00:00+00:00")
-    _rec_file(tmp_path, "CASE0001_ceph (1).json", "CASE0001", True, "2026-11-02T10:00:00+00:00")
+    _rec_file(tmp_path, "CASE0001_ceph.json", "CASE0001", False, 1)
+    _rec_file(tmp_path, "CASE0001_ceph (1).json", "CASE0001", True, 2)
     recs = read_records([tmp_path, tmp_path / "CASE0001_ceph.json"])
     assert len(recs) == 1 and recs[0]["agrees"] is True and recs[0]["file"].endswith("(1).json")
     with pytest.raises(FileNotFoundError):
@@ -502,12 +503,13 @@ def test_review_o_m3_journal_counts_a_case_once_the_latest(tmp_path):
 
 
 def test_review_o_m3_first_100_are_by_time_not_by_id(tmp_path):
-    """M3: «the first 100 confident» in the order the records were made — a case measured later whose pseudonymous
-    ID sorts first does not push one of the first 100 out and turn the verdict retroactively."""
+    """M3: «the first 100 confident» in the order the records were made (Р17: by their numbers, not times) — a case
+    measured later whose pseudonymous ID sorts first does not push one of the first 100 out and turn the verdict
+    retroactively."""
     for i in range(100):
-        _rec_file(tmp_path, f"B{i:03d}_ceph.json", f"B{i:03d}", not (i < 5), f"2026-11-01T10:{i // 60:02d}:{i % 60:02d}+00:00")
+        _rec_file(tmp_path, f"B{i:03d}_ceph.json", f"B{i:03d}", not (i < 5), i + 1)
     assert summarize(read_records([tmp_path]), 100, 5)["rule"]["verdict"] == "passed"
-    _rec_file(tmp_path, "A000_ceph.json", "A000", False, "2026-11-02T09:00:00+00:00")     # measured after the 100
+    _rec_file(tmp_path, "A000_ceph.json", "A000", False, 101)                            # measured after the 100
     recs = read_records([tmp_path])
     assert recs[-1]["case_id"] == "A000" and summarize(recs, 100, 5)["rule"]["verdict"] == "passed"
 
@@ -519,9 +521,11 @@ def test_review_o_m3_record_says_which_prior_and_the_journal_sums_one(tmp_path, 
     out = measure_case(_marked_doc(cfg_prior, typical, "posterior"), cfg_prior, sigma_mm=0.5)
     rec = out["doubling"]["Ar"]["prior_check"]
     assert rec["prior"]["synthetic"] is True and rec["prior"]["file"] == "priors/ar_synthetic.yaml"
-    assert rec["prior"]["file_sha256"] and rec["config_hash"] == cfg_prior.hash and rec["recorded_at"].endswith("+00:00")
+    assert rec["prior"]["file_sha256"] and rec["config_hash"] == cfg_prior.hash
+    # Р17: no time in the record — its number comes when the output is written to a folder
+    assert rec["record_no"] is None and rec["first_record_no"] is None and "recorded_at" not in rec
     (tmp_path / "X_ceph.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
-    _rec_file(tmp_path, "Y_ceph.json", "Y", False, "2026-11-03T10:00:00+00:00", sha="other")
+    _rec_file(tmp_path, "Y_ceph.json", "Y", False, 3, sha="other")
     js = tmp_path / "sum.json"
     assert cli.main(["--config", str(cfg_prior.root), "prior-journal", str(tmp_path), "--json", str(js)]) == 0
     txt = capsys.readouterr().out
@@ -600,23 +604,30 @@ def test_review_o2_n2_a_mark_used_only_where_the_draws_agree(cfg_prior, typical)
 
 def test_review_o2_n3_a_case_measured_again_keeps_its_place(tmp_path):
     """N3: 101 confident cases, 6 wrong among the first 100 — failed; one of the wrong ones is measured again (still
-    wrong) and written over its old output: it keeps its place (the first time), the verdict stays failed."""
+    wrong) and written over its old output: it keeps its place (the first number), the verdict stays failed.  Р17:
+    write_case numbers the records — 1 + the largest number among the outputs of the folder — whatever the record
+    said."""
     from dentalceph.measure import write_case
 
-    def out_(cid, agrees, t):
-        rec = {"recorded_at": t, "first_recorded_at": t, "prior": {"file": "priors/x.yaml", "file_sha256": "aaa"},
+    def out_(cid, agrees):
+        rec = {"record_no": None, "first_record_no": None,
+               "prior": {"file": "priors/x.yaml", "file_sha256": "aaa"},
                "known_side": {"source": "marked", "visible_contour": "posterior"}, "without_mark": {},
                "agrees": agrees, "prior_chose": True, "shown_without_mark": True, "confident": True,
                "threshold": 0.025}
         return {"case_id": cid, "doubling": {"Ar": {"prior_check": rec}}}
     for i in range(101):
-        write_case(out_(f"C{i:03d}", i >= 6, f"2026-11-01T10:{i // 60:02d}:{i % 60:02d}+00:00"), tmp_path)
-    assert summarize(read_records([tmp_path / "ceph"]), 100, 5)["rule"]["verdict"] == "failed"
-    p = write_case(out_("C000", False, "2026-11-05T09:00:00+00:00"), tmp_path)
+        p = write_case(out_(f"C{(100 - i):03d}", 100 - i >= 6), tmp_path)        # IDs in the reverse order
+        rec = json.loads(p.read_text(encoding="utf-8"))["doubling"]["Ar"]["prior_check"]
+        assert rec["record_no"] == rec["first_record_no"] == i + 1
+    (tmp_path / "ceph" / "notes.json").write_text("{not json", encoding="utf-8")       # skipped, not an error
+    assert summarize(read_records([tmp_path / "ceph"]), 100, 5)["rule"]["verdict"] == "passed"   # C100 … C001
+    p = write_case(out_("C001", False), tmp_path)
     rec = json.loads(p.read_text(encoding="utf-8"))["doubling"]["Ar"]["prior_check"]
-    assert rec["first_recorded_at"] == "2026-11-01T10:00:00+00:00" and rec["recorded_at"].startswith("2026-11-05")
+    assert rec["first_record_no"] == 100 and rec["record_no"] == 102
     recs = read_records([tmp_path / "ceph"])
-    assert recs[0]["case_id"] == "C000" and summarize(recs, 100, 5)["rule"]["verdict"] == "failed"
+    assert [r_["case_id"] for r_ in recs[:2]] == ["C100", "C099"] and recs[99]["case_id"] == "C001"
+    assert len(recs) == 101 and recs[99]["record_no"] == 102
 
 
 # ---------------------------------------------------------------------------- огляд О3: the third check
@@ -673,6 +684,73 @@ def test_review_o3_t2_marked_message_names_the_share_of_draws(cfg_prior, typical
     assert "якщо видимий контур" not in msg[0] and "другий кандидат" in msg[0]
 
 
+def _r17_out(cid, sha="aaa", agrees=True):
+    rec = {"record_no": None, "first_record_no": None, "prior": {"file": "priors/x.yaml", "file_sha256": sha},
+           "known_side": {"source": "marked", "visible_contour": "posterior"}, "without_mark": {}, "agrees": agrees,
+           "prior_chose": True, "shown_without_mark": True, "confident": True, "threshold": 0.025}
+    return {"case_id": cid, "doubling": {"Ar": {"prior_check": rec}}}
+
+
+def test_r17_record_numbers_stay_unique_and_the_first_place_holds(tmp_path):
+    """Р17: номер — 1 + найбільший номер серед виходів теки (не серед перших місць: інакше номер повторився б після
+    випадку, виміряного знову); випадок, виміряний двічі знову, тримає перше місце; чужий JSON у теці (зламаний чи
+    іншої будови) номерам не заважає."""
+    from dentalceph.measure import write_case
+
+    def nums(p):
+        r_ = json.loads(p.read_text(encoding="utf-8"))["doubling"]["Ar"]["prior_check"]
+        return r_["record_no"], r_["first_record_no"]
+
+    assert nums(write_case(_r17_out("A"), tmp_path)) == (1, 1)
+    assert nums(write_case(_r17_out("B"), tmp_path)) == (2, 2)
+    assert nums(write_case(_r17_out("A"), tmp_path)) == (3, 1)
+    assert nums(write_case(_r17_out("A"), tmp_path)) == (4, 1)                 # the first place holds
+    assert nums(write_case(_r17_out("C"), tmp_path)) == (5, 5)                 # no number twice
+    (tmp_path / "ceph" / "other.json").write_text(json.dumps({"doubling": [1, 2]}), encoding="utf-8")
+    (tmp_path / "ceph" / "broken.json").write_text("{", encoding="utf-8")
+    assert nums(write_case(_r17_out("D"), tmp_path)) == (6, 6)
+    plain = write_case({"case_id": "E", "doubling": {}}, tmp_path)            # no record: nothing numbered
+    assert "prior_check" not in json.dumps(json.loads(plain.read_text(encoding="utf-8")))
+
+
+def test_r17_read_records_by_numbers_one_folder(tmp_path, capsys):
+    """Р17: дубль випадку — зміст найпізнішого (більший номер), місце — найменший перший номер того самого апріорного
+    (іншого — ні, О3 T3); записи без номера — після пронумерованих; пронумеровані записи з двох тек спільного порядку
+    не мають — помилка (і в prior-journal — код 2); запис з датою й часом (вихід до 0.11.0.dev14) — попередження."""
+    from dentalceph.prior_journal import JournalError
+
+    d = tmp_path / "ceph"
+    d.mkdir()
+
+    def put(name, cid, no, first, sha="aaa", agrees=True, **extra):
+        o = _r17_out(cid, sha, agrees)
+        o["doubling"]["Ar"]["prior_check"].update(record_no=no, first_record_no=first, **extra)
+        (d / name).write_text(json.dumps(o), encoding="utf-8")
+
+    put("X_ceph.json", "X", 5, 2)
+    put("X_ceph (1).json", "X", 7, 6, agrees=False)
+    put("Y_ceph.json", "Y", 3, 3)
+    put("Z_ceph.json", "Z", None, None)
+    put("W_ceph.json", "W", 4, 1, sha="bbb")
+    put("W_ceph (1).json", "W", 8, 8)
+    recs = read_records([d])
+    assert [r_["case_id"] for r_ in recs] == ["X", "Y", "W", "Z"]
+    assert recs[0]["agrees"] is False and recs[0]["first_record_no"] == 2 and recs[0]["record_no"] == 7
+    assert recs[2]["first_record_no"] == 8 and recs[3]["record_no"] is None
+    d2 = tmp_path / "other" / "ceph"
+    d2.mkdir(parents=True)
+    (d2 / "V_ceph.json").write_text((d / "Y_ceph.json").read_text(encoding="utf-8").replace('"Y"', '"V"'),
+                                    encoding="utf-8")
+    with pytest.raises(JournalError, match="однієї теки"):
+        read_records([d, d2])
+    capsys.readouterr()
+    assert cli.main(["prior-journal", str(d), str(d2)]) == 2
+    assert "однієї теки" in capsys.readouterr().out
+    put("T_ceph.json", "T", None, None, recorded_at="2091-01-01T10:00:00+00:00")
+    assert cli.main(["prior-journal", str(d)]) == 0
+    assert "з датою й часом" in capsys.readouterr().out
+
+
 def test_review_o3_t3_first_time_is_not_carried_over_to_another_prior(tmp_path, cfg_prior, typical):
     """T3: a case first recorded under prior A, measured again under prior B (widened, б): B's journal starts anew —
     the record takes B's own time, not A's place."""
@@ -681,21 +759,20 @@ def test_review_o3_t3_first_time_is_not_carried_over_to_another_prior(tmp_path, 
     from dentalceph.measure import write_case
 
     out = measure_case(_marked_doc(cfg_prior, typical, "posterior", psi=4.0), cfg_prior, sigma_mm=0.5, samples=100)
-    for t, sha in (("2026-11-01T10:00:00+00:00", "A"), ("2026-12-01T10:00:00+00:00", "B")):
+    for sha in ("A", "B"):
         o = _copy.deepcopy(out)
         r = o["doubling"]["Ar"]["prior_check"]
-        r.update(recorded_at=t, first_recorded_at=t, prior={**r["prior"], "file_sha256": sha})
+        r.update(prior={**r["prior"], "file_sha256": sha})
         write_case(o, tmp_path)
     rec = read_records([tmp_path / "ceph"])[0]
-    assert rec["prior"]["file_sha256"] == "B" and rec["first_recorded_at"] == "2026-12-01T10:00:00+00:00"
+    assert rec["prior"]["file_sha256"] == "B" and rec["first_record_no"] == 2 and rec["record_no"] == 2
     # the same prior — the first place kept (N3)
     o = _copy.deepcopy(out)
-    o["doubling"]["Ar"]["prior_check"].update(recorded_at="2026-12-05T10:00:00+00:00",
-                                              first_recorded_at="2026-12-05T10:00:00+00:00",
-                                              prior={**out["doubling"]["Ar"]["prior_check"]["prior"],
+    o["doubling"]["Ar"]["prior_check"].update(prior={**out["doubling"]["Ar"]["prior_check"]["prior"],
                                                      "file_sha256": "B"})
     write_case(o, tmp_path)
-    assert read_records([tmp_path / "ceph"])[0]["first_recorded_at"] == "2026-12-01T10:00:00+00:00"
+    rec = read_records([tmp_path / "ceph"])[0]
+    assert rec["first_record_no"] == 2 and rec["record_no"] == 3
 
 
 # ---------------------------------------------------------------------------- огляд П: the review of П1 / П2

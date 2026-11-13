@@ -1706,3 +1706,103 @@ def ear_rods_check(cfg, n: int = 100, offset_sd_mm: float = 0.0, shape: str = "b
                          "edge_sd_px": edge_sd_px, "ball_mm": ball_mm, "tag_error_rel": tag_error_rel,
                          "offset_sd_mm": offset_sd_mm, "tilt_sd_deg": tilt_sd_deg,
                          "samples": samples, "sigma_mm": sigma_mm, "seed": seed}}
+
+
+def phantom_ruler(rng: np.random.Generator, k: int, sd: float, spacing_mm: float = 0.1, step_mm: float = 10.0,
+                  aspect_range=(0.97, 1.03), shift_from: int | None = None, shift_mm: float = 0.0,
+                  neighbour: int | None = None):
+    """Р18, phantoms only: the clicks on ``k`` consecutive major ticks ``step_mm`` apart of a ruler at a random angle
+    and place, on a grid of ``spacing_mm`` per column and a·``spacing_mm`` per row (a ~ U(``aspect_range``)), each
+    click with noise N(0, ``sd``) per image coordinate.  ``shift_from`` — a skipped tick: the clicks from that tick on
+    are ``shift_mm`` further along the ruler than their values say; ``neighbour`` — that tick clicked 1 mm off (the
+    neighbouring millimetre tick, either way).  Returns (ticks [{px, mm}], a)."""
+    a = float(rng.uniform(*aspect_range))
+    th = float(rng.uniform(0.0, math.pi))
+    d = np.array([math.cos(th), math.sin(th)])
+    origin = rng.uniform(100.0, 400.0, 2)
+    vals = np.arange(k) * step_mm
+    place = vals.copy()
+    if shift_from is not None:
+        place[shift_from:] += shift_mm
+    if neighbour is not None:
+        place[neighbour] += float(rng.choice([-1.0, 1.0]))
+    phys = origin * spacing_mm + np.outer(place, d)
+    px = np.column_stack([phys[:, 0] / spacing_mm, phys[:, 1] / (a * spacing_mm)])
+    px = px + rng.normal(0.0, sd, px.shape)
+    return [{"px": [float(x), float(y)], "mm": float(v)} for (x, y), v in zip(px, vals)], a
+
+
+def ruler_check(cfg, n: int = 2000, seed: int = 0, spacing_mm: float = 0.1, click_sd_px=(1.0, 1.5, 2.0),
+                tick_counts=(2, 3, 4, 5, 6, 8, 11), step_mm: float = 10.0, aspect_range=(0.97, 1.03),
+                level: float | None = None, click_sigma_px: float | None = None) -> dict:
+    """Р18 (13.11; docs/annotator.md, «Лінійка: перевірка на фантомах»): the ruler's check and class on phantom rulers
+    — the fit alone (``measure.ruler_fit``), no measurement.
+
+    A ruler at a random angle and place on a pixel grid of ``spacing_mm`` per column and a·``spacing_mm`` per row (a ~
+    U(``aspect_range``), known to the fit); its consecutive major ticks ``step_mm`` apart (n ∈ ``tick_counts``, the
+    span (n − 1)·``step_mm``), each clicked with noise N(0, σ_true) per image coordinate, σ_true ∈ ``click_sd_px``
+    (the check assumes σ of a click from uncertainty.yaml, ruler.click_sigma_px).  For every n and σ_true:
+    correct — the share the check rejects (false rejection), the coverage of the 95 % interval of the step with the
+    raw σ from the residuals (as before Р18), with it widened to Student's t, and with the σ the module uses (never
+    below the click's), the share of class A, the median σ;
+    skipped — one major tick skipped (the clicks from a random tick on are one step further than their values say):
+    the share caught, how far the step is off where it is not (median and largest relative error) and the share of
+    class A among the missed (None when none were missed); neighbour_mm — one tick clicked on the neighbouring
+    millimetre tick: the same.  The rulers — ``phantom_ruler``.
+    ``level`` / ``click_sigma_px`` — instead of the configuration's (to compare levels).  Phantoms only: none of these
+    numbers is a clinical fact."""
+    from .measure import RULER_CLASS_A_MIN_TICKS, ruler_fit, ruler_settings
+
+    rs = ruler_settings(cfg)
+    if level is not None:
+        rs["level"] = float(level)
+    if click_sigma_px is not None:
+        rs["click_sigma_px"] = float(click_sigma_px)
+    rng = np.random.default_rng(seed)
+    z = 1.959964
+    out = {"settings": {**rs, "n": n, "seed": seed, "spacing_mm": spacing_mm, "step_mm": step_mm,
+                        "aspect_range": list(aspect_range)}, "rows": []}
+
+    def make(k, sd, shift_from=None, shift_mm=0.0, neighbour=None):
+        ticks, a = phantom_ruler(rng, k, sd, spacing_mm, step_mm, aspect_range, shift_from, shift_mm, neighbour)
+        f = ruler_fit(ticks, a, rs["click_sigma_px"], rs["level"])
+        return f, f["spacing_mm"][1] / spacing_mm - 1.0
+
+    def cls_a(f):
+        return (f["n_ticks"] >= RULER_CLASS_A_MIN_TICKS and f["check"]["status"] == "passed"
+                and f["sigma_rel"] <= rs["sigma_b"])
+
+    def _share_class_a(fits):
+        """Of the rulers the check missed — the share that is class A (None when it missed none)."""
+        missed = [cls_a(f) for f, _ in fits if f["check"]["status"] != "failed"]
+        return float(np.mean(missed)) if missed else None
+
+    for k in tick_counts:
+        for sd in click_sd_px:
+            fits = [make(k, sd) for _ in range(n)]
+            row = {"ticks": k, "span_mm": (k - 1) * step_mm, "click_sd_px": sd}
+            err = np.array([abs(e) for _, e in fits])
+            sig = np.array([f["sigma_rel"] for f, _ in fits])
+            row["coverage_used"] = float(np.mean(err <= z * sig))
+            row["sigma_rel_median"] = float(np.median(sig))
+            row["class_a"] = float(np.mean([cls_a(f) for f, _ in fits]))
+            if k >= 3:
+                row["false_rejection"] = float(np.mean([f["check"]["status"] == "failed" for f, _ in fits]))
+                raw = np.array([f["sigma_rel_fit"] for f, _ in fits])
+                wid = np.array([f["sigma_rel_fit_t"] for f, _ in fits])
+                row["coverage_raw"] = float(np.mean(err <= z * raw))
+                row["coverage_t"] = float(np.mean(err <= z * wid))
+                sk = [make(k, sd, shift_from=int(rng.integers(1, k)), shift_mm=step_mm) for _ in range(n)]
+                miss = [abs(e) for f, e in sk if f["check"]["status"] != "failed"]
+                row["skipped_caught"] = 1.0 - len(miss) / n
+                row["skipped_missed_err_median"] = float(np.median(miss)) if miss else None
+                row["skipped_missed_err_max"] = float(np.max(miss)) if miss else None
+                row["skipped_missed_class_a"] = _share_class_a(sk)
+                nb = [make(k, sd, neighbour=int(rng.integers(0, k))) for _ in range(n)]
+                miss = [abs(e) for f, e in nb if f["check"]["status"] != "failed"]
+                row["neighbour_caught"] = 1.0 - len(miss) / n
+                row["neighbour_missed_err_median"] = float(np.median(miss)) if miss else None
+                row["neighbour_missed_err_max"] = float(np.max(miss)) if miss else None
+                row["neighbour_missed_class_a"] = _share_class_a(nb)
+            out["rows"].append(row)
+    return out

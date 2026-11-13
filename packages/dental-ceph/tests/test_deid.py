@@ -916,7 +916,7 @@ def test_stub_patient_and_measure_naming(tmp_path, cfg, typical):
     doc = tracing_to_input(typical, case_id="AB12CD34")
     doc.update(version="1.1", study="ceph2")
     out = measure_case(doc, cfg, sigma_mm=0.3, samples=300)
-    assert out["study"] == "ceph2" and out["schema_version"] == "1.16"
+    assert out["study"] == "ceph2" and out["schema_version"] == "1.17"
     jsonschema.validate(out, json.loads((SCHEMA_DIR / "ceph.schema.json").read_text(encoding="utf-8")))
     assert write_case(out, tmp_path / "out").name == "AB12CD34_ceph2.json"
     doc.update(version="1.0")
@@ -948,7 +948,7 @@ def test_journal_counts_each_image_of_a_patient(tmp_path):
     один (питання Р8: чи рахувати пацієнтів)."""
     d = tmp_path / "ceph"
     d.mkdir()
-    rec = {"recorded_at": "2026-11-06T00:00:00", "prior": {"file_sha256": "0" * 64}}
+    rec = {"record_no": 1, "prior": {"file_sha256": "0" * 64}}
     for study, name in (("ceph", "A"), ("ceph2", "B"), ("ceph2", "C")):
         (d / f"{name}_ceph.json").write_text(json.dumps({"case_id": "AB12CD34", "study": study,
                                                          "doubling": {"Ar": {"prior_check": rec}}}), encoding="utf-8")

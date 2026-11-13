@@ -521,7 +521,7 @@ def cmd_prior_journal(args) -> int:
     """О2 (а): the journal of the prior from data — the ``doubling.Ar.prior_check`` records of the case outputs (the
     cases with a Л6 mark) summed up, with the clinician's rule (ar_shift.prior_check)."""
     from .measure import _prior_identity
-    from .prior_journal import by_prior, read_records, summarize
+    from .prior_journal import JournalError, by_prior, read_records, summarize
 
     cfg = _cfg(args)
     ars = cfg.geometry.get("ar_shift") or {}
@@ -530,9 +530,14 @@ def cmd_prior_journal(args) -> int:
     thr = float(ars.get("other_side_min_probability", 0.025))
     try:
         recs = read_records(args.results, ar_code=(ars.get("ramus") or ["Ar"])[0])
-    except FileNotFoundError as e:
+    except (FileNotFoundError, JournalError) as e:
         print(f"[помилка] {e}")
         return 2
+    timed = sum(1 for r in recs if r.get("recorded_at") or r.get("first_recorded_at"))
+    if timed:
+        # Р17: outputs of measure before 0.11.0.dev14 carry the date and time of their record
+        print(f"[!] {timed} записів журналу — з датою й часом (вихід measure до 0.11.0.dev14): перерахуйте ці випадки "
+              "measure — номер запису замість часу, і дати у знеособленій теці не лишиться")
     # огляд О (M3): the rule is for one prior — that of these configs when they use one from data (else the prior of
     # the latest record); records of another prior are left out, and said so
     groups = by_prior(recs)
@@ -577,7 +582,8 @@ def cmd_prior_journal(args) -> int:
     oc_ = res["operating_characteristics"]
     print(f"  Правило виявить частку хибних 10 % з імовірністю {100 * oc_['0.1']:.0f} %, 5 % — {100 * oc_['0.05']:.0f} %; "
           f"за 2,5 % хибна тривога — {100 * oc_['0.025']:.0f} %. З детектором (етап 3) частка — верхня межа: похибка "
-          "апріорного плюс похибка детектора. Порядок — за часом запису; випадок, виміряний знову, замінює свій запис.")
+          "апріорного плюс похибка детектора. Порядок — за номером запису (Р17: номери — у межах теки виходів); випадок, "
+          "виміряний знову, замінює свій запис і зберігає своє місце.")
     return 0
 
 
@@ -707,6 +713,35 @@ def cmd_ear_rods_check(args) -> int:
                          edge_sd_px=args.edge_sd_px, ball_mm=args.ball_mm, samples=args.samples,
                          sigma_mm=args.sigma_mm, seed=args.seed, ring_mm=args.ring_mm,
                          tag_error_rel=args.tag_error_rel, tilt_sd_deg=args.tilt_sd_deg)
+    text = json.dumps(res, ensure_ascii=False, indent=1)
+    print(text)
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(text + "\n", encoding="utf-8")
+    return 0
+
+
+def cmd_ruler_check(args) -> int:
+    """Р18: перевірка лінійки на фантомах — docs/annotator.md, «Лінійка: перевірка на фантомах»."""
+    from .validation import ruler_check
+
+    cfg = _cfg(args)
+    import math as _m
+    reals = [args.spacing_mm, args.step_mm] + list(args.click_sd_px)
+    if args.level is not None:
+        reals.append(args.level)
+    if args.click_sigma_px is not None:
+        reals.append(args.click_sigma_px)
+    if (not all(_m.isfinite(x) for x in reals) or args.n < 1 or args.spacing_mm <= 0 or args.step_mm <= 0
+            or any(x < 0 for x in args.click_sd_px) or any(k < 2 or k > 64 for k in args.ticks)
+            or args.level is not None and not 0.5 <= args.level < 1
+            or args.click_sigma_px is not None and args.click_sigma_px <= 0):
+        print("[помилка] числа скінченні; --n ≥ 1, --spacing-mm і --step-mm додатні, --click-sd-px ≥ 0, "
+              "--ticks від 2 до 64, --level 0,5…1 (без 1), --click-sigma-px додатне")
+        return 2
+    res = ruler_check(cfg, n=args.n, seed=args.seed, spacing_mm=args.spacing_mm, click_sd_px=tuple(args.click_sd_px),
+                      tick_counts=tuple(args.ticks), step_mm=args.step_mm, level=args.level,
+                      click_sigma_px=args.click_sigma_px)
     text = json.dumps(res, ensure_ascii=False, indent=1)
     print(text)
     if args.json:
@@ -878,6 +913,22 @@ def main(argv=None) -> int:
     p.add_argument("--json", default=None, help="записати результат у файл JSON")
     p.set_defaults(func=cmd_ear_rods_check)
 
+    p = sub.add_parser("ruler-check", help="Р18: лінійка назіон-упора на фантомах — хибні відмови перевірки поділок, "
+                                           "пропущена поділка, клік на сусідню міліметрову, покриття σ, клас A "
+                                           "(docs/annotator.md)")
+    p.add_argument("--n", type=int, default=2000, help="лінійок у кожному рядку")
+    p.add_argument("--spacing-mm", type=float, default=0.1, help="крок пікселя фантома (стовпці), мм")
+    p.add_argument("--click-sd-px", type=float, nargs="+", default=[1.0, 1.5, 2.0],
+                   help="справжній шум кліку фантома, пікселі (кілька значень)")
+    p.add_argument("--ticks", type=int, nargs="+", default=[2, 3, 4, 5, 6, 8, 11],
+                   help="скільки великих поділок підряд позначено (кілька значень)")
+    p.add_argument("--step-mm", type=float, default=10.0, help="відстань між великими поділками, мм")
+    p.add_argument("--level", type=float, default=None, help="рівень перевірки замість ruler.residual_check_level")
+    p.add_argument("--click-sigma-px", type=float, default=None, help="σ кліку перевірки замість ruler.click_sigma_px")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--json", default=None, help="записати результат у файл JSON")
+    p.set_defaults(func=cmd_ruler_check)
+
     p = sub.add_parser("device-prior-check", help="Л5: апріорне g апарата на фантомах — покриття, |ψ|, конфлікти, "
                                                   "чужий файл апарата (docs/devices.md)")
     p.add_argument("--g", default="0.3,0.8", help="g апарата: g_x,g_y (0…1)")
@@ -892,7 +943,8 @@ def main(argv=None) -> int:
 
     p = sub.add_parser("prior-journal", help="О2 (а): журнал апріорного Ar на випадках з позначкою Л6 — підсумок і "
                                              "правило 100 впевнених / ≥ 6 хибних")
-    p.add_argument("results", nargs="+", help="ceph/<ID>_<знімок>.json або тека з ними")
+    p.add_argument("results", nargs="+", help="ceph/<ID>_<знімок>.json або тека з ними — однієї теки виходів (Р17: "
+                                              "номери записів — у межах теки)")
     p.add_argument("--json", default=None, help="записати підсумок у файл")
     p.set_defaults(func=cmd_prior_journal)
 

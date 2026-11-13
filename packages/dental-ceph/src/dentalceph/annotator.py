@@ -25,7 +25,9 @@ from pathlib import Path
 from . import __version__
 from .config import Config
 from .ear_rods import MIN_POINTS as EAR_ROD_MIN_POINTS
-from .measure import RULER_MIN_SPAN_PX
+from .ear_rods import Z975, t975
+from .measure import RULER_CLASS_A_MIN_TICKS, RULER_MIN_SPAN_PX, ruler_settings
+from .stats import chi2_quantile
 
 LANDMARKS_FORMAT = "1.2"          # what the annotator writes (schema/landmarks.schema.json)
 PLACEHOLDER = "__DENTALCEPH_CONFIG__"
@@ -69,10 +71,25 @@ def annotator_config(cfg: Config) -> dict:
         "groups": {g: GROUP_UK.get(g, g) for g in GROUP_ORDER},
         "continuation_points": [str(c) for c in ars.get("continuation_points") or []],
         "ear_rods": {"min_points": EAR_ROD_MIN_POINTS, "recommended_points": EAR_ROD_RECOMMENDED_POINTS},
-        "ruler_min_span_px": RULER_MIN_SPAN_PX,
+        "ruler": ruler_config(cfg),
         "staff_code_pattern": STAFF_CODE_PATTERN,
         "reasons": [list(r) for r in REASONS_UK],
     }
+
+
+RULER_MAX_TICKS = 64               # schema/landmarks.schema.json, scale.ruler.ticks.maxItems
+
+
+def ruler_config(cfg: Config) -> dict:
+    """Р18: what the page needs to preview the module's check and class of the ruler — the same numbers measure takes
+    (uncertainty.yaml, ruler: and scale_sigma_rel.B): σ of a click, the χ² thresholds of the check for 1 … 62 degrees
+    of freedom at its level, the factors t₉₇.₅(n − 2) / 1,96 that widen σ from the residuals, the class rule."""
+    rs = ruler_settings(cfg)
+    dofs = range(1, RULER_MAX_TICKS - 1)
+    return {"min_span_px": RULER_MIN_SPAN_PX, "max_ticks": RULER_MAX_TICKS, "click_sigma_px": rs["click_sigma_px"],
+            "level": rs["level"], "sigma_b": rs["sigma_b"], "class_a_min_ticks": RULER_CLASS_A_MIN_TICKS,
+            "chi2_threshold": [chi2_quantile(rs["level"], k) for k in dofs],
+            "t_widen": [t975(k) / Z975 for k in dofs]}
 
 
 def _embed(obj) -> str:

@@ -24,6 +24,7 @@ import copy
 import hashlib
 import json
 import math
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,6 +40,7 @@ from .config import _MISSING, Config, config_path
 from .geometry import primitives as P
 from .geometry.constructs import build_computed, gnathion_check, gonion_check
 from .geometry.frame import PixelFrame
+from .stats import chi2_quantile
 
 INPUT_FORMAT = "dentalceph-landmarks"
 HIDDEN = ("hidden_no_scale", "hidden_uncertain_landmark", "hidden_not_determined")
@@ -82,6 +84,14 @@ def validate_input(doc: dict) -> None:
     """Schema + what a schema cannot say: finite coordinates, valid covariance matrices."""
     import jsonschema
 
+    rv_ = doc.get("review") if isinstance(doc, dict) else None
+    log_ = rv_.get("log") if isinstance(rv_, dict) else None
+    if isinstance(doc, dict) and doc.get("version") == "1.2" and isinstance(log_, list) \
+            and any(isinstance(e, dict) and "at" in e for e in log_):
+        # Р17 (13.11): say what to do, not only that the schema refuses it
+        raise InputError("журнал перевірки: у форматі 1.2 часу дії (at) немає — лише номер seq (жодних дат у "
+                         "знеособленій теці); відкрийте файл в анотаторі й збережіть: старі записи він пронумерує за "
+                         "часом, а час прибере")
     try:
         err = jsonschema.exceptions.best_match(_input_validator().iter_errors(doc))
         if err is not None:
@@ -309,7 +319,11 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
     # З7: a corrected film photo with its own aspect error — the correction is the source (1 ± e), the balls a check
     film_own = img.get("acquisition") == "film_photo" and img.get("aspect_error_rel") is not None
     if sc.get("ruler"):
-        return _ruler_frame(img, sc, info, cls, why_c, spacing, in_aspect, in_src, er, er_aspect, film_own, mirrored)
+        res = _ruler_frame(img, sc, info, cls, why_c, spacing, in_aspect, in_src, er, er_aspect, film_own, mirrored,
+                           ruler_settings(cfg))
+        if res is not None:
+            return res
+        # Р18: the ticks failed their check — the ruler is not used (its block stays, with each tick's residual)
     if cls == "C" and why_c != "sources_disagree" or spacing is None:
         from_balls = False
         if spacing is not None:                  # Ж5: the pixel grid is still known (rows / columns)
@@ -346,97 +360,176 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
 
 RULER_MIN_SPAN_PX = 10.0          # technical: ticks closer than this along the ruler give no step worth the name
 RULER_SOURCES_DISAGREE_REL = 0.02  # А1 (30.10): sources of the scale disagree > 2 % — mm hidden (as imageio, devices)
+# Р18 (13.11): the defaults of uncertainty.yaml (ruler: — technical values, verify) when no configuration is given
+RULER_CLICK_SIGMA_PX = 1.0         # σ of a click on a tick, image pixels, per coordinate
+RULER_CHECK_LEVEL = 0.999          # the χ² check of the ticks' residuals
+RULER_CLASS_A_MIN_TICKS = 3        # Р18: «клас A — щонайменше три поділки» (a skipped tick shows only from three)
+SCALE_SIGMA_B_DEFAULT = 0.01       # uncertainty.yaml scale_sigma_rel.B (технічне значення, verify)
 
 
 class RulerError(InputError):
     """The ticks of the ruler give no step (fewer than two, one place, one value)."""
 
 
-def ruler_fit(ticks: list, aspect: float) -> dict:
-    """Етап 2, крок 5: the nasion-relator ruler from its ticks — the points the clinician put on its divisions, each
-    with its value in mm (``scale.ruler.ticks``).  In «column pixels» (rows × a, a = step of rows / step of columns)
-    the ruler is a straight line: the ticks are projected on its principal direction u and mm = c + s·u is fitted by
-    least squares — s is the step of the columns (mm per column pixel), the step of the rows a·s.  σ(s)/s — from the
-    residuals of that fit (З6: «σ масштабу A — з підгонки лінійки»), with three ticks or more; two give no residuals
-    (σ not given).  The ruler stands in the mid-sagittal plane (on the nasion relator), so the step is that plane's.
-    A ruler measures the step only along itself: across it the step follows from a (``direction_px`` — its unit
-    direction in pixels, towards larger values; the Monte-Carlo spreads an uncertain a across it, not along it)."""
+def ruler_settings(cfg: Config | None) -> dict:
+    """Р18: what the ruler's check and class take from the configuration (uncertainty.yaml) — σ of a click, the
+    level of the χ² check, σ of class B (the ruler is class A only when it is not less precise than that)."""
+    u = (cfg.uncertainty if cfg is not None else None) or {}
+    r = u.get("ruler") if isinstance(u.get("ruler"), dict) else {}
+    sb = (u.get("scale_sigma_rel") or {}).get("B")
+    return {"click_sigma_px": float(r.get("click_sigma_px", RULER_CLICK_SIGMA_PX)),
+            "level": float(r.get("residual_check_level", RULER_CHECK_LEVEL)),
+            "sigma_b": float(sb) if sb is not None else SCALE_SIGMA_B_DEFAULT}
+
+
+def ruler_fit(ticks: list, aspect: float, click_sigma_px: float = RULER_CLICK_SIGMA_PX,
+              level: float = RULER_CHECK_LEVEL) -> dict:
+    """Етап 2, крок 5; Р18: the nasion-relator ruler from its ticks — the points the clinician put on its divisions,
+    each with its value in mm (``scale.ruler.ticks``).  In «column pixels» (rows × a, a = step of rows / step of
+    columns) the ruler is a straight line: the ticks are projected on its principal direction (u, column pixels along
+    it) and u = α + β·mm is fitted by least squares — the clicks carry the error, the values are exact; the step of the
+    columns is s = 1/|β| (mm per column pixel), the step of the rows a·s.  The ruler stands in the mid-sagittal plane
+    (on the nasion relator), so the step is that plane's.  A ruler measures the step only along itself: across it the
+    step follows from a (``direction_px`` — its unit direction in pixels, towards larger values; the Monte-Carlo
+    spreads an uncertain a across it, not along it).
+
+    Р18: each tick's residual — the value its place gives minus the value written on it (``residuals_mm``; along the
+    ruler in column pixels — ``residuals_px``).  From three ticks: the check χ² = Σ residual² / σ² of a click along
+    the ruler, n − 2 degrees of freedom, at ``level`` — a skipped tick (a value 10 mm off) gives residuals tens of
+    times a click; failed — the ruler is not used.  σ(s)/s never 0: the estimate from the residuals widened to
+    Student's t (n − 2), as the σ of the ear-rod marks, and never below what the click alone gives
+    (σ_click / √Σ(u − ū)², √2·σ_click / L for two ticks L apart) — two ticks have only the latter."""
     if not ticks or len(ticks) < 2:
         raise RulerError("лінійка: потрібні щонайменше дві поділки")
     p = np.asarray([t["px"] for t in ticks], float)
     mm = np.asarray([t["mm"] for t in ticks], float)
     if not (np.all(np.isfinite(p)) and np.all(np.isfinite(mm))):
         raise RulerError("лінійка: координати й значення поділок мають бути скінченними числами")
-    q = np.column_stack([p[:, 0], p[:, 1] * float(aspect)])
+    a = float(aspect)
+    q = np.column_stack([p[:, 0], p[:, 1] * a])
     qc = q - q.mean(axis=0)
     _, _, vt = np.linalg.svd(qc, full_matrices=False)
-    u = qc @ vt[0]
+    v = vt[0]
+    u = qc @ v
     if float(np.ptp(u)) < RULER_MIN_SPAN_PX:
         raise RulerError(f"лінійка: поділки ближчі одна до одної, ніж {RULER_MIN_SPAN_PX:g} пікселів, — кроку не визначити")
     if float(np.ptp(mm)) <= 0.0:
         raise RulerError("лінійка: усі поділки мають те саме значення в мм — кроку не визначити")
-    a_ = np.column_stack([np.ones_like(u), u])
-    coef, *_ = np.linalg.lstsq(a_, mm, rcond=None)
-    s = abs(float(coef[1]))
-    if not s > 0.0:
+    mc = mm - mm.mean()
+    smm = float(mc @ mc)
+    beta = float(mc @ u) / smm                   # column pixels per mm along the ruler (u is centred)
+    if not abs(beta) > 0.0:
         raise RulerError("лінійка: значення поділок не змінюються вздовж лінійки — кроку не визначити")
-    resid = mm - a_ @ coef
+    s = 1.0 / abs(beta)
+    e = u - beta * mc                            # residuals along the ruler, column pixels
     n = len(mm)
-    sigma_rel = None
-    if n >= 3:
-        s2 = float(resid @ resid) / (n - 2)
-        sigma_rel = math.sqrt(s2 / float(u @ u)) / s
-    d = np.array([vt[0][0], vt[0][1] / float(aspect)]) * (1.0 if coef[1] > 0 else -1.0)    # q → pixels, to larger mm
+    root = abs(beta) * math.sqrt(smm)            # ≈ √Σ(u − ū)²
+    # a click's error (σ per image coordinate) along the ruler in column pixels: (εx, a·εy)·v
+    sig_along = float(click_sigma_px) * math.sqrt(float(v[0]) ** 2 + (a * float(v[1])) ** 2)
+    sigma_click = sig_along / root
+    dof = n - 2
+    if dof >= 1:
+        rss = float(e @ e)
+        sigma_fit = math.sqrt(rss / dof) / root
+        sigma_fit_t = ER.t975(dof) / ER.Z975 * sigma_fit
+        chi2 = rss / sig_along ** 2
+        threshold = chi2_quantile(float(level), dof)
+        check = {"status": "passed" if chi2 <= threshold else "failed", "chi2": chi2, "dof": dof,
+                 "threshold": threshold, "level": float(level), "click_sigma_px": float(click_sigma_px)}
+        sigma_rel = max(sigma_fit_t, sigma_click)
+    else:
+        sigma_fit = sigma_fit_t = None
+        check = {"status": "not_possible", "chi2": None, "dof": 0, "threshold": None, "level": float(level),
+                 "click_sigma_px": float(click_sigma_px)}
+        sigma_rel = sigma_click
+    d = np.array([v[0], v[1] / a]) * (1.0 if beta > 0 else -1.0)      # q → pixels, towards larger mm
     d = d / float(np.linalg.norm(d))
-    return {"spacing_mm": [float(aspect) * s, s], "sigma_rel": sigma_rel, "n_ticks": n,
-            "residual_rms_mm": float(math.sqrt(float(resid @ resid) / n)), "span_mm": float(np.ptp(mm)),
-            "aspect_y_over_x": float(aspect), "direction_px": [float(d[0]), float(d[1])]}
+    r_mm = e / beta
+    return {"spacing_mm": [a * s, s], "sigma_rel": float(sigma_rel), "sigma_rel_fit": sigma_fit,
+            "sigma_rel_fit_t": sigma_fit_t, "sigma_rel_click": float(sigma_click), "n_ticks": n,
+            "residuals_mm": [float(x) for x in r_mm], "residuals_px": [float(x) for x in e],
+            "residual_rms_mm": float(math.sqrt(float(r_mm @ r_mm) / n)), "span_mm": float(np.ptp(mm)),
+            "span_px": float(np.ptp(u)), "aspect_y_over_x": a, "direction_px": [float(d[0]), float(d[1])],
+            "check": check}
 
 
-def _ruler_frame(img, sc, info, cls, why_c, spacing, in_aspect, in_src, er, er_aspect, film_own, mirrored):
-    """Етап 2, крок 5: the scale from the ruler the clinician marked (``scale.ruler``) — class A (the top source of
-    А1).  The pixel grid's aspect is the one the image has otherwise (the tags' step or aspect — with the device
-    profile's correction when it applies, Р14 —, else the balls of the ear rods, else 1 : 1 assumed, Ж5), so the step
-    from the ruler already carries it and nothing corrects it again.  The tags' own mid-sagittal step (classes A and
-    B) is a second source: > 2 % apart on either axis — the mm hidden (А1), within — two sources agree.  Tags that are
-    no scale (class C, also when they disagree among themselves) are not compared — the ruler alone.  The fit takes
-    the tags' aspect, so the two can differ only along the ruler: one relative difference, the same on both axes.
-    Disagreement > 2 % is class C like any disagreement of sources (З6), the mm hidden."""
-    from_balls = False
+def _grid_aspect(spacing, in_aspect, in_src, er, er_aspect, film_own):
+    """The aspect of the pixel grid the ruler is fitted with: the tags' step or aspect (with the device profile's
+    correction when it applies, Р14), else the balls of the ear rods, else 1 : 1 assumed (Ж5).
+    Returns (aspect, assumed, source, from_balls)."""
     if spacing is not None:                      # the pixel grid of the tags (rows / columns), whatever its plane
-        aspect, assumed, src = float(spacing[0]) / float(spacing[1]), False, "pixel_spacing"
-    elif in_aspect is not None:
-        aspect, assumed, src = float(in_aspect), False, in_src
-    elif er_aspect is not None and not film_own:
-        aspect, assumed, src, from_balls = float(er_aspect), False, "ear_rod_ellipse", True
+        return float(spacing[0]) / float(spacing[1]), False, "pixel_spacing", False
+    if in_aspect is not None:
+        return float(in_aspect), False, in_src, False
+    if er_aspect is not None and not film_own:
+        return float(er_aspect), False, "ear_rod_ellipse", True
+    return 1.0, True, None, False
+
+
+def _ruler_frame(img, sc, info, cls, why_c, spacing, in_aspect, in_src, er, er_aspect, film_own, mirrored, rs):
+    """Етап 2, крок 5; Р18 (13.11): the scale from the ruler the clinician marked (``scale.ruler``).  The pixel grid's
+    aspect is the one the image has otherwise (``_grid_aspect``), so the step from the ruler already carries it and
+    nothing corrects it again.
+
+    Р18: the ticks' residuals failed the χ² check — the ruler is not used (None returned; ``info["ruler"]`` keeps the
+    fit with each tick's residual, flag ``scale_ruler_rejected``): the scale is then the tags', as without a ruler.
+    Class A — three ticks or more, the check passed and σ of the ruler ≤ σ of class B (``scale_sigma_rel.B``: else the
+    ruler is not more precise than the tags); otherwise — two ticks or σ above — class B with σ = max(its own, σ_B).
+    The tags' own mid-sagittal step (classes A and B) is a second source: > 2 % apart — class C, the mm hidden (А1,
+    З6); within — two sources agree: class A (also for a ruler of class B), σ still the ruler's as above.  Tags that
+    are no scale (class C, also when they disagree among themselves) are not compared — the ruler alone.  The fit takes
+    the tags' aspect, so the two can differ only along the ruler: one relative difference, the same on both axes.
+    A photo of a film (З7: mm only with its ruler) takes the mm only from a scale of class A — nothing else checks
+    the ruler there (Р18, 4)."""
+    aspect, assumed, src, from_balls = _grid_aspect(spacing, in_aspect, in_src, er, er_aspect, film_own)
+    fit = ruler_fit(sc["ruler"].get("ticks") or [], aspect, rs["click_sigma_px"], rs["level"])
+    if fit["check"]["status"] == "failed":
+        info["ruler"] = {**fit, "used": False, "class": None, "class_reason": "residuals_failed",
+                         "sigma_rel_used": None, "sigma_class_b": float(rs["sigma_b"]), "tags": None}
+        info["flags"].append("scale_ruler_rejected")
+        return None
+    if from_balls:
         info["pixel_aspect_sd_rel"] = float(er["aspect_sd_rel"])
         info["flags"].append("pixel_aspect_from_ear_rods")
-    else:
-        aspect, assumed, src = 1.0, True, None
+    if assumed:
         info["flags"].append("pixel_aspect_assumed_square")
-    fit = ruler_fit(sc["ruler"].get("ticks") or [], aspect)
     fr = PixelFrame.from_dicom_pixel_spacing(img["width_px"], img["height_px"], fit["spacing_mm"], mirrored)
+    sigma_b = float(rs["sigma_b"])
+    if fit["n_ticks"] < RULER_CLASS_A_MIN_TICKS:
+        r_cls, r_why = "B", "two_ticks"
+    elif fit["sigma_rel"] > sigma_b:
+        r_cls, r_why = "B", "sigma_above_class_b"
+    else:
+        r_cls, r_why = "A", None
+    sigma_used = fit["sigma_rel"] if r_cls == "A" else max(fit["sigma_rel"], sigma_b)
     tags = None
     if cls in ("A", "B") and spacing is not None and why_c is None:
         rel = [fit["spacing_mm"][k] / float(spacing[k]) - 1.0 for k in (0, 1)]
         agree = max(abs(r) for r in rel) <= RULER_SOURCES_DISAGREE_REL
         tags = {"source_class": cls, "rule": info.get("class_rule"), "spacing_mm": [float(x) for x in spacing],
                 "rel_difference": rel, "agree": bool(agree)}
-    info.update(method="ruler", source_class="A", class_rule="ruler_ticks", spacing_mm={"x": fr.spacing_x_mm,
-                "y": fr.spacing_y_mm}, pixel_aspect_assumed=assumed, pixel_aspect_source=src,
-                pixel_aspect_y_over_x=fr.spacing_y_mm / fr.spacing_x_mm, plane="midsagittal",
-                ruler={**fit, "tags": tags})
+    info.update(method="ruler", source_class=r_cls, class_rule="ruler_ticks" if r_cls == "A" else "ruler_class_b",
+                spacing_mm={"x": fr.spacing_x_mm, "y": fr.spacing_y_mm}, pixel_aspect_assumed=assumed,
+                pixel_aspect_source=src, pixel_aspect_y_over_x=fr.spacing_y_mm / fr.spacing_x_mm, plane="midsagittal",
+                ruler={**fit, "used": True, "class": r_cls, "class_reason": r_why, "sigma_rel_used": sigma_used,
+                       "sigma_class_b": sigma_b, "tags": tags})
+    if r_cls == "B":
+        info["flags"] += ["scale_ruler_class_b", "scale_ruler_two_ticks" if r_why == "two_ticks"
+                          else "scale_ruler_sigma_above_class_b"]
     if tags is not None:
         if tags["agree"]:
-            # the ruler and the tags (themselves maybe already ≥ 2 sources agreeing): one more source
+            # the ruler and the tags (themselves maybe already ≥ 2 sources agreeing): one more source — class A (З6)
             info["sources_agreeing"] = max(2, int(sc.get("sources_agreeing") or 1) + 1)
             info["flags"].append("scale_ruler_agrees_with_tags")
+            if r_cls == "B":
+                info["source_class"], info["class_rule"] = "A", "ruler_and_tags_agree"
         else:
             info["status"], info["hidden_reason"] = "hidden", "scale_sources_disagree"
             info["source_class"], info["class_rule"], info["sources_agreeing"] = "C", "sources_disagree", 1
             info["flags"].append("scale_ruler_disagrees_with_tags")
-    if fit["sigma_rel"] is None:
-        info["flags"].append("scale_ruler_two_ticks")
+    if img.get("acquisition") == "film_photo" and info["source_class"] == "B":
+        info["status"], info["hidden_reason"] = "hidden", "film_ruler_not_class_a"
+        info["flags"].append("film_photo_ruler_not_class_a")
     if er_aspect is not None and not from_balls and (not assumed or film_own):
         _ear_rod_aspect_check(info, er, aspect)
     return fr, info
@@ -594,14 +687,31 @@ def _scale_class_messages(scale: dict, cfg: Config) -> list:
     }.get(rule)
     out = [text] if text else []
     ru = scale.get("ruler")
-    if ru is not None:                            # етап 2, крок 5: the ruler the clinician marked
-        sd_ = f", σ {ru['sigma_rel'] * 100.0:.1f} %" if ru.get("sigma_rel") is not None else ""
-        cls_ = " (клас A)" if scale.get("source_class") == "A" else ""
-        out.append(f"Масштаб — з лінійки назіон-упора{cls_}: поділок {ru['n_ticks']}, крок "
-                   f"{ru['spacing_mm'][1]:.4f} мм на піксель по стовпцях{sd_}".replace(".", ","))
+    pct = lambda x_: f"{x_ * 100.0:.2f}".replace(".", ",") + " %"       # noqa: E731
+    if ru is not None and not ru.get("used", True):            # Р18: the ticks failed their check
+        ck = ru["check"]
+        worst = max(abs(r) for r in ru["residuals_mm"])
+        out.append(f"Лінійку не взято: залишки поділок не сумісні з точністю кліку (χ² = {ck['chi2']:.1f} більше за "
+                   f"{ck['threshold']:.1f} — поріг рівня {ck['level']:g} для {ck['dof']} ступенів свободи; найбільший "
+                   f"залишок {worst:.1f} мм)".replace(".", ",")
+                   + ". Перевірте, чи не пропущено поділку, чи не поставлено поділку на сусідню міліметрову і чи "
+                     "правильні значення; залишок кожної поділки показує анотатор. Масштаб — як без лінійки")
+    elif ru is not None:                          # етап 2, крок 5: the ruler the clinician marked
+        step_ = f"{ru['spacing_mm'][1]:.4f}".replace(".", ",")
+        out.append(f"Масштаб з лінійки назіон-упора: поділок {ru['n_ticks']}, крок {step_} мм на піксель по стовпцях, "
+                   f"σ {pct(ru['sigma_rel'])}; сама лінійка — клас {ru['class']}")
+        if ru.get("class_reason") == "two_ticks":
+            out.append("На лінійці лише дві поділки: пропущеної поділки з двох не видно — лінійка клас B, σ масштабу "
+                       + pct(ru["sigma_rel_used"]) + " (не менше σ класу B); позначте всі великі поділки вздовж "
+                       "лінійки, щонайменше три")
+        elif ru.get("class_reason") == "sigma_above_class_b":
+            out.append("σ масштабу з лінійки " + pct(ru["sigma_rel"]) + " більша за σ класу B " + pct(
+                ru["sigma_class_b"]) + ": така лінійка не точніша за масштаб класу B — клас B; позначте більше "
+                "поділок, зокрема крайні (точність дає довжина позначеного відрізка)")
         tg = ru.get("tags")
         if tg is not None and tg["agree"]:
-            out.append("Крок з тегів знімка згоден з лінійкою в межах 2 % (А1)")
+            out.append("Крок з тегів знімка згоден з лінійкою в межах 2 % (А1)"
+                       + (": два джерела — клас A" if ru.get("class") == "B" else ""))
         elif tg is None and any(f.startswith("scale_class_c:") for f in scale.get("flags", [])):
             out.append("Теги знімка масштабом не є (клас C): лінійку ні з чим звірити — масштаб з одного джерела")
         elif tg is not None:
@@ -609,8 +719,9 @@ def _scale_class_messages(scale: dict, cfg: Config) -> list:
             out.append(f"Лінійка й теги знімка дають крок, що розходиться на {worst * 100.0:.1f} %".replace(".", ",")
                        + " (понад 2 %, А1): мм приховано (клас C) — перевірте поділки лінійки (значення й місця) і "
                          "теги")
-        if ru.get("sigma_rel") is None:
-            out.append("На лінійці лише дві поділки: похибки масштабу з них не оцінити — поставте три й більше")
+        if scale.get("hidden_reason") == "film_ruler_not_class_a":
+            out.append("Фото плівки: мм — лише з лінійкою класу A (З7, Р18): тут лінійку більше ніщо не перевіряє, а "
+                       "вона клас B — мм приховано; позначте всі великі поділки вздовж лінійки, зокрема крайні")
     if "scale_dx_export_without_imager_pixel_spacing" in scale.get("flags", []):
         out.append("DX без ImagerPixelSpacing (у DX він обов'язковий) — експорт обрізаний; клас — за рештою тегів")
     if any(f.startswith("scale_metadata_conflict:") for f in scale.get("flags", [])):
@@ -692,6 +803,51 @@ def _rough_scale(cfg, pts, uncertain, patient):
     return next(iter(est.values()))[0], info
 
 
+_AT_RE = re.compile(r"^(20\d{2})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:\d{2})?$")
+
+
+def _time_key(at) -> tuple:
+    """Sort key of a time of the journal (formats 1.0 / 1.1; the schema's pattern): (0, milliseconds since the epoch in
+    UTC) — a time without an offset taken as UTC, fractions of a millisecond dropped —, or (1, the text) for a time that
+    is no real moment (a 30th of February, 24:00, a second 60, an offset past 23:59), after the real ones.  The page
+    (``logWithoutTime``) parses the same way, so both put a journal in the same order."""
+    s = str(at)
+    m = _AT_RE.match(s)
+    if m:
+        y, mo, d, h, mi, sec, frac, tz = m.groups()
+        off = 0
+        if tz and tz != "Z":
+            oh, om = int(tz[1:3]), int(tz[4:6])
+            off = (1 if tz[0] == "+" else -1) * (oh * 60 + om) if oh <= 23 and om <= 59 else None
+        try:
+            t_ = datetime(int(y), int(mo), int(d), int(h), int(mi), int(sec or 0), tzinfo=timezone.utc)
+        except ValueError:
+            t_ = None
+        if t_ is not None and off is not None:
+            ms = int((frac or "0")[:3].ljust(3, "0"))
+            return (0, int(t_.timestamp()) * 1000 + ms - off * 60000)
+    return (1, s)
+
+
+def log_without_time(log: list) -> list:
+    """Р17 (13.11): the journal of the review without the time of the actions — no dates in the de-identified folder
+    (CLAUDE.md, rule 4).  Entries with a time (formats 1.0 and 1.1, ``at``) come first, numbered in the order of their
+    times (equal times — in the order of the file), the time dropped; then the entries with a number (``seq``, format
+    1.2) in the order of their numbers; all numbered 1, 2 … anew.  A journal without times is returned as it is.  The
+    annotator does the same when it saves a file."""
+    if not any(isinstance(e, dict) and e.get("at") is not None for e in log):
+        return [dict(e) for e in log]
+    timed = sorted(((i, e) for i, e in enumerate(log) if e.get("at") is not None),
+                   key=lambda ie: (_time_key(ie[1]["at"]), ie[0]))
+    numbered = sorted(((i, e) for i, e in enumerate(log) if e.get("at") is None),
+                      key=lambda ie: (ie[1].get("seq") is None, ie[1].get("seq") or 0, ie[0]))
+    out = []
+    for k, (_, e) in enumerate(timed + numbered, start=1):
+        e2 = {key: v for key, v in e.items() if key not in ("at", "seq")}
+        out.append({"seq": k, **e2})
+    return out
+
+
 def _cov_px_to_mm(cov_px, frame: PixelFrame) -> np.ndarray:
     sx, sy = frame._sx_sy()
     j = np.diag([-sx if frame.mirrored else sx, -sy])
@@ -743,7 +899,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     # the step across it, not along it — the ruler's direction in the working frame (only its squares matter)
     aspect_axis = None
     ru_ = scale.get("ruler")
-    if ru_ is not None and ru_.get("direction_px") is not None:
+    if ru_ is not None and ru_.get("used") and ru_.get("direction_px") is not None:
         v_ = np.array([float(ru_["direction_px"][0]) * frame.spacing_x_mm, float(ru_["direction_px"][1]) * frame.spacing_y_mm])
         aspect_axis = [float(x) for x in v_ / float(np.linalg.norm(v_))]
     if img.get("metadata_conflict"):
@@ -782,7 +938,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                         + "–".join(f"{x:g}" for x in u.get("aspect_ratio_unknown_range") or []))
     if "imager_spacing_without_magnification" in flags:
         messages.append("ImagerPixelSpacing без збільшення M масштабом не є: масштаб — з лінійки, відношення кроків — з "
-                        "кроку пікселя" if scale.get("ruler") is not None else
+                        "кроку пікселя" if (scale.get("ruler") or {}).get("used") else
                         "ImagerPixelSpacing без збільшення M: масштабу немає (мм приховано), відношення кроків — "
                         "з кроку пікселя")
     messages += _scale_class_messages(scale, cfg)
@@ -913,8 +1069,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                                     "калібрування")
                 else:
                     scale["status"], scale["hidden_reason"] = "hidden", "no_scale_check"
-                    messages.append(head + "; масштаб з одного джерела метаданих (клас B) нема чим перевірити "
-                                    f"({why_u1}): мм приховано")
+                    what_ = ("масштаб з лінійки класу B (дві поділки чи σ понад σ класу B)"
+                             if (scale.get("ruler") or {}).get("used") else "масштаб з одного джерела метаданих (клас B)")
+                    messages.append(head + f"; {what_} нема чим перевірити ({why_u1}): мм приховано")
             else:
                 u1_check_used = True
                 length = float(P.dist(pts["U1T"], pts["U1A"]))
@@ -935,11 +1092,16 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                     flags.append("u1_status_not_stated")
     if scale["status"] == "absolute" and frame.absolute:       # З6: σ of the scale in the Monte-Carlo
         sig_in = (doc.get("scale") or {}).get("sigma_rel")
-        if scale.get("ruler") is not None:
-            # етап 2, крок 5: the ruler's own σ — from the fit of its ticks (З6); two ticks give none
-            sig_r = scale["ruler"].get("sigma_rel")
-            scale["sigma_rel"], scale["sigma_rel_source"] = ((float(sig_r), "ruler_fit") if sig_r is not None
-                                                             else (0.0, "not_given"))
+        ru_s = scale.get("ruler")
+        if ru_s is not None and ru_s.get("used"):
+            # етап 2, крок 5; Р18: the ruler's own σ — from the fit of its ticks (З6), never 0: t-widened, not below the
+            # click's; a ruler of class B (two ticks, or σ above class B) — not below σ of class B
+            scale["sigma_rel"] = float(ru_s["sigma_rel_used"])
+            fit_t = ru_s.get("sigma_rel_fit_t")
+            scale["sigma_rel_source"] = (
+                "ruler_class_b" if ru_s["sigma_rel_used"] > ru_s["sigma_rel"] else       # σ_B: not below class B
+                "ruler_click" if fit_t is None or ru_s["sigma_rel_click"] >= fit_t else  # the click's floor
+                "ruler_fit")                                                              # the residuals, t-widened
         elif sig_in is not None:
             scale["sigma_rel"], scale["sigma_rel_source"] = float(sig_in), "input"
         elif scale["source_class"] == "B":
@@ -1447,6 +1609,11 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                         f"узято «{derived}» ({len(confirmed)} з {len(lm_out)} точок підтверджено)")
     if derived == "auto_unreviewed":
         flags.append("review_auto_unreviewed")
+    if any(isinstance(e, dict) and e.get("at") is not None for e in rv.get("log") or []):
+        # Р17: the output keeps no time (log_without_time); the landmarks file does until it is saved again
+        flags.append("review_log_time_dropped")
+        messages.append("У журналі перевірки файлу точок є час дій (формат 1.0 / 1.1): у вихід він не йде (Р17); щоб "
+                        "прибрати його й з файлу точок — відкрийте файл в анотаторі й збережіть")
 
     er_out = _ear_rods_block(doc, cfg, scale, proj, flags, messages,
                              aspect_between_used=mc is not None and aspect_between is not None)
@@ -1512,7 +1679,12 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             "ar_shift.midpoint_prior_applies_to": use["ar_prior"],
             "ar_shift.side_rule_with_prior": use["ar_prior_side_rule"],         # Н4, Н5
             "ar_shift.safeguard_with_prior": use["ar_prior_safeguard"],         # Н2 (only when lifted)
-            "scale_sigma_rel.B": mc is not None and scale.get("sigma_rel_source") == "config",
+            # Р18: σ of class B also decides the class of a ruler that is used (and floors the σ of a class-B ruler)
+            "scale_sigma_rel.B": (mc is not None and scale.get("sigma_rel_source") == "config")
+                                 or bool((scale.get("ruler") or {}).get("used")),
+            "ruler.click_sigma_px": scale.get("ruler") is not None,
+            "ruler.residual_check_level": (scale.get("ruler") or {}).get("check", {}).get("status") in ("passed",
+                                                                                                        "failed"),
             "single_contour_asymmetry": use["single_asym"],
             "fop_pm2_angle_sigma_deg": bool(fop_jitter) and mc is not None,
             "z_status.normal_within": any(b["norm"]["z"] is not None or b["norm"]["z_range"] is not None
@@ -1526,7 +1698,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                                     mc_ran=mc is not None, contours_unstated=contours_said,
                                     rp_same_assumed=rp_same_assumed)),
         "review": {"status": derived, "declared_status": declared, "confirmed_landmarks": confirmed,
-                   "log": rv.get("log") or []},
+                   "log": log_without_time(rv.get("log") or [])},
         "flags": sorted(set(flags)),
         "messages_uk": messages,
         "disclaimer_uk": DISCLAIMER_UK,
@@ -1614,10 +1786,13 @@ def _prior_check(doc: dict, cfg: Config, out: dict, **kw) -> None:
     hidden_safeguard = (lifted and not shown and not hidden) or \
         (hidden and e2.get("reason") == "ar_single_contour_significant_rotation")
     ent["prior_check"] = {
-        # огляд О (M3): when it was recorded (the order of «the first 100»; a case measured again replaces its record)
-        # and which prior made it (the journal sums up one prior: a widened one (б) or the synthetic one is another)
-        "recorded_at": (now_ := datetime.now(timezone.utc).isoformat(timespec="seconds")),
-        "first_recorded_at": now_,      # огляд О2 (N3): write_case keeps the first time of a case measured again
+        # огляд О (M3): the order of the record (of «the first 100»; a case measured again replaces its record) and
+        # which prior made it (the journal sums up one prior: a widened one (б) or the synthetic one is another).  Р17
+        # (13.11): a number, not a time — no dates in the de-identified folder (CLAUDE.md, rule 4): write_case numbers
+        # the record (1 + the largest number among the outputs of the folder) and keeps the first number of a case
+        # measured again (огляд О2, N3); an output not written to a folder has none
+        "record_no": None,
+        "first_record_no": None,
         "prior": _prior_identity(cfg), "config_hash": cfg.hash,
         "known_side": ({"source": "marked", "visible_contour": known} if known_src == "marked" else
                        {"source": "marked_sign", "visible_contour": known, "mark_side_uncertain": True,
@@ -1909,27 +2084,47 @@ def _clean(o):
     return o
 
 
+def _prior_records(doc) -> list:
+    """The ``prior_check`` records of one output (doubling.*.prior_check)."""
+    d_ = doc.get("doubling") if isinstance(doc, dict) else None
+    ents = d_.values() if isinstance(d_, dict) else ()
+    return [e["prior_check"] for e in ents if isinstance(e, dict) and isinstance(e.get("prior_check"), dict)]
+
+
+def _record_no(v) -> int | None:
+    """A record number (an integer ≥ 1) or None."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 1 else None
+
+
 def write_case(out: dict, out_dir: str | Path) -> Path:
-    """ceph/<ID>_<study>.json under out_dir (study: ceph, ceph2 … — етап 2, dentalceph import).  огляд О2 (N3): a case measured again keeps its place in the journal of the
-    prior — the first time its record was made (``prior_check.first_recorded_at``) is carried over from the output it
-    replaces; the content is the new one."""
+    """ceph/<ID>_<study>.json under out_dir (study: ceph, ceph2 … — етап 2, dentalceph import).
+
+    The records of the prior's journal (О2 а, ``prior_check``) get their number here — Р17 (13.11): a counter, not a
+    time — 1 + the largest number among the outputs of the folder (one folder, one counter: ``prior-journal`` takes
+    one folder); огляд О2 (N3): a case measured again keeps its place among «the first 100» — the first number of its
+    record (``first_record_no``) is carried over from the output it replaces, under the same prior only (огляд О3,
+    T3: under another its journal starts anew); the content is the new one."""
     p = Path(out_dir) / "ceph" / f"{out['case_id']}_{out.get('study') or 'ceph'}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
-    for ent in (out.get("doubling") or {}).values():
-        rec = ent.get("prior_check") if isinstance(ent, dict) else None
-        if isinstance(rec, dict) and p.is_file():
+    recs = _prior_records(out)
+    if recs:
+        top, old = 0, None
+        for f in sorted(p.parent.glob("*.json")):
             try:
-                old = json.loads(p.read_text(encoding="utf-8"))
+                doc = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
-                old = None
-            for e_old in ((old or {}).get("doubling") or {}).values():
-                r_old = e_old.get("prior_check") if isinstance(e_old, dict) else None
-                t_old = (r_old or {}).get("first_recorded_at") or (r_old or {}).get("recorded_at")
-                # огляд О3 (T3): only within the same prior — under another (a widened one, б) its journal starts anew
-                same_prior = ((r_old or {}).get("prior") or {}).get("file_sha256") == \
-                    (rec.get("prior") or {}).get("file_sha256")
-                if t_old and same_prior and \
-                        str(t_old) < str(rec.get("first_recorded_at") or rec.get("recorded_at") or "~"):
-                    rec["first_recorded_at"] = t_old
+                continue
+            for r in _prior_records(doc):
+                top = max(top, _record_no(r.get("record_no")) or 0)
+            if f.resolve() == p.resolve():
+                old = doc
+        for rec in recs:
+            rec["record_no"] = rec["first_record_no"] = top + 1
+            for r_old in _prior_records(old):
+                first_old = _record_no(r_old.get("first_record_no")) or _record_no(r_old.get("record_no"))
+                sha_old = (r_old.get("prior") or {}).get("file_sha256")
+                same_prior = sha_old == (rec.get("prior") or {}).get("file_sha256")
+                if first_old is not None and same_prior and first_old < rec["first_record_no"]:
+                    rec["first_record_no"] = first_old
     p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return p

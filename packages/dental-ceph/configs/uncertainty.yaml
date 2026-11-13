@@ -1,7 +1,7 @@
 # Монте-Карло: похибка точок. До валідації моделі — з розкиду експертів ISBI (основне джерело)
 # і Aariz (нижня межа). Поки числа не пораховані на етапі 3, sigma_mm = null → інтервали не рахуються
 # (у JSON позначка uncertainty_not_estimated). Для дослідів CLI має --sigma-mm.
-version: "1.3"
+version: "1.4"
 samples: 1000
 min_samples: 500
 sigma_mm:
@@ -51,7 +51,17 @@ scale_sigma_rel:
 film_photo:
   max_aspect_error_rel: 0.04
 
+# Р18 (13.11): лінійка назіон-упора, яку позначив лікар (технічні значення). σ кліку по поділці — пікселі знімка, по
+# кожній координаті (згодом — із залишків усіх лінійок апарата, як device-aspect). Залишки поділок перевіряє χ² з n − 2
+# ступенями свободи на цьому рівні: не пройшла — лінійку не взято («перевірте, чи не пропущено поділку»). Клас A — від
+# трьох поділок, перевірку пройдено й σ лінійки ≤ scale_sigma_rel.B; інакше клас B з σ = max(своя, scale_sigma_rel.B).
+ruler:
+  click_sigma_px: 1.0
+  residual_check_level: 0.999
+
 # Ще не підтверджені параметри (див. geometry.yaml): у JSON — блок assumptions.
 unconfirmed:
   fop_pm2_angle_sigma_deg: confirm_by_clinician
   scale_sigma_rel.B: verify
+  ruler.click_sigma_px: verify
+  ruler.residual_check_level: verify

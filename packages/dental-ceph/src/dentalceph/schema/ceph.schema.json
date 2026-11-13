@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.16"
+   "const": "1.17"
   },
   "module": {
    "type": "object",
@@ -161,7 +161,7 @@
       "hidden",
       "rejected"
      ],
-     "description": "absolute — мм показуються; none — масштабу немає; hidden — джерела розходяться або масштаб нема чим перевірити (Ж4); rejected — перевірка S–N чи U1 не пройшла"
+     "description": "absolute — мм показуються; none — масштабу немає; hidden — джерела розходяться, масштаб нема чим перевірити (Ж4) або фото плівки з лінійкою не класу A (Р18); rejected — перевірка S–N чи U1 не пройшла"
     },
     "spacing_mm": {
      "oneOf": [
@@ -197,7 +197,8 @@
       "scale_sources_disagree",
       "sn_length_out_of_range",
       "u1_length_out_of_range",
-      "no_scale_check"
+      "no_scale_check",
+      "film_ruler_not_class_a"
      ]
     },
     "checks": {
@@ -321,7 +322,154 @@
       "object",
       "null"
      ],
-     "description": "Етап 2, крок 5: масштаб з лінійки назіон-упора, яку позначив лікар (scale.ruler файлу точок): крок [рядки, стовпці] мм, σ з підгонки поділок (null — дві поділки), кількість поділок, залишок RMS (мм), розмах (мм), відношення кроків, з яким рахували, напрямок лінійки в пікселях (direction_px, до більших значень: уздовж неї крок виміряно, поперек — з відношення кроків) і порівняння з кроком тегів (А1: клас тегів, їхній крок, відносна різниця по осях — однакова, бо підгонка бере відношення кроків тегів, — чи згодні в межах 2 %; null — теги масштабу не дають)"
+     "description": "Етап 2, крок 5; Р18 (13.11): лінійка назіон-упора, яку позначив лікар (scale.ruler файлу точок). used — чи взято її масштаб: false — залишки поділок не пройшли перевірку χ² (масштаб тоді — як без лінійки, позначка scale_ruler_rejected). Крок [рядки, стовпці] мм — з підгонки u = α + β·мм (u — пікселі стовпців уздовж лінійки: похибку несуть кліки, значення точні); залишок кожної поділки — значення за її місцем мінус написане (residuals_mm; уздовж лінійки в пікселях стовпців — residuals_px); check — χ² = Σ залишок² / σ² кліку вздовж лінійки, n − 2 ступенів свободи, поріг рівня level (з трьох поділок; дві — not_possible). sigma_rel — σ кроку, ніколи не 0: оцінка з залишків, розширена до t Стьюдента (n − 2) (sigma_rel_fit_t), і не менша за σ від самого кліку (sigma_rel_click = σ кліку вздовж лінійки / (|β|·√Σ(мм − мм̄)²) ≈ σ кліку / √Σ(u − ū)²; для двох поділок — лише вона). class — клас самої лінійки: A — від трьох поділок, перевірку пройдено й sigma_rel ≤ σ класу B; інакше B (class_reason: two_ticks чи sigma_above_class_b); sigma_rel_used — σ, що йде в Монте-Карло (для B — max(своя, σ класу B)); sigma_class_b — σ класу B з конфігурації (scale_sigma_rel.B). Ще: кількість поділок, залишок RMS (мм), розмах (мм і пікселі стовпців), відношення кроків, з яким рахували, напрямок лінійки в пікселях (direction_px, до більших значень: уздовж неї крок виміряно, поперек — з відношення кроків) і порівняння з кроком тегів (А1: клас тегів, їхній крок, відносна різниця по осях — однакова, бо підгонка бере відношення кроків тегів, — чи згодні в межах 2 %; null — теги масштабу не дають)",
+     "properties": {
+      "used": {
+       "type": "boolean"
+      },
+      "class": {
+       "enum": [
+        "A",
+        "B",
+        null
+       ]
+      },
+      "class_reason": {
+       "enum": [
+        null,
+        "two_ticks",
+        "sigma_above_class_b",
+        "residuals_failed"
+       ]
+      },
+      "spacing_mm": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "sigma_rel": {
+       "type": "number"
+      },
+      "sigma_rel_fit": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sigma_rel_fit_t": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sigma_rel_click": {
+       "type": "number"
+      },
+      "sigma_rel_used": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "n_ticks": {
+       "type": "integer",
+       "minimum": 2
+      },
+      "residuals_mm": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "residuals_px": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "residual_rms_mm": {
+       "type": "number"
+      },
+      "span_mm": {
+       "type": "number"
+      },
+      "span_px": {
+       "type": "number"
+      },
+      "aspect_y_over_x": {
+       "type": "number"
+      },
+      "direction_px": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "check": {
+       "type": "object",
+       "required": [
+        "status",
+        "dof",
+        "level",
+        "click_sigma_px"
+       ],
+       "properties": {
+        "status": {
+         "enum": [
+          "passed",
+          "failed",
+          "not_possible"
+         ]
+        },
+        "chi2": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "dof": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "threshold": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "level": {
+         "type": "number"
+        },
+        "click_sigma_px": {
+         "type": "number"
+        }
+       }
+      },
+      "tags": {
+       "type": [
+        "object",
+        "null"
+       ]
+      },
+      "sigma_class_b": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "used",
+      "class",
+      "spacing_mm",
+      "sigma_rel",
+      "n_ticks",
+      "residuals_mm",
+      "check",
+      "direction_px"
+     ]
     }
    }
   },
@@ -970,7 +1118,7 @@
      },
      "prior_check": {
       "type": "object",
-      "description": "О2 (а): запис журналу апріорного з даних на випадку з відомим боком (позначка Л6; з етапу 3 — ще й контур, простежений детектором): той самий випадок, виміряний без позначки (запобіжник для цього виміру знято). known_side — відомий бік (source, visible_contour); without_mark — що вибрало б апріорне: status (shown / hidden_by_safeguard / причина), visible_contour, side_source, p_other і p_source (імовірність, за якою діє правило Н5), other_possible, beyond_limit_share (частка вибірок з другим Ar за Ba — групи покриття О3); agrees — чи збігається з позначкою; prior_chose — бік вибрало апріорне (обидва боки можливі); shown_without_mark — Ar показано б за конфігурації як є; confident — без позначки показувалося б одне значення (P(іншого) < threshold); без особових даних. dentalceph prior-journal підсумовує записи за правилом ar_shift.prior_check. Огляд О: recorded_at — час запису (UTC; порядок «перших 100», випадок, виміряний знову, замінює свій запис); prior — яке апріорне його дало (file, file_sha256, synthetic, dataset, source_sha256: журнал підсумовує одне апріорне); config_hash. Запису немає, коли апріорне не могло взяти участі (S, N чи Ba невпевнені). П2 (б): позначка, якої у виводі не враховано (бік контуру непевний), теж дає запис — known_side.source: marked_sign, бік за знаком зсуву; П1 (а): позначений Ar, прихований запобіжником, — теж (with_mark: hidden_by_safeguard).",
+      "description": "О2 (а): запис журналу апріорного з даних на випадку з відомим боком (позначка Л6; з етапу 3 — ще й контур, простежений детектором): той самий випадок, виміряний без позначки (запобіжник для цього виміру знято). known_side — відомий бік (source, visible_contour); without_mark — що вибрало б апріорне: status (shown / hidden_by_safeguard / причина), visible_contour, side_source, p_other і p_source (імовірність, за якою діє правило Н5), other_possible, beyond_limit_share (частка вибірок з другим Ar за Ba — групи покриття О3); agrees — чи збігається з позначкою; prior_chose — бік вибрало апріорне (обидва боки можливі); shown_without_mark — Ar показано б за конфігурації як є; confident — без позначки показувалося б одне значення (P(іншого) < threshold); без особових даних. dentalceph prior-journal підсумовує записи за правилом ar_shift.prior_check. Огляд О: record_no — номер запису (порядок «перших 100»; випадок, виміряний знову, замінює свій запис, а first_record_no зберігає його перше місце, О2 N3); Р17 (13.11): номер, не час — дат у знеособленій теці немає; номер ставить dentalceph measure, записуючи вихід у теку (1 + найбільший номер серед виходів теки), вихід, не записаний у теку, номера не має (null); prior — яке апріорне його дало (file, file_sha256, synthetic, dataset, source_sha256: журнал підсумовує одне апріорне); config_hash. Запису немає, коли апріорне не могло взяти участі (S, N чи Ba невпевнені). П2 (б): позначка, якої у виводі не враховано (бік контуру непевний), теж дає запис — known_side.source: marked_sign, бік за знаком зсуву; П1 (а): позначений Ar, прихований запобіжником, — теж (with_mark: hidden_by_safeguard).",
       "properties": {
        "known_side": {
         "type": "object",
@@ -1023,7 +1171,35 @@
        },
        "threshold": {
         "type": "number"
+       },
+       "record_no": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "minimum": 1
+       },
+       "first_record_no": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "minimum": 1
        }
+      },
+      "not": {
+       "anyOf": [
+        {
+         "required": [
+          "recorded_at"
+         ]
+        },
+        {
+         "required": [
+          "first_recorded_at"
+         ]
+        }
+       ]
       }
      }
     }
@@ -1909,6 +2085,18 @@
       "partially_confirmed",
       "confirmed"
      ]
+    },
+    "log": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "not": {
+       "required": [
+        "at"
+       ]
+      }
+     },
+     "description": "Журнал перевірки з файлу точок — без часу дій (Р17): записи з часом (формати 1.0 / 1.1) пронумеровано за ним (seq), час прибрано"
     }
    }
   },

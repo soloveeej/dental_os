@@ -23,8 +23,9 @@ def run(job: dict) -> dict:
     page_url = Path(job["html"]).resolve().as_uri() + "?save=download"
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
+        # a fixed zone with an odd offset (+05:45): whatever the machine's zone, a time read as local would show
         ctx = browser.new_context(viewport={"width": job.get("width", 1500), "height": job.get("height", 950)},
-                                  accept_downloads=True)
+                                  accept_downloads=True, timezone_id=job.get("timezone", "Asia/Kathmandu"))
         page = ctx.new_page()
         page.on("console", lambda m: rep["console_errors"].append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: rep["page_errors"].append(str(e)))

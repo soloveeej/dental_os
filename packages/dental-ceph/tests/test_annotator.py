@@ -33,8 +33,10 @@ def _doc12(typical, scale, ticks=None):
 
 # ---------------------------------------------------------------------------- the fit of the ruler
 def test_ruler_fit_any_direction_and_aspect():
-    """Поділки на прямій під будь-яким кутом і за будь-якого відношення кроків a: крок стовпців s і рядків a·s — точно;
-    σ — з залишків, лише з трьох поділок і більше."""
+    """Поділки на прямій під будь-яким кутом і за будь-якого відношення кроків a: крок стовпців s і рядків a·s — точно,
+    залишки 0, перевірку пройдено; σ (Р18) ніколи не 0 — не менша за σ від самого кліку: σ кліку вздовж лінійки
+    (у пікселях стовпців: (εx, a·εy) на її напрямок) / √Σ(u − ū)²; дві поділки — лише вона (√2·σ / L), без
+    перевірки."""
     rng = np.random.default_rng(1)
     for _ in range(20):
         s_cols, a = rng.uniform(0.05, 0.2), rng.uniform(0.9, 1.1)
@@ -42,28 +44,76 @@ def test_ruler_fit_any_direction_and_aspect():
         mm = np.arange(0.0, 60.0, 10.0)
         phys = np.outer(mm, [math.cos(th), math.sin(th)]) + [7.0, 3.0]
         px = np.column_stack([phys[:, 0] / s_cols, phys[:, 1] / (a * s_cols)])
-        fit = ruler_fit([{"px": list(p), "mm": float(v)} for p, v in zip(px, mm)], a)
+        fit = ruler_fit([{"px": list(p), "mm": float(v)} for p, v in zip(px, mm)], a, click_sigma_px=1.5)
         assert fit["spacing_mm"] == pytest.approx([a * s_cols, s_cols], rel=1e-9)
-        assert fit["sigma_rel"] == pytest.approx(0.0, abs=1e-9) and fit["n_ticks"] == 6
+        assert fit["sigma_rel_fit"] == pytest.approx(0.0, abs=1e-9) and fit["n_ticks"] == 6
+        assert fit["residuals_mm"] == pytest.approx([0.0] * 6, abs=1e-9) and fit["check"]["status"] == "passed"
         assert fit["span_mm"] == pytest.approx(50.0)
+        # the ruler in column pixels: direction (cos θ, sin θ) / s; along it a click's σ is 1.5·√(cos² + a²·sin²)
+        u = (mm - mm.mean()) / s_cols                     # positions along the ruler, column pixels
+        along = 1.5 * math.hypot(math.cos(th), a * math.sin(th))
+        assert fit["sigma_rel"] == pytest.approx(along / math.sqrt(float(u @ u)), rel=1e-9)
+        assert fit["sigma_rel"] == fit["sigma_rel_click"] > 0.0
     two = ruler_fit(_ticks(10, 10, 100, [0, 10]), 1.0)
-    assert two["sigma_rel"] is None and two["spacing_mm"] == pytest.approx([0.1, 0.1])
+    assert two["sigma_rel_fit"] is None and two["spacing_mm"] == pytest.approx([0.1, 0.1])
+    assert two["sigma_rel"] == pytest.approx(math.sqrt(2.0) * 1.0 / 100.0) and two["check"]["status"] == "not_possible"
+    assert two["check"]["chi2"] is None and two["check"]["dof"] == 0
 
 
 def test_ruler_fit_sigma_from_the_residuals():
-    """σ(s)/s — стандартна похибка нахилу з залишків (n − 2 ступенів свободи): на 2000 серій з шумом поділок
-    розкид оцінок кроку відповідає середній σ (у межах 10 %)."""
+    """σ(s)/s з залишків — стандартна похибка нахилу (n − 2 ступенів свободи): на 2000 серій з шумом поділок розкид
+    оцінок кроку відповідає середній σ (у межах 10 %); χ² перевірки ~ χ²(n − 2): частка відмов ≈ 1 − рівень."""
     rng = np.random.default_rng(2)
-    est, sig = [], []
+    est, sig, failed = [], [], 0
     for _ in range(2000):
         t = _ticks(100.0, 100.0, 100.0, [0, 10, 20, 30, 40])
         for t_ in t:
             t_["px"][1] += rng.normal(0.0, 1.0)
-        f = ruler_fit(t, 1.0)
+        f = ruler_fit(t, 1.0, level=0.9)
         est.append(f["spacing_mm"][1])
-        sig.append(f["sigma_rel"] * f["spacing_mm"][1])
+        sig.append(f["sigma_rel_fit"] * f["spacing_mm"][1])
+        failed += f["check"]["status"] == "failed"
+        assert f["sigma_rel_fit_t"] == pytest.approx(f["sigma_rel_fit"] * 3.182 / 1.959964, rel=1e-3)   # t₉₇.₅(3)
+        assert f["sigma_rel"] == max(f["sigma_rel_fit_t"], f["sigma_rel_click"])
     assert np.std(est) == pytest.approx(np.sqrt(np.mean(np.square(sig))), rel=0.1)
     assert np.mean(est) == pytest.approx(0.1, rel=2e-3)
+    assert failed / 2000 == pytest.approx(0.1, abs=0.025)
+
+
+def test_ruler_residual_sign_without_a_browser():
+    """Залишок поділки — значення за її місцем мінус написане: поділку зсунуто до більших значень — залишок додатний
+    і найбільший; так само на лінійці зі значеннями, що спадають уздовж знімка."""
+    up = _ticks(10, 10, 100, [0, 10, 20, 30])
+    up[2]["px"][1] += 3.0                                   # values grow down the image: tick 20 towards larger
+    f = ruler_fit(up, 1.0)
+    r = f["residuals_mm"]
+    assert r[2] > 0 and abs(r[2]) == max(abs(x) for x in r) and r[2] == pytest.approx(0.21, rel=0.01)
+    assert abs(f["residuals_px"][2]) == pytest.approx(3.0 * 0.7, rel=1e-9)      # δ·(1 − leverage) along the ruler
+    down = _ticks(10, 10, 100, [30, 20, 10, 0])
+    down[1]["px"][1] += 3.0                                 # values fall down the image: tick 20 towards smaller
+    f = ruler_fit(down, 1.0)
+    r = f["residuals_mm"]
+    assert r[1] < 0 and abs(r[1]) == max(abs(x) for x in r) and r[1] == pytest.approx(-0.21, rel=0.01)
+    assert abs(f["residuals_px"][1]) == pytest.approx(3.0 * 0.7, rel=1e-9)
+
+
+def test_chi2_without_scipy():
+    """Р18: квантилі χ² модуля (без SciPy) — табличні значення; з SciPy, коли вона є, — до 1e-9."""
+    from dentalceph.stats import chi2_cdf, chi2_quantile
+
+    for k, q in ((1, 10.828), (2, 13.816), (3, 16.266), (5, 20.515), (10, 29.588)):
+        assert chi2_quantile(0.999, k) == pytest.approx(q, abs=1e-3)
+    assert chi2_quantile(0.95, 1) == pytest.approx(3.841, abs=1e-3)
+    assert chi2_quantile(0.95, 2) == pytest.approx(5.991, abs=1e-3)
+    assert chi2_cdf(0.0, 3) == 0.0 and chi2_cdf(math.inf, 3) == 1.0
+    with pytest.raises(ValueError):
+        chi2_quantile(1.0, 3)
+    sp = pytest.importorskip("scipy.stats")
+    for k in range(1, 63):
+        for p_ in (0.5, 0.99, 0.999):
+            assert chi2_quantile(p_, k) == pytest.approx(sp.chi2.ppf(p_, k), rel=1e-9)
+        for x in (0.3, 2.0, 15.0, 80.0):
+            assert chi2_cdf(x, k) == pytest.approx(sp.chi2.cdf(x, k), abs=1e-12)
 
 
 @pytest.mark.parametrize("ticks, words", [
@@ -80,7 +130,7 @@ def test_ruler_fit_refuses_what_gives_no_step(ticks, words):
 # ---------------------------------------------------------------------------- format 1.2
 def test_format_1_2_ruler_and_log_without_time(typical):
     """1.2: лінійка поділками й журнал з порядковим номером без часу; 1.0 і 1.1 цього не знають (час у журналі там
-    обов'язковий); у 1.2 кожен запис — з номером чи з часом."""
+    обов'язковий); у 1.2 (Р17) кожен запис — з номером і без часу: файл з часом measure не бере й каже, що робити."""
     doc = _doc12(typical, {"method": "none"}, _ticks(20, 20, 100, [0, 10, 20]))
     doc["review"] = {"status": "partially_confirmed",
                      "log": [{"seq": 1, "by": "IS", "action": "confirm", "landmark": "S"}]}
@@ -98,6 +148,18 @@ def test_format_1_2_ruler_and_log_without_time(typical):
     bare["review"]["log"][0].pop("seq")
     with pytest.raises(InputError):
         validate_input(bare)
+    timed = copy.deepcopy(doc)
+    timed["review"]["log"][0]["at"] = "2091-01-01T10:00:00"        # Р17: no time in 1.2, even beside a number
+    with pytest.raises(InputError, match="в анотаторі"):
+        validate_input(timed)
+    timed["review"]["log"][0].pop("seq")
+    with pytest.raises(InputError, match="в анотаторі"):
+        validate_input(timed)
+    import jsonschema as js_
+
+    sch = json.loads((SCHEMA_DIR / "landmarks.schema.json").read_text(encoding="utf-8"))
+    with pytest.raises(js_.ValidationError):                        # the schema itself says so too
+        js_.validate(timed, sch)
     bad = copy.deepcopy(doc)
     bad["scale"]["ruler"]["ticks"][0]["px"] = [1.0]
     with pytest.raises(InputError):
@@ -106,8 +168,8 @@ def test_format_1_2_ruler_and_log_without_time(typical):
 
 # ---------------------------------------------------------------------------- the ruler in measure
 def test_ruler_alone_gives_class_a_with_its_sigma(cfg, typical):
-    """Без тегів масштабу (method none) лінійка дає клас A: крок з поділок, σ — з їхньої підгонки (З6), мм показано;
-    дві поділки — σ не задано (позначка й повідомлення)."""
+    """Без тегів масштабу (method none) лінійка з шести поділок дає клас A: крок з поділок, σ — з їхньої підгонки (З6),
+    мм показано; дві поділки (Р18) — клас B з σ = max(своя, σ класу B) (позначки й повідомлення)."""
     rng = np.random.default_rng(3)
     ticks = _ticks(30.0, 40.0, 100.0, [0, 10, 20, 30, 40, 50])
     for t in ticks:
@@ -117,14 +179,26 @@ def test_ruler_alone_gives_class_a_with_its_sigma(cfg, typical):
     sc = out["scale"]
     assert sc["source_class"] == "A" and sc["class_rule"] == "ruler_ticks" and sc["status"] == "absolute"
     assert sc["spacing_mm"]["x"] == pytest.approx(0.1, rel=0.01) and sc["ruler"]["n_ticks"] == 6
-    assert sc["sigma_rel_source"] == "ruler_fit" and sc["sigma_rel"] == pytest.approx(sc["ruler"]["sigma_rel"])
+    ru = sc["ruler"]
+    assert sc["sigma_rel"] == pytest.approx(ru["sigma_rel"])
+    assert sc["sigma_rel_source"] == ("ruler_click" if ru["sigma_rel_click"] >= ru["sigma_rel_fit_t"] else "ruler_fit")
+    assert ru["used"] and ru["class"] == "A" and ru["check"]["status"] == "passed"
+    assert "scale_sigma_rel.B" in {a_["parameter"] for a_ in out["assumptions"]}     # it decided the class
     assert sc["ruler"]["tags"] is None and out["coordinates"]["units"] == "mm"
     assert "pixel_aspect_assumed_square" in out["flags"]            # no tags: the grid's aspect is assumed 1 : 1
-    assert any("лінійки назіон-упора (клас A)" in m for m in out["messages_uk"])
+    assert out["flags"].count("pixel_aspect_assumed_square") == 1
+    assert any("лінійки назіон-упора" in m and "сама лінійка — клас A" in m for m in out["messages_uk"])
     two = measure_case(_doc12(typical, {"method": "none"}, _ticks(30, 40, 100, [0, 50])[:1]
                               + [{"px": [30.0, 540.0], "mm": 50.0}]), cfg, sigma_mm=0.5, samples=300)
-    assert two["scale"]["sigma_rel_source"] == "not_given" and "scale_ruler_two_ticks" in two["flags"]
-    assert any("лише дві поділки" in m for m in two["messages_uk"])
+    jsonschema.validate(two, OUT_SCHEMA)
+    s2 = two["scale"]
+    assert s2["source_class"] == "B" and s2["class_rule"] == "ruler_class_b"
+    assert s2["ruler"]["class_reason"] == "two_ticks"
+    assert s2["sigma_rel"] == 0.01 and s2["sigma_rel_source"] == "ruler_class_b"     # √2 / 500 px < 1 %
+    assert s2["ruler"]["sigma_rel"] == pytest.approx(math.sqrt(2.0) / 500.0)
+    assert {"scale_ruler_two_ticks", "scale_ruler_class_b"} <= set(two["flags"])
+    assert "scale_sigma_not_given" not in two["flags"]
+    assert any("лише дві поділки" in m and "1,00 %" in m for m in two["messages_uk"])
 
 
 def test_ruler_against_the_tags(cfg, typical):
@@ -173,6 +247,236 @@ def test_ruler_errors_reach_the_user_as_input_errors(cfg, typical):
     with pytest.raises(InputError, match="ближчі"):
         measure_case(_doc12(typical, {"method": "none"}, _ticks(30, 40, 2, [0, 10, 20])), cfg, sigma_mm=0.5,
                      samples=100)
+
+
+# ---------------------------------------------------------------------------- Р18: the check and the class of the ruler
+B_TAGS = {"method": "imager_spacing_magnification", "pixel_spacing_mm": [0.1, 0.1], "plane": "midsagittal",
+          "magnification": 1.1}
+
+
+def _skipped(x0=30.0, y0=40.0, step=100.0, n=5, at=2):
+    """A vertical ruler whose clicks skip one major tick from tick ``at`` on (the values go on by 10 mm)."""
+    return [{"px": [x0, y0 + step * (k + (1 if k >= at else 0))], "mm": 10.0 * k} for k in range(n)]
+
+
+def test_ruler_with_a_skipped_tick_is_not_taken(cfg, typical):
+    """Р18 (1): пропущена поділка — залишки в десятки разів більші за клік: перевірку χ² не пройдено, лінійку не взято
+    (масштаб — як без неї: тут з тегів класу B; без тегів — немає), у блоці лишається залишок кожної поділки; позначка й
+    повідомлення «перевірте, чи не пропущено поділку»; σ масштабу й напрямок для Монте-Карло — не з лінійки."""
+    fit = ruler_fit(_skipped(), 1.0)
+    assert fit["check"]["status"] == "failed" and fit["check"]["chi2"] > 100 * fit["check"]["threshold"]
+    assert fit["check"]["dof"] == 3 and max(abs(r) for r in fit["residuals_mm"]) > 2.0
+    out = measure_case(_doc12(typical, B_TAGS, _skipped()), cfg, sigma_mm=0.5, samples=200)
+    jsonschema.validate(out, OUT_SCHEMA)
+    sc = out["scale"]
+    assert sc["ruler"]["used"] is False and sc["ruler"]["class"] is None
+    assert sc["ruler"]["class_reason"] == "residuals_failed" and len(sc["ruler"]["residuals_mm"]) == 5
+    assert sc["method"] == "imager_spacing_magnification" and sc["source_class"] == "B"
+    assert sc["spacing_mm"]["x"] == pytest.approx(0.1) and sc["sigma_rel_source"] == "config"
+    assert "scale_ruler_rejected" in out["flags"] and "scale_ruler_class_b" not in out["flags"]
+    worst = f"{max(abs(r) for r in fit['residuals_mm']):.1f}".replace(".", ",")
+    assert any("Лінійку не взято" in m and "пропущено поділку" in m and f"найбільший залишок {worst} мм" in m
+               for m in out["messages_uk"])
+    assert not any("Масштаб з лінійки" in m for m in out["messages_uk"])
+    no_m = {"method": "imager_spacing_magnification", "pixel_spacing_mm": [0.1, 0.1], "plane": "midsagittal"}
+    out_m = measure_case(_doc12(typical, no_m, _skipped()), cfg, sigma_mm=0.5, samples=200)
+    assert out_m["scale"]["status"] == "none" and "imager_spacing_without_magnification" in out_m["flags"]
+    assert any("масштабу немає (мм приховано)" in m for m in out_m["messages_uk"])
+    assert not any("масштаб — з лінійки" in m for m in out_m["messages_uk"])
+    none_ = measure_case(_doc12(typical, {"method": "none"}, _skipped()), cfg, sigma_mm=0.5, samples=200)
+    jsonschema.validate(none_, OUT_SCHEMA)
+    assert none_["scale"]["status"] == "none" and none_["coordinates"]["units"] == "relative"
+    assert none_["scale"]["flags"].count("pixel_aspect_assumed_square") == 1      # once: the frame without the ruler
+    assert none_["uncertainty"].get("aspect_ratio_fixed_along") is None
+    params = {a_["parameter"] for a_ in none_["assumptions"]}
+    assert {"ruler.click_sigma_px", "ruler.residual_check_level"} <= params and "scale_sigma_rel.B" not in params
+
+
+def test_ruler_class_by_ticks_and_sigma(cfg, typical):
+    """Р18 (3, 4): клас A — від трьох поділок, перевірку пройдено й σ ≤ σ класу B (1 %); три точні поділки через 5 мм
+    (σ від кліку 1/√5000 ≈ 1,4 %) — клас B з власною σ; дві поділки й згодні теги — клас A за двома джерелами, σ —
+    max(своя, 1 %); фото плівки — мм лише з лінійкою класу A (з двома поділками — приховано, з шістьма — є)."""
+    short = measure_case(_doc12(typical, {"method": "none"}, _ticks(30, 40, 50, [0, 5, 10])), cfg, sigma_mm=0.5,
+                         samples=200)
+    jsonschema.validate(short, OUT_SCHEMA)
+    s = short["scale"]
+    assert s["source_class"] == "B" and s["ruler"]["class_reason"] == "sigma_above_class_b"
+    assert s["ruler"]["sigma_rel"] == pytest.approx(1.0 / math.sqrt(5000.0)) and s["ruler"]["sigma_class_b"] == 0.01
+    assert s["sigma_rel"] == s["ruler"]["sigma_rel"] and s["sigma_rel_source"] == "ruler_click"   # exact ticks
+    assert {"scale_ruler_sigma_above_class_b", "scale_ruler_class_b"} <= set(short["flags"])
+    assert "scale_sigma_rel.B" in {a_["parameter"] for a_ in short["assumptions"]}
+    two_short = measure_case(_doc12(typical, {"method": "none"}, _ticks(30, 40, 100, [0, 10])), cfg, sigma_mm=0.5,
+                             samples=200)
+    s2 = two_short["scale"]                          # 100 px: √2 / 100 = 1,41 % — the click's σ above class B
+    assert s2["sigma_rel"] == pytest.approx(math.sqrt(2.0) / 100.0) and s2["sigma_rel_source"] == "ruler_click"
+    assert any("більша за σ класу B 1,00 %" in m for m in short["messages_uk"])
+    unchecked = _doc12(typical, {"method": "none"}, _ticks(30, 40, 500, [0, 50]))
+    unchecked["landmarks"].pop("S")
+    unchecked.setdefault("patient", {})["dentition"] = "mixed"           # nor U1: a mixed dentition
+    un = measure_case(unchecked, cfg, sigma_mm=0.5, samples=200)
+    assert un["scale"]["status"] == "hidden" and un["scale"]["hidden_reason"] == "no_scale_check"
+    assert any("масштаб з лінійки класу B" in m and "нема чим перевірити" in m for m in un["messages_uk"])
+    two = measure_case(_doc12(typical, B_TAGS, _ticks(30, 40, 500, [0, 50])), cfg, sigma_mm=0.5, samples=200)
+    s = two["scale"]
+    assert s["source_class"] == "A" and s["class_rule"] == "ruler_and_tags_agree" and s["sources_agreeing"] == 2
+    assert s["ruler"]["class"] == "B" and s["sigma_rel"] == 0.01 and s["status"] == "absolute"
+    assert any("два джерела — клас A" in m for m in two["messages_uk"])
+    film = _doc12(typical, {"method": "none"}, _ticks(30, 40, 500, [0, 50]))
+    film["image"].update(acquisition="film_photo", perspective_corrected=True, aspect_error_rel=0.01)
+    f2 = measure_case(film, cfg, sigma_mm=0.5, samples=200)
+    jsonschema.validate(f2, OUT_SCHEMA)
+    assert f2["scale"]["status"] == "hidden" and f2["scale"]["hidden_reason"] == "film_ruler_not_class_a"
+    assert f2["coordinates"]["units"] == "relative" and "film_photo_ruler_not_class_a" in f2["flags"]
+    assert any("Фото плівки: мм — лише з лінійкою класу A" in m for m in f2["messages_uk"])
+    film["scale"]["ruler"]["ticks"] = _ticks(30, 40, 100, [0, 10, 20, 30, 40, 50])
+    f6 = measure_case(film, cfg, sigma_mm=0.5, samples=200)
+    assert f6["scale"]["status"] == "absolute" and f6["scale"]["source_class"] == "A"
+    assert "film_photo_ruler_not_class_a" not in f6["flags"]
+    # as decided now (Р19 asks about both): a film photo whose «tags» are an old reading of the same ruler (manual,
+    # nasion-relator ruler — class A by И5) agreeing with two ticks is class A by two sources, mm shown …
+    manual = {"method": "manual", "pixel_spacing_mm": [0.1, 0.1], "plane": "midsagittal",
+              "calibration_object": "nasion_relator_ruler"}
+    fm = _doc12(typical, manual, _ticks(30, 40, 500, [0, 50]))
+    fm["image"].update(acquisition="film_photo", perspective_corrected=True, aspect_error_rel=0.01)
+    fm_out = measure_case(fm, cfg, sigma_mm=0.5, samples=200)
+    assert fm_out["scale"]["class_rule"] == "ruler_and_tags_agree" and fm_out["scale"]["status"] == "absolute"
+    # … and a scan of a film (no NominalScannedPixelSpacing) with two ticks is class B, mm after the S–N check
+    scan = _doc12(typical, {"method": "none"}, _ticks(30, 40, 500, [0, 50]))
+    scan["image"]["acquisition"] = "film_scan"
+    sc_out = measure_case(scan, cfg, sigma_mm=0.5, samples=200)
+    jsonschema.validate(sc_out, OUT_SCHEMA)
+    assert sc_out["scale"]["source_class"] == "B" and sc_out["scale"]["status"] == "absolute"
+    assert sc_out["scale"]["checks"]["sn"]["status"] == "ok" and "film_photo_ruler_not_class_a" not in sc_out["flags"]
+
+
+def test_ruler_settings_come_from_the_configuration(config_copy, typical):
+    """Р18: σ кліку й рівень перевірки — з uncertainty.yaml (технічні значення, verify): удвічі більша σ кліку — удвічі
+    більша σ з двох поділок і вчетверо менший χ²; check-config не бере неможливих значень; σ класу B теж з
+    конфігурації."""
+    from dentalceph.config import check_config, load_config
+
+    ticks = _skipped()
+    config_copy.edit("uncertainty.yaml", lambda d: d["ruler"].update(click_sigma_px=2.0, residual_check_level=0.99))
+    c2 = load_config(config_copy.root)
+    assert check_config(c2) == []
+    two = measure_case(_doc12(typical, {"method": "none"}, _ticks(30, 40, 500, [0, 50])), c2, sigma_mm=0.5, samples=100)
+    assert two["scale"]["ruler"]["sigma_rel"] == pytest.approx(2.0 * math.sqrt(2.0) / 500.0)
+    one = ruler_fit(ticks, 1.0)
+    out = measure_case(_doc12(typical, {"method": "none"}, ticks), c2, sigma_mm=0.5, samples=100)
+    ck = out["scale"]["ruler"]["check"]
+    assert ck["chi2"] == pytest.approx(one["check"]["chi2"] / 4.0) and ck["level"] == 0.99
+    assert ck["click_sigma_px"] == 2.0
+    vals = {a_["parameter"]: a_["value"] for a_ in out["assumptions"]}
+    assert vals["ruler.click_sigma_px"] == 2.0 and vals["ruler.residual_check_level"] == 0.99
+    short_doc = _doc12(typical, {"method": "none"}, _ticks(30, 40, 50, [0, 5, 10]))       # σ = 1,41 % per px of click
+    config_copy.edit("uncertainty.yaml", lambda d: d["scale_sigma_rel"].update(B=0.02))
+    assert measure_case(short_doc, load_config(config_copy.root), sigma_mm=0.5,
+                        samples=100)["scale"]["ruler"]["class"] == "B"                      # 2 px: 2,83 % > 2 %
+    config_copy.edit("uncertainty.yaml", lambda d: d["ruler"].update(click_sigma_px=1.0))
+    assert measure_case(short_doc, load_config(config_copy.root), sigma_mm=0.5,
+                        samples=100)["scale"]["ruler"]["class"] == "A"                      # 1 px: 1,41 % ≤ 2 %
+    for bad in ({"click_sigma_px": 0.0}, {"click_sigma_px": "1"}, {"residual_check_level": 1.0},
+                {"residual_check_level": 0.3}):
+        config_copy.edit("uncertainty.yaml", lambda d, b=bad: d["ruler"].update(b))
+        assert any("ruler." in e for e in check_config(load_config(config_copy.root, check=False))), bad
+        config_copy.edit("uncertainty.yaml", lambda d: d.update(ruler={"click_sigma_px": 1.0,
+                                                                       "residual_check_level": 0.999}))
+    for broken in (5, [1.0], None):                  # the block itself must be there, a mapping
+        config_copy.edit("uncertainty.yaml", lambda d, b=broken: d.update(ruler=b))
+        assert any(e.startswith("uncertainty.yaml: ruler —") for e in
+                   check_config(load_config(config_copy.root, check=False))), broken
+
+
+def test_ruler_check_on_phantoms(cfg, tmp_path, capsys):
+    """Р18: перевірка на фантомах (dentalceph ruler-check) — пропущену поділку ловить завжди; хибних відмов за
+    правильної σ кліку — близько 1 − рівень; σ з залишків без t покриває менше, з t — близько 95 %; дві поділки класу
+    A не дають; нечисла — код 2."""
+    from dentalceph.cli import main
+    from dentalceph.validation import ruler_check
+
+    res = ruler_check(cfg, n=300, click_sd_px=(1.0,), tick_counts=(2, 3, 6))
+    rows = {r_["ticks"]: r_ for r_ in res["rows"]}
+    assert rows[3]["skipped_caught"] == 1.0 and rows[6]["skipped_caught"] == 1.0
+    assert rows[3]["false_rejection"] <= 0.02 and rows[6]["false_rejection"] <= 0.02
+    assert rows[3]["coverage_raw"] < 0.8 < rows[3]["coverage_t"] and rows[6]["coverage_used"] >= 0.93
+    assert rows[2]["class_a"] == 0.0 and "false_rejection" not in rows[2] and rows[6]["class_a"] > 0.9
+    js = tmp_path / "rc.json"
+    assert main(["ruler-check", "--n", "40", "--ticks", "4", "--click-sd-px", "1", "--json", str(js)]) == 0
+    assert json.loads(js.read_text(encoding="utf-8"))["rows"][0]["ticks"] == 4
+    capsys.readouterr()
+    for bad in (["--n", "0"], ["--level", "1.0"], ["--ticks", "1"], ["--ticks", "65"], ["--spacing-mm", "nan"],
+                ["--click-sigma-px", "0"]):
+        assert main(["ruler-check"] + bad) == 2, bad
+    assert rows[3]["skipped_missed_class_a"] is None                      # nothing missed, nothing to share
+    from dentalceph.validation import phantom_ruler
+
+    rng = np.random.default_rng(5)
+    for kw, want in (({"shift_from": 2, "shift_mm": 10.0}, [0.0, 10.0, 30.0, 40.0, 50.0]),   # tick 20 skipped
+                     ({}, [0.0, 10.0, 20.0, 30.0, 40.0])):
+        ticks, a = phantom_ruler(rng, 5, 0.0, spacing_mm=0.1, aspect_range=(1.03, 1.03), **kw)
+        p_ = np.array([t_["px"] for t_ in ticks]) * [0.1, 0.1 * a]                # back to mm
+        assert [t_["mm"] for t_ in ticks] == [0.0, 10.0, 20.0, 30.0, 40.0] and a == 1.03
+        assert np.linalg.norm(p_ - p_[0], axis=1) == pytest.approx(want, abs=1e-9)
+    ticks, a = phantom_ruler(rng, 4, 0.0, neighbour=1)
+    p_ = np.array([t_["px"] for t_ in ticks]) * [0.1, 0.1 * a]
+    along = np.linalg.norm(p_ - p_[0], axis=1)
+    assert along[[0, 2, 3]] == pytest.approx([0.0, 20.0, 30.0], abs=1e-9) and abs(along[1] - 10.0) == pytest.approx(1.0)
+
+
+# ---------------------------------------------------------------------------- Р17: no time in the journal
+LOG_TIMED = [{"at": "2091-01-02T10:00:00+02:00", "by": "IS", "action": "confirm", "landmark": "S"},    # 08:00 UTC
+             {"at": "2091-01-02T09:00:00Z", "by": "IS", "action": "confirm", "landmark": "N"},
+             {"at": "2091-01-02T08:00:00", "by": "IS", "action": "move", "landmark": "A"},           # as UTC: = S
+             {"at": "2091-01-01T23:00:00", "by": "AB", "action": "add", "landmark": "B"}]
+LOG_MIXED = LOG_TIMED[:1] + [{"seq": 7, "by": "AB", "action": "add", "landmark": "Go"},
+                             {"seq": 3, "by": "AB", "action": "confirm", "landmark": "Go"}]
+# times the schema's pattern lets through that are no real moment (after the real ones, as text), fractions of a
+# millisecond (dropped: equal times, the order of the file), an offset to the west
+LOG_ODD = [{"at": t_, "by": "IS", "action": "confirm", "landmark": c_} for t_, c_ in (
+    ("2091-02-30T10:00:00", "A"), ("2091-01-01T24:00:00", "B"), ("2091-03-01T12:00:00", "C"),
+    ("2091-03-01T12:00:00.0004", "D"), ("2091-03-01T12:00:00.0001Z", "E"), ("2091-03-01T09:00:00-03:00", "F"),
+    ("2091-03-01T12:00:60", "G"), ("2091-03-01T12:00:00+24:00", "H"))]
+
+
+def test_journal_without_time_in_the_output(cfg, typical):
+    """Р17: журнал 1.1 з часом — у виході measure без часу: записи з часом пронумеровано за ним (з поясом — в UTC, без
+    поясу — як UTC; рівний час — у порядку файлу), записи з номером — після них, за номером; журнал без часу — як є."""
+    import re
+
+    from dentalceph.measure import log_without_time
+
+    out = log_without_time(LOG_TIMED)
+    assert [e["landmark"] for e in out] == ["B", "S", "A", "N"]
+    assert [e["seq"] for e in out] == [1, 2, 3, 4] and all("at" not in e for e in out)
+    assert out[1] == {"seq": 2, "by": "IS", "action": "confirm", "landmark": "S"}
+    assert [(e["seq"], e["landmark"], e["action"]) for e in log_without_time(LOG_MIXED)] == [
+        (1, "S", "confirm"), (2, "Go", "confirm"), (3, "Go", "add")]
+    plain = [{"seq": 4, "by": "AB", "action": "add", "landmark": "Go"}]
+    assert log_without_time(plain) == plain and log_without_time([]) == []
+    assert [e["landmark"] for e in log_without_time(LOG_ODD)] == ["C", "D", "E", "F", "B", "A", "H", "G"]
+    with pytest.raises(InputError):                                 # not an object: the schema's error, no traceback
+        validate_input([1, 2])
+    doc = tracing_to_input(typical)
+    doc["version"] = "1.1"
+    doc["review"] = {"status": "auto_unreviewed", "log": copy.deepcopy(LOG_TIMED)}
+    validate_input(doc)
+    res = measure_case(doc, cfg, sigma_mm=0.5, samples=100)
+    jsonschema.validate(res, OUT_SCHEMA)
+    assert [e["landmark"] for e in res["review"]["log"]] == ["B", "S", "A", "N"]
+    assert not re.search(r"2091-01-0[12]T", json.dumps(res)) and doc["review"]["log"] == LOG_TIMED   # input untouched
+    assert "review_log_time_dropped" in res["flags"] and any("відкрийте файл в анотаторі" in m for m in res["messages_uk"])
+    # the output's schema refuses a time in the journal and the time of a record of the prior's journal
+    bad = copy.deepcopy(res)
+    bad["review"]["log"][0]["at"] = "2091-01-02T08:00:00"
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(bad, OUT_SCHEMA)
+    bad = copy.deepcopy(res)
+    next(e for e in bad["doubling"].values() if isinstance(e, dict))["prior_check"] = {"recorded_at": "2091-01-02"}
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(bad, OUT_SCHEMA)
+    plain_doc = copy.deepcopy(doc)
+    plain_doc["version"], plain_doc["review"]["log"] = "1.2", log_without_time(LOG_TIMED)
+    assert "review_log_time_dropped" not in measure_case(plain_doc, cfg, sigma_mm=0.5, samples=100)["flags"]
 
 
 # ---------------------------------------------------------------------------- Л6: the midpoints in pixels
@@ -267,6 +571,14 @@ def test_page_config_matches_the_configuration_and_the_schema(cfg):
     assert {r[0] for r in emb["reasons"]} == set(reasons) - {None, "moved_by_clinician"}
     outline = sch["properties"]["ear_rods"]["properties"]["marks"]["items"]["properties"]["outline_px"]
     assert emb["ear_rods"]["min_points"] == outline["minItems"]
+    # Р18: the page previews the module's check with the configuration's numbers, for every count of ticks
+    ru, ticks = emb["ruler"], sch["properties"]["scale"]["properties"]["ruler"]["properties"]["ticks"]
+    assert ru["max_ticks"] == ticks["maxItems"] and ru["class_a_min_ticks"] == 3
+    assert len(ru["chi2_threshold"]) == len(ru["t_widen"]) == ticks["maxItems"] - 2
+    assert ru["chi2_threshold"][0] == pytest.approx(10.828, abs=1e-3) and ru["level"] == 0.999
+    assert ru["t_widen"][0] == pytest.approx(12.706 / 1.959964, rel=1e-4)
+    assert ru["click_sigma_px"] == cfg.uncertainty["ruler"]["click_sigma_px"]
+    assert ru["sigma_b"] == cfg.uncertainty["scale_sigma_rel"]["B"]
 
 
 def test_page_config_cannot_break_out_of_its_element(cfg, monkeypatch):
@@ -433,6 +745,8 @@ def test_page_annotates_a_whole_image_and_measure_takes_it(cfg, browser_python, 
         {"op": "select_option", "selector": "#uncReason", "value": "artifact"},
         {"op": "eval", "name": "ruler_preview",
          "js": f"() => window.dentalcephAnnotator.rulerFit({json.dumps(ticks)}, 1.0)"},
+        {"op": "tab", "name": "ruler"},
+        {"op": "eval", "name": "ruler_note", "js": "() => document.getElementById('rulerCheck').textContent"},
         {"op": "save", "selector": "#btnSave", "name": "points"},
         {"op": "tab", "name": "text"},
         {"op": "drag", "from": [12.0, 15.0], "to": [400.5, 70.2]},
@@ -483,12 +797,16 @@ def test_page_annotates_a_whole_image_and_measure_takes_it(cfg, browser_python, 
     assert all(np.allclose(a["px"], b["px"], atol=tol_fit) for a, b in zip(ru, ticks))
     # the page's preview of the ruler is the module's fit
     py_fit = ruler_fit(ticks, 1.0)
-    assert rep["evals"]["ruler_preview"]["s"] == pytest.approx(py_fit["spacing_mm"][1], rel=1e-12)
-    assert rep["evals"]["ruler_preview"]["sigma"] == pytest.approx(py_fit["sigma_rel"], abs=1e-12)
+    pv = rep["evals"]["ruler_preview"]
+    assert pv["s"] == pytest.approx(py_fit["spacing_mm"][1], rel=1e-12)
+    assert pv["sigma"] == pytest.approx(py_fit["sigma_rel"], abs=1e-12)
+    assert pv["status"] == py_fit["check"]["status"] == "passed" and pv["cls"] == "A"
+    assert rep["evals"]["ruler_note"].startswith("Залишки сумісні") and "клас A" in rep["evals"]["ruler_note"]
     out = measure_case(doc, cfg, sigma_mm=0.5, samples=300)
     jsonschema.validate(out, OUT_SCHEMA)
     sc = out["scale"]
     assert sc["source_class"] == "A" and sc["class_rule"] == "ruler_ticks" and sc["sources_agreeing"] == 2
+    assert sc["ruler"]["check"]["status"] == "passed" and sc["ruler"]["class"] == "A"
     assert sc["status"] == "absolute" and sc["spacing_mm"]["x"] == pytest.approx(0.1, rel=0.01)
     assert out["ear_rods"]["shapes"] == ["ball", "ring"] and out["ear_rods"]["central_ray_px"] is not None
     assert out["doubling"]["Ar"].get("side_marked") is not None or out["doubling"]["Ar"].get("side_source")
@@ -507,8 +825,8 @@ def test_page_overlay_edits_undo_and_refusals(cfg, typical, browser_python, case
     """Розмічений файл старого формату (1.1, журнал з часом) разом з результатом measure: маркери «середина —
     розрахунок» Ar (Л6) — з результату, не точки; посунута точка робить їх застарілими (попередження), скасування
     повертає точку з її підтвердженням; незавершена пара, мітка олив з трьох точок і лінійка з однієї поділки не дають
-    зберегти; збережений файл — 1.2: старий запис журналу лишився як був, нові — з номерами після нього, без часу;
-    і measure його приймає.  Вид іншого розміру й невідомий код точки сторінка називає."""
+    зберегти; збережений файл — 1.2: старий запис журналу — з номером 1 і без часу (Р17), нові — з номерами після
+    нього; і measure його приймає.  Вид іншого розміру й невідомий код точки сторінка називає."""
     from dentalceph.phantoms import bilateral_pairs
 
     f = case_files
@@ -623,9 +941,10 @@ def test_page_overlay_edits_undo_and_refusals(cfg, typical, browser_python, case
     validate_input(saved)                               # nothing of the result (additionalProperties: false)
     assert saved["version"] == "1.2" and "ear_rods" not in saved and "ruler" not in saved["scale"]
     log = saved["review"]["log"]
-    assert log[0] == doc["review"]["log"][0]            # the old entry as it was
-    assert [e_["seq"] for e_ in log[1:]] == list(range(2, len(log) + 1))
-    assert all("at" not in e_ and e_["by"] == "AB" for e_ in log[1:])
+    old0 = {k: v for k, v in doc["review"]["log"][0].items() if k != "at"}
+    assert log[0] == {"seq": 1, **old0}                 # Р17: the old entry numbered, its time dropped
+    assert [e_["seq"] for e_ in log] == list(range(1, len(log) + 1)) and all("at" not in e_ for e_ in log)
+    assert all(e_["by"] == "AB" for e_ in log[1:])
     assert [e_["action"] for e_ in log[1:]] == ["move", "delete", "add"]
     assert log[1]["landmark"] == "S" and np.allclose(log[1]["from_px"], s0, atol=1e-3)
     s_ = saved["landmarks"]["S"]
@@ -634,6 +953,93 @@ def test_page_overlay_edits_undo_and_refusals(cfg, typical, browser_python, case
     assert np.allclose(saved["landmarks"]["Co"]["pair_px"], co_px, atol=0.75)
     out = measure_case(saved, cfg, sigma_mm=0.5, samples=300)
     jsonschema.validate(out, OUT_SCHEMA)
+
+
+def test_page_ruler_check_residuals_and_old_journal(cfg, typical, browser_python, case_files):
+    """Р18 і Р17 у браузері: файл 1.1 з часом у журналі — після відкриття записи пронумеровано за часом, як у модулі, і
+    збережено без часу; лінійка з пропущеною поділкою — сторінка показує залишок кожної поділки, «залишки завеликі»,
+    файл зберігає з попередженням, а measure лінійки не бере; значення виправлено — «сумісні», клас A, і measure бере
+    її як клас A."""
+    f = case_files
+    tmp = f["tmp"] / "ruler"
+    tmp.mkdir(exist_ok=True)
+    doc = tracing_to_input(typical)
+    doc.update(version="1.1", case_id=CASE, study=STUDY)
+    doc["image"]["sha256"] = "0" * 64
+    doc["review"] = {"status": "auto_unreviewed", "log": copy.deepcopy(LOG_TIMED)}
+    validate_input(doc)
+    src = tmp / f"{CASE}_{STUDY}_landmarks.json"
+    src.write_text(json.dumps(doc), encoding="utf-8")
+    bad_log = copy.deepcopy(doc)
+    bad_log["review"]["log"] = [None]
+    (tmp / "badlog").mkdir(exist_ok=True)
+    bad_log_p = tmp / "badlog" / f"{CASE}_{STUDY}_landmarks.json"
+    bad_log_p.write_text(json.dumps(bad_log), encoding="utf-8")
+    x0, y0 = doc["landmarks"]["N"]["px"][0] + 150.0, doc["landmarks"]["N"]["px"][1] - 200.0
+    clicks = [{"px": [x0, y0 + 100.0 * k]} for k in (0, 1, 3, 4, 5)]          # tick 20 skipped: 0, 10, 30, 40, 50 mm
+    check_js = "() => document.getElementById('rulerCheck').textContent"
+    resid_js = ("() => Array.from(document.querySelectorAll('#rulerTable [data-resid]'))"
+                ".map(td => [td.textContent, td.querySelector('.err') !== null])")
+    steps = [
+        {"op": "open", "files": [str(f["view"]), str(bad_log_p)]}, {"op": "message", "name": "bad_log"},
+        {"op": "eval", "name": "bad_log_doc", "js": "() => window.dentalcephAnnotator.state().doc"},
+        {"op": "open", "files": [str(f["view"]), str(src)]},
+        {"op": "eval", "name": "log_open", "js": "() => window.dentalcephAnnotator.state().log"},
+        {"op": "type", "selector": "#staff", "text": "AB"}, {"op": "key", "key": "Enter"},
+        {"op": "fit"},
+        {"op": "ruler", "step": 10, "ticks": clicks},
+        {"op": "eval", "name": "check_bad", "js": check_js},
+        {"op": "eval", "name": "resid_bad", "js": resid_js},
+        {"op": "save_key", "key": "Control+s", "name": "bad", "as": "bad.json"},
+        {"op": "message", "name": "saved_bad"},
+        {"op": "tab", "name": "ruler"},
+        {"op": "fill", "selector": '[data-tick="2"]', "value": 30},
+        {"op": "fill", "selector": '[data-tick="3"]', "value": 40},
+        {"op": "fill", "selector": '[data-tick="4"]', "value": 50},
+        {"op": "eval", "name": "check_ok", "js": check_js},
+        {"op": "eval", "name": "resid_ok", "js": resid_js},
+        {"op": "save_key", "key": "Control+s", "name": "ok", "as": "ok.json"},
+        {"op": "message", "name": "saved_ok"},
+        # two ticks: no check, the ruler itself class B — said in the pane and when saving
+        {"op": "click", "selector": '[data-tickdel="4"]'}, {"op": "click", "selector": '[data-tickdel="3"]'},
+        {"op": "click", "selector": '[data-tickdel="2"]'},
+        {"op": "eval", "name": "check_two", "js": check_js},
+        {"op": "save_key", "key": "Control+s", "name": "two", "as": "two.json"},
+        {"op": "message", "name": "saved_two"},
+        # three exact ticks 5 mm apart: the check passes, σ of the click alone 1,41 % > 1 % — class B
+        {"op": "eval", "name": "short",
+         "js": f"() => {{ const S = window.dentalcephAnnotator.state(); S.ruler = {json.dumps(_ticks(x0, y0, 50, [0, 5, 10]))};"
+               " return S.ruler.length; }"},
+        {"op": "tab", "name": "image"}, {"op": "tab", "name": "ruler"},
+        {"op": "eval", "name": "check_short", "js": check_js},
+    ]
+    rep = _drive(browser_python, tmp, f["html"], steps, "ruler")
+    ev = rep["evals"]
+    from dentalceph.measure import log_without_time
+
+    assert "review.log" in ev["bad_log"] and ev["bad_log_doc"] is None        # refused before anything was replaced
+    assert ev["log_open"] == log_without_time(LOG_TIMED)
+    assert ev["check_bad"].startswith("Залишки завеликі") and "пропущено поділку" in ev["check_bad"]
+    assert len(ev["resid_bad"]) == 5 and any(bad for _, bad in ev["resid_bad"])
+    assert max(abs(float(r.replace(",", ".").replace("+", ""))) for r, _ in ev["resid_bad"]) > 2.0
+    assert "не пройшла перевірку поділок" in ev["saved_bad"]
+    assert ev["check_ok"].startswith("Залишки сумісні") and "клас A" in ev["check_ok"]
+    assert not any(bad for _, bad in ev["resid_ok"]) and "Збережено" in ev["saved_ok"]
+    bad = json.loads(Path(rep["saved"]["bad"]).read_text(encoding="utf-8"))
+    validate_input(bad)
+    assert [t_["mm"] for t_ in bad["scale"]["ruler"]["ticks"]] == [0.0, 10.0, 20.0, 30.0, 40.0]
+    assert bad["review"]["log"] == log_without_time(LOG_TIMED) and "2091" not in json.dumps(bad)
+    out = measure_case(bad, cfg, sigma_mm=0.5, samples=200)
+    assert out["scale"]["ruler"]["used"] is False and "scale_ruler_rejected" in out["flags"]
+    assert "Дві поділки" in ev["check_two"] and "клас B" in ev["check_two"]
+    assert "дві поділки" in ev["saved_two"] and "класу B" in ev["saved_two"] and "Збережено" in ev["saved_two"]
+    assert ev["short"] == 3 and "сумісні" in ev["check_short"] and "клас B" in ev["check_short"]
+    good = json.loads(Path(rep["saved"]["ok"]).read_text(encoding="utf-8"))
+    assert [t_["mm"] for t_ in good["scale"]["ruler"]["ticks"]] == [0.0, 10.0, 30.0, 40.0, 50.0]
+    out = measure_case(good, cfg, sigma_mm=0.5, samples=200)
+    jsonschema.validate(out, OUT_SCHEMA)
+    assert out["scale"]["ruler"]["used"] and out["scale"]["ruler"]["class"] == "A"
+    assert out["scale"]["status"] == "absolute"
 
 
 # ---------------------------------------------------------------------------- after the review of step 5
@@ -680,7 +1086,9 @@ def test_ruler_disagreeing_tags_is_class_c_and_the_count_of_sources(cfg, typical
     sc = off["scale"]
     assert sc["source_class"] == "C" and sc["class_rule"] == "sources_disagree" and sc["sources_agreeing"] == 1
     assert any("(клас C)" in m for m in off["messages_uk"])
-    assert not any("лінійки назіон-упора (клас A)" in m for m in off["messages_uk"])
+    # the ruler's own class is said as the ruler's, not as the scale's (the scale is class C here)
+    assert any("сама лінійка — клас A" in m for m in off["messages_uk"])
+    assert not any("(клас A)" in m for m in off["messages_uk"])
     assert sc["ruler"]["tags"]["rel_difference"][0] == pytest.approx(sc["ruler"]["tags"]["rel_difference"][1])
     two = dict(tags, sources_agreeing=2)
     ok3 = measure_case(_doc12(typical, two, _ticks(30, 40, 100, [0, 10, 20, 30])), cfg, sigma_mm=0.5, samples=200)
@@ -848,6 +1256,14 @@ def test_page_clicks_contours_journal_and_files(cfg, typical, browser_python, ca
         phys = np.outer(mm, [math.cos(th), math.sin(th)]) + 30.0
         px = np.column_stack([phys[:, 0] / 0.1, phys[:, 1] / (a * 0.1)]) + rng.normal(0.0, 0.8, (5, 2))
         rulers.append(([{"px": [float(v) for v in q], "mm": float(m)} for q, m in zip(px, mm)], a))
+    # Р18: every branch of the check and the class — a skipped tick (failed), two ticks, three short ticks (class B),
+    # a tick off by 4,6 px of four (failed, no residual alone beyond the level: the largest one is marked) and one off
+    # by 4,1 px of six (passed, though its residual alone is beyond the level: nothing marked)
+    off4, off6 = _ticks(10, 10, 100, [0, 10, 20, 30]), _ticks(10, 10, 100, [0, 10, 20, 30, 40, 50])
+    off4[1]["px"][1] += 4.6
+    off6[2]["px"][1] += 4.1
+    rulers += [(_skipped(), 1.0), (_ticks(30, 40, 100, [0, 10]), 1.03), (_ticks(30, 40, 500, [0, 50]), 1.0),
+               (_ticks(30, 40, 50, [0, 5, 10]), 1.0), (off4, 1.0), (off6, 1.0)]
     js_rulers = json.dumps(rulers)
     st_js = "() => window.dentalcephAnnotator.state()"
     entry_js = lambda c: f"() => window.dentalcephAnnotator.state().doc.landmarks[{json.dumps(c)}] || null"
@@ -865,6 +1281,9 @@ def test_page_clicks_contours_journal_and_files(cfg, typical, browser_python, ca
         {"op": "eval", "name": "tag_aspect", "js": "() => window.dentalcephAnnotator.tagAspect().a"},
         {"op": "eval", "name": "ruler_js",
          "js": f"() => {js_rulers}.map(([t, a]) => window.dentalcephAnnotator.rulerFit(t, a))"},
+        {"op": "eval", "name": "logs_js",
+         "js": f"() => {json.dumps([LOG_TIMED, LOG_MIXED, LOG_TIMED[::-1], LOG_ODD, LOG_ODD[::-1]])}"
+               ".map(l => window.dentalcephAnnotator.logWithoutTime(l))"},
         # a click near U1T places the selected L1T (not selecting U1T, which the next click would move)
         {"op": "select", "code": "L1T"}, {"op": "click_px", "px": near_u1t},
         {"op": "eval", "name": "l1t", "js": entry_js("L1T")}, {"op": "eval", "name": "u1t", "js": entry_js("U1T")},
@@ -986,11 +1405,33 @@ def test_page_clicks_contours_journal_and_files(cfg, typical, browser_python, ca
     assert "ZZ" in ev["unknown"]
     assert np.allclose(ev["go_px"]["px"], np.mean(full["Go"]["pair_px"], axis=0), atol=1e-9)
     assert ev["tag_aspect"] == pytest.approx(1.03)
+    from dentalceph.measure import log_without_time
+
+    statuses = set()
     for (ticks, a), js in zip(rulers, ev["ruler_js"]):
         py = ruler_fit(ticks, a)
         assert js["s"] == pytest.approx(py["spacing_mm"][1], rel=1e-9)
         assert js["rows"] == pytest.approx(py["spacing_mm"][0], rel=1e-9)
         assert js["sigma"] == pytest.approx(py["sigma_rel"], rel=1e-6)
+        assert js["sigClick"] == pytest.approx(py["sigma_rel_click"], rel=1e-9)
+        assert js["resMm"] == pytest.approx(py["residuals_mm"], abs=1e-9)
+        assert js["status"] == py["check"]["status"]
+        if py["check"]["chi2"] is None:                   # two ticks: no check
+            assert js["chi2"] is None and js["thr"] is None
+        else:
+            assert js["chi2"] == pytest.approx(py["check"]["chi2"], rel=1e-9)
+            assert js["thr"] == pytest.approx(py["check"]["threshold"], rel=1e-12)
+        statuses.add(js["status"])
+        py_cls = (None if py["check"]["status"] == "failed" else
+                  "A" if py["n_ticks"] >= 3 and py["sigma_rel"] <= 0.01 else "B")
+        assert js["cls"] == py_cls
+        assert any(js["off"]) == (py["check"]["status"] == "failed")      # marks only when the check failed
+    assert statuses == {"passed", "failed", "not_possible"}
+    assert [js["cls"] for js in ev["ruler_js"][-6:]] == [None, "B", "B", "B", None, "A"]   # two ticks: B, any σ
+    assert ev["ruler_js"][-2]["off"] == [False, True, False, False]       # the largest residual of a failed check
+    assert ev["ruler_js"][-1]["status"] == "passed" and not any(ev["ruler_js"][-1]["off"])
+    for lg, js in zip([LOG_TIMED, LOG_MIXED, LOG_TIMED[::-1], LOG_ODD, LOG_ODD[::-1]], ev["logs_js"]):
+        assert js == log_without_time(lg)
     assert np.allclose(ev["l1t"]["px"], near_u1t, atol=tol) and ev["u1t"]["px"] == full["U1T"]["px"]
     assert ev["s_kept"]["px"] == s_px and ev["s_kept"]["confirmed"] and "уже поставлено" in ev["s_kept_msg"]
     sm = ev["s_moved"]
