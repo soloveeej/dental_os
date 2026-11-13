@@ -23,6 +23,8 @@ runs/
 # de-identified copies awaiting the burned-in text check (dental-ceph import)
 ceph_pending/
 # small synthetic fixtures inside a package's tests and figures under docs/img are allowed
+# (the folder first: git cannot re-include a file inside a folder that `data/` excludes)
+!**/tests/data/
 !**/tests/data/**
 !**/docs/img/**
 
