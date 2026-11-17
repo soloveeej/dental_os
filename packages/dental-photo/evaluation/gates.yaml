@@ -70,7 +70,9 @@ anchors:
     - "occlusion.overbite*"
 
 defaults:
-  # costly error rates: upper bound of the 95% Clopper-Pearson CI <= cp_factor x error threshold
+  # costly error rates: upper bound of the 95% Clopper-Pearson CI <= cp_factor x error threshold, counted per
+  # CASE (a case with any wrong accepted decision is one error; mirrored copies are not decisions), audit P1-01.
+  # With no error at all this needs 60 cases for view (MVP), 122 for parity (MVP), 245 for rotation (MVP).
   cp_factor: {mvp: 3.0, v1: 1.5}
   # every ICC gate: lower bound of the F-based 95% CI
   icc_ci_lower: 0.75
@@ -193,13 +195,14 @@ gates:
     type: classification
     task: parity
     metric: error_rate
-    title: Parity error rate among accepted decisions, cases with STL (originals and mirrors)
+    title: Parity error rate among accepted decisions, cases with STL (costly-error rule per case; mirrors checked for equivariance)
     op: "<="
     threshold: 0.01
     undetermined: exclude
     cp_rule: true
     coverage_min: 0.90
     mirror_check: true
+    min_cases: {mvp: 30, v1: 60}   # the protocol minimum, on this subset (audit P1-01)
     filter: {has_stl: 1}
     unit: proportion
     spec_ref: "11.2 #4"
@@ -209,13 +212,14 @@ gates:
     type: classification
     task: parity
     metric: error_rate
-    title: Parity error rate among accepted decisions, cases without STL (coverage reported only)
+    title: Parity error rate among accepted decisions, cases without STL (coverage reported only; rule per case)
     op: "<="
     threshold: 0.01
     undetermined: exclude
     cp_rule: true
     report_coverage: true
     mirror_check: true
+    min_cases: {mvp: 30, v1: 60}
     filter: {has_stl: 0}
     unit: proportion
     spec_ref: "11.2 #4"

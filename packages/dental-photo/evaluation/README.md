@@ -41,9 +41,20 @@ the reference (doctor) answers, written by the inference pipeline or by an annot
   (>= 20 patients): the threshold with maximum coverage whose precision on accepted answers is
   >= 95 %. `photoanalysis eval tune` writes them to a YAML file for the next run and for
   deployment.
-* **Parity mirroring.** The parity test set is doubled by synthetic mirroring of every image;
-  the mirror carries `mirrored=1`, the same `image_id` as its original and the opposite label.
-  Both rows count as decisions.
+* **Parity mirroring.** Every parity image gets a synthetic mirrored copy: `mirrored=1`, the same
+  `image_id` as its original and the opposite label. The copies are a test of **equivariance**, not
+  extra decisions (audit 17.11.2026, P1-01): the decision on every copy must be the mirror of the
+  decision on its original (`mirror_equivariance`, 100 %), and copies never enter the count of the
+  costly-error rule.
+* **Costly-error rule per case.** The Clopper-Pearson rule counts **cases** (patients): a case with
+  any wrong accepted decision is one error, however many of its images are wrong, because parity is
+  decided for the whole case and its errors come together. Without a single error the bound
+  `cp_factor x error threshold` needs 60 cases for view, 122 for parity (each subset: with and
+  without STL) and 245 for rotation in the MVP; the report states this number
+  (`cases_needed_without_error`). With 15 patients the bound is 21.8 %, with 30 it is 11.6 %: the
+  frozen test of 30 patients cannot pass these gates, and the specification (11.1-11.2) has to say
+  what it accepts instead - a decision for the doctor. The parity gates also check the protocol
+  minimum of patients on their own subset (`min_cases`).
 * **Inter-/intra-expert subsets.** >= 30 % of test items, from at least 10 patients, are
   annotated independently by two doctors (checked by `protocol.inter_expert_subset`);
   10 % are annotated again by the same doctor >= 2 weeks later (rater id with a session
@@ -340,12 +351,12 @@ Each result has a list of checks; it **passes** when every required check passes
 | Check | Rule |
 |---|---|
 | `point` | the point estimate on the evaluated split meets the threshold (`>=`, `<=`, `<`); the threshold is absolute or `factor x` an inter-expert ceiling |
-| `cp_upper` | costly error rates (view, rotation, parity): the upper bound of the 95 % Clopper-Pearson interval of the error rate (errors / decisions) is <= `cp_factor` x the error threshold (3x MVP, 1.5x v1); for accuracy gates the error threshold is 1 - accuracy threshold |
+| `cp_upper` | costly error rates (view, rotation, parity): the upper bound of the 95 % Clopper-Pearson interval of the error rate per **case** (cases with an error / cases with an accepted decision; mirrored copies excluded) is <= `cp_factor` x the error threshold (3x MVP, 1.5x v1); for accuracy gates the error threshold is 1 - accuracy threshold |
 | `icc_ci_lower` | every ICC gate: the lower bound of the F-based 95 % CI (McGraw & Wong 1996) is >= 0.75 |
 | `subgroup` | for each `subgroup_columns` value with n >= 20 units, the metric is not worse than the overall value by more than 20 % relative (higher-is-better: `value >= overall - 0.2 * |overall|`; lower-is-better: `value <= overall + 0.2 * |overall|`); smaller subgroups are listed, not judged |
 | `coverage` | parity with STL: share of answers that are not `undetermined` >= 90 % (without STL: reported only); abstention: share accepted >= 80 % |
 | `relative_to_inter_expert` | categorical kappa >= 0.9 x the doctors' kappa (in addition to kappa >= 0.60) |
-| others | `class_support` (every view class has test samples), `mirror_pairs` (every parity image has its mirror with the opposite label), `min_persons` (posed subset >= 10 persons), `val_patients` (abstention tuned on >= 20 validation patients), `patients` (inter-expert subset >= 10 patients), `manifest` |
+| others | `class_support` (every view class has test samples), `mirror_pairs` (every parity image has its mirror with the opposite label), `mirror_equivariance` (the decision on every copy is the mirror of the original's), `min_cases` (patients of the gate's own subset >= the protocol minimum), `min_persons` (posed subset >= 10 persons), `val_patients` (abstention tuned on >= 20 validation patients), `patients` (inter-expert subset >= 10 patients), `manifest` |
 
 Result status: `pass`; `fail` (a required check failed); `not_evaluated` (a required check
 cannot be computed: table, key or class missing, no inter-expert value); `info` (reported

@@ -4,7 +4,7 @@ occlusion warning. Tooth presence, Angle class and OJ/OB checks need FDI and the
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -26,6 +26,18 @@ class ScanFacts:
     occlusion_reason: str | None = None
     lower_to_upper_midline_mm: float | None = None  # + lower midline toward the patient's right
     width_11_mm: float | None = None
+    # the tooth labels agree with the geometry (quadrants 1/5 on the patient's right): None = not checked (no mesh)
+    side_check: bool | None = None
+    side_violations: list[int] = field(default_factory=list)
+
+
+def scan_side_warning(scan: ScanFacts) -> list[IssueResult]:
+    """A scan whose labels contradict its geometry (mirrored export or swapped labels) is not used, and says so
+    (audit P1-12: the failed check used to be dropped and millimetres were computed from the scan)."""
+    if scan.side_check is False:
+        teeth = ", ".join(str(f) for f in scan.side_violations) or "-"
+        return [IssueResult("SCAN_SIDE_CHECK_FAILED", "warning", {"teeth": teeth})]
+    return []
 
 
 def date_gap(states: list[ImageState], scan: ScanFacts, cfg: Config, lang: str = "uk") -> list[ContradictionResult]:

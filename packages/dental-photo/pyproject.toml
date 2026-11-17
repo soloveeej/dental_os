@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "photo-analysis"
-version = "0.1.0"
+version = "0.2.0"
 description = "Dental photo analysis (intraoral and extraoral) for the aligner planning system: clinician decision support, not diagnosis."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -27,7 +27,8 @@ heic = ["pillow-heif>=0.20"]
 mediapipe = ["mediapipe>=0.10.20"]
 onnx = ["onnxruntime>=1.20"]
 train = ["torch>=2.4", "torchvision>=0.19"]
-dev = ["pytest>=8", "httpx>=0.27", "cryptography>=43", "fastapi>=0.115", "python-multipart>=0.0.9", "scikit-learn>=1.5"]  # sklearn: cross-checks of the harness metrics
+dev = ["pytest>=8", "httpx>=0.27", "cryptography>=43", "fastapi>=0.115", "python-multipart>=0.0.9", "scikit-learn>=1.5",
+       "openapi-spec-validator>=0.7"]  # sklearn: cross-checks of the harness metrics; the validator: api/openapi.yaml
 
 [project.scripts]
 photoanalysis = "photoanalysis.cli:main"

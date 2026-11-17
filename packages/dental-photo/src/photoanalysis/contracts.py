@@ -16,6 +16,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 SIDE_DEPENDENT_VIEWS = {"eo_frontal_rest", "eo_frontal_lips_apart", "eo_frontal_smile", "eo_smile_closeup",
                         "io_frontal_occlusion", "io_frontal_open", "io_buccal", "io_occlusal", "io_overjet"}
 TYPED = "doctor_typed"
+Q5_MAX_DAYS = 30   # the doctor's decision Q5 (30.10.2026): L1 only when scan and photos are at most 30 days apart
 SUMMARY_DECIMALS = {"mm": 1, "deg": 1, "ratio": 2}   # as report.summary writes numbers
 INTERVAL = re.compile(r"\((?:\u2212|-)?\d+(?:\.\d+)?[\u2013\u2026](?:\u2212|-)?\d+(?:\.\d+)?\)")
 
@@ -63,7 +64,13 @@ def check_references(doc):
                 problems.append(f"{i['image_id']}: parity decided below its threshold")
             if set(pr["evidence"]) <= {"uploader_prior"}:
                 problems.append(f"{i['image_id']}: parity decided on the uploader prior alone")
+    gap_images = {s["ref"] for c in doc["contradictions"] if c["code"] == "PHOTO_SCAN_DATE_GAP"
+                  for s in c["sources"] if s.get("kind") == "photo"}
     for c in doc["calibrations"]:
+        if c["kind"] == "stl_tooth_scale" and c["status"] == "ok":
+            problems += _q5_problems(c, gap_images)
+        if c["status"] == "ok" and c.get("failure_reasons"):
+            problems.append(f"{c['calibration_id']}: ok with failure reasons {c['failure_reasons']}")
         src = c.get("reference", {}).get("source_calibration_id")
         if src and (src not in cals or cals[src]["kind"] == "scale_transfer"):
             problems.append(f"{c['calibration_id']}: bad source calibration")
@@ -117,6 +124,27 @@ def check_references(doc):
     if doc["summary"]["text"] != " ".join(s["text"] for s in doc["summary"]["sentences"]):
         problems.append("summary text differs from its sentences")
     return problems
+
+
+def _q5_problems(c: dict[str, Any], gap_images: set[str]) -> list[str]:
+    """An L1 scale (`stl_tooth_scale`) is `ok` only when the Q5 condition holds (audit P1-02): the photo is dated
+    and at most 30 days from the scan, or undated and the doctor confirmed one time point; never on an image with
+    a PHOTO_SCAN_DATE_GAP contradiction."""
+    cid, q5 = c["calibration_id"], (c.get("reference") or {}).get("q5")
+    if q5 is None:
+        return [f"{cid}: L1 ok without the record of its Q5 condition"]
+    out = []
+    limit = q5["max_date_gap_days"]
+    if limit > Q5_MAX_DAYS:
+        out.append(f"{cid}: Q5 date limit {limit} days exceeds {Q5_MAX_DAYS}")
+    if q5["photo_day"] is None:
+        if not q5["same_timepoint_by_doctor"]:
+            out.append(f"{cid}: L1 ok for an undated photo the doctor did not confirm as the scan's time point")
+    elif abs(q5["photo_day"] - q5["scan_day"]) > min(limit, Q5_MAX_DAYS):
+        out.append(f"{cid}: L1 ok with photo and scan {abs(q5['photo_day'] - q5['scan_day'])} days apart (Q5)")
+    if c["image_id"] in gap_images:
+        out.append(f"{cid}: L1 ok on an image with a photo-scan date gap (Q5)")
+    return out
 
 
 def _typed_value_problems(p: dict[str, Any], overrides: dict[str, Any], sentences: list[dict[str, Any]]) -> list[str]:

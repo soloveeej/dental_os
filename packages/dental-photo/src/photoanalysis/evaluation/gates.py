@@ -10,7 +10,7 @@ How a result is judged (``GateResult.checks``):
 * ``point`` - the point estimate on the evaluated split meets the threshold (absolute, or a
   factor times the inter-expert ceiling).
 * ``cp_upper`` - costly error rates (view, rotation, parity): the upper bound of the 95 %
-  Clopper-Pearson interval of the error rate is <= ``cp_factor`` x the error threshold
+  Clopper-Pearson interval of the error rate PER CASE (mirrored copies excluded) is <= ``cp_factor`` x the error threshold
   (3x at MVP, 1.5x from v1).
 * ``icc_ci_lower`` - ICC gates: the lower bound of the F-based 95 % CI is >= 0.75.
 * ``subgroup`` - no subgroup with n >= 20 is worse than the overall value by more than 20 %
@@ -703,6 +703,26 @@ def _min_recall(units: Table, classes: Sequence[str]) -> tuple[float | None, dic
     return (min(finite) if finite else None), rec
 
 
+def _mirror_equivariance(rows: Table) -> list[str]:
+    """The decision on a mirrored copy is the mirror of the decision on its original - in every pair (audit P1-01:
+    the copies are a test of equivariance, not extra decisions)."""
+    flip = {"direct": "mirrored", "mirrored": "direct", UNDETERMINED: UNDETERMINED}
+    by_img: dict[tuple[str, str], dict[int, str]] = defaultdict(dict)
+    for pid, iid, m, yp in zip(rows["patient_id"].tolist(), rows["image_id"].tolist(), rows["mirrored"].tolist(),
+                               rows["y_pred"].tolist()):
+        if _finite(m):
+            by_img[(pid, iid)][int(m)] = yp
+    return [f"{pid}/{iid}: {d[0]} on the original, {d[1]} on its mirrored copy"
+            for (pid, iid), d in sorted(by_img.items()) if 0 in d and 1 in d and d[1] != flip.get(d[0], d[0])]
+
+
+def _cases_needed(limit: float, alpha: float) -> int | None:
+    """Smallest number of cases for which no error at all gives a Clopper-Pearson upper bound <= limit."""
+    if not 0 < limit < 1:
+        return None
+    return int(math.ceil(math.log(alpha / 2) / math.log(1 - limit)))
+
+
 def _mirror_problems(rows: Table) -> list[str]:
     flip = {"direct": "mirrored", "mirrored": "direct"}
     by_img: dict[tuple[str, str], dict[int, str]] = defaultdict(dict)
@@ -811,15 +831,31 @@ def _classification_result(gate: GateDef, ctx: _Context, name: str, task: str, r
         thr, _ = _threshold(gate, ctx)
         if thr is not None:
             err_thr = (1.0 - thr) if gate.metric == "accuracy" else thr
-            n = len(units)
-            k = int(round(n - float(np.sum(units["y_true"] == units["y_pred"]))))
+            # The unit of the costly-error rule is the case (patient), not the row (audit P1-01): the images of a
+            # case share its errors - parity is decided for the whole case - and a mirrored copy is the same
+            # decision seen in a mirror, so copies never enter the count (they are checked for equivariance).
+            originals = units.filter(~(units["mirrored"] == 1)) if "mirrored" in units else units
+            wrong = originals["y_true"] != originals["y_pred"]
+            case_wrong: dict[str, bool] = {}
+            for pid, w in zip(originals["patient_id"].tolist(), wrong.tolist()):
+                case_wrong[pid] = case_wrong.get(pid, False) or bool(w)
+            n, k = len(case_wrong), sum(case_wrong.values())
             lo, hi = S.clopper_pearson(k, n, ctx.alpha)
             factor = float(p.get("cp_factor", 3.0))
             limit = factor * err_thr
+            need = _cases_needed(limit, ctx.alpha)
             checks.append(Check("cp_upper", hi, "<=", limit, _compare(hi, "<=", limit) if n else None, True,
-                                f"error rate {k}/{n}; Clopper-Pearson {100 * (1 - ctx.alpha):g}% CI "
-                                f"[{_g(lo)}, {_g(hi)}]; upper bound must be <= {factor:g} x {_g(err_thr)}"))
-            details["error_rate_cp"] = {"k": k, "n": n, "ci": [lo, hi], "limit": limit, "factor": factor}
+                                f"cases with an error {k}/{n} (a case counts once; mirrored copies are not decisions); "
+                                f"Clopper-Pearson {100 * (1 - ctx.alpha):g}% CI [{_g(lo)}, {_g(hi)}]; upper bound must "
+                                f"be <= {factor:g} x {_g(err_thr)}" + (f"; even with no error {need} cases are needed"
+                                                                         if need else "")))
+            details["error_rate_cp"] = {"unit": "case", "k": k, "n": n, "ci": [lo, hi], "limit": limit,
+                                        "factor": factor, "cases_needed_without_error": need,
+                                        "k_images": int(np.sum(wrong)), "n_images": len(originals)}
+            min_cases = p.get("min_cases")
+            if min_cases is not None:   # the minimum of the protocol on the subset the gate is computed on
+                checks.append(Check("min_cases", float(n), ">=", float(min_cases), n >= int(min_cases), True,
+                                    f"{n} case(s) in the rows of this gate (filter {p.get('filter') or '-'})"))
 
     cov_min = p.get("coverage_min")
     if cov_min is not None:
@@ -839,6 +875,10 @@ def _classification_result(gate: GateDef, ctx: _Context, name: str, task: str, r
         checks.append(Check("mirror_pairs", float(len(problems)), "<=", 0.0, not problems, True,
                             "every image has its mirrored copy with the opposite label" if not problems
                             else f"{len(problems)} problem(s): " + "; ".join(problems[:5])))
+        broken = _mirror_equivariance(rows)
+        checks.append(Check("mirror_equivariance", float(len(broken)), "<=", 0.0, not broken, True,
+                            "the decision on every mirrored copy is the mirror of the original's" if not broken
+                            else f"{len(broken)} pair(s) not mirrored: " + "; ".join(broken[:5])))
 
     if p.get("confusion_matrix"):
         labs = classes + [UNDETERMINED]

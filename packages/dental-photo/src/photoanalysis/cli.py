@@ -66,8 +66,8 @@ def _report(res, out_dir: Path) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     _dump(res.result, out_dir / "result.json")
     print(res.result["summary"]["text"])
-    for name, why in res.skipped:
-        print(f"skipped {name}: {why}", file=sys.stderr)
+    for position, why in res.skipped:
+        print(f"skipped image {position} of the case: {why}", file=sys.stderr)
     if res.problems:
         print("CONTRACT PROBLEMS:\n- " + "\n- ".join(res.problems), file=sys.stderr)
         return 2
@@ -75,12 +75,28 @@ def _report(res, out_dir: Path) -> int:
     return 0
 
 
+def _without_paths(message: str, folder: Path) -> str:
+    """The message with every path and file name of the case folder replaced by <file>."""
+    names = sorted({str(folder.resolve()), str(folder)} | {p.name for p in folder.rglob("*")} if folder.exists()
+                   else {str(folder)}, key=len, reverse=True)
+    for name in names:
+        if name:
+            message = message.replace(name, "<file>")
+    return message
+
+
 def cmd_analyze(args: argparse.Namespace) -> int:
     from .core.config import load_config
     from .pipeline.case_file import load_case
     from .pipeline.run import run_case
 
-    case = load_case(args.case_dir)
+    try:
+        case = load_case(args.case_dir)
+    except (ValueError, OSError) as exc:
+        # a refusal, not a traceback, and without the paths: file names of the clinic carry card numbers
+        # and names (audit P3-12)
+        print(f"the case folder cannot be analysed: {_without_paths(str(exc), Path(args.case_dir))}", file=sys.stderr)
+        return 2
     out = Path(args.out or Path(args.case_dir) / "analysis")
     return _report(run_case(case, load_config(args.config), out_dir=out), out)
 

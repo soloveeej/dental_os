@@ -559,11 +559,28 @@
               "type": "array",
               "items": {"type": "string"},
               "description": "Contact points that bound the visible widths, e.g. cp_12_11, cp_11_21, cp_21_22."
+            },
+            "q5": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["photo_day", "scan_day", "max_date_gap_days", "same_timepoint_by_doctor"],
+              "description": "L1 only: what the Q5 condition (doctor's decision of 30.10.2026) was decided on - photo and scan days, the date limit, the doctor's confirmation of one time point.",
+              "properties": {
+                "photo_day": {"type": ["integer", "null"]},
+                "scan_day": {"type": "integer"},
+                "max_date_gap_days": {"type": "integer", "minimum": 0},
+                "same_timepoint_by_doctor": {"type": "boolean"}
+              }
             }
           }
         },
         "registration_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
-        "status": {"enum": ["ok", "poor", "failed"]}
+        "status": {"enum": ["ok", "poor", "failed"]},
+        "failure_reasons": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "description": "Why the calibration is not usable (e.g. photo_date_gap, treatment_between, widths_inconsistent); empty when ok."
+        }
       },
       "allOf": [
         {

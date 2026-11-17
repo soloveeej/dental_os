@@ -20,7 +20,8 @@ from typing import Any
 import numpy as np
 
 from .. import __version__
-from ..analyzers.crosscheck.checks import ScanFacts, date_gap, midline_photo_scan, occlusion_warning, scale_plausibility
+from ..analyzers.crosscheck.checks import (ScanFacts, date_gap, midline_photo_scan, occlusion_warning, scale_plausibility,
+                                          scan_side_warning)
 from ..analyzers.face_landmarks.providers import FRONTAL_VIEWS, LandmarkProvider
 from ..analyzers.parity.fusion import ParityEvidence, decide_parity, resolve_side
 from ..analyzers.protocol.completeness import assess_protocol
@@ -97,7 +98,9 @@ class PipelineResult:
     result: dict[str, Any]
     states: list[ImageState]
     problems: list[str]
-    skipped: list[tuple[str, str]] = field(default_factory=list)  # (file name, reason)
+    # (position of the image in the case, from 1; reason) - never the file name, which often carries the
+    # patient's name (audit P3-07)
+    skipped: list[tuple[str, str]] = field(default_factory=list)
 
 
 def _now() -> datetime:
@@ -144,7 +147,7 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
             try:
                 img = normalize_image(inp.data, image_id, inp.filename)
             except UnsupportedMedia as exc:
-                skipped.append((inp.filename, str(exc)))
+                skipped.append((f"#{k + 1}", str(exc)))
                 continue
         ann = case.annotations.get(inp.filename) or case.annotations.get(image_id)
         view = _view_from(inp, ann, providers, img)
@@ -253,13 +256,17 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
     if protocol["missing"]:
         names = ", ".join(_slot_text(cfg, sl, lang) for sl in protocol["missing"])
         warnings.append(IssueResult("PROTOCOL_INCOMPLETE", "warning", {"n": len(protocol["missing"]), "views": names}))
-    warnings += cal_warnings + frontal_warnings + occlusion_warning(scan.facts)
+    warnings += cal_warnings + frontal_warnings + occlusion_warning(scan.facts) + scan_side_warning(scan.facts)
     facts = scan.facts
     if facts.scan_day == 0 and case.timepoint.get("days_from_first_scan") is not None:
         facts.scan_day = int(case.timepoint["days_from_first_scan"])
     contradictions = (date_gap(states, facts, cfg, lang) + midline_photo_scan(params, facts, cfg, lang)
                       + scale_plausibility(states, cals, cfg))
     review = _needs_review(states, params, planner, cfg, lang)
+    if scan.facts.side_check is False:   # the scan goes back for checking (audit decision 10 a)
+        review["reasons"].append({"code": "SCAN_SIDE_CHECK_FAILED", "image_id": None, "parameter_id": None,
+                                  "text": cfg.text("review.scan_side_check_failed", lang)})
+        review["required"] = True
 
     # 13: overlays, summary ------------------------------------------------------------------------------
     overlays, overlay_index = build_overlays(states, params, Path(out_dir) if out_dir else None)

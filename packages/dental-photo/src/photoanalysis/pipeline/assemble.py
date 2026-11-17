@@ -105,7 +105,8 @@ def calibration_json(c: Calibration) -> dict[str, Any]:
     return {"calibration_id": c.calibration_id, "image_id": c.image_id, "kind": c.kind,
             "scale_mm_per_px": None if c.scale_mm_per_px is None else round(c.scale_mm_per_px, 7),
             "rel_uncertainty": round(float(c.rel_uncertainty), 5), "valid_region": c.valid_region,
-            "reference": c.reference, "registration_id": c.registration_id, "status": c.status}
+            "reference": c.reference, "registration_id": c.registration_id, "status": c.status,
+            "failure_reasons": list(c.failure_reasons)}
 
 
 def parameter_json(p: ParameterResult) -> dict[str, Any]:

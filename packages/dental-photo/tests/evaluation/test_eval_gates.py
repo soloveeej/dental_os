@@ -43,7 +43,10 @@ CONTINUOUS = {  # key: (unit, mean, between-patient SD, model noise SD)
 # synthetic data that passes every MVP gate
 # --------------------------------------------------------------------------------------
 
-def synthetic_records(seed: int = 0, n_test: int = 32, n_val: int = 22) -> dict[str, list[dict]]:
+def synthetic_records(seed: int = 0, n_test: int = 32, n_val: int = 22, n_cls_extra: int = 250) -> dict[str, list[dict]]:
+    """`n_cls_extra` patients carry only view, rotation and parity rows: the costly-error rule counts cases
+    (audit P1-01), and without an error it needs 60 (view), 122 (parity, with and without STL each) and 245
+    (rotation) cases in the MVP."""
     rng = np.random.default_rng(seed)
     test = [f"P{i:02d}" for i in range(1, n_test + 1)]
     val = [f"V{i:02d}" for i in range(1, n_val + 1)]
@@ -139,6 +142,18 @@ def synthetic_records(seed: int = 0, n_test: int = 32, n_val: int = 22) -> dict[
             for prob, n, k in ((0.95, 20, 19), (0.8, 10, 8), (0.6, 5, 3)):
                 rec["probabilities"] += [dict(patient_id=p, task=task, p_pred=prob, correct=int(j < k), split="test",
                                               camera=cam) for j in range(n)]
+    for qi in range(n_cls_extra):   # cases for the costly-error rules only
+        q = f"Q{qi:03d}"
+        cam = "dslr" if qi % 2 == 0 else "phone"
+        for k, view in enumerate(("eo_frontal_smile", "eo_frontal_rest", "io_frontal_occlusion")):
+            base = dict(patient_id=q, image_id=f"v_{view}", split="test", camera=cam)
+            rec["classification"].append(dict(base, task="view", y_true=view, y_pred=view, p_pred=0.99))
+            rot = ["0", "90", "180", "270"][(qi + k) % 4]
+            rec["classification"].append(dict(base, task="rotation", y_true=rot, y_pred=rot))
+            truth = "direct" if (qi + k) % 3 else "mirrored"
+            for m, lab in ((0, truth), (1, flip[truth])):
+                rec["classification"].append(dict(base, task="parity", y_true=lab, y_pred=lab, mirrored=m,
+                                                  has_stl=int(qi % 2 == 0)))
     # posed subset: 10 persons x yaw, pitch in {0, +-3, +-6}
     for si in range(10):
         s = f"S{si + 1:02d}"
@@ -401,23 +416,64 @@ def test_subgroups_below_minimum_size_are_not_judged():
     assert _check(r, "subgroup").passed is True
 
 
-def test_parity_coverage_failure():
-    rows = []
-    flip = {"direct": "mirrored", "mirrored": "direct"}
-    for p in range(70):
-        for j in range(2):
+def _parity_rows(n_patients, n_images=2, *, undetermined=lambda p, j: False, wrong=lambda p, j: False,
+                 has_stl=1, broken_mirror=lambda p, j: False):
+    rows, flip = [], {"direct": "mirrored", "mirrored": "direct"}
+    for p in range(n_patients):
+        for j in range(n_images):
             truth = "direct" if (p + j) % 2 else "mirrored"
-            for m, lab in ((0, truth), (1, flip[truth])):
-                und = p < 20 and m == 0  # 40 of 280 undetermined -> coverage 85.7 %
+            pred = "undetermined" if undetermined(p, j) else (flip[truth] if wrong(p, j) else truth)
+            for m in (0, 1):
+                lab = truth if m == 0 else flip[truth]
+                yp = pred if m == 0 or pred == "undetermined" else flip[pred]
+                if m == 1 and broken_mirror(p, j):
+                    yp = pred                                  # the copy is decided like the original: not mirrored
                 rows.append(dict(patient_id=f"P{p}", image_id=f"i{j}", task="parity", y_true=lab, split="test",
-                                 y_pred="undetermined" if und else lab, mirrored=m, has_stl=1))
+                                 y_pred=yp, mirrored=m, has_stl=has_stl))
+    return rows
+
+
+def test_parity_coverage_failure():
+    rows = _parity_rows(130, undetermined=lambda p, j: p < 30 and j == 0)   # 60 of 520 rows -> coverage 88.5 %
     r = _run(_cls(rows), "parity.with_stl.error_rate")["parity.with_stl.error_rate"]
     assert r.value == 0.0 and _check(r, "point").passed is True        # no error among accepted decisions
-    assert _check(r, "cp_upper").passed is True                        # 0/240 -> CP upper 1.5 % <= 3 %
-    assert _check(r, "mirror_pairs").passed is True
+    assert _check(r, "cp_upper").passed is True                        # 0/130 cases -> CP upper 2.8 % <= 3 %
+    assert _check(r, "mirror_pairs").passed is True and _check(r, "mirror_equivariance").passed is True
     cov = _check(r, "coverage")
-    assert cov.passed is False and cov.value == pytest.approx(240 / 280)
-    assert r.status == "fail" and r.n_items == 240
+    assert cov.passed is False and cov.value == pytest.approx(460 / 520)
+    assert r.status == "fail" and r.n_items == 460
+
+
+@pytest.mark.parametrize("n_patients,passes", [(15, False), (30, False), (121, False), (122, True)])
+def test_costly_error_rule_counts_cases_not_rows(n_patients, passes):
+    """Audit E13: 15 patients x 5 images and their mirrored copies, no error, passed the parity gate (150 rows,
+    CP upper 2.4 %); counted per case the bound is 21.8 % for 15 and 11.6 % for 30 patients."""
+    r = _run(_cls(_parity_rows(n_patients, 5)), "parity.with_stl.error_rate")["parity.with_stl.error_rate"]
+    cp = _check(r, "cp_upper")
+    assert cp.passed is passes and r.details["error_rate_cp"]["unit"] == "case"
+    assert r.details["error_rate_cp"]["n"] == n_patients                     # copies are not decisions
+    assert r.details["error_rate_cp"]["n_images"] == 5 * n_patients
+    assert r.details["error_rate_cp"]["cases_needed_without_error"] == 122
+    if n_patients == 15:
+        assert cp.value == pytest.approx(0.218, abs=0.001) and _check(r, "min_cases").passed is False
+    if n_patients == 30:
+        assert cp.value == pytest.approx(0.116, abs=0.001)
+    assert (r.status == "pass") is passes
+
+
+def test_a_case_with_several_wrong_images_is_one_error():
+    rows = _parity_rows(130, 5, wrong=lambda p, j: p == 7)                   # all five images of one case wrong
+    r = _run(_cls(rows), "parity.with_stl.error_rate")["parity.with_stl.error_rate"]
+    d = r.details["error_rate_cp"]
+    assert (d["k"], d["n"], d["k_images"], d["n_images"]) == (1, 130, 5, 650)
+    assert _check(r, "cp_upper").passed is False                             # 1/130 -> 4.2 % > 3 %
+
+
+def test_mirrored_copies_must_mirror_the_decision():
+    rows = _parity_rows(130, broken_mirror=lambda p, j: p == 3 and j == 1)
+    r = _run(_cls(rows), "parity.with_stl.error_rate")["parity.with_stl.error_rate"]
+    eq = _check(r, "mirror_equivariance")
+    assert eq.passed is False and eq.value == 1.0 and r.status == "fail"
 
 
 def test_parity_without_stl_reports_coverage_and_checks_mirrors():
