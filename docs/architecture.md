@@ -48,7 +48,7 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
   `packages/dental-seg/src/dentalseg/schemas/` with a v1 export. Label codes:
   `packages/dental-seg/src/dentalseg/schemas/label_codes.csv`; conventions:
   `packages/dental-seg/docs/conventions.md` (canonical frame +z occlusal, +y anterior; the
-  side-to-quadrant table is marked UNVERIFIED there until CONV-02 passes).
+  side-to-quadrant table is VERIFIED there since CONV-02 passed, decision G-26).
 - **Fusion** — `dentalct fusion` consumes the `crowns` output of `alignerseg predict` and writes
   roots, apices and centres of resistance in the scan frame (`<ID>_planner_scan_frame.json`,
   per-tooth STL) for the planner.

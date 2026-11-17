@@ -53,6 +53,9 @@ def test_blocks_raster_images_outside_fixtures_and_figures():
         "photo.jpeg",
         "film.bmp",
         "x.tif",
+        "packages/dental-photo/IMG_0001.HEIC",
+        "smile.heif",
+        "packages/dental-photo/docs/face.webp",
     ):
         assert guard.check(p, read_header=False), p
     assert guard.check("packages/dental-ceph/tests/data/synthetic.png", read_header=False) is None

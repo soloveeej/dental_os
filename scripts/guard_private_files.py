@@ -41,7 +41,8 @@ BLOCKED_SUFFIXES = {
     ".stl", ".ply", ".obj", ".nii", ".nii.gz", ".dcm", ".npz", ".zip",
     ".pt", ".pth", ".ckpt", ".safetensors", ".h5", ".dicom",
 }
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
+# HEIC/HEIF (phones) and WebP: formats the photo module accepts (photo audit 17.11.2026, P3-04)
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".heic", ".heif", ".webp"}
 BLOCKED_NAMES = ("ids.csv", "*_private.csv", "*mapping*.csv", "pairs.csv", "*_pairs.csv", "test_patients.txt")
 BLOCKED_DIRS = ("ceph_pending",)
 FIXTURE_DIR_PARTS = ("tests", "data")
