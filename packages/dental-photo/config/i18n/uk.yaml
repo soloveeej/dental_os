@@ -36,18 +36,23 @@ reason:
   requires_3d: "лише з 3D (STL або КПКТ)"
   norm_not_verified: "норму ще не звірено лікарем"
   head_pose: "поза голови поза допуском"
+  review_rejected: "лікар відхилив результат"
 review:
   parity_undetermined: "Не вдалося визначити, чи знімок {image_id} віддзеркалений: підтвердьте сторону."
   norm_not_verified: "Норму для «{name}» ще не звірено лікарем."
   view_low_confidence: "Вид знімка {image_id} визначено з низькою впевненістю: підтвердьте вид."
   fdi_margin_low: "Нумерацію зубів на {image_id} визначено з малим запасом: перевірте FDI."
   tooth_not_in_stl: "На фото є зуб {fdi}, якого немає в STL: перевірте нумерацію або кейс."
+  view_by_assistant: "Вид знімка {image_id} вказав асистент: підтвердьте вид."
+  override_unit_changed: "Значення «{name}», введене лікарем у {unit}, не перенесено: параметр тепер у {new_unit}. Введіть його знову."
+  scan_side_check_failed: "Мітки зубів скану суперечать його геометрії: перевірте сегментацію або експорт скану."
 warn:
   protocol_incomplete: "Бракує {n} обов'язкових видів: {views}."
   scale_transfer_pose: "Масштаб на знімок спокою перенесено при повороті голови |yaw| ≥ 5° на одному зі знімків: мм не видано."
   midline_reference_disagree: "Лицева середня лінія і перпендикуляр до лінії зіниць розходяться на {deg}°: можлива асиметрія або поворот голови."
   stl_occlusion_unverified: "Оклюзію верхньої й нижньої STL не підтверджено ({reason}): крос-перевірки прикусу вимкнено."
   l1_state_mismatch: "Масштаб за шириною 11/21 зі STL не застосовано: {reason}. Параметри — у частках ширини 11."
+  scan_side_check_failed: "Мітки зубів скану суперечать його геометрії (зуби на іншому боці: {teeth}); можливо, скан віддзеркалений. Скан не використано: без міліметрів зі STL і без звірки середніх ліній."
 calib:
   photo_date_gap: "фото й скан розходяться на {days} дн. (поріг {max_days} дн.)"
   photo_date_unknown: "дата фото невідома, а лікар не підтвердив, що фото й скан з однієї часової точки"
@@ -77,9 +82,12 @@ problem:
   qc_upload_limit: "Перевищено ліміт завантажень."
   use_review: "Щоб змінити результат, використайте перегляд лікаря."
   revision_conflict: "Результат змінився: оновіть сторінку."
+  override_unit_required: "Вкажіть одиницю введеного значення."
+  override_unit_mismatch: "Параметр подано в іншій одиниці."
+  override_out_of_range: "Введене значення поза допустимим діапазоном параметра."
 dir:
-  toward_patient_right: "праворуч"
-  toward_patient_left: "ліворуч"
+  toward_patient_right: "до правого боку пацієнта"
+  toward_patient_left: "до лівого боку пацієнта"
   earlier: "раніше"
   later: "пізніше"
 param:
@@ -117,7 +125,7 @@ category:
 summary:
   header: "Оцінка за {n_images} знімками{missing}."
   header_missing: "; бракує {n} обов'язкових видів"
-  deviation: "{name}, ймовірно, зміщена на {value} {unit}{ci} {direction} від {reference} ({images})."
+  deviation: "{name}, ймовірно, зміщена відносно {reference} на {value} {unit}{ci} {direction} ({images})."
   deviation_reference_face: "лицевої"
   deviation_reference_upper: "верхньої"
   value: "{name}, оцінка: {value} {unit}{ci}{norm_note} ({images})."
@@ -139,8 +147,13 @@ summary:
   flag_below: "; нижче норми"
   flag_outside: "; поза нормою"
   method: "{text}; {method}"
-  overridden: "{text} (значення змінено лікарем)."
-  chin: "Підборіддя, ймовірно, відхилене на {value} {unit}{ci} {direction} від лицевої середньої лінії ({images})."
+  # a value the doctor typed in the review: no interval, and the text says who gave it (audit P0-01)
+  typed_deviation: "{name} зміщена відносно {reference} на {value} {unit} {direction} — значення введено лікарем ({images})."
+  typed_chin: "Підборіддя відхилене від лицевої середньої лінії на {value} {unit} {direction} — значення введено лікарем ({images})."
+  typed_cant: "{name}: {value} {unit}, {side} бік пацієнта нижче{norm_note} — значення введено лікарем ({images})."
+  typed_value: "{name}: {value} {unit}{norm_note} — значення введено лікарем ({images})."
+  typed_category: "{name}: {value} — значення введено лікарем ({images})."
+  chin: "Підборіддя, ймовірно, відхилене від лицевої середньої лінії на {value} {unit}{ci} {direction} ({images})."
   within_error: "{name}: зміщення в межах похибки, оцінка {value} {unit}{ci}; «+» — до правого боку пацієнта ({images})."
 basis:
   visible_width_11: "ширини 11"

@@ -113,7 +113,9 @@ def parameter_json(p: ParameterResult) -> dict[str, Any]:
         "parameter_id": p.parameter_id, "key": p.key, "laterality": p.laterality, "fdi": p.fdi, "status": p.status,
         "value": p.value if p.status == "determined" else None, "unit": p.unit, "value_px": p.value_px,
         "value_ci95": list(p.value_ci95) if (p.value_ci95 and p.unit != "category" and p.status == "determined") else None,
-        "confidence": float(np.clip(p.confidence, 0, 1)), "reliability_class": p.reliability_class,
+        # a value the doctor typed has no confidence of its own (audit P0-01): null, never 1.0
+        "confidence": None if p.value_source == "doctor_typed" else float(np.clip(p.confidence, 0, 1)),
+        "value_source": p.value_source, "reliability_class": p.reliability_class,
         "method": {"id": p.method_id, "version": p.method_version}, "calibration_id": p.calibration_id,
         "evidence": {"landmarks": [{"image_id": i, "name": n} for i, n in p.evidence_landmarks],
                      "segments": [{"image_id": i, "segment_id": s} for i, s in p.evidence_segments],
@@ -122,7 +124,7 @@ def parameter_json(p: ParameterResult) -> dict[str, Any]:
         "flag": p.flag if p.status == "determined" else "not_evaluated",
         "undetermined_reason": p.undetermined_reason if p.status == "undetermined" else None,
         "display_text": p.display_text, "side_dependent": p.side_dependent,
-        "calibration_required": p.calibration_required,
+        "calibration_required": p.calibration_required, "overridden_by": p.overridden_by,
     }
 
 

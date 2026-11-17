@@ -1,60 +1,7 @@
-import uuid
-
 import pytest
-from fastapi.testclient import TestClient
 
-from photoanalysis.api.app import create_app
+from api_helpers import H, K, TOKENS, _analyze, _landmark_overrides, _review, _upload, _upload_all, client  # noqa: F401
 from photoanalysis.testing import SyntheticTruth, encode_jpeg, synthetic_case, synthetic_image
-
-TOKENS = {"doc": {"user_id": "dr_1", "role": "doctor"}, "asst": {"user_id": "as_1", "role": "assistant"},
-          "svc": {"user_id": "planner", "role": "service"}}
-
-
-def H(token="doc", **extra):
-    return {"Authorization": f"Bearer {token}", **extra}
-
-
-def K():
-    return {"Idempotency-Key": str(uuid.uuid4())}
-
-
-@pytest.fixture()
-def client(tmp_path):
-    app = create_app(tmp_path, tokens=TOKENS, insecure_dev=True, synchronous=True)
-    return TestClient(app), app
-
-
-def _upload(c, case_id, iid, si, key=None):
-    return c.post(f"/v1/cases/{case_id}/timepoints/initial/images",
-                  files={"file": (f"{iid}.jpg", encode_jpeg(si), "image/jpeg")}, data={"view_hint": si.state.view_type},
-                  headers=H("asst", **(key or K())))
-
-
-def _upload_all(c, case_id="K1", imgs=None):
-    if imgs is None:
-        _, imgs = synthetic_case()
-    ids = {}
-    for iid, si in imgs.items():
-        r = _upload(c, case_id, iid, si)
-        assert r.status_code == 201, r.text
-        ids[iid] = r.json()["image_id"]
-    return ids, imgs
-
-
-def _analyze(c, case_id="K1"):
-    r = c.post(f"/v1/cases/{case_id}/timepoints/initial/analyses", json={}, headers=H(**K()))
-    assert r.status_code == 202
-    return r.json()["analysis_id"]
-
-
-def _landmark_overrides(image_id, si):
-    return [{"target": {"kind": "landmark", "image_id": image_id, "ref": n}, "field": "xy", "new_value": [lm.x, lm.y]}
-            for n, lm in si.state.landmarks.items()]
-
-
-def _review(c, aid, rev, status="in_review", overrides=(), token="doc"):
-    return c.post(f"/v1/analyses/{aid}/review", json={"status": status, "overrides": list(overrides)},
-                  headers=H(token, **{"If-Match": f'"{rev}"'}))
 
 
 def test_auth_roles_and_problem_format(client):
@@ -164,7 +111,8 @@ def test_failed_reviews_change_nothing_and_history_is_kept(client):
     p = next(x for x in env["result"]["parameters"] if x["key"] == "face.thirds")
     bad_value = [{"target": {"kind": "parameter", "ref": p["parameter_id"]}, "field": "value", "new_value": "abc"}]
     assert _review(c, aid, 1, "approved_with_changes", bad_value).status_code == 422
-    good = [{"target": {"kind": "parameter", "ref": p["parameter_id"]}, "field": "value", "new_value": 0.9}]
+    good = [{"target": {"kind": "parameter", "ref": p["parameter_id"]}, "field": "value", "new_value": 0.9,
+             "unit": "ratio"}]
     r = _review(c, aid, 1, "approved_with_changes", good)
     assert r.status_code == 200
     # a later review with a re-analysis keeps the earlier override in the record and in the value

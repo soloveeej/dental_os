@@ -101,6 +101,11 @@ class Config:
     def min_confidence(self, key: str) -> float:
         return float(self.param(key).get("min_confidence", self.parameter_defaults.get("min_confidence", 0.5)))
 
+    def typed_range(self, key: str, unit: str) -> tuple[float, float] | None:
+        """Values a number the doctor types for this parameter in `unit` may take (catalog `typed_range`)."""
+        r = (self.param(key).get("typed_range") or {}).get(unit)
+        return (float(r[0]), float(r[1])) if r else None
+
 
 class _SafeDict(dict):
     def __missing__(self, key: str) -> str:
@@ -165,6 +170,19 @@ def validate_config(cfg: Config) -> list[str]:
         for field in ("unit_calibrated", "unit_uncalibrated"):
             if spec.get(field) not in UNITS:
                 problems.append(f"parameter {key}: bad {field}")
+        # a field YAML 1.1 reads as a boolean or a number (`no:`, `on:`, `1:`) is lost to every lookup by name
+        for field in spec:
+            if not isinstance(field, str):
+                problems.append(f"parameter {key}: field {field!r} is not a name (YAML read it as {type(field).__name__})")
+        # every unit a number can be typed in has its range (audit P0-01): no typed value without bounds
+        typed = spec.get("typed_range") or {}
+        for unit in {spec.get("unit_calibrated"), spec.get("unit_uncalibrated")} - {"category", None}:
+            r = typed.get(unit)
+            if not (isinstance(r, list) and len(r) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                                                               for v in r) and r[0] < r[1]):
+                problems.append(f"parameter {key}: typed_range for {unit} must be [low, high] with low < high")
+        for unit in set(typed) - {spec.get("unit_calibrated"), spec.get("unit_uncalibrated")}:
+            problems.append(f"parameter {key}: typed_range for {unit}, which is not a unit of the parameter")
         if spec.get("reliability_class") not in {"reliable", "indicative", "3d_only"}:
             problems.append(f"parameter {key}: bad reliability_class")
         for v in spec.get("views", []):

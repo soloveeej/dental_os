@@ -96,7 +96,7 @@ class NormalizedImage:
 class ViewPrediction:
     view_type: str
     confidence: float
-    source: Literal["model", "doctor"] = "model"
+    source: Literal["model", "doctor", "assistant"] = "model"
     probs: dict[str, float] = field(default_factory=dict)
     rotation_deg: int = 0
     rotation_confidence: float = 1.0
@@ -226,6 +226,8 @@ class ParameterResult:
     undetermined_reason: str | None = None
     display_text: str = ""
     extras: dict[str, Any] = field(default_factory=dict)  # internal values for the summary / planner
+    value_source: Literal["computed", "doctor_typed"] = "computed"   # doctor_typed: typed in the review
+    overridden_by: str | None = None
 
 
 @dataclass

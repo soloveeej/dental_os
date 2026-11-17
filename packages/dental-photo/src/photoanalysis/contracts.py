@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,13 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 SIDE_DEPENDENT_VIEWS = {"eo_frontal_rest", "eo_frontal_lips_apart", "eo_frontal_smile", "eo_smile_closeup",
                         "io_frontal_occlusion", "io_frontal_open", "io_buccal", "io_occlusal", "io_overjet"}
+TYPED = "doctor_typed"
+SUMMARY_DECIMALS = {"mm": 1, "deg": 1, "ratio": 2}   # as report.summary writes numbers
+INTERVAL = re.compile(r"\((?:\u2212|-)?\d+(?:\.\d+)?[\u2013\u2026](?:\u2212|-)?\d+(?:\.\d+)?\)")
+
+
+def _magnitude(value: float, unit: str) -> str:
+    return f"{abs(value):.{SUMMARY_DECIMALS.get(unit, 2)}f}"
 
 
 def schema_path() -> Path:
@@ -46,6 +54,7 @@ def check_references(doc):
     cals = {c["calibration_id"]: c for c in doc["calibrations"]}
     params = {p["parameter_id"]: p for p in doc["parameters"]}
     overlays = {o["overlay_id"] for o in doc.get("overlays", [])}
+    overrides = {o["override_id"]: o for o in doc["doctor_review"]["overrides"]}
 
     for i in doc["images"]:
         pr = i["parity"]
@@ -72,6 +81,7 @@ def check_references(doc):
         for s in p["evidence"]["segments"]:
             if (s["image_id"], s["segment_id"]) not in segments:
                 problems.append(f"{p['parameter_id']}: evidence segment {s} missing")
+        problems += _typed_value_problems(p, overrides, doc["summary"]["sentences"])
     for pi in doc["planner_inputs"]:
         p = params.get(pi["parameter_id"])
         if p is None:
@@ -80,6 +90,8 @@ def check_references(doc):
         for field in ("value", "unit", "calibration_id", "fdi", "side_dependent"):
             if pi[field] != p.get(field, False if field == "side_dependent" else None):
                 problems.append(f"{pi['key']}: {field} differs from {p['parameter_id']}")
+        if pi.get("value_source", "computed") != p.get("value_source", "computed"):
+            problems.append(f"{pi['key']}: value_source differs from {p['parameter_id']}")
         if pi["calibration_id"] and pi["calibration_id"] not in cals:
             problems.append(f"{pi['key']}: unknown calibration {pi['calibration_id']}")
         if pi["usable"]:
@@ -107,7 +119,38 @@ def check_references(doc):
     return problems
 
 
-def validate_result(doc: dict[str, Any]) -> list[str]:
-    """Schema errors first; the reference rules run only on a schema-valid document."""
+def _typed_value_problems(p: dict[str, Any], overrides: dict[str, Any], sentences: list[dict[str, Any]]) -> list[str]:
+    """A value the doctor typed (audit P0-01): it is the value of its override, in the override's unit, and every
+    text about the parameter states that number without an interval (the side is checked by `check_texts`)."""
+    pid = p["parameter_id"]
+    typed = p.get("value_source") == TYPED
+    if p.get("overridden_by") and not typed:
+        return [f"{pid}: overridden value not marked as typed by the doctor"]
+    if not typed:
+        return []
+    ov = overrides.get(p.get("overridden_by"))
+    if ov is None or ov["target"]["kind"] != "parameter" or ov["target"]["ref"] != pid:
+        return [f"{pid}: typed value without its override in the review record"]
+    out = []
+    if ov["new_value"] != p["value"] or ov.get("unit") not in (None, p["unit"]):
+        out.append(f"{pid}: typed value or unit differs from its override {ov['override_id']}")
+    if p["unit"] != "category" and isinstance(p["value"], (int, float)) and not isinstance(p["value"], bool):
+        number = _magnitude(p["value"], p["unit"])
+        texts = [s["text"] for s in sentences if s["parameter_ids"] == [pid]] + [p.get("display_text") or ""]
+        if any(number not in text or INTERVAL.search(text) for text in texts):
+            out.append(f"{pid}: a text does not state the typed value {number} (or adds an interval)")
+    return out
+
+
+def validate_result(doc: dict[str, Any], cfg: Any = None) -> list[str]:
+    """Schema errors first; the reference rules run only on a schema-valid document. With the configuration
+    (`core.config.Config`) the texts are also held to the numbers (`report.summary.check_texts`)."""
     errs = schema_errors(doc)
-    return errs if errs else check_references(doc)
+    if errs:
+        return errs
+    problems = check_references(doc)
+    if cfg is not None:
+        from .report.summary import check_texts
+
+        problems += check_texts(doc, cfg)
+    return problems

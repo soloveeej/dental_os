@@ -1,13 +1,20 @@
 openapi: 3.1.0
 info:
   title: Dental Photo Analysis Module API
-  version: 1.0.0-draft
+  version: 1.1.0-draft
   summary: Block 1 (photos) of Treatment planning OS — clinician decision support.
   description: >-
     Every result is a proposal for the treating clinician: values carry confidence and evidence,
     low confidence yields "undetermined", and millimetres are returned only with a calibration
     (see the result schema). Tenancy (clinic) comes from the access token; a user sees only
     the cases of their own clinic.
+
+    Roles (one vocabulary for the API, the result schema and spec 13.2): doctor (everything clinical,
+    the only role that reviews, corrects images and approves), assistant (cases, uploads, reading
+    photos and results), service (block 3 and the QA post-processor: analyses and planner inputs),
+    admin (deletion and retention, no clinical content), auditor (catalog; the audit log is exported
+    outside the API). `x-roles` on every operation lists the roles allowed to call it; any other role
+    gets 403, an unknown or missing token 401. The tests build the role-by-operation table from it.
 servers:
   - url: https://api.example.invalid/photo-analysis
 security:
@@ -24,6 +31,7 @@ paths:
     post:
       tags: [cases]
       operationId: createCase
+      x-roles: [doctor, assistant]
       summary: Register a case under the pseudonymous ID shared with the scan and CBCT modules
       requestBody:
         required: true
@@ -45,6 +53,7 @@ paths:
     get:
       tags: [cases]
       operationId: getCase
+      x-roles: [doctor, assistant]
       responses:
         '200':
           description: OK
@@ -59,6 +68,7 @@ paths:
     post:
       tags: [images]
       operationId: uploadImage
+      x-roles: [doctor, assistant]
       summary: Upload one photo; returns normalization, view and fast QC synchronously (p95 ≤ 3 s)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -93,6 +103,7 @@ paths:
     get:
       tags: [images]
       operationId: listImages
+      x-roles: [doctor, assistant]
       responses:
         '200':
           description: OK
@@ -107,6 +118,7 @@ paths:
     get:
       tags: [images]
       operationId: getImage
+      x-roles: [doctor, assistant]
       responses:
         '200':
           description: OK
@@ -117,6 +129,7 @@ paths:
     patch:
       tags: [images, review]
       operationId: correctImage
+      x-roles: [doctor]
       summary: Pre-analysis correction of view, side, arch or parity, or exclusion of the image (audited)
       description: >-
         Used while the doctor checks the upload, before any analysis of the timepoint exists.
@@ -140,6 +153,7 @@ paths:
     delete:
       tags: [images]
       operationId: deleteImage
+      x-roles: [doctor, admin]
       summary: Soft delete (kept in the audit trail until the retention period ends)
       responses:
         '204': { description: Deleted }
@@ -150,6 +164,7 @@ paths:
     get:
       tags: [images]
       operationId: getImageContent
+      x-roles: [doctor, assistant]
       parameters:
         - name: variant
           in: query
@@ -169,6 +184,7 @@ paths:
     get:
       tags: [images]
       operationId: getProtocolStatus
+      x-roles: [doctor, assistant]
       responses:
         '200':
           description: Protocol completeness for the timepoint
@@ -182,6 +198,7 @@ paths:
     post:
       tags: [analyses]
       operationId: startAnalysis
+      x-roles: [doctor, assistant]
       summary: Queue the full case analysis (target ≤ 30 s, limit 60 s)
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -207,6 +224,7 @@ paths:
     get:
       tags: [analyses]
       operationId: getAnalysis
+      x-roles: [doctor, assistant, service]
       responses:
         '200':
           description: State, and the result once completed
@@ -224,6 +242,7 @@ paths:
     get:
       tags: [analyses]
       operationId: streamAnalysisEvents
+      x-roles: [doctor, assistant, service]
       summary: Server-sent events with progress (stage, fraction, state)
       responses:
         '200':
@@ -237,6 +256,7 @@ paths:
     get:
       tags: [analyses]
       operationId: getPlannerInputs
+      x-roles: [doctor, service]
       summary: Subset consumed by block 3 (setup generation) and the QA post-processor
       security:
         - oidc: [photos.read]
@@ -258,6 +278,7 @@ paths:
     get:
       tags: [analyses]
       operationId: getOverlay
+      x-roles: [doctor, assistant, service]
       responses:
         '200':
           description: Overlay image (SVG preferred for zoomable UI)
@@ -275,7 +296,15 @@ paths:
     post:
       tags: [review]
       operationId: submitReview
+      x-roles: [doctor]
       summary: Doctor confirms or corrects; dependent parameters are recomputed and a new revision is created
+      description: >-
+        Only a doctor reviews (scope photos.review). A typed parameter value states its unit, which must be the
+        unit the parameter is reported in, and lies within the parameter's typed range (catalog); it is stored
+        as typed by the doctor - no confidence, no interval - and the texts of the result are written again from
+        it. A rejected result gives block 3 no usable input (REVIEW_REJECTED).
+      security:
+        - oidc: [photos.review]
       parameters:
         - $ref: '#/components/parameters/IfMatch'
       requestBody:
@@ -297,6 +326,7 @@ paths:
     get:
       tags: [catalog]
       operationId: getParameterCatalog
+      x-roles: [doctor, assistant, service, admin, auditor]
       responses:
         '200':
           description: Parameter keys, labels (uk/en), units, reliability, tolerance, stage
@@ -307,6 +337,7 @@ paths:
     get:
       tags: [catalog]
       operationId: getNormProfiles
+      x-roles: [doctor, assistant, service, admin, auditor]
       responses:
         '200':
           description: Norm profiles and their sources
@@ -317,6 +348,7 @@ paths:
     get:
       tags: [health]
       operationId: health
+      x-roles: []
       security: []
       responses:
         '200': { description: Alive }
@@ -324,6 +356,7 @@ paths:
     get:
       tags: [health]
       operationId: ready
+      x-roles: []
       security: []
       responses:
         '200': { description: 'Models loaded; queue and storage reachable' }
@@ -483,6 +516,10 @@ components:
         planner_inputs:
           type: array
           items: { $ref: '../schemas/photo-analysis-result.schema.json#/$defs/PlannerInput' }
+        contradictions:
+          type: array
+          description: Contradictions of the result that concern a planner input's parameter (block 3 must see them)
+          items: { $ref: '../schemas/photo-analysis-result.schema.json#/$defs/Contradiction' }
     ReviewSubmission:
       type: object
       additionalProperties: false
@@ -508,6 +545,14 @@ components:
             ref: { type: string, minLength: 1 }
         field: { type: string, minLength: 1 }
         new_value: {}
+        unit:
+          description: >-
+            Unit of a typed parameter value - required for a number and equal to the unit the parameter is
+            reported in (mm, deg, ratio); a category takes none. Refused otherwise (OVERRIDE_UNIT_REQUIRED,
+            OVERRIDE_UNIT_MISMATCH); a number outside the parameter's typed range: OVERRIDE_OUT_OF_RANGE.
+          anyOf:
+            - $ref: '../schemas/photo-analysis-result.schema.json#/$defs/Unit'
+            - type: 'null'
         reason: { type: [string, 'null'] }
     ParameterCatalog:
       type: object

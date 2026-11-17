@@ -76,9 +76,13 @@ FORBIDDEN = re.compile(r"діагноз|патолог|хвороб|diagnos", re
 def test_summary_wording_hedges_and_names_its_source(cfg):
     up = _p("smile.midline.upper_to_facial_offset", 1.4, "mm")
     s = parameter_sentence(cfg, up)
-    assert "ймовірно" in s and "праворуч" in s and "img_s" in s and not FORBIDDEN.search(s)
+    # the side is the patient's, in both languages (audit P1-10: on a frontal photo the patient's right is on
+    # the left of the screen, so a bare "right" can be read either way)
+    assert "ймовірно" in s and "до правого боку пацієнта" in s and "img_s" in s and not FORBIDDEN.search(s)
     left = _p("smile.midline.upper_to_facial_offset", -1.4, "mm")
-    assert "ліворуч" in parameter_sentence(cfg, left)
+    assert "до лівого боку пацієнта" in parameter_sentence(cfg, left)
+    assert "to the patient's right" in parameter_sentence(cfg, up, "en")
+    assert "to the patient's left" in parameter_sentence(cfg, left, "en")
     near_zero = _p("smile.midline.upper_to_facial_offset", 0.2, "mm")
     assert "в межах похибки" in parameter_sentence(cfg, near_zero)
     und = _p("smile.arc", None, "category", status="undetermined", undetermined_reason="PARITY_UNDETERMINED")

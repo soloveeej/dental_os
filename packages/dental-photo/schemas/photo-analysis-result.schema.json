@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.treatment-planning-os.invalid/photo-analysis/1.0.0/result.schema.json",
+  "$id": "https://schemas.treatment-planning-os.invalid/photo-analysis/1.1.0/result.schema.json",
   "title": "PhotoAnalysisResult",
   "description": "Dental photo analysis result for one case and one timepoint. Clinician decision support: every value carries confidence and evidence; unit 'mm' requires a calibration.",
   "type": "object",
@@ -373,11 +373,10 @@
         "image_id": {"$ref": "#/$defs/Id"},
         "status": {"enum": ["analyzed", "qc_rejected", "duplicate", "excluded_by_doctor", "unsupported"]},
         "sha256_original": {"$ref": "#/$defs/Sha256"},
-        "original_filename": {"type": "string", "maxLength": 255},
         "days_from_first_scan": {"type": ["integer", "null"]},
         "view_type": {"$ref": "#/$defs/ViewType"},
         "view_confidence": {"$ref": "#/$defs/Probability"},
-        "view_source": {"enum": ["model", "doctor"]},
+        "view_source": {"enum": ["model", "doctor", "assistant"], "description": "Who named the view: the view model, the doctor, or the assistant at upload (waits for the doctor's confirmation in the review)."},
         "side": {"$ref": "#/$defs/Side"},
         "arch": {"$ref": "#/$defs/Arch"},
         "parity": {
@@ -712,7 +711,14 @@
             {"type": "null"}
           ]
         },
-        "confidence": {"$ref": "#/$defs/Probability"},
+        "confidence": {
+          "anyOf": [{"$ref": "#/$defs/Probability"}, {"type": "null"}],
+          "description": "Spread of the Monte-Carlo samples within the tolerance of the median (ADR-0005); not a calibrated probability of being right. null only for a value typed by the doctor."
+        },
+        "value_source": {
+          "enum": ["computed", "doctor_typed"],
+          "description": "computed: measured by the module from the photos; doctor_typed: a value the doctor typed in the review (no confidence, no CI)."
+        },
         "reliability_class": {"enum": ["reliable", "indicative", "3d_only"]},
         "method": {
           "type": "object",
@@ -742,6 +748,20 @@
           "description": "No millimetres without calibration.",
           "if": {"properties": {"unit": {"const": "mm"}}, "required": ["unit"]},
           "then": {"required": ["calibration_id"], "properties": {"calibration_id": {"$ref": "#/$defs/Id"}}}
+        },
+        {
+          "description": "A value typed by the doctor: determined, from an override, without confidence or interval; any other value has a confidence.",
+          "if": {"properties": {"value_source": {"const": "doctor_typed"}}, "required": ["value_source"]},
+          "then": {
+            "required": ["overridden_by"],
+            "properties": {
+              "status": {"const": "determined"},
+              "overridden_by": {"$ref": "#/$defs/Id"},
+              "confidence": {"type": "null"},
+              "value_ci95": {"type": "null"}
+            }
+          },
+          "else": {"properties": {"confidence": {"$ref": "#/$defs/Probability"}}}
         },
         {
           "description": "Undetermined means no value and no norm flag.",
@@ -875,7 +895,8 @@
         "value": {"type": ["number", "string", "boolean", "null"]},
         "unit": {"$ref": "#/$defs/Unit"},
         "frame": {"enum": ["patient_ras", "planner_scan_frame", "image", "none"]},
-        "confidence": {"$ref": "#/$defs/Probability"},
+        "confidence": {"anyOf": [{"$ref": "#/$defs/Probability"}, {"type": "null"}]},
+        "value_source": {"enum": ["computed", "doctor_typed"]},
         "usable": {"type": "boolean"},
         "blocking_reasons": {"type": "array", "items": {"$ref": "#/$defs/Code"}},
         "semantics": {
@@ -894,6 +915,12 @@
         "side_dependent": {"type": "boolean"}
       },
       "allOf": [
+        {
+          "description": "A value typed by the doctor reaches block 3 with its own mark, never as confidence 1.0.",
+          "if": {"properties": {"value_source": {"const": "doctor_typed"}}, "required": ["value_source"]},
+          "then": {"properties": {"confidence": {"type": "null"}, "value_ci95": {"type": "null"}}},
+          "else": {"properties": {"confidence": {"$ref": "#/$defs/Probability"}}}
+        },
         {
           "if": {"properties": {"usable": {"const": true}}, "required": ["usable"]},
           "then": {"properties": {"blocking_reasons": {"maxItems": 0}, "value": {"type": ["number", "string", "boolean"]}}},
@@ -1017,6 +1044,10 @@
         "field": {"type": "string", "minLength": 1},
         "old_value": true,
         "new_value": true,
+        "unit": {
+          "anyOf": [{"$ref": "#/$defs/Unit"}, {"type": "null"}],
+          "description": "Unit of a typed parameter value; the override is not re-applied once the parameter is reported in another unit."
+        },
         "reason": {"type": ["string", "null"]},
         "who": {"$ref": "#/$defs/Actor"},
         "when": {"type": "string", "format": "date-time"}

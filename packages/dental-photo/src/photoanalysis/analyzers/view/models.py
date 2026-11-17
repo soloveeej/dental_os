@@ -36,6 +36,7 @@ class DoctorView:
     side: str = "none"
     arch: str = "none"
     rotation_deg: int = 0
+    source: str = "doctor"   # who named it: "doctor", or "assistant" at upload (waits for the doctor, audit P1-13)
 
 
 class DoctorViewProvider:

@@ -27,11 +27,12 @@ class PlannerInputResult:
     calibration_id: str | None
     frame: str
     side_dependent: bool
-    confidence: float
+    confidence: float | None
     usable: bool
     blocking_reasons: list[str] = field(default_factory=list)
     fdi: int | None = None
     laterality: str = "none"
+    value_source: str = "computed"
 
     def to_json(self) -> dict[str, Any]:
         return {"key": self.key, "role": self.role, "parameter_id": self.parameter_id, "semantics": self.semantics,
@@ -39,8 +40,9 @@ class PlannerInputResult:
                 "value_ci95": list(self.value_ci95) if self.value_ci95 else None,
                 "calibration_id": self.calibration_id, "fdi": self.fdi,
                 "laterality": self.laterality if self.laterality in ("right", "left") else "none",
-                "frame": self.frame, "side_dependent": self.side_dependent, "confidence": self.confidence,
-                "usable": self.usable, "blocking_reasons": self.blocking_reasons}
+                "frame": self.frame, "side_dependent": self.side_dependent,
+                "confidence": None if self.value_source == "doctor_typed" else self.confidence,
+                "value_source": self.value_source, "usable": self.usable, "blocking_reasons": self.blocking_reasons}
 
 
 def build_planner_inputs(params: list[ParameterResult], states: list[ImageState], cfg: Config) -> list[PlannerInputResult]:
@@ -88,5 +90,6 @@ def build_planner_inputs(params: list[ParameterResult], states: list[ImageState]
             unit=p.unit, value_ci95=p.value_ci95 if p.unit != "category" else None,
             calibration_id=p.calibration_id,
             frame=pin.get("frame", "none"), side_dependent=p.side_dependent, confidence=p.confidence,
-            usable=usable, blocking_reasons=reasons, fdi=p.fdi, laterality=p.laterality))
+            usable=usable, blocking_reasons=reasons, fdi=p.fdi, laterality=p.laterality,
+            value_source=p.value_source))
     return out

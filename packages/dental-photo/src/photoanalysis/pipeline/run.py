@@ -42,7 +42,7 @@ from ..report.overlays import build_overlays
 from ..report.summary import build_summary, display_text
 from . import assemble
 
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
 PIPELINE_VERSION = f"{__version__}-mvp"
 VIEW_REVIEW_BELOW = 0.9   # model view confidence below which the doctor is asked to confirm (starting value)
 
@@ -111,7 +111,10 @@ def _iso(t: datetime) -> str:
 def _view_from(inp: ImageInput, ann: ImageAnnotation | None, image_providers: Providers, img) -> ViewPrediction:
     v = inp.view_hint or (ann.view if ann else None)
     if v is not None:
-        return ViewPrediction(v.view_type, 1.0, source="doctor", rotation_deg=v.rotation_deg,
+        # a person named the view: the doctor, or the assistant at upload - recorded as such (audit P1-13), and an
+        # assistant's view waits in needs_review for the doctor's confirmation
+        who = "assistant" if getattr(v, "source", "doctor") == "assistant" else "doctor"
+        return ViewPrediction(v.view_type, 1.0, source=who, rotation_deg=v.rotation_deg,
                               rotation_source="doctor" if v.rotation_deg else "none",
                               visible_side=v.side, side_confidence=1.0, arch=v.arch)
     if image_providers.view_model is not None:
@@ -202,8 +205,8 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
             s.masks = mirror_masks(s.masks)
             s.flip_applied = True
         _apply_landmark_overrides(s, inputs[s.image_id].landmark_overrides)
-        if s.view is not None and s.view.source == "doctor":
-            s.side = s.view.visible_side   # the doctor names the anatomical side (spec 12.2)
+        if s.view is not None and s.view.source in ("doctor", "assistant"):
+            s.side = s.view.visible_side   # a person names the anatomical side (spec 12.2)
         else:
             s.side = resolve_side(s) if s.view else "undetermined"
         if s.side not in ("right", "left", "none", "undetermined"):
@@ -292,7 +295,7 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
     }
     if profile_id and not case.patient.norm_profile_id:
         doc["patient_context"]["norm_profile_id"] = profile_id
-    problems = validate_result(doc)
+    problems = validate_result(doc, cfg)   # schema, references, and the texts against the numbers
     return PipelineResult(doc, states, problems, skipped)
 
 
@@ -344,6 +347,9 @@ def _needs_review(states: list[ImageState], params: list[ParameterResult], plann
         if s.view and s.view.source == "model" and s.view.confidence < VIEW_REVIEW_BELOW:
             reasons.append({"code": "VIEW_LOW_CONFIDENCE", "image_id": s.image_id, "parameter_id": None,
                             "text": cfg.text("review.view_low_confidence", lang, image_id=s.image_id)})
+        if s.view and s.view.source == "assistant":
+            reasons.append({"code": "VIEW_BY_ASSISTANT", "image_id": s.image_id, "parameter_id": None,
+                            "text": cfg.text("review.view_by_assistant", lang, image_id=s.image_id)})
     by_id = {p.parameter_id: p for p in params}
     for pi in planner:
         if "NORM_NOT_VERIFIED" in pi.blocking_reasons:

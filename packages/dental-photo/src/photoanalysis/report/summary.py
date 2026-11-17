@@ -1,7 +1,12 @@
 """Template summary and per-parameter display texts (spec 3.2 step 10; schema `Summary`).
 
 Wording rule (brief): no diagnoses - "оцінка", "ймовірно"; every sentence names the images it was computed
-from, and every parameter's display text adds the method (what it was computed from).
+from, and every parameter's display text adds the method (what it was computed from). A value the doctor typed
+in the review is said to be typed, without an interval (audit P0-01).
+
+The texts are a function of the numbers: `rebuild_parameter_texts` writes them again from a stored result (after
+a review), and `check_texts` - run by `contracts.validate_result` whenever the configuration is at hand - refuses
+a result whose sentence says another number or another side than its parameter.
 """
 from __future__ import annotations
 
@@ -11,7 +16,7 @@ from typing import Any
 from ..core.config import Config
 from ..core.types import ImageState, ParameterResult
 
-TEMPLATE_VERSION = "1.0.0"
+TEMPLATE_VERSION = "1.1.0"
 DEVIATION_KEYS = {"smile.midline.upper_to_facial_offset": "face", "smile.midline.lower_to_facial_offset": "face",
                   "occlusion.midline.lower_to_upper_offset": "upper", "face.chin_deviation": "chin"}
 MINUS = "\u2212"
@@ -69,9 +74,33 @@ def _norm_note(cfg: Config, p: ParameterResult, lang: str) -> str:
     return cfg.text(key, lang) if key else ""
 
 
+def _typed_sentence(cfg: Config, p: ParameterResult, lang: str, name: str, images: str) -> str:
+    """A value the doctor typed: the number as typed, its direction, no interval, and who gave it."""
+    if p.unit == "category":
+        return _tidy(cfg.text("summary.typed_category", lang, name=name, value=cfg.text(f"category.{p.value}", lang),
+                              images=images))
+    unit = _unit_text(cfg, p, lang)
+    if p.value != 0 and p.key in DEVIATION_KEYS:
+        direction = cfg.text("dir.toward_patient_right" if p.value > 0 else "dir.toward_patient_left", lang)
+        if DEVIATION_KEYS[p.key] == "chin":
+            return _tidy(cfg.text("summary.typed_chin", lang, value=_fmt(abs(p.value), p.unit), unit=unit,
+                                  direction=direction, images=images))
+        ref = cfg.text(f"summary.deviation_reference_{DEVIATION_KEYS[p.key]}", lang)
+        return _tidy(cfg.text("summary.typed_deviation", lang, name=name, value=_fmt(abs(p.value), p.unit), unit=unit,
+                              direction=direction, reference=ref, images=images))
+    if p.value != 0 and p.key in CANT_KEYS:
+        side = cfg.text("summary.side_right" if p.value > 0 else "summary.side_left", lang)
+        return _tidy(cfg.text("summary.typed_cant", lang, name=name, value=_fmt(abs(p.value), p.unit), unit=unit,
+                              side=side, norm_note=_norm_note(cfg, p, lang), images=images))
+    return _tidy(cfg.text("summary.typed_value", lang, name=name, value=_fmt(p.value, p.unit), unit=unit,
+                          norm_note=_norm_note(cfg, p, lang), images=images))
+
+
 def parameter_sentence(cfg: Config, p: ParameterResult, lang: str = "uk") -> str:
     images = ", ".join(p.source_image_ids) or "—"
     name = _name(cfg, p, lang)
+    if p.status == "determined" and p.value_source == "doctor_typed":
+        return _typed_sentence(cfg, p, lang, name, images)
     if p.status != "determined":
         reason = cfg.text(cfg.code(p.undetermined_reason or "LOW_CONFIDENCE")["message_key"], lang)
         return _tidy(cfg.text("summary.undetermined", lang, name=name, reason=reason, images=images))
@@ -107,6 +136,8 @@ def parameter_sentence(cfg: Config, p: ParameterResult, lang: str = "uk") -> str
 
 def display_text(cfg: Config, p: ParameterResult, lang: str = "uk") -> str:
     sentence = parameter_sentence(cfg, p, lang).rstrip(".")
+    if p.status == "determined" and p.value_source == "doctor_typed":
+        return sentence + "."   # not computed: no method to name
     try:
         method = cfg.text(f"method.{p.method_id}", lang)
     except Exception:
@@ -137,3 +168,62 @@ def build_summary(cfg: Config, params: list[ParameterResult], states: list[Image
         sentences = sentences[1:] or [{"text": "—", "parameter_ids": [], "image_ids": ["none"], "overlay_ids": []}]
     return {"language": lang, "text": " ".join(x["text"] for x in sentences), "sentences": sentences,
             "generator": "template", "template_version": TEMPLATE_VERSION}
+
+
+# --- texts of a stored result ------------------------------------------------------------------------------
+def param_from_json(pj: dict[str, Any]) -> ParameterResult:
+    """The fields of a result's `Parameter` that its texts depend on."""
+    ci = pj.get("value_ci95")
+    return ParameterResult(
+        parameter_id=pj["parameter_id"], key=pj["key"], status=pj["status"], unit=pj["unit"], value=pj.get("value"),
+        value_ci95=tuple(ci) if ci else None, method_id=pj["method"]["id"], method_version=pj["method"]["version"],
+        source_image_ids=list(pj["source_image_ids"]), fdi=pj.get("fdi"), norm_range=pj.get("norm_range"),
+        flag=pj.get("flag", "not_evaluated"), undetermined_reason=pj.get("undetermined_reason"),
+        value_source=pj.get("value_source", "computed"), overridden_by=pj.get("overridden_by"))
+
+
+def _sentence_slot(sentences: list[dict[str, Any]]) -> int:
+    """Index after the last parameter sentence (before the requests to confirm a side), or after the header."""
+    last = [i for i, s in enumerate(sentences) if s["parameter_ids"]]
+    return (last[-1] + 1) if last else min(1, len(sentences))
+
+
+def rebuild_parameter_texts(doc: dict[str, Any], cfg: Config) -> None:
+    """Write every parameter's display text and summary sentence again from its numbers (after a review).
+
+    A parameter the summary did not list (an undetermined one block 3 does not need) gets a sentence once it is
+    determined - for example by a value the doctor typed - so the approved text names every value in it."""
+    lang = doc["summary"]["language"]
+    sentences = doc["summary"]["sentences"]
+    for pj in doc["parameters"]:
+        p = param_from_json(pj)
+        pj["display_text"] = display_text(cfg, p, lang)
+        text = parameter_sentence(cfg, p, lang)
+        own = [s for s in sentences if s["parameter_ids"] == [p.parameter_id]]
+        for s in own:
+            s["text"] = text
+        if not own and (p.status == "determined" or cfg.param(p.key).get("planner_key")):
+            image_ids = list(p.source_image_ids) or [i["image_id"] for i in doc["images"]][:1]
+            sentences.insert(_sentence_slot(sentences), {"text": text, "parameter_ids": [p.parameter_id],
+                                                        "image_ids": image_ids, "overlay_ids": []})
+    doc["summary"]["text"] = " ".join(s["text"] for s in sentences)
+
+
+def check_texts(doc: dict[str, Any], cfg: Config) -> list[str]:
+    """The texts say what the numbers say: each parameter's display text and summary sentence are the ones the
+    templates give for its value, sign, interval and source (an override that left the old sentence is refused)."""
+    problems = []
+    lang = doc["summary"]["language"]
+    for pj in doc["parameters"]:
+        try:
+            p = param_from_json(pj)
+            expected_sentence, expected_display = parameter_sentence(cfg, p, lang), display_text(cfg, p, lang)
+        except Exception as exc:  # an unknown key or category: reported, not raised
+            problems.append(f"{pj.get('parameter_id')}: texts cannot be generated ({type(exc).__name__})")
+            continue
+        if pj.get("display_text") is not None and pj["display_text"] != expected_display:
+            problems.append(f"{p.parameter_id}: display_text does not state the value of the parameter")
+        for s in doc["summary"]["sentences"]:
+            if s["parameter_ids"] == [p.parameter_id] and s["text"] != expected_sentence:
+                problems.append(f"{p.parameter_id}: summary sentence does not state the value of the parameter")
+    return problems

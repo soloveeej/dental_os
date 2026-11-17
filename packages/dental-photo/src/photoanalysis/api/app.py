@@ -41,6 +41,7 @@ from ..ingest.normalize import UnsupportedMedia, encode_master, normalize_image,
 from ..pipeline.assemble import image_json
 from ..pipeline.run import CaseInput, ImageInput, Providers, run_case
 from ..norms.lookup import flag_for
+from ..report.summary import rebuild_parameter_texts
 from ..storage.local import LocalStore, load_master_key
 from .validation import ID_PATTERN, LANDMARK_PATTERN, TIMEPOINT_PATTERN, validate_component
 
@@ -190,9 +191,13 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
                                meta["exif_orientation"], np.array(meta["transform"], float), meta.get("icc_source"),
                                cam, None, meta.get("jpeg_quality"), True)
 
+    def _view_source(v: dict[str, Any]) -> str:
+        # a view without a recorded author counts as not confirmed by the doctor (audit P1-13)
+        return "doctor" if v.get("source") == "doctor" else "assistant"
+
     def _state_of(meta: dict[str, Any], img: NormalizedImage) -> ImageState:
         v = meta.get("view") or {}
-        view = ViewPrediction(v.get("view_type", "unknown"), 1.0 if v else 0.0, source="doctor" if v else "model",
+        view = ViewPrediction(v.get("view_type", "unknown"), 1.0 if v else 0.0, source=_view_source(v) if v else "model",
                               visible_side=v.get("side", "none"), arch=v.get("arch", "none"))
         s = ImageState(image=img, view=view, side=view.visible_side, arch=view.arch,
                        days_from_first_scan=meta.get("days_from_first_scan"))
@@ -229,7 +234,9 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
                 # minimisation (spec 13.2): no absolute dates outside the clinic - only days_from_first_scan, which
                 # the scan module fills once the scan visit is known
                 "jpeg_quality": img.jpeg_quality, "days_from_first_scan": None,
-                "view": {"view_type": view_hint, "side": "none", "arch": "none"} if view_hint else None,
+                # who named the view is kept: an assistant's view waits for the doctor (audit P1-13)
+                "view": {"view_type": view_hint, "side": "none", "arch": "none",
+                         "source": "doctor" if who["role"] == "doctor" else "assistant"} if view_hint else None,
                 "corrections": [], "landmark_overrides": {}, "excluded": False, "uploaded_by": who["user_id"]}
         store.put("images", image_id, encode_master(img, technical_exif=technical_exif(data)), {"case_id": case_id})
         result = image_json(_state_of(meta, img))
@@ -289,9 +296,11 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
             # once a result exists, changes go through the review so that they enter its record (spec 7)
             raise ApiError(409, "the time point has an analysis: use the review", "USE_REVIEW")
         if "view_type" in body:
-            m["view"] = {"view_type": body["view_type"], "side": body.get("side", "none"), "arch": body.get("arch", "none")}
+            m["view"] = {"view_type": body["view_type"], "side": body.get("side", "none"), "arch": body.get("arch", "none"),
+                         "source": "doctor"}
         elif ("side" in body or "arch" in body) and m.get("view"):
             m["view"].update({k: body[k] for k in ("side", "arch") if k in body})
+            m["view"]["source"] = "doctor"   # the doctor confirmed the view while naming its side
         if "parity" in body:
             m["parity"] = body["parity"]
         if "excluded" in body:
@@ -371,7 +380,8 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
             img = _normalized_from(m, store.get("images", m["image_id"]))
             v = m.get("view")
             images.append(ImageInput(b"", m["filename"], image_id=m["image_id"], normalized=img,
-                                     view_hint=DoctorView(v["view_type"], v.get("side", "none"), v.get("arch", "none")) if v else None,
+                                     view_hint=DoctorView(v["view_type"], v.get("side", "none"), v.get("arch", "none"),
+                                                          source=_view_source(v)) if v else None,
                                      parity_hint=m.get("parity"), capture_day=m.get("days_from_first_scan"),
                                      excluded=m.get("excluded", False),
                                      landmark_overrides={k: tuple(v) for k, v in m.get("landmark_overrides", {}).items()}))
@@ -398,7 +408,7 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
             path.unlink()
             ov["uri"] = f"/v1/analyses/{analysis_id}/overlays/{ov['overlay_id']}"
         shutil.rmtree(out_dir, ignore_errors=True)
-        problems = res.problems or validate_result(doc)  # again, with the API's ids and URIs
+        problems = res.problems or validate_result(doc, cfg)  # again, with the API's ids and URIs
         if problems:
             raise AnalysisFailed("; ".join(problems[:5]))
         return doc, svgs
@@ -487,12 +497,15 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
         if not doc:
             raise ApiError(404, "analysis has no result yet")
         used = {pi["calibration_id"] for pi in doc["planner_inputs"] if pi.get("calibration_id")}
+        inputs_of = {pi["parameter_id"] for pi in doc["planner_inputs"]}
         audit.record(who, "planner.read", analysis_id)
         return {"analysis_id": analysis_id, "revision": doc["revision"], "review_status": doc["doctor_review"]["status"],
                 "conventions": doc["conventions"],
                 "aesthetic_priorities": doc.get("patient_context", {}).get("aesthetic_priorities", []),
                 "calibrations": [c for c in doc["calibrations"] if c["calibration_id"] in used],
-                "planner_inputs": doc["planner_inputs"]}
+                "planner_inputs": doc["planner_inputs"],
+                # what contradicts an input travels with it (audit P2-13): block 3 must not take it silently
+                "contradictions": [c for c in doc["contradictions"] if set(c["parameter_ids"]) & inputs_of]}
 
     @app.get("/v1/analyses/{analysis_id}/overlays/{overlay_id}")
     def get_overlay(analysis_id: str, overlay_id: str, who=Depends(actor)):
@@ -513,11 +526,25 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
             p = next((x for x in doc["parameters"] if x["parameter_id"] == ref), None)
             if p is None or o["field"] != "value":
                 raise ApiError(422, f"bad parameter override {ref}")
+            unit = o.get("unit")
             if p["unit"] == "category":
+                if unit not in (None, "category"):
+                    raise ApiError(422, f"{ref}: a category has no unit {unit}", "OVERRIDE_UNIT_MISMATCH")
                 if value not in cfg.param(p["key"]).get("categories", []):
                     raise ApiError(422, f"{ref}: value must be one of the catalog categories")
-            elif isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value):
+                return
+            # a typed number states its unit, and it must be the unit the parameter is reported in: a clinical
+            # measurement in mm typed into a parameter in units of the width of 11 is refused (audit P0-01, P3-11)
+            if unit is None:
+                raise ApiError(422, f"{ref}: give the unit of the typed value ({p['unit']})", "OVERRIDE_UNIT_REQUIRED")
+            if unit != p["unit"]:
+                raise ApiError(422, f"{ref}: the parameter is reported in {p['unit']}, not in {unit}", "OVERRIDE_UNIT_MISMATCH")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value):
                 raise ApiError(422, f"{ref}: value must be a number in {p['unit']}")
+            bounds = cfg.typed_range(p["key"], unit)
+            if bounds is None or not bounds[0] <= value <= bounds[1]:
+                raise ApiError(422, f"{ref}: {value} {unit} is outside the range a typed value may take",
+                               "OVERRIDE_OUT_OF_RANGE", None if bounds is None else f"{bounds[0]}..{bounds[1]} {unit}")
             return
         if kind in ("segment", "calibration"):
             raise ApiError(422, f"override kind {kind} is not supported in this stage")
@@ -544,26 +571,47 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
         elif kind == "image_exclusion" and not isinstance(value, bool):
             raise ApiError(422, "image_exclusion override: true or false")
 
+    # what a typed value resolves: the photo could not give the number. Calibration, parity, head pose and the
+    # norm stay - typing a number does not make millimetres, a side or a verified norm (audit P1-14, P5).
     RESOLVED_BY_DOCTOR = {"LOW_CONFIDENCE", "LANDMARK_OCCLUDED", "QC_UNUSABLE"}
 
     def _apply_parameter_override(doc: dict[str, Any], ov: dict[str, Any], lang: str) -> None:
         p = next((x for x in doc["parameters"] if x["parameter_id"] == ov["target"]["ref"]), None)
         if p is None:  # the parameter no longer exists after a re-analysis; the override stays in the history
             return
-        p.update(value=ov["new_value"], status="determined", undetermined_reason=None, confidence=1.0,
-                 value_ci95=None, overridden_by=ov["override_id"])
+        if ov.get("unit") is not None and ov["unit"] != p["unit"]:
+            # the parameter is now reported in another unit (e.g. mm after a calibration): the typed number is not
+            # carried over into it (audit P3-11); the doctor is asked to type it again
+            reasons = doc["needs_review"]["reasons"]
+            if not any(r["code"] == "OVERRIDE_UNIT_CHANGED" and r["parameter_id"] == p["parameter_id"] for r in reasons):
+                reasons.append({"code": "OVERRIDE_UNIT_CHANGED", "image_id": None, "parameter_id": p["parameter_id"],
+                                "text": cfg.text("review.override_unit_changed", lang, name=cfg.text(f"param.{p['key']}", lang),
+                                                 unit=ov["unit"], new_unit=p["unit"])})
+            doc["needs_review"]["required"] = True
+            return
+        # the doctor's number, marked as typed: no confidence of its own and no interval (never confidence 1.0)
+        p.update(value=ov["new_value"], status="determined", undetermined_reason=None, confidence=None,
+                 value_ci95=None, value_px=None, overridden_by=ov["override_id"], value_source="doctor_typed")
         nr = p.get("norm_range")
         if nr and nr.get("verified") and nr["unit"] == p["unit"]:
             entry = {**nr, "categories": nr.get("categories", [])}
             p["flag"] = flag_for(p["value"], p["unit"], entry)
         else:
             p["flag"] = "not_evaluated"
-        p["display_text"] = cfg.text("summary.overridden", lang, text=p.get("display_text", "").rstrip("."))
         for pi in doc["planner_inputs"]:
             if pi["parameter_id"] == p["parameter_id"]:
-                pi["value"], pi["confidence"], pi["value_ci95"] = p["value"], 1.0, None
+                pi.update(value=p["value"], confidence=None, value_ci95=None, value_source="doctor_typed")
                 pi["blocking_reasons"] = [r for r in pi["blocking_reasons"] if r not in RESOLVED_BY_DOCTOR]
                 pi["usable"] = not pi["blocking_reasons"]
+
+    def _apply_review_status(doc: dict[str, Any], status: str) -> None:
+        """A rejected result gives block 3 nothing usable (audit P2-13); a later review lifts only that reason."""
+        for pi in doc["planner_inputs"]:
+            reasons = [r for r in pi["blocking_reasons"] if r != "REVIEW_REJECTED"]
+            if status == "rejected":
+                reasons.append("REVIEW_REJECTED")
+            pi["blocking_reasons"] = reasons
+            pi["usable"] = not reasons and pi["value"] is not None
 
     @app.post("/v1/analyses/{analysis_id}/review")
     def submit_review(analysis_id: str, body: dict[str, Any], if_match: str = Header(alias="If-Match"), who=Depends(actor)):
@@ -602,14 +650,18 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
                     m["view"] = ({"view_type": value, "side": "none", "arch": "none"} if isinstance(value, str)
                                  else {"view_type": value["view_type"], "side": value.get("side", "none"),
                                        "arch": value.get("arch", "none")})
+                    m["view"]["source"] = "doctor"   # confirmed in the review
                 elif kind == "image_parity":
                     old, m["parity"] = m.get("parity"), value
                 else:
                     old, m["excluded"] = m.get("excluded", False), bool(value)
-            applied.append({"override_id": f"ovr_{rev}_{n}",
-                            "target": {"kind": kind, "image_id": o["target"].get("image_id"), "ref": ref},
-                            "field": o["field"], "old_value": old, "new_value": value, "reason": o.get("reason"),
-                            "who": actor_doc, "when": _now()})
+            record = {"override_id": f"ovr_{rev}_{n}",
+                      "target": {"kind": kind, "image_id": o["target"].get("image_id"), "ref": ref},
+                      "field": o["field"], "old_value": old, "new_value": value, "reason": o.get("reason"),
+                      "who": actor_doc, "when": _now()}
+            if kind == "parameter":   # the unit the number was typed in (audit P3-11)
+                record["unit"] = next(x for x in doc["parameters"] if x["parameter_id"] == ref)["unit"]
+            applied.append(record)
         history = list(doc["doctor_review"]["overrides"])
         new_doc, svgs = copy.deepcopy(doc), None
         if metas:  # dependent parameters are recomputed (contract: submitReview)
@@ -620,10 +672,12 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
         for ov in history + applied:  # every parameter override of the record, in order
             if ov["target"]["kind"] == "parameter":
                 _apply_parameter_override(new_doc, ov, a.get("language", "uk"))
+        _apply_review_status(new_doc, status)
+        rebuild_parameter_texts(new_doc, cfg)   # the approved text says the numbers block 3 gets (audit P0-01)
         new_doc["revision"] = rev
         new_doc["doctor_review"] = {"status": status, "overrides": history + applied, "who": actor_doc, "when": _now(),
                                     "comment": body.get("comment")}
-        problems = validate_result(new_doc)
+        problems = validate_result(new_doc, cfg)
         if problems:
             raise ApiError(422, "the review does not give a valid result", detail="; ".join(problems[:5]))
         for iid, m in metas.items():  # commit only now

@@ -39,9 +39,13 @@ codes:
   # planner_inputs[].blocking_reasons only
   NORM_NOT_VERIFIED: {groups: [blocking_reason, needs_review], message_key: reason.norm_not_verified}
   HEAD_POSE: {groups: [blocking_reason], message_key: reason.head_pose}
+  REVIEW_REJECTED: {groups: [blocking_reason], message_key: reason.review_rejected}
   # needs_review.reasons
   VIEW_LOW_CONFIDENCE: {groups: [needs_review], message_key: review.view_low_confidence}
   FDI_MARGIN_LOW: {groups: [needs_review], message_key: review.fdi_margin_low}
+  VIEW_BY_ASSISTANT: {groups: [needs_review], message_key: review.view_by_assistant}
+  OVERRIDE_UNIT_CHANGED: {groups: [needs_review], message_key: review.override_unit_changed}
+  SCAN_SIDE_CHECK_FAILED: {groups: [warning, needs_review], severity: warning, message_key: warn.scan_side_check_failed}
   # warnings
   PROTOCOL_INCOMPLETE: {groups: [warning], severity: warning, message_key: warn.protocol_incomplete}
   SCALE_TRANSFER_POSE: {groups: [warning], severity: warning, message_key: warn.scale_transfer_pose}
@@ -61,3 +65,6 @@ codes:
   QC_UPLOAD_LIMIT: {groups: [problem], http: [413, 429], message_key: problem.qc_upload_limit}
   USE_REVIEW: {groups: [problem], http: [409], message_key: problem.use_review}
   REVISION_CONFLICT: {groups: [problem], http: [412], message_key: problem.revision_conflict}
+  OVERRIDE_UNIT_REQUIRED: {groups: [problem], http: [422], message_key: problem.override_unit_required}
+  OVERRIDE_UNIT_MISMATCH: {groups: [problem], http: [422], message_key: problem.override_unit_mismatch}
+  OVERRIDE_OUT_OF_RANGE: {groups: [problem], http: [422], message_key: problem.override_out_of_range}
