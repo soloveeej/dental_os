@@ -318,8 +318,10 @@ The clinician's answers to the twelve points of 2026-11-03 and items 13–14 of 
 
 - A labelled TMJ cohort (gate criterion 1).
 - Repository: the module lives in the monorepo `dental_os` (`packages/dental-tmj-mri`,
-  decision 2026-11-08, item 5); this session cannot push there, so changes go as a patch
-  series.
+  decision 2026-11-08, item 5). Closed on 2026-11-17: the twelve commits of 2026-11-06 …
+  2026-11-13, delivered until then as a patch series, are on `main` (`948070a` … `a566fd5`);
+  since then the code exists only on `main`, and a session that cannot push stops and says so
+  (`docs/gates/audit-2026-11-18.md`, step 1).
 - IXI crops: the QA thresholds of the joint localization, a whole-head template with its joint
   boxes, and (main path) SynthRAD2025 with a mandible model.
 - The H4 gate (pseudo-ID mix-up) is built with the integration.
