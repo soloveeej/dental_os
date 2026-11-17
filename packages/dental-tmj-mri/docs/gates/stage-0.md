@@ -9,11 +9,16 @@ is in `docs/plan.md`.
 ## Gate decision (2026-10-31, 23:16)
 
 The clinician marked the plan document of 2026-10-29 as superseded and wrote «переходь до
-етапу 1 згідно нашого плану». Recorded as: **gate 0 passed**; the plan revision in
-`docs/plan.md` (stage mapping, stages R / V / P) approved as "our plan". Carried over, not
-decided: the four clinical follow-up points below, ADR-0007, the risk scales and the GitHub
-repository. Gate criterion (2) — 100 % of series classified on real data — is tested on each
-dataset in stage 1 (`docs/gates/stage-1.md`).
+етапу 1 згідно нашого плану». Recorded as: **gate 0 passed conditionally** — criterion 2
+(100 % of the series of the datasets classified correctly) could not be tested, because no
+dataset had arrived, and is **carried over to gate 1** (`docs/gates/stage-1.md`, gate
+criteria), where each import checks it. The plan revision in `docs/plan.md` (stage mapping,
+stages R / V / P) approved as "our plan". Carried over, not decided: the four clinical
+follow-up points below, ADR-0007, the risk scales and the GitHub repository.
+
+Until 2026-11-18 this record said «gate 0 passed» without the condition; the independent audit
+of that day (finding P2-04) pointed out that a gate with an untested criterion is not passed
+without a condition. The clinician's words are unchanged; only our reading of them is corrected.
 
 **Carried-over items decided on 2026-11-01** (ADR-0010): the four follow-up points (rules
 0.3.0, clinical-definitions v2.1); ADR-0007 accepted; risk scales approved as preliminary; the
@@ -46,7 +51,7 @@ clinician creates the GitHub repository.
 | Criterion | Status |
 |---|---|
 | Clinician approves the clinical definitions | **Done 2026-10-31** (v2) |
-| 100 % of series of the datasets of question 1 classified correctly | Not testable yet (no dataset). Synthetic studies for six vendors (classic and Enhanced MR) pass, but they were written together with the vocabularies, so this is not an independent test; real Siemens and Philips headers parse |
+| 100 % of series of the datasets of question 1 classified correctly | **Carried over to gate 1** — not testable at gate 0 (no dataset). Synthetic studies for six vendors (classic and Enhanced MR) pass, but they were written together with the vocabularies, so this is not an independent test; real Siemens and Philips headers parse |
 | PHI audit: zero leaks | Met on test data; to run on each dataset before upload |
 | Data access (prompt §13) | Requested via the «наукова робота» chat; nothing received |
 

@@ -97,8 +97,8 @@ The clinician answered every open item (`docs/inputs/decisions-2026-11-01.md`):
 | Criterion | Status |
 |---|---|
 | ≥ 1 labelled TMJ cohort imported | **Open** — none received (requests: «наукова робота») |
-| 100 % of its series classified | Checked automatically per import (data card `classification_check`); passes on synthetic cohorts |
-| Zero PHI leaks | Checked automatically per import (output scan); passes on synthetic cohorts |
+| 100 % of its series classified (carried over from gate 0, criterion 2, which could not be tested there) | **Open** on real data — no cohort received. Checked automatically per import (data card `classification_check`); passes on synthetic cohorts |
+| Zero PHI leaks | **Open** on real data — no cohort received. Checked automatically per import (output scan); passes on synthetic cohorts |
 
 Each import writes a `gate_stage1` block (met / reasons) into its data card. Since 2026-11-01
 the block also requires the received archive or files and their date

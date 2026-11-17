@@ -1,6 +1,8 @@
 """Safeguards the independent audit of 2026-11-18 could remove without a failing test (finding
 P1-05: its mutations P11, S38, V50, G55; P12 — the coverage of the OCR — is held by the tests of
-the OCR decision). One test per safeguard, on the property it protects, not on a formula.
+the OCR decision), and three the first full run of the mutation set of the same day found
+(``tests/mutation``: adr12-10, adr12-15, adr13-24). One test per safeguard, on the property it
+protects, not on a formula.
 
 SYNTHETIC data only (prompt section 14).
 """
@@ -138,3 +140,45 @@ def test_a_series_without_a_pixel_size_fails_its_quality_gate_by_name(tmp_path):
     assert closed["qc"]["gates_failed"] == ["pixel_spacing_missing"] and opened["qc"]["gates_failed"] == []
     (joint,) = st["joints"]
     assert joint["gates"]["disc_closed"]["status"] == "not_assessable"
+
+
+# ------------------------------------------------------------------ found by the mutation set (step 7)
+def test_a_dataset_the_metric_names_must_be_listed_with_its_external_test(tmp_path):
+    """adr12-10 (decision 2026-11-05, item 4): the safety metric counts the external test of the
+    datasets it names, and each must be listed in the card WITH that split - a card that lists
+    the dataset only for training cannot carry its external-test metric."""
+    res = _joint_label_dataset(tmp_path, 59, "consensus")
+    train_only = dataset_reference(res.out_dir, ["train"])
+    card = {"schema_version": "0.3.0", "model": {"name": "disc_position", "version": "0.0.1"},
+            "code": {"git_sha": "b" * 40, "git_dirty": False}, "datasets": [train_only],
+            "intended_use": "research_use_only", "outputs": ["disc_position"],
+            "safety": {V.METRIC_KEY: V.ddwor_safety(_patients(59), datasets=[train_only["dataset_sha256"]])}}
+    with pytest.raises(DatasetIntegrityError, match="not listed in the card with its external_test split"):
+        verify_model_card(card, [res.out_dir])
+    both = dataset_reference(res.out_dir, ["train", "external_test"])
+    assert verify_model_card({**card, "datasets": [both]}, [res.out_dir])
+
+
+def test_a_model_card_must_say_what_the_model_outputs(tmp_path):
+    """adr12-15: the safety gate applies to a model with disc outputs; a card silent about its
+    outputs would pass the gate by saying nothing, so ``outputs`` is required."""
+    res = _joint_label_dataset(tmp_path, 59, "consensus")
+    ref = dataset_reference(res.out_dir, ["train", "external_test"])
+    card = {"schema_version": "0.3.0", "model": {"name": "disc_position", "version": "0.0.1"},
+            "code": {"git_sha": "b" * 40, "git_dirty": False}, "datasets": [ref],
+            "intended_use": "research_use_only"}                 # no outputs, no safety metric
+    with pytest.raises(DatasetIntegrityError, match="schema"):
+        verify_model_card(card, [res.out_dir])
+
+
+def test_a_patient_missed_on_both_joints_counts_once():
+    """adr13-24 (decision 2026-11-06, item 4): the safety metric is counted per patient - a
+    patient whose two DDwoR joints are both cleared, even as different categories, is one
+    miss, not two."""
+    base = [(f"p{i}", "ddwor", "ddwor") for i in range(98)]
+    for missed in ([("x", "ddwor", "normal"), ("x", "ddwor", "normal")],      # both joints, same output
+                   [("x", "ddwor", "normal"), ("x", "ddwor", "ddwr")]):       # both joints, two outputs
+        m = V.ddwor_safety(base + missed, datasets=["a" * 64])
+        assert (m["n_patients"], m["n_missed"]) == (99, 1)
+        assert sum(m["missed_as"].values()) == 2                  # joints by output; the patient counted once
+        assert m["passed"] == V.passes(1, 99) is True
