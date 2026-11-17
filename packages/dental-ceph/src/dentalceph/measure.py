@@ -1625,6 +1625,29 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         block["norm"] = nb
         blocks[mid] = block
     meas_out = {mid: blocks[mid] for mid in ids}
+    # аудит 17.11, P1-03 (РЛ-1 а): the norms of the set are those of another age (or the age is not stated) — the
+    # norm, the deviation and z stay, the status «норма / ↑ / ↓» does not; said once for the case, and at every
+    # measure in norm.population
+    pop_by = {}
+    for mid, b in meas_out.items():
+        pop_ = b["norm"].get("population") or {}
+        if b["value"] is not None and pop_.get("patient") in N.POPULATION_REASONS:
+            pop_by.setdefault(pop_["patient"], []).append((mid, pop_["age_years"]))
+    for kind_, rows_ in pop_by.items():
+        flags.append(N.POPULATION_REASONS[kind_])
+        lo_, hi_ = rows_[0][1]
+        band_uk = (f"від {lo_:g} до {hi_:g} років" if lo_ is not None and hi_ is not None else
+                   f"від {lo_:g} років" if lo_ is not None else f"до {hi_:g} років")
+        set_uk = cfg.norm_sets[norm_set].get("name_uk") or norm_set
+        if kind_ == "outside":
+            messages.append(f"Пацієнтові {age:g} р., а норми набору «{set_uk}» — для віку {band_uk}: норма іншого "
+                            f"віку — лише для довідки, без статусу «норма / ↑ / ↓» (відхилення й z показано; "
+                            f"стосується {len(rows_)} вимірів; РЛ-1)")
+        else:
+            messages.append(f"Вік пацієнта не вказано, а норми набору «{set_uk}» — для віку {band_uk}: норму "
+                            f"показано лише для довідки, без статусу «норма / ↑ / ↓» (відхилення й z показано; "
+                            f"стосується {len(rows_)} вимірів); вкажіть вік в анотаторі (вкладка «Знімок») — для "
+                            "пацієнта цього віку статус буде")
     if values_alt is not None:
         _side_ambiguity_message(cfg, meas_out, values_alt, doubling, messages, (g.get("ar_shift") or {}).get("ramus",
                                                                                                          ["Ar"])[0])
@@ -1739,7 +1762,10 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                                                                                                         "failed"),
             "single_contour_asymmetry": use["single_asym"],
             "fop_pm2_angle_sigma_deg": bool(fop_jitter) and mc is not None,
-            "z_status.normal_within": any(b["norm"]["z"] is not None or b["norm"]["z_range"] is not None
+            # the threshold took part where a status was derived from z (with the norm of another age z is shown
+            # without one — аудит 17.11, P1-03)
+            "z_status.normal_within": any((b["norm"]["z"] is not None or b["norm"]["z_range"] is not None)
+                                          and b["norm"]["status"] in ("normal", "high", "low", "borderline")
                                           for b in meas_out.values()),
         }, extra=_extra_assumptions(use, scale, patient,
                                     u1_check_used or ((mc is not None or rough_rot)

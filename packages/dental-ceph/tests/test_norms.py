@@ -7,7 +7,8 @@ from dentalceph.config import load_config
 
 
 def test_sna_z_from_config(cfg):
-    c = N.select(cfg, "classic", "SNA")
+    # an adult: the default set gives a status only to a patient of its population's age (аудит 17.11, P1-03)
+    c = N.select(cfg, "classic", "SNA", age=30)
     assert c.selection == "selected" and c.entry == {"mean": 82.0, "sd": 3.5}
     out = N.compare(89.7, "deg", c, {}, 2.0)
     assert out["z"] == pytest.approx(2.2) and out["status"] == "high"
@@ -21,7 +22,7 @@ def test_threshold_is_marked_unconfirmed(cfg):
 
 
 def test_borderline_when_interval_crosses_boundary(cfg):
-    c = N.select(cfg, "classic", "SNA")
+    c = N.select(cfg, "classic", "SNA", age=30)
     out = N.compare(88.0, "deg", c, {}, 2.0, ci95=[86.0, 90.5])      # z 1.71, CI z 1.14…2.43
     assert out["status"] == "borderline"
     assert N.compare(92.0, "deg", c, {}, 2.0, ci95=[90.0, 94.0])["status"] == "high"
@@ -38,7 +39,7 @@ def test_wits_needs_sex_and_has_unknown_magnification(cfg):
 
 
 def test_assume_policy_gives_z_range(cfg):
-    m = N.select(cfg, "classic", "Wits", sex="M")
+    m = N.select(cfg, "classic", "Wits", sex="M", age=30)
     out = N.compare(3.0, "mm", m, {"linear_unknown_magnification": "assume", "assume_magnification": [1.08, 1.10]}, 2.0)
     assert out["z"] is None and out["z_range"] == pytest.approx([(3 * 1.08 + 1) / 2, (3 * 1.10 + 1) / 2])
     assert out["status"] == "high"
@@ -54,7 +55,7 @@ def test_age_dependent_entries(cfg):
 def test_target_range_and_no_z(cfg):
     fma = N.compare(30.0, "deg", N.select(cfg, "classic", "FMA"), {}, 2.0)
     assert fma["status"] == "reference_only" and fma["deviation"] == pytest.approx(5.0) and fma["z"] is None
-    jr = N.select(cfg, "classic", "Jarabak_ratio")
+    jr = N.select(cfg, "classic", "Jarabak_ratio", age=30)
     assert N.compare(63.0, "percent", jr, {}, 2.0)["status"] == "in_range"
     assert N.compare(60.0, "percent", jr, {}, 2.0)["status"] == "below_range"
     sn_pp = N.compare(14.0, "deg", N.select(cfg, "classic", "SN_PP"), {}, 2.0)

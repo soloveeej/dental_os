@@ -40,8 +40,10 @@ def test_rotation_measured_along_fh_of_a_tilted_head(cfg, typical):
 
 # TZ §2: mixed dentition — flag, dental measures without interpretation --------------------------
 def test_mixed_dentition_dental_measures_not_interpreted(cfg, typical):
-    out = measure_case(tracing_to_input(typical, sex="M"), cfg)
-    doc = tracing_to_input(typical, sex="M")
+    # the age of an adult stated: the adult norms give a status only then (аудит 17.11, P1-03); the mixed dentition
+    # is what this test is about
+    out = measure_case(tracing_to_input(typical, sex="M", age_years=30), cfg)
+    doc = tracing_to_input(typical, sex="M", age_years=30)
     doc["patient"]["dentition"] = "mixed"
     mixed = measure_case(doc, cfg)
     assert "mixed_dentition" in mixed["flags"] and any("Змінний прикус" in m for m in mixed["messages_uk"])
@@ -64,9 +66,9 @@ def test_unstated_dentition_is_an_explicit_assumption(cfg, typical):
 # TZ §8: versions of code, formats and every config in the result -------------------------------
 def test_versions_block(cfg, typical):
     v = measure_case(tracing_to_input(typical), cfg)["versions"]
-    assert v["code"] and v["output_schema"] == "1.18" and v["input_format"] == "1.0"
+    assert v["code"] and v["output_schema"] == "1.19" and v["input_format"] == "1.0"
     assert v["geometry"] == "1.12" and v["uncertainty"] == "1.4"
-    assert v["analyses"]["steiner"] == "1.0" and v["norms"] == {"classic": "1.0"} and v["report"] == "1.0"
+    assert v["analyses"]["steiner"] == "1.0" and v["norms"] == {"classic": "1.1"} and v["report"] == "1.0"
     assert v["rules"] == {"interpretation": "1.0", "planner_limits": "1.0"} and v["model"] is None
     assert v["config_hash"] == cfg.hash
 

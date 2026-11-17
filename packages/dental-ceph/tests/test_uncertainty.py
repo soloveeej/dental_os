@@ -138,7 +138,7 @@ def test_borderline_status_from_interval(cfg, typical):
     from dentalceph.geometry import primitives as P
 
     pts["A"] = P.rotate(pts["A"] - pts["N"], 6.5) + pts["N"]
-    out = measure_case(tracing_to_input(pts), cfg, sigma_mm=1.0)
+    out = measure_case(tracing_to_input(pts, age_years=30), cfg, sigma_mm=1.0)      # an adult (аудит 17.11, P1-03)
     m = _m(out, "SNA")
     assert m["norm"]["status"] == "borderline"
     assert m["norm"]["z_ci95"][0] < 2.0 < m["norm"]["z_ci95"][1]

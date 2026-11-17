@@ -7,7 +7,11 @@
   x·m, where m is that sample's magnification; unknown m → policy ``no_z`` (default: no z, no
   deviation, no range verdict) or ``assume`` (an interval of m);
 * the same guards apply to every kind of entry: a value measured from a fallback point, a norm marked
-  ``no_z`` (e.g. no source) or a linear norm of unknown magnification is never judged against it.
+  ``no_z`` (e.g. no source) or a linear norm of unknown magnification is never judged against it;
+* the age of the set's population (``population_age_years``; аудит 17.11, P1-03, РЛ-1 а): an entry without its own
+  age band is the norm of patients of that age.  A patient outside it, or of unknown age, still gets the norm, the
+  deviation and z — but no status «норма / ↑ / ↓» (``reference_only``, reason ``norm_population_mismatch`` /
+  ``norm_population_age_unknown``); the block says so in ``population``.
 """
 
 from __future__ import annotations
@@ -22,6 +26,18 @@ class NormChoice:
     selection: str                 # selected | needs_sex | needs_age | no_entry_for_patient | no_norm
     entry: dict | None = None
     meta: dict = field(default_factory=dict)
+    population: dict | None = None      # {"age_years": [lo, hi], "patient": inside | outside | age_unknown}
+
+
+POPULATION_REASONS = {"outside": "norm_population_mismatch", "age_unknown": "norm_population_age_unknown"}
+
+
+def population_match(band, age) -> str:
+    """Where the patient stands against the age of the norm sample, [from, to], both ends included."""
+    lo, hi = band
+    if age is None:
+        return "age_unknown"
+    return "outside" if (lo is not None and age < lo) or (hi is not None and age > hi) else "inside"
 
 
 _META_KEYS = ("source", "population_uk", "verify", "decided", "note_uk", "magnification", "no_z", "alternatives")
@@ -62,7 +78,13 @@ def select(cfg, set_name: str, mid: str, sex=None, age=None) -> NormChoice:
     if full:
         # most specific entry first; check-config forbids two equally specific matching entries
         full.sort(key=lambda e: -((e.get("sex") is not None) + (e.get("age") is not None)))
-        return NormChoice(set_name, mid, "selected", full[0], meta)
+        # аудит 17.11, P1-03: an entry with no age band of its own is the norm of the set's population — whether
+        # the patient belongs to it goes with the choice (an entry with its own band was matched by it above)
+        band = ns.get("population_age_years")
+        pop = None
+        if band is not None and full[0].get("age") is None:
+            pop = {"age_years": [band[0], band[1]], "patient": population_match(band, age)}
+        return NormChoice(set_name, mid, "selected", full[0], meta, pop)
     if "sex" in needs:
         return NormChoice(set_name, mid, "needs_sex", None, meta)
     if "age" in needs:
@@ -92,6 +114,18 @@ def compare(value, unit: str, choice: NormChoice, policy: dict, thr: float | Non
            "entry": choice.entry, "z": None, "z_range": None, "z_ci95": None, "deviation": None,
            "deviation_range": None, "status": "not_compared", "reason": None, "threshold": thr,
            "threshold_confirmed": False}
+    if choice.population is not None:
+        out["population"] = dict(choice.population)
+    # РЛ-1 (а): the norm of another age (or the age not stated) is shown with the deviation and z, but gives no
+    # status — whatever the kind of the entry
+    pop_reason = POPULATION_REASONS.get((choice.population or {}).get("patient"))
+
+    def judged(status: str) -> None:
+        if pop_reason is not None:
+            out["status"], out["reason"] = "reference_only", pop_reason
+        else:
+            out["status"] = status
+
     if choice.selection != "selected":
         out["reason"] = choice.selection
         return out
@@ -134,7 +168,7 @@ def compare(value, unit: str, choice: NormChoice, policy: dict, thr: float | Non
         sts = {_range_status(x, lo, hi) for x in scaled(value)}
         if ci95 is not None:
             sts |= {_range_status(x, lo, hi) for c in ci95 for x in scaled(c)}
-        out["status"] = sts.pop() if len(sts) == 1 else "borderline"
+        judged(sts.pop() if len(sts) == 1 else "borderline")
         return out
 
     ref = e["target"] if "target" in e else e["mean"]
@@ -160,5 +194,5 @@ def compare(value, unit: str, choice: NormChoice, policy: dict, thr: float | Non
         zc = [(x - mean) / sd for c in ci95 for x in scaled(c)]
         out["z_ci95"] = [min(zc), max(zc)]
         sts |= {z_status(z, thr) for z in zc}
-    out["status"] = sts.pop() if len(sts) == 1 else "borderline"
+    judged(sts.pop() if len(sts) == 1 else "borderline")
     return out

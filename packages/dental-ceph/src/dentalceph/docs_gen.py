@@ -127,6 +127,14 @@ def measurements_md(cfg) -> str:
            "Згенеровано з `configs/analyses/*.yaml` і `configs/norms/" + ns + ".yaml` командою `dentalceph docs`.",
            "Формули примітивів — `docs/primitives.md`. Лінія A→B спрямована від A до B.",
            "«Питання» — номер відкритого питання плану, від якого залежить визначення (вимір має `verify`).", ""]
+    band = (cfg.norm_sets.get(ns) or {}).get("population_age_years")
+    if band is not None:
+        lo, hi = band
+        band_uk = (f"від {lo:g} до {hi:g} років" if lo is not None and hi is not None else
+                   f"від {lo:g} років" if lo is not None else f"до {hi:g} років")
+        out[-1:] = [f"Норми набору `{ns}` без власних вікових меж — для пацієнтів віком {band_uk} "
+                    "(`population_age_years`): іншому вікові чи без вказаного віку норму, відхилення й z показано без "
+                    "статусу «норма / ↑ / ↓» (аудит 17.11, P1-03).", ""]
     by_an: dict = {}
     for mid, m in cfg.measurements.items():
         by_an.setdefault(m.analysis, []).append(m)

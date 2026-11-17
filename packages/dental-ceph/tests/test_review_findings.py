@@ -170,7 +170,7 @@ def test_gnathion_thresholds_come_from_config(config_copy, typical):
 
 
 def test_assumptions_list_only_parameters_in_use(cfg, typical):
-    doc = tracing_to_input(typical)
+    doc = tracing_to_input(typical, age_years=30)     # an adult: the threshold of z takes part (аудит 17.11, P1-03)
     doc["patient"]["dentition"] = "permanent"
     plain = measure_case(doc, cfg)
     # one contour everywhere: the predicted doubling (Ж3) uses the unverified h of Po, Or, L6, RP, MT and the premolar
@@ -185,7 +185,7 @@ def test_assumptions_list_only_parameters_in_use(cfg, typical):
         "contours": "assumed"}                    # И4: «coincide» / «not visible» not said — read as one contour
     # … and only while they are in use: own 3D h, deciduous molars for FOP, the contours said
     single = {c: "single" for c, d in cfg.landmarks.items() if d.get("bilateral")}
-    doc = tracing_to_input(typical, fop_variant="other", projection_g=[1.0, 1.0], contours=single)
+    doc = tracing_to_input(typical, fop_variant="other", projection_g=[1.0, 1.0], contours=single, age_years=30)
     doc["patient"]["dentition"] = "permanent"
     doc["fop_teeth"] = {"upper_premolar": "55", "lower_premolar": "85"}
     doc["half_width_mm"] = {c: {"value_mm": 30.0, "source": "dental_ct"} for c in ("Po", "Or", "L6", "RP", "MT", "Ar")}

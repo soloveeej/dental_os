@@ -162,7 +162,7 @@ def test_imager_spacing_without_magnification_is_no_scale(cfg, typical):
 
 # ---------------------------------------------------------------------------- Ж5
 def _no_scale(typical, **image):
-    doc = tracing_to_input(typical)
+    doc = tracing_to_input(typical, age_years=30)     # an adult: the adult norms give a status (аудит 17.11, P1-03)
     doc["scale"] = {"method": "none"}
     doc["image"].update(image)
     return doc

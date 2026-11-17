@@ -513,6 +513,17 @@ def check_config(cfg: Config) -> list[str]:
     if len(defaults) != 1:
         problems.append(f"norms: має бути рівно один набір default: true, маємо {defaults}")
     for set_name, ns in cfg.norm_sets.items():
+        # аудит 17.11, P1-03: the age of the population of the set.  The default set must state it (a norm of adults
+        # went to a child of 9 with a status and no flag); an entry with its own age band is matched by that band
+        band = ns.get("population_age_years")
+        band_ok = (isinstance(band, list) and len(band) == 2 and all(x is None or (_is_num(x) and x >= 0) for x in band)
+                   and any(x is not None for x in band) and (band[0] is None or band[1] is None or band[0] < band[1]))
+        if band is not None and not band_ok:
+            problems.append(f"norms/{set_name}: population_age_years — [від, до] у роках, null — без межі (хоч одна "
+                            "межа — число)")
+        if ns.get("default") and band is None:
+            problems.append(f"norms/{set_name}: набір за замовчуванням має назвати вік своєї популяції — "
+                            "population_age_years: [від, до] (для дорослих — [18, null])")
         pol = (ns.get("policy") or {}).get("linear_unknown_magnification", "no_z")
         if pol not in ("no_z", "assume"):
             problems.append(f"norms/{set_name}: policy.linear_unknown_magnification — no_z або assume")

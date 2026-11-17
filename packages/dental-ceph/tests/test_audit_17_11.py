@@ -166,3 +166,128 @@ def test_p1_02_a_line_that_should_run_down_says_nothing_about_the_side(cfg, typi
     msg = next(m for m in out["messages_uk"] if m.startswith("Лінія N → A"))
     assert "бік профілю" not in msg
     assert out["orientation"]["profile_side_check"] == "consistent"
+
+
+# ---------------------------------------------------------------------------------------------------- P1-03
+# Дорослі норми застосовувалися до дітей без позначки: набір за замовчуванням «Класичні норми, дорослі» не мав
+# вікових меж, і пацієнт 9 років отримував z і статус «норма» за дорослими нормами.  РЛ-1 (а): доросла норма до 18
+# років — без статусу, з позначкою.
+
+VERDICTS = {"normal", "high", "low", "borderline", "in_range", "below_range", "above_range"}
+ADULT = {"age_years": [18.0, None]}
+
+
+@pytest.mark.parametrize("dentition", [None, "mixed", "permanent"])
+def test_p1_03_adult_norms_give_a_child_no_status(cfg, typical, dentition):
+    """Критерій приймання: «вік 9 → немає z з дорослого набору або є позначка norm_population_mismatch» (X4 аудиту —
+    зі змінним прикусом і без нього).  РЛ-1 (а): норму, відхилення й z показано, статусу немає, позначка є — і на
+    справі, і біля кожного числа (norm.population)."""
+    doc = tracing_to_input(typical, sex="M", age_years=9)
+    if dentition:
+        doc["patient"]["dentition"] = dentition
+    out = _valid(measure_case(doc, cfg))
+    assert "norm_population_mismatch" in out["flags"] and "norm_population_age_unknown" not in out["flags"]
+    for mid in ("SNA", "SNB", "ANB", "SN_GoGn", "N_S_Ar"):                 # the five the audit names
+        nb = out["measurements"][mid]["norm"]
+        assert nb["selection"] == "selected" and "mean" in nb["entry"] and "sd" in nb["entry"]     # the norm is shown
+        assert nb["status"] == "reference_only" and nb["reason"] == "norm_population_mismatch"
+        assert nb["population"] == {**ADULT, "patient": "outside"}
+        assert nb["z"] is not None and nb["deviation"] is not None                                 # РЛ-1 (а)
+    assert not [mid for mid, m in out["measurements"].items() if m["norm"]["status"] in VERDICTS]
+    said = [m for m in out["messages_uk"] if "норми набору" in m]
+    assert len(said) == 1 and said[0].startswith("Пацієнтові 9 р.") and "від 18 років" in said[0]
+    assert "без статусу" in said[0]
+    # the threshold of z gave no status — it is not among the parameters that took part
+    assert not any(a["parameter"] == "z_status.normal_within" for a in out["assumptions"])
+
+
+@pytest.mark.parametrize("age, patient, verdicts", [
+    (9.0, "outside", False), (17.99, "outside", False), (18.0, "inside", True), (30.0, "inside", True),
+    (None, "age_unknown", False),
+])
+def test_p1_03_the_age_of_the_population_decides_the_status(config_copy, typical, age, patient, verdicts):
+    """«До 18 років» — без статусу; з 18 — зі статусом; вік не вказано — як до 18, зі своєю позначкою (виправлення
+    знахідки: «вік нижчий за межу чи невідомий»).  Значення z — те саме, що в дорослого: змінюється лише статус."""
+    from dentalceph.config import load_config
+
+    config_copy.edit("norms/classic.yaml", lambda d: d["norms"]["SNA"]["entries"][0].update(mean=92.0))   # z ≈ −2,9
+    cfg_ = load_config(config_copy.root)
+    out = _valid(measure_case(tracing_to_input(typical, sex="F", age_years=age), cfg_))
+    nb = out["measurements"]["SNA"]["norm"]
+    z_adult = (out["measurements"]["SNA"]["value"] - 92.0) / 3.5
+    assert nb["z"] == pytest.approx(z_adult) and z_adult < -2.0
+    assert nb["deviation"] == pytest.approx(out["measurements"]["SNA"]["value"] - 92.0)
+    assert nb["population"] == {**ADULT, "patient": patient}
+    if verdicts:
+        assert nb["status"] == "low" and nb["reason"] is None
+        assert not any(f.startswith("norm_population") for f in out["flags"])
+        assert out["measurements"]["Jarabak_ratio"]["norm"]["status"] in ("in_range", "below_range", "above_range")
+        assert any(a["parameter"] == "z_status.normal_within" for a in out["assumptions"])
+    else:
+        reason = "norm_population_mismatch" if patient == "outside" else "norm_population_age_unknown"
+        assert nb["status"] == "reference_only" and nb["reason"] == reason
+        assert reason in out["flags"] and len([f for f in out["flags"] if f.startswith("norm_population")]) == 1
+        # a norm given as a range gives no «in range / below / above» either
+        jr = out["measurements"]["Jarabak_ratio"]["norm"]
+        assert jr["status"] == "reference_only" and jr["reason"] == reason
+        # a norm that gives no status for another reason keeps that reason; the population is said beside it
+        fma = out["measurements"]["FMA"]["norm"]
+        assert fma["reason"] == "treatment_target_without_sd" and fma["population"]["patient"] == patient
+        assert not [mid for mid, m in out["measurements"].items() if m["norm"]["status"] in VERDICTS]
+    if age is None:
+        said = next(m for m in out["messages_uk"] if "норми набору" in m)
+        assert said.startswith("Вік пацієнта не вказано") and "вкажіть вік" in said
+
+
+def test_p1_03_an_entry_with_its_own_age_band_is_its_own_population(cfg, typical):
+    """Запис з власними межами віку (Li_E: 8,5–9 років і від 18) вибирається за ними, як і досі, — вік популяції
+    набору його не стосується."""
+    from dentalceph import norms as N
+
+    for age, band in ((9.0, [8.5, 9.0]), (30.0, [18.0, None])):
+        ch = N.select(cfg, "classic", "Li_E", "M", age)
+        assert ch.selection == "selected" and ch.entry["age"] == band and ch.population is None
+    assert N.select(cfg, "classic", "Li_E", "M", 12.0).selection == "no_entry_for_patient"
+    assert N.select(cfg, "classic", "Li_E", "M", None).selection == "needs_age"
+    assert N.select(cfg, "classic", "SNA", None, 9.0).population == {**ADULT, "patient": "outside"}
+    assert N.population_match([18.0, None], 18.0) == "inside" and N.population_match([18.0, None], 17.9) == "outside"
+    assert N.population_match([None, 12.0], 12.0) == "inside" and N.population_match([None, 12.0], 12.5) == "outside"
+    assert N.population_match([8.0, 12.0], None) == "age_unknown"
+
+
+def test_p1_03_a_set_without_a_population_age_is_as_before(cfg, typical):
+    """Набір, вибраний вручну, без віку популяції (riedel1952_mixed — вік вибірки не записано, verify) вік не
+    перевіряє: статус є, поля population немає."""
+    out = _valid(measure_case(tracing_to_input(typical, sex="M", age_years=9), cfg, norm_set="riedel1952_mixed"))
+    nb = out["measurements"]["SNB"]["norm"]
+    assert nb["status"] in ("normal", "high", "low") and "population" not in nb
+    assert not any(f.startswith("norm_population") for f in out["flags"])
+
+
+def test_p1_03_check_config_requires_the_population_age_of_the_default_set(cfg, config_copy):
+    """Критерій приймання: «check-config вимагає віку популяції для набору за замовчуванням».  І рішення РЛ-1 (а) —
+    у конфігурації: дорослі — від 18 років."""
+    from dentalceph.config import check_config, load_config
+
+    assert cfg.norm_sets["classic"]["population_age_years"] == [18.0, None] and cfg.norm_sets["classic"]["default"]
+    assert "population_age_years" not in cfg.norm_sets["riedel1952_mixed"]          # not the default set: optional
+    assert check_config(cfg) == []
+    from dentalceph.config import ConfigError
+
+    config_copy.edit("norms/classic.yaml", lambda d: d.pop("population_age_years"))
+    problems = check_config(load_config(config_copy.root, check=False))
+    assert any("norms/classic" in p and "вік своєї популяції" in p for p in problems)
+    with pytest.raises(ConfigError, match="вік своєї популяції"):       # such a configuration does not load at all
+        load_config(config_copy.root)
+    assert main(["--config", str(config_copy.root), "check-config"]) == 1
+    for bad in ([18.0, 12.0], "adult", [None, None], [18.0], [-1.0, None], [True, None]):
+        config_copy.edit("norms/classic.yaml", lambda d, bad=bad: d.update(population_age_years=bad))
+        problems = check_config(load_config(config_copy.root, check=False))
+        assert any("norms/classic: population_age_years" in p for p in problems), bad
+    for good in ([18.0, None], [None, 17.9], [12, 17.9]):
+        config_copy.edit("norms/classic.yaml", lambda d, good=good: d.update(population_age_years=good))
+        assert check_config(load_config(config_copy.root)) == [], good
+    # a set that is not the default one: a wrong band is still a problem
+    config_copy.edit("norms/riedel1952_mixed.yaml", lambda d: d.update(population_age_years=[12.0, 7.0]))
+    assert any("norms/riedel1952_mixed: population_age_years" in p
+               for p in check_config(load_config(config_copy.root, check=False)))

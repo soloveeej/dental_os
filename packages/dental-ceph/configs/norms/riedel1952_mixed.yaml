@@ -3,6 +3,8 @@
 set: riedel1952_mixed
 name_uk: Riedel 1952, змішаний прикус
 population_uk: змішаний прикус (Riedel 1952)
+# Віку вибірки тут не записано (за вторинним джерелом — verify), тож набір, вибраний вручну (--norms), вік пацієнта не
+# перевіряє; для набору за замовчуванням population_age_years обов'язковий (аудит 17.11, P1-03).
 version: "1.0"
 default: false
 policy:

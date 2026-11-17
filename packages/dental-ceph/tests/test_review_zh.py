@@ -105,8 +105,12 @@ def test_nothing_listed_when_the_monte_carlo_did_not_run(cfg, config_copy, typic
     doc = tracing_to_input(typical)
     doc["scale"] = {"method": "none"}
     out = measure_case(doc, cfg)                                  # σ = null: no Monte-Carlo
-    assert {a["parameter"] for a in out["assumptions"]} == {"z_status.normal_within", "pixel_aspect_y_over_x",
-                                                            "dentition"}
+    # the age is not stated: the adult norms give no status (аудит 17.11, P1-03), so the threshold of z did not take
+    # part either
+    assert {a["parameter"] for a in out["assumptions"]} == {"pixel_aspect_y_over_x", "dentition"}
+    adult = measure_case(dict(doc, patient={"age_years": 30}), cfg)
+    assert {a["parameter"] for a in adult["assumptions"]} == {"z_status.normal_within", "pixel_aspect_y_over_x",
+                                                              "dentition"}
     assert not {"central_ray_from_Po_offset", "projection_g_unknown"} & set(out["flags"])
     assert out["uncertainty"]["single_contour_mixture"] is None and out["uncertainty"]["rough_scale"] is None
     # the same case with the Monte-Carlo: no pairs and no mm — the rotation is not estimated, every single contour

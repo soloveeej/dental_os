@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.18"
+   "const": "1.19"
   },
   "module": {
    "type": "object",
@@ -2431,6 +2431,42 @@
       },
       "threshold_confirmed": {
        "type": "boolean"
+      },
+      "population": {
+       "type": "object",
+       "required": [
+        "age_years",
+        "patient"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "age_years": {
+         "type": "array",
+         "minItems": 2,
+         "maxItems": 2,
+         "items": {
+          "type": [
+           "number",
+           "null"
+          ]
+         }
+        },
+        "patient": {
+         "enum": [
+          "inside",
+          "outside",
+          "age_unknown"
+         ]
+        }
+       },
+       "description": "Аудит 17.11, P1-03 (РЛ-1 а): вік популяції набору норм (population_age_years, [від, до] років, обидві межі включно) для запису без власних вікових меж і де щодо нього пацієнт. outside чи age_unknown — норму, відхилення й z показано, але статусу «норма / ↑ / ↓» немає: status reference_only, reason norm_population_mismatch / norm_population_age_unknown (коли статусу немає й з іншої причини — reason каже її, а це поле лишається)"
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Чому немає статусу чи порівняння: вибір запису (needs_sex, needs_age, no_entry_for_patient, no_norm), no_value, fallback_point, no_z_in_config, norm_magnification_unknown, treatment_target_without_sd, no_sd, threshold_not_set, причина «без інтерпретації» (mixed_dentition, metadata_conflict, film_photo_*, head_rotation_over_10_deg), norm_population_mismatch / norm_population_age_unknown (аудит 17.11, P1-03)"
       }
      }
     },
