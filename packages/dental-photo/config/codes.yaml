@@ -1,0 +1,63 @@
+# Code catalog (spec 8.3). The service rejects any code that is not listed here.
+# Texts live in config/i18n/{uk,en}.yaml under the message_key.
+version: 1
+codes:
+  # quality.issues
+  BLUR: {groups: [quality_issue], message_key: qc.blur}
+  EXPOSURE_HIGH: {groups: [quality_issue], message_key: qc.exposure_high}
+  EXPOSURE_LOW: {groups: [quality_issue], message_key: qc.exposure_low}
+  COLOR_CAST: {groups: [quality_issue], message_key: qc.color_cast}
+  SPECULAR_GLARE: {groups: [quality_issue], message_key: qc.specular_glare}
+  SALIVA: {groups: [quality_issue], message_key: qc.saliva}
+  MIRROR_FOG: {groups: [quality_issue], message_key: qc.mirror_fog}
+  MIRROR_EDGE: {groups: [quality_issue], message_key: qc.mirror_edge}
+  FRAMING_POSTERIOR: {groups: [quality_issue], message_key: qc.framing_posterior}
+  FRAMING_FACE: {groups: [quality_issue], message_key: qc.framing_face}
+  HEAD_ROLL: {groups: [quality_issue], message_key: qc.head_roll}
+  HEAD_YAW_PITCH: {groups: [quality_issue], message_key: qc.head_yaw_pitch}
+  HEAD_PITCH_PROFILE: {groups: [quality_issue], message_key: qc.head_pitch_profile}
+  IO_PLANE_TILT: {groups: [quality_issue], message_key: qc.io_plane_tilt}
+  RETRACTION_INCOMPLETE: {groups: [quality_issue], message_key: qc.retraction_incomplete}
+  OBSTRUCTION: {groups: [quality_issue], message_key: qc.obstruction}
+  NOT_IN_OCCLUSION: {groups: [quality_issue], message_key: qc.not_in_occlusion}
+  GLASSES: {groups: [quality_issue], message_key: qc.glasses}
+  HAIR_OCCLUSION: {groups: [quality_issue], message_key: qc.hair_occlusion}
+  LOW_RESOLUTION: {groups: [quality_issue], message_key: qc.low_resolution}
+  WIDE_ANGLE_CLOSE: {groups: [quality_issue], message_key: qc.wide_angle_close}
+  HEAVY_COMPRESSION: {groups: [quality_issue], message_key: qc.heavy_compression}
+  DUPLICATE: {groups: [quality_issue], message_key: qc.duplicate}
+  # undetermined_reason (6.4); also planner blocking reasons
+  LOW_CONFIDENCE: {groups: [undetermined_reason, blocking_reason], message_key: reason.low_confidence}
+  QC_UNUSABLE: {groups: [undetermined_reason, blocking_reason], message_key: reason.qc_unusable}
+  VIEW_MISSING: {groups: [undetermined_reason, blocking_reason], message_key: reason.view_missing}
+  PARITY_UNDETERMINED: {groups: [undetermined_reason, blocking_reason, needs_review], message_key: reason.parity_undetermined}
+  LANDMARK_OCCLUDED: {groups: [undetermined_reason, blocking_reason], message_key: reason.landmark_occluded}
+  NO_REFERENCE_TOOTH: {groups: [undetermined_reason, blocking_reason], message_key: reason.no_reference_tooth}
+  NOT_APPLICABLE_AGE: {groups: [undetermined_reason, blocking_reason], message_key: reason.not_applicable_age}
+  CALIBRATION_REQUIRED: {groups: [undetermined_reason, blocking_reason], message_key: reason.calibration_required}
+  REQUIRES_3D: {groups: [undetermined_reason, blocking_reason], message_key: reason.requires_3d}
+  # planner_inputs[].blocking_reasons only
+  NORM_NOT_VERIFIED: {groups: [blocking_reason, needs_review], message_key: reason.norm_not_verified}
+  HEAD_POSE: {groups: [blocking_reason], message_key: reason.head_pose}
+  # needs_review.reasons
+  VIEW_LOW_CONFIDENCE: {groups: [needs_review], message_key: review.view_low_confidence}
+  FDI_MARGIN_LOW: {groups: [needs_review], message_key: review.fdi_margin_low}
+  # warnings
+  PROTOCOL_INCOMPLETE: {groups: [warning], severity: warning, message_key: warn.protocol_incomplete}
+  SCALE_TRANSFER_POSE: {groups: [warning], severity: warning, message_key: warn.scale_transfer_pose}
+  MIDLINE_REFERENCE_DISAGREE: {groups: [warning], severity: info, message_key: warn.midline_reference_disagree}
+  STL_OCCLUSION_UNVERIFIED: {groups: [warning], severity: warning, message_key: warn.stl_occlusion_unverified}
+  L1_STATE_MISMATCH: {groups: [warning], severity: warning, message_key: warn.l1_state_mismatch}
+  # contradictions (5.7)
+  TOOTH_NOT_IN_STL: {groups: [contradiction, needs_review], severity: high, message_key: contr.tooth_not_in_stl}
+  MIDLINE_PHOTO_SCAN_MISMATCH: {groups: [contradiction], severity: medium, message_key: contr.midline_photo_scan_mismatch}
+  BITE_REGISTRATION_MISMATCH: {groups: [contradiction], severity: medium, message_key: contr.bite_registration_mismatch}
+  OJ_OB_MISMATCH: {groups: [contradiction], severity: low, message_key: contr.oj_ob_mismatch}
+  PHOTO_SCAN_DATE_GAP: {groups: [contradiction], severity: low, message_key: contr.photo_scan_date_gap}
+  SCALE_PLAUSIBILITY: {groups: [contradiction], severity: low, message_key: contr.scale_plausibility}
+  EMBRASURE_CBCT_NOTE: {groups: [contradiction], severity: low, message_key: contr.embrasure_cbct_note}
+  # API Problem.code (7)
+  UNSUPPORTED_MEDIA: {groups: [problem], http: [415], message_key: problem.unsupported_media}
+  QC_UPLOAD_LIMIT: {groups: [problem], http: [413, 429], message_key: problem.qc_upload_limit}
+  USE_REVIEW: {groups: [problem], http: [409], message_key: problem.use_review}
+  REVISION_CONFLICT: {groups: [problem], http: [412], message_key: problem.revision_conflict}

@@ -1,0 +1,14 @@
+# Bibliographic sources of the norm tables (spec 16). `checked` = the value was seen in the primary
+# source ([П] in spec 14) rather than a secondary one ([В]); a norm is used for flags only after a
+# clinician sets `verified: true` on the norm entry itself (profiles.yaml).
+version: 1
+sources:
+  johnston_1999: {citation: "Johnston CD, Burden DJ, Stevenson MR. The influence of dental to facial midline discrepancies on dental attractiveness ratings. Eur J Orthod 1999;21(5):517-522.", doi: 10.1093/ejo/21.5.517, checked: primary}
+  beyer_lindauer_1998: {citation: "Beyer JW, Lindauer SJ. Evaluation of dental midline position. Semin Orthod 1998;4(3):146-152.", doi: 10.1016/s1073-8746(98)80016-9, checked: primary}
+  padwa_1997: {citation: "Padwa BL, Kaiser MO, Kaban LB. Occlusal cant in the frontal plane as a reflection of facial asymmetry. J Oral Maxillofac Surg 1997;55(8):811-816.", doi: 10.1016/s0278-2391(97)90338-4, checked: primary}
+  bergman_1999: {citation: "Bergman RT. AJODO 1999;116(4):373-389.", doi: 10.1016/s0889-5406(99)70222-2, pmid: "10511665", checked: secondary}
+  tjan_1984: {citation: "Tjan AH, Miller GD, The JG. Some esthetic factors in a smile. J Prosthet Dent 1984;51(1):24-28.", doi: 10.1016/s0022-3913(84)80097-9, checked: secondary}
+  statpearls_gingival_display: {citation: "StatPearls. Excessive Gingival Display.", url: "https://www.ncbi.nlm.nih.gov/books/NBK470437/", checked: secondary}
+  sarver_2001: {citation: "Sarver DM. The importance of incisor positioning in the esthetic smile: the smile arc. AJODO 2001;120(2):98-111.", doi: 10.1067/mod.2001.114301, checked: primary}
+  arnett_bergman_1993: {citation: "Arnett GW, Bergman RT. Facial keys to orthodontic diagnosis and treatment planning. Part II. AJODO 1993;103(5):395-411.", doi: 10.1016/s0889-5406(05)81791-3, checked: secondary}
+  legan_burstone_1980: {citation: "Legan HL, Burstone CJ. Soft tissue cephalometric analysis for orthognathic surgery. J Oral Surg 1980;38(10):744-751.", pmid: "6932485", checked: secondary}

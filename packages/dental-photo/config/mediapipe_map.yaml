@@ -1,0 +1,39 @@
+# MediaPipe Face Landmarker (478 points with iris) -> clinical points (spec 5.1).
+# STARTING map, verified: false. Before use in validation, check every entry on annotated images with
+# `photoanalysis eval` (landmark table, rater "mediapipe") and set verified: true per point; points that
+# fail stay with the heatmap refiner or the doctor. Indices follow the canonical face mesh topology;
+# "_r" / "_l" are the PATIENT's sides.
+version: 1
+model_asset: face_landmarker.task   # path resolved from the model registry; never downloaded at runtime
+points:
+  g:      {index: 9,   verified: false, note: "between the eyebrows"}
+  n_s:    {index: 168, verified: false}
+  pu_r:   {index: 468, verified: false, note: "iris centre; requires the iris refinement output"}
+  pu_l:   {index: 473, verified: false}
+  en_r:   {index: 133, verified: false}
+  en_l:   {index: 362, verified: false}
+  ex_r:   {index: 33,  verified: false}
+  ex_l:   {index: 263, verified: false}
+  al_r:   {index: 129, verified: false}
+  al_l:   {index: 358, verified: false}
+  prn:    {index: 1,   verified: false}
+  sn:     {index: 2,   verified: false}
+  ls:     {index: 0,   verified: false}
+  stms:   {index: 13,  verified: false}
+  stmi:   {index: 14,  verified: false}
+  li:     {index: 17,  verified: false}
+  ch_r:   {index: 61,  verified: false}
+  ch_l:   {index: 291, verified: false}
+  pog_s:  {index: 199, verified: false, note: "frontal: centre of the chin"}
+  me_s:   {index: 152, verified: false}
+  go_s_r: {index: 172, verified: false, note: "approximate on frontal views"}
+  go_s_l: {index: 397, verified: false}
+  # Horizontal iris edges (iris refinement output), used only for the scale-plausibility control.
+  ir_r_lat: {index: 469, verified: false, note: "lateral/medial assignment to verify; only the diameter is used"}
+  ir_r_med: {index: 471, verified: false}
+  ir_l_lat: {index: 474, verified: false}
+  ir_l_med: {index: 476, verified: false}
+# Not available from MediaPipe: tr (hairline), t / or_s (profile), ac_* (alar base), b_s.
+# Default sigma (px at 1024-px face crop) until calibrated on validation (spec 10.1: "MediaPipe with
+# calibrated sigma").
+default_sigma_px_at_1024: 6.0

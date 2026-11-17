@@ -1,0 +1,48 @@
+# Orientation and sign conventions (spec 4.3); copied into every result as `conventions`.
+version: 1
+result_conventions:
+  tooth_numbering: FDI
+  image_origin: top_left_px
+  lateral_sign: positive_toward_patient_right
+  patient_frame: RAS
+  frontal_display: patient_right_on_image_left
+  occlusal_upper: incisors_top
+  occlusal_lower: incisors_bottom
+  sagittal_sign: positive_anterior
+  vertical_sign: positive_superior
+  angle_sign: right_hand_about_patient_ras_axes
+
+# On frontal views (EO and IO) the doctor faces the patient: the patient's right is on the image left.
+# Hence a displacement toward the patient's right is a displacement toward smaller image x.
+frontal_patient_right_is_image_left: true
+
+# Profiles are processed as right profiles; left profiles are canonicalised by a horizontal flip and
+# coordinates are mapped back (spec 4.3).
+canonical_profile_side: right
+
+# Prior depths of soft-tissue points in front of the incisor plane, mm (spec 5.2); used to propagate
+# head yaw/pitch into the Monte Carlo CI. [verify] starting values from the spec text.
+depth_prior_mm:
+  g: [5.0, 12.0]
+  n_s: [5.0, 12.0]
+  sn: [5.0, 12.0]
+  stms: [3.0, 8.0]
+  stmi: [3.0, 8.0]
+  pog_s: [0.0, 10.0]
+
+# Typical adult sizes, used ONLY to express head-pose shifts (depth x sin(angle), mm) in the unit of an
+# uncalibrated parameter inside the Monte Carlo CI. They never produce a millimetre value. [verify]
+scale_priors_mm:
+  visible_width_11: 8.6
+  intercanthal_width: 31.0
+  interpupillary_distance: 62.0
+  sn_me_s: 70.0
+# Width/height ratio of the clinical crown of 11, used only for the lip-line category when the crown
+# height is unknown (no STL with L1, no io_frontal_open): P(category) integrates over this prior.
+# Starting values from Sterrett 1999 (clinical crown 0.85-0.86) and Magne 2003 (0.78-0.87). [verify]
+crown_wh_prior_11: {mean: 0.82, sd: 0.06}
+# 1-sigma position error of a point read off a mask boundary (lip border), px at the normalized size.
+mask_border_sigma_px: {doctor: 1.5, model: 3.0}
+# Horizontal visible iris diameter of adults, for the SCALE_PLAUSIBILITY control of L1 only (spec 5.7):
+# millimetres are never computed from the iris. [verify]
+iris_diameter_mm: 11.7

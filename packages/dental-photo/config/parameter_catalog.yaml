@@ -1,0 +1,284 @@
+# Parameter catalog (spec 14): MVP keys. Units: `unit_calibrated` is used only when a calibration
+# whose valid region covers the measured points exists (spec 6.2); otherwise `unit_uncalibrated`.
+# `tolerance` is the error that counts as "correct" for confidence = P(|error| < tolerance) (spec 6.4).
+# `ratio_basis` says what a ratio is relative to.
+version: 1
+# Starting value of the "undetermined" threshold (spec 6.4): below it a parameter is reported as
+# undetermined (LOW_CONFIDENCE). Calibrated per parameter on validation so that accuracy on accepted
+# answers is >= 95 % (spec 11.2); a parameter may override it with `min_confidence`.
+defaults:
+  min_confidence: 0.5
+parameters:
+  smile.midline.upper_to_facial_offset:
+    no: 2
+    stage: mvp
+    views: [eo_frontal_smile, eo_smile_closeup, eo_frontal_lips_apart]
+    qc_groups: [midline]
+    unit_calibrated: mm
+    unit_uncalibrated: ratio
+    ratio_basis: visible_width_11
+    calibration: [stl_tooth_scale, in_frame_reference]
+    reliability_class: reliable
+    side_dependent: true
+    tolerance: {mm: 0.5, ratio: 0.06}
+    method: {id: midline_offset_chin_free_line, version: 1.1.0}
+    sign: "+ toward the patient's right"
+    planner_key: target.upper_midline_shift
+  smile.midline.lower_to_facial_offset:
+    no: 71
+    stage: mvp
+    views: [eo_frontal_lips_apart, eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [midline]
+    unit_calibrated: mm
+    unit_uncalibrated: ratio
+    ratio_basis: visible_width_11
+    calibration: [stl_tooth_scale, in_frame_reference]
+    reliability_class: indicative
+    side_dependent: true
+    tolerance: {mm: 0.5, ratio: 0.06}
+    method: {id: lower_midline_offset_chin_free_line, version: 1.0.0}
+    sign: "+ toward the patient's right"
+    planner_key: info.lower_midline_to_facial
+  occlusion.midline.lower_to_upper_offset:
+    no: 46
+    stage: mvp
+    views: [io_frontal_occlusion]
+    qc_groups: [midline]
+    unit_calibrated: mm
+    unit_uncalibrated: ratio
+    ratio_basis: visible_width_11
+    calibration: [stl_tooth_scale]
+    reliability_class: reliable
+    side_dependent: true
+    tolerance: {mm: 0.5, ratio: 0.06}
+    method: {id: lower_to_upper_midline_io, version: 1.0.0}
+    sign: "+ lower midline toward the patient's right of the upper"
+    planner_key: target.lower_midline_shift
+  smile.midline.angulation:
+    no: 3
+    stage: mvp
+    views: [eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [midline]
+    unit_calibrated: deg
+    unit_uncalibrated: deg
+    reliability_class: reliable
+    side_dependent: true
+    tolerance: {deg: 1.0}
+    method: {id: midline_angulation, version: 1.0.0}
+    sign: "+ gingival end deviated toward the patient's right"
+  smile.occlusal_cant.interpupillary:
+    no: 4
+    stage: mvp
+    views: [eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [smile]
+    unit_calibrated: deg
+    unit_uncalibrated: deg
+    reliability_class: reliable
+    side_dependent: true
+    tolerance: {deg: 1.0}
+    method: {id: occlusal_cant_interpupillary, version: 1.0.0}
+    sign: "+ patient's right side lower"
+    planner_key: constraint.occlusal_cant
+  smile.commissure_cant:
+    no: 5
+    stage: mvp
+    views: [eo_frontal_smile, eo_frontal_rest, eo_frontal_lips_apart]
+    qc_groups: [smile, face_frontal]
+    unit_calibrated: deg
+    unit_uncalibrated: deg
+    reliability_class: reliable
+    side_dependent: true
+    tolerance: {deg: 1.0}
+    method: {id: commissure_cant_interpupillary, version: 1.0.0}
+    sign: "+ patient's right side lower"
+  rest.incisor_display:
+    no: 14
+    stage: mvp
+    views: [eo_frontal_lips_apart]
+    qc_groups: [face_frontal]
+    unit_calibrated: mm
+    unit_uncalibrated: ratio
+    ratio_basis: intercanthal_width
+    calibration: [scale_transfer, in_frame_reference]
+    reliability_class: reliable
+    side_dependent: false
+    tolerance: {mm: 0.5, ratio: 0.017}
+    method: {id: incisor_display_rest, version: 1.0.0}
+    sign: "+ incisors visible below the upper lip"
+    planner_key: target.incisal_edge_vertical
+  smile.incisor_display_ratio:
+    no: 15
+    stage: mvp
+    views: [eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [smile]
+    unit_calibrated: ratio
+    unit_uncalibrated: ratio
+    ratio_basis: crown_height_11
+    calibration: [stl_tooth_scale]
+    reliability_class: reliable
+    side_dependent: false
+    tolerance: {ratio: 0.06}
+    method: {id: incisor_display_smile_ratio, version: 1.0.0}
+    sign: "share of the clinical crown of 11 visible on smile"
+  smile.lip_line:
+    no: 16
+    stage: mvp
+    views: [eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [smile]
+    unit_calibrated: category
+    unit_uncalibrated: category
+    categories: [high, average, low]
+    reliability_class: reliable
+    side_dependent: false
+    method: {id: lip_line_tjan, version: 1.0.0}
+  smile.gingival_display:
+    no: 17
+    stage: mvp
+    per_fdi: [13, 12, 11, 21, 22, 23]
+    views: [eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [gingival]
+    unit_calibrated: mm
+    unit_uncalibrated: ratio
+    ratio_basis: visible_width_11
+    calibration: [stl_tooth_scale, in_frame_reference]
+    reliability_class: reliable
+    side_dependent: true   # per-FDI attribution (13 vs 23, 11 vs 21) flips on a mirrored photo
+    tolerance: {mm: 0.5, ratio: 0.06}
+    method: {id: gingival_display_lip_to_zenith, version: 1.0.0}
+    sign: "+ gingiva visible above the zenith"
+    planner_key: constraint.gingival_display
+  smile.arc:
+    no: 18
+    stage: mvp
+    views: [eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [smile]
+    unit_calibrated: category
+    unit_uncalibrated: category
+    categories: [consonant, flat, reverse, non_consonant]
+    reliability_class: reliable
+    side_dependent: false
+    method: {id: smile_arc_sag_ratio, version: 1.1.0}
+    planner_key: target.smile_arc
+  smile.arc.sag_ratio:
+    no: 18
+    stage: mvp
+    views: [eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [smile]
+    unit_calibrated: ratio
+    unit_uncalibrated: ratio
+    ratio_basis: lower_lip_sag
+    reliability_class: reliable
+    side_dependent: false
+    tolerance: {ratio: 0.15}
+    method: {id: smile_arc_sag_ratio, version: 1.1.0}
+  smile.incisal_lower_lip_contact:
+    no: 19
+    stage: mvp
+    views: [eo_frontal_smile, eo_smile_closeup]
+    qc_groups: [smile]
+    unit_calibrated: category
+    unit_uncalibrated: category
+    categories: [touching, not_touching, covered]
+    reliability_class: reliable
+    side_dependent: false
+    method: {id: incisal_lower_lip_contact, version: 1.0.0}
+  face.thirds:
+    no: 6
+    stage: mvp
+    views: [eo_frontal_rest]
+    qc_groups: [face_frontal]
+    unit_calibrated: ratio
+    unit_uncalibrated: ratio
+    ratio_basis: "tr-g : g-sn"
+    reliability_class: indicative
+    side_dependent: false
+    tolerance: {ratio: 0.05}
+    method: {id: facial_thirds, version: 1.0.0}
+  face.middle_to_lower_third:
+    no: 7
+    stage: mvp
+    views: [eo_frontal_rest, eo_frontal_lips_apart]
+    qc_groups: [face_frontal]
+    unit_calibrated: ratio
+    unit_uncalibrated: ratio
+    ratio_basis: "g-sn : sn-me_s"
+    reliability_class: reliable
+    side_dependent: false
+    tolerance: {ratio: 0.05}
+    method: {id: middle_to_lower_third, version: 1.0.0}
+  face.lower_third_proportion:
+    no: 8
+    stage: mvp
+    views: [eo_frontal_lips_apart, eo_frontal_rest]
+    qc_groups: [face_frontal]
+    unit_calibrated: ratio
+    unit_uncalibrated: ratio
+    ratio_basis: "sn-stms : stmi-me_s"
+    reliability_class: reliable
+    side_dependent: false
+    tolerance: {ratio: 0.05}
+    method: {id: lower_third_proportion, version: 1.0.0}
+  face.symmetry_index:
+    no: 9
+    stage: mvp
+    views: [eo_frontal_rest]
+    qc_groups: [face_frontal]
+    unit_calibrated: ratio
+    unit_uncalibrated: ratio
+    ratio_basis: interpupillary_distance
+    reliability_class: indicative
+    side_dependent: false
+    tolerance: {ratio: 0.02}
+    method: {id: facial_symmetry_index, version: 1.0.0}
+  face.chin_deviation:
+    no: 10
+    stage: mvp
+    views: [eo_frontal_rest, eo_frontal_lips_apart]
+    qc_groups: [face_frontal]
+    unit_calibrated: mm
+    unit_uncalibrated: ratio
+    ratio_basis: interpupillary_distance
+    calibration: [scale_transfer, in_frame_reference]
+    reliability_class: indicative
+    side_dependent: true
+    tolerance: {mm: 1.0, ratio: 0.016}
+    method: {id: chin_deviation_chin_free_line, version: 1.0.0}
+    sign: "+ chin toward the patient's right"
+  rest.upper_lip_length:
+    no: 11
+    stage: mvp
+    views: [eo_frontal_lips_apart]
+    qc_groups: [face_frontal]
+    unit_calibrated: mm
+    unit_uncalibrated: ratio
+    ratio_basis: "sn-me_s"
+    calibration: [scale_transfer, in_frame_reference]
+    reliability_class: indicative
+    side_dependent: false
+    tolerance: {mm: 1.0, ratio: 0.015}
+    method: {id: upper_lip_length, version: 1.0.0}
+  rest.interlabial_gap:
+    no: 12
+    stage: mvp
+    views: [eo_frontal_lips_apart]
+    qc_groups: [face_frontal]
+    unit_calibrated: mm
+    unit_uncalibrated: ratio
+    ratio_basis: "sn-me_s"
+    calibration: [scale_transfer, in_frame_reference]
+    reliability_class: indicative
+    side_dependent: false
+    tolerance: {mm: 0.5, ratio: 0.008}
+    method: {id: interlabial_gap, version: 1.0.0}
+
+# Planner inputs (spec 6.5): role, semantics, frame and the conditions for `usable: true`.
+# requires_mm: only a calibrated value is usable; pose: head-pose limits on every source image;
+# requires_verified_norm: block 3 derives the target from the norm, so the norm must be verified.
+planner_inputs:
+  target.upper_midline_shift: {role: target, semantics: measured_deviation, frame: patient_ras, requires_mm: true, pose: {max_abs_yaw_deg: 3.0}}
+  target.lower_midline_shift: {role: target, semantics: measured_deviation, frame: patient_ras, requires_mm: true}
+  info.lower_midline_to_facial: {role: info, semantics: measured_deviation, frame: patient_ras, requires_mm: true, pose: {max_abs_yaw_deg: 3.0}}
+  target.incisal_edge_vertical: {role: target, semantics: measured_value, frame: none, requires_mm: true, pose: {max_abs_pitch_deg: 5.0}, requires_verified_norm: true}
+  target.smile_arc: {role: target, semantics: measured_category, frame: none}
+  constraint.occlusal_cant: {role: constraint, semantics: measured_value, frame: patient_ras}
+  constraint.gingival_display: {role: constraint, semantics: measured_value, frame: none, requires_mm: true}

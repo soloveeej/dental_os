@@ -1,0 +1,26 @@
+# Norm profiles (spec 14). EVERY entry ships with verified: false: a norm produces an in/out-of-norm
+# flag only after a clinician has checked it against the source and set verified: true (spec 6.2).
+# Values are copied from the spec's parameter table; one-sided limits use null.
+version: 1
+profiles:
+  adult_eu_v1:
+    population: european
+    age_years: [18, 120]
+    sex: any
+    entries:
+      smile.midline.upper_to_facial_offset: {kind: interval, low: -2.0, high: 2.0, unit: mm, source_id: johnston_1999, verified: false, note_key: norm.midline.perception}
+      smile.occlusal_cant.interpupillary: {kind: interval, low: -4.0, high: 4.0, unit: deg, source_id: padwa_1997, verified: false, note_key: norm.cant.perception}
+      rest.incisor_display: {kind: interval, low: 1.0, high: 5.0, unit: mm, source_id: bergman_1999, verified: false, note_key: norm.incisor_display.age_sex}
+      smile.incisor_display_ratio: {kind: interval, low: 0.75, high: 1.0, unit: ratio, source_id: tjan_1984, verified: false, note_key: null}
+      smile.gingival_display: {kind: interval, low: 1.0, high: 2.0, unit: mm, source_id: statpearls_gingival_display, verified: false, note_key: norm.gingival_display.author_dependent}
+      smile.arc: {kind: categorical, categories: [consonant], unit: category, source_id: sarver_2001, verified: false, note_key: null}
+      rest.upper_lip_length: {kind: interval, low: 19.0, high: 22.0, unit: mm, source_id: arnett_bergman_1993, verified: false, note_key: null}
+      rest.interlabial_gap: {kind: interval, low: 1.0, high: 5.0, unit: mm, source_id: arnett_bergman_1993, verified: false, note_key: null}
+  adult_eu_female_v1:
+    inherits: adult_eu_v1
+    sex: female
+    entries: {}
+  adult_eu_male_v1:
+    inherits: adult_eu_v1
+    sex: male
+    entries: {}

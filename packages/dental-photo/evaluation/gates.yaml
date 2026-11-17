@@ -1,0 +1,879 @@
+# Acceptance gates of the photo-analysis module (specification section 11.2).
+#
+# Read by photoanalysis.evaluation.gates.load_gates(path, stage). How gates are judged and
+# how the input tables look is described in evaluation/README.md.
+#
+# Format of a gate:
+#   id         unique result name (expanded results are named id[class] / id[key])
+#   component  report section
+#   type       evaluator (classification, segmentation, detection, fdi, landmark_mre,
+#              landmark_sdr, landmark_width, continuous_icc, continuous_loa, head_pose,
+#              categorical_kappa, categorical_binary, scale, registration, abstention,
+#              ece, latency, protocol_patients, protocol_manifest, protocol_inter_expert)
+#   metric     what the evaluator computes (default: the type)
+#   op         ">=" (default), "<=", ">" or "<"; the point estimate must satisfy it
+#   threshold  a number, a relative threshold {ceiling: <inter-expert value>, factor: x},
+#              or a stage map {mvp: ..., v1: ..., v2: ...}. A gate applies from the first
+#              stage of its threshold map (or from `since`); a later stage inherits the
+#              value of the latest earlier stage.
+#   unit       display unit (proportion, mm, px, deg, s, count, or empty)
+#   required   false = reported only, never judged
+#   any other key is a parameter of the evaluator; any parameter may be a stage map too.
+#   Continuous keys may carry the unit they are judged in (`key:unit`, default `value_unit`).
+#
+# The inter-expert ceilings (face_landmarks_mre_px, profile_landmarks_mre_px,
+# categorical_kappa, continuous_loa_abs) come from the run config or are computed from the
+# rater columns of the evaluated split.
+
+version: 1
+
+anchors:
+  view_classes: &view_classes
+    - eo_frontal_rest
+    - eo_frontal_lips_apart
+    - eo_frontal_smile
+    - eo_smile_closeup
+    - eo_oblique_smile
+    - eo_profile_rest
+    - eo_profile_smile
+    - io_frontal_occlusion
+    - io_frontal_open
+    - io_buccal
+    - io_occlusal
+    - io_overjet
+    - other_dental
+    - non_dental
+  # key:unit = the unit the gate judges (mm keys are reported as a ratio when uncalibrated,
+  # config/parameter_catalog.yaml); values in other units are reported only
+  exposure_keys: &exposure_keys
+    - rest.incisor_display:mm
+    - smile.incisor_display_ratio:ratio
+    - smile.gingival_display:mm
+  midline_keys: &midline_keys
+    - smile.midline.upper_to_facial_offset
+    - smile.midline.lower_to_facial_offset
+    - occlusion.midline.lower_to_upper_offset
+  cant_keys: &cant_keys
+    - smile.occlusal_cant.interpupillary
+    - smile.commissure_cant
+  # midline and exposure values in mm, for the head-pose robustness test
+  head_pose_keys: &head_pose_keys
+    - rest.incisor_display
+    - smile.gingival_display
+    - smile.midline.upper_to_facial_offset
+    - smile.midline.lower_to_facial_offset
+    - occlusion.midline.lower_to_upper_offset
+  # v1: profile angles and overjet / overbite ratios
+  continuous_v1_keys: &continuous_v1_keys
+    - "profile.*"
+    - "occlusion.overjet*"
+    - "occlusion.overbite*"
+
+defaults:
+  # costly error rates: upper bound of the 95% Clopper-Pearson CI <= cp_factor x error threshold
+  cp_factor: {mvp: 3.0, v1: 1.5}
+  # every ICC gate: lower bound of the F-based 95% CI
+  icc_ci_lower: 0.75
+  # subgroups with n >= subgroup_min_n may not be worse than overall by more than the tolerance
+  subgroup_min_n: 20
+  subgroup_rel_tolerance: 0.20
+  # "undetermined" predictions count as errors unless a gate says `undetermined: exclude`
+  undetermined: error
+  ece_bins: 15
+
+gates:
+  # ------------------------------------------------------------------ protocol (11.1)
+  - id: protocol.test_patients
+    component: protocol
+    type: protocol_patients
+    metric: n_patients
+    title: Patients in the frozen test set
+    threshold: {mvp: 30, v1: 60}
+    unit: count
+    spec_ref: "11.1"
+
+  - id: protocol.frozen_manifest
+    component: protocol
+    type: protocol_manifest
+    metric: manifest_problems
+    title: Frozen test images match their SHA-256 manifest and every test row is in it
+    op: "<="
+    threshold: 0
+    unit: count
+    spec_ref: "11.1"
+
+  - id: protocol.inter_expert_subset
+    component: protocol
+    type: protocol_inter_expert
+    metric: double_annotated_share
+    title: Share of test items annotated independently by two doctors (and >= 10 patients)
+    threshold: 0.30
+    min_patients: 10
+    unit: proportion
+    spec_ref: "11.1"
+
+  # ------------------------------------------------------------------ 1. view classifier
+  - id: view.accuracy
+    component: view_classifier
+    type: classification
+    task: view
+    metric: accuracy
+    title: View classifier accuracy (14 classes)
+    threshold: 0.98
+    cp_rule: true
+    classes: *view_classes
+    confusion_matrix: true
+    mutual_confusion: [eo_frontal_rest, eo_frontal_lips_apart]
+    unit: proportion
+    spec_ref: "11.2 #1"
+
+  - id: view.min_class_recall
+    component: view_classifier
+    type: classification
+    task: view
+    metric: min_class_recall
+    title: Recall of every view class
+    threshold: 0.95
+    classes: *view_classes
+    unit: proportion
+    spec_ref: "11.2 #1"
+
+  - id: view.recall.eo_frontal_rest
+    component: view_classifier
+    type: classification
+    task: view
+    metric: class_recall
+    class: eo_frontal_rest
+    title: Recall of eo_frontal_rest
+    threshold: 0.95
+    mutual_confusion: [eo_frontal_rest, eo_frontal_lips_apart]
+    unit: proportion
+    spec_ref: "11.2 #1"
+
+  - id: view.recall.eo_frontal_lips_apart
+    component: view_classifier
+    type: classification
+    task: view
+    metric: class_recall
+    class: eo_frontal_lips_apart
+    title: Recall of eo_frontal_lips_apart
+    threshold: 0.95
+    mutual_confusion: [eo_frontal_rest, eo_frontal_lips_apart]
+    unit: proportion
+    spec_ref: "11.2 #1"
+
+  # ------------------------------------------------------------------ 2. rotation
+  - id: rotation.accuracy
+    component: rotation
+    type: classification
+    task: rotation
+    metric: accuracy
+    title: Rotation (0/90/180/270) accuracy
+    threshold: 0.995
+    cp_rule: true
+    confusion_matrix: true
+    unit: proportion
+    spec_ref: "11.2 #2"
+
+  # ------------------------------------------------------------------ 3. visible side
+  - id: visible_side.accuracy
+    component: visible_side
+    type: classification
+    task: visible_side
+    metric: accuracy
+    title: Visible side accuracy
+    threshold: 0.99
+    confusion_matrix: true
+    unit: proportion
+    spec_ref: "11.2 #3"
+
+  # ------------------------------------------------------------------ 4. parity
+  - id: parity.with_stl.error_rate
+    component: parity
+    type: classification
+    task: parity
+    metric: error_rate
+    title: Parity error rate among accepted decisions, cases with STL (originals and mirrors)
+    op: "<="
+    threshold: 0.01
+    undetermined: exclude
+    cp_rule: true
+    coverage_min: 0.90
+    mirror_check: true
+    filter: {has_stl: 1}
+    unit: proportion
+    spec_ref: "11.2 #4"
+
+  - id: parity.without_stl.error_rate
+    component: parity
+    type: classification
+    task: parity
+    metric: error_rate
+    title: Parity error rate among accepted decisions, cases without STL (coverage reported only)
+    op: "<="
+    threshold: 0.01
+    undetermined: exclude
+    cp_rule: true
+    report_coverage: true
+    mirror_check: true
+    filter: {has_stl: 0}
+    unit: proportion
+    spec_ref: "11.2 #4"
+
+  # ------------------------------------------------------------------ 5. QC unusable
+  - id: qc.unusable.sensitivity
+    component: quality_control
+    type: classification
+    task: qc_unusable
+    metric: sensitivity
+    positive: "1"
+    title: QC "unusable" vs doctor, sensitivity
+    threshold: 0.90
+    unit: proportion
+    spec_ref: "11.2 #5"
+
+  - id: qc.unusable.specificity
+    component: quality_control
+    type: classification
+    task: qc_unusable
+    metric: specificity
+    positive: "1"
+    title: QC "unusable" vs doctor, specificity
+    threshold: 0.80
+    unit: proportion
+    spec_ref: "11.2 #5"
+
+  # ------------------------------------------------------------------ 6. QC problems
+  - id: qc.issue.f1
+    component: quality_control
+    type: classification
+    tasks: ["qc_issue:BLUR", "qc_issue:SPECULAR_GLARE", "qc_issue:FRAMING_POSTERIOR", "qc_issue:FRAMING_FACE"]
+    metric: f1
+    positive: "1"
+    title: F1 of individual QC problems
+    threshold: 0.70
+    unit: proportion
+    spec_ref: "11.2 #6"
+
+  # ------------------------------------------------------------------ 7. semantic masks
+  - id: masks.dice
+    component: semantic_masks
+    type: segmentation
+    metric: dice
+    classes: [teeth_region, lip_upper, lip_lower]
+    aggregate: mean
+    title: Dice per class (mean over images)
+    threshold: 0.90
+    unit: proportion
+    spec_ref: "11.2 #7"
+
+  - id: masks.dice_gingiva
+    component: semantic_masks
+    type: segmentation
+    metric: dice
+    classes: gingiva
+    aggregate: mean
+    title: Dice of gingiva (mean over images)
+    threshold: 0.80
+    unit: proportion
+    spec_ref: "11.2 #7"
+
+  - id: masks.detection_f1
+    component: semantic_masks
+    type: detection
+    metric: f1
+    classes: [tongue, finger, retractor, mirror_edge]
+    title: Detection F1 per class
+    threshold: 0.80
+    unit: proportion
+    spec_ref: "11.2 #7"
+
+  # ------------------------------------------------------------------ 8. contact points
+  - id: contact_points.width_rel_error.median
+    component: contact_points
+    type: landmark_width
+    statistic: median
+    pairs: {"11": [cp_12_11, cp_11_21], "21": [cp_11_21, cp_21_22]}
+    distance: euclidean
+    title: Relative error of the visible width of 11 and 21, median
+    op: "<="
+    threshold: 0.02
+    unit: proportion
+    spec_ref: "11.2 #8"
+
+  - id: contact_points.width_rel_error.p95
+    component: contact_points
+    type: landmark_width
+    statistic: p95
+    pairs: {"11": [cp_12_11, cp_11_21], "21": [cp_11_21, cp_21_22]}
+    distance: euclidean
+    title: Relative error of the visible width of 11 and 21, 95th percentile
+    op: "<="
+    threshold: 0.04
+    unit: proportion
+    spec_ref: "11.2 #8"
+
+  # ------------------------------------------------------------------ 9. facial landmarks
+  - id: face_landmarks.mre_px
+    component: facial_landmarks
+    type: landmark_mre
+    landmark_set: face
+    error_unit: px_crop
+    title: MRE on the 512-px crop vs 1.2 x inter-expert MRE
+    op: "<="
+    threshold: {ceiling: face_landmarks_mre_px, factor: 1.2}
+    unit: px
+    spec_ref: "11.2 #9"
+
+  - id: face_landmarks.nme
+    component: facial_landmarks
+    type: landmark_mre
+    landmark_set: face
+    error_unit: nme
+    title: NME normalised by the interpupillary distance
+    op: "<="
+    required: false
+    unit: ""
+    spec_ref: "11.2 #9"
+
+  - id: face_landmarks.mre_mm.crisp
+    component: facial_landmarks
+    type: landmark_mre
+    landmark_set: face
+    names: [pu_r, pu_l, ch_r, ch_l, sn, sto]
+    error_unit: mm
+    title: MRE in mm of crisp points, images with an in-frame scale reference
+    op: "<="
+    threshold: 1.0
+    unit: mm
+    spec_ref: "11.2 #9"
+
+  - id: face_landmarks.mre_mm.soft
+    component: facial_landmarks
+    type: landmark_mre
+    landmark_set: face
+    names: [g, pog_s, me_s]
+    error_unit: mm
+    title: MRE in mm of g, pog_s, me_s, images with an in-frame scale reference
+    op: "<="
+    threshold: 2.0
+    unit: mm
+    spec_ref: "11.2 #9"
+
+  - id: face_landmarks.sdr_2mm
+    component: facial_landmarks
+    type: landmark_sdr
+    landmark_set: face
+    radius_mm: 2.0
+    title: SDR at 2 mm (error < 2 mm)
+    threshold: 0.85
+    unit: proportion
+    spec_ref: "11.2 #9"
+
+  - id: face_landmarks.sdr_3mm
+    component: facial_landmarks
+    type: landmark_sdr
+    landmark_set: face
+    radius_mm: 3.0
+    title: SDR at 3 mm
+    threshold: 0.93
+    unit: proportion
+    spec_ref: "11.2 #9"
+
+  - id: face_landmarks.sdr_4mm
+    component: facial_landmarks
+    type: landmark_sdr
+    landmark_set: face
+    radius_mm: 4.0
+    title: SDR at 4 mm
+    threshold: 0.97
+    unit: proportion
+    spec_ref: "11.2 #9"
+
+  # ------------------------------------------------------------------ 10. dental points
+  - id: dental_points.mre_px
+    component: dental_points
+    type: landmark_mre
+    landmark_set: dental
+    names: ["ie_*", "um_*", "lm_*", "gz_*"]
+    error_unit: px_image
+    title: MRE of dental points in image px
+    op: "<="
+    required: false
+    unit: px
+    spec_ref: "11.2 #10"
+
+  - id: dental_points.mre_mm.ie_um
+    component: dental_points
+    type: landmark_mre
+    landmark_set: dental
+    names: ["ie_*", "um_*"]
+    error_unit: mm
+    title: MRE in mm of incisal edge and upper midline points
+    op: "<="
+    threshold: 0.4
+    unit: mm
+    spec_ref: "11.2 #10"
+
+  - id: dental_points.mre_mm.gz
+    component: dental_points
+    type: landmark_mre
+    landmark_set: dental
+    names: ["gz_*"]
+    error_unit: mm
+    title: MRE in mm of gingival zenith points
+    op: "<="
+    threshold: 0.6
+    unit: mm
+    spec_ref: "11.2 #10"
+
+  - id: dental_points.sdr_0_5mm
+    component: dental_points
+    type: landmark_sdr
+    landmark_set: dental
+    names: ["ie_*", "um_*", "lm_*", "gz_*"]
+    radius_mm: 0.5
+    title: SDR at 0.5 mm
+    required: false
+    unit: proportion
+    spec_ref: "11.2 #10"
+
+  - id: dental_points.sdr_1mm
+    component: dental_points
+    type: landmark_sdr
+    landmark_set: dental
+    names: ["ie_*", "um_*", "lm_*", "gz_*"]
+    radius_mm: 1.0
+    title: SDR at 1 mm
+    threshold: 0.95
+    unit: proportion
+    spec_ref: "11.2 #10"
+
+  # ------------------------------------------------------------------ 11. continuous MVP parameters
+  - id: continuous.exposures.icc
+    component: continuous_parameters
+    type: continuous_icc
+    keys: *exposure_keys
+    title: ICC(2,1) model vs doctor, exposures
+    threshold: 0.90
+    unit: ""
+    spec_ref: "11.2 #11"
+
+  - id: continuous.exposures.loa
+    component: continuous_parameters
+    type: continuous_loa
+    keys: *exposure_keys
+    value_unit: mm
+    title: Bland-Altman limits of agreement within +-0.75 mm, exposures
+    op: "<="
+    threshold: 0.75
+    unit: mm
+    spec_ref: "11.2 #11"
+
+  - id: continuous.midline.icc
+    component: continuous_parameters
+    type: continuous_icc
+    keys: *midline_keys
+    value_unit: mm
+    title: ICC(2,1) model vs doctor, midlines
+    threshold: 0.85
+    unit: ""
+    spec_ref: "11.2 #11"
+
+  - id: continuous.midline.loa
+    component: continuous_parameters
+    type: continuous_loa
+    keys: *midline_keys
+    value_unit: mm
+    title: Limits of agreement within +-1.0 mm, midlines
+    op: "<="
+    threshold: 1.0
+    unit: mm
+    spec_ref: "11.2 #11"
+
+  - id: continuous.cant.icc
+    component: continuous_parameters
+    type: continuous_icc
+    keys: *cant_keys
+    value_unit: deg
+    title: ICC(2,1) model vs doctor, cants
+    threshold: 0.80
+    unit: ""
+    spec_ref: "11.2 #11"
+
+  - id: continuous.cant.loa
+    component: continuous_parameters
+    type: continuous_loa
+    keys: *cant_keys
+    value_unit: deg
+    title: Limits of agreement within +-1.5 deg, cants
+    op: "<="
+    threshold: 1.5
+    unit: deg
+    spec_ref: "11.2 #11"
+
+  # ------------------------------------------------------------------ 12. head-pose robustness
+  - id: head_pose.max_abs_dev
+    component: head_pose_robustness
+    type: head_pose
+    metric: max_abs_dev
+    keys: *head_pose_keys
+    value_unit: mm
+    yaw_max: 3
+    pitch_max: 5
+    min_persons: 10
+    quantile: 1.0
+    subgroups: false
+    title: Posed values (|yaw| <= 3, |pitch| <= 5 deg) within +-0.5 mm of the frontal value
+    op: "<="
+    threshold: 0.5
+    unit: mm
+    spec_ref: "11.2 #12"
+
+  - id: head_pose.ci95_coverage
+    component: head_pose_robustness
+    type: head_pose
+    metric: ci95_coverage
+    keys: *head_pose_keys
+    value_unit: mm
+    yaw_max: 3
+    pitch_max: 5
+    min_persons: 10
+    title: Share of posed values whose predicted CI95 contains the frontal value
+    threshold: 0.90
+    unit: proportion
+    spec_ref: "11.2 #12"
+
+  # ------------------------------------------------------------------ 13. categorical parameters
+  - id: categorical.kappa
+    component: categorical_parameters
+    type: categorical_kappa
+    keys: ["*"]
+    ordinal_weights: linear
+    relative: {ceiling: categorical_kappa, factor: 0.9}
+    title: Cohen's kappa model vs doctor (linear-weighted for ordinal keys)
+    threshold: 0.60
+    unit: ""
+    spec_ref: "11.2 #13"
+
+  - id: categorical.crossbite_open_bite.sensitivity
+    component: categorical_parameters
+    type: categorical_binary
+    metric: sensitivity
+    keys: ["*crossbite*", "*open_bite*"]
+    negative_values: [absent, none, "no", "0", "false"]
+    title: Crossbite and open bite, sensitivity
+    threshold: {v1: 0.90}
+    unit: proportion
+    spec_ref: "11.2 #13 (v1)"
+
+  - id: categorical.crossbite_open_bite.specificity
+    component: categorical_parameters
+    type: categorical_binary
+    metric: specificity
+    keys: ["*crossbite*", "*open_bite*"]
+    negative_values: [absent, none, "no", "0", "false"]
+    title: Crossbite and open bite, specificity
+    threshold: {v1: 0.90}
+    unit: proportion
+    spec_ref: "11.2 #13 (v1)"
+
+  # ------------------------------------------------------------------ 14. profile landmarks (v1)
+  - id: profile_landmarks.mre_px
+    component: profile_landmarks
+    type: landmark_mre
+    landmark_set: profile
+    error_unit: px_crop
+    title: Profile MRE on the 512-px crop vs 1.2 x inter-expert MRE
+    op: "<="
+    threshold: {v1: {ceiling: profile_landmarks_mre_px, factor: 1.2}}
+    unit: px
+    spec_ref: "11.2 #14 (v1)"
+
+  - id: profile_landmarks.nme
+    component: profile_landmarks
+    type: landmark_mre
+    landmark_set: profile
+    error_unit: nme
+    since: v1
+    title: Profile NME normalised by the sn-pog_s distance
+    op: "<="
+    required: false
+    unit: ""
+    spec_ref: "11.2 #14 (v1)"
+
+  # ------------------------------------------------------------------ 15. continuous v1 parameters
+  - id: continuous_v1.icc
+    component: continuous_parameters_v1
+    type: continuous_icc
+    keys: *continuous_v1_keys
+    title: ICC(2,1) model vs doctor, profile angles and overjet / overbite ratios
+    threshold: {v1: 0.80}
+    unit: ""
+    spec_ref: "11.2 #15 (v1)"
+
+  - id: continuous_v1.loa
+    component: continuous_parameters_v1
+    type: continuous_loa
+    keys: *continuous_v1_keys
+    title: Limits of agreement <= 1.2 x inter-expert limits of agreement
+    op: "<="
+    threshold: {v1: {ceiling: continuous_loa_abs, factor: 1.2}}
+    unit: ""
+    spec_ref: "11.2 #15 (v1)"
+
+  # ------------------------------------------------------------------ 16. tissue flags (v1)
+  - id: tissue_flags.specificity
+    component: tissue_flags
+    type: classification
+    tasks: "tissue_flag:*"
+    metric: specificity
+    positive: "1"
+    report_sensitivity: true
+    ui_hide_on_fail: true
+    title: Specificity per tissue flag (sensitivity reported); failing flags are hidden in the UI
+    threshold: {v1: 0.90}
+    unit: proportion
+    spec_ref: "11.2 #16 (v1)"
+
+  # ------------------------------------------------------------------ 17. tooth segmentation (v1)
+  - id: tooth_segmentation.dice.frontal
+    component: tooth_segmentation
+    type: segmentation
+    metric: dice
+    classes: [tooth, "tooth_*"]
+    per_class: false
+    view_types: [eo_frontal_smile, eo_smile_closeup, io_frontal_occlusion, io_frontal_open]
+    aggregate: mean
+    title: Tooth Dice on frontal views
+    threshold: {v1: 0.90}
+    unit: proportion
+    spec_ref: "11.2 #17 (v1)"
+
+  - id: tooth_segmentation.dice.occlusal
+    component: tooth_segmentation
+    type: segmentation
+    metric: dice
+    classes: [tooth, "tooth_*"]
+    per_class: false
+    view_types: [io_occlusal]
+    aggregate: mean
+    title: Tooth Dice on occlusal views
+    threshold: {v1: 0.90}
+    unit: proportion
+    spec_ref: "11.2 #17 (v1)"
+
+  - id: tooth_segmentation.dice.buccal
+    component: tooth_segmentation
+    type: segmentation
+    metric: dice
+    classes: [tooth, "tooth_*"]
+    per_class: false
+    view_types: [io_buccal]
+    aggregate: mean
+    title: Tooth Dice on buccal views
+    threshold: {v1: 0.85}
+    unit: proportion
+    spec_ref: "11.2 #17 (v1)"
+
+  - id: tooth_numbering.fdi_accuracy.with_stl
+    component: tooth_segmentation
+    type: fdi
+    metric: accuracy
+    filter: {has_stl: 1}
+    title: FDI numbering accuracy with STL
+    threshold: {v1: 0.97}
+    unit: proportion
+    spec_ref: "11.2 #17 (v1)"
+
+  - id: tooth_numbering.fdi_accuracy.without_stl
+    component: tooth_segmentation
+    type: fdi
+    metric: accuracy
+    filter: {has_stl: 0}
+    title: FDI numbering accuracy without STL
+    threshold: {v1: 0.93}
+    unit: proportion
+    spec_ref: "11.2 #17 (v1)"
+
+  # ------------------------------------------------------------------ 18. calibration L1 (stl_tooth_scale)
+  - id: calibration.stl_tooth_scale.median
+    component: calibration
+    type: scale
+    kind: stl_tooth_scale
+    metric: median
+    title: Relative scale error vs reference, median
+    op: "<="
+    threshold: 0.03
+    unit: proportion
+    spec_ref: "11.2 #18"
+
+  - id: calibration.stl_tooth_scale.p95
+    component: calibration
+    type: scale
+    kind: stl_tooth_scale
+    metric: p95
+    title: Relative scale error vs reference, 95th percentile
+    op: "<="
+    threshold: 0.06
+    unit: proportion
+    spec_ref: "11.2 #18"
+
+  - id: calibration.stl_tooth_scale.sigma_coverage
+    component: calibration
+    type: scale
+    kind: stl_tooth_scale
+    metric: sigma_coverage
+    z: 1.96
+    title: Share of cases with |error| <= 1.96 x predicted sigma
+    threshold: 0.90
+    unit: proportion
+    spec_ref: "11.2 #18"
+
+  # ------------------------------------------------------------------ 19. scale transfer L1b
+  - id: calibration.scale_transfer.median
+    component: calibration
+    type: scale
+    kind: scale_transfer
+    metric: median
+    title: Scale transfer relative error, median
+    op: "<="
+    threshold: 0.04
+    unit: proportion
+    spec_ref: "11.2 #19"
+
+  - id: calibration.scale_transfer.p95
+    component: calibration
+    type: scale
+    kind: scale_transfer
+    metric: p95
+    title: Scale transfer relative error, 95th percentile
+    op: "<="
+    threshold: 0.08
+    unit: proportion
+    spec_ref: "11.2 #19"
+
+  # ------------------------------------------------------------------ 20. registration (v2)
+  - id: registration.synthetic.rotation_error
+    component: registration
+    type: registration
+    kind: synthetic
+    column: rot_err_deg
+    statistic: mean
+    title: Synthetic registration rotation error (mean)
+    op: "<"
+    threshold: {v2: 1.0}
+    unit: deg
+    spec_ref: "11.2 #20 (v2)"
+
+  - id: registration.synthetic.translation_error
+    component: registration
+    type: registration
+    kind: synthetic
+    column: trans_err_mm
+    statistic: mean
+    title: Synthetic registration translation error (mean)
+    op: "<"
+    threshold: {v2: 1.0}
+    unit: mm
+    spec_ref: "11.2 #20 (v2)"
+
+  - id: registration.clinical.iou_per_tooth
+    component: registration
+    type: registration
+    kind: clinical
+    column: iou
+    statistic: mean
+    title: Clinical IoU per tooth (mean over teeth)
+    threshold: {v2: 0.85}
+    unit: proportion
+    spec_ref: "11.2 #20 (v2)"
+
+  - id: registration.tooth_points.icc
+    component: registration
+    type: continuous_icc
+    keys: ["registration.tooth_point.*"]
+    value_unit: mm
+    title: ICC(2,1) of tooth points
+    threshold: {v2: 0.90}
+    unit: ""
+    spec_ref: "11.2 #20 (v2)"
+
+  - id: registration.tooth_points.loa
+    component: registration
+    type: continuous_loa
+    keys: ["registration.tooth_point.*"]
+    value_unit: mm
+    title: Limits of agreement of tooth points within +-0.5 mm
+    op: "<="
+    threshold: {v2: 0.5}
+    unit: mm
+    spec_ref: "11.2 #20 (v2)"
+
+  # ------------------------------------------------------------------ 21. undetermined (abstention)
+  - id: undetermined.precision
+    component: abstention
+    type: abstention
+    metric: precision
+    keys: ["*"]
+    min_precision: 0.95
+    coverage_min: 0.80
+    min_val_patients: 20
+    title: Precision on accepted answers (threshold tuned on the validation split) with coverage >= 80%
+    threshold: 0.95
+    unit: proportion
+    spec_ref: "11.2 #21"
+
+  # ------------------------------------------------------------------ 22. probability calibration
+  - id: probability_calibration.ece
+    component: probability_calibration
+    type: ece
+    tasks: ["*"]
+    title: Expected calibration error (15 equal-width bins)
+    op: "<="
+    threshold: 0.05
+    unit: ""
+    spec_ref: "11.2 #22"
+
+  # ------------------------------------------------------------------ 23. latency
+  - id: latency.qc_image.p95
+    component: latency
+    type: latency
+    scenario: qc_image
+    title: QC latency per image, 95th percentile
+    op: "<="
+    threshold: 3.0
+    unit: s
+    spec_ref: "11.2 #23"
+
+  - id: latency.case_full.p95
+    component: latency
+    type: latency
+    scenario: case_full
+    target: 30.0
+    title: Full case latency, 95th percentile (target 30 s reported)
+    op: "<="
+    threshold: 60.0
+    unit: s
+    spec_ref: "11.2 #23"
+
+  # ------------------------------------------------------------------ 24. load
+  - id: load.qc_image.p95
+    component: load
+    type: latency
+    scenario: load_qc
+    title: QC latency at peak load (2 parallel full analyses + 10 uploads/min), 95th percentile
+    op: "<="
+    threshold: 3.0
+    unit: s
+    spec_ref: "11.2 #24"
+
+  - id: load.case_full.p95
+    component: load
+    type: latency
+    scenario: load_case
+    title: Full case latency at peak load, 95th percentile
+    op: "<="
+    threshold: 60.0
+    unit: s
+    spec_ref: "11.2 #24"

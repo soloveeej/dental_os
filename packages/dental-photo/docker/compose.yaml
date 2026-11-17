@@ -1,0 +1,15 @@
+# Single-clinic development stack (template). Production adds PostgreSQL, Valkey + arq workers and SeaweedFS
+# behind the same API contract (specification 3.1); TLS terminates at the reverse proxy.
+services:
+  api:
+    build: {context: .., dockerfile: docker/Dockerfile}
+    image: photo-analysis:0.1.0
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      PHOTOANALYSIS_MASTER_KEY: ${PHOTOANALYSIS_MASTER_KEY:?set a 32-byte base64url key}
+      PHOTOANALYSIS_TOKENS: ${PHOTOANALYSIS_TOKENS:?set the dev token map}
+      PHOTOANALYSIS_MEDIAPIPE_TASK: ${PHOTOANALYSIS_MEDIAPIPE_TASK:-}
+    volumes:
+      - photo-data:/data
+volumes:
+  photo-data: {}

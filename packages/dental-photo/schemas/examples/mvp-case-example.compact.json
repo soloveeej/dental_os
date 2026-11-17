@@ -1,0 +1,637 @@
+{
+  "schema_version": "1.0.0",
+  "analysis_id": "bbe893f8-06b1-5c76-8941-00151f9278ea",
+  "revision": 1,
+  "case_id": "K4Q7M2PA",
+  "timepoint": {"kind": "initial", "index": 0, "scan_visit": 1, "days_from_first_scan": 0},
+  "created_at": "2026-10-29T18:02:19Z",
+  "status": "completed",
+  "pipeline_version": "0.1.0-mvp",
+  "model_versions": [
+    {
+      "component": "view_classifier",
+      "name": "dinov2_vitb14_view_heads",
+      "version": "0.1.0",
+      "weights_sha256": "9a93ee42ceaedd544554fc1526c6db5476cff106ae922be94f54485443987e0c",
+      "license": "own weights; backbone Apache-2.0",
+      "runtime": "onnxruntime"
+    },
+    {"component": "face_landmarks_init", "name": "mediapipe_face_landmarker", "version": "float16-1", "license": "Apache-2.0", "runtime": "mediapipe"},
+    {
+      "component": "face_landmarks_refine",
+      "name": "dinov2_heatmap_face",
+      "version": "0.1.0",
+      "weights_sha256": "4ed31055aac9480bead6328134d0cbd3b99c84320f28248b576a857bd310de84",
+      "license": "own weights; backbone Apache-2.0",
+      "runtime": "onnxruntime"
+    },
+    {
+      "component": "dental_keypoints",
+      "name": "dinov2_heatmap_mouth",
+      "version": "0.1.0",
+      "weights_sha256": "6c6c9f68c72a606c5703233d659b4ee8637d1bd5b10671b2c017a674e7636f82",
+      "license": "own weights; backbone Apache-2.0",
+      "runtime": "onnxruntime"
+    },
+    {
+      "component": "mouth_segmentation",
+      "name": "dinov2_dpt_mouth_io",
+      "version": "0.1.0",
+      "weights_sha256": "db9305c986d5a79df8bf36fc854008e9dcef1b4e4e45d8bac1f3775727bb306e",
+      "license": "own weights; backbone Apache-2.0",
+      "runtime": "onnxruntime"
+    },
+    {"component": "parity_case_level", "name": "parity_evidence_fusion", "version": "0.1.0", "runtime": "rules"},
+    {"component": "qc_rules", "name": "qc_rules", "version": "0.1.0", "runtime": "rules"}
+  ],
+  "patient_context": {
+    "age_years": 27,
+    "sex": "female",
+    "norm_profile_id": "adult_eu_female_v1",
+    "dentition": "permanent",
+    "has_stl": true,
+    "has_cbct": false,
+    "scan_refs": {"upper": "K4Q7M2PA_upper", "lower": "K4Q7M2PA_lower"},
+    "aesthetic_priorities": ["midline", "gingival_display"]
+  },
+  "conventions": {
+    "tooth_numbering": "FDI",
+    "image_origin": "top_left_px",
+    "lateral_sign": "positive_toward_patient_right",
+    "patient_frame": "RAS",
+    "frontal_display": "patient_right_on_image_left",
+    "occlusal_upper": "incisors_top",
+    "occlusal_lower": "incisors_bottom",
+    "sagittal_sign": "positive_anterior",
+    "vertical_sign": "positive_superior",
+    "angle_sign": "right_hand_about_patient_ras_axes"
+  },
+  "images": [
+    {
+      "image_id": "img_01",
+      "status": "analyzed",
+      "sha256_original": "321853964aff8fe9d37da7da1a2c03f535f7c2a5b73849dedbea99cb98716a5f",
+      "days_from_first_scan": -41,
+      "view_type": "eo_frontal_smile",
+      "view_confidence": 0.99,
+      "view_source": "model",
+      "side": "none",
+      "arch": "none",
+      "parity": {"value": "direct", "confidence": 0.993, "threshold": 0.98, "evidence": ["stl_incisal_pattern", "case_consistency"]},
+      "flip_applied": false,
+      "orientation_applied": {"exif_orientation": 6, "rotation_deg": 0, "source": "exif"},
+      "normalization": {
+        "width": 4000,
+        "height": 6000,
+        "color_space": "sRGB",
+        "icc_source": "Adobe RGB (1998)",
+        "transform_original_to_normalized": [[0, -1, 3999], [1, 0, 0], [0, 0, 1]],
+        "gps_removed": true
+      },
+      "camera": {
+        "device_class": "dslr_mirrorless",
+        "make": "Canon",
+        "model": "EOS R6",
+        "focal_length_mm": 100,
+        "focal_length_35mm": 100,
+        "f_px": 16641,
+        "intrinsics_source": "exif"
+      },
+      "quality": {
+        "score": 0.88,
+        "grade": "good",
+        "issues": [
+          {
+            "code": "SPECULAR_GLARE",
+            "severity": "minor",
+            "confidence": 0.72,
+            "measured_value": 0.06,
+            "threshold": 0.03,
+            "region": {"x": 2000, "y": 3190, "w": 90, "h": 70},
+            "affects": ["gingival"]
+          }
+        ],
+        "retake_advice": [{"code": "SPECULAR_GLARE", "message_key": "qc.specular_glare", "text": "Відблиск спалаху біля ясенного краю 21: змініть кут спалаху."}],
+        "usable_for": ["face_frontal", "smile", "midline", "gingival"]
+      },
+      "duplicate_of": null,
+      "duplicate_relation": null,
+      "landmarks": [
+        {"name": "g", "x": 2001, "y": 1820, "confidence": 0.91, "visibility": "visible", "sigma_px": 9.5, "source": "model"},
+        {"name": "n_s", "x": 2002, "y": 1990, "confidence": 0.9, "visibility": "visible", "sigma_px": 6.5, "source": "model"},
+        {"name": "pu_r", "x": 1460, "y": 2040, "confidence": 0.98, "visibility": "visible", "sigma_px": 2.1, "source": "model"},
+        {"name": "pu_l", "x": 2545, "y": 2040, "confidence": 0.98, "visibility": "visible", "sigma_px": 2.2, "source": "model"},
+        {"name": "en_r", "x": 1728, "y": 2046, "confidence": 0.96, "visibility": "visible", "sigma_px": 3.0, "source": "model"},
+        {"name": "en_l", "x": 2279, "y": 2045, "confidence": 0.96, "visibility": "visible", "sigma_px": 3.1, "source": "model"},
+        {"name": "sn", "x": 2004, "y": 2905, "confidence": 0.95, "visibility": "visible", "sigma_px": 4.0, "source": "model"},
+        {"name": "um_inc", "x": 1983, "y": 3410, "confidence": 0.94, "visibility": "visible", "sigma_px": 2.0, "source": "model"},
+        {"name": "cp_12_11", "x": 1836, "y": 3300, "confidence": 0.9, "visibility": "visible", "sigma_px": 2.4, "source": "model"},
+        {"name": "cp_11_21", "x": 1983, "y": 3302, "confidence": 0.93, "visibility": "visible", "sigma_px": 2.0, "source": "model"},
+        {"name": "cp_21_22", "x": 2132.8, "y": 3301, "confidence": 0.9, "visibility": "visible", "sigma_px": 2.5, "source": "model"},
+        {"name": "ie_13", "x": 1698, "y": 3392, "confidence": 0.86, "visibility": "visible", "sigma_px": 3.4, "source": "model"},
+        {"name": "ie_12", "x": 1770, "y": 3405, "confidence": 0.88, "visibility": "visible", "sigma_px": 2.9, "source": "model"},
+        {"name": "ie_11", "x": 1910, "y": 3420, "confidence": 0.92, "visibility": "visible", "sigma_px": 2.2, "source": "model"},
+        {"name": "ie_21", "x": 2056, "y": 3421, "confidence": 0.92, "visibility": "visible", "sigma_px": 2.3, "source": "model"},
+        {"name": "ie_22", "x": 2196, "y": 3407, "confidence": 0.88, "visibility": "visible", "sigma_px": 3.0, "source": "model"},
+        {"name": "ie_23", "x": 2268, "y": 3404, "confidence": 0.87, "visibility": "visible", "sigma_px": 3.3, "source": "model"},
+        {"name": "gz_21", "x": 2032, "y": 3207, "confidence": 0.41, "visibility": "estimated", "sigma_px": 11.0, "source": "model"}
+      ],
+      "segments": [
+        {
+          "segment_id": "seg_01",
+          "class": "lip_upper",
+          "fdi": null,
+          "fdi_confidence": null,
+          "confidence": 0.93,
+          "bbox": {"x": 1600, "y": 3020, "w": 790, "h": 180},
+          "area_px": 71200,
+          "geometry": {"type": "polygon", "points": [[1600, 3150], [1700, 3192], [1940, 3195], [2270, 3192], [2390, 3150], [2000, 3020]]},
+          "source": "model"
+        },
+        {
+          "segment_id": "seg_02",
+          "class": "lip_lower",
+          "fdi": null,
+          "fdi_confidence": null,
+          "confidence": 0.92,
+          "bbox": {"x": 1610, "y": 3462, "w": 770, "h": 230},
+          "area_px": 118400,
+          "geometry": {
+            "type": "polygon",
+            "points": [[1610, 3480], [1698, 3470], [1983, 3500], [2268, 3478], [2380, 3486], [2290, 3660], [1990, 3692], [1700, 3655]]
+          },
+          "source": "model"
+        }
+      ],
+      "head_pose": {"yaw_deg": 1.2, "pitch_deg": -2.0, "roll_deg": 0.4, "sigma_deg": 1.1, "source": "mediapipe"}
+    },
+    {
+      "image_id": "img_02",
+      "status": "analyzed",
+      "sha256_original": "f612e31be5125911fba34ac9e3e7949ef7d684502c099334b3e148e959ea5c74",
+      "days_from_first_scan": -41,
+      "view_type": "eo_frontal_lips_apart",
+      "view_confidence": 0.93,
+      "view_source": "model",
+      "side": "none",
+      "arch": "none",
+      "parity": {"value": "direct", "confidence": 0.991, "threshold": 0.98, "evidence": ["session_face_consistency", "case_consistency"]},
+      "flip_applied": false,
+      "orientation_applied": {"exif_orientation": 6, "rotation_deg": 0, "source": "exif"},
+      "normalization": {
+        "width": 4000,
+        "height": 6000,
+        "color_space": "sRGB",
+        "icc_source": "Adobe RGB (1998)",
+        "transform_original_to_normalized": [[0, -1, 3999], [1, 0, 0], [0, 0, 1]],
+        "gps_removed": true
+      },
+      "camera": {
+        "device_class": "dslr_mirrorless",
+        "make": "Canon",
+        "model": "EOS R6",
+        "focal_length_mm": 100,
+        "focal_length_35mm": 100,
+        "f_px": 16641,
+        "intrinsics_source": "exif"
+      },
+      "quality": {"score": 0.9, "grade": "good", "issues": [], "retake_advice": [], "usable_for": ["face_frontal", "midline"]},
+      "duplicate_of": null,
+      "duplicate_relation": null,
+      "landmarks": [
+        {"name": "pu_r", "x": 1474, "y": 2047, "confidence": 0.97, "visibility": "visible", "sigma_px": 2.2, "source": "model"},
+        {"name": "pu_l", "x": 2540, "y": 2046, "confidence": 0.97, "visibility": "visible", "sigma_px": 2.3, "source": "model"},
+        {"name": "en_r", "x": 1741, "y": 2052, "confidence": 0.96, "visibility": "visible", "sigma_px": 3.0, "source": "model"},
+        {"name": "en_l", "x": 2273, "y": 2050, "confidence": 0.96, "visibility": "visible", "sigma_px": 3.0, "source": "model"},
+        {"name": "stms", "x": 2006, "y": 3355, "confidence": 0.9, "visibility": "visible", "sigma_px": 3.5, "source": "model"},
+        {"name": "ie_11", "x": 1985, "y": 3401, "confidence": 0.88, "visibility": "visible", "sigma_px": 2.8, "source": "model"},
+        {"name": "ie_21", "x": 2030, "y": 3402, "confidence": 0.87, "visibility": "visible", "sigma_px": 2.9, "source": "model"}
+      ],
+      "segments": [],
+      "head_pose": {"yaw_deg": 1.8, "pitch_deg": -1.5, "roll_deg": 0.6, "sigma_deg": 1.2, "source": "mediapipe"}
+    },
+    {
+      "image_id": "img_04",
+      "status": "analyzed",
+      "sha256_original": "e431c07a6c76ef5853b57596bfb41ba63240f6239372a53f904bd74529d98c6b",
+      "days_from_first_scan": -41,
+      "view_type": "io_buccal",
+      "view_confidence": 0.98,
+      "view_source": "model",
+      "side": "undetermined",
+      "arch": "both",
+      "parity": {"value": "undetermined", "confidence": 0.71, "evidence": ["mirror_artifacts", "case_consistency"], "threshold": 0.98},
+      "flip_applied": false,
+      "orientation_applied": {"exif_orientation": 1, "rotation_deg": 0, "source": "none"},
+      "normalization": {
+        "width": 6000,
+        "height": 4000,
+        "color_space": "sRGB",
+        "icc_source": null,
+        "transform_original_to_normalized": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+        "gps_removed": true
+      },
+      "camera": {
+        "device_class": "dslr_mirrorless",
+        "make": "Canon",
+        "model": "EOS R6",
+        "focal_length_mm": 100,
+        "focal_length_35mm": 100,
+        "f_px": 16641,
+        "intrinsics_source": "exif"
+      },
+      "quality": {
+        "score": 0.71,
+        "grade": "acceptable",
+        "issues": [
+          {
+            "code": "FRAMING_POSTERIOR",
+            "severity": "minor",
+            "confidence": 0.83,
+            "measured_value": null,
+            "threshold": null,
+            "region": {"x": 0, "y": 1200, "w": 900, "h": 1600},
+            "affects": ["occlusion_right", "occlusion_left"]
+          }
+        ],
+        "retake_advice": [
+          {
+            "code": "FRAMING_POSTERIOR",
+            "message_key": "qc.framing_posterior",
+            "params": {"teeth": "другі моляри"},
+            "text": "Не видно других молярів: сильніше відведіть щічний ретрактор і поверніть дзеркало."
+          }
+        ],
+        "usable_for": ["occlusion_right", "occlusion_left"]
+      },
+      "duplicate_of": null,
+      "duplicate_relation": null,
+      "landmarks": [],
+      "segments": []
+    }
+  ],
+  "protocol": {
+    "protocol_id": "aao_abo_standard_v1",
+    "slots": [
+      {"slot": "eo_frontal_rest", "required": true, "status": "missing", "image_ids": [], "selected_image_id": null},
+      {"slot": "eo_frontal_lips_apart", "required": true, "status": "present", "image_ids": ["img_02"], "selected_image_id": "img_02"},
+      {"slot": "eo_frontal_smile", "required": true, "status": "present", "image_ids": ["img_01"], "selected_image_id": "img_01"},
+      {"slot": "eo_profile_rest:right", "required": true, "status": "missing", "image_ids": [], "selected_image_id": null},
+      {"slot": "io_frontal_occlusion", "required": true, "status": "missing", "image_ids": [], "selected_image_id": null},
+      {"slot": "io_buccal:right", "required": true, "status": "ambiguous", "image_ids": ["img_04"], "selected_image_id": null},
+      {"slot": "io_buccal:left", "required": true, "status": "ambiguous", "image_ids": ["img_04"], "selected_image_id": null},
+      {"slot": "io_occlusal:upper", "required": true, "status": "missing", "image_ids": [], "selected_image_id": null},
+      {"slot": "io_occlusal:lower", "required": true, "status": "missing", "image_ids": [], "selected_image_id": null}
+    ],
+    "missing": ["eo_frontal_rest", "eo_profile_rest:right", "io_frontal_occlusion", "io_occlusal:upper", "io_occlusal:lower"],
+    "extra_image_ids": [],
+    "complete": false
+  },
+  "calibrations": [
+    {
+      "calibration_id": "cal_01",
+      "image_id": "img_01",
+      "kind": "stl_tooth_scale",
+      "scale_mm_per_px": 0.05809,
+      "rel_uncertainty": 0.02,
+      "valid_region": "incisor_plane",
+      "reference": {
+        "fdi": [11, 21],
+        "stl_width_mm": 8.62,
+        "photo_width_px": 148.4,
+        "source_calibration_id": null,
+        "transfer_landmarks": [],
+        "marker_size_mm": null,
+        "width_landmarks": ["cp_12_11", "cp_11_21", "cp_21_22"]
+      },
+      "registration_id": null,
+      "status": "ok"
+    },
+    {
+      "calibration_id": "cal_02",
+      "image_id": "img_02",
+      "kind": "scale_transfer",
+      "scale_mm_per_px": 0.06016,
+      "rel_uncertainty": 0.03,
+      "valid_region": "incisor_plane",
+      "reference": {
+        "fdi": [],
+        "stl_width_mm": null,
+        "photo_width_px": null,
+        "source_calibration_id": "cal_01",
+        "transfer_landmarks": ["en_r", "en_l"],
+        "marker_size_mm": null,
+        "width_landmarks": []
+      },
+      "registration_id": null,
+      "status": "ok"
+    }
+  ],
+  "registrations": [],
+  "parameters": [
+    {
+      "parameter_id": "p_001",
+      "key": "smile.midline.upper_to_facial_offset",
+      "laterality": "none",
+      "fdi": null,
+      "status": "determined",
+      "value": 1.4,
+      "unit": "mm",
+      "value_px": 24.1,
+      "value_ci95": [0.7, 2.1],
+      "confidence": 0.86,
+      "reliability_class": "reliable",
+      "method": {"id": "midline_offset_chin_free_line", "version": "1.1.0"},
+      "calibration_id": "cal_01",
+      "evidence": {
+        "landmarks": [
+          {"image_id": "img_01", "name": "g"},
+          {"image_id": "img_01", "name": "n_s"},
+          {"image_id": "img_01", "name": "sn"},
+          {"image_id": "img_01", "name": "um_inc"},
+          {"image_id": "img_01", "name": "pu_r"},
+          {"image_id": "img_01", "name": "pu_l"},
+          {"image_id": "img_01", "name": "cp_12_11"},
+          {"image_id": "img_01", "name": "cp_11_21"},
+          {"image_id": "img_01", "name": "cp_21_22"}
+        ],
+        "segments": [],
+        "parameters": []
+      },
+      "source_image_ids": ["img_01"],
+      "norm_range": {
+        "kind": "interval",
+        "low": -2.0,
+        "high": 2.0,
+        "unit": "mm",
+        "norm_profile_id": "adult_eu_v1",
+        "source_id": "johnston_1999",
+        "verified": true,
+        "note_key": "norm.midline.perception"
+      },
+      "flag": "within_norm",
+      "undetermined_reason": null,
+      "display_text": "Верхня зубна середня лінія, оцінка: 1.4 мм (0.7–2.1) праворуч від лицевої; знімок img_01, лінія g–n's–sn.",
+      "side_dependent": true,
+      "calibration_required": false
+    },
+    {
+      "parameter_id": "p_004",
+      "key": "rest.incisor_display",
+      "laterality": "none",
+      "fdi": null,
+      "status": "determined",
+      "value": 2.8,
+      "unit": "mm",
+      "value_px": 46.5,
+      "value_ci95": [2.0, 3.6],
+      "confidence": 0.79,
+      "reliability_class": "reliable",
+      "method": {"id": "incisor_display_rest", "version": "1.0.0"},
+      "calibration_id": "cal_02",
+      "evidence": {
+        "landmarks": [
+          {"image_id": "img_02", "name": "stms"},
+          {"image_id": "img_02", "name": "ie_11"},
+          {"image_id": "img_02", "name": "ie_21"},
+          {"image_id": "img_02", "name": "pu_r"},
+          {"image_id": "img_02", "name": "pu_l"},
+          {"image_id": "img_02", "name": "en_r"},
+          {"image_id": "img_02", "name": "en_l"}
+        ],
+        "segments": [],
+        "parameters": []
+      },
+      "source_image_ids": ["img_02", "img_01"],
+      "norm_range": {
+        "kind": "interval",
+        "low": 1.0,
+        "high": 5.0,
+        "unit": "mm",
+        "norm_profile_id": "adult_eu_female_v1",
+        "source_id": "bergman_1999",
+        "verified": false,
+        "note_key": "norm.incisor_display.age_sex"
+      },
+      "flag": "not_evaluated",
+      "undetermined_reason": null,
+      "display_text": "Експозиція різців у спокої, оцінка: 2.8 мм (2.0–3.6); норму ще не звірено, тож порівняння з нормою не показано.",
+      "side_dependent": false,
+      "calibration_required": false
+    },
+    {
+      "parameter_id": "p_006",
+      "key": "smile.arc",
+      "laterality": "none",
+      "fdi": null,
+      "status": "determined",
+      "value": "consonant",
+      "unit": "category",
+      "value_px": null,
+      "value_ci95": null,
+      "confidence": 0.88,
+      "reliability_class": "reliable",
+      "method": {"id": "smile_arc_sag_ratio", "version": "1.1.0"},
+      "calibration_id": null,
+      "evidence": {
+        "landmarks": [
+          {"image_id": "img_01", "name": "ie_13"},
+          {"image_id": "img_01", "name": "ie_12"},
+          {"image_id": "img_01", "name": "ie_11"},
+          {"image_id": "img_01", "name": "ie_21"},
+          {"image_id": "img_01", "name": "ie_22"},
+          {"image_id": "img_01", "name": "ie_23"},
+          {"image_id": "img_01", "name": "pu_r"},
+          {"image_id": "img_01", "name": "pu_l"},
+          {"image_id": "img_01", "name": "cp_12_11"},
+          {"image_id": "img_01", "name": "cp_11_21"},
+          {"image_id": "img_01", "name": "cp_21_22"}
+        ],
+        "segments": [{"image_id": "img_01", "segment_id": "seg_02"}],
+        "parameters": []
+      },
+      "source_image_ids": ["img_01"],
+      "norm_range": {
+        "kind": "categorical",
+        "low": null,
+        "high": null,
+        "categories": ["consonant"],
+        "unit": "category",
+        "norm_profile_id": "adult_eu_v1",
+        "source_id": "sarver_2001",
+        "verified": true,
+        "note_key": null
+      },
+      "flag": "within_norm",
+      "undetermined_reason": null,
+      "display_text": "Дуга посмішки, оцінка: ймовірно, збіжна (consonant): провис різцевих країв 22.5 px, нижньої губи 26 px, відношення 0.87.",
+      "side_dependent": false,
+      "calibration_required": false
+    },
+    {
+      "parameter_id": "p_008",
+      "key": "smile.gingival_display",
+      "laterality": "none",
+      "fdi": 21,
+      "status": "undetermined",
+      "value": null,
+      "unit": "mm",
+      "value_px": null,
+      "value_ci95": null,
+      "confidence": 0.38,
+      "reliability_class": "reliable",
+      "method": {"id": "gingival_display_lip_to_zenith", "version": "1.0.0"},
+      "calibration_id": "cal_01",
+      "calibration_required": false,
+      "side_dependent": false,
+      "evidence": {"landmarks": [{"image_id": "img_01", "name": "gz_21"}], "segments": [{"image_id": "img_01", "segment_id": "seg_01"}], "parameters": []},
+      "source_image_ids": ["img_01"],
+      "norm_range": null,
+      "flag": "not_evaluated",
+      "undetermined_reason": "LOW_CONFIDENCE",
+      "display_text": "Ясенна експозиція над 21 не визначена: відблиск закриває ясенний край."
+    }
+  ],
+  "planner_inputs": [
+    {
+      "key": "target.upper_midline_shift",
+      "role": "target",
+      "parameter_id": "p_001",
+      "semantics": "measured_deviation",
+      "value": 1.4,
+      "unit": "mm",
+      "value_ci95": [0.7, 2.1],
+      "calibration_id": "cal_01",
+      "fdi": null,
+      "laterality": "none",
+      "frame": "patient_ras",
+      "side_dependent": true,
+      "confidence": 0.86,
+      "usable": true,
+      "blocking_reasons": []
+    },
+    {
+      "key": "target.incisal_edge_vertical",
+      "role": "target",
+      "parameter_id": "p_004",
+      "semantics": "measured_value",
+      "value": 2.8,
+      "unit": "mm",
+      "value_ci95": [2.0, 3.6],
+      "calibration_id": "cal_02",
+      "fdi": null,
+      "laterality": "none",
+      "frame": "patient_ras",
+      "side_dependent": false,
+      "confidence": 0.79,
+      "usable": false,
+      "blocking_reasons": ["NORM_NOT_VERIFIED"]
+    },
+    {
+      "key": "target.smile_arc",
+      "role": "target",
+      "parameter_id": "p_006",
+      "semantics": "measured_category",
+      "value": "consonant",
+      "unit": "category",
+      "value_ci95": null,
+      "calibration_id": null,
+      "fdi": null,
+      "laterality": "none",
+      "frame": "none",
+      "side_dependent": false,
+      "confidence": 0.88,
+      "usable": true,
+      "blocking_reasons": []
+    }
+  ],
+  "warnings": [
+    {
+      "code": "PROTOCOL_INCOMPLETE",
+      "severity": "warning",
+      "message_key": "warn.protocol_incomplete",
+      "text": "Бракує 5 обов'язкових видів: анфас у спокої, профіль справа, фронтальний IO, оклюзійні верхній і нижній.",
+      "image_ids": [],
+      "parameter_ids": []
+    }
+  ],
+  "contradictions": [
+    {
+      "contradiction_id": "c_001",
+      "code": "PHOTO_SCAN_DATE_GAP",
+      "severity": "low",
+      "sources": [
+        {"kind": "photo", "ref": "img_01", "value": -41, "unit": "day", "calibration_id": null},
+        {"kind": "stl", "ref": "K4Q7M2PA_upper", "value": 0, "unit": "day", "calibration_id": null}
+      ],
+      "text": "Фото зроблені на 41 день раніше за скан цієї часової точки.",
+      "resolution_hint_key": "hint.check_timepoint",
+      "parameter_ids": []
+    }
+  ],
+  "needs_review": {
+    "required": true,
+    "reasons": [
+      {
+        "code": "PARITY_UNDETERMINED",
+        "image_id": "img_04",
+        "parameter_id": null,
+        "text": "Не вдалося визначити, чи бічний знімок зроблено через дзеркало: підтвердьте сторону."
+      },
+      {"code": "NORM_NOT_VERIFIED", "image_id": null, "parameter_id": "p_004", "text": "Норму експозиції різців у спокої ще не звірено лікарем."}
+    ]
+  },
+  "doctor_review": {"status": "pending", "overrides": [], "who": null, "when": null, "comment": null},
+  "overlays": [
+    {
+      "overlay_id": "ov_01",
+      "image_id": "img_01",
+      "kind": "midlines",
+      "media_type": "image/svg+xml",
+      "uri": "overlays/ov_01.svg",
+      "sha256": "daa637b18f2e87cc002bd314ade8cafaf6fc5f5d738c098a535a4df335a589ff"
+    }
+  ],
+  "summary": {
+    "language": "uk",
+    "text": "Оцінка за 3 знімками; бракує 5 обов'язкових видів. Верхня зубна середня лінія, ймовірно, зміщена на 1.4 мм (0.7–2.1) праворуч від лицевої (img_01). Дуга посмішки, ймовірно, збіжна (img_01). Експозиція різців у спокої, оцінка: 2.8 мм (2.0–3.6); норму ще не звірено (img_02). Ясенну експозицію над 21 не визначено: відблиск (img_01). Підтвердьте сторону бічного знімка img_04.",
+    "sentences": [
+      {
+        "text": "Оцінка за 3 знімками; бракує 5 обов'язкових видів.",
+        "parameter_ids": [],
+        "image_ids": ["img_01", "img_02", "img_04"],
+        "overlay_ids": []
+      },
+      {
+        "text": "Верхня зубна середня лінія, ймовірно, зміщена на 1.4 мм (0.7–2.1) праворуч від лицевої (img_01).",
+        "parameter_ids": ["p_001"],
+        "image_ids": ["img_01"],
+        "overlay_ids": ["ov_01"]
+      },
+      {"text": "Дуга посмішки, ймовірно, збіжна (img_01).", "parameter_ids": ["p_006"], "image_ids": ["img_01"], "overlay_ids": []},
+      {
+        "text": "Експозиція різців у спокої, оцінка: 2.8 мм (2.0–3.6); норму ще не звірено (img_02).",
+        "parameter_ids": ["p_004"],
+        "image_ids": ["img_02"],
+        "overlay_ids": []
+      },
+      {"text": "Ясенну експозицію над 21 не визначено: відблиск (img_01).", "parameter_ids": ["p_008"], "image_ids": ["img_01"], "overlay_ids": []},
+      {"text": "Підтвердьте сторону бічного знімка img_04.", "parameter_ids": [], "image_ids": ["img_04"], "overlay_ids": []}
+    ],
+    "generator": "template",
+    "template_version": "0.2.0"
+  },
+  "audit": {
+    "run_id": "5b1544b7-07b1-539a-864f-5b24354c33d3",
+    "started_at": "2026-10-29T18:02:11Z",
+    "finished_at": "2026-10-29T18:02:19Z",
+    "duration_ms": 8120,
+    "input_image_sha256": [
+      "321853964aff8fe9d37da7da1a2c03f535f7c2a5b73849dedbea99cb98716a5f",
+      "f612e31be5125911fba34ac9e3e7949ef7d684502c099334b3e148e959ea5c74",
+      "e431c07a6c76ef5853b57596bfb41ba63240f6239372a53f904bd74529d98c6b"
+    ],
+    "config_sha256": "e67d23e7820c49a8051dac2831f38290f5e72f66c8db5079eeb60d82f14894c0",
+    "code_version": "0.1.0+g3f2a9c1"
+  }
+}

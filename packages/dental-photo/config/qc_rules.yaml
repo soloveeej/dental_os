@@ -1,0 +1,112 @@
+# QC rules (spec 4.5). All thresholds are STARTING values: calibrate on the clinic's data by ROC
+# against the doctor's "retake or not" decision. A rule with enabled: false needs a calibrated
+# reference first (it is never silently approximated).
+version: 1
+grading:
+  # quality.score = 1 - sum(penalties), clipped to [0, 1]; any blocking issue that removes every
+  # usable group -> grade "unusable" and image status "qc_rejected".
+  penalty: {minor: 0.05, major: 0.2, blocking: 0.6}
+  grade_thresholds: {good: 0.85, acceptable: 0.6, poor: 0.3}
+rules:
+  BLUR:
+    views: all
+    roi: teeth_or_face     # teeth_region mask if present, else the face/mouth box, else the whole image
+    normalize_long_side_px: 1024
+    min_laplacian_var: 40.0   # starting value; replace by the 5th percentile of accepted images per view
+    major_below_ratio: 0.6
+    blocking_below_ratio: 0.3
+  EXPOSURE_HIGH:
+    views: all
+    clip_l_star: 98.0
+    max_clipped_fraction: 0.02
+    max_mean_l_star: 85.0
+  EXPOSURE_LOW:
+    views: all
+    min_mean_l_star: 35.0
+  COLOR_CAST:
+    enabled: false          # needs the a*, b* confidence ellipse of accepted images per camera class
+    views: [io_frontal_occlusion, io_frontal_open, io_buccal, io_occlusal, io_overjet]
+  SPECULAR_GLARE:
+    views: [io_frontal_occlusion, io_frontal_open, io_buccal, io_occlusal, io_overjet, eo_frontal_smile, eo_smile_closeup]
+    min_value: 0.98
+    max_saturation: 0.10
+    max_fraction_of_teeth: 0.03
+    major_fraction_of_teeth: 0.10
+  SALIVA: {views: io, source: qc_head, min_probability: 0.5}
+  MIRROR_FOG: {views: [io_buccal, io_occlusal, io_overjet], source: qc_head, min_probability: 0.5}
+  MIRROR_EDGE:
+    views: [io_buccal, io_occlusal, io_overjet]
+    min_overlap_fraction_of_teeth: 0.005
+  FRAMING_POSTERIOR:
+    views: [io_buccal, io_occlusal]
+    max_gap_fraction_of_width: 0.05    # teeth mask must reach the inner edge of the cheek retractor
+  FRAMING_FACE:
+    views: [eo_frontal_rest, eo_frontal_lips_apart, eo_frontal_smile, eo_profile_rest, eo_profile_smile, eo_oblique_smile]
+    margin_fraction: 0.03
+    required_points: [g, sn, pog_s, me_s, pu_r, pu_l]
+  HEAD_ROLL:
+    views: [eo_frontal_rest, eo_frontal_lips_apart, eo_frontal_smile]
+    max_deg: 3.0
+    major_deg: 6.0
+  HEAD_YAW_PITCH:
+    views: [eo_frontal_rest, eo_frontal_lips_apart, eo_frontal_smile]
+    max_yaw_deg: 5.0
+    max_pitch_deg: 10.0
+  HEAD_PITCH_PROFILE:
+    views: [eo_profile_rest, eo_profile_smile]
+    max_deg: 10.0
+  IO_PLANE_TILT:
+    views: [io_frontal_occlusion, io_frontal_open]
+    max_deg: 5.0
+  RETRACTION_INCOMPLETE:
+    views: [io_frontal_occlusion, io_frontal_open, io_buccal]
+    max_cervical_cover_fraction: 0.33   # lip mask over the cervical third of 11/21
+  OBSTRUCTION:
+    views: [io_frontal_occlusion, io_frontal_open, io_buccal, io_occlusal, io_overjet]
+    classes: [tongue, finger, retractor]
+    max_fraction_of_teeth: 0.02
+  NOT_IN_OCCLUSION:
+    views: [io_frontal_occlusion, io_buccal]
+    max_gap_fraction_of_crown: 0.3
+  GLASSES: {views: eo, source: qc_head, min_probability: 0.5}
+  HAIR_OCCLUSION: {views: eo, source: qc_head, min_probability: 0.5}
+  LOW_RESOLUTION:
+    views: all
+    min_width_11_px: 40.0
+    min_interpupillary_px: 300.0
+  WIDE_ANGLE_CLOSE:
+    views: [eo_frontal_rest, eo_frontal_lips_apart, eo_frontal_smile, eo_smile_closeup, io_frontal_occlusion, io_frontal_open]
+    min_focal_35mm: 35.0
+  HEAVY_COMPRESSION:
+    views: all
+    min_jpeg_quality: 70
+  DUPLICATE:
+    views: all
+    max_phash_hamming: 6
+    min_embedding_cosine: 0.97
+
+# Which usable_for groups each issue removes when its severity is blocking.
+affects:
+  BLUR: all
+  EXPOSURE_HIGH: all
+  EXPOSURE_LOW: all
+  COLOR_CAST: [shade, tissue_status]
+  SPECULAR_GLARE: [gingival, tissue_status, shade]
+  SALIVA: [tissue_status, shade]
+  MIRROR_FOG: all
+  MIRROR_EDGE: all
+  FRAMING_POSTERIOR: [occlusion_right, occlusion_left, occlusal_upper, occlusal_lower]
+  FRAMING_FACE: [face_frontal, profile]
+  HEAD_ROLL: [midline, smile]
+  HEAD_YAW_PITCH: [face_frontal, midline, smile, gingival]
+  HEAD_PITCH_PROFILE: [profile]
+  IO_PLANE_TILT: []
+  RETRACTION_INCOMPLETE: [tissue_status, gingival]
+  OBSTRUCTION: all
+  NOT_IN_OCCLUSION: [midline, occlusion_right, occlusion_left]
+  GLASSES: [face_frontal]
+  HAIR_OCCLUSION: [face_frontal, profile]
+  LOW_RESOLUTION: all
+  WIDE_ANGLE_CLOSE: [face_frontal, midline, smile, gingival]
+  HEAVY_COMPRESSION: [tissue_status, shade]
+  DUPLICATE: all

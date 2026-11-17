@@ -1,0 +1,35 @@
+# View taxonomy (spec 4.2) and photo protocols (spec 4.6).
+version: 1
+views:
+  eo_frontal_rest:        {family: eo_frontal, sides: [none], arches: [none], usable_for: [face_frontal, midline]}
+  eo_frontal_lips_apart:  {family: eo_frontal, sides: [none], arches: [none], usable_for: [face_frontal, midline]}
+  eo_frontal_smile:       {family: eo_frontal, sides: [none], arches: [none], usable_for: [face_frontal, smile, midline, gingival]}
+  eo_smile_closeup:       {family: eo_smile, sides: [none], arches: [none], usable_for: [smile, midline, gingival]}
+  eo_oblique_smile:       {family: eo_oblique, sides: [right, left], arches: [none], usable_for: [smile]}
+  eo_profile_rest:        {family: eo_profile, sides: [right, left], arches: [none], usable_for: [profile]}
+  eo_profile_smile:       {family: eo_profile, sides: [right, left], arches: [none], usable_for: [profile, smile]}
+  io_frontal_occlusion:   {family: io_frontal, sides: [none], arches: [both], usable_for: [midline, tissue_status, shade]}
+  io_frontal_open:        {family: io_frontal, sides: [none], arches: [both], usable_for: [tissue_status]}
+  io_buccal:              {family: io_buccal, sides: [right, left], arches: [both], usable_for_by_side: {right: [occlusion_right, tissue_status], left: [occlusion_left, tissue_status]}}
+  io_occlusal:            {family: io_occlusal, sides: [none], arches: [upper, lower], usable_for_by_arch: {upper: [occlusal_upper, tissue_status], lower: [occlusal_lower, tissue_status]}}
+  io_overjet:             {family: io_overjet, sides: [right, left], arches: [both], usable_for_by_side: {right: [occlusion_right], left: [occlusion_left]}}
+  other_dental:           {family: other, sides: [none], arches: [none], usable_for: []}
+  non_dental:             {family: other, sides: [none], arches: [none], usable_for: []}
+  unknown:                {family: other, sides: [none], arches: [none], usable_for: []}
+
+# Views whose left/right meaning flips when the image is mirrored (parity decided per case, spec 4.4).
+side_dependent_views: [eo_frontal_rest, eo_frontal_lips_apart, eo_frontal_smile, eo_smile_closeup,
+                       io_frontal_occlusion, io_frontal_open, io_buccal, io_occlusal, io_overjet]
+
+# Views that may legitimately arrive through a mirror (occlusal and buccal through a mirror).
+mirror_capable_views: [io_buccal, io_occlusal, io_overjet]
+
+# Frontal views on which calibration L1 (incisor plane) is valid (spec 6.1).
+incisor_plane_views: [eo_frontal_smile, eo_frontal_lips_apart, eo_smile_closeup, io_frontal_occlusion, io_frontal_open]
+
+protocols:
+  aao_abo_standard_v1:
+    required: [eo_frontal_rest, eo_frontal_lips_apart, eo_frontal_smile, "eo_profile_rest:right",
+               io_frontal_occlusion, "io_buccal:right", "io_buccal:left", "io_occlusal:upper", "io_occlusal:lower"]
+    optional: [eo_smile_closeup, "eo_oblique_smile:right", "eo_oblique_smile:left", "eo_profile_smile:right",
+               io_frontal_open, "io_overjet:right", "io_overjet:left"]

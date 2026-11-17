@@ -1,0 +1,48 @@
+# Production pins (specification 10.5, checked against PyPI and release pages on 30.10.2026).
+# Rule: native ML runtime libraries take the latest line whose first release is >= 30 days old, with its
+# latest patch; everything else the latest patch on the date. Updates only after a harness regression run.
+#
+# This file lists the pins. The hash-locked file for the build host is generated from it:
+#   pip install pip-tools && pip-compile --generate-hashes --output-file requirements/lock-2026-10-30.hashes.txt requirements/lock-2026-10-30.txt
+# and the SBOM from the resulting image (e.g. syft). Both go into the technical file with each release.
+#
+# Stage 1 was tested in the build sandbox with: Python 3.13.18, numpy 2.5.3, pydantic 2.13.5, onnxruntime 1.29.0,
+# mediapipe 0.10.32, pytest 9.1.1 (the other packages at the pins below). Rerun the suite on the pinned set.
+
+# core
+numpy==2.5.4
+scipy==1.18.1
+pillow==12.3.0
+opencv-python-headless==5.0.0.93
+PyYAML==6.0.3
+jsonschema==4.26.0
+referencing==0.37.0          # not in spec 10.5: the tested version, check before release
+pydantic==2.14.2
+
+# api
+fastapi==0.162.0
+uvicorn==0.54.0
+python-multipart==0.0.32     # not in spec 10.5: the tested version, check before release
+cryptography==50.0.1         # not in spec 10.5: the tested version, check before release
+
+# models (stage 2)
+onnxruntime-gpu==1.30.0
+onnx==1.23.2
+# mediapipe==1.0.1   install with --no-deps (it pulls opencv-contrib-python with Qt); model face_landmarker.task by SHA-256
+# pillow-heif==1.8.1 own build of libheif with libde265 only (no x265), see docs/licenses.md
+
+# training (separate image)
+# torch==2.14.1
+# torchvision==0.29.2
+# rfdetr==1.11.2
+# open3d==0.20.0
+# SAM 2.1: official repository facebookresearch/sam2 at a pinned commit (not the PyPI "sam2" fork)
+# DINOv2: facebookresearch/dinov2 via torch.hub at a pinned commit, weights dinov2_vitb14 by SHA-256
+
+# tooling
+pytest==9.2.0
+httpx==0.28.1                # not in spec 10.5: the tested version, check before release
+mlflow==3.17.2
+dvc==3.67.1
+
+# services (not Python): PostgreSQL 18.6, Valkey 9.1.2, SeaweedFS 4.45, CVAT 2.81.0, arq 0.28.0
