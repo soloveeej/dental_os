@@ -14,7 +14,7 @@ import yaml
 
 from synthetic_dicom import standard_bilateral_study, write_study
 from test_datasets import (_dicom_cohort, _dicom_manifest, _image2d_cohort, _image2d_manifest, _manifest,
-                           _nifti_cohort, _prov, _write_manifest)
+                           _nifti_cohort, _prov, _write_manifest, needs_dcm2niix)
 from tmjmri import assemble as A
 from tmjmri import examples as EX
 from tmjmri import validation as V
@@ -140,6 +140,7 @@ def test_the_scale_is_trusted_only_from_original_mr_images_with_consistent_tags(
     assert by_number[9]["mm_scale"]["reasons"] == ["pixel_spacing_missing"]
 
 
+@needs_dcm2niix
 def test_dicom_import_keeps_mm_only_where_the_dicom_vouches_for_the_scale(tmp_path):
     src = tmp_path / "src"
     _dicom_cohort(src)
