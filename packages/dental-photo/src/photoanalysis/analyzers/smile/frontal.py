@@ -8,8 +8,9 @@ from the image axes (spec 4.3).
 Each parameter is computed on the usable images of the views listed in the catalog, in that order, and the
 first determined result is reported. Continuous values carry a Monte Carlo CI (spec 6.4): landmark sigmas,
 the calibration's relative sigma and a symmetric head-pose term for the soft-tissue points that lie in front
-of the incisor plane (conventions.yaml `depth_prior_mm`). Confidence = P(|error| < tolerance of the
-catalog); categories report the share of MC samples in the reported class.
+of the incisor plane (conventions.yaml `depth_prior_mm`). Confidence = the share of the MC samples within the
+catalog tolerance of their median - a spread, not a calibrated probability of being right (audit P2-15);
+categories report the share of MC samples in the reported class.
 
 Millimetres come only from a calibration of a kind the catalog allows for the parameter, through
 `core.units.px_to_mm` (spec 6.2); otherwise the value is a ratio of the basis named in the catalog.

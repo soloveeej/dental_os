@@ -8,7 +8,8 @@ Each break is applied to a fresh temporary copy of the package (the working tree
 suite runs there with `-x` and that copy first on PYTHONPATH. Expected: every break is caught, except the
 entries marked `redundant`, which must be caught together with their pair (catalog.COMBINATIONS).
 `tests/test_mutation_catalog.py` is left out of these runs: it fails on any change of a catalogued line and
-would catch every break for the wrong reason. Exit code 1 when an expectation fails.
+would catch every break for the wrong reason; so are the timing tests (TIMING_TESTS), which fail under the load of
+parallel runs. Exit code 1 when an expectation fails.
 """
 from __future__ import annotations
 
@@ -30,6 +31,9 @@ _spec = importlib.util.spec_from_file_location("mutation_catalog", Path(__file__
 CATALOG = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(CATALOG)
 BY_ID = {m[0]: m for m in CATALOG.MUT}
+# Tests that measure speed, not a rule: under the load of parallel runs they fail on their own and would count a
+# break as caught for the wrong reason.
+TIMING_TESTS = ("tests/stl/test_stl_occlusion.py::test_runtime_for_150k_vertex_meshes",)
 
 
 def _env(work: Path) -> dict[str, str]:
@@ -58,7 +62,8 @@ def _run(python: str, ids: tuple[str, ...], tmp_root: Path) -> dict:
         order = [d for d in ("tests/unit", "tests/contract", "tests/stl", "tests/evaluation", "tests/integration",
                              "tests/api") if (work / d).is_dir()]
         r = subprocess.run([python, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", "-o", "addopts=",
-                            "--ignore=tests/test_mutation_catalog.py", "-rf", "--no-header", *order],
+                            "--ignore=tests/test_mutation_catalog.py", *(f"--deselect={t}" for t in TIMING_TESTS),
+                            "-rf", "--no-header", *order],
                            cwd=work, env=_env(work), capture_output=True, text=True, timeout=1800)
         out = (r.stdout + r.stderr).splitlines()
         failed = [x for x in out if x.startswith(("FAILED", "ERROR"))]

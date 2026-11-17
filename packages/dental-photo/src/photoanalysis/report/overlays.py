@@ -14,6 +14,12 @@ from ..core.types import ImageState, ParameterResult
 
 STYLE = {"reference": 'stroke="#2b6cb0" stroke-dasharray="8 6"', "measure": 'stroke="#c53030"',
          "display": 'stroke="#718096" stroke-dasharray="2 6"'}
+# On a frontal view the patient's right is on the LEFT of the image (conventions: patient_right_on_image_left);
+# the overlay names the patient's sides so the image is not read the other way round (audit P1-10).
+FRONTAL_VIEWS = ("eo_frontal_rest", "eo_frontal_lips_apart", "eo_frontal_smile", "eo_smile_closeup",
+                 "io_frontal_occlusion", "io_frontal_open")
+SIDE_LABELS = {"uk": ("П", "Л", "правий бік пацієнта", "лівий бік пацієнта"),
+               "en": ("R", "L", "patient's right", "patient's left")}
 
 
 def _svg(width: int, height: int, body: list[str], title: str) -> str:
@@ -32,7 +38,23 @@ def _landmark_marks(state: ImageState, names: set[str]) -> list[str]:
     return out
 
 
-def build_overlays(states: list[ImageState], params: list[ParameterResult], out_dir: str | Path | None) -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
+def _side_marks(state: ImageState, lang: str) -> list[str]:
+    """The patient's right and left at the edges of a frontal view - only when its parity is known (an image whose
+    mirroring is undetermined has no known sides)."""
+    if state.view_type not in FRONTAL_VIEWS or state.parity is None or state.parity.value == "undetermined":
+        return []
+    right, left, right_title, left_title = SIDE_LABELS.get(lang, SIDE_LABELS["en"])
+    w, h = state.image.width, state.image.height
+    size = max(16, round(h / 30))
+    y = round(1.4 * size)
+    return [f'<text x="{round(0.6 * size)}" y="{y}" font-size="{size}" fill="#2b6cb0" stroke="none">'
+            f'<title>{escape(right_title)}</title>{escape(right)}</text>',
+            f'<text x="{w - round(1.4 * size)}" y="{y}" font-size="{size}" fill="#2b6cb0" stroke="none">'
+            f'<title>{escape(left_title)}</title>{escape(left)}</text>']
+
+
+def build_overlays(states: list[ImageState], params: list[ParameterResult], out_dir: str | Path | None,
+                   lang: str = "uk") -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
     """One SVG per (image, kind). Returns the schema entries and image_id -> overlay ids."""
     by_image: dict[tuple[str, str], dict[str, Any]] = {}
     for p in params:
@@ -57,7 +79,7 @@ def build_overlays(states: list[ImageState], params: list[ParameterResult], out_
         s = states_by_id.get(img)
         if s is None:
             continue
-        body = _landmark_marks(s, slot["points"])
+        body = _side_marks(s, lang) + _landmark_marks(s, slot["points"])
         for ln in slot["lines"]:
             body.append(f'<line x1="{ln["from"][0]}" y1="{ln["from"][1]}" x2="{ln["to"][0]}" y2="{ln["to"][1]}" '
                         f'{STYLE.get(ln.get("style", "measure"), STYLE["measure"])}><title>{escape(ln["label"])}</title></line>')

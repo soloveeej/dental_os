@@ -191,3 +191,28 @@ def test_l4_norm_limits_are_the_recorded_ones(cfg):
     got = {k: (e["kind"], e.get("low"), e.get("high"), e["unit"], e["source_id"]) for k, e in entries.items()}
     assert got == NORMS_ADULT_EU_V1
     assert all(e["verified"] is False for p in raw.values() for e in (p.get("entries") or {}).values())
+
+
+# --- P1-10: the overlay names the patient's sides --------------------------------------------------------------
+@pytest.mark.parametrize("lang,right,left", [("uk", "П", "Л"), ("en", "R", "L")])
+def test_overlay_names_the_patients_sides_on_frontal_views(tmp_path, lang, right, left):
+    import re
+
+    case, _ = synthetic_case()
+    case.language = lang
+    res = run_case(case, out_dir=tmp_path)
+    smile = next(o for o in res.result["overlays"] if o["image_id"] == "img_smile")
+    svg = (tmp_path / smile["uri"]).read_text(encoding="utf-8")
+    labels = {m.group(2): float(m.group(1)) for m in re.finditer(r'<text x="([\d.]+)"[^>]*><title>[^<]*</title>([^<]+)</text>', svg)}
+    width = next(i for i in res.result["images"] if i["image_id"] == "img_smile")["normalization"]["width"]
+    assert labels[right] < width / 2 < labels[left]          # the patient's right on the left of the image
+
+
+def test_no_side_marks_without_a_known_parity(tmp_path):
+    from photoanalysis.report.overlays import _side_marks
+
+    s = _frontal()
+    s.parity = ParityDecision("undetermined", 0.5, [])
+    assert _side_marks(s, "uk") == []
+    s.parity = ParityDecision("direct", 1.0, ["doctor"])
+    assert len(_side_marks(s, "uk")) == 2

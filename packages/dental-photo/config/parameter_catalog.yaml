@@ -1,6 +1,7 @@
 # Parameter catalog (spec 14): MVP keys. Units: `unit_calibrated` is used only when a calibration
 # whose valid region covers the measured points exists (spec 6.2); otherwise `unit_uncalibrated`.
-# `tolerance` is the error that counts as "correct" for confidence = P(|error| < tolerance) (spec 6.4).
+# `tolerance` is the error that counts as "correct" for `confidence` - the share of the Monte-Carlo samples within the
+# tolerance of their median (spec 6.4, ADR 0005): a spread, not a calibrated probability of being right (audit P2-15).
 # `ratio_basis` says what a ratio is relative to.
 # `typed_range` (per unit): the values a number the doctor types in the review may take (audit P0-01); outside
 # it the review is refused with 422. These are guards against typing errors (1e9, a lost decimal point), NOT

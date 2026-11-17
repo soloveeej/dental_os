@@ -139,6 +139,8 @@ MUT = [
     ("X25", S + "contracts.py", "            problems += _q5_problems(c, gap_images)", "            pass", "P1-02: L1 'ok' outside the Q5 condition accepted by the contract"),
     ("X26", S + "contracts.py", '        if c["status"] == "ok" and c.get("failure_reasons"):', "        if False:", "contract: a calibration 'ok' with failure reasons"),
     ("X27", S + "pipeline/case_file.py", "        usable = not (measured and measured.facts.side_check is False)", "        usable = True", "P1-12: numbers written for a scan that failed the side check are used"),
+    ("X28", S + "report/overlays.py", '        body = _side_marks(s, lang) + _landmark_marks(s, slot["points"])', '        body = _landmark_marks(s, slot["points"])', "P1-10: the overlay does not name the patient's sides"),
+    ("X29", S + "report/overlays.py", '    if state.view_type not in FRONTAL_VIEWS or state.parity is None or state.parity.value == "undetermined":', "    if state.view_type not in FRONTAL_VIEWS:", "P1-10: sides marked on an image whose parity is not known"),
 ]
 
 # Redundant layers must still be caught together.

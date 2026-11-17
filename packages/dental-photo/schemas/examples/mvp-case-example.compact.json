@@ -3331,7 +3331,7 @@
    "kind": "landmarks",
    "media_type": "image/svg+xml",
    "uri": "overlays/ov_img_apart_landmarks.svg",
-   "sha256": "fcaf0065e74add43b795e7e3c34b013f003f910637ccf197cb142eafc31bc289"
+   "sha256": "15957a094fce6e33a712198f55a6b50c5a5d8a17f4051892afd545223809f59b"
   },
   {
    "overlay_id": "ov_img_apart_midlines",
@@ -3339,7 +3339,7 @@
    "kind": "midlines",
    "media_type": "image/svg+xml",
    "uri": "overlays/ov_img_apart_midlines.svg",
-   "sha256": "2ee6888269c33238681f0eef82ad8307d486f105dc748fa92c590d43fced5422"
+   "sha256": "8fcbd8bd1c97a71bdc55aed534963bdcf1364e31ebf190f440b12fb3386c3b06"
   },
   {
    "overlay_id": "ov_img_io_midlines",
@@ -3347,7 +3347,7 @@
    "kind": "midlines",
    "media_type": "image/svg+xml",
    "uri": "overlays/ov_img_io_midlines.svg",
-   "sha256": "6014c7df84605602992bc52f20198bfdd66279c7af7ac5dd2aa5d5cff36f6901"
+   "sha256": "b360ecc86d6dc31265f1acb29b1df892df1c32fa925c1086a8c87431e7c47ef2"
   },
   {
    "overlay_id": "ov_img_smile_landmarks",
@@ -3355,7 +3355,7 @@
    "kind": "landmarks",
    "media_type": "image/svg+xml",
    "uri": "overlays/ov_img_smile_landmarks.svg",
-   "sha256": "f4a6bae85dc2e6890b8f78846655b7d513f288100bedb6f31bc36e41e3dbdc15"
+   "sha256": "2df9d41be3d875dd5f25f776619326b6ae42ddb5cdf78f9bb3848c2017443d11"
   },
   {
    "overlay_id": "ov_img_smile_midlines",
@@ -3363,7 +3363,7 @@
    "kind": "midlines",
    "media_type": "image/svg+xml",
    "uri": "overlays/ov_img_smile_midlines.svg",
-   "sha256": "1049bbf5070c532e58a9c7040d59a8a329678556f5078a9d894a44190e3dd262"
+   "sha256": "bdbb6d7651795255ee85a0ea6c27dadeeb815f7509bd836d127c45623ec1532e"
   },
   {
    "overlay_id": "ov_img_smile_smile_arc",
@@ -3371,7 +3371,7 @@
    "kind": "smile_arc",
    "media_type": "image/svg+xml",
    "uri": "overlays/ov_img_smile_smile_arc.svg",
-   "sha256": "c77b15cec4edcba5be9636052ccb1733e9b4e9fba1c83562bc5fc86d0cfb7674"
+   "sha256": "04858c191514497832ee8cd75ac044ea36bd21ef52511af8dfb6be34c379275a"
   }
  ],
  "summary": {
@@ -3702,7 +3702,7 @@
    "7b34ffbf01604633c59f42e3a5795eab07d469614bc525b2aa191910a130122f",
    "308afcbde14c16b739ce43085b4c1e4cc5a6fc905dc2e940370fdbe8f5b2178d"
   ],
-  "config_sha256": "85db29f6644c6db5514960bd90b0adfc24e948b5de6436950f1b8b3f7c025930",
+  "config_sha256": "c379d6d2730711f8274d0ab4c1336f48253a6fed1225e46d6435aab8df5e66cd",
   "code_version": "0.2.0"
  }
 }

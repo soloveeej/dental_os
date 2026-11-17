@@ -269,7 +269,7 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
         review["required"] = True
 
     # 13: overlays, summary ------------------------------------------------------------------------------
-    overlays, overlay_index = build_overlays(states, params, Path(out_dir) if out_dir else None)
+    overlays, overlay_index = build_overlays(states, params, Path(out_dir) if out_dir else None, lang)
     summary = build_summary(cfg, params, states, protocol, overlay_index, lang)
 
     analyzed = [s for s in states if s.status == "analyzed"]
