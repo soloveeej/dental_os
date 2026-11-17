@@ -27,6 +27,8 @@ ceph_pending/
 !**/tests/data/
 !**/tests/data/**
 !**/docs/img/**
+# one recorded exception: the generated synthetic key images of the dental-tmj-mri examples
+!packages/dental-tmj-mri/examples/images/*.png
 
 # --- Identifier tables of the clinic: never, anywhere -------------------------
 ids.csv

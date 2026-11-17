@@ -144,3 +144,19 @@ def test_no_tracked_file_holds_the_name_of_a_real_export():
         pytest.skip("not a git checkout")
     bad = [r for r in (guard.check_contents(str(ROOT / p)) for p in out.decode().split("\0") if p) if r]
     assert not bad, bad
+
+
+def test_only_the_generated_tmj_example_images_pass_outside_fixtures_and_figures():
+    """The recorded exception (17.11.2026): key images of the synthetic dental-tmj-mri examples,
+    named by the sha256 of their pixels. Nothing else in that folder, no other folder."""
+    name = "ab" * 32 + ".png"
+    assert guard.check(f"packages/dental-tmj-mri/examples/images/{name}", read_header=False) is None
+    for path in (
+        "packages/dental-tmj-mri/examples/images/patient.png",
+        f"packages/dental-tmj-mri/examples/images/{name[:-4]}.jpg",
+        f"packages/dental-tmj-mri/examples/images/sub/{name}",
+        f"packages/dental-tmj-mri/examples/{name}",
+        f"packages/dental-ceph/examples/images/{name}",
+        f"clinic/packages/dental-tmj-mri/examples/images/{name}",
+    ):
+        assert guard.check(path, read_header=False) is not None, path

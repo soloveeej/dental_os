@@ -9,7 +9,10 @@ Blocked:
   * meshes, volumes, DICOM, archives and model weights - except small synthetic
     fixtures under a package's ``tests/data/``;
   * raster images (PNG, JPEG, TIFF, BMP: X-ray exports and photos) - except
-    fixtures under ``tests/data/`` and figures under ``docs/img/``;
+    fixtures under ``tests/data/`` and figures under ``docs/img/``; one recorded exception
+    (the user's decision of 17.11.2026): the synthetic key images of the dental-tmj-mri examples,
+    ``packages/dental-tmj-mri/examples/images/<sha256 of the pixels>.png``, which the package
+    generates and its tests compare with the generated ones;
   * anything inside ``ceph_pending/`` (de-identified copies not yet checked for
     burned-in text);
   * the clinic's identifier tables (``ids.csv``, ``*_private.csv``,
@@ -43,6 +46,8 @@ BLOCKED_NAMES = ("ids.csv", "*_private.csv", "*mapping*.csv", "pairs.csv", "*_pa
 BLOCKED_DIRS = ("ceph_pending",)
 FIXTURE_DIR_PARTS = ("tests", "data")
 FIGURE_DIR_PARTS = ("docs", "img")
+# The recorded exception (docs/architecture.md, Data and weights): generated synthetic key images.
+SYNTHETIC_EXAMPLE_IMAGE = re.compile(r"packages/dental-tmj-mri/examples/images/[0-9a-f]{64}\.png")
 PERSON_COLUMNS = re.compile(
     r"\b(patient[_ ]?name|surname|last[_ ]?name|first[_ ]?name|birth|dob|phone|"
     r"прізвище|ім'?я|дата[_ ]народження|телефон)\b",
@@ -130,7 +135,8 @@ def check(path_str: str, read_header=True, read_contents=True) -> str | None:
     if hit and not is_fixture(path):
         return f"{path}: {sorted(hit)[0]} files (data, meshes, volumes, archives, weights) stay outside git"
     image = path.suffix.lower()
-    if image in IMAGE_SUFFIXES and not (is_fixture(path) or is_figure(path)):
+    if image in IMAGE_SUFFIXES and not (is_fixture(path) or is_figure(path)
+                                        or SYNTHETIC_EXAMPLE_IMAGE.fullmatch(str(path))):
         return (f"{path}: {image} images (X-ray exports, photos) stay outside git - synthetic fixtures go to "
                 f"tests/data/, figures to docs/img/")
     if read_header and name.lower().endswith((".csv", ".tsv")):

@@ -8,8 +8,9 @@
 | `packages/dental-seg` | сегментація інтраоральних і лабораторних сканів, нумерація FDI, анатомічна анотація (`alignerseg`, `dentalseg`) | фаза 1 закрита, фаза 2 почата (гейт 05.11) — `packages/dental-seg/docs/STATUS.md` |
 | `packages/dental-ct` | знеособлення КПКТ, навчання nnU-Net (ToothFairy3), аналіз, злиття зі сканами, звіт українською (`dentalct`) | 0.2.0.dev11: виправлення v0 (етап 5.0, частини 1–2: пороги й статуси, правило 3.6, орієнтація, знеособлення й defacing; спільний якір дат пацієнта; правила віку від 08.11.2026 і відповіді від 09.11, 11.11 та 12.11.2026: вік від лікаря й `migrate` доходять до тек predict, тека predict знає свій том і рядки апарата, запис перевірки правила апарата пише `age-units --write`, знімки з одиницею можуть зупинити правило, профіль апарата може не брати PatientAge без дати народження) — стан у `packages/dental-ct/README.md` |
 | `packages/dental-ceph` | аналіз бокової ТРГ: точки → аналізи → норми → невизначеність → JSON (`dentalceph`) | 0.11.0.dev8, етап 2 з 5 — стан у `packages/dental-ceph/README.md` |
-| `packages/dental-tmj-mri` | МРТ СНЩС, підтримка рішень, research use only (`tmjmri`) | етап 1 (ADR-0012) — `packages/dental-tmj-mri/docs/plan.md`, `docs/gates/` |
-| `dental-core`, `dental-plan`, `dental-photo`, `apps/` | спільне ядро, планувальник, фото, веб-інструменти | заплановано |
+| `packages/dental-tmj-mri` | МРТ СНЩС, підтримка рішень, research use only (`tmjmri`) | етапи 0 і 1, етап R частини 1–3 (ADR-0024) — `packages/dental-tmj-mri/docs/plan.md`, `docs/gates/` |
+| `packages/dental-photo` | аналіз інтра- й екстраоральних фото, підтримка рішень (`photoanalysis`) | MVP, етап 1 (v0.1.0, знімок від 30.10.2026); власне середовище, Python ≥ 3.12 — `packages/dental-photo/README.md` |
+| `dental-core`, `dental-plan`, `apps/` | спільне ядро, планувальник, веб-інструменти | заплановано |
 
 Архітектура, напрям залежностей, контракти між пакетами й правила для даних — `docs/architecture.md`.
 Правила роботи для Claude — `CLAUDE.md`.

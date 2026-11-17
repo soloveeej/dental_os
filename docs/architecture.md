@@ -15,7 +15,7 @@ are changed in one place together with every consumer.
 | `packages/dental-tmj-mri` | `tmjmri` / `tmjmri` | TMJ MRI decision support (research use only) | `dental-tmj-mri-stage1.zip` (5.11.2026), full git history (10 commits); state in `docs/plan.md` and `docs/gates/` |
 | `packages/dental-core` | — | **Planned.** Only what two packages already share: FDI/label codes, canonical arch frame, JSON schemas + reference parser, case-ID rules. Grows by extraction, never by design; no torch | — |
 | `packages/dental-plan` | — | **Planned.** Blocks 3–6: target setup, staging, biomechanical validation, export/QA; no torch | — |
-| `packages/dental-photo` | — | **Planned.** Intraoral/extraoral photo analysis (spec in the project doc `claude/photo-analysis.md`) | — |
+| `packages/dental-photo` | `photoanalysis` / `photoanalysis` | Intraoral/extraoral photo analysis, MVP stage 1 (project name `photo-analysis`; spec and state in the project doc `claude/photo-analysis.md`) | `photo-analysis-mvp-v0.1.0.zip` (30.10.2026), snapshot (no history existed), imported 17.11.2026; outside the uv workspace (Environments) |
 | `apps/` | — | **Planned.** Web tools: the labeler (today `packages/dental-seg/tools/labeler.html`), the planner UI | — |
 
 Import names and CLI names are kept exactly as the modules were written: renaming them would break
@@ -116,7 +116,13 @@ so that the jaw check always runs and is always tested:
 - `packages/dental-seg/tests/data/jawcheck/t3d_test_gt_rows.csv` (9 KB) — its fixture: crown features of Teeth3DS+
   test scans under row names.
 
-Any other model or dataset-derived file stays outside git.
+A second recorded exception (the user's decision of 17.11.2026). The four key images of the synthetic
+dental-tmj-mri examples stay in git as `packages/dental-tmj-mri/examples/images/<sha256 of the pixels>.png`
+(≈ 22 KB each, stamped SYNTHETIC): the package generates them from its synthetic study, and its test
+`test_the_committed_examples_are_the_generated_ones` compares the committed files with the generated ones. The guard
+and `.gitignore` let through only a PNG with such a name in that folder.
+
+Any other model, image or dataset-derived file stays outside git.
 
 ## Environments
 
@@ -125,9 +131,14 @@ Plain `uv sync --all-packages` installs the packages without torch; torch and nn
 through the packages' `train` extras on a GPU pod. Consequence: all ML packages share one torch
 version; a package that cannot is excluded from the workspace and gets its own environment.
 
+`packages/dental-photo` is excluded (17.11.2026): it requires Python ≥ 3.12, and as a member it would raise the
+one lock of the repository to 3.12, while `dental-tmj-mri` is tested on 3.11. Its environment:
+`cd packages/dental-photo && uv venv && uv pip install -e ".[dev]"`, then `.venv/bin/python -m pytest`.
+Whether it joins the workspace (the repository moves to 3.12, or the package is checked on 3.11) is open.
+
 Tests: `uv run pytest tests` (repository guards), `uv run pytest packages/dental-seg/tests -m "not slow"`,
 `uv run pytest packages/dental-ct/tests` (synthetic phantoms, ≈2–4 min), `uv run pytest packages/dental-ceph`
-(≈1 min), `uv run pytest packages/dental-tmj-mri/tests` (≈1 min). Each package keeps its own pytest
+(≈1 min), `uv run pytest packages/dental-tmj-mri/tests` (≈2 min; without the `dcm2niix` binary the tests that convert DICOM skip — `uv pip install dcm2niix` runs them), `packages/dental-photo` in its own environment (above; ≈1 min). Each package keeps its own pytest
 options. Without torch the torch-only tests of dental-seg and dental-ct skip (5.11.2026); to run them
 too, `uv pip install torch` (CPU is enough). Nine dental-seg tests also need `packages/dental-seg/models/*.pt`
 (gitignored; copies listed in `models/registry.yaml`).

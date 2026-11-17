@@ -22,6 +22,10 @@ constraint-dependencies = ["torch>=2.2"]
 
 [tool.uv.workspace]
 members = ["packages/*"]
+# dental-photo needs Python >= 3.12; as a member it would raise the whole lock to 3.12
+# (dental-tmj-mri is tested on 3.11). It keeps its own environment until that is decided
+# (docs/architecture.md, Environments).
+exclude = ["packages/dental-photo"]
 
 [tool.pytest.ini_options]
 # Root-level tests only (repository guards). Each package keeps its own pytest
