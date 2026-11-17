@@ -1806,3 +1806,139 @@ def ruler_check(cfg, n: int = 2000, seed: int = 0, spacing_mm: float = 0.1, clic
                 row["neighbour_missed_class_a"] = _share_class_a(nb)
             out["rows"].append(row)
     return out
+
+
+# ------------------------------------------------------------------------- аудит 17.11, P1-01: один контур без σ точок
+SINGLE_CONTOUR_GROUPS = (("Ar", ("Ar",)), ("Go, MT, RP", ("Go", "MT", "RP")), ("Po, Or, Co", ("Po", "Or", "Co")),
+                         ("U6, L6, премоляри", ("U6", "L6", "UPM", "LPM")))
+
+
+def single_contour_check(cfg, n: int = 1000, seed: int = 0, noise_mm=(0.0, 0.5), p_two: float = 0.5,
+                         rot_max_deg: float = 8.0, asym_model: str = "uniform") -> dict:
+    """Аудит 17.11, P1-01 (РЛ-2 а): the measures that rest on a one-contour bilateral point, measured WITHOUT σ of the
+    points (the default until stage 3) — against the truth of the same 3D phantoms the coverage check uses.
+
+    For every noise of the phantom's points in ``noise_mm`` (0 — the doubling alone; 0.5 — as in ``coverage``): ``n``
+    phantoms, each bilateral structure traced with two contours with probability ``p_two``.  Counted over the measures
+    shown with a ``single_contour`` block (all of them, and by the group of its one-contour points): how many have the
+    values for both sides; of those — the share whose 95 % range of the mixture (``range95``) covers the truth, the
+    share in which a side value lies nearer the truth than the reported value of the visible contour, and for the
+    angles the RMS error of the reported value and of the nearest side value, degrees.  ``by_measure`` — the same
+    coverage for every measure: the share of the phantoms in which it rests on a one-contour point and its range
+    covers the truth.
+    ``asym_model`` — the natural asymmetry of the phantom: "uniform" (0–3 mm, any direction — the phantom of З1) or
+    "sanders" (the very SDs the module assumes: the range against its own prior).
+    The generator shares D, g, the ear-rod offset and the half-widths' priors with the module: consistency, not
+    validity (as the whole coverage check)."""
+    if asym_model not in ("uniform", "sanders"):
+        raise ValueError(f"asym_model: {asym_model!r}")
+    out = {"n": int(n), "seed": int(seed), "p_two": float(p_two), "rot_max_deg": float(rot_max_deg),
+           "asym_model": asym_model, "config_hash": cfg.hash, "noise": []}
+    for sd in noise_mm:
+        rows = {name: {"measures": 0, "with_values": 0, "with_range": 0, "covered": 0, "side_nearer": 0,
+                       "sq_visible": 0.0, "sq_side": 0.0, "angles": 0, "no_values": {}}
+                for name in ("усі",) + tuple(g_[0] for g_ in SINGLE_CONTOUR_GROUPS)}
+        cases = with_single = 0
+        by_measure = {}
+        for i in range(int(n)):
+            rng = np.random.default_rng(int(seed) + i)
+            ph = phantom(cfg, rng, sigma_mm=float(sd), rot_max_deg=float(rot_max_deg), p_two=float(p_two),
+                         asym_model=asym_model, case_id=f"SCC{(int(seed) + i) % 10 ** 5:05d}")
+            res = measure_case(ph.doc, cfg)                     # no σ of the points: no Monte-Carlo of them
+            cases += 1
+            seen = False
+            for mid, m in res["measurements"].items():
+                sc, truth = m.get("single_contour"), ph.truth.get(mid)
+                if sc is None or m["value"] is None or truth is None:
+                    continue
+                seen = True
+                names = ["усі"] + [name for name, codes in SINGLE_CONTOUR_GROUPS if set(codes) & set(sc["points"])]
+                err_v = abs(_error(m["value"], truth, m["kind"]))
+                err_s = min((abs(_error(e_["value"], truth, m["kind"])) for e_ in sc["values"] or []), default=None)
+                cov = (_covered(m["value"], truth, sc["range95"], m["kind"]) if sc.get("range95") is not None
+                       else None)
+                bm_ = by_measure.setdefault(mid, {"name_uk": m["name_uk"], "measures": 0, "with_range": 0,
+                                                  "covered": 0})
+                bm_["measures"] += 1
+                if cov is not None:
+                    bm_["with_range"] += 1
+                    bm_["covered"] += int(cov)
+                for name in names:
+                    r_ = rows[name]
+                    r_["measures"] += 1
+                    if cov is not None:                 # also without the values (too many points to list them)
+                        r_["with_range"] += 1
+                        r_["covered"] += int(cov)
+                    if sc["values"] is None:
+                        r_["no_values"][sc["reason"]] = r_["no_values"].get(sc["reason"], 0) + 1
+                        continue
+                    r_["with_values"] += 1
+                    r_["side_nearer"] += int(err_s < err_v)
+                    if m["unit"] == "deg":
+                        r_["angles"] += 1
+                        r_["sq_visible"] += err_v ** 2
+                        r_["sq_side"] += err_s ** 2
+            with_single += int(seen)
+        table = {}
+        for name, r_ in rows.items():
+            table[name] = {
+                "measures": r_["measures"], "with_values": r_["with_values"], "with_range": r_["with_range"],
+                "no_values": dict(sorted(r_["no_values"].items())),
+                "range95_coverage": (r_["covered"] / r_["with_range"]) if r_["with_range"] else None,
+                "side_value_nearer_share": (r_["side_nearer"] / r_["with_values"]) if r_["with_values"] else None,
+                "rms_visible_deg": math.sqrt(r_["sq_visible"] / r_["angles"]) if r_["angles"] else None,
+                "rms_nearest_side_deg": math.sqrt(r_["sq_side"] / r_["angles"]) if r_["angles"] else None}
+        order = [mid for mid in res["measurements"] if mid in by_measure] if cases else []
+        order += [mid for mid in by_measure if mid not in order]
+        out["noise"].append({"noise_mm": float(sd), "phantoms": cases, "phantoms_with_single_contour": with_single,
+                             "groups": table,
+                             "by_measure": {mid: {"name_uk": by_measure[mid]["name_uk"],
+                                                  "measures": by_measure[mid]["measures"],
+                                                  "with_range": by_measure[mid]["with_range"],
+                                                  "range95_coverage": (by_measure[mid]["covered"]
+                                                                       / by_measure[mid]["with_range"])
+                                                  if by_measure[mid]["with_range"] else None}
+                                            for mid in order}})
+    return out
+
+
+def single_contour_markdown(res: dict) -> str:
+    """The table of ``single_contour_check`` for docs/coverage.md."""
+    def pct(x):
+        return "—" if x is None else f"{100.0 * x:.1f} %".replace(".", ",")
+
+    def num(x):
+        return "—" if x is None else f"{x:.2f}".replace(".", ",")
+
+    lines = []
+    for part in res["noise"]:
+        lines += [f"Шум точок фантома σ = {str(part['noise_mm']).replace('.', ',')} мм; {part['phantoms']} фантомів, з "
+                  f"вимірами з одним контуром — {part['phantoms_with_single_contour']}.", "",
+                  "| Одноконтурні точки виміру | Вимірів | Зі значеннями обох боків | Діапазон 95 % покриває правду | "
+                  "Значення одного з боків ближче до правди, ніж видимого контуру | RMS похибки значення видимого "
+                  "контуру, ° | RMS похибки ближчого боку, ° |", "| --- | --- | --- | --- | --- | --- | --- |"]
+        for name, r_ in part["groups"].items():
+            lines.append(f"| {name} | {r_['measures']} | {r_['with_values']} | {pct(r_['range95_coverage'])} | "
+                         f"{pct(r_['side_value_nearer_share'])} | {num(r_['rms_visible_deg'])} | "
+                         f"{num(r_['rms_nearest_side_deg'])} |")
+        lines.append("")
+    parts = [part for part in res["noise"] if part.get("by_measure")]
+    if parts:
+        ids, names = [], {}
+        for part in parts:
+            for mid, r_ in part["by_measure"].items():
+                if mid not in names:
+                    ids.append(mid)
+                    names[mid] = r_["name_uk"]
+        head = "| Вимір |" + "".join(f" σ = {str(part['noise_mm']).replace('.', ',')} мм: фантомів з діапазоном | "
+                                     f"покриває правду |" for part in parts)
+        lines += ["За вимірами — у скількох фантомах вимір спирається на одноконтурну точку й має діапазон, і частка "
+                  "тих, де діапазон покриває правду.", "", head, "| --- |" + " --- | --- |" * len(parts)]
+        for mid in ids:
+            row = f"| {names[mid]} |"
+            for part in parts:
+                r_ = part["by_measure"].get(mid)
+                row += " — | — |" if r_ is None else f" {r_['with_range']} | {pct(r_['range95_coverage'])} |"
+            lines.append(row)
+        lines.append("")
+    return "\n".join(lines)

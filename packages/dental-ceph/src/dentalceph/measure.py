@@ -52,6 +52,13 @@ PROFILE_SIDES = ("right", "left")
 PROFILE_CHECK_MIN_REVERSED = 2
 
 
+SINGLE_MAX_POINTS = 4       # аудит 17.11, P1-01, technical: the values of a measure for every combination of the sides
+                            # of its one-contour points — up to 2⁴ = 16 of them; beyond that the flags and the range
+# P1-01: the range of the mixture alone is given when the doubling of every one-contour point of the measure is in the
+# mixture — with the values of the sides, or without them only because there are too many points to list
+SINGLE_RANGE_REASONS = (None, "too_many_single_contours")
+
+
 class InputError(ValueError):
     pass
 
@@ -1547,6 +1554,34 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     rp_shared = mixture is not None and any((sp.get("ar") or {}).get("rp_code") for sp in mixture.points.values())
     rp_same_assumed = (rp_shared and (lm_in.get(ar_rp[1]) or {}).get("same_contour_as_ar") is None
                        and (ar_rp[1] in bil["det_shift"] or (mc is not None and not withheld)))
+    # ------------------------------------------------------------------ one contour of a bilateral point (P1-01)
+    # аудит 17.11, P1-01 (РЛ-2 а): a measure resting on a one-contour bilateral point came out with the value of the
+    # visible contour, status ok and no flag, whenever σ of the points was not set (no Monte-Carlo) — though the module
+    # itself predicted the doubling.  Now, whatever σ: the flag at the measure, its value for both sides, and — when
+    # the Monte-Carlo of the points did not run — the 95 % range of the same two-point mixture alone (side, rotation,
+    # g, D, central ray, h, natural asymmetry; no landmark noise)
+    single_pts = {c_ for c_ in pts if cfg.landmarks[c_].get("bilateral") and c_ not in pairs and c_ not in uncertain}
+    rot_est = bool(bil["omega"].estimated)
+
+    def why_no_sides(code_):
+        if not mm_ok and unit_per_mm is None:
+            return "no_scale"
+        if code_ in bil["mc_unmodelled"]:
+            return "single_contour_doubling_not_modelled"
+        return "rotation_not_estimated" if not rot_est else "doubling_not_predicted"
+
+    sc_blocks = {} if profile_contradicted else _single_contours(
+        cfg, pts, wanted, resolved, values, {c_: i_ for c_, i_ in bil["side_shifts"].items() if c_ not in undetermined},
+        single_pts, why_no_sides)
+    geo, geo_w = None, None
+    if (mc is None and run_reason == "sigma_not_set" and mixture is not None and rot_est
+            and n_samples >= min_samples and any(b_["reason"] in SINGLE_RANGE_REASONS for b_ in sc_blocks.values())):
+        geo_info = {}
+        geo = U.run(cfg, {c: pts[c] for c in pts}, {}, n_samples, seed, ids, 0.0, mixture=mixture, omega=bil["omega"],
+                    proj=proj, info=geo_info)
+        geo_w = geo_info.get("weights")
+        unc_info["single_contour_range"] = {"method": "monte_carlo_mixture_only", "samples": n_samples, "seed": seed,
+                                            "points": list(mixture.meta["points"])}
     # ------------------------------------------------------------------ measurement blocks
     zcfg = cfg.interpretation.get("z_status") or {}
     thr = zcfg.get("normal_within")
@@ -1614,13 +1649,25 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                 if block["uncertainty"].get("status") == "unstable":
                     mflags.append("uncertainty_unstable")
                     block["flags"] = sorted(set(mflags))
+            sc = sc_blocks.get(mid)
+            if sc is not None:                       # P1-01: one contour of a bilateral point — said at the number
+                if geo is not None and sc["reason"] in SINGLE_RANGE_REASONS and geo.get(mid) is not None:
+                    rng95 = U.summarize(val, geo[mid], m.kind, min_valid, weights=geo_w)
+                    if rng95.get("status") == "ok":
+                        sc["range95"] = rng95["ci95"]
+                block["single_contour"] = sc
+                mflags += [f"single_contour_side_{sc['side'][c_]}:{c_}" for c_ in sc["points"]]
+                block["flags"] = sorted(set(mflags))
         status_of[mid] = block["status"]
         unc = block["uncertainty"] or {}
         choice = N.select(cfg, norm_set, mid, sex, age)
         no_interp = no_z_reason or ("head_rotation_over_10_deg" if rot_no_z and m.unit == "deg" else None) \
             or ("mixed_dentition" if dentition == "mixed" and m.group == "dental" else None)
+        sc = block.get("single_contour") or {}
+        sides_v = [e_["value"] for e_ in sc.get("values") or []] + list(sc.get("range95") or [])
         nb = N.compare(block["value"], m.unit, choice, policy, thr, fallback_used[mid],
-                       unc.get("ci95") if unc.get("status") == "ok" else None, no_interpretation=no_interp)
+                       unc.get("ci95") if unc.get("status") == "ok" else None, no_interpretation=no_interp,
+                       sides=sides_v or None)
         nb["threshold_confirmed"] = thr_confirmed
         block["norm"] = nb
         blocks[mid] = block
@@ -1652,7 +1699,37 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         _side_ambiguity_message(cfg, meas_out, values_alt, doubling, messages, (g.get("ar_shift") or {}).get("ramus",
                                                                                                          ["Ar"])[0])
     for mid, b in meas_out.items():
-        flags += [f"{f}:{mid}" for f in b["flags"] if f not in ("pixel_aspect_assumed_square", "fop_pm2")]
+        flags += [f"{f}:{mid}" for f in b["flags"] if f not in ("pixel_aspect_assumed_square", "fop_pm2")
+                  and not f.startswith("single_contour_side_")]
+    # P1-01: said once for the case too — per point, not per measure
+    sc_shown = [b["single_contour"] for b in meas_out.values() if b.get("single_contour")]
+    sc_side = {}
+    for sc_ in sc_shown:
+        sc_side.update(sc_["side"])
+    flags += [f"single_contour_side_{st_}:{c_}" for c_, st_ in sorted(sc_side.items())]
+    unknown_ = sorted(c_ for c_, st_ in sc_side.items() if st_ == "unknown")
+    if unknown_:
+        with_v = sum(1 for sc_ in sc_shown if sc_["values"] is not None and "unknown" in sc_["side"].values())
+        no_v = sorted({sc_["reason"] for sc_ in sc_shown if sc_["values"] is None and sc_["reason"]})
+        why_uk = {"rotation_not_estimated": "ротацію не оцінено", "no_scale": "масштабу немає",
+                  "single_contour_doubling_not_modelled": "подвоєння точки не оцінено",
+                  "doubling_not_predicted": "подвоєння точки не передбачено",
+                  "too_many_single_contours": f"у вимірі понад {SINGLE_MAX_POINTS} такі точки",
+                  "degenerate_for_both_sides": "вимір вироджується для обох боків"}
+        with_r = any(sc_["range95"] is not None for sc_ in sc_shown)
+        if any(sc_["reason"] == "too_many_single_contours" and sc_["range95"] is not None for sc_ in sc_shown):
+            why_uk["too_many_single_contours"] += " (там — лише діапазон)"
+        sides_uk = "Значень для обох боків немає"
+        if with_v:
+            sides_uk = (f"У {with_v} вимірах поруч — значення для обох боків (середина — на половину передбаченого "
+                        "подвоєння в один чи другий бік від видимого контуру"
+                        + ("; 95 % діапазон — лише від боку й геометрії знімка, без похибки точок" if with_r else "")
+                        + "; single_contour)")
+        messages.append(
+            "Двобічні точки з одним контуром (" + ", ".join(unknown_) + "): котрого боку видимий контур, невідомо, а "
+            "значення вимірів з ними пораховано з нього самого. " + sides_uk
+            + ("; без них — де " + ", ".join(why_uk.get(r_, r_) for r_ in no_v) if no_v else "")
+            + ". Якщо другий контур видно — позначте обидва; якщо контури збігаються — «контури збігаються» (РЛ-2)")
     estimated = any((b["uncertainty"] or {}).get("status") in ("ok", "unstable") for b in meas_out.values())
     unc_info["estimated"] = estimated
     if not estimated:
@@ -1785,6 +1862,68 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         _prior_check(doc_in, cfg, out, report=report, norm_set=norm_set, sigma_mm=sigma_mm, samples=samples,
                      device_g=device_g)
     return _clean(out)
+
+
+def _single_contours(cfg, pts: dict, wanted: list, resolved: dict, values: dict, side_shifts: dict,
+                     single_pts: set, why_no_sides) -> dict:
+    """Аудит 17.11, P1-01 (РЛ-2 а): what every measure that rests on a one-contour bilateral point must carry beside
+    its number — the points, whether the side of each is chosen or unknown, and the value of the measure for every
+    combination of their sides (the midpoint moved from the visible contour by half the predicted doubling one way or
+    the other — bilateral ``side_shifts``; RP on the visible contour of Ar goes with the side of Ar).
+
+    measure id → {"points", "side": {point: chosen | unknown}, "chosen": {point: sign}, "values": [{"sides": {owner:
+    + | −}, "value"}] | None, "range95": None (filled by the caller), "reason": why there are no values}.  The truth
+    is expected near ONE of the values, not between them — so no range is made of the values themselves (it would
+    end exactly where the truth lies); the range is the caller's, from the mixture.  ``why_no_sides(code)`` — for a
+    point whose doubling is not predicted (no estimated rotation, no central ray, h unknown, no scale)."""
+    tied = {t_: o_ for o_, inf_ in side_shifts.items() for t_ in inf_["tied"]}
+    owners = {c_: inf_ for c_, inf_ in side_shifts.items() if c_ not in tied}
+    out, groups = {}, {}
+    for mid in wanted:
+        v = values[mid].value
+        if v is None or not np.isfinite(float(v)):
+            continue
+        sp = sorted(resolved[mid] & single_pts)
+        if not sp:
+            continue
+        own = sorted({tied.get(c_, c_) for c_ in sp})
+        missing = [c_ for c_ in own if c_ not in owners]
+        chosen = {c_: owners[tied.get(c_, c_)]["chosen"] for c_ in sp
+                  if tied.get(c_, c_) in owners and owners[tied.get(c_, c_)]["chosen"] is not None}
+        blk = {"points": sp, "side": {c_: ("chosen" if c_ in chosen else "unknown") for c_ in sp},
+               "chosen": chosen or None, "values": None, "range95": None, "reason": None}
+        if missing:
+            blk["reason"] = why_no_sides(missing[0])
+        elif len(own) > SINGLE_MAX_POINTS:
+            blk["reason"] = "too_many_single_contours"
+        else:
+            groups.setdefault(tuple(own), []).append(mid)
+        out[mid] = blk
+    for own, mids in groups.items():
+        combos = [{}]
+        for o_ in own:
+            combos = [{**c_, o_: sg_} for c_ in combos for sg_ in owners[o_]["possible"]]
+        got = {mid: [] for mid in mids}
+        for combo in combos:
+            moved = dict(pts)
+            for o_, sg_ in combo.items():
+                for c_, sh_ in owners[o_]["shifts"][sg_].items():
+                    if c_ in moved:
+                        moved[c_] = pts[c_] + np.asarray(sh_, float)
+            vals = evaluate(cfg, build_computed(moved, cfg.computed), mids)
+            for mid in mids:
+                vv = vals[mid].value
+                if vv is not None and np.isfinite(float(vv)):
+                    vv = float(vv)
+                    if cfg.measurements[mid].kind == "line_angle":      # the same turn as the reported value
+                        vv = float(values[mid].value) + float(P.norm180(vv - float(values[mid].value)))
+                    got[mid].append({"sides": dict(combo), "value": vv})
+        for mid in mids:
+            if not got[mid]:
+                out[mid]["reason"] = "degenerate_for_both_sides"
+                continue
+            out[mid]["values"] = got[mid]
+    return out
 
 
 def _prior_check(doc: dict, cfg: Config, out: dict, **kw) -> None:

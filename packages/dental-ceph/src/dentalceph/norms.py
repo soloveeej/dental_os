@@ -105,11 +105,14 @@ def _range_status(x: float, lo: float, hi: float) -> str:
 
 
 def compare(value, unit: str, choice: NormChoice, policy: dict, thr: float | None, substituted: bool = False,
-            ci95=None, no_interpretation: str | None = None) -> dict:
+            ci95=None, no_interpretation: str | None = None, sides=None) -> dict:
     """Comparison block of the JSON for one measurement.
 
     ``substituted`` — the value was measured from a fallback point (e.g. from the incisal edge);
-    ``no_interpretation`` — a reason not to judge the value at all (e.g. mixed dentition, TZ §2)."""
+    ``no_interpretation`` — a reason not to judge the value at all (e.g. mixed dentition, TZ §2);
+    ``sides`` (аудит 17.11, P1-01) — the values of the measure for both sides of its one-contour bilateral points
+    (and the ends of their range): they give different statuses — the status is ``borderline``, as with an
+    interval that crosses the boundary; their z — ``z_sides`` [min, max]."""
     out = {"set": choice.set, "selection": choice.selection, **choice.meta,
            "entry": choice.entry, "z": None, "z_range": None, "z_ci95": None, "deviation": None,
            "deviation_range": None, "status": "not_compared", "reason": None, "threshold": thr,
@@ -168,6 +171,8 @@ def compare(value, unit: str, choice: NormChoice, policy: dict, thr: float | Non
         sts = {_range_status(x, lo, hi) for x in scaled(value)}
         if ci95 is not None:
             sts |= {_range_status(x, lo, hi) for c in ci95 for x in scaled(c)}
+        if sides:
+            sts |= {_range_status(x, lo, hi) for c in sides for x in scaled(c)}
         judged(sts.pop() if len(sts) == 1 else "borderline")
         return out
 
@@ -194,5 +199,9 @@ def compare(value, unit: str, choice: NormChoice, policy: dict, thr: float | Non
         zc = [(x - mean) / sd for c in ci95 for x in scaled(c)]
         out["z_ci95"] = [min(zc), max(zc)]
         sts |= {z_status(z, thr) for z in zc}
+    if sides:
+        zs_ = [(x - mean) / sd for c in sides for x in scaled(c)]
+        out["z_sides"] = [min(zs_), max(zs_)]
+        sts |= {z_status(z, thr) for z in zs_}
     judged(sts.pop() if len(sts) == 1 else "borderline")
     return out

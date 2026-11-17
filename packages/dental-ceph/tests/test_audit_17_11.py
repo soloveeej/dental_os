@@ -291,3 +291,250 @@ def test_p1_03_check_config_requires_the_population_age_of_the_default_set(cfg, 
     config_copy.edit("norms/riedel1952_mixed.yaml", lambda d: d.update(population_age_years=[12.0, 7.0]))
     assert any("norms/riedel1952_mixed: population_age_years" in p
                for p in check_config(load_config(config_copy.root, check=False)))
+
+
+# ---------------------------------------------------------------------------------------------------- P1-01
+# Один контур двобічної точки в режимі за замовчуванням (σ точок не задано, Монте-Карло немає): вимір виходив зі
+# значенням видимого контуру, status ok, flags [] і статусом норми за точковим z, хоча модуль сам передбачив
+# подвоєння.  РЛ-2 (а): значення видимого контуру, позначка й значення для обох боків.
+
+def _one_contour(doc, code, which):
+    """The doc with ``code`` seen as ONE contour — the first or the second of its pair («the other is not visible»)."""
+    d = copy.deepcopy(doc)
+    e = d["landmarks"][code]
+    e["px"] = e.pop("pair_px")[which]
+    e["contours"] = "single"
+    return d
+
+
+@pytest.fixture(scope="module")
+def rotated(cfg, typical):
+    """The audit's phantom (X3): rotation 3°, tilt 1°, two contours of the bilateral structures; an adult."""
+    from dentalceph.phantoms import bilateral_pairs
+
+    pairs = bilateral_pairs(typical, cfg.geometry, psi_deg=3.0, phi_deg=1.0)
+    doc = tracing_to_input(typical, pairs=pairs, sex="M", age_years=30)
+    return doc, measure_case(doc, cfg)
+
+
+@pytest.mark.parametrize("code, which, mids", [
+    ("Ar", 0, ("S_Ar_Go", "Ar_Go_Me", "N_S_Ar")), ("Ar", 1, ("S_Ar_Go", "Ar_Go_Me", "N_S_Ar")),
+    ("Go", 0, ("Ar_Go_Me", "S_Ar_Go")), ("Go", 1, ("Ar_Go_Me", "S_Ar_Go")),
+    ("Po", 0, ("FMA",)), ("Po", 1, ("FMA",)), ("Or", 0, ("FMA",)), ("Or", 1, ("FMA",)),
+])
+def test_p1_01_one_contour_without_sigma_is_flagged_at_the_measure(cfg, rotated, code, which, mids):
+    """Критерій приймання: «фантом ψ = 3°, один контур Ar, без σ → у блоці S_Ar_Go є позначка й діапазон, який містить
+    значення за двома контурами; те саме для Go, Po, Or».  Значення — як і досі, з видимого контуру (РЛ-2 а); поруч
+    — значення для обох боків (одне з них — майже значення за двома контурами) і 95 % діапазон суміші."""
+    doc, two = rotated
+    out = _valid(measure_case(_one_contour(doc, code, which), cfg))             # σ of the points not set
+    assert out["uncertainty"]["estimated"] is False and out["uncertainty"]["reason"] == "sigma_not_set"
+    assert f"single_contour_side_unknown:{code}" in out["flags"]
+    assert out["uncertainty"]["single_contour_range"]["method"] == "monte_carlo_mixture_only"
+    assert code in out["uncertainty"]["single_contour_range"]["points"]
+    for mid in mids:
+        m, ref = out["measurements"][mid], two["measurements"][mid]["value"]
+        sc = m["single_contour"]
+        assert m["status"] == "ok" and f"single_contour_side_unknown:{code}" in m["flags"], mid
+        assert code in sc["points"] and sc["side"][code] == "unknown" and sc["reason"] is None
+        assert m["uncertainty"] == {"status": "not_estimated", "reason": "sigma_not_set"}
+        # the value is the visible contour's — off the two-contour value (the finding: ±5,6° for S–Ar–Go)
+        assert abs(m["value"] - ref) > 0.5, mid
+        # both sides of the point: one of the values is the two-contour value (to the accuracy of the prediction)
+        own = [e_["value"] for e_ in sc["values"] if all(sg_ == e_["sides"].get(c_) for c_, sg_ in
+                                                         next(iter(sc["values"]))["sides"].items() if c_ != code)]
+        assert len({e_["sides"][code] for e_ in sc["values"]}) == 2
+        assert min(abs(v_ - ref) for v_ in own) < 0.5, (mid, own, ref)
+        # … and the range covers it — and the reported value, and every side value
+        lo, hi = sc["range95"]
+        assert lo < ref < hi, (mid, lo, ref, hi)
+        assert lo < m["value"] < hi and all(lo < e_["value"] < hi for e_ in sc["values"])
+    # a measure that does not rest on the point carries nothing
+    sna = out["measurements"]["SNA"]
+    assert "single_contour" not in sna and not [f for f in sna["flags"] if f.startswith("single_contour")]
+    msg = next(m_ for m_ in out["messages_uk"] if m_.startswith("Двобічні точки з одним контуром"))
+    assert code in msg and "значення для обох боків" in msg
+    assert "95 % діапазон — лише від боку й геометрії знімка, без похибки точок" in msg     # not an interval of the measure
+
+
+def test_p1_01_the_norm_status_is_borderline_when_the_sides_disagree(cfg, config_copy, rotated):
+    """«Статус норми — borderline, якщо боки дають різні статуси»: норма S–Ar–Go зсунута так, що значення видимого
+    контуру — «норма», а одного з боків — ні.  Без одноконтурної точки статус — за точковим z, як і досі."""
+    from dentalceph.config import load_config
+
+    doc, two = rotated
+    one = _one_contour(doc, "Ar", 0)
+    plain = measure_case(one, cfg)["measurements"]["S_Ar_Go"]
+    lo_v = min(e_["value"] for e_ in plain["single_contour"]["values"])
+    # the norm 2 SD = 12° above a value between the visible contour's and the lower side's
+    mean = 0.5 * (plain["value"] + lo_v) + 12.0
+    config_copy.edit("norms/classic.yaml", lambda d: d["norms"]["S_Ar_Go"]["entries"][0].update(mean=mean, sd=6.0))
+    cfg_ = load_config(config_copy.root)
+    m = _valid(measure_case(one, cfg_))["measurements"]["S_Ar_Go"]
+    nb = m["norm"]
+    assert N_status(nb["z"]) == "normal" and nb["status"] == "borderline"
+    assert nb["z_sides"][0] < -2.0 < nb["z"] and nb["z_sides"][1] > nb["z"]
+    assert nb["z_ci95"] is None                                   # no Monte-Carlo of the points: no interval of z
+    # the same norm, two contours: one value, one status, nothing about the sides
+    nb2 = measure_case(doc, cfg_)["measurements"]["S_Ar_Go"]["norm"]
+    assert nb2["status"] in ("normal", "low", "high") and "z_sides" not in nb2
+
+
+def N_status(z, thr=2.0):
+    from dentalceph import norms as N
+
+    return N.z_status(z, thr)
+
+
+def test_p1_01_with_sigma_the_flag_and_the_sides_stay(cfg, rotated):
+    """«Незалежно від σ»: з σ точок Монте-Карло дає інтервал (він охоплює обидва боки), а позначка й значення для
+    обох боків лишаються біля числа; діапазону суміші окремо немає — він у самому інтервалі."""
+    doc, two = rotated
+    out = _valid(measure_case(_one_contour(doc, "Ar", 0), cfg, sigma_mm=0.5))
+    m = out["measurements"]["S_Ar_Go"]
+    sc = m["single_contour"]
+    assert "single_contour_side_unknown:Ar" in m["flags"] and "single_contour_side_unknown:Ar" in out["flags"]
+    assert len(sc["values"]) == 2 and sc["range95"] is None
+    lo, hi = m["uncertainty"]["ci95"]
+    assert all(lo < e_["value"] < hi for e_ in sc["values"]) and lo < two["measurements"]["S_Ar_Go"]["value"] < hi
+    assert "single_contour_range" not in out["uncertainty"]
+    assert m["norm"]["z_sides"] is not None and m["norm"]["z_ci95"] is not None
+    msg = next(m_ for m_ in out["messages_uk"] if m_.startswith("Двобічні точки з одним контуром"))
+    assert "значення для обох боків" in msg and "95 % діапазон" not in msg      # the range is the interval itself
+
+
+def test_p1_01_no_rotation_no_side_values_but_the_flag(cfg, typical):
+    """Без жодної пари контурів ротацію не оцінено — подвоєння не передбачити, значень для обох боків немає (И4 б:
+    значення й z без інтервалу), але позначка біля числа є, з причиною."""
+    single = {c: "single" for c, d in cfg.landmarks.items() if d.get("bilateral")}
+    out = _valid(measure_case(tracing_to_input(typical, contours=single, age_years=30), cfg))
+    assert out["rotation"]["status"] != "ok"
+    m = out["measurements"]["FMA"]
+    sc = m["single_contour"]
+    assert {"Po", "Or"} <= set(sc["points"]) and sc["values"] is None and sc["range95"] is None
+    assert sc["reason"] == "rotation_not_estimated"
+    assert {"single_contour_side_unknown:Po", "single_contour_side_unknown:Or"} <= set(m["flags"])
+    assert "single_contour_range" not in out["uncertainty"]
+    msg = next(m_ for m_ in out["messages_uk"] if m_.startswith("Двобічні точки з одним контуром"))
+    assert "Значень для обох боків немає" in msg and "ротацію не оцінено" in msg
+    # two contours that coincide are a pair (И4), not one contour: nothing to flag
+    coincide = {c: "coincident" for c in single}
+    out2 = measure_case(tracing_to_input(typical, contours=coincide, age_years=30), cfg)
+    assert not [f for f in out2["flags"] if f.startswith("single_contour")]
+    assert all("single_contour" not in m_ for m_ in out2["measurements"].values())
+
+
+def test_p1_01_a_chosen_side_of_ar_is_said_at_the_measure(cfg, typical):
+    """Ar, бік якого модуль вибрав сам (К1: інший бік за точкових оцінок неможливий), — значення вже з серединою
+    цього боку; біля числа — позначка single_contour_side_chosen і значення лише можливих боків.  Нових правил для
+    Ar тут немає: бік, ваги й запобіжник — ті самі."""
+    from dentalceph.phantoms import bilateral_pairs
+
+    found = None
+    for psi in (2.0, 2.5, 3.0, 3.5, 4.0, 4.5):
+        for which in (0, 1):
+            pairs = bilateral_pairs(typical, cfg.geometry, psi_deg=psi, phi_deg=0.5)
+            doc = _one_contour(tracing_to_input(typical, pairs=pairs, age_years=30), "Ar", which)
+            out = measure_case(doc, cfg)
+            if "ar_side_from_limit" in out["flags"]:
+                found = out
+                break
+        if found:
+            break
+    assert found is not None, "жодна з перебраних ротацій не дала вибору боку за К1"
+    out = _valid(found)
+    ar = out["doubling"]["Ar"]
+    m = out["measurements"]["S_Ar_Go"]
+    sc = m["single_contour"]
+    assert sc["side"]["Ar"] == "chosen" and "single_contour_side_chosen:Ar" in m["flags"]
+    assert "single_contour_side_chosen:Ar" in out["flags"] and "single_contour_side_unknown:Ar" not in out["flags"]
+    assert sc["chosen"]["Ar"] in ar["sides_possible"]
+    assert sorted(e_["sides"]["Ar"] for e_ in sc["values"]) == sorted(ar["sides_possible"])
+    chosen = next(e_["value"] for e_ in sc["values"] if e_["sides"]["Ar"] == sc["chosen"]["Ar"])
+    assert chosen == pytest.approx(m["value"], abs=1e-9)             # the reported value is the chosen side's
+
+
+def test_p1_01_too_many_one_contour_points_keep_the_flags_and_the_range(cfg, rotated):
+    """FH–FOP спирається на Po, Or і чотири точки оклюзійної площини; усі з одним контуром — 2⁶ комбінацій боків не
+    перелічено (технічна межа SINGLE_MAX_POINTS), але позначки й діапазон суміші біля числа є, і діапазон містить
+    значення за двома контурами."""
+    from dentalceph.measure import SINGLE_MAX_POINTS
+
+    doc, two = rotated
+    d = doc
+    for c_ in ("Po", "Or", "U6", "L6"):
+        d = _one_contour(d, c_, 1)
+    assert all("pair_px" not in d["landmarks"][c_] for c_ in ("UPM", "LPM"))      # one contour in the phantom already
+    out = _valid(measure_case(d, cfg))
+    m = out["measurements"]["FH_FOP"]
+    sc = m["single_contour"]
+    assert set(sc["points"]) == {"Po", "Or", "U6", "L6", "UPM", "LPM"} and len(sc["points"]) > SINGLE_MAX_POINTS
+    assert sc["values"] is None and sc["reason"] == "too_many_single_contours"
+    assert all(f"single_contour_side_unknown:{c_}" in m["flags"] for c_ in sc["points"])
+    lo, hi = sc["range95"]
+    assert lo < m["value"] < hi and lo < two["measurements"]["FH_FOP"]["value"] < hi
+    msg = next(m_ for m_ in out["messages_uk"] if m_.startswith("Двобічні точки з одним контуром"))
+    assert f"у вимірі понад {SINGLE_MAX_POINTS} такі точки (там — лише діапазон)" in msg
+    # SN–FOP rests on the four points of the occlusal plane alone — at the limit: its values are listed
+    assert len(out["measurements"]["SN_FOP"]["single_contour"]["values"]) == 2 ** SINGLE_MAX_POINTS
+
+
+def test_p1_01_rp_on_the_contour_of_ar_goes_with_its_side(cfg, rotated):
+    """RP з одним контуром — на видимому контурі Ar (К4): бік RP окремо не перебирається, він іде з боком Ar; RP,
+    позначений як контур іншого боку, іде в протилежний бік — і значення для боків Ar стають іншими."""
+    doc, _ = rotated
+    d = _one_contour(doc, "Ar", 0)
+    assert "pair_px" not in d["landmarks"]["RP"]            # RP of the phantom has one contour
+    out = _valid(measure_case(d, cfg))
+    sc = out["measurements"]["S_Ar_Go"]["single_contour"]
+    assert sc["points"] == ["Ar"] and [set(e_["sides"]) for e_ in sc["values"]] == [{"Ar"}, {"Ar"}]
+    # no measure rests on RP itself (tGo is not measured), so nothing is said about it
+    assert not [f for f in out["flags"] if f.startswith("single_contour") and f.endswith(":RP")]
+    d2 = copy.deepcopy(d)
+    d2["landmarks"]["RP"]["same_contour_as_ar"] = False
+    out2 = measure_case(d2, cfg)
+    assert "same_contour_as_ar_not_applicable" not in out2["flags"]
+    sc2 = out2["measurements"]["S_Ar_Go"]["single_contour"]
+    v1, v2 = (sorted(e_["value"] for e_ in x["values"]) for x in (sc, sc2))
+    assert max(abs(a - b) for a, b in zip(v1, v2)) > 0.05
+
+
+def test_p1_01_single_contour_check_on_phantoms(cfg, tmp_path, capsys):
+    """`dentalceph single-contour-check` — рядок для docs/coverage.md: частка вимірів, де діапазон покриває правду."""
+    from dentalceph.validation import single_contour_check, single_contour_markdown
+
+    res = single_contour_check(cfg, n=40, seed=0, noise_mm=(0.0,))
+    part = res["noise"][0]
+    allr = part["groups"]["усі"]
+    assert res["config_hash"] == cfg.hash and part["phantoms"] == 40 and part["phantoms_with_single_contour"] > 20
+    assert allr["with_values"] > 100 and allr["with_range"] > 100
+    assert allr["range95_coverage"] > 0.85                      # without landmark noise the mixture is the whole story
+    assert allr["side_value_nearer_share"] > 0.5 and allr["rms_nearest_side_deg"] < allr["rms_visible_deg"]
+    assert sum(allr["no_values"].values()) == allr["measures"] - allr["with_values"]
+    assert single_contour_check(cfg, n=40, seed=0, noise_mm=(0.0,)) == res            # reproducible
+    # by measure: «частка фантомів, де діапазон покриває правду» for every measure that rests on such a point
+    bm = part["by_measure"]
+    assert bm["S_Ar_Go"]["with_range"] <= bm["S_Ar_Go"]["measures"] <= 40 and bm["S_Ar_Go"]["name_uk"].startswith("S–Ar–Go")
+    assert sum(r_["with_range"] for r_ in bm.values()) == allr["with_range"]
+    assert sum(r_["measures"] for r_ in bm.values()) == allr["measures"]
+    assert "SNA" not in bm                                       # no bilateral point in it
+    text = single_contour_markdown(res)
+    assert "| усі |" in text and "| Ar |" in text and "Діапазон 95 % покриває правду" in text
+    assert "| S–Ar–Go (суглобовий кут) |" in text and "покриває правду |" in text
+    # the phantom's asymmetry with the very SDs the module assumes: other phantoms, the same counts by construction
+    res_s = single_contour_check(cfg, n=10, seed=0, noise_mm=(0.0,), asym_model="sanders")
+    res_u = single_contour_check(cfg, n=10, seed=0, noise_mm=(0.0,))
+    assert (res_s["asym_model"], res_u["asym_model"], res["asym_model"]) == ("sanders", "uniform", "uniform")
+    assert res_s["noise"][0]["groups"]["усі"] != res_u["noise"][0]["groups"]["усі"]
+    with pytest.raises(ValueError):
+        single_contour_check(cfg, n=1, asym_model="other")
+    js = tmp_path / "out" / "scc.json"
+    assert main(["--config", str(CONFIGS), "single-contour-check", "--n", "3", "--noise-mm", "0", "--json",
+                 str(js)]) == 0
+    assert "| усі |" in capsys.readouterr().out and json.loads(js.read_text(encoding="utf-8"))["n"] == 3
+    assert main(["--config", str(CONFIGS), "single-contour-check", "--n", "2", "--noise-mm", "0", "--asym-model",
+                 "sanders", "--json", str(js)]) == 0
+    assert json.loads(js.read_text(encoding="utf-8"))["asym_model"] == "sanders"
+    capsys.readouterr()
+    assert main(["--config", str(CONFIGS), "single-contour-check", "--n", "0"]) == 2
+    assert main(["--config", str(CONFIGS), "single-contour-check", "--noise-mm", "-1"]) == 2

@@ -754,6 +754,25 @@ def cmd_ruler_check(args) -> int:
     return 0
 
 
+def cmd_single_contour_check(args) -> int:
+    """Аудит 17.11, P1-01: виміри з одноконтурними двобічними точками без σ точок — на фантомах (docs/coverage.md)."""
+    from .validation import single_contour_check, single_contour_markdown
+
+    cfg = _cfg(args)
+    import math as _m
+    if (args.n < 1 or not all(_m.isfinite(x) and x >= 0 for x in args.noise_mm) or not 0.0 <= args.p_two <= 1.0
+            or not (_m.isfinite(args.rot_max_deg) and 0.0 <= args.rot_max_deg <= 45.0)):
+        print("[помилка] --n ≥ 1; --noise-mm — скінченні числа ≥ 0; --p-two від 0 до 1; --rot-max-deg від 0 до 45")
+        return 2
+    res = single_contour_check(cfg, n=args.n, seed=args.seed, noise_mm=tuple(args.noise_mm), p_two=args.p_two,
+                               rot_max_deg=args.rot_max_deg, asym_model=args.asym_model)
+    print(single_contour_markdown(res))
+    if args.json:
+        Path(args.json).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.json).write_text(json.dumps(res, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return 0
+
+
 def cmd_import(args) -> int:
     from .deid import PENDING_DIR, DeidError, import_images
     from .devices import DeviceError, load_profiles
@@ -932,6 +951,20 @@ def main(argv=None) -> int:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--json", default=None, help="записати результат у файл JSON")
     p.set_defaults(func=cmd_ruler_check)
+
+    p = sub.add_parser("single-contour-check",
+                       help="аудит 17.11, P1-01: виміри з одноконтурними двобічними точками без σ точок на фантомах — "
+                            "чи діапазон покриває правду й чи значення одного з боків ближче до неї (docs/coverage.md)")
+    p.add_argument("--n", type=int, default=1000, help="фантомів на кожен рівень шуму")
+    p.add_argument("--noise-mm", type=float, nargs="+", default=[0.0, 0.5], help="шум точок фантома, мм (кілька значень)")
+    p.add_argument("--p-two", type=float, default=0.5, help="імовірність, що двобічну структуру обведено двома контурами")
+    p.add_argument("--rot-max-deg", type=float, default=8.0, help="найбільша сумарна ротація фантома, градуси")
+    p.add_argument("--asym-model", choices=("uniform", "sanders"), default="uniform",
+                   help="природна асиметрія фантома: uniform — 0–3 мм у будь-який бік; sanders — з тими самими SD, що "
+                        "припускає модуль")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--json", default=None, help="записати результат у файл JSON")
+    p.set_defaults(func=cmd_single_contour_check)
 
     p = sub.add_parser("device-prior-check", help="Л5: апріорне g апарата на фантомах — покриття, |ψ|, конфлікти, "
                                                   "чужий файл апарата (docs/devices.md)")

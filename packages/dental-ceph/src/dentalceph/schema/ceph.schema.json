@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.19"
+   "const": "1.20"
   },
   "module": {
    "type": "object",
@@ -2066,6 +2066,33 @@
       "type": "number"
      },
      "description": "Етап 2, крок 5: напрямок (робоча система), уздовж якого масштаб виміряно лінійкою — непевне відношення кроків у Монте-Карло змінює крок поперек нього, а не крок рядків; null — без лінійки чи без непевного відношення"
+    },
+    "single_contour_range": {
+     "type": "object",
+     "required": [
+      "method",
+      "samples",
+      "seed",
+      "points"
+     ],
+     "properties": {
+      "method": {
+       "const": "monte_carlo_mixture_only"
+      },
+      "samples": {
+       "type": "integer"
+      },
+      "seed": {
+       "type": "integer"
+      },
+      "points": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "description": "Аудит 17.11, P1-01: σ точок не задано, тож Монте-Карло точок не рахувався, але двоточкову суміш точок з одним контуром (Ж3) прогнано саму — для single_contour.range95 вимірів; точки — без шуму"
     }
    }
   },
@@ -2467,6 +2494,10 @@
         "null"
        ],
        "description": "Чому немає статусу чи порівняння: вибір запису (needs_sex, needs_age, no_entry_for_patient, no_norm), no_value, fallback_point, no_z_in_config, norm_magnification_unknown, treatment_target_without_sd, no_sd, threshold_not_set, причина «без інтерпретації» (mixed_dentition, metadata_conflict, film_photo_*, head_rotation_over_10_deg), norm_population_mismatch / norm_population_age_unknown (аудит 17.11, P1-03)"
+      },
+      "z_sides": {
+       "$ref": "#/$defs/interval",
+       "description": "Аудит 17.11, P1-01: найменше й найбільше z серед значень для обох боків одноконтурних точок виміру (single_contour.values) і кінців range95; боки дають різні статуси — status borderline"
       }
      }
     },
@@ -2479,6 +2510,97 @@
     "value_if_other_side": {
      "type": "number",
      "description": "Значення, якби видимим був інший контур Ar: М1 (правило детермінованого боку не згодне з моделлю Л2; звітне value — за правилом К1), Н5 (P(іншого боку) ≥ поріг, позначка ar_side_ambiguous) або О2 (в) (бік вибрало апріорне з даних, ще не перевірене на пацієнтах клініки, позначка ar_side_prior_not_validated)"
+    },
+    "single_contour": {
+     "type": "object",
+     "required": [
+      "points",
+      "side",
+      "chosen",
+      "values",
+      "range95",
+      "reason"
+     ],
+     "additionalProperties": false,
+     "description": "Аудит 17.11, P1-01 (РЛ-2 а): вимір спирається на двобічну точку з одним контуром (не «контури збігаються», не невпевнену). value — з видимого контуру (чи з боку, який модуль вибрав: Ar за К1, апріорним чи позначкою Л6); позначки виміру — single_contour_side_unknown:<точка> / single_contour_side_chosen:<точка>. Незалежно від того, чи задано σ точок",
+     "properties": {
+      "points": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "description": "двобічні точки з одним контуром, на які спирається вимір"
+      },
+      "side": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "unknown",
+         "chosen"
+        ]
+       },
+       "description": "для кожної точки: unknown — бік видимого контуру невідомий, значення — з нього самого; chosen — модуль вибрав бік (лише Ar і RP того самого контуру), значення — із серединою цього боку"
+      },
+      "chosen": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": {
+        "enum": [
+         "+",
+         "-"
+        ]
+       },
+       "description": "вибраний бік точок з side: chosen"
+      },
+      "values": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "required": [
+         "sides",
+         "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "sides": {
+          "type": "object",
+          "additionalProperties": {
+           "enum": [
+            "+",
+            "-"
+           ]
+          }
+         },
+         "value": {
+          "type": "number"
+         }
+        }
+       },
+       "description": "значення виміру для кожної комбінації боків його одноконтурних точок: «+» — середина = видимий контур − половина передбаченого подвоєння (doubling.<точка>.predicted_mm), «−» — плюс половина; для Ar — уздовж основи (doubling.Ar.sides.*.side), RP на видимому контурі Ar іде з боком Ar і окремо не перебирається; бік, який модель виключає (Л2: вага 0), не перелічено. Правда очікується біля ОДНОГО зі значень, а не між ними. null — значень немає (reason)"
+      },
+      "range95": {
+       "$ref": "#/$defs/interval",
+       "description": "коли Монте-Карло точок не рахувався (σ точок не задано), а ротацію оцінено: 95 % діапазон виміру від самої двоточкової суміші — бік, ротація, g, D, центральний промінь, h, природна асиметрія — без похибки точок (uncertainty.single_contour_range); є і тоді, коли values немає лише через кількість точок (too_many_single_contours); інакше null (з σ точок усе це — в uncertainty.ci95)"
+      },
+      "reason": {
+       "enum": [
+        null,
+        "rotation_not_estimated",
+        "no_scale",
+        "single_contour_doubling_not_modelled",
+        "doubling_not_predicted",
+        "too_many_single_contours",
+        "degenerate_for_both_sides"
+       ],
+       "description": "чому немає values"
+      }
+     }
     }
    }
   }

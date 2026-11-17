@@ -147,7 +147,7 @@ def test_r13_measure_with_a_ring_and_a_ball(cfg):
     assert {m["shape"] for m in ph.doc["ear_rods"]["marks"]} == {"ring", "ball"}
     out = measure_case(ph.doc, cfg, sigma_mm=0.5, samples=600)
     jsonschema.validate(out, OUT_SCHEMA)
-    assert out["schema_version"] == "1.19"
+    assert out["schema_version"] == "1.20"
     blk = out["ear_rods"]
     assert blk["shapes"] and set(blk["shapes"]) == {"ring", "ball"} and blk["alignment"]["ball_inside_ring"]
     assert blk["central_ray_axes"] == ["middle", "middle"] and blk["central_ray_used"]

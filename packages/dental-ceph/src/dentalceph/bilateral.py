@@ -1229,11 +1229,13 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
         half_ = D.predicted(mark_["h"][0], (mark_["mid"] - center) / k, proj.d_det, g_om, om, proj.alpha_deg) / 2.0 * k
         return 0 if float(half_ @ mark_["offset"]) >= 0.0 else 1
 
+    side_shifts = {}                # аудит 17.11, P1-01: both positions of the midpoint of every single contour
     for code in singles:
         h = hw[code]
         found = pts[code]
         ar = None
         ar_rep = {}
+        chosen_sign, side_labels = None, None       # P1-01: the side the deterministic output took (Ar only)
         if code == ar_code:
             # Н3 (в): with the prior from data the base direction combines the chord Ar → Ba with the prior's direction
             # from the mean mid-sagittal Ar to Ba, by their precisions (the σ of the found Ar and of Ba)
@@ -1700,8 +1702,10 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                             "rule": det_rule, "model_side": ("+", "-")[i_alt], "other_side": ("+", "-")[i_alt],
                             "model_prior": "data" if lp_ is not None else "uniform",
                             "other_visible_contour": names_[i_alt] if names_[i_alt] in ("posterior", "anterior") else None}
+                    side_labels = [f"visible_{nm_}" for nm_ in names_]
                     if i_sel is not None:
                         side_chosen = True
+                        chosen_sign = ("+", "-")[i_sel]
                         s_ok = (1.0, -1.0)[i_sel]
                         det_shift[code] = shifts[i_sel]
                         vis_sel = names_[i_sel] if names_[i_sel] in ("posterior", "anterior") else None
@@ -1797,6 +1801,28 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
                 entry["sides"] = {nm_: {k2: v2 for k2, v2 in e_.items() if k2 != "midpoint_shift"}
                                   for nm_, e_ in ar_rep["sides"].items()}
         doubling[code] = entry
+        if rot_known:
+            # аудит 17.11, P1-01 (РЛ-2 а): where the true midpoint lies if the visible contour is of the one side or of
+            # the other — the shift from the found contour for s = +1 and −1 at the reported rotation (h at its mean,
+            # no asymmetry; working units), so that measure can give every measure resting on this point its value
+            # for both sides.  Ar slides along the base (З4) and takes RP of the same visible contour with it (К4: the
+            # other side's contour — the opposite way); a side the model leaves out (Л2: weight 0) is not listed
+            if ar is not None:
+                sh_pm, half_rp_ = ar_sides(ar, found, h["mu"], best, g_report)
+                by_sign = {"+": {code: sh_pm[0]}, "-": {code: sh_pm[1]}}
+                tied_ = []
+                if ar.get("rp_code") is not None:
+                    tied_ = [ar["rp_code"]]
+                    for sg_, sv_ in (("+", 1.0), ("-", -1.0)):
+                        by_sign[sg_][ar["rp_code"]] = -(-sv_ if ar.get("rp_other_side") else sv_) * half_rp_
+                side_shifts[code] = {"shifts": by_sign, "tied": tied_, "chosen": chosen_sign,
+                                     "possible": list(ar_rep.get("sides_possible") or ["+", "-"]),
+                                     "labels": dict(zip(("+", "-"), side_labels)) if side_labels else None}
+            else:
+                half_w_ = D.predicted(h["mu"], (found - center) / k, proj.d_det, g_report, best, proj.alpha_deg) \
+                    / 2.0 * k
+                side_shifts[code] = {"shifts": {"+": {code: -half_w_}, "-": {code: half_w_}}, "tied": [],
+                                     "chosen": None, "possible": ["+", "-"], "labels": None}
         if unit_per_mm is not None:
             if h_matters:
                 _mark(used_mc, code, h)
@@ -1873,7 +1899,7 @@ def analyse(cfg, proj: Projection, pts: dict, pairs: dict, uncertain: set, mm_ok
             "omega": omega_model, "det_shift": det_shift, "det_shift_alt": det_shift_alt,
             "projection_error": (pe_cfg if (rot_known and pe_cfg.get("bands")) else None),
             "undetermined": undetermined, "mc_unmodelled": unmodelled, "used": used, "used_mc": used_mc,
-            "flags": flags,
+            "side_shifts": side_shifts, "flags": flags,
             "flags_mc": sorted(set(flags_mc) - set(flags)), "messages": messages}
 
 
