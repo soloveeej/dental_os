@@ -86,7 +86,8 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 - **P2-07 — done (D-78, G-56, 13.11.2026):** `tidy_last_molars` stays on with its thresholds; every change it makes
   takes a tooth away and now raises one review flag (`numbering_uncertain`, "last molars tidied (38 -> 37): the
   tooth count changed, check"). EC-02 test on synthetic arches: a real third molar kept and not flagged; a split
-  second molar merged and flagged; a patch removed and flagged. Pod run 2-5 (code @ cde830b) predates the flag.
+  second molar merged and flagged; a patch removed and flagged. The code archive of 18.11 for pod run 2-5 has the
+  flag (G-61); the one of 13.11 (cde830b) did not.
 - **P2-02 — done (D-79, 13.11.2026):** with `--checkpoint-base` a document's `provenance.model` is the model that
   labelled its scan (a synthetic closed model with a base: main_v1's name and sha256; an open scan: teeth3ds_v1's).
 - **P2-03 — done (D-80, 13.11.2026):** the product path measured components and repairs since D-49 (376c995); now a
@@ -110,6 +111,8 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   - the clinician's side check on 5–10 scans with dental charts (G-59): `docs/phase2/side_check_clinic_uk.md`; it
     closes P2-05;
   - the batches of 29.10 stay as they are (G-60). Children's scans from now on: `dentition.csv` (D-74).
+- **The user's answer of 18.11:** pod run 2-5 had not started, so its code archive is rebuilt from `main` with the
+  fixes above; plan and estimate unchanged (G-61). The archives of 12.11 and 13.11 are withdrawn.
 - **Open:** P2-05 (the side check), P2-06, P2-08…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
@@ -367,12 +370,12 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
      since Phase 1 but off and never measured on real scans; it is now on the command line (`--refine-full`,
      `--refine-lam`, `--band-mm`), as is the fragment merge variant (`--min-tooth-merge`);
    - **pod run 2-5 approved in full, with Poseidon3D (12.11.2026, G-52; ≈ 3–4 h); held on 13.11 (G-54) and released
-     the same day once P1-01, P1-04 and P1-03 were closed. New archive, sent in the chat on 13.11.2026: `main` @ cde830b,
-     dental-seg-runpod.zip sha256 7d1cd1c672a012ef…, models teeth3ds_v1 and main_v1 (sha256 as in the registry); the
-     run ends with SHA256SUMS_phase2_run5.txt (D-72). The archive below is withdrawn (it predates P0-01 and the history
-     rewrite).** Archive for the pod sent in the
-     chat on 12.11.2026: `main` @ 8d728b0, code sha256 76c8ffaf0ea87cf5, models teeth3ds_v1 and main_v1 (sha256 as
-     in the registry); `env.txt` of the run must show the same. Then: `scripts/runpod_phase2_run5.sh`,
+     the same day once P1-01, P1-04 and P1-03 were closed; not started, and on 18.11 its code archive was rebuilt from
+     `main` with the audit fixes (G-61): `dental-seg-runpod-<commit>.zip`, its commit in the name and in `COMMIT`,
+     its sha256 in `SHA256SUMS_dental-seg-runpod-<commit>.txt` sent with it, models teeth3ds_v1 and main_v1 (sha256
+     as in the registry); `env.txt` of the run must show the same commit. The run ends with
+     SHA256SUMS_phase2_run5.txt (D-72). The archives of 12.11 (8d728b0) and 13.11 (cde830b, sha256
+     7d1cd1c672a012ef…) are withdrawn.** Then: `scripts/runpod_phase2_run5.sh`,
      runbook `docs/runpod_phase2_run5.md`. On the validation scans: the pipeline, drop, merge, four boundary
      settings, the one for the 600 chosen there by the lowest ASSD. On the 600: pipeline, drop, merge, the chosen
      setting. Beside it: the edge-case suite in full with the mirror augmentation (G-48's "not run" rows), the

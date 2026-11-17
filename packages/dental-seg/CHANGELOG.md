@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0.dev0 — pod run 2-5: the code archive rebuilt from main after the audit fixes (G-61; 18.11.2026)
+
+- **`docs/runpod_phase2_run5.md`:** run only the archive of 18.11 (`dental-seg-runpod-<commit>.zip`, its sha256 in
+  the `SHA256SUMS_…` file sent with it, checked with `shasum -a 256 -c` on the Mac before the upload); the archives
+  of 12.11 and 13.11 are withdrawn. Plan and estimate unchanged (G-52). The review flag of G-56 is new in this run.
+- No code changed.
+
 ## 0.2.0.dev0 — audit P1-05: a contradicting --jaw gets a refusal document; the clinic side check (D-82, G-58…G-60; 13.11.2026)
 
 - **`predict_scan`:** a `--jaw` that contradicts the scan id gets a refusal document (`jaw_label_conflict`, severity

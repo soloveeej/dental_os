@@ -1521,3 +1521,10 @@ dentition, so the selection stays (D-74 would leave declared scans out) and the 
 - **The audit's acceptance:** the test (`tests/dentalseg/test_ds_pipeline.py`,
   `test_a_jaw_that_contradicts_the_scan_id_gets_a_refusal_document`); T-13 on lists the rule has not seen:
   Poseidon3D 34 of 34 swaps flagged (run 2-3), the clinic test not run yet (stage 6).
+
+### G-61 Pod run 2-5 had not started: its code archive is rebuilt from main (user's answer, 18.11.2026)
+The archive of 13.11 (`cde830b`) predates the audit fixes P1-02, P1-05, P1-06, P1-07, P2-01, P2-02, P2-03, P2-04 and
+P2-07. The user had not started the pod and chose the recommended option: a new archive from `main`, sent with its
+sha256, with the plan and the estimate of G-52 (≈ 3–4 h) unchanged. The archives of 12.11 and 13.11 are withdrawn. For
+the analysis: the pipeline's documents now carry the review flag of G-56 when `tidy_last_molars` changes the tooth
+count, so the share of scans sent to review is not comparable one to one with run 2-4; the labels are not affected.
