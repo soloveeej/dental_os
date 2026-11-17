@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -461,11 +462,30 @@ def _native_voxel(image_path, seg_info, explicit):
     return None
 
 
+def _renumbering_arg(text) -> dict[int, int]:
+    """``16:17,26:27`` -> ``{16: 17, 26: 27}`` - the changes of CBCT numbers a doctor confirmed."""
+    out: dict[int, int] = {}
+    for part in [p for p in re.split(r"[,\s]+", str(text or "").strip()) if p]:
+        m = re.fullmatch(r"([1-8][1-8]):([1-8][1-8])", part)
+        if not m:
+            raise SystemExit(f"error: --confirm-renumbering takes CBCT:scan pairs of FDI numbers (16:17,26:27), not "
+                             f"{part!r}")
+        old, new = int(m.group(1)), int(m.group(2))
+        if old in out and out[old] != new:
+            raise SystemExit(f"error: --confirm-renumbering names {old} twice")
+        out[old] = new
+    if not out:
+        raise SystemExit("error: --confirm-renumbering names no change")
+    return out
+
+
 def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_info=None, mode="clinical",
-             config=None, native_voxel_mm=None):
+             config=None, native_voxel_mm=None, confirm=None, by=None, role="doctor"):
     """Analyse one study; returns ``(result, fusion, labels)`` - the label map the analysis used (renumbered from
-    the scan when that was asked for and nothing blocked)."""
+    the scan only by the changes a doctor confirmed - ``confirm`` ``{CBCT: scan}``, ``by`` - and only when nothing
+    blocked: R-FUS-01, R-REV-04; dental-ct audit of 17.11.2026, P1-01)."""
     import tempfile
+    import uuid
 
     import SimpleITK as sitk
 
@@ -475,7 +495,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     from .age_units import effective_sidecar
     from .analysis import analyze_case
     from .analysis.pipeline import is_blocked, planner_export, to_json
-    from .fusion import fuse, renumber_from_scan
+    from .fusion import RenumberingError, fuse, problem_text, renumber_from_scan
     from .io import read_image, write_image, write_json
     from .params import load_params
     from .predict import check_config_of
@@ -560,36 +580,46 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
         _log("[analyze] the orientation is not confirmed (" + ", ".join(ori.get("problems") or []) + "): no tooth "
              "numbers and no sides in the outputs until a doctor confirms it (dentalct confirm-orientation)")
     renumbered = False
+    renumbering = None
     fusion = None
     if (DQ.blocked(dent) or OQ.unconfirmed(ori)) and scans:
         _log("[analyze] rule 3.6 or an unconfirmed orientation: no numbering from the scan and no fusion (R-FUS-06)")
         scans = []
-    if scans and renumber:
-        # first pass only to get the numbering from the scan: into a folder that does not stay, its lines held
-        # back, and the renumbered map checked again before anything with its numbers is written (C7)
+    if scans and confirm:
+        # the changes a doctor confirmed (R-FUS-01, R-REV-04): a first pass gets the scan's proposal now, into a
+        # folder that does not stay, its lines held back; only confirmed changes the scan still proposes are applied,
+        # none that merges two teeth or comes from a scan that may be mirrored (audit P1-01), and the renumbered map is
+        # checked again before anything with its numbers is written (C7)
         held: list[str] = []
         with tempfile.TemporaryDirectory(prefix="dentalct_renumber_") as tmp:
             fusion0 = fuse(labels, scans, Path(tmp), stem, analysis=None, per_tooth=False, log=held.append,
                            params=P, dentition=dent, orientation=ori)
-        new_labels, changes = renumber_from_scan(labels, fusion0)
-        if changes:
-            dent2 = DQ.assess(new_labels, age, P, age_source=age_source, age_status=age_status)
-            ori2 = check_orientation(new_labels)
-            if DQ.blocked(dent2) or OQ.unconfirmed(ori2):
-                _log("[fusion] with the numbering from the scan, rule 3.6 or the orientation check blocks the "
-                     "study: no renumbered label map, no fusion; the analysis is blocked")
-                scans = []
-                dent, ori = dent2, ori2           # the block of the scan's numbering; the analysed map stays (m-4)
-            else:
-                for line in held:
-                    _log(line)
-                _log(f"[fusion] CBCT teeth renumbered from the scan: {changes}")
-                write_image(new_labels, out / f"{stem}_labels_scan_numbering.nii.gz")
-                renumbered = True
-                labels, dent, ori = new_labels, dent2, ori2
+        try:
+            new_labels, changes = renumber_from_scan(labels, fusion0, confirm)
+        except RenumberingError as exc:
+            for line in held:
+                _log(line)
+            raise SystemExit(f"error: the confirmed renumbering is not applied - {exc}; the CBCT numbers stay "
+                             "(R-FUS-01)") from None
+        dent2 = DQ.assess(new_labels, age, P, age_source=age_source, age_status=age_status)
+        ori2 = check_orientation(new_labels)
+        if DQ.blocked(dent2) or OQ.unconfirmed(ori2):
+            _log("[fusion] with the numbering from the scan, rule 3.6 or the orientation check blocks the "
+                 "study: no renumbered label map, no fusion; the analysis is blocked")
+            scans = []
+            dent, ori = dent2, ori2           # the block of the scan's numbering; the analysed map stays (m-4)
         else:
             for line in held:
                 _log(line)
+            _log(f"[fusion] CBCT teeth renumbered from the scan, as {by} confirmed: "
+                 + ", ".join(f"{o} -> {n}" for o, n in changes))
+            write_image(new_labels, out / f"{stem}_labels_scan_numbering.nii.gz")
+            renumbered = True
+            renumbering = {"changes": changes, "confirmed_by": by, "role": role, "event_id": uuid.uuid4().hex,
+                           "labels_sha256": PV.image_digest(labels),
+                           "labels_scan_numbering_sha256": PV.image_digest(new_labels),
+                           "intraoral_scans": [e["files_sha256"] for e in fusion0.get("scan_inputs") or []]}
+            labels, dent, ori = new_labels, dent2, ori2
     # predict's own files keep no number the analysis takes away (S-1): a block decided only now (the scan's
     # numbering, an age predict did not have) withdraws them; a renumbering supersedes predict's map
     late = not (DQ.blocked(seg_dent) or OQ.unconfirmed(seg_ori)) and (DQ.blocked(dent) or OQ.unconfirmed(ori))
@@ -619,6 +649,8 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     prov["model"] = model if labels_source in ("model", "edited_after_model") else None
     prov["inputs"].update(files_sha)
     prov["inputs"]["labels_renumbered_from_scan"] = renumbered
+    if renumbering:
+        prov["inputs"]["renumbering"] = renumbering
     if is_blocked(result):
         # an earlier numbered analysis of the study in this folder leaves no number behind (rule 3.6): its renumbered
         # map, fusion files and meshes go before the blocked one is written - never the label map analysed now
@@ -637,6 +669,20 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     if scans:
         fusion = fuse(labels, scans, out / "fusion", stem, analysis=result, log=_log, params=P,
                       export_planner=planner_ok)
+        prop = fusion.get("numbering_proposal") or {}
+        if prop.get("changes"):
+            pairs = ", ".join(f"{o} -> {n}" for o, n in prop["changes"])
+            _log(f"[fusion] the scan numbers CBCT teeth otherwise ({pairs}); the CBCT numbers stay (R-FUS-01) - "
+                 + ("the scan's change cannot be applied: " + "; ".join(problem_text(q) for q in prop["problems"])
+                    if prop["problems"] else
+                    "a doctor who checked the scan applies it: --confirm-renumbering "
+                    + ",".join(f"{o}:{n}" for o, n in prop["changes"]) + " --by <ID>"))
+    if renumbering:
+        # the journal of the change (R-REV-04): who confirmed which numbers on which map, with which scan; it holds
+        # tooth numbers, so a later blocked analysis of the study removes it with the other analysis files
+        write_json(out / f"{stem}_renumbering.json",
+                   {"schema_version": "ct_renumbering.v1", "study_id": sid.study_id, **renumbering,
+                    "software": {"name": "dental-ct", "version": PV.software_version()}})
     write_json(out / f"{stem}_analysis.json", to_json(result))
     if planner_ok:
         write_json(out / f"{stem}_planner.json", to_json(planner))
@@ -650,9 +696,23 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
 
 def cmd_analyze(a):
     sid = _study(a.study_id, a.image, a.labels)
+    confirm, by = _confirmed_renumbering(a)
     _analyze(a.image, a.labels, a.out, sid, a.scan, a.renumber_from_scan, not a.no_figures, mode=a.mode,
-             config=a.config, native_voxel_mm=a.native_voxel_mm)
+             config=a.config, native_voxel_mm=a.native_voxel_mm, confirm=confirm, by=by, role=a.role)
     return 0
+
+
+def _confirmed_renumbering(a):
+    """``(changes, doctor)`` from ``--confirm-renumbering`` and ``--by``; refused without a scan or a doctor."""
+    if a.confirm_renumbering is None:
+        if a.by:
+            raise SystemExit("error: --by names the doctor who confirms a renumbering (--confirm-renumbering)")
+        return None, None
+    if not a.scan:
+        raise SystemExit("error: --confirm-renumbering needs the scan whose numbers it confirms (--scan)")
+    if not (a.by or "").strip():
+        raise SystemExit("error: --confirm-renumbering needs --by: the doctor who checked the scan's numbers")
+    return _renumbering_arg(a.confirm_renumbering), a.by.strip()
 
 
 def cmd_run(a):
@@ -662,6 +722,7 @@ def cmd_run(a):
 
     _refuse_dicom(a.input)
     sid = _study(a.study_id, a.input)
+    confirm, by = _confirmed_renumbering(a)
     load_params(a.config)                       # a configuration that does not load stops before the model
     model = _load_model(a)
     out = Path(a.out)
@@ -669,7 +730,7 @@ def cmd_run(a):
                          config=a.config)
     result, _, labels = _analyze(r["image"], r["labels"], out, sid, a.scan, a.renumber_from_scan,
                                  not a.no_figures, seg_info=r["info"], mode=a.mode, config=a.config,
-                                 native_voxel_mm=a.native_voxel_mm)
+                                 native_voxel_mm=a.native_voxel_mm, confirm=confirm, by=by, role=a.role)
     if a.meshes and is_blocked(result):
         _log("[run] rule 3.6 or an unconfirmed orientation: no meshes (a mesh per tooth names it)")
     elif a.meshes:
@@ -1165,7 +1226,13 @@ def build_parser() -> argparse.ArgumentParser:
     def analysis_args(s):
         s.add_argument("--scan", nargs="+", help="aligner-seg prediction folder(s) of the same patient")
         s.add_argument("--renumber-from-scan", action="store_true",
-                       help="take FDI numbers from the scan where they disagree with the CBCT")
+                       help="report where the scan numbers CBCT teeth otherwise; the CBCT numbers change only by "
+                            "--confirm-renumbering (R-FUS-01)")
+        s.add_argument("--confirm-renumbering", metavar="CBCT:SCAN[,...]",
+                       help="the changes of CBCT tooth numbers a doctor checked on the scan (16:17,26:27): applied "
+                            "when the scan still proposes them and none merges two teeth; with --by")
+        s.add_argument("--by", help="the doctor who confirms --confirm-renumbering (their ID in the clinic)")
+        s.add_argument("--role", default="doctor", choices=["doctor"])
         s.add_argument("--no-figures", action="store_true")
 
     s = sub.add_parser("analyze", help="measurements, fusion and report for a segmented CBCT")
@@ -1264,6 +1331,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    from .fusion import ScanInputError
     from .params import ConfigError
     from .provenance import ProvenanceError
 
@@ -1278,6 +1346,11 @@ def main(argv=None) -> int:
     except ConfigError as exc:
         _log(f"error: {exc}")
         _log("hint: run `dentalct check-config` (and see the header of configs/thresholds.yaml)")
+        return 2
+    except ScanInputError as exc:
+        _log(f"error: {exc}")
+        _log("hint: the fusion takes dental-seg scans that are not deferred and are in millimetres (dental-ct audit "
+             "17.11.2026, P1-02)")
         return 2
 
 

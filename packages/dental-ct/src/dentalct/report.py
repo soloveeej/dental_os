@@ -372,6 +372,49 @@ def dentition_line(dent: dict | None) -> str:
                                      else ""))
 
 
+SCAN_WARNINGS_UK = {
+    "no_document": "поруч зі сканом немає документа dental-seg — статус, теги й одиниці скану не перевірено",
+    "status:auto": "статус «auto»: нумерація моделі dental-seg, яку ніхто не перевіряв",
+    "status:draft": "статус «draft»: чернетка dental-seg, яку ніхто не перевіряв",
+    "status_unknown": "документ dental-seg не називає відомого статусу",
+    "orientation_uncertain": "dental-seg не визначив орієнтації скану — його нумерація може бути дзеркальною",
+}
+
+
+def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
+    """What the scans were (P1-02), whether one may be mirrored (P1-03), and the CBCT numbers: the doctor's confirmed
+    changes, one line each, or the scan's proposal that changed nothing (P1-01; dental-ct audit of 17.11.2026)."""
+    from .fusion import problem_text
+
+    H = []
+    for i, e in enumerate(fusion.get("scan_inputs") or [], 1):
+        if e.get("warnings"):
+            H.append(f"<p>Скан {i}: " + "; ".join(_e(SCAN_WARNINGS_UK.get(w, w)) for w in e["warnings"]) + ".</p>")
+    names = {"upper": "верхньої", "lower": "нижньої"}
+    for jaw in ("upper", "lower"):
+        h = (fusion.get(jaw) or {}).get("handedness") or {}
+        if h.get("possibly_mirrored"):
+            H.append(f"<p class='warn'><b>Скан {names[jaw]} щелепи може бути дзеркальним:</b> його дзеркальна копія "
+                     "(ліво-право, номери на другий бік) лягає на КПКТ не гірше "
+                     f"({_fmt(h.get('mirrored_copy_crown_fit_mean_mm'), 3)} проти {_fmt(h.get('crown_fit_mean_mm'), 3)}"
+                     " мм). Зуби цієї щелепи в файлі для планувальника — «обмежено», номери скану нічого не змінюють; "
+                     "перевірте експорт скану.</p>")
+    ren = ((result.get("provenance") or {}).get("inputs") or {}).get("renumbering")
+    prop = fusion.get("numbering_proposal") or {}
+    if ren:
+        H.append("<p>Номери зубів КПКТ змінено за сканом — підтвердив лікар " + _e(str(ren.get("confirmed_by"))) +
+                 " (R-FUS-01, R-REV-04):</p><ul>" +
+                 "".join(f"<li>{int(o)} → {int(n)}</li>" for o, n in ren.get("changes") or []) + "</ul>")
+    if prop.get("changes"):
+        pairs = ", ".join(f"{int(o)} → {int(n)}" for o, n in prop["changes"])
+        H.append(f"<p>Номери КПКТ не змінено (R-FUS-01): скан пропонує {pairs}. " + (
+            "Таку зміну не застосувати: " + "; ".join(_e(problem_text(q, "uk")) for q in prop.get("problems") or [])
+            + "." if prop.get("problems") else
+            "Застосовує лише лікар, який перевірив скан: <code>--confirm-renumbering "
+            + ",".join(f"{int(o)}:{int(n)}" for o, n in prop["changes"]) + " --by &lt;ID&gt;</code>.") + "</p>")
+    return H
+
+
 def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: dict | None = None,
                  figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:
     from .analysis.pipeline import is_blocked
@@ -612,6 +655,7 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
                      f"<td class='n'>{_fmt(fj['crown_fit_median_mm'], 2)} / {_fmt(fj['crown_fit_p95_mm'], 2)}</td>"
                      f"<td>{_e(dis)}</td></tr>")
         H.append("</table></div>")
+        H += _fusion_inputs_html(fusion, result)
         est = fusion.get("boundary_estimated") or []
         if est:
             H.append("<p>Межа коронки й кореня оцінена непрямо (ЕЦМ за емаллю не знайдено) у зубів: "

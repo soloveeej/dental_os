@@ -379,7 +379,8 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
 def deidentified_elsewhere(hdr) -> bool:
     """Was this export de-identified before it came here (the user's decision of 08.11.2026: not taken)?  Patient
     Identity Removed (0012,0062) is YES, or the header names a De-identification Method (0012,0063) or its code
-    sequence (0012,0064) - the browser anonymiser writes both of the first two."""
+    sequence (0012,0064).  The browser page writes a De-identification Method with Patient Identity Removed = NO (it
+    de-identifies only in part: dental-ct audit of 17.11.2026, P0-01), so the method alone refuses its archive."""
     if str(getattr(hdr, "PatientIdentityRemoved", "") or "").strip().upper() == "YES":
         return True
     return bool(str(getattr(hdr, "DeidentificationMethod", "") or "").strip()) or \
@@ -502,8 +503,8 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
                     # gone, so neither the age check nor the days could hold - the original export comes here
                     raise AnonymizeError("this export was de-identified already (Patient Identity Removed = YES, or "
                                          "a De-identification Method in its header): its age, sex and dates are gone "
-                                         "- anonymise the original export instead (the browser anonymiser is for "
-                                         "handing files over, not for this pipeline)")
+                                         "- anonymise the original export instead (the browser page's archive stays "
+                                         "in the clinic and is no input of this pipeline)")
                 if fv.series is not None:
                     img = read_dicom_volume(fv.series)
                     tech = dicom_tech_info(fv.header)

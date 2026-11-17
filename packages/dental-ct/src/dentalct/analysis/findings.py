@@ -265,6 +265,30 @@ def collect_flags(result: dict) -> list[dict]:
         flags.append(flag("black_triangle", "Ризик «чорного трикутника»: "
                           + ", ".join(f"{p['pair'][0]}/{p['pair'][1]} ({uk(p['contact_to_crest_mm'])} мм)"
                                       for p in high), "note", pairs=[p["pair"] for p in high]))
+    checks = (result.get("qa") or {}).get("numbering_checks") or []
+    if checks:
+        from ..postprocess import numbering_check_text
+
+        flags.append(flag("numbering_check", "Перевірка нумерації: " + "; ".join(numbering_check_text(c, "uk")
+                                                                               for c in checks)
+                          + " — номери може бути переплутано або зображення віддзеркалено; перевірити (ці зуби — "
+                          "«обмежено»)", "attention", checks=checks))
+    # a structure the segmentation did not find: the distances of its side's teeth are not assessed (P1-05, H01) -
+    # one flag per structure and side, so that no relation in the report reads as "no proximity"
+    missing: dict[str, list[int]] = {}
+    sc = result.get("structures", {}).get("sinus_canal", {})
+    er = result.get("structures", {}).get("eruption", {})
+    for f, r in [*sc.items(), *((f, e["canal"]) for f, e in er.items() if e.get("canal"))]:
+        for why in (r.get("not_assessed") or {}).get("relation", []):
+            if why.startswith("not_found:"):
+                missing.setdefault(why.split(":", 1)[1], []).append(int(f))
+    names = {"canal_right": "канал нижньої щелепи справа", "canal_left": "канал нижньої щелепи зліва",
+             "sinus_right": "пазуху справа", "sinus_left": "пазуху зліва"}
+    for what, fdis in sorted(missing.items()):
+        fdis = sorted(set(fdis))
+        flags.append(flag("structure_not_found", f"{names.get(what, what)} не знайдено в сегментації — відстань "
+                          "коренів " + ", ".join(str(x) for x in fdis) + " до неї не оцінено; перевірити на зрізах",
+                          "attention", structure=what, teeth=fdis))
     for f, r in result.get("structures", {}).get("sinus_canal", {}).items():
         what = "пазухою" if r["structure"] == "sinus" else "каналом нижньощелепного нерва"
         if r.get("suspicion") == POSSIBLE_CONTACT:

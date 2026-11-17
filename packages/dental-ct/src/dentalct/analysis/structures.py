@@ -88,20 +88,43 @@ def relation_to(case: Case, t: dict, values, name: str) -> dict | None:
     return out
 
 
+STRUCTURE_LABEL = {L.SINUS_RIGHT: "sinus_right", L.SINUS_LEFT: "sinus_left",
+                   L.CANAL_RIGHT: "canal_right", L.CANAL_LEFT: "canal_left"}
+RELATION_KEYS = ("min_root_distance_mm", "apex_distance_mm", "relation")
+
+
+def relation_or_not_assessed(case: Case, t: dict, value: int, name: str) -> dict:
+    """:func:`relation_to`, or - when the structure is not in the segmentation, or the tooth gives no root points -
+    the same record with every value not assessed and the reason: never a missing record, which a reader would take
+    for "no proximity" (dental-ct audit of 17.11.2026, P1-05; hazard H01)."""
+    r = relation_to(case, t, [value], name)
+    if r is not None:
+        return r
+    if value in L.CANALS and case.dist_to([L.CANAL_UNSIDED]) is not None:
+        # the canal without a side (no midline to split it, P3-02): the distance to the nearest canal, limited
+        r = relation_to(case, t, [L.CANAL_UNSIDED], name)
+        if r is not None:
+            for k in RELATION_KEYS:
+                if r.get(k) is not None:
+                    set_limited(r, k, "dependency:canal_side")
+            return r
+    out = {"structure": name, "side": L.side_of(t["fdi"])}
+    why = f"not_found:{STRUCTURE_LABEL[value]}" if case.dist_to([value]) is None else "dependency:crest"
+    for k in RELATION_KEYS:
+        set_na(out, k, why)
+    return out
+
+
 def sinus_and_canal(case: Case, teeth: dict[int, dict]) -> dict:
     out = {}
     for f, t in teeth.items():
         p = L.position(f)
         if L.jaw_of(f) == "upper" and p >= 3:  # numeric: FDI position
             v = L.SINUS_RIGHT if L.side_of(f) == "right" else L.SINUS_LEFT
-            r = relation_to(case, t, [v], "sinus")
-            if r is not None:
-                out[f] = r
+            out[f] = relation_or_not_assessed(case, t, v, "sinus")
         elif L.jaw_of(f) == "lower" and p >= 4:  # numeric: FDI position
             v = L.CANAL_RIGHT if L.side_of(f) == "right" else L.CANAL_LEFT
-            r = relation_to(case, t, [v], "canal")
-            if r is not None:
-                out[f] = r
+            out[f] = relation_or_not_assessed(case, t, v, "canal")
     return out
 
 
@@ -172,9 +195,7 @@ def eruption_status(case: Case, teeth: dict[int, dict], frames: dict) -> dict:
                     set_na(entry, "pell_gregory_depth", f"dependency:cej_{f7}")
             if L.jaw_of(f) == "lower":
                 v = L.CANAL_RIGHT if L.side_of(f) == "right" else L.CANAL_LEFT
-                r = relation_to(case, t, [v], "canal")
-                if r is not None:
-                    entry["canal"] = r
+                entry["canal"] = relation_or_not_assessed(case, t, v, "canal")
         if entry:
             out[f] = entry
     return out

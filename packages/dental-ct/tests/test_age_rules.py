@@ -93,9 +93,10 @@ def _code_sequence():
 
 
 def test_an_export_de_identified_elsewhere_is_refused(tmp_path, small_raw):
-    """The browser anonymiser removes the age, the sex and every date and writes Patient Identity Removed = YES:
-    such an export is refused (its age would be 'unknown' and it would get no days); the original export of another
-    case in the same run goes through."""
+    """An export de-identified elsewhere is refused (its age would be 'unknown' and it would get no days): Patient
+    Identity Removed = YES, a De-identification Method or its code sequence, each alone - and the browser page's own
+    markers since 17.11.2026 (Patient Identity Removed = NO, a 'partial' method, Recognizable Visual Features = YES:
+    audit P0-01); the original export of another case in the same run goes through."""
     lines = []
     exp = tmp_path / "export"
     write_dicom_series(small_raw, exp / "A1", patient_id="A1", birth_date=None, sex="", study_date="",
@@ -108,10 +109,15 @@ def test_an_export_de_identified_elsewhere_is_refused(tmp_path, small_raw):
                        extra_phi={"PatientIdentityRemoved": "YES"})                # the flag alone (recheck N7)
     write_dicom_series(small_raw, exp / "E5", patient_id="E5", birth_date="19800101", study_date="20260310",
                        extra_phi={"DeidentificationMethodCodeSequence": _code_sequence()})   # the code sequence alone
+    write_dicom_series(small_raw, exp / "F6", patient_id="F6", birth_date=None, sex="", study_date="",
+                       extra_phi={"PatientIdentityRemoved": "NO", "RecognizableVisualFeatures": "YES",
+                                  "DeidentificationMethod": "dental-ct browser anonymizer: partial, pixel data "
+                                                            "unchanged"})          # the page since 17.11 (P0-01)
     rows = anonymize_cbct(exp, tmp_path / "share", tmp_path / "clinic" / "ids.csv", log=lines.append)
     assert len([r for r in rows if r.get("file")]) == 1
     errors = [ln for ln in lines if ln.startswith("[error]")]
-    assert len(errors) == 4 and all("Patient Identity Removed = YES" in e and "original export" in e for e in errors)
+    assert len(errors) == 5 and all("Patient Identity Removed = YES" in e and "original export" in e and
+                                    "stays in the clinic" in e for e in errors)
     assert {r["case"] for r in _rows(tmp_path / "clinic" / "cbct_private.csv")} == {"B2"}
 
 

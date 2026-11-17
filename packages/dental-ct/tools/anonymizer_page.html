@@ -65,9 +65,11 @@ details code{font-family:var(--mono);font-size:12.5px}
 <div class="wrap">
   <header>
     <h1>Знеособлювач КПКТ</h1>
-    <p class="lead">Готує DICOM-експорт КПКТ із Sidexis чи іншої програми до передачі в аналіз: прибирає ім'я, дати, лікаря, заклад і приватні поля, а знімок залишає без змін.</p>
+    <p class="lead">Прибирає з DICOM-експорту КПКТ ім'я та ID пацієнта (замінює кодом справи), дати й час дослідження, лікарів, заклад і приватні поля. Це не повне знеособлення: знімок не змінюється — поверхня обличчя лишається, — і частина дат, UID і текстових полів таблиці PS3.15 E.1-1 теж.</p>
   </header>
-  <div class="privacy" role="note"><svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" style="flex:none;margin-top:2px"><rect x="1.5" y="7.5" width="13" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 7.5V5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span><b>Файли не залишають ваш комп'ютер.</b> Сторінка читає їх у браузері й складає новий архів; на сервер нічого не надсилається.</span></div>
+  <div class="privacy" role="note"><svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" style="flex:none;margin-top:2px"><rect x="1.5" y="7.5" width="13" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.5 7.5V5a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span><b>Файли не залишають ваш комп'ютер.</b> Сторінка читає їх у браузері й складає новий архів; на сервер нічого не надсилається. Бібліотеки dcmjs і jszip вона завантажує з cdn.jsdelivr.net і cdnjs.cloudflare.com.</span></div>
+  <div class="privacy" role="note"><span><b>Архів лишається в клініці.</b> У чат чи на інший сервер його не передають (R-ANON-02, OQ10 а), на RunPod — ніколи (Q5 а): у ньому обличчя пацієнта й частина атрибутів. Для аналізу знеособлюють оригінальний експорт командою <code>dentalct anonymize</code> — архів цієї сторінки вона не приймає.</span></div>
+  <div class="privacy" role="note"><span><b>До вашого рішення за аудитом 17.11.2026 (Л-1) знімки клініки цією сторінкою не обробляйте.</b> Аудит радить вивести сторінку з ужитку й лишити один шлях знеособлення — <code>dentalct anonymize</code>.</span></div>
 
   <section class="step" id="s1">
     <h2><span class="n">1</span>Тека з експортом одного пацієнта</h2>
@@ -85,10 +87,10 @@ details code{font-family:var(--mono);font-size:12.5px}
       <thead><tr><th></th><th>Серія</th><th>Файлів</th><th>Розмір кадру</th><th>Апарат</th></tr></thead>
       <tbody></tbody></table></div>
     <div class="field">
-      <label for="code">Код справи — той самий, що у сканів Primescan (наприклад, номер картки)</label>
+      <label for="code">Код справи — не номер картки й не прізвище (наприклад, псевдонім з ids.csv)</label>
       <input id="code" type="text" autocomplete="off" spellcheck="false" maxlength="32" placeholder="0001">
     </div>
-    <p class="hint">Код замінить ім'я та ID пацієнта всередині файлів. Не вписуйте сюди прізвище.</p>
+    <p class="hint">Код замінить ім'я та ID пацієнта всередині файлів і стане назвою архіву. Не вписуйте сюди прізвище чи номер картки: сторінка не прийме код, що збігається з ID пацієнта у файлах.</p>
   </section>
 
   <section class="step" id="s3" aria-disabled="true">
@@ -101,16 +103,16 @@ details code{font-family:var(--mono);font-size:12.5px}
   <details>
     <summary>Що саме прибирається</summary>
     <ul class="taglist">
-      <li>Пацієнт: ім'я, ID (замінюються кодом), дата народження, стать, вік, адреса, телефон, коментарі <code>(0010,xxxx)</code></li>
+      <li>Пацієнт: ім'я та ID (замінюються кодом; усередині послідовностей — видаляються), дата й час народження, стать, вік, зріст, вага, інші ID та імена, адреса, номер телефону <code>(0010,2154)</code>, коментарі — не всі атрибути групи <code>(0010,xxxx)</code></li>
       <li>Лікарі й оператори <code>(0008,0090)</code> <code>(0008,1050)</code> <code>(0008,1070)</code></li>
       <li>Заклад, відділення, станція, серійний номер апарата <code>(0008,0080)</code> <code>(0018,1000)</code></li>
-      <li>Дати й час дослідження, серії, отримання <code>(0008,0020–0033)</code></li>
+      <li>Дати й час дослідження, серії, отримання й вмісту <code>(0008,0020–0023)</code> <code>(0008,002A)</code> <code>(0008,0030–0033)</code></li>
       <li>Номер звернення, ID дослідження, описи <code>(0008,0050)</code> <code>(0020,0010)</code></li>
       <li>Усі приватні поля виробника (непарні групи)</li>
-      <li>UID дослідження, серії, кадру й зображень — нові, узгоджені між собою</li>
-      <li>Будь-яке інше текстове поле, де трапляється ім'я пацієнта</li>
+      <li>UID дослідження, серії, системи координат, зображень і посилань на зображення — нові, узгоджені між собою</li>
+      <li>Текстові поля, де трапляється частина імені чи ID пацієнта від 3 знаків (ID з 1–4 цифр не шукаються; поля типів CS і UR не перевіряються)</li>
     </ul>
-    <p>Залишаються: піксельні дані, розмір вокселя, орієнтація, апарат і параметри знімання. У файлах ставиться позначка <code>(0012,0062) Patient Identity Removed = YES</code>. Скриншоти й звіти з текстом на зображенні пропускаються.</p>
+    <p>Залишаються: піксельні дані (обличчя — без змін), розмір вокселя, орієнтація, апарат і параметри знімання, а також атрибути таблиці PS3.15 E.1-1 поза переліком вище — частина дат і часів (наприклад, дата й час кадру, дата калібрування, дати накладок), інші UID (наприклад, UID апарата чи опромінення), частина полів модуля пацієнта (наприклад, <code>(0010,2155)</code>, <code>(0010,0021)</code>, <code>(0010,2000)</code>) і вільний текст. Тому це не знеособлення за базовим профілем PS3.15: у файлах ставляться позначки <code>(0012,0062) Patient Identity Removed = NO</code> і <code>(0028,0302) Recognizable Visual Features = YES</code>. Скриншоти й звіти з текстом на зображенні за замовчуванням не вибрано.</p>
   </details>
 </div>
 
@@ -123,7 +125,7 @@ details code{font-family:var(--mono);font-size:12.5px}
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const st = { files: [], series: new Map(), folder: "", dropFolder: "", blob: null, downloads: null, name: "" };
+  const st = { files: [], series: new Map(), folder: "", dropFolder: "", blob: null, downloads: null, name: "", ids: [] };
   let dlPromise = null;
   if (window.claude && typeof window.claude.use === "function") {
     dlPromise = window.claude.use("downloads").then((d) => { st.downloads = d; if (d) $("save").hidden = false; return d; }).catch(() => null);
@@ -156,7 +158,7 @@ details code{font-family:var(--mono);font-size:12.5px}
     const rel = st.files[0].webkitRelativePath || st.dropFolder || "";
     st.folder = rel.split("/")[0] || "";
     $("scanInfo").textContent = "Читаю заголовки…";
-    let dicom = 0, names = new Set(), done = 0;
+    let dicom = 0, names = new Set(), ids = new Set(), done = 0;
     for (const f of st.files) {
       const d = await header(f);
       done++;
@@ -174,8 +176,9 @@ details code{font-family:var(--mono);font-size:12.5px}
       }
       st.series.get(key).files.push(f);
       const n = val(d, "00100010"); if (n) names.add(n.replace(/\^/g, " ").trim());
+      const pid = val(d, "00100020"); if (pid) ids.add(pid.trim().toUpperCase());
     }
-    st.name = [...names].join(", ");
+    st.name = [...names].join(", "); st.ids = [...ids];
     $("scanInfo").textContent = `${st.files.length} файлів у теці «${st.folder}», з них DICOM: ${dicom}; серій: ${st.series.size}.`;
     renderSeries();
   }
@@ -209,7 +212,6 @@ details code{font-family:var(--mono);font-size:12.5px}
     pl.textContent = "";
     if (st.name) { pl.append("Пацієнт у файлах: "); const w = document.createElement("span"); w.className = "who"; w.textContent = st.name; pl.append(w, ". Після знеособлення цього імені в архіві не буде."); }
     else pl.textContent = st.series.size ? "Ім'я пацієнта у файлах не знайдено." : "DICOM-файлів у теці не знайдено. Перевірте, що експортували саме DICOM.";
-    if (!$("code").value && /^[A-Za-z0-9_-]{1,32}$/.test(st.folder)) $("code").value = st.folder;
     setStep(st.series.size ? 3 : 1);
     validate();
   }
@@ -218,13 +220,14 @@ details code{font-family:var(--mono);font-size:12.5px}
     const c = $("code").value.trim();
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(c)) return false;
     const parts = st.name.toUpperCase().split(/[\s,]+/).filter((p) => p.length >= 3);
+    if (st.ids.includes(c.toUpperCase()) || (st.folder && c.toUpperCase() === st.folder.toUpperCase())) return false;
     return !parts.some((p) => c.toUpperCase().includes(p));
   }
   function validate() {
     const any = [...document.querySelectorAll("#seriesTable input[type=checkbox]")].some((c) => c.checked);
     const ok = codeOk();
     $("run").disabled = !(any && ok);
-    if (!ok && $("code").value.trim()) status("Код: лише латинські літери, цифри, «-» або «_», без прізвища пацієнта.", "warn");
+    if (!ok && $("code").value.trim()) status("Код: лише латинські літери, цифри, «-» або «_», без прізвища пацієнта, не ID пацієнта з файлів і не назва теки експорту.", "warn");
     else if (!$("status").classList.contains("ok")) status("");
   }
 
@@ -262,15 +265,15 @@ details code{font-family:var(--mono);font-size:12.5px}
       }
       progress(1);
       const mb = (st.blob.size / 1048576).toFixed(0);
-      if (found) { status(`Увага: у ${found} файлах лишився фрагмент імені. Архів не зберігайте, надішліть цей випадок у чат описом.`, "bad"); st.blob = null; return; }
-      status(`Готово: ${n - skipped} файлів, архів ${mb} МБ. Імені пацієнта в перевірених файлах немає.`, "ok");
+      if (found) { status(`Увага: у ${found} файлах лишився фрагмент імені. Архів не зберігайте й не передавайте; опишіть цей випадок словами, без імен і файлів.`, "bad"); st.blob = null; return; }
+      status(`Готово: ${n - skipped} файлів, архів ${mb} МБ. Імені пацієнта в перевірених файлах немає. Архів лишається в клініці.`, "ok");
       await dlPromise;
       if (st.downloads) { $("save").disabled = false; }
       else {
         const a = $("fallback"); a.href = URL.createObjectURL(st.blob); a.download = `${code}_cbct_anon.zip`; a.hidden = false;
       }
     } catch (e) {
-      status("Не вдалося обробити файли: " + (e && e.message ? e.message : e) + ". Спробуйте ще раз або надішліть опис помилки в чат.", "bad");
+      status("Не вдалося обробити файли: " + (e && e.message ? e.message : e) + ". Спробуйте ще раз або опишіть помилку словами, без імен і файлів.", "bad");
     } finally { validate(); }
   }
 
@@ -279,7 +282,7 @@ details code{font-family:var(--mono);font-size:12.5px}
     const code = $("code").value.trim();
     try {
       await st.downloads.save({ filename: `${code}_cbct_anon.zip`, data: st.blob });
-      status(`Збережено: ${code}_cbct_anon.zip. Його можна прикріпити в чат.`, "ok");
+      status(`Збережено: ${code}_cbct_anon.zip. Архів лишається в клініці: у чат, на RunPod чи на інший сервер його не передають — у ньому обличчя пацієнта й частина атрибутів.`, "ok");
     } catch (e) {
       const c = e && e.code;
       if (c === "declined") status("Збереження скасовано. Натисніть «Зберегти архів», коли будете готові.", "warn");
