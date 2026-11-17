@@ -33,7 +33,9 @@ def _blocks(path, **kw):
 
 
 def _class(cfg, b):
-    _, info = frame_from_input({"image": b["image"], "scale": b["scale"]}, cfg)
+    # the side of the profile — as the doctor states it in the annotator when the tags do not (аудит 17.11, P1-02:
+    # measure takes no default)
+    _, info = frame_from_input({"image": {"profile": "right", **b["image"]}, "scale": b["scale"]}, cfg)
     return info
 
 

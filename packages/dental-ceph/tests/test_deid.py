@@ -916,7 +916,7 @@ def test_stub_patient_and_measure_naming(tmp_path, cfg, typical):
     doc = tracing_to_input(typical, case_id="AB12CD34")
     doc.update(version="1.1", study="ceph2")
     out = measure_case(doc, cfg, sigma_mm=0.3, samples=300)
-    assert out["study"] == "ceph2" and out["schema_version"] == "1.17"
+    assert out["study"] == "ceph2" and out["schema_version"] == "1.18"
     jsonschema.validate(out, json.loads((SCHEMA_DIR / "ceph.schema.json").read_text(encoding="utf-8")))
     assert write_case(out, tmp_path / "out").name == "AB12CD34_ceph2.json"
     doc.update(version="1.0")

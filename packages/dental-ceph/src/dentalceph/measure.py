@@ -43,11 +43,30 @@ from .geometry.frame import PixelFrame
 from .stats import chi2_quantile
 
 INPUT_FORMAT = "dentalceph-landmarks"
-HIDDEN = ("hidden_no_scale", "hidden_uncertain_landmark", "hidden_not_determined")
+HIDDEN = ("hidden_no_scale", "hidden_uncertain_landmark", "hidden_not_determined", "hidden_profile_side")
+PROFILE_SIDES = ("right", "left")
+# Аудит 17.11, P1-02: the points contradict the stated side of the profile when the lines that always run forward
+# (geometry.yaml expected_directions.forward) are reversed in the majority — «≥ 3 з 5» of the audit; with fewer lines
+# on the image: more than half of those checked and two at least (one reversed line is as likely two swapped points —
+# my reading for an incomplete tracing, verify)
+PROFILE_CHECK_MIN_REVERSED = 2
 
 
 class InputError(ValueError):
     pass
+
+
+def profile_side(doc: dict) -> str:
+    """Аудит 17.11, P1-02 (РЛ-3 а — відмова): the side the profile faces is never assumed.  A file of points that
+    does not say it is not measured: ``right`` used to be taken silently, and a profile facing left then changed the
+    sign of every signed measure with no flag at all.  (The stub of ``import`` for an image without Patient
+    Orientation has no ``image.profile`` — it is a file still to be annotated; the annotator does not save one.)"""
+    side = (doc.get("image") or {}).get("profile") if isinstance(doc, dict) else None
+    if side not in PROFILE_SIDES:
+        raise InputError("у файлі точок не вказано бік профілю (image.profile: right — профіль дивиться праворуч, "
+                         "left — ліворуч): такий файл не рахується, бо бік за замовчуванням не береться (РЛ-3) — "
+                         "вкажіть бік профілю в анотаторі (вкладка «Знімок») і збережіть файл")
+    return side
 
 
 def canonical_json(obj) -> str:
@@ -255,7 +274,7 @@ def frame_from_input(doc: dict, cfg: Config | None = None) -> tuple[PixelFrame, 
     metadata source (mm only after a check), C — no mm (angles only; a rough scale only for the σ of points)."""
     img = doc["image"]
     sc = doc.get("scale") or {}
-    mirrored = img.get("profile", "right") == "left"
+    mirrored = profile_side(doc) == "left"            # P1-02: never a default side — no profile, no frame
     method = sc.get("method", "none")
     info = {"method": method, "plane": sc.get("plane"), "magnification": sc.get("magnification"),
             "calibration_type": sc.get("calibration_type"), "sources_agreeing": sc.get("sources_agreeing"),
@@ -1171,18 +1190,45 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             chk["tGo"], chk["inside_mm"] = None, None
         chk["uncertain_points"] = sorted({"Ar", "RP", "Me", "MT", "Go"} & uncertain)
         checks["gonion"] = chk
-    bad_dirs = []
+    bad_dirs, fwd_checked, fwd_reversed, dir_msgs = [], [], [], []
+    side_in_file = profile_side(doc)
     for want, lines in (g.get("expected_directions") or {}).items():
         for a, b in lines:
             if a in allpts and b in allpts:
                 uu = P.unit(allpts[b] - allpts[a])
-                if np.all(np.isfinite(uu)) and ((want == "forward" and uu[0] <= 0) or (want == "down" and uu[1] >= 0)):
+                if not np.all(np.isfinite(uu)):
+                    continue
+                if want == "forward":
+                    fwd_checked.append(f"{a}→{b}")
+                if (want == "forward" and uu[0] <= 0) or (want == "down" and uu[1] >= 0):
                     bad_dirs.append(f"{a}→{b}")
-                    messages.append(f"Лінія {a} → {b} спрямована не {'вперед' if want == 'forward' else 'вниз'}: "
-                                    f"перевірте точки {a} і {b} (можливо, переплутані)")
-    checks["line_directions"] = {"unexpected": bad_dirs}
+                    if want == "forward":
+                        fwd_reversed.append(f"{a}→{b}")
+                    dir_msgs.append((want, f"Лінія {a} → {b} спрямована не {'вперед' if want == 'forward' else 'вниз'}: "
+                                           f"перевірте точки {a} і {b} (можливо, переплутані)"
+                                           + (f" і бік профілю (у файлі — {side_in_file})" if want == "forward"
+                                              else "")))
+    # Аудит 17.11, P1-02: the lines that always run forward are reversed in the majority — the profile faces the other
+    # way than the file says (or the points are scrambled): with x reversed every signed measure changes its sign and
+    # the frame for the 3D planner is flipped, so nothing is shown at all
+    profile_contradicted = (len(fwd_reversed) >= PROFILE_CHECK_MIN_REVERSED
+                            and 2 * len(fwd_reversed) > len(fwd_checked))
+    checks["line_directions"] = {"unexpected": bad_dirs, "forward_checked": fwd_checked,
+                                 "forward_reversed": fwd_reversed,
+                                 "profile_side": "contradicted" if profile_contradicted else
+                                                 "consistent" if fwd_checked and not fwd_reversed else
+                                                 "not_checked" if not fwd_checked else "not_decided"}
     if bad_dirs:
         flags.append("line_direction_unexpected")
+    if profile_contradicted:
+        # the first message of the result; the reversed lines are named in it, not one by one
+        flags.append("profile_side_contradicted")
+        messages.insert(0, f"Точки суперечать вказаному боку профілю (image.profile: {side_in_file}): "
+                           f"{len(fwd_reversed)} з {len(fwd_checked)} перевірених напрямків «уперед» перевернуто ("
+                           + ", ".join(fwd_reversed) + ") — схоже, профіль дивиться в інший бік, ніж вказано у "
+                           "файлі (або точки переплутано). Усі виміри й систему координат для 3D-планувальника "
+                           "приховано: перевірте бік профілю в анотаторі (вкладка «Знімок») і точки")
+    messages += [m_ for want_, m_ in dir_msgs if not (profile_contradicted and want_ == "forward")]
 
     # ------------------------------------------------------------------ point estimates
     ids = cfg.report_measurements(report)
@@ -1272,7 +1318,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     for c_, ent_ in doubling.items():
         for side_ in (((ent_ or {}).get("sides") or {}).values() if isinstance(ent_, dict) else ()):
             w_ = side_.pop("_midpoint_shift_w", None)
-            if w_ is not None and c_ in pts:
+            if w_ is not None and c_ in pts and not profile_contradicted:      # P1-02: no marker from a flipped frame
                 v_ = pts[c_] + np.asarray(w_, float)
                 side_["midpoint_px"] = _xy(frame.to_pixels(v_)) if bool(np.all(np.isfinite(v_))) else None
     undetermined = bil["undetermined"]
@@ -1329,7 +1375,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                 "single_contour_mixture": None, "projection_error": None,
                 "correlations": "independent_landmarks", "landmarks_without_sigma": sorted(no_sigma)}
     run_reason = None
-    if not mm_ok and unit_per_mm is None:
+    if profile_contradicted:                # P1-02: nothing is shown — no intervals to estimate in a flipped frame
+        run_reason = "profile_side_contradicted"
+    elif not mm_ok and unit_per_mm is None:
         run_reason = "no_absolute_scale"
     elif not covs:
         run_reason = "sigma_not_set"
@@ -1524,7 +1572,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         }
         dep_states = [status_of[d] for d in m.deps]
         hidden_dep = next((d for d in m.deps if status_of[d] in HIDDEN), None)
-        if hidden_dep is not None:
+        if profile_contradicted:            # P1-02: the points contradict the stated side of the profile
+            block["status"], block["hidden_reason"] = "hidden_profile_side", "profile_side_contradicted"
+        elif hidden_dep is not None:
             block["status"], block["hidden_reason"] = status_of[hidden_dep], f"depends_on:{hidden_dep}"
         elif v.value is None:
             lost = cfg.computed_closure(v.missing) - set(pts) if v.missing else set()
@@ -1592,7 +1642,8 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         flags.append("uncertainty_partial")
 
     # ------------------------------------------------------------------ reference frame for 3D
-    ref3d = _reference_3d(cfg, allpts, meas_out, fop_variant, fop_teeth, fop_jitter, mm_ok, uncertain)
+    ref3d = _reference_3d(cfg, allpts, meas_out, fop_variant, fop_teeth, fop_jitter, mm_ok, uncertain,
+                          profile_contradicted=profile_contradicted)
 
     # ------------------------------------------------------------------ review (derived, never on trust)
     rv = doc.get("review") or {}
@@ -1618,7 +1669,8 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     er_out = _ear_rods_block(doc, cfg, scale, proj, flags, messages,
                              aspect_between_used=mc is not None and aspect_between is not None)
 
-    orientation = {"profile_in_file": doc["image"].get("profile", "right"), "mirrored": frame.mirrored,
+    orientation = {"profile_in_file": side_in_file, "mirrored": frame.mirrored,
+                   "profile_side_check": checks["line_directions"]["profile_side"],
                    "reference_horizontal": None if proj.horizontal == "image" else proj.horizontal,
                    "horizontal_inclination_deg": proj.alpha_deg}
     if proj.horizontal == "FH":
@@ -1696,7 +1748,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                                     rough if (mc is not None or rough_rot) else None,
                                     mc is not None and bool(unc_info.get("projection_error")), img,
                                     mc_ran=mc is not None, contours_unstated=contours_said,
-                                    rp_same_assumed=rp_same_assumed)),
+                                    rp_same_assumed=rp_same_assumed, profile_rule_decided=bool(fwd_reversed))),
         "review": {"status": derived, "declared_status": declared, "confirmed_landmarks": confirmed,
                    "log": log_without_time(rv.get("log") or [])},
         "flags": sorted(set(flags)),
@@ -1909,7 +1961,8 @@ def _side_ambiguity_message(cfg, meas_out, values_alt, doubling, messages, ar_co
                     + (f"; імовірність іншого боку {amb['p_other']:.2f}" if amb.get("p_other") is not None else ""))
 
 
-def _reference_3d(cfg, allpts, meas_out, fop_variant, fop_teeth, fop_jitter, mm_ok, uncertain):
+def _reference_3d(cfg, allpts, meas_out, fop_variant, fop_teeth, fop_jitter, mm_ok, uncertain,
+                  profile_contradicted: bool = False):
     g = cfg.geometry
     o_code, q_code = g["fop_line"]
     ref_ids = [m for m in meas_out if cfg.measurements[m].group == "reference_3d"]
@@ -1920,6 +1973,11 @@ def _reference_3d(cfg, allpts, meas_out, fop_variant, fop_teeth, fop_jitter, mm_
              "frame": None, "status": "ok", "reason": None, "units": "mm" if mm_ok else "relative",
              "points_fop": {}, "hidden_points": [], "incisor_axes": {}}
     frame_pts = cfg.computed_closure([o_code, q_code])
+    if profile_contradicted:
+        # аудит 17.11, P1-02: the points contradict the stated side of the profile — the FOP frame would be flipped
+        # (x backward, the incisor axes mirrored): the planner gets none
+        block["status"], block["reason"] = "hidden_profile_side", "profile_side_contradicted"
+        return block
     if not (o_code in allpts and q_code in allpts):
         block["status"], block["reason"] = "missing", "fop_points_absent"
         return block
@@ -2025,7 +2083,7 @@ def _assumptions(cfg, thr, thr_confirmed, scale, dentition, in_use: dict, extra:
 
 def _extra_assumptions(use, scale, patient, u1_used: bool, mixture, rotation=None, acquisition=None, rough=None,
                        pe_applied: bool = False, img=None, mc_ran: bool = False, contours_unstated=(),
-                       rp_same_assumed: bool = False) -> list:
+                       rp_same_assumed: bool = False, profile_rule_decided: bool = False) -> list:
     """Readings of the decisions made in code (not config values) that shaped this case."""
     out = []
 
@@ -2060,6 +2118,10 @@ def _extra_assumptions(use, scale, patient, u1_used: bool, mixture, rotation=Non
         add("contours", "unstated_as_single:" + ",".join(contours_unstated), "assumed")
     if rp_same_assumed:                                       # К4: «Ar і RP — різні контури» not said
         add("same_contour_as_ar", True, "assumed")
+    if profile_rule_decided:
+        # аудит 17.11, P1-02: a line that always runs forward is reversed — the rule that decided whether the points
+        # contradict the stated side of the profile («≥ 3 з 5» of the audit; fewer lines checked — my reading)
+        add("profile_side_check.rule", f"majority_of_forward_lines_min_{PROFILE_CHECK_MIN_REVERSED}", "verify")
     if acquisition == "film_photo" and (img or {}).get("perspective_corrected") \
             and (img or {}).get("correction_sigma_px") is None:
         add("image.correction_sigma_px", 0.0, "assumed")

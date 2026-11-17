@@ -79,11 +79,15 @@ def cmd_sensitivity(args) -> int:
     cfg = _cfg(args)
     points = None
     if args.landmarks:
-        from .measure import frame_from_input
+        from .measure import InputError, frame_from_input
         import numpy as np
 
         doc = json.loads(Path(args.landmarks).read_text(encoding="utf-8"))
-        frame, _ = frame_from_input(doc, cfg)
+        try:
+            frame, _ = frame_from_input(doc, cfg)
+        except InputError as e:                  # аудит 17.11, P1-02: e.g. no side of the profile in the file
+            print(f"[помилка] {e}")
+            return 2
         points = {c: frame.to_model(np.asarray(d["px"], float)) for c, d in doc["landmarks"].items() if d.get("px")}
     table = markdown_table(cfg, sensitivity(cfg, points), top=args.top)
     if args.out:

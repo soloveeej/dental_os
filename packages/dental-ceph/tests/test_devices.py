@@ -57,7 +57,8 @@ def _blocks(path, profile=None):
 
 def _cls(blocks):
     """Клас масштабу, який дасть measure (И5), і причина."""
-    doc = {"image": blocks["image"], "scale": blocks["scale"]}
+    # the side of the profile — as the doctor states it in the annotator (аудит 17.11, P1-02: no default)
+    doc = {"image": {"profile": "right", **blocks["image"]}, "scale": blocks["scale"]}
     _, info = frame_from_input(doc)
     return info["source_class"], info["class_rule"], info
 

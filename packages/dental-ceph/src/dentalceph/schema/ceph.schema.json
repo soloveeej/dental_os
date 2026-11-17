@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.17"
+   "const": "1.18"
   },
   "module": {
    "type": "object",
@@ -491,7 +491,9 @@
    "type": "object",
    "required": [
     "mirrored",
-    "reference_horizontal"
+    "reference_horizontal",
+    "profile_in_file",
+    "profile_side_check"
    ],
    "properties": {
     "mirrored": {
@@ -503,6 +505,22 @@
       "HP_SN_minus_7",
       null
      ]
+    },
+    "profile_in_file": {
+     "enum": [
+      "right",
+      "left"
+     ],
+     "description": "Бік профілю з файлу точок (image.profile). Аудит 17.11, P1-02 (РЛ-3 а): файл без нього measure не рахує — за замовчуванням бік не береться"
+    },
+    "profile_side_check": {
+     "enum": [
+      "consistent",
+      "contradicted",
+      "not_decided",
+      "not_checked"
+     ],
+     "description": "Аудит 17.11, P1-02: чи узгоджуються точки з вказаним боком профілю — за лініями, що завжди спрямовані вперед (geometry.yaml expected_directions.forward; перелік — у checks.line_directions). contradicted — перевернуто більшість перевірених ліній і щонайменше дві: усі виміри й блок reference_3d приховано (hidden_profile_side); not_decided — перевернуто меншість (позначка line_direction_unexpected); not_checked — жодної такої лінії на знімку"
     }
    }
   },
@@ -1935,7 +1953,8 @@
       "ok",
       "missing",
       "degenerate",
-      "hidden_uncertain_landmark"
+      "hidden_uncertain_landmark",
+      "hidden_profile_side"
      ]
     },
     "units": {
@@ -2294,8 +2313,10 @@
       "degenerate",
       "hidden_no_scale",
       "hidden_uncertain_landmark",
-      "hidden_not_determined"
-     ]
+      "hidden_not_determined",
+      "hidden_profile_side"
+     ],
+     "description": "hidden_profile_side (аудит 17.11, P1-02) — точки суперечать вказаному боку профілю (позначка profile_side_contradicted): жоден вимір не показано"
     },
     "missing_points": {
      "type": "array",

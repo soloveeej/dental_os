@@ -824,8 +824,8 @@ def test_page_annotates_a_whole_image_and_measure_takes_it(cfg, browser_python, 
 def test_page_overlay_edits_undo_and_refusals(cfg, typical, browser_python, case_files):
     """Розмічений файл старого формату (1.1, журнал з часом) разом з результатом measure: маркери «середина —
     розрахунок» Ar (Л6) — з результату, не точки; посунута точка робить їх застарілими (попередження), скасування
-    повертає точку з її підтвердженням; незавершена пара, мітка олив з трьох точок і лінійка з однієї поділки не дають
-    зберегти; збережений файл — 1.2: старий запис журналу — з номером 1 і без часу (Р17), нові — з номерами після
+    повертає точку з її підтвердженням; не вказаний бік профілю (аудит 17.11, P1-02), незавершена пара, мітка олив з
+    трьох точок і лінійка з однієї поділки не дають зберегти; збережений файл — 1.2: старий запис журналу — з номером 1 і без часу (Р17), нові — з номерами після
     нього; і measure його приймає.  Вид іншого розміру й невідомий код точки сторінка називає."""
     from dentalceph.phantoms import bilateral_pairs
 
@@ -853,6 +853,13 @@ def test_page_overlay_edits_undo_and_refusals(cfg, typical, browser_python, case
     other_p = tmp / "other" / f"{CASE}_{STUDY}_landmarks.json"
     other_p.parent.mkdir(exist_ok=True)
     other_p.write_text(json.dumps(other), encoding="utf-8")
+    # аудит 17.11, P1-02: the same points with the other side of the profile stated — a result with nothing shown
+    wrong = copy.deepcopy(doc)
+    wrong["image"]["profile"] = "left"
+    res_wrong = measure_case(wrong, cfg)
+    assert "profile_side_contradicted" in res_wrong["flags"]
+    wrong_p = tmp / "old" / f"{CASE}_{STUDY}_wrong_side.json"
+    wrong_p.write_text(json.dumps(res_wrong), encoding="utf-8")
     unk = copy.deepcopy(doc)
     unk["landmarks"]["ZZ"] = {"px": [10.0, 10.0]}
     unk_p = tmp / "unk" / f"{CASE}_{STUDY}_landmarks.json"
@@ -881,6 +888,12 @@ def test_page_overlay_edits_undo_and_refusals(cfg, typical, browser_python, case
         {"op": "tab", "name": "image"}, {"op": "select_option", "selector": "#profile", "value": "left"},
         {"op": "eval", "name": "banner_profile", "js": banner},
         {"op": "key", "key": "Control+z"}, {"op": "eval", "name": "banner_profile_undone", "js": banner},
+        # аудит 17.11, P1-02 (РЛ-3 а): without the side of the profile the file is not saved — measure would refuse it
+        {"op": "select_option", "selector": "#profile", "value": ""},
+        {"op": "save_refused", "selector": "#btnSave", "name": "refused_profile"},
+        {"op": "eval", "name": "profile_unset", "js": "() => window.dentalcephAnnotator.state().doc.image.profile === undefined"},
+        {"op": "key", "key": "Control+z"},
+        {"op": "eval", "name": "profile_back", "js": "() => window.dentalcephAnnotator.state().doc.image.profile"},
         {"op": "mode", "code": "Ar", "mode": "coincident"}, {"op": "eval", "name": "banner_ar", "js": banner},
         {"op": "key", "key": "Control+z"}, {"op": "eval", "name": "banner_ar_undone", "js": banner},
         {"op": "zoom_at", "at": s0, "z": 2.0},
@@ -919,6 +932,8 @@ def test_page_overlay_edits_undo_and_refusals(cfg, typical, browser_python, case
         {"op": "save_refused", "selector": "#btnSave", "name": "refused_ruler"},
         {"op": "click_px", "px": [500.0, 500.0], "modifiers": ["Alt"]},
         {"op": "save", "selector": "#btnSave", "name": "points"},
+        {"op": "open_result", "file": str(wrong_p)}, {"op": "tab", "name": "result"},
+        {"op": "eval", "name": "result_wrong_side", "js": "() => document.getElementById('resultInfo').textContent"},
     ]
     rep = _drive(browser_python, tmp, f["html"], steps, "overlay")
     ev = rep["evals"]
@@ -926,7 +941,10 @@ def test_page_overlay_edits_undo_and_refusals(cfg, typical, browser_python, case
     assert sorted(ev["result_loaded"]) == sorted(sides) and ev["banner_fresh"] is None
     assert "застарілі" in ev["banner_profile"] and ev["banner_profile_undone"] is None
     assert "Ar" in ev["banner_ar"] and ev["banner_ar_undone"] is None
-    assert "Ar з одним контуром" in ev["result_text"]
+    assert ev["refused_profile"].startswith("Не збережено:") and "куди дивиться обличчя" in ev["refused_profile"]
+    assert ev["profile_unset"] is True and ev["profile_back"] == "right"
+    assert "Ar з одним контуром" in ev["result_text"] and "суперечать боку профілю" not in ev["result_text"]
+    assert "Точки суперечать боку профілю, вказаному у файлі (обличчя дивиться ліворуч)" in ev["result_wrong_side"]
     assert "застарілі" in ev["banner_stale"] and "S" in ev["banner_stale"]
     assert np.allclose(ev["s_moved"][0], s1, atol=1.0) and ev["s_moved"][1] is False
     assert ev["s_undone"] == [s0, True] and ev["banner_undone"] is None

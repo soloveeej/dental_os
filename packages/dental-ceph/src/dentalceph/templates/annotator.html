@@ -127,6 +127,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;paddi
       <h3>Знімок</h3>
       <div class="row"><label>Обличчя на знімку дивиться</label>
         <select id="profile"><option value="">— не вказано —</option><option value="right">праворуч</option><option value="left">ліворуч</option></select></div>
+      <div class="note" id="profileNote">Бік обов'язковий: без нього файл точок не зберігається, а measure його не рахує (від боку залежить знак вимірів).</div>
       <div class="row"><label>Звідки знімок</label>
         <select id="acq"><option value="">— не вказано —</option><option value="digital">цифровий цефалостат</option><option value="film_scan">скан плівки</option><option value="film_photo">фото плівки</option><option value="cbct_synthetic">ТРГ з КПКТ</option></select></div>
       <div class="note" id="imgFromTags"></div>
@@ -437,6 +438,8 @@ function buildDoc() {
   const errors = [], notes = [];
   const d = clone(S.doc);
   d.version = '1.2';
+  // аудит 17.11, P1-02 (РЛ-3 а): measure не рахує файл без боку профілю — за замовчуванням бік не береться
+  if (!['right', 'left'].includes((d.image || {}).profile)) errors.push('Не вказано, куди дивиться обличчя на знімку (вкладка «Знімок»): праворуч чи ліворуч — без цього measure файл не рахує');
   for (const c of Object.keys(S.partial)) errors.push(`${c}: поставлено лише контур ${S.partial[c].i + 1} — поставте другий або виберіть «Один контур»`);
   const marks = [];
   S.ear.marks.forEach((m, i) => {
@@ -1338,6 +1341,8 @@ function renderResult() {
   if (!S.result) { box.innerHTML = '<p class="note">Результату не відкрито.</p>'; $('banner').style.display = 'none'; return; }
   const R = S.result;
   let h = `<p class="note">Результат ${esc(R.case_id)}_${esc(R.study || 'ceph')}, модуль ${esc((R.module || {}).version || '')}.</p>`;
+  // аудит 17.11, P1-02: точки суперечать вказаному боку профілю — у такому результаті немає жодного виміру
+  if (Array.isArray(R.flags) && R.flags.includes('profile_side_contradicted')) h += `<p class="err">Точки суперечать боку профілю, вказаному у файлі (обличчя дивиться ${(R.orientation || {}).profile_in_file === 'left' ? 'ліворуч' : 'праворуч'}): у цьому результаті немає жодного виміру. Перевірте бік профілю (вкладка «Знімок») і точки, збережіть і перерахуйте measure.</p>`;
   let any = false;
   for (const [c, ent] of Object.entries(R.doubling || {})) {
     if (!ent || !ent.sides) continue;
