@@ -861,8 +861,10 @@ def _reach_outputs(a, sid, digest, doc) -> bool:
 
 
 def cmd_deface(a):
-    """R-ANON-02: deface an anonymised volume for a transfer outside the clinic, by predict's own segmentation of
-    it; the volume, its label map on the same grid and the sealed sidecar go to ``--out`` (the folder to share)."""
+    """R-ANON-02: deface an anonymised volume by predict's own segmentation of it - the first of the three conditions
+    under which a clinic volume may go to the chat (defacing, its validation V-07, the patient's consent: OQ10 a; to
+    RunPod never, Q5 a); the volume, its label map on the same grid and the sealed sidecar go to ``--out`` (the folder
+    of defaced volumes)."""
     import SimpleITK as sitk
 
     from . import provenance as PV
@@ -874,11 +876,12 @@ def cmd_deface(a):
     out = Path(a.out)
     for private in ("ids.csv", "cbct_private.csv", "cbct_cases_private.csv"):
         if (out / private).exists():
-            raise SystemExit(f"error: {private} is in the folder to share: it never holds the clinic's tables")
+            raise SystemExit(f"error: {private} is in the folder of defaced volumes: it never holds the clinic's "
+                             "tables")
     if out.resolve() in {Path(a.image).resolve().parent, Path(a.labels).resolve().parent}:
-        # the defaced files take the names of the anonymised ones: the share is a folder of its own (m-5)
-        raise SystemExit("error: --out is the folder of the volume or of its label map: the share is a folder of "
-                         "its own")
+        # the defaced files take the names of the anonymised ones: the defaced volumes have a folder of their own (m-5)
+        raise SystemExit("error: --out is the folder of the volume or of its label map: the defaced volumes go to a "
+                         "folder of their own")
     image = read_image(a.image)
     raw_labels = sitk.ReadImage(str(a.labels))
     seg_path = Path(a.labels).with_name(f"{sid.file_stem}_segmentation.json")
@@ -1219,11 +1222,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--study-id", default=None)
     s.set_defaults(func=cmd_confirm_age)
 
-    s = sub.add_parser("deface", help="deface an anonymised volume by its segmentation before it leaves the clinic "
-                       "(R-ANON-02)")
+    s = sub.add_parser("deface", help="deface an anonymised volume by its segmentation (R-ANON-02): a clinic volume "
+                       "goes to the chat only defaced, validated (V-07) and with the patient's consent; to RunPod never "
+                       "(Q5 a)")
     s.add_argument("image", help="the anonymised volume (<ID>_cbct.nii.gz, its sidecar next to it)")
     s.add_argument("--labels", required=True, help="its segmentation (predict's <ID>_labels.nii.gz)")
-    s.add_argument("--out", required=True, help="the folder to share")
+    s.add_argument("--out", required=True, help="the folder of defaced volumes")
     s.add_argument("--study-id", default=None)
     s.set_defaults(func=cmd_deface)
 

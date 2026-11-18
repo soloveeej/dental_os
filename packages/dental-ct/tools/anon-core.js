@@ -1,7 +1,15 @@
-/* DICOM de-identification for CBCT exports, shared by tools/dicom-anonymizer.html and the Node test.
- * Pixel data is left untouched (any transfer syntax).  Removed: patient, physician, institution,
- * device-serial, date/time and free-text fields, all private tags, PHI sequences.  Replaced: patient
- * name/ID by the case code, every UID by a new 2.25.<random> UID (consistently within one run). */
+/* DICOM de-identification for CBCT exports, used by tools/dicom-anonymizer.html.  Its test runs it under Node.js
+ * (tests/test_data_transfer_texts.py; only with DENTALCT_DCMJS - a node_modules folder holding dcmjs - else skipped).
+ * PARTIAL - not the PS3.15 Basic Profile (dental-ct audit of 17.11.2026, P0-01): pixel data is left untouched
+ * (any transfer syntax), so the face stays in the volume.  Removed: the tags in REMOVE (patient, physicians,
+ * institution, device serial, study/series/acquisition dates and times, some descriptions), all private tags
+ * (odd groups), person names at the top level, the patient's name and ID inside sequence items, and text fields
+ * (PN, LO, SH, LT, ST, UT, DA, DT, TM, AE, UC - not CS or UR) holding a part of 3+ characters of the patient's name
+ * or ID (an ID part of 1-4 digits is not looked for).  Replaced: patient name and ID at the top level by the case
+ * code; the five UID attributes in UID_TAGS by new 2.25.<random> UIDs (consistently within one run).  Many
+ * attributes of PS3.15 Table E.1-1 remain (other dates and times, other UIDs, other patient-module attributes, free
+ * text), so the files are marked Patient Identity Removed = NO and Recognizable Visual Features = YES.  The archive
+ * stays in the clinic (R-ANON-02, OQ10 a; never on RunPod, Q5 a). */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.AnonCore = factory();
@@ -24,7 +32,7 @@
     "00102110", "00321070", "00400241", "00400242", "00400243", "00400010", "00400011", "00180010",
     "00080014", "04000561", "00120062", "00120063",
   ];
-  const UID_TAGS = ["0020000D", "0020000E", "00080018", "00200052", "00081155", "0020000E"];
+  const UID_TAGS = ["0020000D", "0020000E", "00080018", "00200052", "00081155"];
 
   function newUid() {
     // 2.25.<128-bit random as decimal>
@@ -57,7 +65,10 @@
         for (const item of el.Value) if (item && typeof item === "object") scrub(item, uidMap, secrets, stats, depth + 1);
         continue;
       }
-      if (tag === "00100010" || tag === "00100020") continue;           // replaced afterwards
+      if (tag === "00100010" || tag === "00100020") {                  // replaced afterwards at the top level;
+        if (depth > 0) { delete dict[tag]; stats.removed++; }           // inside a sequence item: removed
+        continue;
+      }
       if (["PN", "LO", "SH", "LT", "ST", "UT", "DA", "DT", "TM", "AE", "UC"].includes(el.vr)) {
         const vals = strValues(el);
         if (vals.some((v) => secrets.some((s) => s && v.toUpperCase().includes(s)))) {
@@ -102,8 +113,9 @@
     scrub(dict, uidMap, secrets, stats, 0);
     dict["00100010"] = { vr: "PN", Value: [{ Alphabetic: caseCode }] };
     dict["00100020"] = { vr: "LO", Value: [caseCode] };
-    dict["00120062"] = { vr: "CS", Value: ["YES"] };                 // Patient Identity Removed
-    dict["00120063"] = { vr: "LO", Value: ["dental-ct browser anonymizer; pixel data unchanged"] };
+    dict["00120062"] = { vr: "CS", Value: ["NO"] };                  // Patient Identity Removed: partial only
+    dict["00120063"] = { vr: "LO", Value: ["dental-ct browser anonymizer: partial, pixel data unchanged"] };
+    dict["00280302"] = { vr: "CS", Value: ["YES"] };                 // Recognizable Visual Features: the face
     const meta = dcm.meta;
     if (meta["00020003"] && meta["00020003"].Value) {
       const sop = strValues(dict["00080018"])[0];
@@ -116,5 +128,5 @@
     return { buffer: out, info, stats, secrets };
   }
 
-  return { anonymizeFile, newUid, REMOVE };
+  return { anonymizeFile, newUid, REMOVE, UID_TAGS };
 });

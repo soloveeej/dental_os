@@ -9,10 +9,11 @@ same ID:
   (b) its DICOM PatientID equals a scan case name (patient number), or (c) a manual pairs CSV says so;
 * only voxels and geometry are written: the NIfTI has no DICOM header; device and acquisition parameters
   go to a manifest; names, dates and UIDs go to a private CSV that stays in the clinic.  The volumes themselves
-  still show the face: they leave the clinic only defaced, through ``dentalct deface`` and the folder guard
-  ``dentalct phi-audit`` (R-ANON-02);
+  still show the face and stay in the clinic: to the chat only defaced (``dentalct deface``, the folder guard
+  ``dentalct phi-audit``), validated (V-07) and with the patient's consent (R-ANON-02, OQ10 a); to RunPod never
+  (Q5 a, R-ANON-06);
 * PS3.15 Annex E with the Retain Patient Characteristics and Retain Longitudinal Temporal Information
-  options (R-ANON-01): the shareable files keep sex and the age at the study (years from 18 on, months
+  options (R-ANON-01): the de-identified files keep sex and the age at the study (years from 18 on, months
   below; never the birth date) and, instead of the study date, the days from the patient's anchor date - one
   date per patient in the shared ID table, set once and never moved, the same for scans, CBCTs and
   cephalograms (R-ANON-07, ``anchor.py``; the user's decision of 08.11.2026).  An older study found later gets
@@ -301,7 +302,8 @@ def _check_private_location(dst: Path, *private: Path) -> None:
             continue
         pr = p.resolve()
         if d == pr.parent or d in pr.parents:
-            raise AnonymizeError(f"keep {p.name} outside the folder you are going to share ({dst})")
+            raise AnonymizeError(f"keep {p.name} outside the folder of de-identified volumes ({dst}): it stays "
+                                 "next to the ID table, on the clinic's computer")
 
 
 # ----------------------------------------------------------------------------------------------
@@ -363,8 +365,8 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
     ID table's lock for the whole run (one writer at a time, R-ANON-07)."""
     if dry_run:
         return _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, True, log, config)
-    # the private tables outside the share and no sidecar of an earlier format - checked before the lock, so that
-    # a refusal creates nothing
+    # the private tables outside the folder of de-identified volumes and no sidecar of an earlier format - checked
+    # before the lock, so that a refusal creates nothing
     _check_private_location(Path(dst), Path(mapping_csv),
                             Path(private_csv) if private_csv else Path(mapping_csv).with_name("cbct_private.csv"),
                             cases_table(mapping_csv, private_csv))
@@ -379,7 +381,8 @@ def anonymize_cbct(src, dst, mapping_csv, pairs_csv=None, private_csv=None,
 def deidentified_elsewhere(hdr) -> bool:
     """Was this export de-identified before it came here (the user's decision of 08.11.2026: not taken)?  Patient
     Identity Removed (0012,0062) is YES, or the header names a De-identification Method (0012,0063) or its code
-    sequence (0012,0064) - the browser anonymiser writes both of the first two."""
+    sequence (0012,0064).  The browser page writes a De-identification Method with Patient Identity Removed = NO (it
+    de-identifies only in part: dental-ct audit of 17.11.2026, P0-01), so the method alone refuses its archive."""
     if str(getattr(hdr, "PatientIdentityRemoved", "") or "").strip().upper() == "YES":
         return True
     return bool(str(getattr(hdr, "DeidentificationMethod", "") or "").strip()) or \
@@ -502,8 +505,8 @@ def _anonymize_cbct(src, dst, mapping_csv, pairs_csv, private_csv, dry_run: bool
                     # gone, so neither the age check nor the days could hold - the original export comes here
                     raise AnonymizeError("this export was de-identified already (Patient Identity Removed = YES, or "
                                          "a De-identification Method in its header): its age, sex and dates are gone "
-                                         "- anonymise the original export instead (the browser anonymiser is for "
-                                         "handing files over, not for this pipeline)")
+                                         "- anonymise the original export instead (the browser page's archive stays "
+                                         "in the clinic and is no input of this pipeline)")
                 if fv.series is not None:
                     img = read_dicom_volume(fv.series)
                     tech = dicom_tech_info(fv.header)
