@@ -31,8 +31,9 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   inventory); rule engine (YAML decision tables) with truth-table tests; ingest (`tmjmri
   inventory`): sequence / fat suppression / plane / side / mouth state / geometry gates; PHI
   audit with optional OCR; dcm2niix wrapper; gate record `docs/gates/stage-0.md`.
-- **Gate passed 2026-10-31** on the clinician's instruction to start stage 1 "according to
-  our plan" (`docs/gates/stage-0.md`, "Gate decision"). Criteria:
+- **Gate passed conditionally 2026-10-31** — criterion 2 carried over to gate 1 (so worded
+  since 2026-11-18, audit finding P2-04) — on the clinician's instruction to start stage 1
+  "according to our plan" (`docs/gates/stage-0.md`, "Gate decision"). Criteria:
   (1) clinician approves the clinical definitions — **done 2026-10-31** (v2,
   ADR-0008; four follow-up points in clinical-definitions, last section);
   (2) "100 % of series of the datasets of question 1 classified correctly" (answers,
@@ -112,7 +113,12 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   5 000 voxels: provisional, rules 0.6.0) stops the whole group, and only a slice with its pixels
   releases a series; a series without a partner keeps its joint out of acceptance tests; a
   slice also proves a file whose header raises no stop, and one that contradicts it stops it. Enhanced MR per-frame splitting: when a cohort needs it. Gate open until a
-  labelled cohort arrives (`docs/gates/stage-1.md`).
+  labelled cohort arrives (`docs/gates/stage-1.md`). **2026-11-18:** the steps of that day's
+  independent audit (`docs/gates/audit-2026-11-18.md`): the PHI audit walks nested sequences
+  and screens every attribute of PS3.15 Table E.1-1; tests for the safeguards no test held; the
+  mutation set in the repository (`tests/mutation/`); the review of ADR-0012 … ADR-0019 and its
+  fixes (`docs/gates/review-2026-11-18.md`). Steps 2–5 of the audit wait for the clinician's
+  decisions Л-1 … Л-4.
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
   question 3); data come without descriptions or acquisition times (basic de-identification
@@ -250,7 +256,12 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   MR images as slices, each with the geometry of its own functional groups, and the slice's own
   laterality tag in the side check. Left for the gate: the landmarks and masks of stage (а) in
   the overlay and, with them, the 10-second confirmation; the clinician's word on the new terms
-  and the display defaults.
+  and the display defaults. **2026-11-18:** the gate record `docs/gates/stage-R.md`; the
+  independent review of ADR-0020 … ADR-0024 and its fixes (`docs/gates/review-2026-11-18.md`):
+  findings 0.12.0 (`red_flags_assessed` false only, `acquired_at` null only); the report and the
+  review page show a review only when its audit log ends with it; key images only from MR images
+  that declare no burned-in text, and the pages embed the checked pixels encoded again. Questions
+  3, 6, 7, 8 and 13 of the review wait for the clinician.
 
 ### Stage V — external and silent validation (prompt stage 6)
 
