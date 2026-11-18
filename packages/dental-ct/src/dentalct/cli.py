@@ -490,6 +490,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     import SimpleITK as sitk
 
     from . import doctor_age as DA
+    from . import labels as L
     from . import provenance as PV
     from . import volmeta
     from .age_units import effective_sidecar
@@ -613,13 +614,36 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
                 _log(line)
             _log(f"[fusion] CBCT teeth renumbered from the scan, as {by} confirmed: "
                  + ", ".join(f"{o} -> {n}" for o, n in changes))
-            write_image(new_labels, out / f"{stem}_labels_scan_numbering.nii.gz")
-            renumbered = True
-            renumbering = {"changes": changes, "confirmed_by": by, "role": role, "event_id": uuid.uuid4().hex,
+            # a jaw whose scan may be mirrored, or whose side the check cannot tell: the change is the doctor's, and
+            # the record says it was made there (review of stages 2-3 of the audit, S3)
+            doubtful = sorted({L.jaw_of(int(o)) for o, _ in changes} & {
+                j for j in ("upper", "lower")
+                if ((fusion0.get(j) or {}).get("handedness") or {}).get("state") != "given_fits_better"
+                and "transform_scan_to_cbct" in (fusion0.get(j) or {})})
+            if doubtful:
+                _log("[fusion] the confirmed change is in a jaw whose scan may be mirrored or whose side is not "
+                     f"determined ({', '.join(doubtful)}): recorded with the change")
+            renumbering = {"changes": changes, "role": role, "event_id": uuid.uuid4().hex,
                            "labels_sha256": PV.image_digest(labels),
                            "labels_scan_numbering_sha256": PV.image_digest(new_labels),
-                           "intraoral_scans": [e["files_sha256"] for e in fusion0.get("scan_inputs") or []]}
+                           "intraoral_scans": [e["files_sha256"] for e in fusion0.get("scan_inputs") or []],
+                           "jaws_with_doubtful_scan_side": doubtful}
+            # the journal first, then the map (review of stages 2-3, minor 5): no applied change goes unrecorded. Who
+            # confirmed it is in the journal only - the outputs name the role and the event (minor 4)
+            write_json(out / f"{stem}_renumbering.json",
+                       {"schema_version": "ct_renumbering.v1", "study_id": sid.study_id, **renumbering,
+                        "confirmed_by": by, "software": {"name": "dental-ct", "version": PV.software_version()}})
+            write_image(new_labels, out / f"{stem}_labels_scan_numbering.nii.gz")
+            renumbered = True
             labels, dent, ori = new_labels, dent2, ori2
+    if not renumbered:
+        # a renumbering of an earlier run in this folder is not this analysis' map: it goes, with its journal
+        # (review of stages 2-3, minor 5) - never the label map analysed now
+        for old in (out / f"{stem}_labels_scan_numbering.nii.gz", out / f"{stem}_renumbering.json"):
+            if old.is_file() and old.resolve() != Path(labels_path).resolve():
+                old.unlink()
+                _log(f"[analyze] {old.name.replace(stem, '<ID>')} of an earlier run removed: this analysis keeps the "
+                     "CBCT numbers")
     # predict's own files keep no number the analysis takes away (S-1): a block decided only now (the scan's
     # numbering, an age predict did not have) withdraws them; a renumbering supersedes predict's map
     late = not (DQ.blocked(seg_dent) or OQ.unconfirmed(seg_ori)) and (DQ.blocked(dent) or OQ.unconfirmed(ori))
@@ -639,9 +663,14 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
             labels = prepare_labels(sitk.ReadImage(str(labels_path)), image)
             files_sha["labels_file_sha256"] = PV.file_digest(labels_path)
     elif own_map and renumbered:
-        from .predict import mark_superseded
+        from .predict import mark_superseded, remove_meshes
 
         mark_superseded(labels_path, f"{stem}_labels_scan_numbering.nii.gz")
+        # predict's meshes carry the old numbers (review of stages 2-3, minor 6): they go; `dentalct meshes` on the
+        # renumbered map writes them again
+        if remove_meshes(Path(labels_path).parent, stem):
+            _log("[analyze] predict's meshes had the numbers before the renumbering: removed - write them again "
+                 "from the renumbered map with `dentalct meshes`")
     result = analyze_case(image, labels, sid, log=_log, params=P, mode=mode, config_dir=config,
                           native_voxel_mm=native, patient=patient, dentition=dent, orientation=ori)
     prov = result["provenance"]
@@ -677,12 +706,6 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
                     if prop["problems"] else
                     "a doctor who checked the scan applies it: --confirm-renumbering "
                     + ",".join(f"{o}:{n}" for o, n in prop["changes"]) + " --by <ID>"))
-    if renumbering:
-        # the journal of the change (R-REV-04): who confirmed which numbers on which map, with which scan; it holds
-        # tooth numbers, so a later blocked analysis of the study removes it with the other analysis files
-        write_json(out / f"{stem}_renumbering.json",
-                   {"schema_version": "ct_renumbering.v1", "study_id": sid.study_id, **renumbering,
-                    "software": {"name": "dental-ct", "version": PV.software_version()}})
     write_json(out / f"{stem}_analysis.json", to_json(result))
     if planner_ok:
         write_json(out / f"{stem}_planner.json", to_json(planner))
@@ -1229,8 +1252,8 @@ def build_parser() -> argparse.ArgumentParser:
     def analysis_args(s):
         s.add_argument("--scan", nargs="+", help="aligner-seg prediction folder(s) of the same patient")
         s.add_argument("--renumber-from-scan", action="store_true",
-                       help="report where the scan numbers CBCT teeth otherwise; the CBCT numbers change only by "
-                            "--confirm-renumbering (R-FUS-01)")
+                       help="kept for older commands: the scan's proposal for the CBCT numbers is always reported; "
+                            "they change only by --confirm-renumbering (R-FUS-01)")
         s.add_argument("--confirm-renumbering", metavar="CBCT:SCAN[,...]",
                        help="the changes of CBCT tooth numbers a doctor checked on the scan (16:17,26:27): applied "
                             "when the scan still proposes them and none merges two teeth; with --by")

@@ -282,13 +282,21 @@ def collect_flags(result: dict) -> list[dict]:
         for why in (r.get("not_assessed") or {}).get("relation", []):
             if why.startswith("not_found:"):
                 missing.setdefault(why.split(":", 1)[1], []).append(int(f))
+    sites: dict[str, list[int]] = {}       # implant sites too (review of stages 2-3 of the audit, S5)
+    for e in result.get("structures", {}).get("implant_sites") or []:
+        for key in ("crest_to_canal_mm", "crest_to_sinus_floor_mm"):
+            for why in (e.get("not_assessed") or {}).get(key, []):
+                if why.startswith("not_found:"):
+                    sites.setdefault(why.split(":", 1)[1], []).append(int(e["fdi"]))
     names = {"canal_right": "канал нижньої щелепи справа", "canal_left": "канал нижньої щелепи зліва",
              "sinus_right": "пазуху справа", "sinus_left": "пазуху зліва"}
-    for what, fdis in sorted(missing.items()):
-        fdis = sorted(set(fdis))
+    for what in sorted(set(missing) | set(sites)):
+        fdis, at = sorted(set(missing.get(what, []))), sorted(set(sites.get(what, [])))
+        parts = (["коренів " + ", ".join(str(x) for x in fdis)] if fdis else []) + \
+            (["ділянок імплантації " + ", ".join(str(x) for x in at)] if at else [])
         flags.append(flag("structure_not_found", f"{names.get(what, what)} не знайдено в сегментації — відстань "
-                          "коренів " + ", ".join(str(x) for x in fdis) + " до неї не оцінено; перевірити на зрізах",
-                          "attention", structure=what, teeth=fdis))
+                          + " і ".join(parts) + " до неї не оцінено; перевірити на зрізах",
+                          "attention", structure=what, teeth=fdis, sites=at))
     for f, r in result.get("structures", {}).get("sinus_canal", {}).items():
         what = "пазухою" if r["structure"] == "sinus" else "каналом нижньощелепного нерва"
         if r.get("suspicion") == POSSIBLE_CONTACT:

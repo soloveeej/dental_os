@@ -306,10 +306,18 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
                 inb = case.sample_mask(L.JAWBONES, col) >= INSIDE
                 end_bone = int(np.argmin(inb)) if (~inb).any() else len(inb)
                 limit, limit_what, margin_p = depth[min(end_bone, len(depth) - 1)], "end of bone", None
+                missing = None
                 if jaw == "lower":
                     v = L.CANAL_RIGHT if side == "right" else L.CANAL_LEFT
                     dist = case.dist_to([v])
-                    if dist is not None:
+                    if dist is None:
+                        # the canal the segmentation did not find (or found without a side): no distance and no
+                        # available length - never the length to the end of the bone, read as "no canal in the way"
+                        # (review of stages 2-3 of the audit, S5)
+                        missing = ("dependency:canal_side" if case.dist_to([L.CANAL_UNSIDED]) is not None
+                                   else f"not_found:{STRUCTURE_LABEL[v]}")
+                        set_na(entry, "crest_to_canal_mm", missing)
+                    else:
                         dc = case.sample(dist, col, order=1)
                         close = np.where(dc <= P["implant_canal_margin_mm"])[0]
                         if len(close) and depth[close[0]] < limit:
@@ -324,7 +332,10 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
                 else:
                     v = L.SINUS_RIGHT if side == "right" else L.SINUS_LEFT
                     dist = case.dist_to([v])
-                    if dist is not None:
+                    if dist is None:
+                        missing = f"not_found:{STRUCTURE_LABEL[v]}"
+                        set_na(entry, "crest_to_sinus_floor_mm", missing)
+                    else:
                         ds = case.sample(dist, col, order=1)
                         close = np.where(ds <= P["implant_sinus_margin_mm"])[0]
                         if len(close) and depth[close[0]] < limit:
@@ -343,6 +354,9 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
                                         round(float(limit), 1))
                 entry["limited_by"] = limit_what if given else None
                 entry["safety_margin_mm"] = P[margin_p] if (given and margin_p) else None
+                if missing:
+                    set_na(entry, "available_length_mm", missing)
+                    entry["limited_by"] = entry["safety_margin_mm"] = None
                 widths_at = {}
                 for dd in P["ridge_width_levels_mm"]:
                     seg = _bone_segment(case, crest - dd * o, b3)

@@ -47,6 +47,7 @@ KEY_UK = {
     "arc_mm": "положення на дузі", "tip_to_occlusal_plane_mm": "кінчик коронки → оклюзійна площина",
     "bone_margin_height_mm": "рівень кістки по поверхнях", "cej": "ЕЦМ", "crest": "гребінь",
     "center_of_resistance": "центр опору", "registration": "суміщення зі сканом",
+    "relation": "відношення кореня до структури", "available_length_mm": "доступна довжина імплантата",
     # rule 3.6: what the block takes away (analysis.pipeline.BLOCKED_OUTPUTS)
     "numbering": "нумерація зубів", "teeth": "виміри по зубах", "frames": "оклюзійні площини",
     "pairs": "сусідні зуби", "restorations": "реставрації й імпланти", "inventory": "зубна формула",
@@ -378,6 +379,8 @@ SCAN_WARNINGS_UK = {
     "status:draft": "статус «draft»: чернетка dental-seg, яку ніхто не перевіряв",
     "status_unknown": "документ dental-seg не називає відомого статусу",
     "orientation_uncertain": "dental-seg не визначив орієнтації скану — його нумерація може бути дзеркальною",
+    "seg_possibly_mirrored": "dental-seg позначив скан можливо дзеркальним — зуби його щелепи «обмежено»",
+    "crowns_without_faces": "номери з позначеними точками, але без жодної грані, пропущено (це не коронки)",
 }
 
 
@@ -391,20 +394,34 @@ def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
         if e.get("warnings"):
             H.append(f"<p>Скан {i}: " + "; ".join(_e(SCAN_WARNINGS_UK.get(w, w)) for w in e["warnings"]) + ".</p>")
     names = {"upper": "верхньої", "lower": "нижньої"}
+    doubtful = []
     for jaw in ("upper", "lower"):
         h = (fusion.get(jaw) or {}).get("handedness") or {}
         if h.get("possibly_mirrored"):
-            H.append(f"<p class='warn'><b>Скан {names[jaw]} щелепи може бути дзеркальним:</b> його дзеркальна копія "
-                     "(ліво-право, номери на другий бік) лягає на КПКТ не гірше "
-                     f"({_fmt(h.get('mirrored_copy_crown_fit_mean_mm'), 3)} проти {_fmt(h.get('crown_fit_mean_mm'), 3)}"
-                     " мм). Зуби цієї щелепи в файлі для планувальника — «обмежено», номери скану нічого не змінюють; "
-                     "перевірте експорт скану.</p>")
+            doubtful.append(jaw)
+            why = ("його дзеркальна копія (ліво-право, номери на другий бік) лягає на КПКТ краще "
+                   f"({_fmt(h.get('mirrored_copy_crown_fit_mean_mm'), 3)} проти {_fmt(h.get('crown_fit_mean_mm'), 3)} "
+                   "мм)" if h.get("state") == "mirrored_copy_fits_better" else "так позначив dental-seg")
+            H.append(f"<p class='warn'><b>Скан {names[jaw]} щелепи може бути дзеркальним:</b> {why}. Зуби цієї щелепи "
+                     "в файлі для планувальника — «обмежено». Перш ніж підтверджувати зміну номерів КПКТ за цим "
+                     "сканом, перевірте його експорт.</p>")
+        elif h.get("state") == "undetermined":
+            doubtful.append(jaw)
+            H.append(f"<p class='warn'>Не визначено, чи скан {names[jaw]} щелепи не дзеркальний: скан і його "
+                     "дзеркальна копія лягають на КПКТ однаково в межах власної похибки коронок (майже симетрична "
+                     "дуга). Зуби цієї щелепи в файлі для планувальника — «обмежено»; перш ніж підтверджувати зміну "
+                     "номерів за цим сканом, перевірте його сторону.</p>")
     ren = ((result.get("provenance") or {}).get("inputs") or {}).get("renumbering")
     prop = fusion.get("numbering_proposal") or {}
     if ren:
-        H.append("<p>Номери зубів КПКТ змінено за сканом — підтвердив лікар " + _e(str(ren.get("confirmed_by"))) +
-                 " (R-FUS-01, R-REV-04):</p><ul>" +
+        # who confirmed it is in <ID>_renumbering.json only, as for the orientation (review of stages 2-3, minor 4)
+        H.append("<p>Номери зубів КПКТ змінено за сканом — підтвердив лікар (запис — у файлі перенумерації; R-FUS-01, "
+                 "R-REV-04):</p><ul>" +
                  "".join(f"<li>{int(o)} → {int(n)}</li>" for o, n in ren.get("changes") or []) + "</ul>")
+        moved = sorted({L.jaw_of(int(o)) for o, _ in ren.get("changes") or []} & set(doubtful))
+        if moved:
+            H.append("<p class='warn'>Зміну підтверджено для щелепи, скан якої може бути дзеркальним чи сторону "
+                     "якого не визначено (" + ", ".join(names[j] for j in moved) + ").</p>")
     if prop.get("changes"):
         pairs = ", ".join(f"{int(o)} → {int(n)}" for o, n in prop["changes"])
         H.append(f"<p>Номери КПКТ не змінено (R-FUS-01): скан пропонує {pairs}. " + (

@@ -425,10 +425,10 @@ def numbering_checks(lbl: np.ndarray, img: sitk.Image, side_tol_mm: float = 2.5)
 def numbering_check_text(c: dict, lang: str = "en") -> str:
     if lang == "uk":
         side = {"right": "праворуч", "left": "ліворуч"}.get(c.get("side"), "")
-        return {"side": lambda: f"{c['tooth']} — {side} від середньої лінії",
+        return {"side": lambda: f"{c['tooth']} — {side} від середньої лінії пацієнта",
                 "order": lambda: f"{c['teeth'][0]}/{c['teeth'][1]} — порядок у дузі зворотний",
                 "jaws": lambda: "верхні зуби нижче за нижні"}.get(c.get("kind"), lambda: str(c))()
-    return {"side": lambda: f"{c['tooth']}: on the {c['side']} side of the midline",
+    return {"side": lambda: f"{c['tooth']}: on the patient's {c['side']} side of the midline",
             "order": lambda: f"{c['teeth'][0]}/{c['teeth'][1]}: arch order looks reversed",
             "jaws": lambda: "upper teeth lie below lower teeth: check orientation or numbering"}.get(
         c.get("kind"), lambda: str(c))()

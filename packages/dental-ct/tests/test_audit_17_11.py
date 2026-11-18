@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import types
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -181,9 +182,14 @@ def test_a_confirmed_renumbering_is_applied_journalled_and_reported(tmp_path, ca
     assert j["confirmed_by"] == "D1" and j["labels_sha256"] != j["labels_scan_numbering_sha256"]
     assert j["intraoral_scans"] and all(len(h) == 64 for files in j["intraoral_scans"] for h in files)
     a = json.loads((out / "phantom-swap_cbct_analysis.json").read_text(encoding="utf-8"))
-    assert a["provenance"]["inputs"]["renumbering"]["changes"] == [[12, 13], [13, 12]]
+    ren = a["provenance"]["inputs"]["renumbering"]
+    assert ren["changes"] == [[12, 13], [13, 12]] and ren["event_id"] == j["event_id"] and "confirmed_by" not in ren
     html = (out / "phantom-swap_cbct_report.html").read_text(encoding="utf-8")
-    assert "підтвердив лікар D1" in html and "<li>12 → 13</li>" in html and "<li>13 → 12</li>" in html
+    assert "підтвердив лікар" in html and "<li>12 → 13</li>" in html and "<li>13 → 12</li>" in html
+    assert "D1" not in html                          # who confirmed it: the journal only (review, minor 4)
+    # the symmetric phantom: the scan's side is not determined, and the change made there is said (review, S3)
+    assert j["jaws_with_doubtful_scan_side"] == ["upper"] and "Зміну підтверджено для щелепи" in html
+    assert "нічого не змінюють" not in html
 
 
 # ----------------------------------------------------------------------------------------------
@@ -247,13 +253,67 @@ def test_the_scan_s_document_refuses_deferred_and_non_millimetre_scans_and_names
 
 def test_a_document_s_free_text_never_reaches_the_outputs(tmp_path):
     p = tmp_path / "x.json"
-    p.write_text(json.dumps({"schema": "Ivan Petrenko 0042", "tags": ["deferred", "a name with spaces"],
-                             "meta": {"status": "reviewed by Dr X", "deferred_reason": "patient said so",
+    p.write_text(json.dumps({"schema": "free text name2090", "tags": ["deferred", "a name with spaces",
+                                                                     "card2091"],
+                             "meta": {"status": "reviewed by name2090", "deferred_reason": "card2091 said so",
                                       "producer": {"tool": "dental-seg", "version": "x y"}}}), encoding="utf-8")
     info, problems, warnings = scan_document(p)
     assert info["schema"] is None and info["status"] is None and info["producer"] == {"tool": "dental-seg"}
     assert info["tags"] == ["deferred"] and problems == ["dental-seg deferred this scan"]
     assert warnings == ["status_unknown"]
+    # units and reasons: dental-seg's words only (review of stages 2-3, minor 1); a code-like card number is no tag
+    p.write_text(json.dumps({"mesh": {"units_detected": "name2090 card2091", "scale_to_mm": "card2091"},
+                             "meta": {"deferred_reason": "card-20910042"}, "tags": ["card20910042"]}), encoding="utf-8")
+    info, problems, _ = scan_document(p)
+    text = json.dumps([info, problems])
+    assert "2091" not in text and "2090" not in text and info["tags"] == [] and len(problems) == 2
+    assert info["units_detected"] == "other" and info["scale_to_mm"] == "other"
+    # a document not shaped as dental-seg writes it is refused (minor 3): never iterated by character
+    for bad in ({"tags": 5}, {"tags": "deferred"}, {"quality": {"flags": 5}}, {"meta": [1]}):
+        p.write_text(json.dumps(bad), encoding="utf-8")
+        assert any("malformed" in x for x in scan_document(p)[1]), bad
+    # dental-seg's flag of a mirrored scan, and a deferred scan by its flag
+    p.write_text(json.dumps({"meta": {"status": "reviewed"}, "quality": {"flags": [{"code": "chirality_conflict"}]}}),
+                 encoding="utf-8")
+    assert scan_document(p)[2] == ["seg_possibly_mirrored"]
+    p.write_text(json.dumps({"quality": {"flags": [{"code": "scan_deferred"}]}}), encoding="utf-8")
+    assert scan_document(p)[1] == ["dental-seg deferred this scan"]
+
+
+def test_the_vocabulary_is_dental_seg_s(tmp_path):
+    """The copies of dental-seg's tags, statuses, reasons, units and mirror flags equal its schema's."""
+    from dentalct import fusion as FU
+
+    schema = Path(__file__).resolve().parents[2] / "dental-seg" / "src" / "dentalseg" / "schemas" / \
+        "dental-seg-2.0.schema.json"
+    if not schema.is_file():
+        pytest.skip("dental-seg is not next to dental-ct")
+    sch = json.loads(schema.read_text(encoding="utf-8"))
+    pr = sch["properties"]
+    assert set(FU.SEG_TAGS) == set(pr["tags"]["items"]["enum"])
+    assert set(FU.SEG_STATUSES) == set(pr["meta"]["properties"]["status"]["enum"])
+    assert set(FU.SEG_DEFERRED_REASONS) == set(pr["meta"]["properties"]["deferred_reason"]["anyOf"][0]["enum"])
+    assert set(FU.SEG_UNITS) == set(pr["mesh"]["properties"]["units_detected"]["anyOf"][0]["enum"])
+    codes = set(sch["$defs"]["flag"]["properties"]["code"]["enum"])
+    assert set(FU.SEG_MIRROR_FLAGS) <= codes and {"orientation_uncertain", "scan_deferred"} <= codes
+
+
+def test_a_scan_that_does_not_read_is_named_by_its_place_only(phantom, tmp_path):
+    """Minor 2: a missing path, or a mesh whose labels do not match it, is refused as "scan i of n" - never by its
+    name or path, which may carry a card number."""
+    kw = dict(log=lambda *a: None, **_cleared(phantom.labels))
+    with pytest.raises(ScanInputError, match="scan 1 of 1: no such file") as e:
+        fuse(phantom.labels, [tmp_path / "card2091_upper"], tmp_path / "o", "PH", **kw)
+    assert "card2091" not in str(e.value)
+    import trimesh
+
+    folder = tmp_path / "s"
+    folder.mkdir()
+    trimesh.Trimesh(np.eye(3), np.array([[0, 1, 2]]), process=False).export(folder / "card2091_upper.ply")
+    (folder / "card2091_upper.json").write_text(json.dumps({"labels": [11, 11]}), encoding="utf-8")
+    with pytest.raises(ScanInputError, match="scan 1 of 1: cannot be read") as e:
+        fuse(phantom.labels, [folder], tmp_path / "o2", "PH", **kw)
+    assert "card2091" not in str(e.value)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -438,3 +498,172 @@ def test_a_number_on_the_wrong_side_reaches_the_flags_the_report_and_the_planner
 
 def test_the_phantom_s_own_numbering_passes_the_checks(analysis):
     assert "numbering_checks" not in analysis["qa"]
+
+
+# ----------------------------------------------------------------------------------------------
+# Review of stages 2-3 of the audit of 17.11.2026: the mirror check, wrong sides, missing structures, renumbering
+# ----------------------------------------------------------------------------------------------
+
+def _write_labelled(teeth: dict, folder: Path, name: str, stray: int | None = None) -> None:
+    """One labelled mesh (``<name>.ply`` + ``<name>.json``); ``stray``: three more vertices with that number on no
+    face."""
+    import trimesh
+
+    Vs, Fs, labs, off = [], [], [], 0
+    for f, (V, F) in teeth.items():
+        Vs.append(V)
+        Fs.append(F + off)
+        labs += [f] * len(V)
+        off += len(V)
+    V, F = np.vstack(Vs), np.vstack(Fs)
+    if stray is not None:
+        V = np.vstack([V, V[:3] + 0.01])
+        labs += [stray] * 3
+    folder.mkdir(parents=True, exist_ok=True)
+    trimesh.Trimesh(V, F, process=False).export(folder / f"{name}.ply")
+    (folder / f"{name}.json").write_text(json.dumps({"labels": labs, "meta": {"status": "reviewed"}}),
+                                         encoding="utf-8")
+
+
+def _strict(path: Path) -> dict:
+    def refuse(c):
+        raise ValueError(f"not strict JSON: {c}")
+
+    return json.loads(path.read_text(encoding="utf-8"), parse_constant=refuse)
+
+
+def test_a_crown_without_faces_neither_switches_the_mirror_check_off_nor_writes_nan(asymmetric, tmp_path):
+    """Review S1: three stray vertices labelled 28 (no face) were an empty crown - every fit NaN, the mirrored scan let
+    through, NaN in fusion.json.  Such a number is left out and said; the check runs as without it."""
+    ph, an = asymmetric
+    crowns = _mirrored(ios_crowns(ph, transform=random_rigid(np.random.default_rng(7), 25, 30)))
+    lines: list[str] = []
+    for stray, name in ((None, "clean"), (28, "stray")):
+        _write_labelled(crowns["upper"], tmp_path / name, "PH_upper", stray)
+        res = fuse(ph.labels, [tmp_path / name], tmp_path / f"o_{name}", "PH", analysis=an, log=lines.append)
+        h = res["upper"]["handedness"]
+        assert h["state"] == "mirrored_copy_fits_better" and h["possibly_mirrored"], (name, h)
+        assert np.isfinite(h["crown_fit_mean_mm"]) and np.isfinite(h["mirrored_copy_crown_fit_mean_mm"])
+        _strict(tmp_path / f"o_{name}" / "PH_fusion.json")
+        sf = _strict(tmp_path / f"o_{name}" / "PH_planner_scan_frame.json")
+        assert all("possibly_mirrored" in t["limited"]["registration"] for t in sf["teeth"].values())
+    assert res["scan_inputs"][0]["crowns_without_faces"] == [28]
+    assert any("no face" in x for x in lines)
+
+
+def test_the_mirror_check_says_when_it_cannot_tell(asymmetric, phantom, analysis, tmp_path):
+    """Review S2: three outcomes.  On the asymmetric upper arch (22 missing) the true scan fits better than its
+    mirrored copy and the mirrored scan worse; on a symmetric arch the two fit within a crown's own fit -
+    "undetermined", and the jaw is limited (handedness_undetermined) whichever way the scan was exported."""
+    ph, an = asymmetric
+    crowns = ios_crowns(ph, transform=random_rigid(np.random.default_rng(7), 25, 30))
+    write_ios_crowns(crowns, tmp_path / "true", "PH")
+    write_ios_crowns(_mirrored(crowns), tmp_path / "mirrored", "PH")
+    good = fuse(ph.labels, [tmp_path / "true"], tmp_path / "o1", "PH", analysis=an, log=lambda *a: None)
+    bad = fuse(ph.labels, [tmp_path / "mirrored"], tmp_path / "o2", "PH", analysis=an, log=lambda *a: None)
+    g, b = good["upper"]["handedness"], bad["upper"]["handedness"]
+    assert g["state"] == "given_fits_better" and not g["possibly_mirrored"], g
+    assert b["state"] == "mirrored_copy_fits_better" and b["possibly_mirrored"], b
+    assert g["margin_mm"] > 0 and g["crowns_compared"] >= 3
+    # the symmetric phantom: the check cannot tell, for the true scan and for the mirrored one
+    sym = ios_crowns(phantom, transform=random_rigid(np.random.default_rng(3), 25, 30))
+    write_ios_crowns(sym, tmp_path / "sym", "PH")
+    write_ios_crowns(_mirrored(sym), tmp_path / "symm", "PH")
+    lines: list[str] = []
+    for folder in ("sym", "symm"):
+        res = fuse(phantom.labels, [tmp_path / folder], tmp_path / f"o_{folder}", "PH", analysis=analysis,
+                   log=lines.append)
+        for jaw in ("upper", "lower"):
+            h = res[jaw]["handedness"]
+            assert h["state"] == "undetermined" and not h["possibly_mirrored"] and h["why"], (folder, jaw, h)
+        sf = json.loads((tmp_path / f"o_{folder}" / "PH_planner_scan_frame.json").read_text(encoding="utf-8"))
+        assert sf["teeth"] and all(t["limited"]["registration"] == ["handedness_undetermined"]
+                                   or "handedness_undetermined" in t["limited"]["registration"]
+                                   for t in sf["teeth"].values())
+    assert any("cannot be told" in x for x in lines)
+    from dentalct.report import build_report
+
+    html = build_report(analysis, tmp_path / "r.html", fusion=res, figures=False).read_text(encoding="utf-8")
+    assert "Не визначено, чи скан верхньої щелепи не дзеркальний" in html
+
+
+def test_dental_seg_s_own_mirror_flag_limits_the_jaw(phantom, analysis, tmp_path):
+    scan = tmp_path / "scan"
+    write_ios_crowns(ios_crowns(phantom), scan, "PH")
+    _doc(scan, "PH_upper", quality={"flags": [{"code": "possibly_mirrored", "target": "scan"}]})
+    _doc(scan, "PH_lower")
+    res = fuse(phantom.labels, [scan], tmp_path / "o", "PH", analysis=analysis, log=lambda *a: None)
+    assert res["upper"]["handedness"]["possibly_mirrored"] and res["upper"]["handedness"]["dental_seg_flag"]
+    sf = json.loads((tmp_path / "o" / "PH_planner_scan_frame.json").read_text(encoding="utf-8"))
+    up = [t for f, t in sf["teeth"].items() if L.jaw_of(int(f)) == "upper"]
+    assert up and all("possibly_mirrored" in t["limited"]["registration"] for t in up)
+
+
+def test_a_tooth_on_the_wrong_side_is_not_measured_to_the_canal_of_its_number(phantom, tmp_path):
+    """Review S4: 37 and 47 swapped - each sits on the other side, so the canal of its number's side is the far one;
+    those relations are not assessed (dependency:numbering_check), no plain value and no "possible contact"."""
+    from dentalct.analysis import analyze_case
+
+    lab = _relabel(phantom.labels, lambda a: np.where(a == 37, 47, np.where(a == 47, 37, a)))
+    res = analyze_case(phantom.hu, lab, "phantom:p37", trust_phantom_id=True, log=lambda *a: None)
+    named = {c["tooth"] for c in res["qa"]["numbering_checks"] if c["kind"] == "side"}
+    assert {37, 47} <= named
+    for f in (37, 47):
+        r = res["structures"]["sinus_canal"][f]
+        assert r["min_root_distance_mm"] is None and r.get("relation") is None and "suspicion" not in r
+        assert r["not_assessed"]["min_root_distance_mm"] == ["dependency:numbering_check"]
+    others = [f for f in res["structures"]["sinus_canal"] if f not in named]
+    assert others and all("numbering_check" not in json.dumps(res["structures"]["sinus_canal"][f]) for f in others)
+
+
+def test_an_implant_site_without_its_canal_has_no_distance_and_no_length(phantom, tmp_path):
+    """Review S5: a site of a missing lower tooth on the side whose canal the segmentation did not find: the distance
+    to the canal and the available length are not assessed (not_found:canal_right) - never the length to the end of
+    the bone - and the flag names the site."""
+    from dentalct.analysis import analyze_case
+
+    lab = _relabel(phantom.labels, lambda a: np.where(a == 46, 0, np.where(a == L.CANAL_RIGHT, 0, a)))
+    res = analyze_case(phantom.hu, lab, "phantom:i46", trust_phantom_id=True, log=lambda *a: None)
+    sites = {e["fdi"]: e for e in res["structures"]["implant_sites"] if e.get("status") == "site"}
+    assert 46 in sites, sorted(sites)
+    e = sites[46]
+    assert e["crest_to_canal_mm"] is None and e["not_assessed"]["crest_to_canal_mm"] == ["not_found:canal_right"]
+    assert e["available_length_mm"] is None and e["not_assessed"]["available_length_mm"] == ["not_found:canal_right"]
+    assert e["limited_by"] is None
+    fl = [x for x in res["flags"] if x["code"] == "structure_not_found" and x["data"]["structure"] == "canal_right"]
+    assert fl and 46 in fl[0]["data"]["sites"] and "ділянок імплантації 46" in fl[0]["text"]
+
+
+def test_a_sinus_the_segmentation_did_not_find_flags_the_study(phantom):
+    """Review mutant S6: a missing sinus leaves its teeth not assessed and raises the flag, as a missing canal does."""
+    from dentalct.analysis import analyze_case
+
+    lab = _relabel(phantom.labels, lambda a: np.where(a == L.SINUS_LEFT, 0, a))
+    res = analyze_case(phantom.hu, lab, "phantom:s", trust_phantom_id=True, log=lambda *a: None)
+    upper_left = [f for f in res["structures"]["sinus_canal"] if L.jaw_of(f) == "upper" and L.side_of(f) == "left"]
+    assert upper_left
+    for f in upper_left:
+        assert res["structures"]["sinus_canal"][f]["not_assessed"]["relation"] == ["not_found:sinus_left"]
+    assert any(x["code"] == "structure_not_found" and x["data"]["structure"] == "sinus_left" for x in res["flags"])
+
+
+def test_renumbering_refuses_merged_pulps_split_labels_and_other_targets():
+    """Review minor 9 and mutant F7: an orphan pulp 117 and a confirmed 16:17 would merge two pulps; a number that is
+    two separate parts may hold two teeth; a confirmation must name the scan's own target (16:18 against a proposed
+    16:17 is refused)."""
+    from dentalct.fusion import renumbering_problems
+
+    arr = np.zeros((10, 10, 30), dtype=np.uint8)
+    arr[2:5, 2:5, 2:5], arr[3, 3, 3] = 16, 116
+    arr[2:5, 2:5, 10:13] = 117                         # a pulp whose tooth 17 is not in the map
+    kinds = {p["kind"] for p in renumbering_problems(np.unique(arr), {16: 17}, None, arr)}
+    assert kinds == {"merge_pulp"}
+    arr2 = np.zeros_like(arr)
+    arr2[2:5, 2:5, 2:5], arr2[2:5, 2:5, 20:23] = 16, 16          # one number, two separate parts
+    assert {p["kind"] for p in renumbering_problems(np.unique(arr2), {16: 17}, None, arr2)} == {"split"}
+    img = sitk.GetImageFromArray(np.where(arr == 117, 0, arr).astype(np.uint8))
+    fusion = {"upper": {"numbering_disagreements": [{"scan": 17, "cbct": 16}], "teeth": {}}}
+    with pytest.raises(RenumberingError, match="not what the scan proposes"):
+        renumber_from_scan(img, fusion, {16: 18})
+    out, changes = renumber_from_scan(img, fusion, {16: 17})
+    assert changes == [[16, 17]] and set(np.unique(sitk.GetArrayFromImage(out))) == {0, 17, 117}

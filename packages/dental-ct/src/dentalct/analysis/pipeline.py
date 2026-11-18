@@ -236,6 +236,18 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
             named |= set(teeth)
         for f in sorted(named & set(teeth)):
             set_limited(teeth[f], "numbering", "qa_limited:numbering_check")
+        # a tooth whose number names the wrong side (or jaw) was measured to the canal or sinus of the number's side:
+        # those relations are not assessed (review of stages 2-3 of the audit, S4); a reversed order keeps the side
+        sided = {c["tooth"] for c in checks if c["kind"] == "side"} | \
+            (set(teeth) if any(c["kind"] == "jaws" for c in checks) else set())
+        er = structures.get("eruption") or {}
+        for f in sorted(sided):
+            rels = [structures.get("sinus_canal", {}).get(f), (er.get(f) or {}).get("canal")]
+            for rel in [r for r in rels if r]:
+                rel.pop("suspicion", None)            # a possible contact with the other side's canal says nothing
+                for k in S.RELATION_KEYS:
+                    if k in rel or k in (rel.get("not_assessed") or {}):
+                        set_na(rel, k, "dependency:numbering_check")
     if mode == "clinical":
         # the experimental signs are not looked for in clinical mode: say so, so that no sign is not read as
         # "no lesion" (R-MIG-04, H11)
