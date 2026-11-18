@@ -95,7 +95,7 @@ def export_model(checkpoint, out_path, licence_note: str | None = None) -> dict:
     """Weights + metadata only (no optimizer state): what inference needs, ~3x smaller.
     ``licence_note``: the dataset manifest with licences and permissions (NFR-05), stored as
     ``meta["licence_note"]``; dental-seg copies it into the provenance of every document."""
-    ck = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    ck = torch.load(checkpoint, map_location="cpu", weights_only=True)      # brief §7: never unpickle code (P3-03)
     slim = {k: ck[k] for k in ("model", "meta", "config", "epoch", "best_metric") if k in ck}
     if licence_note:
         slim["meta"] = dict(slim.get("meta") or {}, licence_note=str(licence_note)[:1000])
@@ -192,7 +192,7 @@ def train(cfg: dict, resume: bool = True) -> dict:
     start_epoch, best, prior_seconds, budget_set = 0, -1.0, 0.0, False
     last_path, best_path = out / "last.pt", out / "best.pt"
     if resume and last_path.exists():
-        ck = torch.load(last_path, map_location=device, weights_only=False)
+        ck = torch.load(last_path, map_location=device, weights_only=True)   # brief §7 (audit P3-03)
         model.load_state_dict(ck["model"])
         opt.load_state_dict(ck["optimizer"])
         sched.load_state_dict(ck["scheduler"])

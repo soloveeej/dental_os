@@ -34,7 +34,7 @@ ORIG_RUN_HINT = "set ORIG_RUN to the folder of the run that produced the baselin
 def _load(checkpoint) -> dict:
     import torch
 
-    return torch.load(checkpoint, map_location="cpu", weights_only=False)
+    return torch.load(checkpoint, map_location="cpu", weights_only=True)    # brief §7 (audit P3-03)
 
 
 def stored_config(checkpoint) -> dict:

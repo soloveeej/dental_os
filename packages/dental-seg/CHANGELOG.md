@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P3-03: checkpoints read with weights_only=True (D-85; 18.11.2026)
+
+- **`alignerseg.train`** (`export_model`, resume) and **`dentalseg.replicate`:** `torch.load(..., weights_only=True)`.
+- **Tests:** `tests/test_weights_only.py` (2): every `torch.load` in `src` passes `weights_only=True`.
+
 ## 0.2.0.dev0 — audit P3-02: T-REPRO as the code applies it (18.11.2026)
 
 - **`docs/thresholds.md`:** a value reproduces within tolerance + 0.0005 (the published three decimals' rounding).

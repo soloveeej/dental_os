@@ -1558,3 +1558,12 @@ count, so the share of scans sent to review is not comparable one to one with ru
 - **Corrected:** `docs/licenses.md` said the script ran unchanged on the pod; no script ever ran it - the re-score is
   our re-implementation. The repository's root `LICENSE` (MIT, 8.6.2023) was removed on 21.10.2026; what that means
   is for the lawyer, and the rule stays: read, never copy.
+
+### D-85 Every checkpoint is read with weights_only=True (audit P3-03)
+- **Found (audit P3-03):** `train.py` read checkpoints with `weights_only=False` when exporting a model and when
+  resuming training, and so did `replicate.py` when reading a baseline's stored configuration - against the brief
+  (§7): opening a checkpoint must not be able to run code.
+- **Now:** all eight `torch.load` calls of the package pass `weights_only=True`. The checkpoints the package writes
+  hold tensors, numbers, strings, lists and dicts only, which the safe reader takes: the slow training tests (train,
+  resume from `last.pt`, export; candidate A's refiner; candidate B) pass with it, and teeth3ds_v1, main_v1 and B's
+  file load with it. `tests/test_weights_only.py` fails on any `torch.load` without `weights_only=True`.
