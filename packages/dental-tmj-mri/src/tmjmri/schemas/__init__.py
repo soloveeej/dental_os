@@ -37,10 +37,20 @@ def validator(name: str) -> Draft202012Validator:
     return Draft202012Validator(load_schema(name), format_checker=FormatChecker())
 
 
-def validation_errors(name: str, instance: Any) -> list[str]:
-    """Human-readable list of schema violations (empty when valid)."""
+def validation_errors(name: str, instance: Any, values: bool = True) -> list[str]:
+    """Human-readable list of schema violations (empty when valid). ``values=False`` names only
+    the place and the rule of the schema, never the value found there - for messages printed to
+    a terminal, which must not repeat a date or free text the document holds (CLAUDE.md, rule 4)."""
     errors = sorted(validator(name).iter_errors(instance), key=lambda e: list(e.absolute_path))
-    return [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}" for e in errors]
+    if values:
+        return [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}" for e in errors]
+    out = []
+    for e in errors:
+        rule = json.dumps(e.validator_value, ensure_ascii=False) if e.validator not in ("properties", "items", "$defs") \
+            else "..."
+        out.append(f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: does not satisfy '{e.validator}': "
+                   f"{rule if len(rule) <= 120 else rule[:117] + '...'}")
+    return out
 
 
 def validate(name: str, instance: Any) -> None:

@@ -115,7 +115,7 @@ def _read_findings(path) -> tuple[dict | None, int]:
     from .schemas import validation_errors
 
     doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    errs = validation_errors("findings", doc)
+    errs = validation_errors("findings", doc, values=False)    # the place and the rule, never the value
     if not errs:
         errs = review_errors(doc)
     if errs:

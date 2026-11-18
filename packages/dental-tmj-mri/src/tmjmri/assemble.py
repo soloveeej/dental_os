@@ -23,7 +23,7 @@ from .rules import aggregate, criteria, geometry
 from .rules.engine import ParamPending
 from .rules.geometry import REFERENCE_METHODS, angle_to_clock
 
-SCHEMA_VERSION = "0.11.0"         # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R; 0.9.0: routing_trace, 2026-11-12; 0.10.0: review items and audit, ADR-0022; 0.11.0: overlay of key images, ADR-0023)
+SCHEMA_VERSION = "0.12.0"         # tmj_findings (0.3.0: 2026-11-03; 0.4.0: aspect_assumed_square; 0.5.0: angles_assessable, 2026-11-08; 0.6.0: laterality_notice, 2026-11-09; 0.7.0: acceptance_eligible, 2026-11-10; 0.8.0: synthetic, stage R; 0.9.0: routing_trace, 2026-11-12; 0.10.0: review items and audit, ADR-0022; 0.11.0: overlay of key images, ADR-0023; 0.12.0: red_flags_assessed const false, acquired_at always null, audit 2026-11-18 P2-02)
 FLAGS_SCHEMA_VERSION = "0.5.0"    # tmj_flags (0.4.0: null_means not_cleared, decision 2026-11-06, item 3; 0.5.0: review_status, rejected_by_clinician, ADR-0022)
 # The only joint summaries that clear a joint of DDwoR (planner flag ddwor = false). Every other
 # summary that is not ddwor gives null, which the planner must treat as "not cleared"
@@ -781,9 +781,11 @@ _INVENTORY_LIMITATIONS = {"mouth_state_inferred_from_order", "mouth_state_unknow
                           "side_unknown", "dynamic_series", "repeated_acquisition", "sequence_class_conflict"}
 
 
-def study_from_inventory(inv_study: dict[str, Any], pseudo_id: str,
-                         acquired_at: str | None = None) -> dict[str, Any]:
+def study_from_inventory(inv_study: dict[str, Any], pseudo_id: str) -> dict[str, Any]:
     """Findings `study` block from one study of `tmjmri inventory` (series_inventory schema).
+    No study date is written (``acquired_at`` is null, findings 0.12.0): a date leaves the
+    clinic only as days from the patient's anchor date (docs/architecture.md), which the module
+    does not compute yet.
 
     Raises ReportBlocked when the inventory found a side conflict.
     """
@@ -809,7 +811,7 @@ def study_from_inventory(inv_study: dict[str, Any], pseudo_id: str,
     sc = inv_study["scanner"]
     return {
         "pseudo_id": pseudo_id,
-        "acquired_at": acquired_at,
+        "acquired_at": None,
         "patient_age_years": inv_study.get("patient_age_years"),
         "pediatric_mode": inv_study.get("pediatric_mode", "unknown"),
         "scanner": {"vendor": sc["vendor"], "model": sc.get("model"), "field_T": sc["field_T"],

@@ -516,9 +516,9 @@ def test_report_text_is_derived_and_names_its_findings(findings):
 def _every_branch(findings):
     """The example findings with every optional part of the report filled (still schema-valid)."""
     f = _final(findings)
-    f.update(red_flags_assessed=True, models={"disc_seg": "0.0.1"})
+    f.update(models={"disc_seg": "0.0.1"})        # red_flags_assessed is always false (findings 0.12.0)
     f["software"]["git_sha"] = "0" * 40
-    f["study"].update(acquired_at="2026-01-01", patient_age_years=15.0, pediatric_mode="yes", ood_flags=["vendor_unvalidated"],
+    f["study"].update(patient_age_years=15.0, pediatric_mode="yes", ood_flags=["vendor_unvalidated"],
                       limitations=["mouth_state_inferred_from_order", "single_joint_or_side_unresolved"])
     f["study"]["quality"] = {"status": "limited", "reasons": ["r_disc_closed:series_gate.fewer_than_3_slices",
                                                               "l_effusion:non_reference_sequence_only"]}

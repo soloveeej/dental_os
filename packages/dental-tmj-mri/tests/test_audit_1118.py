@@ -2,8 +2,9 @@
 P1-05: its mutations P11, S38, V50, G55; P12 — the coverage of the OCR — is held by the tests of
 the OCR decision), and three the first full run of the mutation set of the same day found
 (``tests/mutation``: adr12-10, adr12-15, adr13-24); the PHI audit of nested sequences and of
-every attribute of PS3.15 Table E.1-1 (finding P2-01, step 8). One test per safeguard, on the
-property it protects, not on a formula.
+every attribute of PS3.15 Table E.1-1 (finding P2-01, step 8); no red flags "assessed" and no
+study date in the findings (finding P2-02, step 9). One test per safeguard, on the property it
+protects, not on a formula.
 
 SYNTHETIC data only (prompt section 14).
 """
@@ -289,3 +290,42 @@ def test_a_dua_cohort_with_identifiers_only_in_sequences_is_quarantined(tmp_path
     assert rc == 8 and sorted(p.name for p in out.iterdir()) == ["nested_q.quarantine.private"]
     record = (out / "nested_q.quarantine.private" / "quarantine.json").read_text()
     assert "person_name_looks_real_in_sequence" in record and _CARD not in record and _BIRTH not in record
+
+
+# ------------------------------------------------------------------ P2-02: what the findings may not claim
+def _example_findings():
+    from pathlib import Path
+
+    return json.loads((Path(__file__).resolve().parents[1] / "examples" / "tmj_findings.synthetic.json")
+                      .read_text(encoding="utf-8"))
+
+
+def _report_exit(tmp_path, doc, capsys) -> tuple[int, str]:
+    from tmjmri.cli import main
+
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / "findings.json"
+    path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    rc = main(["report", str(path), "--out", str(tmp_path / "out")])
+    return rc, capsys.readouterr().err
+
+
+def test_findings_that_claim_red_flags_assessed_are_refused(tmp_path, capsys):
+    """v1 does not screen for red flags (section 4.13): findings that say it did - by hand or by a
+    future code path - get no report (exit 1), so no page can say «Червоні прапорці оцінено»."""
+    doc = _example_findings()
+    assert _report_exit(tmp_path / "a", doc, capsys)[0] == 0
+    out = (tmp_path / "a" / "out" / "report.uk.html").read_text(encoding="utf-8")
+    assert "Червоні прапорці не оцінювалися" in out and "Червоні прапорці оцінено" not in out
+    rc, err = _report_exit(tmp_path / "b", {**doc, "red_flags_assessed": True}, capsys)
+    assert rc == 1 and "red_flags_assessed" in err and not (tmp_path / "b" / "out").exists()
+
+
+def test_findings_with_a_study_date_are_refused(tmp_path, capsys):
+    """No study date - real or shifted - in the findings (a shifted date cannot be told from a
+    real one): a date leaves the clinic only as days from the patient's anchor date."""
+    doc = _example_findings()
+    assert doc["study"]["acquired_at"] is None
+    for date in ("2026-01-01", "2091-03-14", "14.03.2091"):
+        rc, err = _report_exit(tmp_path / date.replace(".", "_"), {**doc, "study": {**doc["study"], "acquired_at": date}}, capsys)
+        assert rc == 1 and "acquired_at" in err and date not in err

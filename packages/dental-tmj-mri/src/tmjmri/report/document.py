@@ -588,8 +588,7 @@ class _Builder:
             if rf.get("description"):
                 s += f"; {T.t('ui.untranslated', text=rf['description'])}"
             flags.append(s)
-        items.append(Field(self.lbl("joint.red_flags"), "\n".join(flags) if flags else T.t(
-            "ui.red_flags_none" if not self.f["red_flags_assessed"] else "ui.none")))
+        items.append(Field(self.lbl("joint.red_flags"), "\n".join(flags) if flags else T.t("ui.red_flags_none")))
         items.append(Field(self.lbl("joint.acceptance_eligible"),
                            self.yn(j["acceptance_eligible"]) + (f" — {self.reasons(j['acceptance_exclusions'])}"
                                                                 if j["acceptance_exclusions"] else "")))
@@ -711,8 +710,7 @@ class _Builder:
                    Para(T.text(f["intended_use"]), "notice"),
                    Para(f["laterality_notice"][self.lang], "notice"),
                    Para(f["out_of_scope_notice"][self.lang], "notice"),
-                   Para(T.t("ui.red_flags_not_assessed" if not f["red_flags_assessed"] else "ui.red_flags_assessed"),
-                        "notice")]
+                   Para(T.t("ui.red_flags_not_assessed"), "notice")]       # v1 never assesses them (P2-02)
         items.append(Section(T.t("ui.section_notices"), notices))
         items.append(Section(T.t("ui.section_study"), self.study()))
         order = {"R": 0, "L": 1}

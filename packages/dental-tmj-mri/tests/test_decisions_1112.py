@@ -100,7 +100,7 @@ def test_a_criterion_trace_names_the_function_the_parameter_and_its_source():
     [c] = full["condyle_fossa_position"]["rule_trace"]
     assert c["outputs"] == {"index_pct": "-20", "category": "posterior"}
     findings = A.build_findings(EX.synthetic_study(), [right, full], RULES, now=EX.FIXED_NOW, record_git_sha=False)
-    assert findings["schema_version"] == "0.11.0" and validation_errors("findings", findings) == []
+    assert findings["schema_version"] == "0.12.0" and validation_errors("findings", findings) == []
     untraced = copy.deepcopy(findings)
     del untraced["joints"][0]["routing_trace"]
     assert validation_errors("findings", untraced)
@@ -153,4 +153,3 @@ def test_the_report_shows_the_new_rules():
     table = next(t for t in joint.items if getattr(t, "caption", None) == GLOSSARY.get("ui.items_caption").uk)
     mobility = next(r for r in table.rows if r[0] == GLOSSARY.get("field.condyle_mobility").uk)
     assert mobility[4] == "translation_category (попереднє)"
-

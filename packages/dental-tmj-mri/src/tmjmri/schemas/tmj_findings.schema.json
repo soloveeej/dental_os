@@ -7,7 +7,7 @@
   "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "synthetic", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
   "unevaluatedProperties": false,
   "properties": {
-    "schema_version": {"const": "0.11.0"},
+    "schema_version": {"const": "0.12.0"},
     "generated_at": {"type": "string", "format": "date-time"},
     "software": {
       "type": "object",
@@ -36,8 +36,8 @@
     "study": {"$ref": "#/$defs/study"},
     "joints": {"type": "array", "maxItems": 2, "items": {"$ref": "#/$defs/joint"}},
     "red_flags_assessed": {
-      "type": "boolean",
-      "description": "false in v1: the system does not screen for red flags (section 4.13); the clinician must read the whole study. The report text states this explicitly."
+      "const": false,
+      "description": "Always false in v1 (const since 0.12.0, independent audit of 2026-11-18, finding P2-02): the system does not screen for red flags (section 4.13); the clinician must read the whole study. The report states it on every page and has no wording for red flags 'assessed': findings that claim it are refused (exit 1)."
     },
     "out_of_scope_notice": {
       "type": "object",
@@ -227,7 +227,7 @@
       "additionalProperties": false,
       "properties": {
         "pseudo_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
-        "acquired_at": {"type": ["string", "null"], "description": "May be shifted or removed by de-identification."},
+        "acquired_at": {"type": "null", "description": "Always null in v1 (since 0.12.0, independent audit of 2026-11-18, finding P2-02): no study date - real or shifted - is written into the findings, because a shifted date cannot be told from a real one by any check. A study date leaves the clinic only as whole days from the patient's anchor date (docs/architecture.md, Anchor date; R-ANON-07), a field that comes with the integration."},
         "patient_age_years": {"type": ["number", "null"], "minimum": 0},
         "pediatric_mode": {
           "enum": ["yes", "no", "unknown"],
