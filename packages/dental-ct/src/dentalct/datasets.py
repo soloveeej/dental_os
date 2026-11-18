@@ -27,6 +27,7 @@ and ``SET_VOTE_MIN_SHARE`` of them agreeing), so the whole training set ends up 
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import random
@@ -73,8 +74,9 @@ SOURCES: dict[str, Source] = {
         "toothfairy3", "ToothFairy3", "CC BY-NC-SA 4.0", True, True,
         "https://ditto.ing.unimore.it/toothfairy3",
         "ToothFairy3 challenge (ODIN 2025, MICCAI 2025); dataset paper MICCAI 2026",
-        "Used in the product with the dataset owners' permission (stated by the clinic 2026-10-28; "
-        "the written permission is kept with the clinic's contracts; see docs/licences.md)",
+        "The clinic stated on 2026-10-28 that the dataset owners permit its use in the product (OQ32); the record of "
+        "the written permission (date, sender, scope, who it covers) belongs in docs/licences.md, and product weights "
+        "are trained only when it is filled in (scripts/runpod_ct.sh)",
         # RPI -> LPS exactly as the authors' fix_orientation.py (ditto.ing.unimore.it/static/toothfairy3/)
         raw_flip_axes=(1, 2)),
     "clinic": Source("clinic", "Clinic CBCT archive (anonymised, patient consent)", "proprietary",
@@ -348,8 +350,10 @@ def _convert_case(job: tuple) -> dict:
         if n_fg < min_fg_voxels:
             raise ValueError(f"almost empty label map ({n_fg} voxels)")
         idx = schema.to_index(fdi, ignore_value=255 if ignore_value is not None else None)
-        out_img = sitk.GetImageFromArray(np.round(sitk.GetArrayFromImage(prep.image)).astype(np.int16))
+        out_arr = np.round(sitk.GetArrayFromImage(prep.image)).astype(np.int16)
+        out_img = sitk.GetImageFromArray(out_arr)
         out_img.CopyInformation(prep.image)
+        row["voxel_sha256"] = voxel_sha256(out_arr)
         out_lbl = sitk.GetImageFromArray(idx)
         out_lbl.CopyInformation(prep.image)
         write_image(out_img, Path(out_images) / f"{case.case_id}_0000.nii.gz")
@@ -422,8 +426,13 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
     rows, todo = [], []
     for c in cases:
         prev = old.get(c.case_id)
-        if prev and prev.get("ok") == "True" and prev.get("stamp") == stamp(c) and \
-                (out / "labelsTr" / f"{c.case_id}.nii.gz").exists():
+        # a case make_splits moved out of labelsTr (a test case, a copy of one) is converted already
+        where = next((d for d in ("Tr", "Ts", "Excluded") if (out / f"labels{d}" / f"{c.case_id}.nii.gz").exists()),
+                     None)
+        if prev and prev.get("ok") == "True" and prev.get("stamp") == stamp(c) and where:
+            if not prev.get("voxel_sha256"):          # a manifest of an earlier version: the hash from the file
+                prev["voxel_sha256"] = voxel_sha256(sitk.GetArrayFromImage(
+                    read_image(out / f"images{where}" / f"{c.case_id}_0000.nii.gz")))
             rows.append(prev)
         else:
             todo.append(c)
@@ -478,7 +487,7 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
             (out / sub / name).unlink(missing_ok=True)
     set_notes = _orientation_by_set(ok, out, workers, log) if fix_flips else []
     cols = ["case_id", "source", "ok", "fov", "n_teeth", "teeth", "spacing", "size", "intensity",
-            "air", "soft", "p995", "flags", "reason", "seconds", "stamp"]
+            "air", "soft", "p995", "flags", "reason", "seconds", "stamp", "voxel_sha256"]
     with open(manifest_path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
@@ -505,6 +514,12 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
     }
     (out / "dataset.json").write_text(json.dumps(dj, indent=2, ensure_ascii=False), encoding="utf-8")
     log(f"[dataset] done: {len(ok)} ok, {len(failed)} failed -> {out}")
+    dups = duplicate_groups(ok)
+    if dups:
+        log(f"[dataset] exact duplicates (the same voxels): {len(dups)} group(s) - each goes whole to one part of the "
+            "split, and the copies of a test case leave training: " + "; ".join("=".join(g) for g in dups[:20]))
+    else:
+        log(f"[dataset] exact duplicates (the same voxels): none among {len(ok)} cases")
     counts: dict[str, dict[str, int]] = {"flipped:": {}, "set_flipped:": {}, "unsure:": {}}
     for r in ok:
         fl = _flag_list(r)
@@ -536,29 +551,100 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
 
 
 # ----------------------------------------------------------------------------------------------
-# Splits
+# Exact duplicates and splits (phase 4, sections 3-4: deduplication -> split -> sealed test -> training)
 # ----------------------------------------------------------------------------------------------
 
+def voxel_sha256(arr: np.ndarray) -> str:
+    """sha256 of a volume's voxel array as imported (LPS, int16) and its shape: two cases with the same one are the
+    same scan (phase 4, section 3.2, step 2 - exact duplicates; near duplicates need the method of step 3)."""
+    a = np.ascontiguousarray(arr, dtype=np.int16)
+    h = hashlib.sha256(np.asarray(a.shape, dtype=np.int64).tobytes())
+    h.update(a.tobytes())
+    return h.hexdigest()
+
+
+def duplicate_groups(rows: list[dict]) -> list[list[str]]:
+    """Case IDs that share one voxel hash (sorted groups of two or more)."""
+    by: dict[str, list[str]] = {}
+    for r in rows:
+        if r.get("voxel_sha256"):
+            by.setdefault(r["voxel_sha256"], []).append(r["case_id"])
+    return sorted(sorted(g) for g in by.values() if len(g) > 1)
+
+
+def file_sha256(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _move_case(folder: Path, cid: str, src: str, dst: str) -> None:
+    """Move a case's image and label between ``images<src>``/``labels<src>`` and ``images<dst>``/``labels<dst>``
+    (Tr, Ts, Excluded): nnU-Net plans and normalises on every case in imagesTr."""
+    for kind, name in (("images", f"{cid}_0000.nii.gz"), ("labels", f"{cid}.nii.gz")):
+        a, b = folder / f"{kind}{src}" / name, folder / f"{kind}{dst}" / name
+        if a.exists():
+            b.parent.mkdir(parents=True, exist_ok=True)
+            a.replace(b)
+
 def make_splits(dataset_folder: str | Path, n_val: int = 20, val_full_fov: int = 6,
-                test_ids: list[str] | None = None, seed: int = 12345) -> dict:
-    """Validation cases for nnU-Net fold 0 (stratified by field of view) and an optional
-    held-out test list.  Test cases never appear in train or val."""
+                test_ids: list[str] | None = None, seed: int = 12345, test_list_sha256: str | None = None) -> dict:
+    """Validation cases for nnU-Net fold 0 (stratified by field of view) and the held-out test list (S-INT of phase 4).
+
+    Test cases never appear in train or val, and they leave ``imagesTr`` / ``labelsTr`` for ``imagesTs`` / ``labelsTs``:
+    nnU-Net plans and normalises on every case in imagesTr, so a test case left there would shape the model (A55: the
+    product model is trained without S-INT).  Exact duplicates (same voxel hash) count as one case: a group goes whole
+    to train or to val, and the copies of a test case leave training (``imagesExcluded``) while the test stays as it is
+    (phase 4, section 3.2).  A test ID the dataset does not hold is refused: a sealed list does not lose cases quietly.
+    """
     folder = Path(dataset_folder)
     with open(folder / "manifest.csv", newline="", encoding="utf-8") as fh:
-        rows = [r for r in csv.DictReader(fh) if r.get("ok") == "True"]
-    test = sorted(set(test_ids or []) & {r["case_id"] for r in rows})
-    pool = [r for r in rows if r["case_id"] not in test]
+        every = list(csv.DictReader(fh))
+    rows = [r for r in every if r.get("ok") == "True"]
+    ok_ids = {r["case_id"] for r in rows}
+    wanted = sorted(set(test_ids or []))
+    missing = [c for c in wanted if c not in ok_ids]
+    if missing:
+        failed = sorted(set(missing) & {r["case_id"] for r in every})
+        raise ValueError(f"{len(missing)} case(s) of the test list are not in the dataset"
+                         + (f" ({len(failed)} failed to import)" if failed else "") + ": " + " ".join(missing[:20]))
+    test = wanted
+    groups = duplicate_groups(rows)
+    unit_of = {c: tuple(g) for g in groups for c in g}
+    excluded = sorted({c for g in groups if set(g) & set(test) for c in g if c not in test})
+    pool = [r for r in rows if r["case_id"] not in test and r["case_id"] not in excluded]
+    units: dict[tuple, dict] = {}
+    for r in pool:
+        units.setdefault(unit_of.get(r["case_id"], (r["case_id"],)), r)
     rng = random.Random(seed)
-    full = sorted(r["case_id"] for r in pool if r.get("fov") == "full")
-    other = sorted(r["case_id"] for r in pool if r.get("fov") != "full")
+    full = sorted(u for u, r in units.items() if r.get("fov") == "full")
+    other = sorted(u for u, r in units.items() if r.get("fov") != "full")
     rng.shuffle(full)
     rng.shuffle(other)
     n_full = min(val_full_fov, max(0, len(full) // 5), n_val)
-    val = full[:n_full] + other[: max(0, n_val - n_full)]
-    if len(pool) - len(val) < 2:
-        val = val[: max(0, len(pool) - 2)]
-    train = sorted(set(r["case_id"] for r in pool) - set(val))
-    splits = {"train": train, "val": sorted(val), "test": test, "seed": seed}
+    val_units = full[:n_full] + other[: max(0, n_val - n_full)]
+    if len(units) - len(val_units) < 2:
+        val_units = val_units[: max(0, len(units) - 2)]
+    val = sorted(c for u in val_units for c in u)
+    train = sorted({r["case_id"] for r in pool} - set(val))
+    for cid in train + val:                          # a case no longer held out goes back to training
+        for d in ("Ts", "Excluded"):
+            if not (folder / "labelsTr" / f"{cid}.nii.gz").exists():
+                _move_case(folder, cid, d, "Tr")
+    for cid in test:
+        _move_case(folder, cid, "Tr", "Ts")
+        _move_case(folder, cid, "Excluded", "Ts")
+    for cid in excluded:
+        _move_case(folder, cid, "Tr", "Excluded")
+    dj_path = folder / "dataset.json"
+    if dj_path.exists():
+        dj = json.loads(dj_path.read_text(encoding="utf-8"))
+        dj["numTraining"] = len(list((folder / "imagesTr").glob("*_0000.nii.gz")))
+        dj_path.write_text(json.dumps(dj, indent=2, ensure_ascii=False), encoding="utf-8")
+    splits = {"train": train, "val": val, "test": test, "excluded_duplicates_of_test": excluded,
+              "duplicate_groups": groups, "seed": seed, "test_list_sha256": test_list_sha256}
     (folder / "splits.json").write_text(json.dumps(splits, indent=1), encoding="utf-8")
     return splits
 

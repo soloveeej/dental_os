@@ -260,7 +260,7 @@ def cmd_phantom_dataset(a):
 
 
 def cmd_import(a):
-    from .datasets import build_dataset, make_splits, read_clinic_labels, read_nnunet_dataset
+    from .datasets import build_dataset, file_sha256, make_splits, read_clinic_labels, read_nnunet_dataset
 
     if a.schema is None:                    # ToothFairy3 keeps its 77 classes unless asked otherwise
         a.schema = "v2-tf3" if a.source == "toothfairy3" else "v1"
@@ -277,9 +277,16 @@ def cmd_import(a):
     res = build_dataset(cases, a.raw, a.purpose, dataset_id=a.dataset_id, schema_name=a.schema,
                         workers=a.workers, ignore_value=a.ignore_value, fix_flips=a.fix_flips,
                         target_spacing=a.spacing)
-    test = Path(a.test_list).read_text().split() if a.test_list else None
-    sp = make_splits(res["folder"], n_val=a.n_val, val_full_fov=a.n_val_full, test_ids=test)
-    _log(f"splits: train {len(sp['train'])}, val {len(sp['val'])}, test {len(sp['test'])}")
+    test = Path(a.test_list).read_text(encoding="utf-8").split() if a.test_list else None
+    try:
+        sp = make_splits(res["folder"], n_val=a.n_val, val_full_fov=a.n_val_full, test_ids=test,
+                         test_list_sha256=file_sha256(a.test_list) if a.test_list else None)
+    except ValueError as exc:              # a sealed test list the dataset does not hold whole
+        raise SystemExit(f"error: {exc}") from None
+    _log(f"splits: train {len(sp['train'])}, val {len(sp['val'])}, test {len(sp['test'])}"
+         + (f" (test list sha256 {sp['test_list_sha256']})" if sp["test_list_sha256"] else " (no test list)")
+         + (f"; copies of test cases left out of training: {len(sp['excluded_duplicates_of_test'])}"
+            if sp["excluded_duplicates_of_test"] else ""))
     print(json.dumps({"folder": res["folder"], "ok": res["ok"], "failed": res["failed"]}))
     return 0 if res["ok"] else 1
 
@@ -1197,7 +1204,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fix-flips", action="store_true", help="flip volumes whose anatomy contradicts the header")
     s.add_argument("--n-val", type=int, default=20)
     s.add_argument("--n-val-full", type=int, default=6, help="validation cases with full field of view")
-    s.add_argument("--test-list", help="file with case IDs held out for testing")
+    s.add_argument("--test-list", help="file with the case IDs held out for testing (S-INT): they leave imagesTr "
+                                       "for imagesTs, and every one of them must be in the dataset")
     s.add_argument("--limit", type=int)
     s.set_defaults(func=cmd_import)
 

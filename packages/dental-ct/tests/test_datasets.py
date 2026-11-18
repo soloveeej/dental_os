@@ -252,3 +252,52 @@ def test_set_vote_needs_enough_judged_cases(tmp_path):
     assert any("kept as the header says" in m and "ap in 1 of 2" in m for m in logs)
     assert any("by set: P ap: only 0 judged cases" in m for m in logs)
     assert datasets.case_set("ToothFairy3P_0123") == "ToothFairy3P_" and datasets.case_set("F000") == "F"
+
+
+def test_exact_duplicates_stay_together_and_the_test_list_leaves_training(tf2_like, tmp_path):
+    """Phase 4, sections 3-4 (dental-ct audit of 17.11.2026, P1-09; M25): a case imported twice under two IDs is one
+    group by its voxel hash; the test list's cases leave imagesTr for imagesTs (nnU-Net plans and normalises on
+    imagesTr), the copies of a test case leave training, the test cases are in neither train nor val; a test ID the
+    dataset does not hold is refused; without the list everything goes back."""
+    import csv
+    import shutil
+
+    src = tmp_path / "src"
+    shutil.copytree(tf2_like, src)
+    shutil.copy(src / "imagesTr" / "F001_0000.mha", src / "imagesTr" / "P005_0000.mha")      # the same scan again
+    shutil.copy(src / "labelsTr" / "F001.mha", src / "labelsTr" / "P005.mha")
+    dj = json.loads((src / "dataset.json").read_text())
+    dj["numTraining"] = 5
+    (src / "dataset.json").write_text(json.dumps(dj))
+    logs = []
+    build_dataset(read_nnunet_dataset(src, "toothfairy2"), tmp_path / "raw", "product", workers=1,
+                  target_spacing=1.0, log=logs.append)
+    out = tmp_path / "raw" / "Dataset501_DentalCTv1"
+    with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        rows = {r["case_id"]: r for r in csv.DictReader(fh)}
+    ok = {c for c, r in rows.items() if r["ok"] == "True"}
+    assert ok == {"F001", "P002", "P003", "P005"} and all(len(rows[c]["voxel_sha256"]) == 64 for c in ok)
+    assert rows["F001"]["voxel_sha256"] == rows["P005"]["voxel_sha256"] != rows["P002"]["voxel_sha256"]
+    assert any("exact duplicates" in x and "F001=P005" in x for x in logs)
+    with pytest.raises(ValueError, match="not in the dataset"):
+        make_splits(out, n_val=1, val_full_fov=1, test_ids=["X999"])
+    with pytest.raises(ValueError, match="failed to import"):
+        make_splits(out, n_val=1, val_full_fov=1, test_ids=["P004"])
+    sp = make_splits(out, n_val=1, val_full_fov=1, test_ids=["F001"], test_list_sha256="ab" * 32)
+    assert sp["test"] == ["F001"] and sp["excluded_duplicates_of_test"] == ["P005"]
+    assert sp["duplicate_groups"] == [["F001", "P005"]] and sp["test_list_sha256"] == "ab" * 32
+    assert not {"F001", "P005"} & set(sp["train"] + sp["val"]) and set(sp["train"] + sp["val"]) == {"P002", "P003"}
+    assert (out / "imagesTs" / "F001_0000.nii.gz").exists() and (out / "labelsTs" / "F001.nii.gz").exists()
+    assert (out / "imagesExcluded" / "P005_0000.nii.gz").exists()
+    assert sorted(p.name for p in (out / "imagesTr").iterdir()) == ["P002_0000.nii.gz", "P003_0000.nii.gz"]
+    assert json.loads((out / "dataset.json").read_text())["numTraining"] == 2
+    assert json.loads(write_nnunet_splits(out, tmp_path / "pre").read_text())[0]["train"] == sp["train"]
+    # a re-import keeps the moved cases where they are (converted already) ...
+    build_dataset(read_nnunet_dataset(src, "toothfairy2"), tmp_path / "raw", "product", workers=1,
+                  target_spacing=1.0, log=lambda *a: None)
+    assert not (out / "imagesTr" / "F001_0000.nii.gz").exists()
+    # ... and without the test list every case is back in training, the duplicates in one part of the split
+    sp = make_splits(out, n_val=1, val_full_fov=1)
+    assert sp["test"] == [] and set(sp["train"] + sp["val"]) == {"F001", "P002", "P003", "P005"}
+    assert ({"F001", "P005"} <= set(sp["train"])) or ({"F001", "P005"} <= set(sp["val"]))
+    assert json.loads((out / "dataset.json").read_text())["numTraining"] == 4

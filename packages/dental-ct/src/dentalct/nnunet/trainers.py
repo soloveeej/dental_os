@@ -38,6 +38,17 @@ LR_ARRAY_AXIS = 2  # x axis of SimpleITK (z, y, x) arrays of LPS volumes = patie
 STATE_FILE = "dentalct_state.json"
 
 
+def lr_axis(transpose_forward, dim: int, lr_array_axis: int = LR_ARRAY_AXIS):
+    """The patient's left-right axis in nnU-Net's data: nnU-Net moves original array axis ``transpose_forward[i]`` to
+    axis ``i``, so the left-right axis lands where ``lr_array_axis`` stands in ``transpose_forward``; a 2D configuration
+    sees the last two axes only (minus one), and None when it slices along the left-right axis.  Torch-free, so that
+    tests/test_nnunet_axes.py checks it for every permutation without nnU-Net (dental-ct audit 17.11.2026, P2-01)."""
+    ax = list(transpose_forward).index(lr_array_axis)
+    if dim == 2:
+        ax -= 1          # 2D configurations see the last two axes only
+    return ax if ax >= 0 else None
+
+
 def _env_int(name, default):
     v = os.environ.get(name, "")
     return int(v) if v.strip() else default
@@ -67,11 +78,7 @@ class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
 
     # ---------------------------------------------------------------- mirroring
     def dentalct_lr_axis(self, dim: int):
-        tf = list(self.plans_manager.transpose_forward)
-        ax = tf.index(LR_ARRAY_AXIS)
-        if dim == 2:
-            ax -= 1          # 2D configurations see the last two axes only
-        return ax if ax >= 0 else None
+        return lr_axis(self.plans_manager.transpose_forward, dim)
 
     def configure_rotation_dummyDA_mirroring_and_inital_patch_size(self):
         rot, dummy_2d, initial_ps, mirror_axes = \
