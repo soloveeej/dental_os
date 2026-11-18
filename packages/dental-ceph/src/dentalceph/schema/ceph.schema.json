@@ -40,7 +40,7 @@
  "additionalProperties": false,
  "properties": {
   "schema_version": {
-   "const": "1.20"
+   "const": "1.21"
   },
   "module": {
    "type": "object",
@@ -2073,7 +2073,8 @@
       "method",
       "samples",
       "seed",
-      "points"
+      "points",
+      "too_few_possible_draws"
      ],
      "properties": {
       "method": {
@@ -2090,6 +2091,13 @@
        "items": {
         "type": "string"
        }
+      },
+      "too_few_possible_draws": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "точки, для яких ефективна кількість вибірок суміші менша за min_samples: їх вилучено з суміші, виміри з ними — без діапазону (range95_reason: too_few_possible_draws)"
       }
      },
      "description": "Аудит 17.11, P1-01: σ точок не задано, тож Монте-Карло точок не рахувався, але двоточкову суміш точок з одним контуром (Ж3) прогнано саму — для single_contour.range95 вимірів; точки — без шуму"
@@ -2519,6 +2527,7 @@
       "chosen",
       "values",
       "range95",
+      "range95_reason",
       "reason"
      ],
      "additionalProperties": false,
@@ -2587,6 +2596,18 @@
       "range95": {
        "$ref": "#/$defs/interval",
        "description": "коли Монте-Карло точок не рахувався (σ точок не задано), а ротацію оцінено: 95 % діапазон виміру від самої двоточкової суміші — бік, ротація, g, D, центральний промінь, h, природна асиметрія — без похибки точок (uncertainty.single_contour_range); є і тоді, коли values немає лише через кількість точок (too_many_single_contours); інакше null (з σ точок усе це — в uncertainty.ci95)"
+      },
+      "range95_reason": {
+       "enum": [
+        null,
+        "sigma_set",
+        "rotation_not_estimated",
+        "no_values",
+        "too_few_possible_draws",
+        "too_few_valid_draws",
+        "not_run"
+       ],
+       "description": "чому range95 немає (null — діапазон є): sigma_set — σ точок задано, тож бік уже в інтервалі виміру (uncertainty.ci95); rotation_not_estimated — ротацію не оцінено; no_values — значень боків немає (reason), їх подвоєння поза сумішшю; too_few_possible_draws — для точки виміру замало можливих вибірок суміші (ефективна кількість < min_samples; вимір не приховано, лише діапазону немає — uncertainty.single_contour_range.too_few_possible_draws); too_few_valid_draws — вимір вироджується в надто багатьох вибірках; not_run — суміш не проганялася (замало вибірок у конфігурації)"
       },
       "reason": {
        "enum": [

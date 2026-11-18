@@ -147,14 +147,22 @@ def validate_input(doc: dict) -> None:
     # (−500; 99 999) on a 1886 × 1950 image was taken, the lip to the E-line −7.46 mm, ok).  Refused, as a file without
     # the side of the profile (РЛ-3).  The frame is [0, width] × [0, height] pixels (it mirrors at x → width − x).
     w_, h_ = float(doc["image"]["width_px"]), float(doc["image"]["height_px"])
+
+    def off_(c):
+        return c is not None and not (0.0 <= float(c[0]) <= w_ and 0.0 <= float(c[1]) <= h_)
+
     outside = [f"{code} ({float(c[0]):g}; {float(c[1]):g})" for code, d in doc["landmarks"].items()
-               for c in [d.get("px")] + list(d.get("pair_px") or [])
-               if c is not None and not (0.0 <= float(c[0]) <= w_ and 0.0 <= float(c[1]) <= h_)]
-    if outside:
-        raise InputError(f"точки поза кадром знімка ({w_:g} × {h_:g} пікселів): " + ", ".join(outside)
+               for c in [d.get("px")] + list(d.get("pair_px") or []) if off_(c)]
+    ray_ = doc.get("central_ray_px")             # огляд P2-05: the central ray of the file is a point on the image too
+    if outside or off_(ray_):
+        raise InputError(f"точки поза кадром знімка ({w_:g} × {h_:g} пікселів): "
+                         + ", ".join(outside + ([f"central_ray_px ({float(ray_[0]):g}; {float(ray_[1]):g})"]
+                                                if off_(ray_) else []))
                          + " — на знімку їх немає, тож це помилка файлу точок чи детектора; такий файл не рахується "
-                           "(аудит 17.11, P2-05): в анотаторі виберіть точку в списку й поставте її на знімку "
-                           "(Shift + клац) чи вилучіть, і збережіть файл")
+                           "(аудит 17.11, P2-05)"
+                         + (": в анотаторі виберіть точку в списку й поставте її на знімку (Shift + клац) чи вилучіть, "
+                            "і збережіть файл" if outside else "")
+                         + ("; центральний промінь файлу (central_ray_px) виправте чи приберіть" if off_(ray_) else ""))
 
 
 EAR_ROD_MESSAGES = {
@@ -1215,11 +1223,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
         if not mm_ok:
             chk["side_mm"] = None
         chk["uncertain_points"] = sorted({"Pog", "Me", "Gn"} & uncertain)
-        checks["gnathion"] = chk
-        if not chk["ok"]:
-            messages.append(f"Gn поза перевіркою (проєкція на хорду Pog–Me поза {lo_g:.0%}–{hi_g:.0%} "
-                            "або не на опуклому боці)")
-            flags.append("gnathion_check_failed")
+        checks["gnathion"] = chk                 # said below, once the side of the profile is known to hold
     if all(c in pts for c in ("Ar", "RP", "Me", "MT", "Go")):
         chk = gonion_check(pts["Ar"], pts["RP"], pts["Me"], pts["MT"], pts["Go"])
         if not mm_ok:
@@ -1263,8 +1267,19 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                            f"{len(fwd_reversed)} з {len(fwd_checked)} перевірених напрямків «уперед» перевернуто ("
                            + ", ".join(fwd_reversed) + ") — схоже, профіль дивиться в інший бік, ніж вказано у "
                            "файлі (або точки переплутано). Усі виміри й систему координат для 3D-планувальника "
-                           "приховано: перевірте бік профілю в анотаторі (вкладка «Знімок») і точки")
+                           "приховано, а ротацію й подвоєння пораховано в цій перевернутій системі — їх не брати: "
+                           "перевірте бік профілю в анотаторі (вкладка «Знімок») і точки")
     messages += [m_ for want_, m_ in dir_msgs if not (profile_contradicted and want_ == "forward")]
+    gn_ = checks.get("gnathion")
+    if gn_ is not None and not gn_["ok"]:
+        if profile_contradicted:
+            # огляд P1-02: «on the convex side» is read in the frame the stated side gives — flipped here, so a right
+            # Gn fails it; the check is not reported
+            gn_.update(ok=None, reason="profile_side_contradicted")
+        else:
+            messages.append(f"Gn поза перевіркою (проєкція на хорду Pog–Me поза {lo_g:.0%}–{hi_g:.0%} "
+                            "або не на опуклому боці)")
+            flags.append("gnathion_check_failed")
 
     # ------------------------------------------------------------------ point estimates
     ids = cfg.report_measurements(report)
@@ -1599,18 +1614,40 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             return "single_contour_doubling_not_modelled"
         return "rotation_not_estimated" if not rot_est else "doubling_not_predicted"
 
+    sc_tied = {t_: o_ for o_, inf_ in bil["side_shifts"].items() for t_ in inf_["tied"]}      # RP goes with Ar
     sc_blocks = {} if profile_contradicted else _single_contours(
         cfg, pts, wanted, resolved, values, {c_: i_ for c_, i_ in bil["side_shifts"].items() if c_ not in undetermined},
         single_pts, why_no_sides)
-    geo, geo_w = None, None
+    geo, geo_w, geo_short = None, None, set()
     if (mc is None and run_reason == "sigma_not_set" and mixture is not None and rot_est
             and n_samples >= min_samples and any(b_["reason"] in SINGLE_RANGE_REASONS for b_ in sc_blocks.values())):
-        geo_info = {}
-        geo = U.run(cfg, {c: pts[c] for c in pts}, {}, n_samples, seed, ids, 0.0, mixture=mixture, omega=bil["omega"],
+        geo_info, geo_mix = {}, mixture
+        geo = U.run(cfg, {c: pts[c] for c in pts}, {}, n_samples, seed, ids, 0.0, mixture=geo_mix, omega=bil["omega"],
                     proj=proj, info=geo_info)
+        geo_short = {c_ for c_, lim_ in (geo_info.get("limited") or {}).items() if lim_["ess"] < min_valid}
+        if geo_short:
+            # огляд P1-01: the effective number of the weighted draws stays below min_samples (as in the Monte-Carlo
+            # of the points, review of К, Л4) — nothing is hidden here (no new rule for Ar): the measures resting on
+            # that point get no range, with the reason, and the rest of the mixture is run again without it
+            kept_ = {c_: sp_ for c_, sp_ in mixture.points.items() if c_ not in geo_short}
+            geo, geo_info, geo_mix = None, {}, None
+            if kept_:
+                geo_mix = B.Mixture(kept_, proj, unit_per_mm, {**mixture.meta, "points": sorted(kept_)})
+                geo = U.run(cfg, {c: pts[c] for c in pts}, {}, n_samples, seed, ids, 0.0, mixture=geo_mix,
+                            omega=bil["omega"], proj=proj, info=geo_info)
         geo_w = geo_info.get("weights")
         unc_info["single_contour_range"] = {"method": "monte_carlo_mixture_only", "samples": n_samples, "seed": seed,
-                                            "points": list(mixture.meta["points"])}
+                                            "points": list(geo_mix.meta["points"]) if geo_mix is not None else [],
+                                            "too_few_possible_draws": sorted(geo_short)}
+    if mc is None and (geo is not None or any(b_["values"] is not None for b_ in sc_blocks.values())):
+        # огляд P1-01 × P2-04: the values for both sides and the range rest on what the Monte-Carlo would — h of the
+        # table, the SDs of the asymmetry, the rules of Ar, the contours read as one — so these count as in use
+        use = B.merge_use(use, bil["used_mc"])
+        if geo is not None:
+            flags += bil["flags_mc"]
+        if contours_unstated and not contours_said:
+            contours_said = list(contours_unstated)
+            flags.append("contours_not_stated")
     # ------------------------------------------------------------------ measurement blocks
     zcfg = cfg.interpretation.get("z_status") or {}
     thr = zcfg.get("normal_within")
@@ -1680,10 +1717,23 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                     block["flags"] = sorted(set(mflags))
             sc = sc_blocks.get(mid)
             if sc is not None:                       # P1-01: one contour of a bilateral point — said at the number
-                if geo is not None and sc["reason"] in SINGLE_RANGE_REASONS and geo.get(mid) is not None:
+                # огляд P1-01: why there is no range, whenever there is none
+                if not rot_est:
+                    sc["range95_reason"] = "rotation_not_estimated"
+                elif mc is not None:
+                    sc["range95_reason"] = "sigma_set"           # the interval of the measure carries the sides
+                elif sc["reason"] not in SINGLE_RANGE_REASONS:
+                    sc["range95_reason"] = "no_values"
+                elif {sc_tied.get(c_, c_) for c_ in sc["points"]} & geo_short:
+                    sc["range95_reason"] = "too_few_possible_draws"
+                elif geo is None or geo.get(mid) is None:
+                    sc["range95_reason"] = "not_run"
+                else:
                     rng95 = U.summarize(val, geo[mid], m.kind, min_valid, weights=geo_w)
                     if rng95.get("status") == "ok":
                         sc["range95"] = rng95["ci95"]
+                    else:
+                        sc["range95_reason"] = "too_few_valid_draws"
                 block["single_contour"] = sc
                 mflags += [f"single_contour_side_{sc['side'][c_]}:{c_}" for c_ in sc["points"]]
                 block["flags"] = sorted(set(mflags))
@@ -1807,8 +1857,11 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
 
     # аудит 17.11, P2-04: did the numbers of the audit's section 8 take part — the doubling geometry (D, central ray,
     # head horizontal), the rough scale (U1, S–N and their references)
-    geometry_used = any(isinstance(e_, dict) and (e_.get("expected_mm") is not None
-                                                  or e_.get("predicted_mm") is not None) for e_ in doubling.values())
+    # огляд P2-04: the flags bilateral sets where the doubling geometry took part (deterministic, or in the
+    # Monte-Carlo / the mixture-only run that was shown) — also without trusted mm (the rough rotation), never for a
+    # ceph from CBCT (g = 0: no geometric doubling)
+    geo_flags = set(bil["flags"]) | (set(bil["flags_mc"]) if (mc is not None and not withheld) or geo is not None
+                                     else set())
     rough_used = rough is not None and (mc is not None or rough_rot)
     rough_src, rough_ref = (rough or {}).get("sources") or [], (rough or {}).get("sn_reference")
     out = {
@@ -1880,15 +1933,18 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                                           and b["norm"]["status"] in ("normal", "high", "low", "borderline")
                                           for b in meas_out.values()),
             # аудит 17.11, P2-04 (розділ 8): the numbers that acted without a mark
-            "pixel_spacing_to_imager_ratio": scale.get("imager_ratio") is not None
-                                             or scale.get("magnification") is not None,   # И5: the ratio, M of tags
+            # И5: the ratio compared with the band (not when the two spacings are equal), or M of the tags / profile
+            "pixel_spacing_to_imager_ratio": (scale.get("imager_ratio") is not None
+                                              and not all(abs(float(r_) - 1.0) <= EQUAL_SPACING_REL
+                                                          for r_ in scale["imager_ratio"]))
+                                             or scale.get("magnification") is not None,
             "u1_length_check.expected_mm": u1_check_used or (rough_used and "U1" in rough_src),
-            "hp_from_sn_deg": geometry_used and proj.horizontal == "HP_SN_minus_7",
-            "projection.source_to_midsagittal_mm.unknown_range": geometry_used and proj.d_source == "unknown",
-            "projection.source_to_midsagittal_mm.deterministic": geometry_used and proj.d_source == "unknown",
+            "hp_from_sn_deg": "horizontal_from_SN" in geo_flags,
+            "projection.source_to_midsagittal_mm.unknown_range": "source_distance_unknown" in geo_flags,
+            "projection.source_to_midsagittal_mm.deterministic": "source_distance_unknown" in geo_flags,
             "projection.g.device_determined_max_width": False,              # dentalceph device-g only
-            "central_ray.offset_mm": geometry_used and str(proj.center_source or "").endswith("_offset"),
-            "central_ray.sigma_mm": geometry_used and str(proj.center_source or "").endswith("_offset"),
+            "central_ray.offset_mm": "central_ray_from_Po_offset" in geo_flags,
+            "central_ray.sigma_mm": "central_ray_from_Po_offset" in geo_flags,
             "ear_rods.rho_min_sigma": er_out is not None and er_out.get("rho") is not None,
             "half_width_prior_mm.Go": "Go" in use["priors"],
             "half_width_prior_mm.Ar": "Ar" in use["priors"],
@@ -1950,7 +2006,7 @@ def _single_contours(cfg, pts: dict, wanted: list, resolved: dict, values: dict,
         chosen = {c_: owners[tied.get(c_, c_)]["chosen"] for c_ in sp
                   if tied.get(c_, c_) in owners and owners[tied.get(c_, c_)]["chosen"] is not None}
         blk = {"points": sp, "side": {c_: ("chosen" if c_ in chosen else "unknown") for c_ in sp},
-               "chosen": chosen or None, "values": None, "range95": None, "reason": None}
+               "chosen": chosen or None, "values": None, "range95": None, "range95_reason": None, "reason": None}
         if missing:
             blk["reason"] = why_no_sides(missing[0])
         elif len(own) > SINGLE_MAX_POINTS:
