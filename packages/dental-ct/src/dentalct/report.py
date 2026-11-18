@@ -790,10 +790,11 @@ def _versions_html(result: dict, research: bool) -> list[str]:
 
 
 # what v0 is, in both reports and in every JSON (``validation``; dental-ct audit of 17.11.2026, P1-07): R-SEG-10 (the
-# segmentation is not validated on Sirona studies), R-REV-12 (no viewer tracks the review of the whole volume)
+# segmentation is not validated on Sirona studies), R-REV-12 (no viewer tracks the review of the whole volume) - the
+# second requirement unnamed: a blocked report holds no number a tooth could have
 VALIDATION_HTML = ("<div class='disc'>На Sirona не валідовано: сегментацію й виміри цієї версії не перевірено на знімках "
                    "клініки (R-SEG-10). Об'єм не переглянуто повністю: переглядача, що відстежує перегляд усього об'єму, "
-                   "у v0 немає (R-REV-12) — звіт не замінює перегляду всіх зрізів лікарем.</div>")
+                   "у цій версії немає — звіт не замінює перегляду всіх зрізів лікарем.</div>")
 
 # phase 2, section 3 (R-QA-01-15): the checks this version does not run - said in both reports, so that a missing
 # mark is not read as a passed check (repo rule 6, m10)
