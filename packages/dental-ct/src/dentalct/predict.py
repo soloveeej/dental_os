@@ -268,7 +268,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
                             and DQ.segment_of(int(v) - L.PULP_OFFSET) not in withheld]
         if withheld:
             res.info["numbering_not_assessed"] = sorted(withheld)       # quadrants in words (qa.dentition)
-    res.info["qa"] = {"dentition": dent, "orientation": ori}
+    res.info["qa"] = {"dentition": dent, "orientation": ori, "checks_not_run": list(PV.QA_NOT_RUN)}
     res.info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered" if blocked else "fdi"
     write_image(res.image, out / f"{case_id}_image.nii.gz")
     write_image(lbl, out / f"{case_id}_labels.nii.gz")
@@ -286,7 +286,8 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
                    "labels_sha256": PV.image_digest(lbl)},
         "configs": config_digests(P, config)}
     doc = {"schema_version": PV.SCHEMA["segmentation"], "study_id": sid.study_id,
-           "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, **res.info}
+           "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, "validation": dict(PV.VALIDATION),
+           **res.info}
     write_json(out / f"{case_id}_segmentation.json", doc)
     if meta is not None:
         write_json(volmeta.sidecar_path(out / f"{case_id}_image.nii.gz"), meta)

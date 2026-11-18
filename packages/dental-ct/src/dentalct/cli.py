@@ -341,7 +341,7 @@ def _gated_meshes(labels, out_dir, stem, dentition, orientation) -> dict | None:
                                                             if L.is_tooth(v)}
         values = [v for v in present if not (L.is_tooth(tooth(v)) and DQ.segment_of(tooth(v)) in withheld)]
         _log(f"[meshes] no meshes of the teeth whose numbers are not assessed ({', '.join(sorted(withheld))})")
-    return export_meshes(img, out_dir, stem, values=values)
+    return export_meshes(img, out_dir, stem, values=values, log=_log)
 
 
 def _refuse_dicom(path) -> None:
@@ -1043,8 +1043,10 @@ def cmd_meshes(a):
     P = load_params(a.config)
     labels = sitk.ReadImage(a.labels)
     present = {int(v) for v in np.unique(sitk.GetArrayViewFromImage(labels))}
-    if present & {*L.UNNUMBERED_TEETH, L.CANAL_UNSIDED}:
-        _log("error: a mask without tooth numbers or sides (rule 3.6 or an unconfirmed orientation): no meshes")
+    if present & set(L.UNNUMBERED_TEETH):
+        # a canal without a side is no sign of a block any more (a numbered map whose midline was not found keeps it,
+        # P3-02), and no canal gets a surface (R-SEG-13): the checks below decide for this map
+        _log("error: a mask without tooth numbers (rule 3.6 or an unconfirmed orientation): no meshes")
         return 2
     paths = [p for p in (a.labels, a.image) if p]
     seg_info = _seg_info_next_to(paths, sid)

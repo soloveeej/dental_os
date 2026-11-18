@@ -29,10 +29,7 @@ from .frame import build_frames, frame_for
 from .status import add_na_reasons, set_limited, set_na
 
 MODES = PV.MODES
-# QA checks of phase 2, section 3 that this release does not run yet (stage 5(a)): said in every output, so that a
-# missing warning is not read as a passed check (repo rule 6)
-QA_NOT_RUN = ("integrity", "modality", "device", "voxel", "coverage", "metal", "image_quality",
-              "out_of_distribution")    # R-QA-15: no detector yet (an unknown age is not marked either, m10)
+QA_NOT_RUN = PV.QA_NOT_RUN        # the QA checks this release does not run yet: said in every output (provenance.py)
 # what rule 3.6 takes away: every output keyed by a tooth number or built on the planes (R-QA-08)
 BLOCKED_OUTPUTS = ("numbering", "teeth", "frames", "pairs", "restorations", "inventory", "structures.sinus_canal",
                    "structures.eruption", "structures.implant_sites", "structures.tad_sites", "structures.transverse",
@@ -309,19 +306,33 @@ def is_blocked(result: dict | None) -> bool:
                              or OQ.unconfirmed(qa.get("orientation")))
 
 
+def planner_qa(result: dict) -> dict:
+    """The QA state a planner file carries (dental-ct audit of 17.11.2026, P1-07): the analysis' QA status, the checks
+    this version does not run, the dentition type and the orientation status, and the numbering checks that failed."""
+    qa = result.get("qa") or {}
+    out = {"status": qa.get("status"), "checks_not_run": list(qa.get("checks_not_run") or QA_NOT_RUN),
+           "dentition": (qa.get("dentition") or {}).get("type"), "orientation": (qa.get("orientation") or {}).get("status")}
+    if qa.get("numbering_checks"):
+        out["numbering_checks"] = copy.deepcopy(qa["numbering_checks"])
+    return out
+
+
 def planner_export(result: dict) -> dict:
     """What the aligner planner needs per tooth (CBCT LPS mm; fusion.py adds the scan frame).
 
     Values that cannot be given are null with their reasons: the movement envelope until its margin is
     approved and the tooth reviewed (R-MIG-01), lengths from an estimated CEJ (R-MIG-02).  The CEJ point
-    always carries its method and status.  A result without its provenance is refused (R-GEN-06)."""
+    always carries its method and status.  The file says what v0 is - not validated, not for clinical decisions, the
+    volume not reviewed (``validation``) - and the QA state (``qa``): P1-07.  A result without its provenance is
+    refused (R-GEN-06)."""
     PV.require(result, "analysis result")
-    head = {k: result.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind")}
+    head = {k: result.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind",
+                                       "validation")}
     if is_blocked(result):
         # rule 3.6 (R-FUS-06): a file with the status and its reasons only - no teeth, planes or envelope
         why = list((result.get("blocked") or {}).get("reasons") or ["mixed_dentition"])
         out = {**head, "status": "not_assessable", "reasons": why, "review": copy.deepcopy(result.get("review")),
-               "provenance": copy.deepcopy(result.get("provenance"))}
+               "qa": planner_qa(result), "provenance": copy.deepcopy(result.get("provenance"))}
         out["schema_version"] = PV.SCHEMA["planner"]
         if result.get("research_use_only"):
             out["research_use_only"] = result["research_use_only"]
@@ -366,7 +377,7 @@ def planner_export(result: dict) -> dict:
             item["limited"] = lim
         teeth_out[str(f)] = item
     out = {"coordinate_system": "CBCT, LPS millimetres", "frames": result["frames"], "teeth": teeth_out,
-           "review": copy.deepcopy(result.get("review"))}
+           "review": copy.deepcopy(result.get("review")), "qa": planner_qa(result)}
     if withheld:
         out["not_assessed"] = withheld
     out = {**head, **out, "provenance": copy.deepcopy(result.get("provenance"))}

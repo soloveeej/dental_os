@@ -478,6 +478,7 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
              "а не діагноз. Товщини й відстані, менші за межу роздільності, — «н/в» (не визначено), а не 0 мм. "
              "</div>")
     H.append(QA_NOT_RUN_HTML)
+    H.append(VALIDATION_HTML)
     dent = (result.get("qa") or {}).get("dentition")
     H.append(f"<p class='meta'>{_e(orientation_line((result.get('qa') or {}).get('orientation')))} "
              f"{_e(dentition_line(dent))}</p>")
@@ -788,6 +789,12 @@ def _versions_html(result: dict, research: bool) -> list[str]:
     return H
 
 
+# what v0 is, in both reports and in every JSON (``validation``; dental-ct audit of 17.11.2026, P1-07): R-SEG-10 (the
+# segmentation is not validated on Sirona studies), R-REV-12 (no viewer tracks the review of the whole volume)
+VALIDATION_HTML = ("<div class='disc'>На Sirona не валідовано: сегментацію й виміри цієї версії не перевірено на знімках "
+                   "клініки (R-SEG-10). Об'єм не переглянуто повністю: переглядача, що відстежує перегляд усього об'єму, "
+                   "у v0 немає (R-REV-12) — звіт не замінює перегляду всіх зрізів лікарем.</div>")
+
 # phase 2, section 3 (R-QA-01-15): the checks this version does not run - said in both reports, so that a missing
 # mark is not read as a passed check (repo rule 6, m10)
 QA_NOT_RUN_HTML = ("<div class='disc'>Перевірки якості цієї версії ще не виконуються: цілісність серії, модальність, "
@@ -841,6 +848,7 @@ def blocked_report(result: dict, out_html, seg_info: dict | None = None, config_
                f"сегментації — {mask}. Контроль якості — обмежений. Для клінічних рішень не використовувати "
                "(OQ10 а).</div>")
     H.append(QA_NOT_RUN_HTML)
+    H.append(VALIDATION_HTML)
     H += _airway_html((result.get("structures") or {}).get("airway"))
     rows, n_na, _ = not_assessed_rows(result, P, R)
     H.append(f"<h2 id='not-assessed'>Не оцінено</h2><p>Пунктів без оцінки — {n_na}.</p><div class='wrap'>"

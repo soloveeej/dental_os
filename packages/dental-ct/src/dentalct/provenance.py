@@ -1,10 +1,10 @@
 """Provenance of every output (R-GEN-06, R-MIG-08).
 
-Each JSON output carries its format version (``schema_version``), the study and patient IDs and a
-``provenance`` block: software version, mode, sha256 of the input volume and label map (of the voxel data and
+Each JSON output carries its format version (``schema_version``), the study and patient IDs, the state of this
+version's validation (``validation``: dental-ct audit of 17.11.2026, P1-07) and a ``provenance`` block: software version, mode, sha256 of the input volume and label map (of the voxel data and
 geometry, so the hash does not depend on how a file was compressed), the model's weights when a model made the
 label map, sha256 of each configuration file and the state of every parameter.  Without these fields an export
-is refused (``require``).  No time stamp: the same inputs give the same output (phase 2, section 11).
+is refused (``require``); so is one whose ``validation`` says more than v0 has.  No time stamp: the same inputs give the same output (phase 2, section 11).
 """
 
 from __future__ import annotations
@@ -19,11 +19,27 @@ import SimpleITK as sitk
 from .ids import StudyId
 from .params import Params, Reasons
 
+# the two planner files have different structures, so different names (dental-ct audit of 17.11.2026, P2-12)
 SCHEMA = {"analysis": "ct_analysis.v0.2", "planner": "planner_export.v1",
-          "planner_scan_frame": "planner_export.v1", "segmentation": "ct_segmentation.v0.2",
+          "planner_scan_frame": "planner_scan_frame.v1", "segmentation": "ct_segmentation.v0.2",
           "fusion": "ct_fusion.v0.2"}
 MODES = ("clinical", "research")
 RUO = "Research use only"
+# the state of this version's validation, in every JSON output (dental-ct audit of 17.11.2026, P1-07): what the HTML
+# report says, a planner or a script reading a file sees too.  v0 is validated nowhere: its segmentation and numbers
+# were not checked on clinic studies (phase 4 is not approved), its numbers have no uncertainty interval, and no viewer
+# tracks whether a doctor looked through the whole volume.
+VALIDATION = {
+    "state": "not_validated",
+    "for_clinical_decisions": False,              # OQ10 a
+    "validated_on_sirona": False,                 # R-SEG-10: lifted only by a validation record in the model registry
+    "uncertainty_intervals": False,               # R-MEAS-03 (v1)
+    "volume_reviewed": False,                     # R-REV-12: no viewer tracks the review of the volume in v0
+}
+# QA checks of phase 2, section 3 that this release does not run yet (stage 5(a)): said in every output, so that a
+# missing warning is not read as a passed check (repo rule 6)
+QA_NOT_RUN = ("integrity", "modality", "device", "voxel", "coverage", "metal", "image_quality",
+              "out_of_distribution")    # R-QA-15: no detector yet (an unknown age is not marked either, m10)
 
 
 class ProvenanceError(RuntimeError):
@@ -89,7 +105,7 @@ def build(sid: StudyId, P: Params, reasons: Reasons, *, mode: str, image: sitk.I
 def stamp(doc: dict, kind: str, sid: StudyId, prov: dict) -> dict:
     """Put format version, IDs and provenance at the top of an output document."""
     head = {"schema_version": SCHEMA[kind], "study_id": sid.study_id, "patient_pseudo_id": sid.patient_pseudo_id,
-            "case_id": sid.case_id, "study_kind": sid.kind}
+            "case_id": sid.case_id, "study_kind": sid.kind, "validation": dict(VALIDATION)}
     if prov.get("research_use_only"):
         head["research_use_only"] = RUO
     rest = {k: v for k, v in doc.items() if k not in head and k != "provenance"}
@@ -98,7 +114,12 @@ def stamp(doc: dict, kind: str, sid: StudyId, prov: dict) -> dict:
 
 def require(doc: dict, what: str) -> None:
     """Refuse an export without its provenance (R-GEN-06)."""
-    missing = [k for k in ("schema_version", "study_id", "case_id", "provenance") if not doc.get(k)]
+    missing = [k for k in ("schema_version", "study_id", "case_id", "provenance", "validation") if not doc.get(k)]
+    val = doc.get("validation") or {}
+    # v0 is validated nowhere: a document that says otherwise is wrong, whoever wrote it (P1-07)
+    wrong = [k for k, v in VALIDATION.items() if k in val and val[k] != v]
+    missing += [f"validation.{k}" for k in VALIDATION if k not in val] + [f"validation.{k} (v0: {VALIDATION[k]})"
+                                                                         for k in wrong]
     prov = doc.get("provenance") or {}
     for k in ("software", "mode", "inputs", "configs", "parameters"):
         if not prov.get(k):
@@ -115,7 +136,8 @@ def require(doc: dict, what: str) -> None:
     if prov.get("labels_source") in ("model", "edited_after_model") and not (prov.get("model") or {}).get("sha256"):
         missing.append("provenance.model.sha256")
     if missing:
-        raise ProvenanceError(f"{what}: export refused, provenance incomplete: {', '.join(missing)}")
+        raise ProvenanceError(f"{what}: export refused, provenance or validation state incomplete: "
+                              f"{', '.join(missing)}")
 
 
 def model_info(seg_info: dict | None) -> tuple[dict | None, str]:

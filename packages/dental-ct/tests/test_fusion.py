@@ -34,7 +34,7 @@ def test_fusion_recovers_transform(phantom, analysis, tmp_path):
     assert np.linalg.norm(np.array(t["apex"]) - (T[:3, :3] @ apex_cbct + T[:3, 3])) < 0.5
     assert (tmp_path / "out" / "PH_11_root.stl").exists()
     # format version and provenance; no movement envelope before approval and review (R-MIG-01)
-    assert pl["schema_version"] == "planner_export.v1" and pl["provenance"]["inputs"]["labels_sha256"]
+    assert pl["schema_version"] == "planner_scan_frame.v1" and pl["provenance"]["inputs"]["labels_sha256"]
     for f, item in pl["teeth"].items():
         env = item["envelope_mm"]
         assert all(v is None for side in ("buccal", "lingual") for v in env[side].values()), f

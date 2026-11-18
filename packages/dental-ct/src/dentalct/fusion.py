@@ -851,10 +851,11 @@ def export_scan_frame(fusion: dict, cbct: dict[int, CbctTooth], scan: dict, anal
         not_assessed.setdefault(f"teeth.{g}", why)
     planner = {"coordinate_system": "intra-oral scan (as exported), millimetres", "teeth": teeth_out,
                **({"not_assessed": not_assessed} if not_assessed else {}),
-               "review": base.get("review"),
+               "review": base.get("review"), "qa": base.get("qa"),
                "note": "roots, apices and centres of resistance come from the CBCT and follow the "
                        "per-tooth registration of each crown"}
-    head = {k: base.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind")}
+    head = {k: base.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind",
+                                     "validation")}
     planner = {**head, **planner, "provenance": with_scans(base.get("provenance"), fusion.get("scan_inputs"))}
     planner["schema_version"] = PV.SCHEMA["planner_scan_frame"]
     if base.get("research_use_only"):
@@ -979,7 +980,7 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
     if analysis is not None:
         if export_planner:
             result["planner"] = export_scan_frame(result, cbct, scan, analysis, out_dir, case_id, params=P)
-        head = {k: analysis.get(k) for k in ("study_id", "patient_pseudo_id", "case_id", "study_kind")}
+        head = {k: analysis.get(k) for k in ("study_id", "patient_pseudo_id", "case_id", "study_kind", "validation")}
         if analysis.get("research_use_only"):
             head["research_use_only"] = analysis["research_use_only"]
         doc = {"schema_version": PV.SCHEMA["fusion"], **head,
@@ -991,7 +992,7 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
             # marked here as in segmentation.json, and left out of the scan-frame export (m-7)
             doc["numbering_not_assessed"] = withheld
     else:
-        doc = {"schema_version": PV.SCHEMA["fusion"], "case_id": case_id,
+        doc = {"schema_version": PV.SCHEMA["fusion"], "case_id": case_id, "validation": dict(PV.VALIDATION),
                **{k: v for k, v in result.items() if k != "planner"},
                "provenance": {"software": {"name": "dental-ct", "version": PV.software_version()},
                               "inputs": {"labels_sha256": PV.image_digest(labels),

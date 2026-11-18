@@ -365,7 +365,8 @@ def test_unconfirmed_orientation_leaves_no_number_and_no_side(tmp_path, monkeypa
     assert not (tmp_path / "out3" / "ABCDEFGH_cbct_orientation.json").exists()
     # C5: `dentalct meshes` checks the map's orientation as predict does: predict's confirmed map gives STL ...
     assert cli.main(["meshes", "--labels", str(out2 / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(tmp_path / "m2")]) == 0
-    assert (tmp_path / "m2" / "ABCDEFGH_cbct_canal_left.stl").is_file()
+    assert (tmp_path / "m2" / "ABCDEFGH_cbct_tooth_47.stl").is_file()
+    assert not list((tmp_path / "m2").glob("*canal*"))              # no canal surface, ever (R-SEG-13, audit P1-08)
     # ... an FDI map of the same study whose volume nobody confirmed gives none, nor does a raw file name
     (tmp_path / "loose").mkdir()
     write_image(ph.labels, tmp_path / "loose" / "ABCDEFGH_cbct_labels.nii.gz")
