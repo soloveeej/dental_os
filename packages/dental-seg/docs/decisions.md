@@ -1542,3 +1542,19 @@ count, so the share of scans sent to review is not comparable one to one with ru
   of a training scan (duplicate group 1).
 - **So:** both numbers are right; the documents did not say which list. `thresholds.md`, K-16 and the Phase 1
   report now name it. No code or result changed.
+
+### D-84 The official scorer's version recorded; its licence history; it was never run (audit P2-10)
+- **Found (audit P2-10, K-20):** byte identity of the official 3DTeethSeg'22 `evaluation.py` with the challenge's
+  version was unconfirmed; the hash of the file read was not recorded.
+- **Now (18.11.2026):** the challenge repository cloned read-only into a scratch folder (nothing copied here, nothing
+  executed): commit `6220bfa6c26a…` of `main`; sha256 of `evaluation.py`, `jsonloader.py` and the four split files
+  in `docs/phase1/official-scorer.md`. The split files equal those every pod run downloaded (`data_sha256.txt`).
+- **What the history shows:** the evaluation files came in one commit on 8.6.2023 and never changed; before it the
+  repository held no evaluation code. Whether the 2022 scoring container ran the same bytes cannot be read from the
+  repository; only the organisers could confirm it (K-20 stays open on that point, the user's call whether to ask).
+- **The formulas:** syntax trees of the published functions against the transcription of 1.11: six identical,
+  `calculate_metrics` identical except the text of its error branches; the numerical check re-run against the
+  current `official_3dteethseg`: 300 synthetic jaws, differences 0 (TLA, TSA, TIR) and 1.1e-16 (exp(-TLA)).
+- **Corrected:** `docs/licenses.md` said the script ran unchanged on the pod; no script ever ran it - the re-score is
+  our re-implementation. The repository's root `LICENSE` (MIT, 8.6.2023) was removed on 21.10.2026; what that means
+  is for the lawyer, and the rule stays: read, never copy.

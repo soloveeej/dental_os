@@ -4,8 +4,46 @@ Checked on 1.11.2026 (Phase 1). Source read: `evaluation/evaluation.py` of the c
 <https://github.com/abenhamadou/3DTeethSeg_MICCAI_Challenges> (the old name `3DTeethSeg22_challenge`
 redirects; branch `main`). The file has no licence, so it is not copied into this repository; the gate
 run executes nothing from it (the comparison below is by reading and by a numerical re-implementation
-of the quoted formulas, kept outside the repository). The raw file and its commit history could not be
-fetched (robots.txt), so byte identity with the version used during the challenge is not confirmed.
+of the quoted formulas, kept outside the repository). On 1.11 the raw file and its commit history could
+not be fetched (robots.txt); on 18.11 the repository was cloned and the version read is recorded below.
+
+## The version read (18.11.2026, audit P2-10)
+
+Cloned read-only with `git clone` into a scratch folder outside this repository; nothing of it is copied
+here or executed.
+
+| File at commit `6220bfa6c26a1f24ab5f19ee1bc918e10a5d425e` (`main`, 21.10.2026) | sha256 |
+|---|---|
+| `evaluation/evaluation.py` (238 lines, git blob `59f9f4cab403…`) | `bfb833942b9532f5d8dbf6d783cbe940f87ae0550657571d589c95f4cb10e33d` |
+| `evaluation/jsonloader.py` | `d79a912399ca92f927bdf67903695f45029e1668ae29bdee0fdf09a40caf5c3d` |
+| `dataset/Teeth3DS_split/testing_lower.txt` | `fd750c92b1391169afda8de460dccda59afe00f94591dc2f7c785073343c20fa` |
+| `dataset/Teeth3DS_split/testing_upper.txt` | `be3fae81aad12e7e3b7195192b70ddb879f1cec5c6b933e85c0d914bea34a9c8` |
+| `dataset/Teeth3DS_split/training_lower.txt` | `5c6329d1610b1a4cb8fd87c0affe3f0aa8a2603994017abd6eab9a1856a931a5` |
+| `dataset/Teeth3DS_split/training_upper.txt` | `ab12266b080881754c78cd9f286974d0dd74447e3f98848ff0acd02132f332d4` |
+
+- **The split files** are the ones every pod run downloaded: the same four sha256 stand in `data_sha256.txt` of
+  the Phase 1 gate run and of run 2-4.
+- **History:** `evaluation.py`, `jsonloader.py` and the split files came in one commit, `fd3bbdb` (8.6.2023,
+  "UPDATE", merged with pull request #3), and none of them changed since. Before it the repository held no
+  evaluation code (its 2022 history is the reference-algorithm template and the submission guide). So this is the
+  only published version, published after the challenge: whether the container that scored the challenge ran
+  the same bytes cannot be read from the repository; only the organisers could confirm it (K-20).
+- **Licence history (facts only):** an Apache 2.0 `LICENSE` at the root from 1.3.2022 (`a121532`) went with the
+  template into `refrence_algorithm_submission/` on 8.6.2023 (`1403806`, `fd3bbdb`); the same day an MIT
+  `LICENSE` was created at the root (`c8c0567`); `6220bfa` removed it on 21.10.2026 ("update licensing keep only
+  the dataset licensing"), and the README now states only the dataset's licence (CC BY-NC-ND 4.0; a commercial
+  licence from Udini). The evaluation code has no licence file now, and the rule stays: read it, never copy it
+  (`CLAUDE.md` rule 11). What the MIT file of 2023–2026 means for anyone is a question for the lawyer, not decided
+  here.
+- **Against the formulas checked on 1.11:** the file's syntax tree (parsed, not run) against the transcription
+  used for the 1.11 numerical check: `compute_tooth_size`, `calculate_jaw_TSA`, `extract_centroids`,
+  `centroids_pred_to_gt_attribution`, `calculate_jaw_TLA` and `calculate_jaw_TIR` identical; `calculate_metrics`
+  identical except the text its three error branches print. Its `__main__` aggregates as described below.
+  `jsonloader.py` only maps the Grand Challenge `predictions.json` to output files; it does not touch a number.
+- **The numerical check re-run on 18.11.2026** against the current `alignerseg.metrics.official_3dteethseg`: 300
+  synthetic jaws, largest difference 0 for TLA, TSA and TIR and 1.1e-16 for exp(-TLA); the edge cases behave as
+  in the table below (the official function raises on a scan with no valid predicted tooth and on a ground-truth
+  instance with mixed labels).
 
 ## Verdict
 
@@ -51,8 +89,6 @@ Consequences for the gate: the old 591-scan number left out the 9 test scans our
 
 ## Not checked
 
-- The challenge split files (`dataset/` folder and `assets/train_test_split.png` were not readable);
-  the gate run records the sha256 of the split files it used.
-- `jsonloader.py` (the `predictions.json` schema of the Grand Challenge container); irrelevant here
-  because the harness calls the formulas directly.
+- Whether the challenge's scoring container ran the published bytes (see "The version read"): only the organisers
+  can say.
 - The challenge paper (arXiv:2305.18277) was not read for this check.

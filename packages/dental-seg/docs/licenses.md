@@ -27,7 +27,7 @@ Poseidon3D, ProsthoObjects3D and the Basel set require attribution in `docs/lice
 ## Gate decisions on data use (1.11.2026)
 - G-04: Udini and ditto letters are filed first; Bite2Text/Bits2Bites count as covered only if the ditto letter names them (or "all datasets") with commercial use, otherwise a one-sentence confirmation from their authors (including Ferrara) is needed.
 - G-06: until the lawyer confirms, clinic scans stay on the clinic Mac (pre-labelling and test evaluation on CPU), never go to a pod and enter no weights, product or research.
-- The official 3DTeethSeg'22 evaluation script has no licence file: it is run unchanged from its public repository on the pod to verify our re-implementation and to produce the official re-score; it is not copied into this repository.
+- The official 3DTeethSeg'22 evaluation script has no licence file (its repository's MIT `LICENSE` of 8.6.2023 was removed on 21.10.2026; facts and sha256 in `docs/phase1/official-scorer.md`): it is read, never copied into this repository and never run; the official re-score comes from our re-implementation (`alignerseg.metrics.official_3dteethseg`), checked against it by reading and numerically (audit P2-10). Until 18.11.2026 this line said the script ran unchanged on the pod; no pod script ever did.
 
 ---
 
@@ -58,7 +58,7 @@ Poseidon3D, ProsthoObjects3D and the Basel set require attribution in `docs/lice
 | --- | --- | --- |
 | [MeshSegNet](https://github.com/Tai-Hsien/MeshSegNet) (оригінальний код) | MIT | Модель у цьому репозиторії написана заново за статтею. Код не копіювався |
 | [ToothGroupNetwork](https://github.com/limhoyeon/ToothGroupNetwork) (переможець 3DTeethSeg'22) | Файлу ліцензії немає, тобто всі права захищені | Код не можна використовувати комерційно без дозволу авторів. Метод можна реалізувати самостійно за статтею |
-| Офіційний скрипт оцінки 3DTeethSeg'22 | Не вказано | Метрики TLA/TSA/TIR реалізовано заново в `metrics.py` |
+| Офіційний скрипт оцінки 3DTeethSeg'22 | Файлу ліцензії немає з 21.10.2026 (MIT-файл у корені репозиторію був там з 8.6.2023; що це означає — питання до юриста) | Метрики TLA/TSA/TIR реалізовано заново в `metrics.py`; скрипт лише читаємо (`docs/phase1/official-scorer.md`) |
 | numpy, scipy | BSD | |
 | trimesh, fast-simplification, PyYAML | MIT | |
 | matplotlib | PSF-сумісна | |

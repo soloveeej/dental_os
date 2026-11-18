@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P2-10: the official scorer's version recorded (D-84; 18.11.2026)
+
+- **`docs/phase1/official-scorer.md`:** the challenge repository's commit and the sha256 of `evaluation.py`,
+  `jsonloader.py` and the four split files read (the split files equal the pods'); the file's history (published
+  8.6.2023, unchanged) and licence history (root MIT `LICENSE` removed 21.10.2026); its functions compared with
+  ours by syntax tree and numerically. Nothing of it copied or run.
+- **`docs/licenses.md`:** no longer says the script runs on the pod. K-20 updated.
+
 ## 0.2.0.dev0 — audit P2-08: the patient-clean counts name their list (D-83; 18.11.2026)
 
 - **`docs/thresholds.md`, K-16, `docs/phase1/PHASE1_REPORT_uk.md`:** 227 patient-clean scans of the 600, 226 of the

@@ -119,7 +119,12 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 - **P2-09 — done before this round (8.11.2026, after the audited `main`):** one anchor date per patient in the
   shared `ids.csv` (`anchor_date`, `days_from_anchor`), contract in the repository's `docs/architecture.md`;
   commits ed41900 and 4f3a904; `uv run pytest tests/test_anchor_contract.py`: 23 passed (18.11.2026).
-- **Open:** P2-05 (the side check), P2-06, P2-10…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
+- **P2-10 — done (D-84, 18.11.2026):** the official scorer's version is recorded (commit 6220bfa, sha256 of
+  `evaluation.py`, `jsonloader.py` and the split files, `docs/phase1/official-scorer.md`); the split files are
+  those the pods used; the formulas match ours by syntax tree and numerically. Published only on 8.6.2023,
+  after the challenge: identity with the 2022 container only the organisers could confirm (K-20). Its MIT
+  `LICENSE` was removed on 21.10.2026; `docs/licenses.md` no longer says it runs on the pod (it never did).
+- **Open:** P2-05 (the side check), P2-06, P2-11, P2-12, P3-02…P3-08 (P3-01 went with P1-07).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
