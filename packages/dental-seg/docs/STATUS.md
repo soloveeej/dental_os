@@ -140,7 +140,9 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   (`test_t_repro_allows_the_rounding_of_the_published_three_decimals`).
 - **P3-03 — done (D-85, 18.11.2026):** every `torch.load` reads with `weights_only=True` (training's export and
   resume, `replicate`); a static test fails on any other; the slow training tests pass with it (3 passed).
-- **Open:** P2-05 (the side check), P2-06, P2-11, P2-12, P3-04, P3-07, P3-08 (P3-01 went with P1-07).
+- **P3-08 — done (18.11.2026):** IN-06's text, test and target say what G-20 and D-75 say (mm, µm and m from the
+  size; cm and inch only when stated, otherwise a refusal with both readings); `docs/requirements` regenerated.
+- **Open:** P2-05 (the side check), P2-06, P2-11, P2-12, P3-04, P3-07 (P3-01 went with P1-07).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution

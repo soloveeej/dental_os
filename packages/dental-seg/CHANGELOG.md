@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P3-08: IN-06 says what G-20 decided (18.11.2026)
+
+- **`docs/phase0/tools/reqdata.py` → `docs/requirements`:** IN-06's text, test and target: mm, µm and m from the
+  size; cm and inch only when stated (`units_declared`); never a wrong unit (T-13).
+
 ## 0.2.0.dev0 — audit P3-03: checkpoints read with weights_only=True (D-85; 18.11.2026)
 
 - **`alignerseg.train`** (`export_model`, resume) and **`dentalseg.replicate`:** `torch.load(..., weights_only=True)`.
