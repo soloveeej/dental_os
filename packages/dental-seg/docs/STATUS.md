@@ -396,8 +396,10 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
 ## Next step
 0. The audit fixes (section above): steps 1–9 of the user's order are done (13.11.2026: P0-01, P1-01, P1-04, P1-03,
    P1-02, P1-06, P1-07 with the determinism and EC-02 tests, P2-02, P2-03, P2-01), and P1-05 after the answer Л-2
-   (G-58). Step 10, the human part of Phase 2 (G-35), is with the people named in the section above; the side check
-   (G-59) closes P2-05. Then the remaining P2 and P3 findings.
+   (G-58); on 18.11 every finding that needs no decision (P2-08…P2-11, P3-02, P3-03, P3-05…P3-08). Step 10, the
+   human part of Phase 2 (G-35), is with the people named in the section above; the side check (G-59) closes P2-05.
+   Waiting for the user: P2-06 (seed replicates, pod hours, or keep with a note), P2-12 (the permission letters),
+   P3-04 (the Wheeler edition behind the crown widths); K-20's question to the challenge's organisers if wanted.
 1. Stage 4 on CPU (G-50):
    - the partial cue of D-69: done in code (measured and recorded, no thresholds); its calibration on full and
      cropped training scans (`partial-cues`) and the records of the 600 and EC-18 with the cues run on the pod; the
