@@ -714,3 +714,73 @@ def test_p2_04_the_numbers_of_section_8_are_said_when_they_take_part(cfg, rotate
     got_c = {a_["parameter"] for a_ in measure_case(d, cfg, sigma_mm=0.5)["assumptions"]}
     assert "rough_scale_for_intervals.sn_reference.child" in got_c
     assert not {"rough_scale_for_intervals.sn_reference.adult", "rough_scale_for_intervals.u1_rel_sd"} & got_c
+
+
+# ---------------------------------------------------------------------------------------------------- P2-05
+# Вхід не перевіряв, що точка лежить на знімку: (−500; 99 999) на знімку 1886 × 1950 давала губу до E-лінії −7,46 мм
+# зі статусом ok; дві різні точки з однаковими координатами (A = B) теж приймалися без слова.
+
+def test_p2_05_a_point_outside_the_image_is_refused(cfg, typical, tmp_path, capsys):
+    """Точка поза кадром — файл не рахується (як файл без боку профілю, РЛ-3): InputError з назвою точки й
+    координатами; CLI measure і sensitivity — код 2, результату немає.  Другий контур поза кадром — те саме; точка на
+    самій межі кадру рахується."""
+    doc = tracing_to_input(typical, age_years=30)
+    w_, h_ = doc["image"]["width_px"], doc["image"]["height_px"]
+    assert (w_, h_) == (1886, 1950)
+    bad = copy.deepcopy(doc)
+    bad["landmarks"]["Li"]["px"] = [-500.0, 99999.0]                    # X6 аудиту
+    for f_ in (validate_input, lambda d_: measure_case(d_, cfg)):
+        with pytest.raises(InputError, match=r"поза кадром знімка \(1886 × 1950 пікселів\): Li \(-500; 99999\)"):
+            f_(bad)
+    p = tmp_path / "PHANTOM1_ceph_landmarks.json"
+    p.write_text(json.dumps(bad), encoding="utf-8")
+    assert main(["--config", str(CONFIGS), "measure", str(p), "--out", str(tmp_path / "out")]) == 2
+    said = capsys.readouterr().out
+    assert "[помилка]" in said and "поза кадром" in said and "Li" in said and "анотаторі" in said
+    assert not (tmp_path / "out").exists()
+    assert main(["--config", str(CONFIGS), "sensitivity", "--landmarks", str(p)]) == 2
+    assert "поза кадром" in capsys.readouterr().out
+    # just past an edge, each of the four; a contour of a pair
+    for k_, xy in ((0, -0.01), (0, w_ + 0.01), (1, -0.01), (1, h_ + 0.01)):
+        d = copy.deepcopy(doc)
+        d["landmarks"]["Pog"]["px"][k_] = xy
+        with pytest.raises(InputError, match="поза кадром.*Pog"):
+            validate_input(d)
+    from dentalceph.phantoms import bilateral_pairs
+
+    two = tracing_to_input(typical, pairs=bilateral_pairs(typical, cfg.geometry, psi_deg=3.0), age_years=30)
+    two["landmarks"]["Go"]["pair_px"][1] = [float(w_) + 5.0, 100.0]
+    with pytest.raises(InputError, match="поза кадром.*Go"):
+        validate_input(two)
+    # on the edges of the frame — taken (the lower lip on the right edge, Me on the bottom one)
+    d = copy.deepcopy(doc)
+    d["landmarks"]["Li"]["px"][0] = float(w_)
+    d["landmarks"]["Me"]["px"][1] = float(h_)
+    validate_input(d)
+    out = _valid(measure_case(d, cfg))
+    assert out["measurements"]["SNA"]["status"] == "ok" and out["measurements"]["Li_E"]["value"] is not None
+
+
+def test_p2_05_different_points_on_one_spot_are_warned_about(cfg, typical):
+    """Дві різні точки з однаковими координатами — попередження (позначка й повідомлення), а не відмова: на знімку
+    вони бувають в одному місці (U1T і L1T при прямому прикусі); виміри — з точками як є."""
+    doc = tracing_to_input(typical, age_years=30)
+    clean = measure_case(doc, cfg)
+    assert not [f for f in clean["flags"] if f.startswith("landmarks_same_position")]
+    d = copy.deepcopy(doc)
+    d["landmarks"]["B"]["px"] = list(d["landmarks"]["A"]["px"])         # X6 аудиту: A = B
+    out = _valid(measure_case(d, cfg))
+    assert "landmarks_same_position:A,B" in out["flags"]
+    msg = next(m_ for m_ in out["messages_uk"] if m_.startswith("Точки A і B мають однакові координати"))
+    assert "перевірте розмітку" in msg
+    m = out["measurements"]
+    assert m["SNA"]["status"] == "ok" and m["ANB"]["value"] == pytest.approx(0.0, abs=1e-9)
+    # three at one spot — one flag naming them all; a pair of contours is not «different points»
+    d["landmarks"]["Pog"]["px"] = list(d["landmarks"]["A"]["px"])
+    out3 = measure_case(d, cfg)
+    assert [f for f in out3["flags"] if f.startswith("landmarks_same_position")] == ["landmarks_same_position:A,B,Pog"]
+    assert any(m_.startswith("Точки A, B і Pog мають однакові координати") for m_ in out3["messages_uk"])
+    # close is not the same: only exactly equal coordinates
+    d = copy.deepcopy(doc)
+    d["landmarks"]["B"]["px"] = [d["landmarks"]["A"]["px"][0] + 0.01, d["landmarks"]["A"]["px"][1]]
+    assert not [f for f in measure_case(d, cfg)["flags"] if f.startswith("landmarks_same_position")]

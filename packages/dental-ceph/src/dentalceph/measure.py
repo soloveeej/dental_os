@@ -143,6 +143,18 @@ def validate_input(doc: dict) -> None:
                 raise InputError(f"{code}: cov_px має бути симетричною матрицею")
             if float(np.min(np.linalg.eigvalsh(c))) < -1e-12 * scale:
                 raise InputError(f"{code}: cov_px має бути невід'ємно визначеною (коваріація)")
+    # аудит 17.11, P2-05: a point outside the image is not on it — an error of the file or of the detector (the audit's
+    # (−500; 99 999) on a 1886 × 1950 image was taken, the lip to the E-line −7.46 mm, ok).  Refused, as a file without
+    # the side of the profile (РЛ-3).  The frame is [0, width] × [0, height] pixels (it mirrors at x → width − x).
+    w_, h_ = float(doc["image"]["width_px"]), float(doc["image"]["height_px"])
+    outside = [f"{code} ({float(c[0]):g}; {float(c[1]):g})" for code, d in doc["landmarks"].items()
+               for c in [d.get("px")] + list(d.get("pair_px") or [])
+               if c is not None and not (0.0 <= float(c[0]) <= w_ and 0.0 <= float(c[1]) <= h_)]
+    if outside:
+        raise InputError(f"точки поза кадром знімка ({w_:g} × {h_:g} пікселів): " + ", ".join(outside)
+                         + " — на знімку їх немає, тож це помилка файлу точок чи детектора; такий файл не рахується "
+                           "(аудит 17.11, P2-05): в анотаторі виберіть точку в списку й поставте її на знімку "
+                           "(Shift + клац) чи вилучіть, і збережіть файл")
 
 
 EAR_ROD_MESSAGES = {
@@ -1169,6 +1181,21 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                 flags.append(f"pair_midpoint_mismatch:{code}")
         lm_out[code] = entry
 
+    # аудит 17.11, P2-05: different points at one spot — a copy or a slip of the file or of the detector (the audit's
+    # A = B was taken silently).  On the image they can coincide too (U1T and L1T in an edge-to-edge bite), so it is a
+    # warning: the measures are what the points give.  Exactly the same coordinates, as written in the file.
+    at_ = {}
+    for code in cfg.landmarks:
+        px_ = (lm_in.get(code) or {}).get("px")
+        if px_ is not None:
+            at_.setdefault((float(px_[0]), float(px_[1])), []).append(code)
+    for (x_, y_), codes_ in at_.items():
+        if len(codes_) > 1:
+            flags.append("landmarks_same_position:" + ",".join(codes_))
+            messages.append(f"Точки {', '.join(codes_[:-1])} і {codes_[-1]} мають однакові координати ({x_:g}; {y_:g} "
+                            "пікселів): так буває, лише коли й на знімку вони в одному місці (як U1T і L1T при прямому "
+                            "прикусі); інакше одну з них поставлено хибно — перевірте розмітку. Виміри пораховано з "
+                            "точками як є (аудит 17.11, P2-05)")
     confirmed_set = {c for c, e in lm_out.items() if e["confirmed_by_clinician"] and e["status"] != "uncertain"}
 
     # ------------------------------------------------------------------ computed points & checks

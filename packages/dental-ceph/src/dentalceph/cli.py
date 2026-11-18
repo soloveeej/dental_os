@@ -79,11 +79,12 @@ def cmd_sensitivity(args) -> int:
     cfg = _cfg(args)
     points = None
     if args.landmarks:
-        from .measure import InputError, frame_from_input
+        from .measure import InputError, frame_from_input, validate_input
         import numpy as np
 
         doc = json.loads(Path(args.landmarks).read_text(encoding="utf-8"))
         try:
+            validate_input(doc)                  # аудит 17.11, P2-05: the same checks as measure (a point off the image)
             frame, _ = frame_from_input(doc, cfg)
         except InputError as e:                  # аудит 17.11, P1-02: e.g. no side of the profile in the file
             print(f"[помилка] {e}")
