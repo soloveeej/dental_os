@@ -222,6 +222,20 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
         "review": {"status": "auto_unreviewed"},
         "qa": {"status": "not_run", "dentition": dent, "orientation": ori, "checks_not_run": list(QA_NOT_RUN)},
     }
+    # the numbers against the anatomy of the map analysed - predict's map, an edited one or the one renumbered from the
+    # scan: a tooth on the other side of the midline or a reversed arch order is a sign of a wrong numbering or of a
+    # mirror; such a tooth is limited here, in the report and in the planner files (dental-ct audit 17.11.2026, P1-12)
+    from ..postprocess import numbering_checks
+
+    checks = numbering_checks(case.lbl, image)
+    if checks:
+        result["qa"]["numbering_checks"] = checks
+        named = {c["tooth"] for c in checks if c["kind"] == "side"} | \
+            {f for c in checks if c["kind"] == "order" for f in c["teeth"]}
+        if any(c["kind"] == "jaws" for c in checks):
+            named |= set(teeth)
+        for f in sorted(named & set(teeth)):
+            set_limited(teeth[f], "numbering", "qa_limited:numbering_check")
     if mode == "clinical":
         # the experimental signs are not looked for in clinical mode: say so, so that no sign is not read as
         # "no lesion" (R-MIG-04, H11)
@@ -319,6 +333,8 @@ def planner_export(result: dict) -> dict:
         }
         na = {k: v for k, v in (t.get("not_assessed") or {}).items() if k in item}
         lim = {k: v for k, v in (t.get("limited") or {}).items() if k in item}
+        if (t.get("limited") or {}).get("numbering"):       # the tooth's number contradicts its place (P1-12)
+            lim["numbering"] = list(t["limited"]["numbering"])
         if cej.get("status") == "limited":
             lim["cej"] = list(cej.get("reasons", []))
         env = b.get("envelope")

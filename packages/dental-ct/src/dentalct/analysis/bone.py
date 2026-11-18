@@ -23,7 +23,7 @@ from .. import labels as L
 from ..geometry import unit
 from .context import INSIDE, Case
 from .frame import JawFrame
-from .status import distance, set_na, set_verdict
+from .status import distance, set_limited, set_na, set_verdict
 from .teeth import local_dirs
 
 # numerical discretisation (not clinical parameters)
@@ -74,8 +74,9 @@ def _ray(case: Case, start: np.ndarray, d: np.ndarray, fdi: int) -> dict:
     seg = slice(exit_i + j, exit_i + j + k)
     if other_teeth[seg].max(initial=0) >= INSIDE or tooth[seg].max(initial=0) >= INSIDE:
         return {"valid": False, "why": "ray reaches another root inside the bone"}
+    # bone up to the end of the ray: the thickness is at least this much, not this much (audit 17.11.2026, P3-01)
     return {"valid": True, "root_exit_mm": r_root, "thickness_mm": round(float(r_b2 - r_b1), 2),
-            "gap_mm": round(float(gap), 2), "bone": True,
+            "gap_mm": round(float(gap), 2), "bone": True, "at_least": not rest.any(),
             "outer_point": (start + d * r_b2).round(2).tolist()}
 
 
@@ -131,7 +132,14 @@ def thickness_at(case: Case, t: dict, fr: JawFrame, depth: float) -> dict:
             # the root -> bone gap (periodontal space) is far below the resolution limit: internal only
             entry = {"_gap_mm": worst.get("gap_mm"), "bone_present": worst["bone"]}
             distance(entry, "thickness_mm", worst["thickness_mm"], case.res)
-            out[side] = entry
+            if worst.get("at_least") and entry.get("thickness_mm") is not None:
+                set_limited(entry, "thickness_mm", "ray_limit")
+        else:
+            # no root section at this level, or no ray that reaches bone without another tooth: the side is not
+            # assessed - never left out, which would read as nothing to say (audit 17.11.2026, P1-06)
+            entry = {"bone_present": None}
+            set_na(entry, "thickness_mm", "dependency:roots_at_level")
+        out[side] = entry
     return out
 
 
@@ -154,19 +162,6 @@ def thickness_profile(case: Case, t: dict, fr: JawFrame, step: float = PROFILE_S
     return prof
 
 
-def _fill_unknown(v: list) -> list:
-    """Levels where no valid ray was found take the value of the nearest known level."""
-    out = list(v)
-    known = [i for i, x in enumerate(out) if x is not None]
-    if not known:
-        return out
-    for i, x in enumerate(out):
-        if x is None:
-            j = min(known, key=lambda k: abs(k - i))
-            out[i] = out[j]
-    return out
-
-
 def dehiscence_fenestration(case: Case, prof: dict, cej_t: float, cej_estimated: bool,
                             crest_below_cej: float | None = None, step: float = PROFILE_STEP_MM) -> dict:
     """Bone margin below the CEJ per side and the dehiscence / fenestration verdicts.
@@ -176,7 +171,12 @@ def dehiscence_fenestration(case: Case, prof: dict, cej_t: float, cej_estimated:
     Dehiscence (verdict): the margin more than ``dehiscence_cej_margin_mm`` below the CEJ AND more than
     ``dehiscence_below_crest_mm`` below the interproximal crest.  Fenestration (verdict): below a covered
     margin, a stretch without bone, with bone again further apically - longer than ``fenestration_min_mm``
-    it is a fenestration, from ``fenestration_suspect_min_mm`` a suspicion (OQ8 a)."""
+    it is a fenestration, from ``fenestration_suspect_min_mm`` a suspicion (OQ8 a).
+
+    A level where no ray reached bone without meeting another tooth stays unknown - it never takes a neighbour's value
+    (dental-ct audit of 17.11.2026, P1-06): the margin is the first covered run below which, and above which, nothing
+    is unknown; with an unknown level above it, or no covered run and an unknown level, the side is not assessed; a
+    side with fewer than three known levels is not assessed (``dependency:bone_thickness``) - never left out."""
     P = case.P
     out = {}
     if not prof:
@@ -185,24 +185,30 @@ def dehiscence_fenestration(case: Case, prof: dict, cej_t: float, cej_estimated:
     run = max(1, int(round(P["bone_margin_min_run_mm"] / step)))
     fen_run = max(1, int(round(P["fenestration_suspect_min_mm"] / step)))
     for side in ("buccal", "lingual"):
-        raw = prof[side]
-        if sum(x is not None for x in raw) < 3:  # numeric: fewest profile samples
-            continue
+        v = list(prof[side])
         res: dict = {}
         if cej_estimated:
             for key in ("margin_below_cej_mm", "dehiscence", "fenestrations"):
                 set_na(res, key, "cej_not_found")
             out[side] = res
             continue
-        v = _fill_unknown(raw)
-        covered = [x is not None and x > 0.0 for x in v]
         known = [x is not None for x in v]
+        if sum(known) < 3:  # numeric: fewest profile samples
+            _side_not_assessed(res, P, "dependency:bone_thickness")
+            out[side] = res
+            continue
+        covered = [x is not None and x > 0.0 for x in v]
         margin_i = None
         for i in range(len(v)):
             win = covered[i:i + run]
             if len(win) == run and all(win):
                 margin_i = i
                 break
+        if (margin_i is not None and not all(known[:margin_i])) or (margin_i is None and not all(known)):
+            # the bone may begin at a level that could not be measured
+            _side_not_assessed(res, P, "dependency:bone_thickness")
+            out[side] = res
+            continue
         if margin_i is None:
             set_na(res, "margin_below_cej_mm", *case.res.reasons)
             set_verdict(res, "dehiscence", P, ("dehiscence_cej_margin_mm", "dehiscence_below_crest_mm"),
@@ -221,6 +227,7 @@ def dehiscence_fenestration(case: Case, prof: dict, cej_t: float, cej_estimated:
                     "suspected" if met else None)
         # fenestration: below the margin, a run of uncovered levels followed by bone again
         fen = []
+        bounded_by_unknown = False
         i = margin_i + run
         while i < len(v):
             if known[i] and not covered[i]:
@@ -233,12 +240,26 @@ def dehiscence_fenestration(case: Case, prof: dict, cej_t: float, cej_estimated:
                                 "to_below_cej_mm": round(float(cej_t - hs[j - 1]), 1),
                                 "length_mm": round(float(length), 1),
                                 "class": "fenestration" if length > P["fenestration_min_mm"] else "suspected"})
+                    # a stretch next to an unknown level may be longer than measured
+                    bounded_by_unknown |= not known[j] or not known[i - 1]
                 i = j
             else:
                 i += 1
-        set_verdict(res, "fenestrations", P, ("fenestration_min_mm", "fenestration_suspect_min_mm"), fen)
+        if set_verdict(res, "fenestrations", P, ("fenestration_min_mm", "fenestration_suspect_min_mm"), fen) and \
+                (bounded_by_unknown or not all(known[margin_i:])):
+            set_limited(res, "fenestrations", "dependency:bone_thickness")
         out[side] = res
     return out
+
+
+def _side_not_assessed(res: dict, P, why: str) -> None:
+    """The margin, the dehiscence and the fenestrations of a side that cannot be judged: not assessed with ``why``
+    (an enabled verdict too - a disabled one keeps its disabled status)."""
+    set_na(res, "margin_below_cej_mm", why)
+    if set_verdict(res, "dehiscence", P, ("dehiscence_cej_margin_mm", "dehiscence_below_crest_mm"), None):
+        set_na(res, "dehiscence", why)
+    if set_verdict(res, "fenestrations", P, ("fenestration_min_mm", "fenestration_suspect_min_mm"), None):
+        set_na(res, "fenestrations", why)
 
 
 def envelope(case: Case, levels: dict, apical: dict, reviewed: bool = False) -> dict:

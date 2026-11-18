@@ -32,7 +32,7 @@ OUTPUTS_SCHEMA = "ct_predict_outputs.v1"
 # what analyze writes next to predict's files when it runs into the same folder (run does): it goes when the doctor's
 # age withdraws predict's numbers there (the user's decision of 09.11.2026)
 ANALYSIS_FILES = ("{stem}_analysis.json", "{stem}_planner.json", "{stem}_report.html",
-                  "{stem}_labels_scan_numbering.nii.gz")
+                  "{stem}_labels_scan_numbering.nii.gz", "{stem}_renumbering.json")
 
 
 class DoctorAgeError(ValueError):
