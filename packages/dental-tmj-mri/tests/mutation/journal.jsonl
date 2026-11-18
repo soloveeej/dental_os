@@ -11,8 +11,8 @@
 {"by": "tests/test_audit_1118.py::test_the_salt_is_a_random_secret_of_its_key_store", "id": "P11", "key": "44b85c5643159f27", "source": "f5dac48185dfa271", "status": "caught"}
 {"by": null, "id": "P12", "key": "9b55288471b40934", "source": "80ab4b2986dd96de", "status": "open"}
 {"by": "tests/test_datasets.py::test_splits_are_deterministic_by_patient_and_near_the_ratios", "id": "P13", "key": "5108556e62b5b203", "source": "d4be6022ea33963c", "status": "caught"}
-{"by": "tests/test_phi_audit_and_cli.py::test_audit_dataset_codes", "id": "P14", "key": "2cc26b3a86cf3196", "source": "5fc78f129be4667b", "status": "caught"}
-{"by": "tests/test_phi_audit_and_cli.py::test_audit_screens_retained_descriptors", "id": "P15", "key": "1716ced6894e56ed", "source": "5fc78f129be4667b", "status": "caught"}
+{"by": "tests/test_phi_audit_and_cli.py::test_audit_dataset_codes", "id": "P14", "key": "2cc26b3a86cf3196", "source": "2ce98d8e40a8071b", "status": "caught"}
+{"by": "tests/test_phi_audit_and_cli.py::test_audit_screens_retained_descriptors", "id": "P15", "key": "1716ced6894e56ed", "source": "2ce98d8e40a8071b", "status": "caught"}
 {"by": "tests/test_ingest.py::test_side_conflict_blocks_report", "id": "C16", "key": "0272725d008b13a6", "source": "e6ef7d3e1c8af000", "status": "caught"}
 {"by": "tests/test_schemas_and_assembly.py::test_report_from_inventory_and_side_conflict_blocks_it", "id": "C17a", "key": "2187e95b2361ec03", "source": "5f56345d9df1d8b3", "status": "caught"}
 {"by": "tests/test_schemas_and_assembly.py::test_report_from_inventory_and_side_conflict_blocks_it", "id": "C17b", "key": "99603133f64b6092", "source": "5f56345d9df1d8b3", "status": "caught"}
@@ -57,7 +57,7 @@
 {"by": "tests/test_rules_engine.py::test_shadowed_rule_is_rejected", "id": "E57", "key": "95ae0e6df0b60358", "source": "833ed3ad987c31ed", "status": "caught"}
 {"by": "tests/test_rules_engine.py::test_pending_param_with_value_is_rejected", "id": "E58", "key": "f02fececdf1de521", "source": "833ed3ad987c31ed", "status": "caught"}
 {"by": "tests/test_review3_fixes.py::test_export_refuses_phi_recorded_in_the_card_and_a_forged_card_text", "id": "C59", "key": "e149969c95df10e4", "source": "091f39e8b03f5b5c", "status": "caught"}
-{"by": "tests/test_review3_fixes.py::test_pixel_flags_of_the_source_make_ocr_a_gate_condition", "id": "D61", "key": "84c8e97a6196a529", "source": "5fc78f129be4667b", "status": "caught"}
+{"by": "tests/test_review3_fixes.py::test_pixel_flags_of_the_source_make_ocr_a_gate_condition", "id": "D61", "key": "84c8e97a6196a529", "source": "2ce98d8e40a8071b", "status": "caught"}
 {"by": "tests/test_rules_engine.py::test_disc_closed_aggregation_worst_case_and_coverage", "id": "H62", "key": "5085562eb04d356f", "source": "2dcfa01d7bcc3a83", "status": "caught"}
 {"by": "tests/test_rules_engine.py::test_disc_closed_aggregation_worst_case_and_coverage", "id": "H63", "key": "1d8be796fa6ecb19", "source": "2dcfa01d7bcc3a83", "status": "caught"}
 {"by": "tests/test_rules_engine.py::test_reduction_aggregation_worst_case", "id": "H64", "key": "890682b8e66ec40e", "source": "2dcfa01d7bcc3a83", "status": "caught"}
@@ -404,4 +404,11 @@
 {"by": "tests/test_clock_geometry.py::test_shaefer_reference_point_is_where_the_midpoint_perpendicular_meets_the_condyle", "id": "rev2-08", "key": "6192191c2c97ef16", "source": "cb9503574fbcff34", "status": "caught"}
 {"by": "tests/test_clock_geometry.py::test_shaefer_construction_matches_an_independent_2d_computation_on_oblique_slices", "id": "rev2-10", "key": "ebe7c90f6cfc6112", "source": "cb9503574fbcff34", "status": "caught"}
 {"by": "tests/test_clock_geometry.py::test_eminence_slope_perpendicular_is_measured_at_the_condylar_centre", "id": "rev2-12", "key": "acbecf3758f700ea", "source": "cb9503574fbcff34", "status": "caught"}
-{"summary": {"caught": 405, "date_utc": "2026-11-17", "error": 0, "last_command": "run.py --only adr13-24 adr12-10 adr12-15", "not_caught": 0, "not_run": 0, "of": 406, "open": 1, "package_sha256": "448805e255ba56da94f3b9a307f77f6d5887fdd318581a9e0e7f3cdccb1a0916", "python": "3.11.18"}}
+{"by": "tests/test_audit_1118.py::test_identifiers_nested_in_sequences_are_leaks", "id": "phi-01", "key": "c91d70213dfdbd69", "source": "2ce98d8e40a8071b", "status": "caught"}
+{"by": "tests/test_audit_1118.py::test_identifiers_nested_in_sequences_are_leaks", "id": "phi-02", "key": "491f58517b97a565", "source": "2ce98d8e40a8071b", "status": "caught"}
+{"by": "tests/test_audit_1118.py::test_identifiers_nested_in_sequences_are_leaks", "id": "phi-03", "key": "6f5de4ef71823f52", "source": "2ce98d8e40a8071b", "status": "caught"}
+{"by": "tests/test_audit_1118.py::test_every_attribute_of_table_e1_1_is_screened", "id": "phi-04", "key": "3722bd40b9b49e0b", "source": "2ce98d8e40a8071b", "status": "caught"}
+{"by": "tests/test_audit_1118.py::test_every_attribute_of_table_e1_1_is_screened", "id": "phi-05", "key": "a804ba76ed774038", "source": "2ce98d8e40a8071b", "status": "caught"}
+{"by": "tests/test_audit_1118.py::test_every_attribute_of_table_e1_1_is_screened", "id": "phi-06", "key": "0dc62377980923a7", "source": "2ce98d8e40a8071b", "status": "caught"}
+{"by": "tests/test_audit_1118.py::test_identifiers_nested_in_sequences_are_leaks", "id": "phi-07", "key": "ab482ed61df93f34", "source": "2ce98d8e40a8071b", "status": "caught"}
+{"summary": {"caught": 412, "date_utc": "2026-11-18", "error": 0, "last_command": "run.py --stale", "not_caught": 0, "not_run": 0, "of": 413, "open": 1, "package_sha256": "70ce9243cfb27040466558b193c218b3bff26a2481fca807bbb93cbfac9306ea", "python": "3.11.18"}}

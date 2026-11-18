@@ -1,8 +1,9 @@
 """Safeguards the independent audit of 2026-11-18 could remove without a failing test (finding
 P1-05: its mutations P11, S38, V50, G55; P12 — the coverage of the OCR — is held by the tests of
 the OCR decision), and three the first full run of the mutation set of the same day found
-(``tests/mutation``: adr12-10, adr12-15, adr13-24). One test per safeguard, on the property it
-protects, not on a formula.
+(``tests/mutation``: adr12-10, adr12-15, adr13-24); the PHI audit of nested sequences and of
+every attribute of PS3.15 Table E.1-1 (finding P2-01, step 8). One test per safeguard, on the
+property it protects, not on a formula.
 
 SYNTHETIC data only (prompt section 14).
 """
@@ -182,3 +183,109 @@ def test_a_patient_missed_on_both_joints_counts_once():
         assert (m["n_patients"], m["n_missed"]) == (99, 1)
         assert sum(m["missed_as"].values()) == 2                  # joints by output; the patient counted once
         assert m["passed"] == V.passes(1, 99) is True
+
+
+# ------------------------------------------------------------------ P2-01: the PHI audit sees the whole dataset
+_NAME, _CARD, _BIRTH = "ZZNESTED^ZZPERSON", "ZZCARD987654", "20920229"     # invented, synthetic
+
+
+def _nest_identifiers(ds) -> None:
+    """A clean pseudonymous top level; a name, an ID and a birth date only inside sequences, as a
+    PACS that keeps the values it coerced (OriginalAttributesSequence) writes them."""
+    from pydicom.dataset import Dataset
+    from pydicom.sequence import Sequence
+
+    mod = Dataset()
+    mod.PatientName, mod.PatientID, mod.PatientBirthDate = _NAME, _CARD, _BIRTH
+    orig = Dataset()
+    orig.ModifiedAttributesSequence = Sequence([mod])
+    orig.ModifyingSystem, orig.ReasonForTheAttributeModification = "ZZPACS", "COERCE"
+    ds.OriginalAttributesSequence = Sequence([orig])
+    other = Dataset()
+    other.PatientID, other.TypeOfPatientID = "ZZOTHER555", "TEXT"
+    ds.OtherPatientIDsSequence = Sequence([other])
+
+
+def _one_file(tmp_path):
+    import pydicom
+
+    write_study(StudySpec([SeriesSpec("PD_TSE_SAG_R_CLOSED", joint_x=-50.0, series_number=2)],
+                          patient_id="SUBJ0001", patient_name="SUBJ0001"), tmp_path / "in")
+    return sorted((tmp_path / "in").rglob("*.dcm")), pydicom
+
+
+def test_identifiers_nested_in_sequences_are_leaks(tmp_path):
+    from tmjmri.deid.audit import audit_dataset, audit_folder
+
+    paths, pydicom = _one_file(tmp_path)
+    clean = audit_folder(tmp_path / "in")
+    for p in paths:
+        ds = pydicom.dcmread(p)
+        _nest_identifiers(ds)
+        ds.save_as(p, enforce_file_format=True)
+    found = set(audit_dataset(pydicom.dcmread(paths[0]), set()))
+    assert {("leak", "person_name_looks_real_in_sequence"), ("leak", "patientbirthdate_present_in_sequence"),
+            ("check", "patientid_present_in_sequence"), ("check", "originalattributessequence_present"),
+            ("check", "otherpatientidssequence_present")} <= found
+    rep = audit_folder(tmp_path / "in")
+    assert clean["leaks"] == 0 and rep["leaks"] == 2 * len(paths)
+    text = json.dumps(rep)
+    assert _NAME.split("^")[0] not in text and _CARD not in text and _BIRTH not in text   # codes and counts only
+
+
+def test_the_cli_audit_exits_1_on_nested_identifiers(tmp_path, capsys):
+    from tmjmri.cli import main
+
+    paths, pydicom = _one_file(tmp_path)
+    assert main(["phi-audit", str(tmp_path / "in"), "--out", str(tmp_path / "clean.json")]) == 0
+    for p in paths:
+        ds = pydicom.dcmread(p)
+        _nest_identifiers(ds)
+        ds.save_as(p, enforce_file_format=True)
+    assert main(["phi-audit", str(tmp_path / "in"), "--out", str(tmp_path / "leaky.json")]) == 1
+
+
+def test_every_attribute_of_table_e1_1_is_screened(tmp_path):
+    """Attributes the profile removes but no list of the module named (audit P2-01): a consulting
+    physician's name is a leak; a diagnosis, comments, the ethnic group, a procedure date are a
+    check; a UID the profile replaces and a date the manifest retains are not identifying."""
+    from tmjmri.deid.audit import E1_1, audit_dataset, is_identifying
+
+    paths, pydicom = _one_file(tmp_path)
+    ds = pydicom.dcmread(paths[0])
+    ds.ConsultingPhysicianName = "ZZDOKTOR^ZZCONS"
+    ds.AdmittingDiagnosesDescription = "ZZDIAGNOSIS"
+    ds.StudyComments, ds.EthnicGroup = "ZZCOMMENT", "ZZGROUP"
+    ds.PerformedProcedureStepStartDate = "20920314"
+    found = set(audit_dataset(ds, set()))
+    assert ("leak", "person_name_looks_real") in found
+    assert {("check", "admittingdiagnosesdescription_present"), ("check", "studycomments_present"),
+            ("check", "ethnicgroup_present"), ("check", "performedprocedurestepstartdate_present")} <= found
+    assert ("info", "performedprocedurestepstartdate_present") in set(audit_dataset(ds, {"dates"}))
+    assert not any("uid" in code for _, code in found)                  # UIDs are replaced, not removed
+    assert all(is_identifying(c, sev, set()) for sev, c in found if c != "person_name_looks_real" and sev == "check")
+    assert len(E1_1) > 600
+
+
+def test_a_dua_cohort_with_identifiers_only_in_sequences_is_quarantined(tmp_path):
+    """Decision 2026-11-03, item 7: identifying data in the source of a DUA cohort without the
+    permission to de-identify quarantines the version - also when it sits only inside sequences."""
+    import pydicom
+    from test_datasets import SYNTH_SOURCE_AGREEMENT, _dicom_cohort
+    from tmjmri.cli import main
+
+    src = tmp_path / "src"
+    _dicom_cohort(src)
+    for p in sorted(src.rglob("*.dcm")):
+        ds = pydicom.dcmread(p)
+        _nest_identifiers(ds)
+        ds.save_as(p, enforce_file_format=True)
+    data = _manifest("template_dicom_cohort", id="nested_q", status="unverified_layout")
+    data["licence"]["cloud_processing"] = "allowed_in_writing"
+    data["licence"]["recipient_deidentification"] = "unknown"
+    data["source"].update(SYNTH_SOURCE_AGREEMENT)
+    out = tmp_path / "out"
+    rc = main(["dataset", "import", str(_write_manifest(tmp_path, data)), str(src), "--out", str(out), "--no-convert"])
+    assert rc == 8 and sorted(p.name for p in out.iterdir()) == ["nested_q.quarantine.private"]
+    record = (out / "nested_q.quarantine.private" / "quarantine.json").read_text()
+    assert "person_name_looks_real_in_sequence" in record and _CARD not in record and _BIRTH not in record

@@ -41,7 +41,7 @@ tmjmri = "tmjmri.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-tmjmri = ["schemas/*.json", "rules/*.yaml", "datasets/manifests/*.yaml", "localize/*.yaml", "report/*.yaml"]
+tmjmri = ["schemas/*.json", "rules/*.yaml", "datasets/manifests/*.yaml", "localize/*.yaml", "report/*.yaml", "deid/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -10,12 +10,25 @@ Severity:
   check - may be a legitimate dummy or a retained option; verify once per dataset
   info  - expected under the options we request from data owners (age, sex)
 
+Since 2026-11-18 (independent audit, finding P2-01) the whole dataset is walked, nested
+sequences included, and every attribute of PS3.15 Table E.1-1 (``ps3_15_table_e1_1.json``,
+edition 2024b) is screened, not only the lists below:
+  - the attributes of the lists keep their severity; inside a sequence their code ends in
+    ``_in_sequence`` (a manifest that acknowledges the pseudonymous top-level PatientID does not
+    acknowledge another ID nested in OtherPatientIDsSequence);
+  - a person's name (VR PN) anywhere is classified like PatientName: a real-looking name is a leak;
+  - any other attribute of the table that is present and not empty is a ``check`` - the profile
+    removes, empties or replaces it - unless it is a UID the profile replaces (action U), or an
+    option the manifest declares retains it (dates, institution, device);
+  - the overlay planes (60xx) and curves (50xx) of the table are a ``check`` as well.
+
 The report never contains the offending values, only codes, counts and hashed file refs.
 """
 
 from __future__ import annotations
 
 import datetime as _dt
+import json
 import re
 import shutil
 import subprocess
@@ -25,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 import pydicom
+from pydicom.datadict import keyword_for_tag
 
 from .. import __version__
 from ..ingest.dicomio import SECONDARY_CAPTURE_PREFIX, iter_candidate_files, read_dataset
@@ -55,6 +69,24 @@ DUMMY_NAMES = {"", "^", "anonymous", "anon", "anonymized", "anonymised", "deiden
                "removed", "unknown", "patient", "x", "xx", "xxx", "none", "n/a"}
 PSEUDONYM = re.compile(r"^[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*$")
 ALLOWABLE = ("dates", "institution", "device")
+_LISTED = {kw: sev for kws, sev in ((DIRECT, "leak"), (PEOPLE, "leak"), (FREE_TEXT, "leak"), (IDS, "check"))
+           for kw in kws}
+
+
+def _table_e1_1() -> tuple[dict[int, dict[str, Any]], dict[int, dict[str, Any]]]:
+    """Rows of PS3.15 Table E.1-1 by tag, and the repeating groups (50xx, 60xx) by (mask, element)."""
+    rows = json.loads((Path(__file__).with_name("ps3_15_table_e1_1.json")).read_text(encoding="utf-8"))["rows"]
+    exact, groups = {}, {}
+    for r in rows:
+        t = r["tag"]
+        if t[2:4] == "XX":                       # 50XX,XXXX and 60XX,eeee
+            groups[(int(t[:2], 16), None if t[4:] == "XXXX" else int(t[4:], 16))] = r
+        else:
+            exact[int(t, 16)] = r
+    return exact, groups
+
+
+E1_1, E1_1_GROUPS = _table_e1_1()
 
 
 def _present(ds, keyword: str) -> bool:
@@ -124,8 +156,88 @@ def identifying_codes(ds, allow: set[str], acknowledged: set[str]) -> list[str]:
     return sorted({code for sev, code in audit_dataset(ds, allow) if is_identifying(code, sev, acknowledged)})
 
 
+def _filled(elem) -> bool:
+    v = elem.value
+    if v is None:
+        return False
+    if elem.VR == "SQ":
+        return len(v) > 0
+    if isinstance(v, (bytes, bytearray)):
+        return len(v.strip(b"\x00 ")) > 0
+    if hasattr(v, "__len__") and not isinstance(v, str):
+        return any(str(x).strip() for x in v)
+    return str(v).strip() != ""
+
+
+def _walk(ds, nested: bool = False):
+    """(element, inside a sequence) for every element of the dataset and of its sequences."""
+    for elem in ds:
+        yield elem, nested
+        if elem.VR == "SQ" and elem.value:
+            for item in elem.value:
+                yield from _walk(item, True)
+
+
+def _table_row(tag) -> dict[str, Any] | None:
+    row = E1_1.get(int(tag))
+    if row is None and tag.group >> 8 in (0x50, 0x60) and tag.group % 2 == 0:
+        row = E1_1_GROUPS.get((tag.group >> 8, tag.element)) or E1_1_GROUPS.get((tag.group >> 8, None))
+    return row
+
+
+def _table_severity(row: dict[str, Any], allow: set[str]) -> str | None:
+    """None when the profile keeps the attribute: a UID it replaces, or an option retained."""
+    if set(row["basic"].replace("*", "").split("/")) <= {"U"} or "U*" in row["basic"]:
+        return None
+    for option in ("dates", "institution", "device"):
+        if row["options"].get(option) == "K" and option in allow:
+            return "info"
+    return "check"
+
+
+def _deep_findings(ds, allow: set[str]) -> set[tuple[str, str]]:
+    """Findings of the whole walk that the top-level checks of ``audit_dataset`` do not make."""
+    out: set[tuple[str, str]] = set()
+    covered = set(DIRECT + PEOPLE + FREE_TEXT + IDS + INSTITUTION + DEVICE + DATES + CHARACTERISTICS + DESCRIPTORS)
+    for elem, nested in _walk(ds):
+        if elem.tag.is_private or not _filled(elem):
+            continue
+        kw = keyword_for_tag(elem.tag) or ""
+        suffix = "_in_sequence" if nested else ""
+        if elem.VR == "PN" and (nested or kw != "PatientName"):
+            for name in (elem.value if elem.VM > 1 else [elem.value]):
+                code = classify_patient_name(name)
+                if code == "patient_name_looks_real":
+                    out.add(("leak", f"person_name_looks_real{suffix}"))
+                elif code:
+                    out.add(("check", f"person_name_present{suffix}"))
+        if not nested and kw in covered | {"PatientName"}:
+            continue                             # the top-level checks below decide these
+        if kw in _LISTED:
+            out.add((_LISTED[kw], f"{kw.lower()}_present{suffix}"))
+            continue
+        if kw in INSTITUTION or kw in DEVICE:
+            group = "institution" if kw in INSTITUTION else "device"
+            out.add(("info" if group in allow else "leak", f"{kw.lower()}_present{suffix}"))
+            continue
+        if kw in DATES:
+            out.add(("info" if "dates" in allow else "check", f"{kw.lower()}_present{suffix}"))
+            continue
+        if kw in CHARACTERISTICS:
+            out.add(("info", f"{kw.lower()}_present{suffix}"))
+            continue
+        row = _table_row(elem.tag)
+        if row is None or elem.VR == "PN":
+            continue
+        sev = _table_severity(row, allow)
+        if sev:
+            name = (kw or row["keyword"]).lower().replace(" ", "_")
+            out.add((sev, f"{name}_present{suffix}"))
+    return out
+
+
 def audit_dataset(ds, allow: set[str]) -> list[tuple[str, str]]:
-    """(severity, code) findings for one dataset."""
+    """(severity, code) findings for one dataset (the whole dataset, nested sequences included)."""
     out: list[tuple[str, str]] = []
     if _present(ds, "PatientName"):
         code = classify_patient_name(ds.get("PatientName"))
@@ -162,6 +274,7 @@ def audit_dataset(ds, allow: set[str]) -> list[tuple[str, str]]:
         out.append(("leak", "burned_in_annotation_yes"))
     if str(ds.get("SOPClassUID", "")).startswith(SECONDARY_CAPTURE_PREFIX):
         out.append(("check", "secondary_capture_may_contain_burned_in_text"))
+    out += sorted(_deep_findings(ds, allow) - set(out))
     return out
 
 
