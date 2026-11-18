@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P3-05, P3-06: the test counts say their conditions (18.11.2026)
+
+- **`docs/STATUS.md`:** a note at the top says how its test counts reproduce (torch, the two models, which
+  command, the pod archive's three registry skips). P3-06 was already fixed in the project note.
+
 ## 0.2.0.dev0 — audit P2-10: the official scorer's version recorded (D-84; 18.11.2026)
 
 - **`docs/phase1/official-scorer.md`:** the challenge repository's commit and the sha256 of `evaluation.py`,

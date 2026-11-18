@@ -2,6 +2,13 @@
 
 Read this file first in every session; update it before the session ends.
 
+**How the test counts here reproduce (audit P3-05):** `-m "not slow"` unless said. "With torch" means torch
+installed and `models/teeth3ds_v1.pt` and `models/main_v1.pt` present with their registered sha256 (the model tests
+skip without them, never fail); run from `packages/dental-seg` (`python3 -m pytest -q tests`). "Without torch" is the
+monorepo's default environment: `uv run pytest packages/dental-seg/tests -m "not slow"` from the root (torch-only
+tests skip). "Repository" is `uv run pytest tests` at the root. A pod archive carries no monorepo registry, so three
+registry tests skip there.
+
 ## Phase
 **Phase 1 — Core and compatibility: closed** (gate approved 5.11.2026, G-30). **Phase 2 — Segmentation and
 numbering v2: in progress** — plan approved 5.11.2026 (`docs/phase2/PLAN_uk.md`, G-32…G-35): candidates A and B
@@ -124,7 +131,11 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   those the pods used; the formulas match ours by syntax tree and numerically. Published only on 8.6.2023,
   after the challenge: identity with the 2022 container only the organisers could confirm (K-20). Its MIT
   `LICENSE` was removed on 21.10.2026; `docs/licenses.md` no longer says it runs on the pod (it never did).
-- **Open:** P2-05 (the side check), P2-06, P2-11, P2-12, P3-02…P3-08 (P3-01 went with P1-07).
+- **P3-05 — done (18.11.2026):** the next step above is current (updated at the end of every session), and the
+  test counts say under which conditions they reproduce (the note at the top of this file).
+- **P3-06 — done before this round:** the project note's "Як продовжити" points to the repository, not to a zip
+  (since 13.11; checked 18.11).
+- **Open:** P2-05 (the side check), P2-06, P2-11, P2-12, P3-02, P3-03, P3-04, P3-07, P3-08 (P3-01 went with P1-07).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
