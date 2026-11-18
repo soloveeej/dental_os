@@ -49,7 +49,9 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
   `packages/dental-seg/src/dentalseg/schemas/label_codes.csv`; conventions:
   `packages/dental-seg/docs/conventions.md` (canonical frame +z occlusal, +y anterior; the
   side-to-quadrant table is VERIFIED there since CONV-02 passed, decision G-26).
-- **Fusion** — `dentalct fusion` consumes the `crowns` output of `alignerseg predict` and writes
+- **Fusion** — `dentalct fusion` consumes scan crowns, `crowns/<name>_<FDI>.stl` in mm in the scan's
+  own frame, as `alignerseg predict` and `dentalseg predict --crowns` write them (CONV-10: the same
+  fusion result from both on the dental-ct phantom pair, `tests/test_seg_ct_fusion.py`), and writes
   roots, apices and centres of resistance in the scan frame (`<ID>_planner_scan_frame.json`,
   per-tooth STL) for the planner.
 - **Case IDs** — one pseudonymous table shared by all modules (`ids.csv`: `anon_id, jaw, case,
