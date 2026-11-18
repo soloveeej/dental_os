@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from .assemble import (ClinicalContext, ClosedSlice, JointInput, JointSpace, OpenSlice, SeriesLandmarks,
-                       SeriesPairCheck, assemble_joint, build_findings, flags_from_findings)
+                       SeriesPairCheck, assemble_joints, build_findings, flags_from_findings)
 from .ingest.orientation import FALSE_VARIANTS
 from .report import IMAGES_DIR, REPORT_LANGS, fill_report_text, report_html
 from .report.review_page import build_review_page
@@ -199,7 +199,7 @@ def build_examples(rules: RuleSet | None = None, with_images: bool = False):
     """The example documents; the findings are labelled synthetic, name their key images and
     carry their report text. With ``with_images``: (documents, key images by file name)."""
     rules = rules or load_rules()
-    joints = [assemble_joint(synthetic_ddwr_right(), rules), assemble_joint(synthetic_ddwor_left(), rules)]
+    joints = assemble_joints([synthetic_ddwr_right(), synthetic_ddwor_left()], rules)
     findings = build_findings(synthetic_study(), joints, rules, models={}, now=FIXED_NOW, record_git_sha=False,
                               synthetic=True)
     findings, images = example_key_images(findings)

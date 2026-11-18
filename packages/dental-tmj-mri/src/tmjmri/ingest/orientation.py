@@ -291,8 +291,9 @@ def pair_status(own: float | None, variants: dict[str, float], overlap_voxels: i
     — when the eight candidates are not all computed; else "match" when the margin
     (``pair_margin``) is at least ``margin_min``, "mismatch" otherwise, an own transform that
     gains nothing over independence included."""
-    if overlap_voxels < overlap_min or not landmark_in_overlap:
-        return "not_performed"
+    if overlap_voxels is None or not np.isfinite(float(overlap_voxels)) or overlap_voxels < overlap_min \
+            or not landmark_in_overlap:
+        return "not_performed"                         # a NaN overlap is no overlap (review B-11)
     if set(variants) != set(FALSE_VARIANTS) or own is None or not np.isfinite(own) \
             or any(v is None or not np.isfinite(v) for v in variants.values()):
         return "not_performed"
@@ -323,7 +324,7 @@ def group_status(pairs: list[dict[str, Any]], margin_min: float, overlap_min: in
         a, b = find(p["series_ref"]), find(p["partner_ref"])
         if p.get("same_frame_of_reference") and p["series_ref"] != p["partner_ref"]:
             parent[a] = b
-            checked.append((p, pair_status(p.get("own"), p.get("variants") or {}, int(p.get("overlap_voxels") or 0),
+            checked.append((p, pair_status(p.get("own"), p.get("variants") or {}, p.get("overlap_voxels") or 0,
                                            bool(p.get("landmark_in_overlap")), margin_min, overlap_min)))
     mismatched = {find(p["series_ref"]) for p, status in checked if status == "mismatch"}
     matched = {ref for p, status in checked if status == "match" for ref in (p["series_ref"], p["partner_ref"])}

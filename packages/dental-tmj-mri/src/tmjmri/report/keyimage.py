@@ -243,6 +243,30 @@ def png_content_sha256(data: bytes) -> str:
         return content_sha256(img)
 
 
+def verified_png(data: bytes, name: str) -> bytes | None:
+    """The PNG a page shows for the file named ``name`` (``<sha256 of the pixels>.png``): its
+    decoded RGB pixels, checked against the name and encoded again with nothing but IHDR, IDAT
+    and IEND - or None when they are other pixels or no image. A page never embeds the file's
+    own bytes: an orientation chunk, a second frame (APNG), an alpha channel, a gamma chunk or a
+    text chunk would show the browser something other than what was checked (independent review
+    of 2026-11-18, D-02). An ImportError (Pillow missing) is raised, not taken for a change."""
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as img:
+            img.load()
+            rgb = img.convert("RGB")
+    except ImportError:                 # Pillow missing: an installation error, not a changed image
+        raise
+    except Exception:  # noqa: BLE001 - not an image at all
+        return None
+    if content_sha256(rgb) != name.removesuffix(".png"):
+        return None
+    buf = io.BytesIO()
+    rgb.save(buf, format="PNG", optimize=False, compress_level=6)
+    return buf.getvalue()
+
+
 def _element_name(kind: str, el: Mapping[str, Any]) -> str:
     return f"reference_12:{el.get('method')}" if kind == "lines" and el.get("name") == "reference_12" else el["name"]
 
@@ -596,6 +620,16 @@ def check_side(series: Mapping[str, Any] | None, side: str, shape: tuple[int, ..
         raise SideConflict(f"the joint is {side}, but the slice itself is labelled {laterality}: no image is made"
                            if laterality in ("R", "L") else
                            "the slice's own laterality tags name both sides: no image is made")
+    if "both_joints_in_plane" in ((series.get("qc") or {}).get("flags") or []):
+        # one coronal image over both joints keeps the side its name gives, but its pixels hold
+        # both joints (independent review of 2026-11-18, D-01): the badge would name one of two
+        raise SideConflict("the series holds both joints in one image: the side of the image cannot be confirmed, "
+                           "no image is made")
+    if (series.get("plane") or {}).get("label") in ("axial", "oblique_axial", "mixed", "unknown"):
+        # the inventory never places an axial (or mixed) series against the joints: its side is a
+        # name, not a position (D-01)
+        raise SideConflict("the inventory does not place a series of this plane against the joints: the side of "
+                           "the image cannot be confirmed, no image is made")
     s = series.get("side") or {}
     value = s.get("value")
     if s.get("conflict"):
@@ -617,6 +651,31 @@ def check_side(series: Mapping[str, Any] | None, side: str, shape: tuple[int, ..
                            "no image is made")
     raise SideConflict(f"the side of the series is {value or 'not known'}: no image of the {side} joint is made "
                        "from it")
+
+
+def check_series(series: Mapping[str, Any] | None, files: list[Path]) -> None:
+    """A key image is made only from the MR images of a series the inventory read (ADR-0023,
+    decision 8; ADR-0024): never from a CT, a secondary capture or a localizer, nor from a series
+    any of whose images declares text burned into its pixels (BurnedInAnnotation YES) - a name
+    or a date would reach the report (independent review of 2026-11-18, D-03, D-06). Raises
+    KeyImageError."""
+    import pydicom
+
+    if series is None:
+        return                                          # check_side names it
+    if series.get("sop_class") not in ("mr", "enhanced_mr"):
+        raise KeyImageError(f"series {series.get('series_ref')} is not a series of MR images "
+                            f"({series.get('sop_class')}): no key image is made from it")
+    if series.get("is_localizer"):
+        raise KeyImageError(f"series {series.get('series_ref')} is a localizer: no key image is made from it")
+    for f in files:
+        try:
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True, specific_tags=["BurnedInAnnotation"])
+        except Exception:  # noqa: BLE001 - unreadable files are refused when their slice is read
+            continue
+        if str(ds.get("BurnedInAnnotation") or "").strip().upper() == "YES":
+            raise KeyImageError(f"series {series.get('series_ref')} declares text burned into its pixels "
+                                "(BurnedInAnnotation YES): no key image is made from it")
 
 
 def make_key_images(findings: dict[str, Any], dicom_root: str | Path, salt: str) -> tuple[dict[str, Any], dict[str, bytes]]:
@@ -659,6 +718,7 @@ def make_key_images(findings: dict[str, Any], dicom_root: str | Path, salt: str)
                     if not files:
                         raise KeyImageError(f"series {ev['series_ref']} is not in this folder (or the salt is not "
                                             f"the one of the inventory)")
+                    check_series(records.get(ev["series_ref"]), files)
                     sl = dicom_stack_slice(files, ev["slice_index"])
                     check_side(records.get(ev["series_ref"]), j["side"], sl.pixels.shape, sl.geom, sl.laterality)
                     img = render_key_image(sl.pixels, sl.geom, ev.get("overlay"), j["side"], synthetic=synthetic)

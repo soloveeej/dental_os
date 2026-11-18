@@ -845,9 +845,12 @@ def test_landmarks_that_contradict_anatomy_stop_their_series():
     out = valid(A.assemble_joint(j, rules))
     assert out["direction"]["ml_component"] == "not_assessable"
     assert len(out["disc_closed"]["per_slice"]) == 3 and out["effusion"]["status"] == "assessed"
-    # landmarks of a series no read comes from change nothing
+    # a series no slice names, whose landmarks the joint lists (a read that cannot say its series
+    # - effusion, marrow, bone - comes from it): its failure takes those reads, not the slices
+    # (independent review of 2026-11-18, B-02; until then this line pinned the opposite)
     out = valid(A.assemble_joint(joint(se_ffffffffffff=flipped), rules))
-    assert out["disc_closed"] == plain["disc_closed"] and out["limitations"] == plain["limitations"]
+    assert out["disc_closed"] == plain["disc_closed"] and out["effusion"]["status"] != "assessed"
+    assert "series_not_processed:orientation_contradicts_anatomy" in out["limitations"]
 
 
 # ------------------------------------------------------------------ item 2: angles with square pixels assumed

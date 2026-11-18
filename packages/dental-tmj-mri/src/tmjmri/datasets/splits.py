@@ -42,6 +42,9 @@ def assign(patients: dict[str, dict[str, Any]], *, seed: str, ratios: dict[str, 
     """patients: raw key -> {center, label, scanners}. Returns raw key -> split name
     (stratify: reporting only). A patient with ANY series from a held-out scanner goes to
     external_test with all of his items, so no patient spans two splits."""
+    if set(ratios) - {"train", "val", "test"}:
+        # the external test is a held-out centre or scanner, never a share of the others (A-04)
+        raise ValueError(f"split ratios may name only train, val and test, not {sorted(set(ratios) - {'train', 'val', 'test'})}")
     external = set(external_test_centers or [])
     held = list(external_test_scanners or [])
     names = list(ratios)

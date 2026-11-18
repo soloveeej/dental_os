@@ -573,6 +573,8 @@
         "ratios": {
           "type": "object",
           "minProperties": 1,
+          "description": "Shares of train, val and test. The external test is never a share: it is a held-out centre or scanner (external_test_centers, external_test_scanners; decision 2026-11-03, item 9; independent review of 2026-11-18, A-04).",
+          "propertyNames": {"enum": ["train", "val", "test"]},
           "additionalProperties": {
             "type": "number",
             "minimum": 0

@@ -73,6 +73,8 @@ def orientation_conditions(fossa_roof: Sequence[float] | None, condyle_centre: S
     must lie at least ``margin_mm`` above the centre of the condyle, and the apex of the eminence
     at least ``margin_mm`` in front of the roof (scanner coordinates, LPS, mm)."""
     pts = [None if p is None else np.asarray(p, dtype=float) for p in (fossa_roof, condyle_centre, eminence_apex)]
+    # a NaN or an infinity is not a position: the condition it enters is not checkable (review B-11)
+    pts = [None if p is None or not np.all(np.isfinite(p)) else p for p in pts]
     roof, centre, apex = pts
     return {
         "fossa_roof_above_condyle_centre":

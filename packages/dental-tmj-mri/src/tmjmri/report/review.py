@@ -108,6 +108,10 @@ def check_audit(findings: dict[str, Any], log: AuditLog) -> None:
         if log.lines:
             raise ReviewRefused(f"audit log {log.path.name} already holds a review history, and these findings "
                                 f"name none: apply the review to the findings that log ends with, or use another log")
+        unlogged = unlogged_review(findings)
+        if unlogged:
+            raise ReviewRefused("the findings name no audit log but already hold review decisions ("
+                                + ", ".join(unlogged) + "): only review-apply records a decision")
         return
     if not log.lines:
         raise ReviewRefused(f"the findings name audit log {audit['log']} ending with {audit['head_sha256'][:12]}…, "
@@ -118,6 +122,39 @@ def check_audit(findings: dict[str, Any], log: AuditLog) -> None:
     last = log.entries[-1]["event"]
     if last.get("type") != "applied" or last.get("result_findings_sha256") != result_digest(findings):
         raise ReviewRefused("the findings were changed after the last review was applied to them")
+
+
+def unlogged_review(findings: dict[str, Any]) -> list[str]:
+    """What findings that name no audit log say about a review (independent review of
+    2026-11-18, C-03): such findings were never reviewed, so they hold no decision, reviewer,
+    comment, edit or confirmed side, and their status is pending - else the decisions were
+    written by hand and no log holds them."""
+    review = findings["review"]
+    said = []
+    if review.get("status") != "pending":
+        said.append(f"status {review.get('status')}")
+    if review.get("items"):
+        said.append(f"{len(review['items'])} decisions")
+    for key in ("reviewer", "comment", "reviewed_at"):
+        if isinstance(review.get(key), str) and review[key].strip():
+            said.append(key)
+    if review.get("edits"):
+        said.append("edits")
+    said += [f"side {j['side']} confirmed" for j in findings["joints"] if j.get("laterality_confirmed")]
+    return said
+
+
+def check_review_evidence(findings: dict[str, Any], log_path: str | Path) -> None:
+    """Before a report or a review page shows a review (C-02): findings never reviewed must hold
+    none (``unlogged_review``); reviewed findings must be the result the audit log ends with
+    (``verify_review``) - a final report rests on the logged decisions, never on fields alone."""
+    if findings["review"].get("audit") is None:
+        unlogged = unlogged_review(findings)
+        if unlogged:
+            raise ReviewRefused("the findings name no audit log but hold review decisions (" + ", ".join(unlogged)
+                                + "): only review-apply records a decision")
+        return
+    verify_review(findings, log_path)
 
 
 def verify_review(findings: dict[str, Any], log_path: str | Path) -> str:
@@ -174,6 +211,13 @@ def derive_review(findings: dict[str, Any], review_doc: dict[str, Any]) -> dict[
         if looks_like_patient_data(text):
             raise ReviewInvalid(f"event {seq}: the comment looks like patient data (a date, a long number or an "
                                 f"e-mail address); the audit log must not hold it")
+        if "name" in e and kind != "reviewer":
+            # a name belongs to the reviewer event only: on any other it went verbatim into the log
+            # (independent review of 2026-11-18, C-16)
+            raise ReviewInvalid(f"event {seq}: only a reviewer event carries a name")
+        if kind == "reviewer" and looks_like_patient_data(e.get("name")):
+            raise ReviewInvalid(f"event {seq}: the reviewer's name looks like patient data (a date, a long number or "
+                                f"an e-mail address); the audit log must not hold it")
         if kind == "item":
             joint = joints.get(e["joint"])
             if joint is None:
@@ -318,7 +362,16 @@ def apply_review(findings: dict[str, Any], review_doc: dict[str, Any], out_dir: 
     if errs:
         raise ReviewInvalid("the flags do not match the schema: " + "; ".join(errs[:5]))
 
-    # everything is ready: the log first, then the files it describes
+    # everything is ready. A rejected analysis keeps no report: its old pages go first, before
+    # anything is written, so an interruption never leaves a final report next to findings he
+    # rejected (independent review of 2026-11-18, C-04); then the log, then the files it describes
+    removed = []
+    if rejected:
+        for lang in REPORT_LANGS:
+            stale = out / REPORT_FILES[lang]
+            if stale.exists():
+                stale.unlink()
+                removed.append(stale)
     out.mkdir(parents=True, exist_ok=True)
     log_file.parent.mkdir(parents=True, exist_ok=True)
     with open(log_file, "a", encoding="utf-8") as fh:
@@ -331,13 +384,6 @@ def apply_review(findings: dict[str, Any], review_doc: dict[str, Any], out_dir: 
                        *sorted(pages.items())]:
         _write(out / name, text)
         written.append(out / name)
-    removed = []
-    if rejected:                                     # a rejected analysis keeps no report
-        for lang in REPORT_LANGS:
-            stale = out / REPORT_FILES[lang]
-            if stale.exists():
-                stale.unlink()
-                removed.append(stale)
     return Applied(reviewed["review"]["status"], reviewed, log_file, prev, written, removed)
 
 

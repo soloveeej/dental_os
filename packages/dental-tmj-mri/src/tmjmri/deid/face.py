@@ -97,7 +97,9 @@ def joint_reference(items: list[dict[str, Any]]) -> JointReference | None:
     centers = {}
     for side, pts in acc.items():
         mean = np.mean(pts, axis=0)
-        if max(float(np.linalg.norm(p - mean)) for p in pts) > JOINT_SPREAD_MAX_MM:
+        # the centres of one side more than 20 mm apart - any two, as the documents say, not
+        # each from their mean, which let two centres 40 mm apart through (review 2026-11-18, A-07)
+        if max(float(np.linalg.norm(a - b)) for a in pts for b in pts) > JOINT_SPREAD_MAX_MM:
             return None
         centers[side] = mean
     return JointReference(centers)
@@ -143,6 +145,9 @@ def face_risk(shape: tuple[int, ...], affine: np.ndarray, ref: JointReference | 
     a = np.asarray(affine, dtype=float)
     dims = list(shape[:3]) + [1] * (3 - len(shape[:3]))
     pts = corners(shape, affine)
+    if not (np.all(np.isfinite(pts)) and np.isfinite(ref.y)):
+        # a NaN compares false with every limit and reads as "no face" (review 2026-11-18, A-02)
+        return {"risk": "unknown", "basis": "transform_not_finite", "anterior_reach_mm": None}
     reach = ref.y - float(pts[:, 1].min())          # anterior = -y in LPS
     if reach <= FACE_CUT_MM:
         return {"risk": "no", "basis": "joint_reference", "anterior_reach_mm": round(reach, 1)}

@@ -55,8 +55,21 @@ def _facts(img) -> dict[str, Any]:
         "zooms": [round(float(z), 5) for z in hdr.get_zooms()[:3]],
         "shape": [int(v) for v in img.shape],
         "spatial_unit": str(hdr.get_xyzt_units()[0]),
-        "spacing_known": hdr.get_xyzt_units()[0] in ("mm", "meter", "micron"),
+        # only millimetres: the transforms are read as mm everywhere, so a file in metres or microns
+        # would look 1000 times too small or too large (independent review of 2026-11-18, A-01: a
+        # head in metres passed the face check and reached the cloud folder) - unknown, like no unit
+        "spacing_known": hdr.get_xyzt_units()[0] == "mm",
+        "transform_finite": _transforms_finite(hdr),
     }
+
+
+def _transforms_finite(hdr) -> bool:
+    """Every number of pixdim, the quaternion, the qform and the sform is finite (review of
+    2026-11-18, A-02 / B-05: a NaN or an infinity compares as agreeing and made the face check
+    keep a whole head)."""
+    vals = [hdr["pixdim"][1:4], hdr["quatern_b"], hdr["quatern_c"], hdr["quatern_d"], hdr["qoffset_x"],
+            hdr["qoffset_y"], hdr["qoffset_z"], hdr["srow_x"], hdr["srow_y"], hdr["srow_z"]]
+    return all(bool(np.all(np.isfinite(np.asarray(v, dtype=float)))) for v in vals)
 
 
 def _raw_vox_offset(path: str | Path) -> int | None:

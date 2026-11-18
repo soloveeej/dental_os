@@ -363,6 +363,12 @@ def discover_nifti(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
         img = nib.load(str(path))
         if int(img.header["sform_code"]) == 0 and int(img.header["qform_code"]) == 0:
             it.excluded = "nifti_without_orientation"     # nibabel would invent an affine
+        if not nifti_header_facts(path)["transform_finite"]:
+            # a NaN or an infinity in pixdim, the quaternion or either transform compares as agreeing
+            # and places nothing: no geometry, no face check can be trusted (review 2026-11-18, A-02)
+            it.excluded = "transform_not_finite"
+            it.geometry.update({"plane": None, "shape": [int(v) for v in img.shape[:3]]})
+            continue
         shape = tuple(int(v) for v in img.shape[:3])
         header = nifti_transforms(path)
         tags, problem = load_dicom_tags(root, tags_for(it.rel_paths[0], manifest)) if with_tags else (None, None)

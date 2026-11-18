@@ -241,6 +241,9 @@ def orientation_stops(header: dict[str, Any]) -> list[str]:
     position tags of the series (``tags_prove``) or one slice of it with its pixels
     (``orientation.pixel_proof``) (decisions 2026-11-08, 22:05, item 3, and 23:19, item 1;
     2026-11-09, item 1)."""
+    if not all(np.all(np.isfinite(np.asarray(header[k], dtype=float)))
+               for k in ("pixdim", "qform", "sform") if header.get(k) is not None):
+        return ["transform_not_finite"]          # NaN compares as agreeing (review 2026-11-18, B-05)
     if transforms_mirrored(header):
         return ["qform_sform_mirrored"]
     if transforms_rotated(header):

@@ -168,12 +168,12 @@ def test_the_side_flag_follows_the_side_decision(findings):
     (item("R", "disc_closed", "rejected"), "has no comment"),
     (item("R", "disc_closed", "rejected", "   "), "has no comment"),
     ({"type": "analysis", "decision": "rejected"}, "rejection of the analysis has no comment"),
-    (item("R", "disc_closed", "accepted", "synthetic: compare with the study of 12.03.2025"), "patient data"),
-    (item("R", "disc_closed", "accepted", "synthetic: 2025-03-12"), "patient data"),
+    (item("R", "disc_closed", "accepted", "synthetic: compare with the study of 12.03.2091"), "patient data"),
+    (item("R", "disc_closed", "accepted", "synthetic: 2091-03-12"), "patient data"),
     (item("R", "disc_closed", "accepted", "synthetic: ask someone@example.org"), "patient data"),
     (item("R", "disc_closed", "accepted", "synthetic: record 1234567"), "patient data"),
-    (item("R", "disc_closed", "accepted", "synthetic: call +380 67 123 45 67"), "patient data"),
-    ({"type": "analysis", "decision": "rejected", "comment": "synthetic: born 01/02/1980"}, "patient data"),
+    (item("R", "disc_closed", "accepted", "synthetic: call +000 00 000 00 00"), "patient data"),
+    ({"type": "analysis", "decision": "rejected", "comment": "synthetic: born 01/02/2090"}, "patient data"),
 ])
 def test_a_review_says_nothing_it_cannot(findings, event, message):
     with pytest.raises(ReviewInvalid, match=message):
@@ -200,7 +200,7 @@ def test_the_patient_data_screen_lets_clinical_comments_through():
     for text in ("synthetic: кут 35,5° на зрізі 12, зрізи 4–6", "synthetic: 1.5 mm, PD-07, RR-02", "synthetic: 2.5-3.0 мм",
                  "synthetic: index -20 %", None, ""):
         assert not looks_like_patient_data(text), text
-    for text in ("12.03.25", "03/12/2025", "2025-03-12", "a@b.org", "ID 123456", "067 123 45 67"):
+    for text in ("12.03.91", "03/12/2091", "2091-03-12", "a@b.org", "ID 123456", "000 000 00 00"):
         assert looks_like_patient_data(text), text
 
 

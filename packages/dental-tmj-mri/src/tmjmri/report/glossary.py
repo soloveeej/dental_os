@@ -32,6 +32,13 @@ QUALITY_PREFIX_RE = re.compile(r"^(r|l)_([a-z][a-z0-9_]*)$")
 USED_FOR_RE = re.compile(r"^(r|l)_([a-z][a-z0-9_]*)$")
 
 
+def _parameter_names() -> frozenset[str]:
+    """The names a "param_pending:<name>" reason may show: the parameters of the rules."""
+    from ..rules import load_rules
+
+    return frozenset(load_rules().params)
+
+
 class GlossaryError(ValueError):
     """The glossary file is malformed."""
 
@@ -206,6 +213,10 @@ class Terms:
         prefix, detail = code.split(":", 1)
         e = self.g.get(f"reason.{prefix}")
         if e is not None and "{detail}" in e.en:
+            if prefix in VERBATIM_DETAIL and detail not in _parameter_names():
+                # shown as it is only when it names a parameter: any other text would be a word
+                # nobody approved (independent review of 2026-11-18, C-17)
+                return self._miss(f"reason.{prefix}:{detail}")
             return self.t(f"reason.{prefix}", detail=detail if prefix in VERBATIM_DETAIL else self._detail(detail))
         m = QUALITY_PREFIX_RE.match(prefix)
         if m and self.g.has(f"gate.{m.group(2)}"):

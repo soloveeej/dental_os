@@ -1,0 +1,827 @@
+"""Findings of the independent review of ADR-0012 ... ADR-0024 (2026-11-18, step 7 of the audit
+of that day): one test per problem, on the property it protects. The record of the review and
+its table «problem -> test» is docs/gates/review-2026-11-18.md.
+
+SYNTHETIC data only (prompt section 14).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import nibabel as nib
+import numpy as np
+import pytest
+
+from test_datasets import _manifest, _prov, _slab, _write_manifest
+from tmjmri.datasets import cloud as CL
+from tmjmri.datasets.imageio import LPS_RAS, nifti_header_facts
+from tmjmri.datasets.importer import import_dataset
+from tmjmri.deid import face as F
+from tmjmri.ingest import classify as C
+
+
+# ------------------------------------------------------------------ A-01, A-02 / B-05: a face to the cloud folder
+def _write(path: Path, data: np.ndarray, aff_lps_mm: np.ndarray, unit: str, scale: float = 1.0,
+           nan_y: bool = False) -> None:
+    """A NIfTI as another tool writes it: sform = qform, code 1, the given unit, the transforms in
+    that unit (0.001 for metres)."""
+    ras = (LPS_RAS @ np.asarray(aff_lps_mm, float)).copy()
+    ras[:3, :] *= scale
+    if nan_y:
+        ras[1, 3] = np.nan
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img = nib.Nifti1Image(data, ras)
+    img.set_sform(ras, code=1)
+    img.set_qform(ras, code=1)
+    img.header.set_xyzt_units(unit, "sec")
+    nib.save(img, str(path))
+
+
+def _head_cohort(src: Path, unit: str, scale: float = 1.0, nan_y: bool = False) -> None:
+    """Joint slabs in mm (they give the joint reference) and one whole-head block - 180 x 200 x
+    60 mm, the face in front of y = -40 - written in the given unit."""
+    rng = np.random.default_rng(1)
+    for pid in ("A01", "A02"):
+        for side, x in (("R", -50.0), ("L", 50.0)):
+            shape, aff = _slab([x, 10.0, -20.0], [1.0 if side == "L" else -1.0, 0.2, 0.0], fov=40.0, n=6, px=0.5)
+            _write(src / "images" / f"{pid}_{side}.nii.gz", rng.integers(1, 500, size=shape).astype(np.int16), aff, "mm")
+    aff = np.diag([2.0, 2.0, 2.0, 1.0])
+    aff[:3, 3] = [-90.0, -110.0, -50.0]
+    _write(src / "images" / "A01_B.nii.gz", rng.integers(1, 500, size=(90, 100, 30)).astype(np.int16), aff, unit,
+           scale, nan_y)
+
+
+def _import_head(tmp_path: Path, name: str, **kw):
+    src = tmp_path / f"src_{name}"
+    _head_cohort(src, **kw)
+    data = _manifest("template_nifti_masks", id=f"head_{name}", status="unverified_layout")
+    del data["source"]["masks"]
+    data["source"]["path_regex"] = r"images/(?P<patient>[A-Za-z0-9]+)_(?P<side>[LRB])\.nii\.gz$"
+    data["attributes"]["side"] = {"from": "regex", "key": "side", "map": {"L": "L", "R": "R", "B": "bilateral"}}
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / f"out_{name}", **_prov(tmp_path, src))
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    (head,) = [r for r in rows if r["attributes"].get("side") == "bilateral"]
+    return res, head
+
+
+def _face_voxels_left(res, head) -> int:
+    data = np.asanyarray(nib.load(str(res.out_dir / head["outputs"][0])).dataobj)
+    return int((data[:, :40, :] != 0).sum())            # the 40 anterior rows: 80 mm in front of y = -30
+
+
+def test_a_whole_head_in_millimetres_is_defaced(tmp_path):
+    """The control of the two tests below: the same head in mm is defaced before it is written."""
+    res, head = _import_head(tmp_path, "mm", unit="mm")
+    assert not head["excluded"] and head["face"]["action"] == "deface" and _face_voxels_left(res, head) == 0
+    assert not CL._face_problems(res.out_dir)
+
+
+@pytest.mark.parametrize("unit, scale", [("meter", 0.001), ("micron", 1000.0)])
+def test_a_nifti_in_metres_or_microns_has_no_known_size(tmp_path, unit, scale):
+    """A-01: the module reads every transform as millimetres; a head in metres looked 0.2 mm wide,
+    passed the face check and reached the cloud folder. A unit other than mm is unknown, like a
+    missing one: the volume is excluded, never measured, never exported."""
+    res, head = _import_head(tmp_path, unit, unit=unit, scale=scale)
+    assert head["excluded"] == "face_not_placeable:voxel_size_unknown" and not head["outputs"]
+    path = tmp_path / f"src_{unit}" / "images" / "A01_B.nii.gz"
+    assert nifti_header_facts(path)["spacing_known"] is False
+
+
+def test_a_nifti_whose_transform_holds_nan_or_infinity_is_excluded(tmp_path):
+    """A-02 / B-05: a NaN compares false with every limit - the face check read "no face" and kept
+    the head; NaN in either transform compared as agreeing. Any non-finite number of pixdim, the
+    quaternion or either transform excludes the volume; the face check and the stops refuse it."""
+    res, head = _import_head(tmp_path, "nan", unit="mm", nan_y=True)
+    assert head["excluded"] == "transform_not_finite" and not head["outputs"]
+    assert nifti_header_facts(tmp_path / "src_nan" / "images" / "A01_B.nii.gz")["transform_finite"] is False
+    eye = np.eye(4)
+    for bad in (np.nan, np.inf, -np.inf):
+        hdr = {"pixdim": [1.0, 1.0, 1.0], "qfac": 1.0, "qform": eye, "sform": eye.copy()}
+        hdr["sform"][0, 3] = bad
+        assert C.orientation_stops(hdr) == ["transform_not_finite"]
+    ref = F.JointReference(centers={"R": np.array([-50.0, 0.0, 0.0]), "L": np.array([50.0, 0.0, 0.0])})
+    aff = np.diag([2.0, 2.0, 2.0, 1.0])
+    aff[:3, 3] = [-90.0, -110.0, -50.0]
+    assert F.face_risk((90, 100, 30), aff, ref)["risk"] == "yes"                   # the head, finite
+    aff[1, 3] = np.nan
+    assert F.face_risk((90, 100, 30), aff, ref) == {"risk": "unknown", "basis": "transform_not_finite",
+                                                     "anterior_reach_mm": None}
+
+
+# ------------------------------------------------------------------ B-01: the mask of a NIfTI source
+def _coronal_through_both_joints():
+    """A coronal slab through both joints: i to the patient's left (+x), j down, k front to back."""
+    aff = np.eye(4)
+    aff[:3, 0], aff[:3, 1], aff[:3, 2] = [1.0, 0, 0], [0, 0, -1.0], [0, 3.0, 0]
+    aff[:3, 3] = [-79.5, 2.5, 9.5]
+    return (160, 60, 6), aff
+
+
+def _bilateral_mask_cohort(src: Path, mirror_the_mask_of_a01: bool) -> None:
+    from tmjmri.datasets.imageio import save_nifti
+    from tmjmri.ingest import orientation as O
+
+    for pid in ("A01", "A02"):
+        for side, x in (("R", -50.0), ("L", 50.0)):
+            shape, aff = _slab([x, 10.0, -20.0], [1.0 if side == "L" else -1.0, 0.2, 0.0], fov=40.0, n=6, px=1.0)
+            save_nifti(src / "images" / f"{pid}_{side}.nii.gz",
+                       np.random.default_rng(3).integers(0, 500, size=shape).astype(np.int16), aff)
+            save_nifti(src / "masks" / f"{pid}_{side}.nii.gz", np.zeros(shape, dtype=np.uint8), aff)
+        shape, aff = _coronal_through_both_joints()
+        ii, jj, kk = np.meshgrid(*(np.arange(n) for n in shape), indexing="ij")
+        x_lps = aff[0, 0] * ii + aff[0, 3]
+        save_nifti(src / "images" / f"{pid}_B.nii.gz", (200 + 50 * np.sin(ii / 7.0) + 3 * jj + kk).astype(np.int16), aff)
+        mask = ((np.abs(x_lps + 50.0) < 6.0) & (np.abs(jj - 30) < 5)).astype(np.uint8)       # the RIGHT condyle
+        mpath = src / "masks" / f"{pid}_B.nii.gz"
+        save_nifti(mpath, mask, aff)
+        if pid == "A01" and mirror_the_mask_of_a01:
+            img = nib.load(str(mpath))
+            img.set_sform(LPS_RAS @ O.variant_affine(aff, shape, (0,)), code=1)   # left-right reversed; qform kept
+            nib.save(img, str(mpath))
+
+
+@pytest.mark.parametrize("mirrored", [False, True])
+def test_a_mask_whose_own_header_mirrors_is_never_used(tmp_path, mirrored):
+    """B-01: a mask was placed by its own sform and never checked: with only the mask's sform
+    mirrored, the label of the right condyle of a bilateral slab was written on the LEFT joint. A
+    mask header whose transforms mirror, turn or hold no finite number stops its item, as for an
+    image (decisions 2026-11-08, 22:05 and 23:19)."""
+    src = tmp_path / "src"
+    _bilateral_mask_cohort(src, mirrored)
+    data = _manifest("template_nifti_masks", id=f"bilateral_mask_{int(mirrored)}", status="unverified_layout")
+    data["source"]["path_regex"] = r"images/(?P<patient>[A-Za-z0-9]+)_(?P<side>[LRB])\.nii\.gz$"
+    data["attributes"]["side"] = {"from": "regex", "key": "side", "map": {"L": "L", "R": "R", "B": "bilateral"}}
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
+    private = {r.split(",")[0]: r for r in (res.private_dir / "map.csv").read_text().splitlines()[1:]}
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    (row,) = [r for r in rows if "images/A01_B.nii.gz" in private[r["item_ref"]]]
+    if mirrored:
+        assert row["excluded"] == "mask_qform_sform_mirrored" and not row["outputs"]
+        return
+    from tmjmri.datasets.imageio import nifti_affine
+
+    m = np.asanyarray(nib.load(str(res.out_dir / row["outputs"][1])).dataobj) > 0
+    a = nifti_affine(res.out_dir / row["outputs"][1])
+    xs = np.argwhere(m) @ a[:3, :3].T[:, 0] + a[0, 3]
+    assert len(xs) and xs.max() < 0                              # the right condyle: patient x < 0 (LPS)
+
+
+@pytest.mark.skipif(__import__("shutil").which("dcm2niix") is None, reason="needs the dcm2niix binary")
+@pytest.mark.parametrize("mask_header", ["image", "own_consistent_qform", "own_scanner_sform"])
+def test_a_mask_follows_the_transform_proven_for_its_image(tmp_path, mask_header):
+    """B-01 (ADR-0018, item 1: the proven transform is used for the geometry and the written
+    files): an image whose sform is turned about its centre, proven by one DICOM slice to use its
+    qform. Its mask with the image's own header is placed by the same proven transform (it was
+    written turned by 180 degrees); a mask with a consistent header of its own counts only where
+    it places its voxels by the proven transform; any other is refused."""
+    import pydicom
+    from test_decisions_1108 import _resave, _turned_180
+    from test_decisions_1109 import _distinct_cohort
+
+    src = tmp_path / "src"
+    files = _distinct_cohort(tmp_path, src)
+    (src / "slices").mkdir()
+    (src / "masks").mkdir()
+    block = (slice(4, 10), slice(6, 16), slice(1, 3))
+    labelled = {}
+    for stem in files:
+        img = nib.load(str(src / "images" / f"{stem}.nii.gz"))
+        data = np.asanyarray(img.dataobj)
+        s, q = img.header.get_sform(), img.header.get_qform()
+        mask = np.zeros(img.shape[:3], dtype=np.uint8)
+        mask[block] = 1
+        ms, mq = s, q
+        if stem == "A01_R":
+            s = _turned_180(s, about_centre_of=img.shape)
+            _resave(src / "images" / f"{stem}.nii.gz", data, s, q)
+            ms, mq = {"image": (s, q), "own_consistent_qform": (q, q), "own_scanner_sform": (s, s)}[mask_header]
+        _resave(src / "masks" / f"{stem}.nii.gz", mask, ms, mq)
+        labelled[stem] = np.sort(data[mask == 1].astype(float))
+        ds = pydicom.dcmread(files[stem][1])
+        for k in ("PatientID", "AcquisitionDate", "AcquisitionTime"):
+            if k in ds:
+                delattr(ds, k)
+        ds.save_as(src / "slices" / f"{stem}.dcm")
+    doc = _manifest("template_nifti_masks", id=f"mask_proven_{mask_header}", status="unverified_layout")
+    doc["source"]["include"] = ["images/*", "slices/*", "masks/*"]
+    doc["source"]["dicom_tags"] = {"path_regex": r"\.nii\.gz$", "replace": ".json"}
+    doc["source"]["dicom_slice"] = {"path_regex": r"^images/(.*)\.nii\.gz$", "replace": r"slices/\1.dcm"}
+    res = import_dataset(_write_manifest(tmp_path, doc), src, tmp_path / "out", **_prov(tmp_path, src))
+    private = {r.split(",")[0]: r for r in (res.private_dir / "map.csv").read_text().splitlines()[1:]}
+    rows = [json.loads(x) for x in (res.out_dir / "items.jsonl").read_text().splitlines()]
+    (row,) = [r for r in rows if "images/A01_R.nii.gz" in private[r["item_ref"]]]
+    if mask_header == "own_scanner_sform":
+        assert row["excluded"] == "mask_header_differs_from_its_proven_image"
+        return
+    assert not row["excluded"] and "qform_used_as_proven" in row["notes"]
+    out_img = np.asanyarray(nib.load(str(res.out_dir / row["outputs"][0])).dataobj)
+    out_mask = np.asanyarray(nib.load(str(res.out_dir / row["outputs"][1])).dataobj) > 0
+    assert np.array_equal(np.sort(out_img[out_mask].astype(float)), labelled["A01_R"])   # the same voxels
+
+
+# ------------------------------------------------------------------ stage R: what findings may not hold (C-01 ...)
+def _example():
+    import copy
+
+    from tmjmri import examples as EX
+
+    return copy.deepcopy(EX.build_examples()["tmj_findings"])
+
+
+def _cli(args) -> tuple[int, str]:
+    import contextlib
+    import io
+
+    from tmjmri.cli import main
+
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        rc = main(args)
+    return rc, err.getvalue()
+
+
+def _commands(tmp_path, doc) -> dict[str, int]:
+    """The exit code of every command that reads findings, on this document."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    path = tmp_path / "findings.json"
+    path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "out"
+    return {"report": _cli(["report", str(path), "--out", str(out)])[0],
+            "review-page": _cli(["review-page", str(path), "--out", str(out)])[0],
+            "review-verify": _cli(["review-verify", str(path)])[0]}
+
+
+def test_two_joints_of_one_side_are_refused_by_every_command(tmp_path):
+    """C-01: every check indexed the joints by side, so findings with two joints labelled R passed;
+    one click confirmed both and a final report showed two right joints. One joint per side."""
+    import copy
+
+    from tmjmri.report import review_errors
+
+    doc = _example()
+    left = next(j for j in doc["joints"] if j["side"] == "L")
+    left["side"] = "R"
+    assert any("2 joints labelled R" in e for e in review_errors(doc))
+    assert set(_commands(tmp_path, doc).values()) == {1} and not (tmp_path / "out").exists()
+    assert not any("labelled" in e for e in review_errors(copy.deepcopy(_example())))
+
+
+def test_a_joint_that_reads_a_series_of_the_other_side_is_refused(tmp_path):
+    """C-05 (prompt section 5): a joint R whose evidence cites a series the study lists with side
+    L is the usual way a wrong side enters; the findings are refused."""
+    from tmjmri.report import review_errors
+
+    doc = _example()
+    right = next(j for j in doc["joints"] if j["side"] == "R")
+    left_series = next(s["series_ref"] for s in doc["study"]["series_found"] if s["side"] == "L")
+    right["disc_closed"]["evidence"][0]["series_ref"] = left_series
+    assert any(f"reads series {left_series}, which the study lists with side L" in e for e in review_errors(doc))
+    assert _commands(tmp_path, doc)["report"] == 1
+
+
+def test_a_block_the_module_does_not_implement_states_no_result_and_clears_no_flag(tmp_path):
+    """C-06: a block 'not_implemented' that carried a category was printed as the system's result
+    and its planner flag read false (cleared) after a complete review."""
+    from tmjmri import assemble as A
+    from tmjmri.report import review_errors
+
+    doc = _example()
+    right = next(j for j in doc["joints"] if j["side"] == "R")
+    assert right["bone_marrow"]["status"] == "not_implemented"
+    right["bone_marrow"]["category"] = "edema"
+    assert any("bone_marrow: not implemented, but states category" in e for e in review_errors(doc))
+    doc = _example()
+    right = next(j for j in doc["joints"] if j["side"] == "R")
+    right["effusion"]["status"] = "not_implemented"
+    flags = A.flags_from_findings(doc)
+    (fr,) = [j for j in flags["joints"] if j["side"] == "R"]
+    assert fr["effusion_frank"]["value"] is None and fr["effusion_present"]["value"] is None
+
+
+def test_an_assessed_item_and_the_routing_name_their_rule(tmp_path):
+    """C-07 (ADR-0021: every reported category traceable to its rule)."""
+    from tmjmri.report import review_errors
+
+    doc = _example()
+    right = next(j for j in doc["joints"] if j["side"] == "R")
+    right["effusion"]["rule_trace"] = []
+    right["routing_trace"] = []
+    errs = review_errors(doc)
+    assert "joint R effusion: assessed without the rule that produced it" in errs
+    assert "joint R: the radiologist routing without its rule" in errs
+
+
+def test_corrections_and_contradicting_side_marks_are_refused(tmp_path):
+    """C-08: review.edits stays empty in v1 (nothing applies a correction); C-22: a side confirmed
+    and still marked unconfirmed; C-15: a comment that looks like patient data in a hand-edited
+    file is screened like on the page."""
+    from tmjmri.report import review_errors
+
+    doc = _example()
+    doc["review"]["edits"] = [{"joint": "R", "item": "effusion", "field": "larheim", "from": "marked", "to": "none"}]
+    assert any(e.startswith("review.edits") for e in review_errors(doc))
+    doc = _example()
+    right = next(j for j in doc["joints"] if j["side"] == "R")
+    right["laterality_confirmed"] = True
+    right["review_reasons"] = sorted(set(right["review_reasons"]) | {"laterality_not_confirmed"})
+    assert "joint R: the side is confirmed and still marked not confirmed" in review_errors(doc)
+    doc = _example()
+    doc["review"]["items"] = [{"joint": "R", "item": "effusion", "decision": "rejected",
+                               "comment": "synthetic: seen on 12.03.2091"}]
+    assert any("looks like patient data" in e for e in review_errors(doc))
+
+
+def test_findings_never_reviewed_hold_no_decision(tmp_path):
+    """C-03: decisions written by hand into findings that name no audit log were carried by
+    review-apply into a 'verified' review whose log held none of them. Such findings are refused
+    by every command that shows a review, and by review-apply."""
+    from test_review import NOW, every_item, review
+    from tmjmri.report import review_errors, reviewable_items
+    from tmjmri.report.review import ReviewRefused, apply_review
+
+    doc = _example()
+    doc["review"].update(status="accepted", reviewer="Dr Synthetic",
+                         items=[{"joint": j["side"], "item": i, "decision": "accepted", "comment": None}
+                                for j in doc["joints"] for i in reviewable_items(j)])
+    for j in doc["joints"]:
+        j["laterality_confirmed"] = True
+        j["review_reasons"] = sorted(set(j["review_reasons"]) - {"laterality_not_confirmed"})
+        j["needs_review"] = bool(j["review_reasons"])
+    assert review_errors(doc) == []                                  # consistent in itself
+    rc = _commands(tmp_path / "hand", doc)
+    assert rc["report"] == 5 and rc["review-page"] == 5 and rc["review-verify"] == 5
+    empty_session = review(doc)                                      # opened, saved: no decision
+    with pytest.raises(ReviewRefused, match="hold review decisions"):
+        apply_review(doc, empty_session, tmp_path / "out", review_bytes=json.dumps(empty_session).encode(), now=NOW)
+    plain = _example()
+    assert _commands(tmp_path / "plain", plain)["report"] == 0        # never reviewed and saying so: a draft
+    assert every_item                                                # (the helper the review tests use)
+
+
+def test_a_report_shows_a_review_only_when_its_audit_log_ends_with_it(tmp_path):
+    """C-02 (R24): `report` took the review fields at their word - a review pasted from other
+    findings, a value changed after the review, a log that is missing - and wrote a final report.
+    Now it verifies the audit log first, like review-verify: refused (exit 5) otherwise."""
+    from test_review import NOW, every_item, review
+    from tmjmri.report.review import apply_review
+
+    doc = _example()
+    out = tmp_path / "applied"
+    rv = review(doc, *every_item(doc))
+    apply_review(doc, rv, out, review_bytes=json.dumps(rv).encode(), now=NOW)
+    reviewed = json.loads((out / "tmj_findings.json").read_text(encoding="utf-8"))
+    path = out / "tmj_findings.json"
+    assert _cli(["report", str(path), "--out", str(tmp_path / "r1")])[0] == 0          # the log ends with it
+    changed = json.loads(path.read_text(encoding="utf-8"))
+    next(j for j in changed["joints"] if j["side"] == "R")["effusion"]["rdc_tmd"] = "absent"
+    path.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
+    rc, err = _cli(["report", str(path), "--out", str(tmp_path / "r2")])
+    assert rc == 5 and "changed after the last review" in err and not (tmp_path / "r2").exists()
+    path.write_text(json.dumps(reviewed, ensure_ascii=False), encoding="utf-8")
+    (out / "audit-log.jsonl").unlink()
+    assert _cli(["report", str(path), "--out", str(tmp_path / "r3")])[0] == 5          # the log is missing
+
+
+def test_a_rejected_analysis_loses_its_old_report_before_anything_is_written(tmp_path, monkeypatch):
+    """C-04 (ADR-0022, decision 7: a rejected analysis keeps no report): the old final report was
+    removed last, so a run stopped on the way left it next to the rejected findings. Now it goes
+    first: a failure at the first write leaves no report."""
+    from test_review import NOW, every_item, review
+    from tmjmri.report import review as RV
+    from tmjmri.report.review import apply_review
+
+    doc = _example()
+    out = tmp_path / "out"
+    rv = review(doc, *every_item(doc))
+    apply_review(doc, rv, out, review_bytes=json.dumps(rv).encode(), now=NOW)
+    assert (out / "report.uk.html").exists()
+    reviewed = json.loads((out / "tmj_findings.json").read_text(encoding="utf-8"))
+    wrong = review(reviewed, {"type": "item", "joint": "R", "item": "laterality", "decision": "rejected",
+                              "comment": "synthetic: the other joint"})
+
+    def broken(path, text):
+        raise OSError("synthetic: the disk is full")
+    monkeypatch.setattr(RV, "_write", broken)
+    with pytest.raises(OSError):
+        apply_review(reviewed, wrong, out, review_bytes=json.dumps(wrong).encode(), now=NOW)
+    assert not (out / "report.uk.html").exists() and not (out / "report.en.html").exists()
+
+
+# ------------------------------------------------------------------ key images (D-01, D-02, D-03, D-06)
+def test_a_series_that_holds_both_joints_in_one_image_gives_no_key_image():
+    """D-01: a coronal series over both joints keeps the side its name gives (inventory flag
+    both_joints_in_plane), and an axial series is never placed against the joints: the badge
+    would name one of two joints. Both are refused (exit 2), whatever their side."""
+    from test_key_images import DOWN, FRONT, _slice
+    from tmjmri.report.keyimage import SideConflict, check_side
+
+    _, geom = _slice(FRONT, DOWN, centre=(-50.0, 0.0, 0.0))
+    named_r = {"side": {"value": "R", "conflict": False}, "plane": {"label": "coronal"},
+               "qc": {"flags": ["both_joints_in_plane"]}}
+    with pytest.raises(SideConflict, match="both joints in one image"):
+        check_side(named_r, "R", (65, 65), geom)
+    for plane in ("axial", "oblique_axial", "mixed", "unknown"):
+        with pytest.raises(SideConflict, match="does not place a series of this plane"):
+            check_side({**named_r, "plane": {"label": plane}, "qc": {"flags": []}}, "R", (65, 65), geom)
+    check_side({**named_r, "plane": {"label": "coronal"}, "qc": {"flags": []}}, "R", (65, 65), geom)   # one joint
+
+
+def test_key_images_come_only_from_mr_images_without_burned_in_text(tmp_path):
+    """D-03, D-06: a CT, a secondary capture or a localizer is no MR image of the series (ADR-0023,
+    decision 8); a series that declares text burned into its pixels would carry a name or a date
+    into the report. No key image from either (exit 1)."""
+    import pydicom
+    from test_key_images import _study
+    from tmjmri.cli import main
+    from tmjmri.report.keyimage import KeyImageError, check_series
+
+    mr = {"series_ref": "se_x", "sop_class": "mr", "is_localizer": False}
+    check_series(mr, [])
+    for record, why in (({**mr, "sop_class": "other"}, "not a series of MR images"),
+                        ({**mr, "is_localizer": True}, "a localizer")):
+        with pytest.raises(KeyImageError, match=why):
+            check_series(record, [])
+    root, f, refs = _study(tmp_path)
+    for p in sorted((root / "series_003").glob("*.dcm"))[:1]:
+        ds = pydicom.dcmread(p)
+        ds.BurnedInAnnotation = "YES"
+        ds.save_as(p, enforce_file_format=True)
+    src = tmp_path / "f.json"
+    src.write_text(json.dumps(f, ensure_ascii=False), encoding="utf-8")
+    rc, err = _cli(["key-images", str(src), str(root), "--salt", "synthetic-salt", "--out", str(tmp_path / "out")])
+    assert rc == 1 and "burned into its pixels" in err and not (tmp_path / "out").exists()
+    assert main is not None
+
+
+def _png_variant(png: bytes, kind: str) -> bytes:
+    """The same RGB pixels with something a browser shows differently, or text a page must not carry."""
+    import io
+
+    from PIL import Image, PngImagePlugin
+
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    buf = io.BytesIO()
+    if kind == "text":
+        info = PngImagePlugin.PngInfo()
+        info.add_text("Comment", "SYNTHETIC^NAME 01.01.2090")
+        img.save(buf, format="PNG", pnginfo=info)
+    elif kind == "alpha":
+        rgba = img.convert("RGBA")
+        a = np.array(rgba)
+        a[:60, :60, 3] = 0                                           # the corner of the side badge transparent
+        Image.fromarray(a, "RGBA").save(buf, format="PNG")
+    elif kind == "exif_mirror":
+        exif = Image.Exif()
+        exif[0x0112] = 2                                             # orientation: mirrored left-right
+        img.save(buf, format="PNG", exif=exif.tobytes())
+    elif kind == "trailing":
+        img.save(buf, format="PNG")
+        return buf.getvalue() + b"SYNTHETIC^NAME 01.01.2090"
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("kind", ["text", "alpha", "exif_mirror", "trailing"])
+def test_a_page_embeds_the_checked_pixels_never_the_files_own_bytes(kind):
+    """D-02: the pages checked the decoded pixels but embedded the file's bytes - a mirroring
+    orientation chunk, an alpha channel over the side badge, text chunks or bytes after the end
+    reached the browser. The page embeds the checked pixels encoded again: IHDR, IDAT, IEND only."""
+    import base64
+    import re
+    import struct
+
+    from test_key_images import EXAMPLE, IMAGES
+    from tmjmri.report import report_html
+
+    name, png = next(iter(IMAGES.items()))
+    images = {**IMAGES, name: _png_variant(png, kind)}
+    page = report_html(EXAMPLE, "uk", images=images)
+    assert "SYNTHETIC^NAME" not in page and "01.01.2090" not in page
+    shown = [base64.b64decode(b) for b in re.findall(r'data:image/png;base64,([A-Za-z0-9+/=]+)', page)]
+    assert len(shown) == len(IMAGES)
+    for data in shown:
+        chunks, i = [], 8
+        while i < len(data):
+            n, kind_ = struct.unpack(">I4s", data[i:i + 8])
+            chunks.append(kind_.decode())
+            i += 12 + n
+        assert set(chunks) == {"IHDR", "IDAT", "IEND"} and chunks[-1] == "IEND" and i == len(data)
+
+
+# ------------------------------------------------------------------ B-02, B-03: series the reads do not name
+def test_a_failing_series_takes_the_reads_that_cannot_name_their_series():
+    """B-02: effusion, marrow and bone reads name no series; a T2 series whose landmarks show a
+    turn (or whose group mismatches) left them assessed. A series the joint lists - its landmarks
+    or its pairs - is a series a read comes from: its failure takes those reads (assumption 38)."""
+    import copy
+
+    from tmjmri import assemble as A
+    from tmjmri import examples as EX
+    from tmjmri.rules import load_rules
+
+    rules = load_rules()
+    plain = A.assemble_joint(EX.synthetic_ddwr_right(), rules)
+    assert plain["effusion"]["status"] == "assessed"
+    j = EX.synthetic_ddwr_right()
+    lm = copy.deepcopy(j.series_landmarks[0])
+    roof, centre, apex = lm.fossa_roof_lps_mm, lm.condyle_centre_lps_mm, lm.eminence_apex_lps_mm
+    t2 = A.SeriesLandmarks("se_7272727272a2", fossa_roof_lps_mm=[roof[0], roof[1], 2 * centre[2] - roof[2]],
+                           condyle_centre_lps_mm=centre, eminence_apex_lps_mm=apex)         # the roof below the centre
+    j.series_landmarks = [*j.series_landmarks, t2]
+    out = A.assemble_joint(j, rules)
+    assert out["effusion"]["status"] != "assessed" and out["osseous"]["status"] != "assessed"
+    assert len(out["disc_closed"]["per_slice"]) == len(plain["disc_closed"]["per_slice"])    # the slices stay
+    assert "series_not_processed:orientation_contradicts_anatomy" in out["limitations"]
+
+
+def test_a_mismatch_found_through_one_joint_stops_the_series_for_both():
+    """B-03: the group of the cross-series check was formed from the pairs one joint recorded; a
+    bilateral series stopped for the left joint was read for the right one. assemble_joints
+    gives every joint the pairs of the whole study."""
+    from test_decisions_1110 import ALL, ML, OPEN
+    from tmjmri import assemble as A
+    from tmjmri import examples as EX
+    from tmjmri.rules import load_rules
+
+    rules = load_rules()
+    right = EX.synthetic_ddwr_right()
+    left = EX.synthetic_ddwor_left()
+    right.series_pair_checks = [c for c in right.series_pair_checks if (c.series_ref, c.partner_ref) != (OPEN, ML)]
+    left.series_pair_checks = [*left.series_pair_checks,                     # recorded through the left joint
+                               A.SeriesPairCheck(OPEN, ML, True, "open", "closed", False, 12000, True, 1.21, ALL)]
+    alone = A.assemble_joint(right, rules)
+    assert alone["disc_open"]["per_slice"]                                   # per joint: nothing stopped it
+    r_out, l_out = A.assemble_joints([right, left], rules)
+    assert r_out["disc_open"]["per_slice"] == [] and r_out["disc_closed"]["per_slice"] == []
+    assert "series_not_processed:cross_series_mismatch" in r_out["limitations"]
+
+
+# ------------------------------------------------------------------ A-03, A-04, A-05: the safety gate's evidence
+def _card(ref_list):
+    return {"schema_version": "0.3.0", "model": {"name": "disc_position", "version": "0.0.1"},
+            "code": {"git_sha": "b" * 40, "git_dirty": False}, "datasets": ref_list,
+            "intended_use": "research_use_only", "outputs": ["disc_position"]}
+
+
+def _patients(n, misses=0):
+    return [(f"p{i}", "ddwor", "ddwor") for i in range(n - misses)] + [(f"m{i}", "ddwor", "ddwr") for i in range(misses)]
+
+
+def test_what_the_safety_gate_reads_from_a_data_card_is_hashed_with_the_dataset(tmp_path):
+    """A-03: the gate reads the reference standard and the eligibility for acceptance from
+    data_card.json, which no hash covered: a single-reader dataset edited to «consensus» passed.
+    Both are part of provenance.json (hashed): the edit breaks the verification."""
+    from test_decisions_1106 import _joint_label_dataset
+    from tmjmri import validation as V
+    from tmjmri.datasets.integrity import DatasetIntegrityError, dataset_reference, verify_dataset, verify_model_card
+
+    res = _joint_label_dataset(tmp_path, 59, "single_reader")
+    verify_dataset(res.out_dir)
+    ref = dataset_reference(res.out_dir, ["train", "external_test"])
+    path = res.out_dir / "data_card.json"
+    card = json.loads(path.read_text(encoding="utf-8"))
+    for edit in (lambda c: c["labels"].update(reference_standard="consensus"),
+                 lambda c: c["acceptance"].update(eligible=not c["acceptance"]["eligible"])):
+        changed = json.loads(json.dumps(card))
+        edit(changed)
+        path.write_text(json.dumps(changed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        with pytest.raises(DatasetIntegrityError, match="disagrees with provenance"):
+            verify_dataset(res.out_dir)
+        with pytest.raises(DatasetIntegrityError):
+            verify_model_card({**_card([ref]), "safety": {V.METRIC_KEY: V.ddwor_safety(
+                _patients(59), datasets=[ref["dataset_sha256"]])}}, [res.out_dir])
+    path.write_text(json.dumps(card, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    verify_dataset(res.out_dir)
+
+
+def test_the_external_test_is_never_a_share_of_the_training_centres():
+    """A-04 (decision 2026-11-03, item 9): the external test is a held-out centre or scanner; as a
+    ratio it was a hash share of the same centres and its metric was accepted."""
+    from tmjmri.datasets import splits as SP
+    from tmjmri.schemas import validation_errors
+
+    with pytest.raises(ValueError, match="only train, val and test"):
+        SP.assign({"a": {"center": "A"}}, seed="s", ratios={"train": 0.5, "external_test": 0.5})
+    data = _manifest("template_dicom_cohort", id="ratio_external")
+    data["splits"]["ratios"] = {"train": 0.5, "external_test": 0.5}
+    assert any("ratios" in e for e in validation_errors("dataset_manifest", data))
+    data["splits"]["ratios"] = {"train": 0.7, "val": 0.15, "test": 0.15}
+    assert not [e for e in validation_errors("dataset_manifest", data) if "ratios" in e]
+
+
+def test_the_safety_metric_counts_every_external_test_the_card_uses(tmp_path):
+    """A-05 (decision 2026-11-05, item 4: an evaluation on a subset is refused): a card that uses
+    two external tests may not name only the one without misses."""
+    from test_decisions_1106 import _joint_label_dataset
+    from tmjmri import validation as V
+    from tmjmri.datasets.integrity import DatasetIntegrityError, dataset_reference, verify_model_card
+
+    a = _joint_label_dataset(tmp_path / "a", 59, "consensus")
+    b = _joint_label_dataset(tmp_path / "b", 60, "consensus")                 # another dataset (other content)
+    ra = dataset_reference(a.out_dir, ["train", "external_test"])
+    rb = dataset_reference(b.out_dir, ["train", "external_test"])
+    assert ra["dataset_sha256"] != rb["dataset_sha256"]
+    one = {**_card([ra, rb]), "safety": {V.METRIC_KEY: V.ddwor_safety(_patients(59), datasets=[ra["dataset_sha256"]])}}
+    with pytest.raises(DatasetIntegrityError, match="every external test the card lists"):
+        verify_model_card(one, [a.out_dir, b.out_dir])
+    assert verify_model_card({**_card([ra]), "safety": one["safety"]}, [a.out_dir])
+
+
+# ------------------------------------------------------------------ guarantees no test held (B-08, D-05, C-21)
+def test_the_clinicians_limits_are_inclusive_at_their_exact_value():
+    """B-08: «≥ 3 mm» of the anatomical check and «≥ 0,10» of the cross-series margin hold at the
+    value itself; the earlier tests used values whose binary form lay above the limit."""
+    from tmjmri.ingest import orientation as O
+    from tmjmri.rules import geometry as G
+
+    roof, centre = np.array([0.0, 0.0, 0.0]), np.array([0.0, 0.0, -3.0])          # exactly 3 mm below
+    apex = roof + 3.0 * np.asarray(G.ANTERIOR_LPS, dtype=float)                    # exactly 3 mm in front
+    assert G.orientation_conditions(roof, centre, apex) == {"fossa_roof_above_condyle_centre": True,
+                                                            "eminence_apex_anterior_to_roof": True}
+    assert G.orientation_conditions(roof, centre + [0, 0, 1e-6], apex - 1e-6 * np.asarray(G.ANTERIOR_LPS)) == {
+        "fossa_roof_above_condyle_centre": False, "eminence_apex_anterior_to_roof": False}
+    variants = {name: 1.2 for name in O.FALSE_VARIANTS}
+    margin = O.pair_margin(1.5, variants)
+    assert O.pair_status(1.5, variants, 6000, True, margin, 5000) == "match"     # the margin equal to the limit
+    assert O.pair_status(1.5, variants, 6000, True, margin + 1e-12, 5000) == "mismatch"
+    assert O.pair_status(1.5, variants, 5000, True, 0.1, 5000) == "match"       # the overlap equal to its limit
+
+
+@pytest.mark.parametrize("spacing", [(0.5, 0.6), (0.6, 0.5)])
+@pytest.mark.parametrize("transposed", [False, True])
+def test_a_point_lands_on_its_voxel_with_non_square_pixels(spacing, transposed):
+    """D-05: the order of the two PixelSpacing values (between rows, between columns) was held by
+    no test - every test slice had square pixels. A patient point maps to the row and column of
+    the voxel it lies in, and back, for both orders and both storages."""
+    from tmjmri.report.keyimage import SliceGeometry
+
+    row_dir, col_dir = (np.array([0.0, -1.0, 0.0]), np.array([0.0, 0.0, -1.0]))
+    if transposed:
+        row_dir, col_dir = col_dir, row_dir
+    ipp = np.array([-50.0, 10.0, 20.0])
+    geom = SliceGeometry(ipp=ipp, row_dir=row_dir, col_dir=col_dir, spacing=spacing, plane_tolerance_mm=1.5)
+    for r, c in ((0, 0), (7, 3), (40, 61)):
+        point = ipp + col_dir * r * spacing[0] + row_dir * c * spacing[1]
+        rr, cc, d = geom.to_pixel(point)
+        assert (rr, cc) == pytest.approx((r, c)) and d == pytest.approx(0.0)
+
+
+def test_the_alternative_text_of_a_key_image_is_escaped():
+    """C-21: the alternative text of a key image carries the free series_ref; with its escape
+    removed no test failed."""
+    import copy
+
+    from test_key_images import EXAMPLE, IMAGES
+    from tmjmri.report import report_html
+
+    doc = copy.deepcopy(EXAMPLE)
+    hostile = 'se_x" onerror="alert(1)'
+    for j in doc["joints"]:
+        for ev in j["disc_closed"]["evidence"]:
+            if ev.get("image_ref"):
+                ev["series_ref"] = hostile
+    page = report_html(doc, "uk", images=IMAGES)
+    assert hostile not in page and 'onerror="' not in page and "se_x&quot; onerror=&quot;alert(1)" in page
+
+
+# ------------------------------------------------------------------ minor findings fixed in the same pass
+def test_a_pending_parameter_reason_shows_only_a_parameter_name(tmp_path):
+    """C-17: «param_pending:<anything>» printed its detail verbatim - a word nobody approved."""
+    doc = _example()
+    doc["joints"][0]["limitations"].append("param_pending:the_patient_is_healthy")
+    assert _commands(tmp_path / "bad", doc)["report"] == 6
+    doc = _example()
+    doc["joints"][0]["limitations"].append("param_pending:pb_anterior_limit_deg")      # a parameter of the rules
+    assert _commands(tmp_path / "good", doc)["report"] == 0
+
+
+def test_findings_read_with_a_message_and_never_as_nan(tmp_path):
+    """C-18, C-20: NaN or Infinity is no JSON number (Python's reader took them and the pages
+    showed «nan»); a file that is not JSON, not text or a folder gets a message, not a traceback."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(_example(), ensure_ascii=False)
+    for name, body in (("nan.json", text.replace('"confidence": null', '"confidence": NaN', 1)),
+                       ("inf.json", text.replace('"confidence": null', '"confidence": Infinity', 1)),
+                       ("broken.json", text[:200])):
+        assert body != text
+        (tmp_path / name).write_text(body, encoding="utf-8")
+        rc, err = _cli(["report", str(tmp_path / name), "--out", str(tmp_path / "o")])
+        assert rc == 1 and "Traceback" not in err and err.startswith("not read:")
+    (tmp_path / "latin1.json").write_bytes("{\"x\": \"\xe9\"}".encode("latin-1"))
+    assert _cli(["report", str(tmp_path / "latin1.json"), "--out", str(tmp_path / "o")])[0] == 1
+    from test_review import NOW, every_item, review
+    from tmjmri.report.review import apply_review
+
+    doc = _example()
+    rv = review(doc, *every_item(doc))
+    apply_review(doc, rv, tmp_path / "applied", review_bytes=json.dumps(rv).encode(), now=NOW)
+    (tmp_path / "folder").mkdir()
+    for log in (tmp_path / "folder", tmp_path / "latin1.json"):          # a folder; a file that is not text
+        rc, err = _cli(["review-verify", str(tmp_path / "applied" / "tmj_findings.json"), "--log", str(log)])
+        assert rc == 5 and "cannot be read" in err
+
+
+def test_a_name_is_carried_only_by_the_reviewer_event():
+    """C-16: a name on an «opened» event went verbatim into the audit log."""
+    from test_review import review
+    from tmjmri.report.review import ReviewInvalid, derive_review
+
+    doc = _example()
+    rv = review(doc)
+    rv["events"][0]["name"] = "synthetic 12.03.2091"
+    with pytest.raises(ReviewInvalid, match="only a reviewer event carries a name"):
+        derive_review(doc, rv)
+    rv = review(doc, {"type": "reviewer", "name": "Dr Synthetic 12.03.2091"})
+    with pytest.raises(ReviewInvalid, match="reviewer's name looks like patient data"):
+        derive_review(doc, rv)
+
+
+def test_the_comment_screen_reads_alike_in_python_and_in_the_browser():
+    """C-14: «\\s» is not the same class in Python and in JavaScript (U+FEFF): a comment the page
+    let through was refused by review-apply and the session was lost. The patterns name their
+    characters."""
+    from tmjmri.report.review_page import PHI_PATTERNS, looks_like_patient_data
+
+    assert not any("\\s" in p.pattern for p in PHI_PATTERNS)
+    assert looks_like_patient_data("synthetic: x﻿@example.org")
+
+
+def test_the_concentric_limit_holds_at_twelve_percent():
+    """C-11 (section 4.11: concentric within ±12 %): 3.3 and 4.2 mm give 12.000000000000005 in
+    binary and read «anterior»."""
+    from tmjmri.rules import criteria as K
+    from tmjmri.rules import load_rules
+
+    rules = load_rules()
+    assert K.pullinger(4.2, 3.3, rules)[1] == "concentric" and K.pullinger(3.3, 4.2, rules)[1] == "concentric"
+    assert K.pullinger(4.2, 3.29, rules)[1] == "anterior" and K.pullinger(3.29, 4.2, rules)[1] == "posterior"
+
+
+def test_eligibility_and_landmarks_are_read_strictly():
+    """B-10: the text "false" counted as eligible, and so did a joint with an exclusion; B-11: an
+    apex at minus infinity passed the anatomical check and a NaN overlap crashed the assembler."""
+    from tmjmri import validation as V
+    from tmjmri.ingest import orientation as O
+    from tmjmri.rules import geometry as G
+
+    assert V.eligible_for_acceptance({"acceptance_eligible": True, "acceptance_exclusions": []})
+    for joint in ({"acceptance_eligible": "false"}, {"acceptance_eligible": 1},
+                  {"acceptance_eligible": True, "acceptance_exclusions": ["aspect_assumed_square"]}):
+        assert not V.eligible_for_acceptance(joint)
+    roof, centre = [0.0, 0.0, 0.0], [0.0, 0.0, -5.0]
+    for apex in ([0.0, -np.inf, 0.0], [np.nan, -5.0, 0.0]):
+        assert G.orientation_conditions(roof, centre, apex)["eminence_apex_anterior_to_roof"] is None
+    variants = {name: 1.2 for name in O.FALSE_VARIANTS}
+    assert O.pair_status(1.5, variants, float("nan"), True, 0.1, 5000) == "not_performed"
+    pairs = [{"series_ref": "a", "partner_ref": "b", "same_frame_of_reference": True, "overlap_voxels": float("nan"),
+              "landmark_in_overlap": True, "own": 1.5, "variants": variants}]
+    assert O.group_status(pairs, 0.1, 5000) == {"a": "without_partner", "b": "without_partner"}
+
+
+@pytest.mark.parametrize("bad", [0.0, -0.5, float("nan"), float("inf"), True])
+def test_the_assembler_reads_a_bad_pixel_size_as_unknown(bad):
+    """A-15 (decision 2026-11-06, item 1: a pixel size is unknown, never assumed): only None was
+    unknown; 0, a negative, NaN, infinity or True gave a category."""
+    from tmjmri import assemble as A
+    from tmjmri import examples as EX
+    from tmjmri.rules import load_rules
+
+    rules = load_rules()
+    unknown = EX.synthetic_ddwr_right()
+    unknown.open_pixel_spacing_mm = None
+    bad_one = EX.synthetic_ddwr_right()
+    bad_one.open_pixel_spacing_mm = bad
+    assert A.assemble_joint(bad_one, rules)["condyle_mobility"] == A.assemble_joint(unknown, rules)["condyle_mobility"]
+
+
+def test_a_pixel_size_of_zero_or_less_is_missing_at_the_gate():
+    """A-09: PixelSpacing 0\\0 passed the 0.7 mm gate (0 <= 0.7); a negative or an infinite one
+    was a size too."""
+    from tmjmri.ingest import gates as G
+
+    base = {"slice_thickness_mm": 3.0, "n_slices": 7, "fov_mm": None}
+    for ps in ([0.0, 0.0], [-0.5, 0.5], [float("inf"), float("inf")], [float("nan"), 0.5]):
+        failed, _ = G.series_gates({**base, "pixel_spacing_mm": ps}, {"agreement": "agree"},
+                                   {"label": "oblique_sagittal"}, [], "siemens")
+        assert failed == ["pixel_spacing_missing"], ps
+
+
+def test_a_manifest_number_that_is_not_finite_is_refused():
+    """A-12 / B-09: YAML .nan passed the schema's minimum and skipped the 0.7 mm rule."""
+    from tmjmri.datasets.manifest import manifest_errors
+
+    data = _manifest("template_dicom_cohort", id="nan_number")
+    data["splits"]["ratios"]["train"] = float("nan")
+    assert "splits/ratios/train: a number that is not finite" in manifest_errors(data)
+
+
+def test_two_centres_of_one_side_more_than_20_mm_apart_give_no_joint_reference():
+    """A-07: the documents say «more than 20 mm apart»; the code compared each centre with their
+    mean, which let two centres 40 mm apart through."""
+    def items(dy):
+        return [{"side": "R", "plane": "sagittal", "center_lps_mm": [-50.0, 0.0, 0.0]},
+                {"side": "R", "plane": "oblique_sagittal", "center_lps_mm": [-50.0, dy, 0.0]}]
+
+    assert F.joint_reference(items(19.0)) is not None
+    assert F.joint_reference(items(21.0)) is None and F.joint_reference(items(39.0)) is None

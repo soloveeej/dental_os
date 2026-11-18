@@ -211,7 +211,9 @@ def pullinger(posterior_mm: float | None, anterior_mm: float | None, rules: Rule
     total = posterior_mm + anterior_mm
     if total <= 0:
         return None, "not_assessable"
-    index = (posterior_mm - anterior_mm) / total * 100.0
+    # rounded before the comparison: 3.3 and 4.2 mm give 12.000000000000005 in binary, which read
+    # as "anterior" although the index is 12 % (independent review of 2026-11-18, C-11)
+    index = round((posterior_mm - anterior_mm) / total * 100.0, 9)
     limit = rules.param("pullinger_concentric_limit_pct")
     if index > limit:
         return index, "anterior"

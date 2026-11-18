@@ -109,12 +109,37 @@ def cmd_examples(args) -> int:
     return 0
 
 
+def _no_constant(name: str):
+    raise ValueError(f"the file holds {name}, which is not a number of JSON")
+
+
+def _load_json(path) -> object:
+    """A JSON document, or ValueError with a message: not a file, not UTF-8, not JSON, or NaN /
+    Infinity, which Python's reader would take (independent review of 2026-11-18, C-18, C-20: an
+    unknown value must read as unknown, and a bad file gets a message, not a traceback). The
+    message never quotes the file's content."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("the file is not UTF-8 text") from None
+    except OSError as exc:
+        raise ValueError(f"the file cannot be read ({type(exc).__name__})") from None
+    try:
+        return json.loads(text, parse_constant=_no_constant)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"the file is not JSON (line {exc.lineno}, column {exc.colno})") from None
+
+
 def _read_findings(path) -> tuple[dict | None, int]:
     """The findings if they match the schema and their review does not contradict itself."""
     from .report import review_errors
     from .schemas import validation_errors
 
-    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        doc = _load_json(path)
+    except ValueError as exc:
+        print(f"not read: {exc}", file=sys.stderr)
+        return None, 1
     errs = validation_errors("findings", doc, values=False)    # the place and the rule, never the value
     if not errs:
         errs = review_errors(doc)
@@ -132,6 +157,21 @@ def _images(args, doc) -> dict:
     return load_images(doc, folder)
 
 
+def _review_evidence(args, doc) -> str | None:
+    """Why the review the findings hold cannot be shown (review of 2026-11-18, C-02, C-03): no
+    audit log ends with them, or they hold decisions no log recorded; None when it can."""
+    from .report.review import AUDIT_LOG, ReviewRefused, check_review_evidence
+
+    audit = doc["review"].get("audit")
+    named = audit.get("log") if isinstance(audit, dict) else None
+    log = Path(args.log) if getattr(args, "log", None) else Path(args.findings).parent / (named or AUDIT_LOG)
+    try:
+        check_review_evidence(doc, log)
+    except ReviewRefused as exc:
+        return str(exc)
+    return None
+
+
 def cmd_report(args) -> int:
     """Stage R (ADR-0020): report.uk.html, report.en.html and the findings with report_text."""
     from .report import GlossaryGap, ReportRefused, write_report
@@ -141,6 +181,10 @@ def cmd_report(args) -> int:
     doc, code = _read_findings(args.findings)
     if doc is None:
         return code
+    why = _review_evidence(args, doc)
+    if why:
+        print(f"not written: the review is not verified: {why}", file=sys.stderr)
+        return 5
     try:
         paths = write_report(doc, args.out, images=_images(args, doc))
     except ReportRefused as exc:
@@ -164,6 +208,10 @@ def cmd_review_page(args) -> int:
     doc, code = _read_findings(args.findings)
     if doc is None:
         return code
+    why = _review_evidence(args, doc)
+    if why:
+        print(f"not written: the review is not verified: {why}", file=sys.stderr)
+        return 5
     try:
         page = build_review_page(doc, args.lang, images=_images(args, doc))
     except GlossaryGap as exc:
@@ -184,10 +232,10 @@ def cmd_review_apply(args) -> int:
 
     if _refuse_cloud("tmjmri review-apply", args.out):
         return 5
-    findings = json.loads(Path(args.findings).read_text(encoding="utf-8"))
-    raw = Path(args.review).read_bytes()
     try:
-        review = json.loads(raw.decode("utf-8"))
+        findings = _load_json(args.findings)
+        raw = Path(args.review).read_bytes()
+        review = json.loads(raw.decode("utf-8"), parse_constant=_no_constant)
         if not isinstance(findings, dict) or not isinstance(findings.get("review"), dict):
             raise ReviewInvalid("not a findings document")
         if _refuse_cloud("tmjmri review-apply", log_path_for(findings, args.out, args.log)):
@@ -196,6 +244,9 @@ def cmd_review_apply(args) -> int:
                             images=_images(args, findings))
     except (ReviewInvalid, ValueError) as exc:
         print(f"not applied: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:                               # the review file cannot be read (C-20)
+        print(f"not applied: a file cannot be read ({type(exc).__name__})", file=sys.stderr)
         return 1
     except ReviewRefused as exc:
         print(f"not applied: {exc}", file=sys.stderr)
@@ -226,6 +277,9 @@ def cmd_review_verify(args) -> int:
         head = verify_review(doc, log)
     except ReviewRefused as exc:
         print(f"not verified: {exc}", file=sys.stderr)
+        return 5
+    except (OSError, UnicodeDecodeError) as exc:       # a folder or a file that is not text (C-20)
+        print(f"not verified: the audit log cannot be read ({type(exc).__name__})", file=sys.stderr)
         return 5
     print(f"audit log intact: {len(read_audit_log(log).lines)} entries, ends with these findings (head {head[:12]}…)")
     return 0
@@ -514,6 +568,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("findings")
     s.add_argument("--out", required=True)
     s.add_argument("--images", help="the key images (default: the images folder next to the findings)")
+    s.add_argument("--log", help="the audit log of reviewed findings (default: the one they name, next to them); a "
+                                 "review no log ends with is refused (exit 5)")
     s.set_defaults(func=cmd_report)
 
     s = sub.add_parser("key-images", help="the key image of every key slice: the slice on its own pixels with its "
@@ -534,6 +590,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--out", required=True)
     s.add_argument("--lang", choices=["uk", "en"], default="uk")
     s.add_argument("--images", help="the key images (default: the images folder next to the findings)")
+    s.add_argument("--log", help="the audit log of reviewed findings (default: the one they name, next to them)")
     s.set_defaults(func=cmd_review_page)
 
     s = sub.add_parser("review-apply", help="apply a review saved on the review page: the findings, flags and report "

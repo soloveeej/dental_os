@@ -608,12 +608,9 @@ def test_the_report_shows_each_image_in_its_row_or_says_why_not():
 
 def test_a_missing_imaging_library_is_not_a_changed_image(monkeypatch):
     """Without Pillow the images cannot be checked: an installation error, never «changed»."""
-    import tmjmri.report.keyimage as KI
+    import sys
 
-    def no_pillow(data):
-        raise ImportError("No module named 'PIL'")
-
-    monkeypatch.setattr(KI, "png_content_sha256", no_pillow)
+    monkeypatch.setitem(sys.modules, "PIL", None)                   # import PIL now raises ImportError
     with pytest.raises(ImportError):
         report_html(EXAMPLE, "uk", images=IMAGES)
 

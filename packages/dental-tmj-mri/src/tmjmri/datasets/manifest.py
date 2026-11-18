@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from dataclasses import dataclass
 from importlib import resources
@@ -141,8 +142,21 @@ def _semantic_errors(d: dict[str, Any]) -> list[str]:
     return errs
 
 
+def _non_finite(node: Any, where: str = "") -> list[str]:
+    """Places that hold a number that is not finite (YAML .nan, .inf): the schema's minimum lets
+    NaN through, and a NaN pixel size skipped the 0.7 mm rule (independent review of
+    2026-11-18, A-12 / B-09)."""
+    if isinstance(node, float) and not math.isfinite(node):
+        return [f"{where or '<root>'}: a number that is not finite"]
+    if isinstance(node, dict):
+        return [e for k, v in node.items() for e in _non_finite(v, f"{where}/{k}" if where else str(k))]
+    if isinstance(node, list):
+        return [e for i, v in enumerate(node) for e in _non_finite(v, f"{where}/{i}")]
+    return []
+
+
 def manifest_errors(data: Any) -> list[str]:
-    errs = validation_errors("dataset_manifest", data)
+    errs = _non_finite(data) + validation_errors("dataset_manifest", data)
     if errs or not isinstance(data, dict):
         return errs
     return _semantic_errors(data)

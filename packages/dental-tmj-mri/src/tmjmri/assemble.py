@@ -15,6 +15,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from . import (DISCLAIMER_EN, DISCLAIMER_UK, INTENDED_USE, LATERALITY_NOTICE_EN, LATERALITY_NOTICE_UK, OUT_OF_SCOPE_EN,
                OUT_OF_SCOPE_UK, __version__)
 from .rules import RuleSet
@@ -171,6 +173,10 @@ class JointInput:
     # series of it (decision 2026-11-10, item 1): the series so proven
     series_pair_checks: list[SeriesPairCheck] = field(default_factory=list)
     pixel_proven_series: list[str] = field(default_factory=list)
+    # the pairs the other joints of the study recorded (``assemble_joints`` fills it): a frame of
+    # reference is one group for the whole study, so a mismatch found through one joint stops a
+    # series that both joints read (independent review of 2026-11-18, B-03)
+    study_pair_checks: list[SeriesPairCheck] = field(default_factory=list)
 
 
 def clinical_context_from_input(doc: dict[str, Any], side: str | None = None) -> ClinicalContext | None:
@@ -325,10 +331,11 @@ def orientation_failures(j: JointInput, rules: RuleSet) -> tuple[dict[str | None
         return orientation.pair_status(c.similarity_own, c.similarity_variants, c.overlap_voxels,
                                        c.landmark_in_overlap, margin_min, overlap_min)
 
+    pairs = {(c.series_ref, c.partner_ref): c for c in [*j.study_pair_checks, *j.series_pair_checks]}
     groups = orientation.group_status(
         [{"series_ref": c.series_ref, "partner_ref": c.partner_ref, "same_frame_of_reference": c.same_frame_of_reference,
           "overlap_voxels": c.overlap_voxels, "landmark_in_overlap": c.landmark_in_overlap,
-          "own": c.similarity_own, "variants": c.similarity_variants} for c in j.series_pair_checks],
+          "own": c.similarity_own, "variants": c.similarity_variants} for c in pairs.values()],
         margin_min, overlap_min)
     second_way = {c.series_ref for c in j.series_pair_checks
                   if c.partner_ref in complete and c.partner_ref != c.series_ref and c.same_frame_of_reference
@@ -346,7 +353,27 @@ def orientation_failures(j: JointInput, rules: RuleSet) -> tuple[dict[str | None
             out[ref] = [NOT_CHECKED]
         elif groups.get(ref, "without_partner") == "without_partner":
             unpartnered.add(ref)
+    # a series of this joint that no slice names - its landmarks or its pairs are given, so a read
+    # comes from it (effusion, marrow, bone, joint spaces cannot say which) - stops too when its
+    # check fails: those reads go with it (independent review of 2026-11-18, B-02; assumption 38)
+    own = {s.series_ref for s in j.series_landmarks} | {c.series_ref for c in j.series_pair_checks}
+    for ref in sorted(r for r in own - needed if r is not None):
+        if ref in violated:
+            out[ref] = violated[ref]
+        elif groups.get(ref) == "mismatch" and ref not in proven:
+            out[ref] = [CROSS_SERIES_MISMATCH]
     return out, unpartnered
+
+
+def assemble_joints(inputs: list[JointInput], rules: RuleSet) -> list[dict[str, Any]]:
+    """Every joint of one study: the cross-series pairs recorded through any joint are one set
+    for the study (a frame of reference is one group, both joints included; decision 2026-11-10,
+    item 1), and so are the series a DICOM slice proved (independent review of 2026-11-18, B-03:
+    pairs recorded per joint stopped a bilateral series for one joint and read it for the
+    other). Use it instead of ``assemble_joint`` per joint."""
+    pairs = [c for j in inputs for c in j.series_pair_checks]
+    proven = sorted({r for j in inputs for r in j.pixel_proven_series})
+    return [assemble_joint(replace(j, study_pair_checks=pairs, pixel_proven_series=proven), rules) for j in inputs]
 
 
 def without_series(j: JointInput, failed: set[str | None]) -> JointInput:
@@ -375,7 +402,17 @@ def without_series(j: JointInput, failed: set[str | None]) -> JointInput:
         **joint_level)
 
 
+def _pixel_size(v: Any) -> float | None:
+    """A pixel size is a positive finite number, else unknown - never 0, a negative, NaN,
+    infinity or a boolean (decision 2026-11-06, item 1; independent review of 2026-11-18, A-15)."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v) or v <= 0:
+        return None
+    return float(v)
+
+
 def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
+    j = replace(j, closed_pixel_spacing_mm=_pixel_size(j.closed_pixel_spacing_mm),
+                open_pixel_spacing_mm=_pixel_size(j.open_pixel_spacing_mm))
     review: list[str] = []
     limitations: list[str] = ["red_flags_not_assessed"]
     if not j.laterality_confirmed:
@@ -921,11 +958,15 @@ def flags_from_findings(findings: dict[str, Any], now: _dt.datetime | None = Non
             djd = True if os_["djd_category"] == "djd" else (False if cbct_like and os_["djd_category"] == "normal" else None)
             resorption = True if "condylar_resorption" in types else (False if cbct_like else None)
             obasis = basis
+        if j["disc_closed"]["status"] != "assessed":
+            ddwor = None                    # a block not assessed clears nothing (review 2026-11-18, C-06)
         eff = j["effusion"]
         efr = {"frank": True, "absent": False, "slight": False}.get(eff["rdc_tmd"])
         # the operational criterion of effusion_present is table 2 of Ahmad & Schiffman 2016
         # (decision 2026-11-03, item 0); effusion_frank stays the RDC/TMD grade
         epr = {"present": True, "absent": False}.get(eff["binary"])
+        if eff["status"] != "assessed":
+            efr = epr = None
         side = j["side"]
         joints.append({
             "side": side,

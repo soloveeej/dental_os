@@ -309,14 +309,20 @@ both in the definition of the parameter (`src/tmjmri/rules/tmj_rules.yaml`) and 
     candidates are not all computed is not made; an own transform with no gain over
     independence over a sufficient overlap is a mismatch; both directions of a pair are
     compared, each its own comparison; a series is partnered by any matched pair, either
-    direction; the caller records every ordered pair of each group, both joints included;
+    direction; the caller records every ordered pair of each group, both joints included
+    (since 2026-11-18 the pairs recorded through any joint are one set for the study,
+    `assemble.assemble_joints`: the review found a series stopped for one joint and read for
+    the other, B-03);
     the second way through the anatomical check needs a matched pair; a joint is excluded from
     acceptance when a read comes from a series without a partner, as when it comes from a 2D
     export; the calibration keeps thresholds above 0 (at 0 an own transform that does not lead
     would pass) and proposes the middle of the separating interval; a read that
     names no series is not used; when a named series is not processed, its slices, the millimetres of its
     mouth state and what compares the two states go, and so do the reads that do not say
-    their series (effusion, marrow, bone, joint spaces: the most cautious reading); the
+    their series (effusion, marrow, bone, joint spaces: the most cautious reading) - since
+    2026-11-18 also when the failing series is named only by the joint's landmarks or pairs
+    and by no slice: the joint lists the series its reads come from, and the reads that cannot
+    say their series may come from it (independent review of 2026-11-18, B-02); the
     mediolateral component needs its coronal series named and passing; the check runs in the
     assembler on the landmarks and comparisons that stage (а) gives per series
     (`rules/geometry.py` `orientation_conditions`, `orientation_check`, `ORIENTATION_MARGIN_MM`;

@@ -155,6 +155,11 @@ def _bind_safety_metric(card: dict[str, Any], folders: dict[str, Path]) -> None:
     listed = {e["dataset_sha256"] for e in card["datasets"] if "external_test" in e.get("splits", [])}
     if not named <= listed:
         raise DatasetIntegrityError("safety metric: a dataset it names is not listed in the card with its external_test split")
+    if named != listed:
+        # an evaluation on a subset is refused (decision 2026-11-05, item 4): every external test the
+        # card uses counts (independent review of 2026-11-18, A-05)
+        raise DatasetIntegrityError("safety metric: it must count every external test the card lists; it leaves out "
+                                    f"{len(listed - named)} dataset(s)")
     expected = 0
     for sha in sorted(named):
         data_card = json.loads((folders[sha] / "data_card.json").read_text(encoding="utf-8"))

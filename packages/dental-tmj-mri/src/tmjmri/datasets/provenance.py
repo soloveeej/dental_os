@@ -209,6 +209,11 @@ def core(card: dict[str, Any]) -> dict[str, Any]:
             "archives": imp["archives"],
         },
         "gate_stage1": card["gate_stage1"],
+        # what the safety gate of a disc model reads from the card (reference standard, eligibility
+        # for acceptance) is hashed with the dataset, so a hand edit breaks the verification
+        # (independent review of 2026-11-18, A-03)
+        "labels": {"reference_standard": card["labels"].get("reference_standard")},
+        "acceptance": card.get("acceptance"),
     }
     if "localizer" in imp:        # whole-head crops: the joint template and the localizer config
         out["import"]["localizer"] = imp["localizer"]

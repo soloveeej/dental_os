@@ -85,7 +85,7 @@ def eligible_for_acceptance(joint: dict[str, Any]) -> bool:
     swapped sides can create a miss or hide one) or from a 2D export (decision 2026-11-08,
     item 2). The evaluation of stage (а) passes only such joints to ``ddwor_safety`` and to the
     other acceptance metrics."""
-    return bool(joint.get("acceptance_eligible"))
+    return joint.get("acceptance_eligible") is True and not joint.get("acceptance_exclusions")   # review B-10
 
 
 def ddwor_safety(joints: Iterable[tuple[str, str, str]], split: str = "external_test",

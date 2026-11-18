@@ -6,6 +6,7 @@ gate's reason code.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 # Limits from the answers of 2026-10-29 ("Ворота якості").
@@ -27,6 +28,8 @@ def series_gates(geom: dict[str, Any], seq: dict[str, Any], plane: dict[str, Any
     failed: list[str] = []
     flags: list[str] = list(field_flags)
     ps = geom.get("pixel_spacing_mm")
+    if ps is not None and not all(isinstance(v, (int, float)) and math.isfinite(v) and v > 0 for v in ps):
+        ps = None                         # zero, negative or not finite: unknown, never a size (review A-09)
     if ps is None:
         failed.append("pixel_spacing_missing")
     elif max(ps) > MAX_INPLANE_PIXEL_MM:

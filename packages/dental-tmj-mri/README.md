@@ -161,8 +161,8 @@ tmjmri rules-check
 tmjmri validate   findings|flags|review|clinical_input|series_inventory|data_card|model_card <file.json>
 tmjmri examples   --out examples/
 tmjmri key-images <tmj_findings.json> <dicom_dir> --salt <salt> --out <dir>   # images/<sha256>.png + findings
-tmjmri report     <tmj_findings.json> --out <dir> [--images <dir>]   # report.uk.html, report.en.html, findings + report_text
-tmjmri review-page   <tmj_findings.json> --out <dir> [--lang uk|en] [--images <dir>]   # review.<lang>.html: decide each item
+tmjmri report     <tmj_findings.json> --out <dir> [--images <dir>] [--log <audit-log.jsonl>]   # report.uk.html, report.en.html, findings + report_text
+tmjmri review-page   <tmj_findings.json> --out <dir> [--lang uk|en] [--images <dir>] [--log <audit-log.jsonl>]   # review.<lang>.html
 tmjmri review-apply  <tmj_findings.json> <tmj-review-….json> --out <dir> [--log <audit-log.jsonl>] [--images <dir>]
 tmjmri review-verify <tmj_findings.json> [--log <audit-log.jsonl>]     # the audit log ends with these findings
 tmjmri dataset list                                   # packaged manifests
@@ -194,10 +194,13 @@ is printed; `--debug` shows the traceback on this machine), 8 = the delivered ve
 quarantined (identifying data in the source DICOM files of a DUA dataset; record and a draft
 notice to the owner in `<out_dir>/<id>.quarantine.private/`); `dataset export` 1 = the
 exporter's own PHI or face check found a problem, 5 = refused (not a cloud folder, licence, an
-unmet gate — only "no TMJ labels" is accepted —, pixels not screened by `--ocr`); `report` 1 = the findings do not match the schema, 5 = refused (findings the clinician
-rejected), 6 = a code the glossary does not name — nothing is written in either case; `review-page`
-1 = invalid findings (the schema, or a review that contradicts itself), 6 = a word without a
-glossary entry; `review-apply` 1 = a file does not match its schema or the events are invalid
+unmet gate — only "no TMJ labels" is accepted —, pixels not screened by `--ocr`); `report` 1 = the findings do not match the schema or contradict themselves (two joints of one side, a joint reading
+a series of the other side, a block not implemented that states a result, an assessed item or a routing without its
+rule, a correction in `review.edits`, a comment that looks like patient data), 5 = refused (findings the clinician
+rejected; a review no audit log ends with — `--log`, else the log the findings name next to them —, or decisions in
+findings that name no log), 6 = a code the glossary does not name — nothing is written in either case; `review-page`
+1 = invalid findings (the schema, or a review that contradicts itself), 5 = a review no audit log
+ends with, 6 = a word without a glossary entry; `review-apply` 1 = a file does not match its schema or the events are invalid
 (order, time, an item the clinician does not decide on, a rejection without its comment, a
 comment that looks like patient data), 5 = refused (the review was saved from other findings or
 for another study, the audit log is broken or does not end with these findings), 6 = a word
@@ -205,8 +208,10 @@ without a glossary entry — nothing is written; `review-verify` 5 = the audit l
 does not end with these findings; `key-images` 1 = invalid findings, a series not found (the
 salt is not the inventory's), a slice that does not exist or cannot be named (repeated
 positions, a frame without its geometry) or read (pixels that cannot be decoded), an overlay
-element that does not lie on its slice inside the image, 2 = side conflict (the joint's side is
-not the side of the slice's series, or of the slice's own laterality tag), 5 = refused
+element that does not lie on its slice inside the image, a series that is not of MR images, a localizer, a series
+that declares text burned into its pixels, 2 = side conflict (the joint's side is not the side of the slice's
+series, or of the slice's own laterality tag; a series that holds both joints in one image; an axial series, which
+the inventory never places against the joints), 5 = refused
 (findings that already have a review) — nothing is written; `convert`, `inventory`,
 `phi-audit`, `examples`, `report`, `review-page`, `review-apply`, `key-images` and
 `localize define` 5 = the target is in the cloud folder. `report`, `review-page` and

@@ -34,7 +34,7 @@ REVIEW_PAGE_FILES = {"uk": "review.uk.html", "en": "review.en.html"}
 # separators). A technical screen of ours, not a clinical value; the page uses the same patterns
 # (ASCII classes only, so Python and the browser read them alike).
 PHI_PATTERNS = (
-    re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+"),
+    re.compile(r"[^ \t\n\r\f\v@]+@[^ \t\n\r\f\v@]+\.[^ \t\n\r\f\v@]+"),   # no \s: JS and Python differ
     re.compile(r"(?<![0-9])[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}(?![0-9])"),
     re.compile(r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])"),
     re.compile(r"[0-9]{6,}"),

@@ -595,6 +595,46 @@ def mask_on_image_grid(mask: np.ndarray, m_aff: np.ndarray, img_shape: tuple, im
     return moved
 
 
+def _same_transforms(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """The two NIfTI headers place their voxels alike: pixdim, qfac, both transforms (or both
+    absent)."""
+    if not np.allclose(a["pixdim"], b["pixdim"], rtol=1e-5, atol=1e-6) or a["qfac"] != b["qfac"]:
+        return False
+    for k in ("qform", "sform"):
+        if (a[k] is None) != (b[k] is None) or (a[k] is not None and not np.allclose(a[k], b[k], atol=1e-4)):
+            return False
+    return True
+
+
+def _nifti_mask_affine(root: Path, it: SRC.Item, m_aff: np.ndarray) -> np.ndarray:
+    """The LPS affine that places a NIfTI mask (independent review of 2026-11-18, B-01). A mask
+    header that cannot be trusted - non-finite, its qform and sform mirrored or turned - stops the
+    item, as for an image (decisions 2026-11-08, 22:05 and 23:19). When the image is placed by a
+    transform a proof named (decision 2026-11-09, item 1), the mask must carry the image's own
+    header and is placed by the same proven transform; its own sform proves nothing."""
+    from ..ingest import classify as C
+    from .imageio import nifti_header_facts as facts
+    from .imageio import nifti_transforms
+
+    mask_path = root / it.mask_rel
+    if not facts(mask_path)["transform_finite"]:
+        raise MaskMismatch("mask_transform_not_finite")
+    m_hdr = nifti_transforms(mask_path)
+    stops = C.orientation_stops(m_hdr)
+    if it.geometry.get("proven_transform"):
+        proven = SRC.source_affine(root, it)
+        # the proof of the image covers a mask with the very same header; a mask with a header of
+        # its own must agree with itself and place its voxels by the proven transform
+        if _same_transforms(m_hdr, nifti_transforms(root / it.rel_paths[0])):
+            return proven
+        if stops or not np.allclose(m_aff, proven, atol=1e-3):
+            raise MaskMismatch("mask_header_differs_from_its_proven_image")
+        return m_aff
+    if stops:
+        raise MaskMismatch(f"mask_{stops[0]}")
+    return m_aff
+
+
 def _write_mask(it: SRC.Item, root: Path, dest: Path, manifest: Manifest, image: Path,
                 deface_ref: F.JointReference | None = None, cropped: dict[str, Any] | None = None) -> set[str]:
     """Recode the mask onto its image's grid. When the image was defaced, the mask is cut at
@@ -608,6 +648,7 @@ def _write_mask(it: SRC.Item, root: Path, dest: Path, manifest: Manifest, image:
         grid_shape, img_aff = tuple(cropped["shape"]), cropped["affine"]
     if manifest.format == "nifti":
         m, m_aff, _ = load_nifti(root / it.mask_rel)
+        m_aff = _nifti_mask_affine(root, it, m_aff)
     else:
         with SRC.open_image(root / it.mask_rel) as im:
             raw = np.asarray(im)

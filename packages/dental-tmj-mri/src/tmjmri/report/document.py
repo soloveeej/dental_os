@@ -133,6 +133,67 @@ def undecided_items(findings: dict[str, Any]) -> list[tuple[str, str]]:
             if (j["side"], item) not in dec]
 
 
+# fields of a block that describe it rather than state a result
+_BLOCK_META = frozenset({"status", "reasons", "validation_status", "needs_review", "confidence", "evidence", "rule_trace",
+                         "method", "research_parameter", "modality_basis"})
+_NO_RESULT = frozenset({"not_assessable", "unknown", "not_applicable"})
+
+
+def _series_refs(node: Any) -> set[str]:
+    if isinstance(node, dict):
+        return {v for k, v in node.items() if k == "series_ref" and isinstance(v, str)} | \
+            {r for v in node.values() for r in _series_refs(v)}
+    if isinstance(node, list):
+        return {r for v in node for r in _series_refs(v)}
+    return set()
+
+
+def _findings_errors(findings: dict[str, Any]) -> list[str]:
+    """What makes findings contradict themselves outside the review (independent review of
+    2026-11-18): two joints of one side (C-01: every check indexes joints by side, so one decision
+    confirmed both); a joint that reads a series the study lists with the other side (C-05); a
+    block the module does not implement that states a result (C-06); an assessed item or a routing
+    without its rule (C-07, ADR-0021); a correction in ``review.edits``, which v1 never applies
+    (C-08); a confirmed side still marked unconfirmed (C-22); a comment that looks like patient
+    data (C-15: the page and review-apply screen comments, a hand-edited file did not pass them)."""
+    from .review_page import looks_like_patient_data
+
+    errs: list[str] = []
+    sides = [j["side"] for j in findings["joints"]]
+    for side in sorted({s for s in sides if sides.count(s) > 1}):
+        errs.append(f"joints: {sides.count(side)} joints labelled {side} (one joint per side)")
+    listed = {s["series_ref"]: s["side"] for s in findings["study"].get("series_found", [])}
+    for j in findings["joints"]:
+        side = j["side"]
+        other = {"R": "L", "L": "R"}.get(side)
+        for ref in sorted(_series_refs(j)):
+            if other and listed.get(ref) == other:
+                errs.append(f"joint {side}: reads series {ref}, which the study lists with side {other}")
+        for name in BLOCKS:
+            block = j[name]
+            if block["status"] == "not_implemented":
+                said = sorted(k for k, v in block.items() if k not in _BLOCK_META and not isinstance(v, bool) and (
+                    (isinstance(v, str) and v not in _NO_RESULT) or (isinstance(v, (int, float)) and v is not None)
+                    or (isinstance(v, list) and v)))
+                if said:
+                    errs.append(f"joint {side} {name}: not implemented, but states {', '.join(said)}")
+            elif block["status"] == "assessed" and not block.get("rule_trace"):
+                errs.append(f"joint {side} {name}: assessed without the rule that produced it")
+        if not j.get("routing_trace"):
+            errs.append(f"joint {side}: the radiologist routing without its rule")
+        if j["laterality_confirmed"] and "laterality_not_confirmed" in j["review_reasons"]:
+            errs.append(f"joint {side}: the side is confirmed and still marked not confirmed")
+    review = findings["review"]
+    if review.get("edits"):
+        errs.append("review.edits: corrections are not applied in v1 (ADR-0022); the list must stay empty")
+    comments = [("review.comment", review.get("comment"))] + \
+        [(f"review.items {d['joint']} {d['item']}", d.get("comment")) for d in review["items"]]
+    for where, text in comments:
+        if isinstance(text, str) and looks_like_patient_data(text):
+            errs.append(f"{where}: the comment looks like patient data (a date, a long number, an e-mail)")
+    return errs
+
+
 def review_errors(findings: dict[str, Any]) -> list[str]:
     """What the schema cannot see in the review (ADR-0022): a decision on a joint or item the
     findings do not hold or the clinician cannot judge, two decisions on one item, a rejection
@@ -140,7 +201,7 @@ def review_errors(findings: dict[str, Any]) -> list[str]:
     that contradicts the decisions. Findings with such errors are invalid: no report, no review."""
     review = findings["review"]
     joints = {j["side"]: j for j in findings["joints"]}
-    errs: list[str] = []
+    errs: list[str] = _findings_errors(findings)
     seen: set[tuple[str, str]] = set()
     for d in review["items"]:
         where = f"review.items {d['joint']} {d['item']}"
@@ -296,7 +357,7 @@ class _Builder:
     def figure(self, block: str, ev: dict[str, Any]) -> Figure:
         """The key image of an evidence item, checked against its name (the SHA-256 of its
         pixels): a missing or altered image is named, never shown."""
-        from .keyimage import png_content_sha256
+        from .keyimage import verified_png
 
         T, ref = self.T, ev["image_ref"]
         where = ", ".join(x for x in (T.t("ui.series_ref", ref=ev["series_ref"]) if ev.get("series_ref") else "",
@@ -317,15 +378,10 @@ class _Builder:
         if data is None:
             problem = T.t("ui.image_missing", ref=ref)
         else:
-            try:
-                same = png_content_sha256(data) == ref[:-len(".png")]
-            except ImportError:                     # Pillow missing: an installation error, not a changed image
-                raise
-            except Exception:                       # not an image at all
-                same = False
-            if same:
-                png = data
-            else:
+            # the checked pixels, encoded again: never the file's own bytes (review 2026-11-18, D-02);
+            # a missing Pillow raises (an installation error, not a changed image)
+            png = verified_png(data, ref)
+            if png is None:
                 problem = T.t("ui.image_altered", ref=ref)
         return Figure(ref, png, T.t("ui.image_alt", item=self.lbl(block), where=where), legend, problem)
 
