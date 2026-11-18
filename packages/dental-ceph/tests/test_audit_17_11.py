@@ -3,11 +3,13 @@
 
 import copy
 import json
+import re
 from pathlib import Path
 
 import jsonschema
 import numpy as np
 import pytest
+import yaml
 
 from dentalceph.cli import main
 from dentalceph.measure import InputError, frame_from_input, measure_case, validate_input
@@ -538,3 +540,177 @@ def test_p1_01_single_contour_check_on_phantoms(cfg, tmp_path, capsys):
     capsys.readouterr()
     assert main(["--config", str(CONFIGS), "single-contour-check", "--n", "0"]) == 2
     assert main(["--config", str(CONFIGS), "single-contour-check", "--noise-mm", "-1"]) == 2
+
+
+# ---------------------------------------------------------------------------------------------------- P2-04
+# Розділ unconfirmed конфігів (з нього — блок assumptions результату) був неповний: ear_rods.rho_min_sigma і
+# projection.g.device_determined_max_width мали «verify» лише в коментарі, а ще з півтора десятка чисел розділу 8 аудиту
+# (D, центральний промінь, h для Go, Ar, Co, U6, смуга 1,08–1,16, еталони грубого масштабу …) діяли без жодної позначки.
+
+_MARK = re.compile(r"\bverify\b|\bconfirm_by_clinician\b")
+_KEY = re.compile(r"^(\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:(?:\s|$)")
+
+
+def _comment(line):
+    """(column of «#», the comment) of a YAML line — outside quotes; None — no comment."""
+    q = None
+    for i, ch in enumerate(line):
+        if q:
+            if ch == q:
+                q = None
+        elif ch in "'\"":
+            q = ch
+        elif ch == "#" and (i == 0 or line[i - 1] in " \t"):
+            return i, line[i + 1:]
+    return None
+
+
+def config_marks(text):
+    """[(key path | None, line number, comment)] — every comment of a YAML config that says «verify» or
+    «confirm_by_clinician», with the key it speaks of: an inline comment — its key; a comment line under an inline
+    comment, from its column on — the same key (a continuation); any other comment line — the next key (a comment
+    above it); a comment after the last key — None."""
+    out, stack, pending, last = [], [], [], None
+    for no, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            last = None
+            continue
+        m, c = _KEY.match(line), _comment(line)
+        if m is None:
+            if c is not None and not line[:c[0]].strip():                  # a comment line
+                if last is not None and c[0] >= last[1]:                   # … continuing an inline comment
+                    if _MARK.search(c[1]):
+                        out.append((last[0], no, c[1].strip()))
+                else:
+                    last = None
+                    pending.append((no, c[1]))
+            continue
+        ind = len(m.group(1))
+        while stack and stack[-1][0] >= ind:
+            stack.pop()
+        stack.append((ind, m.group(2)))
+        path = ".".join(k_ for _, k_ in stack)
+        out += [(path, n_, t_.strip()) for n_, t_ in pending if _MARK.search(t_)]
+        pending, last = [], None
+        if c is not None:
+            if _MARK.search(c[1]):
+                out.append((path, no, c[1].strip()))
+            last = (path, c[0])
+    return out + [(None, n_, t_.strip()) for n_, t_ in pending if _MARK.search(t_)]
+
+
+def _code_assumptions():
+    """The parameters the code itself writes into the assumptions block (measure._extra_assumptions)."""
+    import inspect
+
+    from dentalceph import measure as M
+
+    return set(re.findall(r'add\("([\w.]+)"', inspect.getsource(M._extra_assumptions)))
+
+
+def unmarked(text, code_names=frozenset()):
+    """The marks of ``config_marks`` that no entry of the config's ``unconfirmed`` covers (the key itself or a key
+    above it) — nor, for a rule of the code, «assumptions: <name>» of a parameter the code writes itself.  The
+    ``unconfirmed`` section is its own legend."""
+    entries = set((yaml.safe_load(text) or {}).get("unconfirmed") or {})
+    bad = []
+    for path, no, txt in config_marks(text):
+        if path == "unconfirmed" or (path or "").startswith("unconfirmed."):
+            continue
+        if path is not None and any(path == e_ or path.startswith(e_ + ".") for e_ in entries):
+            continue
+        named = re.findall(r"assumptions:\s*([\w.]+)", txt)
+        if named and set(named) <= set(code_names):
+            continue
+        bad.append((path, no, txt))
+    return bad
+
+
+def test_p2_04_every_verify_of_the_configs_has_an_entry():
+    """Кожен коментар «verify» / «confirm_by_clinician» у geometry.yaml і uncertainty.yaml має запис у unconfirmed (а
+    правило коду — назву свого припущення в assumptions); кожен запис — справжній параметр (check-config)."""
+    from dentalceph.config import check_config, load_config
+
+    names = _code_assumptions()
+    assert "device_g_prior.conflict_rule" in names
+    for f in ("geometry.yaml", "uncertainty.yaml"):
+        text = (CONFIGS / f).read_text(encoding="utf-8")
+        assert config_marks(text), f                       # the check sees the marks at all
+        assert unmarked(text, names) == [], f
+    geo = config_marks((CONFIGS / "geometry.yaml").read_text(encoding="utf-8"))
+    # the two of the finding — said where they are set now
+    assert {"ear_rods.rho_min_sigma", "projection.g.device_determined_max_width"} <= {p_ for p_, _, _ in geo}
+    assert not [p_ for p_ in check_config(load_config(CONFIGS, check=False)) if "unconfirmed" in p_]
+
+
+def test_p2_04_the_check_fails_when_an_entry_is_missing():
+    """Критерій приймання: «тест падає, коли в коментарі є «verify», а запису немає» — сама перевірка на прикладі
+    (коментар у рядку ключа, продовження під ним, коментар над ключем) і на справжньому конфігу без одного запису."""
+    text = ("a:\n"
+            "  b: 1          # джерела немає — verify\n"
+            "  c: 2          # технічне,\n"
+            "                # моє (confirm_by_clinician)\n"
+            "# про d: verify\n"
+            "d: 3\n"
+            "e: 4\n"
+            "unconfirmed:\n"
+            "  a.b: verify   # verify — легенда\n")
+    assert [(p_, n_) for p_, n_, _ in unmarked(text)] == [("a.c", 4), ("d", 5)]
+    assert unmarked(text + "  a.c: confirm_by_clinician\n  d: verify\n") == []
+    # a rule of the code names its own assumption — only one the code really writes
+    rule = "f: 1   # моє правило, verify (assumptions: device_g_prior.conflict_rule)\nunconfirmed: {}\n"
+    assert unmarked(rule, _code_assumptions()) == [] and unmarked(rule) != []
+    assert unmarked(rule.replace("conflict_rule", "no_such_rule"), _code_assumptions()) != []
+    # the configuration without one of its entries — the finding's two and an older one
+    geo = (CONFIGS / "geometry.yaml").read_text(encoding="utf-8")
+    for key in ("ear_rods.rho_min_sigma", "projection.g.device_determined_max_width", "asymmetry_sd_mm"):
+        line = next(l_ for l_ in geo.splitlines(keepends=True)
+                    if re.match(rf"  {re.escape(key)}: (verify|confirm_by_clinician)\b", l_))
+        assert [p_ for p_, _, _ in unmarked(geo.replace(line, ""), _code_assumptions())] == [key], key
+
+
+def test_p2_04_the_numbers_of_section_8_are_said_when_they_take_part(cfg, rotated):
+    """Числа розділу 8 аудиту доходять до блока assumptions результату — лише коли брали участь: D і промінь від Po —
+    коли рахувалося подвоєння й D невідоме; h — з таблиці; SN − 7° — без довіреної FH; грубий масштаб і відношення
+    кроків — коли Монте-Карло рахувався без масштабу; device_determined_max_width — лише device-g."""
+    doc, out = rotated
+    got = {a_["parameter"]: a_ for a_ in out["assumptions"]}
+    for k_ in ("projection.source_to_midsagittal_mm.unknown_range", "projection.source_to_midsagittal_mm.deterministic",
+               "central_ray.offset_mm", "central_ray.sigma_mm", "half_width_prior_mm.Go", "half_width_prior_mm.Ar",
+               "half_width_prior_mm.Co", "half_width_prior_mm.U6", "half_width_prior_mm.canine",
+               "pair_midpoint_tolerance_mm", "pixel_spacing_to_imager_ratio"):
+        assert got[k_]["status"] == "verify" and got[k_]["config"] == "geometry.yaml", k_
+    assert got["projection.source_to_midsagittal_mm.unknown_range"]["value"] == [1355.0, 1524.0]
+    assert got["central_ray.offset_mm"]["value"] == [2.3, -10.3]
+    off = {"hp_from_sn_deg", "ear_rods.rho_min_sigma", "projection.g.device_determined_max_width",
+           "aspect_ratio_unknown_range", "rough_scale_for_intervals.u1_rel_sd", "rough_scale_for_intervals.sn_rel_sd",
+           "rough_scale_for_intervals.sn_reference.adult", "rough_scale_for_intervals.sn_reference.child",
+           "u1_length_check.expected_mm"}
+    assert not off & set(got)
+    # D of the device known: its range and 1440 mm take no part
+    d = copy.deepcopy(doc)
+    d["scale"]["source_to_midsagittal_mm"] = 1500.0
+    got_d = {a_["parameter"] for a_ in measure_case(d, cfg)["assumptions"]}
+    assert not {"projection.source_to_midsagittal_mm.unknown_range",
+                "projection.source_to_midsagittal_mm.deterministic"} & got_d and "central_ray.offset_mm" in got_d
+    # FH not trusted (Or uncertain): the head horizontal is SN − 7°
+    d = copy.deepcopy(doc)
+    d["landmarks"]["Or"]["status"] = "uncertain"
+    o_ = measure_case(d, cfg)
+    assert o_["orientation"]["reference_horizontal"] == "HP_SN_minus_7"
+    assert "hp_from_sn_deg" in {a_["parameter"] for a_ in o_["assumptions"]}
+    # no scale, σ of the points: the rough scale (U1 and S–N, the adult reference) and the unknown pixel aspect
+    d = copy.deepcopy(doc)
+    d["scale"] = {"method": "none"}
+    got_r = {a_["parameter"]: a_ for a_ in _valid(measure_case(d, cfg, sigma_mm=0.5))["assumptions"]}
+    for k_ in ("rough_scale_for_intervals.u1_rel_sd", "rough_scale_for_intervals.sn_rel_sd",
+               "rough_scale_for_intervals.sn_reference.adult", "u1_length_check.expected_mm",
+               "aspect_ratio_unknown_range"):
+        assert got_r[k_]["status"] == "verify", k_
+    assert got_r["aspect_ratio_unknown_range"]["config"] == "uncertainty.yaml"
+    assert "rough_scale_for_intervals.sn_reference.child" not in got_r
+    # … a child of 10: the reference of 8–12 years, no U1 (only from 11)
+    d["patient"]["age_years"] = 10
+    got_c = {a_["parameter"] for a_ in measure_case(d, cfg, sigma_mm=0.5)["assumptions"]}
+    assert "rough_scale_for_intervals.sn_reference.child" in got_c
+    assert not {"rough_scale_for_intervals.sn_reference.adult", "rough_scale_for_intervals.u1_rel_sd"} & got_c

@@ -169,6 +169,14 @@ def test_gnathion_thresholds_come_from_config(config_copy, typical):
     assert any("60%–90%" in m for m in out["messages_uk"])
 
 
+# аудит 17.11, P2-04: what the predicted doubling of a one-contour point takes from the configuration (D of an unknown
+# device, the central ray from Po and its σ, the table h of Go, Co and U6)
+SECTION_8_DOUBLING = ("projection.source_to_midsagittal_mm.unknown_range",
+                      "projection.source_to_midsagittal_mm.deterministic", "central_ray.offset_mm",
+                      "central_ray.sigma_mm", "half_width_prior_mm.Go", "half_width_prior_mm.Co",
+                      "half_width_prior_mm.U6")
+
+
 def test_assumptions_list_only_parameters_in_use(cfg, typical):
     doc = tracing_to_input(typical, age_years=30)     # an adult: the threshold of z takes part (аудит 17.11, P1-03)
     doc["patient"]["dentition"] = "permanent"
@@ -182,18 +190,22 @@ def test_assumptions_list_only_parameters_in_use(cfg, typical):
         "ar_shift.second_ar_limit": "verify",    # І2: the second Ar never beyond Ba decides whether Ar is determined
         "ar_shift.q_second_contour_missed": "verify",    # Л2, огляд Л M5: q weighs the two sides of one contour of Ar
         "ar_shift.midpoint_prior": "verify",             # Л3, М2: uniform until the prior from data
-        "contours": "assumed"}                    # И4: «coincide» / «not visible» not said — read as one contour
+        "contours": "assumed",                    # И4: «coincide» / «not visible» not said — read as one contour
+        # аудит 17.11, P2-04: the numbers of the audit's section 8 that take part in the predicted doubling — D of an
+        # unknown device, the central ray from Po, h of the table (and the canine for the premolars); the band of И5
+        # (the phantom's ImagerPixelSpacing / PixelSpacing is checked against it)
+        **dict.fromkeys(SECTION_8_DOUBLING + ("half_width_prior_mm.Ar", "half_width_prior_mm.canine",
+                                              "pixel_spacing_to_imager_ratio"), "verify")}
     # … and only while they are in use: own 3D h, deciduous molars for FOP, the contours said
     single = {c: "single" for c, d in cfg.landmarks.items() if d.get("bilateral")}
     doc = tracing_to_input(typical, fop_variant="other", projection_g=[1.0, 1.0], contours=single, age_years=30)
     doc["patient"]["dentition"] = "permanent"
     doc["fop_teeth"] = {"upper_premolar": "55", "lower_premolar": "85"}
     doc["half_width_mm"] = {c: {"value_mm": 30.0, "source": "dental_ct"} for c in ("Po", "Or", "L6", "RP", "MT", "Ar")}
-    assert {a["parameter"] for a in measure_case(doc, cfg)["assumptions"]} == {"z_status.normal_within",
-                                                                              "ar_shift.min_angle_deg",
-                                                                              "ar_shift.second_ar_limit",
-                                                                              "ar_shift.q_second_contour_missed",
-                                                                              "ar_shift.midpoint_prior"}
+    assert {a["parameter"] for a in measure_case(doc, cfg)["assumptions"]} == {
+        "z_status.normal_within", "ar_shift.min_angle_deg", "ar_shift.second_ar_limit",
+        "ar_shift.q_second_contour_missed", "ar_shift.midpoint_prior", "pixel_spacing_to_imager_ratio",
+        *SECTION_8_DOUBLING}                      # own h of Ar: its table h no more; deciduous molars: no canine
     # joint rotation fit + PM2 + intervals
     doc = tracing_to_input(typical, fop_variant="PM2", pairs=bilateral_pairs(typical, cfg.geometry, 6.0))
     doc["patient"]["dentition"] = "permanent"

@@ -1,7 +1,7 @@
 # Монте-Карло: похибка точок. До валідації моделі — з розкиду експертів ISBI (основне джерело)
 # і Aariz (нижня межа). Поки числа не пораховані на етапі 3, sigma_mm = null → інтервали не рахуються
 # (у JSON позначка uncertainty_not_estimated). Для дослідів CLI має --sigma-mm.
-version: "1.4"
+version: "1.5"
 samples: 1000
 min_samples: 500
 sigma_mm:
@@ -65,3 +65,9 @@ unconfirmed:
   scale_sigma_rel.B: verify
   ruler.click_sigma_px: verify
   ruler.residual_check_level: verify
+  # Аудит 17.11, P2-04 (розділ 8 аудиту): числа, що діяли без позначки
+  aspect_ratio_unknown_range: verify            # Ж5: «Orthophos DS 0,96–1,03» — джерела не названо
+  rough_scale_for_intervals.u1_rel_sd: verify   # З5: «~10–12 %» — середина; джерела немає
+  rough_scale_for_intervals.sn_rel_sd: verify   # З5: «~6–8 %» — середина; джерела немає
+  rough_scale_for_intervals.sn_reference.adult: verify   # Jarabak: видання й сторінку не звірено
+  rough_scale_for_intervals.sn_reference.child: verify   # «Колумбія, Veraviewepocs 2D»: статті не названо

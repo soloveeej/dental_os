@@ -913,6 +913,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     acquisition = img.get("acquisition")
     no_z_reason = None                                  # Ж5, З7: no z for any measure
     aspect_range = u.get("aspect_ratio_unknown_range") if scale.get("pixel_aspect_assumed") else None
+    aspect_unknown_used = aspect_range is not None      # P2-04: the configured range (not the film photo's) in the MC
     aspect_sd = scale.get("pixel_aspect_sd_rel")       # етап 2, крок 4: відношення кроків з кульок олив — N(1, σ)
     er_chk = scale.get("ear_rod_aspect_check")
     aspect_between = None
@@ -954,6 +955,7 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
                             f"олив, z — з його невизначеністю (±{e:.1%})")
         else:
             aspect_range, aspect_sd = [1.0 - float(e), 1.0 + float(e)], None
+            aspect_unknown_used = False
             messages.append(f"Фото плівки з корекцією перспективи: результат попередній; z — з невизначеністю "
                             f"відношення сторін ±{e:.0%}")
         if img.get("correction_sigma_px") is None and img.get("perspective_corrected"):
@@ -1776,6 +1778,12 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     if proj.horizontal == "FH":
         orientation["fh_inclination_deg"] = proj.alpha_deg
 
+    # аудит 17.11, P2-04: did the numbers of the audit's section 8 take part — the doubling geometry (D, central ray,
+    # head horizontal), the rough scale (U1, S–N and their references)
+    geometry_used = any(isinstance(e_, dict) and (e_.get("expected_mm") is not None
+                                                  or e_.get("predicted_mm") is not None) for e_ in doubling.values())
+    rough_used = rough is not None and (mc is not None or rough_rot)
+    rough_src, rough_ref = (rough or {}).get("sources") or [], (rough or {}).get("sn_reference")
     out = {
         "schema_version": SCHEMA_VERSION,
         "module": {"name": "dental-ceph", "version": __version__},
@@ -1844,6 +1852,30 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             "z_status.normal_within": any((b["norm"]["z"] is not None or b["norm"]["z_range"] is not None)
                                           and b["norm"]["status"] in ("normal", "high", "low", "borderline")
                                           for b in meas_out.values()),
+            # аудит 17.11, P2-04 (розділ 8): the numbers that acted without a mark
+            "pixel_spacing_to_imager_ratio": scale.get("imager_ratio") is not None
+                                             or scale.get("magnification") is not None,   # И5: the ratio, M of tags
+            "u1_length_check.expected_mm": u1_check_used or (rough_used and "U1" in rough_src),
+            "hp_from_sn_deg": geometry_used and proj.horizontal == "HP_SN_minus_7",
+            "projection.source_to_midsagittal_mm.unknown_range": geometry_used and proj.d_source == "unknown",
+            "projection.source_to_midsagittal_mm.deterministic": geometry_used and proj.d_source == "unknown",
+            "projection.g.device_determined_max_width": False,              # dentalceph device-g only
+            "central_ray.offset_mm": geometry_used and str(proj.center_source or "").endswith("_offset"),
+            "central_ray.sigma_mm": geometry_used and str(proj.center_source or "").endswith("_offset"),
+            "ear_rods.rho_min_sigma": er_out is not None and er_out.get("rho") is not None,
+            "half_width_prior_mm.Go": "Go" in use["priors"],
+            "half_width_prior_mm.Ar": "Ar" in use["priors"],
+            "half_width_prior_mm.Co": "Co" in use["priors"],
+            "half_width_prior_mm.U6": "U6" in use["priors"],
+            "half_width_prior_mm.canine": "canine" in use["priors"],
+            "pair_midpoint_tolerance_mm": mm_ok and bool(pairs),
+            "aspect_ratio_unknown_range": mc is not None and aspect_unknown_used,
+            "rough_scale_for_intervals.u1_rel_sd": rough_used and "U1" in rough_src,
+            "rough_scale_for_intervals.sn_rel_sd": rough_used and "S-N" in rough_src,
+            "rough_scale_for_intervals.sn_reference.adult": rough_used and "S-N" in rough_src and rough_ref in (
+                "adult", "adult_assumed", "adolescent_interpolated"),
+            "rough_scale_for_intervals.sn_reference.child": rough_used and "S-N" in rough_src and rough_ref in (
+                "child", "adolescent_interpolated"),
         }, extra=_extra_assumptions(use, scale, patient,
                                     u1_check_used or ((mc is not None or rough_rot)
                                                       and "U1" in (rough or {}).get("sources", [])),
