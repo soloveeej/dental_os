@@ -377,18 +377,20 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
      `--refine-lam`, `--band-mm`), as is the fragment merge variant (`--min-tooth-merge`);
    - **pod run 2-5 approved in full, with Poseidon3D (12.11.2026, G-52; ≈ 3–4 h); held on 13.11 (G-54) and released
      the same day once P1-01, P1-04 and P1-03 were closed; not started, and on 18.11 its code archive was rebuilt from
-     `main` with the audit fixes (G-61): `dental-seg-runpod-<commit>.zip`, its commit in the name and in `COMMIT`,
-     its sha256 in `SHA256SUMS_dental-seg-runpod-<commit>.txt` sent with it, models teeth3ds_v1 and main_v1 (sha256
-     as in the registry); `env.txt` of the run must show the same commit. The run ends with
+     `main` with the audit fixes (G-61): `dental-seg-runpod-fd2188b.zip`, sha256
+     bc0c3297af7370886cb13cd343a30597d8a465b0cc4408f5f6352ace8e13a107 (also in
+     `SHA256SUMS_dental-seg-runpod-fd2188b.txt`, sent with it on 18.11), the 301 files of `packages/dental-seg` at
+     fd2188b byte for byte plus `COMMIT` and models teeth3ds_v1 and main_v1 (sha256 as in the registry); `env.txt` of
+     the run must show `code commit fd2188b` and `code sha256 1d4062319f0e6162`. The run ends with
      SHA256SUMS_phase2_run5.txt (D-72). The archives of 12.11 (8d728b0) and 13.11 (cde830b, sha256
      7d1cd1c672a012ef…) are withdrawn.** Then: `scripts/runpod_phase2_run5.sh`,
      runbook `docs/runpod_phase2_run5.md`. On the validation scans: the pipeline, drop, merge, four boundary
      settings, the one for the 600 chosen there by the lowest ASSD. On the 600: pipeline, drop, merge, the chosen
      setting. Beside it: the edge-case suite in full with the mirror augmentation (G-48's "not run" rows), the
      partial-scan calibration data and cues (D-69), offline checks, main_v1 on Poseidon3D without and with the
-     augmentation. Smoke run on synthetic data: all 12 steps, exit 0 (the first attempt found two helpers missing:
-     fixed, and a static test now catches that). Tests: with torch 509 passed; without torch 476 passed, 30
-     skipped; repository 31 passed.
+     augmentation. Smoke run from the extracted archive of 18.11 on synthetic data (`SMOKE=1`, CPU): all 12 steps in
+     14 min, exit 0; its self-tests 555 passed, 3 skipped (the monorepo's registry is not in the archive); the
+     records replay the pipeline; the results archive holds the same 211 files as the smoke run of 12.11.
 2. Two routes (G-49): an option, off by default, built before the clinic test (stage 6), with a new flag code in the
    schema and B's new role in the registry.
 3. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
