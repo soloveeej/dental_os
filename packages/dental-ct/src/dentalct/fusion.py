@@ -615,7 +615,6 @@ def problem_text(p: dict, lang: str = "en") -> str:
     """A renumbering problem of :func:`renumbering_problems` in words."""
     k = p.get("kind")
     if lang == "uk":
-        jaw = {"upper": "верхньої", "lower": "нижньої"}.get(p.get("jaw"), "")
         return {"not_in_map": lambda: f"зуба {p.get('tooth')} у розмітці КПКТ немає",
                 "not_a_tooth": lambda: f"{p.get('tooth')} — не номер зуба",
                 "other_jaw": lambda: f"{p.get('from')} → {p.get('to')} переносить зуб на іншу щелепу",
@@ -623,7 +622,6 @@ def problem_text(p: dict, lang: str = "en") -> str:
                                  f" стали б одним зубом {p.get('to')}",
                 "shared": lambda: f"на зуб {p.get('tooth')} КПКТ лягають коронки скану "
                                   + " і ".join(str(t) for t in p.get("scan", [])) + " — під одним номером два зуби",
-                "mirrored": lambda: f"скан {jaw} щелепи може бути дзеркальним — його номери не підстава для зміни",
                 }.get(k, lambda: str(k))()
     return {"not_in_map": lambda: f"{p.get('tooth')} is not a tooth of the CBCT map",
             "not_a_tooth": lambda: f"{p.get('tooth')} is not a tooth number",
@@ -632,7 +630,6 @@ def problem_text(p: dict, lang: str = "en") -> str:
                              f" would all become {p.get('to')}: the change would merge two teeth into one",
             "shared": lambda: f"scan crowns {' and '.join(str(t) for t in p.get('scan', []))} both sit on CBCT tooth "
                               f"{p.get('tooth')}: the label holds two teeth and a change would move both",
-            "mirrored": lambda: f"the {p.get('jaw')} scan may be mirrored: its numbers are no ground for a change",
             }.get(k, lambda: str(k))()
 
 
@@ -646,8 +643,9 @@ def numbering_proposal(labels: sitk.Image, fusion: dict) -> dict:
 
 def renumber_from_scan(labels: sitk.Image, fusion: dict, confirmed: dict[int, int]) -> tuple[sitk.Image, list]:
     """Relabel CBCT teeth with the scan's FDI numbers - only by the changes a doctor confirmed (R-FUS-01, R-REV-04),
-    each of them one the scan proposes, and none that merges two teeth or comes from a scan that may be mirrored
-    (dental-ct audit of 17.11.2026, P1-01).  Raises :class:`RenumberingError` otherwise; the pulp follows its tooth."""
+    each of them one the scan proposes, and none that :func:`renumbering_problems` refuses - merging two teeth among
+    them (dental-ct audit of 17.11.2026, P1-01).  A scan that may be mirrored is not refused here (see
+    :func:`renumbering_problems`).  Raises :class:`RenumberingError` otherwise; the pulp follows its tooth."""
     if not confirmed:
         raise RenumberingError("no confirmed change")
     proposal = proposed_renumbering(fusion)

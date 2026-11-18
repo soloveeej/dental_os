@@ -588,8 +588,8 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     if scans and confirm:
         # the changes a doctor confirmed (R-FUS-01, R-REV-04): a first pass gets the scan's proposal now, into a
         # folder that does not stay, its lines held back; only confirmed changes the scan still proposes are applied,
-        # none that merges two teeth or comes from a scan that may be mirrored (audit P1-01), and the renumbered map is
-        # checked again before anything with its numbers is written (C7)
+        # none that merges two teeth or moves a CBCT number that holds two teeth (audit P1-01), and the renumbered map
+        # is checked again before anything with its numbers is written (C7)
         held: list[str] = []
         with tempfile.TemporaryDirectory(prefix="dentalct_renumber_") as tmp:
             fusion0 = fuse(labels, scans, Path(tmp), stem, analysis=None, per_tooth=False, log=held.append,
