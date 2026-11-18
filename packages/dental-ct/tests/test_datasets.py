@@ -292,6 +292,13 @@ def test_exact_duplicates_stay_together_and_the_test_list_leaves_training(tf2_li
     assert sorted(p.name for p in (out / "imagesTr").iterdir()) == ["P002_0000.nii.gz", "P003_0000.nii.gz"]
     assert json.loads((out / "dataset.json").read_text())["numTraining"] == 2
     assert json.loads(write_nnunet_splits(out, tmp_path / "pre").read_text())[0]["train"] == sp["train"]
+    # the other copy as the test: the former test case is now the copy that leaves training
+    sp = make_splits(out, n_val=1, val_full_fov=1, test_ids=["P005"])
+    assert sp["test"] == ["P005"] and sp["excluded_duplicates_of_test"] == ["F001"]
+    assert sorted(p.name for p in (out / "imagesTs").iterdir()) == ["P005_0000.nii.gz"]
+    assert sorted(p.name for p in (out / "labelsExcluded").iterdir()) == ["F001.nii.gz"]
+    assert not (out / "imagesExcluded" / "P005_0000.nii.gz").exists()
+    sp = make_splits(out, n_val=1, val_full_fov=1, test_ids=["F001"], test_list_sha256="ab" * 32)
     # a re-import keeps the moved cases where they are (converted already) ...
     build_dataset(read_nnunet_dataset(src, "toothfairy2"), tmp_path / "raw", "product", workers=1,
                   target_spacing=1.0, log=lambda *a: None)

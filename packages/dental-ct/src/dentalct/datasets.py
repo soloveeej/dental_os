@@ -636,8 +636,9 @@ def make_splits(dataset_folder: str | Path, n_val: int = 20, val_full_fov: int =
     for cid in test:
         _move_case(folder, cid, "Tr", "Ts")
         _move_case(folder, cid, "Excluded", "Ts")
-    for cid in excluded:
+    for cid in excluded:                             # a former test case can be a copy of today's test
         _move_case(folder, cid, "Tr", "Excluded")
+        _move_case(folder, cid, "Ts", "Excluded")
     dj_path = folder / "dataset.json"
     if dj_path.exists():
         dj = json.loads(dj_path.read_text(encoding="utf-8"))
