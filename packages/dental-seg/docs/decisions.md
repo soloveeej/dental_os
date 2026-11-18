@@ -1528,3 +1528,17 @@ P2-07. The user had not started the pod and chose the recommended option: a new 
 sha256, with the plan and the estimate of G-52 (≈ 3–4 h) unchanged. The archives of 12.11 and 13.11 are withdrawn. For
 the analysis: the pipeline's documents now carry the review flag of G-56 when `tidy_last_molars` changes the tooth
 count, so the share of scans sent to review is not comparable one to one with run 2-4; the labels are not affected.
+
+### D-83 The patient-clean counts name their list: 227 of the 600, 226 of the 591 (audit P2-08)
+- **Found (audit P2-08, X6):** G-25's check gave 226 patient-clean test scans, while `thresholds.md`, K-16 and the
+  Phase 1 report give 227; it was unclear whether the gate's numbers merged IDs of the same content.
+- **Checked on the gate archives (both runs; the run 2-1, 2-3 and 2-4 benches of teeth3ds_v1 give the same lists):**
+  every bench merged same-content IDs (summary: "same-content duplicates allowed and counted", 1765 fingerprints for
+  the 600, 1756 for the 591). `bench_test_all/patient_clean.txt` (the 600) has 227 scans of 118 patients;
+  `bench_test_accepted_seedNN/patient_clean.txt` (the 591) has 226 of the same 118 patients. The one scan between
+  them is one of the nine excluded at import (failed side or order checks), whose patient has no scan in training.
+  Recomputed with `leakage.clean_test_scans` from the gate's index: the 591 give 227 by IDs alone and 226 merged,
+  the 600 give 228 and 227 (the bench's list exactly); the merge removes the same scan in both, a re-published copy
+  of a training scan (duplicate group 1).
+- **So:** both numbers are right; the documents did not say which list. `thresholds.md`, K-16 and the Phase 1
+  report now name it. No code or result changed.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P2-08: the patient-clean counts name their list (D-83; 18.11.2026)
+
+- **`docs/thresholds.md`, K-16, `docs/phase1/PHASE1_REPORT_uk.md`:** 227 patient-clean scans of the 600, 226 of the
+  591 accepted (checked on the gate archives; both merge same-content IDs, G-25). No code changed.
+- **P2-09** was fixed on 8.11 (ed41900, 4f3a904; `tests/test_anchor_contract.py`): recorded in `docs/STATUS.md`.
+
 ## 0.2.0.dev0 — pod run 2-5: the code archive rebuilt from main after the audit fixes (G-61; 18.11.2026)
 
 - **`docs/runpod_phase2_run5.md`:** run only the archive of 18.11 (`dental-seg-runpod-<commit>.zip`, its sha256 in

@@ -113,7 +113,13 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   - the batches of 29.10 stay as they are (G-60). Children's scans from now on: `dentition.csv` (D-74).
 - **The user's answer of 18.11:** pod run 2-5 had not started, so its code archive is rebuilt from `main` with the
   fixes above; plan and estimate unchanged (G-61). The archives of 12.11 and 13.11 are withdrawn.
-- **Open:** P2-05 (the side check), P2-06, P2-08…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
+- **P2-08 — done (D-83, 18.11.2026):** 227 patient-clean scans are those of the 600, 226 those of the 591 accepted
+  (one of the nine scans excluded at import is patient-clean); both lists merge same-content IDs (G-25). The
+  documents now name the list.
+- **P2-09 — done before this round (8.11.2026, after the audited `main`):** one anchor date per patient in the
+  shared `ids.csv` (`anchor_date`, `days_from_anchor`), contract in the repository's `docs/architecture.md`;
+  commits ed41900 and 4f3a904; `uv run pytest tests/test_anchor_contract.py`: 23 passed (18.11.2026).
+- **Open:** P2-05 (the side check), P2-06, P2-10…P2-12, P3-02…P3-08 (P3-01 went with P1-07).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution
