@@ -24,7 +24,8 @@
 
 ```bash
 pip install -e ".[train,mesh,dev]"     # train = nnU-Net (Apache-2.0) з PyTorch
-pytest -q                               # ~6 хв, синтетичні фантоми; без train (без torch) один тест пропускається
+pytest -q                               # ~20 хв на двох ядрах (прогін аудиту 17.11.2026 — 20,5 хв), синтетичні фантоми;
+                                        # без train (без torch) тести з torch пропускаються; повільний — pytest -m slow
 ```
 
 Пакет живе в монорепозиторії `dental_os` (`packages/dental-ct`, github.com/soloveeej/dental_os); на под
@@ -512,6 +513,12 @@ dental-ct/scripts/runpod_ct.sh check`. Точні дублікати (той с�
 крок 2). Майже дублікати (крок 3) і списку S-INT у репозиторії ще немає — фаза 4 не затверджена; до цього под не
 запускати (аудит). Крок 2 пише кількість пройдених тестів самоперевірки в журнал; команди nnU-Net беруться з
 середовища того самого `PYTHON=`.
+
+**Чекпоінти й pickle (аудит P3-03).** Моделі й чужі чекпоінти відкриваються `torch.load(weights_only=True)`; повний
+pickle (може виконати код) — лише з `--allow-pickle`. Два свідомі винятки: `export-model` читає чекпоінти власного
+запуску nnU-Net (`nnunet/model.py`), а тренер донавчання — чекпоінт із `DENTALCT_INIT_CHECKPOINT`
+(`nnunet/trainers.py`); туди давати лише чекпоінти наших запусків. Повільний сухий прогін пода
+(`pytest -m slow tests/test_nnunet_smoke.py`, потрібні torch і nnU-Net) запускати перед кожним архівом для пода.
 
 ## Ліцензії
 

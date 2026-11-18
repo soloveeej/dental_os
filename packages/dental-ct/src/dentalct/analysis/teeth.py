@@ -274,8 +274,9 @@ def measure_tooth(case: Case, g: dict, fr: JawFrame | None, restored: bool = Fal
     fb = P["fallback_cej"]
     if cej_t is None or cej["confidence"] in ("low", "none"):
         if crest_t is not None and crest_t < L_len - fb["below_tip_min_mm"]:
+            # the method names the value in force, not the start value (dental-ct audit 17.11.2026, P3-07)
             cej_t, cej_method = min(L_len - fb["cap_below_tip_mm"], crest_t + fb["above_crest_mm"]), \
-                "crest+1.5mm"
+                f"crest+{fb['above_crest_mm']:g}mm"
         else:
             cej_t, cej_method = max(0.0, L_len - crown_guess), "typical crown height"
     a, apex = g["axis"], g["apex"]
