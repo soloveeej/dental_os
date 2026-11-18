@@ -99,7 +99,7 @@ A phase gate may pass with unscored rows (n below n_min) only if each such row i
 No boundary threshold (T-04, T-05, T-09) may sit below the measured inter-annotator floor. Measure it on `batch_00_calib` (two technicians, independently) before any boundary gate; report mean and 95th-percentile per-tooth boundary disagreement.
 
 ### T-REPRO Reproducibility tolerance
-A second run with the same seed reproduces mIoU within ±0.002 and TIA within ±0.003 (§9). Applied in Phase 1 to the frozen baselines evaluated again through the new harness (CONV-09), all passed with 0 failed scans and list sizes equal to the published runs':
+A second run with the same seed reproduces mIoU within ±0.002 and TIA within ±0.003 (§9). **As the code applies it** (`bench.reproduce`, `T_REPRO`; audit P3-02): a value passes when |now − published| ≤ tolerance + 0.0005, because the published values carry three decimals and their rounding (half a unit of the third decimal) is allowed on top — in effect ±0.0025 for mIoU and ±0.0035 for TIA; the other metrics are reported, not gated; the list must have the published size and no failed scan. Test: `test_t_repro_allows_the_rounding_of_the_published_three_decimals`. Applied in Phase 1 to the frozen baselines evaluated again through the new harness (CONV-09), all passed with 0 failed scans and list sizes equal to the published runs':
 
 | Baseline, list | mIoU now (published, Δ) | TIA now (published, Δ) | ASSD, HD95 mm | Score |
 |---|---|---|---|---|

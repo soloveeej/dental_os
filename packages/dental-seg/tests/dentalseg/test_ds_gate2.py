@@ -226,6 +226,22 @@ def test_published_numbers_of_both_baselines():
     assert not r["passed"] and r["_list"]["same_size"] is False
 
 
+def test_t_repro_allows_the_rounding_of_the_published_three_decimals():
+    """Audit P3-02: T-REPRO as the code applies it (docs/thresholds.md) - tolerance + 0.0005, the rounding of the
+    three published decimals: mIoU within 0.0025, TIA within 0.0035 of the published value."""
+    s = {"miou": 0.788, "tooth_identification": 0.917, "boundary_assd_mm": 0.24, "boundary_hd95_mm": 2.1,
+         "challenge_score": 0.965, "n_failed": 0, "n_listed": 34}
+    key = "main_v1@pos-test-34"                                    # published: mIoU 0.788, TIA 0.917
+    assert reproduce(s, key)["passed"]
+    assert reproduce(dict(s, miou=0.788 + 0.0024), key)["passed"]
+    assert not reproduce(dict(s, miou=0.788 + 0.0026), key)["passed"]
+    assert reproduce(dict(s, miou=0.788 - 0.0024), key)["passed"]
+    assert not reproduce(dict(s, miou=0.788 - 0.0026), key)["passed"]
+    assert reproduce(dict(s, tooth_identification=0.917 + 0.0034), key)["passed"]
+    assert not reproduce(dict(s, tooth_identification=0.917 + 0.0036), key)["passed"]
+    assert reproduce(dict(s, boundary_hd95_mm=9.9), key)["passed"]          # reported, not gated
+
+
 def test_report_only_leakage_is_not_worded_as_a_stop(tmp_path, capsys):
     sp = tmp_path / "split.json"
     sp.write_text(json.dumps({"train": ["P0000001_upper"], "test": ["P0000001_lower"]}))

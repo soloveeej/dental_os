@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P3-02: T-REPRO as the code applies it (18.11.2026)
+
+- **`docs/thresholds.md`:** a value reproduces within tolerance + 0.0005 (the published three decimals' rounding).
+- **Tests:** `test_t_repro_allows_the_rounding_of_the_published_three_decimals` (0.0024 passes, 0.0026 fails for
+  mIoU; 0.0034 / 0.0036 for TIA; ungated metrics only reported).
+
 ## 0.2.0.dev0 — audit P3-05, P3-06: the test counts say their conditions (18.11.2026)
 
 - **`docs/STATUS.md`:** a note at the top says how its test counts reproduce (torch, the two models, which
