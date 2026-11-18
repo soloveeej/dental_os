@@ -142,7 +142,10 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   resume, `replicate`); a static test fails on any other; the slow training tests pass with it (3 passed).
 - **P3-08 — done (18.11.2026):** IN-06's text, test and target say what G-20 and D-75 say (mm, µm and m from the
   size; cm and inch only when stated, otherwise a refusal with both readings); `docs/requirements` regenerated.
-- **Open:** P2-05 (the side check), P2-06, P2-11, P2-12, P3-04, P3-07 (P3-01 went with P1-07).
+- **P3-07 — done (D-86, 18.11.2026):** `docs/engineering_constants.csv`, 29 rows with status and source (decided 6,
+  measured 1, provisional 21, verify 1); a test fails when a value changes in the code and not in the register.
+- **Open:** P2-05 (the side check), P2-06 (the user's: seed replicates or a note), P2-11, P2-12 (the user's: the
+  permission letters), P3-04 (the user's: the Wheeler edition) (P3-01 went with P1-07).
 
 ## Stage 4 on CPU: small fragments, partial scans (12.11.2026; D-68, D-69)
 - **Small-fragment rule** (`--min-tooth-fraction T`, default 0 = off): a predicted tooth with fewer full-resolution

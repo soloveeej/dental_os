@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P3-07: the engineering constants registered (D-86; 18.11.2026)
+
+- **`docs/engineering_constants.csv`:** 29 rows (EV-01…EV-29) with value, use, status (decided / measured /
+  provisional / verify) and source; `docs/thresholds.md` points to it. No value changed.
+- **Tests:** `tests/dentalseg/test_ds_constants_register.py` (3): complete rows, known statuses, every snippet in
+  its file.
+
 ## 0.2.0.dev0 — audit P3-08: IN-06 says what G-20 decided (18.11.2026)
 
 - **`docs/phase0/tools/reqdata.py` → `docs/requirements`:** IN-06's text, test and target: mm, µm and m from the

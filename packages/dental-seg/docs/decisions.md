@@ -1567,3 +1567,17 @@ count, so the share of scans sent to review is not comparable one to one with ru
   hold tensors, numbers, strings, lists and dicts only, which the safe reader takes: the slow training tests (train,
   resume from `last.pt`, export; candidate A's refiner; candidate B) pass with it, and teeth3ds_v1, main_v1 and B's
   file load with it. `tests/test_weights_only.py` fails on any `torch.load` without `weights_only=True`.
+
+### D-86 A register of the engineering constants, tied to the code (audit P3-07)
+- **Found (audit P3-07, its section 8):** about two dozen values in the code - graph-cut weights, flag bounds, frame
+  and numbering costs - carried no machine-readable mark and no source; comments explained some of them.
+- **Now:** `docs/engineering_constants.csv` holds the audit's 29 rows (EV-01…EV-29): file, the code that holds the
+  value, the value, what it does, a status - decided (a decision, requirement or the brief fixes it; 6),
+  measured (from data named in the source; 1: `tidy_last_molars`, K-39), provisional (chosen by hand, no
+  measurement behind it; 21), verify (a source cited but not confirmed; 1: the crown widths, P3-04) - the source,
+  and the next step where one is planned. Where nothing is recorded the row says so; nothing was invented and no
+  value changed. `tests/dentalseg/test_ds_constants_register.py` ties the register to the code: every snippet must
+  stand in its file, so a value changed in one place fails the test until the other follows.
+- **Noted while registering, not changed:** EV-07's warning band for the arch width (30-90 mm) is wider than the
+  brief's full arch (35-75 mm) without a recorded reason - a change would be a decision; EV-08's default graph-cut
+  weight (0.5) is never used, as the predictor passes its own (1.0, EV-13).
