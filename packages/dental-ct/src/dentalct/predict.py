@@ -5,8 +5,8 @@ data's HU landmarks), it is resampled to the model spacing, cropped to the head,
 nnU-Net normalised the training data and run through nnU-Net's sliding window.  Logits are reduced
 to a label map straight away; when (classes x voxels) in float16 would exceed the budget
 (DENTALCT_MAX_LOGITS_GB, by default 40 % of the free memory - the 77-class model on a large CBCT),
-the volume is predicted in overlapping slabs, so a full CBCT runs on a laptop or in the chat
-container without a GPU.
+the volume is predicted in overlapping slabs, so a full CBCT runs on the clinic's computer without a GPU
+(a clinic volume stays in the clinic: R-ANON-02, OQ10 a, Q5 a; phantoms and open data run anywhere).
 """
 
 from __future__ import annotations

@@ -121,7 +121,7 @@ def test_deface_takes_only_predict_s_own_segmentation(tmp_path, ph):
     write_image(ph.labels, other)
     with pytest.raises(SystemExit, match="named for study ZZZZZZZZ_cbct"):
         run(other)                                                  # another study's map
-    with pytest.raises(SystemExit, match="folder of its own"):     # m-5: never over the anonymised volume
+    with pytest.raises(SystemExit, match="folder of their own"):     # m-5: never over the anonymised volume
         cli.main(["deface", str(inp), "--labels", str(lab), "--out", str(anon)])
     edited = sitk.GetArrayFromImage(ph.labels).copy()
     edited[edited > 0] = 1                                          # "keep everything"
