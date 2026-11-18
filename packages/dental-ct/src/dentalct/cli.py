@@ -260,7 +260,10 @@ def cmd_phantom_dataset(a):
 
 
 def cmd_import(a):
-    from .datasets import build_dataset, file_sha256, make_splits, read_clinic_labels, read_nnunet_dataset
+    import shutil
+
+    from .datasets import (LicenceError, build_dataset, file_sha256, make_splits, read_clinic_labels,
+                           read_nnunet_dataset)
 
     if a.schema is None:                    # ToothFairy3 keeps its 77 classes unless asked otherwise
         a.schema = "v2-tf3" if a.source == "toothfairy3" else "v1"
@@ -274,15 +277,25 @@ def cmd_import(a):
         raise SystemExit(f"unknown source {a.source}")
     if a.limit:
         cases = cases[: a.limit]
-    res = build_dataset(cases, a.raw, a.purpose, dataset_id=a.dataset_id, schema_name=a.schema,
-                        workers=a.workers, ignore_value=a.ignore_value, fix_flips=a.fix_flips,
-                        target_spacing=a.spacing)
-    test = Path(a.test_list).read_text(encoding="utf-8").split() if a.test_list else None
+    try:
+        res = build_dataset(cases, a.raw, a.purpose, dataset_id=a.dataset_id, schema_name=a.schema,
+                            workers=a.workers, ignore_value=a.ignore_value, fix_flips=a.fix_flips,
+                            target_spacing=a.spacing)
+    except LicenceError as exc:            # a product dataset its sources or their records do not allow
+        raise SystemExit(f"error: {exc}") from None
+    # utf-8-sig: a list saved with a byte-order mark keeps its first ID
+    test = Path(a.test_list).read_text(encoding="utf-8-sig").split() if a.test_list else None
     try:
         sp = make_splits(res["folder"], n_val=a.n_val, val_full_fov=a.n_val_full, test_ids=test,
-                         test_list_sha256=file_sha256(a.test_list) if a.test_list else None)
+                         test_list_sha256=file_sha256(a.test_list) if a.test_list else None, log=_log)
     except ValueError as exc:              # a sealed test list the dataset does not hold whole
         raise SystemExit(f"error: {exc}") from None
+    # the list this split applied, byte for byte, next to splits.json: the pod archives this copy (review of stage 5)
+    applied = Path(res["folder"]) / "test_list.txt"
+    if a.test_list:
+        shutil.copyfile(a.test_list, applied)
+    else:
+        applied.unlink(missing_ok=True)
     _log(f"splits: train {len(sp['train'])}, val {len(sp['val'])}, test {len(sp['test'])}"
          + (f" (test list sha256 {sp['test_list_sha256']})" if sp["test_list_sha256"] else " (no test list)")
          + (f"; copies of test cases left out of training: {len(sp['excluded_duplicates_of_test'])}"

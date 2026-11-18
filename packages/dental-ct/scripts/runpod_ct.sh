@@ -3,9 +3,11 @@
 # without left-right mirroring.
 #
 #   cd /workspace && bash dental-ct/scripts/runpod_ct.sh            # start, or re-attach to the log
-#   bash dental-ct/scripts/runpod_ct.sh status                      # short status
+#   bash dental-ct/scripts/runpod_ct.sh status                      # short status (of the run started last)
 #   bash dental-ct/scripts/runpod_ct.sh stop                        # stop (resumable)
-#   PURPOSE=product TEST_LIST=s_int.txt bash dental-ct/scripts/runpod_ct.sh check   # may this run start?
+#   PURPOSE=product TEST_LIST=s_int.txt TEST_LIST_SHA256=... bash dental-ct/scripts/runpod_ct.sh check   # may it start?
+#   bash dental-ct/scripts/runpod_ct.sh vars                        # the dataset ID, run folder and file names
+#   One pipeline per workspace: a second start while one runs re-attaches to it (or refuses if another was asked).
 #
 # The run continues in the background when the browser or terminal is closed.  Finished steps are
 # skipped on a re-run, and training resumes from its last checkpoint.
@@ -17,11 +19,15 @@
 # Settings (environment variables):
 #   DATASET=toothfairy3  532 CBCT, 77 classes with pulp (CC BY-NC-SA 4.0); dataset 602 / 502  [default]
 #   DATASET=toothfairy2  480 CBCT, 42 classes (CC BY-SA); dataset 601 / 501
-#   PURPOSE=personal  research weights (separate dataset ID, folders and file names)  [default]
-#   PURPOSE=product   product weights: only with TEST_LIST and, for ToothFairy3, the record of the owners' written
-#                     permission filled in docs/licences.md (dental-ct audit of 17.11.2026, P1-09, P2-07)
+#   PURPOSE=personal  research weights (separate dataset ID 602/601, folders and file names)  [default]
+#   PURPOSE=product   product weights, ToothFairy3 only (phase 4, section 3.2: ToothFairy2's volumes are ToothFairy3's
+#                     sets P and F under other IDs): only with TEST_LIST, its TEST_LIST_SHA256 and the record of the
+#                     owners' written permission filled in docs/licences.md; trained from scratch (no
+#                     DENTALCT_INIT_CHECKPOINT) - dental-ct audit of 17.11.2026, P1-09, P2-07
 #   TEST_LIST=        file with the case IDs held out for testing (S-INT of phase 4): they leave the training data
-#                     (imagesTs); TEST_LIST_SHA256= the sha256 the list was sealed with (checked when given)
+#                     (imagesTs), nnU-Net's planning included; TEST_LIST_SHA256= the sha256 the list was sealed with
+#                     (required for product, checked whenever given). A run keeps the list it was split with: another
+#                     list needs a new run (the script refuses to mix them)
 #   BUDGET_H=36       training hours (epochs are fitted to the budget; 1000 epochs at most)
 #   SESSION_H=        stop this session after N hours (resume later with the same command)
 #   DITTO_USER= DITTO_PASSWORD=   your account on ditto.ing.unimore.it; asked in the terminal when
@@ -33,7 +39,8 @@
 #   PLANNER=nnUNetPlannerResEncL   nnU-Net planner (ResEnc L needs a GPU with >= 24 GB)
 #   N_VAL=20 N_VAL_FULL=6          validation cases (full field of view among them)
 #   nnUNet_n_proc_DA=   data-augmentation processes (default: free cores, 12..24, ~5 GB RAM each)
-#   WORKSPACE=/workspace   SMOKE=1 (dry run on synthetic phantoms, CPU is fine)
+#   WORKSPACE=/workspace   SMOKE=1 (dry run on synthetic phantoms, CPU is fine; personal only; it installs nothing
+#                     unless SMOKE_INSTALL=1 - the Python it runs with must have dentalct, nnunetv2, torch and pytest)
 #   ALLOW_EPHEMERAL=1   run even when /workspace is not a separate volume (Stop then wipes it all)
 #
 # The pod needs a Volume Disk (>= 150 GB, mounted at /workspace), not just a big Container Disk:
@@ -56,14 +63,22 @@ case "$DATASET" in
     DITTO_NAME="${DITTO_NAME:-ToothFairy2_Dataset.zip}" ;;
   *) echo "DATASET має бути toothfairy3 або toothfairy2 (зараз: $DATASET)"; exit 2 ;;
 esac
+PURPOSE_GIVEN="${PURPOSE:+yes}"
 PURPOSE="${PURPOSE:-personal}"
 TEST_LIST="${TEST_LIST:-}"
 case "$PURPOSE" in
-  product) DATASET_ID="${DATASET_ID:-$ID_PRODUCT}" ;;
-  personal) DATASET_ID="${DATASET_ID:-$ID_PERSONAL}"; TAG="${TAG}_personal" ;;
+  product) want_id="$ID_PRODUCT" ;;
+  personal) want_id="$ID_PERSONAL"; TAG="${TAG}_personal" ;;
   *) echo "PURPOSE має бути personal або product (зараз: $PURPOSE)"; exit 2 ;;
 esac
+# the dataset ID follows the purpose: product and personal weights never share a dataset, folder or file name
+if [ -n "${DATASET_ID:-}" ] && [ "$DATASET_ID" != "$want_id" ]; then
+  echo "DATASET_ID=$DATASET_ID не для PURPOSE=$PURPOSE ($SOURCE: $want_id); ID задає призначення - не змінюйте його"
+  exit 2
+fi
+DATASET_ID="$want_id"
 RUN="${RUN_DIR:-$WS/ct-run-$SOURCE-$PURPOSE}"
+ACTIVE="$WS/ct-run-active"       # the run started last: status, stop and re-attach find it without PURPOSE
 DATA="${DATA_DIR:-$WS/ct-data}"
 SRC_DIR="$DATA/$SOURCE"
 ZIPS="$DATA/zips/$SOURCE"
@@ -79,10 +94,20 @@ N_VAL_FULL="${N_VAL_FULL:-6}"
 LOG="$RUN/run.log"
 PIDF="$RUN/run.pid"
 PY="${PYTHON:-python3}"
-# nnU-Net's commands of the same environment as $PY (audit P3-06: with PYTHON= outside PATH, step 5 found none, or
-# another environment's)
-PY_BIN="$(dirname "$(command -v "$PY" 2>/dev/null || echo "$PY")")"
-case ":$PATH:" in *":$PY_BIN:"*) ;; *) export PATH="$PY_BIN:$PATH" ;; esac
+case "$PY" in
+  /*) ;;
+  */*) PY="$(cd "$(dirname "$PY")" && pwd)/$(basename "$PY")" ;;
+  *) PY="$(command -v "$PY" 2>/dev/null || echo "$PY")" ;;
+esac
+path_without() {   # $PATH without the folder $1
+  local out="" p IFS=:
+  for p in $PATH; do [ -n "$p" ] && [ "$p" != "$1" ] && out="${out:+$out:}$p"; done
+  printf '%s' "$out"
+}
+# nnU-Net's commands of the same environment as $PY, before any other (audit P3-06: with PYTHON= outside PATH, step 5
+# found none, or another environment's)
+PY_BIN="$(dirname "$PY")"
+case "$PY_BIN" in /*) PATH="$PY_BIN:$(path_without "$PY_BIN")"; export PATH ;; esac
 DC="$PY -m dentalct.cli"
 FETCH="$CODE/src/dentalct/fetch.py"     # standard library only: works before the install
 if [ "$SMOKE" = "1" ]; then
@@ -127,19 +152,35 @@ check_volume() {   # results must survive a Stop: /workspace has to be a volume 
 }
 
 check_purpose() {   # product weights: the sealed test list (S-INT) and the permission's record first (audit P1-09, P2-07)
+  local sha="" n=0
+  if [ "$SMOKE" = "1" ] && [ "$PURPOSE" = "product" ]; then
+    echo "SMOKE=1 - сухий прогін на фантомах, лише PURPOSE=personal: гейтів продукту він не перевіряє"; exit 2
+  fi
   if [ -n "$TEST_LIST" ]; then
-    [ -f "$TEST_LIST" ] || { echo "TEST_LIST: файла $TEST_LIST немає"; exit 2; }
-    local sha; sha="$(sha256sum "$TEST_LIST" | cut -d' ' -f1)"
-    if [ -n "${TEST_LIST_SHA256:-}" ] && [ "$sha" != "$TEST_LIST_SHA256" ]; then
+    { [ -f "$TEST_LIST" ] && [ -r "$TEST_LIST" ]; } || { echo "TEST_LIST: файла $TEST_LIST немає або його не прочитати"; exit 2; }
+    sha="$(sha256sum "$TEST_LIST" | cut -d' ' -f1)"
+    n="$(tr -d '\r' < "$TEST_LIST" | wc -w | tr -d ' ')"
+    if [ -n "${TEST_LIST_SHA256:-}" ] && [ "$sha" != "$(printf '%s' "$TEST_LIST_SHA256" | tr 'A-F' 'a-f')" ]; then
       echo "TEST_LIST: sha256 $sha, а список запечатано з $TEST_LIST_SHA256 - це не той список"; exit 2
     fi
-    echo "[purpose] тестовий список: $(wc -w < "$TEST_LIST") ID, sha256 $sha"
+    echo "[purpose] тестовий список: $n ID, sha256 $sha"
   fi
   [ "$PURPOSE" = "product" ] || { echo "[purpose] personal: дослідницькі ваги (датасет $DATASET_ID)"; return 0; }
-  [ "$SMOKE" = "1" ] && return 0
-  if [ -z "$TEST_LIST" ]; then
-    echo "PURPOSE=product: потрібен TEST_LIST - файл з ID випадків S-INT (фаза 4, A55: продуктову модель навчають"
-    echo "без них; список складають і запечатують до навчання). Без нього - PURPOSE=personal."; exit 2
+  if [ "$SOURCE" != "toothfairy3" ]; then
+    echo "PURPOSE=product - лише на ToothFairy3. Публічні томи ToothFairy2 є в ToothFairy3 (набори P і F) під іншими ID,"
+    echo "тож відкладений тест S-INT, обраний з ToothFairy3, у ToothFairy2 знову потрапив би в навчання (фаза 4,"
+    echo "розділ 3.2: ToothFairy2 окремо не використовуємо). На $SOURCE - PURPOSE=personal."; exit 2
+  fi
+  if [ -z "$TEST_LIST" ] || [ "$n" -lt 1 ]; then
+    echo "PURPOSE=product: потрібен TEST_LIST - файл з ID випадків S-INT, хоч один (фаза 4, A55: продуктову модель"
+    echo "навчають без них; список складають і запечатують до навчання). Без нього - PURPOSE=personal."; exit 2
+  fi
+  if [ -z "${TEST_LIST_SHA256:-}" ]; then
+    echo "PURPOSE=product: потрібен TEST_LIST_SHA256 - sha256, з яким список запечатали до навчання (фаза 4, A52)."
+    echo "sha256 цього файла: $sha - звірте його із записом печатки, а не копіюйте звідси."; exit 2
+  fi
+  if [ -n "${DENTALCT_INIT_CHECKPOINT:-}" ]; then
+    echo "PURPOSE=product навчається з нуля: початкова модель (DENTALCT_INIT_CHECKPOINT) могла бачити S-INT."; exit 2
   fi
   if ! "$PY" -I "$CODE/scripts/licence_record.py" "$CODE/docs/licences.md" "$SOURCE"; then
     echo "PURPOSE=product: запис про письмовий дозвіл власників $SOURCE у docs/licences.md не заповнено (дата,"
@@ -148,14 +189,43 @@ check_purpose() {   # product weights: the sealed test list (S-INT) and the perm
   echo "[purpose] product: датасет $DATASET_ID"
 }
 
+live_runs() {   # every pipeline of this workspace that is still running: "<run folder> <pid>" per line
+  local f pid
+  for f in "$WS"/ct-run-*/run.pid; do
+    [ -f "$f" ] || continue
+    pid="$(cat "$f" 2>/dev/null || true)"
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && echo "$(dirname "$f") $pid"
+  done
+  return 0
+}
+
+active_run() {   # the folder of the run started last, when neither PURPOSE nor RUN_DIR names another
+  [ -z "$PURPOSE_GIVEN" ] && [ -z "${RUN_DIR:-}" ] && [ -f "$ACTIVE" ] || return 0
+  local r; r="$(head -n 1 "$ACTIVE")"
+  [ -d "$r" ] && echo "$r"
+  return 0
+}
+
+switch_run() {   # status, stop and re-attach of the run started last (review of stage 5 of the audit, F5)
+  RUN="$1"; LOG="$RUN/run.log"; PIDF="$RUN/run.pid"; TAG="$(sed -n 2p "$ACTIVE")"
+}
+
 cmd_start() {
-  check_purpose
+  local r other
+  r="$(active_run)"
+  if [ -n "$r" ] && [ "$r" != "$RUN" ] && [ -n "$(live_runs | grep -F "$r " || true)" ]; then switch_run "$r"; fi
   if pid="$(running_pid)"; then
-    echo "Запуск уже йде (процес $pid). Показую журнал."
+    echo "Запуск уже йде ($RUN, процес $pid). Показую журнал."
     show_log "$pid"; return
   fi
+  other="$(live_runs | head -n 1)"
+  if [ -n "$other" ]; then
+    echo "У $WS уже йде інший запуск: ${other% *} (процес ${other##* }). Один под - один запуск."
+    echo "Статус: bash $SELF status; зупинити: bash $SELF stop"; exit 2
+  fi
+  check_purpose
   if [ -f "$RUN/.done_8" ]; then
-    echo "Попередній запуск завершено: $(ls -t "$WS"/results_${TAG}_*.zip 2>/dev/null | head -1)"
+    echo "Попередній запуск завершено: $(ls -t "$WS"/results_${TAG}_[0-9]*.zip 2>/dev/null | head -1)"
     echo "Щоб почати з нуля: rm -rf $RUN  (дані в $DATA збережуться)"; return
   fi
   check_volume
@@ -163,29 +233,41 @@ cmd_start() {
   ask_ditto_link
   echo "Стартую у фоні. Журнал: $LOG"
   rm -f "$PIDF"
+  printf '%s\n%s\n' "$RUN" "$TAG" >"$ACTIVE"
   setsid nohup bash "$SELF" _pipeline >>"$LOG" 2>&1 </dev/null &
   for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$PIDF" ] && break; sleep 1; done
   show_log "$(cat "$PIDF")"
 }
 
 cmd_status() {
+  local r; r="$(active_run)"
+  [ -n "$r" ] && switch_run "$r"
   if pid="$(running_pid)"; then
-    echo "Працює (процес $pid), крок: $(cat "$RUN/.current_step" 2>/dev/null || echo '?')"
+    echo "Працює ($RUN, процес $pid), крок: $(cat "$RUN/.current_step" 2>/dev/null || echo '?')"
     grep -E '^\[(step|dataset|budget|download)\]|dentalct:|Epoch [0-9]+$|Pseudo dice|Current learning rate' "$LOG" | tail -n 6 || true
   elif [ -f "$RUN/.done_8" ]; then
-    echo "Завершено. Результати: $(ls -t "$WS"/results_${TAG}_*.zip 2>/dev/null | head -1)"
+    echo "Завершено ($RUN). Результати: $(ls -t "$WS"/results_${TAG}_[0-9]*.zip 2>/dev/null | head -1)"
   else
-    echo "Не запущено. Останні рядки журналу:"; tail -n 8 "$LOG" 2>/dev/null || echo "(журналу ще немає)"
+    echo "Не запущено ($RUN). Останні рядки журналу:"; tail -n 8 "$LOG" 2>/dev/null || echo "(журналу ще немає)"
   fi
 }
 
 cmd_stop() {
+  local r; r="$(active_run)"
+  [ -n "$r" ] && switch_run "$r"
   if pid="$(running_pid)"; then
     kill -TERM -- "-$(ps -o pgid= "$pid" | tr -d ' ')" 2>/dev/null || kill -TERM "$pid"
-    echo "Зупинено. Повторний запуск продовжить з останнього чекпоінта."
+    echo "Зупинено ($RUN). Повторний запуск продовжить з останнього чекпоінта."
   else
-    echo "Нічого не запущено."
+    echo "Нічого не запущено ($RUN)."
   fi
+}
+
+cmd_vars() {   # what this run would be: the purpose decides the dataset ID, the folder and the file names
+  echo "PURPOSE=$PURPOSE SOURCE=$SOURCE DATASET_ID=$DATASET_ID TAG=$TAG"
+  echo "RUN=$RUN"
+  echo "PY=$PY"
+  echo "PATH_FIRST=${PATH%%:*}"
 }
 
 da_workers() {   # nnU-Net's data augmentation runs on the CPU: as many processes as cores and RAM allow
@@ -349,6 +431,72 @@ ask_ditto_login() {   # the download in step 3 runs in the background: get the a
   exit 2
 }
 
+import_dataset() {   # step 4: the import, with the test list (S-INT) when the run has one (audit P1-09)
+  local workers=$(( $(nproc) > 2 ? $(nproc) - 1 : 1 ))
+  [ "$workers" -gt 16 ] && workers=16
+  # the dry run's phantoms are stored like the real set (TF3: RPI)
+  $DC import-dataset --source "$SOURCE" --src "$SRC_DIR" --raw "$nnUNet_raw" --purpose "$PURPOSE" \
+      --dataset-id "$DATASET_ID" --schema "$SCHEMA" --workers "$workers" --n-val "$N_VAL" \
+      --n-val-full "$N_VAL_FULL" --fix-flips ${TEST_LIST:+--test-list "$TEST_LIST"}
+}
+
+check_applied_test_list() {   # the dataset was split with this run's test list (review of stage 5 of the audit, F3)
+  local want=none have
+  [ -n "$TEST_LIST" ] && want="$(sha256sum "$TEST_LIST" | cut -d' ' -f1)"
+  have="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1])).get("test_list_sha256") or "none")' \
+      "$DS_DIR/splits.json")"
+  if [ "$have" != "$want" ]; then
+    echo "[error] набір $DS_NAME поділено з іншим тестовим списком (sha256 $have), а в цього запуску - $want."
+    echo "        Інший список - новий запуск: rm -rf $RUN, тоді крок 4 поділить набір наново (дані в $DATA лишаться)."
+    exit 2
+  fi
+}
+
+check_training_split() {   # a training folder belongs to the split it began on: a checkpoint of another split is never
+                           # continued (review of stage 5 of the audit, F3)
+  local want have f="$OUT/dentalct_splits_sha256.txt"
+  want="$(sha256sum "$DS_DIR/splits.json" | cut -d' ' -f1)"
+  mkdir -p "$OUT"
+  if [ -f "$f" ]; then
+    have="$(cat "$f")"
+    if [ "$have" != "$want" ]; then
+      echo "[error] у $OUT - тренування на іншому поділі (splits.json $have, зараз $want): його не продовжую."
+      echo "        Новий поділ - нове тренування: rm -rf $OUT"; exit 2
+    fi
+  elif compgen -G "$OUT/checkpoint_*.pth" >/dev/null; then
+    echo "[error] у $OUT є чекпоінт без запису поділу: невідомо, на чому він навчався. Нове тренування: rm -rf $OUT"
+    exit 2
+  else
+    echo "$want" >"$f"
+  fi
+}
+
+finish_outputs() {   # the sha256 of both archives and the registry entry (audit P1-09; review of stage 5, F4)
+  local model_zip="$1" res="$2" stamp="$3" sums
+  sums="$WS/SHA256SUMS_${TAG}_${stamp}.txt"
+  "$PY" "$CODE/scripts/pod_finish.py" sums --out "$sums" "$res" "$model_zip"
+  echo
+  echo "=================================================================="
+  echo "Готово."
+  echo "1) Результати (метрики, журнал): $res"
+  echo "2) Модель для передбачень: $model_zip ($(du -h "$model_zip" | cut -f1))"
+  echo "3) Контрольні суми обох архівів: $sums"
+  sed 's/^/     /' "$sums"
+  echo "   СПЕРШУ завантажте всі три файли (Jupyter: правою кнопкою -> Download) і на своєму комп'ютері"
+  echo "   перевірте: sha256sum -c $(basename "$sums")  (на Mac: shasum -a 256 -c ...) - кожен рядок має сказати OK."
+  echo "   Модель і результати на відкритих наборах можна надіслати в чат."
+  if [ "$SMOKE" = "1" ]; then
+    echo "4) Сухий прогін на фантомах: це не модель, у models/registry.yaml нічого не записують."
+  else
+    echo "4) Запис для models/registry.yaml (lives_at - де лежить копія; role - як ви її назвете):"
+    "$PY" "$CODE/scripts/pod_finish.py" registry --model "$model_zip" --meta "$RUN/model_meta.json" \
+        --id "dental-ct/${TAG}_${stamp}" | sed 's/^/  /'
+  fi
+  echo "5) Лише потім зупиніть под (Pods -> Stop), щоб він не тарифікувався. На томі файли"
+  echo "   переживуть Stop (доступні після Start), але Terminate видаляє їх назавжди."
+  echo "=================================================================="
+}
+
 cmd_pipeline() {
   echo $$ >"$PIDF"
   trap 'on_error $LINENO' ERR
@@ -357,8 +505,16 @@ cmd_pipeline() {
 
   step 1 "Середовище"
   if ! "$PY" -c "import dentalct, nnunetv2, torch, SimpleITK, pytest" 2>/dev/null; then
+    if [ "$SMOKE" = "1" ] && [ "${SMOKE_INSTALL:-0}" != "1" ]; then
+      # a dry run on a workstation must not change its Python (review of stage 5 of the audit, F7)
+      echo "[env] сухий прогін нічого не ставить: у $PY немає dentalct, nnunetv2, torch, SimpleITK чи pytest"
+      echo "      (поставте їх у це середовище самі або запустіть із SMOKE_INSTALL=1)"; exit 2
+    fi
     "$PY" -m pip install -q -e "$CODE[train,mesh,dev]" 2>&1 | grep -v -i "warning" || true
-    "$PY" -c "import dentalct" 2>/dev/null || "$PY" -m pip install -q --break-system-packages -e "$CODE[train,mesh,dev]"
+    if ! "$PY" -c "import dentalct" 2>/dev/null; then
+      echo "[env] pip відмовив (Python керує система): ставлю з --break-system-packages у $PY"
+      "$PY" -m pip install -q --break-system-packages -e "$CODE[train,mesh,dev]"
+    fi
     "$PY" -c "import dentalct, nnunetv2, torch, SimpleITK"
   fi
   $DC install-trainers
@@ -371,7 +527,10 @@ cmd_pipeline() {
 
   step 2 "Самоперевірка коду"
   if ! is_done 2; then
-    if ! "$PY" -m pytest -q -m "not slow" -p no:cacheprovider "$CODE/tests" >"$RUN/selftest.txt" 2>&1; then
+    # without this run's settings: the package's tests set their own (review of stage 5 of the audit, F1)
+    if ! env -u PURPOSE -u TEST_LIST -u TEST_LIST_SHA256 -u DATASET -u DATASET_ID -u RUN_DIR -u DATA_DIR -u SMOKE \
+        -u SMOKE_INSTALL -u WORKSPACE -u DENTALCT_INIT_CHECKPOINT -u DENTALCT_LICENCES_MD \
+        "$PY" -m pytest -q -m "not slow" -p no:cacheprovider "$CODE/tests" >"$RUN/selftest.txt" 2>&1; then
       tail -n 30 "$RUN/selftest.txt"; false
     fi
     echo "[selftest] $(grep -E '[0-9]+ (passed|failed|error)' "$RUN/selftest.txt" | tail -n 1)"
@@ -460,15 +619,12 @@ EOF2
 
   step 4 "Імпорт і перевірка анатомії"
   if ! is_done 4; then
-    workers=$(( $(nproc) > 2 ? $(nproc) - 1 : 1 )); [ "$workers" -gt 16 ] && workers=16
-    src_kind="$SOURCE"      # the dry run's phantoms are stored like the real set (TF3: RPI)
-    $DC import-dataset --source "$src_kind" --src "$SRC_DIR" --raw "$nnUNet_raw" --purpose "$PURPOSE" \
-        --dataset-id "$DATASET_ID" --schema "$SCHEMA" --workers "$workers" --n-val "$N_VAL" \
-        --n-val-full "$N_VAL_FULL" --fix-flips ${TEST_LIST:+--test-list "$TEST_LIST"} | tee "$RUN/import_report.txt"
+    import_dataset | tee "$RUN/import_report.txt"
     mark_done 4
   fi
   DS_DIR="$(ls -d "$nnUNet_raw"/Dataset${DATASET_ID}_* | head -1)"
   DS_NAME="$(basename "$DS_DIR")"
+  check_applied_test_list
   echo "[dataset] $DS_NAME: $(grep -c ',True,' "$DS_DIR/manifest.csv" || true) cases ok"
 
   step 5 "Планування й препроцесинг nnU-Net ($PLANNER)"
@@ -478,8 +634,10 @@ EOF2
   esac
   if ! is_done 5; then
     np_=$(( $(nproc) > 2 ? $(nproc) / 2 : 1 )); [ "$np_" -gt 12 ] && np_=12
+    # --clean: nnU-Net otherwise reuses an existing dataset_fingerprint.json - the intensity statistics of an earlier
+    # import, test cases included (review of stage 5 of the audit, F2)
     nnUNetv2_plan_and_preprocess -d "$DATASET_ID" -c "$CONFIG" -pl "$PLANNER" -np "$np_" \
-        --verify_dataset_integrity 2>&1 | grep -v -E "^\s*$" | tail -n 25
+        --verify_dataset_integrity --clean 2>&1 | grep -v -E "^\s*$" | tail -n 25
     $DC write-splits --dataset "$DS_DIR" --preprocessed "$nnUNet_preprocessed/$DS_NAME"
     if [ "$SMOKE" = "1" ]; then   # keep the dry run inside a few GB of RAM on CPU
       "$PY" - "$nnUNet_preprocessed/$DS_NAME/$PLANS.json" "$CONFIG" <<'EOF'
@@ -499,6 +657,7 @@ EOF
   step 6 "Тренування (бюджет ${BUDGET_H} год)"
   OUT="$nnUNet_results/$DS_NAME/${TRAINER}__${PLANS}__${CONFIG}/fold_${FOLD}"
   if ! is_done 6; then
+    check_training_split
     export DENTALCT_TIME_BUDGET_H="$BUDGET_H"
     [ -n "${SESSION_H:-}" ] && export DENTALCT_SESSION_HOURS="$SESSION_H"
     dev=cuda; "$PY" -c "import torch,sys; sys.exit(0 if torch.cuda.is_available() else 1)" || dev=cpu
@@ -526,72 +685,26 @@ EOF
 
   step 8 "Модель і архів результатів"
   stamp="$(date +%Y%m%d_%H%M)"
-  # the model carries its data: hashes of the manifest, the splits and the test list, the counts and the purpose
-  # (root CLAUDE.md, item 5; audit P2-08), and a licence note that says no more than is recorded (P2-07)
-  "$PY" - "$RUN/metrics/metrics.json" "$RUN/model_meta.json" "$SCHEMA" "$SOURCE" "$PLANS" "$PURPOSE" \
-      "$DS_DIR/manifest.csv" "$DS_DIR/splits.json" <<'EOF'
-import hashlib, json, sys
-m = json.load(open(sys.argv[1]))["summary"] if sys.argv[1] else {}
-source, purpose, manifest, splits = sys.argv[4], sys.argv[6], sys.argv[7], sys.argv[8]
-sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
-sp = json.load(open(splits))
-if source == "toothfairy2":
-    note = ("ToothFairy2 CC BY-SA; the authors do not object to commercial use as described in our letter (reply "
-            "recorded 2026-10-28) - attribute them; the weights stay on our servers, sharing them needs a separate "
-            "permission")
-elif purpose == "product":
-    note = ("ToothFairy3 CC BY-NC-SA 4.0: product weights under the dataset owners' written permission recorded in "
-            "docs/licences.md - attribute the authors; the weights stay on our servers")
-else:
-    note = ("ToothFairy3 CC BY-NC-SA 4.0: personal research weights, non-commercial use only - not for the product (no "
-            "permission record used for this run); attribute the authors")
-meta = {"label_schema": sys.argv[3], "trained_on": source, "plans": sys.argv[5], "purpose": purpose,
-        "data": {"manifest_sha256": sha(manifest), "splits_sha256": sha(splits),
-                 "test_list_sha256": sp.get("test_list_sha256"), "n_train": len(sp["train"]),
-                 "n_val": len(sp["val"]), "n_test": len(sp["test"]),
-                 "n_excluded_duplicates_of_test": len(sp.get("excluded_duplicates_of_test") or []),
-                 "duplicate_groups": len(sp.get("duplicate_groups") or [])},
-        "validation": {k: v for k, v in m.items() if k != "classes"},
-        "licence_note": note}
-json.dump(meta, open(sys.argv[2], "w"), indent=1)
-EOF
+  # the model carries its data: the cases of every part with their voxel hashes; the sha256 of the manifest, of
+  # splits.json, of nnU-Net's splits and fingerprint and of the test list; the purpose and the starting checkpoint
+  # (root CLAUDE.md, item 5; audit P2-08) - and a licence note that says no more than is recorded (P2-07)
+  "$PY" "$CODE/scripts/pod_finish.py" meta --metrics "$RUN/metrics/metrics.json" --out "$RUN/model_meta.json" \
+      --schema "$SCHEMA" --source "$SOURCE" --plans "$PLANS" --purpose "$PURPOSE" --dataset "$DS_DIR" \
+      --preprocessed "$nnUNet_preprocessed/$DS_NAME" \
+      ${DENTALCT_INIT_CHECKPOINT:+--init-checkpoint "$DENTALCT_INIT_CHECKPOINT"} $([ "$SMOKE" = "1" ] && echo --dry-run)
   model_zip="$WS/model_${TAG}_${stamp}.zip"
   $DC export-model --results "$(dirname "$OUT")" --folds "$FOLD" --out "$model_zip" --meta "$RUN/model_meta.json"
   res="$WS/results_${TAG}_${stamp}.zip"
-  cp -f "$OUT"/training_log_*.txt "$OUT/progress.png" "$DS_DIR/manifest.csv" "$DS_DIR/splits.json" "$RUN/" 2>/dev/null || true
-  [ -n "$TEST_LIST" ] && cp -f "$TEST_LIST" "$RUN/test_list.txt"
+  cp -f "$OUT"/training_log_*.txt "$OUT/progress.png" "$DS_DIR/manifest.csv" "$DS_DIR/splits.json" \
+      "$nnUNet_preprocessed/$DS_NAME/splits_final.json" "$RUN/" 2>/dev/null || true
+  rm -f "$RUN/test_list.txt"
+  # the list the split applied (import-dataset keeps it, byte for byte, next to splits.json)
+  [ -f "$DS_DIR/test_list.txt" ] && cp -f "$DS_DIR/test_list.txt" "$RUN/test_list.txt"
   "$PY" "$CODE/scripts/zipfiles.py" "$res" "$RUN" run.log import_report.txt selftest.txt metrics model_meta.json \
-      manifest.csv splits.json progress.png $([ -n "$TEST_LIST" ] && echo test_list.txt) \
+      manifest.csv splits.json splits_final.json progress.png test_list.txt \
       $(cd "$RUN" && ls training_log_*.txt 2>/dev/null)
-  # the two archives' sha256: a broken or partial download shows (audit P1-09; the lesson of 30.10)
-  sums="$WS/SHA256SUMS_${TAG}_${stamp}.txt"
-  (cd "$WS" && sha256sum "$(basename "$res")" "$(basename "$model_zip")") >"$sums"
-  model_sha="$(sha256sum "$model_zip" | cut -d' ' -f1)"
   mark_done 8
-  echo
-  echo "=================================================================="
-  echo "Готово."
-  echo "1) Результати (метрики, журнал): $res"
-  echo "2) Модель для передбачень: $model_zip ($(du -h "$model_zip" | cut -f1))"
-  echo "3) Контрольні суми обох архівів: $sums"
-  sed 's/^/     /' "$sums"
-  echo "   СПЕРШУ завантажте всі три файли (Jupyter: правою кнопкою -> Download) і на своєму комп'ютері"
-  echo "   перевірте: sha256sum -c $(basename "$sums")  (на Mac: shasum -a 256 -c ...) - кожен рядок має сказати OK."
-  echo "   Модель і результати на відкритих наборах можна надіслати в чат."
-  echo "4) Рядок для models/registry.yaml (lives_at - де лежить копія; role - як ви її назвете):"
-  echo "  - id: dental-ct/${TAG}_${stamp}"
-  echo "    file: $(basename "$model_zip")"
-  echo "    package: dental-ct"
-  echo "    sha256: $model_sha"
-  echo "    bytes: $(stat -c %s "$model_zip")"
-  echo "    trained_on: $SOURCE ($PURPOSE; data hashes in model.json: manifest, splits, test list)"
-  echo "    role: $([ "$PURPOSE" = product ] && echo 'product model candidate' || echo 'research weights, not for the product')"
-  echo "    licence_note: $("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["licence_note"])' "$RUN/model_meta.json")"
-  echo "    lives_at:"
-  echo "      - <where the downloaded copy lives>"
-  echo "5) Лише потім зупиніть под (Pods -> Stop), щоб він не тарифікувався. На томі файли"
-  echo "   переживуть Stop (доступні після Start), але Terminate видаляє їх назавжди."
-  echo "=================================================================="
+  finish_outputs "$model_zip" "$res" "$stamp"
 }
 
 case "${1:-start}" in
@@ -599,7 +712,13 @@ case "${1:-start}" in
   status) cmd_status ;;
   stop) cmd_stop ;;
   check) check_purpose ;;
+  vars) cmd_vars ;;
   _pipeline) cmd_pipeline ;;
   _da_workers) da_workers >/dev/null; echo "$nnUNet_n_proc_DA" ;;
-  *) echo "usage: $0 [start|status|stop|check]"; exit 2 ;;
+  # parts of the pipeline on their own, for tests/test_pod_script.py
+  _import) import_dataset ;;
+  _check_applied) DS_DIR="$2"; DS_NAME="$(basename "$2")"; check_applied_test_list ;;
+  _check_split) DS_DIR="$2"; OUT="$3"; check_training_split ;;
+  _finish) finish_outputs "$2" "$3" "$4" ;;
+  *) echo "usage: $0 [start|status|stop|check|vars]"; exit 2 ;;
 esac

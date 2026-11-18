@@ -8,17 +8,26 @@ import (77 classes, pulp) -> nnU-Net planning (ResEnc) -> our trainer without le
 import json
 import os
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+# the run's own settings stay out: this is the default personal dry run
+RUN_SETTINGS = ("PURPOSE", "TEST_LIST", "TEST_LIST_SHA256", "DATASET", "DATASET_ID", "RUN_DIR", "DATA_DIR",
+                "DENTALCT_INIT_CHECKPOINT", "SMOKE_INSTALL", "DITTO_", "DATA_URL", "nnUNet_")
 
 
 @pytest.mark.slow
 def test_runpod_pipeline_smoke(tmp_path):
-    env = dict(os.environ, SMOKE="1", WORKSPACE=str(tmp_path))
+    # without torch and nnU-Net in the Python that runs the tests, skip: the dry run installs nothing into a workstation
+    # (review of stage 5 of the audit of 17.11.2026, F7; root CLAUDE.md: torch-only tests skip without torch)
+    pytest.importorskip("torch")
+    pytest.importorskip("nnunetv2")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(RUN_SETTINGS)}
+    env.update(SMOKE="1", WORKSPACE=str(tmp_path), PYTHON=sys.executable)
     r = subprocess.run(["bash", str(ROOT / "scripts" / "runpod_ct.sh"), "_pipeline"], env=env,
                        capture_output=True, text=True, timeout=3600)
     log = r.stdout + r.stderr
@@ -36,7 +45,10 @@ def test_runpod_pipeline_smoke(tmp_path):
         # the default run gives research weights, and the model names its data (audit 17.11.2026, P2-07, P2-08)
         assert meta["purpose"] == "personal" and "not for the product" in meta["licence_note"]
         assert len(meta["data"]["manifest_sha256"]) == 64 and len(meta["data"]["splits_sha256"]) == 64
+        assert meta["dry_run"] is True and len(meta["data"]["fingerprint_sha256"]) == 64
+        assert sum(len(v) for v in meta["data"]["cases"].values()) == 4
     assert list(tmp_path.glob("SHA256SUMS_ct_tf3_personal_*.txt"))
+    assert "нічого не записують" in log                       # a dry run is no model for the registry
     assert "[selftest]" in log and "passed" in log.split("[selftest]", 1)[1].splitlines()[0]
     # the exported model predicts on a phantom with our own loader (weights_only)
     from dentalct.nnunet.model import load_model

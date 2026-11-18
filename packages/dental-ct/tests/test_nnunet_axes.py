@@ -37,7 +37,45 @@ def test_the_named_orders():
     assert lr_axis([1, 2, 0], 3) == 1 and lr_axis([0, 1, 2], 2) == 1 and lr_axis([2, 0, 1], 2) is None
 
 
-def test_the_trainer_uses_it_and_keeps_that_axis_out_of_mirroring():
-    src = TRAINERS.read_text(encoding="utf-8")
-    assert "return lr_axis(self.plans_manager.transpose_forward, dim)" in src
-    assert "lr = self.dentalct_lr_axis(dim)" in src and "axes = tuple(a for a in (mirror_axes or ()) if a != lr)" in src
+def _trainer_with_stub_parent():
+    """The trainer's two mirroring methods, read out of trainers.py, on a stand-in for nnU-Net's trainer: the parent
+    returns what nnU-Net would (rotation, dummy 2D, patch size, mirror axes)."""
+    tree = ast.parse(TRAINERS.read_text(encoding="utf-8"))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "nnUNetTrainer_DentalNoLR")
+    methods = [n for n in cls.body if isinstance(n, ast.FunctionDef)
+               and n.name in ("dentalct_lr_axis", "configure_rotation_dummyDA_mirroring_and_inital_patch_size")]
+    assert len(methods) == 2
+    stub = ast.ClassDef(name="Trainer", bases=[ast.Name(id="Parent", ctx=ast.Load())], keywords=[], body=methods,
+                        decorator_list=[], type_params=[])
+    lr_axis, _ = _from_trainers()
+
+    class Parent:
+        def __init__(self, order, patch, mirror):
+            self.plans_manager = type("P", (), {"transpose_forward": order})()
+            self.configuration_manager = type("C", (), {"patch_size": patch})()
+            self._mirror, self.logged = mirror, []
+
+        def configure_rotation_dummyDA_mirroring_and_inital_patch_size(self):
+            return "rot", False, (64,) * len(self.configuration_manager.patch_size), self._mirror
+
+        def print_to_log_file(self, *a):
+            self.logged.append(" ".join(str(x) for x in a))
+
+    ns = {"Parent": Parent, "lr_axis": lr_axis}
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[stub], type_ignores=[])), str(TRAINERS), "exec"), ns)
+    return ns["Trainer"]
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations((0, 1, 2))))
+def test_the_trainer_keeps_the_left_right_axis_out_of_training_and_inference_mirroring(order):
+    """Review of stage 5, T4: the trainer's own code - augmentation and test-time mirroring both lose that axis."""
+    T = _trainer_with_stub_parent()
+    t = T(order, (128, 128, 128), (0, 1, 2))
+    rot, dummy, ps, axes = t.configure_rotation_dummyDA_mirroring_and_inital_patch_size()
+    lr = list(order).index(2)
+    assert axes == tuple(a for a in (0, 1, 2) if a != lr) and t.inference_allowed_mirroring_axes == axes
+    assert (rot, dummy, ps) == ("rot", False, (64, 64, 64)) and f"left-right axis {lr} excluded" in t.logged[0]
+    t2 = T(order, (128, 128), (0, 1))                       # 2D: the last two axes only
+    two_d = lr - 1
+    _, _, _, axes2 = t2.configure_rotation_dummyDA_mirroring_and_inital_patch_size()
+    assert axes2 == (tuple(a for a in (0, 1) if a != two_d) or None) and t2.inference_allowed_mirroring_axes == axes2

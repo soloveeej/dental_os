@@ -27,6 +27,27 @@ def _tf2_labels():
     return {n: v for v, n in names.items()}
 
 
+FILLED_RECORD = """### Запис про письмовий дозвіл ToothFairy3
+
+| Поле | Значення |
+|---|---|
+| Дата листа | 2090-01-01 |
+| Від кого (установа, роль) | synthetic university, dataset owners |
+| Що дозволено | synthetic: training a commercial model |
+| Кого покриває | synthetic: every contributor |
+| Де зберігається оригінал | synthetic archive |
+"""
+
+
+@pytest.fixture(autouse=True)
+def _permission_record(tmp_path, monkeypatch):
+    """A filled synthetic record of the ToothFairy3 permission: product datasets of ToothFairy3 need one (audit
+    17.11.2026, P2-07); the test of the refusal points the variable at an unfilled record."""
+    rec = tmp_path / "licences_filled.md"
+    rec.write_text(FILLED_RECORD, encoding="utf-8")
+    monkeypatch.setenv("DENTALCT_LICENCES_MD", str(rec))
+
+
 @pytest.fixture(scope="module")
 def tf2_like(tmp_path_factory):
     root = tmp_path_factory.mktemp("tf2") / "Dataset112_ToothFairy2"
@@ -81,6 +102,24 @@ def test_non_commercial_refused_for_product(tf2_like, tmp_path, monkeypatch):
         build_dataset(cases, tmp_path, "product", workers=1, log=lambda *a: None)
     res = build_dataset(cases[:1], tmp_path, "personal", workers=1, log=lambda *a: None)
     assert "personal" in res["folder"] and "Dataset601" in res["folder"]
+
+
+def test_a_toothfairy3_product_dataset_needs_the_permission_record(tmp_path, monkeypatch):
+    """P2-07 (review of stage 5, minor 9): the CLI's product import asks the same record as the pod script - unfilled,
+    half filled or missing, no ToothFairy3 product dataset; personal weights need none, ToothFairy2 needs none."""
+    from dentalct.datasets import CaseFiles, check_licences
+
+    tf3 = [CaseFiles("P001", "x.nii.gz", "y.nii.gz", "toothfairy3")]
+    unfilled = tmp_path / "unfilled.md"
+    unfilled.write_text(FILLED_RECORD.replace("2090-01-01", "не записано"), encoding="utf-8")
+    for path in (unfilled, tmp_path / "missing.md"):
+        monkeypatch.setenv("DENTALCT_LICENCES_MD", str(path))
+        with pytest.raises(LicenceError, match="record of the owners' written permission is not filled"):
+            check_licences(tf3, "product")
+        check_licences(tf3, "personal")
+        check_licences([CaseFiles("P001", "x", "y", "toothfairy2")], "product")
+    monkeypatch.setenv("DENTALCT_LICENCES_MD", str(tmp_path / "licences_filled.md"))
+    check_licences(tf3, "product")
 
 
 def test_toothfairy3_product_dataset_with_rpi_volume(tmp_path):
@@ -278,9 +317,23 @@ def test_exact_duplicates_stay_together_and_the_test_list_leaves_training(tf2_li
     ok = {c for c, r in rows.items() if r["ok"] == "True"}
     assert ok == {"F001", "P002", "P003", "P005"} and all(len(rows[c]["voxel_sha256"]) == 64 for c in ok)
     assert rows["F001"]["voxel_sha256"] == rows["P005"]["voxel_sha256"] != rows["P002"]["voxel_sha256"]
+    # the hash is of the volume as read, in LPS, before resampling (phase 4, section 3.2, step 2): an import with other
+    # settings writes another array, and its copy of the scan still has the same hash
+    from dentalct.datasets import lps_voxel_sha256
+
+    src_img = sitk.ReadImage(str(src / "imagesTr" / "F001_0000.mha"))
+    assert rows["F001"]["voxel_sha256"] == lps_voxel_sha256(src_img) and rows["F001"]["voxel_sha256_of"] == "lps_int16"
+    build_dataset([c for c in read_nnunet_dataset(src, "toothfairy2") if c.case_id == "F001"], tmp_path / "raw12",
+                  "product", workers=1, target_spacing=1.2, log=lambda *a: None)
+    out12 = tmp_path / "raw12" / "Dataset501_DentalCTv1"
+    with open(out12 / "manifest.csv", newline="", encoding="utf-8") as fh:
+        assert next(csv.DictReader(fh))["voxel_sha256"] == rows["F001"]["voxel_sha256"]
+    shape = sitk.ReadImage(str(out / "imagesTr" / "F001_0000.nii.gz")).GetSize()
+    assert sitk.ReadImage(str(out12 / "imagesTr" / "F001_0000.nii.gz")).GetSize() != shape     # resampled to 1.2 mm
     assert any("exact duplicates" in x and "F001=P005" in x for x in logs)
-    with pytest.raises(ValueError, match="not in the dataset"):
+    with pytest.raises(ValueError, match="not in the dataset") as e:
         make_splits(out, n_val=1, val_full_fov=1, test_ids=["X999"])
+    assert "X999" not in str(e.value) and "1 of the 1" in str(e.value)       # how many, never which (logs go to chat)
     with pytest.raises(ValueError, match="failed to import"):
         make_splits(out, n_val=1, val_full_fov=1, test_ids=["P004"])
     sp = make_splits(out, n_val=1, val_full_fov=1, test_ids=["F001"], test_list_sha256="ab" * 32)
@@ -303,8 +356,53 @@ def test_exact_duplicates_stay_together_and_the_test_list_leaves_training(tf2_li
     build_dataset(read_nnunet_dataset(src, "toothfairy2"), tmp_path / "raw", "product", workers=1,
                   target_spacing=1.0, log=lambda *a: None)
     assert not (out / "imagesTr" / "F001_0000.nii.gz").exists()
-    # ... and without the test list every case is back in training, the duplicates in one part of the split
-    sp = make_splits(out, n_val=1, val_full_fov=1)
+    # ... a fresh conversion in imagesTr wins over an older copy elsewhere, and leaves no copy behind
+    stale = out / "imagesExcluded" / "F001_0000.nii.gz"
+    stale.write_bytes(b"old")
+    (out / "imagesTs" / "F001_0000.nii.gz").replace(out / "imagesTr" / "F001_0000.nii.gz")
+    (out / "labelsTs" / "F001.nii.gz").replace(out / "labelsTr" / "F001.nii.gz")
+    make_splits(out, n_val=1, val_full_fov=1, test_ids=["F001"])
+    assert sitk.ReadImage(str(out / "imagesTs" / "F001_0000.nii.gz")).GetSize()      # the real volume, not "old"
+    assert not stale.exists() and not (out / "imagesTr" / "F001_0000.nii.gz").exists()
+    # ... a file of no case of the split leaves imagesTr: imagesTr is exactly train + val (nnU-Net plans on it)
+    import shutil
+
+    shutil.copy(out / "imagesTr" / "P002_0000.nii.gz", out / "imagesTr" / "Q999_0000.nii.gz")
+    logs = []
+    sp = make_splits(out, n_val=1, val_full_fov=1, test_ids=["F001"], log=logs.append)
+    tr = sorted(p.name[: -len("_0000.nii.gz")] for p in (out / "imagesTr").iterdir())
+    assert tr == sorted(sp["train"] + sp["val"]) and (out / "imagesExcluded" / "Q999_0000.nii.gz").exists()
+    assert any("belong to no case" in x for x in logs)
+    # ... and without the test list every case is back in training (said in the log), the duplicates together
+    logs = []
+    sp = make_splits(out, n_val=1, val_full_fov=1, log=logs.append)
+    assert any("held out 1 test case" in x and "go back to training" in x for x in logs)
     assert sp["test"] == [] and set(sp["train"] + sp["val"]) == {"F001", "P002", "P003", "P005"}
     assert ({"F001", "P005"} <= set(sp["train"])) or ({"F001", "P005"} <= set(sp["val"]))
     assert json.loads((out / "dataset.json").read_text())["numTraining"] == 4
+    assert not any((out / f"images{d}" / "F001_0000.nii.gz").exists() for d in ("Ts", "Excluded"))
+
+
+def test_a_manifest_of_an_earlier_version_is_hashed_from_the_source(tf2_like, tmp_path):
+    """A row converted before the hash existed (or hashed from the written, resampled volume) is hashed again from its
+    source on the next import, so the groups never mix two kinds of hash."""
+    import csv
+
+    from dentalct.datasets import lps_voxel_sha256
+
+    cases = read_nnunet_dataset(tf2_like, "toothfairy2")[:2]
+    build_dataset(cases, tmp_path / "raw", "product", workers=1, target_spacing=1.0, log=lambda *a: None)
+    out = tmp_path / "raw" / "Dataset501_DentalCTv1"
+    with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    for r in rows:
+        r["voxel_sha256"], r["voxel_sha256_of"] = "0" * 64, ""
+    with open(out / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    build_dataset(cases, tmp_path / "raw", "product", workers=1, target_spacing=1.0, log=lambda *a: None)
+    with open(out / "manifest.csv", newline="", encoding="utf-8") as fh:
+        again = {r["case_id"]: r for r in csv.DictReader(fh)}
+    for c in cases:
+        assert again[c.case_id]["voxel_sha256"] == lps_voxel_sha256(sitk.ReadImage(c.image))

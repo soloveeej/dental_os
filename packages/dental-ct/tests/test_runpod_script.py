@@ -10,7 +10,8 @@ def _run(tmp_path, *args, **env):
     ws = tmp_path / "ws"
     ws.mkdir(exist_ok=True)
     e = {k: v for k, v in os.environ.items()
-         if not k.startswith(("DITTO_", "DATA_URL", "nnUNet_", "ALLOW_EPHEMERAL", "SMOKE"))}
+         if not k.startswith(("DITTO_", "DATA_URL", "nnUNet_", "ALLOW_EPHEMERAL", "SMOKE", "PURPOSE", "TEST_LIST",
+                              "DATASET", "RUN_DIR", "DATA_DIR", "DENTALCT_INIT_CHECKPOINT"))}
     # ROOT_FS: a folder on the same disk as the workspace, i.e. "no volume of its own"
     e.update(WORKSPACE=str(ws), ROOT_FS=str(tmp_path), **env)
     return subprocess.run(["bash", str(SCRIPT), *args], env=e, capture_output=True, text=True,
@@ -21,7 +22,9 @@ def test_refuses_a_workspace_on_the_container_disk(tmp_path):
     r = _run(tmp_path)
     assert r.returncode == 4, r.stdout + r.stderr
     assert "Volume Disk" in r.stdout and "ALLOW_EPHEMERAL=1" in r.stdout
-    assert not (tmp_path / "ws" / "ct-run-toothfairy3" / "run.pid").exists()
+    assert (tmp_path / "ws" / "ct-run-toothfairy3-personal").is_dir()          # the default run's folder ...
+    assert not (tmp_path / "ws" / "ct-run-toothfairy3-personal" / "run.pid").exists()     # ... and nothing started
+    assert not (tmp_path / "ws" / "ct-run-active").exists()
 
 
 def test_ephemeral_workspace_allowed_on_request(tmp_path):
