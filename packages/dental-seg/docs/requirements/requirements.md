@@ -4,7 +4,7 @@ Generated from `docs/phase0/tools/reqdata.py` by `build_docs.py`; do not edit by
 
 **204 requirements**: 167 from §2–§5 and §1/§7–§10 (NFR), 37 edge-case rows (§6). Safety-relevant (S): 85; privacy/licence (P): 7. Priority: MVP 141, deferrable 63.
 
-Status: assumed 1, blocked 1, by_design 1, done 15, no_data 32, open 117, partial 21, v1 16. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
+Status: assumed 1, blocked 1, by_design 1, done 15, no_data 32, open 115, partial 23, v1 16. Phase: P0 1, P1 57, P2 54, P3 37, P4 33, P5 16, P6 1, P7 5.
 
 Status legend: **v1** exists in aligner-seg (checked against the archive in Phase 1 where a note starts with 'P1:'); **done** built in Phase 1, its test passes (the note cites it); **partial** built, but the acceptance still needs data, a pod run or an answer (named in the note); **open** to build, test defined; **assumed** contains a non-safety assumption awaiting an answer; **blocked** waits for the archive, data or an answer (for safety-relevant rows nothing is assumed meanwhile); **no_data** no test data yet, stays unscored; **by_design** output is null/estimated by design.
 
@@ -23,7 +23,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | CONV-07 | 1 | MVP |  | v1 JSON compatibility: labels and instances per vertex, face_labels, meta.status, tag deferred; unreviewed auto labels never train without --include-unreviewed. | identical v1 view after round-trip | available | v1 | C1, C2, C3 |
 | CONV-08 | 1 | MVP | P | Clinic pipeline compatibility (anonymize -> prelabel -> select -> pack -> labeler -> collect -> preprocess/split/train); card number used only inside the clinic; visits <ID>_upper, <ID>_upper2; ids.csv (shared with dental-ct and dental-ceph; 6 columns, a 7th anchor_date since G-36) never leaves the clinic. | smoke passes | available | v1 | A1 |
 | CONV-09 | 1 | MVP |  | teeth3ds_v1.pt and main_v1.pt frozen as baselines; ModelChooser choice preserved; Viterbi numbering check flag-only by default. | within T-REPRO | available | done | A1 |
-| CONV-10 | 1 | MVP |  | dental-ct fusion (RANSAC on same-numbered tooth triplets -> point-to-plane ICP -> per-tooth ICP, control > 0.3 mm) runs unchanged on the v1 view of dental-seg output. | same fusion result as the v1 path | partial | open | Q5 |
+| CONV-10 | 1 | MVP |  | dental-ct fusion (RANSAC on same-numbered tooth triplets -> point-to-plane ICP -> per-tooth ICP, control > 0.3 mm) runs unchanged on the v1 view of dental-seg output. | same fusion result as the v1 path | partial | partial | Q5 |
 | CONV-11 | 1 | MVP | S | Unchecked model output never trains as a human label: collect downgrades to auto any file with status labeled whose edited_vertices = 0 and active time is below a threshold set from the calibration batch; labeler 1.2 keeps status auto until the technician sets a status explicitly. | 0 unchecked model labels in training manifests | synthetic | partial | D-02, C9 |
 
 ## Input specification (§3)
@@ -111,7 +111,7 @@ Phase 1 statuses are an overlay on the Phase 0 rows (`P1` in reqdata.py). Accept
 | OUT-48 | 1 | MVP | S | Quality block: scene_type, orientation method and whether the cues agreed, repairs, dropped components, auto_fixes, flags with codes and readable reasons, model/config/input hashes, runtime, input-canonical transforms. | pass | synthetic | partial | D-06 |
 | OUT-49 | 2 | MVP | S | Calibrated confidences: per tooth = probability of correct number and IoU >= 0.90 vs the reviewed label; per scan = probability that no tooth needs more than a minor edit; calibration measured and reported on the clinician-reviewed test. | reported (indicative at n = 30) | unlabelled | open | Q5 |
 | OUT-50 | 2 | MVP | S | A scan is bad when it has any wrong number, any boundary spill beyond X, or a missed or extra tooth; X fixed in Phase 0. | T-17 | partial | open | Q13, T-17 |
-| OUT-51 | 1 | MVP |  | Exports: labelled PLY (label + colour); one STL/PLY per tooth and per object in original coordinates. | pass | synthetic | open |  |
+| OUT-51 | 1 | MVP |  | Exports: labelled PLY (label + colour); one STL/PLY per tooth and per object in original coordinates. | pass | synthetic | partial |  |
 | OUT-52 | 3 | MVP |  | Landmarks and metrics as CSV. | pass | synthetic | open |  |
 | OUT-53 | 6 | DEF |  | glTF bundle for the web viewer/labeler. | pass | synthetic | open |  |
 | OUT-54 | 1 | MVP |  | aligner-seg v1 JSON produced from the same result; names and folder layout accepted by the current collect and preprocess. | accepted unchanged | synthetic | done | A1 |

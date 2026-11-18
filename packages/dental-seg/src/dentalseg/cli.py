@@ -130,7 +130,8 @@ def cmd_predict(a):
                                model_meta=meta, config={"units": a.units, "device": a.device, **inference,
                                                         "dentition": stage or "not_declared"},
                                device=a.device,
-                               units=a.units, dentition=stage, model_metas=getattr(pred, "model_metas", None))
+                               units=a.units, dentition=stage, model_metas=getattr(pred, "model_metas", None),
+                               crowns=bool(getattr(a, "crowns", False)))
         except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
             bad += 1
             print(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
@@ -1162,6 +1163,9 @@ def main(argv=None) -> int:
     s.add_argument("--dentition-list", metavar="CSV",
                    help="the stage per scan: rows 'name,dentition' (anonymised file name, permanent|mixed|primary); "
                         "a scan the list names takes its stage, the others --dentition (G-55)")
+    s.add_argument("--crowns", action="store_true",
+                   help="also write crowns/<scan_id>_<FDI>.stl, one STL per tooth in mm in the scan's frame: the input "
+                        "of dentalct fusion (audit P2-11, CONV-10)")
     model_args(s, tta_default="auto")           # the product path: mirror augmentation where adopted (G-48)
     s.add_argument("--midline-pass", choices=["incisor_contact", "central_area_median"],
                    help="D-44: re-centre the frame on the dental midline and predict again (off by default)")

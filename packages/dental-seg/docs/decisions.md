@@ -1581,3 +1581,20 @@ count, so the share of scans sent to review is not comparable one to one with ru
 - **Noted while registering, not changed:** EV-07's warning band for the arch width (30-90 mm) is wider than the
   brief's full arch (35-75 mm) without a recorded reason - a change would be a decision; EV-08's default graph-cut
   weight (0.5) is never used, as the predictor passes its own (1.0, EV-13).
+
+### D-87 `dentalseg predict --crowns`: the crowns the CT fusion reads (audit P2-11, CONV-10)
+- **Found (audit P2-11):** `dentalseg predict` wrote no `crowns/` and no PLY, so `dentalct fusion` worked only from
+  the old `alignerseg predict`; CONV-10 had never run.
+- **Now:** `--crowns` (off by default; the documents do not change) also writes `crowns/<scan_id>_<FDI>.stl` - one
+  STL per labelled tooth, a face going to the tooth that holds two of its corners, in millimetres in the scan file's
+  own frame (the frame of the document's geometry and of the fusion's "scan coordinates (mm)"; a file whose unit was
+  stated is scaled to mm as the document is). Tooth codes only; a refused scan has none. This is the layout
+  `alignerseg predict` writes, so the fusion runs unchanged.
+- **Checked:** `tests/dentalseg/test_ds_crowns.py` (5: one file per tooth, the scan's own vertices, no crowns
+  unless asked and the document the same, none for a refusal, a stated unit in mm). CONV-10 on the dental-ct phantom
+  pair (the repository's `tests/test_seg_ct_fusion.py`): the scan crowns, moved by a rigid transform, joined into
+  one scan per jaw and put through the pipeline with a stand-in network returning the phantom's own labels; the
+  fusion of dental-seg's crowns equals the v1 path's (transforms within 1e-6, the same crown fit, no numbering
+  disagreements) and recovers the move (rotation under 0.4 degrees, translation under 0.25 mm). A real clinic pair
+  is not run yet (it needs a clinic CBCT and its scan on the Mac).
+- **Not built yet (OUT-51):** the labelled PLY (label + colour) and one mesh per object.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0.dev0 — audit P2-11: `dentalseg predict --crowns` for the CT fusion (D-87; 18.11.2026)
+
+- **`dentalseg predict --crowns`** (`pipeline.write_crowns`): `crowns/<scan_id>_<FDI>.stl`, one STL per labelled
+  tooth in mm in the scan file's frame - what `dentalct fusion` reads; off by default, a refused scan has none.
+- **Tests:** `tests/dentalseg/test_ds_crowns.py` (5); CONV-10 on the dental-ct phantom pair in the repository's
+  `tests/test_seg_ct_fusion.py`. CONV-10 and OUT-51 partial in `docs/requirements`.
+
 ## 0.2.0.dev0 — audit P3-07: the engineering constants registered (D-86; 18.11.2026)
 
 - **`docs/engineering_constants.csv`:** 29 rows (EV-01…EV-29) with value, use, status (decided / measured /

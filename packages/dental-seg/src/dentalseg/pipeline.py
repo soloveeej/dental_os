@@ -192,10 +192,30 @@ def refusal(scan_id: str, jaw: str, V, F, reason: str, code: str, input_sha256: 
                     deferred_reason=deferred_reason, unmeasured="not_applicable")
 
 
+def write_crowns(out_dir, scan_id: str, V, F, labels) -> list[Path]:
+    """One STL per labelled tooth, ``crowns/<scan_id>_<FDI>.stl``: the layout ``alignerseg predict`` writes and
+    ``dentalct fusion`` reads (audit P2-11, CONV-10). ``V`` in millimetres in the scan file's own frame - the frame
+    the document's geometry and the fusion's "scan coordinates (mm)" use (a file whose unit was stated is scaled to
+    mm, as the document is). Tooth codes only: no gingiva, objects or unlabelled vertices. A face belongs to the
+    tooth that holds at least two of its vertices."""
+    from alignerseg.export import crown_meshes
+    from alignerseg.io import save_stl
+
+    labels = np.asarray(labels)
+    teeth = [int(c) for c in np.unique(labels) if cv.is_tooth(int(c))]
+    only = np.where(np.isin(labels, teeth), labels, 0)
+    paths = []
+    for code, (Vc, Fc) in sorted(crown_meshes(np.asarray(V, dtype=np.float64), np.asarray(F), only).items()):
+        p = Path(out_dir) / "crowns" / f"{scan_id}_{code}.stl"
+        save_stl(p, Vc, Fc)
+        paths.append(p)
+    return paths
+
+
 def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str | None = None,
                  model_meta: dict | None = None, config: dict | None = None, device: str = "cpu",
                  units: str = "auto", keep_result: bool = False, dentition: str | None = None,
-                 model_metas: dict | None = None) -> dict:
+                 model_metas: dict | None = None, crowns: bool = False) -> dict:
     """Segment one scan and write ``<scan_id>.json`` (2.0) and ``<scan_id>.v1.json``; returns the 2.0 document.
 
     ``units``: "auto" (detect, refuse when ambiguous) or a declared unit (mm, cm, inch, um, m).
@@ -207,7 +227,9 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     network knows permanent teeth only and would number a primary tooth as the permanent one of its position.
     ``model_metas``: the note of each model by name, for a predictor that picks one per scan (``ModelChooser``,
     ``--checkpoint-base``); the document's ``provenance.model`` is then the model that labelled this scan, as its
-    report names it (audit P2-02), and ``model_meta`` is kept only when the report names none."""
+    report names it (audit P2-02), and ``model_meta`` is kept only when the report names none.
+    ``crowns``: also write one STL per labelled tooth (``write_crowns``), what ``dentalct fusion`` reads (audit
+    P2-11); a refused scan has none."""
     if dentition not in (None, *DENTITION_STAGES):
         raise ValueError(f"dentition must be one of {DENTITION_STAGES} or not given, not {dentition!r}")
     mesh_path = Path(mesh_path)
@@ -300,6 +322,8 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
                    seed=0, scene_type=scene["scene_type"], partial=scene["partial"],
                    repairs=insp.repairs, components=insp.components)
     dm.write(doc, out_dir)
+    if crowns:
+        write_crowns(out_dir, scan_id, V, insp.faces, labels)
     if keep_result:
         doc["_result"], doc["_pose"], doc["_partial_cues"] = res, chosen, cues
     return doc
