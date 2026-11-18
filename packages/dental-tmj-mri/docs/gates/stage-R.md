@@ -37,8 +37,8 @@ question 2.
 | Check | Command | Result |
 |---|---|---|
 | Independent review of ADR-0020 … ADR-0024 (reviewers C and D; A and B for stage 1) | `docs/gates/review-2026-11-18.md` | 13 blockers in all four scopes; stage R's own: C-01 … C-03, D-01 … D-03 — fixed, except D-03 for text no tag declares (question 3 of the review) |
-| Mutation set: every safeguard removed alone, a test must fail | `uv run python packages/dental-tmj-mri/tests/mutation/run.py`; journal `tests/mutation/journal.jsonl` | caught 469 of 470 on 2026-11-18; open: `P12` (the OCR of an import, step 4 of the audit — not stage R) |
-| Tests | `uv run pytest packages/dental-tmj-mri/tests` | 521 passed on 2026-11-18 (Python 3.11.18, `uv.lock`, dcm2niix, tesseract, Playwright) |
+| Mutation set: every safeguard removed alone, a test must fail | `uv run python packages/dental-tmj-mri/tests/mutation/run.py`; journal `tests/mutation/journal.jsonl` | caught 470 of 471 on 2026-11-18; open: `P12` (the OCR of an import, step 4 of the audit — not stage R) |
+| Tests | `uv run pytest packages/dental-tmj-mri/tests` | 524 passed on 2026-11-18 (Python 3.11.18, `uv.lock`, dcm2niix, tesseract, Playwright) |
 
 ## Open
 

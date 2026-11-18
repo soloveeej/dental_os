@@ -254,6 +254,10 @@ def verified_png(data: bytes, name: str) -> bytes | None:
         from PIL import Image
 
         with Image.open(io.BytesIO(data)) as img:
+            # one PNG image, as key-images writes it: another format under the name, or an animation
+            # (APNG), is a changed file (ADR-0023, decision 9)
+            if img.format != "PNG" or getattr(img, "is_animated", False):
+                return None
             img.load()
             rgb = img.convert("RGB")
     except ImportError:                 # Pillow missing: an installation error, not a changed image

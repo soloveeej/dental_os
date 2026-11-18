@@ -4365,4 +4365,11 @@ SAFEGUARDS = [{'id': 'P01',
   'file': 'src/tmjmri/deid/face.py',
   'old': '        if max(float(np.linalg.norm(a - b)) for a in pts for b in pts) > JOINT_SPREAD_MAX_MM:',
   'new': '        if max(float(np.linalg.norm(p - mean)) for p in pts) > JOINT_SPREAD_MAX_MM:',
-  'tests': ['tests/test_review_1118.py::test_two_centres_of_one_side_more_than_20_mm_apart_give_no_joint_reference']}]
+  'tests': ['tests/test_review_1118.py::test_two_centres_of_one_side_more_than_20_mm_apart_give_no_joint_reference']},
+ {'id': 'rv-d02b',
+  'origin': 'independent review of 2026-11-18 (finding D-02)',
+  'what': 'a file that is not one PNG image is named as changed',
+  'file': 'src/tmjmri/report/keyimage.py',
+  'old': '            if img.format != "PNG" or getattr(img, "is_animated", False):',
+  'new': '            if False:',
+  'tests': ['tests/test_review_1118.py::test_a_file_that_is_not_one_png_image_is_named_as_changed']}]

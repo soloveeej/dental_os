@@ -825,3 +825,26 @@ def test_two_centres_of_one_side_more_than_20_mm_apart_give_no_joint_reference()
 
     assert F.joint_reference(items(19.0)) is not None
     assert F.joint_reference(items(21.0)) is None and F.joint_reference(items(39.0)) is None
+
+
+@pytest.mark.parametrize("fmt", ["BMP", "TIFF", "APNG"])
+def test_a_file_that_is_not_one_png_image_is_named_as_changed(fmt):
+    """D-02 (ADR-0023, decision 9: one that is not a PNG is named and not shown): the same pixels
+    as a BMP or a TIFF under the PNG's name, or an animated PNG whose first frame is the image."""
+    import io
+
+    from PIL import Image
+    from test_key_images import EXAMPLE, IMAGES
+    from tmjmri.report import report_html
+
+    names = list(IMAGES)
+    name, png = names[0], IMAGES[names[0]]
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    buf = io.BytesIO()
+    if fmt == "APNG":
+        other = Image.open(io.BytesIO(IMAGES[names[1]])).convert("RGB").resize(img.size)
+        img.save(buf, format="PNG", save_all=True, append_images=[other], duration=100, loop=1)
+    else:
+        img.save(buf, format=fmt)
+    page = report_html(EXAMPLE, "uk", images={**IMAGES, name: buf.getvalue()})
+    assert f"зображення {name} змінено після аналізу" in page
