@@ -17,6 +17,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import re
+
 import yaml
 
 ANGLE_KINDS = {"angle3", "line_angle", "axis_angle", "vector_angle", "tilt", "signed_supplement"}
@@ -32,6 +34,13 @@ _COMMON_KEYS = {"name_uk", "group", "unit", "kind", "sign_uk", "note_uk", "fallb
                 "verify", "source", "open_question"}
 _ENTRY_KEYS = {"mean", "sd", "target", "range", "sex", "age", "sample_mean", "sample_range"}
 _UNCONFIRMED = {"verify", "confirm_by_clinician"}
+# аудит 17.11, P2-03: the source of a number — a decision of the doctor with an id (configs/decisions.yaml) or an
+# article with a PMID or a DOI and the place in it
+DECISION_ID_RE = re.compile(r"^(?:[А-ЯҐЄІЇ]{1,2}-?\d+)$")       # А1, Б6, Ж2, З1, Н5, О2, Р14, РЛ-1, ТЗ-7
+DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_REF_KEYS = {"cite", "pmid", "doi", "where", "note_uk"}
+_SOURCE_SKIP = ("version", "unconfirmed", "sources")
 _KIND_KEYS = {
     "angle3": {"points"},
     "signed_supplement": {"points"},
@@ -139,6 +148,7 @@ class Config:
     hash: str = ""
     versions: dict = field(default_factory=dict)  # version strings of the YAML files
     ar_prior: object | None = None               # М2: ar_prior.ArPrior when ar_shift.midpoint_prior is «data»
+    decisions: dict = field(default_factory=dict)  # аудит 17.11, P2-03: id → {date, summary_uk} (decisions.yaml)
 
     @property
     def point_codes(self) -> set[str]:
@@ -282,6 +292,7 @@ def load_config(root: str | Path | None = None, check: bool = True) -> Config:
     for p in sorted(rules.glob("*.yaml")):
         versions["rules"][p.stem] = (_load_yaml(p) or {}).get("version")
     files, digest = _hash_files(root)
+    dec = root / "decisions.yaml"
     cfg = Config(
         root=root,
         landmarks=lm.get("landmarks") or {},
@@ -297,6 +308,7 @@ def load_config(root: str | Path | None = None, check: bool = True) -> Config:
         files=files,
         hash=digest,
         versions=versions,
+        decisions=((_load_yaml(dec) or {}).get("decisions") or {}) if dec.is_file() else {},
     )
     if check:
         problems = check_config(cfg)
@@ -543,6 +555,22 @@ def check_config(cfg: Config) -> list[str]:
                 problems.append(f"{w}: не вказано source (null — якщо джерело не встановлено)")
             if n.get("source") is None and not n.get("no_z"):
                 problems.append(f"{w}: без джерела норма може бути лише довідкою (no_z: true)")
+            # аудит 17.11, P2-03: a norm without verify names where it comes from — an article with a PMID or a DOI
+            # and the place in it, or a decision of the doctor with an id (a reference-only norm without a source
+            # is marked by no_z already)
+            refs, ref_ok = n.get("ref"), False
+            if refs is not None:
+                if not isinstance(refs, list) or not refs:
+                    problems.append(f"{w}: ref — непорожній список посилань")
+                else:
+                    for i, r in enumerate(refs):
+                        probs, ok = _check_ref(f"{w}.ref[{i}]", r, cfg.decisions)
+                        problems += probs
+                        ref_ok = ref_ok or ok
+            if not n.get("verify") and not (n.get("no_z") and n.get("source") is None) and not ref_ok:
+                problems.append(f"{w}: норма без verify — потрібне ref: стаття з PMID чи DOI і місцем у ній (where) "
+                                "або рішення лікаря з ідентифікатором (decision, configs/decisions.yaml); до того — "
+                                "verify: true (аудит 17.11, P2-03)")
             mag = n.get("magnification")
             if unit == "mm":
                 if mag is None:
@@ -628,6 +656,8 @@ def check_config(cfg: Config) -> list[str]:
         problems.append("uncertainty.yaml: aspect_ratio_unknown_range — [від, до] навколо 1")
     problems += _check_uncertainty_zh(u)
     problems += _check_unconfirmed("uncertainty.yaml", u)
+    problems += check_sources("uncertainty.yaml", u, cfg.decisions)
+    problems += _check_decisions(cfg.decisions)
 
     # geometry
     g = cfg.geometry
@@ -661,6 +691,109 @@ def config_path(d: dict, dotted: str):
             return _MISSING
         cur = cur[part]
     return cur
+
+
+def numeric_keys(d: dict, prefix: str = ""):
+    """Аудит 17.11, P2-03: the dotted key of every number of a config — a number, or a list holding numbers (one key
+    for the whole list) — outside version, unconfirmed and sources."""
+    for k, v in d.items():
+        if not prefix and k in _SOURCE_SKIP:
+            continue
+        key = f"{prefix}.{k}" if prefix else str(k)
+        if _is_num(v):
+            yield key
+        elif isinstance(v, dict):
+            yield from numeric_keys(v, key)
+        elif isinstance(v, list):
+            if _holds_number(v):
+                yield key
+            for x in v:
+                if isinstance(x, dict):
+                    yield from numeric_keys(x, key)
+
+
+def _holds_number(v) -> bool:
+    return _is_num(v) or (isinstance(v, list) and any(_holds_number(x) for x in v))
+
+
+def _ancestors(key: str) -> set[str]:
+    parts = key.split(".")
+    return {".".join(parts[:i]) for i in range(1, len(parts) + 1)}
+
+
+def _check_ref(where: str, ref, decisions: dict) -> tuple[list[str], bool]:
+    """Problems of one reference, and whether it names the source of a number: a decision of the doctor that the
+    register has, or an article with a PMID or a DOI and the place in it (``where``; null — the article is named, the
+    number not found in it)."""
+    if not isinstance(ref, dict):
+        return [f"{where}: посилання — {{decision: ідентифікатор}} або {{cite, pmid, doi, where}}"], False
+    if "decision" in ref:
+        out = [f"{where}: зайвий ключ {k!r} (рішення — decision і note_uk)" for k in ref if k not in ("decision",
+                                                                                                    "note_uk")]
+        did = ref["decision"]
+        if not (isinstance(did, str) and DECISION_ID_RE.match(did)):
+            out.append(f"{where}: decision — ідентифікатор рішення лікаря (А1, З1, Н5, РЛ-1 …), маємо {did!r}")
+        elif did not in decisions:
+            out.append(f"{where}: рішення {did} немає в configs/decisions.yaml")
+        return out, not out
+    out = [f"{where}: зайвий ключ {k!r}" for k in ref if k not in _REF_KEYS]
+    if not (isinstance(ref.get("cite"), str) and ref["cite"].strip()):
+        out.append(f"{where}: cite — автори, рік, видання")
+    pmid, doi, loc = ref.get("pmid"), ref.get("doi"), ref.get("where")
+    if pmid is not None and not (isinstance(pmid, int) and not isinstance(pmid, bool) and pmid > 0):
+        out.append(f"{where}: pmid — ціле число (PubMed), маємо {pmid!r}")
+    if doi is not None and not (isinstance(doi, str) and DOI_RE.match(doi)):
+        out.append(f"{where}: doi — 10.xxxx/…, маємо {doi!r}")
+    if loc is not None and not (isinstance(loc, str) and loc.strip()):
+        out.append(f"{where}: where — сторінка, таблиця чи «анотація»; null — число в статті не знайдено")
+    return out, not out and (pmid is not None or doi is not None) and loc is not None
+
+
+def check_sources(where: str, d: dict, decisions: dict) -> list[str]:
+    """Аудит 17.11, P2-03: every number of the config is either unconfirmed (an entry for its key or a key above it)
+    or has a source in ``sources`` (for its key or a key above): a decision of the doctor with an id or an article
+    with a PMID or a DOI and the place in it.  An article at a number that stays unconfirmed says what of it is
+    checked."""
+    out, counted = [], set()
+    src = d.get("sources")
+    if src is not None and not isinstance(src, dict):
+        return [f"{where}: sources — ключ → посилання чи список посилань"]
+    for k, v in (src or {}).items():
+        if config_path(d, k) is _MISSING or k.split(".")[0] in _SOURCE_SKIP:
+            out.append(f"{where}: sources.{k} — такого параметра немає")
+            continue
+        refs = v if isinstance(v, list) else [v]
+        if not refs:
+            out.append(f"{where}: sources.{k} — порожній список")
+        for i, r in enumerate(refs):
+            probs, ok = _check_ref(f"{where}: sources.{k}" + (f"[{i}]" if isinstance(v, list) else ""), r, decisions)
+            out += probs
+            if ok:
+                counted.add(k)
+    marked = set(d.get("unconfirmed") or {})
+    for key in numeric_keys(d):
+        if not _ancestors(key) & (marked | counted):
+            out.append(f"{where}: {key} — число без джерела: запис у unconfirmed (verify), рішення лікаря з "
+                       "ідентифікатором (sources: {decision: …}, configs/decisions.yaml) чи стаття з PMID або DOI і "
+                       "місцем у ній (sources: {cite, pmid, doi, where}) — аудит 17.11, P2-03")
+    return out
+
+
+def _check_decisions(decisions: dict) -> list[str]:
+    out = []
+    for did, d in (decisions or {}).items():
+        w = f"decisions.yaml: {did}"
+        if not (isinstance(did, str) and DECISION_ID_RE.match(did)):
+            out.append(f"{w} — ідентифікатор рішення лікаря (А1, З1, Н5, РЛ-1 …)")
+        if not isinstance(d, dict):
+            out.append(f"{w} — {{date, summary_uk}}")
+            continue
+        if not (isinstance(d.get("date"), str) and DATE_RE.match(d["date"])):
+            out.append(f"{w}: date — РРРР-ММ-ДД, коли рішення прийнято")
+        if not (isinstance(d.get("summary_uk"), str) and d["summary_uk"].strip()):
+            out.append(f"{w}: summary_uk — що рішення каже про ці числа")
+        out += [f"{w}: зайвий ключ {k!r}" for k in d if k not in ("date", "summary_uk")]
+    return out
 
 
 def _check_unconfirmed(where: str, d: dict) -> list[str]:
@@ -948,6 +1081,7 @@ def _check_geometry(cfg, known) -> list[str]:
     _check_points(f"{w}: fop_line", g.get("fop_line"), known, out, 2)
     _check_points(f"{w}: planner_points", g.get("planner_points"), known, out)
     out += _check_unconfirmed(w, g)
+    out += check_sources(w, g, cfg.decisions)
     for want, lines in (g.get("expected_directions") or {}).items():
         if want not in ("forward", "down"):
             out.append(f"{w}: expected_directions — лише forward / down, маємо {want!r}")

@@ -1102,7 +1102,8 @@ def test_p2_08_the_limits_are_written_down():
     geo_text = (CONFIGS / "geometry.yaml").read_text(encoding="utf-8")
     geo = yaml.safe_load(geo_text)
     assert geo["unconfirmed"]["asymmetry_sd_mm"] == "verify" and geo["unconfirmed"]["central_ray.offset_mm"] == "verify"
-    lines = {l_.split(":")[0].strip(): l_ for l_ in geo_text.split("unconfirmed:", 1)[1].splitlines() if ":" in l_}
+    block = geo_text.split("\nunconfirmed:\n", 1)[1].split("\nsources:\n", 1)[0]
+    lines = {l_.split(":")[0].strip(): l_ for l_ in block.splitlines() if ":" in l_ and not l_.lstrip().startswith("#")}
     assert "P2-08" in lines["asymmetry_sd_mm"] and "дорослих" not in lines["asymmetry_sd_mm"]
     text = ASSUMPTIONS_MD.read_text(encoding="utf-8")
     sanders = _item(text, 98)
@@ -1113,3 +1114,161 @@ def test_p2_08_the_limits_are_written_down():
     for s_ in ("P2-08", "PMID 8921658", "10.1093/ejo/18.4.367", "11 і 14 років", "verify"):
         assert s_ in offset, s_
     assert "п. 98" in _item(text, 30) and "п. 99" in _item(text, 28)
+
+
+# ---------------------------------------------------------------------------------------------------- P2-03
+# Джерела без повної довідки: у пакеті не було жодного DOI чи PMID клінічної літератури; «Jacobson 1976» для SNA, ANB,
+# SN–GoGn анотацією PMID 1066054 не підтверджується, а норми не мали verify.  Критерій приймання: «check-config вимагає
+# DOI, PMID чи рішення з ідентифікатором для кожного числа без verify».
+
+def _sources_of(d):
+    for k_, v_ in (d.get("sources") or {}).items():
+        for r_ in (v_ if isinstance(v_, list) else [v_]):
+            yield k_, r_
+
+
+def test_p2_03_every_number_of_the_shipped_configs_has_a_mark_or_a_source(cfg):
+    """Чинні конфіги: кожне число geometry.yaml і uncertainty.yaml — у unconfirmed чи з джерелом (рішення з реєстру
+    configs/decisions.yaml чи стаття з PMID або DOI і місцем у ній); названі рішення є в реєстрі з датою; SNA, ANB,
+    SN–GoGn і Wits — verify (сторінки джерела немає), з PMID статей; звірені статті (Sanders 2014, Pancherz і Gökbuget
+    1996, Jacobson 1975) — з PMID і DOI."""
+    from dentalceph.config import check_config, check_sources, numeric_keys
+    from dentalceph.docs_gen import measurements_md
+
+    assert check_config(cfg) == []
+    for name_, d_ in (("geometry.yaml", cfg.geometry), ("uncertainty.yaml", cfg.uncertainty)):
+        assert check_sources(name_, d_, cfg.decisions) == []
+        assert len(list(numeric_keys(d_))) >= (40 if name_ == "geometry.yaml" else 15), name_
+    named = {r_["decision"] for d_ in (cfg.geometry, cfg.uncertainty) for _, r_ in _sources_of(d_) if "decision" in r_}
+    assert named and named <= set(cfg.decisions)
+    assert all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", cfg.decisions[i_]["date"]) for i_ in named)
+    arts = {r_.get("pmid"): (k_, r_) for d_ in (cfg.geometry, cfg.uncertainty) for k_, r_ in _sources_of(d_)
+            if "cite" in r_}
+    assert arts[24935152][0] == "asymmetry_sd_mm" and arts[24935152][1]["doi"] == "10.1186/s40510-014-0026-0"
+    assert arts[8921658][0] == "central_ray.offset_mm" and arts[8921658][1]["doi"] == "10.1093/ejo/18.4.367"
+    norms = cfg.norm_sets["classic"]["norms"]
+    for mid in ("SNA", "ANB", "SN_GoGn", "Wits"):
+        assert norms[mid]["verify"] is True and norms[mid]["decided"] == "2026-10-30", mid
+        assert 1066054 in {r_["pmid"] for r_ in norms[mid]["ref"]}, mid
+    wits = {r_["pmid"]: r_ for r_ in norms["Wits"]["ref"]}
+    assert wits[1054214]["doi"] == "10.1016/0002-9416(75)90065-2" and wits[1054214]["where"]
+    assert "PMID 1054214" in measurements_md(cfg)                       # the generated docs name the article
+
+
+@pytest.mark.parametrize("rel, edit, needle", [
+    # a number of a decision loses its source
+    ("geometry.yaml", lambda g: g["sources"].pop("rotation_flags_deg"), "rotation_flags_deg.possible — число без джерела"),
+    ("uncertainty.yaml", lambda u: u["sources"].pop("samples"), "uncertainty.yaml: samples — число без джерела"),
+    # a new number, neither marked nor with a source
+    ("geometry.yaml", lambda g: g["ar_shift"].update(new_threshold_mm=0.3), "ar_shift.new_threshold_mm — число без джерела"),
+    # a decision the register does not have; not an id
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg={"decision": "Б99"}),
+     "рішення Б99 немає в configs/decisions.yaml"),
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg={"decision": "30.10"}), "decision — ідентифікатор"),
+    # an article without the place in it, or without a PMID or a DOI, is not a source
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg=[{"cite": "X 2000", "pmid": 123}]),
+     "rotation_flags_deg.possible — число без джерела"),
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg=[{"cite": "X 2000", "where": "с. 5"}]),
+     "rotation_flags_deg.possible — число без джерела"),
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg=[{"cite": "X 2000", "doi": "doi:10.1/x",
+                                                                          "where": "с. 5"}]), "doi — 10.xxxx"),
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg=[{"cite": "X 2000", "pmid": "PMID 1",
+                                                                          "where": "с. 5"}]), "pmid — ціле число"),
+    ("geometry.yaml", lambda g: g["sources"].update(no_such_key={"decision": "А1"}),
+     "sources.no_such_key — такого параметра немає"),
+    # the register itself
+    ("decisions.yaml", lambda d: d["decisions"]["Б6"].update(date="30.10.2026"), "decisions.yaml: Б6: date"),
+    ("decisions.yaml", lambda d: d["decisions"].update({"A1": {"date": "2026-10-30", "summary_uk": "латинська A"}}),
+     "decisions.yaml: A1 — ідентифікатор"),
+    ("decisions.yaml", lambda d: d["decisions"]["Н5"].pop("summary_uk"), "decisions.yaml: Н5: summary_uk"),
+])
+def test_p2_03_check_config_requires_a_source_for_every_number(config_copy, rel, edit, needle):
+    """Критерій приймання: число без verify і без джерела — помилка конфігурації; рішення має бути в реєстрі, стаття —
+    з PMID чи DOI і місцем у ній."""
+    from dentalceph.config import ConfigError, load_config
+
+    config_copy.edit(rel, edit)
+    with pytest.raises(ConfigError) as e:
+        load_config(config_copy.root)
+    assert needle in str(e.value)
+
+
+def test_p2_03_a_mark_a_decision_or_an_article_with_its_place_is_enough(config_copy, capsys):
+    """Нове число приймається з будь-яким із трьох: запис у unconfirmed, рішення з реєстру, стаття з PMID і місцем;
+    запис для ключа діє на вкладені числа.  CLI check-config називає число без джерела."""
+    from dentalceph.config import check_config, load_config
+
+    def problems():
+        return check_config(load_config(config_copy.root, check=False))
+
+    config_copy.edit("geometry.yaml", lambda g: g["ar_shift"].update(new_rule={"a_mm": 0.3, "b": [1, 2]}))
+    assert [p_ for p_ in problems() if "new_rule" in p_] == [
+        "geometry.yaml: ar_shift.new_rule.a_mm — число без джерела: запис у unconfirmed (verify), рішення лікаря з "
+        "ідентифікатором (sources: {decision: …}, configs/decisions.yaml) чи стаття з PMID або DOI і місцем у ній "
+        "(sources: {cite, pmid, doi, where}) — аудит 17.11, P2-03",
+        "geometry.yaml: ar_shift.new_rule.b — число без джерела: запис у unconfirmed (verify), рішення лікаря з "
+        "ідентифікатором (sources: {decision: …}, configs/decisions.yaml) чи стаття з PMID або DOI і місцем у ній "
+        "(sources: {cite, pmid, doi, where}) — аудит 17.11, P2-03"]
+    assert main(["--config", str(config_copy.root), "check-config"]) != 0
+    assert "ar_shift.new_rule.a_mm — число без джерела" in capsys.readouterr().out
+    config_copy.edit("geometry.yaml", lambda g: g["unconfirmed"].update({"ar_shift.new_rule": "verify"}))
+    assert problems() == []
+    config_copy.edit("geometry.yaml", lambda g: (g["unconfirmed"].pop("ar_shift.new_rule"),
+                                                 g["sources"].update({"ar_shift.new_rule": {"decision": "Н5"}})))
+    assert problems() == []
+    config_copy.edit("geometry.yaml", lambda g: g["sources"].update({"ar_shift.new_rule": [
+        {"cite": "Y 2001", "pmid": 11605875, "where": None},                    # named, the number not found in it …
+        {"cite": "X 2000", "doi": "10.1000/xyz", "where": "табл. 2"}]}))        # … and one where it is
+    assert problems() == []
+    config_copy.edit("geometry.yaml", lambda g: g["sources"].update({"ar_shift.new_rule.a_mm": {"decision": "Н5"}}))
+    assert [p_ for p_ in problems() if "new_rule" in p_] == []
+
+
+@pytest.mark.parametrize("ref, ok", [
+    (None, False),                                                                 # no ref, no verify
+    ([{"cite": "Jacobson A. 1976", "pmid": 1066054, "where": None}], False),        # named, the norm not found in it
+    ([{"cite": "Jacobson A. 1976", "pmid": 1066054, "where": "с. 181, табл. 1"}], True),
+    ([{"cite": "Jacobson A. 1976", "doi": "10.1016/s0002-9416(76)90318-3", "where": "с. 181"}], True),
+    ([{"decision": "А1"}], True),                                                  # a decision of the register
+    ([{"decision": "Я7"}], False),
+    ([], False),
+])
+def test_p2_03_a_norm_without_verify_names_its_source(config_copy, ref, ok):
+    """Норма без verify — лише зі статтею (PMID чи DOI і місце в ній) чи з рішенням з реєстру; довідка без джерела
+    (no_z, source: null) — як і досі, без ref."""
+    from dentalceph.config import check_config, load_config
+
+    def fn(d):
+        n_ = d["norms"]["SNA"]
+        n_.pop("verify")
+        n_.pop("ref")
+        if ref is not None:
+            n_["ref"] = ref
+
+    config_copy.edit("norms/classic.yaml", fn)
+    probs = [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if ".SNA" in p_]
+    assert (probs == []) == ok, probs
+    if not ok:
+        assert any("норма без verify" in p_ for p_ in probs)
+    sn_pp = load_config(config_copy.root, check=False).norm_sets["classic"]["norms"]["SN_PP"]
+    assert sn_pp["source"] is None and sn_pp["no_z"] is True and "ref" not in sn_pp and "verify" not in sn_pp
+
+
+def test_p2_03_point_sigma_written_into_the_configuration_is_unconfirmed(config_copy, typical):
+    """σ точок, вписані в конфігурацію, — до етапу 3 не з розкиду експертів: verify у блоці assumptions, коли брали
+    участь; σ з --sigma-mm (вона має перевагу) чи не задана — ні.  Так число без джерела, вписане для досліду, не
+    ламає конфігурації, а йде з позначкою."""
+    from dentalceph.config import load_config
+
+    doc = tracing_to_input(typical, sex="M", age_years=30)
+    plain = load_config(config_copy.root)
+    assert "sigma_mm" not in _assumed(measure_case(doc, plain))
+    assert "sigma_mm" not in _assumed(measure_case(doc, plain, sigma_mm=0.5))
+    config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(default=0.5, per_landmark={"Ar": 0.4}))
+    cfg2 = load_config(config_copy.root)
+    out = _valid(measure_case(doc, cfg2))
+    got = {a_["parameter"]: a_ for a_ in out["assumptions"]}
+    assert out["uncertainty"]["sigma_sources"] == ["config"]
+    assert got["sigma_mm"]["status"] == "verify" and got["sigma_mm"]["config"] == "uncertainty.yaml"
+    assert got["sigma_mm"]["value"] == {"default": 0.5, "per_landmark": {"Ar": 0.4}}
+    assert "sigma_mm" not in _assumed(measure_case(doc, cfg2, sigma_mm=0.5))       # --sigma-mm wins

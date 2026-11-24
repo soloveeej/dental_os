@@ -109,6 +109,9 @@ def _norm_text(cfg, set_name: str, mid: str) -> str:
         else:
             parts.append(f"{pre}{e['mean']:g}")
     src = n.get("source") or "джерело не встановлено"
+    pm = [f"PMID {r['pmid']}" for r in n.get("ref") or [] if isinstance(r, dict) and r.get("pmid")]
+    if pm:                                          # аудит 17.11, P2-03
+        src += "; " + ", ".join(pm)
     tail = []
     if n.get("verify"):
         tail.append("verify")

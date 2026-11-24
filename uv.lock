@@ -712,7 +712,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "dental-ceph"
-version = "0.11.0.dev21"
+version = "0.11.0.dev22"
 source = { editable = "packages/dental-ceph" }
 dependencies = [
     { name = "jsonschema" },

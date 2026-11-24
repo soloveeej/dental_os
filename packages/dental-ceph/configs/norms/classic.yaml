@@ -1,5 +1,8 @@
 # Набір норм за замовчуванням: дорослі, класичні аналізи.
 # Кожен запис: джерело; decided — рішення лікаря з датою; verify — не звірено з першоджерелом.
+# ref (аудит 17.11, P2-03): стаття — cite, pmid і / чи doi, where (сторінка, таблиця чи «анотація»; null — статтю
+#   названо, норми в ній не знайдено) — або рішення лікаря {decision: ідентифікатор} з configs/decisions.yaml.
+#   Норма без verify мусить мати ref зі статтею й місцем у ній чи з рішенням (перевіряє check-config).
 # entries: список варіантів (sex: M/F, age: [від, до] у роках, обидві межі включно; null — без межі;
 #   межі двох записів для того самого пацієнта не можуть торкатися — пишіть [12, 17.9] і [18, null]);
 #   запис без age бере вік популяції набору — population_age_years нижче.
@@ -17,7 +20,7 @@ population_uk: дорослі; вибірка своя для кожного з�
 # (reference_only, причина norm_population_mismatch / norm_population_age_unknown) і з позначкою справи. Запис з
 # власними межами age — сам собі популяція (Li_E, 8,5–9 років).
 population_age_years: [18.0, null]
-version: "1.1"
+version: "1.2"
 default: true
 policy:
   linear_unknown_magnification: no_z   # no_z (пропозиція плану) | assume
@@ -27,6 +30,12 @@ norms:
     unit: deg
     source: Jacobson 1976
     decided: "2026-10-30"
+    verify: true         # аудит 17.11, P2-03: сторінки джерела немає (до рішення РЛ-7)
+    ref:
+      - cite: "Jacobson A. Am J Orthod 1976;70:179–189"
+        pmid: 1066054
+        doi: "10.1016/s0002-9416(76)90318-3"
+        where: null      # стаття про Wits; у її анотації цієї норми немає, повного тексту не звірено
     entries: [{mean: 82.0, sd: 3.5}]
   SNB:
     unit: deg
@@ -39,12 +48,28 @@ norms:
     unit: deg
     source: Jacobson 1976
     decided: "2026-10-30"
+    verify: true         # аудит 17.11, P2-03: сторінки джерела немає (до рішення РЛ-7)
+    ref:
+      - cite: "Jacobson A. Am J Orthod 1976;70:179–189"
+        pmid: 1066054
+        doi: "10.1016/s0002-9416(76)90318-3"
+        where: null      # стаття про Wits; у її анотації цієї норми немає, повного тексту не звірено
     entries: [{mean: 2.0, sd: 2.0}]
   Wits:
     unit: mm
     source: Jacobson 1976; середні — також Jacobson 1975
     population_uk: 21 чоловік і 25 жінок з відмінною оклюзією (Jacobson 1975, за PubMed — з повідомлення лікаря 30.10)
     decided: "2026-10-30"
+    verify: true         # аудит 17.11, P2-03: SD 2,0 мм в анотації Jacobson 1975 немає (повний текст не звірено)
+    ref:
+      - cite: "Jacobson A. Am J Orthod 1975;67:125–138"
+        pmid: 1054214
+        doi: "10.1016/0002-9416(75)90065-2"
+        where: "анотація: у жінок AO і BO збігаються, у чоловіків BO на 1 мм попереду AO (21 ♂, 25 ♀)"
+      - cite: "Jacobson A. Am J Orthod 1976;70:179–189"
+        pmid: 1066054
+        doi: "10.1016/s0002-9416(76)90318-3"
+        where: null
     magnification: unknown
     entries:
       - {sex: M, mean: -1.0, sd: 2.0}
@@ -53,6 +78,12 @@ norms:
     unit: deg
     source: Jacobson 1976 (значення Steiner)
     decided: "2026-10-30"
+    verify: true         # аудит 17.11, P2-03: сторінки джерела немає (до рішення РЛ-7)
+    ref:
+      - cite: "Jacobson A. Am J Orthod 1976;70:179–189"
+        pmid: 1066054
+        doi: "10.1016/s0002-9416(76)90318-3"
+        where: null      # стаття про Wits; у її анотації цієї норми немає, повного тексту не звірено
     entries: [{mean: 32.0, sd: 5.0}]
   FMA:
     unit: deg

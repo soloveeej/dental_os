@@ -1955,6 +1955,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             "half_width_prior_mm.canine": "canine" in use["priors"],
             "pair_midpoint_tolerance_mm": mm_ok and bool(pairs),
             "aspect_ratio_unknown_range": mc is not None and aspect_unknown_used,
+            # аудит 17.11, P2-03: σ of the points written into the configuration took part (not --sigma-mm, not the
+            # covariance of a point)
+            "sigma_mm": "config" in cov_src,
             "rough_scale_for_intervals.u1_rel_sd": rough_used and "U1" in rough_src,
             "rough_scale_for_intervals.sn_rel_sd": rough_used and "S-N" in rough_src,
             "rough_scale_for_intervals.sn_reference.adult": rough_used and "S-N" in rough_src and rough_ref in (

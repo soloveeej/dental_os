@@ -1,6 +1,6 @@
 # Геометрія знімка: перевірки масштабу, проєкція, подвоєння двобічних структур, ротація голови.
 # Рішення лікаря 30.10: А1, Б1, Б6, Б10 (ніч), Ж1–Ж5 (день) і З1–З8 (вечір).
-version: "1.14"
+version: "1.15"
 
 # Масштаб: якщо S–N поза цими межами, масштаб відкидається (лишаються кути й співвідношення).
 sn_length_plausible_mm: [55.0, 95.0]   # рішення 30.10, А1
@@ -299,3 +299,37 @@ unconfirmed:
   half_width_prior_mm.U6: verify                # те саме (Корея, КПКТ)
   half_width_prior_mm.canine: verify            # те саме; опора для премолярів
   pair_midpoint_tolerance_mm: verify            # технічний допуск перевірки введення, не клінічна межа
+
+# Аудит 17.11, P2-03: звідки кожне число. Число без запису в unconfirmed мусить мати тут джерело — рішення лікаря з
+# ідентифікатором (configs/decisions.yaml) чи статтю з PMID або DOI і місцем у ній (where); check-config перевіряє
+# кожне. Ключ — як в unconfirmed: запис для ключа діє й на вкладені. Стаття при числі з unconfirmed каже, що з неї
+# звірено (where: null — статтю названо, числа в ній не знайдено); позначка лишається, поки є що звіряти.
+sources:
+  sn_length_plausible_mm: {decision: А1}
+  u1_length_check.min_age_years: {decision: З5}
+  gnathion_check.chord_fraction: {decision: Б1}
+  projection.g.unknown_range: {decision: Ж2}
+  projection.g.deterministic: {decision: З3}
+  projection.cbct_synthetic_g: {decision: Ж2}
+  asymmetry_test_chi2: {decision: З1}
+  rotation_flags_deg: {decision: Б6}
+  projection_error_deg.bands: {decision: З1, note_uk: "колишні смуги Ahlqvist — лише для порівняння покриття (И1 б)"}
+  projection_error_deg.no_z_above_deg: {decision: И1}
+  ar_shift.other_side_min_probability: {decision: Н5}
+  ar_shift.prior_check: {decision: О2}
+  asymmetry_sd_mm:
+    - cite: "Sanders DA, Chandhoke TK, Uribe FA, Rigali PH, Nanda R. Prog Orthod 2014;15:26"
+      pmid: 24935152
+      doi: "10.1186/s40510-014-0026-0"
+      where: "табл. 3 (до осьової площини — вертикаль) і 4 (до корональної — вперед-назад), SD; звірено 25.11.2026"
+  central_ray.offset_mm:
+    - cite: "Pancherz H, Gökbuget K. Eur J Orthod 1996;18:367–372"
+      pmid: 8921658
+      doi: "10.1093/ejo/18.4.367"
+      where: "анотація: машинний Po ≈ 9 мм нижче й 2 мм попереду анатомічного (11 і 14 років); самі 2,3 і −10,3 мм —
+        Choi 2015, у PubMed не знайдено"
+  projection.source_to_midsagittal_mm.unknown_range:
+    - cite: "Yoon YJ, Kim KS, Hwang MS, Kim HJ, Choi EH, Kim KW. Angle Orthod 2001;71:396–403"
+      pmid: 11605875
+      doi: "10.1043/0003-3219(2001)071<0396:EOHROL>2.0.CO;2"
+      where: null              # 1355 мм (Planmeca PM 2002) в анотації немає, сторінку не звірено
