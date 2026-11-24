@@ -16,7 +16,9 @@ are changed in one place together with every consumer.
 | `packages/dental-core` | — | **Planned.** Only what two packages already share: FDI/label codes, canonical arch frame, JSON schemas + reference parser, case-ID rules. Grows by extraction, never by design; no torch | — |
 | `packages/dental-plan` | — | **Planned.** Blocks 3–6: target setup, staging, biomechanical validation, export/QA; no torch | — |
 | `packages/dental-photo` | `photoanalysis` / `photoanalysis` | Intraoral/extraoral photo analysis, MVP stage 1 (project name `photo-analysis`; spec and state in the project doc `claude/photo-analysis.md`) | `photo-analysis-mvp-v0.1.0.zip` (30.10.2026), snapshot (no history existed), imported 17.11.2026; outside the uv workspace (Environments) |
-| `apps/` | — | **Planned.** Web tools: the labeler (today `packages/dental-seg/tools/labeler.html`), the planner UI | — |
+| `packages/dental-case` | `dentalcase` / — | Digital patient platform (working name «Цифровий пацієнт»), research use only: one case document over the outputs of the modules — intake, read-only adapters, coordinate frames and transforms, identity / side / time checks, contradictions, validation state, orchestrator, review queue, API. Reads module outputs as files, imports no module code. State in `packages/dental-case/docs/STATUS.md` | new, 25.11.2026 (the user's decision of that day, step 0b of the platform brief) |
+| `packages/dental-face` | — | **Planned** (platform phase 4). 3D face scan: intake, scale check, quality control, states, landmarks, registration to the teeth; local only, research only (dental-ct R-FUS-07, R-ANON-02) | — |
+| `apps/` | — | **Planned.** Web tools: the labeler (today `packages/dental-seg/tools/labeler.html`), the planner UI, the patient viewer `apps/patient-viewer` (platform phase 3: avatar, lenses, target state; reads the case document and the planner's outputs) | — |
 
 Import names and CLI names are kept exactly as the modules were written: renaming them would break
 tests, pod scripts and documentation for no gain. Each package keeps its own `README.md`, `docs/`,
@@ -24,22 +26,33 @@ tests, pod scripts and documentation for no gain. Each package keeps its own `RE
 (`scripts/runpod_*.sh`) assume the package directory is the root: pack and run them from
 `packages/<name>`, not from the repository root.
 
+Commit prefixes of the platform (approved by the user on 25.11.2026, next to those of root `CLAUDE.md`, rule 8):
+`case:` for `packages/dental-case`, `face:` for `packages/dental-face`, `viewer:` for `apps/patient-viewer`.
+
 ## Dependency direction
 
 Packages may depend on each other only in this direction (no edge may ever point backwards):
 
 ```
-dental-core ─▶ dental-seg ─▶ dental-ct ─▶ dental-plan
-                   │                          ▲
-                   ├──▶ dental-photo ─────────┤
-dental-ceph ──────────────────────────────────┤
-dental-tmj-mri ───────────────────────────────┘
+dental-core ─▶ dental-seg ─▶ dental-ct ─▶ dental-case ─▶ dental-plan ─▶ apps/patient-viewer
+                   │                         ▲    │                          ▲
+                   ├──▶ dental-photo ────────┤    └──────────────────────────┘
+dental-ceph ─────────────────────────────────┤
+dental-tmj-mri ──────────────────────────────┤
+dental-face ─────────────────────────────────┘
 ```
 
 Today the packages communicate through files only (no Python imports between them); the graph is the
 rule for the day an import appears. It will then be enforced with `import-linter` contracts in CI.
 Reason for the leaves: `dental-ceph` and `dental-tmj-mri` are built with any datasets and tools,
 non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dental-ct` code or weights.
+
+The platform (added 25.11.2026): `dental-case` stands above `dental-plan` — it reads the modules' outputs and
+gives the planner its input; the patient viewer stands below it — it shows the case and the planner's outputs.
+No package is on both sides of `dental-plan`. `dental-face` is a leaf like `dental-ceph` and `dental-tmj-mri`: the
+face is kept in its own package so that a build profile can leave it out. The modules know nothing of the
+platform; `dental-case` uses a module's schema only through a copy that a repository test compares with the
+module's original.
 
 ## Contracts between packages
 
@@ -49,11 +62,17 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
   `packages/dental-seg/src/dentalseg/schemas/label_codes.csv`; conventions:
   `packages/dental-seg/docs/conventions.md` (canonical frame +z occlusal, +y anterior; the
   side-to-quadrant table is VERIFIED there since CONV-02 passed, decision G-26).
-- **Fusion** — `dentalct fusion` consumes scan crowns, `crowns/<name>_<FDI>.stl` in mm in the scan's
-  own frame, as `alignerseg predict` and `dentalseg predict --crowns` write them (CONV-10: the same
-  fusion result from both on the dental-ct phantom pair, `tests/test_seg_ct_fusion.py`), and writes
-  roots, apices and centres of resistance in the scan frame (`<ID>_planner_scan_frame.json`,
-  per-tooth STL) for the planner.
+- **Fusion** — there is no `dentalct fusion` command: the fusion is the `--scan` option of
+  `dentalct analyze` and `dentalct run` (a correction of 25.11.2026; this line named a command that does
+  not exist). It consumes scan crowns, `crowns/<name>_<FDI>.stl` in mm in the scan's own frame, as
+  `alignerseg predict` and `dentalseg predict --crowns` write them (CONV-10: the same fusion result from
+  both on the dental-ct phantom pair, `tests/test_seg_ct_fusion.py`), and writes, under `fusion/`,
+  `<case>_fusion.json` (`ct_fusion.v0.2`), roots, apices and centres of resistance in the scan frame
+  (`<stem>_planner_scan_frame.json`, `planner_export.v1`) and per-tooth STL for the planner. It runs only
+  with a confirmed orientation and outside rule 3.6 (R-FUS-06). The current dental-ct outputs
+  (`ct_analysis.v0.2`, `ct_segmentation.v0.2`, `ct_fusion.v0.2`, `planner_export.v1`) have no schema yet;
+  the schemas in `packages/dental-ct/src/dentalct/schemas/` (`ct_result.v3`, `planner_export.v2`,
+  `run_manifest.v1`) are not written by the code yet.
 - **Case IDs** — one pseudonymous table shared by all modules (`ids.csv`: `anon_id, jaw, case,
   source, sha256, anonymized_at, anchor_date`; one row per anonymised file, `jaw` = its tag: `upper`,
   `lower2`, `cbct`, `ceph2` …). The private tables (`scans_private.csv`, `cbct_private.csv`,
@@ -95,6 +114,25 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
   - each package keeps its own copy of these rules (files only, no imports); the repository test
     `tests/test_anchor_contract.py` holds the copies to the same results and checks the intervals of
     one patient anonymised by the three modules separately.
+  - `dental-tmj-mri` and `dental-photo` do not use `ids.csv` or the anchor yet (their audits, tmj P2-06 and
+    photo P2-01): until they do, the platform gives their studies no date (`null` with a reason).
+- **Cephalogram** (`dental-ceph`) — input: the landmark file `<ID>_<image>_landmarks.json`
+  (`packages/dental-ceph/src/dentalceph/schema/landmarks.schema.json`), whose points a person places in the
+  annotator; output: `ceph/<ID>_<image>.json` (`ceph.schema.json`, schema_version 1.21: measurements with a status
+  and a 95 % interval, norms marked for checking, the `reference_3d` block in the FOP frame for the planner) and
+  `manifest_ceph.csv` with `days_from_anchor`. Nothing writes `half_width_mm` yet (ceph audit P2-06).
+- **TMJ MRI** (`dental-tmj-mri`, research use only) — `tmj_findings.json` (`src/tmjmri/schemas/`,
+  0.12.0) is the single source of truth; `tmj_flags.json` (0.5.0) is its summary for the planner, where `null`
+  means "not cleared"; `clinical_input.json` (0.2.0) is an input no module writes yet (the platform is meant to).
+  The study pseudonym `pseudo_id` is a free string, not a row of `ids.csv`, and `acquired_at` is always `null`.
+- **Photos** (`dental-photo`) — the result `packages/dental-photo/schemas/photo-analysis-result.schema.json`
+  (1.1.0) with the inputs of planner block 3; the API `packages/dental-photo/api/openapi.yaml`. It reads a scan as an
+  OBJ or STL mesh with a Teeth3DS-style label file, not the dental-seg 2.0 document (photo audit P2-02), and counts
+  days with `days_from_first_scan`, not `days_from_anchor`.
+- **Platform** (`dental-case`, from 25.11.2026) — reads the outputs above as files, refuses an unknown format,
+  version or status value, and never rewrites a module's output. Its own contract with each module is held by
+  repository tests (the module schema copies; the adapters on each module's own examples). Its decisions and
+  requirements: `packages/dental-case/docs/`.
 
 ## Data and weights
 
@@ -139,7 +177,7 @@ one lock of the repository to 3.12, while `dental-tmj-mri` is tested on 3.11. It
 Whether it joins the workspace (the repository moves to 3.12, or the package is checked on 3.11) is open.
 
 Tests: `uv run pytest tests` (repository guards), `uv run pytest packages/dental-seg/tests -m "not slow"`,
-`uv run pytest packages/dental-ct/tests` (synthetic phantoms, ≈2–4 min), `uv run pytest packages/dental-ceph`
+`uv run pytest packages/dental-ct/tests` (synthetic phantoms, ≈2–4 min), `uv run pytest packages/dental-case/tests`, `uv run pytest packages/dental-ceph`
 (≈1 min), `uv run pytest packages/dental-tmj-mri/tests` (≈2 min; without the `dcm2niix` binary the tests that convert DICOM skip — `uv pip install dcm2niix` runs them), `packages/dental-photo` in its own environment (above; ≈1 min). Each package keeps its own pytest
 options. Without torch the torch-only tests of dental-seg and dental-ct skip (5.11.2026); to run them
 too, `uv pip install torch` (CPU is enough). Nine dental-seg tests also need `packages/dental-seg/models/*.pt`
