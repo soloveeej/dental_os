@@ -1,0 +1,1078 @@
+{
+ "schema": "dental-seg/2.0",
+ "schema_draft": "2.0.0-draft.4",
+ "scan_id": "EXAMPLE2_upper",
+ "id_patient": "EXAMPLE2",
+ "jaw": "upper",
+ "labels": [
+  0,
+  0,
+  11,
+  11,
+  211,
+  211,
+  21,
+  21,
+  55,
+  55,
+  16,
+  16,
+  101
+ ],
+ "instances": [
+  0,
+  0,
+  1,
+  1,
+  2,
+  2,
+  3,
+  3,
+  4,
+  4,
+  5,
+  5,
+  0
+ ],
+ "face_labels": [
+  0,
+  11,
+  211,
+  21,
+  55,
+  16,
+  101
+ ],
+ "object_instances": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "face_instances": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  0
+ ],
+ "face_object_instances": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "tags": [
+  "deferred"
+ ],
+ "meta": {
+  "status": "auto",
+  "prosthesis_code": 99,
+  "producer": {
+   "tool": "dental-seg",
+   "version": "0.0.0"
+  },
+  "deferred_reason": "primary_or_supernumerary",
+  "annotation": null,
+  "null_reasons": {
+   "annotation": "not_applicable"
+  }
+ },
+ "mesh": {
+  "format": "ply",
+  "units_detected": "mm",
+  "scale_to_mm": 1.0,
+  "rescaled": false,
+  "n_vertices": 13,
+  "n_faces": 7,
+  "welded": false,
+  "vertex_map": null,
+  "components": {
+   "count": 1,
+   "dropped": []
+  },
+  "added_geometry": {
+   "faces": 0,
+   "file": null
+  },
+  "colour_present": false,
+  "null_reasons": {
+   "vertex_map": "not_applicable",
+   "added_geometry.file": "not_applicable"
+  }
+ },
+ "frames": {
+  "to_canonical": [
+   [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "from_canonical": [
+   [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    1.0,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    1.0,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  ],
+  "side_table_version": "conv-1",
+  "orientation": {
+   "method": "normal_sum+curvature",
+   "cues": [
+    {
+     "name": "normal_sum",
+     "agrees": true
+    },
+    {
+     "name": "cusp_curvature",
+     "agrees": true
+    }
+   ],
+   "cues_agree": true,
+   "candidate_poses": 1,
+   "uncertain": false
+  }
+ },
+ "scene": {
+  "scene_type": "open_scan",
+  "edentulous": "none",
+  "partial": false,
+  "processed_by_software": null,
+  "null_reasons": {
+   "processed_by_software": "not_implemented_in_this_version"
+  }
+ },
+ "per_vertex": {
+  "probability": {
+   "encoding": "inline",
+   "data": [
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99,
+    0.99
+   ]
+  },
+  "uncertain": {
+   "encoding": "inline",
+   "data": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "null_reasons": {}
+ },
+ "teeth": [
+  {
+   "instance_id": 1,
+   "code": 11,
+   "fdi": 11,
+   "nearest_fdi": null,
+   "position": 9,
+   "dentition": "permanent",
+   "eruption": "erupted",
+   "restoration": "none",
+   "supernumerary": false,
+   "mesial_direction": "+x",
+   "confidence": {
+    "value": 0.93,
+    "calibrated": false,
+    "null_reasons": {}
+   },
+   "centroid": [
+    -4.3,
+    22.0,
+    -8.0
+   ],
+   "obb": {
+    "center": [
+     -4.3,
+     22.0,
+     -8.0
+    ],
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "half_extents": [
+     3.5,
+     3.0,
+     4.5
+    ]
+   },
+   "crown_mesh": {
+    "file": "teeth/EXAMPLE_i1.ply",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+   },
+   "closed_crown": null,
+   "mesiodistal_width_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-MD-WIDTH",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "crown_height_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-CROWN-HEIGHT",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "frame": null,
+   "surfaces": null,
+   "gingival_margin": {
+    "points": [
+     [
+      -5.3,
+      22.0,
+      -12.0
+     ],
+     [
+      -3.3,
+      22.0,
+      -12.0
+     ]
+    ],
+    "closed": false
+   },
+   "zenith": null,
+   "contacts": [],
+   "landmarks": [],
+   "long_axis_crown": null,
+   "preparation": null,
+   "covered_by_objects": [],
+   "flags": [],
+   "null_reasons": {
+    "closed_crown": "not_implemented_in_this_version",
+    "frame": "requires_landmarks",
+    "surfaces": "not_implemented_in_this_version",
+    "zenith": "requires_landmarks",
+    "long_axis_crown": "requires_landmarks",
+    "nearest_fdi": "not_applicable",
+    "preparation": "not_applicable"
+   }
+  },
+  {
+   "instance_id": 2,
+   "code": 211,
+   "fdi": null,
+   "nearest_fdi": 11,
+   "position": 9,
+   "dentition": "permanent",
+   "eruption": "partially_erupted",
+   "restoration": "none",
+   "supernumerary": true,
+   "mesial_direction": "+x",
+   "confidence": {
+    "value": 0.93,
+    "calibrated": false,
+    "null_reasons": {}
+   },
+   "centroid": [
+    0.0,
+    23.0,
+    -6.0
+   ],
+   "obb": {
+    "center": [
+     0.0,
+     23.0,
+     -6.0
+    ],
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "half_extents": [
+     3.5,
+     3.0,
+     4.5
+    ]
+   },
+   "crown_mesh": {
+    "file": "teeth/EXAMPLE_i2.ply",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+   },
+   "closed_crown": null,
+   "mesiodistal_width_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-MD-WIDTH",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "crown_height_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-CROWN-HEIGHT",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "frame": null,
+   "surfaces": null,
+   "gingival_margin": {
+    "points": [
+     [
+      -1.0,
+      23.0,
+      -10.0
+     ],
+     [
+      1.0,
+      23.0,
+      -10.0
+     ]
+    ],
+    "closed": false
+   },
+   "zenith": null,
+   "contacts": [],
+   "landmarks": [],
+   "long_axis_crown": null,
+   "preparation": null,
+   "covered_by_objects": [],
+   "flags": [],
+   "null_reasons": {
+    "closed_crown": "not_implemented_in_this_version",
+    "frame": "requires_landmarks",
+    "surfaces": "not_implemented_in_this_version",
+    "zenith": "requires_landmarks",
+    "long_axis_crown": "requires_landmarks",
+    "fdi": "supernumerary",
+    "preparation": "not_applicable"
+   }
+  },
+  {
+   "instance_id": 3,
+   "code": 21,
+   "fdi": 21,
+   "nearest_fdi": null,
+   "position": 1,
+   "dentition": "permanent",
+   "eruption": "erupted",
+   "restoration": "none",
+   "supernumerary": false,
+   "mesial_direction": "-x",
+   "confidence": {
+    "value": 0.93,
+    "calibrated": false,
+    "null_reasons": {}
+   },
+   "centroid": [
+    4.3,
+    22.0,
+    -8.0
+   ],
+   "obb": {
+    "center": [
+     4.3,
+     22.0,
+     -8.0
+    ],
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "half_extents": [
+     3.5,
+     3.0,
+     4.5
+    ]
+   },
+   "crown_mesh": {
+    "file": "teeth/EXAMPLE_i3.ply",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+   },
+   "closed_crown": null,
+   "mesiodistal_width_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-MD-WIDTH",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "crown_height_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-CROWN-HEIGHT",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "frame": null,
+   "surfaces": null,
+   "gingival_margin": {
+    "points": [
+     [
+      3.3,
+      22.0,
+      -12.0
+     ],
+     [
+      5.3,
+      22.0,
+      -12.0
+     ]
+    ],
+    "closed": false
+   },
+   "zenith": null,
+   "contacts": [],
+   "landmarks": [],
+   "long_axis_crown": null,
+   "preparation": null,
+   "covered_by_objects": [],
+   "flags": [],
+   "null_reasons": {
+    "closed_crown": "not_implemented_in_this_version",
+    "frame": "requires_landmarks",
+    "surfaces": "not_implemented_in_this_version",
+    "zenith": "requires_landmarks",
+    "long_axis_crown": "requires_landmarks",
+    "nearest_fdi": "not_applicable",
+    "preparation": "not_applicable"
+   }
+  },
+  {
+   "instance_id": 4,
+   "code": 55,
+   "fdi": 55,
+   "nearest_fdi": null,
+   "position": 13,
+   "dentition": "primary",
+   "eruption": "erupted",
+   "restoration": "none",
+   "supernumerary": false,
+   "mesial_direction": "+x",
+   "confidence": {
+    "value": 0.93,
+    "calibrated": false,
+    "null_reasons": {}
+   },
+   "centroid": [
+    -19.0,
+    5.0,
+    -7.0
+   ],
+   "obb": {
+    "center": [
+     -19.0,
+     5.0,
+     -7.0
+    ],
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "half_extents": [
+     3.5,
+     3.0,
+     4.5
+    ]
+   },
+   "crown_mesh": {
+    "file": "teeth/EXAMPLE_i4.ply",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+   },
+   "closed_crown": null,
+   "mesiodistal_width_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-MD-WIDTH",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "crown_height_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-CROWN-HEIGHT",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "frame": null,
+   "surfaces": null,
+   "gingival_margin": {
+    "points": [
+     [
+      -20.0,
+      5.0,
+      -11.0
+     ],
+     [
+      -18.0,
+      5.0,
+      -11.0
+     ]
+    ],
+    "closed": false
+   },
+   "zenith": null,
+   "contacts": [],
+   "landmarks": [],
+   "long_axis_crown": null,
+   "preparation": null,
+   "covered_by_objects": [],
+   "flags": [],
+   "null_reasons": {
+    "closed_crown": "not_implemented_in_this_version",
+    "frame": "requires_landmarks",
+    "surfaces": "not_implemented_in_this_version",
+    "zenith": "requires_landmarks",
+    "long_axis_crown": "requires_landmarks",
+    "nearest_fdi": "not_applicable",
+    "preparation": "not_applicable"
+   }
+  },
+  {
+   "instance_id": 5,
+   "code": 16,
+   "fdi": 16,
+   "nearest_fdi": null,
+   "position": 14,
+   "dentition": "permanent",
+   "eruption": "erupted",
+   "restoration": "prepared",
+   "supernumerary": false,
+   "mesial_direction": "+x",
+   "confidence": {
+    "value": 0.93,
+    "calibrated": false,
+    "null_reasons": {}
+   },
+   "centroid": [
+    -21.0,
+    1.0,
+    -7.0
+   ],
+   "obb": {
+    "center": [
+     -21.0,
+     1.0,
+     -7.0
+    ],
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "half_extents": [
+     3.5,
+     3.0,
+     4.5
+    ]
+   },
+   "crown_mesh": {
+    "file": "teeth/EXAMPLE_i5.ply",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000001"
+   },
+   "closed_crown": null,
+   "mesiodistal_width_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-MD-WIDTH",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "crown_height_mm": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-TOOTH-CROWN-HEIGHT",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "frame": null,
+   "surfaces": null,
+   "gingival_margin": {
+    "points": [
+     [
+      -22.0,
+      1.0,
+      -11.0
+     ],
+     [
+      -20.0,
+      1.0,
+      -11.0
+     ]
+    ],
+    "closed": false
+   },
+   "zenith": null,
+   "contacts": [],
+   "landmarks": [],
+   "long_axis_crown": null,
+   "preparation": {
+    "margin": [
+     {
+      "points": [
+       [
+        -20.0,
+        0.0,
+        -6.0
+       ],
+       [
+        -21.0,
+        2.0,
+        -6.0
+       ]
+      ],
+      "visibility": "visible"
+     },
+     {
+      "points": [
+       [
+        -21.0,
+        2.0,
+        -6.0
+       ],
+       [
+        -22.0,
+        0.0,
+        -6.5
+       ]
+      ],
+      "visibility": "interpolated"
+     }
+    ],
+    "insertion_axis": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "undercut_map": null,
+    "reduction_map": null,
+    "null_reasons": {
+     "undercut_map": "not_implemented_in_this_version",
+     "reduction_map": "no_bite_transform"
+    }
+   },
+   "covered_by_objects": [],
+   "flags": [],
+   "null_reasons": {
+    "closed_crown": "not_implemented_in_this_version",
+    "frame": "requires_landmarks",
+    "surfaces": "not_implemented_in_this_version",
+    "zenith": "requires_landmarks",
+    "long_axis_crown": "requires_landmarks",
+    "nearest_fdi": "not_applicable"
+   }
+  }
+ ],
+ "objects": [],
+ "regions": [
+  {
+   "code": 101,
+   "name": "palate",
+   "face_count": 1
+  }
+ ],
+ "arch": {
+  "protocol_version": "MP-draft-0",
+  "occlusal_plane_functional": null,
+  "occlusal_plane_anatomical": null,
+  "arch_curve": null,
+  "dental_midline": null,
+  "widths": {
+   "intercanine": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-ARCH-W-INTERCANINE",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "interpremolar": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-ARCH-W-INTERPREMOLAR",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   },
+   "intermolar": {
+    "value": null,
+    "unit": "mm",
+    "status": null,
+    "definition": "MP-ARCH-W-INTERMOLAR",
+    "landmarks": [],
+    "ci95": null,
+    "null_reasons": {
+     "ci95": "not_calibrated",
+     "value": "requires_landmarks",
+     "status": "requires_landmarks"
+    }
+   }
+  },
+  "arch_depth": {
+   "value": null,
+   "unit": "mm",
+   "status": null,
+   "definition": "MP-ARCH-DEPTH",
+   "landmarks": [],
+   "ci95": null,
+   "null_reasons": {
+    "ci95": "not_calibrated",
+    "value": "requires_landmarks",
+    "status": "requires_landmarks"
+   }
+  },
+  "arch_perimeter": {
+   "value": null,
+   "unit": "mm",
+   "status": null,
+   "definition": "MP-ARCH-PERIMETER",
+   "landmarks": [],
+   "ci95": null,
+   "null_reasons": {
+    "ci95": "not_calibrated",
+    "value": "requires_landmarks",
+    "status": "requires_landmarks"
+   }
+  },
+  "sum_md_widths": {
+   "value": null,
+   "unit": "mm",
+   "status": null,
+   "definition": "MP-ARCH-SUM-MD",
+   "landmarks": [],
+   "ci95": null,
+   "null_reasons": {
+    "ci95": "not_calibrated",
+    "value": "requires_landmarks",
+    "status": "requires_landmarks"
+   }
+  },
+  "space_analysis": [],
+  "crowding_mm": {
+   "value": null,
+   "unit": "mm",
+   "status": null,
+   "definition": "MP-ARCH-CROWDING",
+   "landmarks": [],
+   "ci95": null,
+   "null_reasons": {
+    "ci95": "not_calibrated",
+    "value": "requires_landmarks",
+    "status": "requires_landmarks"
+   }
+  },
+  "spacing_mm": {
+   "value": null,
+   "unit": "mm",
+   "status": null,
+   "definition": "MP-ARCH-SPACING",
+   "landmarks": [],
+   "ci95": null,
+   "null_reasons": {
+    "ci95": "not_calibrated",
+    "value": "requires_landmarks",
+    "status": "requires_landmarks"
+   }
+  },
+  "little_irregularity_mm": {
+   "value": null,
+   "unit": "mm",
+   "status": null,
+   "definition": "MP-ARCH-LII",
+   "landmarks": [],
+   "ci95": null,
+   "null_reasons": {
+    "ci95": "not_calibrated",
+    "value": "requires_landmarks",
+    "status": "requires_landmarks"
+   }
+  },
+  "curve_of_spee": null,
+  "curve_of_wilson": {
+   "value": null,
+   "unit": "mm",
+   "status": null,
+   "definition": "MP-ARCH-WILSON",
+   "landmarks": [],
+   "ci95": null,
+   "null_reasons": {
+    "ci95": "not_calibrated",
+    "value": "definition_pending",
+    "status": "definition_pending"
+   }
+  },
+  "tooth_angles": [],
+  "symmetry": [],
+  "leeway_inputs": null,
+  "null_reasons": {
+   "occlusal_plane_functional": "requires_landmarks",
+   "occlusal_plane_anatomical": "requires_landmarks",
+   "arch_curve": "requires_landmarks",
+   "dental_midline": "requires_landmarks",
+   "leeway_inputs": "no_data_for_dentition",
+   "curve_of_spee": "lower_arch_only"
+  }
+ },
+ "edentulous": {
+  "state": "none",
+  "ridge_crest": null,
+  "ridge_profile": null,
+  "saddles": [],
+  "kennedy": null,
+  "surveying": null,
+  "denture_landmarks": [],
+  "vibrating_line": null,
+  "null_reasons": {
+   "ridge_crest": "not_applicable",
+   "ridge_profile": "not_applicable",
+   "kennedy": "not_applicable",
+   "surveying": "not_requested",
+   "vibrating_line": "not_derivable_from_scan"
+  }
+ },
+ "occlusion": null,
+ "longitudinal": null,
+ "quality": {
+  "confidence_scan": {
+   "value": null,
+   "calibrated": false,
+   "null_reasons": {
+    "value": "not_calibrated"
+   }
+  },
+  "bad_scan_definition": {
+   "spill_gingival_mm": 1.0,
+   "spill_interproximal_mm": 0.5,
+   "provisional": true
+  },
+  "flags": [
+   {
+    "code": "numbering_uncertain",
+    "target": "scan",
+    "severity": "review",
+    "reason": "primary 55 coexists with 16; mixed dentition"
+   }
+  ],
+  "repairs": [],
+  "auto_fixes": []
+ },
+ "provenance": {
+  "input_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+  "code_version": "0.0.0",
+  "model": {
+   "name": "teeth3ds_v1",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+   "licence_note": "see docs/licenses.md"
+  },
+  "config_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+  "runtime_s": 9.5,
+  "device": "cpu",
+  "seed": 0,
+  "null_reasons": {}
+ },
+ "null_reasons": {
+  "occlusion": "single_arch_document",
+  "longitudinal": "no_previous_visit"
+ }
+}

@@ -27,6 +27,33 @@ target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12)
 | Phase 0 reports (step 0a, step 0b; Ukrainian) | `docs/phase0/` |
 | Planner parameters recorded as `pending` | `docs/planner-parameters-pending.md` |
 | Glossary uk/en | `src/dentalcase/glossary.yaml` |
+| The module hazards and the platform's control for each | `docs/hazards-inherited.csv` |
+
+## The code (phase 1a)
+
+| Part | File |
+| --- | --- |
+| Case document schema; reference parser (`validate`, `load`, `case_sha256`) | `src/dentalcase/schemas/case.schema.json`, `case.py` |
+| Closed vocabularies (null reasons, statuses, modalities, …) | `src/dentalcase/vocab.py` |
+| Read-only adapters of the five modules; copies of their schemas | `adapters.py`, `module_schemas/` |
+| dental-ct contract (format names, key sets; its v0.2 outputs have no schema) | `ct_contract.yaml` |
+| Module review status → display status | `status_map.yaml` |
+| Capability matrix (approved 25.11.2026) and its evaluation | `capabilities.yaml`, `capabilities.py` |
+| Validation state of module versions (empty: nothing validated) | `validation_records.yaml` |
+| Build profiles `personal_research`, `product` | `profiles.yaml` |
+| Case builder and version store | `build.py` |
+| Synthetic patient generator | `synthetic.py` |
+| Module-output fixtures, made by the modules (how: `tests/data/modules/fixtures.json`) | `scripts/make_module_fixtures.py` |
+
+A case folder holds the module files under names the intake gives them (`modules/<study>/<module>-<n>.json`,
+`attachments/<study>-<n>.<ext>`), `manifest.json` and `case.json`; earlier versions stay in
+`versions/<sha256>.json`.
+
+```python
+from dentalcase import synthetic, vocab
+doc = synthetic.make_case("/tmp/case", vocab.MODALITIES, clinical="child")   # writes /tmp/case/case.json
+[(o["output_id"], o.get("reason", o["assessment"])) for o in doc["outputs"]]
+```
 
 ## Rules of this package
 
@@ -44,4 +71,9 @@ target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12)
 uv sync --all-packages
 uv run pytest packages/dental-case/tests
 uv run pytest tests            # repository contracts, including the module schema copies
+uv run python packages/dental-case/scripts/make_module_fixtures.py      # remake the committed fixtures
+python3 packages/dental-case/scripts/make_inherited_hazards.py .         # remake docs/hazards-inherited.csv
 ```
+
+The fixture script runs the modules' own commands; its `dental-photo` part needs that package's environment
+(`cd packages/dental-photo && uv venv && uv pip install -e ".[dev]"`).

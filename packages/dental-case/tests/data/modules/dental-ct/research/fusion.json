@@ -1,0 +1,2047 @@
+{
+  "schema_version": "ct_fusion.v0.2",
+  "study_id": "phantom:synth_cbct",
+  "patient_pseudo_id": null,
+  "case_id": "phantom-synth_cbct",
+  "study_kind": "phantom",
+  "research_use_only": "Research use only",
+  "scan_teeth": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    31,
+    32,
+    33,
+    34,
+    35,
+    37,
+    41,
+    42,
+    43,
+    44,
+    45,
+    47
+  ],
+  "cbct_teeth": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    31,
+    32,
+    33,
+    34,
+    35,
+    37,
+    38,
+    41,
+    42,
+    43,
+    44,
+    45,
+    47
+  ],
+  "boundary_estimated": [
+    16
+  ],
+  "upper": {
+    "jaw": "upper",
+    "scan_teeth": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27
+    ],
+    "cbct_teeth": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27
+    ],
+    "initial": {
+      "common_teeth": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27
+      ],
+      "inliers": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27
+      ],
+      "outliers": [],
+      "centroid_rms_mm": 0.14
+    },
+    "transform_scan_to_cbct": [
+      [
+        0.957774,
+        0.122386,
+        -0.260174,
+        16.492569
+      ],
+      [
+        -0.091264,
+        0.987495,
+        0.128549,
+        0.989428
+      ],
+      [
+        0.272653,
+        -0.099377,
+        0.956966,
+        -16.113641
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "icp": {
+      "iterations": 4,
+      "median_mm": 0.138,
+      "p95_mm": 0.225,
+      "inlier_frac": 0.987
+    },
+    "teeth": {
+      "11": {
+        "residual_median_mm": 0.142,
+        "residual_p95_mm": 0.216,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.956503,
+            0.117257,
+            -0.26712,
+            16.48737
+          ],
+          [
+            -0.085316,
+            0.988068,
+            0.128231,
+            1.114645
+          ],
+          [
+            0.278969,
+            -0.099863,
+            0.955093,
+            -15.982144
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.05,
+        "rotated_deg": 0.51,
+        "residual_after_tooth_icp_mm": 0.145,
+        "flags": [],
+        "cbct_tooth": 11,
+        "numbering_agrees": true
+      },
+      "12": {
+        "residual_median_mm": 0.146,
+        "residual_p95_mm": 0.23,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.956987,
+            0.118562,
+            -0.2648,
+            16.484806
+          ],
+          [
+            -0.085373,
+            0.987359,
+            0.133544,
+            1.009484
+          ],
+          [
+            0.277286,
+            -0.105193,
+            0.955012,
+            -16.075946
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.07,
+        "rotated_deg": 0.51,
+        "residual_after_tooth_icp_mm": 0.149,
+        "flags": [],
+        "cbct_tooth": 12,
+        "numbering_agrees": true
+      },
+      "13": {
+        "residual_median_mm": 0.136,
+        "residual_p95_mm": 0.214,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957435,
+            0.122684,
+            -0.26128,
+            16.519735
+          ],
+          [
+            -0.091039,
+            0.987326,
+            0.129995,
+            0.959438
+          ],
+          [
+            0.273917,
+            -0.100675,
+            0.956469,
+            -16.102108
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.01,
+        "rotated_deg": 0.11,
+        "residual_after_tooth_icp_mm": 0.137,
+        "flags": [],
+        "cbct_tooth": 13,
+        "numbering_agrees": true
+      },
+      "14": {
+        "residual_median_mm": 0.136,
+        "residual_p95_mm": 0.215,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.958128,
+            0.121558,
+            -0.259258,
+            16.464094
+          ],
+          [
+            -0.091005,
+            0.987745,
+            0.1268,
+            1.032272
+          ],
+          [
+            0.271495,
+            -0.097897,
+            0.957448,
+            -16.148184
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.12,
+        "residual_after_tooth_icp_mm": 0.132,
+        "flags": [],
+        "cbct_tooth": 14,
+        "numbering_agrees": true
+      },
+      "15": {
+        "residual_median_mm": 0.137,
+        "residual_p95_mm": 0.217,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957429,
+            0.121885,
+            -0.261676,
+            16.522423
+          ],
+          [
+            -0.092252,
+            0.988143,
+            0.12273,
+            1.119602
+          ],
+          [
+            0.273533,
+            -0.093365,
+            0.957321,
+            -16.025785
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.01,
+        "rotated_deg": 0.35,
+        "residual_after_tooth_icp_mm": 0.137,
+        "flags": [],
+        "cbct_tooth": 15,
+        "numbering_agrees": true
+      },
+      "16": {
+        "residual_median_mm": 0.154,
+        "residual_p95_mm": 0.851,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.95828,
+            0.127167,
+            -0.255983,
+            16.414717
+          ],
+          [
+            -0.099194,
+            0.987876,
+            0.119419,
+            0.986171
+          ],
+          [
+            0.268065,
+            -0.089045,
+            0.959277,
+            -16.564156
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.26,
+        "rotated_deg": 0.72,
+        "residual_after_tooth_icp_mm": 0.179,
+        "flags": [],
+        "cbct_tooth": 16,
+        "numbering_agrees": true
+      },
+      "17": {
+        "residual_median_mm": 0.132,
+        "residual_p95_mm": 0.221,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957424,
+            0.121267,
+            -0.26198,
+            16.534899
+          ],
+          [
+            -0.090988,
+            0.988,
+            0.124807,
+            1.10638
+          ],
+          [
+            0.273971,
+            -0.095657,
+            0.956969,
+            -16.06889
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.24,
+        "residual_after_tooth_icp_mm": 0.132,
+        "flags": [],
+        "cbct_tooth": 17,
+        "numbering_agrees": true
+      },
+      "21": {
+        "residual_median_mm": 0.142,
+        "residual_p95_mm": 0.22,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.958136,
+            0.126056,
+            -0.257071,
+            16.537675
+          ],
+          [
+            -0.095609,
+            0.987191,
+            0.127725,
+            1.009751
+          ],
+          [
+            0.269879,
+            -0.097799,
+            0.957915,
+            -16.074047
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.04,
+        "rotated_deg": 0.3,
+        "residual_after_tooth_icp_mm": 0.146,
+        "flags": [],
+        "cbct_tooth": 21,
+        "numbering_agrees": true
+      },
+      "22": {
+        "residual_median_mm": 0.144,
+        "residual_p95_mm": 0.233,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.958005,
+            0.126897,
+            -0.257143,
+            16.541565
+          ],
+          [
+            -0.09514,
+            0.986616,
+            0.132429,
+            0.929152
+          ],
+          [
+            0.270507,
+            -0.102403,
+            0.957256,
+            -16.137839
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.06,
+        "rotated_deg": 0.35,
+        "residual_after_tooth_icp_mm": 0.148,
+        "flags": [],
+        "cbct_tooth": 22,
+        "numbering_agrees": true
+      },
+      "23": {
+        "residual_median_mm": 0.138,
+        "residual_p95_mm": 0.219,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.958944,
+            0.113204,
+            -0.26002,
+            16.313127
+          ],
+          [
+            -0.081755,
+            0.9883,
+            0.128763,
+            0.953148
+          ],
+          [
+            0.271554,
+            -0.102219,
+            0.956979,
+            -16.163228
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.01,
+        "rotated_deg": 0.55,
+        "residual_after_tooth_icp_mm": 0.138,
+        "flags": [],
+        "cbct_tooth": 23,
+        "numbering_agrees": true
+      },
+      "24": {
+        "residual_median_mm": 0.137,
+        "residual_p95_mm": 0.215,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957448,
+            0.12113,
+            -0.261956,
+            16.514493
+          ],
+          [
+            -0.090304,
+            0.987821,
+            0.126711,
+            1.003873
+          ],
+          [
+            0.274114,
+            -0.097664,
+            0.956725,
+            -16.107197
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.01,
+        "rotated_deg": 0.15,
+        "residual_after_tooth_icp_mm": 0.135,
+        "flags": [],
+        "cbct_tooth": 24,
+        "numbering_agrees": true
+      },
+      "25": {
+        "residual_median_mm": 0.137,
+        "residual_p95_mm": 0.218,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.956709,
+            0.125846,
+            -0.262432,
+            16.557649
+          ],
+          [
+            -0.095632,
+            0.987545,
+            0.124934,
+            1.084674
+          ],
+          [
+            0.274886,
+            -0.094429,
+            0.956829,
+            -16.097987
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.36,
+        "residual_after_tooth_icp_mm": 0.139,
+        "flags": [],
+        "cbct_tooth": 25,
+        "numbering_agrees": true
+      },
+      "26": {
+        "residual_median_mm": 0.129,
+        "residual_p95_mm": 0.216,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957355,
+            0.12551,
+            -0.260229,
+            16.496672
+          ],
+          [
+            -0.09466,
+            0.987257,
+            0.127916,
+            1.030488
+          ],
+          [
+            0.272967,
+            -0.097828,
+            0.957036,
+            -16.136929
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.2,
+        "residual_after_tooth_icp_mm": 0.127,
+        "flags": [],
+        "cbct_tooth": 26,
+        "numbering_agrees": true
+      },
+      "27": {
+        "residual_median_mm": 0.13,
+        "residual_p95_mm": 0.217,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.956366,
+            0.128038,
+            -0.262621,
+            16.501102
+          ],
+          [
+            -0.096874,
+            0.986978,
+            0.12841,
+            1.075005
+          ],
+          [
+            0.275643,
+            -0.097366,
+            0.956316,
+            -16.16258
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.37,
+        "residual_after_tooth_icp_mm": 0.133,
+        "flags": [],
+        "cbct_tooth": 27,
+        "numbering_agrees": true
+      }
+    },
+    "numbering_disagreements": [],
+    "crown_fit_median_mm": 0.137,
+    "crown_fit_p95_mm": 0.449
+  },
+  "lower": {
+    "jaw": "lower",
+    "scan_teeth": [
+      31,
+      32,
+      33,
+      34,
+      35,
+      37,
+      41,
+      42,
+      43,
+      44,
+      45,
+      47
+    ],
+    "cbct_teeth": [
+      31,
+      32,
+      33,
+      34,
+      35,
+      37,
+      38,
+      41,
+      42,
+      43,
+      44,
+      45,
+      47
+    ],
+    "initial": {
+      "common_teeth": [
+        31,
+        32,
+        33,
+        34,
+        35,
+        37,
+        41,
+        42,
+        43,
+        44,
+        45,
+        47
+      ],
+      "inliers": [
+        31,
+        32,
+        33,
+        34,
+        35,
+        37,
+        41,
+        42,
+        43,
+        44,
+        45,
+        47
+      ],
+      "outliers": [],
+      "centroid_rms_mm": 0.05
+    },
+    "transform_scan_to_cbct": [
+      [
+        0.957786,
+        0.122377,
+        -0.260136,
+        16.491091
+      ],
+      [
+        -0.09253,
+        0.987948,
+        0.124081,
+        1.058359
+      ],
+      [
+        0.272185,
+        -0.094773,
+        0.957566,
+        -16.285962
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "icp": {
+      "iterations": 4,
+      "median_mm": 0.14,
+      "p95_mm": 0.22,
+      "inlier_frac": 1.0
+    },
+    "teeth": {
+      "31": {
+        "residual_median_mm": 0.146,
+        "residual_p95_mm": 0.227,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957542,
+            0.139236,
+            -0.25244,
+            16.830167
+          ],
+          [
+            -0.108152,
+            0.985177,
+            0.133148,
+            0.790242
+          ],
+          [
+            0.267237,
+            -0.100193,
+            0.958408,
+            -16.526504
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.06,
+        "rotated_deg": 1.1,
+        "residual_after_tooth_icp_mm": 0.153,
+        "flags": [],
+        "cbct_tooth": 31,
+        "numbering_agrees": true
+      },
+      "32": {
+        "residual_median_mm": 0.147,
+        "residual_p95_mm": 0.223,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957438,
+            0.129375,
+            -0.258019,
+            16.604909
+          ],
+          [
+            -0.099449,
+            0.987047,
+            0.125891,
+            1.017595
+          ],
+          [
+            0.270964,
+            -0.094873,
+            0.957903,
+            -16.34374
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.06,
+        "rotated_deg": 0.42,
+        "residual_after_tooth_icp_mm": 0.149,
+        "flags": [],
+        "cbct_tooth": 32,
+        "numbering_agrees": true
+      },
+      "33": {
+        "residual_median_mm": 0.141,
+        "residual_p95_mm": 0.219,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.95729,
+            0.123625,
+            -0.261366,
+            16.520481
+          ],
+          [
+            -0.093384,
+            0.987732,
+            0.125162,
+            1.046259
+          ],
+          [
+            0.273633,
+            -0.095409,
+            0.95709,
+            -16.284704
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.01,
+        "rotated_deg": 0.11,
+        "residual_after_tooth_icp_mm": 0.139,
+        "flags": [],
+        "cbct_tooth": 33,
+        "numbering_agrees": true
+      },
+      "34": {
+        "residual_median_mm": 0.142,
+        "residual_p95_mm": 0.221,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.955724,
+            0.133148,
+            -0.262418,
+            16.650161
+          ],
+          [
+            -0.102252,
+            0.986473,
+            0.128126,
+            1.026986
+          ],
+          [
+            0.275928,
+            -0.095621,
+            0.95641,
+            -16.283669
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.65,
+        "residual_after_tooth_icp_mm": 0.141,
+        "flags": [],
+        "cbct_tooth": 34,
+        "numbering_agrees": true
+      },
+      "35": {
+        "residual_median_mm": 0.139,
+        "residual_p95_mm": 0.22,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957946,
+            0.123234,
+            -0.25914,
+            16.494459
+          ],
+          [
+            -0.092521,
+            0.987502,
+            0.127592,
+            1.008609
+          ],
+          [
+            0.271625,
+            -0.09825,
+            0.957375,
+            -16.288208
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.21,
+        "residual_after_tooth_icp_mm": 0.137,
+        "flags": [],
+        "cbct_tooth": 35,
+        "numbering_agrees": true
+      },
+      "37": {
+        "residual_median_mm": 0.131,
+        "residual_p95_mm": 0.216,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.958909,
+            0.120666,
+            -0.256773,
+            16.479857
+          ],
+          [
+            -0.089875,
+            0.987631,
+            0.128483,
+            0.969366
+          ],
+          [
+            0.269101,
+            -0.100126,
+            0.957893,
+            -16.178363
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.36,
+        "residual_after_tooth_icp_mm": 0.132,
+        "flags": [],
+        "cbct_tooth": 37,
+        "numbering_agrees": true
+      },
+      "41": {
+        "residual_median_mm": 0.148,
+        "residual_p95_mm": 0.225,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.958471,
+            0.109918,
+            -0.263156,
+            16.222754
+          ],
+          [
+            -0.079204,
+            0.989037,
+            0.124633,
+            1.283694
+          ],
+          [
+            0.273971,
+            -0.098614,
+            0.956669,
+            -16.410587
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.07,
+        "rotated_deg": 0.77,
+        "residual_after_tooth_icp_mm": 0.152,
+        "flags": [],
+        "cbct_tooth": 41,
+        "numbering_agrees": true
+      },
+      "42": {
+        "residual_median_mm": 0.146,
+        "residual_p95_mm": 0.222,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.957314,
+            0.11919,
+            -0.263333,
+            16.476276
+          ],
+          [
+            -0.088582,
+            0.988164,
+            0.125237,
+            1.136124
+          ],
+          [
+            0.275143,
+            -0.096564,
+            0.956541,
+            -16.314795
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.06,
+        "rotated_deg": 0.29,
+        "residual_after_tooth_icp_mm": 0.149,
+        "flags": [],
+        "cbct_tooth": 42,
+        "numbering_agrees": true
+      },
+      "43": {
+        "residual_median_mm": 0.139,
+        "residual_p95_mm": 0.221,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.956742,
+            0.135697,
+            -0.257355,
+            16.69376
+          ],
+          [
+            -0.104968,
+            0.985987,
+            0.129658,
+            0.640997
+          ],
+          [
+            0.271343,
+            -0.097035,
+            0.957579,
+            -16.342298
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.01,
+        "rotated_deg": 0.79,
+        "residual_after_tooth_icp_mm": 0.142,
+        "flags": [],
+        "cbct_tooth": 43,
+        "numbering_agrees": true
+      },
+      "44": {
+        "residual_median_mm": 0.141,
+        "residual_p95_mm": 0.223,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.960093,
+            0.110228,
+            -0.257042,
+            16.303062
+          ],
+          [
+            -0.081001,
+            0.989259,
+            0.121674,
+            1.425642
+          ],
+          [
+            0.267693,
+            -0.095998,
+            0.95871,
+            -16.429258
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.73,
+        "residual_after_tooth_icp_mm": 0.142,
+        "flags": [],
+        "cbct_tooth": 44,
+        "numbering_agrees": true
+      },
+      "45": {
+        "residual_median_mm": 0.14,
+        "residual_p95_mm": 0.218,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.958597,
+            0.114125,
+            -0.260896,
+            16.4394
+          ],
+          [
+            -0.08317,
+            0.988437,
+            0.126787,
+            1.280388
+          ],
+          [
+            0.272349,
+            -0.099839,
+            0.957005,
+            -16.309682
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.56,
+        "residual_after_tooth_icp_mm": 0.14,
+        "flags": [],
+        "cbct_tooth": 45,
+        "numbering_agrees": true
+      },
+      "47": {
+        "residual_median_mm": 0.132,
+        "residual_p95_mm": 0.219,
+        "tooth_transform_scan_to_cbct": [
+          [
+            0.955713,
+            0.131409,
+            -0.263333,
+            16.406567
+          ],
+          [
+            -0.100178,
+            0.986603,
+            0.128763,
+            0.63974
+          ],
+          [
+            0.276725,
+            -0.09668,
+            0.956073,
+            -16.06233
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "moved_mm": 0.02,
+        "rotated_deg": 0.58,
+        "residual_after_tooth_icp_mm": 0.134,
+        "flags": [],
+        "cbct_tooth": 47,
+        "numbering_agrees": true
+      }
+    },
+    "numbering_disagreements": [],
+    "crown_fit_median_mm": 0.141,
+    "crown_fit_p95_mm": 0.226
+  },
+  "provenance": {
+    "software": {
+      "name": "dental-ct",
+      "version": "0.2.0.dev11"
+    },
+    "mode": "research",
+    "research_use_only": true,
+    "labels_source": "file",
+    "inputs": {
+      "image_sha256": "4e0442409af1f0d9141d11c64862049481fbcb39809f3e264d7a57073392f100",
+      "labels_sha256": "16a6da3d49c75bfc04ee4aa8ba2390a3f5d20ad687982d283527b11ae07aaae9",
+      "image_file_sha256": "c053684c64cf298a123385f6a1790ae2741ff54d78936217e53df04f193bd3d3",
+      "labels_file_sha256": "8c14f7ff0444559e207a296dba46ac00d3723484406f0a7a8d08934492bd3ae5",
+      "labels_renumbered_from_scan": false
+    },
+    "model": null,
+    "configs": {
+      "thresholds.yaml": "5e6db627073ab348f5b258d869ad5aba33ecd6b4489b3fe07eeb63d354b691c9",
+      "reasons.yaml": "796bec0abda077ee91d1380b73f1c6b7731d0ca4e599eee708878109758b8830",
+      "devices": "00db9bd93690e5ded88a146682d8a58f9642de065035b207b38d51b4ab516c93"
+    },
+    "parameters": {
+      "age_device_rule_min_birthday_studies": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 10,
+        "start_value": 10,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "age_device_rule_min_children": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 36,
+        "start_value": 36,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "age_plausible_max_years": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 100,
+        "start_value": 100,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "airway_mcsa_flag_mm2": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 80.0,
+        "start_value": 80.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "airway_trim_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.05,
+        "start_value": 0.05,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "apical_bone_level_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "above_apex_mm": 1.5,
+          "min_crest_height_mm": 2.0
+        },
+        "start_value": {
+          "above_apex_mm": 1.5,
+          "min_crest_height_mm": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "axis_definition": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "coronal_fraction": 0.3,
+          "apical_root_fraction": 0.4,
+          "root_piece_min_mm3": 2.0,
+          "apex_cap_mm": 0.5,
+          "tip_cap_mm": 0.5,
+          "upright_cos": 0.5,
+          "bulk_percentiles": [
+            15,
+            85
+          ]
+        },
+        "start_value": {
+          "coronal_fraction": 0.3,
+          "apical_root_fraction": 0.4,
+          "root_piece_min_mm3": 2.0,
+          "apex_cap_mm": 0.5,
+          "tip_cap_mm": 0.5,
+          "upright_cos": 0.5,
+          "bulk_percentiles": [
+            15,
+            85
+          ]
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "below_plane_skip_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "black_triangle_high_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 7.0,
+        "start_value": 7.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "black_triangle_risk_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 5.0,
+        "start_value": 5.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "start_value": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_loss_flag_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_margin_min_run_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "canal_close_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "canal_contact_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cej_enamel_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "high_grey": 250.0,
+          "high_noise_k": 6.0,
+          "medium_grey": 120.0,
+          "medium_noise_k": 3.0,
+          "edge_fraction": 0.5,
+          "crown_start_below_tip_mm": 1.0,
+          "crown_span_fraction": 0.6,
+          "root_window_fraction": [
+            0.3,
+            0.55
+          ],
+          "min_bins": 8,
+          "run_bins": 3
+        },
+        "start_value": {
+          "high_grey": 250.0,
+          "high_noise_k": 6.0,
+          "medium_grey": 120.0,
+          "medium_noise_k": 3.0,
+          "edge_fraction": 0.5,
+          "crown_start_below_tip_mm": 1.0,
+          "crown_span_fraction": 0.6,
+          "root_window_fraction": [
+            0.3,
+            0.55
+          ],
+          "min_bins": 8,
+          "run_bins": 3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "column_reach_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cres_root_fraction_multi_root": {
+        "kind": "model",
+        "status": "pending",
+        "value": 0.25,
+        "start_value": 0.25,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cres_root_fraction_single_root": {
+        "kind": "model",
+        "status": "pending",
+        "value": 0.35,
+        "start_value": 0.35,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crest_contact_tolerance_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.65,
+        "start_value": 0.65,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crest_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "contact_fraction": 0.5,
+          "min_run_mm": 1.0,
+          "run_agreement": 0.75
+        },
+        "start_value": {
+          "contact_fraction": 0.5,
+          "min_run_mm": 1.0,
+          "run_agreement": 0.75
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crown_root_split_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.6,
+        "start_value": 0.6,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dehiscence_below_crest_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.5,
+        "start_value": 1.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dehiscence_cej_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_adult_age_years": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 18,
+        "start_value": 18,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_germ_depth_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_object_min_mm3": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 20.0,
+        "start_value": 20.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "envelope_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fallback_cej": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "above_crest_mm": 1.5,
+          "below_tip_min_mm": 1.0,
+          "cap_below_tip_mm": 0.5
+        },
+        "start_value": {
+          "above_crest_mm": 1.5,
+          "below_tip_min_mm": 1.0,
+          "cap_below_tip_mm": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fenestration_min_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.2,
+        "start_value": 2.2,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fenestration_suspect_min_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_crown_fit_flag_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_crown_margin_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_initial_inlier_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_moved_flag": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "moved_mm": 0.5,
+          "rotated_deg": 2.0
+        },
+        "start_value": {
+          "moved_mm": 0.5,
+          "rotated_deg": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_numbering_vote": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "distance_mm": 0.6,
+          "min_fraction": 0.3
+        },
+        "start_value": {
+          "distance_mm": 0.6,
+          "min_fraction": 0.3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_root_above_cej_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "grey_reference": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "soft_window": [
+            -500.0,
+            300.0
+          ],
+          "bone_percentile": 90,
+          "tooth_percentile": 95
+        },
+        "start_value": {
+          "soft_window": [
+            -500.0,
+            300.0
+          ],
+          "bone_percentile": 90,
+          "tooth_percentile": 95
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "impacted_depth_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_canal_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_min_space_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 4.5,
+        "start_value": 4.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_presence_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_sinus_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "inventory_min_teeth_jaw": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 4,
+        "start_value": 4,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "min_teeth_plane": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 3,
+        "start_value": 3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "min_tooth_voxels": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 30,
+        "start_value": 30,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pdl_gap_max_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.8,
+        "start_value": 0.8,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pell_gregory_depth_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "periapical_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "inner_radius_mm": 2.0,
+          "shell_mm": [
+            3.5,
+            5.5
+          ],
+          "exclude_structures_within_mm": 1.0,
+          "min_bone_soft_grey": 150.0,
+          "min_relative_drop": 0.5
+        },
+        "start_value": {
+          "inner_radius_mm": 2.0,
+          "shell_mm": [
+            3.5,
+            5.5
+          ],
+          "exclude_structures_within_mm": 1.0,
+          "min_bone_soft_grey": 150.0,
+          "min_relative_drop": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "plane_fit": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "trim_mm": 2.5,
+          "outlier_mm": 3.0,
+          "outlier_percentile": 75,
+          "min_teeth_arch": 4
+        },
+        "start_value": {
+          "trim_mm": 2.5,
+          "outlier_mm": 3.0,
+          "outlier_percentile": 75,
+          "min_teeth_arch": 4
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pulp_min_mm3": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "resolution_limit_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "voxels": 2,
+          "device_phantom_mm": null,
+          "floor_mm": 0.6
+        },
+        "start_value": {
+          "voxels": 2,
+          "device_phantom_mm": null,
+          "floor_mm": 0.6
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "restoration_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_mm3": 5.0,
+          "bridge_abutment_fraction": 0.25
+        },
+        "start_value": {
+          "min_mm3": 5.0,
+          "bridge_abutment_fraction": 0.25
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "ridge_width_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "start_value": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_filling_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "grey_above_tooth_p95": 400.0,
+          "grey_min": 2500.0,
+          "min_mm3": 1.5,
+          "root_min_mm3": 1.0,
+          "min_extent_mm": 3.0
+        },
+        "start_value": {
+          "grey_above_tooth_p95": 400.0,
+          "grey_min": 2500.0,
+          "min_mm3": 1.5,
+          "root_min_mm3": 1.0,
+          "min_extent_mm": 3.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_proximity_attention_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.8,
+        "start_value": 0.8,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_proximity_critical_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "short_root_ratio": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "sinus_close_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "sinus_contact_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_borderline_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          2.0,
+          4.0,
+          6.0,
+          8.0
+        ],
+        "start_value": [
+          2.0,
+          4.0,
+          6.0,
+          8.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_min_space_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 3.0,
+        "start_value": 3.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_suitability_levels_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": [
+          4.0,
+          6.0
+        ],
+        "start_value": [
+          4.0,
+          6.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "thin_bone_flag_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "transverse_levels": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "furcation": 0.75,
+          "apical": 0.15
+        },
+        "start_value": {
+          "furcation": 0.75,
+          "apical": 0.15
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "typical_crown_height_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "1": 10.5,
+          "2": 9.0,
+          "3": 10.0,
+          "4": 8.5,
+          "5": 7.5,
+          "6": 7.0,
+          "7": 6.5,
+          "8": 6.0
+        },
+        "start_value": {
+          "1": 10.5,
+          "2": 9.0,
+          "3": 10.0,
+          "4": 8.5,
+          "5": 7.5,
+          "6": 7.0,
+          "7": 6.5,
+          "8": 6.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "typical_md_width_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "upper": {
+            "1": 8.6,
+            "2": 6.6,
+            "3": 7.6,
+            "4": 7.0,
+            "5": 6.6,
+            "6": 10.2,
+            "7": 9.2,
+            "8": 8.6
+          },
+          "lower": {
+            "1": 5.4,
+            "2": 5.9,
+            "3": 6.9,
+            "4": 7.0,
+            "5": 7.1,
+            "6": 11.0,
+            "7": 10.4,
+            "8": 10.0
+          }
+        },
+        "start_value": {
+          "upper": {
+            "1": 8.6,
+            "2": 6.6,
+            "3": 7.6,
+            "4": 7.0,
+            "5": 6.6,
+            "6": 10.2,
+            "7": 9.2,
+            "8": 8.6
+          },
+          "lower": {
+            "1": 5.4,
+            "2": 5.9,
+            "3": 6.9,
+            "4": 7.0,
+            "5": 7.1,
+            "6": 11.0,
+            "7": 10.4,
+            "8": 10.0
+          }
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "winter_class_deg": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": {
+          "vertical_max": 10.0,
+          "mesioangular_max": 80.0,
+          "horizontal_max": 100.0
+        },
+        "start_value": {
+          "vertical_max": 10.0,
+          "mesioangular_max": 80.0,
+          "horizontal_max": 100.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      }
+    }
+  }
+}

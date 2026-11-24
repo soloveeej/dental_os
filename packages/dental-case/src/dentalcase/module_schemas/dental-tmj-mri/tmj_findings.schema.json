@@ -1,0 +1,548 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dental-tmj-mri.local/schemas/tmj_findings.schema.json",
+  "title": "TMJ MRI findings (dental-tmj-mri)",
+  "description": "Per-study report of the TMJ MRI module. Every categorical output has an 'indeterminate' and/or 'not_assessable' state, a confidence, evidence and the rule that produced it. Enumerations are kept identical to the domains in rules/tmj_rules.yaml (checked by tests).",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "software", "intended_use", "disclaimer", "synthetic", "study", "joints", "red_flags_assessed", "out_of_scope_notice", "laterality_notice", "models", "rules_version", "rules_sha256", "report_text", "review"],
+  "unevaluatedProperties": false,
+  "properties": {
+    "schema_version": {"const": "0.12.0"},
+    "generated_at": {"type": "string", "format": "date-time"},
+    "software": {
+      "type": "object",
+      "required": ["name", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"const": "dental-tmj-mri"},
+        "version": {"type": "string"},
+        "git_sha": {"type": ["string", "null"]}
+      }
+    },
+    "intended_use": {"const": "Research use only — not for clinical decision-making"},
+    "disclaimer": {
+      "type": "object",
+      "required": ["uk", "en"],
+      "additionalProperties": false,
+      "properties": {
+        "uk": {"const": "Результат автоматичного аналізу. Висновок формує лікар."},
+        "en": {"const": "Automated analysis result. The conclusion is made by the clinician."}
+      }
+    },
+    "synthetic": {
+      "type": "boolean",
+      "description": "true only for invented example documents (prompt section 14: synthetic data only for unit tests, explicitly labelled); every report rendered from them says so (ADR-0020)."
+    },
+    "study": {"$ref": "#/$defs/study"},
+    "joints": {"type": "array", "maxItems": 2, "items": {"$ref": "#/$defs/joint"}},
+    "red_flags_assessed": {
+      "const": false,
+      "description": "Always false in v1 (const since 0.12.0, independent audit of 2026-11-18, finding P2-02): the system does not screen for red flags (section 4.13); the clinician must read the whole study. The report states it on every page and has no wording for red flags 'assessed': findings that claim it are refused (exit 1)."
+    },
+    "out_of_scope_notice": {
+      "type": "object",
+      "required": ["uk", "en"],
+      "additionalProperties": false,
+      "description": "Fixed block on every report (decision 2026-10-31, item 7): static text, not a computed trigger.",
+      "properties": {
+        "uk": {"const": "Поза межами оцінки модуля: пухлини, інфекція, переломи, синовіальний хондроматоз, запальні артропатії, позасуглобові знахідки — потрібне читання всього дослідження рентгенологом."},
+        "en": {"const": "Outside the module's assessment: tumours, infection, fractures, synovial chondromatosis, inflammatory arthropathies, extra-articular findings — the whole study must be read by a radiologist."}
+      }
+    },
+    "laterality_notice": {
+      "type": "object",
+      "required": ["uk", "en"],
+      "additionalProperties": false,
+      "description": "Fixed block on every report (decision 2026-11-09): the side is determined from the image headers. A mirror the same for the whole study is a residual risk of H3 that no check sees; it shows only at the level of a cohort with independent side data (side of surgery or of symptoms).",
+      "properties": {
+        "uk": {"const": "Бік визначено за заголовками зображень."},
+        "en": {"const": "The side is determined from the image headers."}
+      }
+    },
+    "models": {"type": "object", "additionalProperties": {"type": "string"}},
+    "rules_version": {"type": "string"},
+    "rules_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the rules configuration used (decision 2026-10-31)."},
+    "rules_provisional_params": {"type": "array", "items": {"type": "string"}, "description": "Parameters approved with preliminary values (assumption 13)."},
+    "report_text": {
+      "type": "object",
+      "required": ["uk", "en"],
+      "additionalProperties": false,
+      "description": "The plain-text report rendered from these findings and the glossary (tmjmri.report, ADR-0020); null until rendered. Derived: the findings stay the single source of truth.",
+      "properties": {"uk": {"type": ["string", "null"]}, "en": {"type": ["string", "null"]}}
+    },
+    "review": {
+      "type": "object",
+      "required": ["status", "reviewer", "edits", "items"],
+      "additionalProperties": false,
+      "description": "The clinician's review (stage R, review page; ADR-0022), written by tmjmri review-apply. status: pending until every item he decides on (the side of each joint, the items of section 4 the module assessed or found not assessable, the candidate diagnoses, the routing) has his decision and the reviewer is named; accepted = every item accepted; edited = at least one item rejected (or, later, a value corrected); rejected = the whole analysis rejected, or a side found wrong (prompt section 5): no report.",
+      "properties": {
+        "status": {"enum": ["pending", "accepted", "edited", "rejected"]},
+        "reviewer": {"type": ["string", "null"]},
+        "reviewed_at": {"type": ["string", "null"], "format": "date-time", "description": "Time of the clinician's last decision (the clock of the browser the review page ran in, UTC)."},
+        "comment": {"type": ["string", "null"], "description": "Why the clinician rejected the whole analysis; null unless he did."},
+        "items": {
+          "type": "array",
+          "description": "The clinician's decision per item of each joint; a rejection carries his comment. laterality: the side of the joint (accepted = the side is right, and laterality_confirmed is true; rejected = the side is wrong, which rejects the analysis).",
+          "items": {
+            "type": "object",
+            "required": ["joint", "item", "decision", "comment"],
+            "additionalProperties": false,
+            "properties": {
+              "joint": {"enum": ["L", "R"]},
+              "item": {"enum": ["laterality", "disc_closed", "disc_open", "direction", "morphology", "condyle_mobility", "effusion", "bone_marrow", "osseous", "retrodiscal", "condyle_fossa_position", "lateral_pterygoid", "dc_tmd_candidates", "radiologist_reading_recommended"]},
+              "decision": {"enum": ["accepted", "rejected"]},
+              "comment": {"type": ["string", "null"]}
+            }
+          }
+        },
+        "audit": {
+          "type": ["object", "null"],
+          "required": ["log", "head_sha256"],
+          "additionalProperties": false,
+          "description": "The local audit log the review was written to, and the SHA-256 of its last entry.",
+          "properties": {
+            "log": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+            "head_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          }
+        },
+        "edits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "old", "new"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {"type": "string"},
+              "old": {},
+              "new": {},
+              "comment": {"type": ["string", "null"]}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "tri": {"enum": ["yes", "no", "unknown"]},
+    "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "reason": {"type": "string", "pattern": "^[a-z][a-z0-9_]*(:[a-z0-9_.]+)?$"},
+    "mm": {"type": ["number", "null"]},
+    "slice_role": {"enum": ["lateral", "central", "medial", "coronal", "other"]},
+    "reference_method": {"enum": ["condyle_centre_vertical", "eminence_slope_perpendicular", "frankfort_perpendicular"]},
+    "pb_criterion": {"enum": ["anterior", "normal", "posterior", "not_identified", "method_conflict"]},
+    "iz_criterion": {"enum": ["between", "anterior", "posterior", "not_identified"]},
+    "disc_closed_category": {"enum": ["normal", "displaced", "indeterminate", "not_visible", "not_assessable"]},
+    "summary": {"enum": ["normal", "ddwr", "ddwor", "displaced_other", "not_visible", "indeterminate", "not_assessable"]},
+    "position_detail": {"enum": ["superior", "anterior", "partial_anterior_lateral", "partial_anterior_medial", "rotational_anterolateral", "rotational_anteromedial", "lateral", "medial", "posterior", "indeterminate", "not_assessable"]},
+    "sagittal_component": {"enum": ["none", "anterior", "posterior", "indeterminate", "not_assessable"]},
+    "ml_component": {"enum": ["none", "lateral", "medial", "indeterminate", "not_assessable"]},
+    "reduction": {"enum": ["yes", "no", "stuck", "not_applicable", "not_assessable"]},
+    "ddwor_subtype": {"enum": ["with_limited_opening", "without_limited_opening", "unknown", "not_applicable"]},
+    "sequence_class": {"enum": ["PD", "T1", "T2", "STIR", "GRE", "FLAIR", "IR_other", "unknown"]},
+    "rule_trace_item": {
+      "type": "object",
+      "required": ["table", "rule_id", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "table": {"type": "string", "description": "A decision table of tmj_rules.yaml, or `criterion` for a category a criterion function gives: rule_id is then the function, source the section of the clinical definitions and the source of the parameter it reads (ADR-0021)."},
+        "rule_id": {"type": "string"},
+        "rule_status": {"enum": ["approved", "provisional"]},
+        "source": {"type": "string"},
+        "inputs": {"type": "object", "additionalProperties": {"type": "string"}},
+        "outputs": {"type": "object", "additionalProperties": {"type": "string"}},
+        "slice_role": {"$ref": "#/$defs/slice_role"}
+      }
+    },
+    "lps_mm": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "A point in patient coordinates (DICOM LPS), mm."},
+    "evidence_item": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["key_slice", "overlay", "measurement", "series"]},
+        "series_ref": {"type": ["string", "null"]},
+        "slice_index": {"type": ["integer", "null"], "minimum": 0, "description": "0-based index of the slice in its series (stack): the slices ordered by their position along the slice normal (row direction x column direction), ascending (ADR-0023)."},
+        "slice_role": {"$ref": "#/$defs/slice_role"},
+        "image_ref": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}[.]png$", "description": "The key image of this slice (tmjmri key-images): a PNG next to the findings, in images/, named by the SHA-256 of its pixels (ADR-0023)."},
+        "overlay": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "description": "What the key image draws on the slice, in patient coordinates, as measured (ADR-0023): every element must lie on the slice's plane (within half the spacing between slice centres) and inside the image, or no image is made.",
+          "properties": {
+            "points": {"type": "array", "items": {"type": "object", "required": ["name", "lps_mm"], "additionalProperties": false, "properties": {
+              "name": {"enum": ["condyle_centre", "condyle_apex", "fossa_roof", "eminence_apex", "eminence_base", "pb_junction", "shaefer_reference_point"]},
+              "lps_mm": {"$ref": "#/$defs/lps_mm"}}}},
+            "lines": {"type": "array", "items": {"type": "object", "required": ["name", "from_lps_mm", "to_lps_mm"], "additionalProperties": false, "properties": {
+              "name": {"enum": ["reference_12", "pb_line"]},
+              "method": {"$ref": "#/$defs/reference_method"},
+              "from_lps_mm": {"$ref": "#/$defs/lps_mm"},
+              "to_lps_mm": {"$ref": "#/$defs/lps_mm"}},
+              "allOf": [{"if": {"properties": {"name": {"const": "reference_12"}}}, "then": {"required": ["method"]}}]}},
+            "contours": {"type": "array", "items": {"type": "object", "required": ["name", "lps_mm"], "additionalProperties": false, "properties": {
+              "name": {"enum": ["condyle", "disc", "effusion", "temporal_bone"]},
+              "lps_mm": {"type": "array", "minItems": 3, "items": {"$ref": "#/$defs/lps_mm"}}}}}
+          }
+        },
+        "description": {"type": ["string", "null"]}
+      }
+    },
+    "finding_meta": {
+      "type": "object",
+      "required": ["status", "reasons", "validation_status", "needs_review"],
+      "properties": {
+        "status": {"enum": ["assessed", "not_assessable", "not_implemented"]},
+        "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "confidence": {"$ref": "#/$defs/confidence"},
+        "validation_status": {
+          "enum": ["research", "validated"],
+          "description": "'research' until the acceptance thresholds are met on an external set (answers 2026-10-29, question 2)."
+        },
+        "needs_review": {"type": "boolean"},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence_item"}},
+        "rule_trace": {"type": "array", "items": {"$ref": "#/$defs/rule_trace_item"}}
+      }
+    },
+    "angles_by_method": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/reference_method"},
+      "additionalProperties": {"type": ["number", "null"]}
+    },
+    "series_brief": {
+      "type": "object",
+      "required": ["series_ref", "sequence_class", "plane", "side", "mouth_state"],
+      "additionalProperties": false,
+      "properties": {
+        "series_ref": {"type": "string"},
+        "sequence_class": {"$ref": "#/$defs/sequence_class"},
+        "fat_suppressed": {"type": ["boolean", "null"]},
+        "plane": {"type": "string"},
+        "side": {"enum": ["L", "R", "bilateral", "unknown"]},
+        "mouth_state": {"enum": ["closed", "open", "intermediate", "cine", "unknown"]},
+        "used_for": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "study": {
+      "type": "object",
+      "required": ["pseudo_id", "scanner", "series_found", "quality", "pediatric_mode"],
+      "additionalProperties": false,
+      "properties": {
+        "pseudo_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+        "acquired_at": {"type": "null", "description": "Always null in v1 (since 0.12.0, independent audit of 2026-11-18, finding P2-02): no study date - real or shifted - is written into the findings, because a shifted date cannot be told from a real one by any check. A study date leaves the clinic only as whole days from the patient's anchor date (docs/architecture.md, Anchor date; R-ANON-07), a field that comes with the integration."},
+        "patient_age_years": {"type": ["number", "null"], "minimum": 0},
+        "pediatric_mode": {
+          "enum": ["yes", "no", "unknown"],
+          "description": "yes when age < 18: adult osseous norms are not applied automatically (section 4.14)."
+        },
+        "scanner": {
+          "type": "object",
+          "required": ["vendor", "field_T", "field_validated"],
+          "additionalProperties": false,
+          "properties": {
+            "vendor": {"enum": ["siemens", "ge", "philips", "canon", "united_imaging", "fujifilm", "other", "unknown"]},
+            "model": {"type": ["string", "null"]},
+            "field_T": {"type": ["number", "null"]},
+            "field_validated": {"type": "boolean", "description": "true only for 1.5 T and 3 T"}
+          }
+        },
+        "series_found": {"type": "array", "items": {"$ref": "#/$defs/series_brief"}},
+        "quality": {
+          "type": "object",
+          "required": ["status", "reasons"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {"enum": ["diagnostic", "limited", "nondiagnostic"]},
+            "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}}
+          }
+        },
+        "ood_flags": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "limitations": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/reason"},
+          "description": "Study-level limitations block (section 4.14), e.g. side or mouth state inferred, unvalidated field strength, red flags not assessed."
+        }
+      }
+    },
+    "disc_closed": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["category", "summary", "position_detail", "pb_criterion", "iz_criterion", "reference_method"],
+      "properties": {
+        "category": {"$ref": "#/$defs/disc_closed_category"},
+        "summary": {"$ref": "#/$defs/summary"},
+        "position_detail": {"$ref": "#/$defs/position_detail"},
+        "pb_angle_by_method": {"$ref": "#/$defs/angles_by_method"},
+        "pb_clock_by_method": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/reference_method"},
+          "additionalProperties": {"type": ["string", "null"], "pattern": "^(1[0-2]|[1-9]):[0-5][0-9]$"}
+        },
+        "pb_criterion_by_method": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/reference_method"},
+          "additionalProperties": {"$ref": "#/$defs/pb_criterion"}
+        },
+        "pb_criterion": {"$ref": "#/$defs/pb_criterion"},
+        "iz_criterion": {"$ref": "#/$defs/iz_criterion"},
+        "reference_method": {"enum": ["condyle_centre_vertical", "eminence_slope_perpendicular", "frankfort_perpendicular", "none"], "description": "Primary 12:00 method that decided (decision 2026-10-31, item 1)."},
+        "secondary_reference_method": {"enum": ["eminence_slope_perpendicular"], "description": "Shaefer et al. 2012: perpendicular to the eminence-slope line erected from its midpoint, translated in parallel to the condylar centre (decision 2026-11-03, item 1). Used only for borderline angles and the reference_methods_disagree flag."},
+        "pb_line_landmark": {"enum": ["junction"], "description": "Landmark of the posterior band for both methods: boundary of the low signal of the disc with the high signal of the retrodiscal tissue (Ahmad & Schiffman 2016, table 2); line from the condylar centre to it (decision 2026-11-03, item 2; our reading, provisional)."},
+        "pb_borderline": {"type": ["boolean", "null"], "description": "Primary angle within angle_uncertainty_deg of +-15 deg (central slice)."},
+        "beyond_drace_10deg": {"type": ["boolean", "null"], "description": "|primary angle| > 10 deg (Drace & Enzmann 1990); a separate flag, never the criterion."},
+        "per_slice": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["slice_role", "category"],
+            "additionalProperties": false,
+            "properties": {
+              "slice_role": {"$ref": "#/$defs/slice_role"},
+              "series_ref": {"type": ["string", "null"]},
+              "slice_index": {"type": ["integer", "null"]},
+              "visibility": {"enum": ["visible", "not_visible"]},
+              "pb_angle_by_method": {"$ref": "#/$defs/angles_by_method"},
+              "pb_tangent_offset_deg": {"type": ["number", "null"], "description": "Angle between the line from the condylar centre to the posterior-band junction and the tangent from the centre to the posterior-most contour of the posterior band (control, decision 2026-11-03, item 2); above angle_uncertainty_deg -> borderline + needs_review."},
+              "shaefer_reference_point_lps_mm": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "Shaefer et al. 2012 reference point: where the perpendicular erected from the midpoint of the eminence-slope line meets the superior surface of the condyle (LPS mm); recorded, the angle is measured at the condylar centre (decision 2026-11-03, item 1)."},
+              "shaefer_reference_note": {"enum": ["condylar_radius_unknown", "perpendicular_misses_condyle", "perpendicular_meets_condyle_below_its_centre", null], "description": "Why the reference point could not be placed."},
+              "pb_criterion": {"$ref": "#/$defs/pb_criterion"},
+              "pb_borderline": {"type": "boolean"},
+              "iz_criterion": {"$ref": "#/$defs/iz_criterion"},
+              "condyle_radius_mm": {"$ref": "#/$defs/mm"},
+              "aspect_assumed_square": {"type": "boolean", "description": "The slice is a 2D export whose pixel aspect is not known: its angles assume square pixels, every angle band is angle_uncertainty_deg_aspect_assumed (7 deg) instead of angle_uncertainty_deg, and such images enter no acceptance criterion (decision 2026-11-08, item 2)."},
+              "angles_assessable": {"type": "boolean", "description": "False for a published 2D export on a raster neither its declared matrix nor proportional to it: cropping cannot be told from non-uniform scaling, so no angle is computed and any given is dropped (decision 2026-11-08, 22:05, item 2)."},
+              "category": {"$ref": "#/$defs/disc_closed_category"},
+              "rule_id": {"type": "string"}
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "disc_open": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["reduction", "opening_adequacy", "opening_standardized", "ddwor_subtype"],
+      "properties": {
+        "reduction": {"$ref": "#/$defs/reduction"},
+        "opening_adequacy": {"enum": ["not_open", "less_than_apex", "to_apex", "beyond_apex", "not_assessable"], "description": "Judged from the image only (assumption 1): section 4.6 category; not_open = translation below translation_min_mm (decision 2026-10-31, item 4)."},
+        "opening_standardized": {"type": ["boolean", "null"], "description": "null = unknown (assumption 1)."},
+        "mouth_state_source": {"enum": ["description_tokens", "acquisition_order", "image_translation", "user_confirmed", "unknown"]},
+        "ddwor_subtype": {"$ref": "#/$defs/ddwor_subtype"},
+        "per_slice": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["slice_role", "reduction"],
+            "additionalProperties": false,
+            "properties": {
+              "slice_role": {"$ref": "#/$defs/slice_role"},
+              "series_ref": {"type": ["string", "null"]},
+              "slice_index": {"type": ["integer", "null"]},
+              "iz_open_criterion": {"$ref": "#/$defs/iz_criterion"},
+              "reduction": {"$ref": "#/$defs/reduction"},
+              "rule_id": {"type": "string"}
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "direction": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["sagittal_component", "ml_component", "extent", "coronal_available"],
+      "properties": {
+        "sagittal_component": {"$ref": "#/$defs/sagittal_component"},
+        "ml_component": {"$ref": "#/$defs/ml_component"},
+        "extent": {"enum": ["complete", "partial", "not_applicable", "indeterminate", "not_assessable"]},
+        "coronal_available": {"type": "boolean"}
+      },
+      "unevaluatedProperties": false
+    },
+    "morphology": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["category"],
+      "properties": {
+        "category": {"enum": ["biconcave", "biplanar", "hemiconvex", "biconvex", "folded", "not_identifiable", "not_assessable"]},
+        "perforation_suspected": {"$ref": "#/$defs/tri"},
+        "fragmentation_suspected": {"$ref": "#/$defs/tri"}
+      },
+      "unevaluatedProperties": false
+    },
+    "condyle_mobility": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["translation_category", "mobility"],
+      "properties": {
+        "translation_category": {"enum": ["less_than_apex", "to_apex", "beyond_apex", "not_assessable"]},
+        "mobility": {"enum": ["less_than_apex", "to_apex", "beyond_apex", "not_assessable"], "description": "= the section 4.6 category; no mm thresholds (decision 2026-10-31, item 5)."},
+        "condyle_translation_mm": {"$ref": "#/$defs/mm"},
+        "apex_offset_mm": {"$ref": "#/$defs/mm", "description": "Condylar apex relative to the eminence apex at maximal opening; > 0 anterior."}
+      },
+      "unevaluatedProperties": false
+    },
+    "effusion": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["rdc_tmd", "larheim", "binary", "grading_basis"],
+      "properties": {
+        "rdc_tmd": {"enum": ["absent", "slight", "frank", "not_assessable"], "description": "RDC/TMD scale; 'effusion present' = frank only."},
+        "larheim": {"enum": ["none_or_minimal", "moderate", "marked", "extensive", "not_assessable"], "description": "Larheim et al. 2001a reference-image grades, on T2 / T2 FS only."},
+        "binary": {"enum": ["present", "absent", "not_assessable"], "description": "effusion_present = (rdc_tmd == frank), RDC/TMD image analysis (Ahmad et al. 2009); image criterion Westesson & Brooks 1992."},
+        "grading_basis": {"enum": ["reference_sequence", "non_reference_sequence", "not_applicable"], "description": "non_reference_sequence = STIR or PD FS: RDC levels and binary only (decision 2026-10-31, item 3)."},
+        "area_mm2": {"$ref": "#/$defs/mm"},
+        "volume_mm3": {"$ref": "#/$defs/mm"},
+        "sequence_used": {"$ref": "#/$defs/sequence_class"}
+      },
+      "unevaluatedProperties": false
+    },
+    "bone_marrow": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["category", "osteonecrosis_suspected"],
+      "properties": {
+        "category": {"enum": ["normal", "edema", "sclerosis", "edema_and_sclerosis", "not_assessable"]},
+        "osteonecrosis_suspected": {"$ref": "#/$defs/tri"}
+      },
+      "unevaluatedProperties": false
+    },
+    "osseous_finding": {
+      "type": "object",
+      "required": ["type", "location"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["flattening", "subcortical_sclerosis_local", "generalized_sclerosis", "surface_erosion", "osteophyte", "subcortical_pseudocyst", "condylar_resorption", "condylar_hyperplasia", "eminence_or_fossa_shape_change", "loose_body"]},
+        "location": {"enum": ["condyle", "fossa", "eminence"]},
+        "size_mm": {"$ref": "#/$defs/mm"},
+        "visible_in_two_orientations": {"type": ["boolean", "null"]},
+        "merged_with_erosion": {"type": "boolean"},
+        "evidence_ref": {"type": ["string", "null"]}
+      }
+    },
+    "osseous": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["findings", "djd_category", "modality_basis", "cbct_recommended"],
+      "properties": {
+        "findings": {"type": "array", "items": {"$ref": "#/$defs/osseous_finding"}},
+        "djd_category": {"enum": ["normal", "indeterminate", "djd", "not_assessable"]},
+        "djd_grade": {"enum": [1, 2, null]},
+        "modality_basis": {"enum": ["MRI_suspicion", "CBCT", "CT", "not_applicable"]},
+        "cbct_recommended": {"$ref": "#/$defs/tri"}
+      },
+      "unevaluatedProperties": false
+    },
+    "retrodiscal": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["signal"],
+      "properties": {
+        "signal": {"enum": ["normal", "increased_t2", "decreased", "not_assessable"]},
+        "posterior_attachment_tear_suspected": {"$ref": "#/$defs/tri"}
+      },
+      "unevaluatedProperties": false
+    },
+    "condyle_fossa_position": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["method", "research_parameter", "per_slice"],
+      "properties": {
+        "method": {"const": "pullinger_1985"},
+        "research_parameter": {"const": true},
+        "per_slice": {
+          "type": "array",
+          "description": "Different impressions on different slices are all reported (Ahmad et al. 2009).",
+          "items": {
+            "type": "object",
+            "required": ["slice_role", "category"],
+            "additionalProperties": false,
+            "properties": {
+              "slice_role": {"$ref": "#/$defs/slice_role"},
+              "anterior_space_mm": {"$ref": "#/$defs/mm"},
+              "posterior_space_mm": {"$ref": "#/$defs/mm"},
+              "index_pct": {"type": ["number", "null"]},
+              "category": {"enum": ["anterior", "concentric", "posterior", "not_assessable"]}
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "lateral_pterygoid": {
+      "allOf": [{"$ref": "#/$defs/finding_meta"}],
+      "required": ["category"],
+      "properties": {
+        "category": {"enum": ["normal", "atrophy", "fatty_infiltration", "hypertrophy", "not_assessable"]}
+      },
+      "unevaluatedProperties": false
+    },
+    "red_flag": {
+      "type": "object",
+      "required": ["type", "routing"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"enum": ["mass", "bone_destruction", "inflammatory_arthritis_signs", "synovial_chondromatosis_loose_bodies", "idiopathic_condylar_resorption", "fracture", "infection", "parotid_pathology", "atypical_appearance"]},
+        "description": {"type": ["string", "null"]},
+        "contrast_recommended": {"type": "boolean"},
+        "routing": {"const": "radiologist"},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/evidence_item"}}
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "required": ["diagnosis", "basis"],
+      "additionalProperties": false,
+      "properties": {
+        "diagnosis": {"enum": ["DDwR", "DDwoR", "DJD", "subluxation"]},
+        "subtype": {"type": ["string", "null"]},
+        "basis": {"type": "string"},
+        "confidence": {"$ref": "#/$defs/confidence"},
+        "note": {"type": ["string", "null"]}
+      }
+    },
+    "joint": {
+      "type": "object",
+      "required": ["side", "laterality_confirmed", "laterality_method", "disc_closed", "disc_open", "direction", "morphology", "condyle_mobility", "effusion", "bone_marrow", "osseous", "retrodiscal", "condyle_fossa_position", "lateral_pterygoid", "red_flags", "dc_tmd_candidates", "wilkes_imaging_estimate", "radiologist_reading_recommended", "routing_trace", "limitations", "needs_review", "review_reasons", "acceptance_eligible", "acceptance_exclusions"],
+      "additionalProperties": false,
+      "properties": {
+        "side": {"enum": ["L", "R"]},
+        "laterality_confirmed": {"type": "boolean", "description": "Side confirmed by the clinician (his decision on the item laterality of review.items, ADR-0022). A side error is a critical defect: the report must not be finalised while false."},
+        "laterality_method": {"enum": ["tag", "description", "geometry_relative", "geometry_absolute", "user"]},
+        "laterality_confidence": {"$ref": "#/$defs/confidence"},
+        "disc_closed": {"$ref": "#/$defs/disc_closed"},
+        "disc_open": {"$ref": "#/$defs/disc_open"},
+        "direction": {"$ref": "#/$defs/direction"},
+        "morphology": {"$ref": "#/$defs/morphology"},
+        "condyle_mobility": {"$ref": "#/$defs/condyle_mobility"},
+        "effusion": {"$ref": "#/$defs/effusion"},
+        "bone_marrow": {"$ref": "#/$defs/bone_marrow"},
+        "osseous": {"$ref": "#/$defs/osseous"},
+        "retrodiscal": {"$ref": "#/$defs/retrodiscal"},
+        "condyle_fossa_position": {"$ref": "#/$defs/condyle_fossa_position"},
+        "lateral_pterygoid": {"$ref": "#/$defs/lateral_pterygoid"},
+        "red_flags": {"type": "array", "items": {"$ref": "#/$defs/red_flag"}},
+        "dc_tmd_candidates": {"type": "array", "items": {"$ref": "#/$defs/candidate"}},
+        "wilkes_imaging_estimate": {
+          "type": "object",
+          "required": ["status", "stage", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {"enum": ["assessed", "not_assessable", "not_implemented", "not_in_v1"]},
+            "stage": {"enum": ["I", "II", "III", "IV", "V", null]},
+            "confidence": {"$ref": "#/$defs/confidence"},
+            "label": {"const": "imaging-based estimate"}
+          }
+        },
+        "radiologist_reading_recommended": {"$ref": "#/$defs/tri", "description": "Routing of in-scope findings (loose calcified body; marked/extensive effusion with marrow change; edema + sclerosis), decision 2026-10-31 item 7. Not red-flag screening."},
+        "routing_reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "routing_trace": {"type": "array", "items": {"$ref": "#/$defs/rule_trace_item"}, "description": "The decision of the radiologist_routing table behind radiologist_reading_recommended (ADR-0021): every reported category names its rule."},
+        "instrument_check": {
+          "type": "object",
+          "required": ["comparison", "result", "reasons"],
+          "additionalProperties": false,
+          "description": "Answers rule 1 / decision 2026-10-31 item 8: MRI chord vs JMA chord; disabled until a JMA parser and a real export exist. Never changes an MRI finding.",
+          "properties": {
+            "comparison": {"const": "jma_chord_vs_mri_chord"},
+            "result": {"enum": ["instrument_discrepancy", "submaximal", "consistent", "not_assessable"]},
+            "reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}}
+          }
+        },
+        "limitations": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "needs_review": {"type": "boolean"},
+        "review_reasons": {"type": "array", "items": {"$ref": "#/$defs/reason"}},
+        "acceptance_eligible": {"type": "boolean", "description": "False when this joint must not enter a test set of an acceptance criterion: a read comes from a series without a performed cross-series comparison (decision 2026-11-10, item 1: swapped sides can create a miss or hide one), or from a 2D export whose pixels are assumed square (decision 2026-11-08, item 2)."},
+        "acceptance_exclusions": {"type": "array", "uniqueItems": true, "items": {"enum": ["series_without_cross_series_partner", "aspect_assumed_square"]}}
+      }
+    }
+  }
+}

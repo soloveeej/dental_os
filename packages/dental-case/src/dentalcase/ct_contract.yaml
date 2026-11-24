@@ -1,0 +1,39 @@
+# The contract with dental-ct's current outputs, which have no schema (brief 9; requirement PLT-ADP-02; step 0a
+# request 02). Each format is accepted only under its exact name; its top-level keys must hold every `required`
+# key and nothing outside `required` + `optional`. The lists were taken from the module's own outputs on its
+# phantom (`scripts/make_module_fixtures.py`: `dentalct phantom --scan`, `dentalct analyze --scan`, in research
+# and clinical mode, with and without the phantom's record), dental-ct 0.2.0.dev11; the repository test
+# `tests/test_case_contracts.py` runs the module again and checks its outputs against this file.
+version: 0.1.0
+study_kinds: [clinic, phantom, public, unvalidated]
+orientation_statuses: {consistent: true, confirmed: true, unconfirmed: false}   # side trusted? (qa/orientation.py)
+formats:
+  ct_analysis.v0.2:
+    kind: cbct_analysis
+    required: [case_id, flags, frames, grid, inventory, label_schema, mode, options, pairs, patient_pseudo_id,
+               provenance, qa, resolution, restorations, review, schema_version, structures, study_id, study_kind,
+               teeth]
+    optional: [blocked, not_assessed, research_use_only]
+  ct_fusion.v0.2:
+    kind: cbct_fusion
+    required: [boundary_estimated, case_id, cbct_teeth, lower, patient_pseudo_id, provenance, scan_teeth,
+               schema_version, study_id, study_kind, upper]
+    optional: [research_use_only]
+  planner_export.v1:
+    # one name, three files: told apart by coordinate_system, or by status when the export is not assessable
+    variants:
+      "CBCT, LPS millimetres":
+        kind: cbct_planner_lps
+        required: [case_id, coordinate_system, frames, patient_pseudo_id, provenance, review, schema_version,
+                   study_id, study_kind, teeth]
+        optional: [research_use_only]
+      "intra-oral scan (as exported), millimetres":
+        kind: cbct_planner_scan_frame
+        required: [case_id, coordinate_system, note, patient_pseudo_id, provenance, review, schema_version,
+                   study_id, study_kind, teeth]
+        optional: [research_use_only]
+      "status: not_assessable":
+        kind: cbct_planner_lps
+        required: [case_id, patient_pseudo_id, provenance, reasons, review, schema_version, status, study_id,
+                   study_kind]
+        optional: [research_use_only]     # written in research mode only, as in every other dental-ct format

@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dental-tmj-mri.local/schemas/tmj_flags.schema.json",
+  "title": "TMJ risk flags for the treatment planner (v1: export only)",
+  "description": "One flag set per joint, keyed by the pseudo-ID table shared with aligner-seg and dental-ct (answers 2026-10-29, question 7b). In v2 the planner QA layer may only raise warnings from these flags; it never makes automatic decisions. A flag value false is the only value that clears; null means not cleared (not assessable or not assessed) and a consumer must never read it as false (decision 2026-11-06, item 3).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "pseudo_id",
+    "generated_at",
+    "source",
+    "intended_use",
+    "review_status",
+    "null_means",
+    "joints"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "0.5.0"
+    },
+    "pseudo_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "module",
+        "version",
+        "rules_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "const": "dental-tmj-mri"
+        },
+        "version": {
+          "type": "string"
+        },
+        "rules_version": {
+          "type": "string"
+        },
+        "rules_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "findings_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "intended_use": {
+      "const": "Research use only — not for clinical decision-making"
+    },
+    "review_status": {
+      "enum": ["pending", "accepted", "edited", "rejected"],
+      "description": "The clinician's review of the findings these flags come from (ADR-0022). Information for the planner; a flag whose item he rejected, or every flag of an analysis he rejected, is null with basis rejected_by_clinician."
+    },
+    "null_means": {
+      "const": "not_cleared",
+      "description": "Interface contract with the planner: null in any flag is 'not cleared'. Undetermined DDwoR outputs are safe only on this condition, so the safety metric of the disc model counts only false as a miss (decision 2026-11-06, item 3)."
+    },
+    "joints": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "required": [
+          "side",
+          "laterality_confirmed",
+          "ddwor",
+          "djd",
+          "resorption_suspected",
+          "effusion_frank",
+          "effusion_present"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "side": {
+            "enum": [
+              "L",
+              "R"
+            ]
+          },
+          "laterality_confirmed": {
+            "type": "boolean"
+          },
+          "ddwor": {
+            "$ref": "#/$defs/flag",
+            "description": "true: DDwoR. false: the joint is cleared of DDwoR (summary normal or ddwr). null: not cleared (indeterminate, not assessable, displaced_other, not_visible)."
+          },
+          "djd": {
+            "$ref": "#/$defs/flag"
+          },
+          "resorption_suspected": {
+            "$ref": "#/$defs/flag"
+          },
+          "effusion_frank": {
+            "$ref": "#/$defs/flag",
+            "description": "RDC/TMD effusion grade 'frank' (Ahmad et al. 2009)."
+          },
+          "effusion_present": {
+            "$ref": "#/$defs/flag",
+            "description": "Binary effusion of the findings: table 2 of Ahmad & Schiffman 2016 as the operational criterion, Westesson & Brooks 1992 as the fallback, RDC/TMD 'frank' without an image criterion (decision 2026-11-03, item 0)."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "flag": {
+      "type": "object",
+      "required": [
+        "value",
+        "confidence",
+        "evidence_ref",
+        "basis"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "true = present; false = cleared (the only value that clears); null = not cleared (not assessable / not assessed), never to be read as false"
+        },
+        "confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "evidence_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Key slice reference in the findings report"
+        },
+        "basis": {
+          "enum": [
+            "MRI",
+            "MRI_suspicion",
+            "CBCT",
+            "CT",
+            "not_assessed",
+            "rejected_by_clinician"
+          ]
+        },
+        "validation_status": {
+          "enum": [
+            "research",
+            "validated"
+          ]
+        }
+      }
+    }
+  }
+}

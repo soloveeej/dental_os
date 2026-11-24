@@ -1,13 +1,13 @@
 id,phase,requirement,source,test,status
-PLT-CASE-01,1a,"One case document with a JSON Schema and a reference parser; an unknown field is an error","brief 5.1",,planned
-PLT-CASE-02,1a,"Every field holds a value or null with a reason from a closed vocabulary","brief 5.1",,planned
-PLT-CASE-03,1a,"Inputs are immutable: a new input is a new case version; everything that depended on the old one is marked stale","brief 5.1",,planned
-PLT-ADP-01,1a,"One read-only adapter per module; checks the result against the module's own schema and version; an unknown version is refused","brief 9",,planned
-PLT-ADP-02,1a,"dental-ct (no schemas for its current outputs): the exact format name and the key list from a contract test on the module's own phantom","brief 9; step 0a ЗК-02",,planned
-PLT-ADP-03,1a,"A table module status -> display status for every module, with a completeness test; an unknown status value stops the intake of that result","brief 5.5",,planned
-PLT-ADP-04,1a,"Blocks and refusals of the modules reach the case document and the screen unchanged","brief 1 (principle 3), 13",,planned
-PLT-COMB-01,1a,"A valid case document for each of the 63 non-empty combinations of modalities and for the sub-variant rows of the capability matrix","brief 4.5",,planned
-PLT-SYN-01,1a,"A synthetic patient generator with the variants of brief section 11","brief 11",,planned
+PLT-CASE-01,1a,"One case document with a JSON Schema and a reference parser; an unknown field is an error","brief 5.1","tests/test_case.py; tests/test_vocab_schema.py","tested"
+PLT-CASE-02,1a,"Every field holds a value or null with a reason from a closed vocabulary","brief 5.1","tests/test_case.py; tests/test_vocab_schema.py; tests/test_adapters.py","tested"
+PLT-CASE-03,1a,"Inputs are immutable: a new input is a new case version; everything that depended on the old one is marked stale","brief 5.1","tests/test_build.py","tested; nothing depends on a case yet: changed_inputs() names changed inputs for the views and reports of 1b"
+PLT-ADP-01,1a,"One read-only adapter per module; checks the result against the module's own schema and version; an unknown version is refused","brief 9","tests/test_adapters.py; tests/test_case_contracts.py (repository)","tested"
+PLT-ADP-02,1a,"dental-ct (no schemas for its current outputs): the exact format name and the key list from a contract test on the module's own phantom","brief 9; step 0a ЗК-02","tests/test_adapters.py; tests/test_case_contracts.py (repository: regenerated phantom outputs)","tested"
+PLT-ADP-03,1a,"A table module status -> display status for every module, with a completeness test; an unknown status value stops the intake of that result","brief 5.5","tests/test_adapters.py; tests/test_case_contracts.py (dental-ct statuses from its code)","tested; display vocabulary proposed, approval at the phase 1a gate"
+PLT-ADP-04,1a,"Blocks and refusals of the modules reach the case document and the screen unchanged","brief 1 (principle 3), 13","tests/test_adapters.py; tests/test_combinations.py","tested for the case document; the screen from 1b"
+PLT-COMB-01,1a,"A valid case document for each of the 63 non-empty combinations of modalities and for the sub-variant rows of the capability matrix","brief 4.5","tests/test_combinations.py","tested: 63 combinations x sub-variant rows, 8997 cases"
+PLT-SYN-01,1a,"A synthetic patient generator with the variants of brief section 11","brief 11","tests/test_combinations.py","partial: the matrix sub-variants; the geometric variants of brief section 11 with phase 2"
 PLT-ING-01,1b,"File type from content and headers; an ambiguous file is a question; an unrecognised file goes to quarantine; no file disappears silently","brief 4.2",,planned
 PLT-ING-02,1b,"De-identification only by the modules' own commands; one case key per patient for every de-identifier","brief 4.2",,planned
 PLT-ING-03,1b,"Duplicates by content hash","brief 4.2",,planned
@@ -39,6 +39,6 @@ PLT-LENS-01,5,"A lens only reads the case; its one-page specification is approve
 PLT-TGT-01,6,"The target is parameters with units and reference frames; only verified norms","brief 7",,planned
 PLT-TGT-02,6,"Simulation label; the patient sees only the variant approved for showing","brief 7",,planned
 PLT-SEC-01,1b,"Roles (clinician, assistant, patient, admin, auditor) in the data model and the API from phase 1; patient interface in phase 7","brief 3; decision Г-7",,planned
-PLT-SEC-02,1a,"No identifiers in logs, reports and previews; the repository privacy guard on every fixture","brief 4.2, 10",,planned
+PLT-SEC-02,1a,"No identifiers in logs, reports and previews; the repository privacy guard on every fixture","brief 4.2, 10","tests/test_privacy.py","tested: guard, intake names, no logs; reports and previews do not exist yet"
 PLT-SEC-03,4,"The face never leaves the clinic computer","brief 10; decisions Г-1, Р-6",,planned
-PLT-PROF-01,1a,"The product profile holds no non-commercial modules or weights; a test checks it","brief 10; decision Р-3",,planned
+PLT-PROF-01,1a,"The product profile holds no non-commercial modules or weights; a test checks it","brief 10; decision Р-3","tests/test_profiles.py","tested: product not assembled until the user decides"

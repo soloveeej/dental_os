@@ -1,0 +1,131 @@
+{
+ "made_by": "packages/dental-case/scripts/make_module_fixtures.py",
+ "files": [
+  {
+   "module": "dental-seg",
+   "file": "dental-seg/scan_lower_ortho.json",
+   "sha256": "1097aa58b2b6a30eed5f26b4cbdf8e8a78e40685f8dcd046fb0fd0e0c93a2fcd",
+   "how": "copy of the module's valid schema example",
+   "variant": "module example"
+  },
+  {
+   "module": "dental-seg",
+   "file": "dental-seg/scan_upper_edentulous.json",
+   "sha256": "30b57b818200f8ffc32ee603e085c9fe4d012445ab5e1d98d723722079420551",
+   "how": "copy of the module's valid schema example",
+   "variant": "module example"
+  },
+  {
+   "module": "dental-seg",
+   "file": "dental-seg/scan_upper_mixed.json",
+   "sha256": "e3f522a0fa5a4453ac64312a551998ed654b31890392ba8c3474653e8cf53f12",
+   "how": "copy of the module's valid schema example",
+   "variant": "module example"
+  },
+  {
+   "module": "dental-tmj-mri",
+   "file": "dental-tmj-mri/tmj_findings.synthetic.json",
+   "sha256": "d5064f459d8113a738f5d549500086ccc79155e2f80ed21b94ec484ed291ef00",
+   "how": "copy of the module's synthetic example",
+   "variant": "pending review, sides not confirmed"
+  },
+  {
+   "module": "dental-tmj-mri",
+   "file": "dental-tmj-mri/tmj_flags.synthetic.json",
+   "sha256": "638cc8a35b6476ab625a5e0d991229f7841029c035f05b97163092778bfbc74e",
+   "how": "copy of the module's synthetic example",
+   "variant": "pending review, sides not confirmed"
+  },
+  {
+   "module": "dental-photo",
+   "file": "dental-photo/mvp-case-example.json",
+   "sha256": "239a51f82627afc50027094b411c80e7a85e0fcdf204452fac0eaad9d20aec0f",
+   "how": "copy of the module's generated example (scripts/make_examples.py)",
+   "variant": "partial, review pending"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/research/analysis.json",
+   "sha256": "e3e70f137904c7cc1fce2bd62f4dcbee041fb634817ef3dfda5ad395336848b3",
+   "how": "dentalct phantom --scan; dentalct analyze --scan --mode research",
+   "variant": "mode research, orientation trusted by the phantom record"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/research/planner.json",
+   "sha256": "d64c5a3f347d38e788239325e5e869b6b82aae2e3fab7dc300f1803c8ba3f657",
+   "how": "dentalct phantom --scan; dentalct analyze --scan --mode research",
+   "variant": "mode research, orientation trusted by the phantom record"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/research/fusion.json",
+   "sha256": "1e6c387da5a3eed5f47ff7f19fd50078b29ee7cf16d1f0477f8e43662a306460",
+   "how": "dentalct phantom --scan; dentalct analyze --scan --mode research",
+   "variant": "mode research, orientation trusted by the phantom record"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/research/planner_scan_frame.json",
+   "sha256": "c584bd8718aeffe2a55bf6fba501bc1e36cb1ab236c88deea75b4f58f4003e15",
+   "how": "dentalct phantom --scan; dentalct analyze --scan --mode research",
+   "variant": "mode research, orientation trusted by the phantom record"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/clinical/analysis.json",
+   "sha256": "73eb89027cb5e5bebb32e7b086fdba54b2cef667bfca91b4cb2880124062c9d3",
+   "how": "dentalct phantom --scan; dentalct analyze --scan (the module's default mode)",
+   "variant": "mode clinical, orientation trusted by the phantom record"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/blocked/analysis.json",
+   "sha256": "93113d3cdf2f6a0a28dfc09d43d80b2272621125269996b6dc17b50cb2c7472f",
+   "how": "dentalct analyze --scan --mode research on the phantom volume without its record",
+   "variant": "orientation unconfirmed: no numbers, no sides, no fusion"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/blocked/planner.json",
+   "sha256": "12f720b37750af2fa12f629cf47cea6821d06bc68b24d8c07a621cdc8ad32032",
+   "how": "dentalct analyze --scan --mode research on the phantom volume without its record",
+   "variant": "orientation unconfirmed: no numbers, no sides, no fusion"
+  },
+  {
+   "module": "dental-ct",
+   "file": "dental-ct/small_field/analysis.json",
+   "sha256": "d30cca57407e03367acc91a59031b3edf5b2baf79277489075ac707dc5bb166e",
+   "how": "dentalct analyze --mode research on the phantom cut to its lower 101 slices, with its record",
+   "variant": "small field of view: lower jaw only"
+  },
+  {
+   "module": "dental-photo",
+   "file": "dental-photo/intraoral_only.json",
+   "sha256": "914b7a8f86addba92c88c98aedcd948c79d419d92ae6dc31aa2b08eae181622e",
+   "how": "photoanalysis run_case on photoanalysis.testing.synthetic_case with the photos img_io",
+   "variant": "intraoral only"
+  },
+  {
+   "module": "dental-photo",
+   "file": "dental-photo/extraoral_only.json",
+   "sha256": "e1ce1614a5bd461cf20528b3b09b165bf2f3109441b02b9991e234e2e3d961eb",
+   "how": "photoanalysis run_case on photoanalysis.testing.synthetic_case with the photos img_smile+img_apart+img_rest",
+   "variant": "extraoral only"
+  },
+  {
+   "module": "dental-ceph",
+   "file": "dental-ceph/adult/ceph.json",
+   "sha256": "7310aa2733fb60bee6b15a8bd1cf0508ec1af7df9cb6bf94b31b354cf05838a1",
+   "how": "dentalceph phantom --pairs --age 30; dentalceph measure",
+   "variant": "adult"
+  },
+  {
+   "module": "dental-ceph",
+   "file": "dental-ceph/no_age/ceph.json",
+   "sha256": "22be61f1ee0d5b134496695cf92c54a1a55116d5ce7473e91f94c468969f743c",
+   "how": "dentalceph phantom --pairs ; dentalceph measure",
+   "variant": "no_age"
+  }
+ ]
+}

@@ -1,0 +1,2629 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "dental-ceph/ceph.schema.json",
+ "title": "dental-ceph: результат аналізу бокової ТРГ (ceph/<ID>_ceph.json)",
+ "description": "Структурований результат для звіту і 3D-планувальника. Координати: серединно-сагітальна площина, x вперед, y вгору; одиниці — coordinates.units (mm лише з довіреним масштабом, інакше відносні: xy_relative). Результат для підтвердження лікарем.",
+ "type": "object",
+ "required": [
+  "schema_version",
+  "module",
+  "case_id",
+  "study",
+  "config",
+  "input",
+  "image",
+  "scale",
+  "coordinates",
+  "orientation",
+  "patient",
+  "fop_variant",
+  "landmarks",
+  "landmarks_absent",
+  "computed_landmarks",
+  "checks",
+  "doubling",
+  "rotation",
+  "measurements",
+  "report_sections",
+  "reference_3d",
+  "interpretation",
+  "planner_limits",
+  "uncertainty",
+  "assumptions",
+  "review",
+  "flags",
+  "messages_uk",
+  "disclaimer_uk",
+  "versions",
+  "fop_teeth"
+ ],
+ "additionalProperties": false,
+ "properties": {
+  "schema_version": {
+   "const": "1.21"
+  },
+  "module": {
+   "type": "object",
+   "required": [
+    "name",
+    "version"
+   ],
+   "properties": {
+    "name": {
+     "const": "dental-ceph"
+    },
+    "version": {
+     "type": "string"
+    }
+   }
+  },
+  "case_id": {
+   "type": "string",
+   "pattern": "^[A-Z0-9]{4,32}$"
+  },
+  "study": {
+   "type": "string",
+   "pattern": "^ceph([2-9]|[1-9][0-9]+)?$",
+   "description": "Знімок пацієнта (з файлу точок; немає — ceph): ceph, ceph2 …; файл — ceph/<case_id>_<study>.json"
+  },
+  "config": {
+   "type": "object",
+   "required": [
+    "hash",
+    "report",
+    "norm_set"
+   ],
+   "properties": {
+    "hash": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    },
+    "report": {
+     "type": "string"
+    },
+    "norm_set": {
+     "type": "string"
+    }
+   }
+  },
+  "input": {
+   "type": "object",
+   "required": [
+    "sha256"
+   ],
+   "properties": {
+    "sha256": {
+     "type": "string"
+    },
+    "image_sha256": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   }
+  },
+  "image": {
+   "type": "object",
+   "required": [
+    "width_px",
+    "height_px",
+    "acquisition",
+    "perspective_corrected",
+    "metadata_conflict"
+   ],
+   "properties": {
+    "acquisition": {
+     "enum": [
+      "digital",
+      "film_scan",
+      "film_photo",
+      "cbct_synthetic",
+      null
+     ]
+    },
+    "perspective_corrected": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "metadata_conflict": {
+     "type": "boolean"
+    },
+    "device_key": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^[0-9a-f]{16}$",
+     "description": "Ключ апарата з файлу точок (Л5, Р2): за ним device-g збирає знімки одного апарата"
+    }
+   }
+  },
+  "scale": {
+   "type": "object",
+   "required": [
+    "method",
+    "status",
+    "spacing_mm",
+    "flags",
+    "pixel_aspect_assumed",
+    "source_class",
+    "checks",
+    "hidden_reason"
+   ],
+   "properties": {
+    "status": {
+     "enum": [
+      "absolute",
+      "none",
+      "hidden",
+      "rejected"
+     ],
+     "description": "absolute — мм показуються; none — масштабу немає; hidden — джерела розходяться, масштаб нема чим перевірити (Ж4) або фото плівки з лінійкою не класу A (Р18); rejected — перевірка S–N чи U1 не пройшла"
+    },
+    "spacing_mm": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "object",
+       "required": [
+        "x",
+        "y"
+       ],
+       "properties": {
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        }
+       }
+      }
+     ]
+    },
+    "sn_length_mm": {
+     "type": "number"
+    },
+    "pixel_aspect_assumed": {
+     "type": "boolean"
+    },
+    "hidden_reason": {
+     "enum": [
+      null,
+      "scale_sources_disagree",
+      "sn_length_out_of_range",
+      "u1_length_out_of_range",
+      "no_scale_check",
+      "film_ruler_not_class_a"
+     ]
+    },
+    "checks": {
+     "type": "object",
+     "properties": {
+      "sn": {
+       "type": "object",
+       "required": [
+        "status"
+       ],
+       "properties": {
+        "status": {
+         "enum": [
+          "ok",
+          "failed",
+          "not_possible"
+         ]
+        }
+       }
+      },
+      "u1": {
+       "type": "object",
+       "required": [
+        "status"
+       ],
+       "properties": {
+        "status": {
+         "enum": [
+          "ok",
+          "failed",
+          "not_possible"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "pixel_aspect_source": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "source_class": {
+     "enum": [
+      "A",
+      "B",
+      "C"
+     ],
+     "description": "З6: A — фізичне калібрування; B — одне джерело метаданих (мм лише після перевірки); C — мм немає"
+    },
+    "sigma_rel": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "class_rule": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "За яким правилом З6 / И5 визначено клас (напр. pixel_spacing_ratio_in_ceph_range)"
+    },
+    "imager_ratio": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "number"
+     },
+     "description": "ImagerPixelSpacing / PixelSpacing по рядках і стовпцях (И5)"
+    },
+    "ratio_reference": {
+     "enum": [
+      "imager",
+      "nominal_scanned",
+      null
+     ],
+     "description": "З чим порівняно PixelSpacing: ImagerPixelSpacing чи NominalScannedPixelSpacing (І1)"
+    },
+    "device_profile": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^[a-z0-9_]{1,64}$",
+     "description": "Профіль апарата (configs/devices/), що доповнив масштаб, D чи g при імпорті (етап 2, крок 3)"
+    },
+    "pixel_aspect_sd_rel": {
+     "type": "number",
+     "description": "σ відношення кроків з кульок олив (відносна; етап 2, крок 4) — у Монте-Карло y × N(1, σ)"
+    },
+    "ear_rod_aspect_check": {
+     "type": "object",
+     "description": "Відношення кроків відоме з тегів — звірка з кульками олив (> 2 % і > 1,96 σ — позначка ear_rod_aspect_disagrees, тоді Монте-Карло — між ними, Р14)"
+    },
+    "pixel_aspect_correction": {
+     "type": "object",
+     "required": [
+      "value",
+      "axis"
+     ],
+     "additionalProperties": false,
+     "properties": {
+      "value": {
+       "type": "number"
+      },
+      "axis": {
+       "enum": [
+        "rows",
+        "columns"
+       ]
+      }
+     },
+     "description": "Р14: застосована поправка відношення кроків з профілю апарата (кульки олив / теги) — крок осі rows × value чи columns ÷ value; немає — не застосовано"
+    },
+    "ruler": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "Етап 2, крок 5; Р18 (13.11): лінійка назіон-упора, яку позначив лікар (scale.ruler файлу точок). used — чи взято її масштаб: false — залишки поділок не пройшли перевірку χ² (масштаб тоді — як без лінійки, позначка scale_ruler_rejected). Крок [рядки, стовпці] мм — з підгонки u = α + β·мм (u — пікселі стовпців уздовж лінійки: похибку несуть кліки, значення точні); залишок кожної поділки — значення за її місцем мінус написане (residuals_mm; уздовж лінійки в пікселях стовпців — residuals_px); check — χ² = Σ залишок² / σ² кліку вздовж лінійки, n − 2 ступенів свободи, поріг рівня level (з трьох поділок; дві — not_possible). sigma_rel — σ кроку, ніколи не 0: оцінка з залишків, розширена до t Стьюдента (n − 2) (sigma_rel_fit_t), і не менша за σ від самого кліку (sigma_rel_click = σ кліку вздовж лінійки / (|β|·√Σ(мм − мм̄)²) ≈ σ кліку / √Σ(u − ū)²; для двох поділок — лише вона). class — клас самої лінійки: A — від трьох поділок, перевірку пройдено й sigma_rel ≤ σ класу B; інакше B (class_reason: two_ticks чи sigma_above_class_b); sigma_rel_used — σ, що йде в Монте-Карло (для B — max(своя, σ класу B)); sigma_class_b — σ класу B з конфігурації (scale_sigma_rel.B). Ще: кількість поділок, залишок RMS (мм), розмах (мм і пікселі стовпців), відношення кроків, з яким рахували, напрямок лінійки в пікселях (direction_px, до більших значень: уздовж неї крок виміряно, поперек — з відношення кроків) і порівняння з кроком тегів (А1: клас тегів, їхній крок, відносна різниця по осях — однакова, бо підгонка бере відношення кроків тегів, — чи згодні в межах 2 %; null — теги масштабу не дають)",
+     "properties": {
+      "used": {
+       "type": "boolean"
+      },
+      "class": {
+       "enum": [
+        "A",
+        "B",
+        null
+       ]
+      },
+      "class_reason": {
+       "enum": [
+        null,
+        "two_ticks",
+        "sigma_above_class_b",
+        "residuals_failed"
+       ]
+      },
+      "spacing_mm": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "sigma_rel": {
+       "type": "number"
+      },
+      "sigma_rel_fit": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sigma_rel_fit_t": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "sigma_rel_click": {
+       "type": "number"
+      },
+      "sigma_rel_used": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "n_ticks": {
+       "type": "integer",
+       "minimum": 2
+      },
+      "residuals_mm": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "residuals_px": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "residual_rms_mm": {
+       "type": "number"
+      },
+      "span_mm": {
+       "type": "number"
+      },
+      "span_px": {
+       "type": "number"
+      },
+      "aspect_y_over_x": {
+       "type": "number"
+      },
+      "direction_px": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "check": {
+       "type": "object",
+       "required": [
+        "status",
+        "dof",
+        "level",
+        "click_sigma_px"
+       ],
+       "properties": {
+        "status": {
+         "enum": [
+          "passed",
+          "failed",
+          "not_possible"
+         ]
+        },
+        "chi2": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "dof": {
+         "type": "integer",
+         "minimum": 0
+        },
+        "threshold": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "level": {
+         "type": "number"
+        },
+        "click_sigma_px": {
+         "type": "number"
+        }
+       }
+      },
+      "tags": {
+       "type": [
+        "object",
+        "null"
+       ]
+      },
+      "sigma_class_b": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "used",
+      "class",
+      "spacing_mm",
+      "sigma_rel",
+      "n_ticks",
+      "residuals_mm",
+      "check",
+      "direction_px"
+     ]
+    }
+   }
+  },
+  "coordinates": {
+   "type": "object",
+   "required": [
+    "units"
+   ],
+   "properties": {
+    "units": {
+     "enum": [
+      "mm",
+      "relative"
+     ]
+    }
+   }
+  },
+  "orientation": {
+   "type": "object",
+   "required": [
+    "mirrored",
+    "reference_horizontal",
+    "profile_in_file",
+    "profile_side_check"
+   ],
+   "properties": {
+    "mirrored": {
+     "type": "boolean"
+    },
+    "reference_horizontal": {
+     "enum": [
+      "FH",
+      "HP_SN_minus_7",
+      null
+     ]
+    },
+    "profile_in_file": {
+     "enum": [
+      "right",
+      "left"
+     ],
+     "description": "Бік профілю з файлу точок (image.profile). Аудит 17.11, P1-02 (РЛ-3 а): файл без нього measure не рахує — за замовчуванням бік не береться"
+    },
+    "profile_side_check": {
+     "enum": [
+      "consistent",
+      "contradicted",
+      "not_decided",
+      "not_checked"
+     ],
+     "description": "Аудит 17.11, P1-02: чи узгоджуються точки з вказаним боком профілю — за лініями, що завжди спрямовані вперед (geometry.yaml expected_directions.forward; перелік — у checks.line_directions). contradicted — перевернуто більшість перевірених ліній і щонайменше дві: усі виміри й блок reference_3d приховано (hidden_profile_side); not_decided — перевернуто меншість (позначка line_direction_unexpected); not_checked — жодної такої лінії на знімку"
+    }
+   }
+  },
+  "patient": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "sex": {
+     "enum": [
+      "M",
+      "F",
+      null
+     ]
+    },
+    "age_years": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "dentition": {
+     "enum": [
+      "permanent",
+      "mixed",
+      null
+     ]
+    },
+    "u1_status": {
+     "enum": [
+      "natural",
+      "crown",
+      "implant",
+      "missing",
+      null
+     ]
+    }
+   }
+  },
+  "fop_variant": {
+   "enum": [
+    "PM1",
+    "PM2",
+    "other"
+   ]
+  },
+  "landmarks": {
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/landmark"
+   }
+  },
+  "landmarks_absent": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "computed_landmarks": {
+   "type": "object",
+   "additionalProperties": {
+    "allOf": [
+     {
+      "$ref": "#/$defs/coords"
+     },
+     {
+      "type": "object",
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "px": {
+        "oneOf": [
+         {
+          "$ref": "#/$defs/point"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "status": {
+        "enum": [
+         "ok",
+         "degenerate"
+        ]
+       }
+      }
+     }
+    ]
+   }
+  },
+  "checks": {
+   "type": "object"
+  },
+  "doubling": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "required": [
+     "status"
+    ],
+    "properties": {
+     "status": {
+      "enum": [
+       "ok",
+       "predicted",
+       "not_determined"
+      ],
+      "description": "ok — два контури; predicted — один контур, передбачене подвоєння (Ж3); not_determined — з причиною"
+     },
+     "rotation_deg": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "rotation_level": {
+      "enum": [
+       "none",
+       "possible",
+       "significant",
+       "not_estimated"
+      ]
+     },
+     "half_length_mm": {
+      "type": "number"
+     },
+     "oblique": {
+      "type": "boolean",
+      "description": "Ar з двома контурами (З4): обидва на контурі основи черепа, очікуване — коса проєкція подвоєння гілки на v"
+     },
+     "shift_direction": {
+      "enum": [
+       "contour_tangent",
+       "Ar_Ba",
+       "Ar_Ba_prior",
+       "horizontal_assumed"
+      ],
+      "description": "напрямок v контуру основи для Ar; Ar_Ba_prior — хорда Ar → Ba, поєднана з апріорним напрямком від середини Ar до Ba з вагами за точністю (Н3 в)"
+     },
+     "half_length_other_side_mm": {
+      "type": "number",
+      "description": "Ar з одним контуром: довжина зсуву, якщо контур — іншого боку (u — напрямок видимого контуру, І2: та сама, що й для цього боку, коли RP має один контур)"
+     },
+     "not_in_fit_reason": {
+      "type": "string",
+      "description": "чому пара не входить у підгонку ротації"
+     },
+     "coincident": {
+      "type": "boolean",
+      "description": "контури збігаються — пара з d = 0 (И4), а не «другого не видно»"
+     },
+     "ramus_direction": {
+      "enum": [
+       "Ar_RP",
+       "vertical_assumed"
+      ],
+      "description": "звідки u для Ar з одним контуром"
+     },
+     "ramus_direction_of": {
+      "enum": [
+       "visible_contour",
+       "other_side_contour_moved",
+       "rp_midpoint_same_side",
+       "assumed"
+      ],
+      "description": "І2: u — видимий контур (знайдений Ar → знайдений RP одного контуру) чи серединна гілка через середину пари RP і знайдений Ar, перенесений на той самий бік; other_side_contour_moved (К4) — RP з одним контуром іншого боку (same_contour_as_ar: false): u — від знайденого Ar до RP, перенесеного на бік Ar, у кожній вибірці"
+     },
+     "beyond_limit_share": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Л2: частка вибірок Монте-Карло (до зважування), у яких другий (задній) Ar був би далі за Ba; серед них — і ті, де за Ba сама середина (вага 0, midpoint_beyond_share), решта — вага 1 (у моделі reject, К1, відкинуто всі); лише з оціненою ротацією"
+     },
+     "second_ar_toward_limit_mm": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "І2, Л2: куди другий Ar перетнув би основу в бік Ba для кожного з двох боків звітного розв'язку, мм; більше за limit_mm — другий Ar за Ba (вага 1, якщо середина — половина цього — не за Ba; інакше 0); з limit_along — уздовж напрямку зсуву"
+     },
+     "limit_mm": {
+      "type": "number",
+      "description": "І2: |Ba − знайдений Ar|, мм; з поєднаним напрямком основи (Н3 в, limit_along: shift_direction) — проєкція Ba − знайдений Ar на напрямок зсуву, зі знаком (≤ 0 — уздовж цього напрямку Ba не попереду знайденого Ar)"
+     },
+     "limit_point": {
+      "type": "string",
+      "description": "І2: точка межі для другого Ar (ar_shift.second_ar_limit)"
+     },
+     "reason": {
+      "type": "string",
+      "description": "чому not_determined (для Ar: ar_ramus_and_base_nearly_parallel — правило 20°; ar_no_Ba_significant_rotation — З4; ar_midpoint_beyond_limit_both_sides — Л2, середина за Ba для обох боків; ar_second_ar_beyond_limit_both_sides — те саме в моделі reject, К1; ar_marked_side_midpoint_beyond_limit — Л6, позначений бік ставить середину за Ba; ar_single_contour_significant_rotation — запобіжник К1, Л1; ar_too_few_possible_draws — ефективна кількість вибірок менша за min_samples, Л4)"
+     },
+     "p_visible_posterior": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Л2: імовірність, що видимий контур Ar — задній (другий перетинає основу далі від Ba): зважена частка вибірок Монте-Карло (ваги правдоподібності одного контуру)"
+     },
+     "sides_possible": {
+      "type": "array",
+      "items": {
+       "enum": [
+        "+",
+        "-"
+       ]
+      },
+      "description": "Л2: боки з ненульовою вагою за точкових оцінок; '+' — бік, показаний у half_shift_mm"
+     },
+     "visible_contour": {
+      "enum": [
+       "posterior",
+       "anterior"
+      ],
+      "description": "Л2, Л6: котрий контур видно у детермінованому виводі — бік з більшою вагою за точкових оцінок або позначений розмітником; немає — ваги однакові (значення зі знайденого контуру)"
+     },
+     "midpoint_shift_mm": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "description": "Л2, Л6: зсув середини Ar від знайденого контуру для детермінованого виводу"
+     },
+     "midpoint_estimate": {
+      "type": "object",
+      "description": "Л2, Л6: середина точки для детермінованого виводу (Ar, і RP того самого контуру), коли бік вибрано; сама точка в landmarks — як її поставив розмітник (в анотаторі — окремий маркер розрахунку, не точка, Л6); px — те саме в пікселях знімка (з 1.16, для маркера анотатора)"
+     },
+     "ill_conditioned_share": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "огляд К, Л4: частка вибірок, де гілка й основа майже паралельні (кут < ar_shift.min_angle_deg у самій вибірці); вага 0 — вибірку відкинуто цілком"
+     },
+     "mm_hidden": {
+      "type": "boolean",
+      "description": "без довіреного масштабу: бік Ar вибрано, значення зсунуто, а подвоєння в мм приховано"
+     },
+     "midpoint_beyond_share": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Л2: частка вибірок, у яких середина (справжній Ar) лежала б далі за Ba — вага 0, вибірку відкинуто цілком"
+     },
+     "side_model": {
+      "enum": [
+       "likelihood",
+       "reject"
+      ],
+      "description": "Л2: модель одного контуру Ar (ar_shift.single_contour_model)"
+     },
+     "q_second_contour_missed": {
+      "type": "number",
+      "description": "Л2: q — частка пропущених других контурів (на бік — q/2), verify"
+     },
+     "side_marked": {
+      "type": "object",
+      "description": "Л6: розмітник позначив, у котрий контур точки з двома контурами переходить контур Ar",
+      "properties": {
+       "point": {
+        "type": "string"
+       },
+       "contour": {
+        "enum": [
+         "posterior",
+         "anterior"
+        ]
+       },
+       "p_other": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "огляд О, О2: імовірність, що бік позначки — інший: p_label·(1 − p_mapping) + (1 − p_label)·p_mapping; позначку враховано лише коли вона < other_side_min_probability"
+       },
+       "p_label": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "огляд О2 (N1): імовірність, що «задній / передній» названо не той з двох поставлених контурів (їхній порядок уздовж FH переплутано шумом точок): Φ(−|Δ_FH| / σ)"
+       },
+       "p_mapping": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "огляд О2 (N2): імовірність, що позначений контур — іншого боку, за подвоєнням там і розкидом різниці контурів (похибки контурів, природна асиметрія), середня за вибірками ротації, g, D, центрального променя й h, як у Монте-Карло"
+       },
+       "p_mapping_point_estimates": {
+        "type": [
+         "number",
+         "null"
+        ],
+        "description": "те саме лише за точкових оцінок (з розкидом g / D / c у Σ) — для порівняння"
+       },
+       "side": {
+        "enum": [
+         "+",
+         "-"
+        ],
+        "description": "П1 (а): лише коли Ar приховано запобіжником, хоча бік позначено, — бік ('+'/'-'), що його називає позначка (для журналу О2 а)"
+       },
+       "visible_contour": {
+        "enum": [
+         "posterior",
+         "anterior",
+         "plus",
+         "minus"
+        ],
+        "description": "П1 (а): лише коли Ar приховано запобіжником — видимий контур Ar за позначкою, названий так, як його назвали б, коли б Ar показано (для журналу О2 а)"
+       }
+      }
+     },
+     "side_marked_not_used": {
+      "type": "object",
+      "description": "П2 (б, рішення лікаря 06.11): позначку Л6 у виводі не враховано, бо бік позначеного контуру непевний (P(іншого) ≥ other_side_min_probability; здебільшого мала ротація) — Ar оброблено як без позначки; журнал апріорного (О2 а) все одно записує випадок з боком за знаком зсуву позначеного контуру (side_by_sign, visible_contour_by_sign), тож помилки позначки рахуються як помилки апріорного — верхня межа",
+      "properties": {
+       "point": {
+        "type": "string"
+       },
+       "contour": {
+        "enum": [
+         "posterior",
+         "anterior"
+        ]
+       },
+       "reason": {
+        "enum": [
+         "side_uncertain"
+        ]
+       },
+       "side_by_sign": {
+        "enum": [
+         "+",
+         "-"
+        ]
+       },
+       "p_other": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "p_label": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "p_mapping": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "visible_contour_by_sign": {
+        "enum": [
+         "posterior",
+         "anterior",
+         "plus",
+         "minus"
+        ]
+       }
+      }
+     },
+     "side_source": {
+      "enum": [
+       "likelihood",
+       "likelihood_prior",
+       "limit",
+       "midpoint_limit",
+       "marked"
+      ],
+      "description": "Л2, Л6, М2, Н4: звідки бік детермінованого виводу — більша вага (likelihood; з апріорним положенням Ar з даних — likelihood_prior: найімовірніший бік за моделлю з апріорним, позначка ar_side_from_prior), правило К1 (limit: інший бік має другий Ar за Ba — модель reject чи deterministic_side_weights: reject), лише межа середини (midpoint_limit) чи позначка розмітника (marked)"
+     },
+     "sides": {
+      "type": "object",
+      "description": "Л2, Л6: обидва боки за точкових оцінок — visible_posterior / visible_anterior (або visible_plus / visible_minus, коли геометрія їх не розрізняє): бік '+'/'-', вага моделі (0 / q/2 / 1), імовірність (з позначкою Л6 — 1 для позначеного боку й 0 для іншого), позначений бік (marked), зсув середини від знайденого контуру, мм (без довіреного масштабу — немає), чи другий Ar і чи середина — за Ba; з апріорним з даних (М2) — імовірність з ним, множник апріорного й імовірність без нього",
+      "additionalProperties": {
+       "type": "object",
+       "properties": {
+        "side": {
+         "enum": [
+          "+",
+          "-"
+         ]
+        },
+        "weight": {
+         "type": "number"
+        },
+        "probability": {
+         "type": [
+          "number",
+          "null"
+         ]
+        },
+        "midpoint_shift": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         }
+        },
+        "second_ar_beyond_limit": {
+         "type": "boolean"
+        },
+        "midpoint_beyond_limit": {
+         "type": "boolean"
+        },
+        "marked": {
+         "type": "boolean"
+        },
+        "prior_weight": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "М2: множник апріорного цього боку (відносно більшого)"
+        },
+        "probability_without_prior": {
+         "type": [
+          "number",
+          "null"
+         ],
+         "description": "М2: імовірність боку лише за правдоподібністю (рівномірне апріорне)"
+        },
+        "midpoint_px": {
+         "oneOf": [
+          {
+           "$ref": "#/$defs/point"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "Л6, етап 2 (крок 5): середина Ar цього боку в пікселях знімка (як точки у файлі) — для маркера анотатора «середина — розрахунок» (розрахунок, не точка: у файл точок не пишеться)"
+        }
+       }
+      }
+     },
+     "side_ambiguous": {
+      "type": "object",
+      "description": "М1: правило детермінованого боку (deterministic_side_weights) і модель Л2 не згодні — за точкових оцінок для правила К1 і рівномірного апріорного це смуга |t|/2 < x < |t|: rule — правило, model_side — бік моделі ('+'/'-'), other_side — показаний не він (той самий бік), model_prior — апріорне моделі (uniform / data, М2), other_visible_contour — видимий контур іншого боку (posterior / anterior). Н4, Н5: з апріорним з даних — імовірність іншого боку не менша за поріг: rule (most_probable / k1), other_side і other_visible_contour — бік, якого не показано, model_side і model_visible_contour — бік з більшою імовірністю, p_other, p_source (monte_carlo / point_estimates), threshold, other_possible (чи інший бік можливий за точкових оцінок). Огляд О2 (N2): rule marked — бік позначено (Л6), а частка вибірок Монте-Карло з серединою по інший бік знайденого контуру не менша за поріг (при малій ротації напрямок подвоєння Ar непевний навіть за відомого боку)."
+     },
+     "values_if_other_side": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "number"
+      },
+      "description": "Значення вимірів, які змінює інший бік одного контуру Ar, — для позначки ar_side_ambiguous (М1, Н5) чи ar_side_prior_not_validated (О2 в) і одного повідомлення; звітні значення — за показаним боком"
+     },
+     "prior": {
+      "type": "object",
+      "description": "М2, Н6: апріорне положення середини Ar з даних (двовимірне, density normal_2d; predictors — вибрані перехресною перевіркою), коли воно брало участь: набір, ліцензія, кількість знімків, sha256 файлу, synthetic (СИНТЕТИЧНЕ — лише перевірка механіки), applies_to (side — лише частка боку; draws — кожна вибірка), co_used (регресія на Co з двома контурами), r_mean ± r_sd — |Ar−Ba|/|S−Ba| умовного середнього для цього трикутника S–N–Ba і SD уздовж променя від Ba, r_of_sides — r середини за кожним боком, log_density_of_sides, distance_from_ba_*_mm (з довіреним масштабом), monte_carlo — P(видно задній контур) у Монте-Карло з апріорним і без (p_visible_posterior, p_visible_posterior_without_prior), ефективна кількість вибірок w·π (ess_with_prior) і SE імовірності",
+      "properties": {
+       "model": {
+        "enum": [
+         "data"
+        ]
+       },
+       "synthetic": {
+        "type": "boolean"
+       },
+       "applies_to": {
+        "enum": [
+         "side",
+         "draws"
+        ]
+       },
+       "co_used": {
+        "type": "boolean"
+       },
+       "r_mean": {
+        "type": "number"
+       },
+       "r_sd": {
+        "type": "number"
+       },
+       "r_of_sides": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       },
+       "log_density_of_sides": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       },
+       "monte_carlo": {
+        "type": "object",
+        "properties": {
+         "applies_to": {
+          "enum": [
+           "side",
+           "draws"
+          ]
+         },
+         "p_visible_posterior": {
+          "type": "number"
+         },
+         "p_visible_posterior_without_prior": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "ess_with_prior": {
+          "type": "number"
+         },
+         "se_p_visible_posterior": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "underflow": {
+          "type": "boolean"
+         }
+        }
+       },
+       "density": {
+        "enum": [
+         "normal_2d"
+        ]
+       },
+       "predictors": {
+        "type": "array",
+        "items": {
+         "enum": [
+          "N_S_Ba_deg",
+          "SN_over_SBa"
+         ]
+        }
+       },
+       "predictors_chosen_by": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     },
+     "base_direction": {
+      "type": "object",
+      "description": "Н3 (в): з апріорним з даних — чи поєднано хорду Ar → Ba з апріорним напрямком (без σ точок — ні, reason sigma_not_set), кутові SD хорди й апріорного, вага апріорного (0…1), кут апріорного й поєднаного напрямків від хорди, °",
+      "properties": {
+       "combined_with_prior": {
+        "type": "boolean"
+       },
+       "reason": {
+        "type": "string"
+       },
+       "chord_sd_deg": {
+        "type": "number"
+       },
+       "prior_sd_deg": {
+        "type": "number"
+       },
+       "prior_weight": {
+        "type": "number"
+       },
+       "prior_minus_chord_deg": {
+        "type": "number"
+       },
+       "combined_minus_chord_deg": {
+        "type": "number"
+       }
+      }
+     },
+     "side_probability": {
+      "type": "object",
+      "description": "Н4, Н5: з апріорним з даних — імовірність вибраного боку й іншого (за Монте-Карло, коли він рахувався, інакше за точкових оцінок) і поріг, від якого показано значення іншого боку; other_possible_at_point_estimates — чи інший бік можливий за точкових оцінок (неможливий, а за Монте-Карло ≥ порогу — значення й позначка все одно, з приміткою, огляд Н M2); огляд О2: і для позначеного Ar (частка вибірок Монте-Карло, бік — з імовірністю позначки).",
+      "properties": {
+       "chosen": {
+        "type": "number"
+       },
+       "other": {
+        "type": "number"
+       },
+       "source": {
+        "enum": [
+         "monte_carlo",
+         "point_estimates"
+        ]
+       },
+       "threshold_other": {
+        "type": "number"
+       },
+       "other_possible_at_point_estimates": {
+        "type": "boolean"
+       }
+      }
+     },
+     "limit_along": {
+      "enum": [
+       "shift_direction"
+      ],
+      "description": "огляд Н (S1): межу, «у бік Ba» й назви боків судять уздовж напрямку зсуву (поєднаного, Н3 в), а не вздовж хорди знайдений Ar → Ba"
+     },
+     "other_side_shown": {
+      "type": "object",
+      "description": "Значення іншого боку одного контуру Ar показано (values_if_other_side): because — threshold (Н5: P(іншого) не менша за поріг; тоді й side_ambiguous) або prior_not_validated (О2 в: бік вибрало апріорне з даних, а журнал ще не перевірив його на пацієнтах клініки — значення іншого боку показано за будь-якої P, з приміткою «бік вибрало анатомічне апріорне, на ваших пацієнтах ще не перевірене»); prior_not_validated — чи діє О2 (в); решта полів — як у side_ambiguous"
+     },
+     "prior_check": {
+      "type": "object",
+      "description": "О2 (а): запис журналу апріорного з даних на випадку з відомим боком (позначка Л6; з етапу 3 — ще й контур, простежений детектором): той самий випадок, виміряний без позначки (запобіжник для цього виміру знято). known_side — відомий бік (source, visible_contour); without_mark — що вибрало б апріорне: status (shown / hidden_by_safeguard / причина), visible_contour, side_source, p_other і p_source (імовірність, за якою діє правило Н5), other_possible, beyond_limit_share (частка вибірок з другим Ar за Ba — групи покриття О3); agrees — чи збігається з позначкою; prior_chose — бік вибрало апріорне (обидва боки можливі); shown_without_mark — Ar показано б за конфігурації як є; confident — без позначки показувалося б одне значення (P(іншого) < threshold); без особових даних. dentalceph prior-journal підсумовує записи за правилом ar_shift.prior_check. Огляд О: record_no — номер запису (порядок «перших 100»; випадок, виміряний знову, замінює свій запис, а first_record_no зберігає його перше місце, О2 N3); Р17 (13.11): номер, не час — дат у знеособленій теці немає; номер ставить dentalceph measure, записуючи вихід у теку (1 + найбільший номер серед виходів теки), вихід, не записаний у теку, номера не має (null); prior — яке апріорне його дало (file, file_sha256, synthetic, dataset, source_sha256: журнал підсумовує одне апріорне); config_hash. Запису немає, коли апріорне не могло взяти участі (S, N чи Ba невпевнені). П2 (б): позначка, якої у виводі не враховано (бік контуру непевний), теж дає запис — known_side.source: marked_sign, бік за знаком зсуву; П1 (а): позначений Ar, прихований запобіжником, — теж (with_mark: hidden_by_safeguard).",
+      "properties": {
+       "known_side": {
+        "type": "object",
+        "description": "source — marked (позначка Л6, бік певний) чи marked_sign (П2 б: позначку у виводі не враховано, бік за знаком зсуву; mark_side_uncertain, mark_p_other — її імовірність іншого боку); visible_contour — відомий видимий контур Ar",
+        "properties": {
+         "source": {
+          "enum": [
+           "marked",
+           "marked_sign"
+          ]
+         },
+         "visible_contour": {
+          "enum": [
+           "posterior",
+           "anterior"
+          ]
+         },
+         "mark_side_uncertain": {
+          "type": "boolean"
+         },
+         "mark_p_other": {
+          "type": [
+           "number",
+           "null"
+          ]
+         }
+        }
+       },
+       "with_mark": {
+        "type": "string",
+        "description": "що показує сам випадок (з позначкою): shown — Ar показано; hidden_by_safeguard — приховано запобіжником (П1 а); інакше — причина not_determined"
+       },
+       "without_mark": {
+        "type": "object"
+       },
+       "agrees": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "prior_chose": {
+        "type": "boolean"
+       },
+       "shown_without_mark": {
+        "type": "boolean"
+       },
+       "confident": {
+        "type": "boolean"
+       },
+       "threshold": {
+        "type": "number"
+       },
+       "record_no": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "minimum": 1
+       },
+       "first_record_no": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "minimum": 1
+       }
+      },
+      "not": {
+       "anyOf": [
+        {
+         "required": [
+          "recorded_at"
+         ]
+        },
+        {
+         "required": [
+          "first_recorded_at"
+         ]
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "rotation": {
+   "type": "object",
+   "required": [
+    "ambiguous",
+    "asymmetry",
+    "g_used",
+    "horizontal",
+    "level",
+    "level_phi",
+    "level_psi",
+    "method",
+    "phi_deg",
+    "probabilities",
+    "projection",
+    "projection_error_deg",
+    "psi_deg",
+    "psi_range_deg",
+    "status",
+    "total_deg"
+   ],
+   "properties": {
+    "status": {
+     "enum": [
+      "ok",
+      "not_determined"
+     ]
+    },
+    "method": {
+     "enum": [
+      "joint_fit",
+      "single_pair",
+      null
+     ]
+    },
+    "psi_deg": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "phi_deg": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "level_psi": {
+     "enum": [
+      "none",
+      "possible",
+      "significant",
+      "not_estimated"
+     ]
+    },
+    "level_phi": {
+     "enum": [
+      "none",
+      "possible",
+      "significant",
+      "not_estimated"
+     ]
+    },
+    "level": {
+     "enum": [
+      "none",
+      "possible",
+      "significant",
+      "not_estimated"
+     ]
+    },
+    "asymmetry": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "reason": {
+     "enum": [
+      null,
+      "no_scale",
+      "no_pairs",
+      "no_central_ray"
+     ]
+    },
+    "ambiguous": {
+     "type": "boolean"
+    },
+    "horizontal": {
+     "enum": [
+      "FH",
+      "HP_SN_minus_7",
+      "image"
+     ]
+    },
+    "probabilities": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "p_rot_ge_3": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "minimum": 0,
+       "maximum": 1
+      },
+      "p_rot_ge_5": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "minimum": 0,
+       "maximum": 1
+      },
+      "p_tilt_ge_3": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "minimum": 0,
+       "maximum": 1
+      },
+      "p_tilt_ge_5": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "minimum": 0,
+       "maximum": 1
+      },
+      "p_total_ge_10": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "minimum": 0,
+       "maximum": 1
+      }
+     }
+    },
+    "total_deg": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "minimum": 0
+    },
+    "mc_rotation": {
+     "enum": [
+      "joint_fit",
+      "single_pair_tied",
+      "single_pair_tilt_zero",
+      "lone_ar_pair"
+     ],
+     "description": "як ротацію взято в Монте-Карло (И4): спільна підгонка; одна пара — ω прив'язана до неї; одна пара з φ = 0 (колишнє); одна пара Ar — не оцінено"
+    },
+    "alternatives": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "maxItems": 8,
+     "items": {
+      "type": "object",
+      "required": [
+       "psi_deg",
+       "delta_chi2",
+       "weight",
+       "plausible"
+      ],
+      "properties": {
+       "psi_deg": {
+        "type": "number"
+       },
+       "phi_deg": {
+        "type": [
+         "number",
+         "null"
+        ]
+       },
+       "delta_chi2": {
+        "type": "number",
+        "minimum": 0
+       },
+       "weight": {
+        "type": "number"
+       },
+       "plausible": {
+        "type": "boolean"
+       }
+      }
+     },
+     "description": "Комбінації сторін пар, які зважує Монте-Карло (И5): вага ∝ exp(−Δχ²/2) з апріорними; plausible — Δχ² < ambiguity_delta_chi2 (лише для позначки «неоднозначно» й діапазону); до 8 за вагою; null — одна пара (обидва боки порівну, ω прив'язана до пари) або пара Ar без ω"
+    },
+    "scale": {
+     "enum": [
+      "trusted",
+      "rough"
+     ],
+     "description": "І3: за яким масштабом оцінено ротацію — довіреним чи грубим (U1 / S–N); з грубим ψ і φ у градусах — ±σ оцінки"
+    },
+    "scale_range_deg": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "psi": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "phi": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "total": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "scale_rel_sd": {
+       "type": "number",
+       "minimum": 0
+      }
+     },
+     "description": "І3, грубий масштаб: діапазони ψ, φ і сумарної ротації з 95 % смугою масштабу (діапазон / (1 ∓ 1,96·σ)) — за ними рівні й правило > 10°; null — довірений масштаб"
+    },
+    "g_estimate": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "value": {
+       "type": "array"
+      },
+      "se": {
+       "type": "array"
+      },
+      "source": {
+       "type": "string"
+      },
+      "fitted_axes": {
+       "type": "array"
+      },
+      "determined": {
+       "type": "boolean"
+      },
+      "prior": {
+       "enum": [
+        "uniform",
+        "normal_stand_in",
+        "device_grid"
+       ],
+       "description": "апріорне g у підгонці: uniform — U(0, 1) на кожну вісь (І5); normal_stand_in — колишній замінник, для порівняння; device_grid — апостеріорне g апарата з решти його знімків (Л5, measure --device-g)"
+      },
+      "unconstrained": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "value": {
+         "type": "array"
+        },
+        "se": {
+         "type": "array"
+        }
+       }
+      },
+      "note_uk": {
+       "type": "string"
+      },
+      "components": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "properties": {
+         "H": {
+          "type": "array",
+          "description": "матриця 2×2 для (g_x, g_y) після виключення ω (доповнення Шура)"
+         },
+         "b": {
+          "type": "array",
+          "description": "вектор: χ²(g) = χ²_min + (g − g*)ᵀH(g − g*), Hg* = b"
+         },
+         "chi2_min": {
+          "type": "number"
+         },
+         "log_weight": {
+          "type": "number",
+          "description": "вага комбінації сторін за фіксованого g (ω проінтегровано), відносно найбільшої; не апостеріорна"
+         },
+         "rank": {
+          "type": "integer",
+          "description": "ранг H: 2 — обидві осі, 1 — лише одна комбінація g_x і g_y (лінійне обмеження), 0 — g не впливає"
+         },
+         "value": {
+          "type": [
+           "array",
+           "null"
+          ]
+         },
+         "se": {
+          "type": [
+           "array",
+           "null"
+          ]
+         },
+         "cov": {
+          "type": [
+           "array",
+           "null"
+          ]
+         }
+        }
+       },
+       "description": "К5: уся правдоподібність g цього знімка — кожна комбінація сторін (дзеркальні теж)"
+      },
+      "d_ref_mm": {
+       "type": "number",
+       "description": "К5: D, за якого збережено правдоподібність g (g бачить лише g/D)"
+      },
+      "d_source": {
+       "type": "string"
+      }
+     },
+     "description": "З3, І5, К5: оцінка g невідомого апарата в межах 0…1 з SE (рівномірне апріорне); determined: false — пари g не визначають (діапазон ротації за всіма такими g); components — уся правдоподібність g для накопичення по апарату (dentalceph device-g: добуток на сітці 0…1, одне D на апарат); unconstrained — ĝ без апріорного домінантної комбінації, для показу"
+    },
+    "g_prior": {
+     "type": "object",
+     "description": "Л5: апостеріорне g апарата (dentalceph device-g --write) як апріорне g знімка: used — чи взято; reason — чому ні (other_device, other_d, empty, conflict); n_images — скільки інших знімків апарата; self_excluded — скільки записів самого знімка виключено; conflict — власна 95 % область g знімка й апарата не перетинаються (тоді рівномірне)",
+     "properties": {
+      "used": {
+       "type": "boolean"
+      },
+      "conflict": {
+       "type": "boolean"
+      },
+      "reason": {
+       "enum": [
+        "other_device",
+        "other_d",
+        "empty",
+        "conflict"
+       ]
+      },
+      "n_images": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "self_excluded": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "device_key": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "file_sha256": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "source": {
+       "const": "device_grid"
+      },
+      "in_fit": {
+       "type": "boolean",
+       "description": "апріорне апарата брало участь і в детермінованій підгонці (g вільне на обох осях); false — лише в Монте-Карло (одна пара за правилом порівняння single_pair_omega ≠ tied)"
+      },
+      "mean": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "description": "середнє апріорного g апарата [g_x, g_y]"
+      },
+      "sd": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "description": "SD апріорного g апарата по осях"
+      },
+      "region95_share": {
+       "type": "number",
+       "description": "частка коробки [0, 1]², яку займає 95 % область апарата"
+      },
+      "own_region95_share": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "description": "частка коробки, яку займає 95 % область власної правдоподібності g знімка (1 — знімок про g нічого не каже)"
+      },
+      "log10_bayes_factor": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "description": "лише для звіту: log10 відношення ∫L·p_апарата / ∫L·U(0, 1) для власної правдоподібності g знімка (0 — знімок не розрізняє; від'ємне — апарат пояснює знімок гірше за рівномірне). Порогу немає (verify)"
+      }
+     },
+     "required": [
+      "used"
+     ]
+    }
+   }
+  },
+  "ear_rods": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "object",
+     "required": [
+      "shape",
+      "marks",
+      "central_ray_px",
+      "central_ray_source",
+      "aspect_y_over_x",
+      "aspect_used",
+      "notes"
+     ],
+     "description": "Мітки вушних олив (етап 2, крок 4): підгонки еліпсів (пікселі), ρ по осях (дальня / ближня), центральний промінь — центр подібності (Ж2), відношення кроків з кульок (Ж5), чи їх узято",
+     "properties": {
+      "shape": {
+       "enum": [
+        "ball",
+        "ring",
+        null
+       ]
+      },
+      "shapes": {
+       "type": "array",
+       "items": {
+        "enum": [
+         "ball",
+         "ring",
+         null
+        ]
+       },
+       "description": "форма кожної мітки (Р13: часто кільце в одній оливі й кулька в другій); розміри порівнюються лише в однакових"
+      },
+      "marks": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "required": [
+         "role",
+         "fitted"
+        ],
+        "properties": {
+         "role": {
+          "enum": [
+           "near",
+           "far",
+           "single",
+           "unordered",
+           null
+          ]
+         },
+         "shape": {
+          "enum": [
+           "ball",
+           "ring",
+           null
+          ],
+          "description": "форма цієї мітки (кулька, кільце; null — невідомо)"
+         },
+         "fitted": {
+          "type": "boolean"
+         },
+         "reason": {
+          "type": "string"
+         },
+         "n_points": {
+          "type": "integer"
+         },
+         "center_px": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         },
+         "diameter_px": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         },
+         "center_sd_px": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         },
+         "diameter_sd_px": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          }
+         },
+         "residual_sd_px": {
+          "type": "number"
+         },
+         "rotation_t": {
+          "type": [
+           "number",
+           "null"
+          ]
+         }
+        }
+       }
+      },
+      "rho": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "rho_sd": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "alignment": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "ball_inside_ring": {
+         "type": "boolean"
+        },
+        "centre_distance_px": {
+         "type": "number"
+        },
+        "ring_semi_axes_px": {
+         "type": "array",
+         "items": {
+          "type": "number"
+         },
+         "minItems": 2,
+         "maxItems": 2
+        }
+       },
+       "description": "кільце й кулька: критерій вирівнювання з патенту Trophy US 10,537,298 — центр зображення кульки всередині еліпса кільця (Р13); інакше null"
+      },
+      "central_ray_px": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "central_ray_sd_px": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number"
+       }
+      },
+      "central_ray_source": {
+       "enum": [
+        "ear_rod_mark",
+        "ear_rods_similarity",
+        null
+       ]
+      },
+      "central_ray_axes": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "enum": [
+         "similarity",
+         "middle",
+         "middle_widened",
+         "mark",
+         null
+        ]
+       },
+       "description": "як визначено промінь по осях x і y знімка: similarity — центр подібності, middle — середина двох центрів, що збігаються (розміри по осі не кажуть, де промінь), middle_widened — середина центрів, що розійшлися, з σ, розширеною на половину розходження (Р15), mark — центр єдиної мітки, null — розміри суперечать проєкції; правило кожної осі — і тоді, коли промінь з міток не взято (central_ray_px — null)"
+      },
+      "central_ray_widened_sd_px": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "number",
+        "minimum": 0
+       },
+       "minItems": 2,
+       "maxItems": 2,
+       "description": "Р15: доданок w по осях x і y, пікселі — половина розходження центрів; дисперсія середини по осі — σ² з підгонок + w² (0 — не розширено); null — ніде"
+      },
+      "central_ray_used": {
+       "type": "boolean"
+      },
+      "aspect_y_over_x": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "aspect_sd_rel": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "aspect_marks": {
+       "type": "integer"
+      },
+      "aspect_used": {
+       "type": "boolean"
+      },
+      "aspect_check": {
+       "type": [
+        "object",
+        "null"
+       ]
+      },
+      "residual_sd_px": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "dof": {
+       "type": [
+        "integer",
+        "null"
+       ]
+      },
+      "notes": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "measurements": {
+   "type": "object",
+   "additionalProperties": {
+    "$ref": "#/$defs/measurement"
+   }
+  },
+  "report_sections": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "title_uk",
+     "measurements"
+    ],
+    "properties": {
+     "title_uk": {
+      "type": "string"
+     },
+     "measurements": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "reference_3d": {
+   "type": "object",
+   "required": [
+    "fop",
+    "angles",
+    "frame",
+    "status",
+    "units",
+    "points_fop",
+    "hidden_points",
+    "incisor_axes"
+   ],
+   "properties": {
+    "status": {
+     "enum": [
+      "ok",
+      "missing",
+      "degenerate",
+      "hidden_uncertain_landmark",
+      "hidden_profile_side"
+     ]
+    },
+    "units": {
+     "enum": [
+      "mm",
+      "relative"
+     ]
+    },
+    "points_fop": {
+     "type": "object",
+     "additionalProperties": {
+      "$ref": "#/$defs/point"
+     }
+    },
+    "incisor_axes": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "required": [
+       "status"
+      ],
+      "properties": {
+       "status": {
+        "enum": [
+         "ok",
+         "hidden_uncertain_landmark",
+         "degenerate"
+        ]
+       },
+       "unit_vector_fop": {
+        "$ref": "#/$defs/point"
+       }
+      }
+     }
+    }
+   }
+  },
+  "interpretation": {
+   "type": "object",
+   "required": [
+    "z_threshold",
+    "z_threshold_confirmed",
+    "rules"
+   ]
+  },
+  "planner_limits": {
+   "type": "object",
+   "required": [
+    "rules"
+   ]
+  },
+  "uncertainty": {
+   "type": "object",
+   "required": [
+    "method",
+    "samples",
+    "seed",
+    "estimated",
+    "landmarks_without_sigma",
+    "units"
+   ],
+   "properties": {
+    "estimated": {
+     "type": "boolean"
+    },
+    "seed": {
+     "type": "integer"
+    },
+    "units": {
+     "enum": [
+      "mm",
+      "relative"
+     ]
+    },
+    "weighted_draws": {
+     "type": "object",
+     "description": "Л2, Л4: для точок з вагами вибірок (Ar з одним контуром) — скільки вибірок зроблено й лишено (вага > 0), ефективна кількість (Σw)²/Σw², раунди, частки вибірок з вагою 0, з другим Ar за Ba, із серединою за Ba, погано обумовлених, і чи дібрано до n; prior (М2) — P(видно задній контур) з апріорним положенням Ar і без нього"
+    },
+    "aspect_ratio_sd_rel": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "aspect_ratio_between": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "known": {
+       "type": "number"
+      },
+      "ear_rods": {
+       "type": "number"
+      },
+      "ear_rods_sd_rel": {
+       "type": "number"
+      }
+     },
+     "description": "Р14: відношення кроків відоме (теги, А1), кульки олив розходяться — у Монте-Карло відношення між відомим і кульками з їхньою σ"
+    },
+    "aspect_ratio_fixed_along": {
+     "type": [
+      "array",
+      "null"
+     ],
+     "items": {
+      "type": "number"
+     },
+     "description": "Етап 2, крок 5: напрямок (робоча система), уздовж якого масштаб виміряно лінійкою — непевне відношення кроків у Монте-Карло змінює крок поперек нього, а не крок рядків; null — без лінійки чи без непевного відношення"
+    },
+    "single_contour_range": {
+     "type": "object",
+     "required": [
+      "method",
+      "samples",
+      "seed",
+      "points",
+      "too_few_possible_draws"
+     ],
+     "properties": {
+      "method": {
+       "const": "monte_carlo_mixture_only"
+      },
+      "samples": {
+       "type": "integer"
+      },
+      "seed": {
+       "type": "integer"
+      },
+      "points": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "too_few_possible_draws": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "точки, для яких ефективна кількість вибірок суміші менша за min_samples: їх вилучено з суміші, виміри з ними — без діапазону (range95_reason: too_few_possible_draws)"
+      }
+     },
+     "description": "Аудит 17.11, P1-01: σ точок не задано, тож Монте-Карло точок не рахувався, але двоточкову суміш точок з одним контуром (Ж3) прогнано саму — для single_contour.range95 вимірів; точки — без шуму"
+    }
+   }
+  },
+  "assumptions": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "parameter",
+     "value",
+     "status"
+    ],
+    "properties": {
+     "status": {
+      "enum": [
+       "verify",
+       "confirm_by_clinician",
+       "assumed"
+      ]
+     }
+    }
+   }
+  },
+  "review": {
+   "type": "object",
+   "required": [
+    "status",
+    "declared_status",
+    "confirmed_landmarks",
+    "log"
+   ],
+   "properties": {
+    "status": {
+     "enum": [
+      "auto_unreviewed",
+      "partially_confirmed",
+      "confirmed"
+     ]
+    },
+    "log": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "not": {
+       "required": [
+        "at"
+       ]
+      }
+     },
+     "description": "Журнал перевірки з файлу точок — без часу дій (Р17): записи з часом (формати 1.0 / 1.1) пронумеровано за ним (seq), час прибрано"
+    }
+   }
+  },
+  "flags": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "messages_uk": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "disclaimer_uk": {
+   "type": "string",
+   "minLength": 20
+  },
+  "fop_teeth": {
+   "type": [
+    "object",
+    "null"
+   ]
+  },
+  "versions": {
+   "type": "object",
+   "required": [
+    "code",
+    "output_schema",
+    "input_format",
+    "landmarks",
+    "analyses",
+    "report",
+    "norms",
+    "rules",
+    "geometry",
+    "uncertainty",
+    "model",
+    "config_hash"
+   ]
+  }
+ },
+ "$defs": {
+  "point": {
+   "type": "array",
+   "items": {
+    "type": "number"
+   },
+   "minItems": 2,
+   "maxItems": 2
+  },
+  "coords": {
+   "type": "object",
+   "required": [
+    "mm"
+   ],
+   "properties": {
+    "mm": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/point"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "xy_relative": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/point"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   }
+  },
+  "landmark": {
+   "allOf": [
+    {
+     "$ref": "#/$defs/coords"
+    },
+    {
+     "type": "object",
+     "required": [
+      "px",
+      "source",
+      "status",
+      "confirmed_by_clinician",
+      "definition_verify"
+     ],
+     "properties": {
+      "px": {
+       "$ref": "#/$defs/point"
+      },
+      "pair": {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/coords"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "source": {
+       "type": "string"
+      },
+      "status": {
+       "enum": [
+        "ok",
+        "uncertain"
+       ]
+      },
+      "confidence": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "confirmed_by_clinician": {
+       "type": "boolean"
+      },
+      "definition_verify": {
+       "type": "boolean"
+      },
+      "contours": {
+       "enum": [
+        "two",
+        "coincident",
+        "single",
+        null
+       ],
+       "description": "Лише двобічні точки (И4): two — два контури (pair_px); coincident — контури збігаються (пара з d = 0); single — другого не видно; null — не вказано (прийнято single)"
+      }
+     }
+    }
+   ]
+  },
+  "interval": {
+   "oneOf": [
+    {
+     "type": "null"
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": "number"
+     },
+     "minItems": 2,
+     "maxItems": 2
+    }
+   ]
+  },
+  "measurement": {
+   "type": "object",
+   "required": [
+    "name_uk",
+    "analysis",
+    "group",
+    "unit",
+    "kind",
+    "value",
+    "status",
+    "missing_points",
+    "hidden_reason",
+    "flags",
+    "substitutions",
+    "points_used",
+    "definition_verify",
+    "open_question",
+    "uncertainty",
+    "norm",
+    "unconfirmed_points"
+   ],
+   "properties": {
+    "unit": {
+     "enum": [
+      "deg",
+      "mm",
+      "percent"
+     ]
+    },
+    "value": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "status": {
+     "enum": [
+      "ok",
+      "missing",
+      "degenerate",
+      "hidden_no_scale",
+      "hidden_uncertain_landmark",
+      "hidden_not_determined",
+      "hidden_profile_side"
+     ],
+     "description": "hidden_profile_side (аудит 17.11, P1-02) — точки суперечать вказаному боку профілю (позначка profile_side_contradicted): жоден вимір не показано"
+    },
+    "missing_points": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "flags": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "points_used": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "definition_verify": {
+     "type": "boolean"
+    },
+    "open_question": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "uncertainty": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "object",
+       "required": [
+        "status"
+       ],
+       "properties": {
+        "ci95": {
+         "$ref": "#/$defs/interval"
+        },
+        "status": {
+         "enum": [
+          "ok",
+          "unstable",
+          "not_estimated"
+         ]
+        },
+        "n_effective": {
+         "type": "number",
+         "description": "Л2, Л4: ефективна кількість зважених вибірок (Σw)²/Σw² серед дійсних; поріг min_samples — на неї"
+        }
+       }
+      }
+     ]
+    },
+    "norm": {
+     "type": "object",
+     "required": [
+      "set",
+      "selection",
+      "status",
+      "z",
+      "deviation",
+      "threshold",
+      "threshold_confirmed"
+     ],
+     "properties": {
+      "selection": {
+       "enum": [
+        "selected",
+        "needs_sex",
+        "needs_age",
+        "no_entry_for_patient",
+        "no_norm"
+       ]
+      },
+      "status": {
+       "enum": [
+        "normal",
+        "high",
+        "low",
+        "borderline",
+        "in_range",
+        "below_range",
+        "above_range",
+        "reference_only",
+        "not_compared"
+       ]
+      },
+      "z": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "z_range": {
+       "$ref": "#/$defs/interval"
+      },
+      "z_ci95": {
+       "$ref": "#/$defs/interval"
+      },
+      "deviation": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "deviation_range": {
+       "$ref": "#/$defs/interval"
+      },
+      "threshold_confirmed": {
+       "type": "boolean"
+      },
+      "population": {
+       "type": "object",
+       "required": [
+        "age_years",
+        "patient"
+       ],
+       "additionalProperties": false,
+       "properties": {
+        "age_years": {
+         "type": "array",
+         "minItems": 2,
+         "maxItems": 2,
+         "items": {
+          "type": [
+           "number",
+           "null"
+          ]
+         }
+        },
+        "patient": {
+         "enum": [
+          "inside",
+          "outside",
+          "age_unknown"
+         ]
+        }
+       },
+       "description": "Аудит 17.11, P1-03 (РЛ-1 а): вік популяції набору норм (population_age_years, [від, до] років, обидві межі включно) для запису без власних вікових меж і де щодо нього пацієнт. outside чи age_unknown — норму, відхилення й z показано, але статусу «норма / ↑ / ↓» немає: status reference_only, reason norm_population_mismatch / norm_population_age_unknown (коли статусу немає й з іншої причини — reason каже її, а це поле лишається)"
+      },
+      "reason": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "description": "Чому немає статусу чи порівняння: вибір запису (needs_sex, needs_age, no_entry_for_patient, no_norm), no_value, fallback_point, no_z_in_config, norm_magnification_unknown, treatment_target_without_sd, no_sd, threshold_not_set, причина «без інтерпретації» (mixed_dentition, metadata_conflict, film_photo_*, head_rotation_over_10_deg), norm_population_mismatch / norm_population_age_unknown (аудит 17.11, P1-03)"
+      },
+      "z_sides": {
+       "$ref": "#/$defs/interval",
+       "description": "Аудит 17.11, P1-01: найменше й найбільше z серед значень для обох боків одноконтурних точок виміру (single_contour.values) і кінців range95; боки дають різні статуси — status borderline"
+      }
+     }
+    },
+    "unconfirmed_points": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "value_if_other_side": {
+     "type": "number",
+     "description": "Значення, якби видимим був інший контур Ar: М1 (правило детермінованого боку не згодне з моделлю Л2; звітне value — за правилом К1), Н5 (P(іншого боку) ≥ поріг, позначка ar_side_ambiguous) або О2 (в) (бік вибрало апріорне з даних, ще не перевірене на пацієнтах клініки, позначка ar_side_prior_not_validated)"
+    },
+    "single_contour": {
+     "type": "object",
+     "required": [
+      "points",
+      "side",
+      "chosen",
+      "values",
+      "range95",
+      "range95_reason",
+      "reason"
+     ],
+     "additionalProperties": false,
+     "description": "Аудит 17.11, P1-01 (РЛ-2 а): вимір спирається на двобічну точку з одним контуром (не «контури збігаються», не невпевнену). value — з видимого контуру (чи з боку, який модуль вибрав: Ar за К1, апріорним чи позначкою Л6); позначки виміру — single_contour_side_unknown:<точка> / single_contour_side_chosen:<точка>. Незалежно від того, чи задано σ точок",
+     "properties": {
+      "points": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "minItems": 1,
+       "description": "двобічні точки з одним контуром, на які спирається вимір"
+      },
+      "side": {
+       "type": "object",
+       "additionalProperties": {
+        "enum": [
+         "unknown",
+         "chosen"
+        ]
+       },
+       "description": "для кожної точки: unknown — бік видимого контуру невідомий, значення — з нього самого; chosen — модуль вибрав бік (лише Ar і RP того самого контуру), значення — із серединою цього боку"
+      },
+      "chosen": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": {
+        "enum": [
+         "+",
+         "-"
+        ]
+       },
+       "description": "вибраний бік точок з side: chosen"
+      },
+      "values": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "object",
+        "required": [
+         "sides",
+         "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "sides": {
+          "type": "object",
+          "additionalProperties": {
+           "enum": [
+            "+",
+            "-"
+           ]
+          }
+         },
+         "value": {
+          "type": "number"
+         }
+        }
+       },
+       "description": "значення виміру для кожної комбінації боків його одноконтурних точок: «+» — середина = видимий контур − половина передбаченого подвоєння (doubling.<точка>.predicted_mm), «−» — плюс половина; для Ar — уздовж основи (doubling.Ar.sides.*.side), RP на видимому контурі Ar іде з боком Ar і окремо не перебирається; бік, який модель виключає (Л2: вага 0), не перелічено. Правда очікується біля ОДНОГО зі значень, а не між ними. null — значень немає (reason)"
+      },
+      "range95": {
+       "$ref": "#/$defs/interval",
+       "description": "коли Монте-Карло точок не рахувався (σ точок не задано), а ротацію оцінено: 95 % діапазон виміру від самої двоточкової суміші — бік, ротація, g, D, центральний промінь, h, природна асиметрія — без похибки точок (uncertainty.single_contour_range); є і тоді, коли values немає лише через кількість точок (too_many_single_contours); інакше null (з σ точок усе це — в uncertainty.ci95)"
+      },
+      "range95_reason": {
+       "enum": [
+        null,
+        "sigma_set",
+        "rotation_not_estimated",
+        "no_values",
+        "too_few_possible_draws",
+        "too_few_valid_draws",
+        "not_run"
+       ],
+       "description": "чому range95 немає (null — діапазон є): sigma_set — σ точок задано, тож бік уже в інтервалі виміру (uncertainty.ci95); rotation_not_estimated — ротацію не оцінено; no_values — значень боків немає (reason), їх подвоєння поза сумішшю; too_few_possible_draws — для точки виміру замало можливих вибірок суміші (ефективна кількість < min_samples; вимір не приховано, лише діапазону немає — uncertainty.single_contour_range.too_few_possible_draws); too_few_valid_draws — вимір вироджується в надто багатьох вибірках; not_run — суміш не проганялася (замало вибірок у конфігурації)"
+      },
+      "reason": {
+       "enum": [
+        null,
+        "rotation_not_estimated",
+        "no_scale",
+        "single_contour_doubling_not_modelled",
+        "doubling_not_predicted",
+        "too_many_single_contours",
+        "degenerate_for_both_sides"
+       ],
+       "description": "чому немає values"
+      }
+     }
+    }
+   }
+  }
+ }
+}

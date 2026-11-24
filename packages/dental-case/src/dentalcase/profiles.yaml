@@ -1,0 +1,29 @@
+# Build profiles (brief, section 10; decisions Г-3 and Р-3: `personal_research` with every module, the
+# architecture ready for `product`). The case builder refuses a module result of a module outside the active
+# profile and a face scan where the profile has none. What a profile may hold is checked by tests/test_profiles.py
+# against this file, models/registry.yaml and docs/decisions.md - not by agreement.
+version: 0.1.0
+profiles:
+  personal_research:
+    meaning: "every module, the owner's clinic, local only (decision Р-3)"
+    modules: [dental-seg, dental-ct, dental-ceph, dental-tmj-mri, dental-photo]
+    face_scan: true             # only in this profile and only locally (decision Р-6)
+    models: any_registered      # any model recorded in models/registry.yaml
+  product:
+    meaning: >-
+      only modules and weights whose licences allow it and for which models/registry.yaml records the data
+      owner's written permission (brief, section 10)
+    status: not_assembled       # what goes in is the user's decision; none recorded on 2026-11-25
+    modules: []
+    face_scan: false            # decision Р-6
+    models: []                  # registry ids, each with `decision: <id of an entry in docs/decisions.md>`
+# Modules that keep licence bookkeeping aimed at a product, so the user may put them into `product`.
+product_candidates:
+  dental-seg: "per-model licence bookkeeping, product vs research weights (docs/architecture.md, Licences)"
+  dental-ct: "per-model licence bookkeeping, product vs research weights (docs/architecture.md, Licences)"
+  dental-photo: "its own record of code, weight and dataset licences (packages/dental-photo/docs/licenses.md)"
+# Never in `product`, whatever is decided later without a new rule.
+never_in_product:
+  dental-ceph: "built with any datasets and tools, non-commercial ones included (docs/architecture.md, Dependency graph)"
+  dental-tmj-mri: "built with any datasets and tools, non-commercial ones included (docs/architecture.md, Dependency graph)"
+  dental-face: "the face scan stays in personal_research, local only (decision Р-6)"

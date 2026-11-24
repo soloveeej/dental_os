@@ -1,0 +1,139 @@
+"""The capability matrix (PLT-COMB-01): the machine file is the approved matrix, and every output says either which
+accepted results carry it or why it is not assessed. The platform computes no value of its own."""
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from dentalcase import capabilities, vocab
+
+from conftest import PACKAGE, problems_of, rebuild_outputs
+
+COLUMNS = ["intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan"]
+
+
+def _approved_rows() -> list[list[str]]:
+    text = (PACKAGE / "docs" / "phase0" / "step0b.md").read_text(encoding="utf-8")
+    section = text.split("## 6. Матриця можливостей", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in section.splitlines() if line.startswith("| ") and not line.startswith(("| Вихід", "| ---"))]
+    return [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
+
+
+def test_the_machine_matrix_is_the_approved_one():
+    """Each mark of the approved table (П needed, К improves, Н not available today, · not used) is in the file."""
+    for row, cells in zip(capabilities.matrix()["outputs"], _approved_rows(), strict=True):
+        marks = dict(zip(COLUMNS, cells[1:7], strict=True))
+        need = {m for m, c in marks.items() if c == "П" or (c.startswith("Н") and m in row["requires"])}
+        either = {m for m, c in marks.items() if c.startswith("П або")}
+        improves = {m for m, c in marks.items() if c.startswith("К")}
+        unavailable = {m for m, c in marks.items() if c.startswith("Н")}
+        assert set(row["requires"]) == need, row["id"]
+        assert {m for g in row.get("requires_any", []) for m in g} == either, row["id"]
+        assert set(row.get("improves", [])) | set(row.get("improvement_unavailable", {})) == improves | (
+            unavailable - set(row["requires"])), row["id"]
+        assert set(row.get("improvement_unavailable", {})) == unavailable - set(row["requires"]), row["id"]
+        if unavailable & set(row["requires"]):
+            assert "module_unavailable" in row, row["id"]
+
+
+def test_numbered_outputs_wait_for_the_clinicians_declarations():
+    """«Клінічні дані (вік, стадія прикусу) потрібні для всього, що має номери зубів» (step 0b, section 6)."""
+    numbered = {"crowns_gingiva_numbering", "roots_bone_canal_sinus_airway", "roots_bone_merged_with_crowns",
+                "teeth_inventory_across_modalities", "occlusion_values", "target_state_parameters",
+                "target_feasibility"}
+    rows = {r["id"]: r for r in capabilities.matrix()["outputs"]}
+    assert {i for i, r in rows.items() if r.get("needs_clinical") == ["dentition_stage", "age"]} == numbered
+
+
+def _by_id(d: dict) -> dict:
+    return {o["output_id"]: o for o in d["outputs"]}
+
+
+def test_each_reason_comes_from_the_check_that_failed(doc):
+    """One edit per reason, on the case with every modality."""
+    base = _by_id(doc)
+    assert base["crowns_gingiva_numbering"]["assessment"] == "available"
+    assert base["face_3d"] == {"output_id": "face_3d", "assessment": "not_assessed", "reason": "no_module",
+                               "codes": ["planned=dental-face"]}
+    assert base["roots_bone_merged_with_crowns"]["reason"] == "not_implemented_in_this_version"
+    assert base["occlusion_values"]["reason"] == "not_available_in_module_version"
+
+    d = copy.deepcopy(doc)
+    seg = next(r for r in d["module_results"] if r["kind"] == "scan_segmentation")
+    seg["refusal"] = {"codes": ["quality.flags=mixed_dentition_declared"]}
+    assert _by_id(rebuild_outputs(d))["crowns_gingiva_numbering"]["reason"] == "module_refused"
+
+    d = copy.deepcopy(doc)
+    next(r for r in d["module_results"] if r["kind"] == "photo_analysis")["review"] = "rejected"
+    assert _by_id(rebuild_outputs(d))["smile_face_frontal"]["reason"] == "rejected_by_clinician"
+
+    d = copy.deepcopy(doc)
+    d["clinical_input"]["dentition_stage"] = None
+    d["null_reasons"]["/clinical_input/dentition_stage"] = {"reason": "awaiting_clinician"}
+    out = _by_id(rebuild_outputs(d))
+    assert out["crowns_gingiva_numbering"]["reason"] == "awaiting_clinician"
+    assert out["roots_bone_canal_sinus_airway"]["reason"] == "awaiting_clinician"
+    assert out["ceph_profile_measurements"]["assessment"] == "available"       # no tooth numbers
+    assert problems_of(d) == []
+
+
+def test_a_refused_file_keeps_its_modality_from_being_shown(doc):
+    """A file the platform did not accept may be the newer result: nothing of that modality is shown."""
+    d = copy.deepcopy(doc)
+    i, r = next((i, r) for i, r in enumerate(d["module_results"]) if r["kind"] == "cbct_planner_lps")
+    r.update({k: None for k in ("kind", "format", "format_version", "module_version", "subject", "synthetic",
+                                "source_review_status", "review", "mode", "refusal", "module_blocks", "contents",
+                                "laterality")}, accepted=False, rejection={"code": "unknown_format"})
+    out = _by_id(rebuild_outputs(d))
+    assert out["roots_bone_canal_sinus_airway"]["reason"] == "result_not_accepted"
+    assert out["roots_bone_canal_sinus_airway"]["codes"] == [f"{r['result_id']}:unknown_format"]
+
+
+def test_the_strictest_source_sets_review_validation_and_mode():
+    d_review = capabilities._strictest_review(["confirmed", "unreviewed", "confirmed_with_changes"])
+    assert d_review == "unreviewed"
+    assert capabilities._strictest_validation(["validated_clinic", "not_validated"]) == "not_validated"
+
+
+def test_mode_is_clinical_only_when_every_source_says_so(doc):
+    out = _by_id(doc)
+    assert out["crowns_gingiva_numbering"]["mode"] == "research"      # dental-seg writes no mode: never clinical
+    assert "research_mode" in out["crowns_gingiva_numbering"]["notices"]
+
+
+@pytest.mark.parametrize("review,validation,mode,shown", [
+    ("confirmed", "validated_clinic", "clinical", True),
+    ("confirmed_with_changes", "validated_clinic", "clinical", True),
+    ("unreviewed", "validated_clinic", "clinical", False),
+    ("confirmed", "validated_public", "clinical", False),
+    ("confirmed", "not_validated", "clinical", False),
+    ("confirmed", "validated_clinic", "research", False),
+])
+def test_the_clinical_view_holds_only_validated_clinical_confirmed_findings(review, validation, mode, shown):
+    """Brief 5.5 and hazard PLT-H05: the clinical view is empty until a module is validated on the clinic's data,
+    runs in clinical mode and its finding is confirmed."""
+    o = {"output_id": "x", "assessment": "available", "sources": ["dental-ct:1"], "review": review,
+         "validation": validation, "mode": mode, "module_blocks": [], "notices": []}
+    assert (capabilities.clinical_view({"outputs": [o]}) == [o]) is shown
+
+
+def test_the_outputs_follow_the_matrix_order(doc):
+    assert [o["output_id"] for o in doc["outputs"]] == [r["id"] for r in capabilities.matrix()["outputs"]]
+    assert all(o["assessment"] in vocab.ASSESSMENTS for o in doc["outputs"])
+
+
+def test_contradictions_between_declarations_and_modules_are_found_not_resolved(tmp_path):
+    """The platform names a contradiction and shows neither side as the answer: the clinician decides."""
+    from dentalcase import synthetic
+
+    child = synthetic.make_case(tmp_path / "child", ("intraoral_scan", "cbct", "ceph"), clinical="child")
+    topics = sorted((c["topic"], tuple(c["sources"])) for c in child["contradictions"])
+    assert topics == [("age", ("clinical_input", "dental-ceph:1")), ("age", ("clinical_input", "dental-ct:1")),
+                      ("dentition_stage", ("clinical_input", "dental-seg:2"))]
+    assert all(c["resolved"] is False for c in child["contradictions"])
+    out = _by_id(child)
+    assert out["roots_bone_canal_sinus_airway"]["reason"] == "contradiction_unresolved"
+    assert out["ceph_profile_measurements"]["reason"] == "contradiction_unresolved"
+    adult = synthetic.make_case(tmp_path / "adult", ("intraoral_scan", "cbct", "ceph"))
+    assert adult["contradictions"] == []

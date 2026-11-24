@@ -1,0 +1,6 @@
+# Validation state of the modules (brief 5.5; requirement PLT-VAL-01). Every module and every version is
+# `not_validated` unless a record below says otherwise, and a record is added only by the user's entry in
+# docs/decisions.md that links a validation report. On 2026-11-25 there is none: all five modules are
+# not validated.
+version: 0.1.0
+records: []

@@ -1,0 +1,235 @@
+"""Assemble a case document from an intake manifest (requirements PLT-CASE-01…03, PLT-PROF-01).
+
+The manifest names the case, its studies and, for each study, the module output files and attachments that
+belong to it, and the clinician's declarations. Identity comes from the manifest (brief 4.3); its cross-checks
+come with phase 2 (PLT-ID-01). Paths are relative to the case folder and are names the intake made from the
+study key, the module and a number (`modules/cbct/dental-ct-1.json`, `attachments/face-scan-1.obj`): an export's
+own file name never enters the case document (privacy rule 4).
+
+`write(case_dir, doc)` keeps every earlier version: a new input is a new case version that names the previous
+one by its sha256, and a stored version is never overwritten (PLT-CASE-03). `changed_inputs(case_dir, doc)`
+names the files whose bytes no longer match the version that read them.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from functools import lru_cache
+from importlib import resources
+from pathlib import Path
+
+import yaml
+
+from . import __version__, adapters, capabilities, case, vocab
+
+MODULE_PATH = re.compile(r"^modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo))"
+                         r"-[0-9]{1,4}\.json$")
+ATTACHMENT_PATH = re.compile(r"^attachments/(?P<study>[a-z][a-z0-9_-]{0,63})-[0-9]{1,4}\.[a-z0-9]{1,8}"
+                             r"(\.[a-z0-9]{1,4})?$")
+MANIFEST_KEYS = {"case_id", "synthetic", "studies", "clinical_input"}
+STUDY_KEYS = {"study_key", "modality", "attachment_kind", "mandible_state", "face_scan_state", "results",
+              "attachments"}
+
+
+class ManifestError(ValueError):
+    pass
+
+
+def _text(name: str) -> str:
+    return resources.files("dentalcase").joinpath(name).read_text(encoding="utf-8")
+
+
+@lru_cache(maxsize=None)
+def validation_records() -> list[dict]:
+    return yaml.safe_load(_text("validation_records.yaml"))["records"]
+
+
+@lru_cache(maxsize=None)
+def glossary_version() -> str:
+    return str(yaml.safe_load(_text("glossary.yaml"))["version"])
+
+
+@lru_cache(maxsize=None)
+def profiles() -> dict:
+    return yaml.safe_load(_text("profiles.yaml"))
+
+
+def _check_manifest(m: dict, profile: str) -> None:
+    if profile not in vocab.PROFILES:
+        raise ManifestError(f"unknown profile {profile!r}")
+    if set(m) - MANIFEST_KEYS or not {"case_id", "synthetic", "studies"} <= set(m):
+        raise ManifestError(f"manifest keys must be {sorted(MANIFEST_KEYS)} (clinical_input optional)")
+    keys = [s["study_key"] for s in m["studies"]]
+    if len(keys) != len(set(keys)):
+        raise ManifestError("duplicate study keys")
+    for s in m["studies"]:
+        key = s["study_key"]
+        if set(s) - STUDY_KEYS:
+            raise ManifestError(f"study {key}: unknown keys {sorted(set(s) - STUDY_KEYS)}")
+        if s["modality"] not in vocab.MODALITIES + ("attachment",):
+            raise ManifestError(f"study {key}: unknown modality")
+        if s["modality"] == "face_scan" and not profiles()["profiles"][profile]["face_scan"]:
+            raise ManifestError(f"study {key}: the {profile} profile takes no face scan (decision Р-6)")
+        for r in s.get("results", []):
+            if r["module"] != vocab.MODULE_OF_MODALITY.get(s["modality"]):
+                raise ManifestError(f"study {key}: {r['module']} does not analyse {s['modality']}")
+            g = MODULE_PATH.match(r["path"])
+            if not g or g["study"] != key or g["module"] != r["module"]:
+                raise ManifestError(f"study {key}: a module file is named modules/{key}/{r['module']}-<n>.json "
+                                    "by the intake")
+        for p in s.get("attachments", []):
+            g = ATTACHMENT_PATH.match(p)
+            if not g or g["study"] != key:
+                raise ManifestError(f"study {key}: an attachment is named attachments/{key}-<n>.<ext> by the intake")
+
+
+def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
+    """The case document (version 1) for `manifest`, read from `case_dir`. Raises ManifestError for a manifest
+    the builder cannot take and CaseError if the result is not a valid case document (a bug of the builder)."""
+    _check_manifest(manifest, profile)
+    case_dir = Path(case_dir)
+    in_profile = set(profiles()["profiles"][profile]["modules"])
+    nulls: dict[str, dict] = {}
+    studies, results = [], []
+    counters: dict[str, int] = {}
+    for s in manifest["studies"]:
+        key = s["study_key"]
+        i_study = len(studies)
+        ids = []
+        for spec in s.get("results", []):
+            module = spec["module"]
+            counters[module] = counters.get(module, 0) + 1
+            rid = f"{module}:{counters[module]}"
+            read = adapters.read(module, case_dir / spec["path"])
+            if module not in in_profile:
+                read = adapters.Read(module, read.sha256, False,
+                                     rejection={"code": "module_not_in_profile", "codes": [f"profile={profile}"]})
+            i = len(results)
+            rec = {"result_id": rid, "study_key": key, "module": module, "path": spec["path"], "sha256": read.sha256,
+                   "accepted": read.accepted, "rejection": read.rejection}
+            if read.accepted:
+                rec.update(read.fields)
+                for name, why in read.nulls.items():
+                    nulls[f"/module_results/{i}/" + name.replace(".", "/")] = why
+                nulls[f"/module_results/{i}/rejection"] = {"reason": "not_applicable"}
+            else:
+                for name in adapters.RESULT_FIELDS:
+                    rec[name] = None
+                    nulls[f"/module_results/{i}/{name}"] = {"reason": "result_not_accepted",
+                                                            "codes": [read.rejection["code"]]}
+            results.append(rec)
+            ids.append(rid)
+        attachments = [{"path": p, "sha256": hashlib.sha256((case_dir / p).read_bytes()).hexdigest()}
+                       for p in s.get("attachments", [])]
+        modality = s["modality"]
+        studies.append({"study_key": key, "modality": modality,
+                        "attachment_kind": s.get("attachment_kind") if modality == "attachment" else None,
+                        "days_from_anchor": None,
+                        "mandible_state": s.get("mandible_state", "unknown"),
+                        "face_scan_state": s.get("face_scan_state", "unknown") if modality == "face_scan" else None,
+                        "result_ids": ids, "attachments": attachments})
+        if modality != "attachment":
+            nulls[f"/studies/{i_study}/attachment_kind"] = {"reason": "not_applicable"}
+        if modality != "face_scan":
+            nulls[f"/studies/{i_study}/face_scan_state"] = {"reason": "not_applicable"}
+        if modality in ("tmj_mri", "photo"):
+            # brief 4.4: these modules write no days_from_anchor today (tmj P2-06, photo P2-01)
+            nulls[f"/studies/{i_study}/days_from_anchor"] = {
+                "reason": "date_not_provided_by_module", "codes": ["tmj_P2-06" if modality == "tmj_mri" else "photo_P2-01"]}
+        else:
+            nulls[f"/studies/{i_study}/days_from_anchor"] = {"reason": "not_implemented_in_this_version",
+                                                             "codes": ["platform_phase=2"]}
+    clinical = manifest.get("clinical_input") or {}
+    clinical_input = {"dentition_stage": clinical.get("dentition_stage"),
+                      "age_at_study": dict(clinical.get("age_at_study") or {}),
+                      "sex": clinical.get("sex")}
+    for k in clinical_input["age_at_study"]:
+        if k not in {s["study_key"] for s in studies}:
+            raise ManifestError(f"age_at_study names a study the manifest lacks: {k}")
+    if clinical_input["dentition_stage"] is None:
+        nulls["/clinical_input/dentition_stage"] = {"reason": "awaiting_clinician"}
+    if clinical_input["sex"] is None:
+        nulls["/clinical_input/sex"] = {"reason": "awaiting_clinician"}
+    validation_of, validation = {}, []
+    for module, version in sorted({(r["module"], r["module_version"] or "unknown") for r in results if r["accepted"]}):
+        rec = next((v for v in validation_records() if v["module"] == module and v["module_version"] == version), None)
+        state = rec["state"] if rec else "not_validated"
+        validation_of[(module, version)] = state
+        validation.append({"module": module, "module_version": version, "state": state,
+                           **({"record": rec["record"]} if rec else {})})
+    doc = {
+        "schema": vocab.SCHEMA, "schema_version": vocab.SCHEMA_VERSION,
+        "intended_use": "Research use only - not for clinical decision-making",
+        "case_id": manifest["case_id"], "case_version": 1, "previous_version_sha256": None,
+        "synthetic": bool(manifest["synthetic"]),
+        "studies": studies, "module_results": results, "clinical_input": clinical_input,
+        "outputs": [], "contradictions": [],
+        "frames": None, "transforms": None, "review": None,
+        "validation": validation,
+        "provenance": {"software": {"name": "dental-case", "version": __version__},
+                       "profile": profile,
+                       "profiles_sha256": adapters.data_sha256("profiles.yaml"),
+                       "capabilities_sha256": adapters.data_sha256("capabilities.yaml"),
+                       "status_map_sha256": adapters.data_sha256("status_map.yaml"),
+                       "validation_records_sha256": adapters.data_sha256("validation_records.yaml"),
+                       "glossary_version": glossary_version()},
+        "null_reasons": {},
+    }
+    nulls["/previous_version_sha256"] = {"reason": "not_applicable"}
+    nulls["/frames"] = {"reason": "not_implemented_in_this_version", "codes": ["platform_phase=2"]}
+    nulls["/transforms"] = {"reason": "not_implemented_in_this_version", "codes": ["platform_phase=2"]}
+    nulls["/review"] = {"reason": "not_implemented_in_this_version", "codes": ["platform_phase=3"]}
+    doc["contradictions"] = capabilities.contradictions(doc)
+    doc["outputs"] = capabilities.assess(doc, validation_of)
+    doc["null_reasons"] = dict(sorted(nulls.items()))
+    return case.validate(doc)
+
+
+def _content(doc: dict) -> dict:
+    """The document without its version fields: two versions with the same content are the same version."""
+    out = {k: v for k, v in doc.items() if k not in ("case_version", "previous_version_sha256", "null_reasons")}
+    out["null_reasons"] = {k: v for k, v in doc["null_reasons"].items() if k != "/previous_version_sha256"}
+    return out
+
+
+def write(case_dir, doc: dict) -> dict:
+    """Store `doc` as the case's current version and return what is stored. If its content equals the current
+    version, nothing changes; otherwise the current one is kept as versions/<sha256>.json and `doc` becomes the
+    next version, naming it."""
+    case_dir = Path(case_dir)
+    current = case_dir / "case.json"
+    if current.exists():
+        old = case.load(current)
+        if old["case_id"] != doc["case_id"]:
+            raise case.CaseError(["the folder holds another case"])
+        if _content(old) == _content(doc):
+            return old
+        digest = case.case_sha256(old)
+        keep = case_dir / "versions" / f"{digest}.json"
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        if keep.exists():
+            if hashlib.sha256(keep.read_bytes()).hexdigest() != digest:
+                raise RuntimeError("a stored case version differs from its name: refusing to overwrite it")
+        else:
+            keep.write_bytes(case.canonical_bytes(old))
+        doc = dict(doc)
+        doc["case_version"] = old["case_version"] + 1
+        doc["previous_version_sha256"] = digest
+        doc["null_reasons"] = {k: v for k, v in doc["null_reasons"].items() if k != "/previous_version_sha256"}
+    case.validate(doc)
+    current.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return doc
+
+
+def changed_inputs(case_dir, doc: dict) -> list[str]:
+    """Paths of the case folder whose bytes differ from what this version read (or that are gone)."""
+    case_dir = Path(case_dir)
+    recorded = [(r["path"], r["sha256"]) for r in doc["module_results"]]
+    recorded += [(a["path"], a["sha256"]) for s in doc["studies"] for a in s["attachments"]]
+    changed = []
+    for path, digest in recorded:
+        f = case_dir / path
+        if not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != digest:
+            changed.append(path)
+    return changed

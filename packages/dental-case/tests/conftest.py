@@ -1,0 +1,49 @@
+"""Shared helpers of the dental-case tests. Every module output used here is a fixture made by the module itself
+(scripts/make_module_fixtures.py; tests/data/modules/fixtures.json says how)."""
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from dentalcase import build, case, synthetic
+
+DATA = Path(__file__).parent / "data"
+MODULE_FIXTURES = DATA / "modules"
+PACKAGE = Path(__file__).resolve().parents[1]
+REPO = PACKAGE.parents[1]
+
+
+def fixtures_index() -> list[dict]:
+    return json.loads((MODULE_FIXTURES / "fixtures.json").read_text(encoding="utf-8"))["files"]
+
+
+@pytest.fixture(scope="session")
+def full_case(tmp_path_factory) -> dict:
+    """The case with every modality and the default variant, built once (read-only: tests copy it)."""
+    return synthetic.make_case(tmp_path_factory.mktemp("full"), synthetic.vocab.MODALITIES)
+
+
+@pytest.fixture
+def doc(full_case) -> dict:
+    return copy.deepcopy(full_case)
+
+
+def problems_of(d: dict) -> list[str]:
+    return case.problems(d)
+
+
+def rebuild_outputs(d: dict) -> dict:
+    """Recompute contradictions and outputs of an edited document (as the builder does)."""
+    from dentalcase import capabilities
+
+    validation_of = {(v["module"], v["module_version"]): v["state"] for v in d["validation"]}
+    d["contradictions"] = capabilities.contradictions(d)
+    d["outputs"] = capabilities.assess(d, validation_of)
+    return d
+
+
+__all__ = ["DATA", "MODULE_FIXTURES", "PACKAGE", "REPO", "build", "fixtures_index", "problems_of",
+           "rebuild_outputs"]

@@ -1,0 +1,1184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.treatment-planning-os.invalid/photo-analysis/1.1.0/result.schema.json",
+  "title": "PhotoAnalysisResult",
+  "description": "Dental photo analysis result for one case and one timepoint. Clinician decision support: every value carries confidence and evidence; unit 'mm' requires a calibration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "analysis_id",
+    "revision",
+    "case_id",
+    "timepoint",
+    "created_at",
+    "status",
+    "model_versions",
+    "conventions",
+    "images",
+    "protocol",
+    "calibrations",
+    "parameters",
+    "planner_inputs",
+    "warnings",
+    "contradictions",
+    "needs_review",
+    "doctor_review"
+  ],
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^1[.][0-9]+[.][0-9]+$"},
+    "analysis_id": {"$ref": "#/$defs/Uuid"},
+    "revision": {"type": "integer", "minimum": 1, "description": "Increments after each doctor review or partial re-run."},
+    "case_id": {"$ref": "#/$defs/Id"},
+    "timepoint": {"$ref": "#/$defs/Timepoint"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "status": {"enum": ["completed", "partial", "failed"]},
+    "pipeline_version": {"type": "string"},
+    "model_versions": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ModelVersion"}},
+    "patient_context": {"$ref": "#/$defs/PatientContext"},
+    "conventions": {"$ref": "#/$defs/Conventions"},
+    "images": {"type": "array", "items": {"$ref": "#/$defs/ImageResult"}},
+    "protocol": {"$ref": "#/$defs/ProtocolCompleteness"},
+    "calibrations": {"type": "array", "items": {"$ref": "#/$defs/Calibration"}},
+    "registrations": {"type": "array", "items": {"$ref": "#/$defs/Registration"}},
+    "parameters": {"type": "array", "items": {"$ref": "#/$defs/Parameter"}},
+    "planner_inputs": {"type": "array", "items": {"$ref": "#/$defs/PlannerInput"}},
+    "warnings": {"type": "array", "items": {"$ref": "#/$defs/Issue"}},
+    "contradictions": {"type": "array", "items": {"$ref": "#/$defs/Contradiction"}},
+    "needs_review": {"$ref": "#/$defs/NeedsReview"},
+    "doctor_review": {"$ref": "#/$defs/DoctorReview"},
+    "overlays": {"type": "array", "items": {"$ref": "#/$defs/Overlay"}},
+    "summary": {"$ref": "#/$defs/Summary"},
+    "audit": {"$ref": "#/$defs/Audit"}
+  },
+  "$defs": {
+    "Id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
+    "Uuid": {"type": "string", "format": "uuid"},
+    "Sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "Code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$"},
+    "Probability": {"type": "number", "minimum": 0, "maximum": 1},
+    "Unit": {"enum": ["px", "mm", "deg", "ratio", "category"]},
+    "Fdi": {
+      "type": "integer",
+      "description": "ISO 3950 (FDI). Permanent 11-48, primary 51-85. Prosthetic constructions (code 99 in the scan pipeline) are segments of class 'prosthesis' without FDI.",
+      "enum": [
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        51,
+        52,
+        53,
+        54,
+        55,
+        61,
+        62,
+        63,
+        64,
+        65,
+        71,
+        72,
+        73,
+        74,
+        75,
+        81,
+        82,
+        83,
+        84,
+        85
+      ]
+    },
+    "ViewType": {
+      "enum": [
+        "eo_frontal_rest",
+        "eo_frontal_lips_apart",
+        "eo_frontal_smile",
+        "eo_smile_closeup",
+        "eo_oblique_smile",
+        "eo_profile_rest",
+        "eo_profile_smile",
+        "io_frontal_occlusion",
+        "io_frontal_open",
+        "io_buccal",
+        "io_occlusal",
+        "io_overjet",
+        "other_dental",
+        "non_dental",
+        "unknown"
+      ]
+    },
+    "ViewSlot": {"type": "string", "pattern": "^(eo|io)_[a-z_]+(:(right|left|upper|lower))?$"},
+    "Side": {"enum": ["right", "left", "none", "undetermined"]},
+    "Arch": {"enum": ["upper", "lower", "both", "none", "undetermined"]},
+    "UsageGroup": {
+      "enum": [
+        "face_frontal",
+        "smile",
+        "midline",
+        "gingival",
+        "profile",
+        "occlusion_right",
+        "occlusion_left",
+        "occlusal_upper",
+        "occlusal_lower",
+        "tissue_status",
+        "shade"
+      ]
+    },
+    "Matrix3x3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}
+    },
+    "Vec3": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}},
+    "BBox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": {"type": "number", "minimum": 0},
+        "y": {"type": "number", "minimum": 0},
+        "w": {"type": "number", "exclusiveMinimum": 0},
+        "h": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "Timepoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "index"],
+      "properties": {
+        "kind": {"enum": ["initial", "progress", "final", "retention"]},
+        "index": {"type": "integer", "minimum": 0, "description": "0 for initial; 1..n for progress timepoints."},
+        "scan_visit": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Scan visit number of the same patient ID (upper, upper2, ...)."
+        },
+        "days_from_first_scan": {"type": ["integer", "null"]}
+      }
+    },
+    "ModelVersion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["component", "name", "version"],
+      "properties": {
+        "component": {"type": "string"},
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "weights_sha256": {"$ref": "#/$defs/Sha256"},
+        "license": {"type": "string"},
+        "runtime": {"enum": ["onnxruntime", "torchscript", "pytorch", "mediapipe", "rules"]}
+      }
+    },
+    "PatientContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "age_years": {"type": "number", "minimum": 0, "maximum": 120},
+        "sex": {"enum": ["female", "male", "unspecified"]},
+        "norm_profile_id": {"type": "string"},
+        "dentition": {"enum": ["primary", "mixed", "permanent", "unknown"]},
+        "has_stl": {"type": "boolean"},
+        "has_cbct": {"type": "boolean"},
+        "scan_refs": {"anyOf": [{"$ref": "#/$defs/ScanRefs"}, {"type": "null"}]},
+        "aesthetic_priorities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/AestheticPriority"},
+          "description": "Structured at intake from the patient's complaints; the complaint text itself stays in the case record and is not part of the result."
+        }
+      }
+    },
+    "Conventions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tooth_numbering",
+        "image_origin",
+        "lateral_sign",
+        "patient_frame",
+        "sagittal_sign",
+        "vertical_sign",
+        "angle_sign"
+      ],
+      "properties": {
+        "tooth_numbering": {"const": "FDI"},
+        "image_origin": {"const": "top_left_px"},
+        "lateral_sign": {"const": "positive_toward_patient_right"},
+        "patient_frame": {"const": "RAS"},
+        "frontal_display": {"const": "patient_right_on_image_left"},
+        "occlusal_upper": {"enum": ["incisors_top", "incisors_bottom"]},
+        "occlusal_lower": {"enum": ["incisors_top", "incisors_bottom"]},
+        "sagittal_sign": {"const": "positive_anterior"},
+        "vertical_sign": {"const": "positive_superior"},
+        "angle_sign": {
+          "const": "right_hand_about_patient_ras_axes",
+          "description": "Occlusal and commissure cant: positive = patient's right side lower. Midline angulation: positive = gingival end toward the patient's right. Parameter-specific signs: catalog field sign_definition."
+        }
+      }
+    },
+    "QualityIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "confidence", "affects"],
+      "properties": {
+        "code": {"$ref": "#/$defs/Code"},
+        "severity": {"enum": ["minor", "major", "blocking"]},
+        "confidence": {"$ref": "#/$defs/Probability"},
+        "measured_value": {"type": ["number", "null"]},
+        "threshold": {"type": ["number", "null"]},
+        "region": {"anyOf": [{"$ref": "#/$defs/BBox"}, {"type": "null"}]},
+        "affects": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/UsageGroup"}}
+      }
+    },
+    "RetakeAdvice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message_key", "text"],
+      "properties": {
+        "code": {"$ref": "#/$defs/Code"},
+        "message_key": {"type": "string", "pattern": "^[a-z0-9_.]+$"},
+        "params": {"type": "object", "additionalProperties": {"type": ["string", "number"]}},
+        "text": {"type": "string", "minLength": 1}
+      }
+    },
+    "Landmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "x", "y", "confidence", "visibility", "source"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "confidence": {"$ref": "#/$defs/Probability"},
+        "visibility": {"enum": ["visible", "occluded", "estimated"]},
+        "sigma_px": {"type": "number", "minimum": 0},
+        "source": {"enum": ["model", "mediapipe", "doctor"]},
+        "component": {"type": "string"}
+      }
+    },
+    "Polygon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "points"],
+      "properties": {
+        "type": {"const": "polygon"},
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "items": {"type": "array", "prefixItems": [{"type": "number"}, {"type": "number"}], "minItems": 2, "maxItems": 2}
+        }
+      }
+    },
+    "MaskRle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "size", "counts"],
+      "properties": {
+        "type": {"const": "rle"},
+        "size": {
+          "type": "array",
+          "prefixItems": [{"type": "integer", "minimum": 1}, {"type": "integer", "minimum": 1}],
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[height, width]"
+        },
+        "counts": {"type": "string", "description": "COCO compressed RLE."}
+      }
+    },
+    "Segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["segment_id", "class", "confidence", "bbox", "geometry"],
+      "properties": {
+        "segment_id": {"$ref": "#/$defs/Id"},
+        "class": {
+          "enum": [
+            "tooth",
+            "teeth_region",
+            "prosthesis",
+            "gingiva",
+            "lip_upper",
+            "lip_lower",
+            "oral_dark_space",
+            "tongue",
+            "retractor",
+            "mirror_edge",
+            "finger",
+            "saliva",
+            "appliance"
+          ]
+        },
+        "fdi": {"anyOf": [{"$ref": "#/$defs/Fdi"}, {"type": "null"}]},
+        "fdi_confidence": {"anyOf": [{"$ref": "#/$defs/Probability"}, {"type": "null"}]},
+        "confidence": {"$ref": "#/$defs/Probability"},
+        "bbox": {"$ref": "#/$defs/BBox"},
+        "area_px": {"type": "number", "minimum": 0},
+        "geometry": {"oneOf": [{"$ref": "#/$defs/Polygon"}, {"$ref": "#/$defs/MaskRle"}]},
+        "source": {"enum": ["model", "doctor"]}
+      },
+      "if": {"properties": {"class": {"const": "tooth"}}, "required": ["class"]},
+      "then": {"required": ["fdi"]},
+      "else": {"properties": {"fdi": {"type": "null"}, "fdi_confidence": {"type": "null"}}}
+    },
+    "ImageResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image_id",
+        "status",
+        "sha256_original",
+        "view_type",
+        "view_confidence",
+        "side",
+        "arch",
+        "parity",
+        "flip_applied",
+        "orientation_applied",
+        "normalization",
+        "quality",
+        "landmarks",
+        "segments"
+      ],
+      "properties": {
+        "image_id": {"$ref": "#/$defs/Id"},
+        "status": {"enum": ["analyzed", "qc_rejected", "duplicate", "excluded_by_doctor", "unsupported"]},
+        "sha256_original": {"$ref": "#/$defs/Sha256"},
+        "days_from_first_scan": {"type": ["integer", "null"]},
+        "view_type": {"$ref": "#/$defs/ViewType"},
+        "view_confidence": {"$ref": "#/$defs/Probability"},
+        "view_source": {"enum": ["model", "doctor", "assistant"], "description": "Who named the view: the view model, the doctor, or the assistant at upload (waits for the doctor's confirmation in the review)."},
+        "side": {"$ref": "#/$defs/Side"},
+        "arch": {"$ref": "#/$defs/Arch"},
+        "parity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "confidence", "evidence"],
+          "properties": {
+            "value": {"enum": ["direct", "mirrored", "undetermined"]},
+            "confidence": {"$ref": "#/$defs/Probability"},
+            "evidence": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "mirror_artifacts",
+                  "case_consistency",
+                  "frontal_match",
+                  "stl_match",
+                  "stl_incisal_pattern",
+                  "session_face_consistency",
+                  "in_frame_text",
+                  "uploader_prior",
+                  "doctor"
+                ]
+              }
+            },
+            "threshold": {
+              "$ref": "#/$defs/Probability",
+              "description": "Posterior required for a model decision (direct or mirrored); the same threshold in both directions."
+            }
+          }
+        },
+        "flip_applied": {"type": "boolean"},
+        "orientation_applied": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["exif_orientation", "rotation_deg", "source"],
+          "properties": {
+            "exif_orientation": {"type": ["integer", "null"], "minimum": 1, "maximum": 8},
+            "rotation_deg": {"enum": [0, 90, 180, 270]},
+            "source": {"enum": ["exif", "model", "doctor", "none"]}
+          }
+        },
+        "normalization": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["width", "height", "color_space", "transform_original_to_normalized", "gps_removed"],
+          "properties": {
+            "width": {"type": "integer", "minimum": 1},
+            "height": {"type": "integer", "minimum": 1},
+            "color_space": {"const": "sRGB"},
+            "icc_source": {"type": ["string", "null"]},
+            "transform_original_to_normalized": {"$ref": "#/$defs/Matrix3x3"},
+            "gps_removed": {"const": true}
+          }
+        },
+        "camera": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "device_class": {"enum": ["dslr_mirrorless", "smartphone", "intraoral_camera", "unknown"]},
+            "make": {"type": ["string", "null"]},
+            "model": {"type": ["string", "null"]},
+            "focal_length_mm": {"type": ["number", "null"]},
+            "focal_length_35mm": {"type": ["number", "null"]},
+            "f_px": {"type": ["number", "null"]},
+            "intrinsics_source": {"enum": ["exif", "registration", "prior", "none"]}
+          }
+        },
+        "quality": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["score", "grade", "issues", "retake_advice", "usable_for"],
+          "properties": {
+            "score": {"$ref": "#/$defs/Probability"},
+            "grade": {"enum": ["good", "acceptable", "poor", "unusable"]},
+            "issues": {"type": "array", "items": {"$ref": "#/$defs/QualityIssue"}},
+            "retake_advice": {"type": "array", "items": {"$ref": "#/$defs/RetakeAdvice"}},
+            "usable_for": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/UsageGroup"}}
+          }
+        },
+        "duplicate_of": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+        "duplicate_relation": {"enum": ["identical", "near_duplicate", "mirror_of", null]},
+        "landmarks": {"type": "array", "items": {"$ref": "#/$defs/Landmark"}},
+        "segments": {"type": "array", "items": {"$ref": "#/$defs/Segment"}},
+        "head_pose": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["yaw_deg", "pitch_deg", "roll_deg", "source"],
+              "properties": {
+                "yaw_deg": {"type": "number"},
+                "pitch_deg": {"type": "number"},
+                "roll_deg": {"type": "number"},
+                "sigma_deg": {"type": ["number", "null"], "minimum": 0},
+                "source": {"enum": ["mediapipe", "model", "registration"]}
+              }
+            },
+            {"type": "null"}
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"parity": {"properties": {"value": {"const": "undetermined"}}}}},
+          "then": {"properties": {"flip_applied": {"const": false}}}
+        },
+        {
+          "if": {"properties": {"status": {"const": "duplicate"}}, "required": ["status"]},
+          "then": {"required": ["duplicate_of"], "properties": {"duplicate_of": {"$ref": "#/$defs/Id"}}}
+        },
+        {
+          "if": {"properties": {"quality": {"properties": {"grade": {"const": "unusable"}}}}},
+          "then": {"properties": {"quality": {"properties": {"usable_for": {"maxItems": 0}}}}}
+        }
+      ]
+    },
+    "ProtocolCompleteness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol_id", "slots", "missing", "complete"],
+      "properties": {
+        "protocol_id": {"type": "string"},
+        "slots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slot", "required", "status", "image_ids"],
+            "properties": {
+              "slot": {"$ref": "#/$defs/ViewSlot"},
+              "required": {"type": "boolean"},
+              "status": {"enum": ["present", "missing", "duplicate", "ambiguous"]},
+              "image_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}},
+              "selected_image_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]}
+            }
+          }
+        },
+        "missing": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/ViewSlot"}},
+        "extra_image_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}},
+        "complete": {"type": "boolean"}
+      },
+      "if": {"properties": {"complete": {"const": true}}, "required": ["complete"]},
+      "then": {"properties": {"missing": {"maxItems": 0}}}
+    },
+    "Calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["calibration_id", "image_id", "kind", "rel_uncertainty", "valid_region", "status"],
+      "properties": {
+        "calibration_id": {"$ref": "#/$defs/Id"},
+        "image_id": {"$ref": "#/$defs/Id"},
+        "kind": {"enum": ["stl_tooth_scale", "scale_transfer", "in_frame_reference", "stl_registration"]},
+        "scale_mm_per_px": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "rel_uncertainty": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Predicted 1-sigma relative scale uncertainty. Acceptance gates (section 11) test the empirical error against a reference, not this value."
+        },
+        "valid_region": {
+          "enum": ["incisor_plane", "dental_arch", "marker_plane"],
+          "description": "incisor_plane: frontal views (smile, lips apart, IO frontal), within +-15 mm in depth of the labial surfaces of 11/21. Not valid on buccal or occlusal views. scale_transfer keeps the incisor plane of its target image."
+        },
+        "reference": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fdi": {"type": "array", "items": {"$ref": "#/$defs/Fdi"}},
+            "stl_width_mm": {
+              "type": ["number", "null"],
+              "description": "Width of 11/21 from the STL, projected onto the frontal plane of the arch."
+            },
+            "photo_width_px": {"type": ["number", "null"]},
+            "source_calibration_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+            "transfer_landmarks": {"type": "array", "items": {"type": "string"}},
+            "marker_size_mm": {"type": ["number", "null"]},
+            "width_landmarks": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "Contact points that bound the visible widths, e.g. cp_12_11, cp_11_21, cp_21_22."
+            },
+            "q5": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["photo_day", "scan_day", "max_date_gap_days", "same_timepoint_by_doctor"],
+              "description": "L1 only: what the Q5 condition (doctor's decision of 30.10.2026) was decided on - photo and scan days, the date limit, the doctor's confirmation of one time point.",
+              "properties": {
+                "photo_day": {"type": ["integer", "null"]},
+                "scan_day": {"type": "integer"},
+                "max_date_gap_days": {"type": "integer", "minimum": 0},
+                "same_timepoint_by_doctor": {"type": "boolean"}
+              }
+            }
+          }
+        },
+        "registration_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+        "status": {"enum": ["ok", "poor", "failed"]},
+        "failure_reasons": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+          "description": "Why the calibration is not usable (e.g. photo_date_gap, treatment_between, widths_inconsistent); empty when ok."
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "stl_registration"}}, "required": ["kind"]},
+          "then": {"required": ["registration_id"], "properties": {"registration_id": {"$ref": "#/$defs/Id"}}},
+          "else": {"required": ["scale_mm_per_px", "reference"], "properties": {"scale_mm_per_px": {"type": "number"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "scale_transfer"}}, "required": ["kind"]},
+          "then": {
+            "properties": {
+              "reference": {
+                "required": ["source_calibration_id", "transfer_landmarks"],
+                "properties": {"source_calibration_id": {"$ref": "#/$defs/Id"}}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Registration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["registration_id", "image_id", "method", "status", "frame", "metrics"],
+      "properties": {
+        "registration_id": {"$ref": "#/$defs/Id"},
+        "image_id": {"$ref": "#/$defs/Id"},
+        "method": {"enum": ["pnp_ransac", "pnp_diffrender"]},
+        "status": {"enum": ["ok", "poor", "failed"]},
+        "frame": {"const": "planner_scan_frame"},
+        "camera": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["K", "R", "t"],
+          "properties": {"K": {"$ref": "#/$defs/Matrix3x3"}, "R": {"$ref": "#/$defs/Matrix3x3"}, "t": {"$ref": "#/$defs/Vec3"}}
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mean_tooth_iou", "reprojection_rmse_px", "n_teeth"],
+          "properties": {
+            "mean_tooth_iou": {"$ref": "#/$defs/Probability"},
+            "reprojection_rmse_px": {"type": "number", "minimum": 0},
+            "n_teeth": {"type": "integer", "minimum": 0}
+          }
+        },
+        "lower_jaw_delta": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["rotation_deg", "translation_mm"],
+              "properties": {"rotation_deg": {"type": "number"}, "translation_mm": {"type": "number"}}
+            },
+            {"type": "null"}
+          ]
+        }
+      },
+      "if": {"properties": {"status": {"const": "ok"}}, "required": ["status"]},
+      "then": {"required": ["camera"]}
+    },
+    "NormRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "unit", "source_id", "verified"],
+      "properties": {
+        "kind": {"enum": ["interval", "categorical"]},
+        "low": {"type": ["number", "null"]},
+        "high": {"type": ["number", "null"]},
+        "categories": {"type": "array", "items": {"type": "string"}},
+        "unit": {"$ref": "#/$defs/Unit"},
+        "norm_profile_id": {"type": "string"},
+        "source_id": {"type": "string", "description": "Key in the norms/sources catalog (author, year, DOI)."},
+        "verified": {"type": "boolean", "description": "true only after a clinician checked the value against the primary source."},
+        "note_key": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"kind": {"const": "interval"}}, "required": ["kind"]},
+          "then": {"required": ["low", "high"]}
+        },
+        {
+          "if": {"properties": {"kind": {"const": "categorical"}}, "required": ["kind"]},
+          "then": {"required": ["categories"], "properties": {"categories": {"minItems": 1}, "unit": {"const": "category"}}}
+        }
+      ]
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["landmarks", "segments", "parameters"],
+      "properties": {
+        "landmarks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image_id", "name"],
+            "properties": {"image_id": {"$ref": "#/$defs/Id"}, "name": {"type": "string"}}
+          }
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["image_id", "segment_id"],
+            "properties": {"image_id": {"$ref": "#/$defs/Id"}, "segment_id": {"$ref": "#/$defs/Id"}}
+          }
+        },
+        "parameters": {"type": "array", "items": {"$ref": "#/$defs/Id"}}
+      }
+    },
+    "Parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parameter_id",
+        "key",
+        "status",
+        "value",
+        "unit",
+        "confidence",
+        "reliability_class",
+        "method",
+        "evidence",
+        "source_image_ids",
+        "flag"
+      ],
+      "properties": {
+        "parameter_id": {"$ref": "#/$defs/Id"},
+        "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*([.][a-z0-9_]+)+$"},
+        "laterality": {"enum": ["right", "left", "bilateral", "none"]},
+        "fdi": {"anyOf": [{"$ref": "#/$defs/Fdi"}, {"type": "null"}]},
+        "status": {"enum": ["determined", "undetermined", "not_applicable"]},
+        "value": {"type": ["number", "string", "boolean", "null"]},
+        "unit": {"$ref": "#/$defs/Unit"},
+        "value_px": {
+          "type": ["number", "null"],
+          "description": "Uncalibrated distance in px, kept for audit when unit is mm or ratio."
+        },
+        "value_ci95": {
+          "anyOf": [
+            {"type": "array", "prefixItems": [{"type": "number"}, {"type": "number"}], "minItems": 2, "maxItems": 2},
+            {"type": "null"}
+          ]
+        },
+        "confidence": {
+          "anyOf": [{"$ref": "#/$defs/Probability"}, {"type": "null"}],
+          "description": "Spread of the Monte-Carlo samples within the tolerance of the median (ADR-0005); not a calibrated probability of being right. null only for a value typed by the doctor."
+        },
+        "value_source": {
+          "enum": ["computed", "doctor_typed"],
+          "description": "computed: measured by the module from the photos; doctor_typed: a value the doctor typed in the review (no confidence, no CI)."
+        },
+        "reliability_class": {"enum": ["reliable", "indicative", "3d_only"]},
+        "method": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "version"],
+          "properties": {"id": {"type": "string"}, "version": {"type": "string"}}
+        },
+        "calibration_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+        "evidence": {"$ref": "#/$defs/Evidence"},
+        "source_image_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}},
+        "norm_range": {"anyOf": [{"$ref": "#/$defs/NormRange"}, {"type": "null"}]},
+        "flag": {"enum": ["within_norm", "above_norm", "below_norm", "outside_norm", "attention", "not_evaluated"]},
+        "undetermined_reason": {"anyOf": [{"$ref": "#/$defs/Code"}, {"type": "null"}]},
+        "display_text": {"type": "string"},
+        "overridden_by": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+        "calibration_required": {
+          "type": "boolean",
+          "description": "true when the value needs a calibration although its unit is not mm (e.g. a photo height divided by an STL height)."
+        },
+        "side_dependent": {
+          "type": "boolean",
+          "description": "Value or sign depends on the image parity (midline direction, cant sign, right/left)."
+        }
+      },
+      "allOf": [
+        {
+          "description": "No millimetres without calibration.",
+          "if": {"properties": {"unit": {"const": "mm"}}, "required": ["unit"]},
+          "then": {"required": ["calibration_id"], "properties": {"calibration_id": {"$ref": "#/$defs/Id"}}}
+        },
+        {
+          "description": "A value typed by the doctor: determined, from an override, without confidence or interval; any other value has a confidence.",
+          "if": {"properties": {"value_source": {"const": "doctor_typed"}}, "required": ["value_source"]},
+          "then": {
+            "required": ["overridden_by"],
+            "properties": {
+              "status": {"const": "determined"},
+              "overridden_by": {"$ref": "#/$defs/Id"},
+              "confidence": {"type": "null"},
+              "value_ci95": {"type": "null"}
+            }
+          },
+          "else": {"properties": {"confidence": {"$ref": "#/$defs/Probability"}}}
+        },
+        {
+          "description": "Undetermined means no value and no norm flag.",
+          "if": {"properties": {"status": {"const": "undetermined"}}, "required": ["status"]},
+          "then": {
+            "required": ["undetermined_reason"],
+            "properties": {
+              "value": {"type": "null"},
+              "undetermined_reason": {"$ref": "#/$defs/Code"},
+              "flag": {"const": "not_evaluated"}
+            }
+          }
+        },
+        {
+          "if": {"properties": {"status": {"const": "determined"}}, "required": ["status"]},
+          "then": {"properties": {"value": {"type": ["number", "string", "boolean"]}}}
+        },
+        {
+          "if": {"properties": {"unit": {"const": "category"}}, "required": ["unit"]},
+          "then": {"properties": {"value": {"type": ["string", "boolean", "null"]}, "value_ci95": {"type": "null"}}},
+          "else": {"properties": {"value": {"type": ["number", "null"]}}}
+        },
+        {
+          "description": "Parameters reliable only from 3D are not reported from photos at all.",
+          "if": {"properties": {"reliability_class": {"const": "3d_only"}}, "required": ["reliability_class"]},
+          "then": {
+            "properties": {
+              "value": {"type": "null"},
+              "status": {"enum": ["undetermined", "not_applicable"]},
+              "unit": {"not": {"const": "mm"}}
+            }
+          }
+        },
+        {
+          "description": "not_applicable carries no value and no norm flag.",
+          "if": {"properties": {"status": {"const": "not_applicable"}}, "required": ["status"]},
+          "then": {"properties": {"value": {"type": "null"}, "flag": {"const": "not_evaluated"}}}
+        },
+        {
+          "description": "A ratio or other value that needs a calibration carries one.",
+          "if": {"properties": {"calibration_required": {"const": true}}, "required": ["calibration_required"]},
+          "then": {"required": ["calibration_id"], "properties": {"calibration_id": {"$ref": "#/$defs/Id"}}}
+        },
+        {
+          "description": "No in/out-of-norm flag from a norm the clinician has not verified.",
+          "if": {
+            "properties": {"norm_range": {"type": "object", "properties": {"verified": {"const": false}}, "required": ["verified"]}},
+            "required": ["norm_range"]
+          },
+          "then": {"properties": {"flag": {"const": "not_evaluated"}}}
+        },
+        {
+          "description": "Norm in another unit than the value (px): no flag.",
+          "if": {
+            "properties": {
+              "unit": {"const": "px"},
+              "norm_range": {"type": "object", "properties": {"unit": {"not": {"const": "px"}}}, "required": ["unit"]}
+            },
+            "required": ["unit", "norm_range"]
+          },
+          "then": {"properties": {"flag": {"const": "not_evaluated"}}}
+        },
+        {
+          "description": "Norm in another unit than the value (mm): no flag.",
+          "if": {
+            "properties": {
+              "unit": {"const": "mm"},
+              "norm_range": {"type": "object", "properties": {"unit": {"not": {"const": "mm"}}}, "required": ["unit"]}
+            },
+            "required": ["unit", "norm_range"]
+          },
+          "then": {"properties": {"flag": {"const": "not_evaluated"}}}
+        },
+        {
+          "description": "Norm in another unit than the value (deg): no flag.",
+          "if": {
+            "properties": {
+              "unit": {"const": "deg"},
+              "norm_range": {"type": "object", "properties": {"unit": {"not": {"const": "deg"}}}, "required": ["unit"]}
+            },
+            "required": ["unit", "norm_range"]
+          },
+          "then": {"properties": {"flag": {"const": "not_evaluated"}}}
+        },
+        {
+          "description": "Norm in another unit than the value (ratio): no flag.",
+          "if": {
+            "properties": {
+              "unit": {"const": "ratio"},
+              "norm_range": {"type": "object", "properties": {"unit": {"not": {"const": "ratio"}}}, "required": ["unit"]}
+            },
+            "required": ["unit", "norm_range"]
+          },
+          "then": {"properties": {"flag": {"const": "not_evaluated"}}}
+        },
+        {
+          "description": "Norm in another unit than the value (category): no flag.",
+          "if": {
+            "properties": {
+              "unit": {"const": "category"},
+              "norm_range": {"type": "object", "properties": {"unit": {"not": {"const": "category"}}}, "required": ["unit"]}
+            },
+            "required": ["unit", "norm_range"]
+          },
+          "then": {"properties": {"flag": {"const": "not_evaluated"}}}
+        }
+      ]
+    },
+    "PlannerInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "role",
+        "parameter_id",
+        "semantics",
+        "value",
+        "unit",
+        "value_ci95",
+        "calibration_id",
+        "frame",
+        "side_dependent",
+        "confidence",
+        "usable",
+        "blocking_reasons"
+      ],
+      "properties": {
+        "key": {"type": "string", "pattern": "^(target|constraint|info)[.][a-z0-9_]+$"},
+        "role": {"enum": ["target", "constraint", "info"]},
+        "parameter_id": {"$ref": "#/$defs/Id"},
+        "value": {"type": ["number", "string", "boolean", "null"]},
+        "unit": {"$ref": "#/$defs/Unit"},
+        "frame": {"enum": ["patient_ras", "planner_scan_frame", "image", "none"]},
+        "confidence": {"anyOf": [{"$ref": "#/$defs/Probability"}, {"type": "null"}]},
+        "value_source": {"enum": ["computed", "doctor_typed"]},
+        "usable": {"type": "boolean"},
+        "blocking_reasons": {"type": "array", "items": {"$ref": "#/$defs/Code"}},
+        "semantics": {
+          "enum": ["measured_deviation", "measured_value", "measured_category"],
+          "description": "Values are always the measured state; block 3 derives the desired change."
+        },
+        "value_ci95": {
+          "anyOf": [
+            {"type": "array", "prefixItems": [{"type": "number"}, {"type": "number"}], "minItems": 2, "maxItems": 2},
+            {"type": "null"}
+          ]
+        },
+        "calibration_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+        "fdi": {"anyOf": [{"$ref": "#/$defs/Fdi"}, {"type": "null"}]},
+        "laterality": {"enum": ["right", "left", "none"]},
+        "side_dependent": {"type": "boolean"}
+      },
+      "allOf": [
+        {
+          "description": "A value typed by the doctor reaches block 3 with its own mark, never as confidence 1.0.",
+          "if": {"properties": {"value_source": {"const": "doctor_typed"}}, "required": ["value_source"]},
+          "then": {"properties": {"confidence": {"type": "null"}, "value_ci95": {"type": "null"}}},
+          "else": {"properties": {"confidence": {"$ref": "#/$defs/Probability"}}}
+        },
+        {
+          "if": {"properties": {"usable": {"const": true}}, "required": ["usable"]},
+          "then": {"properties": {"blocking_reasons": {"maxItems": 0}, "value": {"type": ["number", "string", "boolean"]}}},
+          "else": {"properties": {"blocking_reasons": {"minItems": 1}}}
+        },
+        {
+          "if": {"properties": {"role": {"const": "target"}}, "required": ["role"]},
+          "then": {"properties": {"key": {"pattern": "^target[.]"}}}
+        },
+        {
+          "if": {"properties": {"role": {"const": "constraint"}}, "required": ["role"]},
+          "then": {"properties": {"key": {"pattern": "^constraint[.]"}}}
+        },
+        {
+          "if": {"properties": {"role": {"const": "info"}}, "required": ["role"]},
+          "then": {"properties": {"key": {"pattern": "^info[.]"}}}
+        },
+        {
+          "description": "No millimetres without calibration, also for block 3.",
+          "if": {"properties": {"unit": {"const": "mm"}}, "required": ["unit"]},
+          "then": {"properties": {"calibration_id": {"$ref": "#/$defs/Id"}}}
+        },
+        {
+          "if": {"properties": {"unit": {"const": "category"}}, "required": ["unit"]},
+          "then": {"properties": {"semantics": {"const": "measured_category"}, "value_ci95": {"type": "null"}}}
+        }
+      ]
+    },
+    "Issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "severity", "message_key", "text"],
+      "properties": {
+        "code": {"$ref": "#/$defs/Code"},
+        "severity": {"enum": ["info", "warning", "error"]},
+        "message_key": {"type": "string", "pattern": "^[a-z0-9_.]+$"},
+        "text": {"type": "string", "minLength": 1},
+        "image_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}},
+        "parameter_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}}
+      }
+    },
+    "Contradiction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contradiction_id", "code", "severity", "sources", "text"],
+      "properties": {
+        "contradiction_id": {"$ref": "#/$defs/Id"},
+        "code": {"$ref": "#/$defs/Code"},
+        "severity": {"enum": ["low", "medium", "high"]},
+        "sources": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "ref"],
+            "properties": {
+              "kind": {"enum": ["photo", "stl", "cbct", "metadata"]},
+              "ref": {"type": "string"},
+              "value": {"type": ["number", "string", "boolean", "null"]},
+              "unit": {"anyOf": [{"$ref": "#/$defs/Unit"}, {"const": "day"}, {"type": "null"}]},
+              "calibration_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]}
+            },
+            "if": {"properties": {"kind": {"const": "photo"}, "unit": {"const": "mm"}}, "required": ["kind", "unit"]},
+            "then": {"required": ["calibration_id"], "properties": {"calibration_id": {"$ref": "#/$defs/Id"}}}
+          }
+        },
+        "text": {"type": "string", "minLength": 1},
+        "resolution_hint_key": {"type": "string", "pattern": "^[a-z0-9_.]+$"},
+        "parameter_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}}
+      }
+    },
+    "NeedsReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required", "reasons"],
+      "properties": {
+        "required": {"type": "boolean"},
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "text"],
+            "properties": {
+              "code": {"$ref": "#/$defs/Code"},
+              "image_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+              "parameter_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+              "text": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      },
+      "if": {"properties": {"required": {"const": true}}, "required": ["required"]},
+      "then": {"properties": {"reasons": {"minItems": 1}}}
+    },
+    "Actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "role"],
+      "properties": {"user_id": {"$ref": "#/$defs/Id"}, "role": {"enum": ["doctor", "reviewer", "admin", "system"]}}
+    },
+    "Override": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["override_id", "target", "field", "old_value", "new_value", "who", "when"],
+      "properties": {
+        "override_id": {"$ref": "#/$defs/Id"},
+        "target": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "ref"],
+          "properties": {
+            "kind": {
+              "enum": ["parameter", "landmark", "segment", "image_view", "image_parity", "image_exclusion", "calibration"]
+            },
+            "image_id": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+            "ref": {"type": "string", "minLength": 1}
+          }
+        },
+        "field": {"type": "string", "minLength": 1},
+        "old_value": true,
+        "new_value": true,
+        "unit": {
+          "anyOf": [{"$ref": "#/$defs/Unit"}, {"type": "null"}],
+          "description": "Unit of a typed parameter value; the override is not re-applied once the parameter is reported in another unit."
+        },
+        "reason": {"type": ["string", "null"]},
+        "who": {"$ref": "#/$defs/Actor"},
+        "when": {"type": "string", "format": "date-time"}
+      }
+    },
+    "DoctorReview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "overrides", "who", "when"],
+      "properties": {
+        "status": {"enum": ["pending", "in_review", "approved", "approved_with_changes", "rejected"]},
+        "overrides": {"type": "array", "items": {"$ref": "#/$defs/Override"}},
+        "who": {"anyOf": [{"$ref": "#/$defs/Actor"}, {"type": "null"}]},
+        "when": {"type": ["string", "null"], "format": "date-time"},
+        "comment": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {"status": {"enum": ["approved", "approved_with_changes", "rejected"]}},
+            "required": ["status"]
+          },
+          "then": {
+            "properties": {
+              "who": {"allOf": [{"$ref": "#/$defs/Actor"}, {"properties": {"role": {"const": "doctor"}}}]},
+              "when": {"type": "string"}
+            }
+          }
+        },
+        {
+          "if": {"properties": {"status": {"const": "approved_with_changes"}}, "required": ["status"]},
+          "then": {"properties": {"overrides": {"minItems": 1}}}
+        }
+      ]
+    },
+    "Overlay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overlay_id", "image_id", "kind", "media_type", "uri"],
+      "properties": {
+        "overlay_id": {"$ref": "#/$defs/Id"},
+        "image_id": {"$ref": "#/$defs/Id"},
+        "kind": {"enum": ["landmarks", "midlines", "smile_arc", "qc_issues", "segmentation", "occlusion", "registration"]},
+        "media_type": {"enum": ["image/svg+xml", "image/png", "image/webp"]},
+        "uri": {"type": "string", "format": "uri-reference"},
+        "sha256": {"$ref": "#/$defs/Sha256"}
+      }
+    },
+    "Summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language", "text", "sentences", "generator", "template_version"],
+      "properties": {
+        "language": {"enum": ["uk", "en"]},
+        "text": {"type": "string", "minLength": 1},
+        "generator": {"const": "template"},
+        "template_version": {"type": "string"},
+        "sentences": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "parameter_ids", "image_ids"],
+            "properties": {
+              "text": {"type": "string", "minLength": 1},
+              "parameter_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}},
+              "image_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}},
+              "overlay_ids": {"type": "array", "items": {"$ref": "#/$defs/Id"}}
+            },
+            "anyOf": [{"properties": {"parameter_ids": {"minItems": 1}}}, {"properties": {"image_ids": {"minItems": 1}}}]
+          }
+        }
+      }
+    },
+    "Audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "started_at", "finished_at", "duration_ms", "input_image_sha256", "config_sha256"],
+      "properties": {
+        "run_id": {"$ref": "#/$defs/Uuid"},
+        "started_at": {"type": "string", "format": "date-time"},
+        "finished_at": {"type": "string", "format": "date-time"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "input_image_sha256": {"type": "array", "items": {"$ref": "#/$defs/Sha256"}},
+        "config_sha256": {"$ref": "#/$defs/Sha256"},
+        "code_version": {"type": "string"}
+      }
+    },
+    "ScanRefs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["upper", "lower"],
+      "description": "Scan files of the same visit, both arches, named as in the scan module (<ID>_upper, <ID>_lower2 ...).",
+      "properties": {
+        "upper": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]},
+        "lower": {"anyOf": [{"$ref": "#/$defs/Id"}, {"type": "null"}]}
+      }
+    },
+    "AestheticPriority": {
+      "enum": [
+        "midline",
+        "smile_arc",
+        "incisor_display",
+        "gingival_display",
+        "spacing",
+        "crowding",
+        "tooth_proportions",
+        "asymmetry",
+        "profile_lips",
+        "buccal_corridors",
+        "color",
+        "other"
+      ]
+    }
+  }
+}

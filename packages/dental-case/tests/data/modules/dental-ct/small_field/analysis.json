@@ -1,0 +1,5741 @@
+{
+  "schema_version": "ct_analysis.v0.2",
+  "study_id": "phantom:small_cbct",
+  "patient_pseudo_id": null,
+  "case_id": "phantom-small_cbct",
+  "study_kind": "phantom",
+  "research_use_only": "Research use only",
+  "mode": "research",
+  "grid": {
+    "size_xyz": [
+      240,
+      220,
+      101
+    ],
+    "spacing_mm": [
+      0.5,
+      0.5,
+      0.5
+    ]
+  },
+  "resolution": {
+    "limit_mm": 1.0,
+    "basis": "voxels",
+    "voxel_mm": 0.5,
+    "native_voxel_mm": 0.5,
+    "native_voxel_known": true,
+    "reasons": [
+      "below_resolution",
+      "param_pending:resolution_limit_mm"
+    ]
+  },
+  "frames": {
+    "upper": null,
+    "lower": {
+      "jaw": "lower",
+      "origin": [
+        0.0,
+        -8.94,
+        -0.61
+      ],
+      "normal_superior": [
+        0.0,
+        -0.001,
+        1.0
+      ],
+      "left": [
+        1.0,
+        0.0,
+        -0.0
+      ],
+      "posterior": [
+        0.0,
+        1.0,
+        0.001
+      ],
+      "arch": {
+        "a": 0.0544,
+        "b": 0.0,
+        "c": -13.995
+      },
+      "teeth_used": [
+        31,
+        32,
+        33,
+        34,
+        35,
+        37,
+        41,
+        42,
+        43,
+        44,
+        45,
+        47
+      ],
+      "plane_rms_mm": 0.03
+    },
+    "inter_plane_angle_deg": null
+  },
+  "teeth": {
+    "31": {
+      "fdi": 31,
+      "name": "31 — центральний різець, нижній лівий",
+      "volume_mm3": 363.6,
+      "n_roots": 1,
+      "length_mm": 21.37,
+      "axis": [
+        0.047,
+        -0.1685,
+        0.9846
+      ],
+      "apex": [
+        2.13,
+        -19.58,
+        -21.23
+      ],
+      "apices": [
+        [
+          2.13,
+          -19.58,
+          -21.23
+        ]
+      ],
+      "crown_tip": [
+        3.11,
+        -23.18,
+        -0.61
+      ],
+      "crown_center": [
+        2.94,
+        -22.51,
+        -4.15
+      ],
+      "flags": [],
+      "angulation_deg": 0.3,
+      "inclination_deg": 10.0,
+      "tilt_from_plane_normal_deg": 10.0,
+      "arc_mm": 3.0,
+      "tip_to_occlusal_plane_mm": 0.02,
+      "bone_margin_height_mm": {
+        "buccal": 10.71,
+        "mesial": 10.41,
+        "lingual": 10.11,
+        "distal": 10.41
+      },
+      "cej": {
+        "height_mm": 12.21,
+        "point": [
+          2.7,
+          -21.64,
+          -9.21
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 10.41,
+        "point": [
+          2.62,
+          -21.34,
+          -10.98
+        ]
+      },
+      "root_length_mm": 12.21,
+      "crown_length_mm": 9.17,
+      "crown_root_ratio": 0.75,
+      "root_in_bone_mm": 10.41,
+      "cej_to_crest_mm": 1.8,
+      "bone_support_pct": 85.3,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        2.44,
+        -20.72,
+        -14.57
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.1
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 1.05
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.7
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": null,
+              "not_assessed": {
+                "thickness_mm": [
+                  "below_resolution",
+                  "param_pending:resolution_limit_mm"
+                ]
+              }
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 4.8
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": null,
+              "not_assessed": {
+                "thickness_mm": [
+                  "below_resolution",
+                  "param_pending:resolution_limit_mm"
+                ]
+              }
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 4.8
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": null,
+            "not_assessed": {
+              "thickness_mm": [
+                "below_resolution",
+                "param_pending:resolution_limit_mm"
+              ]
+            }
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 1.5,
+            "below_interproximal_crest_mm": -0.3,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": 0.7,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "32": {
+      "fdi": 32,
+      "name": "32 — бічний різець, нижній лівий",
+      "volume_mm3": 446.8,
+      "n_roots": 1,
+      "length_mm": 23.35,
+      "axis": [
+        0.0795,
+        -0.1109,
+        0.9906
+      ],
+      "apex": [
+        6.69,
+        -17.46,
+        -23.32
+      ],
+      "apices": [
+        [
+          6.69,
+          -17.46,
+          -23.32
+        ]
+      ],
+      "crown_tip": [
+        8.68,
+        -20.1,
+        -0.68
+      ],
+      "crown_center": [
+        8.2,
+        -19.56,
+        -4.54
+      ],
+      "flags": [],
+      "angulation_deg": 0.7,
+      "inclination_deg": 7.8,
+      "tilt_from_plane_normal_deg": 7.8,
+      "arc_mm": 9.0,
+      "tip_to_occlusal_plane_mm": -0.05,
+      "bone_margin_height_mm": {
+        "buccal": 12.19,
+        "mesial": 12.49,
+        "lingual": 11.59,
+        "distal": 11.59
+      },
+      "cej": {
+        "height_mm": 13.69,
+        "point": [
+          7.78,
+          -18.97,
+          -9.76
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 12.04,
+        "point": [
+          7.65,
+          -18.79,
+          -11.39
+        ]
+      },
+      "root_length_mm": 13.69,
+      "crown_length_mm": 9.66,
+      "crown_root_ratio": 0.71,
+      "root_in_bone_mm": 12.04,
+      "cej_to_crest_mm": 1.65,
+      "bone_support_pct": 87.9,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        7.31,
+        -18.32,
+        -15.57
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.2
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 1.6
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.65
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 1.4
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 4.6
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 1.4
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 4.95
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 1.4
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 2.0,
+            "below_interproximal_crest_mm": 0.4,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": 0.9,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "33": {
+      "fdi": 33,
+      "name": "33 — ікло, нижній лівий",
+      "volume_mm3": 778.6,
+      "n_roots": 1,
+      "length_mm": 26.85,
+      "axis": [
+        0.0071,
+        -0.0747,
+        0.9972
+      ],
+      "apex": [
+        12.23,
+        -13.2,
+        -27.0
+      ],
+      "apices": [
+        [
+          12.23,
+          -13.2,
+          -27.0
+        ]
+      ],
+      "crown_tip": [
+        12.55,
+        -15.32,
+        -0.61
+      ],
+      "crown_center": [
+        12.38,
+        -14.83,
+        -5.25
+      ],
+      "flags": [],
+      "angulation_deg": 3.1,
+      "inclination_deg": 2.9,
+      "tilt_from_plane_normal_deg": 4.2,
+      "arc_mm": 15.3,
+      "tip_to_occlusal_plane_mm": 0.01,
+      "bone_margin_height_mm": {
+        "buccal": 14.94,
+        "mesial": 14.64,
+        "lingual": 14.64,
+        "distal": 14.94
+      },
+      "cej": {
+        "height_mm": 15.54,
+        "point": [
+          12.34,
+          -14.36,
+          -11.5
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 14.79,
+        "point": [
+          12.33,
+          -14.31,
+          -12.25
+        ]
+      },
+      "root_length_mm": 15.54,
+      "crown_length_mm": 11.32,
+      "crown_root_ratio": 0.73,
+      "root_in_bone_mm": 14.79,
+      "cej_to_crest_mm": 0.75,
+      "bone_support_pct": 95.2,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        12.3,
+        -13.92,
+        -17.41
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.5
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": null,
+              "not_assessed": {
+                "thickness_mm": [
+                  "below_resolution",
+                  "param_pending:resolution_limit_mm"
+                ]
+              }
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.1
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 2.2
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.25
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 2.45
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 4.2
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 2.5
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 1.5,
+            "below_interproximal_crest_mm": 0.7,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 2.0,
+            "below_interproximal_crest_mm": 1.2,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "34": {
+      "fdi": 34,
+      "name": "34 — перший премоляр, нижній лівий",
+      "volume_mm3": 692.4,
+      "n_roots": 1,
+      "length_mm": 22.46,
+      "axis": [
+        -0.095,
+        0.0149,
+        0.9954
+      ],
+      "apex": [
+        17.65,
+        -8.85,
+        -22.45
+      ],
+      "apices": [
+        [
+          17.65,
+          -8.85,
+          -22.45
+        ]
+      ],
+      "crown_tip": [
+        15.63,
+        -8.52,
+        -0.59
+      ],
+      "crown_center": [
+        15.88,
+        -8.58,
+        -3.85
+      ],
+      "flags": [],
+      "angulation_deg": 1.9,
+      "inclination_deg": -5.2,
+      "tilt_from_plane_normal_deg": 5.5,
+      "arc_mm": 22.4,
+      "tip_to_occlusal_plane_mm": 0.02,
+      "bone_margin_height_mm": {
+        "buccal": 11.9,
+        "mesial": 11.3,
+        "lingual": 12.2,
+        "distal": 11.9
+      },
+      "cej": {
+        "height_mm": 13.7,
+        "point": [
+          16.35,
+          -8.65,
+          -8.82
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 11.6,
+        "point": [
+          16.55,
+          -8.68,
+          -10.91
+        ]
+      },
+      "root_length_mm": 13.7,
+      "crown_length_mm": 8.76,
+      "crown_root_ratio": 0.64,
+      "root_in_bone_mm": 11.6,
+      "cej_to_crest_mm": 2.1,
+      "bone_support_pct": 84.7,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        16.94,
+        -8.74,
+        -14.95
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.2
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 3.3
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.25
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 3.65
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.45
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 4.4
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 2.25
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 4.75
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": 0.4,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": 0.4,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "35": {
+      "fdi": 35,
+      "name": "35 — другий премоляр, нижній лівий",
+      "volume_mm3": 728.8,
+      "n_roots": 1,
+      "length_mm": 22.47,
+      "axis": [
+        -0.0984,
+        0.0107,
+        0.9951
+      ],
+      "apex": [
+        21.15,
+        -2.68,
+        -22.44
+      ],
+      "apices": [
+        [
+          21.15,
+          -2.68,
+          -22.44
+        ]
+      ],
+      "crown_tip": [
+        19.11,
+        -2.42,
+        -0.6
+      ],
+      "crown_center": [
+        19.31,
+        -2.48,
+        -3.81
+      ],
+      "flags": [],
+      "angulation_deg": 1.8,
+      "inclination_deg": -5.4,
+      "tilt_from_plane_normal_deg": 5.7,
+      "arc_mm": 29.4,
+      "tip_to_occlusal_plane_mm": 0.01,
+      "bone_margin_height_mm": {
+        "buccal": 12.19,
+        "mesial": 12.79,
+        "lingual": 12.79,
+        "distal": 12.49
+      },
+      "cej": {
+        "height_mm": 13.99,
+        "point": [
+          19.78,
+          -2.53,
+          -8.52
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 12.64,
+        "point": [
+          19.91,
+          -2.54,
+          -9.87
+        ]
+      },
+      "root_length_mm": 13.99,
+      "crown_length_mm": 8.49,
+      "crown_root_ratio": 0.61,
+      "root_in_bone_mm": 12.64,
+      "cej_to_crest_mm": 1.35,
+      "bone_support_pct": 90.3,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        20.35,
+        -2.59,
+        -14.27
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.5
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 3.45
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.45
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 3.9
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.7
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 4.7
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 2.6
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 5.0
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 2.0,
+            "below_interproximal_crest_mm": 0.6,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 1.5,
+            "below_interproximal_crest_mm": 0.1,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "37": {
+      "fdi": 37,
+      "name": "37 — другий моляр, нижній лівий",
+      "volume_mm3": 820.8,
+      "n_roots": 2,
+      "length_mm": 19.59,
+      "axis": [
+        -0.1851,
+        0.0312,
+        0.9822
+      ],
+      "apex": [
+        29.75,
+        15.25,
+        -19.25
+      ],
+      "apices": [
+        [
+          28.83,
+          13.0,
+          -19.33
+        ],
+        [
+          30.67,
+          17.5,
+          -19.17
+        ]
+      ],
+      "crown_tip": [
+        26.23,
+        15.9,
+        -0.6
+      ],
+      "crown_center": [
+        26.75,
+        15.76,
+        -3.33
+      ],
+      "flags": [],
+      "angulation_deg": 1.7,
+      "inclination_deg": -10.7,
+      "tilt_from_plane_normal_deg": 10.8,
+      "arc_mm": 49.1,
+      "tip_to_occlusal_plane_mm": -0.01,
+      "bone_margin_height_mm": {
+        "buccal": 9.74,
+        "mesial": 10.64,
+        "lingual": 11.24,
+        "distal": 10.64
+      },
+      "cej": {
+        "height_mm": 12.14,
+        "point": [
+          27.5,
+          15.63,
+          -7.33
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 10.64,
+        "point": [
+          27.78,
+          15.58,
+          -8.8
+        ]
+      },
+      "root_length_mm": 12.14,
+      "crown_length_mm": 7.45,
+      "crown_root_ratio": 0.61,
+      "root_in_bone_mm": 10.64,
+      "cej_to_crest_mm": 1.5,
+      "bone_support_pct": 87.6,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        28.27,
+        15.5,
+        -11.42
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.25
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 5.35
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.8
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 6.8
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 4.75
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 8.65
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 4.8
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 8.75
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": 1.0,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 1.0,
+            "below_interproximal_crest_mm": -0.5,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "38": {
+      "fdi": 38,
+      "name": "38 — третій моляр, нижній лівий",
+      "volume_mm3": 673.2,
+      "n_roots": 2,
+      "length_mm": 17.2,
+      "axis": [
+        -0.2112,
+        -0.6763,
+        0.7057
+      ],
+      "apex": [
+        33.25,
+        33.33,
+        -21.33
+      ],
+      "apices": [
+        [
+          32.67,
+          31.67,
+          -23.0
+        ],
+        [
+          33.83,
+          35.0,
+          -19.67
+        ]
+      ],
+      "crown_tip": [
+        29.8,
+        22.06,
+        -9.7
+      ],
+      "crown_center": [
+        30.26,
+        23.76,
+        -11.35
+      ],
+      "flags": [],
+      "angulation_deg": 45.1,
+      "inclination_deg": 0.0,
+      "tilt_from_plane_normal_deg": 45.1,
+      "arc_mm": 57.8,
+      "tip_to_occlusal_plane_mm": -9.11,
+      "bone_margin_height_mm": {
+        "buccal": 16.91,
+        "mesial": 16.91,
+        "lingual": 16.91,
+        "distal": 13.31
+      },
+      "cej": {
+        "height_mm": 10.31,
+        "point": [
+          31.07,
+          26.36,
+          -14.06
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 15.11,
+        "point": [
+          30.06,
+          23.12,
+          -10.67
+        ]
+      },
+      "root_length_mm": 10.31,
+      "crown_length_mm": 6.9,
+      "crown_root_ratio": 0.67,
+      "root_in_bone_mm": 15.11,
+      "cej_to_crest_mm": -4.8,
+      "bone_support_pct": 100.0,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        30.86,
+        25.67,
+        -13.34
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "bone_note": "below the occlusal plane: bone envelope not measured",
+      "bone": null,
+      "not_assessed": {
+        "bone": [
+          "dependency:tip_to_occlusal_plane_mm",
+          "param_pending:below_plane_skip_mm"
+        ]
+      }
+    },
+    "41": {
+      "fdi": 41,
+      "name": "41 — центральний різець, нижній правий",
+      "volume_mm3": 362.2,
+      "n_roots": 1,
+      "length_mm": 21.38,
+      "axis": [
+        -0.0416,
+        -0.1682,
+        0.9849
+      ],
+      "apex": [
+        -2.22,
+        -19.59,
+        -21.24
+      ],
+      "apices": [
+        [
+          -2.22,
+          -19.59,
+          -21.24
+        ]
+      ],
+      "crown_tip": [
+        -3.11,
+        -23.18,
+        -0.61
+      ],
+      "crown_center": [
+        -2.94,
+        -22.51,
+        -4.15
+      ],
+      "flags": [],
+      "angulation_deg": 0.6,
+      "inclination_deg": 9.9,
+      "tilt_from_plane_normal_deg": 9.9,
+      "arc_mm": -3.0,
+      "tip_to_occlusal_plane_mm": 0.02,
+      "bone_margin_height_mm": {
+        "buccal": 4.71,
+        "mesial": 10.41,
+        "lingual": 10.11,
+        "distal": 5.61
+      },
+      "cej": {
+        "height_mm": 12.21,
+        "point": [
+          -2.73,
+          -21.64,
+          -9.21
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 8.01,
+        "point": [
+          -2.55,
+          -20.94,
+          -13.35
+        ]
+      },
+      "root_length_mm": 12.21,
+      "crown_length_mm": 9.17,
+      "crown_root_ratio": 0.75,
+      "root_in_bone_mm": 8.01,
+      "cej_to_crest_mm": 4.2,
+      "bone_support_pct": 65.6,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        -2.44,
+        -20.46,
+        -16.11
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": false,
+              "thickness_mm": null,
+              "not_assessed": {
+                "thickness_mm": [
+                  "below_resolution",
+                  "param_pending:resolution_limit_mm"
+                ]
+              }
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 1.1
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 4.55
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": null,
+              "not_assessed": {
+                "thickness_mm": [
+                  "below_resolution",
+                  "param_pending:resolution_limit_mm"
+                ]
+              }
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 4.8
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": null,
+            "not_assessed": {
+              "thickness_mm": [
+                "below_resolution",
+                "param_pending:resolution_limit_mm"
+              ]
+            }
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 8.0,
+            "below_interproximal_crest_mm": 3.8,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": -1.7,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "42": {
+      "fdi": 42,
+      "name": "42 — бічний різець, нижній правий",
+      "volume_mm3": 446.8,
+      "n_roots": 1,
+      "length_mm": 23.35,
+      "axis": [
+        -0.0795,
+        -0.1109,
+        0.9906
+      ],
+      "apex": [
+        -6.69,
+        -17.46,
+        -23.32
+      ],
+      "apices": [
+        [
+          -6.69,
+          -17.46,
+          -23.32
+        ]
+      ],
+      "crown_tip": [
+        -8.68,
+        -20.1,
+        -0.68
+      ],
+      "crown_center": [
+        -8.2,
+        -19.56,
+        -4.54
+      ],
+      "flags": [],
+      "angulation_deg": 0.7,
+      "inclination_deg": 7.8,
+      "tilt_from_plane_normal_deg": 7.8,
+      "arc_mm": -9.0,
+      "tip_to_occlusal_plane_mm": -0.05,
+      "bone_margin_height_mm": {
+        "buccal": 12.19,
+        "mesial": 12.49,
+        "lingual": 11.59,
+        "distal": 11.59
+      },
+      "cej": {
+        "height_mm": 13.69,
+        "point": [
+          -7.78,
+          -18.97,
+          -9.76
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 12.04,
+        "point": [
+          -7.65,
+          -18.79,
+          -11.39
+        ]
+      },
+      "root_length_mm": 13.69,
+      "crown_length_mm": 9.66,
+      "crown_root_ratio": 0.71,
+      "root_in_bone_mm": 12.04,
+      "cej_to_crest_mm": 1.65,
+      "bone_support_pct": 87.9,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        -7.31,
+        -18.32,
+        -15.57
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.2
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 1.6
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.65
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 1.4
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 4.6
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 1.4
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 4.95
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 1.4
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 2.0,
+            "below_interproximal_crest_mm": 0.4,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": 0.9,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "43": {
+      "fdi": 43,
+      "name": "43 — ікло, нижній правий",
+      "volume_mm3": 778.6,
+      "n_roots": 1,
+      "length_mm": 26.85,
+      "axis": [
+        -0.0071,
+        -0.0747,
+        0.9972
+      ],
+      "apex": [
+        -12.23,
+        -13.2,
+        -27.0
+      ],
+      "apices": [
+        [
+          -12.23,
+          -13.2,
+          -27.0
+        ]
+      ],
+      "crown_tip": [
+        -12.55,
+        -15.32,
+        -0.61
+      ],
+      "crown_center": [
+        -12.38,
+        -14.83,
+        -5.25
+      ],
+      "flags": [],
+      "angulation_deg": 3.1,
+      "inclination_deg": 2.9,
+      "tilt_from_plane_normal_deg": 4.2,
+      "arc_mm": -15.3,
+      "tip_to_occlusal_plane_mm": 0.01,
+      "bone_margin_height_mm": {
+        "buccal": 14.94,
+        "mesial": 14.64,
+        "lingual": 14.64,
+        "distal": 14.94
+      },
+      "cej": {
+        "height_mm": 15.54,
+        "point": [
+          -12.34,
+          -14.36,
+          -11.5
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 14.79,
+        "point": [
+          -12.33,
+          -14.31,
+          -12.25
+        ]
+      },
+      "root_length_mm": 15.54,
+      "crown_length_mm": 11.32,
+      "crown_root_ratio": 0.73,
+      "root_in_bone_mm": 14.79,
+      "cej_to_crest_mm": 0.75,
+      "bone_support_pct": 95.2,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        -12.3,
+        -13.92,
+        -17.41
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.5
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": null,
+              "not_assessed": {
+                "thickness_mm": [
+                  "below_resolution",
+                  "param_pending:resolution_limit_mm"
+                ]
+              }
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.1
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 2.2
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.25
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 2.45
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 4.2
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 2.5
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 1.5,
+            "below_interproximal_crest_mm": 0.7,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 2.0,
+            "below_interproximal_crest_mm": 1.2,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "44": {
+      "fdi": 44,
+      "name": "44 — перший премоляр, нижній правий",
+      "volume_mm3": 692.4,
+      "n_roots": 1,
+      "length_mm": 22.46,
+      "axis": [
+        0.095,
+        0.0149,
+        0.9954
+      ],
+      "apex": [
+        -17.65,
+        -8.85,
+        -22.45
+      ],
+      "apices": [
+        [
+          -17.65,
+          -8.85,
+          -22.45
+        ]
+      ],
+      "crown_tip": [
+        -15.63,
+        -8.52,
+        -0.59
+      ],
+      "crown_center": [
+        -15.88,
+        -8.58,
+        -3.85
+      ],
+      "flags": [],
+      "angulation_deg": 1.9,
+      "inclination_deg": -5.2,
+      "tilt_from_plane_normal_deg": 5.5,
+      "arc_mm": -22.4,
+      "tip_to_occlusal_plane_mm": 0.02,
+      "bone_margin_height_mm": {
+        "buccal": 11.9,
+        "mesial": 11.3,
+        "lingual": 12.2,
+        "distal": 11.9
+      },
+      "cej": {
+        "height_mm": 13.7,
+        "point": [
+          -16.35,
+          -8.65,
+          -8.82
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 11.6,
+        "point": [
+          -16.55,
+          -8.68,
+          -10.91
+        ]
+      },
+      "root_length_mm": 13.7,
+      "crown_length_mm": 8.76,
+      "crown_root_ratio": 0.64,
+      "root_in_bone_mm": 11.6,
+      "cej_to_crest_mm": 2.1,
+      "bone_support_pct": 84.7,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        -16.94,
+        -8.74,
+        -14.95
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.2
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 3.3
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.25
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 3.65
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.45
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 4.4
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 2.25
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 4.75
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": 0.4,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 2.5,
+            "below_interproximal_crest_mm": 0.4,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "45": {
+      "fdi": 45,
+      "name": "45 — другий премоляр, нижній правий",
+      "volume_mm3": 728.8,
+      "n_roots": 1,
+      "length_mm": 22.47,
+      "axis": [
+        0.0984,
+        0.0107,
+        0.9951
+      ],
+      "apex": [
+        -21.15,
+        -2.68,
+        -22.44
+      ],
+      "apices": [
+        [
+          -21.15,
+          -2.68,
+          -22.44
+        ]
+      ],
+      "crown_tip": [
+        -19.11,
+        -2.42,
+        -0.6
+      ],
+      "crown_center": [
+        -19.31,
+        -2.48,
+        -3.81
+      ],
+      "flags": [],
+      "angulation_deg": 1.8,
+      "inclination_deg": -5.4,
+      "tilt_from_plane_normal_deg": 5.7,
+      "arc_mm": -29.4,
+      "tip_to_occlusal_plane_mm": 0.01,
+      "bone_margin_height_mm": {
+        "buccal": 12.19,
+        "mesial": 12.79,
+        "lingual": 12.79,
+        "distal": 11.89
+      },
+      "cej": {
+        "height_mm": 13.99,
+        "point": [
+          -19.78,
+          -2.53,
+          -8.52
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 12.34,
+        "point": [
+          -19.94,
+          -2.55,
+          -10.17
+        ]
+      },
+      "root_length_mm": 13.99,
+      "crown_length_mm": 8.49,
+      "crown_root_ratio": 0.61,
+      "root_in_bone_mm": 12.34,
+      "cej_to_crest_mm": 1.65,
+      "bone_support_pct": 88.2,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        -20.37,
+        -2.59,
+        -14.46
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.65
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 3.65
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.55
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 4.05
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 2.7
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 4.75
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 2.6
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 5.0
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 2.0,
+            "below_interproximal_crest_mm": 0.3,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 1.5,
+            "below_interproximal_crest_mm": -0.2,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    },
+    "47": {
+      "fdi": 47,
+      "name": "47 — другий моляр, нижній правий",
+      "volume_mm3": 820.8,
+      "n_roots": 2,
+      "length_mm": 19.59,
+      "axis": [
+        0.1851,
+        0.0312,
+        0.9822
+      ],
+      "apex": [
+        -29.75,
+        15.25,
+        -19.25
+      ],
+      "apices": [
+        [
+          -28.83,
+          13.0,
+          -19.33
+        ],
+        [
+          -30.67,
+          17.5,
+          -19.17
+        ]
+      ],
+      "crown_tip": [
+        -26.23,
+        15.9,
+        -0.6
+      ],
+      "crown_center": [
+        -26.75,
+        15.76,
+        -3.33
+      ],
+      "flags": [],
+      "angulation_deg": 1.7,
+      "inclination_deg": -10.7,
+      "tilt_from_plane_normal_deg": 10.8,
+      "arc_mm": -49.1,
+      "tip_to_occlusal_plane_mm": -0.01,
+      "bone_margin_height_mm": {
+        "buccal": 9.74,
+        "mesial": 10.34,
+        "lingual": 11.24,
+        "distal": 10.94
+      },
+      "cej": {
+        "height_mm": 12.14,
+        "point": [
+          -27.5,
+          15.63,
+          -7.33
+        ],
+        "method": "enamel",
+        "confidence": "high",
+        "status": "ok"
+      },
+      "crest": {
+        "height_mm": 10.64,
+        "point": [
+          -27.78,
+          15.58,
+          -8.8
+        ]
+      },
+      "root_length_mm": 12.14,
+      "crown_length_mm": 7.45,
+      "crown_root_ratio": 0.61,
+      "root_in_bone_mm": 10.64,
+      "cej_to_crest_mm": 1.5,
+      "bone_support_pct": 87.6,
+      "verdicts": {
+        "short_root": {
+          "status": "disabled",
+          "params": [
+            "short_root_ratio"
+          ],
+          "reasons": [
+            "param_pending:short_root_ratio"
+          ]
+        },
+        "bone_loss": {
+          "status": "disabled",
+          "params": [
+            "bone_loss_flag_mm"
+          ],
+          "reasons": [
+            "param_pending:bone_loss_flag_mm"
+          ]
+        }
+      },
+      "short_root": null,
+      "bone_loss": null,
+      "center_of_resistance": [
+        -28.27,
+        15.5,
+        -11.42
+      ],
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "bone": {
+        "thickness_below_crest": {
+          "3.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.25
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 5.35
+            }
+          },
+          "6.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 3.8
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 6.7
+            }
+          },
+          "9.0": {
+            "buccal": {
+              "bone_present": true,
+              "thickness_mm": 4.45
+            },
+            "lingual": {
+              "bone_present": true,
+              "thickness_mm": 8.6
+            }
+          }
+        },
+        "thickness_apical": {
+          "buccal": {
+            "bone_present": true,
+            "thickness_mm": 4.65
+          },
+          "lingual": {
+            "bone_present": true,
+            "thickness_mm": 8.7
+          }
+        },
+        "dehiscence_fenestration": {
+          "buccal": {
+            "margin_below_cej_mm": 3.0,
+            "below_interproximal_crest_mm": 1.5,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          },
+          "lingual": {
+            "margin_below_cej_mm": 1.5,
+            "below_interproximal_crest_mm": -0.0,
+            "verdicts": {
+              "dehiscence": {
+                "status": "disabled",
+                "params": [
+                  "dehiscence_cej_margin_mm",
+                  "dehiscence_below_crest_mm"
+                ],
+                "reasons": [
+                  "param_pending:dehiscence_cej_margin_mm",
+                  "param_pending:dehiscence_below_crest_mm"
+                ]
+              },
+              "fenestrations": {
+                "status": "disabled",
+                "params": [
+                  "fenestration_min_mm",
+                  "fenestration_suspect_min_mm"
+                ],
+                "reasons": [
+                  "param_pending:fenestration_min_mm",
+                  "param_pending:fenestration_suspect_min_mm"
+                ]
+              }
+            },
+            "dehiscence": null,
+            "fenestrations": null
+          }
+        },
+        "envelope": {
+          "buccal": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "lingual": {
+            "cervical": null,
+            "not_assessed": {
+              "cervical": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "middle": [
+                "param_pending:envelope_margin_mm"
+              ],
+              "apical": [
+                "param_pending:envelope_margin_mm"
+              ]
+            },
+            "middle": null,
+            "apical": null
+          },
+          "margin_mm": null,
+          "verdict": {
+            "status": "disabled",
+            "params": [
+              "envelope_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:envelope_margin_mm"
+            ]
+          }
+        },
+        "verdicts": {
+          "thin_bone": {
+            "status": "disabled",
+            "params": [
+              "thin_bone_flag_mm"
+            ],
+            "reasons": [
+              "param_pending:thin_bone_flag_mm"
+            ]
+          }
+        },
+        "thin_bone": null,
+        "flags": []
+      }
+    }
+  },
+  "pairs": {
+    "root_proximity": [
+      {
+        "pair": [
+          45,
+          44
+        ],
+        "at_height_above_apex_mm": 12.1,
+        "point": [
+          -18.5,
+          -5.0,
+          -10.5
+        ],
+        "min_root_distance_mm": 1.5,
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          44,
+          43
+        ],
+        "at_height_above_apex_mm": 3.1,
+        "point": [
+          -15.5,
+          -11.0,
+          -19.5
+        ],
+        "min_root_distance_mm": 1.41,
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          43,
+          42
+        ],
+        "at_height_above_apex_mm": 7.6,
+        "point": [
+          -10.0,
+          -15.5,
+          -19.5
+        ],
+        "min_root_distance_mm": 1.58,
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          42,
+          41
+        ],
+        "at_height_above_apex_mm": 2.2,
+        "point": [
+          -4.5,
+          -18.5,
+          -21.0
+        ],
+        "min_root_distance_mm": null,
+        "not_assessed": {
+          "min_root_distance_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "suspicion": "possible_contact",
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          41,
+          31
+        ],
+        "at_height_above_apex_mm": 0.2,
+        "point": [
+          -0.5,
+          -20.0,
+          -21.0
+        ],
+        "min_root_distance_mm": null,
+        "not_assessed": {
+          "min_root_distance_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "suspicion": "possible_contact",
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          31,
+          32
+        ],
+        "at_height_above_apex_mm": 0.1,
+        "point": [
+          4.0,
+          -18.5,
+          -21.0
+        ],
+        "min_root_distance_mm": null,
+        "not_assessed": {
+          "min_root_distance_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "suspicion": "possible_contact",
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          32,
+          33
+        ],
+        "at_height_above_apex_mm": 3.8,
+        "point": [
+          8.5,
+          -16.0,
+          -19.5
+        ],
+        "min_root_distance_mm": 1.58,
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          33,
+          34
+        ],
+        "at_height_above_apex_mm": 7.4,
+        "point": [
+          14.5,
+          -12.0,
+          -19.5
+        ],
+        "min_root_distance_mm": 1.41,
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          34,
+          35
+        ],
+        "at_height_above_apex_mm": 11.5,
+        "point": [
+          17.5,
+          -6.0,
+          -11.0
+        ],
+        "min_root_distance_mm": 1.5,
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      },
+      {
+        "pair": [
+          37,
+          38
+        ],
+        "at_height_above_apex_mm": 5.4,
+        "point": [
+          29.0,
+          19.0,
+          -14.0
+        ],
+        "min_root_distance_mm": 1.0,
+        "verdicts": {
+          "proximity": {
+            "status": "disabled",
+            "params": [
+              "root_proximity_attention_mm",
+              "root_proximity_critical_mm"
+            ],
+            "reasons": [
+              "param_pending:root_proximity_attention_mm",
+              "param_pending:root_proximity_critical_mm"
+            ]
+          }
+        },
+        "proximity": null
+      }
+    ],
+    "parallelism": [
+      {
+        "pair": [
+          45,
+          44
+        ],
+        "md_angle_difference_deg": 0.3
+      },
+      {
+        "pair": [
+          44,
+          43
+        ],
+        "md_angle_difference_deg": -1.6
+      },
+      {
+        "pair": [
+          43,
+          42
+        ],
+        "md_angle_difference_deg": 1.2
+      },
+      {
+        "pair": [
+          42,
+          41
+        ],
+        "md_angle_difference_deg": -3.5
+      },
+      {
+        "pair": [
+          41,
+          31
+        ],
+        "md_angle_difference_deg": -5.2
+      },
+      {
+        "pair": [
+          31,
+          32
+        ],
+        "md_angle_difference_deg": -3.3
+      },
+      {
+        "pair": [
+          32,
+          33
+        ],
+        "md_angle_difference_deg": 1.2
+      },
+      {
+        "pair": [
+          33,
+          34
+        ],
+        "md_angle_difference_deg": -1.6
+      },
+      {
+        "pair": [
+          34,
+          35
+        ],
+        "md_angle_difference_deg": 0.3
+      },
+      {
+        "pair": [
+          37,
+          38
+        ],
+        "md_angle_difference_deg": 42.3
+      }
+    ],
+    "interdental": [
+      {
+        "pair": [
+          45,
+          44
+        ],
+        "contact_point": [
+          -18.0,
+          -5.5,
+          -5.5
+        ],
+        "contact_gap_mm": null,
+        "not_assessed": {
+          "contact_gap_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "contact_to_crest_mm": 4.8,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          44,
+          43
+        ],
+        "contact_point": [
+          -14.5,
+          -11.5,
+          -6.0
+        ],
+        "contact_gap_mm": null,
+        "not_assessed": {
+          "contact_gap_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "contact_to_crest_mm": 5.3,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          43,
+          42
+        ],
+        "contact_point": [
+          -10.0,
+          -17.0,
+          -7.5
+        ],
+        "contact_gap_mm": null,
+        "not_assessed": {
+          "contact_gap_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "contact_to_crest_mm": 4.3,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          42,
+          41
+        ],
+        "contact_point": [
+          -6.0,
+          -21.5,
+          -5.0
+        ],
+        "contact_gap_mm": null,
+        "not_assessed": {
+          "contact_gap_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "contact_to_crest_mm": 11.8,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          41,
+          31
+        ],
+        "contact_point": [
+          -0.5,
+          -21.5,
+          -13.0
+        ],
+        "contact_gap_mm": 1.0,
+        "space_mm": 1.0,
+        "contact_to_crest_mm": 5.3,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          31,
+          32
+        ],
+        "contact_point": [
+          5.5,
+          -21.5,
+          -5.0
+        ],
+        "contact_gap_mm": null,
+        "not_assessed": {
+          "contact_gap_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "contact_to_crest_mm": 5.8,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          32,
+          33
+        ],
+        "contact_point": [
+          10.0,
+          -17.5,
+          -7.5
+        ],
+        "contact_gap_mm": null,
+        "not_assessed": {
+          "contact_gap_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "contact_to_crest_mm": 4.3,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          33,
+          34
+        ],
+        "contact_point": [
+          14.5,
+          -12.0,
+          -6.0
+        ],
+        "contact_gap_mm": null,
+        "not_assessed": {
+          "contact_gap_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "contact_to_crest_mm": 5.8,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          34,
+          35
+        ],
+        "contact_point": [
+          18.0,
+          -6.0,
+          -5.5
+        ],
+        "contact_gap_mm": null,
+        "not_assessed": {
+          "contact_gap_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "contact_to_crest_mm": 4.8,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      },
+      {
+        "pair": [
+          37,
+          38
+        ],
+        "contact_point": [
+          29.5,
+          19.5,
+          -8.5
+        ],
+        "contact_gap_mm": 2.5,
+        "space_mm": 2.5,
+        "contact_to_crest_mm": 1.3,
+        "verdicts": {
+          "papilla_risk": {
+            "status": "disabled",
+            "params": [
+              "black_triangle_risk_mm",
+              "black_triangle_high_mm"
+            ],
+            "reasons": [
+              "param_pending:black_triangle_risk_mm",
+              "param_pending:black_triangle_high_mm"
+            ]
+          }
+        },
+        "papilla_risk": null
+      }
+    ]
+  },
+  "structures": {
+    "sinus_canal": {
+      "34": {
+        "structure": "canal",
+        "closest_point": [
+          18.0,
+          -6.0,
+          -22.5
+        ],
+        "min_root_distance_mm": 6.96,
+        "apex_distance_mm": 9.78,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "35": {
+        "structure": "canal",
+        "closest_point": [
+          20.5,
+          0.0,
+          -22.5
+        ],
+        "min_root_distance_mm": null,
+        "not_assessed": {
+          "min_root_distance_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "suspicion": "possible_contact",
+        "apex_distance_mm": 3.18,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "37": {
+        "structure": "canal",
+        "closest_point": [
+          28.5,
+          13.0,
+          -19.5
+        ],
+        "min_root_distance_mm": 5.79,
+        "apex_distance_mm": 6.14,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "38": {
+        "structure": "canal",
+        "closest_point": [
+          32.5,
+          31.5,
+          -23.0
+        ],
+        "min_root_distance_mm": 2.0,
+        "apex_distance_mm": 3.79,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "44": {
+        "structure": "canal",
+        "closest_point": [
+          -18.0,
+          -6.0,
+          -22.5
+        ],
+        "min_root_distance_mm": 6.96,
+        "apex_distance_mm": 9.78,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "45": {
+        "structure": "canal",
+        "closest_point": [
+          -21.5,
+          0.0,
+          -22.5
+        ],
+        "min_root_distance_mm": null,
+        "not_assessed": {
+          "min_root_distance_mm": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "suspicion": "possible_contact",
+        "apex_distance_mm": 3.18,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      },
+      "47": {
+        "structure": "canal",
+        "closest_point": [
+          -28.5,
+          13.0,
+          -19.5
+        ],
+        "min_root_distance_mm": 5.79,
+        "apex_distance_mm": 6.14,
+        "verdicts": {
+          "relation": {
+            "status": "disabled",
+            "params": [
+              "canal_contact_mm",
+              "canal_close_mm"
+            ],
+            "reasons": [
+              "param_pending:canal_contact_mm",
+              "param_pending:canal_close_mm"
+            ]
+          }
+        },
+        "relation": null
+      }
+    },
+    "eruption": {
+      "38": {
+        "tip_below_plane_mm": 9.1,
+        "verdicts": {
+          "status": {
+            "status": "disabled",
+            "params": [
+              "impacted_depth_mm"
+            ],
+            "reasons": [
+              "param_pending:impacted_depth_mm"
+            ]
+          },
+          "winter": {
+            "status": "disabled",
+            "params": [
+              "winter_class_deg"
+            ],
+            "reasons": [
+              "param_pending:winter_class_deg"
+            ]
+          },
+          "pell_gregory_depth": {
+            "status": "disabled",
+            "params": [
+              "pell_gregory_depth_mm"
+            ],
+            "reasons": [
+              "param_pending:pell_gregory_depth_mm"
+            ]
+          }
+        },
+        "status": null,
+        "winter_angle_deg": 42.0,
+        "winter": null,
+        "pell_gregory_depth": null,
+        "canal": {
+          "structure": "canal",
+          "closest_point": [
+            32.5,
+            31.5,
+            -23.0
+          ],
+          "min_root_distance_mm": 2.0,
+          "apex_distance_mm": 3.79,
+          "verdicts": {
+            "relation": {
+              "status": "disabled",
+              "params": [
+                "canal_contact_mm",
+                "canal_close_mm"
+              ],
+              "reasons": [
+                "param_pending:canal_contact_mm",
+                "param_pending:canal_close_mm"
+              ]
+            }
+          },
+          "relation": null
+        }
+      }
+    },
+    "implant_sites": [
+      {
+        "fdi": 46,
+        "site_point": [
+          -22.96,
+          5.74,
+          -0.6
+        ],
+        "mesiodistal_space_mm": 10.9,
+        "crest_point": [
+          -22.96,
+          5.75,
+          -10.8
+        ],
+        "crest_to_canal_mm": 11.5,
+        "bone_height_mm": 11.5,
+        "verdicts": {
+          "available_length_mm": {
+            "status": "disabled",
+            "params": [
+              "implant_canal_margin_mm"
+            ],
+            "reasons": [
+              "param_pending:implant_canal_margin_mm"
+            ]
+          }
+        },
+        "available_length_mm": null,
+        "limited_by": null,
+        "safety_margin_mm": null,
+        "ridge_width_mm": {
+          "1": 13.5,
+          "3": 13.5,
+          "5": 14.3
+        },
+        "status": "site"
+      },
+      {
+        "fdi": 36,
+        "site_point": [
+          22.96,
+          5.74,
+          -0.6
+        ],
+        "mesiodistal_space_mm": 10.9,
+        "status": "implant present"
+      }
+    ],
+    "tad_sites": [
+      {
+        "pair": [
+          45,
+          44
+        ],
+        "inter_radicular_mm": {
+          "2": 1.6,
+          "4": 1.6,
+          "6": 1.6,
+          "8": 1.8
+        },
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      },
+      {
+        "pair": [
+          44,
+          43
+        ],
+        "inter_radicular_mm": {
+          "2": 1.7,
+          "4": 1.8,
+          "6": 1.8,
+          "8": 1.4
+        },
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      },
+      {
+        "pair": [
+          43,
+          42
+        ],
+        "inter_radicular_mm": {
+          "2": 1.8,
+          "4": 1.8,
+          "6": 1.8,
+          "8": 1.6
+        },
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      },
+      {
+        "pair": [
+          42,
+          41
+        ],
+        "inter_radicular_mm": {
+          "2": 1.0,
+          "4": null,
+          "6": null,
+          "8": null
+        },
+        "not_assessed": {
+          "inter_radicular_mm.4": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ],
+          "inter_radicular_mm.6": [
+            "dependency:roots_at_level"
+          ],
+          "inter_radicular_mm.8": [
+            "dependency:roots_at_level"
+          ]
+        },
+        "suspicion": "possible_contact",
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      },
+      {
+        "pair": [
+          31,
+          32
+        ],
+        "inter_radicular_mm": {
+          "2": 1.0,
+          "4": 1.0,
+          "6": 1.0,
+          "8": 1.0
+        },
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      },
+      {
+        "pair": [
+          32,
+          33
+        ],
+        "inter_radicular_mm": {
+          "2": 1.8,
+          "4": 1.8,
+          "6": 1.8,
+          "8": 1.6
+        },
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      },
+      {
+        "pair": [
+          33,
+          34
+        ],
+        "inter_radicular_mm": {
+          "2": 1.8,
+          "4": 1.8,
+          "6": 1.8,
+          "8": 1.5
+        },
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      },
+      {
+        "pair": [
+          34,
+          35
+        ],
+        "inter_radicular_mm": {
+          "2": 1.6,
+          "4": 1.6,
+          "6": 1.6,
+          "8": 1.8
+        },
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      },
+      {
+        "pair": [
+          37,
+          38
+        ],
+        "inter_radicular_mm": {
+          "2": null,
+          "4": 1.1,
+          "6": 2.7,
+          "8": 5.9
+        },
+        "not_assessed": {
+          "inter_radicular_mm.2": [
+            "below_resolution",
+            "param_pending:resolution_limit_mm"
+          ]
+        },
+        "suspicion": "possible_contact",
+        "verdicts": {
+          "suitability": {
+            "status": "disabled",
+            "params": [
+              "tad_min_space_mm",
+              "tad_borderline_mm",
+              "tad_suitability_levels_mm"
+            ],
+            "reasons": [
+              "param_pending:tad_min_space_mm",
+              "param_pending:tad_borderline_mm",
+              "param_pending:tad_suitability_levels_mm"
+            ]
+          }
+        },
+        "suitability": null
+      }
+    ],
+    "transverse": {},
+    "airway": {
+      "method": {
+        "kind": "segmentation_class",
+        "grey_threshold": null
+      },
+      "volume_cm3": 11.9,
+      "min_area_mm2": 86.0,
+      "min_area_point": [
+        0.0,
+        50.0,
+        -15.0
+      ],
+      "length_mm": 48.0,
+      "trim_fraction": 0.05,
+      "complete_in_fov": false,
+      "limited": {
+        "volume_cm3": [
+          "truncated"
+        ],
+        "min_area_mm2": [
+          "truncated"
+        ],
+        "length_mm": [
+          "truncated"
+        ]
+      },
+      "min_area_level_vs_occlusal_plane_mm": -14.4,
+      "verdicts": {
+        "small_mcsa": {
+          "status": "disabled",
+          "params": [
+            "airway_mcsa_flag_mm2"
+          ],
+          "reasons": [
+            "param_pending:airway_mcsa_flag_mm2"
+          ]
+        }
+      },
+      "small_mcsa": null
+    }
+  },
+  "restorations": {
+    "crowns": [],
+    "bridges": [],
+    "implants": [
+      {
+        "volume_mm3": 135.0,
+        "centroid": [
+          23.5,
+          5.7,
+          -13.8
+        ],
+        "touches_teeth": [],
+        "length_mm": 9.5,
+        "diameter_mm": 4.3
+      }
+    ]
+  },
+  "inventory": {
+    "present": [
+      31,
+      32,
+      33,
+      34,
+      35,
+      37,
+      38,
+      41,
+      42,
+      43,
+      44,
+      45,
+      47
+    ],
+    "n_present": 13,
+    "missing": [
+      46,
+      36
+    ],
+    "third_molars_absent": [
+      48
+    ],
+    "jaws_in_view": {
+      "upper": false,
+      "lower": true
+    },
+    "unnumbered_teeth_left": [],
+    "not_assessed": {
+      "missing_upper": [
+        "out_of_fov"
+      ]
+    }
+  },
+  "label_schema": "v1",
+  "options": {
+    "bone_profile": true
+  },
+  "review": {
+    "status": "auto_unreviewed"
+  },
+  "qa": {
+    "status": "not_run",
+    "dentition": {
+      "type": "permanent",
+      "blocked": false,
+      "basis": [
+        "age_unknown",
+        "no_sign"
+      ],
+      "age": {
+        "value": null,
+        "source": null,
+        "status": null
+      },
+      "signs": {
+        "objects": 13,
+        "all_primary_classes": false,
+        "primary_classes": [],
+        "germs": [],
+        "germ_objects": 0,
+        "extra_objects": [],
+        "objects_per_segment": {
+          "lower_left": 7,
+          "lower_right": 6
+        },
+        "jaws_without_plane": [],
+        "borrowed_plane": [],
+        "unnumbered_teeth": false,
+        "unnumbered_objects": {}
+      },
+      "method": "age at the study and signs in the label map (start values; validation V-03 not done)"
+    },
+    "orientation": {
+      "anatomy": {
+        "lr": true,
+        "si": true,
+        "ap": true
+      },
+      "lr": {
+        "source": "header",
+        "trusted_because": "synthetic phantom, laid out by construction (its record)"
+      },
+      "problems": [],
+      "status": "consistent"
+    },
+    "checks_not_run": [
+      "integrity",
+      "modality",
+      "device",
+      "voxel",
+      "coverage",
+      "metal",
+      "image_quality",
+      "out_of_distribution"
+    ]
+  },
+  "flags": [
+    {
+      "code": "root_possible_contact",
+      "severity": "attention",
+      "text": "31/32: відстань між коренями не визначено (нижче межі роздільності) — можливий контакт; перевірити на зрізах",
+      "fdi": 31,
+      "data": {
+        "pair": [
+          31,
+          32
+        ]
+      }
+    },
+    {
+      "code": "canal_possible_contact",
+      "severity": "attention",
+      "text": "35: відстань кореня до структури не визначено (нижче межі роздільності) — можливий контакт із каналом нижньощелепного нерва; перевірити",
+      "fdi": 35
+    },
+    {
+      "code": "root_possible_contact",
+      "severity": "attention",
+      "text": "41/31: відстань між коренями не визначено (нижче межі роздільності) — можливий контакт; перевірити на зрізах",
+      "fdi": 41,
+      "data": {
+        "pair": [
+          41,
+          31
+        ]
+      }
+    },
+    {
+      "code": "root_possible_contact",
+      "severity": "attention",
+      "text": "42/41: відстань між коренями не визначено (нижче межі роздільності) — можливий контакт; перевірити на зрізах",
+      "fdi": 42,
+      "data": {
+        "pair": [
+          42,
+          41
+        ]
+      }
+    },
+    {
+      "code": "canal_possible_contact",
+      "severity": "attention",
+      "text": "45: відстань кореня до структури не визначено (нижче межі роздільності) — можливий контакт із каналом нижньощелепного нерва; перевірити",
+      "fdi": 45
+    },
+    {
+      "code": "missing",
+      "severity": "note",
+      "text": "Відсутні зуби: 46, 36"
+    }
+  ],
+  "provenance": {
+    "software": {
+      "name": "dental-ct",
+      "version": "0.2.0.dev11"
+    },
+    "mode": "research",
+    "research_use_only": true,
+    "labels_source": "file",
+    "inputs": {
+      "image_sha256": "920e265277553ddf8fcf9ebdeda284c84f8e96b3ee1469d1ba6df75ce98ee8e8",
+      "labels_sha256": "56a406d71d634f4db30d03267f7ee49c5271720202e21f923afe6bbb7b6d4c67",
+      "image_file_sha256": "fc456fa001ac11662d9f17951b70ef65a60630eda09190fd9cdf7373aea4485d",
+      "labels_file_sha256": "82d8d6e10127ed19f0f7aaa5f78ab1f9cd799830a90799cdb7a459509ff711e1",
+      "labels_renumbered_from_scan": false
+    },
+    "model": null,
+    "configs": {
+      "thresholds.yaml": "5e6db627073ab348f5b258d869ad5aba33ecd6b4489b3fe07eeb63d354b691c9",
+      "reasons.yaml": "796bec0abda077ee91d1380b73f1c6b7731d0ca4e599eee708878109758b8830",
+      "devices": "00db9bd93690e5ded88a146682d8a58f9642de065035b207b38d51b4ab516c93"
+    },
+    "parameters": {
+      "age_device_rule_min_birthday_studies": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 10,
+        "start_value": 10,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "age_device_rule_min_children": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 36,
+        "start_value": 36,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "age_plausible_max_years": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 100,
+        "start_value": 100,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "airway_mcsa_flag_mm2": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 80.0,
+        "start_value": 80.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "airway_trim_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.05,
+        "start_value": 0.05,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "apical_bone_level_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "above_apex_mm": 1.5,
+          "min_crest_height_mm": 2.0
+        },
+        "start_value": {
+          "above_apex_mm": 1.5,
+          "min_crest_height_mm": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "axis_definition": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "coronal_fraction": 0.3,
+          "apical_root_fraction": 0.4,
+          "root_piece_min_mm3": 2.0,
+          "apex_cap_mm": 0.5,
+          "tip_cap_mm": 0.5,
+          "upright_cos": 0.5,
+          "bulk_percentiles": [
+            15,
+            85
+          ]
+        },
+        "start_value": {
+          "coronal_fraction": 0.3,
+          "apical_root_fraction": 0.4,
+          "root_piece_min_mm3": 2.0,
+          "apex_cap_mm": 0.5,
+          "tip_cap_mm": 0.5,
+          "upright_cos": 0.5,
+          "bulk_percentiles": [
+            15,
+            85
+          ]
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "below_plane_skip_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "black_triangle_high_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 7.0,
+        "start_value": 7.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "black_triangle_risk_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 5.0,
+        "start_value": 5.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "start_value": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_loss_flag_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_margin_min_run_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "canal_close_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "canal_contact_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cej_enamel_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "high_grey": 250.0,
+          "high_noise_k": 6.0,
+          "medium_grey": 120.0,
+          "medium_noise_k": 3.0,
+          "edge_fraction": 0.5,
+          "crown_start_below_tip_mm": 1.0,
+          "crown_span_fraction": 0.6,
+          "root_window_fraction": [
+            0.3,
+            0.55
+          ],
+          "min_bins": 8,
+          "run_bins": 3
+        },
+        "start_value": {
+          "high_grey": 250.0,
+          "high_noise_k": 6.0,
+          "medium_grey": 120.0,
+          "medium_noise_k": 3.0,
+          "edge_fraction": 0.5,
+          "crown_start_below_tip_mm": 1.0,
+          "crown_span_fraction": 0.6,
+          "root_window_fraction": [
+            0.3,
+            0.55
+          ],
+          "min_bins": 8,
+          "run_bins": 3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "column_reach_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cres_root_fraction_multi_root": {
+        "kind": "model",
+        "status": "pending",
+        "value": 0.25,
+        "start_value": 0.25,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cres_root_fraction_single_root": {
+        "kind": "model",
+        "status": "pending",
+        "value": 0.35,
+        "start_value": 0.35,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crest_contact_tolerance_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.65,
+        "start_value": 0.65,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crest_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "contact_fraction": 0.5,
+          "min_run_mm": 1.0,
+          "run_agreement": 0.75
+        },
+        "start_value": {
+          "contact_fraction": 0.5,
+          "min_run_mm": 1.0,
+          "run_agreement": 0.75
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crown_root_split_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.6,
+        "start_value": 0.6,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dehiscence_below_crest_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.5,
+        "start_value": 1.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dehiscence_cej_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_adult_age_years": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 18,
+        "start_value": 18,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_germ_depth_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_object_min_mm3": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 20.0,
+        "start_value": 20.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "envelope_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fallback_cej": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "above_crest_mm": 1.5,
+          "below_tip_min_mm": 1.0,
+          "cap_below_tip_mm": 0.5
+        },
+        "start_value": {
+          "above_crest_mm": 1.5,
+          "below_tip_min_mm": 1.0,
+          "cap_below_tip_mm": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fenestration_min_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.2,
+        "start_value": 2.2,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fenestration_suspect_min_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_crown_fit_flag_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_crown_margin_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_initial_inlier_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_moved_flag": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "moved_mm": 0.5,
+          "rotated_deg": 2.0
+        },
+        "start_value": {
+          "moved_mm": 0.5,
+          "rotated_deg": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_numbering_vote": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "distance_mm": 0.6,
+          "min_fraction": 0.3
+        },
+        "start_value": {
+          "distance_mm": 0.6,
+          "min_fraction": 0.3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_root_above_cej_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "grey_reference": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "soft_window": [
+            -500.0,
+            300.0
+          ],
+          "bone_percentile": 90,
+          "tooth_percentile": 95
+        },
+        "start_value": {
+          "soft_window": [
+            -500.0,
+            300.0
+          ],
+          "bone_percentile": 90,
+          "tooth_percentile": 95
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "impacted_depth_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_canal_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_min_space_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 4.5,
+        "start_value": 4.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_presence_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_sinus_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "inventory_min_teeth_jaw": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 4,
+        "start_value": 4,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "min_teeth_plane": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 3,
+        "start_value": 3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "min_tooth_voxels": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 30,
+        "start_value": 30,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pdl_gap_max_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.8,
+        "start_value": 0.8,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pell_gregory_depth_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "periapical_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "inner_radius_mm": 2.0,
+          "shell_mm": [
+            3.5,
+            5.5
+          ],
+          "exclude_structures_within_mm": 1.0,
+          "min_bone_soft_grey": 150.0,
+          "min_relative_drop": 0.5
+        },
+        "start_value": {
+          "inner_radius_mm": 2.0,
+          "shell_mm": [
+            3.5,
+            5.5
+          ],
+          "exclude_structures_within_mm": 1.0,
+          "min_bone_soft_grey": 150.0,
+          "min_relative_drop": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "plane_fit": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "trim_mm": 2.5,
+          "outlier_mm": 3.0,
+          "outlier_percentile": 75,
+          "min_teeth_arch": 4
+        },
+        "start_value": {
+          "trim_mm": 2.5,
+          "outlier_mm": 3.0,
+          "outlier_percentile": 75,
+          "min_teeth_arch": 4
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pulp_min_mm3": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "resolution_limit_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "voxels": 2,
+          "device_phantom_mm": null,
+          "floor_mm": 0.6
+        },
+        "start_value": {
+          "voxels": 2,
+          "device_phantom_mm": null,
+          "floor_mm": 0.6
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "restoration_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_mm3": 5.0,
+          "bridge_abutment_fraction": 0.25
+        },
+        "start_value": {
+          "min_mm3": 5.0,
+          "bridge_abutment_fraction": 0.25
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "ridge_width_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "start_value": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_filling_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "grey_above_tooth_p95": 400.0,
+          "grey_min": 2500.0,
+          "min_mm3": 1.5,
+          "root_min_mm3": 1.0,
+          "min_extent_mm": 3.0
+        },
+        "start_value": {
+          "grey_above_tooth_p95": 400.0,
+          "grey_min": 2500.0,
+          "min_mm3": 1.5,
+          "root_min_mm3": 1.0,
+          "min_extent_mm": 3.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_proximity_attention_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.8,
+        "start_value": 0.8,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_proximity_critical_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "short_root_ratio": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "sinus_close_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "sinus_contact_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_borderline_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          2.0,
+          4.0,
+          6.0,
+          8.0
+        ],
+        "start_value": [
+          2.0,
+          4.0,
+          6.0,
+          8.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_min_space_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 3.0,
+        "start_value": 3.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_suitability_levels_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": [
+          4.0,
+          6.0
+        ],
+        "start_value": [
+          4.0,
+          6.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "thin_bone_flag_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "transverse_levels": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "furcation": 0.75,
+          "apical": 0.15
+        },
+        "start_value": {
+          "furcation": 0.75,
+          "apical": 0.15
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "typical_crown_height_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "1": 10.5,
+          "2": 9.0,
+          "3": 10.0,
+          "4": 8.5,
+          "5": 7.5,
+          "6": 7.0,
+          "7": 6.5,
+          "8": 6.0
+        },
+        "start_value": {
+          "1": 10.5,
+          "2": 9.0,
+          "3": 10.0,
+          "4": 8.5,
+          "5": 7.5,
+          "6": 7.0,
+          "7": 6.5,
+          "8": 6.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "typical_md_width_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "upper": {
+            "1": 8.6,
+            "2": 6.6,
+            "3": 7.6,
+            "4": 7.0,
+            "5": 6.6,
+            "6": 10.2,
+            "7": 9.2,
+            "8": 8.6
+          },
+          "lower": {
+            "1": 5.4,
+            "2": 5.9,
+            "3": 6.9,
+            "4": 7.0,
+            "5": 7.1,
+            "6": 11.0,
+            "7": 10.4,
+            "8": 10.0
+          }
+        },
+        "start_value": {
+          "upper": {
+            "1": 8.6,
+            "2": 6.6,
+            "3": 7.6,
+            "4": 7.0,
+            "5": 6.6,
+            "6": 10.2,
+            "7": 9.2,
+            "8": 8.6
+          },
+          "lower": {
+            "1": 5.4,
+            "2": 5.9,
+            "3": 6.9,
+            "4": 7.0,
+            "5": 7.1,
+            "6": 11.0,
+            "7": 10.4,
+            "8": 10.0
+          }
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "winter_class_deg": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": {
+          "vertical_max": 10.0,
+          "mesioangular_max": 80.0,
+          "horizontal_max": 100.0
+        },
+        "start_value": {
+          "vertical_max": 10.0,
+          "mesioangular_max": 80.0,
+          "horizontal_max": 100.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      }
+    }
+  }
+}

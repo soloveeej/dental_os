@@ -1,0 +1,75 @@
+# The capability matrix in machine form (brief 4.5; requirement PLT-COMB-01). Its rows are the matrix the user
+# approved on 2026-11-25 with step 0b (docs/phase0/step0b.md, section 6). For every output it names the data it
+# needs (`requires`, all of them; `requires_any`, at least one of each group), what improves it, the module result
+# kinds that carry it, the clinician's declarations it needs (`needs_clinical`: «clinical data (age, dentition
+# stage) are needed for everything that has tooth numbers», step 0b, section 6), and why it cannot be shown today
+# when it cannot:
+# `no_module` (no module for that data yet), `module_unavailable` (the module cannot do it yet) or
+# `platform_phase` (the platform does it in a later phase). The platform computes nothing itself here: it only
+# says whether a module's result is there and usable, and why not. The words of each output are the glossary
+# term with the output's id (`glossary.yaml`; the Ukrainian names are the matrix's own).
+version: 0.1.0
+status: approved
+approved: {by: user, date: 2026-11-25, record: docs/decisions.md}
+platform_phase_now: 1
+outputs:
+  - id: crowns_gingiva_numbering
+    requires: [intraoral_scan]
+    kinds: [scan_segmentation]
+    needs_clinical: [dentition_stage, age]
+  - id: roots_bone_canal_sinus_airway
+    requires: [cbct]
+    kinds: [cbct_analysis]
+    needs_clinical: [dentition_stage, age]
+    today: "dental-ct has no registered segmentation model (models/registry.yaml): only its phantoms have a segmentation"
+  - id: roots_bone_merged_with_crowns
+    requires: [intraoral_scan, cbct]
+    kinds: [cbct_fusion]
+    needs_clinical: [dentition_stage, age]
+    platform_phase: 2            # the platform's own checks of the fusion: step 0a requests ЗК-03…ЗК-07, PLT-REG-04
+  - id: ceph_profile_measurements
+    requires: [ceph]
+    improves: [cbct]
+    improvement_unavailable: {cbct: "dental-ceph has no CBCT reader (ceph audit P2-06)"}
+    kinds: [ceph_analysis]
+  - id: tmj_disc_soft_tissue
+    requires: [tmj_mri]
+    kinds: [tmj_findings]
+    today: "dental-tmj-mri has no image models yet: its findings come only from its synthetic examples"
+  - id: smile_face_frontal
+    requires: [photo]
+    improves: [intraoral_scan]
+    improvement_unavailable: {intraoral_scan: "dental-photo does not read the dental-seg document (step 0a request ЗК-11)"}
+    kinds: [photo_analysis]
+    # proposed at the phase 1a gate (not part of the approved matrix): a frontal output needs an extraoral frontal
+    # photo among the module's own view types; without one the output is not assessed (data_missing)
+    needs_contents_any: ["images.view_type=eo_frontal_smile", "images.view_type=eo_frontal_lips_apart",
+                         "images.view_type=eo_frontal_rest"]
+  - id: face_3d
+    requires: [face_scan]
+    no_module: "dental-face, planned for platform phase 4"
+  - id: face_with_teeth
+    requires: [face_scan, intraoral_scan]
+    improves: [photo]
+    no_module: "dental-face, planned for platform phase 4"
+  - id: teeth_inventory_across_modalities
+    requires: [intraoral_scan]
+    improves: [cbct, photo]
+    needs_clinical: [dentition_stage, age]
+    platform_phase: 2            # the tooth correspondence object (brief 5.2)
+  - id: occlusion_values
+    requires: [intraoral_scan]
+    needs_clinical: [dentition_stage, age]
+    module_unavailable: "dental-seg phases 3-4 (occlusion) are not built"
+  - id: target_state_parameters
+    requires: [intraoral_scan]
+    requires_any: [[photo, face_scan]]
+    improves: [cbct, ceph]
+    needs_clinical: [dentition_stage, age]
+    platform_phase: 6
+  - id: target_feasibility
+    requires: [intraoral_scan]
+    improves: [cbct, ceph]
+    needs_clinical: [dentition_stage, age]
+    platform_phase: 6
+    today: "no approved limits (dental-ct movement limits are pending)"

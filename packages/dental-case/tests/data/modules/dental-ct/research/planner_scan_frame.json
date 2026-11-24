@@ -1,0 +1,3624 @@
+{
+  "schema_version": "planner_export.v1",
+  "study_id": "phantom:synth_cbct",
+  "patient_pseudo_id": null,
+  "case_id": "phantom-synth_cbct",
+  "study_kind": "phantom",
+  "coordinate_system": "intra-oral scan (as exported), millimetres",
+  "teeth": {
+    "11": {
+      "transform_cbct_to_scan": [
+        [
+          0.956503,
+          -0.085316,
+          0.278969,
+          -11.216599
+        ],
+        [
+          0.117257,
+          0.988068,
+          -0.099863,
+          -4.630629
+        ],
+        [
+          -0.26712,
+          0.128231,
+          0.955093,
+          19.525608
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2688,
+        -0.1694,
+        -0.9482
+      ],
+      "apex": [
+        -6.789,
+        -27.94,
+        39.562
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_11_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_11_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_11_crown.stl",
+        "sha256": {
+          "root": "6f16cdddad2ab60e9d65269fe92ed689483272ef6178f9dd00f0626c7c219b24",
+          "tooth_cbct": "9747d008aa067e6f716957d142e27818c45e372147416bdf87bd8ac8193478e6",
+          "crown": "5a8618dcf2df44f9ab5df341450aa7a9587e5c520791a718c5fd9fdc0105184b"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -8.841,
+        -29.232,
+        32.321
+      ],
+      "crown_tip": [
+        -13.073,
+        -31.806,
+        17.834
+      ],
+      "cej": [
+        -10.151,
+        -30.054,
+        27.717
+      ],
+      "crest": [
+        -9.948,
+        -29.925,
+        28.425
+      ],
+      "apices": [
+        [
+          -6.789,
+          -27.94,
+          39.562
+        ]
+      ],
+      "root_length_mm": 12.5,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "12": {
+      "transform_cbct_to_scan": [
+        [
+          0.956987,
+          -0.085373,
+          0.277286,
+          -11.231928
+        ],
+        [
+          0.118562,
+          0.987359,
+          -0.105193,
+          -4.642272
+        ],
+        [
+          -0.2648,
+          0.133544,
+          0.955012,
+          19.583087
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2662,
+        -0.1186,
+        -0.9566
+      ],
+      "apex": [
+        -13.558,
+        -25.208,
+        40.527
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_12_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_12_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_12_crown.stl",
+        "sha256": {
+          "root": "6cc89ab68424391d286bdd2a57a2597c930dd45b0ac82be492a06bfbf0cbb44b",
+          "tooth_cbct": "352615c33529fb388d4f40e21ff1983cd1ce78efb2f904a9e83af5ec842ab462",
+          "crown": "f789724b9ed3d24a09fa7a59bb80668f3ffe0a2139b9a137991059887ac83275"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -15.463,
+        -26.056,
+        33.678
+      ],
+      "crown_tip": [
+        -19.246,
+        -27.688,
+        20.031
+      ],
+      "cej": [
+        -16.885,
+        -26.692,
+        28.555
+      ],
+      "crest": [
+        -16.49,
+        -26.507,
+        29.989
+      ],
+      "apices": [
+        [
+          -13.558,
+          -25.208,
+          40.527
+        ]
+      ],
+      "root_length_mm": 12.51,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "13": {
+      "transform_cbct_to_scan": [
+        [
+          0.957435,
+          -0.091039,
+          0.273917,
+          -11.318585
+        ],
+        [
+          0.122684,
+          0.987326,
+          -0.100675,
+          -4.595065
+        ],
+        [
+          -0.26128,
+          0.129995,
+          0.956469,
+          19.592721
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2429,
+        -0.0583,
+        -0.9683
+      ],
+      "apex": [
+        -17.457,
+        -21.194,
+        47.519
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_13_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_13_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_13_crown.stl",
+        "sha256": {
+          "root": "61e14ed12e0e9ecc98c018aee4adac4bc55900143051b7d47ee9845e88d729a3",
+          "tooth_cbct": "a7930371b6029fb1b5bc768758d9136d589ac71027893cdc5058ab7f2944d89b",
+          "crown": "15679af92b1165d2995803f86554cdc1f9d18736020ebbf4f59e454d6d885257"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -19.976,
+        -21.795,
+        37.471
+      ],
+      "crown_tip": [
+        -23.968,
+        -22.832,
+        21.933
+      ],
+      "cej": [
+        -21.516,
+        -22.164,
+        31.349
+      ],
+      "crest": [
+        -21.333,
+        -22.122,
+        32.075
+      ],
+      "apices": [
+        [
+          -17.457,
+          -21.194,
+          47.519
+        ]
+      ],
+      "root_length_mm": 16.7,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "14": {
+      "transform_cbct_to_scan": [
+        [
+          0.958128,
+          -0.091005,
+          0.271495,
+          -11.296616
+        ],
+        [
+          0.121558,
+          0.987745,
+          -0.097897,
+          -4.601823
+        ],
+        [
+          -0.259258,
+          0.1268,
+          0.957448,
+          19.598602
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2729,
+        0.097,
+        -0.9571
+      ],
+      "apex": [
+        -22.614,
+        -17.765,
+        44.617
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_14_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_14_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_14_crown.stl",
+        "sha256": {
+          "root": "a13deac15f67391eb11ba471b8629a3b1758e3b97923f10be185dc49139231a1",
+          "tooth_cbct": "b74fa5f10f02c8da9132efc36691df592d50d3aa0e3a6f1a4921955741e9f35b",
+          "crown": "85dfc2f14a3eefbcfade65fd2d0924681a14d8f85ec1b67f4df32f89e55e0faf"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -25.06,
+        -16.903,
+        36.061
+      ],
+      "crown_tip": [
+        -28.48,
+        -15.664,
+        24.04
+      ],
+      "cej": [
+        -26.276,
+        -16.464,
+        31.772
+      ],
+      "crest": [
+        -25.869,
+        -16.611,
+        33.208
+      ],
+      "apices": [
+        [
+          -24.201,
+          -18.961,
+          44.903
+        ],
+        [
+          -21.039,
+          -16.57,
+          44.324
+        ]
+      ],
+      "root_length_mm": 13.41,
+      "n_roots": 2,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "15": {
+      "transform_cbct_to_scan": [
+        [
+          0.957429,
+          -0.092252,
+          0.273533,
+          -11.33218
+        ],
+        [
+          0.121885,
+          0.988143,
+          -0.093365,
+          -4.61641
+        ],
+        [
+          -0.261676,
+          0.12273,
+          0.957321,
+          19.527933
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2745,
+        0.0915,
+        -0.9572
+      ],
+      "apex": [
+        -26.413,
+        -12.129,
+        45.458
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_15_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_15_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_15_crown.stl",
+        "sha256": {
+          "root": "272c6701ca6b7ad8050ed9766e3904c031519b9ee65783357a7c45a3d44e0fec",
+          "tooth_cbct": "cafe45b56acefdf2df740ffbfd3caba2e4a7799d4068237239b4e70dabf83c56",
+          "crown": "c34f53c5525f937302b0cb48b96450fb45d08466bdf2d7ac8ecd5cb4c4c6e8f6"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -28.599,
+        -11.397,
+        37.839
+      ],
+      "crown_tip": [
+        -32.103,
+        -10.196,
+        25.618
+      ],
+      "cej": [
+        -30.025,
+        -10.925,
+        32.882
+      ],
+      "crest": [
+        -29.769,
+        -11.007,
+        33.741
+      ],
+      "apices": [
+        [
+          -26.413,
+          -12.129,
+          45.458
+        ]
+      ],
+      "root_length_mm": 13.14,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "16": {
+      "transform_cbct_to_scan": [
+        [
+          0.95828,
+          -0.099194,
+          0.268065,
+          -11.191802
+        ],
+        [
+          0.127167,
+          0.987876,
+          -0.089045,
+          -4.53658
+        ],
+        [
+          -0.255983,
+          0.119419,
+          0.959277,
+          19.973735
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.156,
+        0.1502,
+        -0.9763
+      ],
+      "apex": [
+        -32.393,
+        -5.76,
+        46.06
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_16_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_16_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_16_crown.stl",
+        "sha256": {
+          "root": "46e856353cdf0d586f6d3c0341e79778b50bfa082a27f56429ae5e6c0d0a097e",
+          "tooth_cbct": "4d5d065176a2c721c763f4e391dfd4f4ed96420c44a73ba6875339bf3b8176f8",
+          "crown": "ae82471084c81a7ac2f607c663fe645e6db96d4de88dcd8023a86d235fa27742"
+        },
+        "root_boundary": "estimated"
+      },
+      "boundary_estimated": true,
+      "cej_method": "crest+1.5mm",
+      "cej_status": "limited",
+      "center_of_resistance": [
+        -33.681,
+        -4.518,
+        37.988
+      ],
+      "crown_tip": [
+        -34.089,
+        -3.195,
+        31.219
+      ],
+      "cej": [
+        -34.344,
+        -3.87,
+        33.834
+      ],
+      "crest": [
+        -34.111,
+        -4.095,
+        35.301
+      ],
+      "apices": [
+        [
+          -34.786,
+          -4.671,
+          46.705
+        ],
+        [
+          -32.722,
+          -8.401,
+          45.782
+        ],
+        [
+          -29.665,
+          -4.195,
+          45.683
+        ]
+      ],
+      "root_length_mm": null,
+      "n_roots": 3,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "root_length_mm": [
+          "cej_not_found",
+          "restoration_covers_cej"
+        ],
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ],
+        "cej": [
+          "cej_not_found",
+          "restoration_covers_cej"
+        ],
+        "root_boundary": [
+          "cej_not_found"
+        ]
+      },
+      "qa_flags": []
+    },
+    "17": {
+      "transform_cbct_to_scan": [
+        [
+          0.957424,
+          -0.090988,
+          0.273971,
+          -11.327832
+        ],
+        [
+          0.121267,
+          0.988,
+          -0.095657,
+          -4.635343
+        ],
+        [
+          -0.26198,
+          0.124807,
+          0.956969,
+          19.571158
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.1641,
+        0.1489,
+        -0.9752
+      ],
+      "apex": [
+        -36.901,
+        2.68,
+        46.454
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_17_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_17_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_17_crown.stl",
+        "sha256": {
+          "root": "2c7ebd74199d61413091096a05937b25872b6515246877191525136485ed11d8",
+          "tooth_cbct": "4025a0426d36b5543f5af35f3b54cc81ae88eb33db1222b02ee308b054eb0443",
+          "crown": "33b94c46fb0efc31eca30e852e9cadefa6287933d0ca66da8e8ccfaac16d3c51"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -38.13,
+        3.788,
+        39.194
+      ],
+      "crown_tip": [
+        -39.541,
+        5.434,
+        29.303
+      ],
+      "cej": [
+        -38.754,
+        4.364,
+        35.46
+      ],
+      "crest": [
+        -38.535,
+        4.157,
+        36.777
+      ],
+      "apices": [
+        [
+          -37.431,
+          0.342,
+          46.069
+        ],
+        [
+          -39.037,
+          3.676,
+          47.353
+        ],
+        [
+          -34.245,
+          4.022,
+          45.943
+        ]
+      ],
+      "root_length_mm": 11.28,
+      "n_roots": 3,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "21": {
+      "transform_cbct_to_scan": [
+        [
+          0.958136,
+          -0.095609,
+          0.269879,
+          -11.410753
+        ],
+        [
+          0.126056,
+          0.987191,
+          -0.097799,
+          -4.653516
+        ],
+        [
+          -0.257071,
+          0.127725,
+          0.957915,
+          19.519957
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2119,
+        -0.1654,
+        -0.9632
+      ],
+      "apex": [
+        0.397,
+        -26.961,
+        37.613
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_21_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_21_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_21_crown.stl",
+        "sha256": {
+          "root": "05560a3eaf5859e4cb758faeec1107388da013920314c5579eab28f33968e1c4",
+          "tooth_cbct": "f43876e116dc024bfc1b86f92b3dc3b8ecd5f5256983cd61c2d272adc7cdc19a",
+          "crown": "8cd870d91e9520b47394a5ff1dc5ff863efeacd9a517afc971c4cc4d78d1b306"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -1.223,
+        -28.223,
+        30.257
+      ],
+      "crown_tip": [
+        -4.36,
+        -30.707,
+        15.479
+      ],
+      "cej": [
+        -2.248,
+        -29.023,
+        25.579
+      ],
+      "crest": [
+        -2.092,
+        -28.899,
+        26.299
+      ],
+      "apices": [
+        [
+          0.397,
+          -26.961,
+          37.613
+        ]
+      ],
+      "root_length_mm": 12.5,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "22": {
+      "transform_cbct_to_scan": [
+        [
+          0.958005,
+          -0.09514,
+          0.270507,
+          -11.393104
+        ],
+        [
+          0.126897,
+          0.986616,
+          -0.102403,
+          -4.668354
+        ],
+        [
+          -0.257143,
+          0.132429,
+          0.957256,
+          19.578544
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2277,
+        -0.1173,
+        -0.9666
+      ],
+      "apex": [
+        5.856,
+        -22.655,
+        35.261
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_22_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_22_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_22_crown.stl",
+        "sha256": {
+          "root": "b08cf3043cd6c4cb76eb4fbc03002916b8a319d8239dcb4ef2f9ffc1be86c5c6",
+          "tooth_cbct": "15cd4c09b94ae1f5dff17b1aaa9e428da8d330739c1c99ca3f756b5172abad75",
+          "crown": "20eea5b9c581ee625aba43aaf53e785c42e14e760623d4f3874630595f6310e1"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        4.225,
+        -23.495,
+        28.34
+      ],
+      "crown_tip": [
+        0.95,
+        -25.113,
+        14.562
+      ],
+      "cej": [
+        3.003,
+        -24.124,
+        23.165
+      ],
+      "crest": [
+        3.346,
+        -23.941,
+        24.613
+      ],
+      "apices": [
+        [
+          5.856,
+          -22.655,
+          35.261
+        ]
+      ],
+      "root_length_mm": 12.51,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "23": {
+      "transform_cbct_to_scan": [
+        [
+          0.958944,
+          -0.081755,
+          0.271554,
+          -11.176261
+        ],
+        [
+          0.113204,
+          0.9883,
+          -0.102219,
+          -4.440896
+        ],
+        [
+          -0.26002,
+          0.128763,
+          0.956979,
+          19.586879
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2675,
+        -0.06,
+        -0.9617
+      ],
+      "apex": [
+        11.657,
+        -17.506,
+        39.612
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_23_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_23_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_23_crown.stl",
+        "sha256": {
+          "root": "bd3e9cccd9832590c7bab33800cc691841bfb5470ca9ad7627fe69e73efd1744",
+          "tooth_cbct": "1a7025beebfa2a277b58e5ff7454cd3ed1c1c8b9f38e62f2f3974f0539ab4b21",
+          "crown": "afbd70786c9da41e273b39796275eb97f23991fcbb482e1ff4ef59e3fba1d79c"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        8.879,
+        -18.125,
+        29.634
+      ],
+      "crown_tip": [
+        4.688,
+        -19.166,
+        14.15
+      ],
+      "cej": [
+        7.191,
+        -18.504,
+        23.552
+      ],
+      "crest": [
+        7.392,
+        -18.46,
+        24.273
+      ],
+      "apices": [
+        [
+          11.657,
+          -17.506,
+          39.612
+        ]
+      ],
+      "root_length_mm": 16.7,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "24": {
+      "transform_cbct_to_scan": [
+        [
+          0.957448,
+          -0.090304,
+          0.274114,
+          -11.305906
+        ],
+        [
+          0.12113,
+          0.987821,
+          -0.097664,
+          -4.565141
+        ],
+        [
+          -0.261956,
+          0.126711,
+          0.956725,
+          19.609027
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2726,
+        0.0972,
+        -0.9572
+      ],
+      "apex": [
+        13.69,
+        -13.13,
+        34.746
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_24_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_24_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_24_crown.stl",
+        "sha256": {
+          "root": "da3bb924ade293499fd45b892f1102366137d7977f124e33806744eae2e51ec6",
+          "tooth_cbct": "332143be808ee5efe19ea5a8a186dc1bd21206b7ef075350bc3202d65d266a8b",
+          "crown": "6578f2fe7385aa69f069b88acee7d2d2ef59007f96e2ea4c7fce49fbc3a5dbdb"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        11.26,
+        -12.265,
+        26.186
+      ],
+      "crown_tip": [
+        7.826,
+        -11.027,
+        14.168
+      ],
+      "cej": [
+        10.032,
+        -11.827,
+        21.9
+      ],
+      "crest": [
+        10.443,
+        -11.973,
+        23.335
+      ],
+      "apices": [
+        [
+          15.436,
+          -13.903,
+          34.125
+        ],
+        [
+          11.952,
+          -12.355,
+          35.354
+        ]
+      ],
+      "root_length_mm": 13.41,
+      "n_roots": 2,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "25": {
+      "transform_cbct_to_scan": [
+        [
+          0.956709,
+          -0.095632,
+          0.274886,
+          -11.312011
+        ],
+        [
+          0.125846,
+          0.987545,
+          -0.094429,
+          -4.674995
+        ],
+        [
+          -0.262432,
+          0.124934,
+          0.956829,
+          19.612765
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.2736,
+        0.0929,
+        -0.9574
+      ],
+      "apex": [
+        16.025,
+        -6.724,
+        33.923
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_25_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_25_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_25_crown.stl",
+        "sha256": {
+          "root": "9f42ab631a20bccb572dd3e170336e800a88c8476424bedb88479167942ac5e3",
+          "tooth_cbct": "36fcdfa65519e37b0386adbe75d89e13a1ef25da307601702e919014f80ce9de",
+          "crown": "3a2628dcdbfa26e309e42341a4abf76cb1545ba641c7665f0c9073e4f9673790"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        13.847,
+        -5.981,
+        26.302
+      ],
+      "crown_tip": [
+        10.345,
+        -4.764,
+        14.082
+      ],
+      "cej": [
+        12.434,
+        -5.5,
+        21.342
+      ],
+      "crest": [
+        12.672,
+        -5.587,
+        22.206
+      ],
+      "apices": [
+        [
+          16.025,
+          -6.724,
+          33.923
+        ]
+      ],
+      "root_length_mm": 13.14,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "26": {
+      "transform_cbct_to_scan": [
+        [
+          0.957355,
+          -0.09466,
+          0.272967,
+          -11.290776
+        ],
+        [
+          0.12551,
+          0.987257,
+          -0.097828,
+          -4.666497
+        ],
+        [
+          -0.260229,
+          0.127916,
+          0.957036,
+          19.604719
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.3839,
+        0.1264,
+        -0.9148
+      ],
+      "apex": [
+        19.631,
+        0.797,
+        31.667
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_26_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_26_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_26_crown.stl",
+        "sha256": {
+          "root": "70553a28cbc6e5bd07f4fcbd8a3c92894704916de75f832cd3b3a1fe8e0bad6d",
+          "tooth_cbct": "eff98944e4b482346d3f5f1e7f80c5b8ca082d60a9ffed56e5a5e57bd4558794",
+          "crown": "f243e2c2c61fc2a68bc1bf12a769af88f19bedcac978b235961f6b925c2fd0a4"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        16.455,
+        1.848,
+        24.101
+      ],
+      "crown_tip": [
+        11.988,
+        3.29,
+        14.437
+      ],
+      "cej": [
+        14.986,
+        2.33,
+        20.62
+      ],
+      "crest": [
+        15.389,
+        2.194,
+        21.578
+      ],
+      "apices": [
+        [
+          20.401,
+          -1.695,
+          31.067
+        ],
+        [
+          21.688,
+          2.472,
+          31.126
+        ],
+        [
+          16.791,
+          1.624,
+          32.802
+        ]
+      ],
+      "root_length_mm": 12.08,
+      "n_roots": 3,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "27": {
+      "transform_cbct_to_scan": [
+        [
+          0.956366,
+          -0.096874,
+          0.275643,
+          -11.221851
+        ],
+        [
+          0.128038,
+          0.986978,
+          -0.097366,
+          -4.74746
+        ],
+        [
+          -0.262621,
+          0.12841,
+          0.956316,
+          19.652028
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        -0.3888,
+        0.1215,
+        -0.9133
+      ],
+      "apex": [
+        21.798,
+        10.163,
+        30.496
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_27_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_27_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_27_crown.stl",
+        "sha256": {
+          "root": "5087ed63f3f978cb6557d67701e479f9248c4a3f57ed008d55c3c39bd6a189c8",
+          "tooth_cbct": "97612fc3832cb170ce34a4cb9a1656fb0005c9389bbcfd758cdcd87d33007c8c",
+          "crown": "a9b18d70ccfc699b3fd603bb576cb310168bb18ef1aaa9903ad0ab40d47d552d"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        18.909,
+        11.068,
+        23.693
+      ],
+      "crown_tip": [
+        14.722,
+        12.372,
+        14.565
+      ],
+      "cej": [
+        17.416,
+        11.539,
+        20.198
+      ],
+      "crest": [
+        17.944,
+        11.37,
+        21.43
+      ],
+      "apices": [
+        [
+          22.601,
+          8.0,
+          29.741
+        ],
+        [
+          23.788,
+          11.695,
+          30.266
+        ],
+        [
+          19.013,
+          10.795,
+          31.478
+        ]
+      ],
+      "root_length_mm": 11.28,
+      "n_roots": 3,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "31": {
+      "transform_cbct_to_scan": [
+        [
+          0.957542,
+          -0.108152,
+          0.267237,
+          -11.613632
+        ],
+        [
+          0.139236,
+          0.985177,
+          -0.100193,
+          -4.777733
+        ],
+        [
+          -0.25244,
+          0.133148,
+          0.958408,
+          19.982522
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.3259,
+        -0.2584,
+        0.9094
+      ],
+      "apex": [
+        -13.121,
+        -21.614,
+        -3.498
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_31_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_31_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_31_crown.stl",
+        "sha256": {
+          "root": "47c645b48af760abf9f090e2c0557319a78e125fa4dd13d7e3dafb81b138a886",
+          "tooth_cbct": "5c850bdb792c31d378d9982ad6222704c3e4189785244306d8cb4924f2c22384",
+          "crown": "3b845db8433e9bdba5cbab91bb505427e964a8cac781217c93e18a61872f3011"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -10.831,
+        -23.437,
+        2.914
+      ],
+      "crown_tip": [
+        -6.322,
+        -27.09,
+        15.507
+      ],
+      "cej": [
+        -9.152,
+        -24.769,
+        7.597
+      ],
+      "crest": [
+        -9.589,
+        -24.427,
+        6.366
+      ],
+      "apices": [
+        [
+          -13.121,
+          -21.614,
+          -3.498
+        ]
+      ],
+      "root_length_mm": 12.2,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "32": {
+      "transform_cbct_to_scan": [
+        [
+          0.957438,
+          -0.099449,
+          0.270964,
+          -11.368407
+        ],
+        [
+          0.129375,
+          0.987047,
+          -0.094873,
+          -4.703254
+        ],
+        [
+          -0.258019,
+          0.125891,
+          0.957903,
+          19.811994
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.362,
+        -0.1914,
+        0.9124
+      ],
+      "apex": [
+        -9.654,
+        -18.872,
+        -6.432
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_32_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_32_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_32_crown.stl",
+        "sha256": {
+          "root": "38437926db2fe0775d9cbacaa237cd7b6736d802196a4fa7251e99c803186137",
+          "tooth_cbct": "81051e6dc8355471b74a30e9023a5ce7bacdd8f34b6757a1379c8117aed3f390",
+          "crown": "7202e48d071e92d32bec0fc6d2770ba2e62e1c7dce1e520fab74ccb302c5936d"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -6.738,
+        -20.416,
+        0.901
+      ],
+      "crown_tip": [
+        -1.374,
+        -23.327,
+        14.462
+      ],
+      "cej": [
+        -4.684,
+        -21.497,
+        6.079
+      ],
+      "crest": [
+        -5.177,
+        -21.238,
+        4.846
+      ],
+      "apices": [
+        [
+          -9.654,
+          -18.872,
+          -6.432
+        ]
+      ],
+      "root_length_mm": 13.71,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "33": {
+      "transform_cbct_to_scan": [
+        [
+          0.95729,
+          -0.093384,
+          0.273633,
+          -11.261155
+        ],
+        [
+          0.123625,
+          0.987732,
+          -0.095409,
+          -4.629475
+        ],
+        [
+          -0.261366,
+          0.125162,
+          0.95709,
+          19.772868
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.2868,
+        -0.1647,
+        0.9437
+      ],
+      "apex": [
+        -5.686,
+        -13.659,
+        -10.911
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_33_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_33_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_33_crown.stl",
+        "sha256": {
+          "root": "3a2ce2a0577a202c0b6ac66d6d90d534e68144c1b2abae433bfa9681203b8918",
+          "tooth_cbct": "5c01ab7f4462caf8ecd34d3309062432e57afb7ba95f91aaaba69e0389da1f36",
+          "crown": "e98965e3043f28b4386155decb85b3797922069afcefdff6c7602cbfb204e909"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -2.856,
+        -15.283,
+        -1.58
+      ],
+      "crown_tip": [
+        1.87,
+        -18.074,
+        13.989
+      ],
+      "cej": [
+        -1.238,
+        -16.206,
+        3.717
+      ],
+      "crest": [
+        -1.332,
+        -16.159,
+        3.435
+      ],
+      "apices": [
+        [
+          -5.686,
+          -13.659,
+          -10.911
+        ]
+      ],
+      "root_length_mm": 15.5,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "34": {
+      "transform_cbct_to_scan": [
+        [
+          0.955724,
+          -0.102252,
+          0.275928,
+          -11.314827
+        ],
+        [
+          0.133148,
+          0.986473,
+          -0.095621,
+          -4.78709
+        ],
+        [
+          -0.262418,
+          0.128126,
+          0.95641,
+          19.811582
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.1866,
+        -0.0944,
+        0.9779
+      ],
+      "apex": [
+        0.19,
+        -8.99,
+        -7.411
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_34_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_34_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_34_crown.stl",
+        "sha256": {
+          "root": "3d81f835b9a38b3bda45dd3217e63b62e4bdc63d5eb3bf01a6831712e0edd30b",
+          "tooth_cbct": "dd720adaf700be0aa243dde9b9b93a426ff57f75da09a940d2e564bbcdac8e45",
+          "crown": "7e2be649b6d7d058ea670de3e7b12f6860fdf11ebdc95728ee6c3b744a8c64ac"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        1.654,
+        -9.731,
+        0.248
+      ],
+      "crown_tip": [
+        4.211,
+        -11.04,
+        14.08
+      ],
+      "cej": [
+        2.75,
+        -10.281,
+        5.982
+      ],
+      "crest": [
+        2.443,
+        -10.124,
+        4.372
+      ],
+      "apices": [
+        [
+          0.19,
+          -8.99,
+          -7.411
+        ]
+      ],
+      "root_length_mm": 13.7,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "35": {
+      "transform_cbct_to_scan": [
+        [
+          0.957946,
+          -0.092521,
+          0.271625,
+          -11.283199
+        ],
+        [
+          0.123234,
+          0.987502,
+          -0.09825,
+          -4.628998
+        ],
+        [
+          -0.25914,
+          0.127592,
+          0.957375,
+          19.739607
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.1805,
+        -0.1008,
+        0.9784
+      ],
+      "apex": [
+        3.034,
+        -2.424,
+        -7.556
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_35_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_35_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_35_crown.stl",
+        "sha256": {
+          "root": "c8f0cca2b2d143672094f1715234900895d0ee1f025b141e1482acb1092e659e",
+          "tooth_cbct": "5b1a11982b5ba72e1049b6575eb07413b4787c20dfb7f0a3da8d3009492a5b28",
+          "crown": "6d5aafbb74da470fe87024627f1ca8f5f67d4c3360042729215624d76d15b8c6"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        4.591,
+        -3.297,
+        0.874
+      ],
+      "crown_tip": [
+        6.985,
+        -4.659,
+        13.937
+      ],
+      "cej": [
+        5.567,
+        -3.836,
+        6.151
+      ],
+      "crest": [
+        5.431,
+        -3.764,
+        5.414
+      ],
+      "apices": [
+        [
+          3.034,
+          -2.424,
+          -7.556
+        ]
+      ],
+      "root_length_mm": 14.01,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "37": {
+      "transform_cbct_to_scan": [
+        [
+          0.958909,
+          -0.089875,
+          0.269101,
+          -11.361948
+        ],
+        [
+          0.120666,
+          0.987631,
+          -0.100126,
+          -4.565809
+        ],
+        [
+          -0.256773,
+          0.128483,
+          0.957893,
+          19.604176
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.0991,
+        -0.0938,
+        0.9907
+      ],
+      "apex": [
+        10.368,
+        16.095,
+        -4.698
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_37_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_37_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_37_crown.stl",
+        "sha256": {
+          "root": "73f808a6169121f45ef3e406f6890f98c20cb9987c6f4a4f69ede8e4d918474b",
+          "tooth_cbct": "bb73eea1dd4bd2fd6e63d475f7069c4a8b6c02c6006f8ad2fd6fd52ca92c071d",
+          "crown": "daa9ccbf34a748b751ec8c666edfe72f2f3cb7f621c65016e56365ed088608c7"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        11.189,
+        15.317,
+        3.571
+      ],
+      "crown_tip": [
+        12.288,
+        14.301,
+        14.327
+      ],
+      "cej": [
+        11.583,
+        14.941,
+        7.514
+      ],
+      "crest": [
+        11.469,
+        15.055,
+        6.326
+      ],
+      "apices": [
+        [
+          9.652,
+          13.708,
+          -4.986
+        ],
+        [
+          11.082,
+          18.492,
+          -4.408
+        ]
+      ],
+      "root_length_mm": 12.33,
+      "n_roots": 2,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "41": {
+      "transform_cbct_to_scan": [
+        [
+          0.958471,
+          -0.079204,
+          0.273971,
+          -10.951341
+        ],
+        [
+          0.109918,
+          0.989037,
+          -0.098614,
+          -4.671107
+        ],
+        [
+          -0.263156,
+          0.124633,
+          0.956669,
+          19.808624
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.2439,
+        -0.2677,
+        0.9322
+      ],
+      "apex": [
+        -17.355,
+        -22.178,
+        -2.354
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_41_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_41_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_41_crown.stl",
+        "sha256": {
+          "root": "5d63a8b147dce24eb24b5257747ed17321bfc6d8b97ff58c0ac15542b9200aa5",
+          "tooth_cbct": "58e3ab5f62682f0e261e26db63db3f81029a08d79af8752cee9a1021da760a8b",
+          "crown": "a2e221cc0bacca272fd09a9e167444c52a01d96f8029989426c9be18cb7be314"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -15.683,
+        -24.012,
+        4.034
+      ],
+      "crown_tip": [
+        -12.255,
+        -27.844,
+        17.124
+      ],
+      "cej": [
+        -14.382,
+        -25.445,
+        9.012
+      ],
+      "crest": [
+        -14.781,
+        -25.001,
+        7.479
+      ],
+      "apices": [
+        [
+          -17.355,
+          -22.178,
+          -2.354
+        ]
+      ],
+      "root_length_mm": 12.2,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "42": {
+      "transform_cbct_to_scan": [
+        [
+          0.957314,
+          -0.088582,
+          0.275143,
+          -11.183428
+        ],
+        [
+          0.11919,
+          0.988164,
+          -0.096564,
+          -4.661906
+        ],
+        [
+          -0.263333,
+          0.125237,
+          0.956541,
+          19.802233
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.1995,
+        -0.2147,
+        0.9561
+      ],
+      "apex": [
+        -22.355,
+        -20.447,
+        -2.968
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_42_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_42_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_42_crown.stl",
+        "sha256": {
+          "root": "59c080e5db7ff91c269033bdd245735d9ba5aebc56fc84cce807cf080fb0074b",
+          "tooth_cbct": "df52155d36b132c6e0592120272c4bd9c22c7b8815e1d6978c87639fa0c178bc",
+          "crown": "a0237f66fc41d781af348312c4082d26fa33dff14f87cc3c59be44ef0053ace1"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -20.756,
+        -22.178,
+        4.719
+      ],
+      "crown_tip": [
+        -17.762,
+        -25.43,
+        18.918
+      ],
+      "cej": [
+        -19.624,
+        -23.392,
+        10.146
+      ],
+      "crest": [
+        -19.891,
+        -23.1,
+        8.852
+      ],
+      "apices": [
+        [
+          -22.355,
+          -20.447,
+          -2.968
+        ]
+      ],
+      "root_length_mm": 13.71,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "43": {
+      "transform_cbct_to_scan": [
+        [
+          0.956742,
+          -0.104968,
+          0.271343,
+          -11.469969
+        ],
+        [
+          0.135697,
+          0.985987,
+          -0.097035,
+          -4.483083
+        ],
+        [
+          -0.257355,
+          0.129658,
+          0.957579,
+          19.862154
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.2709,
+        -0.1681,
+        0.9478
+      ],
+      "apex": [
+        -29.107,
+        -16.62,
+        -4.545
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_43_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_43_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_43_crown.stl",
+        "sha256": {
+          "root": "cde7e5ad1d1c4791dbda78ca6a6bd43cbe7a2b8bc02ba368953c0973ea9332db",
+          "tooth_cbct": "bcb1cd9668efe39b3dd086511f0fbb043e9ee925f6869521474166f31008022b",
+          "crown": "aaa4dfa1823af6f40f12f878874f3b6d76809dfff34b7f43d9a9dc67c78ea0a8"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -26.425,
+        -18.276,
+        4.824
+      ],
+      "crown_tip": [
+        -21.933,
+        -21.121,
+        20.452
+      ],
+      "cej": [
+        -24.912,
+        -19.221,
+        10.147
+      ],
+      "crest": [
+        -24.986,
+        -19.171,
+        9.86
+      ],
+      "apices": [
+        [
+          -29.107,
+          -16.62,
+          -4.545
+        ]
+      ],
+      "root_length_mm": 15.5,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "44": {
+      "transform_cbct_to_scan": [
+        [
+          0.960093,
+          -0.081001,
+          0.267693,
+          -11.13898
+        ],
+        [
+          0.110228,
+          0.989259,
+          -0.095998,
+          -4.784559
+        ],
+        [
+          -0.257042,
+          0.121674,
+          0.95871,
+          19.768002
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.3528,
+        -0.0726,
+        0.9329
+      ],
+      "apex": [
+        -33.316,
+        -13.282,
+        1.682
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_44_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_44_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_44_crown.stl",
+        "sha256": {
+          "root": "660dde499e522f5da9de36e30cc17a1720b50c59b7e0e8a58ef2f705ed0acaf6",
+          "tooth_cbct": "49f7235f2aaed1dc1a8748f88b756a450b0705283a574269a3eae5c4e1f9dfdd",
+          "crown": "3f343b6e19089d8f6f86f731e6265d292c36bee45c90096bb026f77417544e68"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -30.555,
+        -13.853,
+        8.99
+      ],
+      "crown_tip": [
+        -25.503,
+        -14.835,
+        22.146
+      ],
+      "cej": [
+        -28.489,
+        -14.276,
+        14.462
+      ],
+      "crest": [
+        -29.07,
+        -14.155,
+        12.926
+      ],
+      "apices": [
+        [
+          -33.316,
+          -13.282,
+          1.682
+        ]
+      ],
+      "root_length_mm": 13.7,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "45": {
+      "transform_cbct_to_scan": [
+        [
+          0.958597,
+          -0.08317,
+          0.272349,
+          -11.210344
+        ],
+        [
+          0.114125,
+          0.988437,
+          -0.099839,
+          -4.770072
+        ],
+        [
+          -0.260896,
+          0.126787,
+          0.957005,
+          19.735084
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.3596,
+        -0.0803,
+        0.9296
+      ],
+      "apex": [
+        -37.297,
+        -7.531,
+        3.402
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_45_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_45_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_45_crown.stl",
+        "sha256": {
+          "root": "02b16f389b116ab345d285ea8327a964d23a286b10ad412b57a8af77855b2061",
+          "tooth_cbct": "abd2b89db5e2f01f8da7c5d0994af71e9bce501a5155d4dc1740a363ee672eac",
+          "crown": "e0531a169e4bde5d217d94ff0c9f9411e49a8bc6bfc2f68927148fbdadbf892c"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -34.307,
+        -8.201,
+        11.143
+      ],
+      "crown_tip": [
+        -29.38,
+        -9.311,
+        23.816
+      ],
+      "cej": [
+        -32.261,
+        -8.657,
+        16.428
+      ],
+      "crest": [
+        -32.693,
+        -8.559,
+        15.307
+      ],
+      "apices": [
+        [
+          -37.297,
+          -7.531,
+          3.402
+        ]
+      ],
+      "root_length_mm": 14.01,
+      "n_roots": 1,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_single_root"
+        ]
+      },
+      "qa_flags": []
+    },
+    "47": {
+      "transform_cbct_to_scan": [
+        [
+          0.955713,
+          -0.100178,
+          0.276725,
+          -11.171033
+        ],
+        [
+          0.131409,
+          0.986603,
+          -0.09668,
+          -4.340046
+        ],
+        [
+          -0.263333,
+          0.128763,
+          0.956073,
+          19.594776
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "axis": [
+        0.4331,
+        -0.0474,
+        0.9001
+      ],
+      "apex": [
+        -46.363,
+        8.784,
+        10.712
+      ],
+      "files": {
+        "root": "phantom-synth_cbct_47_root.stl",
+        "tooth_cbct": "phantom-synth_cbct_47_tooth_cbct.stl",
+        "crown": "phantom-synth_cbct_47_crown.stl",
+        "sha256": {
+          "root": "fcb3aa6dce8dc5d04445da6ff59a919af56d348e537a9c09a9b3ab6b4e31dfb1",
+          "tooth_cbct": "5110540cd267b107e9c0ca9f2d138c76f53ef90d8426a3d7ac69e345ca98c8f6",
+          "crown": "4b4f8dd2e9d515e0de36e4d7dcd3236a41b624f95896aba901bc8a38768725b1"
+        },
+        "root_boundary": "cej_enamel"
+      },
+      "boundary_estimated": false,
+      "cej_method": "enamel",
+      "cej_status": "ok",
+      "center_of_resistance": [
+        -42.842,
+        8.4,
+        18.022
+      ],
+      "crown_tip": [
+        -38.062,
+        7.877,
+        28.007
+      ],
+      "cej": [
+        -41.019,
+        8.203,
+        21.804
+      ],
+      "crest": [
+        -41.671,
+        8.272,
+        20.462
+      ],
+      "apices": [
+        [
+          -45.333,
+          6.626,
+          9.955
+        ],
+        [
+          -47.394,
+          10.952,
+          11.47
+        ]
+      ],
+      "root_length_mm": 12.33,
+      "n_roots": 2,
+      "envelope_mm": {
+        "buccal": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        },
+        "lingual": {
+          "cervical": null,
+          "middle": null,
+          "apical": null
+        }
+      },
+      "not_assessed": {
+        "envelope_mm": [
+          "param_pending:envelope_margin_mm"
+        ]
+      },
+      "limited": {
+        "center_of_resistance": [
+          "param_pending:cres_root_fraction_multi_root"
+        ]
+      },
+      "qa_flags": []
+    }
+  },
+  "review": {
+    "status": "auto_unreviewed"
+  },
+  "note": "roots, apices and centres of resistance come from the CBCT and follow the per-tooth registration of each crown",
+  "provenance": {
+    "software": {
+      "name": "dental-ct",
+      "version": "0.2.0.dev11"
+    },
+    "mode": "research",
+    "research_use_only": true,
+    "labels_source": "file",
+    "inputs": {
+      "image_sha256": "4e0442409af1f0d9141d11c64862049481fbcb39809f3e264d7a57073392f100",
+      "labels_sha256": "16a6da3d49c75bfc04ee4aa8ba2390a3f5d20ad687982d283527b11ae07aaae9",
+      "image_file_sha256": "c053684c64cf298a123385f6a1790ae2741ff54d78936217e53df04f193bd3d3",
+      "labels_file_sha256": "8c14f7ff0444559e207a296dba46ac00d3723484406f0a7a8d08934492bd3ae5",
+      "labels_renumbered_from_scan": false
+    },
+    "model": null,
+    "configs": {
+      "thresholds.yaml": "5e6db627073ab348f5b258d869ad5aba33ecd6b4489b3fe07eeb63d354b691c9",
+      "reasons.yaml": "796bec0abda077ee91d1380b73f1c6b7731d0ca4e599eee708878109758b8830",
+      "devices": "00db9bd93690e5ded88a146682d8a58f9642de065035b207b38d51b4ab516c93"
+    },
+    "parameters": {
+      "age_device_rule_min_birthday_studies": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 10,
+        "start_value": 10,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "age_device_rule_min_children": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 36,
+        "start_value": 36,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "age_plausible_max_years": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 100,
+        "start_value": 100,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "airway_mcsa_flag_mm2": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 80.0,
+        "start_value": 80.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "airway_trim_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.05,
+        "start_value": 0.05,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "apical_bone_level_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "above_apex_mm": 1.5,
+          "min_crest_height_mm": 2.0
+        },
+        "start_value": {
+          "above_apex_mm": 1.5,
+          "min_crest_height_mm": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "axis_definition": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "coronal_fraction": 0.3,
+          "apical_root_fraction": 0.4,
+          "root_piece_min_mm3": 2.0,
+          "apex_cap_mm": 0.5,
+          "tip_cap_mm": 0.5,
+          "upright_cos": 0.5,
+          "bulk_percentiles": [
+            15,
+            85
+          ]
+        },
+        "start_value": {
+          "coronal_fraction": 0.3,
+          "apical_root_fraction": 0.4,
+          "root_piece_min_mm3": 2.0,
+          "apex_cap_mm": 0.5,
+          "tip_cap_mm": 0.5,
+          "upright_cos": 0.5,
+          "bulk_percentiles": [
+            15,
+            85
+          ]
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "below_plane_skip_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "black_triangle_high_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 7.0,
+        "start_value": 7.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "black_triangle_risk_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 5.0,
+        "start_value": 5.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "start_value": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_loss_flag_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "bone_margin_min_run_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "canal_close_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "canal_contact_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cej_enamel_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "high_grey": 250.0,
+          "high_noise_k": 6.0,
+          "medium_grey": 120.0,
+          "medium_noise_k": 3.0,
+          "edge_fraction": 0.5,
+          "crown_start_below_tip_mm": 1.0,
+          "crown_span_fraction": 0.6,
+          "root_window_fraction": [
+            0.3,
+            0.55
+          ],
+          "min_bins": 8,
+          "run_bins": 3
+        },
+        "start_value": {
+          "high_grey": 250.0,
+          "high_noise_k": 6.0,
+          "medium_grey": 120.0,
+          "medium_noise_k": 3.0,
+          "edge_fraction": 0.5,
+          "crown_start_below_tip_mm": 1.0,
+          "crown_span_fraction": 0.6,
+          "root_window_fraction": [
+            0.3,
+            0.55
+          ],
+          "min_bins": 8,
+          "run_bins": 3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "column_reach_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cres_root_fraction_multi_root": {
+        "kind": "model",
+        "status": "pending",
+        "value": 0.25,
+        "start_value": 0.25,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "cres_root_fraction_single_root": {
+        "kind": "model",
+        "status": "pending",
+        "value": 0.35,
+        "start_value": 0.35,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crest_contact_tolerance_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.65,
+        "start_value": 0.65,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crest_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "contact_fraction": 0.5,
+          "min_run_mm": 1.0,
+          "run_agreement": 0.75
+        },
+        "start_value": {
+          "contact_fraction": 0.5,
+          "min_run_mm": 1.0,
+          "run_agreement": 0.75
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "crown_root_split_fraction": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.6,
+        "start_value": 0.6,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dehiscence_below_crest_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.5,
+        "start_value": 1.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dehiscence_cej_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_adult_age_years": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 18,
+        "start_value": 18,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_germ_depth_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "dentition_object_min_mm3": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 20.0,
+        "start_value": 20.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "envelope_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fallback_cej": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "above_crest_mm": 1.5,
+          "below_tip_min_mm": 1.0,
+          "cap_below_tip_mm": 0.5
+        },
+        "start_value": {
+          "above_crest_mm": 1.5,
+          "below_tip_min_mm": 1.0,
+          "cap_below_tip_mm": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fenestration_min_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.2,
+        "start_value": 2.2,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fenestration_suspect_min_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_crown_fit_flag_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_crown_margin_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_initial_inlier_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_moved_flag": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "moved_mm": 0.5,
+          "rotated_deg": 2.0
+        },
+        "start_value": {
+          "moved_mm": 0.5,
+          "rotated_deg": 2.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_numbering_vote": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "distance_mm": 0.6,
+          "min_fraction": 0.3
+        },
+        "start_value": {
+          "distance_mm": 0.6,
+          "min_fraction": 0.3
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "fusion_root_above_cej_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "grey_reference": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "soft_window": [
+            -500.0,
+            300.0
+          ],
+          "bone_percentile": 90,
+          "tooth_percentile": 95
+        },
+        "start_value": {
+          "soft_window": [
+            -500.0,
+            300.0
+          ],
+          "bone_percentile": 90,
+          "tooth_percentile": 95
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "impacted_depth_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 4.0,
+        "start_value": 4.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_canal_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_min_space_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 4.5,
+        "start_value": 4.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_presence_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "implant_sinus_margin_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "inventory_min_teeth_jaw": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 4,
+        "start_value": 4,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "min_teeth_plane": {
+        "kind": "protective",
+        "status": "pending",
+        "value": 3,
+        "start_value": 3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "min_tooth_voxels": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 30,
+        "start_value": 30,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pdl_gap_max_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 0.8,
+        "start_value": 0.8,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pell_gregory_depth_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "periapical_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "inner_radius_mm": 2.0,
+          "shell_mm": [
+            3.5,
+            5.5
+          ],
+          "exclude_structures_within_mm": 1.0,
+          "min_bone_soft_grey": 150.0,
+          "min_relative_drop": 0.5
+        },
+        "start_value": {
+          "inner_radius_mm": 2.0,
+          "shell_mm": [
+            3.5,
+            5.5
+          ],
+          "exclude_structures_within_mm": 1.0,
+          "min_bone_soft_grey": 150.0,
+          "min_relative_drop": 0.5
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "plane_fit": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "trim_mm": 2.5,
+          "outlier_mm": 3.0,
+          "outlier_percentile": 75,
+          "min_teeth_arch": 4
+        },
+        "start_value": {
+          "trim_mm": 2.5,
+          "outlier_mm": 3.0,
+          "outlier_percentile": 75,
+          "min_teeth_arch": 4
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "pulp_min_mm3": {
+        "kind": "technical",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "resolution_limit_mm": {
+        "kind": "protective",
+        "status": "pending",
+        "value": {
+          "voxels": 2,
+          "device_phantom_mm": null,
+          "floor_mm": 0.6
+        },
+        "start_value": {
+          "voxels": 2,
+          "device_phantom_mm": null,
+          "floor_mm": 0.6
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "restoration_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "min_mm3": 5.0,
+          "bridge_abutment_fraction": 0.25
+        },
+        "start_value": {
+          "min_mm3": 5.0,
+          "bridge_abutment_fraction": 0.25
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "ridge_width_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "start_value": [
+          1.0,
+          3.0,
+          5.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_filling_rule": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "grey_above_tooth_p95": 400.0,
+          "grey_min": 2500.0,
+          "min_mm3": 1.5,
+          "root_min_mm3": 1.0,
+          "min_extent_mm": 3.0
+        },
+        "start_value": {
+          "grey_above_tooth_p95": 400.0,
+          "grey_min": 2500.0,
+          "min_mm3": 1.5,
+          "root_min_mm3": 1.0,
+          "min_extent_mm": 3.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_proximity_attention_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.8,
+        "start_value": 0.8,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "root_proximity_critical_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "short_root_ratio": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 1.0,
+        "start_value": 1.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "sinus_close_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.0,
+        "start_value": 2.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "sinus_contact_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.3,
+        "start_value": 0.3,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_borderline_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 2.5,
+        "start_value": 2.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_levels_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": [
+          2.0,
+          4.0,
+          6.0,
+          8.0
+        ],
+        "start_value": [
+          2.0,
+          4.0,
+          6.0,
+          8.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_min_space_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 3.0,
+        "start_value": 3.0,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "tad_suitability_levels_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": [
+          4.0,
+          6.0
+        ],
+        "start_value": [
+          4.0,
+          6.0
+        ],
+        "approved_by": null,
+        "approved_at": null
+      },
+      "thin_bone_flag_mm": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": 0.5,
+        "start_value": 0.5,
+        "approved_by": null,
+        "approved_at": null
+      },
+      "transverse_levels": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "furcation": 0.75,
+          "apical": 0.15
+        },
+        "start_value": {
+          "furcation": 0.75,
+          "apical": 0.15
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "typical_crown_height_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "1": 10.5,
+          "2": 9.0,
+          "3": 10.0,
+          "4": 8.5,
+          "5": 7.5,
+          "6": 7.0,
+          "7": 6.5,
+          "8": 6.0
+        },
+        "start_value": {
+          "1": 10.5,
+          "2": 9.0,
+          "3": 10.0,
+          "4": 8.5,
+          "5": 7.5,
+          "6": 7.0,
+          "7": 6.5,
+          "8": 6.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "typical_md_width_mm": {
+        "kind": "technical",
+        "status": "pending",
+        "value": {
+          "upper": {
+            "1": 8.6,
+            "2": 6.6,
+            "3": 7.6,
+            "4": 7.0,
+            "5": 6.6,
+            "6": 10.2,
+            "7": 9.2,
+            "8": 8.6
+          },
+          "lower": {
+            "1": 5.4,
+            "2": 5.9,
+            "3": 6.9,
+            "4": 7.0,
+            "5": 7.1,
+            "6": 11.0,
+            "7": 10.4,
+            "8": 10.0
+          }
+        },
+        "start_value": {
+          "upper": {
+            "1": 8.6,
+            "2": 6.6,
+            "3": 7.6,
+            "4": 7.0,
+            "5": 6.6,
+            "6": 10.2,
+            "7": 9.2,
+            "8": 8.6
+          },
+          "lower": {
+            "1": 5.4,
+            "2": 5.9,
+            "3": 6.9,
+            "4": 7.0,
+            "5": 7.1,
+            "6": 11.0,
+            "7": 10.4,
+            "8": 10.0
+          }
+        },
+        "approved_by": null,
+        "approved_at": null
+      },
+      "winter_class_deg": {
+        "kind": "verdict",
+        "status": "pending",
+        "value": {
+          "vertical_max": 10.0,
+          "mesioangular_max": 80.0,
+          "horizontal_max": 100.0
+        },
+        "start_value": {
+          "vertical_max": 10.0,
+          "mesioangular_max": 80.0,
+          "horizontal_max": 100.0
+        },
+        "approved_by": null,
+        "approved_at": null
+      }
+    }
+  },
+  "research_use_only": "Research use only"
+}

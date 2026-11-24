@@ -1,0 +1,95 @@
+{
+  "schema_version": "0.5.0",
+  "pseudo_id": "SYNTH0001",
+  "generated_at": "2026-10-30T12:00:00+00:00",
+  "source": {
+    "module": "dental-tmj-mri",
+    "version": "0.1.0",
+    "rules_version": "0.6.0",
+    "rules_sha256": "2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b",
+    "findings_ref": null
+  },
+  "intended_use": "Research use only — not for clinical decision-making",
+  "review_status": "pending",
+  "null_means": "not_cleared",
+  "joints": [
+    {
+      "side": "R",
+      "laterality_confirmed": false,
+      "ddwor": {
+        "value": false,
+        "confidence": null,
+        "evidence_ref": "se_ba9876543210#5",
+        "basis": "MRI",
+        "validation_status": "research"
+      },
+      "djd": {
+        "value": null,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "not_assessed",
+        "validation_status": "research"
+      },
+      "resorption_suspected": {
+        "value": null,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "not_assessed",
+        "validation_status": "research"
+      },
+      "effusion_frank": {
+        "value": false,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "MRI",
+        "validation_status": "research"
+      },
+      "effusion_present": {
+        "value": false,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "MRI",
+        "validation_status": "research"
+      }
+    },
+    {
+      "side": "L",
+      "laterality_confirmed": false,
+      "ddwor": {
+        "value": true,
+        "confidence": null,
+        "evidence_ref": "se_33dd44ee55ff#5",
+        "basis": "MRI",
+        "validation_status": "research"
+      },
+      "djd": {
+        "value": null,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "MRI_suspicion",
+        "validation_status": "research"
+      },
+      "resorption_suspected": {
+        "value": null,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "MRI_suspicion",
+        "validation_status": "research"
+      },
+      "effusion_frank": {
+        "value": true,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "MRI",
+        "validation_status": "research"
+      },
+      "effusion_present": {
+        "value": true,
+        "confidence": null,
+        "evidence_ref": null,
+        "basis": "MRI",
+        "validation_status": "research"
+      }
+    }
+  ]
+}

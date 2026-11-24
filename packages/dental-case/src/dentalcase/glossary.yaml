@@ -4,9 +4,10 @@
 # 0.1.0: the 24 rows of step 0b, section 7, approved by the user on 2026-11-25 («+»). Rows that named several
 # values in one line («рівень зв'язку: геометричний / наближений / смисловий», the mandible states and the
 # feasibility marks) are split into one term per value here; the words are unchanged.
-version: 0.1.0
-status: approved
-approved: {by: user, date: 2026-11-25, record: docs/decisions.md}
+# 0.2.0 (draft): terms proposed with the case document of phase 1a (src: proposed), for the user's approval.
+version: 0.2.0
+status: draft
+approved: {version: 0.1.0, by: user, date: 2026-11-25, record: docs/decisions.md}
 terms:
   - {id: case, uk: "кейс", en: "case", meaning: "All data of one patient in the platform, under a pseudonym", src: approved}
   - {id: study, uk: "дослідження", en: "study", meaning: "One image or scan with one date", src: approved}
@@ -43,3 +44,86 @@ terms:
   - {id: mandible_open_mouth, uk: "відкритий рот", en: "open mouth", meaning: "Mandible state", src: approved}
   - {id: mandible_unknown, uk: "невідомо", en: "unknown", meaning: "Mandible state", src: approved}
   - {id: schematic_notice, uk: "схема, не модель пацієнта", en: "schematic, not the patient's model", meaning: "Caption without 3D data of the patient", src: approved}
+  # --- proposed 2026-11-25 (phase 1a): the reasons of a null, the notices, the modalities
+  - {id: no_module, uk: "немає модуля для цих даних", en: "no module for these data", meaning: "Reason for not assessed: the data are kept as an attachment", src: proposed}
+  - {id: module_refused, uk: "модуль відмовився аналізувати", en: "the module refused", meaning: "Reason for not assessed: the module wrote a refusal", src: proposed}
+  - {id: module_blocked, uk: "модуль заблокував цю частину", en: "blocked by the module", meaning: "Reason for not assessed: a block of the module, shown with its code", src: proposed}
+  - {id: awaiting_clinician, uk: "чекає рішення лікаря", en: "waiting for the clinician", meaning: "Reason for not assessed: a declaration or confirmation is missing", src: proposed}
+  - {id: not_implemented_in_this_version, uk: "платформа цього ще не показує", en: "the platform does not show this yet", meaning: "Reason for not assessed: a later phase of the platform", src: proposed}
+  - {id: date_not_provided_by_module, uk: "дата невідома", en: "date unknown", meaning: "The module gives no date of the study (brief 4.4)", src: proposed}
+  - {id: not_provided_by_module, uk: "модуль цього не повідомляє", en: "not given by the module", meaning: "The module's output has no such field", src: proposed}
+  - {id: result_not_accepted, uk: "результат модуля не прийнято", en: "module result not accepted", meaning: "The platform refused the module's file (unknown format, version or status)", src: proposed}
+  - {id: contradiction_unresolved, uk: "суперечність не вирішено", en: "contradiction not resolved", meaning: "Two sources disagree and the clinician has not decided", src: proposed}
+  - {id: rejected_by_clinician, uk: "відхилено лікарем", en: "rejected by the clinician", meaning: "Reason for not assessed: the clinician rejected the result", src: proposed}
+  - {id: not_applicable, uk: "не стосується", en: "not applicable", meaning: "The field has no meaning here", src: proposed}
+  - {id: research_mode, uk: "режим дослідження", en: "research mode", meaning: "Notice of a result made in research mode", src: proposed}
+  - {id: synthetic_data, uk: "синтетичні дані — не пацієнт", en: "synthetic data — not a patient", meaning: "Notice of synthetic data", src: proposed}
+  - {id: intraoral_scan, uk: "інтраоральний скан", en: "intraoral scan", meaning: "Modality", src: proposed}
+  - {id: cbct, uk: "КПКТ", en: "CBCT", meaning: "Modality", src: proposed}
+  - {id: ceph, uk: "бокова ТРГ", en: "lateral cephalogram", meaning: "Modality", src: proposed}
+  - {id: tmj_mri, uk: "МРТ СНЩС", en: "TMJ MRI", meaning: "Modality", src: proposed}
+  - {id: photo, uk: "фото", en: "photos", meaning: "Modality", src: proposed}
+  - {id: attachment, uk: "вкладення без аналізу", en: "attachment without analysis", meaning: "Data without a module (decision Р-11)", src: proposed}
+  # --- proposed 2026-11-25 (phase 1a): display statuses of the review (status_map.yaml) and validation states
+  - {id: review_unreviewed, uk: "не переглянуто лікарем", en: "not reviewed by the clinician", meaning: "Display status of a module result nobody has reviewed", src: proposed}
+  - {id: review_partially_confirmed, uk: "частково підтверджено лікарем", en: "partly confirmed by the clinician", meaning: "Display status: some parts confirmed", src: proposed}
+  - {id: review_confirmed, uk: "підтверджено лікарем", en: "confirmed by the clinician", meaning: "Display status", src: proposed}
+  - {id: review_confirmed_with_changes, uk: "підтверджено лікарем зі змінами", en: "confirmed by the clinician with changes", meaning: "Display status", src: proposed}
+  - {id: review_rejected, uk: "відхилено лікарем", en: "rejected by the clinician", meaning: "Display status", src: proposed}
+  - {id: validation_not_validated, uk: "не валідовано", en: "not validated", meaning: "Validation state of a module version", src: proposed}
+  - {id: validation_validated_public, uk: "валідовано на відкритих даних", en: "validated on open data", meaning: "Validation state of a module version", src: proposed}
+  - {id: validation_validated_clinic, uk: "валідовано на даних клініки", en: "validated on the clinic's data", meaning: "Validation state of a module version", src: proposed}
+  - {id: available, uk: "є", en: "available", meaning: "The output is there, with its review, validation and mode", src: proposed}
+  # --- proposed 2026-11-25: the outputs of the capability matrix (capabilities.yaml). The Ukrainian words are the
+  # row names of the matrix approved on 2026-11-25 (step 0b, section 6), unchanged; the English ones are new.
+  - {id: crowns_gingiva_numbering, uk: "Коронки, ясна, номери", en: "Crowns, gingiva, tooth numbers", meaning: "Output of the capability matrix", src: proposed}
+  - {id: roots_bone_canal_sinus_airway, uk: "Корені, кістка, канал, пазухи, дихальні шляхи", en: "Roots, bone, canal, sinuses, airway", meaning: "Output of the capability matrix", src: proposed}
+  - {id: roots_bone_merged_with_crowns, uk: "Корені й кістка, зведені з коронками", en: "Roots and bone merged with the crowns", meaning: "Output of the capability matrix", src: proposed}
+  - {id: ceph_profile_measurements, uk: "Скелетні й зубні виміри в профіль", en: "Skeletal and dental measurements in profile", meaning: "Output of the capability matrix", src: proposed}
+  - {id: tmj_disc_soft_tissue, uk: "Диск і м'які тканини СНЩС", en: "TMJ disc and soft tissue", meaning: "Output of the capability matrix", src: proposed}
+  - {id: smile_face_frontal, uk: "Параметри посмішки й обличчя анфас", en: "Smile and frontal face parameters", meaning: "Output of the capability matrix", src: proposed}
+  - {id: face_3d, uk: "Обличчя в 3D", en: "Face in 3D", meaning: "Output of the capability matrix", src: proposed}
+  - {id: face_with_teeth, uk: "Обличчя, зведене із зубами", en: "Face merged with the teeth", meaning: "Output of the capability matrix", src: proposed}
+  - {id: teeth_inventory_across_modalities, uk: "Інвентар зубів між модальностями", en: "Inventory of teeth across modalities", meaning: "Output of the capability matrix", src: proposed}
+  - {id: occlusion_values, uk: "Оклюзійні величини", en: "Occlusal values", meaning: "Output of the capability matrix", src: proposed}
+  - {id: target_state_parameters, uk: "Цільовий стан (параметри)", en: "Target state (parameters)", meaning: "Output of the capability matrix", src: proposed}
+  - {id: target_feasibility, uk: "Здійсненність цілі", en: "Feasibility of the target", meaning: "Output of the capability matrix", src: proposed}
+  # --- proposed 2026-11-25: the clinician's declarations and the properties of a study
+  - {id: dentition_stage, uk: "стадія прикусу", en: "dentition stage", meaning: "Declared by the clinician; needed for everything with tooth numbers", src: proposed}
+  - {id: stage_permanent, uk: "постійний прикус", en: "permanent dentition", meaning: "Dentition stage", src: proposed}
+  - {id: stage_mixed, uk: "змінний прикус", en: "mixed dentition", meaning: "Dentition stage", src: proposed}
+  - {id: stage_primary, uk: "тимчасовий прикус", en: "primary dentition", meaning: "Dentition stage", src: proposed}
+  - {id: age_at_study, uk: "вік на дату дослідження", en: "age at the study", meaning: "Declared by the clinician for a study", src: proposed}
+  - {id: sex, uk: "стать", en: "sex", meaning: "Declared by the clinician", src: proposed}
+  - {id: sex_female, uk: "жіноча", en: "female", meaning: "Sex", src: proposed}
+  - {id: sex_male, uk: "чоловіча", en: "male", meaning: "Sex", src: proposed}
+  - {id: sex_unspecified, uk: "не вказано", en: "not stated", meaning: "Sex", src: proposed}
+  - {id: face_scan_state, uk: "стан скану обличчя", en: "face scan state", meaning: "Property of a face scan study", src: proposed}
+  - {id: face_state_rest, uk: "спокій", en: "rest", meaning: "Face scan state", src: proposed}
+  - {id: face_state_smile, uk: "посмішка", en: "smile", meaning: "Face scan state", src: proposed}
+  - {id: face_state_retractor, uk: "з ретрактором", en: "with a retractor", meaning: "Face scan state", src: proposed}
+  - {id: face_state_unknown, uk: "невідомо", en: "unknown", meaning: "Face scan state", src: proposed}
+  - {id: attachment_panoramic, uk: "ОПТГ", en: "panoramic radiograph", meaning: "Attachment kind (decision Р-11)", src: proposed}
+  - {id: attachment_periapical, uk: "прицільний знімок", en: "periapical radiograph", meaning: "Attachment kind (decision Р-11)", src: proposed}
+  - {id: attachment_msct, uk: "МСКТ", en: "MSCT", meaning: "Attachment kind, not analysed (decision Р-11)", src: proposed}
+  - {id: attachment_jaw_tracking, uk: "запис рухів нижньої щелепи", en: "mandibular movement recording", meaning: "Attachment kind: data without a module (decision Р-11)", src: proposed}
+  - {id: attachment_other, uk: "інше", en: "other", meaning: "Attachment kind", src: proposed}
+  # --- proposed 2026-11-25: contradiction topics, profiles, reasons for not accepting a module file
+  - {id: topic_dentition_stage, uk: "стадія прикусу", en: "dentition stage", meaning: "Topic of a contradiction", src: proposed}
+  - {id: topic_age, uk: "вік", en: "age", meaning: "Topic of a contradiction", src: proposed}
+  - {id: topic_identity, uk: "належність пацієнтові", en: "patient identity", meaning: "Topic of a contradiction", src: proposed}
+  - {id: topic_laterality, uk: "бік", en: "side", meaning: "Topic of a contradiction", src: proposed}
+  - {id: topic_tooth_presence, uk: "наявність зуба", en: "tooth presence", meaning: "Topic of a contradiction", src: proposed}
+  - {id: topic_date, uk: "дата", en: "date", meaning: "Topic of a contradiction", src: proposed}
+  - {id: profile_personal_research, uk: "особистий дослідницький", en: "personal research", meaning: "Build profile (decision Р-3)", src: proposed}
+  - {id: profile_product, uk: "продукт", en: "product", meaning: "Build profile (decision Р-3)", src: proposed}
+  - {id: rejection_not_json, uk: "файл не є JSON", en: "the file is not JSON", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: rejection_unknown_format, uk: "невідомий формат файла", en: "unknown file format", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: rejection_unknown_version, uk: "невідома версія формату", en: "unknown format version", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: rejection_schema_invalid, uk: "файл не відповідає схемі модуля", en: "the file does not match the module's schema", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: rejection_unexpected_keys, uk: "у файлі є невідомі поля", en: "the file has unknown fields", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: rejection_missing_keys, uk: "у файлі бракує полів", en: "the file lacks fields", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: rejection_unknown_status, uk: "невідомий статус перегляду", en: "unknown review status", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: rejection_wrong_module, uk: "файл іншого модуля", en: "a file of another module", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: rejection_clinic_study_without_protocol, uk: "дослідження клініки без протоколу", en: "a clinic study without a protocol", meaning: "Why a dental-ct file was not accepted: no R-SEC-10 protocol register (request ЗК-17)", src: proposed}
+  - {id: rejection_module_not_in_profile, uk: "модуля немає в цьому профілі", en: "the module is not in this profile", meaning: "Why a module file was not accepted", src: proposed}

@@ -1,0 +1,4936 @@
+{
+ "schema_version": "1.21",
+ "module": {
+  "name": "dental-ceph",
+  "version": "0.11.0.dev20"
+ },
+ "case_id": "SYNTHPT1",
+ "study": "ceph",
+ "config": {
+  "hash": "45d647da0d908d9b157834ece7ad03a31e1fbab164075b395691cb56464a658d",
+  "report": "mvp",
+  "norm_set": "classic"
+ },
+ "input": {
+  "sha256": "5137772d8055d3fcbc439839cbd14ec4a58b90e1e847b1e598e3d2008ad164f8",
+  "image_sha256": null
+ },
+ "image": {
+  "width_px": 1886,
+  "height_px": 1950,
+  "acquisition": null,
+  "perspective_corrected": null,
+  "metadata_conflict": false,
+  "device_key": null
+ },
+ "scale": {
+  "method": "pixel_spacing",
+  "plane": "midsagittal",
+  "magnification": null,
+  "calibration_type": null,
+  "sources_agreeing": null,
+  "frame_matches_native": null,
+  "device_profile": null,
+  "source_class": "B",
+  "status": "absolute",
+  "hidden_reason": null,
+  "checks": {
+   "sn": {
+    "status": "ok",
+    "length_mm": 70.0,
+    "range_mm": [
+     55.0,
+     95.0
+    ]
+   }
+  },
+  "flags": [
+   "pixel_spacing_calibration_plane_unknown",
+   "scale_single_source"
+  ],
+  "sigma_rel": 0.01,
+  "class_rule": "pixel_spacing_ratio_in_ceph_range",
+  "imager_ratio": [
+   1.0999999999999999,
+   1.0999999999999999
+  ],
+  "ratio_reference": "imager",
+  "spacing_mm": {
+   "x": 0.1,
+   "y": 0.1
+  },
+  "pixel_aspect_assumed": false,
+  "pixel_aspect_source": "pixel_spacing",
+  "pixel_aspect_y_over_x": 1.0,
+  "sn_length_mm": 70.0,
+  "sigma_rel_source": "config"
+ },
+ "coordinates": {
+  "units": "mm",
+  "frame_uk": "серединно-сагітальна площина: x вперед, y вгору",
+  "note_uk": null
+ },
+ "orientation": {
+  "profile_in_file": "right",
+  "mirrored": false,
+  "profile_side_check": "consistent",
+  "reference_horizontal": "FH",
+  "horizontal_inclination_deg": 0.0,
+  "fh_inclination_deg": 0.0
+ },
+ "patient": {
+  "sex": null,
+  "age_years": null,
+  "dentition": null
+ },
+ "fop_variant": "PM1",
+ "fop_teeth": null,
+ "versions": {
+  "code": "0.11.0.dev20",
+  "output_schema": "1.21",
+  "input_format": "1.0",
+  "landmarks": "1.0",
+  "analyses": {
+   "bjork_jarabak": "1.1",
+   "incisors": "1.0",
+   "legan_burstone": "1.0",
+   "reference_3d": "1.0",
+   "ricketts": "1.0",
+   "service": "1.0",
+   "steiner": "1.0",
+   "tweed": "1.0",
+   "vertical": "1.0",
+   "wits": "1.0"
+  },
+  "report": "1.0",
+  "norms": {
+   "classic": "1.1"
+  },
+  "rules": {
+   "interpretation": "1.0",
+   "planner_limits": "1.0"
+  },
+  "geometry": "1.13",
+  "uncertainty": "1.5",
+  "model": null,
+  "config_hash": "45d647da0d908d9b157834ece7ad03a31e1fbab164075b395691cb56464a658d"
+ },
+ "landmarks": {
+  "S": {
+   "px": [
+    545.0875657567622,
+    450.0
+   ],
+   "mm": [
+    54.508756575676216,
+    -45.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "N": {
+   "px": [
+    1239.8698719056874,
+    364.69145961639674
+   ],
+   "mm": [
+    123.98698719056875,
+    -36.469145961639676
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Or": {
+   "px": [
+    1095.0875657567622,
+    650.0
+   ],
+   "mm": [
+    109.50875657567622,
+    -65.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": "two",
+   "pair": [
+    {
+     "mm": [
+      108.00358296456511,
+      -65.23961805555555
+     ]
+    },
+    {
+     "mm": [
+      111.01393018678732,
+      -64.76038194444445
+     ]
+    }
+   ]
+  },
+  "Po": {
+   "px": [
+    425.08756575676216,
+    650.0
+   ],
+   "mm": [
+    42.508756575676216,
+    -65.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": "two",
+   "pair": [
+    {
+     "mm": [
+      42.59324963123177,
+      -65.37838194444444
+     ]
+    },
+    {
+     "mm": [
+      42.42426352012066,
+      -64.62161805555556
+     ]
+    }
+   ]
+  },
+  "A": {
+   "px": [
+    1229.3984280433174,
+    964.6000767102314
+   ],
+   "mm": [
+    122.93984280433175,
+    -96.46000767102315
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "B": {
+   "px": [
+    1187.5339156627433,
+    1363.3209943709705
+   ],
+   "mm": [
+    118.75339156627433,
+    -136.33209943709707
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Pog": {
+   "px": [
+    1205.0875657567622,
+    1490.0
+   ],
+   "mm": [
+    120.50875657567622,
+    -149.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Me": {
+   "px": [
+    1145.0875657567622,
+    1580.0
+   ],
+   "mm": [
+    114.50875657567622,
+    -158.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Gn": {
+   "px": [
+    1185.0875657567622,
+    1550.0
+   ],
+   "mm": [
+    118.50875657567622,
+    -155.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": false
+  },
+  "Go": {
+   "px": [
+    505.35672547927476,
+    1233.0363036944755
+   ],
+   "mm": [
+    50.535672547927476,
+    -123.30363036944755
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": "two",
+   "pair": [
+    {
+     "mm": [
+      50.34159372886785,
+      -121.67684067359403
+     ]
+    },
+    {
+     "mm": [
+      50.7297513669871,
+      -124.93042006530105
+     ]
+    }
+   ]
+  },
+  "Ar": {
+   "px": [
+    391.657664380585,
+    764.5779162047083
+   ],
+   "mm": [
+    39.165766438058505,
+    -76.45779162047084
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": "two",
+   "pair": [
+    {
+     "mm": [
+      39.35972653426957,
+      -76.32484782345132
+     ]
+    },
+    {
+     "mm": [
+      38.97180634184744,
+      -76.59073541749036
+     ]
+    }
+   ]
+  },
+  "ANS": {
+   "px": [
+    1305.0875657567622,
+    910.0
+   ],
+   "mm": [
+    130.50875657567622,
+    -91.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "PNS": {
+   "px": [
+    795.0875657567622,
+    900.0
+   ],
+   "mm": [
+    79.50875657567622,
+    -90.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "U1T": {
+   "px": [
+    1255.0875657567622,
+    1210.0
+   ],
+   "mm": [
+    125.50875657567622,
+    -121.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "L1T": {
+   "px": [
+    1233.8101915622246,
+    1181.763970757459
+   ],
+   "mm": [
+    123.38101915622246,
+    -118.17639707574591
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Ls": {
+   "px": [
+    1455.0875657567622,
+    1110.0
+   ],
+   "mm": [
+    145.50875657567622,
+    -111.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Li": {
+   "px": [
+    1425.0875657567622,
+    1260.0
+   ],
+   "mm": [
+    142.50875657567622,
+    -126.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Sn": {
+   "px": [
+    1425.0875657567622,
+    950.0
+   ],
+   "mm": [
+    142.50875657567622,
+    -95.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Pog_s": {
+   "px": [
+    1345.0875657567622,
+    1550.0
+   ],
+   "mm": [
+    134.50875657567622,
+    -155.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "U1A": {
+   "px": [
+    1174.71283207523,
+    989.1722341153115
+   ],
+   "mm": [
+    117.471283207523,
+    -98.91722341153115
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "L1A": {
+   "px": [
+    1145.0603565966776,
+    1372.0886060351556
+   ],
+   "mm": [
+    114.50603565966776,
+    -137.20886060351557
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "U1L": {
+   "px": [
+    1270.0875657567622,
+    1170.0
+   ],
+   "mm": [
+    127.00875657567622,
+    -117.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "L1L": {
+   "px": [
+    1243.8101915622246,
+    1211.763970757459
+   ],
+   "mm": [
+    124.38101915622246,
+    -121.17639707574591
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Co": {
+   "px": [
+    430.08756575676216,
+    670.0
+   ],
+   "mm": [
+    43.008756575676216,
+    -67.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": "two",
+   "pair": [
+    {
+     "mm": [
+      43.074881575676216,
+      -67.30490972222222
+     ]
+    },
+    {
+     "mm": [
+      42.94263157567622,
+      -66.69509027777778
+     ]
+    }
+   ]
+  },
+  "Ba": {
+   "px": [
+    299.99999999999994,
+    827.4017555754407
+   ],
+   "mm": [
+    29.999999999999996,
+    -82.74017555754408
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Prn": {
+   "px": [
+    1585.0875657567622,
+    810.0
+   ],
+   "mm": [
+    158.50875657567622,
+    -81.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Cm": {
+   "px": [
+    1495.0875657567622,
+    925.0
+   ],
+   "mm": [
+    149.50875657567622,
+    -92.5
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "G_s": {
+   "px": [
+    1365.0875657567622,
+    300.0
+   ],
+   "mm": [
+    136.50875657567622,
+    -30.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "N_s": {
+   "px": [
+    1310.0875657567622,
+    360.0
+   ],
+   "mm": [
+    131.00875657567622,
+    -36.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Me_s": {
+   "px": [
+    1165.0875657567622,
+    1650.0
+   ],
+   "mm": [
+    116.50875657567622,
+    -165.0
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Sts": {
+   "px": [
+    1400.0875657567622,
+    1175.0
+   ],
+   "mm": [
+    140.00875657567622,
+    -117.5
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "Sti": {
+   "px": [
+    1395.0875657567622,
+    1185.9999999999998
+   ],
+   "mm": [
+    139.50875657567622,
+    -118.59999999999998
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "U6": {
+   "px": [
+    892.0133493926922,
+    1173.2116765817068
+   ],
+   "mm": [
+    89.20133493926923,
+    -117.32116765817068
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": "two",
+   "pair": [
+    {
+     "mm": [
+      88.33198027964886,
+      -116.49825312486485
+     ]
+    },
+    {
+     "mm": [
+      90.07068959888959,
+      -118.14408219147654
+     ]
+    }
+   ]
+  },
+  "L6": {
+   "px": [
+    918.161782120832,
+    1166.788323418293
+   ],
+   "mm": [
+    91.8161782120832,
+    -116.6788323418293
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": "two",
+   "pair": [
+    {
+     "mm": [
+      90.8956162050369,
+      -115.86849687513514
+     ]
+    },
+    {
+     "mm": [
+      92.73674021912952,
+      -117.48916780852346
+     ]
+    }
+   ]
+  },
+  "UPM": {
+   "px": [
+    1030.6508790165121,
+    1192.695910716116
+   ],
+   "mm": [
+    103.06508790165122,
+    -119.26959107161161
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": false,
+   "contours": null
+  },
+  "LPM": {
+   "px": [
+    1056.799311744652,
+    1186.2725575527022
+   ],
+   "mm": [
+    105.6799311744652,
+    -118.62725575527023
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": false,
+   "contours": null
+  },
+  "RP": {
+   "px": [
+    432.10678005688584,
+    1038.690221605503
+   ],
+   "mm": [
+    43.210678005688585,
+    -103.8690221605503
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": null
+  },
+  "MT": {
+   "px": [
+    646.6182828866047,
+    1347.559956042615
+   ],
+   "mm": [
+    64.66182828866047,
+    -134.75599560426153
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true,
+   "contours": null
+  },
+  "UAL": {
+   "px": [
+    1199.708027616648,
+    989.6623359886726
+   ],
+   "mm": [
+    119.9708027616648,
+    -98.96623359886726
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "UAP": {
+   "px": [
+    1099.7272454509757,
+    987.7019284952281
+   ],
+   "mm": [
+    109.97272454509758,
+    -98.77019284952281
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "LAL": {
+   "px": [
+    1164.8657179715092,
+    1374.8720680543568
+   ],
+   "mm": [
+    116.48657179715093,
+    -137.48720680543568
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  },
+  "LAI": {
+   "px": [
+    1085.6442724721835,
+    1363.7382199775516
+   ],
+   "mm": [
+    108.56442724721836,
+    -136.37382199775516
+   ],
+   "source": "phantom",
+   "status": "ok",
+   "confidence": null,
+   "confirmed_by_clinician": false,
+   "definition_verify": true
+  }
+ },
+ "landmarks_absent": [],
+ "computed_landmarks": {
+  "M6c": {
+   "mm": [
+    90.50875657567622,
+    -117.0
+   ],
+   "px": [
+    905.0875657567622,
+    1170.0
+   ],
+   "status": "ok",
+   "definition_verify": false
+  },
+  "PMc": {
+   "mm": [
+    104.37250953805821,
+    -118.94842341344092
+   ],
+   "px": [
+    1043.725095380582,
+    1189.4842341344092
+   ],
+   "status": "ok",
+   "definition_verify": false
+  },
+  "tGo": {
+   "mm": [
+    46.52015110647683,
+    -126.2963926024335
+   ],
+   "px": [
+    465.2015110647683,
+    1262.963926024335
+   ],
+   "status": "ok",
+   "definition_verify": true
+  },
+  "Gn_c": {
+   "mm": [
+    120.1492766829463,
+    -160.6302177219973
+   ],
+   "px": [
+    1201.4927668294629,
+    1606.302177219973
+   ],
+   "status": "ok",
+   "definition_verify": true
+  },
+  "I_mid": {
+   "mm": [
+    124.44488786594934,
+    -119.58819853787296
+   ],
+   "px": [
+    1244.4488786594934,
+    1195.8819853787295
+   ],
+   "status": "ok",
+   "definition_verify": false
+  },
+  "AO": {
+   "mm": [
+    119.4808855776133,
+    -121.0717671930376
+   ],
+   "px": [
+    1194.8088557761328,
+    1210.717671930376
+   ],
+   "status": "ok",
+   "definition_verify": false
+  },
+  "BO": {
+   "mm": [
+    120.8706413227022,
+    -121.26708462548484
+   ],
+   "px": [
+    1208.7064132270218,
+    1212.6708462548484
+   ],
+   "status": "ok",
+   "definition_verify": false
+  }
+ },
+ "checks": {
+  "gnathion": {
+   "t": 0.5641025641025641,
+   "side_mm": 1.6641005886756872,
+   "ok": true,
+   "uncertain_points": []
+  },
+  "gonion": {
+   "tGo": [
+    46.52015110647683,
+    -126.2963926024335
+   ],
+   "deviation_deg": 5.080659599467019e-13,
+   "inside_mm": 5.008097266421343,
+   "uncertain_points": []
+  },
+  "line_directions": {
+   "unexpected": [],
+   "forward_checked": [
+    "S→N",
+    "Po→Or",
+    "PNS→ANS",
+    "M6c→PMc",
+    "MT→Me"
+   ],
+   "forward_reversed": [],
+   "profile_side": "consistent"
+  }
+ },
+ "doubling": {
+  "Or": {
+   "observed_mm": [
+    3.010347222222208,
+    0.4792361111111063
+   ],
+   "observed_length_mm": 3.0482548529501043,
+   "radial_distance_mm": 65.51473116788316,
+   "half_width_mm": 33.5,
+   "orientation": "rotation_fit",
+   "status": "ok",
+   "expected_mm": [
+    3.0103472222222227,
+    0.479236111111111
+   ],
+   "expected_length_mm": 3.048254852950119,
+   "residual_mm": [
+    -1.4654943925052066e-14,
+    -4.6629367034256575e-15
+   ],
+   "residual_length_mm": 1.5378893332960423e-14,
+   "residual_horizontal_mm": -1.4654943925052066e-14,
+   "residual_vertical_mm": -4.6629367034256575e-15,
+   "rotation_deg": 1.2532334864274155e-14,
+   "rotation_level": "none",
+   "inconsistent": false,
+   "h_mm": 33.5,
+   "h_sd_mm": 3.5,
+   "h_source": "prior",
+   "horizontal": "FH",
+   "in_rotation_fit": true,
+   "fit_sigma_mm": [
+    1.4838638658634167,
+    0.7612307793190682
+   ],
+   "chi2": 9.024385315114536e-29,
+   "test_passed": true
+  },
+  "Po": {
+   "observed_mm": [
+    -0.16898611111110995,
+    0.7567638888888837
+   ],
+   "observed_length_mm": 0.7754017599120362,
+   "radial_distance_mm": 10.553672346628918,
+   "half_width_mm": 52.9,
+   "orientation": "rotation_fit",
+   "status": "ok",
+   "expected_mm": [
+    -0.1689861111111109,
+    0.7567638888888888
+   ],
+   "expected_length_mm": 0.7754017599120414,
+   "residual_mm": [
+    9.43689570931383e-16,
+    -5.10702591327572e-15
+   ],
+   "residual_length_mm": 5.193482808785869e-15,
+   "residual_horizontal_mm": 9.43689570931383e-16,
+   "residual_vertical_mm": -5.10702591327572e-15,
+   "rotation_deg": 5.110532096869546e-16,
+   "rotation_level": "none",
+   "inconsistent": false,
+   "h_mm": 52.9,
+   "h_sd_mm": 6.2,
+   "h_source": "prior",
+   "horizontal": "FH",
+   "in_rotation_fit": true,
+   "fit_sigma_mm": [
+    1.728281315570025,
+    0.9037265254024855
+   ],
+   "chi2": 2.6810281603134137e-29,
+   "test_passed": true
+  },
+  "Go": {
+   "observed_mm": [
+    0.3881576381192531,
+    -3.253579391707021
+   ],
+   "observed_length_mm": 3.2766515240670535,
+   "radial_distance_mm": 48.34403887967754,
+   "half_width_mm": 48.8,
+   "orientation": "rotation_fit",
+   "status": "ok",
+   "expected_mm": [
+    0.3881576381192522,
+    -3.2535793917070004
+   ],
+   "expected_length_mm": 3.276651524067033,
+   "residual_mm": [
+    8.881784197001252e-16,
+    -2.042810365310288e-14
+   ],
+   "residual_length_mm": 2.044740276336181e-14,
+   "residual_horizontal_mm": 8.881784197001252e-16,
+   "residual_vertical_mm": -2.042810365310288e-14,
+   "rotation_deg": 5.214024067972979e-16,
+   "rotation_level": "none",
+   "inconsistent": false,
+   "h_mm": 48.8,
+   "h_sd_mm": 4.1,
+   "h_source": "prior",
+   "horizontal": "FH",
+   "in_rotation_fit": true,
+   "fit_sigma_mm": [
+    1.6673036153259586,
+    1.4425379041599813
+   ],
+   "chi2": 5.939293102127493e-29,
+   "test_passed": true
+  },
+  "Ar": {
+   "observed_mm": [
+    -0.38792019242212916,
+    -0.26588759403904305
+   ],
+   "observed_length_mm": 0.4702959582568116,
+   "radial_distance_mm": 5.7605398297106865,
+   "half_width_mm": 52.9,
+   "orientation": "rotation_fit",
+   "oblique": true,
+   "status": "ok",
+   "expected_mm": [
+    -0.38792019242212816,
+    -0.2658875940390376
+   ],
+   "expected_length_mm": 0.4702959582568077,
+   "residual_mm": [
+    -9.992007221626409e-16,
+    -5.440092820663267e-15
+   ],
+   "residual_length_mm": 5.5310950073744315e-15,
+   "residual_horizontal_mm": -9.992007221626409e-16,
+   "residual_vertical_mm": -5.440092820663267e-15,
+   "rotation_deg": 1.9182046551041287e-15,
+   "rotation_level": "none",
+   "inconsistent": false,
+   "shift_direction": "Ar_Ba",
+   "h_mm": 52.9,
+   "h_sd_mm": 3.1,
+   "h_source": "prior",
+   "horizontal": "FH",
+   "in_rotation_fit": false,
+   "not_in_fit_reason": "same_structure_as_Co"
+  },
+  "Co": {
+   "observed_mm": [
+    -0.1322499999999991,
+    0.6098194444444403
+   ],
+   "observed_length_mm": 0.623995045911845,
+   "radial_distance_mm": 8.492938243034617,
+   "half_width_mm": 52.9,
+   "orientation": "rotation_fit",
+   "status": "ok",
+   "expected_mm": [
+    -0.13224999999999978,
+    0.6098194444444442
+   ],
+   "expected_length_mm": 0.6239950459118491,
+   "residual_mm": [
+    6.938893903907228e-16,
+    -3.9968028886505635e-15
+   ],
+   "residual_length_mm": 4.056589185118737e-15,
+   "residual_horizontal_mm": 6.938893903907228e-16,
+   "residual_vertical_mm": -3.9968028886505635e-15,
+   "rotation_deg": 3.7577441888746654e-16,
+   "rotation_level": "none",
+   "inconsistent": false,
+   "h_mm": 52.9,
+   "h_sd_mm": 3.1,
+   "h_source": "prior",
+   "horizontal": "FH",
+   "in_rotation_fit": true,
+   "fit_sigma_mm": [
+    2.0170910504358637,
+    1.0405391067692022
+   ],
+   "chi2": 2.9678734009333537e-29,
+   "test_passed": true
+  },
+  "U6": {
+   "observed_mm": [
+    1.7387093192407264,
+    -1.6458290666116966
+   ],
+   "observed_length_mm": 2.3941310351186877,
+   "radial_distance_mm": 61.12674983281737,
+   "half_width_mm": 28.2,
+   "orientation": "rotation_fit",
+   "status": "ok",
+   "expected_mm": [
+    1.7387093192407264,
+    -1.6458290666116855
+   ],
+   "expected_length_mm": 2.39413103511868,
+   "residual_mm": [
+    0.0,
+    -1.1102230246251565e-14
+   ],
+   "residual_length_mm": 1.1102230246251565e-14,
+   "residual_horizontal_mm": 0.0,
+   "residual_vertical_mm": -1.1102230246251565e-14,
+   "rotation_deg": 0.0,
+   "rotation_level": "none",
+   "inconsistent": false,
+   "h_mm": 28.2,
+   "h_sd_mm": 2.2,
+   "h_source": "prior",
+   "horizontal": "FH",
+   "in_rotation_fit": true,
+   "fit_sigma_mm": [
+    1.0040493050365826,
+    0.9066569239672622
+   ],
+   "chi2": 4.059426888625452e-29,
+   "test_passed": true
+  },
+  "L6": {
+   "observed_mm": [
+    1.841124014092614,
+    -1.6206709333883254
+   ],
+   "observed_length_mm": 2.45281713741532,
+   "radial_distance_mm": 62.62511840209296,
+   "half_width_mm": 28.2,
+   "orientation": "rotation_fit",
+   "status": "ok",
+   "expected_mm": [
+    1.841124014092607,
+    -1.620670933388314
+   ],
+   "expected_length_mm": 2.4528171374153076,
+   "residual_mm": [
+    6.8833827526759706e-15,
+    -1.1324274851176597e-14
+   ],
+   "residual_length_mm": 1.3252175633639473e-14,
+   "residual_horizontal_mm": 6.8833827526759706e-15,
+   "residual_vertical_mm": -1.1324274851176597e-14,
+   "rotation_deg": 6.9927088741396464e-15,
+   "rotation_level": "none",
+   "inconsistent": false,
+   "h_mm": 28.2,
+   "h_sd_mm": 3.0,
+   "h_source": "prior",
+   "horizontal": "FH",
+   "in_rotation_fit": true,
+   "fit_sigma_mm": [
+    0.9841316004196006,
+    0.8868070690842388
+   ],
+   "chi2": 8.51932221417059e-29,
+   "test_passed": true
+  },
+  "UPM": {
+   "status": "predicted",
+   "h_mm": 21.532999999999998,
+   "h_sd_mm": 1.7333100000000001,
+   "h_source": "prior_interpolated",
+   "rotation_included": true,
+   "predicted_mm": [
+    1.742268864503083,
+    -1.3149961174236329
+   ],
+   "half_shift_mm": [
+    0.8711344322515415,
+    -0.6574980587118164
+   ],
+   "half_length_mm": 1.0914114239204311,
+   "half_length_range_mm": [
+    1.0914114239204311,
+    1.21007796548784
+   ]
+  },
+  "LPM": {
+   "status": "predicted",
+   "h_mm": 21.532999999999998,
+   "h_sd_mm": 3.0,
+   "h_source": "prior_interpolated",
+   "rotation_included": true,
+   "predicted_mm": [
+    1.8204708369940596,
+    -1.2957858308031065
+   ],
+   "half_shift_mm": [
+    0.9102354184970298,
+    -0.6478929154015532
+   ],
+   "half_length_mm": 1.117270668600043,
+   "half_length_range_mm": [
+    1.117270668600043,
+    1.2330251824611647
+   ]
+  },
+  "RP": {
+   "status": "predicted",
+   "h_mm": 50.500938563261805,
+   "h_sd_mm": 4.1,
+   "h_source": "prior_rule",
+   "rotation_included": true,
+   "predicted_mm": [
+    -0.11208953844751435,
+    -2.0038367124200316
+   ],
+   "half_shift_mm": [
+    -0.056044769223757174,
+    -1.0019183562100158
+   ],
+   "half_length_mm": 1.0034846330003884,
+   "half_length_range_mm": [
+    1.0034846330003884,
+    1.367440574108365
+   ]
+  },
+  "MT": {
+   "status": "predicted",
+   "h_mm": 48.8,
+   "h_sd_mm": 6.1499999999999995,
+   "h_source": "prior_rule",
+   "rotation_included": true,
+   "predicted_mm": [
+    1.3455970827689332,
+    -4.029795257622179
+   ],
+   "half_shift_mm": [
+    0.6727985413844666,
+    -2.0148976288110894
+   ],
+   "half_length_mm": 2.12425759546191,
+   "half_length_range_mm": [
+    2.12425759546191,
+    2.4777945375844843
+   ]
+  }
+ },
+ "rotation": {
+  "status": "ok",
+  "method": "joint_fit",
+  "pairs_used": [
+   "Or",
+   "Po",
+   "Go",
+   "Co",
+   "U6",
+   "L6"
+  ],
+  "psi_deg": 1.1674809334951447e-16,
+  "phi_deg": 5.274503608214454e-15,
+  "total_deg": 5.2757955258300184e-15,
+  "psi_range_deg": [
+   1.1674809334951447e-16,
+   0.06606191714365847
+  ],
+  "phi_range_deg": [
+   5.274503608214454e-15,
+   0.414704440152888
+  ],
+  "total_range_deg": [
+   5.2757955258300184e-15,
+   0.4199332680072107
+  ],
+  "ambiguous": true,
+  "level_psi": "none",
+  "level_phi": "none",
+  "level": "none",
+  "asymmetry": [],
+  "omega": [
+   2.0376386243747226e-18,
+   -9.205745437166324e-17
+  ],
+  "solutions": 20,
+  "probabilities": {
+   "p_rot_ge_3": 0.0,
+   "p_rot_ge_5": 0.0,
+   "p_tilt_ge_3": 0.0,
+   "p_tilt_ge_5": 0.0,
+   "p_total_ge_10": 0.0
+  },
+  "projection_error_deg": {
+   "total_deg": 0.4199332680072107,
+   "bound_deg": null,
+   "no_z": false
+  },
+  "g_estimate": null,
+  "horizontal": "FH",
+  "direction_note_uk": "Напрямок повороту не визначається: невідомо, який контур якого боку",
+  "projection": {
+   "g": [
+    1.0,
+    1.0
+   ],
+   "g_source": "input",
+   "g_range": null,
+   "source_to_midsagittal_mm": 1440.0,
+   "source_to_midsagittal_source": "input",
+   "source_to_midsagittal_range_mm": null,
+   "central_ray": "Po_offset",
+   "central_ray_point": {
+    "mm": [
+     44.80875657567621,
+     -75.3
+    ]
+   },
+   "horizontal": "FH"
+  },
+  "reason": null,
+  "scale": "trusted",
+  "scale_range_deg": null,
+  "chi2": {
+   "Or": 9.024385315114536e-29,
+   "Po": 2.6810281603134137e-29,
+   "Go": 5.939293102127493e-29,
+   "Co": 2.9678734009333537e-29,
+   "U6": 4.059426888625452e-29,
+   "L6": 8.51932221417059e-29
+  },
+  "mc_rotation": "joint_fit",
+  "alternatives": [
+   {
+    "psi_deg": 1.1674809334951447e-16,
+    "phi_deg": 5.274503608214454e-15,
+    "delta_chi2": 0.0,
+    "weight": 0.42522152086392695,
+    "plausible": true
+   },
+   {
+    "psi_deg": 0.023467880655304148,
+    "phi_deg": 0.15593952689368135,
+    "delta_chi2": 1.063301318107156,
+    "weight": 0.2502717656058115,
+    "plausible": true
+   },
+   {
+    "psi_deg": 0.06606191714365847,
+    "phi_deg": 0.414704440152888,
+    "delta_chi2": 1.9371384804371419,
+    "weight": 0.16269504400012247,
+    "plausible": true
+   },
+   {
+    "psi_deg": 0.040924247138681674,
+    "phi_deg": 0.25596002759287567,
+    "delta_chi2": 1.9540335865324667,
+    "weight": 0.16116967966740806,
+    "plausible": true
+   },
+   {
+    "psi_deg": 0.5239728981691884,
+    "phi_deg": 0.13181119712859724,
+    "delta_chi2": 15.529981963335786,
+    "weight": 0.00018404583100668925,
+    "plausible": false
+   },
+   {
+    "psi_deg": 0.5034095673195306,
+    "phi_deg": 0.2922800155113909,
+    "delta_chi2": 16.16178309863269,
+    "weight": 0.00013451488250920929,
+    "plausible": false
+   },
+   {
+    "psi_deg": 0.46497484995611976,
+    "phi_deg": 0.5574555116152209,
+    "delta_chi2": 16.30034077951074,
+    "weight": 0.00012620533320267075,
+    "plausible": false
+   },
+   {
+    "psi_deg": 0.4883832005245941,
+    "phi_deg": 0.3951972414034428,
+    "delta_chi2": 16.7758792449353,
+    "weight": 9.932190975561781e-05,
+    "plausible": false
+   }
+  ],
+  "g_used": {
+   "value": [
+    1.0,
+    1.0
+   ],
+   "source": "input"
+  }
+ },
+ "ear_rods": null,
+ "measurements": {
+  "SNA": {
+   "name_uk": "SNA",
+   "analysis": "steiner",
+   "group": "sagittal",
+   "unit": "deg",
+   "kind": "angle3",
+   "value": 82.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "A",
+    "N",
+    "S"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "A",
+    "N",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Jacobson 1976",
+    "decided": "2026-10-30",
+    "entry": {
+     "mean": 82.0,
+     "sd": 3.5
+    },
+    "z": 0.0,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 0.0,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "більше — A попереду",
+   "note_uk": null
+  },
+  "SNB": {
+   "name_uk": "SNB",
+   "analysis": "steiner",
+   "group": "sagittal",
+   "unit": "deg",
+   "kind": "angle3",
+   "value": 79.99999999999999,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "B",
+    "N",
+    "S"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "B",
+    "N",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Riedel 1952 (за вторинним джерелом)",
+    "population_uk": "дорослі з відмінною оклюзією (Riedel 1952, за повідомленням лікаря 30.10)",
+    "verify": true,
+    "decided": "2026-10-30",
+    "entry": {
+     "mean": 80.0,
+     "sd": 3.7
+    },
+    "z": -3.84077154464919e-15,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": -1.4210854715202004e-14,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "більше — B попереду",
+   "note_uk": null
+  },
+  "ANB": {
+   "name_uk": "ANB",
+   "analysis": "steiner",
+   "group": "sagittal",
+   "unit": "deg",
+   "kind": "difference",
+   "value": 2.000000000000014,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "A",
+    "B",
+    "N",
+    "S"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "A",
+    "B",
+    "N",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Jacobson 1976",
+    "decided": "2026-10-30",
+    "entry": {
+     "mean": 2.0,
+     "sd": 2.0
+    },
+    "z": 7.105427357601002e-15,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 1.4210854715202004e-14,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ B позаду A",
+   "note_uk": null
+  },
+  "Wits": {
+   "name_uk": "Wits",
+   "analysis": "wits",
+   "group": "sagittal",
+   "unit": "mm",
+   "kind": "proj_dist",
+   "value": -1.4034136704569358,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "A",
+    "B",
+    "L6",
+    "LPM",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "A",
+    "B",
+    "L6",
+    "LPM",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "needs_sex",
+    "source": "Jacobson 1976; середні — також Jacobson 1975",
+    "population_uk": "21 чоловік і 25 жінок з відмінною оклюзією (Jacobson 1975, за PubMed — з повідомлення лікаря 30.10)",
+    "decided": "2026-10-30",
+    "magnification": "unknown",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "needs_sex",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ AO попереду BO (клас II)",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "LPM",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "+"
+      },
+      "value": 0.20308422654163394
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "-"
+      },
+      "value": -1.4248397985531271
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "+"
+      },
+      "value": -1.3820442797162293
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "-"
+      },
+      "value": -2.7995872668836848
+     }
+    ],
+    "range95": [
+     -3.9987977681503577,
+     1.7666124419659788
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "SN_GoGn": {
+   "name_uk": "SN–GoGn",
+   "analysis": "steiner",
+   "group": "vertical",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 32.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Gn",
+    "Go",
+    "N",
+    "S"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "Gn",
+    "Go",
+    "N",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Jacobson 1976 (значення Steiner)",
+    "decided": "2026-10-30",
+    "entry": {
+     "mean": 32.0,
+     "sd": 5.0
+    },
+    "z": 0.0,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 0.0,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ нижньощелепна площина спадає вперед відносно SN",
+   "note_uk": null
+  },
+  "FMA": {
+   "name_uk": "FMA",
+   "analysis": "tweed",
+   "group": "vertical",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 25.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:MT"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "MT",
+    "Me",
+    "Or",
+    "Po"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "MT",
+    "Me",
+    "Or",
+    "Po"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Tweed (за вторинним джерелом)",
+    "verify": true,
+    "note_uk": "25° — мета лікування Tweed; SD немає (питання В8)",
+    "entry": {
+     "target": 25.0,
+     "sample_mean": 24.57,
+     "sample_range": [
+      15.0,
+      36.0
+     ]
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 0.0,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "treatment_target_without_sd",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ нижньощелепна площина спадає вперед відносно FH",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "MT"
+    ],
+    "side": {
+     "MT": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "MT": "+"
+      },
+      "value": 26.56417890017238
+     },
+     {
+      "sides": {
+       "MT": "-"
+      },
+      "value": 23.350481089497777
+     }
+    ],
+    "range95": [
+     21.794431186991414,
+     27.958142594942252
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "SN_PP": {
+   "name_uk": "SN–PP",
+   "analysis": "vertical",
+   "group": "vertical",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 8.123302714075436,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "ANS",
+    "N",
+    "PNS",
+    "S"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "ANS",
+    "N",
+    "PNS",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": null,
+    "note_uk": "Джерело не встановлено — значення лише для довідки, без z (питання В2)",
+    "no_z": true,
+    "entry": {
+     "mean": 8.0,
+     "sd": 3.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 0.12330271407543592,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "no_z_in_config",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ піднебінна площина спадає вперед відносно SN",
+   "note_uk": null
+  },
+  "N_S_Ar": {
+   "name_uk": "N–S–Ar (сідловий кут)",
+   "analysis": "bjork_jarabak",
+   "group": "vertical",
+   "unit": "deg",
+   "kind": "angle3",
+   "value": 123.00000000000001,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Ar",
+    "N",
+    "S"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "Ar",
+    "N",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Jarabak & Fizzell 1972 (за вторинними джерелами)",
+    "verify": true,
+    "entry": {
+     "mean": 123.0,
+     "sd": 5.0
+    },
+    "z": 2.842170943040401e-15,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 1.4210854715202004e-14,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "S_Ar_Go": {
+   "name_uk": "S–Ar–Go (суглобовий кут)",
+   "analysis": "bjork_jarabak",
+   "group": "vertical",
+   "unit": "deg",
+   "kind": "angle3",
+   "value": 140.357597018212,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Ar",
+    "Go",
+    "S"
+   ],
+   "definition_verify": true,
+   "open_question": "Б12",
+   "unconfirmed_points": [
+    "Ar",
+    "Go",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Jarabak & Fizzell 1972 (за вторинними джерелами)",
+    "verify": true,
+    "note_uk": "Go — як у джерелі норм, контурний чи tGo (питання Б12)",
+    "entry": {
+     "mean": 143.0,
+     "sd": 6.0
+    },
+    "z": -0.44040049696466593,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": -2.6424029817879955,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "Ar_Go_Me": {
+   "name_uk": "Ar–Go–Me (гоніальний кут)",
+   "analysis": "bjork_jarabak",
+   "group": "vertical",
+   "unit": "deg",
+   "kind": "angle3",
+   "value": 132.11598631984916,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Ar",
+    "Go",
+    "Me"
+   ],
+   "definition_verify": true,
+   "open_question": "Б12",
+   "unconfirmed_points": [
+    "Ar",
+    "Go",
+    "Me"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Jarabak & Fizzell 1972 (за вторинними джерелами)",
+    "verify": true,
+    "note_uk": "Go — як у джерелі норм, контурний чи tGo (питання Б12)",
+    "entry": {
+     "mean": 130.0,
+     "sd": 7.0
+    },
+    "z": 0.3022837599784509,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 2.1159863198491564,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "Bjork_sum": {
+   "name_uk": "Сума кутів Björk",
+   "analysis": "bjork_jarabak",
+   "group": "vertical",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 395.47358333806113,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Go",
+    "Me",
+    "N",
+    "S"
+   ],
+   "definition_verify": true,
+   "open_question": "Б12",
+   "unconfirmed_points": [
+    "Go",
+    "Me",
+    "N",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Jarabak & Fizzell 1972 (за вторинними джерелами)",
+    "verify": true,
+    "entry": {
+     "mean": 396.0,
+     "sd": 6.0
+    },
+    "z": -0.08773611032314459,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": -0.5264166619388675,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": null,
+   "note_uk": "N–S–Ar + S–Ar–Go + Ar–Go–Me = 360° + кут SN до Go–Me — від Ar не залежить"
+  },
+  "Jarabak_ratio": {
+   "name_uk": "S–Go / N–Me",
+   "analysis": "bjork_jarabak",
+   "group": "vertical",
+   "unit": "percent",
+   "kind": "ratio",
+   "value": 64.31864373272914,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Go",
+    "Me",
+    "N",
+    "S"
+   ],
+   "definition_verify": true,
+   "open_question": "Б12",
+   "unconfirmed_points": [
+    "Go",
+    "Me",
+    "N",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Jarabak; інший діапазон — Siriwat & Jarabak 1985",
+    "verify": true,
+    "note_uk": "Діапазон обрати (питання В9)",
+    "alternatives": [
+     {
+      "range": [
+       59.0,
+       63.0
+      ],
+      "source": "Siriwat & Jarabak 1985"
+     }
+    ],
+    "entry": {
+     "range": [
+      62.0,
+      65.0
+     ]
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "LAFH_ratio": {
+   "name_uk": "ANS–Me / N–Me",
+   "analysis": "vertical",
+   "group": "vertical",
+   "unit": "percent",
+   "kind": "ratio",
+   "value": 56.508628020846615,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "ANS",
+    "Me",
+    "N"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "ANS",
+    "Me",
+    "N"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Wylie & Johnson 1952 (за вторинним джерелом)",
+    "verify": true,
+    "entry": {
+     "mean": 55.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 1.508628020846615,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "no_sd",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "U1_SN": {
+   "name_uk": "U1–SN",
+   "analysis": "incisors",
+   "group": "dental",
+   "unit": "deg",
+   "kind": "axis_angle",
+   "value": 103.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "N",
+    "S",
+    "U1A",
+    "U1T"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "N",
+    "S",
+    "U1A",
+    "U1T"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": null,
+    "note_uk": "Джерело не встановлено; в оригінальному Steiner виміру немає (питання В2)",
+    "no_z": true,
+    "entry": {
+     "mean": 103.0,
+     "sd": 6.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 0.0,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "no_z_in_config",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "більше — U1 проклінований",
+   "note_uk": null
+  },
+  "U1_PP": {
+   "name_uk": "U1–PP",
+   "analysis": "incisors",
+   "group": "dental",
+   "unit": "deg",
+   "kind": "axis_angle",
+   "value": 111.12330271407542,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "ANS",
+    "PNS",
+    "U1A",
+    "U1T"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "ANS",
+    "PNS",
+    "U1A",
+    "U1T"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "needs_sex",
+    "source": "Burstone et al. 1978, COGS (за вторинними джерелами)",
+    "verify": true,
+    "note_uk": "112–117° з ТЗ не підтверджено (питання В10)",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "needs_sex",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "більше — U1 проклінований",
+   "note_uk": null
+  },
+  "U1_NA_deg": {
+   "name_uk": "U1–NA, °",
+   "analysis": "steiner",
+   "group": "dental",
+   "unit": "deg",
+   "kind": "tilt",
+   "value": 20.999999999999993,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "A",
+    "N",
+    "U1A",
+    "U1T"
+   ],
+   "definition_verify": true,
+   "open_question": "Б4",
+   "unconfirmed_points": [
+    "A",
+    "N",
+    "U1A",
+    "U1T"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Steiner 1953",
+    "verify": true,
+    "entry": {
+     "mean": 22.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": -1.000000000000007,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "no_sd",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ коронка попереду NA",
+   "note_uk": null
+  },
+  "U1_NA_mm": {
+   "name_uk": "U1–NA, мм",
+   "analysis": "steiner",
+   "group": "dental",
+   "unit": "mm",
+   "kind": "sdist",
+   "value": 4.426766350412857,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "A",
+    "N",
+    "U1L"
+   ],
+   "definition_verify": true,
+   "open_question": "Б3",
+   "unconfirmed_points": [
+    "A",
+    "N",
+    "U1L"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Steiner 1953",
+    "verify": true,
+    "note_uk": "Steiner міряв від найбільш вестибулярної точки коронки",
+    "magnification": "unknown",
+    "entry": {
+     "mean": 4.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_magnification_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ спереду NA",
+   "note_uk": null
+  },
+  "L1_NB_deg": {
+   "name_uk": "L1–NB, °",
+   "analysis": "steiner",
+   "group": "dental",
+   "unit": "deg",
+   "kind": "tilt",
+   "value": 22.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "B",
+    "L1A",
+    "L1T",
+    "N"
+   ],
+   "definition_verify": true,
+   "open_question": "Б4",
+   "unconfirmed_points": [
+    "B",
+    "L1A",
+    "L1T",
+    "N"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Steiner 1953",
+    "verify": true,
+    "entry": {
+     "mean": 25.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": -3.0,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "no_sd",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ коронка попереду NB",
+   "note_uk": null
+  },
+  "L1_NB_mm": {
+   "name_uk": "L1–NB, мм",
+   "analysis": "steiner",
+   "group": "dental",
+   "unit": "mm",
+   "kind": "sdist",
+   "value": 4.826726946307148,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "B",
+    "L1L",
+    "N"
+   ],
+   "definition_verify": true,
+   "open_question": "Б3",
+   "unconfirmed_points": [
+    "B",
+    "L1L",
+    "N"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Steiner 1953",
+    "verify": true,
+    "note_uk": "Steiner міряв від найбільш вестибулярної точки коронки",
+    "magnification": "unknown",
+    "entry": {
+     "mean": 4.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_magnification_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ спереду NB",
+   "note_uk": null
+  },
+  "IMPA": {
+   "name_uk": "IMPA",
+   "analysis": "tweed",
+   "group": "dental",
+   "unit": "deg",
+   "kind": "axis_angle",
+   "value": 90.00000000000003,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:MT"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "L1A",
+    "L1T",
+    "MT",
+    "Me"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "L1A",
+    "L1T",
+    "MT",
+    "Me"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Tweed (за вторинним джерелом)",
+    "verify": true,
+    "note_uk": "90° — правило Tweed для лікування; SD немає (питання В8)",
+    "entry": {
+     "target": 90.0,
+     "sample_mean": 86.93,
+     "sample_range": [
+      76.0,
+      99.0
+     ]
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 2.842170943040401e-14,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "treatment_target_without_sd",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "більше — L1 проклінований",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "MT"
+    ],
+    "side": {
+     "MT": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "MT": "+"
+      },
+      "value": 88.43582109982765
+     },
+     {
+      "sides": {
+       "MT": "-"
+      },
+      "value": 91.64951891050225
+     }
+    ],
+    "range95": [
+     87.04185740505778,
+     93.20556881300861
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "U1_L1": {
+   "name_uk": "U1–L1",
+   "analysis": "steiner",
+   "group": "dental",
+   "unit": "deg",
+   "kind": "vector_angle",
+   "value": 134.99999999999997,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "L1A",
+    "L1T",
+    "U1A",
+    "U1T"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "L1A",
+    "L1T",
+    "U1A",
+    "U1T"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Steiner 1953 (130 чи 131° — звірити); Downs 1948 — окремо",
+    "verify": true,
+    "alternatives": [
+     {
+      "mean": 135.4,
+      "sample_range": [
+       130.0,
+       150.5
+      ],
+      "source": "Downs 1948"
+     }
+    ],
+    "entry": {
+     "mean": 131.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 3.9999999999999716,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "no_sd",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "більше — різці вертикальніші",
+   "note_uk": null
+  },
+  "L1_APog": {
+   "name_uk": "L1 до A–Pog",
+   "analysis": "ricketts",
+   "group": "dental",
+   "unit": "mm",
+   "kind": "sdist",
+   "value": 1.444473317059649,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "A",
+    "L1T",
+    "Pog"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "A",
+    "L1T",
+    "Pog"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Ricketts 1981",
+    "verify": true,
+    "magnification": "unknown",
+    "entry": {
+     "mean": 1.0,
+     "sd": 2.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_magnification_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ ріжучий край попереду A–Pog",
+   "note_uk": null
+  },
+  "Overjet": {
+   "name_uk": "Overjet",
+   "analysis": "ricketts",
+   "group": "dental",
+   "unit": "mm",
+   "kind": "proj_dist",
+   "value": 2.49999999999999,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "L1T",
+    "L6",
+    "LPM",
+    "U1T",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": true,
+   "open_question": "Б8",
+   "unconfirmed_points": [
+    "L1T",
+    "L6",
+    "LPM",
+    "U1T",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Ricketts 1981",
+    "verify": true,
+    "magnification": "unknown",
+    "entry": {
+     "mean": 2.5,
+     "sd": 2.5
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_magnification_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ U1 попереду L1 уздовж FOP",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "LPM",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "+"
+      },
+      "value": 2.3978237925553696
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "-"
+      },
+      "value": 2.5013365587473606
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "+"
+      },
+      "value": 2.4986662933753636
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "-"
+      },
+      "value": 2.5856486858313543
+     }
+    ],
+    "range95": [
+     2.2946616550661787,
+     2.656863296264496
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "Overbite": {
+   "name_uk": "Overbite",
+   "analysis": "ricketts",
+   "group": "dental",
+   "unit": "mm",
+   "kind": "perp_dist",
+   "value": 2.500000000000001,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "L1T",
+    "L6",
+    "LPM",
+    "U1T",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": true,
+   "open_question": "Б8",
+   "unconfirmed_points": [
+    "L1T",
+    "L6",
+    "LPM",
+    "U1T",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Ricketts 1981",
+    "verify": true,
+    "magnification": "unknown",
+    "entry": {
+     "mean": 2.5,
+     "sd": 2.0
+    },
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_magnification_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ вертикальне перекриття, − відкритий прикус",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "LPM",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "+"
+      },
+      "value": 2.5981610919755034
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "-"
+      },
+      "value": 2.4986627263145915
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "+"
+      },
+      "value": 2.501332995494557
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "-"
+      },
+      "value": 2.41131102793865
+     }
+    ],
+    "range95": [
+     2.332611706204959,
+     2.6897077685929656
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "Li_E": {
+   "name_uk": "Нижня губа до E-лінії",
+   "analysis": "ricketts",
+   "group": "soft_tissue",
+   "unit": "mm",
+   "kind": "sdist",
+   "value": -1.3368536914955573,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Li",
+    "Pog_s",
+    "Prn"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "Li",
+    "Pog_s",
+    "Prn"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "needs_age",
+    "source": "Ricketts 1981; для дорослих — вторинні джерела",
+    "verify": true,
+    "note_uk": "Поправка на вік — лише з джерела (питання В7)",
+    "magnification": "unknown",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "needs_age",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ спереду E-лінії",
+   "note_uk": null
+  },
+  "Ls_E": {
+   "name_uk": "Верхня губа до E-лінії",
+   "analysis": "ricketts",
+   "group": "soft_tissue",
+   "unit": "mm",
+   "kind": "sdist",
+   "value": -3.110755705210819,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Ls",
+    "Pog_s",
+    "Prn"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "Ls",
+    "Pog_s",
+    "Prn"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "needs_age",
+    "source": "Ricketts, за Levine (книга проєкту), с. 13",
+    "verify": true,
+    "magnification": "unknown",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "needs_age",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ спереду E-лінії",
+   "note_uk": null
+  },
+  "Nasolabial": {
+   "name_uk": "Носогубний кут Cm–Sn–Ls",
+   "analysis": "legan_burstone",
+   "group": "soft_tissue",
+   "unit": "deg",
+   "kind": "angle3",
+   "value": 99.03416878189817,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Cm",
+    "Ls",
+    "Sn"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "Cm",
+    "Ls",
+    "Sn"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Legan & Burstone 1980",
+    "verify": true,
+    "entry": {
+     "mean": 102.0,
+     "sd": 8.0
+    },
+    "z": -0.37072890226272825,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": -2.965831218101826,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "Convexity": {
+   "name_uk": "Опуклість G'–Sn–Pog'",
+   "analysis": "legan_burstone",
+   "group": "soft_tissue",
+   "unit": "deg",
+   "kind": "signed_supplement",
+   "value": 12.868539325943203,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "G_s",
+    "Pog_s",
+    "Sn"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "G_s",
+    "Pog_s",
+    "Sn"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "selected",
+    "source": "Legan & Burstone 1980",
+    "verify": true,
+    "entry": {
+     "mean": 12.0,
+     "sd": 4.0
+    },
+    "z": 0.21713483148580082,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": 0.8685393259432033,
+    "deviation_range": null,
+    "status": "reference_only",
+    "reason": "norm_population_age_unknown",
+    "threshold": 2.0,
+    "threshold_confirmed": false,
+    "population": {
+     "age_years": [
+      18.0,
+      null
+     ],
+     "patient": "age_unknown"
+    }
+   },
+   "sign_uk": "+ опукле (Sn попереду лінії G'–Pog'), − увігнуте",
+   "note_uk": null
+  },
+  "Interlabial_gap": {
+   "name_uk": "Міжгубна щілина Sts–Sti",
+   "analysis": "service",
+   "group": "service",
+   "unit": "mm",
+   "kind": "dist",
+   "value": 1.208304597359439,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "Sti",
+    "Sts"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "Sti",
+    "Sts"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "U_alveolus_width": {
+   "name_uk": "Ширина альвеоли на рівні верхівки U1",
+   "analysis": "service",
+   "group": "service",
+   "unit": "mm",
+   "kind": "dist",
+   "value": 9.999999999999977,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "UAL",
+    "UAP"
+   ],
+   "definition_verify": true,
+   "open_question": "Б5",
+   "unconfirmed_points": [
+    "UAL",
+    "UAP"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "U1A_to_labial_cortex": {
+   "name_uk": "Від верхівки U1 до вестибулярної пластинки",
+   "analysis": "service",
+   "group": "service",
+   "unit": "mm",
+   "kind": "dist",
+   "value": 2.499999999999987,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "U1A",
+    "UAL"
+   ],
+   "definition_verify": true,
+   "open_question": "Б5",
+   "unconfirmed_points": [
+    "U1A",
+    "UAL"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "U1A_to_palatal_cortex": {
+   "name_uk": "Від верхівки U1 до піднебінної пластинки",
+   "analysis": "service",
+   "group": "service",
+   "unit": "mm",
+   "kind": "dist",
+   "value": 7.49999999999999,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "U1A",
+    "UAP"
+   ],
+   "definition_verify": true,
+   "open_question": "Б5",
+   "unconfirmed_points": [
+    "U1A",
+    "UAP"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "L_symphysis_width": {
+   "name_uk": "Ширина симфізу на рівні верхівки L1",
+   "analysis": "service",
+   "group": "service",
+   "unit": "mm",
+   "kind": "dist",
+   "value": 8.000000000000005,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "LAI",
+    "LAL"
+   ],
+   "definition_verify": true,
+   "open_question": "Б5",
+   "unconfirmed_points": [
+    "LAI",
+    "LAL"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "L1A_to_labial_cortex": {
+   "name_uk": "Від верхівки L1 до вестибулярної пластинки",
+   "analysis": "service",
+   "group": "service",
+   "unit": "mm",
+   "kind": "dist",
+   "value": 2.0000000000000253,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "L1A",
+    "LAL"
+   ],
+   "definition_verify": true,
+   "open_question": "Б5",
+   "unconfirmed_points": [
+    "L1A",
+    "LAL"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "L1A_to_lingual_cortex": {
+   "name_uk": "Від верхівки L1 до язикової пластинки",
+   "analysis": "service",
+   "group": "service",
+   "unit": "mm",
+   "kind": "dist",
+   "value": 5.99999999999998,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "L1A",
+    "LAI"
+   ],
+   "definition_verify": true,
+   "open_question": "Б5",
+   "unconfirmed_points": [
+    "L1A",
+    "LAI"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": null,
+   "note_uk": null
+  },
+  "SN_FH": {
+   "name_uk": "SN–FH (допоміжний, без норми)",
+   "analysis": "service",
+   "group": "service",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 7.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [],
+   "substitutions": {},
+   "points_used": [
+    "N",
+    "Or",
+    "Po",
+    "S"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "N",
+    "Or",
+    "Po",
+    "S"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ FH спадає вперед відносно SN",
+   "note_uk": null
+  },
+  "SN_FOP": {
+   "name_uk": "SN–FOP",
+   "analysis": "reference_3d",
+   "group": "reference_3d",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 15.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "L6",
+    "LPM",
+    "N",
+    "S",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "L6",
+    "LPM",
+    "N",
+    "S",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ площини сходяться дозаду",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "LPM",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "+"
+      },
+      "value": 12.703688956323873
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "-"
+      },
+      "value": 15.030639864165096
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "+"
+      },
+      "value": 14.969441843221745
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "-"
+      },
+      "value": 16.99816741796866
+     }
+    ],
+    "range95": [
+     10.468381890318643,
+     18.71825887144395
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "FH_FOP": {
+   "name_uk": "FH–FOP",
+   "analysis": "reference_3d",
+   "group": "reference_3d",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 8.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "L6",
+    "LPM",
+    "Or",
+    "Po",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "L6",
+    "LPM",
+    "Or",
+    "Po",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ площини сходяться дозаду",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "LPM",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "+"
+      },
+      "value": 5.703688956323873
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "-"
+      },
+      "value": 8.030639864165096
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "+"
+      },
+      "value": 7.969441843221745
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "-"
+      },
+      "value": 9.99816741796866
+     }
+    ],
+    "range95": [
+     3.468381890318642,
+     11.71825887144395
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "PP_FOP": {
+   "name_uk": "PP–FOP",
+   "analysis": "reference_3d",
+   "group": "reference_3d",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 6.8766972859245925,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "ANS",
+    "L6",
+    "LPM",
+    "PNS",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "ANS",
+    "L6",
+    "LPM",
+    "PNS",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ площини сходяться дозаду",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "LPM",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "+"
+      },
+      "value": 4.580386242248437
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "-"
+      },
+      "value": 6.90733715008966
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "+"
+      },
+      "value": 6.846139129146309
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "-"
+      },
+      "value": 8.874864703893223
+     }
+    ],
+    "range95": [
+     2.345079176243234,
+     10.594956157368514
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "MP_FOP": {
+   "name_uk": "MP–FOP",
+   "analysis": "reference_3d",
+   "group": "reference_3d",
+   "unit": "deg",
+   "kind": "line_angle",
+   "value": 17.0,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:MT",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "L6",
+    "LPM",
+    "MT",
+    "Me",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": true,
+   "open_question": "Б7",
+   "unconfirmed_points": [
+    "L6",
+    "LPM",
+    "MT",
+    "Me",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ площини сходяться дозаду",
+   "note_uk": "MP — Tweed (дотична через Me); Tweed чи Go–Gn — питання Б7",
+   "single_contour": {
+    "points": [
+     "LPM",
+     "MT",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "MT": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "MT": "+",
+       "UPM": "+"
+      },
+      "value": 20.860489943848506
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "MT": "+",
+       "UPM": "-"
+      },
+      "value": 18.533539036007284
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "MT": "-",
+       "UPM": "+"
+      },
+      "value": 17.646792133173903
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "MT": "-",
+       "UPM": "-"
+      },
+      "value": 15.31984122533268
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "MT": "+",
+       "UPM": "+"
+      },
+      "value": 18.594737056950635
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "MT": "+",
+       "UPM": "-"
+      },
+      "value": 16.56601148220372
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "MT": "-",
+       "UPM": "+"
+      },
+      "value": 15.381039246276032
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "MT": "-",
+       "UPM": "-"
+      },
+      "value": 13.352313671529146
+     }
+    ],
+    "range95": [
+     11.55464069217232,
+     23.013527558855888
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "U1_FOP": {
+   "name_uk": "U1 до перпендикуляра FOP",
+   "analysis": "reference_3d",
+   "group": "reference_3d",
+   "unit": "deg",
+   "kind": "tilt",
+   "value": 28.000000000000018,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "L6",
+    "LPM",
+    "U1A",
+    "U1T",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "L6",
+    "LPM",
+    "U1A",
+    "U1T",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ коронка вперед",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "LPM",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "+"
+      },
+      "value": 25.703688956323873
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "-"
+      },
+      "value": 28.03063986416509
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "+"
+      },
+      "value": 27.969441843221738
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "-"
+      },
+      "value": 29.99816741796866
+     }
+    ],
+    "range95": [
+     23.468381890318657,
+     31.718258871443954
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  },
+  "L1_FOP": {
+   "name_uk": "L1 до перпендикуляра FOP",
+   "analysis": "reference_3d",
+   "group": "reference_3d",
+   "unit": "deg",
+   "kind": "tilt",
+   "value": 17.000000000000018,
+   "status": "ok",
+   "missing_points": [],
+   "hidden_reason": null,
+   "flags": [
+    "single_contour_side_unknown:LPM",
+    "single_contour_side_unknown:UPM"
+   ],
+   "substitutions": {},
+   "points_used": [
+    "L1A",
+    "L1T",
+    "L6",
+    "LPM",
+    "U6",
+    "UPM"
+   ],
+   "definition_verify": false,
+   "open_question": null,
+   "unconfirmed_points": [
+    "L1A",
+    "L1T",
+    "L6",
+    "LPM",
+    "U6",
+    "UPM"
+   ],
+   "uncertainty": {
+    "status": "not_estimated",
+    "reason": "sigma_not_set"
+   },
+   "norm": {
+    "set": "classic",
+    "selection": "no_norm",
+    "entry": null,
+    "z": null,
+    "z_range": null,
+    "z_ci95": null,
+    "deviation": null,
+    "deviation_range": null,
+    "status": "not_compared",
+    "reason": "no_norm",
+    "threshold": 2.0,
+    "threshold_confirmed": false
+   },
+   "sign_uk": "+ коронка вперед",
+   "note_uk": null,
+   "single_contour": {
+    "points": [
+     "LPM",
+     "UPM"
+    ],
+    "side": {
+     "LPM": "unknown",
+     "UPM": "unknown"
+    },
+    "chosen": null,
+    "values": [
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "+"
+      },
+      "value": 19.296311043676155
+     },
+     {
+      "sides": {
+       "LPM": "+",
+       "UPM": "-"
+      },
+      "value": 16.969360135834933
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "+"
+      },
+      "value": 17.030558156778287
+     },
+     {
+      "sides": {
+       "LPM": "-",
+       "UPM": "-"
+      },
+      "value": 15.001832582031374
+     }
+    ],
+    "range95": [
+     13.281741128556074,
+     21.531618109681368
+    ],
+    "range95_reason": null,
+    "reason": null
+   }
+  }
+ },
+ "report_sections": [
+  {
+   "title_uk": "Сагітальні",
+   "measurements": [
+    "SNA",
+    "SNB",
+    "ANB",
+    "Wits"
+   ]
+  },
+  {
+   "title_uk": "Вертикальні",
+   "measurements": [
+    "SN_GoGn",
+    "FMA",
+    "SN_PP",
+    "N_S_Ar",
+    "S_Ar_Go",
+    "Ar_Go_Me",
+    "Bjork_sum",
+    "Jarabak_ratio",
+    "LAFH_ratio"
+   ]
+  },
+  {
+   "title_uk": "Зубні",
+   "measurements": [
+    "U1_SN",
+    "U1_PP",
+    "U1_NA_deg",
+    "U1_NA_mm",
+    "L1_NB_deg",
+    "L1_NB_mm",
+    "IMPA",
+    "U1_L1",
+    "L1_APog",
+    "Overjet",
+    "Overbite"
+   ]
+  },
+  {
+   "title_uk": "М'які тканини",
+   "measurements": [
+    "Li_E",
+    "Ls_E",
+    "Nasolabial",
+    "Convexity"
+   ]
+  },
+  {
+   "title_uk": "Службові",
+   "measurements": [
+    "Interlabial_gap",
+    "U_alveolus_width",
+    "U1A_to_labial_cortex",
+    "U1A_to_palatal_cortex",
+    "L_symphysis_width",
+    "L1A_to_labial_cortex",
+    "L1A_to_lingual_cortex",
+    "SN_FH"
+   ]
+  },
+  {
+   "title_uk": "Опорні кути для 3D",
+   "measurements": [
+    "SN_FOP",
+    "FH_FOP",
+    "PP_FOP",
+    "MP_FOP",
+    "U1_FOP",
+    "L1_FOP"
+   ]
+  }
+ ],
+ "reference_3d": {
+  "fop": {
+   "definition_uk": "Функціональна оклюзійна площина M6c → PMc (Jacobson 1976)",
+   "variant": "PM1",
+   "teeth": null,
+   "extra_angle_sigma_deg": null
+  },
+  "angles": {
+   "SN_FOP": {
+    "value": 15.0,
+    "uncertainty": {
+     "status": "not_estimated",
+     "reason": "sigma_not_set"
+    },
+    "status": "ok"
+   },
+   "FH_FOP": {
+    "value": 8.0,
+    "uncertainty": {
+     "status": "not_estimated",
+     "reason": "sigma_not_set"
+    },
+    "status": "ok"
+   },
+   "PP_FOP": {
+    "value": 6.8766972859245925,
+    "uncertainty": {
+     "status": "not_estimated",
+     "reason": "sigma_not_set"
+    },
+    "status": "ok"
+   },
+   "MP_FOP": {
+    "value": 17.0,
+    "uncertainty": {
+     "status": "not_estimated",
+     "reason": "sigma_not_set"
+    },
+    "status": "ok"
+   },
+   "U1_FOP": {
+    "value": 28.000000000000018,
+    "uncertainty": {
+     "status": "not_estimated",
+     "reason": "sigma_not_set"
+    },
+    "status": "ok"
+   },
+   "L1_FOP": {
+    "value": 17.000000000000018,
+    "uncertainty": {
+     "status": "not_estimated",
+     "reason": "sigma_not_set"
+    },
+    "status": "ok"
+   }
+  },
+  "frame": {
+   "origin": "M6c",
+   "x_axis_uk": "уздовж FOP вперед (M6c → PMc)",
+   "y_axis_uk": "перпендикуляр до FOP угору"
+  },
+  "status": "ok",
+  "reason": null,
+  "units": "mm",
+  "points_fop": {
+   "U1T": [
+    35.216074809795224,
+    0.909986258636017
+   ],
+   "U1A": [
+    24.183493084326784,
+    21.659254690820795
+   ],
+   "L1T": [
+    32.71607480979524,
+    3.409986258636018
+   ],
+   "L1A": [
+    26.57626901061775,
+    -16.672413616587747
+   ],
+   "U6": [
+    -1.2499999999999931,
+    -0.49999999999997546
+   ],
+   "L6": [
+    1.2499999999999911,
+    0.49999999999998945
+   ],
+   "UPM": [
+    12.750000000000018,
+    -0.4999999999999891
+   ],
+   "LPM": [
+    15.250000000000002,
+    0.4999999999999898
+   ],
+   "S": [
+    -45.670113743821254,
+    66.2890693148307
+   ],
+   "N": [
+    21.944694096413507,
+    84.40640247200717
+   ],
+   "Po": [
+    -54.76986854951879,
+    44.8136307284785
+   ],
+   "Or": [
+    11.57809205616642,
+    54.138228492802895
+   ],
+   "Me": [
+    29.47253078916038,
+    -37.26083639536281
+   ],
+   "Pog": [
+    34.16158129296921,
+    -27.513385170928277
+   ]
+  },
+  "hidden_points": [],
+  "incisor_axes": {
+   "U1": {
+    "status": "ok",
+    "from": "U1T",
+    "to": "U1A",
+    "direction": "tip_to_apex",
+    "unit_vector_fop": [
+     -0.469471562785891,
+     0.8829475928589267
+    ]
+   },
+   "L1": {
+    "status": "ok",
+    "from": "L1T",
+    "to": "L1A",
+    "direction": "tip_to_apex",
+    "unit_vector_fop": [
+     -0.2923717047227369,
+     -0.9563047559630353
+    ]
+   }
+  }
+ },
+ "interpretation": {
+  "z_threshold": 2.0,
+  "z_threshold_confirmed": false,
+  "rules": {
+   "sagittal_class": {
+    "enabled": false,
+    "result": null,
+    "note_uk": "Правило вимкнене до затвердження лікарем"
+   },
+   "vertical_type": {
+    "enabled": false,
+    "result": null,
+    "note_uk": "Правило вимкнене до затвердження лікарем"
+   },
+   "incisors": {
+    "enabled": false,
+    "result": null,
+    "note_uk": "Правило вимкнене до затвердження лікарем"
+   }
+  }
+ },
+ "planner_limits": {
+  "rules": {
+   "limit_l1_protrusion": {
+    "enabled": false,
+    "advice_uk": "Обмежити протрузію L1; скупченість — IPR, розширення, дисталізація",
+    "triggered": null
+   },
+   "avoid_posterior_extrusion": {
+    "enabled": false,
+    "advice_uk": "Уникати екструзії бічних зубів",
+    "triggered": null
+   },
+   "camouflage_limits": {
+    "enabled": false,
+    "advice_uk": "Межі камуфляжу — розглянути ортогнатичне лікування",
+    "triggered": null
+   }
+  },
+  "note_uk": "Межі вимкнені, доки лікар не затвердить числа; з неперевіреного результату — лише підказка"
+ },
+ "uncertainty": {
+  "method": "monte_carlo",
+  "samples": 1000,
+  "seed": 118698635826684,
+  "estimated": false,
+  "units": "mm",
+  "rough_scale": null,
+  "sigma_sources": [],
+  "fop_pm2_angle_sigma_deg": null,
+  "aspect_ratio_range": null,
+  "aspect_ratio_sd_rel": null,
+  "aspect_ratio_between": null,
+  "aspect_ratio_fixed_along": null,
+  "scale_sigma_rel": 0.01,
+  "pair_midpoint_sigma": "contour_over_sqrt2",
+  "single_contour_mixture": null,
+  "projection_error": null,
+  "correlations": "independent_landmarks",
+  "landmarks_without_sigma": [
+   "A",
+   "ANS",
+   "Ar",
+   "B",
+   "Ba",
+   "Cm",
+   "Co",
+   "G_s",
+   "Gn",
+   "Go",
+   "L1A",
+   "L1L",
+   "L1T",
+   "L6",
+   "LAI",
+   "LAL",
+   "LPM",
+   "Li",
+   "Ls",
+   "MT",
+   "Me",
+   "Me_s",
+   "N",
+   "N_s",
+   "Or",
+   "PNS",
+   "Po",
+   "Pog",
+   "Pog_s",
+   "Prn",
+   "RP",
+   "S",
+   "Sn",
+   "Sti",
+   "Sts",
+   "U1A",
+   "U1L",
+   "U1T",
+   "U6",
+   "UAL",
+   "UAP",
+   "UPM"
+  ],
+  "single_contour_range": {
+   "method": "monte_carlo_mixture_only",
+   "samples": 1000,
+   "seed": 118698635826684,
+   "points": [
+    "LPM",
+    "MT",
+    "RP",
+    "UPM"
+   ],
+   "too_few_possible_draws": []
+  },
+  "reason": "sigma_not_set"
+ },
+ "assumptions": [
+  {
+   "parameter": "half_width_prior_mm.Po",
+   "value": {
+    "any": [
+     52.9,
+     6.2
+    ]
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.Or",
+   "value": {
+    "any": [
+     33.5,
+     3.5
+    ]
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.L6",
+   "value": {
+    "any": [
+     28.2,
+     3.0
+    ]
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.RP",
+   "value": {
+    "interpolate": [
+     "Go",
+     "Ar"
+    ],
+    "by": "height",
+    "sd_mm": 4.1
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.MT",
+   "value": {
+    "like": "Go",
+    "sd_factor": 1.5
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "premolar_interpolation",
+   "value": {
+    "from": "canine",
+    "to": {
+     "UPM": "U6",
+     "LPM": "L6"
+    },
+    "position": {
+     "PM1": 0.3333,
+     "PM2": 0.6667
+    },
+    "sd_mm": {
+     "LPM": 3.0
+    }
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "asymmetry_sd_mm",
+   "value": {
+    "vertical": {
+     "Or": 0.75,
+     "Po": 0.88,
+     "Ar": 1.02,
+     "Co": 1.02,
+     "Go": 1.43,
+     "U6": 0.9,
+     "L6": 0.88
+    },
+    "horizontal": {
+     "Or": 1.48,
+     "Po": 1.72,
+     "Ar": 2.01,
+     "Co": 2.01,
+     "Go": 1.66,
+     "U6": 1.0,
+     "L6": 0.98
+    }
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "asymmetry_sd_like",
+   "value": {
+    "UPM": "U6",
+    "LPM": "L6",
+    "MT": "Go",
+    "RP": {
+     "interpolate": [
+      "Go",
+      "Ar"
+     ],
+     "by": "height"
+    }
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "ambiguity_delta_chi2",
+   "value": 4.0,
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "ar_shift.min_angle_deg",
+   "value": 20.0,
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "pixel_spacing_to_imager_ratio",
+   "value": [
+    1.08,
+    1.16
+   ],
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "central_ray.offset_mm",
+   "value": [
+    2.3,
+    -10.3
+   ],
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "central_ray.sigma_mm",
+   "value": [
+    2.3,
+    2.8
+   ],
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.Go",
+   "value": {
+    "M": [
+     50.7,
+     3.7
+    ],
+    "F": [
+     46.9,
+     3.5
+    ],
+    "any": [
+     48.8,
+     4.1
+    ]
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.Ar",
+   "value": {
+    "M": [
+     54.0,
+     2.8
+    ],
+    "F": [
+     51.7,
+     3.0
+    ],
+    "any": [
+     52.9,
+     3.1
+    ]
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.Co",
+   "value": {
+    "M": [
+     54.0,
+     2.8
+    ],
+    "F": [
+     51.7,
+     3.0
+    ],
+    "any": [
+     52.9,
+     3.1
+    ]
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.U6",
+   "value": {
+    "any": [
+     28.2,
+     2.2
+    ]
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "half_width_prior_mm.canine",
+   "value": {
+    "any": [
+     18.2,
+     1.5
+    ]
+   },
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "pair_midpoint_tolerance_mm",
+   "value": 0.5,
+   "status": "verify",
+   "config": "geometry.yaml"
+  },
+  {
+   "parameter": "dentition",
+   "value": "permanent",
+   "status": "assumed",
+   "config": null
+  },
+  {
+   "parameter": "rotation_ambiguous_level",
+   "value": "larger_of_plausible_range",
+   "status": "confirm_by_clinician",
+   "config": null
+  },
+  {
+   "parameter": "contours",
+   "value": "unstated_as_single:LPM,MT,RP,UPM",
+   "status": "assumed",
+   "config": null
+  }
+ ],
+ "review": {
+  "status": "auto_unreviewed",
+  "declared_status": "auto_unreviewed",
+  "confirmed_landmarks": [],
+  "log": []
+ },
+ "flags": [
+  "central_ray_from_Po_offset",
+  "contours_not_stated",
+  "dentition_not_stated",
+  "norm_population_age_unknown",
+  "pixel_spacing_calibration_plane_unknown",
+  "review_auto_unreviewed",
+  "rotation_ambiguous",
+  "scale_single_source",
+  "single_contour_side_unknown:LPM",
+  "single_contour_side_unknown:MT",
+  "single_contour_side_unknown:UPM",
+  "uncertainty_not_estimated"
+ ],
+ "messages_uk": [
+  "Ротацію за Or, Po, Go, Co, U6, L6 однозначно не визначити (невідомо, який контур якого боку): ψ ≈ 0.0–0.1°, φ ≈ 0.0–0.4°; рівень — за більшим значенням, в інтервалах — усі варіанти з вагами за правдоподібністю",
+  "Вік пацієнта не вказано, а норми набору «Класичні норми, дорослі» — для віку від 18 років: норму показано лише для довідки, без статусу «норма / ↑ / ↓» (відхилення й z показано; стосується 24 вимірів); вкажіть вік в анотаторі (вкладка «Знімок») — для пацієнта цього віку статус буде",
+  "Двобічні точки з одним контуром (LPM, MT, UPM): котрого боку видимий контур, невідомо, а значення вимірів з ними пораховано з нього самого. У 11 вимірах поруч — значення для обох боків (середина — на половину передбаченого подвоєння в один чи другий бік від видимого контуру; 95 % діапазон — лише від боку й геометрії знімка, без похибки точок; single_contour). Якщо другий контур видно — позначте обидва; якщо контури збігаються — «контури збігаються» (РЛ-2)"
+ ],
+ "disclaimer_uk": "Результат для підтвердження лікарем. Модуль — підтримка рішень: кожну точку й кожен висновок лікар бачить і може виправити; без підтвердження результат має статус «автоматично, не перевірено»."
+}

@@ -1,0 +1,131 @@
+"""Synthetic patient generator (requirement PLT-SYN-01; brief, section 11).
+
+`make_case(out_dir, modalities, ...)` lays out a case folder with the modules' own outputs (the fixtures that
+`scripts/make_module_fixtures.py` makes with each module's command, pipeline or example), names them as the
+intake does, writes the intake manifest and builds the case document. Nothing in a module output is edited.
+
+Phase 1a covers every combination of modalities with the sub-variant rows of the approved matrix (step 0b,
+section 6): one jaw or both; with or without a bite registration (read here as the mandible state of the scans:
+habitual occlusion, or unknown); with or without the clinician's declarations, adult or child; the dental-ct run
+(research mode, the module's default clinical mode, blocked by an unconfirmed orientation, a small field of
+view of one jaw); the cephalogram with or without an age; all photos, only intraoral or only extraoral ones;
+the face-scan states. The variants of brief section 11 that need geometry (a mirrored scan, another patient's
+CBCT, a moved tooth, an extraction between studies, a stale study) come with phase 2, when the platform checks
+geometry (PLT-ID-01, PLT-REG-*).
+"""
+from __future__ import annotations
+
+import json
+import shutil
+from itertools import combinations
+from pathlib import Path
+
+from . import build, vocab
+
+FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "data" / "modules"
+CASE_ID = "SYNTHPT1"
+
+SCANS = {"upper": ["dental-seg/scan_upper_edentulous.json"], "lower": ["dental-seg/scan_lower_ortho.json"],
+         "both": ["dental-seg/scan_upper_edentulous.json", "dental-seg/scan_lower_ortho.json"]}
+CHILD_SCANS = {"upper": ["dental-seg/scan_upper_mixed.json"], "lower": ["dental-seg/scan_lower_ortho.json"],
+               "both": ["dental-seg/scan_upper_mixed.json", "dental-seg/scan_lower_ortho.json"]}
+CT = {"research": ["research/analysis.json", "research/planner.json"],
+      "clinical_mode": ["clinical/analysis.json"],
+      "blocked": ["blocked/analysis.json", "blocked/planner.json"],
+      "small_field": ["small_field/analysis.json"]}
+CT_WITH_SCAN = ["research/fusion.json", "research/planner_scan_frame.json"]   # the fusion run of the research phantom
+PHOTOS = {"full": "dental-photo/mvp-case-example.json", "intraoral_only": "dental-photo/intraoral_only.json",
+          "extraoral_only": "dental-photo/extraoral_only.json"}
+CLINICAL = {
+    "none": None,
+    # 30: the age the cephalogram fixture was measured with (`dentalceph phantom --age 30`), so the adult is one person
+    "adult": {"dentition_stage": {"value": "permanent", "declared_by": "clinician"}, "age_years": 30},
+    "child": {"dentition_stage": {"value": "mixed", "declared_by": "clinician"}, "age_years": 10},
+}
+VARIANTS = {"jaws": ("both", "upper", "lower"), "bite": (True, False), "clinical": tuple(CLINICAL),
+            "ct": tuple(CT), "ceph": ("adult", "no_age"), "photo": tuple(PHOTOS),
+            "face_state": vocab.FACE_SCAN_STATES}
+# a tiny synthetic surface: three vertices, one face (the face-scan package comes with phase 4)
+FACE_OBJ = "# synthetic face scan placeholder (dental-case), not a face\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+
+
+def all_combinations() -> list[tuple[str, ...]]:
+    """The 63 non-empty combinations of the six modalities (brief 4.5)."""
+    return [c for n in range(1, len(vocab.MODALITIES) + 1) for c in combinations(vocab.MODALITIES, n)]
+
+
+def manifest(modalities, *, jaws: str = "both", bite: bool = True, clinical: str = "adult", ct: str = "research",
+             ceph: str = "adult", photo: str = "full", face_state: str = "smile",
+             attachments: tuple[str, ...] = ()) -> tuple[dict, list]:
+    """The intake manifest and the files it needs: [(fixture path or literal text, case path)]."""
+    files: list[tuple[str, str]] = []
+    studies = []
+
+    def add(study_key: str, modality: str, module: str, fixtures: list[str], **extra) -> None:
+        results = []
+        for n, f in enumerate(fixtures, start=1):
+            dst = f"modules/{study_key}/{module}-{n}.json"
+            files.append((f, dst))
+            results.append({"module": module, "path": dst})
+        studies.append({"study_key": study_key, "modality": modality, "results": results, **extra})
+
+    child = clinical == "child"
+    if "intraoral_scan" in modalities:
+        for f in (CHILD_SCANS if child else SCANS)[jaws]:
+            jaw = "upper" if "upper" in f else "lower"
+            add(f"scan-{jaw}", "intraoral_scan", "dental-seg", [f],
+                mandible_state="habitual_occlusion" if (bite and jaws == "both") else "unknown")
+    if "cbct" in modalities:
+        names = CT[ct] + (CT_WITH_SCAN if ("intraoral_scan" in modalities and ct == "research") else [])
+        add("cbct", "cbct", "dental-ct", [f"dental-ct/{n}" for n in names])
+    if "ceph" in modalities:
+        add("ceph", "ceph", "dental-ceph", [f"dental-ceph/{ceph}/ceph.json"])
+    if "tmj_mri" in modalities:
+        add("tmj-mri", "tmj_mri", "dental-tmj-mri",
+            ["dental-tmj-mri/tmj_findings.synthetic.json", "dental-tmj-mri/tmj_flags.synthetic.json"])
+    if "photo" in modalities:
+        add("photo", "photo", "dental-photo", [PHOTOS[photo]])
+    if "face_scan" in modalities:
+        files.append((FACE_OBJ, "attachments/face-scan-1.obj"))
+        studies.append({"study_key": "face-scan", "modality": "face_scan", "results": [],
+                        "attachments": ["attachments/face-scan-1.obj"], "face_scan_state": face_state})
+    for kind in attachments:
+        key = f"att-{kind.replace('_', '-')}"
+        files.append((f"synthetic attachment {kind}\n", f"attachments/{key}-1.bin"))
+        studies.append({"study_key": key, "modality": "attachment", "attachment_kind": kind, "results": [],
+                        "attachments": [f"attachments/{key}-1.bin"]})
+    spec = CLINICAL[clinical]
+    clinical_input = None
+    if spec is not None:
+        ages = {s["study_key"]: {"value": spec["age_years"], "unit": "years", "declared_by": "clinician"}
+                for s in studies if s["modality"] in ("cbct", "ceph", "intraoral_scan")}
+        clinical_input = {"dentition_stage": spec["dentition_stage"], "age_at_study": ages, "sex": "unspecified"}
+    return {"case_id": CASE_ID, "synthetic": True, "studies": studies, "clinical_input": clinical_input}, files
+
+
+def lay_out(out_dir, modalities, *, fixtures: Path = FIXTURES, link: bool = False, **variant) -> dict:
+    """Write the case folder (module files under the intake's names, attachments, manifest.json); return the
+    manifest. With `link`, module files are symbolic links to the fixtures (the combination test)."""
+    out_dir = Path(out_dir)
+    m, files = manifest(modalities, **variant)
+    for src, dst in files:
+        target = out_dir / dst
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if src.startswith(("dental-seg/", "dental-ct/", "dental-ceph/", "dental-tmj-mri/", "dental-photo/")):
+            if link:
+                target.symlink_to((fixtures / src).resolve())
+            else:
+                shutil.copyfile(fixtures / src, target)
+        else:
+            target.write_text(src, encoding="utf-8")
+    (out_dir / "manifest.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+    return m
+
+
+def make_case(out_dir, modalities, *, fixtures: Path = FIXTURES, profile: str = "personal_research",
+              link: bool = False, write: bool = True, **variant) -> dict:
+    """Lay out a synthetic case folder under `out_dir` and return its case document (written unless `write` is
+    false)."""
+    m = lay_out(out_dir, modalities, fixtures=fixtures, link=link, **variant)
+    doc = build.build(m, out_dir, profile=profile)
+    return build.write(out_dir, doc) if write else doc

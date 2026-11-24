@@ -1,0 +1,46 @@
+# Module review status -> display status (brief 5.5; requirement PLT-ADP-03).
+# The display vocabulary is the engineer's proposal; the user approves it (status below). A module value that
+# is not in its table stops the intake of that result: it is never guessed. The meaning of each module value is
+# quoted from the module's own documentation.
+version: 0.1.0
+status: proposed           # proposed 2026-11-25; approval at the phase 1a gate
+# The display statuses; the words of each are the glossary term `review_<status>` (glossary.yaml).
+display: [unreviewed, partially_confirmed, confirmed, confirmed_with_changes, rejected]
+modules:
+  dental-seg:
+    fields: {dental-seg-2.0.schema.json: meta.status}
+    source: "packages/dental-seg/docs/conventions.md, section 7"
+    map:
+      auto: unreviewed          # model output
+      draft: unreviewed         # unfinished human labels
+      labeled: unreviewed       # technician-labelled (and an opened-and-saved pre-label looks labelled: section 7)
+      reviewed: confirmed       # checked by a clinician
+  dental-ct:
+    fields: {no_schema: review.status}     # dental-ct v0.2 outputs have no schema; the values its code writes
+    source: "packages/dental-ct/src/dentalct/analysis/pipeline.py; the module's review tools (R-REV-09, R-REV-12) are not built"
+    map:
+      auto_unreviewed: unreviewed
+  dental-ceph:
+    fields: {ceph.schema.json: review.status}
+    source: "packages/dental-ceph/src/dentalceph/schema/ceph.schema.json"
+    map:
+      auto_unreviewed: unreviewed
+      partially_confirmed: partially_confirmed
+      confirmed: confirmed
+  dental-tmj-mri:
+    fields: {tmj_findings.schema.json: review.status, tmj_flags.schema.json: review_status}
+    source: "packages/dental-tmj-mri/src/tmjmri/schemas/tmj_findings.schema.json, tmj_flags.schema.json"
+    map:
+      pending: unreviewed
+      accepted: confirmed
+      edited: confirmed_with_changes
+      rejected: rejected
+  dental-photo:
+    fields: {photo-analysis-result.schema.json: doctor_review.status}
+    source: "packages/dental-photo/schemas/photo-analysis-result.schema.json"
+    map:
+      pending: unreviewed
+      in_review: unreviewed
+      approved: confirmed
+      approved_with_changes: confirmed_with_changes
+      rejected: rejected
