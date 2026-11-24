@@ -413,6 +413,8 @@ def test_block_leaves_no_tooth_number_anywhere(tmp_path, monkeypatch, request, p
     assert {L.UPPER_TEETH_UNNUMBERED, L.LOWER_TEETH_UNNUMBERED} <= vals
     html = (out / "ABCDEFGH_cbct_report.html").read_text(encoding="utf-8")
     assert "правило 3.6" in html and "Не оцінено" in html
+    # the blocked report says what v0 is, as the normal one does (audit P1-07; review of stage 4, M18)
+    assert "На Sirona не валідовано" in html and "Об'єм не переглянуто повністю" in html
     # M04: predict alone with --meshes under the block writes no mesh either
     assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "p"), "--meshes"]) == 0
     assert_no_tooth_number(tmp_path / "p")

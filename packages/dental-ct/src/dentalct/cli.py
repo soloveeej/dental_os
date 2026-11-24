@@ -1342,7 +1342,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_evaluate)
 
     s = sub.add_parser("meshes", help="STL per structure from a label map (not under rule 3.6 or an unconfirmed "
-                       "orientation)")
+                       "orientation); canals get no surface - no file, and none inside a bone's (R-SEG-13)")
     s.add_argument("--labels", required=True, help="predict's <ID>_labels.nii.gz (its segmentation.json next to "
                                                    "it), or a corrected map")
     s.add_argument("--image", help="the volume of the map (predict's <ID>_image.nii.gz, a phantom's _cbct): its "

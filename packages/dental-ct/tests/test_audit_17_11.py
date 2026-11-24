@@ -498,6 +498,7 @@ def test_a_number_on_the_wrong_side_reaches_the_flags_the_report_and_the_planner
     assert res["teeth"][47]["limited"]["numbering"] == ["qa_limited:numbering_check"]
     pl = to_json(planner_export(res))
     assert pl["teeth"]["47"]["limited"]["numbering"] == ["qa_limited:numbering_check"]
+    assert {"kind": "side", "tooth": 47, "side": "left"} in pl["qa"]["numbering_checks"]     # review of stage 4, S1
     html = build_report(res, tmp_path / "r.html", figures=False).read_text(encoding="utf-8")
     assert "Перевірка нумерації" in html and "47 — ліворуч від середньої лінії пацієнта" in html     # minor 8
 

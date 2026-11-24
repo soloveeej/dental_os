@@ -357,7 +357,11 @@ def withdraw_numbers(labels_path, dentition: dict | None, orientation: dict, log
         if not labels_path.is_file():
             info["labels_not_found_at_withdrawal"] = True     # nothing to rewrite there: predict's own files only
     if dentition is not None:
-        info["qa"] = {"dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
+        # the rest of the record's qa stays - the checks not run included (review of stage 4 of the audit, M1)
+        info["qa"] = {**(info.get("qa") or {}),
+                      "dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
+    info.setdefault("qa", {}).setdefault("checks_not_run", list(PV.QA_NOT_RUN))
+    info.setdefault("validation", dict(PV.VALIDATION))          # a record of an earlier version gains the state
     info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered"
     info.pop("superseded_by", None)             # a withdrawn map supersedes nothing, and is superseded by nothing
     info["numbers_withdrawn"] = {"analyze": "the analysis blocked what predict's checks had cleared",

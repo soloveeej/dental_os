@@ -1,10 +1,11 @@
 """Provenance of every output (R-GEN-06, R-MIG-08).
 
 Each JSON output carries its format version (``schema_version``), the study and patient IDs, the state of this
-version's validation (``validation``: dental-ct audit of 17.11.2026, P1-07) and a ``provenance`` block: software version, mode, sha256 of the input volume and label map (of the voxel data and
-geometry, so the hash does not depend on how a file was compressed), the model's weights when a model made the
-label map, sha256 of each configuration file and the state of every parameter.  Without these fields an export
-is refused (``require``); so is one whose ``validation`` says more than v0 has.  No time stamp: the same inputs give the same output (phase 2, section 11).
+version's validation (``validation``: dental-ct audit of 17.11.2026, P1-07) and a ``provenance`` block: software
+version, mode, sha256 of the input volume and label map (of the voxel data and geometry, so the hash does not depend
+on how a file was compressed), the model's weights when a model made the label map, sha256 of each configuration file
+and the state of every parameter.  The planner exports are refused without these fields (``require``), and so is one
+whose ``validation`` is not exactly v0's.  No time stamp: the same inputs give the same output (phase 2, section 11).
 """
 
 from __future__ import annotations
@@ -34,8 +35,8 @@ VALIDATION = {
     "for_clinical_decisions": False,              # OQ10 a
     "validated_on_sirona": False,                 # R-SEG-10: lifted only by a validation record in the model registry
     "uncertainty_intervals": False,               # R-MEAS-03 (v1)
-    "volume_reviewed": False,                     # R-REV-12: no viewer tracks the review of the volume in v0
-}
+    "volume_review_recorded": False,              # R-REV-12: no record that a doctor looked through the whole
+}                                                 # volume - v0 has no viewer that keeps one
 # QA checks of phase 2, section 3 that this release does not run yet (stage 5(a)): said in every output, so that a
 # missing warning is not read as a passed check (repo rule 6)
 QA_NOT_RUN = ("integrity", "modality", "device", "voxel", "coverage", "metal", "image_quality",
@@ -115,11 +116,17 @@ def stamp(doc: dict, kind: str, sid: StudyId, prov: dict) -> dict:
 def require(doc: dict, what: str) -> None:
     """Refuse an export without its provenance (R-GEN-06)."""
     missing = [k for k in ("schema_version", "study_id", "case_id", "provenance", "validation") if not doc.get(k)]
-    val = doc.get("validation") or {}
-    # v0 is validated nowhere: a document that says otherwise is wrong, whoever wrote it (P1-07)
-    wrong = [k for k, v in VALIDATION.items() if k in val and val[k] != v]
+    val = doc.get("validation")
+    if val is not None and not isinstance(val, dict):
+        val = {}
+        missing.append("validation (not an object)")
+    val = val or {}
+    # v0 is validated nowhere: a document that says otherwise is wrong, whoever wrote it (P1-07) - the same keys, the
+    # same values of the same type (0 is not false), and nothing more (review of stage 4 of the audit, M4)
+    wrong = [k for k, v in VALIDATION.items() if k in val and (type(val[k]) is not type(v) or val[k] != v)]
     missing += [f"validation.{k}" for k in VALIDATION if k not in val] + [f"validation.{k} (v0: {VALIDATION[k]})"
                                                                          for k in wrong]
+    missing += [f"validation.{k} (not of v0)" for k in sorted(set(val) - set(VALIDATION))]
     prov = doc.get("provenance") or {}
     for k in ("software", "mode", "inputs", "configs", "parameters"):
         if not prov.get(k):

@@ -308,11 +308,13 @@ def is_blocked(result: dict | None) -> bool:
 
 def planner_qa(result: dict) -> dict:
     """The QA state a planner file carries (dental-ct audit of 17.11.2026, P1-07): the analysis' QA status, the checks
-    this version does not run, the dentition type and the orientation status, and the numbering checks that failed."""
+    this version does not run, the dentition type and the orientation status, and the numbering checks that failed -
+    never for a blocked result, whose file names no tooth (review of stage 4 of the audit, M3)."""
     qa = result.get("qa") or {}
     out = {"status": qa.get("status"), "checks_not_run": list(qa.get("checks_not_run") or QA_NOT_RUN),
-           "dentition": (qa.get("dentition") or {}).get("type"), "orientation": (qa.get("orientation") or {}).get("status")}
-    if qa.get("numbering_checks"):
+           "dentition": (qa.get("dentition") or {}).get("type"),
+           "orientation": (qa.get("orientation") or {}).get("status")}
+    if qa.get("numbering_checks") and not is_blocked(result):
         out["numbering_checks"] = copy.deepcopy(qa["numbering_checks"])
     return out
 

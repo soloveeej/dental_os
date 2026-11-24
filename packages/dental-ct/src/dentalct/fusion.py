@@ -983,8 +983,11 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
         head = {k: analysis.get(k) for k in ("study_id", "patient_pseudo_id", "case_id", "study_kind", "validation")}
         if analysis.get("research_use_only"):
             head["research_use_only"] = analysis["research_use_only"]
+        from .analysis.pipeline import planner_qa
+
         doc = {"schema_version": PV.SCHEMA["fusion"], **head,
                **{k: v for k, v in result.items() if k != "planner"},
+               "qa": planner_qa(analysis),               # the QA state, as in the planner files (review of stage 4, M2)
                "provenance": with_scans(analysis.get("provenance"), scan_inputs)}
         withheld = sorted(((analysis.get("qa") or {}).get("dentition") or {}).get("segments") or {})
         if withheld:
