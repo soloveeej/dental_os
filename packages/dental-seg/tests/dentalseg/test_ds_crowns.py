@@ -1,7 +1,7 @@
 """Audit P2-11 (CONV-10, OUT-51 in part): `dentalseg predict --crowns` writes one STL per labelled tooth,
 crowns/<scan_id>_<FDI>.stl, in millimetres in the scan file's frame - the layout `alignerseg predict` writes and
-`dentalct fusion` reads. The fusion itself on the dental-ct phantom pair: the repository's
-tests/test_seg_ct_fusion.py."""
+dental-ct's fusion reads (`dentalct analyze` / `dentalct run` with `--scan`). The fusion itself on the dental-ct
+phantom pair: the repository's tests/test_seg_ct_fusion.py."""
 
 import numpy as np
 import pytest

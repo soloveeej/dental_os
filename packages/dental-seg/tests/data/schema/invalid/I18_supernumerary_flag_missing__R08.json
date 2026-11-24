@@ -1,6 +1,6 @@
 {
  "schema": "dental-seg/2.0",
- "schema_draft": "2.0.0-draft.4",
+ "schema_draft": "2.0.0-draft.5",
  "scan_id": "EXAMPLE2_upper",
  "id_patient": "EXAMPLE2",
  "jaw": "upper",
@@ -1052,6 +1052,12 @@
     "target": "scan",
     "severity": "review",
     "reason": "primary 55 coexists with 16; mixed dentition"
+   },
+   {
+    "code": "second_route_disagrees",
+    "target": "scan",
+    "severity": "review",
+    "reason": "the second route (cand_b) numbers differently: 55/15"
    }
   ],
   "repairs": [],
@@ -1066,6 +1072,12 @@
    "licence_note": "see docs/licenses.md"
   },
   "config_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+  "second_route": {
+   "name": "cand_b",
+   "sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+   "licence_note": "see docs/licenses.md",
+   "agrees": false
+  },
   "runtime_s": 9.5,
   "device": "cpu",
   "seed": 0,

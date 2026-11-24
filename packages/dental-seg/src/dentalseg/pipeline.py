@@ -189,12 +189,53 @@ def refusal(scan_id: str, jaw: str, V, F, reason: str, code: str, input_sha256: 
     return dm.build(scan_id=scan_id, jaw=jaw, V=V, F=np.asarray(F, dtype=np.int64).reshape(-1, 3), labels=labels,
                     status="auto", flags=[flag], input_sha256=input_sha256, mesh_format=mesh_format,
                     welded=welded, units=None, scale_to_mm=None, units_null_reason=units_null_reason,
-                    deferred_reason=deferred_reason, unmeasured="not_applicable")
+                    deferred_reason=deferred_reason, unmeasured="not_applicable",
+                    second_route_null_reason="not_applicable")
+
+
+SECOND_ROUTE_FLAG = "second_route_disagrees"
+
+
+def second_opinion(second, V, F, jaw: str, name: str, res: dict, chosen: str):
+    """G-49 (D-66, D-88): the optional second network's numbering against the pipeline's, by the measure of run 2-4
+    (``numbering2.disagreement`` on the two predictions' tooth regions: a matched pair of regions with different
+    numbers, a sizeable tooth only one network found, or different poses). The second network chooses its own pose,
+    as it did there. Returns (flag or None, verdict). A second route that cannot run gives the flag too: the option
+    promises a second opinion, so its absence is never a silent pass."""
+    from alignerseg.fdi import class_to_fdi
+
+    from .numbering2 import disagreement, scan_record
+
+    def flag(reason: str) -> dict:
+        return {"code": SECOND_ROUTE_FLAG, "target": "scan", "severity": "review", "reason": reason[:300]}
+
+    try:
+        res2, _, _, chosen2 = predict_with_candidates(second, V, F, jaw, name)
+        a, b = scan_record(name, jaw, res, pose=chosen), scan_record(name, jaw, res2, pose=chosen2)
+        ca, cb = ((r.get("regions") or {}).get("classes") or [] for r in (a, b))
+        d = disagreement(a, ca, b, cb)
+    except Exception as exc:  # noqa: BLE001 - see the docstring
+        return (flag(f"the second route could not run ({type(exc).__name__}): no second opinion"),
+                {"disagree": True, "reason": "could not run", "conflicts": [], "unmatched": 0})
+    if not d["disagree"]:
+        return None, d
+    if d["conflicts"]:
+        fdi = lambda c: int(class_to_fdi(np.array([c]), jaw)[0])
+        pairs = ", ".join(f"{fdi(x)}/{fdi(y)}" for x, y in d["conflicts"][:6])
+        reason = f"the second route numbers differently (pipeline/second): {pairs}"
+    elif d["unmatched"]:
+        reason = f"a tooth found by one route only ({d['unmatched']})"
+    elif d["reason"] == "different poses":
+        reason = "the second route chose another pose"
+    else:
+        reason = "only one route found teeth"
+    return flag(reason), d
 
 
 def write_crowns(out_dir, scan_id: str, V, F, labels) -> list[Path]:
     """One STL per labelled tooth, ``crowns/<scan_id>_<FDI>.stl``: the layout ``alignerseg predict`` writes and
-    ``dentalct fusion`` reads (audit P2-11, CONV-10). ``V`` in millimetres in the scan file's own frame - the frame
+    dental-ct's fusion reads (``dentalct analyze`` / ``dentalct run`` with ``--scan``; audit P2-11, CONV-10). ``V``
+    in millimetres in the scan file's own frame - the frame
     the document's geometry and the fusion's "scan coordinates (mm)" use (a file whose unit was stated is scaled to
     mm, as the document is). Tooth codes only: no gingiva, objects or unlabelled vertices. A face belongs to the
     tooth that holds at least two of its vertices."""
@@ -215,7 +256,8 @@ def write_crowns(out_dir, scan_id: str, V, F, labels) -> list[Path]:
 def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str | None = None,
                  model_meta: dict | None = None, config: dict | None = None, device: str = "cpu",
                  units: str = "auto", keep_result: bool = False, dentition: str | None = None,
-                 model_metas: dict | None = None, crowns: bool = False) -> dict:
+                 model_metas: dict | None = None, crowns: bool = False, second=None,
+                 second_meta: dict | None = None) -> dict:
     """Segment one scan and write ``<scan_id>.json`` (2.0) and ``<scan_id>.v1.json``; returns the 2.0 document.
 
     ``units``: "auto" (detect, refuse when ambiguous) or a declared unit (mm, cm, inch, um, m).
@@ -228,8 +270,9 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     ``model_metas``: the note of each model by name, for a predictor that picks one per scan (``ModelChooser``,
     ``--checkpoint-base``); the document's ``provenance.model`` is then the model that labelled this scan, as its
     report names it (audit P2-02), and ``model_meta`` is kept only when the report names none.
-    ``crowns``: also write one STL per labelled tooth (``write_crowns``), what ``dentalct fusion`` reads (audit
-    P2-11); a refused scan has none."""
+    ``crowns``: also write one STL per labelled tooth (``write_crowns``), what dental-ct's fusion reads (audit
+    P2-11); a refused scan has none. ``second`` (G-49, off by default): a second network whose numbering is set
+    against the pipeline's (``second_opinion``); ``second_meta`` names it in ``provenance.second_route``."""
     if dentition not in (None, *DENTITION_STAGES):
         raise ValueError(f"dentition must be one of {DENTITION_STAGES} or not given, not {dentition!r}")
     mesh_path = Path(mesh_path)
@@ -311,6 +354,13 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
         cues = None
     scene = classify_scene(ud.full_arch_like, rep.get("orientation", {}), scan_stats(V, mesh.faces), cues=cues)
     flags += scene["flags"]
+    route = None
+    if second is not None:                     # G-49: a review flag when the second network does not agree
+        sflag, _ = second_opinion(second, V, insp.faces, jaw, scan_id, res, chosen)
+        if sflag:
+            flags.append(sflag)
+        route = {**(second_meta or {"name": "second_route", "sha256": "0" * 64, "licence_note": "not recorded"}),
+                 "agrees": sflag is None}
     doc = dm.build(scan_id=scan_id, jaw=jaw, V=V, F=mesh.faces, labels=labels, frame=res["frame"],
                    scale_to_mm=ud.scale_to_mm, units=ud.unit, mesh_format=fmt, welded=welded,
                    colour_present=getattr(mesh, "colors", None) is not None,
@@ -320,7 +370,7 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
                    deferred_reason="orientation_uncertain" if uncertain else None,
                    model=model_meta, config=config, input_sha256=sha, runtime_s=time.time() - t0, device=device,
                    seed=0, scene_type=scene["scene_type"], partial=scene["partial"],
-                   repairs=insp.repairs, components=insp.components)
+                   repairs=insp.repairs, components=insp.components, second_route=route)
     dm.write(doc, out_dir)
     if crowns:
         write_crowns(out_dir, scan_id, V, insp.faces, labels)

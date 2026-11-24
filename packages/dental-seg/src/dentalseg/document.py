@@ -30,7 +30,7 @@ from .v1map import v1_code  # noqa: F401 - the one v1 table (OUT-06, audit P1-07
 from .validate import validate
 
 SCHEMA = "dental-seg/2.0"
-SCHEMA_DRAFT = "2.0.0-draft.4"
+SCHEMA_DRAFT = "2.0.0-draft.5"
 SPILL_GINGIVAL_MM = 1.0        # T-17 X_g, provisional until the calibration batch is labelled twice
 SPILL_INTERPROXIMAL_MM = 0.5   # T-17 X_t (G-11)
 # the schema's scan_id pattern (D-26): an anonymised ID of letters and digits with at least one letter
@@ -175,13 +175,18 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
           config: dict | None = None, input_sha256: str | None = None, runtime_s: float = 0.0,
           device: str = "cpu", seed: int | None = None, crown_files: dict | None = None,
           scene_type: str | None = None, partial: bool | None = None, repairs=None, components: dict | None = None,
-          unmeasured: str = "not_implemented_in_this_version") -> dict:
+          unmeasured: str = "not_implemented_in_this_version", second_route: dict | None = None,
+          second_route_null_reason: str = "not_requested") -> dict:
     """Assemble and validate a dental-seg 2.0 document (geometry already in millimetres). Free text from
     outside (flag reasons, auto-fixes, model name and licence note) is scrubbed of dates (D-06).
 
     ``scene_type``, ``partial``, ``repairs`` and ``components`` are what the caller measured; one left as None is
     written null with the reason ``unmeasured`` - a document claims nothing it did not measure (audit P2-03,
-    schema draft 4): a refusal passes ``not_applicable``, an import the default."""
+    schema draft 4): a refusal passes ``not_applicable``, an import the default.
+
+    ``second_route``: ``{name, sha256, licence_note, agrees}`` of the optional second network (G-49, schema draft
+    5); without one it is null with ``second_route_null_reason`` - ``not_requested`` when the option was off,
+    ``not_applicable`` for a refusal or an import. A disagreement carries the flag ``second_route_disagrees``."""
     check_scan_id(scan_id)
     V = np.asarray(V, dtype=np.float64)
     F = np.asarray(F, dtype=np.int64)
@@ -205,6 +210,10 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
     flags = [dict(f, reason=scrub(f.get("reason", ""))) for f in (flags or [])]
     if model is not None:
         model = dict(model, name=scrub(model.get("name", ""), 120), licence_note=scrub(model.get("licence_note", ""), 1000))
+    if second_route is not None:              # draft 5 (G-49, D-88): the optional second network and its verdict
+        second_route = {"name": scrub(second_route.get("name", ""), 120), "sha256": second_route["sha256"],
+                        "licence_note": scrub(second_route.get("licence_note", ""), 1000),
+                        "agrees": bool(second_route["agrees"])}
     tooth_flags = {k: [] for k in iid.values()}
     for f in flags:
         if isinstance(f["target"], dict) and "tooth" in f["target"]:
@@ -312,10 +321,11 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
                     "auto_fixes": [{"op": "aligner-seg", "detail": scrub(x)}
                                                                   for x in auto_fixes]},
         "provenance": {"input_sha256": input_sha256 or "0" * 64, "code_version": __version__,
-                       "model": model, "config_sha256": sha256_json(config or {}), "runtime_s": float(runtime_s),
-                       "device": device, "seed": seed,
+                       "model": model, "config_sha256": sha256_json(config or {}), "second_route": second_route,
+                       "runtime_s": float(runtime_s), "device": device, "seed": seed,
                        "null_reasons": ({} if model is not None else {"model": "not_applicable"}) |
-                                       ({} if seed is not None else {"seed": "not_applicable"})},
+                                       ({} if seed is not None else {"seed": "not_applicable"}) |
+                                       ({} if second_route is not None else {"second_route": second_route_null_reason})},
         "null_reasons": {"occlusion": "single_arch_document", "longitudinal": "no_previous_visit"}
                         | ({} if repairs is not None else {"quality.repairs": unmeasured}),
     }
@@ -387,7 +397,7 @@ def from_v1(v1: dict, V, F, *, scan_id: str, frame=None, mesh_format: str = "ply
         frame = estimate_frame(Vc, Fc)
     return build(scan_id=scan_id, jaw=jaw, V=V, F=F, labels=labels, face_labels=v1.get("face_labels"),
                  frame=frame, mesh_format=mesh_format, welded=welded, status=status, tags=tags, annotation=ann,
-                 deferred_reason=deferred, input_sha256=input_sha256)
+                 deferred_reason=deferred, input_sha256=input_sha256, second_route_null_reason="not_applicable")
 
 
 def write(doc: dict, out_dir, v1: bool = True) -> dict:

@@ -22,7 +22,7 @@ from dentalseg.v1map import v1_code  # noqa: E402 - the one v1 table, shared wit
 
 SCHEMA_DIR = ROOT / "src" / "dentalseg" / "schemas"
 EXAMPLE_DIR = ROOT / "tests" / "data" / "schema"
-DRAFT = "2.0.0-draft.4"
+DRAFT = "2.0.0-draft.5"
 
 # ------------------------------------------------------------------ label codes
 PERM = [q * 10 + t for q in (1, 2, 3, 4) for t in range(1, 9)]
@@ -74,6 +74,7 @@ FLAG_CODES = [
     "margin_interpolated", "object_on_tooth", "scan_deferred", "possible_artifact", "low_object_confidence",
     "stable_tooth_moved", "unusual_arch_size", "arch_asymmetric", "few_teeth", "unmapped_v1_flag",
     "weld_ambiguous", "units_declared",
+    "second_route_disagrees",                   # draft 5: the optional second network did not agree (G-49, D-88)
 ]
 # Verified by the user at the Phase 1 gate (G-26): CONV-02 passed on 1709 labelled Teeth3DS+ scans
 # (upper 888/888, lower 821/821 under criterion G-26; no mirror pattern among 1786 cue-checked scans). The
@@ -390,6 +391,8 @@ SCAN_SCHEMA = {
             "model": nullable(obj({"name": {"type": "string"}, "sha256": {"$ref": "#/$defs/sha256"},
                                    "licence_note": {"type": "string"}})),
             "config_sha256": {"$ref": "#/$defs/sha256"},
+            "second_route": nullable(obj({"name": {"type": "string"}, "sha256": {"$ref": "#/$defs/sha256"},   # draft 5
+                                          "licence_note": {"type": "string"}, "agrees": {"type": "boolean"}})),
             "runtime_s": {"type": "number", "minimum": 0},
             "device": {"enum": ["cpu", "gpu"]},
             "seed": nullable({"type": "integer"}),
@@ -593,7 +596,8 @@ def base_doc(scan_id, jaw, labels, instances, face_labels, face_instances, obj_i
                     "flags": [], "repairs": [], "auto_fixes": []},
         "provenance": {"input_sha256": H, "code_version": "0.0.0", "model": {"name": "teeth3ds_v1", "sha256": H,
                                                                               "licence_note": "see docs/licenses.md"},
-                       "config_sha256": H, "runtime_s": 9.5, "device": "cpu", "seed": 0, "null_reasons": {}},
+                       "config_sha256": H, "second_route": None, "runtime_s": 9.5, "device": "cpu", "seed": 0,
+                       "null_reasons": {"second_route": "not_requested"}},
         "null_reasons": {"occlusion": "single_arch_document", "longitudinal": "no_previous_visit"},
     }
 
@@ -650,7 +654,12 @@ def example_upper_mixed():
     ]
     d["regions"] = [{"code": 101, "name": "palate", "face_count": 1}]
     d["quality"]["flags"] = [{"code": "numbering_uncertain", "target": "scan", "severity": "review",
-                              "reason": "primary 55 coexists with 16; mixed dentition"}]
+                              "reason": "primary 55 coexists with 16; mixed dentition"},
+                             {"code": "second_route_disagrees", "target": "scan", "severity": "review",
+                              "reason": "the second route (cand_b) numbers differently: 55/15"}]
+    d["provenance"]["second_route"] = {"name": "cand_b", "sha256": H, "licence_note": "see docs/licenses.md",
+                                       "agrees": False}                     # draft 5 (G-49, D-88)
+    d["provenance"]["null_reasons"].pop("second_route")
     return d
 
 
@@ -799,6 +808,18 @@ def invalid_examples(lower, upper, edent, occl, longi):
     mut("I36_components_null_without_reason", "R09", lower, lambda d: d["mesh"].__setitem__("components", None))
     mut("I37_scene_type_null_without_reason", "R09", lower, lambda d: d["scene"].__setitem__("scene_type", None))
     mut("I38_repairs_null_without_reason", "R09", lower, lambda d: d["quality"].__setitem__("repairs", None))
+    route = {"name": "cand_b", "sha256": H, "licence_note": "see docs/licenses.md", "agrees": False}
+    mut("I39_second_route_flag_without_route", "R25", lower, lambda d: d["quality"]["flags"].append(
+        {"code": "second_route_disagrees", "target": "scan", "severity": "review", "reason": "numbers differ"}))
+    mut("I40_second_route_disagrees_unflagged", "R25", lower, lambda d: (
+        d["provenance"].__setitem__("second_route", dict(route)), d["provenance"]["null_reasons"].pop("second_route")))
+    mut("I41_second_route_agrees_but_flagged", "R25", lower, lambda d: (
+        d["provenance"].__setitem__("second_route", dict(route, agrees=True)),
+        d["provenance"]["null_reasons"].pop("second_route"),
+        d["quality"]["flags"].append({"code": "second_route_disagrees", "target": "scan", "severity": "review",
+                                      "reason": "numbers differ"})))
+    mut("I42_second_route_null_without_reason", "R09", lower,
+        lambda d: d["provenance"]["null_reasons"].pop("second_route"))
     mut("I33_rescale_unflagged", "R24", lower, lambda d: (
         d["mesh"].__setitem__("units_detected", "inch"), d["mesh"].__setitem__("scale_to_mm", 25.4),
         d["mesh"].__setitem__("rescaled", True)))

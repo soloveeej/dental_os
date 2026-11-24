@@ -115,7 +115,20 @@ def cmd_predict(a):
     except (OSError, ValueError) as exc:
         print(f"x {exc}")
         return 2
+    if getattr(a, "second_route", None) and getattr(a, "renumber", None) == "apply":
+        print("x --second-route compares the networks' own numbers: use it with --renumber flag (the default)")
+        return 2
     pred, meta, inference = _predictor(a)
+    second = second_meta = None
+    if getattr(a, "second_route", None):       # G-49: off by default; measured on the clinic test
+        from alignerseg.infer import Predictor
+
+        from .document import sha256_file
+        from .pipeline import model_info
+
+        second = Predictor(a.second_route, device=a.device, cfg=_infer_config(a, sha256_file(a.second_route)))
+        second_meta = model_info(second, a.second_route)
+        inference["second_route"] = Path(a.second_route).stem
     _midline_args(a)
     unlike = sum(1 for f in files if not re.match(r"^[A-Z0-9]{8}_(upper|lower)\d*$", a.scan_id or f.stem))
     if unlike:
@@ -131,7 +144,7 @@ def cmd_predict(a):
                                                         "dentition": stage or "not_declared"},
                                device=a.device,
                                units=a.units, dentition=stage, model_metas=getattr(pred, "model_metas", None),
-                               crowns=bool(getattr(a, "crowns", False)))
+                               crowns=bool(getattr(a, "crowns", False)), second=second, second_meta=second_meta)
         except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
             bad += 1
             print(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
@@ -1164,8 +1177,11 @@ def main(argv=None) -> int:
                    help="the stage per scan: rows 'name,dentition' (anonymised file name, permanent|mixed|primary); "
                         "a scan the list names takes its stage, the others --dentition (G-55)")
     s.add_argument("--crowns", action="store_true",
-                   help="also write crowns/<scan_id>_<FDI>.stl, one STL per tooth in mm in the scan's frame: the input "
-                        "of dentalct fusion (audit P2-11, CONV-10)")
+                   help="also write crowns/<scan_id>_<FDI>.stl, one STL per tooth in mm in the scan's frame: what "
+                        "dental-ct's fusion reads (dentalct analyze/run --scan; audit P2-11, CONV-10)")
+    s.add_argument("--second-route", metavar="CHECKPOINT",
+                   help="a second network (e.g. models/cand_b.pt): when its numbering does not agree with the "
+                        "pipeline's, the scan gets the review flag second_route_disagrees (G-49; off by default)")
     model_args(s, tta_default="auto")           # the product path: mirror augmentation where adopted (G-48)
     s.add_argument("--midline-pass", choices=["incisor_contact", "central_area_median"],
                    help="D-44: re-centre the frame on the dental midline and predict again (off by default)")

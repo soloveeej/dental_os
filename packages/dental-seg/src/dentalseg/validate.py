@@ -31,6 +31,8 @@ Errors (rules beyond JSON Schema):
   R23 Kennedy class IV has no modification spaces
   R24 units: rescaled <=> units_detected is set and not mm; a rescale carries flag rescaled_units, or
       units_declared when the user stated the unit (IN-06, G-20)
+  R25 second route (draft 5, G-49): flag second_route_disagrees <=> provenance.second_route is set and does not
+      agree; a document without a second route has no such flag
 Warnings:
   W06 position vs the side-to-quadrant table and table version. A position mismatch was a warning while
       side_table.json said verified = false; the table is verified (conv-1, CONV-02, G-26), so it is an
@@ -258,6 +260,12 @@ def semantic_scan(doc):
         e.append(("R24", "mesh.rescaled does not match units_detected"))
     if mesh["rescaled"] and not {"rescaled_units", "units_declared"} & flag_codes(doc):
         e.append(("R24", "rescaled scan without flag rescaled_units or units_declared"))
+    route = (doc.get("provenance") or {}).get("second_route")
+    flagged = "second_route_disagrees" in flag_codes(doc)
+    if route is None and flagged:
+        e.append(("R25", "flag second_route_disagrees without provenance.second_route"))
+    elif route is not None and flagged != (not route.get("agrees")):
+        e.append(("R25", "provenance.second_route.agrees and flag second_route_disagrees do not match"))
     if doc["frames"]["side_table_version"] != SIDE["version"]:
         w.append(("W06", f"side_table_version {doc['frames']['side_table_version']!r} is not {SIDE['version']!r}"))
     to_c, from_c = doc["frames"]["to_canonical"], doc["frames"]["from_canonical"]

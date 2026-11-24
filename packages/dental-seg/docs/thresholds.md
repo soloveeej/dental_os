@@ -2,7 +2,7 @@
 
 Status: **accepted as starting values at the Phase 0 gate (1.11.2026, G-11)**; T-20 approved and T-03's reading fixed at the Phase 1 gate (5.11.2026, G-29, G-31). With the 600-scan re-score in hand, Phase 2 gates compare on all 600 official test scans (G-30), and the user kept the absolute targets for them (5.11.2026, G-33) — harder than on the 591. Changes need a new entry in `docs/decisions.md`.
 
-**Engineering constants** — values the code uses that are not acceptance thresholds (graph-cut weights, flag bounds, tolerances) — are listed with their status (decided / measured / provisional / verify) and source in `docs/engineering_constants.csv` (audit P3-07; 29 rows, EV-01…EV-29). `tests/dentalseg/test_ds_constants_register.py` fails when a value changes in the code and not in the register. Most are provisional: chosen by hand, with no measurement behind them.
+**Engineering constants** — values the code uses that are not acceptance thresholds (graph-cut weights, flag bounds, tolerances) — are listed with their status (decided / measured / provisional / verify) and source in `docs/engineering_constants.csv` (audit P3-07; 30 rows, EV-01…EV-30). `tests/dentalseg/test_ds_constants_register.py` fails when a value changes in the code and not in the register. Most are provisional: chosen by hand, with no measurement behind them.
 
 Status legend: **confirm** — prompt value, feasible, needs the user's OK; **verify** — prompt value whose basis or feasibility is unclear; **calibrate** — set from data in a later phase; **new** — added in Phase 0 because the prompt asks Phase 0 to fix it.
 

@@ -1,6 +1,6 @@
 {
  "schema": "dental-seg/2.0",
- "schema_draft": "2.0.0-draft.4",
+ "schema_draft": "2.0.0-draft.5",
  "scan_id": "EXAMPLE1_lower",
  "id_patient": "EXAMPLE1",
  "jaw": "lower",
@@ -757,10 +757,13 @@
    "licence_note": "see docs/licenses.md"
   },
   "config_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
+  "second_route": null,
   "runtime_s": 9.5,
   "device": "cpu",
   "seed": 0,
-  "null_reasons": {}
+  "null_reasons": {
+   "second_route": "not_requested"
+  }
  },
  "null_reasons": {
   "occlusion": "single_arch_document",

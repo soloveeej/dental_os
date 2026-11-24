@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0.dev0 — G-49: the second route, `dentalseg predict --second-route` (D-88; schema 2.0.0-draft.5; 25.11.2026)
+
+- **`--second-route CHECKPOINT`** (off by default; `pipeline.second_opinion`): a second network's numbering against
+  the pipeline's by run 2-4's measure (`numbering2.disagreement`); a disagreement, or a route that cannot run, is the
+  review flag `second_route_disagrees` (pairs in FDI); the pipeline's labels never change; refused with
+  `--renumber apply`.
+- **Schema `2.0.0-draft.5`:** flag code `second_route_disagrees`; `provenance.second_route` ({name, sha256,
+  licence_note, agrees} or null: `not_requested`, `not_applicable`); rule R25; invalid examples I39-I42.
+- **`docs/engineering_constants.csv`:** EV-30 (4 mm, 20 mm²). The fusion is named as it is: `dentalct analyze` /
+  `run --scan` (there is no `dentalct fusion`).
+- **Tests:** `tests/dentalseg/test_ds_second_route.py` (6).
+
 ## 0.2.0.dev0 — audit P2-11: `dentalseg predict --crowns` for the CT fusion (D-87; 18.11.2026)
 
 - **`dentalseg predict --crowns`** (`pipeline.write_crowns`): `crowns/<scan_id>_<FDI>.stl`, one STL per labelled

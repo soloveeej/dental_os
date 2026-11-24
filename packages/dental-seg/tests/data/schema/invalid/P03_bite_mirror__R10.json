@@ -1,6 +1,6 @@
 {
  "schema": "dental-seg-occlusion/2.0",
- "schema_draft": "2.0.0-draft.4",
+ "schema_draft": "2.0.0-draft.5",
  "pair_id": "EXAMPLE1_bite",
  "upper": {
   "scan_id": "EXAMPLE1_upper",

@@ -145,7 +145,8 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
 - **P3-07 — done (D-86, 18.11.2026):** `docs/engineering_constants.csv`, 29 rows with status and source (decided 6,
   measured 1, provisional 21, verify 1); a test fails when a value changes in the code and not in the register.
 - **P2-11 — done (D-87, 18.11.2026):** `dentalseg predict --crowns` writes `crowns/<scan_id>_<FDI>.stl` (mm, the
-  scan file's frame), the layout `dentalct fusion` reads; CONV-10 on the dental-ct phantom pair (the repository's
+  scan file's frame), the layout dental-ct's fusion reads (`dentalct analyze` / `run --scan`; the root
+  `docs/architecture.md` corrected the command's name on 25.11); CONV-10 on the dental-ct phantom pair (the repository's
   `tests/test_seg_ct_fusion.py`): the fusion of these crowns equals the v1 path's and recovers the move. A real
   clinic pair not run; OUT-51's labelled PLY and per-object meshes not built yet.
 - **Open:** P2-05 (the side check), P2-06 (the user's: seed replicates or a note), P2-12 (the user's: the
@@ -180,7 +181,8 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   documents' `config_sha256` and the bench summary (`inference`).
 - **Tests:** 11 new (`tests/dentalseg/test_ds_tta_default.py`); with torch 474 passed (`-m "not slow"`); without torch
   445 passed, 26 skipped; repository 31 passed.
-- G-47: numbering v2 stays off; G-49: two routes as an option before the clinic test; G-50: next step below.
+- G-47: numbering v2 stays off; G-49: two routes as an option before the clinic test (built 25.11.2026, D-88:
+  `--second-route`); G-50: next step below.
 
 ## Pod run 2-4 (11–12.11.2026; NVIDIA A40, 96 CPUs; 462 tests passed on the pod; analysed 12.11.2026)
 - **Run:** code 77e770d (code sha256 7cadc41747807b82, models as in the registry), 3 h 21 min, no training. Leakage
@@ -423,8 +425,15 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
      augmentation. Smoke run from the extracted archive of 18.11 on synthetic data (`SMOKE=1`, CPU): all 12 steps in
      14 min, exit 0; its self-tests 555 passed, 3 skipped (the monorepo's registry is not in the archive); the
      records replay the pipeline; the results archive holds the same 211 files as the smoke run of 12.11.
-2. Two routes (G-49): an option, off by default, built before the clinic test (stage 6), with a new flag code in the
-   schema and B's new role in the registry.
+2. Two routes (G-49): **built (25.11.2026, D-88)** - `dentalseg predict --second-route models/cand_b.pt`, off by
+   default: B's numbering against the pipeline's by the measure of run 2-4 (different numbers in a pair of tooth
+   regions, a sizeable tooth only one network found, another pose); a disagreement, or a second route that cannot
+   run, is the review flag `second_route_disagrees`; `provenance.second_route` names B and its verdict (schema
+   `2.0.0-draft.5`, rule R25). The pipeline's output does not change (checked on a public Teeth3DS+ scan, real
+   teeth3ds_v1 and B: identical documents but for the route; 2 scans in 27 s without it, 94 s with it, on this
+   2-CPU container). B's registry role names the option. Measured on the clinic test (stage 6): reviews added,
+   silent errors removed, time on the Mac. The pod archive of 18.11 stays valid: everything since is off by default
+   or documentation.
 3. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
    the 30 scans (K-08). The clinic evaluation passes `--tta-mirror auto`.
 4. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are

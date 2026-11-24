@@ -1583,7 +1583,7 @@ count, so the share of scans sent to review is not comparable one to one with ru
   weight (0.5) is never used, as the predictor passes its own (1.0, EV-13).
 
 ### D-87 `dentalseg predict --crowns`: the crowns the CT fusion reads (audit P2-11, CONV-10)
-- **Found (audit P2-11):** `dentalseg predict` wrote no `crowns/` and no PLY, so `dentalct fusion` worked only from
+- **Found (audit P2-11):** `dentalseg predict` wrote no `crowns/` and no PLY, so dental-ct's fusion worked only from
   the old `alignerseg predict`; CONV-10 had never run.
 - **Now:** `--crowns` (off by default; the documents do not change) also writes `crowns/<scan_id>_<FDI>.stl` - one
   STL per labelled tooth, a face going to the tooth that holds two of its corners, in millimetres in the scan file's
@@ -1598,3 +1598,25 @@ count, so the share of scans sent to review is not comparable one to one with ru
   disagreements) and recovers the move (rotation under 0.4 degrees, translation under 0.25 mm). A real clinic pair
   is not run yet (it needs a clinic CBCT and its scan on the Mac).
 - **Not built yet (OUT-51):** the labelled PLY (label + colour) and one mesh per object.
+- **Correction (25.11.2026):** there is no `dentalct fusion` command - the fusion is the `--scan` option of
+  `dentalct analyze` and `dentalct run` (the root `docs/architecture.md` was corrected that day); the texts
+  here and in `docs/cli.md` now name it so.
+
+### D-88 The second route as G-49 decided: `--second-route`, the flag `second_route_disagrees`, schema draft 5
+- **What:** `dentalseg predict --second-route CHECKPOINT` (off by default) runs a second network on every scan that
+  is not refused. Its numbering is set against the pipeline's by the measure of run 2-4 (`numbering2.disagreement`
+  on the tooth regions of both predictions: a matched pair of regions, centroids within 4 mm, with different numbers;
+  a tooth of at least 20 mm² only one network found; or different poses - each network chooses its own pose, as
+  there). A disagreement, or a second route that cannot run, gives the review flag `second_route_disagrees` with the
+  pairs in FDI (pipeline/second); the pipeline's labels and numbers are never changed. `--renumber apply` is refused
+  with it (exit 2): the measure compares the networks' own numbers.
+- **Schema `2.0.0-draft.5`:** the flag code, and `provenance.second_route` = {name, sha256, licence_note, agrees},
+  null with `not_requested` when the option is off and `not_applicable` for refusals and imports; rule R25 (the flag
+  exactly when a second route does not agree); invalid examples I39-I42; the valid example `scan_upper_mixed`
+  carries a disagreeing route.
+- **As measured:** in run 2-4 the second opinion was B without mirror augmentation beside teeth3ds_v1 with it - on
+  the 600, 126 reviews and 18 silent errors instead of 98 and 32. With `--tta-mirror auto` (the default) a second
+  checkpoint gets the mirror only when it is the registered teeth3ds_v1 (G-48), so `--second-route
+  models/cand_b.pt` is that configuration. Not measured: beside main_v1 (`--checkpoint-base`) or with `--refiner`.
+- **Next:** measured on the clinic test (stage 6) on the Mac's CPU - reviews added, silent errors removed, the
+  second pass's time. B's registry role now names the option (root commit); the 4 mm and 20 mm² are EV-30.
