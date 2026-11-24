@@ -848,3 +848,200 @@ def test_a_file_that_is_not_one_png_image_is_named_as_changed(fmt):
         img.save(buf, format=fmt)
     page = report_html(EXAMPLE, "uk", images={**IMAGES, name: buf.getvalue()})
     assert f"зображення {name} змінено після аналізу" in page
+
+
+# ------------------------------------------------------------------ second pass (2026-11-25): what needed no decision
+# Directions in LPS (+x = the patient's left, +y = posterior, +z = superior).
+_ANT, _POST, _SUP, _INF = (0.0, -1.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, -1.0)
+_RIGHT, _LEFT = (-1.0, 0.0, 0.0), (1.0, 0.0, 0.0)
+
+
+def _rgb(png: bytes) -> np.ndarray:
+    import io
+
+    from PIL import Image
+
+    return np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
+
+
+def _slice_geom(row_dir, col_dir, rows: int, cols: int, spacing, centre=(0.0, 0.0, 0.0)):
+    """A slice of ``rows`` x ``cols`` voxels of ``spacing`` (between rows, between columns) whose
+    middle voxel is at ``centre``."""
+    from tmjmri.report.keyimage import SliceGeometry
+
+    row_dir, col_dir = np.asarray(row_dir, float), np.asarray(col_dir, float)
+    ipp = np.asarray(centre, float) - row_dir * spacing[1] * (cols - 1) / 2 - col_dir * spacing[0] * (rows - 1) / 2
+    return SliceGeometry(ipp=ipp, row_dir=row_dir, col_dir=col_dir, spacing=tuple(spacing), plane_tolerance_mm=1.5)
+
+
+def _letter_in(im: np.ndarray, x0: int, x1: int, y0: int, y1: int) -> str:
+    """The letter of the image's 5 x 7 font (scale 2, white) drawn inside the window, read back
+    from its pixels; "?" when none is."""
+    from tmjmri.report.keyimage import _GLYPHS
+
+    white = np.all(im[y0:y1, x0:x1] == 255, axis=2)
+    ys, xs = np.nonzero(white)
+    if not len(xs):
+        return "?"
+    block = white[ys.min():ys.max() + 1, xs.min():xs.max() + 1][::2, ::2]      # one pixel per cell of the font
+    for ch, g in _GLYPHS.items():
+        cells = np.array([[g[r * 5 + c] == "#" for c in range(5)] for r in range(7)])
+        if cells.any():
+            rr, cc = np.nonzero(cells)
+            if np.array_equal(cells[rr.min():rr.max() + 1, cc.min():cc.max() + 1], block):
+                return ch
+    return "?"
+
+
+def _edge_letters(png: bytes) -> dict[str, str]:
+    im = _rgb(png)
+    h, w = im.shape[:2]
+    return {"left": _letter_in(im, 0, 30, h // 2 - 15, h // 2 + 15),
+            "right": _letter_in(im, w - 30, w, h // 2 - 15, h // 2 + 15),
+            "top": _letter_in(im, w // 2 - 15, w // 2 + 15, 0, 30),
+            "bottom": _letter_in(im, w // 2 - 15, w // 2 + 15, h - 30, h)}
+
+
+@pytest.mark.parametrize("row_dir, col_dir", [
+    (_ANT, _INF), (_INF, _ANT), (_POST, _SUP),                         # sagittal: plain, transposed, both flipped
+    (_LEFT, _INF), (_RIGHT, _SUP), (_INF, _LEFT),                      # coronal
+    (_LEFT, _POST), (_POST, _RIGHT),                                   # axial
+])
+def test_the_letters_at_the_edges_name_where_the_patient_is(row_dir, col_dir):
+    """D-07: the patient letters at the edges were held by no test (coronal, axial) or only by the
+    stored examples (sagittal), yet they are side information on the picture (prompt section 5).
+    For every way a slice is stored, a point toward each patient direction of its plane is shown
+    on the edge whose letter, read back from the pixels, names that direction."""
+    from test_key_images import _bright_centroid
+    from tmjmri.report.keyimage import render_key_image
+
+    n = 101
+    geom = _slice_geom(row_dir, col_dir, n, n, (0.5, 0.5))
+    letters = _edge_letters(render_key_image(np.full((n, n), 300.0), geom, None, "R").png)
+    pairs = {"sagittal": ((_ANT, "A", "P"), (_SUP, "S", "I")), "coronal": ((_RIGHT, "R", "L"), (_SUP, "S", "I")),
+             "axial": ((_RIGHT, "R", "L"), (_ANT, "A", "P"))}[geom.plane]
+    opposite = {"left": "right", "right": "left", "top": "bottom", "bottom": "top"}
+    for direction, toward, away in pairs:
+        a = np.full((n, n), 300.0)
+        r, c, _ = geom.to_pixel(12.0 * np.asarray(direction))
+        a[int(round(r)), int(round(c))] = 4000.0
+        x, y, w, h = _bright_centroid(render_key_image(a, geom, None, "R").png)
+        if abs(x - w / 2) > abs(y - h / 2):
+            edge = "left" if x < w / 2 else "right"
+        else:
+            edge = "top" if y < h / 2 else "bottom"
+        assert (letters[edge], letters[opposite[edge]]) == (toward, away), (geom.plane, edge, letters)
+
+
+@pytest.mark.parametrize("spacing", [(0.5, 0.5), (0.6, 0.5), (0.5, 0.6), (0.3, 0.45)])
+@pytest.mark.parametrize("row_dir, col_dir", [(_ANT, _INF), (_INF, _ANT), (_POST, _SUP), (_SUP, _POST)])
+def test_the_scale_bar_is_ten_millimetres_on_every_slice(spacing, row_dir, col_dir):
+    """D-07 and D-05: the 10 mm bar was held only by the stored examples, and the millimetres of a
+    displayed pixel (which size the bar and the crop) follow the slice's transpose with no test
+    on non-square pixels. Measured in the pixels: 10 mm within 0.5 mm, plain or transposed."""
+    from tmjmri.report.keyimage import render_key_image
+
+    n = 200
+    geom = _slice_geom(row_dir, col_dir, n, n, spacing)
+    im = _rgb(render_key_image(np.full((n, n), 300.0), geom, None, "R").png)
+    h, w = im.shape[:2]
+    white = np.all(im == 255, axis=2)
+    longest = 0
+    for y in range(h - 20, h):                                  # the bar is a white run along the bottom edge
+        run = 0
+        for x in range(w):
+            run = run + 1 if white[y, x] else 0
+            longest = max(longest, run)
+    sx = w / n                                                  # screen pixels per displayed voxel, horizontally
+    mm_h = spacing[1] if abs(row_dir[1]) > 0.5 else spacing[0]  # the screen's horizontal is posterior (sagittal)
+    bar_mm = (longest + 2) / sx * mm_h                          # + the 1 px outline at both ends
+    assert bar_mm == pytest.approx(10.0, abs=0.5)
+
+
+def test_the_window_is_the_1st_to_99th_percentile_of_the_slice():
+    """D-07: the grey levels span the 1st to 99th percentile of the shown crop (ADR-0023,
+    decision 1) - held only by the stored examples. One voxel far above and one far below the
+    rest do not wash the slice out: its two halves are shown black and white."""
+    from tmjmri.report.keyimage import render_key_image
+
+    n = 101
+    a = np.zeros((n, n))
+    a[:, 51:] = 1000.0
+    a[10, 10], a[90, 90] = 1e6, -1e6
+    im = _rgb(render_key_image(a, _slice_geom(_ANT, _INF, n, n, (0.5, 0.5)), None, "R").png)
+    h, w = im.shape[:2]
+    assert sorted([int(im[h // 2, int(0.35 * w), 0]), int(im[h // 2, int(0.65 * w), 0])]) == [0, 255]
+
+
+def test_the_caption_of_a_key_image_names_its_series_and_slice():
+    """D-07: the alternative text and the caption of each key image name the series and the
+    slice it comes from (ADR-0023, decision 11) - held only by the stored examples."""
+    import base64
+    import html
+    import re
+
+    from test_key_images import EXAMPLE, IMAGES
+    from tmjmri.report import report_html
+    from tmjmri.report.keyimage import png_content_sha256
+
+    page = report_html(EXAMPLE, "en", images=IMAGES)
+    figures = re.findall(r'<figure class="key"><img src="data:image/png;base64,([^"]+)" alt="([^"]*)">', page)
+    alt_by_pixels = {png_content_sha256(base64.b64decode(data)): html.unescape(alt) for data, alt in figures}
+
+    def items(node):
+        if isinstance(node, dict):
+            if node.get("image_ref"):
+                yield node
+            for v in node.values():
+                yield from items(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from items(v)
+
+    shown = list(items(EXAMPLE["joints"]))
+    assert len(shown) == len(figures) == 4
+    for ev in shown:
+        alt = alt_by_pixels[Path(ev["image_ref"]).stem]
+        assert f"series {ev['series_ref']}" in alt and f"slice {ev['slice_index']}" in alt
+
+
+def test_a_bilateral_series_with_non_square_pixels_picks_the_slab_of_its_slice():
+    """D-05: the centre of a slice - which picks the slab, and so the side, in a series that holds
+    both joints - comes from the slice's own pixel size; with the two values swapped no test
+    failed. An oblique slice of 0.3 x 0.9 mm pixels lies in the right slab; swapped, its centre
+    would move about 60 mm toward the left one."""
+    from tmjmri.report.keyimage import SideConflict, _slice_centre, check_side
+
+    rows, cols = 100, 400
+    row_dir = (-0.5, float(np.sqrt(3.0) / 2.0), 0.0)            # 30 degrees oblique
+    geom = _slice_geom(row_dir, _INF, rows, cols, (0.3, 0.9), centre=(-50.0, 0.0, 0.0))
+    centre = _slice_centre((rows, cols), geom)
+    assert centre == pytest.approx([-50.0, 0.0, 0.0])
+    assert geom.to_pixel(centre) == pytest.approx(((rows - 1) / 2, (cols - 1) / 2, 0.0))
+    slabs = [{"side": "R", "n_slices": 5, "center_lps_mm": [-50.0, 0.0, 0.0]},
+             {"side": "L", "n_slices": 5, "center_lps_mm": [50.0, 0.0, 0.0]}]
+    series = {"side": {"value": "bilateral", "conflict": False}, "subseries": slabs,
+              "plane": {"label": "oblique_sagittal"}, "qc": {"flags": []}}
+    check_side(series, "R", (rows, cols), geom)
+    with pytest.raises(SideConflict, match="lies in the R slab"):
+        check_side(series, "L", (rows, cols), geom)
+
+
+def test_a_model_card_with_no_outputs_is_refused(tmp_path):
+    """A-14: ``outputs`` must name at least one output family - an empty list would pass the
+    safety gate by naming no disc output; with ``minItems`` removed no test failed."""
+    from tmjmri.datasets.integrity import DatasetIntegrityError, dataset_reference, verify_model_card
+
+    res = _joint_label_dataset_1118(tmp_path)
+    ref = dataset_reference(res.out_dir, ["train", "external_test"])
+    card = {"schema_version": "0.3.0", "model": {"name": "disc_position", "version": "0.0.1"},
+            "code": {"git_sha": "b" * 40, "git_dirty": False}, "datasets": [ref],
+            "intended_use": "research_use_only", "outputs": []}
+    with pytest.raises(DatasetIntegrityError, match="schema"):
+        verify_model_card(card, [res.out_dir])
+
+
+def _joint_label_dataset_1118(tmp_path):
+    from test_audit_1118 import _joint_label_dataset
+
+    return _joint_label_dataset(tmp_path, 59, "consensus")
