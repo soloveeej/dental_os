@@ -1,0 +1,45 @@
+# Glossary of the platform's interface and reports (uk / en).
+# Every word the platform shows comes from here (brief, section 0, rule 5). A term added later is `proposed`
+# and turns the glossary into a draft again until the user approves it.
+# 0.1.0: the 24 rows of step 0b, section 7, approved by the user on 2026-11-25 («+»). Rows that named several
+# values in one line («рівень зв'язку: геометричний / наближений / смисловий», the mandible states and the
+# feasibility marks) are split into one term per value here; the words are unchanged.
+version: 0.1.0
+status: approved
+approved: {by: user, date: 2026-11-25, record: docs/decisions.md}
+terms:
+  - {id: case, uk: "кейс", en: "case", meaning: "All data of one patient in the platform, under a pseudonym", src: approved}
+  - {id: study, uk: "дослідження", en: "study", meaning: "One image or scan with one date", src: approved}
+  - {id: avatar, uk: "аватар", en: "avatar", meaning: "The patient's 3D model as of a chosen date", src: approved}
+  - {id: layer, uk: "шар", en: "layer", meaning: "The part of the avatar that comes from one study", src: approved}
+  - {id: state_as_of_date, uk: "стан на дату", en: "state as of date", meaning: "For each layer, the latest study not later than the date", src: approved}
+  - {id: link_level, uk: "рівень зв'язку", en: "link level", meaning: "How the data are tied to the avatar", src: approved}
+  - {id: link_geometric, uk: "геометричний", en: "geometric", meaning: "Link level: a verified transform with residuals within approved limits", src: approved}
+  - {id: link_approximate, uk: "наближений", en: "approximate", meaning: "Link level: a partial registration", src: approved}
+  - {id: link_semantic, uk: "смисловий", en: "semantic", meaning: "Link level: tied to an entity, without geometry", src: approved}
+  - {id: approximate_not_for_measurement, uk: "наближено — не для вимірів", en: "approximate — not for measurement", meaning: "Caption of an approximate layer", src: approved}
+  - {id: not_assessed, uk: "не оцінено", en: "not assessed", meaning: "No value; always with a reason", src: approved}
+  - {id: data_missing, uk: "бракує даних", en: "data missing", meaning: "Reason for not assessed", src: approved}
+  - {id: not_available_in_module_version, uk: "модуль цього ще не вміє", en: "not available in this module version", meaning: "Reason for not assessed", src: approved}
+  - {id: side_not_confirmed, uk: "сторону не підтверджено", en: "side not confirmed", meaning: "Mark on a view", src: approved}
+  - {id: contradiction, uk: "суперечність", en: "contradiction", meaning: "Two sources say different things", src: approved}
+  - {id: not_validated_notice, uk: "не валідовано — не для клінічних рішень", en: "not validated — not for clinical decisions", meaning: "Mark of a value", src: approved}
+  - {id: automated_result_notice, uk: "Результат автоматичного аналізу. Висновок формує лікар.", en: "Automated analysis result. The conclusion is the clinician's.", meaning: "Caption of everything unreviewed (wording of brief section 3)", src: approved}
+  - {id: confirmation_queue, uk: "черга підтверджень", en: "confirmation queue", meaning: "Everything that waits for the clinician", src: approved}
+  - {id: lens, uk: "лінза", en: "lens", meaning: "A specialty's view of the case", src: approved}
+  - {id: target_state, uk: "цільовий стан", en: "target state", meaning: "The treatment goal as parameters", src: approved}
+  - {id: change_list, uk: "перелік змін", en: "change list", meaning: "Current → target", src: approved}
+  - {id: simulation_notice, uk: "Симуляція. Не гарантія результату.", en: "Simulation. Not a guarantee of outcome.", meaning: "Caption of a simulation", src: approved}
+  - {id: feasible, uk: "здійсненно", en: "feasible", meaning: "Mark of a change", src: approved}
+  - {id: borderline, uk: "на межі", en: "borderline", meaning: "Mark of a change", src: approved}
+  - {id: not_achievable_without, uk: "недосяжно без…", en: "not achievable without…", meaning: "Mark of a change, followed by the needed intervention", src: approved}
+  - {id: feasibility_not_assessed, uk: "здійсненність не оцінено", en: "feasibility not assessed", meaning: "Mark of a change without approved limits", src: approved}
+  - {id: face_scan, uk: "скан обличчя", en: "face scan", meaning: "The 3D surface of the face", src: approved}
+  - {id: scale_unverified, uk: "масштаб не перевірено", en: "scale unverified", meaning: "A face scan without a reference", src: approved}
+  - {id: mandible_state, uk: "стан нижньої щелепи", en: "mandible state", meaning: "A property of the study", src: approved}
+  - {id: mandible_habitual_occlusion, uk: "звичне змикання", en: "habitual occlusion", meaning: "Mandible state", src: approved}
+  - {id: mandible_rest, uk: "спокій", en: "rest", meaning: "Mandible state", src: approved}
+  - {id: mandible_smile, uk: "посмішка", en: "smile", meaning: "Mandible state", src: approved}
+  - {id: mandible_open_mouth, uk: "відкритий рот", en: "open mouth", meaning: "Mandible state", src: approved}
+  - {id: mandible_unknown, uk: "невідомо", en: "unknown", meaning: "Mandible state", src: approved}
+  - {id: schematic_notice, uk: "схема, не модель пацієнта", en: "schematic, not the patient's model", meaning: "Caption without 3D data of the patient", src: approved}

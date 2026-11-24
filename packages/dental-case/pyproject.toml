@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dental-case"
+version = "0.1.0.dev0"
+description = "Digital patient platform (working name): one case document over the outputs of the dental_os modules - research use only"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Ivan Solovei" }]
+# Private project: no licence is granted (all rights reserved). See the repository README.
+classifiers = ["Private :: Do Not Upload"]
+dependencies = [
+  "jsonschema>=4.21,<5",
+  "PyYAML>=6.0,<7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dentalcase = ["*.yaml", "schemas/*.json", "module_schemas/*/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

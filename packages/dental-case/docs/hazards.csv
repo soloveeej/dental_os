@@ -1,0 +1,19 @@
+id,hazard,control,test,deliberate_breakage,severity,status,inherited
+PLT-H01,"Patients or studies mixed up","Identity from the manifest plus cross-checks; pair_inconsistent stops the merge of the pair","synthetic CBCT of another patient","disable the residual check",pending,planned,"tmj:H4; tmj:R19"
+PLT-H02,"Side swapped","PLT-LAT-01..04","mirrored scan; CBCT with unconfirmed orientation","allow a merge without a confirmed side",pending,planned,
+PLT-H03,"A wrong registration shown as accurate","Link levels; residual limits are parameters marked limits not validated","corrupted transform","raise approximate to geometric",pending,planned,
+PLT-H04,"Old data shown as current","State as of a date; the age of each layer on screen","studies with different dates","take the newest study regardless of the date",pending,planned,
+PLT-H05,"An unreviewed, unvalidated or research finding shown as a fact","Validation state; not validated mark; the clinical view is empty today","dental-ct output in clinical mode","trust the mode written in the file",pending,planned,
+PLT-H06,"A missing finding read as normal","null with a reason; the list of what was not assessed","null shown without a reason","show null as an empty cell",pending,planned,
+PLT-H07,"Module, schema and platform versions disagree","Adapters accept known versions only","substituted schema version","let an unknown version through",pending,planned,
+PLT-H08,"The patient misreads what is shown","Patient mode only after approval; approved glossary","phase 7",,pending,planned,
+PLT-H09,"A simulation taken as a promise of the outcome","Simulation label; only the approved variant","phase 6",,pending,planned,
+PLT-H10,"Data leak, the face above all","Local only; named zone; privacy guard; the face in its own package","privacy guard on fixtures","an identifier in a log",pending,planned,
+PLT-H11,"A file silently skipped at intake","Intake report with a decision for every file","file of unknown type","skip without a record",pending,planned,
+PLT-H12,"Age or dentition stage that did not reach the module (a child's scan numbered as permanent dentition)","PLT-RUN-04; compare with what the module read","child's scan without a declaration","do not pass --dentition",pending,planned,"dental-seg K-38"
+PLT-H13,"Illusion of completeness: pathology outside the model classes looks absent","The list of what was not assessed always on screen and in the report","hide the list","hide the list",pending,planned,
+PLT-H14,"Automation bias and confirmation fatigue","No accept-all; evidence before the system's conclusion; requests per case are measured","accept-all attempt","bulk acceptance",pending,planned,
+PLT-H15,"The mandible position of one study shown as the patient's bite","Mandible state is a property of the study; occlusion only from a verified habitual-occlusion study","CBCT with open mouth","carry the bite from one study to another",pending,planned,
+PLT-H16,"dental-ct run in clinical mode","PLT-RUN-02","module default replaced","do not pass --mode",pending,planned,"dental-ct A50"
+PLT-H17,"A lens introduces its own problem / no-problem rule","PLT-LENS-01; a check that a lens holds no thresholds","threshold in a lens","threshold in a lens",pending,planned,
+PLT-H18,"A clinic study processed without the R-SEC-10 protocol","PLT-RUN-03","clinic study kind","allow study_kind clinic",pending,planned,"dental-ct R-SEC-10"

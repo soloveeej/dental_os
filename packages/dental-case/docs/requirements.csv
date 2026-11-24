@@ -1,0 +1,44 @@
+id,phase,requirement,source,test,status
+PLT-CASE-01,1a,"One case document with a JSON Schema and a reference parser; an unknown field is an error","brief 5.1",,planned
+PLT-CASE-02,1a,"Every field holds a value or null with a reason from a closed vocabulary","brief 5.1",,planned
+PLT-CASE-03,1a,"Inputs are immutable: a new input is a new case version; everything that depended on the old one is marked stale","brief 5.1",,planned
+PLT-ADP-01,1a,"One read-only adapter per module; checks the result against the module's own schema and version; an unknown version is refused","brief 9",,planned
+PLT-ADP-02,1a,"dental-ct (no schemas for its current outputs): the exact format name and the key list from a contract test on the module's own phantom","brief 9; step 0a ЗК-02",,planned
+PLT-ADP-03,1a,"A table module status -> display status for every module, with a completeness test; an unknown status value stops the intake of that result","brief 5.5",,planned
+PLT-ADP-04,1a,"Blocks and refusals of the modules reach the case document and the screen unchanged","brief 1 (principle 3), 13",,planned
+PLT-COMB-01,1a,"A valid case document for each of the 63 non-empty combinations of modalities and for the sub-variant rows of the capability matrix","brief 4.5",,planned
+PLT-SYN-01,1a,"A synthetic patient generator with the variants of brief section 11","brief 11",,planned
+PLT-ING-01,1b,"File type from content and headers; an ambiguous file is a question; an unrecognised file goes to quarantine; no file disappears silently","brief 4.2",,planned
+PLT-ING-02,1b,"De-identification only by the modules' own commands; one case key per patient for every de-identifier","brief 4.2",,planned
+PLT-ING-03,1b,"Duplicates by content hash","brief 4.2",,planned
+PLT-ING-04,1b,"Quality is checked by the rules the module has; where it has none: quality not checked","brief 4.2",,planned
+PLT-RUN-01,1b,"Orchestrator: explicit step states, idempotent, a failure of one modality does not stop the others","brief 9",,planned
+PLT-RUN-02,1b,"dental-ct is always called with an explicit --mode research","decision Г-5",,planned
+PLT-RUN-03,1b,"Clinic studies are not processed through dental-ct until the R-SEC-10 protocol register exists","decision Г-5",,planned
+PLT-RUN-04,1b,"Dentition stage and age come from the clinician; without the declaration numbering is neither run nor shown","brief 4.6; dental-seg K-38",,planned
+PLT-ID-01,2,"Identity from the case manifest with cross-checks; a suspicion gives pair_inconsistent and stops the merge of that pair","brief 4.3",,planned
+PLT-LAT-01,2,"Patient right and left marks only on data sets whose side is confirmed; no automatic mirroring","brief 5.4",,planned
+PLT-LAT-02,2,"A side contradiction gives laterality_conflict; no shared asymmetric feature gives laterality_not_cross_checked","brief 5.4",,planned
+PLT-LAT-03,2,"A mirrored copy not excluded gives mirror_not_excluded and waits for the clinician","brief 5.4; dental-ct audit P1-03",,planned
+PLT-LAT-04,2,"Evidence of side does not go in a circle: a modality without its own confirmed side is never the only arbiter of another's","brief 5.4",,planned
+PLT-TIME-01,2,"The date of a layer is days_from_anchor or null with a reason; the avatar is the state as of a chosen date","brief 4.4",,planned
+PLT-REG-01,2,"A register of frames and 4x4 rigid transforms (det +1, scale separate) with a round-trip test and a loop-closure check","brief 5.3",,planned
+PLT-REG-02,2,"Two bodies (cranium with maxilla, mandible); the mandible state is a property of the study","brief 5.3",,planned
+PLT-REG-03,2,"Link levels geometric / approximate / semantic; a level is never raised silently","brief 5.3",,planned
+PLT-REG-04,2,"Scan <-> CBCT only through the dental-ct fusion, with the checks of change requests ЗК-03..ЗК-07","brief 5.3; step 0a",,planned
+PLT-CONF-01,2,"Contradictions between sources: both values with their sources; an unresolved one blocks what depends on it","brief 5.6",,planned
+PLT-VAL-01,2,"The platform keeps the validation state; only the user's log entry changes it; display follows the stricter of module mode and validation state","brief 5.5",,planned
+PLT-VIEW-01,3,"Layers, sections, date selection; only a reference data set or a geometric link is drawn in place in 3D","brief 5.7",,planned
+PLT-VIEW-02,3,"The modules' caveats and the list of what was not assessed on every screen with their data","brief 5.7",,planned
+PLT-VIEW-03,3,"Works without network: no CDN, no web fonts, no telemetry","brief 5.7",,planned
+PLT-REV-01,3,"One confirmation queue; each confirmation is done by the tool of the module it belongs to","brief 5.8",,planned
+PLT-REV-02,3,"The platform's review layer with history and a hash-chained log; no accept-all","brief 5.8",,planned
+PLT-FACE-01,4,"Face scan scale only from an independent reference, otherwise scale_unverified","brief 8",,planned
+PLT-FACE-02,4,"Face scan states (rest, smile, retractor) are separate files; registration only on named stable regions","brief 8",,planned
+PLT-LENS-01,5,"A lens only reads the case; its one-page specification is approved before code; it has no thresholds of its own","brief 6",,planned
+PLT-TGT-01,6,"The target is parameters with units and reference frames; only verified norms","brief 7",,planned
+PLT-TGT-02,6,"Simulation label; the patient sees only the variant approved for showing","brief 7",,planned
+PLT-SEC-01,1b,"Roles (clinician, assistant, patient, admin, auditor) in the data model and the API from phase 1; patient interface in phase 7","brief 3; decision Г-7",,planned
+PLT-SEC-02,1a,"No identifiers in logs, reports and previews; the repository privacy guard on every fixture","brief 4.2, 10",,planned
+PLT-SEC-03,4,"The face never leaves the clinic computer","brief 10; decisions Г-1, Р-6",,planned
+PLT-PROF-01,1a,"The product profile holds no non-commercial modules or weights; a test checks it","brief 10; decision Р-3",,planned
