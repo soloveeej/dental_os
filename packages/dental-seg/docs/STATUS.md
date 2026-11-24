@@ -434,7 +434,11 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    2-CPU container). B's registry role names the option. Measured on the clinic test (stage 6): reviews added,
    silent errors removed, time on the Mac. The pod archive of 18.11 stays valid: everything since is off by default
    or documentation.
-3. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
+3. The platform `packages/dental-case` (from 25.11.2026) reads dental-seg's documents as files and will keep a copy
+   of the schema - now `2.0.0-draft.5`. Its request to dental-seg, ЗК-13 (the declared dentition stage written into
+   the document), is described in `packages/dental-case/docs/phase0/step0a-report.md` but not sent yet: such
+   requests are taken when the user passes them on (its decision Р-8).
+4. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
    the 30 scans (K-08). The clinic evaluation passes `--tta-mirror auto`.
-4. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
+5. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
    downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).
