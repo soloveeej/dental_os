@@ -216,8 +216,9 @@ def test_assumptions_list_only_parameters_in_use(cfg, typical):
     assert "single_contour_asymmetry" not in got
     assert "projection_error_per_angle" not in got        # И1 (б): no projection-error term
     assert "ar_shift_direction" not in got and "u1_length_check.ratio_band" not in got
-    doc["patient"]["age_years"] = 15                      # Sanders' sample: adolescents — no verify for them
-    assert "asymmetry_sd_mm" not in {a["parameter"] for a in measure_case(doc, cfg, sigma_mm=0.3)["assumptions"]}
+    # Sanders' sample: adolescents, but selected as symmetric — verify for them too (аудит 17.11, P2-08)
+    doc["patient"]["age_years"] = 15
+    assert "asymmetry_sd_mm" in {a["parameter"] for a in measure_case(doc, cfg, sigma_mm=0.3)["assumptions"]}
 
 
 # re-review (30.10.2026) -------------------------------------------------------------------------

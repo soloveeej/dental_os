@@ -67,7 +67,7 @@ def test_unstated_dentition_is_an_explicit_assumption(cfg, typical):
 def test_versions_block(cfg, typical):
     v = measure_case(tracing_to_input(typical), cfg)["versions"]
     assert v["code"] and v["output_schema"] == "1.21" and v["input_format"] == "1.0"
-    assert v["geometry"] == "1.13" and v["uncertainty"] == "1.5"
+    assert v["geometry"] == "1.14" and v["uncertainty"] == "1.5"
     assert v["analyses"]["steiner"] == "1.0" and v["norms"] == {"classic": "1.1"} and v["report"] == "1.0"
     assert v["rules"] == {"interpretation": "1.0", "planner_limits": "1.0"} and v["model"] is None
     assert v["config_hash"] == cfg.hash

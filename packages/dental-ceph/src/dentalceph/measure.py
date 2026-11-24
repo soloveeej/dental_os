@@ -1906,7 +1906,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             "half_width_prior_mm.RP": "RP" in use["priors"],
             "half_width_prior_mm.MT": "MT" in use["priors"],
             "premolar_interpolation": use["premolar_interp"],
-            "asymmetry_sd_mm": bool(use["asym"]) and (age is None or age >= 18.0),     # Sanders: adolescents
+            # аудит 17.11, P2-08: Sanders' sample was selected as symmetric («no dental or skeletal asymmetries on
+            # clinical exam»), so its SDs are verify for every age — not only for adults
+            "asymmetry_sd_mm": bool(use["asym"]),
             "asymmetry_sd_like": bool(use["asym_like"]),
             "u1_length_check.ratio_band": u1_check_used,
             "ambiguity_delta_chi2": use["ambiguity"],

@@ -1048,3 +1048,68 @@ def test_review_p2_04_the_check_reads_list_items_and_odd_keys():
             "  a: verify\n")
     assert [p_ for p_, _, _ in unmarked(text)] == ["b-c", "d e", "f-1", "2g"]
     assert [p_ for p_, _, _ in config_marks(text)][:1] == ["a"]           # the list item speaks of its key
+
+
+# ---------------------------------------------------------------------------------------------------- P2-08
+# SD природної асиметрії взято з вибірки, відібраної як симетрична (Sanders 2014: «no dental or skeletal asymmetries
+# on clinical exam», збіг середніх ліній, клас I, 10–18 років), а документи згадували лише вік — verify діяв лише для
+# дорослих; зсув олив (Choi 2015 — дорослі) діяв для всіх віків, хоча машинний Po з віком опускається (Pancherz і
+# Gökbuget 1996).  Критерій приймання: «рядки в unconfirmed і assumptions.md».
+
+ASSUMPTIONS_MD = Path(__file__).resolve().parents[1] / "docs" / "assumptions.md"
+
+
+def _item(text, n):
+    """Пункт n списку docs/assumptions.md — до наступного пункту чи заголовка."""
+    m = re.search(rf"(?ms)^{n}\. (.*?)(?=^\d+[а-я]?\. |^## |\Z)", text)
+    assert m, f"у docs/assumptions.md немає пункту {n}"
+    return " ".join(m.group(1).split())
+
+
+@pytest.mark.parametrize("age", [9, 15, 17.9, 18, 30, None])
+def test_p2_08_the_asymmetry_sd_is_verify_at_every_age(cfg, typical, rotated, age):
+    """SD асиметрії Sanders — verify для кожного віку, коли брала участь (підгонка ротації за парами), а не лише для
+    дорослих і невідомого віку; без пар і без Монте-Карло вона участі не бере — і не названа."""
+    doc, _ = rotated
+    d = copy.deepcopy(doc)
+    d["patient"]["age_years"] = age
+    got = {a_["parameter"]: a_ for a_ in _valid(measure_case(d, cfg))["assumptions"]}
+    assert got["asymmetry_sd_mm"]["status"] == "verify" and got["asymmetry_sd_mm"]["config"] == "geometry.yaml"
+    assert got["asymmetry_sd_mm"]["value"] == cfg.geometry["asymmetry_sd_mm"]
+    with_sigma = _assumed(measure_case(d, cfg, sigma_mm=0.3))
+    assert "asymmetry_sd_mm" in with_sigma
+    flat = tracing_to_input(typical, sex="M", age_years=age)          # no pairs: no rotation fit, no asymmetry
+    assert "asymmetry_sd_mm" not in _assumed(measure_case(flat, cfg))
+
+
+@pytest.mark.parametrize("age", [9, 15, 30])
+def test_p2_08_the_offset_of_the_ear_rods_is_verify_under_18_too(cfg, rotated, age):
+    """Зсув олив від Po (дорослі, Choi 2015) — verify і для дітей та підлітків: коли промінь узято з Po + зсув
+    (міток олив немає), обидва його числа в assumptions за будь-якого віку."""
+    doc, _ = rotated
+    d = copy.deepcopy(doc)
+    d["patient"]["age_years"] = age
+    out = _valid(measure_case(d, cfg))
+    assert "central_ray_from_Po_offset" in out["flags"]
+    got = {a_["parameter"]: a_["status"] for a_ in out["assumptions"]}
+    assert got["central_ray.offset_mm"] == "verify" and got["central_ray.sigma_mm"] == "verify"
+
+
+def test_p2_08_the_limits_are_written_down():
+    """Критерій приймання: рядки в unconfirmed (обидва числа — verify, коментар каже чому, а не «лише для дорослих») і
+    в docs/assumptions.md (обмеження вибірки Sanders з критеріями включення й PMID; вік і зсув олив — з PMID Pancherz і
+    Gökbuget)."""
+    geo_text = (CONFIGS / "geometry.yaml").read_text(encoding="utf-8")
+    geo = yaml.safe_load(geo_text)
+    assert geo["unconfirmed"]["asymmetry_sd_mm"] == "verify" and geo["unconfirmed"]["central_ray.offset_mm"] == "verify"
+    lines = {l_.split(":")[0].strip(): l_ for l_ in geo_text.split("unconfirmed:", 1)[1].splitlines() if ":" in l_}
+    assert "P2-08" in lines["asymmetry_sd_mm"] and "дорослих" not in lines["asymmetry_sd_mm"]
+    text = ASSUMPTIONS_MD.read_text(encoding="utf-8")
+    sanders = _item(text, 98)
+    for s_ in ("P2-08", "PMID 24935152", "10.1186/s40510-014-0026-0", "no dental or skeletal asymmetries",
+               "coincident dental and facial midlines", "клас I", "10–18", "для всіх віків"):
+        assert s_ in sanders, s_
+    offset = _item(text, 99)
+    for s_ in ("P2-08", "PMID 8921658", "10.1093/ejo/18.4.367", "11 і 14 років", "verify"):
+        assert s_ in offset, s_
+    assert "п. 98" in _item(text, 30) and "п. 99" in _item(text, 28)
