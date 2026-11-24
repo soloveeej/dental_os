@@ -264,6 +264,7 @@ def cmd_import(a):
 
     from .datasets import (LicenceError, build_dataset, file_sha256, make_splits, read_clinic_labels,
                            read_nnunet_dataset)
+    from .testlist import TestListError, read_test_list
 
     if a.schema is None:                    # ToothFairy3 keeps its 77 classes unless asked otherwise
         a.schema = "v2-tf3" if a.source == "toothfairy3" else "v1"
@@ -277,14 +278,24 @@ def cmd_import(a):
         raise SystemExit(f"unknown source {a.source}")
     if a.limit:
         cases = cases[: a.limit]
+    # the test list is read before the conversion (hours on a real set), with the pod script's own reader: a list with
+    # no ID in it (empty, blank, a byte-order mark alone) is refused, never taken for "no list" (review of stage 5 of
+    # the audit, recheck R2)
+    test = None
+    if a.test_list:
+        try:
+            test = read_test_list(a.test_list)
+        except (OSError, TestListError) as exc:
+            raise SystemExit(f"error: --test-list: {exc}") from None
+        if not test:
+            raise SystemExit("error: --test-list: the file holds no case ID (empty, blank or a byte-order mark "
+                             "alone) - a test list names at least one case; without one, leave --test-list out")
     try:
         res = build_dataset(cases, a.raw, a.purpose, dataset_id=a.dataset_id, schema_name=a.schema,
                             workers=a.workers, ignore_value=a.ignore_value, fix_flips=a.fix_flips,
                             target_spacing=a.spacing)
     except LicenceError as exc:            # a product dataset its sources or their records do not allow
         raise SystemExit(f"error: {exc}") from None
-    # utf-8-sig: a list saved with a byte-order mark keeps its first ID
-    test = Path(a.test_list).read_text(encoding="utf-8-sig").split() if a.test_list else None
     try:
         sp = make_splits(res["folder"], n_val=a.n_val, val_full_fov=a.n_val_full, test_ids=test,
                          test_list_sha256=file_sha256(a.test_list) if a.test_list else None, log=_log)

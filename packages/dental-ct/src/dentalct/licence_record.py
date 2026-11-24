@@ -2,13 +2,16 @@
 
 Product weights on a dataset whose licence alone does not allow a commercial model (ToothFairy3, CC BY-NC-SA 4.0) are
 trained only when the record of the owners' written permission is filled: the date of the letter, who wrote it, what it
-allows, whom it covers and where the original is kept.  The pod script asks this before anything is installed
-(``scripts/licence_record.py``, a wrapper of this module), and ``dentalct import-dataset --purpose product`` asks it
-again.  Standard library only, and no import of the rest of ``dentalct``: the pod runs it with a bare Python.
+allows, whether it allows training a model for a commercial product (a plain "так"), whom it covers and where the
+original is kept.  The pod script asks this before anything is installed (``scripts/licence_record.py``, a wrapper of
+this module), and ``dentalct import-dataset --purpose product`` asks it again.  Standard library only, and no import of
+the rest of ``dentalct``: the pod runs it with a bare Python.
 
-A field counts as filled only when it says something: a date that exists for "Дата листа", and for the other fields
-text with at least three letters that is not a placeholder ("не записано", "TBD", "N/A", "невідомо", "<…>", dashes,
-dots, question marks …).  Whether the text is true is the person's who fills it in.
+A field counts as filled only when it says something: a date that exists for "Дата листа"; "так" (or "yes") and nothing
+else for the yes/no field - "ні", "не дозволено" or a sentence never open product training (review of stage 5 of the
+audit, recheck R7); for the other fields text with at least three letters that is not a placeholder ("не записано",
+"TBD", "N/A", "невідомо", "<…>", dashes, dots, question marks …).  Whether the text is true is the person's who fills it
+in.
 """
 from __future__ import annotations
 
@@ -22,8 +25,10 @@ from pathlib import Path
 # datasets whose licence alone does not allow a commercial model: their product weights need the owners' written
 # permission, recorded under this heading of docs/licences.md
 RECORDS = {"toothfairy3": "### Запис про письмовий дозвіл ToothFairy3"}
-FIELDS = ("Дата листа", "Від кого", "Що дозволено", "Кого покриває", "Де зберігається оригінал")
+YES_FIELD = "Лист дозволяє навчати модель для комерційного продукту"
+FIELDS = ("Дата листа", "Від кого", "Що дозволено", YES_FIELD, "Кого покриває", "Де зберігається оригінал")
 DATE_FIELD = "Дата листа"
+YES = {"так", "yes"}            # the only values of YES_FIELD that open product training (compared as _norm gives them)
 # what people write instead of a value (compared after lower-casing and dropping punctuation and spaces)
 PLACEHOLDERS = {
     "", "незаписано", "незаповнено", "невідомо", "немає", "ні", "так", "todo", "tbd", "tba", "na", "none", "null",
@@ -43,6 +48,8 @@ def field_filled(field: str, value: str) -> bool:
     v = (value or "").strip()
     if not v or (v.startswith("<") and v.endswith(">")):
         return False
+    if field == YES_FIELD:
+        return _norm(v) in YES
     if field == DATE_FIELD:
         for fmt in _DATE_FORMATS:
             try:
@@ -104,7 +111,8 @@ def main(argv: list[str]) -> int:
         return 0
     missing = missing_fields(source, path)
     if missing:
-        print(f"[licence] {source}: not filled in {path.name}: {', '.join(missing)}")
+        print(f"[licence] {source}: not filled in {path.name}: {', '.join(missing)}"
+              + (f' ("{YES_FIELD}" opens product training only with "так")' if YES_FIELD in missing else ""))
         return 1
     print(f"[licence] {source}: the record of the written permission is filled")
     return 0

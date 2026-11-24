@@ -96,7 +96,9 @@ PIDF="$RUN/run.pid"
 PY="${PYTHON:-python3}"
 case "$PY" in
   /*) ;;
-  */*) PY="$(cd "$(dirname "$PY")" && pwd)/$(basename "$PY")" ;;
+  */*) # a relative path: made absolute, refused when its folder is missing (recheck of stage 5 of the audit, R6)
+    [ -d "$(dirname "$PY")" ] || { echo "PYTHON=$PY: теки $(dirname "$PY") немає (шлях рахується від $(pwd))"; exit 2; }
+    PY="$(cd "$(dirname "$PY")" && pwd)/$(basename "$PY")" ;;
   *) PY="$(command -v "$PY" 2>/dev/null || echo "$PY")" ;;
 esac
 path_without() {   # $PATH without the folder $1
@@ -110,6 +112,7 @@ PY_BIN="$(dirname "$PY")"
 case "$PY_BIN" in /*) PATH="$PY_BIN:$(path_without "$PY_BIN")"; export PATH ;; esac
 DC="$PY -m dentalct.cli"
 FETCH="$CODE/src/dentalct/fetch.py"     # standard library only: works before the install
+TESTLIST="$CODE/src/dentalct/testlist.py"   # the test list's reader of import-dataset (standard library only)
 if [ "$SMOKE" = "1" ]; then
   PLANNER="${SMOKE_PLANNER:-nnUNetPlannerResEncM}"; BUDGET_H=0; N_VAL=1; N_VAL_FULL=1
   export DENTALCT_MAX_EPOCHS="${DENTALCT_MAX_EPOCHS:-2}" DENTALCT_ITERS_PER_EPOCH=2 DENTALCT_VAL_ITERS=1
@@ -127,10 +130,22 @@ plans_name() {   # planner -> plans identifier
 }
 PLANS="$(plans_name "$PLANNER")"
 
+is_pipeline() {   # is process $1 a pipeline of this script?  A pod restart reuses PIDs: the PID of an old run.pid may
+                  # belong to Jupyter or sshd by now (recheck of stage 5 of the audit, R1)
+  local args=""
+  if [ -r "/proc/$1/cmdline" ]; then
+    args="$(tr '\0' ' ' <"/proc/$1/cmdline" 2>/dev/null || true)"
+  else
+    args="$(ps -p "$1" -o args= 2>/dev/null || true)"
+  fi
+  case "$args" in *"${SELF##*/} _pipeline"*) return 0 ;; esac
+  return 1
+}
+
 running_pid() {
   [ -f "$PIDF" ] || return 1
-  local pid; pid="$(cat "$PIDF")"
-  kill -0 "$pid" 2>/dev/null && echo "$pid"
+  local pid; pid="$(cat "$PIDF" 2>/dev/null || true)"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && is_pipeline "$pid" && echo "$pid"
 }
 
 show_log() {
@@ -159,7 +174,8 @@ check_purpose() {   # product weights: the sealed test list (S-INT) and the perm
   if [ -n "$TEST_LIST" ]; then
     { [ -f "$TEST_LIST" ] && [ -r "$TEST_LIST" ]; } || { echo "TEST_LIST: файла $TEST_LIST немає або його не прочитати"; exit 2; }
     sha="$(sha256sum "$TEST_LIST" | cut -d' ' -f1)"
-    n="$(tr -d '\r' < "$TEST_LIST" | wc -w | tr -d ' ')"
+    # the IDs as import-dataset reads them (a byte-order mark alone is no ID, whatever the locale; recheck R2)
+    n="$("$PY" -I "$TESTLIST" count "$TEST_LIST")" || { echo "TEST_LIST: список не прочитати як текст UTF-8"; exit 2; }
     if [ -n "${TEST_LIST_SHA256:-}" ] && [ "$sha" != "$(printf '%s' "$TEST_LIST_SHA256" | tr 'A-F' 'a-f')" ]; then
       echo "TEST_LIST: sha256 $sha, а список запечатано з $TEST_LIST_SHA256 - це не той список"; exit 2
     fi
@@ -184,7 +200,8 @@ check_purpose() {   # product weights: the sealed test list (S-INT) and the perm
   fi
   if ! "$PY" -I "$CODE/scripts/licence_record.py" "$CODE/docs/licences.md" "$SOURCE"; then
     echo "PURPOSE=product: запис про письмовий дозвіл власників $SOURCE у docs/licences.md не заповнено (дата,"
-    echo "від кого, що дозволено, кого покриває, де оригінал). Доти - PURPOSE=personal."; exit 2
+    echo "від кого, що дозволено, «так» у полі «Лист дозволяє навчати модель для комерційного продукту», кого"
+    echo "покриває, де оригінал). Доти - PURPOSE=personal."; exit 2
   fi
   echo "[purpose] product: датасет $DATASET_ID"
 }
@@ -194,7 +211,7 @@ live_runs() {   # every pipeline of this workspace that is still running: "<run 
   for f in "$WS"/ct-run-*/run.pid; do
     [ -f "$f" ] || continue
     pid="$(cat "$f" 2>/dev/null || true)"
-    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && echo "$(dirname "$f") $pid"
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && is_pipeline "$pid" && echo "$(dirname "$f") $pid"
   done
   return 0
 }
@@ -236,7 +253,12 @@ cmd_start() {
   printf '%s\n%s\n' "$RUN" "$TAG" >"$ACTIVE"
   setsid nohup bash "$SELF" _pipeline >>"$LOG" 2>&1 </dev/null &
   for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$PIDF" ] && break; sleep 1; done
-  show_log "$(cat "$PIDF")"
+  pid="$(cat "$PIDF" 2>/dev/null || true)"
+  if [ -n "$pid" ]; then
+    show_log "$pid"
+  else      # it ended already (a refusal, or a finished step): run.pid goes with it
+    echo "Запуск уже завершився. Останні рядки журналу:"; tail -n 20 "$LOG" 2>/dev/null || true
+  fi
 }
 
 cmd_status() {
@@ -434,9 +456,10 @@ ask_ditto_login() {   # the download in step 3 runs in the background: get the a
 import_dataset() {   # step 4: the import, with the test list (S-INT) when the run has one (audit P1-09)
   local workers=$(( $(nproc) > 2 ? $(nproc) - 1 : 1 ))
   [ "$workers" -gt 16 ] && workers=16
-  # the dry run's phantoms are stored like the real set (TF3: RPI)
-  $DC import-dataset --source "$SOURCE" --src "$SRC_DIR" --raw "$nnUNet_raw" --purpose "$PURPOSE" \
-      --dataset-id "$DATASET_ID" --schema "$SCHEMA" --workers "$workers" --n-val "$N_VAL" \
+  # the dry run's phantoms are stored like the real set (TF3: RPI).  The CLI asks the permission's record again: this
+  # checkout's docs/licences.md, the file check_purpose read, whatever DENTALCT_LICENCES_MD says (recheck R7)
+  env -u DENTALCT_LICENCES_MD $DC import-dataset --source "$SOURCE" --src "$SRC_DIR" --raw "$nnUNet_raw" \
+      --purpose "$PURPOSE" --dataset-id "$DATASET_ID" --schema "$SCHEMA" --workers "$workers" --n-val "$N_VAL" \
       --n-val-full "$N_VAL_FULL" --fix-flips ${TEST_LIST:+--test-list "$TEST_LIST"}
 }
 
@@ -499,6 +522,7 @@ finish_outputs() {   # the sha256 of both archives and the registry entry (audit
 
 cmd_pipeline() {
   echo $$ >"$PIDF"
+  trap 'rm -f "$PIDF"' EXIT      # a run.pid outlives no run: its PID may be another process's later (recheck R1)
   trap 'on_error $LINENO' ERR
   echo "===== $(date '+%Y-%m-%d %H:%M') $SOURCE -> датасет $DATASET_ID (схема $SCHEMA, $PURPOSE), SMOKE=$SMOKE ====="
   check_purpose
@@ -703,8 +727,8 @@ EOF
   "$PY" "$CODE/scripts/zipfiles.py" "$res" "$RUN" run.log import_report.txt selftest.txt metrics model_meta.json \
       manifest.csv splits.json splits_final.json progress.png test_list.txt \
       $(cd "$RUN" && ls training_log_*.txt 2>/dev/null)
-  mark_done 8
   finish_outputs "$model_zip" "$res" "$stamp"
+  mark_done 8                    # after the checksums and the registry entry (recheck of stage 5, R5)
 }
 
 case "${1:-start}" in

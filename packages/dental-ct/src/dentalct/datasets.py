@@ -577,11 +577,39 @@ HASH_OF = "lps_int16"          # what voxel_sha256 of a manifest row was taken o
 SPLIT_FOLDERS = ("Tr", "Ts", "Excluded")       # imagesTr/labelsTr: training; Ts: the test list; Excluded: its copies
 
 
+HASH_SLAB_VOXELS = 1 << 22      # voxels per piece of voxel_sha256: its memory does not grow with the volume
+_INT16 = np.iinfo(np.int16)
+
+
+def _int16_piece(a: np.ndarray) -> np.ndarray:
+    """A piece of a volume as C-ordered int16: floats rounded to the nearest integer (half to even, NaN as 0), values
+    outside int16 clipped.  Only the piece is copied."""
+    if a.dtype == np.int16:
+        return np.ascontiguousarray(a)
+    if a.dtype == np.bool_ or a.dtype in (np.int8, np.uint8):
+        return np.ascontiguousarray(a, dtype=np.int16)
+    if np.issubdtype(a.dtype, np.floating):
+        a = np.clip(np.nan_to_num(np.round(a), copy=False, nan=0.0), _INT16.min, _INT16.max)
+    elif np.issubdtype(a.dtype, np.unsignedinteger):
+        a = np.minimum(a, _INT16.max)
+    else:
+        a = np.clip(a, _INT16.min, _INT16.max)
+    return np.ascontiguousarray(a.astype(np.int16))
+
+
 def voxel_sha256(arr: np.ndarray) -> str:
-    """sha256 of a voxel array as int16 (rounded) and of its shape: two cases with the same one are the same scan."""
-    a = np.ascontiguousarray(np.round(np.asarray(arr, dtype=np.float64)).astype(np.int16))
+    """sha256 of a voxel array as int16 (floats rounded, values outside int16 clipped) and of its shape: two cases with
+    the same one are the same scan.  Hashed piece by piece along the first axis - the same bytes as the whole array in
+    C order - so the hash needs a few MB whatever the volume and its type, not a float64 copy of it (review of stage 5
+    of the audit, recheck R3).  ``arr`` may be a view."""
+    a = np.asarray(arr)
     h = hashlib.sha256(np.asarray(a.shape, dtype=np.int64).tobytes())
-    h.update(a.tobytes())
+    if a.ndim == 0:
+        h.update(_int16_piece(a.reshape(1)).tobytes())
+        return h.hexdigest()
+    step = max(1, HASH_SLAB_VOXELS // max(1, int(np.prod(a.shape[1:]))))
+    for i in range(0, a.shape[0], step):
+        h.update(_int16_piece(a[i:i + step]).tobytes())
     return h.hexdigest()
 
 
@@ -590,9 +618,14 @@ def lps_voxel_sha256(img: sitk.Image) -> str:
     axes only - no resampling and no orientation fix of ours: phase 4, section 3.2, step 2 ("sha256 of the voxel array
     after bringing it to LPS and one data type"), so that copies imported with other settings or fixed differently
     still match (review of stage 5 of the dental-ct audit of 17.11.2026, F8).  Near duplicates (step 3) and the same
-    patient in another scan (step 4) need the methods of those steps: not here."""
-    lps = sitk.DICOMOrient(img, "LPS")
-    return voxel_sha256(sitk.GetArrayFromImage(lps))       # a copy: a view would outlive a temporary image
+    patient in another scan (step 4) need the methods of those steps: not here.  A volume already in LPS is hashed
+    from a view of its own voxels; any other is reoriented once (one copy of the volume, in its own type)."""
+    code = sitk.DICOMOrientImageFilter.GetOrientationFromDirectionCosines(img.GetDirection())
+    lps = img if code == "LPS" else sitk.DICOMOrient(img, "LPS")
+    view = sitk.GetArrayViewFromImage(lps)       # ``lps`` stays referenced while the view is read
+    digest = voxel_sha256(view)
+    del view
+    return digest
 
 
 def duplicate_groups(rows: list[dict]) -> list[list[str]]:
@@ -650,6 +683,9 @@ def make_splits(dataset_folder: str | Path, n_val: int = 20, val_full_fov: int =
     Afterwards imagesTr holds exactly train and val: a file of no case of the manifest goes to imagesExcluded.
     """
     log = log or (lambda *a: None)
+    if test_ids is not None and not test_ids:
+        # a list was given and names no case: refused, never taken for "no list" (review of stage 5, recheck R2)
+        raise ValueError("the test list holds no case ID: a test list names at least one case (no list: test_ids=None)")
     folder = Path(dataset_folder)
     with open(folder / "manifest.csv", newline="", encoding="utf-8") as fh:
         every = list(csv.DictReader(fh))

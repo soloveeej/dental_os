@@ -15,7 +15,7 @@ _SRC = Path(__file__).resolve().parents[1] / "src" / "dentalct" / "licence_recor
 _spec = importlib.util.spec_from_file_location("dentalct_licence_record", _SRC)
 LR = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(LR)
-RECORDS, FIELDS, record, field_filled = LR.RECORDS, LR.FIELDS, LR.record, LR.field_filled
+RECORDS, FIELDS, YES_FIELD, record, field_filled = LR.RECORDS, LR.FIELDS, LR.YES_FIELD, LR.record, LR.field_filled
 
 if __name__ == "__main__":
     sys.exit(LR.main(sys.argv))
