@@ -1,0 +1,131 @@
+"""Contracts between dental-case and the five modules it reads (platform requirements PLT-ADP-01…03).
+
+dental-case never imports a module; it reads their output files. These repository tests hold its copies and
+fixtures to the modules as they are now:
+  * the module schemas dental-case keeps are byte-equal to the modules' own;
+  * the modules' own examples are accepted, and the fixtures copied from them are still byte-equal to them;
+  * outputs the modules write now with their own commands (dental-ct, dental-ceph) and pipeline (dental-seg,
+    with the stand-in network of tests/test_seg_ct_fusion.py) are accepted with the same format as the committed
+    fixtures, including the dental-seg refusal of a declared mixed dentition;
+  * every review status dental-ct's code writes has a display status (dental-ct v0.2 outputs have no schema).
+A failure here means a module changed a contract: dental-case is updated in its own commit (`case:`), never the
+module from here (brief, section 0, rule 7).
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+CASE = ROOT / "packages" / "dental-case"
+COPIES = CASE / "src" / "dentalcase" / "module_schemas"
+ORIGINALS = {
+    "dental-seg/dental-seg-2.0.schema.json": "packages/dental-seg/src/dentalseg/schemas/dental-seg-2.0.schema.json",
+    "dental-ceph/ceph.schema.json": "packages/dental-ceph/src/dentalceph/schema/ceph.schema.json",
+    "dental-tmj-mri/tmj_findings.schema.json": "packages/dental-tmj-mri/src/tmjmri/schemas/tmj_findings.schema.json",
+    "dental-tmj-mri/tmj_flags.schema.json": "packages/dental-tmj-mri/src/tmjmri/schemas/tmj_flags.schema.json",
+    "dental-photo/photo-analysis-result.schema.json": "packages/dental-photo/schemas/photo-analysis-result.schema.json",
+}
+EXAMPLES = {
+    "dental-seg": sorted((ROOT / "packages/dental-seg/tests/data/schema/valid").glob("*.json")),
+    "dental-tmj-mri": [ROOT / "packages/dental-tmj-mri/examples/tmj_findings.synthetic.json",
+                       ROOT / "packages/dental-tmj-mri/examples/tmj_flags.synthetic.json"],
+    "dental-photo": sorted((ROOT / "packages/dental-photo/schemas/examples").glob("*.json")),
+}
+COPIED = {"dental-seg": ROOT / "packages/dental-seg/tests/data/schema/valid",
+          "dental-tmj-mri": ROOT / "packages/dental-tmj-mri/examples",
+          "dental-photo": ROOT / "packages/dental-photo/schemas/examples"}
+
+
+def adapters():
+    from dentalcase import adapters as A
+    return A
+
+
+def test_every_module_schema_copy_is_byte_equal_to_the_modules_own():
+    assert sorted(str(p.relative_to(COPIES)) for p in COPIES.rglob("*.json")) == sorted(ORIGINALS)
+    for copy, original in ORIGINALS.items():
+        assert (COPIES / copy).read_bytes() == (ROOT / original).read_bytes(), copy
+
+
+@pytest.mark.parametrize("module,path", [(m, p) for m, ps in EXAMPLES.items() for p in ps],
+                         ids=lambda x: x if isinstance(x, str) else x.name)
+def test_the_modules_own_examples_are_accepted(module, path):
+    r = adapters().read(module, path)
+    if module == "dental-seg" and json.loads(path.read_text())["schema"] != "dental-seg/2.0":
+        # dental-seg's occlusion and longitudinal documents: not read by the platform in phase 1a
+        assert r.rejection["code"] == "unknown_format", (path.name, r.rejection)
+        return
+    assert r.accepted, (path.name, r.rejection)
+
+
+def test_the_fixtures_copied_from_module_examples_are_still_the_examples():
+    index = json.loads((CASE / "tests/data/modules/fixtures.json").read_text())["files"]
+    copied = [e for e in index if e["how"].startswith("copy of the module's")]
+    assert copied
+    for e in copied:
+        name = e["file"].rsplit("/", 1)[1]
+        assert (CASE / "tests/data/modules" / e["file"]).read_bytes() == (COPIED[e["module"]] / name).read_bytes(), name
+
+
+def test_every_review_status_dental_ct_writes_has_a_display_status():
+    written = set()
+    for p in (ROOT / "packages/dental-ct/src/dentalct").rglob("*.py"):
+        written |= set(re.findall(r'"review":\s*\{\s*"status":\s*"([a-z_]+)"', p.read_text(encoding="utf-8")))
+    sm = yaml.safe_load((CASE / "src/dentalcase/status_map.yaml").read_text(encoding="utf-8"))
+    assert written and written <= set(sm["modules"]["dental-ct"]["map"]), written
+
+
+@pytest.fixture(scope="module")
+def regenerated(tmp_path_factory):
+    """Every fixture made anew by the modules (dental-photo's variants only when its own environment exists)."""
+    spec = importlib.util.spec_from_file_location("make_module_fixtures", CASE / "scripts" / "make_module_fixtures.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = tmp_path_factory.mktemp("regenerated")
+    made = mod.generate(out, everything=True, photo=mod.PHOTO_PY.exists())
+    return out, made, mod.PHOTO_PY.exists()
+
+
+def test_what_the_modules_write_now_is_accepted_as_before(regenerated):
+    out, made, photo = regenerated
+    committed = {e["file"]: e for e in json.loads((CASE / "tests/data/modules/fixtures.json").read_text())["files"]}
+    names = {m["file"] for m in made}
+    expected = set(committed) if photo else {f for f in committed if not f.startswith("dental-photo/") or
+                                             committed[f]["how"].startswith("copy of")}
+    assert expected <= names, expected - names
+    for m in made:
+        r = adapters().read(m["module"], out / m["file"])
+        assert r.accepted, (m["file"], r.rejection)
+        if m["file"] in committed:
+            old = adapters().read(m["module"], CASE / "tests/data/modules" / m["file"])
+            for k in ("kind", "format", "format_version"):
+                assert r.fields[k] == old.fields[k], (m["file"], k)
+            a = json.loads((out / m["file"]).read_text())
+            b = json.loads((CASE / "tests/data/modules" / m["file"]).read_text())
+            assert sorted(a) == sorted(b), m["file"]
+
+
+def test_the_dental_seg_refusal_of_a_declared_mixed_dentition_reaches_the_case(regenerated, tmp_path):
+    out, made, _ = regenerated
+    refusal = next(m for m in made if m["file"] == "dental-seg/SYNTHCH1_upper.json")
+    r = adapters().read("dental-seg", out / refusal["file"])
+    assert r.accepted and r.fields["refusal"]["codes"]
+    from dentalcase import build
+    (tmp_path / "modules" / "scan-upper").mkdir(parents=True)
+    (tmp_path / "modules" / "scan-upper" / "dental-seg-1.json").write_bytes((out / refusal["file"]).read_bytes())
+    m = {"case_id": "SYNTHCH1", "synthetic": True, "clinical_input": {
+            "dentition_stage": {"value": "mixed", "declared_by": "clinician"},
+            "age_at_study": {"scan-upper": {"value": 10, "unit": "years", "declared_by": "clinician"}},
+            "sex": "unspecified"},
+         "studies": [{"study_key": "scan-upper", "modality": "intraoral_scan",
+                      "results": [{"module": "dental-seg", "path": "modules/scan-upper/dental-seg-1.json"}]}]}
+    doc = build.build(m, tmp_path)
+    crowns = next(o for o in doc["outputs"] if o["output_id"] == "crowns_gingiva_numbering")
+    assert crowns["reason"] == "module_refused"
+    assert all(c.startswith("dental-seg:1:quality.flags=") for c in crowns["codes"])
