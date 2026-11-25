@@ -136,6 +136,12 @@ def test_e2_the_scan_s_wrong_number_changes_nothing_and_merging_is_refused(phant
     full = fuse(phantom.labels, [tmp_path / "scan"], tmp_path / "out2", "PH", analysis=analysis, log=lambda *a: None)
     html = build_report(analysis, tmp_path / "r.html", fusion=full, figures=False).read_text(encoding="utf-8")
     assert "Номери КПКТ не змінено" in html and "16 → 17" in html and "стали б одним зубом 17" in html
+    # the planner file in the scan's frame never joins the crown called 17 to CBCT 17's root: it sits on CBCT 16
+    # (review minor 11; author mutants m11a, m11b) - 17 is not assessed, and 16, left without a crown, too
+    sf = json.loads((tmp_path / "out2" / "PH_planner_scan_frame.json").read_text(encoding="utf-8"))
+    assert "17" not in sf["teeth"] and "16" not in sf["teeth"], sorted(sf["teeth"])
+    assert sf["not_assessed"]["teeth.17"] == ["dependency:scan_numbering"]
+    assert sf["not_assessed"]["teeth.16"] == ["dependency:scan_crown"]
 
 
 def test_a_confirmed_renumbering_is_applied_journalled_and_reported(tmp_path, capsys):
@@ -493,7 +499,7 @@ def test_a_number_on_the_wrong_side_reaches_the_flags_the_report_and_the_planner
     pl = to_json(planner_export(res))
     assert pl["teeth"]["47"]["limited"]["numbering"] == ["qa_limited:numbering_check"]
     html = build_report(res, tmp_path / "r.html", figures=False).read_text(encoding="utf-8")
-    assert "Перевірка нумерації" in html and "47 — ліворуч від середньої лінії" in html
+    assert "Перевірка нумерації" in html and "47 — ліворуч від середньої лінії пацієнта" in html     # minor 8
 
 
 def test_the_phantom_s_own_numbering_passes_the_checks(analysis):
@@ -646,6 +652,11 @@ def test_a_tooth_on_the_wrong_side_is_not_measured_to_the_canal_of_its_number(ph
         assert r["not_assessed"]["min_root_distance_mm"] == ["dependency:numbering_check"]
     others = [f for f in res["structures"]["sinus_canal"] if f not in named]
     assert others and all("numbering_check" not in json.dumps(res["structures"]["sinus_canal"][f]) for f in others)
+    # the report names the relation that is not assessed in words, never by its key (review minor 7)
+    from dentalct.report import build_report
+
+    html = build_report(res, tmp_path / "r.html", figures=False).read_text(encoding="utf-8")
+    assert "відношення кореня до структури" in html and ">relation<" not in html
 
 
 def test_a_tooth_on_the_wrong_side_keeps_no_possible_contact_with_the_other_side_s_canal(phantom):

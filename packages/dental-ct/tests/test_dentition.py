@@ -1006,9 +1006,12 @@ def test_a_confirmed_change_the_recheck_blocks_writes_nothing_with_numbers(tmp_p
     assert seg["mask_variant"] == "unnumbered" and seg["numbers_withdrawn"]
 
 
-def test_a_confirmed_change_whose_map_fails_the_orientation_check_is_blocked(tmp_path, monkeypatch, permanent):
+def test_a_confirmed_change_whose_map_fails_the_orientation_check_is_blocked(tmp_path, monkeypatch, permanent,
+                                                                             capsys):
     """C6 (review S6): the renumbered map is checked for its orientation again; when that check does not clear it,
-    nothing with the scan's numbers is written and the analysis is blocked."""
+    nothing with the scan's numbers is written - not even for a moment - and the analysis is blocked; the console
+    says so and announces no renumbering (author mutant S6b: without the recheck the blocked analysis removed the
+    files again, so only the console told)."""
     from dentalct import cli
     from dentalct import provenance as PV
     from dentalct.qa import orientation as OQ
@@ -1034,12 +1037,16 @@ def test_a_confirmed_change_whose_map_fails_the_orientation_check_is_blocked(tmp
 
     monkeypatch.setattr(OQ, "assess", assess)
     out = tmp_path / "a"
+    capsys.readouterr()
     assert cli.main(["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
                      str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(out), "--no-figures",
                      "--scan", str(tmp_path / "scans"), "--confirm-renumbering", "12:13,13:12", "--by", "D1"]) == 0
+    console = capsys.readouterr().out
     a = json.loads((out / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
     assert a["blocked"]["rule"] == "orientation" and not (out / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists()
     assert not (out / "ABCDEFGH_cbct_renumbering.json").exists() and not (out / "fusion").exists()
+    assert "the orientation check blocks the study" in console, console
+    assert "renumbered from the scan" not in console and "D1" not in console, console
 
 
 def test_the_journal_names_the_doctor_the_outputs_do_not_and_a_later_run_removes_it(tmp_path, monkeypatch, permanent,
