@@ -1901,3 +1901,41 @@ def test_p3_06_the_leftovers_of_a_killed_run_are_removed_at_the_start_and_nothin
     assert not dead.exists() and live.exists() and other.exists() and root.exists()     # root keeps the others
     assert any("перерваний запуск: 1" in line for line in logs)
     assert D.clear_unzip_leftovers(ids, log=logs.append) == 0
+
+
+# ------------------------------------------------------------------ P3-05: the dry run counts; an old prior file
+
+
+def test_p3_05_a_dry_run_counts_what_it_would_import(tmp_path, capsys):
+    """Аудит 17.11, P3-05 (X7): `import --dry-run` listed the images and then said «План: 0».  The plan now counts what
+    the real run would import (and the manifest rows it would restore), and does not say the copies are waiting."""
+    from dicom_synth import make_dicom
+
+    case = tmp_path / "export" / "Testcase_T040"
+    case.mkdir(parents=True)
+    make_dicom(case / "a.dcm", pixel_spacing=[0.1, 0.1])
+    make_dicom(case / "b.dcm", pixel_spacing=[0.1, 0.1], rows=42)
+    dst, ids = tmp_path / "dst", tmp_path / "clinic" / "ids.csv"
+    args = ["import", str(tmp_path / "export"), str(dst), "--ids", str(ids)]
+    assert main(args + ["--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "План — імпортувати: 2; уже імпортовано: 0; рядків маніфесту відновити: 0;" in out, out
+    assert "Копії — у" not in out and not dst.exists() and not ids.parent.exists()
+    assert main(args) == 0
+    assert "Імпортовано: 2; уже імпортовано: 0; рядків маніфесту відновлено: 0;" in capsys.readouterr().out
+    assert main(args + ["--dry-run"]) == 0
+    assert "План — імпортувати: 0; уже імпортовано: 2;" in capsys.readouterr().out
+    (dst / "manifest_ceph.csv").unlink()            # the copies are there, their manifest rows are not
+    assert main(args + ["--dry-run"]) == 0
+    assert "План — імпортувати: 0; уже імпортовано: 0; рядків маніфесту відновити: 2;" in capsys.readouterr().out
+
+
+def test_p3_05_coverage_with_an_old_prior_file_is_a_message_not_a_traceback(tmp_path, capsys):
+    """X14: `coverage --prior-file` with a file of the old version ended in a Python traceback."""
+    d = yaml.safe_load((CONFIGS / "priors" / "ar_synthetic.yaml").read_text(encoding="utf-8"))
+    d["version"] = 1
+    old = tmp_path / "old_prior.yaml"
+    old.write_text(yaml.safe_dump(d, allow_unicode=True), encoding="utf-8")
+    assert main(["coverage", "--prior-file", str(old), "--variants", "33", "--n", "2"]) == 2
+    out = capsys.readouterr().out
+    assert "[помилка] апріорне з даних не прочитано" in out and "version" in out and "ar-prior-fit" in out

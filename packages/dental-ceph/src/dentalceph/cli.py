@@ -354,7 +354,11 @@ def cmd_coverage(args) -> int:
                       f"{prior_src} — `dentalceph ar-prior-fit --cl-detection train-gt.json` або --prior-file")
                 return 2
             if prior_src is not None:
-                meta["prior"] = _prior_meta(prior_src)
+                try:
+                    meta["prior"] = _prior_meta(prior_src)
+                except ValueError as e:      # аудит 17.11, P3-05: файл старої версії — повідомлення, не traceback
+                    print(f"[помилка] апріорне з даних не прочитано: {e}")
+                    return 2
         for vid in ids:
             label, edits, ph_kw = COVERAGE_VARIANTS[vid]
             with tempfile.TemporaryDirectory() as td:
@@ -794,10 +798,10 @@ def cmd_import(args) -> int:
         print(f"[помилка] імпорт зупинено: {type(e).__name__} (подробиць не показано — у них бувають назви файлів)")
         return 2
     skips = ", ".join(f"{k} — {v}" for k, v in sorted(s["skips"].items()))
-    print(f"{'План' if args.dry_run else 'Імпортовано'}: {s['imported']}; уже імпортовано: {s['already']}; "
-          f"рядків маніфесту відновлено: {s['restored']}; "
+    print(f"{'План — імпортувати' if args.dry_run else 'Імпортовано'}: {s['imported']}; уже імпортовано: {s['already']}; "
+          f"рядків маніфесту {'відновити' if args.dry_run else 'відновлено'}: {s['restored']}; "
           f"пропущено: {s['skipped']}{' (' + skips + ')' if skips else ''}; помилок: {s['errors']}.")
-    if s["imported"]:
+    if s["imported"] and not args.dry_run:
         print(f"Копії — у {PENDING_DIR}/ поруч з ids.csv (у клініці): перегляньте кожну й підтвердьте вшитий текст "
               "(dentalceph redact … --no-text або --regions) — лише тоді вони перейдуть до спільної теки. Назви "
               "файлів і справ — у ceph_private.csv (лишається в клініці).")

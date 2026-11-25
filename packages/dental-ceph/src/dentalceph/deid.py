@@ -1189,7 +1189,7 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
                 return "already", None, prev["anon_id"]
             if dry_run:
                 log(f"[план] {where}: відновити рядок маніфесту {prev['anon_id']}_{prev['tag']}")
-                return None
+                return "restored", None, prev["anon_id"]       # аудит 17.11, P3-05: план теж рахується
             # огляд кроку 2 (6): копія є, а рядка маніфесту немає — відновити його з оригіналу
             orig, blocks, raw, man, model, dkey, _prof = _describe(f, ctx)
             row = _manifest_row(prev["anon_id"], prev["tag"], _names(prev["anon_id"], prev["tag"], orig.format),
@@ -1210,7 +1210,7 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
         except ImageReadError as e:
             what = f"не прочитано ({e.code})"
         log(f"[план] {where}: {what}; ID — {how if anon else 'новий'}")
-        return None
+        return "imported", None, anon                      # аудит 17.11, P3-05: «План: N» — те, що було б імпортовано
     if prev is not None:
         tag, how_f = prev["tag"], "same_file"
     else:
