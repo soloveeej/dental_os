@@ -6,7 +6,7 @@ z_status:
   confirm_by_clinician: true  # питання В5
   borderline: ci95_crosses_boundary
 sagittal_class:
-  enabled: false              # Г1: структуру й числа затверджує лікар
+  enabled: false              # Г1: структуру й числа затверджує лікар; true — лише з decided: <дата рішення> (P2-11)
   uses: [ANB, Wits]
   class_I:   {all: {ANB: normal, Wits: normal}}
   class_II:  {all: {ANB: high, Wits: high}}

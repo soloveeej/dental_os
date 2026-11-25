@@ -632,6 +632,14 @@ def check_config(cfg: Config) -> list[str]:
     sig = (u.get("sigma_mm") or {})
     if sig.get("default") is not None and not (_is_num(sig["default"]) and sig["default"] > 0):
         problems.append("uncertainty.yaml: sigma_mm.default — додатне число або null")
+    # аудит 17.11, P2-11: σ of the points switches the intervals on — only with where the numbers come from
+    if (sig.get("default") is not None or sig.get("per_landmark")) \
+            and not (isinstance(sig.get("source"), str) and sig["source"].strip()):
+        problems.append("uncertainty.yaml: sigma_mm — σ точок лише з джерелом: sigma_mm.source — звідки ці числа "
+                        "(набір і розрахунок етапу 3 чи інше); для дослідів — --sigma-mm (аудит 17.11, P2-11)")
+    for k in sig:
+        if k not in ("default", "per_landmark", "source"):
+            problems.append(f"uncertainty.yaml: sigma_mm — зайвий ключ {k!r}")
     for code, v in (sig.get("per_landmark") or {}).items():
         if code not in cfg.landmarks:
             problems.append(f"uncertainty.yaml: sigma_mm.per_landmark — невідома точка {code!r}")
@@ -1109,6 +1117,18 @@ def _check_rules(cfg) -> list[str]:
 
     sc = r.get("sagittal_class") or {}
     ids("sagittal_class.uses", sc.get("uses"))
+    if not isinstance(sc.get("enabled", False), bool):
+        out.append("rules/interpretation.yaml: sagittal_class.enabled — true / false")
+    elif sc.get("enabled"):
+        # аудит 17.11, P2-11: the code can evaluate the rule, but its structure and numbers are the doctor's (Г1) —
+        # enabled only with the date of his decision (and, if named, its id in the register)
+        if not (isinstance(sc.get("decided"), str) and DATE_RE.match(sc["decided"])):
+            out.append("rules/interpretation.yaml: sagittal_class — enabled: true лише з рішенням лікаря: decided: "
+                       "РРРР-ММ-ДД, дата рішення про структуру й числа правила (Г1; аудит 17.11, P2-11)")
+        did = sc.get("decision")
+        if did is not None and did not in (cfg.decisions or {}):
+            out.append(f"rules/interpretation.yaml: sagittal_class.decision — рішення {did!r} немає в "
+                       "configs/decisions.yaml")
     ids("sagittal_class.conflict_helpers", sc.get("conflict_helpers"))
     for cls in ("class_I", "class_II", "class_III"):
         cond = (sc.get(cls) or {}).get("all") or {}

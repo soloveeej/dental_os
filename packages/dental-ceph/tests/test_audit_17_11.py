@@ -1264,11 +1264,55 @@ def test_p2_03_point_sigma_written_into_the_configuration_is_unconfirmed(config_
     plain = load_config(config_copy.root)
     assert "sigma_mm" not in _assumed(measure_case(doc, plain))
     assert "sigma_mm" not in _assumed(measure_case(doc, plain, sigma_mm=0.5))
-    config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(default=0.5, per_landmark={"Ar": 0.4}))
+    config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(default=0.5, per_landmark={"Ar": 0.4},
+                                                                        source="тест"))
     cfg2 = load_config(config_copy.root)
     out = _valid(measure_case(doc, cfg2))
     got = {a_["parameter"]: a_ for a_ in out["assumptions"]}
     assert out["uncertainty"]["sigma_sources"] == ["config"]
     assert got["sigma_mm"]["status"] == "verify" and got["sigma_mm"]["config"] == "uncertainty.yaml"
-    assert got["sigma_mm"]["value"] == {"default": 0.5, "per_landmark": {"Ar": 0.4}}
+    assert got["sigma_mm"]["value"] == {"default": 0.5, "per_landmark": {"Ar": 0.4}, "source": "тест"}
     assert "sigma_mm" not in _assumed(measure_case(doc, cfg2, sigma_mm=0.5))       # --sigma-mm wins
+
+
+# ---------------------------------------------------------------------------------------------------- P2-11
+# Правило sagittal_class можна було ввімкнути самим конфігом (check-config приймав enabled: true, хоча Г1 не
+# вирішено), а sigma_mm.default приймав будь-яке число без джерела.  Критерій приймання: «check-config відхиляє обидва
+# випадки».
+
+@pytest.mark.parametrize("extra, ok", [
+    ({}, False),                                                    # no decision
+    ({"decided": "18.11.2026"}, False),                             # not a date РРРР-ММ-ДД
+    ({"decided": "2026-11-18"}, True),
+    ({"decided": "2026-11-18", "decision": "Г99"}, False),          # an id the register does not have
+    ({"decided": "2026-11-18", "decision": "Б6"}, True),            # (only that the id is in the register is checked)
+    ({"enabled": "так", "decided": "2026-11-18"}, False),           # not true / false, even with a decision
+])
+def test_p2_11_the_sagittal_class_is_enabled_only_with_the_decision(config_copy, extra, ok):
+    """Правило, яке код уміє рахувати, але чиї структура й числа — рішення лікаря (Г1), вмикається лише з датою цього
+    рішення; ідентифікатор, якщо названо, має бути в реєстрі."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("rules/interpretation.yaml", lambda d: d["sagittal_class"].update({"enabled": True, **extra}))
+    probs = [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if "sagittal_class" in p_]
+    assert (probs == []) == ok, probs
+    if not ok and "enabled" not in extra:
+        assert any("рішенням лікаря" in p_ or "немає в configs/decisions.yaml" in p_ for p_ in probs)
+
+
+@pytest.mark.parametrize("edit, ok", [
+    ({"default": 0.5}, False),
+    ({"per_landmark": {"Ar": 0.4}}, False),
+    ({"default": 0.5, "source": "  "}, False),
+    ({"default": 0.5, "source": "етап 3: розкид двох експертів ISBI 2015"}, True),
+    ({"per_landmark": {"Ar": {"sigma_mm": [0.4, 0.6], "angle_deg": 10.0}}, "source": "тест"}, True),
+    ({"default": None, "per_landmark": {}}, True),                  # nothing written — no source needed
+    ({"sigma": 0.5}, False),                                        # a key the code does not read
+])
+def test_p2_11_point_sigma_only_with_its_source(config_copy, edit, ok):
+    """σ точок вмикає інтервали; у конфігурації — лише зі source (звідки числа); для дослідів лишається --sigma-mm."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(edit))
+    probs = [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if "sigma_mm" in p_]
+    assert (probs == []) == ok, probs

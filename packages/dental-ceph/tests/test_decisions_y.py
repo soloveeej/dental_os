@@ -121,7 +121,7 @@ def test_coincident_point_keeps_the_sigma_of_one_point(config_copy, typical):
     """One point marked on the merged contour: its σ is that of a point, not σ / √2 of the midpoint of two traced
     contours — with σ only on Po, SN–FH widens by √2."""
     cfg2 = _cfg_edit(config_copy, "uncertainty.yaml",
-                     lambda d: d["sigma_mm"].update(default=1e-6, per_landmark={"Po": 0.5}))
+                     lambda d: d["sigma_mm"].update(default=1e-6, per_landmark={"Po": 0.5}, source="тест"))
     pairs = bilateral_pairs(typical, cfg2.geometry, 0.0, codes=["Go", "Or"])
     q = typical["Po"]
     two = measure_case(_doc(typical, {**pairs, "Po": (q, q)}), cfg2, samples=4000)

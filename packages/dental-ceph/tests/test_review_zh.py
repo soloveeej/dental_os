@@ -60,7 +60,8 @@ def test_doubling_and_rotation_blocks_agree_on_the_side(cfg, typical, code, psi,
 def _only_ar_sigma(config_copy, sigma=0.4):
     from dentalceph.config import load_config
 
-    config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(default=1e-6, per_landmark={"Ar": sigma}))
+    config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(default=1e-6, per_landmark={"Ar": sigma},
+                                                                        source="тест: σ лише в Ar"))
     return load_config(config_copy.root)
 
 
