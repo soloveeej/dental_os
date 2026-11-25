@@ -20,6 +20,7 @@ P3-02).
 from __future__ import annotations
 
 import json
+import re
 import types
 from pathlib import Path
 
@@ -177,8 +178,9 @@ def test_a_confirmed_renumbering_is_applied_journalled_and_reported(tmp_path, ca
     assert "Номери КПКТ не змінено" in (out / "phantom-swap_cbct_report.html").read_text(encoding="utf-8")
     with pytest.raises(SystemExit, match="--by"):
         cli.main(base + ["--out", str(tmp_path / "x"), "--confirm-renumbering", "12:13,13:12"])
-    with pytest.raises(SystemExit, match="merge two teeth"):
+    with pytest.raises(SystemExit, match="merge two teeth") as refused:
         cli.main(base + ["--out", str(tmp_path / "y"), "--confirm-renumbering", "12:13", "--by", "D1"])
+    assert isinstance(refused.value.code, str)       # a message: the process exits with status 1 (recheck N7)
     assert not (tmp_path / "y" / "phantom-swap_cbct_labels_scan_numbering.nii.gz").exists()
     out = tmp_path / "b"
     assert cli.main(base + ["--out", str(out), "--confirm-renumbering", "12:13,13:12", "--by", "D1"]) == 0
@@ -284,6 +286,10 @@ def test_a_document_s_free_text_never_reaches_the_outputs(tmp_path):
     assert scan_document(p)[2] == ["seg_possibly_mirrored"]
     p.write_text(json.dumps({"quality": {"flags": [{"code": "scan_deferred"}]}}), encoding="utf-8")
     assert scan_document(p)[1] == ["dental-seg deferred this scan"]
+    # the units and the scale each refuse a scan not in millimetres (recheck of stages 2-3, N9, mutants D2n, D3n)
+    for mesh in ({"units_detected": "cm", "scale_to_mm": 1.0}, {"units_detected": "mm", "scale_to_mm": 10.0}):
+        p.write_text(json.dumps({"mesh": mesh}), encoding="utf-8")
+        assert any("not in millimetres" in x for x in scan_document(p)[1]), mesh
 
 
 def test_the_vocabulary_is_dental_seg_s(tmp_path):
@@ -422,6 +428,10 @@ def test_a_canal_without_a_side_stays_without_one_and_is_measured_limited(phanto
     measured = [r for r in lower if r["min_root_distance_mm"] is not None]
     assert lower and not any("not_found" in json.dumps(r.get("not_assessed")) for r in lower)
     assert measured and all(r["limited"]["min_root_distance_mm"] == ["dependency:canal_side"] for r in measured)
+    # the implant site of 46: a canal without a side is no canal not found (recheck of stages 2-3, N9, mutant NS6)
+    site = {e["fdi"]: e for e in res["structures"]["implant_sites"] if e.get("status") == "site"}[46]
+    for key in ("crest_to_canal_mm", "available_length_mm"):
+        assert site[key] is None and site["not_assessed"][key] == ["dependency:canal_side"], site
 
 
 # ----------------------------------------------------------------------------------------------
@@ -639,17 +649,22 @@ def test_dental_seg_s_own_mirror_flag_limits_the_jaw(phantom, analysis, tmp_path
 
 def test_a_tooth_on_the_wrong_side_is_not_measured_to_the_canal_of_its_number(phantom, tmp_path):
     """Review S4: 37 and 47 swapped - each sits on the other side, so the canal of its number's side is the far one;
-    those relations are not assessed (dependency:numbering_check), no plain value and no "possible contact"."""
+    those relations are not assessed (dependency:numbering_check), no plain value and no "possible contact".  The
+    impacted 38 numbered 48 (recheck N9, mutant NS4): its eruption record's canal relation too."""
     from dentalct.analysis import analyze_case
 
-    lab = _relabel(phantom.labels, lambda a: np.where(a == 37, 47, np.where(a == 47, 37, a)))
+    swap = {37: 47, 47: 37, 38: 48}
+    lab = _relabel(phantom.labels, lambda a: np.vectorize(lambda v: swap.get(int(v), int(v)), otypes=[a.dtype])(a))
     res = analyze_case(phantom.hu, lab, "phantom:p37", trust_phantom_id=True, log=lambda *a: None)
     named = {c["tooth"] for c in res["qa"]["numbering_checks"] if c["kind"] == "side"}
-    assert {37, 47} <= named
+    assert {37, 47, 48} <= named
     for f in (37, 47):
         r = res["structures"]["sinus_canal"][f]
         assert r["min_root_distance_mm"] is None and r.get("relation") is None and "suspicion" not in r
         assert r["not_assessed"]["min_root_distance_mm"] == ["dependency:numbering_check"]
+    canal48 = res["structures"]["eruption"][48]["canal"]
+    assert canal48["min_root_distance_mm"] is None and "suspicion" not in canal48, canal48
+    assert canal48["not_assessed"]["min_root_distance_mm"] == ["dependency:numbering_check"], canal48
     others = [f for f in res["structures"]["sinus_canal"] if f not in named]
     assert others and all("numbering_check" not in json.dumps(res["structures"]["sinus_canal"][f]) for f in others)
     # the report names the relation that is not assessed in words, never by its key (review minor 7)
@@ -695,6 +710,13 @@ def test_an_implant_site_without_its_canal_has_no_distance_and_no_length(phantom
     assert e["limited_by"] is None
     fl = [x for x in res["flags"] if x["code"] == "structure_not_found" and x["data"]["structure"] == "canal_right"]
     assert fl and 46 in fl[0]["data"]["sites"] and "ділянок імплантації 46" in fl[0]["text"]
+    # the report's row: the distance and the available length both «н/в» - not assessed, never "—" (recheck of
+    # stages 2-3, the cosmetic of S5)
+    from dentalct.report import NA_CELL, build_report
+
+    html = build_report(res, tmp_path / "r.html", figures=False).read_text(encoding="utf-8")
+    row = re.search(r"<tr><td>46</td><td>без зуба</td>.*?</tr>", html)
+    assert row and row.group(0).count(NA_CELL) == 2, row and row.group(0)
 
 
 def test_a_sinus_the_segmentation_did_not_find_flags_the_study(phantom):
@@ -835,3 +857,8 @@ def test_a_reversed_arch_order_limits_its_two_teeth_and_upper_teeth_below_lower_
     assert {"kind": "jaws"} in res2["qa"]["numbering_checks"]
     assert all("qa_limited:numbering_check" in (t.get("limited") or {}).get("numbering", [])
                for t in res2["teeth"].values()) and res2["teeth"]
+    # every tooth was measured to the canal or sinus of the other jaw: none of those relations is assessed (recheck
+    # of stages 2-3, N9, mutant NS3)
+    sc2 = res2["structures"]["sinus_canal"]
+    assert sc2 and all(r.get("min_root_distance_mm") is None and "dependency:numbering_check" in
+                       (r.get("not_assessed") or {}).get("min_root_distance_mm", []) for r in sc2.values()), sc2

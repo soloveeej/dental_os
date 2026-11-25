@@ -92,7 +92,8 @@ def _verdict(obj: dict, key: str, text: dict | None = None) -> str:
         return OFF_CELL
     val = obj.get(key)
     if val is None:
-        return "—"
+        # not assessed - «н/в», with its reason below - is not "no value" (recheck of stages 2-3, cosmetic of S5)
+        return NA_CELL if key in (obj.get("not_assessed") or {}) else "—"
     return _e((text or {}).get(val, val))
 
 
@@ -387,6 +388,10 @@ UNDETERMINED_UK = {
     "the two orientations fit within a crown's own fit": "скан і його дзеркальна копія лягають на КПКТ однаково в "
                                                          "межах власної похибки коронок (майже симетрична дуга)",
     "no crown to compare": "немає коронки, яку можна порівняти зі своєю дзеркальною копією",
+    "the scan and the CBCT hold different teeth on the two sides":
+        "скан і КПКТ мають різні зуби на двох боках дуги — частковий скан або зуб, що є лише в одному з них "
+        "(коронка на імплантаті, поставлена після КПКТ, зуб, якого не знайшла сегментація), може зробити кращою "
+        "будь-яку з двох орієнтацій",
 }
 
 
@@ -414,10 +419,14 @@ def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
         elif h.get("state") == "undetermined":
             doubtful.append(jaw)
             why = str(h.get("why") or "")
+            sets = h.get("tooth_sets") or {}
             # the reason the check gives, never a near-symmetric arch for a copy that did not register (mutant S2c)
             how = UNDETERMINED_UK.get(why) or (
                 "дзеркальну копію скану не вдалося зареєструвати на КПКТ, тож порівняти немає з чим"
                 if why.startswith("the mirrored copy does not register") else "перевірка не дала відповіді")
+            if sets.get("cbct_teeth_the_scan_lacks"):         # which teeth (recheck of stages 2-3, N1)
+                how += " (у скані немає " + ", ".join(str(int(f)) for f in sets["cbct_teeth_the_scan_lacks"]) + \
+                    ", які є на КПКТ, а їхні пари з другого боку в ньому є)"
             H.append(f"<p class='warn'>Не визначено, чи скан {names[jaw]} щелепи не дзеркальний: {how}. Зуби цієї "
                      "щелепи в файлі для планувальника — «обмежено»; перш ніж підтверджувати зміну номерів за цим "
                      "сканом, перевірте його сторону.</p>")
@@ -481,6 +490,13 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     dent = (result.get("qa") or {}).get("dentition")
     H.append(f"<p class='meta'>{_e(orientation_line((result.get('qa') or {}).get('orientation')))} "
              f"{_e(dentition_line(dent))}</p>")
+    ren = ((result.get("provenance") or {}).get("inputs") or {}).get("renumbering")
+    if ren and not fusion:
+        # a map renumbered from the scan earlier, analysed without a scan now (recheck of stages 2-3, N2): its numbers
+        # are the doctor's confirmed change - the fusion section says so when there is a scan
+        H.append("<p class='meta'>Номери зубів КПКТ цієї мапи змінено за сканом раніше — підтвердив лікар (запис — у "
+                 "файлі перенумерації; R-FUS-01, R-REV-04): "
+                 + ", ".join(f"{int(o)} → {int(n)}" for o, n in ren.get("changes") or []) + ".</p>")
     segs = (dent or {}).get("segments") or {}
     if segs:
         H.append("<div class='banner'>Номери зубів квадрантів " + ", ".join(SEGMENT_UK.get(k, k) for k in segs)
