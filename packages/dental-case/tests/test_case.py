@@ -76,3 +76,40 @@ def test_validate_raises_with_every_problem(doc):
     with pytest.raises(case.CaseError) as e:
         case.validate(doc)
     assert len(e.value.problems) >= 1
+
+
+def test_an_output_nobody_derived_is_an_error(doc):
+    """What the platform derives is derived again: an edited output fails even when its form is valid."""
+    available = next(o for o in doc["outputs"] if o["assessment"] == "available")
+    available.update(review="confirmed", validation="validated_clinic", mode="clinical", notices=[])
+    assert "outputs differ from what the results give" in problems_of(doc)
+
+
+def test_a_face_output_made_available_from_a_scan_is_an_error(doc):
+    i = next(i for i, o in enumerate(doc["outputs"]) if o["output_id"] == "face_3d")
+    doc["outputs"][i] = {"output_id": "face_3d", "assessment": "available", "sources": ["dental-seg:1"],
+                         "review": "unreviewed", "validation": "not_validated", "mode": "research",
+                         "module_blocks": [], "platform_blocks": [], "notices": ["not_validated_notice"]}
+    assert "outputs differ from what the results give" in problems_of(doc)
+
+
+def test_a_contradiction_must_cite_accepted_results(doc):
+    doc["contradictions"] = [{"contradiction_id": "c1", "topic": "age", "sources": ["clinical_input", "dental-ct:77"],
+                              "codes": [], "withholds": "numbers", "resolved": False}]
+    assert any("dental-ct:77" in p for p in problems_of(doc))
+
+
+def test_the_validation_list_covers_the_accepted_module_versions(doc):
+    doc["validation"] = []
+    assert "validation does not list exactly the module versions of the accepted results" in problems_of(doc)
+
+
+def test_a_later_version_names_its_previous_one(doc):
+    doc["case_version"] = 5
+    assert "only version 1 names no previous version" in problems_of(doc)
+
+
+def test_a_document_of_other_data_files_must_be_rebuilt(doc):
+    doc["provenance"]["capabilities_sha256"] = "0" * 64
+    assert problems_of(doc) == ["built with another capabilities.yaml: rebuild the case"]
+    assert case.problems(doc, derived=False) == []

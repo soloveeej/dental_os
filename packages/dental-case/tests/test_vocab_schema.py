@@ -35,6 +35,7 @@ def test_vocabularies_equal_the_schema_enums():
     ci = D["clinical_input"]["properties"]
     assert _enum(ci["sex"]) == list(vocab.SEXES)
     assert _enum(D["contradiction"]["properties"]["topic"]) == list(vocab.CONTRADICTION_TOPICS)
+    assert _enum(D["contradiction"]["properties"]["withholds"]) == list(vocab.WITHHOLDS)
     assert _enum(D["provenance"]["properties"]["profile"]) == list(vocab.PROFILES)
     available, not_assessed = D["output"]["oneOf"]
     assert _enum(available["properties"]["notices"]["items"]) == list(vocab.NOTICES)

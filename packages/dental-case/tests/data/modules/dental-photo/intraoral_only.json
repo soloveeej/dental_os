@@ -1826,10 +1826,10 @@
   "template_version": "1.1.0"
  },
  "audit": {
-  "run_id": "9a76bbdc-d0f8-40ef-80cc-4719a6bf72f8",
+  "run_id": "e8bbc901-b2a2-4e7d-8ffc-fdd2981a44b2",
   "started_at": "2090-01-01T09:00:00Z",
   "finished_at": "2090-01-01T09:00:00Z",
-  "duration_ms": 59,
+  "duration_ms": 145,
   "input_image_sha256": [
    "308afcbde14c16b739ce43085b4c1e4cc5a6fc905dc2e940370fdbe8f5b2178d"
   ],

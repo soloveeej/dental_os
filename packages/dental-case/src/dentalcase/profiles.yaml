@@ -8,6 +8,7 @@ profiles:
     meaning: "every module, the owner's clinic, local only (decision Р-3)"
     modules: [dental-seg, dental-ct, dental-ceph, dental-tmj-mri, dental-photo]
     face_scan: true             # only in this profile and only locally (decision Р-6)
+    attachment_kinds: [panoramic, periapical, msct, jaw_tracking, other]
     models: any_registered      # any model recorded in models/registry.yaml
   product:
     meaning: >-
@@ -16,7 +17,10 @@ profiles:
     status: not_assembled       # what goes in is the user's decision; none recorded on 2026-11-25
     modules: []
     face_scan: false            # decision Р-6
-    models: []                  # registry ids, each with `decision: <id of an entry in docs/decisions.md>`
+    attachment_kinds: [panoramic, periapical, msct, jaw_tracking]   # not `other`: content of unknown kind
+    # each entry {id, sha256, decision}: a models/registry.yaml id, its sha256 (a result names its model by it) and
+    # the docs/decisions.md entry of the user's decision; a result of a model not listed here is refused
+    models: []
 # Modules that keep licence bookkeeping aimed at a product, so the user may put them into `product`.
 product_candidates:
   dental-seg: "per-model licence bookkeeping, product vs research weights (docs/architecture.md, Licences)"

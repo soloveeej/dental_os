@@ -6,7 +6,10 @@
 # when it cannot:
 # `no_module` (no module for that data yet), `module_unavailable` (the module cannot do it yet) or
 # `platform_phase` (the platform does it in a later phase). The platform computes nothing itself here: it only
-# says whether a module's result is there and usable, and why not. The words of each output are the glossary
+# says whether a module's result is there and usable, and why not. `available_only_synthetic`: the approved
+# «Сьогодні» column says Н because the module has no model for such data yet, so only its synthetic results
+# (phantoms, examples) are shown; any other result is not assessed (not_available_in_module_version). The tooth
+# numbers of an output with `needs_clinical` are withheld without the declarations; the rest of it is shown. The words of each output are the glossary
 # term with the output's id (`glossary.yaml`; the Ukrainian names are the matrix's own).
 version: 0.1.0
 status: approved
@@ -20,11 +23,13 @@ outputs:
   - id: roots_bone_canal_sinus_airway
     requires: [cbct]
     kinds: [cbct_analysis]
+    available_only_synthetic: true   # approved «Сьогодні»: «Н (немає моделі КПКТ) — лише фантоми»
     needs_clinical: [dentition_stage, age]
     today: "dental-ct has no registered segmentation model (models/registry.yaml): only its phantoms have a segmentation"
   - id: roots_bone_merged_with_crowns
     requires: [intraoral_scan, cbct]
     kinds: [cbct_fusion]
+    available_only_synthetic: true   # approved «Сьогодні»: «Н (те саме)» - no CBCT model
     needs_clinical: [dentition_stage, age]
     platform_phase: 2            # the platform's own checks of the fusion: step 0a requests ЗК-03…ЗК-07, PLT-REG-04
   - id: ceph_profile_measurements
@@ -35,6 +40,7 @@ outputs:
   - id: tmj_disc_soft_tissue
     requires: [tmj_mri]
     kinds: [tmj_findings]
+    available_only_synthetic: true   # approved «Сьогодні»: «Н (немає моделей МРТ)»
     today: "dental-tmj-mri has no image models yet: its findings come only from its synthetic examples"
   - id: smile_face_frontal
     requires: [photo]

@@ -6,12 +6,19 @@ intake does, writes the intake manifest and builds the case document. Nothing in
 
 Phase 1a covers every combination of modalities with the sub-variant rows of the approved matrix (step 0b,
 section 6): one jaw or both; with or without a bite registration (read here as the mandible state of the scans:
-habitual occlusion, or unknown); with or without the clinician's declarations, adult or child; the dental-ct run
-(research mode, the module's default clinical mode, blocked by an unconfirmed orientation, a small field of
-view of one jaw); the cephalogram with or without an age; all photos, only intraoral or only extraoral ones;
-the face-scan states. The variants of brief section 11 that need geometry (a mirrored scan, another patient's
-CBCT, a moved tooth, an extraction between studies, a stale study) come with phase 2, when the platform checks
-geometry (PLT-ID-01, PLT-REG-*).
+habitual occlusion, or unknown); the clinician's declarations (none, an adult, a child, the dentition stage
+without an age); the dental-ct run (research mode, the module's default clinical mode, blocked by an
+unconfirmed orientation, a small field of view of one jaw); the cephalogram with or without an age; all photos,
+only intraoral or only extraoral ones, or none (the photo module's failed result); the face-scan states; and a
+damaged file at intake.
+
+The synthetic adult is one person where the modules state it: 29 years and female, as the photo module's own
+example patient, with the cephalogram measured at 29. Where the modules' own examples come from different
+synthetic people, the case says so and phase 1a does not hide it: the module pseudonyms differ (identity
+cross-checks come with phase 2, PLT-ID-01), and the scan examples do not hold the teeth of the CBCT phantom
+(tooth presence across modalities comes with phase 2). The variants of brief section 11 that need geometry (a
+mirrored scan, another patient's CBCT, a moved tooth, an extraction between studies, a stale study) come with
+phase 2 as well.
 """
 from __future__ import annotations
 
@@ -35,14 +42,18 @@ CT = {"research": ["research/analysis.json", "research/planner.json"],
       "small_field": ["small_field/analysis.json"]}
 CT_WITH_SCAN = ["research/fusion.json", "research/planner_scan_frame.json"]   # the fusion run of the research phantom
 PHOTOS = {"full": "dental-photo/mvp-case-example.json", "intraoral_only": "dental-photo/intraoral_only.json",
-          "extraoral_only": "dental-photo/extraoral_only.json"}
+          "extraoral_only": "dental-photo/extraoral_only.json", "failed": "dental-photo/failed.json"}
 CLINICAL = {
     "none": None,
-    # 30: the age the cephalogram fixture was measured with (`dentalceph phantom --age 30`), so the adult is one person
-    "adult": {"dentition_stage": {"value": "permanent", "declared_by": "clinician"}, "age_years": 30},
-    "child": {"dentition_stage": {"value": "mixed", "declared_by": "clinician"}, "age_years": 10},
+    # 29, female: the photo module's own example patient; the cephalogram fixture is measured at 29 too
+    "adult": {"dentition_stage": {"value": "permanent", "declared_by": "clinician"}, "age_years": 29, "sex": "female"},
+    "child": {"dentition_stage": {"value": "mixed", "declared_by": "clinician"}, "age_years": 10, "sex": "unspecified"},
+    # the dentition stage declared, no age: the numbers stay withheld
+    "stage_only": {"dentition_stage": {"value": "permanent", "declared_by": "clinician"}, "age_years": None,
+                   "sex": "female"},
 }
 VARIANTS = {"jaws": ("both", "upper", "lower"), "bite": (True, False), "clinical": tuple(CLINICAL),
+            "damaged": (False, True),
             "ct": tuple(CT), "ceph": ("adult", "no_age"), "photo": tuple(PHOTOS),
             "face_state": vocab.FACE_SCAN_STATES}
 # a tiny synthetic surface: three vertices, one face (the face-scan package comes with phase 4)
@@ -56,7 +67,7 @@ def all_combinations() -> list[tuple[str, ...]]:
 
 def manifest(modalities, *, jaws: str = "both", bite: bool = True, clinical: str = "adult", ct: str = "research",
              ceph: str = "adult", photo: str = "full", face_state: str = "smile",
-             attachments: tuple[str, ...] = ()) -> tuple[dict, list]:
+             attachments: tuple[str, ...] = (), damaged: bool = False) -> tuple[dict, list]:
     """The intake manifest and the files it needs: [(fixture path or literal text, case path)]."""
     files: list[tuple[str, str]] = []
     studies = []
@@ -97,9 +108,14 @@ def manifest(modalities, *, jaws: str = "both", bite: bool = True, clinical: str
     spec = CLINICAL[clinical]
     clinical_input = None
     if spec is not None:
-        ages = {s["study_key"]: {"value": spec["age_years"], "unit": "years", "declared_by": "clinician"}
-                for s in studies if s["modality"] in ("cbct", "ceph", "intraoral_scan")}
-        clinical_input = {"dentition_stage": spec["dentition_stage"], "age_at_study": ages, "sex": "unspecified"}
+        ages = {} if spec["age_years"] is None else {
+            s["study_key"]: {"value": spec["age_years"], "unit": "years", "declared_by": "clinician"}
+            for s in studies if s["modality"] != "attachment"}
+        clinical_input = {"dentition_stage": spec["dentition_stage"], "age_at_study": ages, "sex": spec["sex"]}
+    if damaged and any(s["results"] for s in studies):
+        # an intake fault, not a module output: the first module file of the case is not readable JSON
+        first = next(s["results"][0]["path"] for s in studies if s["results"])
+        files = [(f if dst != first else "damaged: not a module output\n", dst) for f, dst in files]
     return {"case_id": CASE_ID, "synthetic": True, "studies": studies, "clinical_input": clinical_input}, files
 
 

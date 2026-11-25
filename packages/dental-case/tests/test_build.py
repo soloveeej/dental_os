@@ -46,7 +46,7 @@ def test_a_stored_version_is_never_overwritten(tmp_path):
     kept = tmp_path / "versions" / f"{case.case_sha256(first)}.json"
     kept.parent.mkdir()
     kept.write_text("{}")                               # something else under the old version's name
-    m["clinical_input"]["sex"] = "female"
+    m["clinical_input"]["sex"] = "male"
     with pytest.raises(RuntimeError):
         build.write(tmp_path, build.build(m, tmp_path))
     assert kept.read_text() == "{}"
@@ -107,3 +107,35 @@ def test_the_dates_of_mri_and_photos_are_null_with_their_reason(tmp_path):
     assert reasons["tmj_mri"] == {"reason": "date_not_provided_by_module", "codes": ["tmj_P2-06"]}
     assert reasons["photo"] == {"reason": "date_not_provided_by_module", "codes": ["photo_P2-01"]}
     assert reasons["cbct"]["reason"] == "not_implemented_in_this_version"
+
+
+def test_every_study_without_a_declared_age_has_a_null_with_its_reason(tmp_path):
+    d = _make(tmp_path, ("cbct", "photo"), clinical="stage_only")
+    assert d["clinical_input"]["age_at_study"] == {"cbct": None, "photo": None}
+    assert d["null_reasons"]["/clinical_input/age_at_study/cbct"] == {"reason": "awaiting_clinician"}
+
+
+def test_one_writer_at_a_time(tmp_path):
+    first = _make(tmp_path)
+    (tmp_path / build.LOCK).write_text("")
+    with pytest.raises(FileExistsError):
+        build.write(tmp_path, first)
+    (tmp_path / build.LOCK).unlink()
+    assert build.write(tmp_path, first)["case_version"] == 1
+    assert not (tmp_path / build.LOCK).exists()
+
+
+def test_verify_finds_an_edited_case_document(tmp_path):
+    _make(tmp_path)
+    assert build.verify(tmp_path) == []
+    stored = json.loads((tmp_path / "case.json").read_text())
+    stored["module_results"][0]["review"] = "confirmed"          # edited by hand, not by the module
+    stored["module_results"][0]["source_review_status"] = "reviewed"
+    (tmp_path / "case.json").write_text(json.dumps(stored))
+    assert "module_results" in build.verify(tmp_path)
+
+
+def test_the_product_profile_takes_no_attachment_of_unknown_kind(tmp_path):
+    m = synthetic.lay_out(tmp_path, ("photo",), attachments=("other",))
+    with pytest.raises(build.ManifestError, match="attachment"):
+        build.build(m, tmp_path, profile="product")

@@ -38,6 +38,7 @@ def test_product_holds_nothing_that_may_not_be_in_it():
     for entry in product["models"]:
         # a model enters `product` only with the user's recorded decision naming it (brief, section 10)
         assert entry["id"] in registry, entry
+        assert entry["sha256"] == registry[entry["id"]]["sha256"], entry
         assert registry[entry["id"]]["package"] in product["modules"], entry
         assert f"| {entry['decision']} |" in decisions, entry
 
@@ -60,10 +61,64 @@ def test_the_builder_refuses_what_the_profile_lacks(tmp_path):
 
 
 def test_a_module_in_the_profile_is_read_and_one_outside_is_not(tmp_path, monkeypatch):
+    seg = json.loads((synthetic.FIXTURES / "dental-seg/scan_lower_ortho.json").read_text())
     patched = json.loads(json.dumps(PROFILES))
     patched["profiles"]["product"]["modules"] = ["dental-seg"]
+    patched["profiles"]["product"]["models"] = [{"id": "x", "sha256": seg["provenance"]["model"]["sha256"], "decision": "x"}]
     monkeypatch.setattr(build, "profiles", lambda: patched)
     m = synthetic.lay_out(tmp_path, ("intraoral_scan", "ceph"))
     doc = build.build(m, tmp_path, profile="product")
     accepted = {r["module"]: r["accepted"] for r in doc["module_results"]}
     assert accepted == {"dental-seg": True, "dental-ceph": False}
+
+
+def _patched(monkeypatch, modules, models):
+    patched = json.loads(json.dumps(PROFILES))
+    patched["profiles"]["product"].update(modules=modules, models=models)
+    monkeypatch.setattr(build, "profiles", lambda: patched)
+
+
+def test_a_result_of_a_model_outside_product_is_refused(tmp_path, monkeypatch):
+    """The model a dental-seg document names (provenance.model.sha256) must be one of product's models."""
+    seg = json.loads((synthetic.FIXTURES / "dental-seg/scan_lower_ortho.json").read_text())
+    _patched(monkeypatch, ["dental-seg"], [])
+    m = synthetic.lay_out(tmp_path / "a", ("intraoral_scan",), jaws="lower")
+    r = build.build(m, tmp_path / "a", profile="product")["module_results"][0]
+    assert (r["accepted"], r["rejection"]["code"]) == (False, "model_not_in_profile")
+    _patched(monkeypatch, ["dental-seg"], [{"id": "x", "sha256": seg["provenance"]["model"]["sha256"], "decision": "x"}])
+    m = synthetic.lay_out(tmp_path / "b", ("intraoral_scan",), jaws="lower")
+    assert build.build(m, tmp_path / "b", profile="product")["module_results"][0]["accepted"] is True
+
+
+def test_a_photo_result_of_a_trained_model_is_refused_in_product(tmp_path, monkeypatch):
+    _patched(monkeypatch, ["dental-photo"], [])
+    m = synthetic.lay_out(tmp_path, ("photo",), photo="extraoral_only")
+    r = build.build(m, tmp_path, profile="product")["module_results"][0]
+    runtimes = {c for c in json.dumps(json.loads((synthetic.FIXTURES / "dental-photo/extraoral_only.json")
+                                                 .read_text())["model_versions"]).split('"') if c in ("rules", "onnx")}
+    assert r["accepted"] is (runtimes <= {"rules"})
+
+
+def _with_file(tmp_path, modalities, module_file, edit, **variant):
+    m = synthetic.lay_out(tmp_path, modalities, **variant)
+    p = tmp_path / m["studies"][0]["results"][0]["path"]
+    doc = json.loads((synthetic.FIXTURES / module_file).read_text())
+    edit(doc)
+    p.unlink()
+    p.write_text(json.dumps(doc))
+    return m
+
+
+def test_a_result_whose_model_is_not_recorded_is_refused_in_product(tmp_path, monkeypatch):
+    """dental-ct labels made by a model it does not name, or a dental-seg document without its model."""
+    _patched(monkeypatch, ["dental-ct", "dental-seg"], [])
+
+    def unnamed(d):
+        d["provenance"].update(labels_source="model", model=None)
+    m = _with_file(tmp_path / "ct", ("cbct",), "dental-ct/research/analysis.json", unnamed, ct="clinical_mode")
+    r = build.build(m, tmp_path / "ct", profile="product")["module_results"][0]
+    assert (r["accepted"], r["rejection"]) == (False, {"code": "model_not_in_profile", "codes": ["model=not_recorded"]})
+    m = _with_file(tmp_path / "seg", ("intraoral_scan",), "dental-seg/scan_lower_ortho.json",
+                   lambda d: d["provenance"].update(model=None), jaws="lower")
+    r = build.build(m, tmp_path / "seg", profile="product")["module_results"][0]
+    assert r["accepted"] is False and r["rejection"]["code"] in ("model_not_in_profile", "schema_invalid")

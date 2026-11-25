@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(sys.argv[1])
 P = ROOT / "packages"
 C = {  # control patterns
- "carry": ("yes", "the platform shows this module's result", "PLT-ADP-04: the module's blocks, refusals and flags reach the case and the screen unchanged; a block of the whole result shows none of it (WHOLE_RESULT_BLOCKS); never a missing value read as normal (PLT-H06)", "1a"),
+ "carry": ("yes", "the platform shows this module's result", "PLT-ADP-04: the module's blocks, refusals and flags reach the case and the screen unchanged; a block of the whole result shows none of it (WHOLE_RESULT_BLOCKS); never a missing value read as normal (PLT-H06); on screen with phase 3", "1a, 3"),
  "number": ("yes", "tooth numbers from the module are shown and merged across modalities", "PLT-ADP-04 (module flags carried); numbered outputs only with the clinician's dentition stage and age (needs_clinical); a numbered scan of a child declared mixed or primary is a contradiction (PLT-H12); the tooth correspondence across modalities in phase 2", "1a, 2"),
  "side": ("yes", "sides from several modules meet in one model", "PLT-LAT-01..04 (phase 2, PLT-H02); in 1a every result carries its own side status (laterality.side_confirmed) and an unconfirmed orientation of dental-ct blocks the whole result", "1a, 2"),
  "identity": ("yes", "the platform puts studies of one patient together", "PLT-ID-01 and PLT-H01 (phase 2: cross-checks, pair_inconsistent stops the merge); in 1a identity comes from the manifest only and each result keeps the module's own pseudonym (subject)", "2"),
@@ -35,6 +35,8 @@ C = {  # control patterns
  "patient": ("yes", "the patient mode of the platform", "decision Р-2: the patient sees only own files and the processing state until review; patient mode in phase 7 (PLT-H08)", "7"),
  "mandible": ("yes", "the platform shows one bite", "PLT-H15: the mandible state is a property of each study (1a: mandible_state); occlusion only from a verified habitual occlusion (phase 3)", "1a, 3"),
  "licence": ("yes", "the platform's build profiles", "PLT-PROF-01: the product profile is not assembled until the user decides; a model enters it only with a recorded decision; dental-ceph, dental-tmj-mri and the face scan never (1a, test_profiles)", "1a"),
+ "acquire": ("yes", "the platform says which data are missing", "a missing modality is stated as data missing (`missing=cbct`), never as a request to take a study; whether to irradiate stays the clinician's decision (brief, section 1: decision support only); wording from the approved glossary (PLT-H08)", "1a, 3"),
+ "availability": ("yes", "the platform shows what a module did not deliver", "a module that did not run or failed is not assessed with its reason; nothing is substituted or guessed (PLT-H06, PLT-ADP-01)", "1a"),
  "module": ("no", "inside the module's own processing or development", "none needed from the platform: the module's own control stands; the platform carries any flag the module writes (PLT-ADP-04)", "-"),
 }
 rows = []
@@ -49,8 +51,8 @@ ct = {"H01": "carry", "H02": "carry", "H03": "number", "H04": "side", "H05": "sc
       "H08": "fusion", "H09": "carry", "H10": "carry", "H11": "complete", "H12": "threshold", "H13": "number",
       "H14": "carry", "H15": "bias", "H16": "validation", "H17": "complete", "H18": "carry", "H19": "carry",
       "H20": "complete", "H21": "carry", "H22": "carry", "H23": "carry", "H24": "privacy", "H25": "versions",
-      "H26": "module", "H27": "patient", "H28": "threshold", "H29": "carry", "H30": "versions", "H31": "mode",
-      "H32": "words", "H33": "validation", "H34": "module", "H35": "fusion", "H36": "validation"}
+      "H26": "availability", "H27": "patient", "H28": "threshold", "H29": "carry", "H30": "versions", "H31": "mode",
+      "H32": "words", "H33": "validation", "H34": "acquire", "H35": "fusion", "H36": "validation"}
 for r in csv.DictReader(open(P / "dental-ct/docs/ct-analysis/phase3-hazards.csv", encoding="utf-8-sig")):
     rows.append(("dental-ct", f"ct:{r['id']}", r["hazard"], r["severity"], ct[r["id"]]))
 tmj = {"H1": "carry", "H2": "carry", "H3": "side", "H4": "identity", "H5": "scale", "H6": "privacy", "H7": "complete",
@@ -76,7 +78,8 @@ with open(out, "w", encoding="utf-8", newline="") as f:
         touches, where, control, phase = C[key]
         if i == "tmj:R7":
             control = "PLT-ADP-04 (the module's paediatric mode and blocks carried); the clinician's age declared per study and compared where a module states its own (1a: ceph, dental-ct)"
-        status = "not_applicable" if touches == "no" else ("in_test" if phase == "1a" else "planned")
+        status = ("not_applicable" if touches == "no" else "in_test" if phase == "1a"
+                  else "partly_in_test" if phase.startswith("1a") else "planned")
         w.writerow([src, i, hz, sev, touches, where, control, phase, status])
 print(len(rows), "rows ->", out)
 from collections import Counter

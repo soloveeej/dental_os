@@ -5,8 +5,12 @@
 # and clinical mode, with and without the phantom's record), dental-ct 0.2.0.dev11; the repository test
 # `tests/test_case_contracts.py` runs the module again and checks its outputs against this file.
 version: 0.1.0
-study_kinds: [clinic, phantom, public, unvalidated]
-orientation_statuses: {consistent: true, confirmed: true, unconfirmed: false}   # side trusted? (qa/orientation.py)
+study_kinds: [clinic, phantom, public, unvalidated]          # dentalct/ids.py
+# phase 1a takes synthetic and open data only (brief, rule 9); a clinic study, or a study id of no known form
+# (`unvalidated`), waits for the R-SEC-10 protocol register (decision Г-5, request ЗК-17)
+accepted_study_kinds: [phantom, public]
+orientation_statuses: [consistent, confirmed, unconfirmed]  # dentalct/qa/orientation.py STATUSES
+trusted_orientation_statuses: [consistent, confirmed]       # dentalct/qa/orientation.py unconfirmed()
 formats:
   ct_analysis.v0.2:
     kind: cbct_analysis

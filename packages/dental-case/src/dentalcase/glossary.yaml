@@ -127,3 +127,21 @@ terms:
   - {id: rejection_wrong_module, uk: "файл іншого модуля", en: "a file of another module", meaning: "Why a module file was not accepted", src: proposed}
   - {id: rejection_clinic_study_without_protocol, uk: "дослідження клініки без протоколу", en: "a clinic study without a protocol", meaning: "Why a dental-ct file was not accepted: no R-SEC-10 protocol register (request ЗК-17)", src: proposed}
   - {id: rejection_module_not_in_profile, uk: "модуля немає в цьому профілі", en: "the module is not in this profile", meaning: "Why a module file was not accepted", src: proposed}
+  # --- proposed 2026-11-25 (phase 1a, after the independent review): withheld numbers, refusals, platform codes
+  - {id: numbers_withheld, uk: "номери зубів не показано", en: "tooth numbers withheld", meaning: "Notice: the numbers wait for the clinician's declarations or a decision on a contradiction", src: proposed}
+  - {id: withholds_numbers, uk: "номери зубів", en: "the tooth numbers", meaning: "What an unresolved contradiction withholds", src: proposed}
+  - {id: withholds_result, uk: "увесь результат", en: "the whole result", meaning: "What an unresolved contradiction withholds", src: proposed}
+  - {id: rejection_identifier_suspect, uk: "у файлі ідентифікатор, схожий на справжній", en: "the file holds an identifier that may be real", meaning: "Why a module file was not accepted (privacy rule)", src: proposed}
+  - {id: rejection_model_not_in_profile, uk: "моделі немає в цьому профілі", en: "the model is not in this profile", meaning: "Why a module file was not accepted", src: proposed}
+  - {id: code_missing, uk: "бракує дослідження", en: "study missing", meaning: "Platform code", src: proposed}
+  - {id: code_missing_any, uk: "бракує одного з досліджень", en: "one of these studies missing", meaning: "Platform code", src: proposed}
+  - {id: code_planned, uk: "запланований пакет", en: "planned package", meaning: "Platform code", src: proposed}
+  - {id: code_module, uk: "модуль", en: "module", meaning: "Platform code", src: proposed}
+  - {id: code_platform_phase, uk: "фаза платформи", en: "platform phase", meaning: "Platform code", src: proposed}
+  - {id: code_no_result, uk: "немає результату модуля такого виду", en: "no module result of this kind", meaning: "Platform code", src: proposed}
+  - {id: code_synthetic, uk: "синтетичні дані", en: "synthetic data", meaning: "Platform code", src: proposed}
+  - {id: code_no_registered_model, uk: "у модуля немає зареєстрованої моделі", en: "the module has no registered model", meaning: "Platform code", src: proposed}
+  - {id: code_contradiction, uk: "суперечність", en: "contradiction", meaning: "Platform code", src: proposed}
+  - {id: code_clinical_input_dentition_stage, uk: "стадія прикусу від лікаря", en: "dentition stage from the clinician", meaning: "Platform code", src: proposed}
+  - {id: code_clinical_input_age_at_study, uk: "вік від лікаря", en: "age from the clinician", meaning: "Platform code", src: proposed}
+  - {id: code_scan_segmentation, uk: "сегментація скану", en: "scan segmentation", meaning: "Platform code", src: proposed}

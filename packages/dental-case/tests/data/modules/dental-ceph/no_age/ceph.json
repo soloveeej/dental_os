@@ -2,12 +2,12 @@
  "schema_version": "1.21",
  "module": {
   "name": "dental-ceph",
-  "version": "0.11.0.dev21"
+  "version": "0.11.0.dev22"
  },
  "case_id": "SYNTHPT1",
  "study": "ceph",
  "config": {
-  "hash": "a4ce852d37899d1ecb718dd2ce2bd839e6e82c476d7d5eeca1c738e8df792560",
+  "hash": "8d9cec692f48f559fdc79e000dc67463954323ab9f00f9e495fa4f4669a932fb",
   "report": "mvp",
   "norm_set": "classic"
  },
@@ -86,7 +86,7 @@
  "fop_variant": "PM1",
  "fop_teeth": null,
  "versions": {
-  "code": "0.11.0.dev21",
+  "code": "0.11.0.dev22",
   "output_schema": "1.21",
   "input_format": "1.0",
   "landmarks": "1.0",
@@ -104,16 +104,16 @@
   },
   "report": "1.0",
   "norms": {
-   "classic": "1.1"
+   "classic": "1.2"
   },
   "rules": {
    "interpretation": "1.0",
    "planner_limits": "1.0"
   },
-  "geometry": "1.14",
-  "uncertainty": "1.5",
+  "geometry": "1.15",
+  "uncertainty": "1.6",
   "model": null,
-  "config_hash": "a4ce852d37899d1ecb718dd2ce2bd839e6e82c476d7d5eeca1c738e8df792560"
+  "config_hash": "8d9cec692f48f559fdc79e000dc67463954323ab9f00f9e495fa4f4669a932fb"
  },
  "landmarks": {
   "S": {
@@ -1492,6 +1492,7 @@
     "set": "classic",
     "selection": "selected",
     "source": "Jacobson 1976",
+    "verify": true,
     "decided": "2026-10-30",
     "entry": {
      "mean": 82.0,
@@ -1610,6 +1611,7 @@
     "set": "classic",
     "selection": "selected",
     "source": "Jacobson 1976",
+    "verify": true,
     "decided": "2026-10-30",
     "entry": {
      "mean": 2.0,
@@ -1677,6 +1679,7 @@
     "selection": "needs_sex",
     "source": "Jacobson 1976; середні — також Jacobson 1975",
     "population_uk": "21 чоловік і 25 жінок з відмінною оклюзією (Jacobson 1975, за PubMed — з повідомлення лікаря 30.10)",
+    "verify": true,
     "decided": "2026-10-30",
     "magnification": "unknown",
     "entry": null,
@@ -1733,8 +1736,8 @@
      }
     ],
     "range95": [
-     -4.030158265214744,
-     1.6209399037547552
+     -4.0567874864045255,
+     1.729750639331404
     ],
     "range95_reason": null,
     "reason": null
@@ -1774,6 +1777,7 @@
     "set": "classic",
     "selection": "selected",
     "source": "Jacobson 1976 (значення Steiner)",
+    "verify": true,
     "decided": "2026-10-30",
     "entry": {
      "mean": 32.0,
@@ -1887,8 +1891,8 @@
      }
     ],
     "range95": [
-     21.831547284434656,
-     28.15401586749849
+     21.748500264156856,
+     28.01347777839364
     ],
     "range95_reason": null,
     "reason": null
@@ -2743,8 +2747,8 @@
      }
     ],
     "range95": [
-     86.84598413250154,
-     93.16845271556537
+     86.9865222216064,
+     93.25149973584318
     ],
     "range95_reason": null,
     "reason": null
@@ -2983,8 +2987,8 @@
      }
     ],
     "range95": [
-     2.3044282872058943,
-     2.658696320453858
+     2.29713607445909,
+     2.6602511786752645
     ],
     "range95_reason": null,
     "reason": null
@@ -3097,8 +3101,8 @@
      }
     ],
     "range95": [
-     2.330522210750483,
-     2.681344813348965
+     2.328746211788231,
+     2.6875947936191396
     ],
     "range95_reason": null,
     "reason": null
@@ -3757,8 +3761,8 @@
      }
     ],
     "range95": [
-     10.676753529856214,
-     18.763303614857602
+     10.521112476756162,
+     18.801556471560474
     ],
     "range95_reason": null,
     "reason": null
@@ -3858,8 +3862,8 @@
      }
     ],
     "range95": [
-     3.6767535298562137,
-     11.7633036148576
+     3.521112476756162,
+     11.801556471560474
     ],
     "range95_reason": null,
     "reason": null
@@ -3959,8 +3963,8 @@
      }
     ],
     "range95": [
-     2.553450815780806,
-     10.640000900782166
+     2.397809762680726,
+     10.678253757485038
     ],
     "range95_reason": null,
     "reason": null
@@ -4099,8 +4103,8 @@
      }
     ],
     "range95": [
-     11.38618306819989,
-     22.5404069607326
+     11.396675219672147,
+     22.516857890940752
     ],
     "range95_reason": null,
     "reason": null
@@ -4200,8 +4204,8 @@
      }
     ],
     "range95": [
-     23.67675352985622,
-     31.763303614857612
+     23.521112476756155,
+     31.801556471560474
     ],
     "range95_reason": null,
     "reason": null
@@ -4301,8 +4305,8 @@
      }
     ],
     "range95": [
-     13.23669638514242,
-     21.323246470143797
+     13.198443528439551,
+     21.478887523243873
     ],
     "range95_reason": null,
     "reason": null
@@ -4574,7 +4578,7 @@
  "uncertainty": {
   "method": "monte_carlo",
   "samples": 1000,
-  "seed": 272533885542416,
+  "seed": 158964515843159,
   "estimated": false,
   "units": "mm",
   "rough_scale": null,
@@ -4636,7 +4640,7 @@
   "single_contour_range": {
    "method": "monte_carlo_mixture_only",
    "samples": 1000,
-   "seed": 272533885542416,
+   "seed": 158964515843159,
    "points": [
     "LPM",
     "MT",

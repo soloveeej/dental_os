@@ -1,0 +1,1509 @@
+{
+ "schema_version": "1.1.0",
+ "analysis_id": "29087e77-a936-5631-b5ed-cad73b38fad4",
+ "revision": 1,
+ "case_id": "SYNTHPT1",
+ "timepoint": {
+  "kind": "initial",
+  "index": 0,
+  "scan_visit": 1,
+  "days_from_first_scan": 0
+ },
+ "created_at": "2090-01-01T09:00:00Z",
+ "status": "failed",
+ "pipeline_version": "0.2.0-mvp",
+ "model_versions": [
+  {
+   "component": "parity_case_level",
+   "name": "parity_evidence_fusion",
+   "version": "1.0.0",
+   "runtime": "rules"
+  },
+  {
+   "component": "frontal_parameters",
+   "name": "frontal_rules_mc",
+   "version": "1.0.0",
+   "runtime": "rules"
+  },
+  {
+   "component": "quality_control",
+   "name": "qc_rules",
+   "version": "1",
+   "runtime": "rules"
+  }
+ ],
+ "patient_context": {
+  "sex": "unspecified",
+  "dentition": "unknown",
+  "has_stl": false,
+  "has_cbct": false,
+  "scan_refs": null,
+  "aesthetic_priorities": [],
+  "norm_profile_id": "adult_eu_v1"
+ },
+ "conventions": {
+  "tooth_numbering": "FDI",
+  "image_origin": "top_left_px",
+  "lateral_sign": "positive_toward_patient_right",
+  "patient_frame": "RAS",
+  "frontal_display": "patient_right_on_image_left",
+  "occlusal_upper": "incisors_top",
+  "occlusal_lower": "incisors_bottom",
+  "sagittal_sign": "positive_anterior",
+  "vertical_sign": "positive_superior",
+  "angle_sign": "right_hand_about_patient_ras_axes"
+ },
+ "images": [],
+ "protocol": {
+  "protocol_id": "aao_abo_standard_v1",
+  "slots": [
+   {
+    "slot": "eo_frontal_rest",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "eo_frontal_lips_apart",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "eo_frontal_smile",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "eo_profile_rest:right",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "io_frontal_occlusion",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "io_buccal:right",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "io_buccal:left",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "io_occlusal:upper",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "io_occlusal:lower",
+    "required": true,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "eo_smile_closeup",
+    "required": false,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "eo_oblique_smile:right",
+    "required": false,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "eo_oblique_smile:left",
+    "required": false,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "eo_profile_smile:right",
+    "required": false,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "io_frontal_open",
+    "required": false,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "io_overjet:right",
+    "required": false,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   },
+   {
+    "slot": "io_overjet:left",
+    "required": false,
+    "status": "missing",
+    "image_ids": [],
+    "selected_image_id": null
+   }
+  ],
+  "missing": [
+   "eo_frontal_rest",
+   "eo_frontal_lips_apart",
+   "eo_frontal_smile",
+   "eo_profile_rest:right",
+   "io_frontal_occlusion",
+   "io_buccal:right",
+   "io_buccal:left",
+   "io_occlusal:upper",
+   "io_occlusal:lower"
+  ],
+  "extra_image_ids": [],
+  "complete": false
+ },
+ "calibrations": [],
+ "registrations": [],
+ "parameters": [
+  {
+   "parameter_id": "p_smile_midline_upper_to_facial_offset",
+   "key": "smile.midline.upper_to_facial_offset",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "midline_offset_chin_free_line",
+    "version": "1.1.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "johnston_1999",
+    "verified": false,
+    "note_key": "norm.midline.perception",
+    "low": -2.0,
+    "high": 2.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Верхня зубна середня лінія: не визначено — немає потрібного виду (—); um_inc до лінії g–n′s–sn (без підборіддя) вздовж лінії зіниць.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_midline_lower_to_facial_offset",
+   "key": "smile.midline.lower_to_facial_offset",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "indicative",
+   "method": {
+    "id": "lower_midline_offset_chin_free_line",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Нижня зубна середня лінія: не визначено — немає потрібного виду (—); lm_inc до лінії g–n′s–sn вздовж лінії зіниць.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_occlusion_midline_lower_to_upper_offset",
+   "key": "occlusion.midline.lower_to_upper_offset",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "lower_to_upper_midline_io",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Нижня зубна середня лінія: не визначено — немає потрібного виду (—); lm_inc відносно um_inc на IO-фронтальному в оклюзії.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_midline_angulation",
+   "key": "smile.midline.angulation",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "deg",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "midline_angulation",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Нахил зубної середньої лінії: не визначено — немає потрібного виду (—); кут um_pap→um_inc до лицевої середньої лінії.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_occlusal_cant_interpupillary",
+   "key": "smile.occlusal_cant.interpupillary",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "deg",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "occlusal_cant_interpupillary",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "deg",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "padwa_1997",
+    "verified": false,
+    "note_key": "norm.cant.perception",
+    "low": -4.0,
+    "high": 4.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Нахил оклюзійної площини (cant): не визначено — немає потрібного виду (—); лінія вершин ікол ie_13–ie_23 до лінії зіниць.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_commissure_cant",
+   "key": "smile.commissure_cant",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "deg",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "commissure_cant_interpupillary",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Нахил лінії комісур: не визначено — немає потрібного виду (—); лінія комісур ch_r–ch_l до лінії зіниць.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_rest_incisor_display",
+   "key": "rest.incisor_display",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "incisor_display_rest",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "bergman_1999",
+    "verified": false,
+    "note_key": "norm.incisor_display.age_sex",
+    "low": 1.0,
+    "high": 5.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Експозиція різців у спокої: не визначено — немає потрібного виду (—); stms → ie_11/ie_21 перпендикулярно до лінії зіниць.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_incisor_display_ratio",
+   "key": "smile.incisor_display_ratio",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "incisor_display_smile_ratio",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "ratio",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "tjan_1984",
+    "verified": false,
+    "note_key": null,
+    "low": 0.75,
+    "high": 1.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Експозиція різців при посмішці: не визначено — немає потрібного виду (—); видима висота коронок 11/21 / повна висота.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_lip_line",
+   "key": "smile.lip_line",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "category",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "lip_line_tjan",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Лінія посмішки: не визначено — немає потрібного виду (—); категорія за Tjan 1984 з ясенної експозиції і частки коронки.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_gingival_display_13",
+   "key": "smile.gingival_display",
+   "laterality": "right",
+   "fdi": 13,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "gingival_display_lip_to_zenith",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "statpearls_gingival_display",
+    "verified": false,
+    "note_key": "norm.gingival_display.author_dependent",
+    "low": 1.0,
+    "high": 2.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Ясенна експозиція 13: не визначено — немає потрібного виду (—); нижній край верхньої губи → ясенний зеніт.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_gingival_display_12",
+   "key": "smile.gingival_display",
+   "laterality": "right",
+   "fdi": 12,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "gingival_display_lip_to_zenith",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "statpearls_gingival_display",
+    "verified": false,
+    "note_key": "norm.gingival_display.author_dependent",
+    "low": 1.0,
+    "high": 2.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Ясенна експозиція 12: не визначено — немає потрібного виду (—); нижній край верхньої губи → ясенний зеніт.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_gingival_display_11",
+   "key": "smile.gingival_display",
+   "laterality": "right",
+   "fdi": 11,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "gingival_display_lip_to_zenith",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "statpearls_gingival_display",
+    "verified": false,
+    "note_key": "norm.gingival_display.author_dependent",
+    "low": 1.0,
+    "high": 2.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Ясенна експозиція 11: не визначено — немає потрібного виду (—); нижній край верхньої губи → ясенний зеніт.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_gingival_display_21",
+   "key": "smile.gingival_display",
+   "laterality": "left",
+   "fdi": 21,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "gingival_display_lip_to_zenith",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "statpearls_gingival_display",
+    "verified": false,
+    "note_key": "norm.gingival_display.author_dependent",
+    "low": 1.0,
+    "high": 2.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Ясенна експозиція 21: не визначено — немає потрібного виду (—); нижній край верхньої губи → ясенний зеніт.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_gingival_display_22",
+   "key": "smile.gingival_display",
+   "laterality": "left",
+   "fdi": 22,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "gingival_display_lip_to_zenith",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "statpearls_gingival_display",
+    "verified": false,
+    "note_key": "norm.gingival_display.author_dependent",
+    "low": 1.0,
+    "high": 2.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Ясенна експозиція 22: не визначено — немає потрібного виду (—); нижній край верхньої губи → ясенний зеніт.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_gingival_display_23",
+   "key": "smile.gingival_display",
+   "laterality": "left",
+   "fdi": 23,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "gingival_display_lip_to_zenith",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "statpearls_gingival_display",
+    "verified": false,
+    "note_key": "norm.gingival_display.author_dependent",
+    "low": 1.0,
+    "high": 2.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Ясенна експозиція 23: не визначено — немає потрібного виду (—); нижній край верхньої губи → ясенний зеніт.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_arc",
+   "key": "smile.arc",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "category",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "smile_arc_sag_ratio",
+    "version": "1.1.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "categorical",
+    "unit": "category",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "sarver_2001",
+    "verified": false,
+    "note_key": null,
+    "categories": [
+     "consonant"
+    ]
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Дуга посмішки: не визначено — немає потрібного виду (—); провиси країв 11/21 і нижньої губи відносно ліній під іклами.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_arc_sag_ratio",
+   "key": "smile.arc.sag_ratio",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "smile_arc_sag_ratio",
+    "version": "1.1.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Відношення провисів дуги посмішки: не визначено — немає потрібного виду (—); провиси країв 11/21 і нижньої губи відносно ліній під іклами.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_smile_incisal_lower_lip_contact",
+   "key": "smile.incisal_lower_lip_contact",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "category",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "incisal_lower_lip_contact",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Різцевий край і нижня губа: не визначено — немає потрібного виду (—); різцевий край 11/21 → верхній край нижньої губи.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_face_thirds",
+   "key": "face.thirds",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "indicative",
+   "method": {
+    "id": "facial_thirds",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Верхня до середньої третини обличчя: не визначено — немає потрібного виду (—); tr–g : g–sn.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_face_middle_to_lower_third",
+   "key": "face.middle_to_lower_third",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "middle_to_lower_third",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Середня до нижньої третини обличчя: не визначено — немає потрібного виду (—); g–sn : sn–me′.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_face_lower_third_proportion",
+   "key": "face.lower_third_proportion",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "reliable",
+   "method": {
+    "id": "lower_third_proportion",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Пропорція нижньої третини: не визначено — немає потрібного виду (—); sn–stms : stmi–me′.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_face_symmetry_index",
+   "key": "face.symmetry_index",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "indicative",
+   "method": {
+    "id": "facial_symmetry_index",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Індекс асиметрії обличчя: не визначено — немає потрібного виду (—); віддзеркалені пари ex, en, al, ch, go′ відносно лицевої лінії.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_face_chin_deviation",
+   "key": "face.chin_deviation",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "indicative",
+   "method": {
+    "id": "chin_deviation_chin_free_line",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": null,
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Відхилення підборіддя: не визначено — немає потрібного виду (—); pog′ до лінії g–n′s–sn вздовж лінії зіниць.",
+   "side_dependent": true,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_rest_upper_lip_length",
+   "key": "rest.upper_lip_length",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "indicative",
+   "method": {
+    "id": "upper_lip_length",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "arnett_bergman_1993",
+    "verified": false,
+    "note_key": null,
+    "low": 19.0,
+    "high": 22.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Довжина верхньої губи: не визначено — немає потрібного виду (—); sn–stms.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  },
+  {
+   "parameter_id": "p_rest_interlabial_gap",
+   "key": "rest.interlabial_gap",
+   "laterality": "none",
+   "fdi": null,
+   "status": "undetermined",
+   "value": null,
+   "unit": "ratio",
+   "value_px": null,
+   "value_ci95": null,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "reliability_class": "indicative",
+   "method": {
+    "id": "interlabial_gap",
+    "version": "1.0.0"
+   },
+   "calibration_id": null,
+   "evidence": {
+    "landmarks": [],
+    "segments": [],
+    "parameters": []
+   },
+   "source_image_ids": [],
+   "norm_range": {
+    "kind": "interval",
+    "unit": "mm",
+    "norm_profile_id": "adult_eu_v1",
+    "source_id": "arnett_bergman_1993",
+    "verified": false,
+    "note_key": null,
+    "low": 1.0,
+    "high": 5.0
+   },
+   "flag": "not_evaluated",
+   "undetermined_reason": "VIEW_MISSING",
+   "display_text": "Міжгубна щілина у спокої: не визначено — немає потрібного виду (—); stms–stmi.",
+   "side_dependent": false,
+   "calibration_required": false,
+   "overridden_by": null
+  }
+ ],
+ "planner_inputs": [
+  {
+   "key": "target.upper_midline_shift",
+   "role": "target",
+   "parameter_id": "p_smile_midline_upper_to_facial_offset",
+   "semantics": "measured_deviation",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": null,
+   "laterality": "none",
+   "frame": "patient_ras",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING",
+    "NORM_NOT_VERIFIED"
+   ]
+  },
+  {
+   "key": "info.lower_midline_to_facial",
+   "role": "info",
+   "parameter_id": "p_smile_midline_lower_to_facial_offset",
+   "semantics": "measured_deviation",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": null,
+   "laterality": "none",
+   "frame": "patient_ras",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "target.lower_midline_shift",
+   "role": "target",
+   "parameter_id": "p_occlusion_midline_lower_to_upper_offset",
+   "semantics": "measured_deviation",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": null,
+   "laterality": "none",
+   "frame": "patient_ras",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "constraint.occlusal_cant",
+   "role": "constraint",
+   "parameter_id": "p_smile_occlusal_cant_interpupillary",
+   "semantics": "measured_value",
+   "value": null,
+   "unit": "deg",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": null,
+   "laterality": "none",
+   "frame": "patient_ras",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "target.incisal_edge_vertical",
+   "role": "target",
+   "parameter_id": "p_rest_incisor_display",
+   "semantics": "measured_value",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": null,
+   "laterality": "none",
+   "frame": "none",
+   "side_dependent": false,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING",
+    "NORM_NOT_VERIFIED"
+   ]
+  },
+  {
+   "key": "constraint.gingival_display",
+   "role": "constraint",
+   "parameter_id": "p_smile_gingival_display_13",
+   "semantics": "measured_value",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": 13,
+   "laterality": "right",
+   "frame": "none",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "constraint.gingival_display",
+   "role": "constraint",
+   "parameter_id": "p_smile_gingival_display_12",
+   "semantics": "measured_value",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": 12,
+   "laterality": "right",
+   "frame": "none",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "constraint.gingival_display",
+   "role": "constraint",
+   "parameter_id": "p_smile_gingival_display_11",
+   "semantics": "measured_value",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": 11,
+   "laterality": "right",
+   "frame": "none",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "constraint.gingival_display",
+   "role": "constraint",
+   "parameter_id": "p_smile_gingival_display_21",
+   "semantics": "measured_value",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": 21,
+   "laterality": "left",
+   "frame": "none",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "constraint.gingival_display",
+   "role": "constraint",
+   "parameter_id": "p_smile_gingival_display_22",
+   "semantics": "measured_value",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": 22,
+   "laterality": "left",
+   "frame": "none",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "constraint.gingival_display",
+   "role": "constraint",
+   "parameter_id": "p_smile_gingival_display_23",
+   "semantics": "measured_value",
+   "value": null,
+   "unit": "ratio",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": 23,
+   "laterality": "left",
+   "frame": "none",
+   "side_dependent": true,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING"
+   ]
+  },
+  {
+   "key": "target.smile_arc",
+   "role": "target",
+   "parameter_id": "p_smile_arc",
+   "semantics": "measured_category",
+   "value": null,
+   "unit": "category",
+   "value_ci95": null,
+   "calibration_id": null,
+   "fdi": null,
+   "laterality": "none",
+   "frame": "none",
+   "side_dependent": false,
+   "confidence": 0.0,
+   "value_source": "computed",
+   "usable": false,
+   "blocking_reasons": [
+    "VIEW_MISSING",
+    "NORM_NOT_VERIFIED"
+   ]
+  }
+ ],
+ "warnings": [
+  {
+   "code": "PROTOCOL_INCOMPLETE",
+   "severity": "warning",
+   "message_key": "warn.protocol_incomplete",
+   "text": "Бракує 9 обов'язкових видів: анфас у спокої, анфас, губи розімкнені, анфас з посмішкою, профіль у спокої справа, IO-фронтальний в оклюзії, бічний справа, бічний зліва, оклюзійний верхній, оклюзійний нижній.",
+   "image_ids": [],
+   "parameter_ids": []
+  }
+ ],
+ "contradictions": [],
+ "needs_review": {
+  "required": true,
+  "reasons": [
+   {
+    "code": "NORM_NOT_VERIFIED",
+    "image_id": null,
+    "parameter_id": "p_smile_midline_upper_to_facial_offset",
+    "text": "Норму для «Верхня зубна середня лінія» ще не звірено лікарем."
+   },
+   {
+    "code": "NORM_NOT_VERIFIED",
+    "image_id": null,
+    "parameter_id": "p_rest_incisor_display",
+    "text": "Норму для «Експозиція різців у спокої» ще не звірено лікарем."
+   },
+   {
+    "code": "NORM_NOT_VERIFIED",
+    "image_id": null,
+    "parameter_id": "p_smile_arc",
+    "text": "Норму для «Дуга посмішки» ще не звірено лікарем."
+   }
+  ]
+ },
+ "doctor_review": {
+  "status": "pending",
+  "overrides": [],
+  "who": null,
+  "when": null,
+  "comment": null
+ },
+ "overlays": [],
+ "summary": {
+  "language": "uk",
+  "text": "Верхня зубна середня лінія: не визначено — немає потрібного виду (—). Нижня зубна середня лінія: не визначено — немає потрібного виду (—). Нижня зубна середня лінія: не визначено — немає потрібного виду (—). Нахил оклюзійної площини (cant): не визначено — немає потрібного виду (—). Експозиція різців у спокої: не визначено — немає потрібного виду (—). Ясенна експозиція 13: не визначено — немає потрібного виду (—). Ясенна експозиція 12: не визначено — немає потрібного виду (—). Ясенна експозиція 11: не визначено — немає потрібного виду (—). Ясенна експозиція 21: не визначено — немає потрібного виду (—). Ясенна експозиція 22: не визначено — немає потрібного виду (—). Ясенна експозиція 23: не визначено — немає потрібного виду (—). Дуга посмішки: не визначено — немає потрібного виду (—).",
+  "sentences": [
+   {
+    "text": "Верхня зубна середня лінія: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_midline_upper_to_facial_offset"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Нижня зубна середня лінія: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_midline_lower_to_facial_offset"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Нижня зубна середня лінія: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_occlusion_midline_lower_to_upper_offset"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Нахил оклюзійної площини (cant): не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_occlusal_cant_interpupillary"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Експозиція різців у спокої: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_rest_incisor_display"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Ясенна експозиція 13: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_gingival_display_13"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Ясенна експозиція 12: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_gingival_display_12"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Ясенна експозиція 11: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_gingival_display_11"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Ясенна експозиція 21: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_gingival_display_21"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Ясенна експозиція 22: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_gingival_display_22"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Ясенна експозиція 23: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_gingival_display_23"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   },
+   {
+    "text": "Дуга посмішки: не визначено — немає потрібного виду (—).",
+    "parameter_ids": [
+     "p_smile_arc"
+    ],
+    "image_ids": [],
+    "overlay_ids": []
+   }
+  ],
+  "generator": "template",
+  "template_version": "1.1.0"
+ },
+ "audit": {
+  "run_id": "1f0ee9e1-e1d1-4636-9cc2-cc6bf6a7f9a5",
+  "started_at": "2090-01-01T09:00:00Z",
+  "finished_at": "2090-01-01T09:00:00Z",
+  "duration_ms": 1,
+  "input_image_sha256": [],
+  "config_sha256": "c379d6d2730711f8274d0ab4c1336f48253a6fed1225e46d6435aab8df5e66cd",
+  "code_version": "0.2.0"
+ }
+}

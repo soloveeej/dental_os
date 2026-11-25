@@ -34,7 +34,9 @@ BIN = Path(sys.executable).parent
 PATIENT = "SYNTHPT1"          # the synthetic patient's pseudonym where a module takes one (8 capitals/digits)
 # dental-photo lives outside the workspace (Python >= 3.12): its own environment, made as CLAUDE.md rule 9 says
 PHOTO_PY = ROOT / "packages" / "dental-photo" / ".venv" / "bin" / "python"
-PHOTO_VARIANTS = {"intraoral_only": ("img_io",), "extraoral_only": ("img_smile", "img_apart", "img_rest")}
+# `failed`: no photo at all - the module writes a failed result, its own refusal
+PHOTO_VARIANTS = {"intraoral_only": ("img_io",), "extraoral_only": ("img_smile", "img_apart", "img_rest"),
+                  "failed": ()}
 PHOTO_SCRIPT = """
 import json, sys
 from datetime import datetime, timezone
@@ -220,7 +222,8 @@ def generate(out: Path, everything: bool = False, photo: bool = True) -> list[di
             photo_variants(made, work)
         seg_from_phantom(made, ct, work)
         ceph = work / "ceph"
-        for variant, extra in (("adult", ["--age", "30"]), ("no_age", []), ("profile_left", ["--age", "30", "--mirrored"])):
+        # 29: the age of the photo module's own example patient, so that the synthetic adult is one person
+        for variant, extra in (("adult", ["--age", "29"]), ("no_age", []), ("profile_left", ["--age", "29", "--mirrored"])):
             lm = ceph / variant / f"{PATIENT}_ceph_landmarks.json"
             run("dentalceph", "phantom", "--out", str(lm), "--case-id", PATIENT, "--pairs", *extra)
             run("dentalceph", "measure", str(lm), "--out", str(ceph / variant))

@@ -41,3 +41,18 @@ def test_the_package_writes_no_logs_and_prints_nothing():
                 if "logging" in names:
                     offenders.append(f"{p.name}:{node.lineno} logging")
     assert offenders == []
+
+
+def test_a_module_identifier_that_is_not_a_pseudonym_never_reaches_the_case(tmp_path):
+    """A cephalogram whose case id is eight digits (the form of a card number) is refused; the value is nowhere."""
+    from dentalcase import build, synthetic
+
+    m = synthetic.lay_out(tmp_path, ("ceph",))
+    p = tmp_path / m["studies"][0]["results"][0]["path"]
+    doc = json.loads(p.read_text())
+    doc["case_id"] = "12345678"
+    p.unlink()
+    p.write_text(json.dumps(doc))
+    built = build.build(m, tmp_path)
+    assert built["module_results"][0]["rejection"]["code"] == "identifier_suspect"
+    assert "12345678" not in json.dumps(built)

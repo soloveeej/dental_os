@@ -46,6 +46,8 @@ def test_every_value_the_platform_shows_has_a_glossary_term():
     missing += [f"output: {row['id']}" for row in capabilities.matrix()["outputs"] if row["id"] not in terms]
     if "attachment" not in terms:
         missing.append("modality: attachment")
+    missing += [f"platform code: {c}" for c in capabilities.PLATFORM_CODES
+                if "code_" + c.replace(".", "_") not in terms]
     assert missing == []
 
 

@@ -102,28 +102,35 @@
   {
    "module": "dental-photo",
    "file": "dental-photo/intraoral_only.json",
-   "sha256": "446d0194001aeccb76303d07a8d73ced6074b5f6e0d4aa84c3835f9d5accd708",
+   "sha256": "063a3edc94adb225481a112fc9efede5bb4a710da88aa32e3d8b563dbb938416",
    "how": "photoanalysis run_case on photoanalysis.testing.synthetic_case with the photos img_io",
    "variant": "intraoral only"
   },
   {
    "module": "dental-photo",
    "file": "dental-photo/extraoral_only.json",
-   "sha256": "5ebc3f2b5e56332db6a6debb046d07eab74f928c44528c217ce4061dc5774dd6",
+   "sha256": "a8f8b12e14d0b8f294c9244a64038bf4af620783d365824aea9d980b143d3ca9",
    "how": "photoanalysis run_case on photoanalysis.testing.synthetic_case with the photos img_smile+img_apart+img_rest",
    "variant": "extraoral only"
   },
   {
+   "module": "dental-photo",
+   "file": "dental-photo/failed.json",
+   "sha256": "50cd2507fdf060c6bf5753c86ddc3327c3fcc01bdfc27950e77da406ad508984",
+   "how": "photoanalysis run_case on photoanalysis.testing.synthetic_case with the photos ",
+   "variant": "failed"
+  },
+  {
    "module": "dental-ceph",
    "file": "dental-ceph/adult/ceph.json",
-   "sha256": "0b3dd477c932feb7fb69dbcb2dbf1c3a900c10329c186f921c60fed9077e8ea2",
-   "how": "dentalceph phantom --pairs --age 30; dentalceph measure",
+   "sha256": "79613e8fc60ed67244cb3d69e8737ac483532290e52ed606d2a55e28d00d4b9e",
+   "how": "dentalceph phantom --pairs --age 29; dentalceph measure",
    "variant": "adult"
   },
   {
    "module": "dental-ceph",
    "file": "dental-ceph/no_age/ceph.json",
-   "sha256": "812fc59b70878a9f2a9cf991c547ab8a97a6a0551bec5ff07e101b504a589f0d",
+   "sha256": "380d21c4985fca60c5cdbb8e11d3389fc00dcc076acbfe00b871ef8889a52d3d",
    "how": "dentalceph phantom --pairs ; dentalceph measure",
    "variant": "no_age"
   }

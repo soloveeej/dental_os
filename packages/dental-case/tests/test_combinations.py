@@ -2,12 +2,14 @@
 
 The 63 non-empty combinations of the six modalities, each with every value of the sub-variant rows that apply
 to its modalities (synthetic.VARIANTS: jaws and bite registration of the scans, the dental-ct run, the
-cephalogram's age, the photo sets, the face-scan state) and the three states of the clinician's declarations.
-On every case the invariants below hold.
+cephalogram's age, the photo sets, the face-scan state) and the four states of the clinician's declarations;
+then each combination once more with a damaged file at intake. On every case the invariants of `check` hold.
 """
 from __future__ import annotations
 
 import itertools
+import json
+import re
 import shutil
 
 from dentalcase import capabilities, case, synthetic
@@ -21,10 +23,16 @@ DIMENSIONS = {"intraoral_scan": [{"jaws": "both", "bite": True}, {"jaws": "both"
               "tmj_mri": [{}],
               "photo": [{"photo": v} for v in synthetic.VARIANTS["photo"]],
               "face_scan": [{"face_state": v} for v in synthetic.VARIANTS["face_state"]]}
-WHOLE = capabilities.WHOLE_RESULT_BLOCKS
 NUMBERED = {r["id"] for r in capabilities.matrix()["outputs"] if r.get("needs_clinical")}
-FIXTURE_NAMES = {e["file"].rsplit("/", 1)[1] for e in
-                 __import__("json").loads((MODULE_FIXTURES / "fixtures.json").read_text())["files"]}
+FIXTURE_NAMES = {e["file"].rsplit("/", 1)[1]
+                 for e in json.loads((MODULE_FIXTURES / "fixtures.json").read_text())["files"]}
+RESULT_ID = re.compile(r"^dental-(?:seg|ct|ceph|tmj-mri|photo):[0-9]+:")
+
+
+def platform_or_module(c: str) -> bool:
+    """A code follows a result id (the module's own) or is one of the platform's own (a glossary term)."""
+    name = c.split("=", 1)[0]
+    return bool(RESULT_ID.match(c)) or any(name == p or name.startswith(p + ".") for p in capabilities.PLATFORM_CODES)
 
 
 def variants():
@@ -51,16 +59,29 @@ def check(doc: dict, combo: tuple, v: dict) -> None:
             assert o["reason"] == "data_missing", (row["id"], o)
             continue
         if o["assessment"] != "available":
+            # every code is the platform's own (a glossary term) or follows a result id (the module's own)
+            for c in o["codes"]:
+                assert platform_or_module(c), (row["id"], c)
             continue
         assert o["validation"] == "not_validated" and {"not_validated_notice", "synthetic_data"} <= set(o["notices"])
-        for rid in o["sources"]:
-            r = results[rid]
+        sources = [results[rid] for rid in o["sources"]]
+        assert o["mode"] == ("clinical" if all(r["mode"] == "clinical" for r in sources) else "research")
+        assert ("research_mode" in o["notices"]) == (o["mode"] == "research")
+        for r in sources:
             assert r["accepted"] and r["refusal"] is None and r["review"] != "rejected"
-            assert not any(b.startswith(WHOLE) for b in r["module_blocks"])
+            assert r["whole_result_blocked"] is False and not r["module_contradictions"]
             # PLT-ADP-04: every block of a source is on the output, verbatim after the result's id
-            assert {f"{rid}:{b}" for b in r["module_blocks"]} <= set(o["module_blocks"])
-        if row["id"] in NUMBERED:
-            assert v["clinical"] == "adult", (row["id"], v)     # no numbers without declarations, none for a child
+            assert {f"{r['result_id']}:{b}" for b in r["module_blocks"]} <= set(o["module_blocks"])
+        if row.get("available_only_synthetic"):
+            assert all(r["synthetic"] is True for r in sources)
+        if row["id"] == "smile_face_frontal":
+            assert any(c.startswith("images.view_type=eo_frontal") for r in sources for c in r["contents"])
+        for c in o["platform_blocks"]:
+            assert platform_or_module(c), (row["id"], c)
+        if row["id"] in NUMBERED and v["clinical"] != "adult":
+            # no tooth number without the declarations, none for a child declared mixed
+            assert "numbers_withheld" in o["notices"] and o["platform_blocks"], (row["id"], v)
+        assert ("numbers_withheld" in o["notices"]) == bool(o["platform_blocks"])
     assert capabilities.clinical_view(doc) == []                  # nothing is validated on the clinic's data
     if v["clinical"] == "none":
         assert doc["contradictions"] == []
@@ -73,19 +94,26 @@ def check(doc: dict, combo: tuple, v: dict) -> None:
 
 def test_every_combination_and_sub_variant_gives_a_valid_case(tmp_path):
     n = 0
-    seen_reasons = set()
+    seen = set()
     for combo, v in variants():
         where = tmp_path / f"case{n}"
         doc = synthetic.make_case(where, combo, link=True, write=False, **v)
         check(doc, combo, v)
-        seen_reasons |= {o.get("reason") for o in doc["outputs"]}
+        seen |= {o.get("reason") for o in doc["outputs"]}
         shutil.rmtree(where)
         n += 1
-    assert n == 3 * (5 * 5 * 3 * 2 * 4 * 5) - 3                  # 3 declarations × (1 + values) per modality
-    # every path of assess() was taken somewhere
-    assert seen_reasons >= {None, "data_missing", "no_module", "not_available_in_module_version",
-                            "not_implemented_in_this_version", "module_blocked", "awaiting_clinician",
-                            "contradiction_unresolved"}
+    # 4 declarations × (1 + its values) for each modality, less the empty combination
+    assert n == 4 * (5 * 5 * 3 * 2 * 5 * 5) - 4
+    for i, combo in enumerate(synthetic.all_combinations()):
+        where = tmp_path / f"damaged{i}"
+        doc = synthetic.make_case(where, combo, link=True, write=False, damaged=True)
+        check(doc, combo, {"clinical": "adult", "face_state": "smile"})
+        seen |= {o.get("reason") for o in doc["outputs"]}
+        shutil.rmtree(where)
+    # every path of assess() but the clinician's rejection was taken (that one: test_capabilities)
+    assert seen >= {None, "data_missing", "no_module", "not_available_in_module_version",
+                    "not_implemented_in_this_version", "result_not_accepted", "module_refused", "module_blocked",
+                    "contradiction_unresolved"}
 
 
 def test_the_63_combinations_with_the_default_variant_are_stored_as_documents(tmp_path):

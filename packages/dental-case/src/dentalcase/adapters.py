@@ -3,15 +3,22 @@
 An adapter reads one output file of its module and returns what the case document records about it. It checks
 the file against the module's own schema (a copy in `module_schemas/`, held to the original by a repository
 test) or, for dental-ct, against `ct_contract.yaml`; it refuses an unknown format, version, status value or key.
-It never writes to the file and never interprets a finding: statuses, blocks and side checks are carried as the
-module's own codes, verbatim (`field=value`). The only translation is the review status, through
-`status_map.yaml`.
+It never writes to the file and never interprets a finding: statuses, blocks, warnings and side checks are
+carried as the module's own codes, verbatim (`field=value`). The only translation is the review status, through
+`status_map.yaml`, and one rule per module that says when the module itself withholds its whole result
+(`whole_result_blocked`): dental-ct's own fail-safe `is_blocked()` (analysis/pipeline.py), dental-seg's deferred
+labelling, dental-ceph's contradicted profile side, dental-tmj-mri's non-diagnostic study.
+
+Privacy (repository rule 4): an identifier a module writes reaches the case document only if it has the form of a
+pseudonym (no date, no run of five digits, no space or non-ASCII letter); otherwise the file is refused
+(`identifier_suspect`) and the value is not repeated. Every code is screened the same way.
 """
 from __future__ import annotations
 
 import copy
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 from importlib import resources
@@ -23,7 +30,9 @@ from jsonschema import Draft202012Validator
 
 MODULES = ("dental-seg", "dental-ct", "dental-ceph", "dental-tmj-mri", "dental-photo")
 RESULT_FIELDS = ("kind", "format", "format_version", "module_version", "subject", "synthetic",
-                 "source_review_status", "review", "mode", "refusal", "module_blocks", "contents", "laterality")
+                 "source_review_status", "review", "mode", "refusal", "whole_result_blocked", "module_blocks",
+                 "module_contradictions", "contents", "laterality")
+SEG_DRAFT = "2.0.0-draft.5"      # the module's current draft only: an earlier draft is refused (re-run dental-seg)
 
 
 class Refused(Exception):
@@ -67,12 +76,40 @@ def data_sha256(name: str) -> str:
     return hashlib.sha256(resources.files("dentalcase").joinpath(name).read_bytes()).hexdigest()
 
 
+# ----------------------------------------------------------------------------------------- privacy screening
+_HASHLIKE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|\b[0-9a-f]{64}\b")
+_DATE = re.compile(r"(?<!\d)(?:19|20)\d\d[-_./]?(?:0[1-9]|1[0-2])[-_./]?(?:0[1-9]|[12]\d|3[01])(?!\d)"
+                   r"|(?<!\d)(?:0?[1-9]|[12]\d|3[01])[-_./](?:0?[1-9]|1[0-2])[-_./](?:19|20)\d\d(?!\d)")
+_DIGITS = re.compile(r"\d{5,}")
+_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_:.-]{0,79}$")
+
+
+def suspect(text: str) -> bool:
+    """A calendar date or a run of five or more digits (a card number), outside a UUID or a sha256."""
+    t = _HASHLIKE.sub("h", text)
+    return bool(_DATE.search(t) or _DIGITS.search(t))
+
+
+def _ascii(text: str) -> str:
+    return "".join(ch if (ch.isascii() and ch.isalnum()) or ch in "_.:=/+-" else "_" for ch in text)
+
+
 def code(name: str, value: Any) -> str:
-    """A module's own value as a verbatim code `name=value` (no free text reaches the case document)."""
+    """A module's own value as a code `name=value`; no free text, no date and no number that could be a card
+    reaches the case document (`redacted` stands in)."""
     text = "null" if value is None else (str(value).lower() if isinstance(value, bool) else str(value))
-    out = f"{name}={text}"
-    safe = "".join(ch if (ch.isascii() and ch.isalnum()) or ch in "_.:=/+-" else "_" for ch in out)
-    return safe[:120]
+    n, v = _ascii(str(name)), _ascii(text)
+    return f"{'redacted' if suspect(n) else n}={'redacted' if suspect(v) else v}"[:120]
+
+
+def ref(value: Any, where: str) -> str | None:
+    """An identifier of the module (pseudonym, study reference): kept only in the form of a pseudonym."""
+    if value is None:
+        return None
+    text = str(value)
+    if not _REF.match(text) or suspect(text):
+        raise Refused("identifier_suspect", where)
+    return text
 
 
 def review_of(module: str, value: Any) -> str:
@@ -85,7 +122,17 @@ def review_of(module: str, value: Any) -> str:
 def _schema_check(module: str, name: str, doc: dict) -> None:
     errors = sorted(_validator(module, name).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
     if errors:
-        raise Refused("schema_invalid", *("/".join(map(str, e.absolute_path)) or "root" for e in errors[:5]))
+        paths = ["/".join(map(str, e.absolute_path)) or "root" for e in errors[:5]]
+        raise Refused("schema_invalid", *(_ascii(p) if not suspect(p) else "redacted" for p in paths))
+
+
+def _need(node: Any, key: str, typ, where: str) -> Any:
+    """A nested key the platform relies on: missing -> `missing_keys`, of another type -> `schema_invalid`."""
+    if not isinstance(node, dict) or key not in node:
+        raise Refused("missing_keys", where)
+    if not isinstance(node[key], typ):
+        raise Refused("schema_invalid", where)
+    return node[key]
 
 
 class _Out:
@@ -110,11 +157,14 @@ class _Out:
 
 
 # ------------------------------------------------------------------------------------------------ dental-seg
+SEG_SIDE_FLAGS = ("possibly_mirrored", "chirality_conflict", "jaw_label_conflict", "jaw_label_unverified",
+                  "orientation_uncertain")
+
+
 def _seg(doc: dict) -> _Out:
     if doc.get("schema") != "dental-seg/2.0":
         raise Refused("unknown_format", code("schema", doc.get("schema")))
-    # the module's current draft only: a document of an earlier draft is refused (re-run dental-seg on it)
-    if doc.get("schema_draft") != "2.0.0-draft.5":
+    if doc.get("schema_draft") != SEG_DRAFT:
         raise Refused("unknown_version", code("schema_draft", doc.get("schema_draft")))
     _schema_check("dental-seg", "dental-seg-2.0.schema.json", doc)
     o = _Out()
@@ -123,7 +173,7 @@ def _seg(doc: dict) -> _Out:
     o.set("format_version", doc["schema_draft"])
     o.set("module_version", (doc["meta"].get("producer") or {}).get("version"), "not_provided_by_module",
           "meta.producer.version")
-    o.set("subject", {"pseudonym": doc["id_patient"], "study_ref": doc["scan_id"]})
+    o.set("subject", {"pseudonym": ref(doc["id_patient"], "id_patient"), "study_ref": ref(doc["scan_id"], "scan_id")})
     o.set("synthetic", None, "not_provided_by_module", "dental-seg/2.0")
     o.set("source_review_status", doc["meta"]["status"])
     o.set("review", review_of("dental-seg", doc["meta"]["status"]))
@@ -131,17 +181,28 @@ def _seg(doc: dict) -> _Out:
     flags = doc["quality"]["flags"]
     refuse = [code("quality.flags", f["code"]) for f in flags if f["severity"] == "refuse"]
     o.set("refusal", {"codes": refuse} if refuse else None, "not_applicable")
+    deferred = bool(doc["meta"].get("deferred_reason")) or "deferred" in doc["tags"]
+    o.set("whole_result_blocked", deferred)          # labelling deferred: the module gives no labels to trust
     blocks = [code("quality.flags." + f["severity"], f["code"]) for f in flags if f["severity"] != "refuse"]
     if doc["meta"].get("deferred_reason"):
         blocks.append(code("meta.deferred_reason", doc["meta"]["deferred_reason"]))
     blocks += [code("tags", t) for t in doc["tags"] if t == "deferred"]
+    orient = (doc.get("frames") or {}).get("orientation") or {}
+    if orient.get("uncertain") is not False:
+        blocks.append(code("frames.orientation.uncertain", orient.get("uncertain")))
+    if orient.get("cues_agree") is False:
+        blocks.append(code("frames.orientation.cues_agree", False))
     o.set("module_blocks", sorted(set(blocks)))
-    o.set("contents", [code("jaw", doc["jaw"])])
-    side = [code("quality.flags", f["code"]) for f in flags if f["code"] in
-            ("possibly_mirrored", "chirality_conflict", "jaw_label_conflict", "jaw_label_unverified",
-             "orientation_uncertain")]
-    # dental-seg has no clinician's side confirmation: its side comes from the side table (conventions.md §3)
-    o.set("laterality", {"source_status": side or ["side_table=conv-1"], "side_confirmed": None})
+    o.set("module_contradictions", None, "not_provided_by_module", "dental-seg/2.0")
+    contents = [code("jaw", doc["jaw"])]
+    model = (doc.get("provenance") or {}).get("model")
+    if isinstance(model, dict):
+        contents += [code("model", model.get("name")), code("model.sha256", model.get("sha256"))]
+    o.set("contents", contents)
+    side = [code("quality.flags", f["code"]) for f in flags if f["code"] in SEG_SIDE_FLAGS]
+    # dental-seg has no clinician's side confirmation: its side comes from its side table (conventions.md §3)
+    table = (doc.get("frames") or {}).get("side_table_version")
+    o.set("laterality", {"source_status": side + [code("frames.side_table_version", table)], "side_confirmed": None})
     o.nulls["laterality.side_confirmed"] = {"reason": "not_provided_by_module", "codes": ["dental-seg/2.0"]}
     return o
 
@@ -155,6 +216,19 @@ def _ct_keys(doc: dict, spec: dict) -> None:
         raise Refused("missing_keys", *missing)
     if extra:
         raise Refused("unexpected_keys", *extra)
+
+
+def _ct_reasons(prefix: str, table: Any) -> list[str]:
+    """`not_assessed` tables of dental-ct: {part: [reason, ...]} -> codes `prefix.part=reason`."""
+    if not table:
+        return []
+    if not isinstance(table, dict):
+        raise Refused("schema_invalid", prefix)
+    out = []
+    for part, reasons in table.items():
+        for r in (reasons if isinstance(reasons, list) else [reasons]):
+            out.append(code(f"{prefix}.{part}", r))
+    return out
 
 
 def _ct(doc: dict) -> _Out:
@@ -172,22 +246,25 @@ def _ct(doc: dict) -> _Out:
             raise Refused("unknown_format", code("coordinate_system", variant))
         spec = spec["variants"][variant]
     _ct_keys(doc, spec)
-    if doc["study_kind"] not in contract["study_kinds"]:
-        raise Refused("unknown_status", code("study_kind", doc["study_kind"]))
-    if doc["study_kind"] == "clinic":
-        # decision Г-5: no clinic study through dental-ct until its R-SEC-10 protocol register exists
-        raise Refused("clinic_study_without_protocol", code("study_kind", "clinic"))
-    prov = doc["provenance"]
+    kind_of_study = doc["study_kind"]
+    if kind_of_study not in contract["study_kinds"]:
+        raise Refused("unknown_status", code("study_kind", kind_of_study))
+    if kind_of_study not in contract["accepted_study_kinds"]:
+        # decision Г-5 and brief rule 9: no study that is, or may be, the clinic's until the R-SEC-10 protocol
+        # register exists (dental-ct names a study id of no known form `unvalidated`: ids.py)
+        raise Refused("clinic_study_without_protocol", code("study_kind", kind_of_study))
+    prov = _need(doc, "provenance", dict, "provenance")
     o = _Out()
     o.set("kind", spec["kind"])
     o.set("format", fmt)
     o.set("format_version", fmt)
     o.set("module_version", ((prov.get("software") or {}).get("version")), "not_provided_by_module",
           "provenance.software.version")
-    o.set("subject", {"pseudonym": doc["patient_pseudo_id"], "study_ref": doc["study_id"]})
+    o.set("subject", {"pseudonym": ref(doc["patient_pseudo_id"], "patient_pseudo_id"),
+                      "study_ref": ref(doc["study_id"], "study_id")})
     if doc["patient_pseudo_id"] is None:
-        o.nulls["subject.pseudonym"] = {"reason": "not_provided_by_module", "codes": [code("study_kind", doc["study_kind"])]}
-    o.set("synthetic", doc["study_kind"] == "phantom")
+        o.nulls["subject.pseudonym"] = {"reason": "not_provided_by_module", "codes": [code("study_kind", kind_of_study)]}
+    o.set("synthetic", kind_of_study == "phantom")
     review = (doc.get("review") or {}).get("status")
     if fmt == "ct_fusion.v0.2":
         o.set("source_review_status", None, "not_provided_by_module", "ct_fusion.v0.2")
@@ -202,39 +279,80 @@ def _ct(doc: dict) -> _Out:
     o.set("mode", mode)
     o.set("refusal", None, "not_applicable")
     blocks: list[str] = []
-    qa = doc.get("qa") or {}
-    orient = qa.get("orientation") or {}
-    if "status" in orient and orient["status"] not in contract["orientation_statuses"]:
-        raise Refused("unknown_status", code("qa.orientation.status", orient["status"]))
+    contents: list[str] = []
+    trusted = contract["trusted_orientation_statuses"]
+    renumbered = (prov.get("inputs") or {}).get("labels_renumbered_from_scan")
+    if renumbered:
+        # brief 5.3 (Скан ↔ КПКТ): `--renumber-from-scan` stays off; numbers taken from the scan are not shown
+        blocks.append(code("provenance.inputs.labels_renumbered_from_scan", True))
     if fmt == "ct_analysis.v0.2":
-        if not contract["orientation_statuses"].get(orient.get("status"), False):
-            blocks.append(code("qa.orientation.status", orient.get("status")))
-        blocks += [code("qa.orientation.problems", p) for p in orient.get("problems", [])]
-        dent = qa.get("dentition") or {}
-        if dent.get("blocked"):
+        qa = _need(doc, "qa", dict, "qa")
+        dent = _need(qa, "dentition", dict, "qa.dentition")
+        _need(dent, "blocked", bool, "qa.dentition.blocked")
+        orient = _need(qa, "orientation", dict, "qa.orientation")
+        status = _need(orient, "status", str, "qa.orientation.status")
+        checks = _need(qa, "checks_not_run", list, "qa.checks_not_run")
+        if status not in contract["orientation_statuses"]:
+            raise Refused("unknown_status", code("qa.orientation.status", status))
+        # dental-ct's own fail-safe is_blocked(): the result says so, its dentition check did not clear the
+        # numbering, or its orientation is neither consistent nor confirmed
+        o.set("whole_result_blocked", bool(doc.get("blocked")) or dent["blocked"] or status not in trusted)
+        if status not in trusted:
+            blocks.append(code("qa.orientation.status", status))
+        blocks += [code("qa.orientation.problems", p) for p in orient.get("problems") or []]
+        if dent["blocked"]:
             blocks.append(code("qa.dentition.blocked", True))
-            blocks += [code("qa.dentition.basis", b) for b in dent.get("basis", [])]
+        blocks += [code("qa.dentition.basis", b) for b in dent.get("basis") or []]
         if qa.get("status") is not None:
             blocks.append(code("qa.status", qa["status"]))
-        blocks += [code("qa.checks_not_run", c) for c in qa.get("checks_not_run", [])]
-        if "blocked" in doc:
+        blocks += [code("qa.checks_not_run", c) for c in checks]
+        if doc.get("blocked"):
             blocks.append(code("blocked.rule", doc["blocked"].get("rule")))
             blocks += [code("blocked.reasons", r) for r in doc["blocked"].get("reasons", [])]
-        blocks += [code("not_assessed", k) for k in (doc.get("not_assessed") or {})]
+        blocks += _ct_reasons("not_assessed", doc.get("not_assessed"))
+        inventory = doc.get("inventory")
+        if isinstance(inventory, dict):
+            blocks += _ct_reasons("inventory.not_assessed", inventory.get("not_assessed"))
+        flags = doc.get("flags")
+        if not isinstance(flags, list):
+            raise Refused("schema_invalid", "flags")
+        blocks += [code(f"flags.{f.get('severity')}", f.get("code")) for f in flags]
+        age = dent.get("age") or {}
+        adult = ((prov.get("parameters") or {}).get("dentition_adult_age_years") or {})
+        contents += [code("qa.dentition.type", dent.get("type")), code("qa.dentition.age.value", age.get("value")),
+                     code("qa.dentition.age.status", age.get("status")),
+                     code("provenance.parameters.dentition_adult_age_years", adult.get("value")),
+                     code("provenance.parameters.dentition_adult_age_years.status", adult.get("status"))]
     elif fmt == "ct_fusion.v0.2":
+        jaws = []
         for jaw in ("upper", "lower"):
-            part = doc[jaw] or {}
+            part = doc[jaw]
+            if part is None:
+                continue
+            if not isinstance(part, dict):
+                raise Refused("schema_invalid", jaw)
+            jaws.append(jaw)
             if "error" in part:
                 blocks.append(code(f"{jaw}.error", "present"))
             blocks += [code(f"{jaw}.numbering_disagreements", str(d)) for d in part.get("numbering_disagreements", [])]
+        o.set("whole_result_blocked", not jaws or all(code(f"{j}.error", "present") in blocks for j in jaws))
     elif doc.get("status") == "not_assessable":
+        o.set("whole_result_blocked", True)
         blocks.append(code("status", "not_assessable"))
         blocks += [code("reasons", r) for r in doc.get("reasons", [])]
+    else:
+        o.set("whole_result_blocked", False)
     o.set("module_blocks", sorted(set(blocks)))
-    o.set("contents", None, "not_implemented_in_this_version", "platform_phase=2")
+    o.set("module_contradictions", None, "not_provided_by_module", fmt)
+    contents.append(code("provenance.labels_source", prov.get("labels_source")))
+    contents.append(code("provenance.inputs.labels_renumbered_from_scan", bool(renumbered)))
+    model = prov.get("model")
+    if isinstance(model, dict):
+        contents += [code("model", model.get("name")), code("model.sha256", model.get("sha256"))]
+    o.set("contents", contents)
     if fmt == "ct_analysis.v0.2":
-        o.set("laterality", {"source_status": [code("qa.orientation.status", orient.get("status"))],
-                             "side_confirmed": contract["orientation_statuses"].get(orient.get("status"), False)})
+        o.set("laterality", {"source_status": [code("qa.orientation.status", status)],
+                             "side_confirmed": status in trusted})
     else:
         o.set("laterality", None, "not_provided_by_module", fmt)
     return o
@@ -253,30 +371,38 @@ def _ceph(doc: dict) -> _Out:
     o.set("format", "dental-ceph/ceph")
     o.set("format_version", doc["schema_version"])
     o.set("module_version", doc["module"]["version"])
-    o.set("subject", {"pseudonym": doc["case_id"], "study_ref": f"{doc['case_id']}_{doc['study']}"})
+    case_id = ref(doc["case_id"], "case_id")
+    o.set("subject", {"pseudonym": case_id, "study_ref": ref(f"{case_id}_{doc['study']}", "study")})
     o.set("synthetic", None, "not_provided_by_module", "ceph=1.21")
     o.set("source_review_status", doc["review"]["status"])
     o.set("review", review_of("dental-ceph", doc["review"]["status"]))
     o.set("mode", None, "not_provided_by_module", "ceph=1.21")
     o.set("refusal", None, "not_applicable")
-    blocks = [code("flags", f) for f in doc.get("flags", [])]
     orient = doc["orientation"]
-    if orient.get("profile_side_check") != "consistent":
-        blocks.append(code("orientation.profile_side_check", orient.get("profile_side_check")))
+    side_check = orient.get("profile_side_check")
+    # the profile on the other side than the file says: every side-dependent value may be mirrored
+    o.set("whole_result_blocked", side_check == "contradicted")
+    blocks = [code("flags", f) for f in doc.get("flags", [])]
+    if side_check != "consistent":
+        blocks.append(code("orientation.profile_side_check", side_check))
     if doc["scale"].get("status") != "absolute":
         blocks.append(code("scale.status", doc["scale"].get("status")))
     if doc["patient"].get("age_years") is None:
         blocks.append(code("patient.age_years", None))
+    if doc["patient"].get("dentition") is None:
+        blocks.append(code("patient.dentition", None))
     counts: dict[str, int] = {}
     for m in doc["measurements"].values():
         counts[m["status"]] = counts.get(m["status"], 0) + 1
     blocks += [code(f"measurements.status.{s}", n) for s, n in sorted(counts.items()) if s != "ok"]
     o.set("module_blocks", sorted(set(blocks)))
-    # the age the module measured with (its norms and status depend on it): checked against the clinician's
-    o.set("contents", [code("patient.age_years", doc["patient"].get("age_years"))])
+    o.set("module_contradictions", None, "not_provided_by_module", "ceph=1.21")
+    # what the module measured with (its norms and statuses depend on them): checked against the declarations
+    o.set("contents", [code("patient.age_years", doc["patient"].get("age_years")),
+                       code("patient.dentition", doc["patient"].get("dentition"))])
     o.set("laterality", {"source_status": [code("orientation.profile_in_file", orient.get("profile_in_file")),
-                                           code("orientation.profile_side_check", orient.get("profile_side_check"))],
-                         "side_confirmed": orient.get("profile_side_check") == "consistent"})
+                                           code("orientation.profile_side_check", side_check)],
+                         "side_confirmed": side_check == "consistent"})
     return o
 
 
@@ -299,26 +425,43 @@ def _tmj(doc: dict) -> _Out:
     if not str(doc.get("intended_use", "")).startswith("Research use only"):
         raise Refused("unknown_status", code("intended_use", "other"))
     blocks: list[str] = []
+    contents: list[str] = []
     if kind == "tmj_findings":
+        st = doc["study"]
         o.set("module_version", doc["software"]["version"])
-        o.set("subject", {"pseudonym": doc["study"]["pseudo_id"], "study_ref": None})
+        o.set("subject", {"pseudonym": ref(st["pseudo_id"], "study.pseudo_id"), "study_ref": None})
         o.nulls["subject.study_ref"] = {"reason": "not_provided_by_module", "codes": ["tmj_findings"]}
         o.set("synthetic", bool(doc["synthetic"]))
         o.set("source_review_status", doc["review"]["status"])
         o.set("review", review_of("dental-tmj-mri", doc["review"]["status"]))
-        q = (doc["study"].get("quality") or {}).get("status")
+        q = (st.get("quality") or {}).get("status")
+        o.set("whole_result_blocked", q == "nondiagnostic")
         if q != "diagnostic":
             blocks.append(code("study.quality.status", q))
+            blocks += [code("study.quality.reasons", r) for r in (st.get("quality") or {}).get("reasons", [])]
+        blocks += [code("study.ood_flags", f) for f in st.get("ood_flags") or []]
+        if st.get("pediatric_mode") != "no":
+            blocks.append(code("study.pediatric_mode", st.get("pediatric_mode")))
         if doc["red_flags_assessed"] is not True:
             blocks.append(code("red_flags_assessed", doc["red_flags_assessed"]))
+        for j in doc["joints"]:
+            s = j.get("side")
+            if j.get("needs_review"):
+                blocks.append(code(f"joints.{s}.needs_review", True))
+            if j.get("radiologist_reading_recommended") != "no":
+                blocks.append(code(f"joints.{s}.radiologist_reading_recommended", j.get("radiologist_reading_recommended")))
+            for key in ("review_reasons", "limitations", "routing_reasons"):
+                blocks += [code(f"joints.{s}.{key}", r) for r in j.get(key) or []]
         sides = [(j.get("side"), j.get("laterality_confirmed")) for j in doc["joints"]]
+        contents.append(code("study.patient_age_years", st.get("patient_age_years")))
     else:
         o.set("module_version", doc["source"]["version"])
-        o.set("subject", {"pseudonym": doc["pseudo_id"], "study_ref": None})
+        o.set("subject", {"pseudonym": ref(doc["pseudo_id"], "pseudo_id"), "study_ref": None})
         o.nulls["subject.study_ref"] = {"reason": "not_provided_by_module", "codes": ["tmj_flags"]}
         o.set("synthetic", None, "not_provided_by_module", "tmj_flags")
         o.set("source_review_status", doc["review_status"])
         o.set("review", review_of("dental-tmj-mri", doc["review_status"]))
+        o.set("whole_result_blocked", False)
         if doc["null_means"] != "not_cleared":
             raise Refused("unknown_status", code("null_means", doc["null_means"]))
         reviewed = doc["review_status"] in ("accepted", "edited")
@@ -334,7 +477,8 @@ def _tmj(doc: dict) -> _Out:
     o.set("refusal", None, "not_applicable")
     blocks += [code(f"joints.{s}.laterality_confirmed", c) for s, c in sides if not c]
     o.set("module_blocks", sorted(set(blocks)))
-    o.set("contents", sorted({code("joints", s) for s, _ in sides}))
+    o.set("module_contradictions", None, "not_provided_by_module", kind)
+    o.set("contents", sorted(set(contents + [code("joints", s) for s, _ in sides])))
     o.set("laterality", {"source_status": [code(f"joints.{s}.laterality_confirmed", c) for s, c in sides],
                          "side_confirmed": bool(sides) and all(c is True for _, c in sides)})
     return o
@@ -352,17 +496,35 @@ def _photo(doc: dict) -> _Out:
     o.set("format", "photo-analysis-result")
     o.set("format_version", doc["schema_version"])
     o.set("module_version", doc.get("pipeline_version"), "not_provided_by_module", "pipeline_version")
-    o.set("subject", {"pseudonym": doc["case_id"], "study_ref": doc["analysis_id"]})
+    o.set("subject", {"pseudonym": ref(doc["case_id"], "case_id"), "study_ref": ref(doc["analysis_id"], "analysis_id")})
     o.set("synthetic", None, "not_provided_by_module", "photo=1.1.0")
     o.set("source_review_status", doc["doctor_review"]["status"])
     o.set("review", review_of("dental-photo", doc["doctor_review"]["status"]))
     o.set("mode", None, "not_provided_by_module", "photo=1.1.0")
     o.set("refusal", {"codes": [code("status", "failed")]} if doc["status"] == "failed" else None, "not_applicable")
+    o.set("whole_result_blocked", False)
     blocks = [code("status", doc["status"])] if doc["status"] != "completed" else []
     blocks += [code("needs_review", r["code"]) for r in (doc.get("needs_review") or {}).get("reasons", [])]
     blocks += [code("warnings", w["code"]) for w in doc.get("warnings", [])]
+    views = []
+    for i in doc.get("images", []):
+        v = i.get("view_type")
+        if i.get("status") != "analyzed":
+            blocks.append(code(f"images.{v}.status", i.get("status")))
+        elif i.get("view_source") != "doctor":
+            # a view the model or the assistant named waits for the doctor (the module's own review)
+            blocks.append(code(f"images.{v}.view_source", i.get("view_source")))
+        else:
+            views.append(code("images.view_type", v))
     o.set("module_blocks", sorted(set(blocks)))
-    o.set("contents", sorted({code("images.view_type", i.get("view_type")) for i in doc.get("images", [])}))
+    # brief 5.6: the module's own contradictions stand unresolved until the clinician decides
+    o.set("module_contradictions", sorted({code(f"contradictions.{c['severity']}", c["code"])
+                                           for c in doc.get("contradictions", [])}))
+    pc = doc.get("patient_context") or {}
+    contents = sorted(set(views)) + [code("patient_context.age_years", pc.get("age_years")),
+                                     code("patient_context.dentition", pc.get("dentition"))]
+    contents += sorted({code("model_versions.runtime", m.get("runtime")) for m in doc.get("model_versions", [])})
+    o.set("contents", contents)
     parity = sorted({code("images.parity", (i.get("parity") or {}).get("value")) for i in doc.get("images", [])})
     o.set("laterality", {"source_status": parity,
                          "side_confirmed": bool(parity) and all(not p.endswith("=undetermined") and not
@@ -372,8 +534,7 @@ def _photo(doc: dict) -> _Out:
 
 _READERS = {"dental-seg": _seg, "dental-ct": _ct, "dental-ceph": _ceph, "dental-tmj-mri": _tmj,
             "dental-photo": _photo}
-
-# formats that identify a module's file; a file claimed for one module but holding another's is refused
+# what makes a file look like another module's (wrong_module)
 _OWN = {"dental-seg": lambda d: str(d.get("schema", "")).startswith("dental-seg"),
         "dental-ct": lambda d: str(d.get("schema_version", "")).startswith(("ct_", "planner_export")),
         "dental-ceph": lambda d: isinstance(d.get("module"), dict) and d["module"].get("name") == "dental-ceph",
@@ -410,7 +571,11 @@ def _read(module: str, raw: bytes, digest: str) -> Read:
         others = [m for m, own in _OWN.items() if m != module and own(doc)]
         if not _OWN[module](doc) and others:
             raise Refused("wrong_module", *others)
-        fields, nulls = _READERS[module](doc).done()
+        try:
+            fields, nulls = _READERS[module](doc).done()
+        except (KeyError, TypeError, AttributeError, IndexError, ValueError):
+            # a structure the contract does not describe (e.g. `provenance: null`): refused, never a crash
+            raise Refused("schema_invalid", "structure") from None
     except Refused as r:
         return Read(module, digest, False, rejection={"code": r.code, **({"codes": r.codes} if r.codes else {})})
     return Read(module, digest, True, fields, nulls)

@@ -6,8 +6,14 @@
 - study keys and result ids are unique; a study's results point back to it;
 - an output lists every source as an accepted result;
 - an accepted result has its kind, format, version and review status; a refused one has none of them;
-- a validated state names its decision-log record;
-- a case that is not synthetic holds no result a module marks as synthetic.
+- a validated state names its decision-log record; the validation list covers exactly the module versions of
+  the accepted results; a contradiction cites the declarations and accepted results only;
+- version 1 names no previous version and every later version names one;
+- a case that is not synthetic holds no result a module marks as synthetic;
+- with `derived` (the default): what the platform derives is what this package derives now from the document's own
+  results - the data files it was built with, the validation states, the contradictions and the outputs. An
+  edited output, a contradiction or a validation state nobody derived is an error (`build.verify` checks the
+  results themselves against the files).
 
 `case_sha256(doc)` is the identity of a case version: the canonical JSON of the whole document.
 """
@@ -21,7 +27,7 @@ from typing import Any, Iterator
 
 from jsonschema import Draft202012Validator
 
-from . import vocab
+from . import adapters, capabilities, vocab
 
 
 class CaseError(ValueError):
@@ -66,7 +72,7 @@ def iter_nulls(node: Any, pointer: str = "") -> Iterator[str]:
             yield from iter_nulls(v, f"{pointer}/{i}")
 
 
-def problems(doc: Any) -> list[str]:
+def problems(doc: Any, derived: bool = True) -> list[str]:
     """Every rule the document breaks (empty: valid)."""
     out = [f"schema: {'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:200]}"
            for e in sorted(_VALIDATOR.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))]
@@ -94,7 +100,7 @@ def problems(doc: Any) -> list[str]:
     listed = {rid for s in doc["studies"] for rid in s["result_ids"]}
     out += [f"result {i} is in no study" for i in sorted(set(by_id) - listed)]
     for r in doc["module_results"]:
-        fields = ("kind", "format", "format_version", "review")
+        fields = ("kind", "format", "format_version", "review", "whole_result_blocked")
         if r["accepted"]:
             out += [f"accepted result {r['result_id']} has no {f}" for f in fields if r[f] is None]
             if r["rejection"] is not None:
@@ -115,9 +121,44 @@ def problems(doc: Any) -> list[str]:
     for v in doc["validation"]:
         if v["state"] != "not_validated" and "record" not in v:
             out.append(f"validation of {v['module']} {v['module_version']}: {v['state']} without a record")
+    want = sorted({(r["module"], r["module_version"] or "unknown") for r in doc["module_results"] if r["accepted"]})
+    have = [(v["module"], v["module_version"]) for v in doc["validation"]]
+    if sorted(have) != want or len(set(have)) != len(have):
+        out.append("validation does not list exactly the module versions of the accepted results")
+    for c in doc["contradictions"]:
+        for s in c["sources"]:
+            if s != "clinical_input" and (s not in by_id or not by_id[s]["accepted"]):
+                out.append(f"contradiction {c['contradiction_id']}: source {s} is not an accepted result")
+    if (doc["case_version"] == 1) != (doc["previous_version_sha256"] is None):
+        out.append("only version 1 names no previous version")
     if not doc["synthetic"]:
         out += [f"synthetic result {r['result_id']} in a case that is not synthetic"
                 for r in doc["module_results"] if r["synthetic"] is True]
+    if derived and not out:
+        out += derived_problems(doc)
+    return out
+
+
+DATA_FILES = (("profiles_sha256", "profiles.yaml"), ("capabilities_sha256", "capabilities.yaml"),
+              ("status_map_sha256", "status_map.yaml"), ("validation_records_sha256", "validation_records.yaml"))
+
+
+def derived_problems(doc: dict) -> list[str]:
+    """The derived parts of a valid document against what this package derives from its results now."""
+    prov = doc["provenance"]
+    out = [f"built with another {name}: rebuild the case" for key, name in DATA_FILES
+           if prov[key] != adapters.data_sha256(name)]
+    if prov["glossary_version"] != capabilities.glossary_version():
+        out.append("built with another glossary: rebuild the case")
+    if out:
+        return out
+    validation_of, entries = capabilities.validation_entries(doc["module_results"])
+    if doc["validation"] != entries:
+        out.append("validation differs from the validation records")
+    if doc["contradictions"] != capabilities.contradictions(doc):
+        out.append("contradictions differ from what the results and declarations give")
+    elif doc["outputs"] != capabilities.assess(doc, validation_of):
+        out.append("outputs differ from what the results give")
     return out
 
 
@@ -125,13 +166,13 @@ def _modality(doc: dict, study_key: str) -> str | None:
     return next((s["modality"] for s in doc["studies"] if s["study_key"] == study_key), None)
 
 
-def validate(doc: Any) -> dict:
-    found = problems(doc)
+def validate(doc: Any, derived: bool = True) -> dict:
+    found = problems(doc, derived)
     if found:
         raise CaseError(found)
     return doc
 
 
-def load(path) -> dict:
-    """Read and validate a case document."""
-    return validate(json.loads(Path(path).read_text(encoding="utf-8")))
+def load(path, derived: bool = True) -> dict:
+    """Read and validate a case document (`derived=False` for an earlier version kept as it was)."""
+    return validate(json.loads(Path(path).read_text(encoding="utf-8")), derived)

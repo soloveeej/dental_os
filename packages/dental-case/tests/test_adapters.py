@@ -72,6 +72,20 @@ def _rejection(module, path) -> str:
     ("dental-ct", "dental-ct/research/analysis.json", lambda d: d["review"].update(status="signed"), "unknown_status"),
     ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(study_kind="clinic"), "clinic_study_without_protocol"),
     ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(study_kind="hospital"), "unknown_status"),
+    # a study id of no known form may be the clinic's (dentalct/ids.py): decision Г-5 holds for it too
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(study_kind="unvalidated"), "clinic_study_without_protocol"),
+    # nested keys the platform relies on (dental-ct's own is_blocked() reads them)
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(qa={}), "missing_keys"),
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(qa=None), "schema_invalid"),
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d["qa"]["orientation"].pop("status"), "missing_keys"),
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d["qa"].update(orientation=[]), "schema_invalid"),
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d["qa"]["dentition"].pop("blocked"), "missing_keys"),
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(provenance=None), "schema_invalid"),
+    ("dental-ct", "dental-ct/research/fusion.json", lambda d: d.update(upper=[]), "schema_invalid"),
+    # privacy rule 4: an identifier that is not a pseudonym is refused, never stored
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(study_id="phantom:demo_P_2090-03-01_cbct"), "identifier_suspect"),
+    ("dental-ceph", "dental-ceph/adult/ceph.json", lambda d: d.update(case_id="12345678"), "identifier_suspect"),
+    ("dental-photo", "dental-photo/mvp-case-example.json", lambda d: d.update(case_id="demo_20900301"), "identifier_suspect"),
     ("dental-ceph", "dental-ceph/adult/ceph.json", lambda d: d.update(schema_version="1.22"), "unknown_version"),
     ("dental-tmj-mri", "dental-tmj-mri/tmj_flags.synthetic.json", lambda d: d.update(schema_version="0.6.0"), "unknown_version"),
     ("dental-tmj-mri", "dental-tmj-mri/tmj_flags.synthetic.json", lambda d: d.update(null_means="cleared"), "schema_invalid"),
@@ -113,7 +127,15 @@ def test_blocks_and_refusals_reach_the_result_unchanged():
     assert any(b.startswith("false_before_review.") for b in flags["module_blocks"])
     photo = adapters.read("dental-photo", MODULE_FIXTURES / "dental-photo/intraoral_only.json").fields
     assert "warnings=PROTOCOL_INCOMPLETE" in photo["module_blocks"]
-    assert photo["contents"] == ["images.view_type=io_frontal_occlusion"]
+    assert "images.view_type=io_frontal_occlusion" in photo["contents"]
+    full = adapters.read("dental-photo", MODULE_FIXTURES / "dental-photo/mvp-case-example.json").fields
+    assert full["module_contradictions"] and all(c.startswith("contradictions.") for c in full["module_contradictions"])
+    ct = adapters.read("dental-ct", MODULE_FIXTURES / "dental-ct/research/analysis.json").fields
+    assert any(b.startswith("flags.") for b in ct["module_blocks"])           # e.g. a possible root contact
+    assert "qa.dentition.basis=age_unknown" in ct["module_blocks"]
+    small = adapters.read("dental-ct", MODULE_FIXTURES / "dental-ct/small_field/analysis.json").fields
+    assert any(b.startswith("inventory.not_assessed.") for b in small["module_blocks"]) or \
+        any(b.startswith("not_assessed.") for b in small["module_blocks"])
 
 
 def test_the_mode_of_dental_ct_is_read_from_its_provenance():
@@ -165,3 +187,46 @@ def test_an_unknown_status_is_refused_not_guessed():
     with pytest.raises(adapters.Refused) as e:
         adapters.review_of("dental-photo", "approved_by_assistant")
     assert e.value.code == "unknown_status"
+
+
+def _ct_with(tmp_path, edit) -> adapters.Read:
+    return adapters.read("dental-ct", _edited(tmp_path, "dental-ct/research/analysis.json", edit))
+
+
+@pytest.mark.parametrize("edit", [
+    lambda d: d["qa"]["dentition"].update(blocked=True),               # rule 3.6, without a `blocked` key
+    lambda d: d["qa"]["orientation"].update(status="unconfirmed"),     # side not trusted
+    lambda d: d.update(blocked={"rule": "orientation", "reasons": ["orientation_unconfirmed"]}),
+], ids=["dentition", "orientation", "blocked"])
+def test_dental_cts_own_block_rule_withholds_the_whole_result(tmp_path, edit):
+    """dental-ct's fail-safe is_blocked() (analysis/pipeline.py): any one of its three causes blocks the result."""
+    r = _ct_with(tmp_path, edit)
+    assert r.accepted and r.fields["whole_result_blocked"] is True
+
+
+def test_the_blocked_fixture_without_its_blocked_key_is_still_blocked(tmp_path):
+    r = adapters.read("dental-ct", _edited(tmp_path, "dental-ct/blocked/analysis.json", lambda d: d.pop("blocked")))
+    assert r.accepted and r.fields["whole_result_blocked"] is True
+
+
+def test_a_refusal_never_repeats_the_files_content(tmp_path):
+    r = adapters.read("dental-ct", _edited(tmp_path, "dental-ct/research/analysis.json",
+                                           lambda d: d.update(schema_version="ct_demo_20900101")))
+    assert r.rejection == {"code": "unknown_version", "codes": ["schema_version=redacted"]}
+
+
+def test_the_side_table_is_the_documents_own(tmp_path):
+    seg = adapters.read("dental-seg", MODULE_FIXTURES / "dental-seg/scan_lower_ortho.json").fields
+    doc = json.loads((MODULE_FIXTURES / "dental-seg/scan_lower_ortho.json").read_text())
+    assert f"frames.side_table_version={doc['frames']['side_table_version']}" in seg["laterality"]["source_status"]
+
+
+def test_photos_the_doctor_did_not_name_or_excluded_do_not_count(tmp_path):
+    def exclude(d):
+        for i in d["images"]:
+            if i["view_type"].startswith("eo_frontal"):
+                i["status"] = "excluded_by_doctor"
+    r = adapters.read("dental-photo", _edited(tmp_path, "dental-photo/extraoral_only.json", exclude))
+    assert r.accepted
+    assert not any(c.startswith("images.view_type=") for c in r.fields["contents"])
+    assert "images.eo_frontal_smile.status=excluded_by_doctor" in r.fields["module_blocks"]

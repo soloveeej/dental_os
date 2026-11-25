@@ -1,8 +1,9 @@
-"""What the case can show, output by output (brief 4.5; requirement PLT-COMB-01).
+"""What the case can show, output by output (brief 4.5, 5.5, 5.6; requirement PLT-COMB-01).
 
 For every row of `capabilities.yaml` the platform says either which accepted module results carry the output,
 with their review, validation and mode, or why it is not assessed. It computes no value of its own and never
-reads a missing result as normal.
+reads a missing result as normal. A contradiction is found, never resolved: it withholds what depends on it
+(the tooth numbers, or the whole result).
 """
 from __future__ import annotations
 
@@ -14,10 +15,42 @@ import yaml
 
 from . import vocab
 
+# the platform's own code names (all other codes are the modules' own, after a result id); each has a glossary
+# term `code_<name>` (tests/test_package.py)
+PLATFORM_CODES = ("missing", "missing_any", "planned", "module", "platform_phase", "no_result", "synthetic",
+                  "no_registered_model", "contradiction", "clinical_input.dentition_stage",
+                  "clinical_input.age_at_study", "scan_segmentation")
+
 
 @lru_cache(maxsize=None)
 def matrix() -> dict:
     return yaml.safe_load(resources.files("dentalcase").joinpath("capabilities.yaml").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=None)
+def glossary_version() -> str:
+    text = resources.files("dentalcase").joinpath("glossary.yaml").read_text(encoding="utf-8")
+    return str(yaml.safe_load(text)["version"])
+
+
+@lru_cache(maxsize=None)
+def validation_records() -> tuple:
+    text = resources.files("dentalcase").joinpath("validation_records.yaml").read_text(encoding="utf-8")
+    return tuple(yaml.safe_load(text)["records"])
+
+
+def validation_entries(results: list[dict]) -> tuple[dict, list[dict]]:
+    """The validation state of every module version among the accepted results: {(module, version): state} and
+    the document's `validation` list. A result without a module version is never validated (brief 5.5)."""
+    validation_of, entries = {}, []
+    for module, version in sorted({(r["module"], r["module_version"] or "unknown") for r in results if r["accepted"]}):
+        rec = None if version == "unknown" else next(
+            (v for v in validation_records() if v["module"] == module and v["module_version"] == version), None)
+        state = rec["state"] if rec else "not_validated"
+        validation_of[(module, version)] = state
+        entries.append({"module": module, "module_version": version, "state": state,
+                        **({"record": rec["record"]} if rec else {})})
+    return validation_of, entries
 
 
 def _strictest_review(values: list[str]) -> str:
@@ -29,66 +62,92 @@ def _strictest_validation(values: list[str]) -> str:
     return min(values, key=lambda v: order[v])
 
 
-def _age_months(entry: dict) -> int:
-    return entry["value"] * 12 if entry["unit"] == "years" else entry["value"]
+def _age_years(entry: dict) -> int:
+    """The declared age in whole years."""
+    return entry["value"] if entry["unit"] == "years" else entry["value"] // 12
 
 
-# A module's block of the whole result: the platform shows none of it (brief 5.5; a false display is worse than
-# none, decision Р-14). Every other block is shown with the result, unchanged (PLT-ADP-04).
-WHOLE_RESULT_BLOCKS = ("blocked.rule=",            # dental-ct: no numbers, no sides, no fusion
-                       "meta.deferred_reason=",    # dental-seg: labelling deferred (e.g. primary teeth)
-                       "tags=deferred")
+def _content(r: dict, name: str) -> str | None:
+    """A value the module wrote, as its adapter recorded it in `contents`; None if absent, null or redacted."""
+    for c in r["contents"] or []:
+        if c.startswith(name + "="):
+            v = c.split("=", 1)[1]
+            return None if v in ("null", "redacted") else v
+    return None
 
 
-def _deferred(r: dict) -> bool:
-    return r["refusal"] is not None or any(b.startswith(("meta.deferred_reason=", "tags=deferred"))
-                                           for b in r["module_blocks"])
+def _module_years(r: dict, name: str) -> int | None:
+    v = _content(r, name)
+    try:
+        return math.floor(float(v)) if v is not None else None
+    except ValueError:
+        return None
 
 
 def contradictions(doc: dict) -> list[dict]:
-    """The contradictions the platform can see in phase 1a, between the clinician's declarations and what a module
-    wrote. Nothing is resolved here: the clinician decides (phase 3)."""
+    """Contradictions between the clinician's declarations and what a module wrote or was run with (brief 5.6).
+    Each withholds the tooth numbers of its result or the whole result; none is resolved here."""
     found: list[dict] = []
-    stage = doc["clinical_input"]["dentition_stage"]
+    ci = doc["clinical_input"]
+    stage = (ci["dentition_stage"] or {}).get("value")
+
+    def add(topic, r, withholds, *codes):
+        found.append({"topic": topic, "sources": ["clinical_input", r["result_id"]], "codes": list(codes),
+                      "withholds": withholds})
+
     for r in doc["module_results"]:
         if not r["accepted"]:
             continue
-        if r["kind"] == "scan_segmentation" and stage and stage["value"] in ("mixed", "primary") and not _deferred(r):
-            # dental-seg numbers a scan as permanent dentition unless told otherwise (K-38): a numbered scan of a
-            # patient declared mixed or primary was not run with that declaration
-            found.append({"topic": "dentition_stage", "sources": ["clinical_input", r["result_id"]],
-                          "codes": [f"clinical_input.dentition_stage={stage['value']}",
-                                    "scan_segmentation=numbered_not_deferred"]})
-        if r["kind"] == "cbct_analysis":
-            age = doc["clinical_input"]["age_at_study"].get(r["study_key"])
-            blocked = "qa.dentition.blocked=true" in r["module_blocks"]
-            if age is not None and _age_months(age) < 18 * 12 and not blocked:
-                # dental-ct blocks numbering under 18 (rule 3.6) by the age it reads; it did not read this one
-                found.append({"topic": "age", "sources": ["clinical_input", r["result_id"]],
-                              "codes": ["clinical_input.age_at_study=under_18", "qa.dentition.blocked=false"]})
-        if r["kind"] == "ceph_analysis":
-            age = doc["clinical_input"]["age_at_study"].get(r["study_key"])
-            used = [c.split("=", 1)[1] for c in r["contents"] or [] if c.startswith("patient.age_years=")]
-            if age is not None and used and used[0] != "null" and math.floor(float(used[0])) != _age_months(age) // 12:
-                # the module chose its norms by another age than the clinician declared (compared in whole years)
-                found.append({"topic": "age", "sources": ["clinical_input", r["result_id"]],
-                              "codes": [f"clinical_input.age_at_study={_age_months(age) // 12}y",
-                                        f"patient.age_years={used[0]}"]})
+        age = ci["age_at_study"].get(r["study_key"])
+        years = _age_years(age) if age else None
+        if r["kind"] == "scan_segmentation" and stage in ("mixed", "primary") and not r["whole_result_blocked"] \
+                and r["refusal"] is None:
+            # dental-seg numbers a scan as permanent dentition unless told otherwise (K-38)
+            add("dentition_stage", r, "numbers", f"clinical_input.dentition_stage={stage}",
+                "scan_segmentation=numbered_not_deferred")
+        if r["kind"] == "cbct_analysis" and not r["whole_result_blocked"]:
+            ct_type = _content(r, "qa.dentition.type")
+            if stage is not None and ct_type is not None and ct_type != stage:
+                add("dentition_stage", r, "numbers", f"clinical_input.dentition_stage={stage}",
+                    f"qa.dentition.type={ct_type}")
+            adult = _module_years(r, "provenance.parameters.dentition_adult_age_years")
+            if years is not None and adult is not None and years < adult:
+                # dental-ct withholds numbering below its own adult age (rule 3.6) by the age it reads; it did not
+                add("age", r, "numbers", f"clinical_input.age_at_study={years}y",
+                    f"provenance.parameters.dentition_adult_age_years={adult}", "qa.dentition.blocked=false")
+            read = _module_years(r, "qa.dentition.age.value")
+            if years is not None and read is not None and read != years:
+                add("age", r, "numbers", f"clinical_input.age_at_study={years}y", f"qa.dentition.age.value={read}")
+        for kind, age_name, stage_name in (("ceph_analysis", "patient.age_years", "patient.dentition"),
+                                           ("photo_analysis", "patient_context.age_years", "patient_context.dentition"),
+                                           ("tmj_findings", "study.patient_age_years", None)):
+            if r["kind"] != kind:
+                continue
+            used = _module_years(r, age_name)
+            if years is not None and used is not None and used != years:
+                # the module chose its norms by another age than the clinician declared (whole years)
+                add("age", r, "result", f"clinical_input.age_at_study={years}y", f"{age_name}={used}")
+            used_stage = _content(r, stage_name) if stage_name else None
+            if stage is not None and used_stage not in (None, "unknown") and used_stage != stage:
+                add("dentition_stage", r, "result", f"clinical_input.dentition_stage={stage}",
+                    f"{stage_name}={used_stage}")
     return [{"contradiction_id": f"c{i}", "topic": c["topic"], "sources": c["sources"], "codes": c["codes"],
-             "resolved": False} for i, c in enumerate(found, start=1)]
+             "withholds": c["withholds"], "resolved": False} for i, c in enumerate(found, start=1)]
 
 
 def assess(doc: dict, validation_of: dict) -> list[dict]:
     """One output record per row of the matrix. `validation_of[(module, version)]` -> validation state.
 
-    An output is available only when every result it rests on is usable: a file the platform did not accept, a
-    module's refusal, a clinician's rejection, a block of the whole result, a missing declaration or an
-    unresolved contradiction makes it `not_assessed` with that reason and the codes behind it. The order of these
-    checks is the order of this function."""
+    An output is available only when every result it rests on is usable. The checks, in this order: data
+    missing; no module; the module cannot yet; a later platform phase; a module file the platform did not accept
+    (it may be the newer result: nothing of that modality is shown); no result of the kind; the module refused;
+    the clinician rejected; the module withheld its whole result; a needed photo view is missing; the module has
+    no model for such data yet (only its synthetic results are shown); an unresolved contradiction on the result.
+    The tooth numbers of a numbered output are withheld without the clinician's declarations, with an unresolved
+    contradiction on them, or when taken from the scan (`platform_blocks`, notice `numbers_withheld`)."""
     present = {s["modality"] for s in doc["studies"]}
     studies = {s["study_key"]: s for s in doc["studies"]}
-    clinical = doc["clinical_input"]
-    contra = {rid for c in doc["contradictions"] for rid in c["sources"] if rid != "clinical_input"}
+    ci = doc["clinical_input"]
     out = []
     for row in matrix()["outputs"]:
         missing = [f"missing={m}" for m in row["requires"] if m not in present]
@@ -123,28 +182,39 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
         if rejected:
             out.append(_not(row, "rejected_by_clinician", *rejected))
             continue
-        whole = [f"{r['result_id']}:{b}" for r in good for b in r["module_blocks"] if b.startswith(WHOLE_RESULT_BLOCKS)]
+        whole = [r for r in good if r["whole_result_blocked"]]
         if whole:
-            out.append(_not(row, "module_blocked", *whole))
+            out.append(_not(row, "module_blocked", *(f"{r['result_id']}:{b}" for r in whole for b in r["module_blocks"])))
             continue
         if "needs_contents_any" in row:
             have = {c for r in good for c in (r["contents"] or [])}
             if not have & set(row["needs_contents_any"]):
                 out.append(_not(row, "data_missing", *(f"missing_any={c}" for c in row["needs_contents_any"])))
                 continue
-        waiting = []
-        if "dentition_stage" in row.get("needs_clinical", []) and clinical["dentition_stage"] is None:
-            waiting.append("clinical_input.dentition_stage=null")
-        if "age" in row.get("needs_clinical", []):
-            waiting += sorted({f"clinical_input.age_at_study.{r['study_key']}=null" for r in good
-                               if r["study_key"] not in clinical["age_at_study"]})
-        if waiting:
-            out.append(_not(row, "awaiting_clinician", *waiting))
+        if row.get("available_only_synthetic"):
+            real = [r for r in good if r["synthetic"] is not True]
+            if real:
+                out.append(_not(row, "not_available_in_module_version", "no_registered_model",
+                                *(f"{r['result_id']}:synthetic={str(r['synthetic']).lower()}" for r in real)))
+                continue
+        ids = {r["result_id"] for r in good}
+        on_result = [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
+                     if c["withholds"] == "result" and set(c["sources"]) & ids]
+        on_result += [f"{r['result_id']}:{c}" for r in good for c in (r["module_contradictions"] or [])]
+        if on_result:
+            out.append(_not(row, "contradiction_unresolved", *on_result))
             continue
-        clash = [r["result_id"] for r in good if r["result_id"] in contra]
-        if clash:
-            out.append(_not(row, "contradiction_unresolved", *clash))
-            continue
+        withheld = []
+        if row.get("needs_clinical"):
+            if "dentition_stage" in row["needs_clinical"] and ci["dentition_stage"] is None:
+                withheld.append("clinical_input.dentition_stage=null")
+            if "age" in row["needs_clinical"]:
+                withheld += sorted({f"clinical_input.age_at_study.{r['study_key']}=null" for r in good
+                                    if ci["age_at_study"].get(r["study_key"]) is None})
+            withheld += [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
+                         if c["withholds"] == "numbers" and set(c["sources"]) & ids]
+            withheld += [f"{r['result_id']}:{b}" for r in good for b in r["module_blocks"]
+                         if b == "provenance.inputs.labels_renumbered_from_scan=true"]
         validation = _strictest_validation([validation_of[(r["module"], r["module_version"] or "unknown")]
                                             for r in good])
         mode = "clinical" if all(r["mode"] == "clinical" for r in good) else "research"
@@ -158,11 +228,12 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             notices.append("research_mode")
         if doc["synthetic"] or any(r["synthetic"] for r in good):
             notices.append("synthetic_data")
+        if withheld:
+            notices.append("numbers_withheld")
         out.append({"output_id": row["id"], "assessment": "available",
-                    "sources": sorted(r["result_id"] for r in good), "review": review, "validation": validation,
-                    "mode": mode, "module_blocks": sorted({f"{r['result_id']}:{b}" for r in good
-                                                           for b in r["module_blocks"]}),
-                    "notices": notices})
+                    "sources": sorted(ids), "review": review, "validation": validation, "mode": mode,
+                    "module_blocks": sorted({f"{r['result_id']}:{b}" for r in good for b in r["module_blocks"]}),
+                    "platform_blocks": withheld, "notices": notices})
     return out
 
 
@@ -172,6 +243,7 @@ def _not(row: dict, reason: str, *codes: str) -> dict:
 
 def clinical_view(doc: dict) -> list[dict]:
     """Brief 5.5: the clinical view holds only findings validated on the clinic's data, in clinical mode and
-    confirmed by the clinician. On 2026-11-25 nothing qualifies, and an empty view is the right result."""
+    confirmed by the clinician, with nothing withheld. On 2026-11-25 nothing qualifies: an empty view is right."""
     return [o for o in doc["outputs"] if o["assessment"] == "available" and o["validation"] == "validated_clinic"
-            and o["mode"] == "clinical" and o["review"] in ("confirmed", "confirmed_with_changes")]
+            and o["mode"] == "clinical" and o["review"] in ("confirmed", "confirmed_with_changes")
+            and not o.get("platform_blocks")]

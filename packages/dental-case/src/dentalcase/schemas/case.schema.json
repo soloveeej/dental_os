@@ -79,7 +79,8 @@
       "additionalProperties": false,
       "required": ["result_id", "study_key", "module", "path", "sha256", "accepted", "rejection", "kind", "format",
                    "format_version", "module_version", "subject", "synthetic", "source_review_status", "review",
-                   "mode", "refusal", "module_blocks", "contents", "laterality"],
+                   "mode", "refusal", "whole_result_blocked", "module_blocks", "module_contradictions", "contents",
+                   "laterality"],
       "properties": {
         "result_id": {"$ref": "#/$defs/result_id"},
         "study_key": {"$ref": "#/$defs/study_key"},
@@ -91,7 +92,8 @@
           "type": "object", "additionalProperties": false, "required": ["code"],
           "properties": {"code": {"enum": ["not_json", "unknown_format", "unknown_version", "schema_invalid",
                                            "unexpected_keys", "missing_keys", "unknown_status", "wrong_module",
-                                           "clinic_study_without_protocol", "module_not_in_profile"]},
+                                           "clinic_study_without_protocol", "module_not_in_profile",
+                                           "identifier_suspect", "model_not_in_profile"]},
                          "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}}}]},
         "kind": {"oneOf": [{"enum": ["scan_segmentation", "cbct_analysis", "cbct_fusion", "cbct_planner_lps",
                                      "cbct_planner_scan_frame", "ceph_analysis", "tmj_findings", "tmj_flags",
@@ -111,7 +113,11 @@
         "refusal": {"oneOf": [{"type": "null"}, {
           "type": "object", "additionalProperties": false, "required": ["codes"],
           "properties": {"codes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/code"}}}}]},
+        "whole_result_blocked": {"type": ["boolean", "null"],
+                                 "description": "the module withholds its whole result (its own rule: adapters.py)"},
         "module_blocks": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}]},
+        "module_contradictions": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
+                                  "description": "the module's own contradictions, unresolved until the clinician decides"},
         "contents": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
                      "description": "what the result covers or was run with, as the module's own codes (jaw, joints, photo views, the age a cephalogram was measured with)"},
         "laterality": {"oneOf": [{"type": "null"}, {
@@ -132,11 +138,11 @@
         "age_at_study": {
           "type": "object",
           "propertyNames": {"pattern": "^[a-z][a-z0-9_-]{0,63}$"},
-          "additionalProperties": {
+          "additionalProperties": {"oneOf": [{"type": "null"}, {
             "type": "object", "additionalProperties": false, "required": ["value", "unit", "declared_by"],
             "properties": {"value": {"type": "integer", "minimum": 0, "maximum": 1500},
                            "unit": {"enum": ["years", "months"]},
-                           "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}}}
+                           "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}}}]}
         },
         "sex": {"oneOf": [{"enum": ["female", "male", "unspecified"]}, {"type": "null"}]}
       }
@@ -144,7 +150,8 @@
     "output": {
       "oneOf": [
         {"type": "object", "additionalProperties": false,
-         "required": ["output_id", "assessment", "sources", "review", "validation", "mode", "module_blocks", "notices"],
+         "required": ["output_id", "assessment", "sources", "review", "validation", "mode", "module_blocks",
+                      "platform_blocks", "notices"],
          "properties": {
            "output_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
            "assessment": {"const": "available"},
@@ -153,8 +160,11 @@
            "validation": {"enum": ["not_validated", "validated_public", "validated_clinic"]},
            "mode": {"enum": ["clinical", "research"]},
            "module_blocks": {"type": "array", "items": {"$ref": "#/$defs/code"}},
+           "platform_blocks": {"type": "array", "items": {"$ref": "#/$defs/code"},
+                               "description": "why the platform withholds the tooth numbers of this output"},
            "notices": {"type": "array", "items": {"enum": ["not_validated_notice", "automated_result_notice",
-                                                         "research_mode", "synthetic_data"]}, "uniqueItems": true}}},
+                                                         "research_mode", "synthetic_data", "numbers_withheld"]},
+                       "uniqueItems": true}}},
         {"type": "object", "additionalProperties": false,
          "required": ["output_id", "assessment", "reason", "codes"],
          "properties": {
@@ -169,13 +179,14 @@
     "contradiction": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["contradiction_id", "topic", "sources", "codes", "resolved"],
+      "required": ["contradiction_id", "topic", "sources", "codes", "withholds", "resolved"],
       "properties": {
         "contradiction_id": {"type": "string", "pattern": "^c[0-9]{1,4}$"},
         "topic": {"enum": ["dentition_stage", "age", "identity", "laterality", "tooth_presence", "date"]},
         "sources": {"type": "array", "minItems": 1, "items": {"oneOf": [{"$ref": "#/$defs/result_id"},
                                                                         {"const": "clinical_input"}]}},
         "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}},
+        "withholds": {"enum": ["numbers", "result"], "description": "what of the module result waits for the clinician"},
         "resolved": {"const": false, "description": "resolution by the clinician comes with the review layer (phase 3)"}
       }
     },

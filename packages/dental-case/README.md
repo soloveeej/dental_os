@@ -41,7 +41,7 @@ target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12)
 | Capability matrix (approved 25.11.2026) and its evaluation | `capabilities.yaml`, `capabilities.py` |
 | Validation state of module versions (empty: nothing validated) | `validation_records.yaml` |
 | Build profiles `personal_research`, `product` | `profiles.yaml` |
-| Case builder and version store | `build.py` |
+| Case builder, version store, `verify` (rebuild from the files and compare) | `build.py` |
 | Synthetic patient generator | `synthetic.py` |
 | Module-output fixtures, made by the modules (how: `tests/data/modules/fixtures.json`) | `scripts/make_module_fixtures.py` |
 
@@ -73,6 +73,7 @@ uv run pytest packages/dental-case/tests
 uv run pytest tests            # repository contracts, including the module schema copies
 uv run python packages/dental-case/scripts/make_module_fixtures.py      # remake the committed fixtures
 python3 packages/dental-case/scripts/make_inherited_hazards.py .         # remake docs/hazards-inherited.csv
+python3 -I packages/dental-case/scripts/breakages_phase1a.py .           # deliberate breakages, all must be caught
 ```
 
 The fixture script runs the modules' own commands; its `dental-photo` part needs that package's environment

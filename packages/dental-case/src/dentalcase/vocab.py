@@ -50,12 +50,13 @@ FACE_SCAN_STATES = ("rest", "smile", "retractor", "unknown")
 
 ASSESSMENTS = ("available", "not_assessed")
 SEXES = ("female", "male", "unspecified")
-NOTICES = ("not_validated_notice", "automated_result_notice", "research_mode", "synthetic_data")
+NOTICES = ("not_validated_notice", "automated_result_notice", "research_mode", "synthetic_data", "numbers_withheld")
 CONTRADICTION_TOPICS = ("dentition_stage", "age", "identity", "laterality", "tooth_presence", "date")
+WITHHOLDS = ("numbers", "result")             # what an unresolved contradiction withholds
 # Why the platform did not accept a module's file (the adapters and the profile).
 REJECTION_CODES = ("not_json", "unknown_format", "unknown_version", "schema_invalid", "unexpected_keys",
                    "missing_keys", "unknown_status", "wrong_module", "clinic_study_without_protocol",
-                   "module_not_in_profile")
+                   "module_not_in_profile", "identifier_suspect", "model_not_in_profile")
 PROFILES = ("personal_research", "product")
 
 # The glossary term of each shown value: (vocabulary, term id prefix). Tests hold every value to a term.
@@ -63,7 +64,7 @@ GLOSSARY_PREFIX = {
     "NULL_REASONS": "", "REVIEW_DISPLAY": "review_", "VALIDATION_STATES": "validation_", "MODALITIES": "",
     "ATTACHMENT_KINDS": "attachment_", "MANDIBLE_STATES": "mandible_", "FACE_SCAN_STATES": "face_state_",
     "DENTITION_STAGES": "stage_", "SEXES": "sex_", "NOTICES": "", "CONTRADICTION_TOPICS": "topic_",
-    "ASSESSMENTS": "", "REJECTION_CODES": "rejection_", "PROFILES": "profile_",
+    "ASSESSMENTS": "", "REJECTION_CODES": "rejection_", "PROFILES": "profile_", "WITHHOLDS": "withholds_",
 }
 
 # Kinds of module result the adapters accept (one per accepted format).
