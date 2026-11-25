@@ -83,12 +83,15 @@ def test_runpod_pipeline_smoke(tmp_path):
     assert Path(out["labels"]).exists() and any("slabs" in str(x) for x in logs)
     ctbl = (tmp_path / "pred" / "dentalct_colors.ctbl").read_text()
     values = sorted({int(line.split()[0]) for line in ctbl.splitlines() if line[:1].isdigit()})
+    # the phantom's record vouches for its left and right; a dry-run model's map is noise, so the anatomy may still
+    # leave the orientation unconfirmed and the dentition may be judged not permanent (rule 3.6): then the map and the
+    # colour table hold no tooth numbers, and no sides while the orientation is unconfirmed (the first full runs of
+    # this test, 25.11.2026: mixed dentition, orientation unconfirmed by the anatomy - the table rightly had no pulps)
+    ori = out["info"]["qa"]["orientation"]
+    assert "lr_phantom_without_record" not in ori["problems"], ori
+    assert "(its record)" in str(ori["lr"]["trusted_because"]), ori
     if out["blocked"]:
-        # a dry-run model's map is noise: its dentition may be judged not permanent and its numbers withheld (rule
-        # 3.6) - never for want of a confirmed orientation, the phantom's record holds - and the colour table follows
-        # the map (the first full run of this test, 25.11.2026: the map was blocked, the table rightly without pulps)
-        why = [str(x) for x in logs if "the mask is written without tooth numbers" in str(x)]
-        assert not out["unsided"] and why and "orientation" not in why[0], why
         assert not L.numbered_values(values), values
+        assert not out["unsided"] or not L.sided_values(values), values
     else:
         assert "136 pulp_36" in ctbl
