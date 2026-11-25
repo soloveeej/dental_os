@@ -284,13 +284,13 @@ def test_every_canal_class_is_filled_in_its_own_bone_and_only_there(bone, canal)
 
 
 def test_a_canal_whose_box_is_all_near_bone_is_filled():
-    """Recheck of stage 4, F1: a canal in bone that fills the whole map, at the map's edge - no voxel of the closing's
+    """Recheck of stage 4, F1: a canal in bone that fills the whole map, in the map's corner - no voxel of the closing's
     box is farther than R from bone, so the closing is that whole box (scipy's distance transform of an array without
-    background is no distance: near the edge it said "not closed", and the canal stayed open)."""
+    background measures to a point just outside the array's first corner: near it the canal stayed open)."""
     from dentalct.mesh import bone_with_canals
 
     arr = np.full((40, 40, 40), L.MANDIBLE, np.uint8)
-    arr[0:4, 18:22, 10:30] = L.CANAL_LEFT
+    arr[0:4, 0:4, 0:20] = L.CANAL_LEFT
     assert bone_with_canals(arr, L.MANDIBLE, (0.3, 0.3, 0.3)).all()
 
 
@@ -329,7 +329,11 @@ def test_the_fill_in_boxes_is_the_whole_volume_s_and_adds_only_canal_voxels(adul
     plug = np.zeros((30, 30, 30), dtype=np.uint8)            # a thick canal across the bone's surface
     plug[:, :, :15] = L.MANDIBLE
     plug[10:18, 10:18, 9:21] = L.CANAL_LEFT
-    for a, s in ((arr, sp), (mixed, sp), (block, (0.3, 0.3, 0.3)), (plug, (0.3, 0.3, 0.3))):
+    border = np.zeros((30, 30, 60), dtype=np.uint8)          # a canal along the bone's lower border, half below it
+    border[15:, :, :] = L.MANDIBLE
+    zz, yy = np.mgrid[:30, :30]
+    border[((zz - 15) ** 2 + (yy - 15) ** 2 <= 9)[:, :, None] & (np.arange(60) >= 5)[None, None, :]] = L.CANAL_LEFT
+    for a, s in ((arr, sp), (mixed, sp), (block, (0.3, 0.3, 0.3)), (plug, (0.3, 0.3, 0.3)), (border, (0.3, 0.3, 0.3))):
         got = bone_with_canals(a, L.MANDIBLE, s)
         assert np.array_equal(got, _whole_volume_fill(a, L.MANDIBLE, IN_BONE[L.MANDIBLE], s))
     canal = np.isin(arr, [L.CANAL_LEFT, L.CANAL_RIGHT])
