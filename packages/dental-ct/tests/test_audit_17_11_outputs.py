@@ -101,11 +101,13 @@ def test_an_export_that_says_more_than_v0_has_is_refused(analysis):
         bad["validation"] = {k: v for k, v in analysis["validation"].items() if k != key}
         with pytest.raises(ProvenanceError, match=f"validation.{key}"):
             planner_export(bad)
-    for wrong in (None, [1], "not_validated"):
-        bad = {**{k: v for k, v in analysis.items() if k != "validation"},
-               **({"validation": wrong} if wrong is not None else {})}
-        with pytest.raises(ProvenanceError, match="validation"):
-            planner_export(bad)
+    bad = {k: v for k, v in analysis.items() if k != "validation"}
+    with pytest.raises(ProvenanceError, match="validation"):
+        planner_export(bad)
+    # a block that is no object is refused as such - also one that names every key (author mutant M4c)
+    for wrong in ([1], "not_validated", list(V0)):
+        with pytest.raises(ProvenanceError, match="validation \\(not an object\\)"):
+            planner_export({**analysis, "validation": wrong})
 
 
 def test_a_blocked_planner_file_carries_its_qa_and_validation(adult):
