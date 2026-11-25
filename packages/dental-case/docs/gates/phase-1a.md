@@ -1,7 +1,7 @@
 # Gate record — phase 1a (case document, adapters, synthetic patient, every combination)
 
-Status: **independent review done; its findings fixed (re-check pending); awaiting the user's confirmation.**
-Written 2026-11-25; updated after the review the same day.
+Status: **independent review and re-check done; their findings fixed; awaiting the user's confirmation.**
+Written 2026-11-25; updated after the review and after its re-check the same day.
 
 ## Criteria (approved with step 0b, `docs/gates/README.md`)
 
@@ -10,21 +10,21 @@ Written 2026-11-25; updated after the review the same day.
 | Case schema and reference parser | `src/dentalcase/schemas/case.schema.json` (JSON Schema 2020-12, every object closed), `case.py`: the schema; nulls and their reasons; references; the validation list against the accepted module versions; the version chain; and, by default, the derived parts (validation states, contradictions, outputs) derived again and compared; `tests/test_case.py`, `tests/test_vocab_schema.py` | done |
 | Every null has a reason from a closed list | `vocab.NULL_REASONS` (13 reasons) = the schema enum; a study without a declared age is a null with its reason | done |
 | Inputs immutable, a new input is a new version | `build.write`: earlier versions kept as `versions/<sha256>.json` (the name is the sha256 of the bytes), never overwritten; atomic writes; one writer at a time (lock file); `build.changed_inputs`; `build.verify` rebuilds the case from its manifest and files; `tests/test_build.py` | done (nothing depends on a case yet: views and reports come with 1b) |
-| Five adapters on the modules' own examples | `adapters.py`: dental-seg 2.0.0-draft.5 (the module's current draft; draft.4 refused), dental-ct (`ct_analysis.v0.2`, `ct_fusion.v0.2`, three `planner_export.v1` variants; key sets and nested keys in `ct_contract.yaml`), dental-ceph 1.21, dental-tmj-mri findings 0.12.0 and flags 0.5.0, dental-photo 1.1.0; every fixture accepted; 26 changed-file cases refused with their codes, a non-JSON file and another module's file refused for each module, dental-ct's own block rule, the photo rules (`tests/test_adapters.py`); the modules' own examples and newly regenerated outputs accepted (`tests/test_case_contracts.py`) | done |
+| Five adapters on the modules' own examples | `adapters.py`: dental-seg 2.0.0-draft.5 (the module's current draft; draft.4 refused), dental-ct (`ct_analysis.v0.2`, `ct_fusion.v0.2`, three `planner_export.v1` variants; key sets and nested keys in `ct_contract.yaml`), dental-ceph 1.21, dental-tmj-mri findings 0.12.0 and flags 0.5.0, dental-photo 1.1.0; every fixture accepted; 30 changed-file cases refused with their codes, a non-JSON file and another module's file refused for each module, dental-ct's own block rule, the photo rules (`tests/test_adapters.py`); the modules' own examples and newly regenerated outputs accepted (`tests/test_case_contracts.py`) | done |
 | The status table complete | `status_map.yaml`: every review status of every module schema equals the table; dental-ct statuses read from its code (root test) | done; **the display vocabulary is proposed (П-1)** |
 | All 63 combinations × sub-variant rows give a valid case | `tests/test_combinations.py`: 14 996 cases (63 combinations × every value of the rows that apply × four states of the declarations) and the 63 combinations with a damaged file, each valid and derived again, with the invariants of the test (mode, notices, withheld numbers, blocks on outputs, only the platform's or the modules' codes); every reason but the clinician's rejection reached (that one: `tests/test_capabilities.py`) | done |
 | Synthetic generator with every variant | `synthetic.py`: jaws, bite registration, declarations (none, adult, child, stage without age), dental-ct (research, clinical mode, blocked orientation, small field), cephalogram (age, no age), photos (all, intraoral only, extraoral only, none: the module's failed result), face-scan states, attachments, a damaged file | **partial**: the matrix rows are covered; the synthetic adult is one person only where the modules state it (29, female); module pseudonyms and tooth sets differ between the modules' examples; the geometric variants of brief section 11 come with phase 2 |
-| Privacy guard | `tests/test_privacy.py`: the repository guard over every file of the package; intake names only; a module identifier that is not in the form of a pseudonym (a date, five digits in a row, a space) is refused and repeated nowhere; codes screened the same way; the package prints and logs nothing | done |
+| Privacy guard | `tests/test_privacy.py`: the repository guard over every file of the package; intake names only; the anonymisers' pseudonyms pass as they are, and any other module identifier holding a date, five digits in a row or a space is refused and repeated nowhere; codes screened the same way; the package prints and logs nothing | done; **a name without digits is not caught** (as the repository guard: «Not caught: a surname or a card number alone») |
 | Profile test | `profiles.yaml`, `tests/test_profiles.py`: `personal_research` has every module and the face scan; `product` is not assembled until the user decides; dental-ceph, dental-tmj-mri and the face scan never in it; in `product` a result is refused unless its module is listed and every model it names (or does not name) is one of the profile's models; no attachment of unknown kind | done |
-| Independent review by a separate agent | below | done; re-check of the fixes **pending** |
+| Independent review by a separate agent | below | done, with a re-check of the fixes |
 | The user's confirmation | — | pending |
 
-Commands and results (2026-11-25, after the fixes):
+Commands and results (2026-11-25, after the fixes of the re-check):
 
 ```
-uv run pytest packages/dental-case/tests -q                     ->  146 passed in 300.84s
-uv run pytest tests -q                                          ->  61 passed, 128 warnings in 123.36s
-python3 -I packages/dental-case/scripts/breakages_phase1a.py .  ->  10 of 10 caught
+uv run pytest packages/dental-case/tests -q                     ->  153 passed in 304.13s
+uv run pytest tests -q                                          ->  61 passed, 128 warnings in 120.91s
+python3 -I packages/dental-case/scripts/breakages_phase1a.py .  ->  12 of 12 caught
 ```
 
 The 128 warnings come from the existing repository tests (47 passed, 128 warnings when run alone); the 14
@@ -39,9 +39,8 @@ validation state, the mode, the modules' blocks verbatim, the numbers the platfo
 module cannot yet → a later platform phase → a module file the platform did not accept → no result of the needed
 kind → the module refused → the clinician rejected → the module withheld its whole result → a needed photo view is
 missing → the module has no model for such data yet (only synthetic results shown) → an unresolved contradiction
-on the result. Tooth numbers are withheld (`numbers_withheld`) without the clinician's dentition stage and age,
-with an unresolved contradiction on them, or when dental-ct took them from the scan. The clinical view is empty:
-no module version is validated.
+on the result. Tooth numbers are withheld (`numbers_withheld`) without the clinician's dentition stage and age;
+everything else of the output is shown. The clinical view is empty: no module version is validated.
 
 ## Engineering choices, for the user to see
 
@@ -54,14 +53,17 @@ no module version is validated.
 3. **Contradictions** (never resolved by the platform, brief 5.6): the dentition stage against a numbered scan,
    against dental-ct's dentition type, the cephalogram's or the photo module's own; the age against dental-ct's own
    adult age (its parameter `dentition_adult_age_years`, read from its output, not set by the platform), the age
-   dental-ct read, and the age the cephalogram, the photo module or the MRI module used (whole years). A
-   contradiction on numbering withholds the numbers; on the age a module chose its norms by, the whole result. The
-   photo module's own contradictions withhold its result. Identity is not cross-checked before phase 2.
+   dental-ct read (a DICOM AS age such as `035Y` is read as dental-ct reads it), and the age the cephalogram, the
+   photo module or the MRI module used (whole years). Each withholds the whole result: with the declaration the
+   module itself would have refused (dental-seg G-55) or blocked every tooth, plane and side (dental-ct rule 3.6),
+   or chose its norms by another age. The photo module's own contradictions withhold its result. Identity is not
+   cross-checked before phase 2.
 4. **Mode:** an output is clinical only if every source says clinical; dental-seg, dental-ceph and dental-photo
    write no mode, so their outputs count as research. A dental-ct output in its default clinical mode shows as
    clinical with the not-validated notice (hazard PLT-H16; the orchestrator of 1b passes `--mode research`).
-5. **Names and identifiers:** module files under the intake's names; a module identifier kept only in the form of
-   a pseudonym.
+5. **Names and identifiers:** module files under the intake's names; module identifiers in the anonymisers' form
+   pass, others only without a date, a run of five digits or a space; a name without digits is not caught.
+   dental-ct labels renumbered from the scan are refused (`renumbered_from_scan`: brief 5.3).
 6. **Fixtures** (1.6 MB, `tests/data/modules/fixtures.json` says how each was made): the modules' own examples;
    dental-ct phantom runs (research, its default clinical mode, without its orientation record, a phantom cut to
    its lower 101 slices with its record written as `dentalct phantom` writes it); dental-ceph phantom runs at 29
@@ -79,11 +81,11 @@ no module version is validated.
 | # | Proposal | If declined |
 | --- | --- | --- |
 | П-1 | Display statuses of review: «не переглянуто лікарем», «частково підтверджено лікарем», «підтверджено лікарем», «підтверджено лікарем зі змінами», «відхилено лікарем» (`status_map.yaml`) | new words or another mapping |
-| П-2 | Glossary 0.2.0: 94 proposed terms (null reasons, notices, modalities, display statuses, validation states, the 12 outputs — their Ukrainian names are the approved matrix rows, the English ones new — declarations, attachment kinds, face-scan states, contradiction topics and what they withhold, profiles, reasons a module file is refused, the platform's own codes) | the terms to change |
+| П-2 | Glossary 0.2.0: 95 proposed terms (null reasons, notices, modalities, display statuses, validation states, the 12 outputs — their Ukrainian names are the approved matrix rows, the English ones new — declarations, attachment kinds, face-scan states, contradiction topics and what they withhold, profiles, reasons a module file is refused, the platform's own codes) | the terms to change |
 | П-3 | «Параметри посмішки й обличчя анфас» needs an extraoral frontal photo the doctor named among dental-photo's view types; with intraoral photos only it is «не оцінено» | the output shows as available with the module's own warnings |
 | П-4 | The sub-variant «без прикусу» read as "no bite registration": the scans' mandible state is «невідомо» instead of «звичне змикання» | another reading |
 | П-5 | Hazard severities on the dental-ct scale, from the nearest module hazard: H01 S4 (ct:H06), H02 S4 (ct:H04), H03 S4 (ct:H35), H04 S4 (ct:H07), H05 S4 (ct:H31), H06 S5 (ct:H11), H07 S3 (ct:H30), H08 S3 (no analogue), H09 S3 (no analogue), H10 outside the scale as tmj:H6 (the face), H11 S4 (no analogue: a skipped file is a missing finding), H12 S4 (ct:H03, ct:H13), H13 S5 (ct:H11), H14 S4 (ct:H15), H15 S3 (seg:H19 "serious"), H16 S4 (ct:H31), H17 S4 (ct:H28), H18 S3 (no analogue) | the values to set |
-| П-6 | «Коронки, ясна, номери» and «Корені, кістка…»: without the declarations, or with a contradiction on numbering, the output is shown **without tooth numbers**, as the approved «Сьогодні» says («номери — лише із заявою прикусу») | the whole output not assessed |
+| П-6 | «Коронки, ясна, номери» and «Корені, кістка…»: **without the declarations** the output is shown without tooth numbers, as the approved «Сьогодні» says («номери — лише із заявою прикусу»). A contradiction always withholds the whole result | the whole output not assessed without the declarations |
 | П-7 | Two rows of the approved «Сьогодні» column the platform cannot follow yet: «Інвентар зубів між модальностями» is approved as «частково (скан)», but needs the tooth correspondence of phase 2, so it shows nothing in 1a (the scan's own teeth are in «Коронки, ясна, номери»); «Корені й кістка, зведені з коронками» is approved as Н for want of a CBCT model, and in 1a it is also a later platform phase | the platform shows the scan-only inventory now |
 
 ## Not done in phase 1a (and where it goes)
@@ -123,3 +125,24 @@ Deliberate breakages: the reviewer's seven (whole-result block skipped, refusal 
 clinical, a null reason dropped, a misleading reason, the age not required, П-3 off) — the last two were not
 caught before the fixes and are caught now; ten more for the fixes in `scripts/breakages_phase1a.py`, 10 of 10
 caught.
+
+### Re-check of the fixes (2026-11-25, `main` @ `64f154b`)
+
+The same agent re-checked the fixes; it changed nothing. Of the 15 findings, 11 fixed and 4 partly fixed (5, 8,
+10, 11); one new major finding (N1) and two minor ones (N2, N3); verdict: the gate criteria met except N1. What
+was done:
+
+| # | Re-check finding | Resolution |
+| --- | --- | --- |
+| N1 | Withholding only the numbers on a contradiction softened the modules' own rules: for a declared child, the platform showed what dental-seg would refuse (G-55) and dental-ct would block (rule 3.6); labels renumbered from the scan can merge two teeth (major) | every contradiction found withholds the whole result; П-6 covers missing declarations only; a dental-ct file with labels renumbered from the scan is refused |
+| 5 | Names without digits pass the identifier screen | stated as a limit, as the repository guard states it; the photo and MRI modules do not use the shared pseudonyms (step 0a requests) |
+| 8 | dental-ct writes the age it read as DICOM AS (`035Y`): not compared | read as dental-ct reads it (`volmeta.age_years`) |
+| 10 | A dental-ct analysis or planner with `review: null` or `{}` crashed the adapter | the review and its status required: refused as `schema_invalid` / `missing_keys`; the file's two modes must agree |
+| 11 | dental-seg's second-route model (G-49) not recorded | recorded and checked against the product profile like the first |
+| N2 | The screen refused 0.5 % of the anonymisers' own pseudonyms (five digits in a row) | the anonymisers' form (8 symbols of A–Z and 0–9 with a letter, alone or with a study suffix) passes as it is |
+| N3 | Any change to a data file made every stored version unreadable | such a document is `stale`: valid, its derived parts not compared; `build.verify` names it stale |
+| 4 (nit) | dental-ct's top-level `mode` not compared with `provenance.mode` | a disagreement is refused |
+| 9 (residual) | A stale lock after a crash blocks writes until removed by hand | left as is (as `ids.csv.lock`) |
+
+Deliberate breakages after the re-check: `scripts/breakages_phase1a.py`, 12 of 12 caught (the renumbering
+refusal, a contradiction withholding only the numbers, and the DICOM age reading added).

@@ -86,7 +86,7 @@ def _profile_refusal(read: adapters.Read, profile: str) -> dict | None:
         return None
     allowed = {m["sha256"] for m in spec["models"]}
     contents = read.fields["contents"] or []
-    shas = [c.split("=", 1)[1] for c in contents if c.startswith("model.sha256=")]
+    shas = [c.split("=", 1)[1] for c in contents if c.startswith(("model.sha256=", "second_route.model.sha256="))]
     runtimes = [c.split("=", 1)[1] for c in contents if c.startswith("model_versions.runtime=")]
     source = next((c.split("=", 1)[1] for c in contents if c.startswith("provenance.labels_source=")), None)
     if read.module == "dental-seg" and not shas:
@@ -273,9 +273,13 @@ def changed_inputs(case_dir, doc: dict) -> list[str]:
 
 def verify(case_dir) -> list[str]:
     """Rebuild the case from its manifest and files: [] when the stored current version is exactly that case
-    (an edited result, output or declaration in case.json shows here), else what differs."""
+    (an edited result, output or declaration in case.json shows here), else what differs; `stale: <file>` for
+    each data file that changed since it was built (rebuild it)."""
     case_dir = Path(case_dir)
     stored = case.load(case_dir / "case.json")
+    old = case.stale(stored)
+    if old:
+        return [f"stale: {name}" for name in old]
     manifest = json.loads((case_dir / "manifest.json").read_text(encoding="utf-8"))
     fresh = build(manifest, case_dir, profile=stored["provenance"]["profile"])
     a, b = _content(stored), _content(fresh)

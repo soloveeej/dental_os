@@ -109,7 +109,7 @@ def test_a_later_version_names_its_previous_one(doc):
     assert "only version 1 names no previous version" in problems_of(doc)
 
 
-def test_a_document_of_other_data_files_must_be_rebuilt(doc):
+def test_a_document_of_other_data_files_is_stale_not_invalid(doc):
+    """An earlier version stays readable after a data file changed; its derived parts wait for a rebuild."""
     doc["provenance"]["capabilities_sha256"] = "0" * 64
-    assert problems_of(doc) == ["built with another capabilities.yaml: rebuild the case"]
-    assert case.problems(doc, derived=False) == []
+    assert problems_of(doc) == [] and case.stale(doc) == ["capabilities.yaml"]

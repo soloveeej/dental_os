@@ -82,6 +82,9 @@ _DATE = re.compile(r"(?<!\d)(?:19|20)\d\d[-_./]?(?:0[1-9]|1[0-2])[-_./]?(?:0[1-9
                    r"|(?<!\d)(?:0?[1-9]|[12]\d|3[01])[-_./](?:0?[1-9]|1[0-2])[-_./](?:19|20)\d\d(?!\d)")
 _DIGITS = re.compile(r"\d{5,}")
 _REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_:.-]{0,79}$")
+# the pseudonym the repository's anonymisers issue (8 symbols of A-Z and 0-9, a letter among them: the case_id
+# rule), alone or with a study suffix (`SYNTHPT1_upper`): accepted as it is, whatever digits it holds
+_PSEUDONYM = re.compile(r"^(?=[0-9]{0,7}[A-Z])[A-Z0-9]{8}(?:_[a-z][a-z_]{0,30})?$")
 
 
 def suspect(text: str) -> bool:
@@ -107,6 +110,8 @@ def ref(value: Any, where: str) -> str | None:
     if value is None:
         return None
     text = str(value)
+    if _PSEUDONYM.match(text):
+        return text
     if not _REF.match(text) or suspect(text):
         raise Refused("identifier_suspect", where)
     return text
@@ -198,6 +203,12 @@ def _seg(doc: dict) -> _Out:
     model = (doc.get("provenance") or {}).get("model")
     if isinstance(model, dict):
         contents += [code("model", model.get("name")), code("model.sha256", model.get("sha256"))]
+    second = (doc.get("provenance") or {}).get("second_route")
+    if isinstance(second, dict):
+        # dental-seg G-49: a second model checks the first; its weights count for the profile too
+        contents += [code("second_route.model", second.get("name")),
+                     code("second_route.model.sha256", second.get("sha256")),
+                     code("second_route.agrees", second.get("agrees"))]
     o.set("contents", contents)
     side = [code("quality.flags", f["code"]) for f in flags if f["code"] in SEG_SIDE_FLAGS]
     # dental-seg has no clinician's side confirmation: its side comes from its side table (conventions.md §3)
@@ -265,26 +276,27 @@ def _ct(doc: dict) -> _Out:
     if doc["patient_pseudo_id"] is None:
         o.nulls["subject.pseudonym"] = {"reason": "not_provided_by_module", "codes": [code("study_kind", kind_of_study)]}
     o.set("synthetic", kind_of_study == "phantom")
-    review = (doc.get("review") or {}).get("status")
     if fmt == "ct_fusion.v0.2":
         o.set("source_review_status", None, "not_provided_by_module", "ct_fusion.v0.2")
         # the fusion file carries no review of its own: it is a part of the analysis it was written with
         o.set("review", "unreviewed")
     else:
+        review = _need(_need(doc, "review", dict, "review"), "status", str, "review.status")
         o.set("source_review_status", review)
         o.set("review", review_of("dental-ct", review))
     mode = prov.get("mode")
     if mode not in ("clinical", "research"):
         raise Refused("unknown_status", code("provenance.mode", mode))
+    if "mode" in doc and doc["mode"] != mode:
+        raise Refused("schema_invalid", "mode", "provenance.mode")     # the file disagrees with itself
+    if (prov.get("inputs") or {}).get("labels_renumbered_from_scan"):
+        # brief 5.3 (Скан ↔ КПКТ): `--renumber-from-scan` stays off - a renumbering can merge two teeth (ct P1-01)
+        raise Refused("renumbered_from_scan", "provenance.inputs.labels_renumbered_from_scan=true")
     o.set("mode", mode)
     o.set("refusal", None, "not_applicable")
     blocks: list[str] = []
     contents: list[str] = []
     trusted = contract["trusted_orientation_statuses"]
-    renumbered = (prov.get("inputs") or {}).get("labels_renumbered_from_scan")
-    if renumbered:
-        # brief 5.3 (Скан ↔ КПКТ): `--renumber-from-scan` stays off; numbers taken from the scan are not shown
-        blocks.append(code("provenance.inputs.labels_renumbered_from_scan", True))
     if fmt == "ct_analysis.v0.2":
         qa = _need(doc, "qa", dict, "qa")
         dent = _need(qa, "dentition", dict, "qa.dentition")
@@ -345,7 +357,6 @@ def _ct(doc: dict) -> _Out:
     o.set("module_blocks", sorted(set(blocks)))
     o.set("module_contradictions", None, "not_provided_by_module", fmt)
     contents.append(code("provenance.labels_source", prov.get("labels_source")))
-    contents.append(code("provenance.inputs.labels_renumbered_from_scan", bool(renumbered)))
     model = prov.get("model")
     if isinstance(model, dict):
         contents += [code("model", model.get("name")), code("model.sha256", model.get("sha256"))]

@@ -10,10 +10,11 @@
   the accepted results; a contradiction cites the declarations and accepted results only;
 - version 1 names no previous version and every later version names one;
 - a case that is not synthetic holds no result a module marks as synthetic;
-- with `derived` (the default): what the platform derives is what this package derives now from the document's own
-  results - the data files it was built with, the validation states, the contradictions and the outputs. An
-  edited output, a contradiction or a validation state nobody derived is an error (`build.verify` checks the
-  results themselves against the files).
+- with `derived` (the default), for a document built with the current data files: the validation states, the
+  contradictions and the outputs are what this package derives from the document's own results. An edited output,
+  a contradiction or a validation state nobody derived is an error (`build.verify` checks the results themselves
+  against the files). A document built with other data files is `stale` - valid, but to be rebuilt before its
+  derived parts are used.
 
 `case_sha256(doc)` is the identity of a case version: the canonical JSON of the whole document.
 """
@@ -143,14 +144,21 @@ DATA_FILES = (("profiles_sha256", "profiles.yaml"), ("capabilities_sha256", "cap
               ("status_map_sha256", "status_map.yaml"), ("validation_records_sha256", "validation_records.yaml"))
 
 
-def derived_problems(doc: dict) -> list[str]:
-    """The derived parts of a valid document against what this package derives from its results now."""
+def stale(doc: dict) -> list[str]:
+    """The data files (and the glossary) that changed since the document was built. A stale document stays a valid
+    record of what was derived then; its derived parts are not trusted until the case is rebuilt."""
     prov = doc["provenance"]
-    out = [f"built with another {name}: rebuild the case" for key, name in DATA_FILES
-           if prov[key] != adapters.data_sha256(name)]
+    out = [name for key, name in DATA_FILES if prov[key] != adapters.data_sha256(name)]
     if prov["glossary_version"] != capabilities.glossary_version():
-        out.append("built with another glossary: rebuild the case")
-    if out:
+        out.append("glossary.yaml")
+    return out
+
+
+def derived_problems(doc: dict) -> list[str]:
+    """The derived parts of a valid, current document against what this package derives from its results now
+    (nothing to compare for a stale one: see `stale`)."""
+    out: list[str] = []
+    if stale(doc):
         return out
     validation_of, entries = capabilities.validation_entries(doc["module_results"])
     if doc["validation"] != entries:

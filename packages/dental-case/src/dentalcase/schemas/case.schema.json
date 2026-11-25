@@ -93,7 +93,7 @@
           "properties": {"code": {"enum": ["not_json", "unknown_format", "unknown_version", "schema_invalid",
                                            "unexpected_keys", "missing_keys", "unknown_status", "wrong_module",
                                            "clinic_study_without_protocol", "module_not_in_profile",
-                                           "identifier_suspect", "model_not_in_profile"]},
+                                           "identifier_suspect", "model_not_in_profile", "renumbered_from_scan"]},
                          "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}}}]},
         "kind": {"oneOf": [{"enum": ["scan_segmentation", "cbct_analysis", "cbct_fusion", "cbct_planner_lps",
                                      "cbct_planner_scan_frame", "ceph_analysis", "tmj_findings", "tmj_flags",

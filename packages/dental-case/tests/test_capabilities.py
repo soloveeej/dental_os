@@ -110,12 +110,15 @@ def test_the_numbers_wait_for_both_declarations(doc):
     assert problems_of(d) == []
 
 
-def test_numbers_taken_from_the_scan_are_withheld(doc):
+def test_a_contradiction_that_withholds_only_the_numbers_shows_the_rest(doc):
+    """None is found in phase 1a (each found withholds the result), but the rule holds for one that would."""
     d = copy.deepcopy(doc)
-    ct = next(r for r in d["module_results"] if r["kind"] == "cbct_analysis")
-    ct["module_blocks"] = sorted(ct["module_blocks"] + ["provenance.inputs.labels_renumbered_from_scan=true"])
-    out = _by_id(rebuild_outputs(d))["roots_bone_canal_sinus_airway"]
-    assert f"{ct['result_id']}:provenance.inputs.labels_renumbered_from_scan=true" in out["platform_blocks"]
+    d["contradictions"] = [{"contradiction_id": "c1", "topic": "tooth_presence", "sources": ["clinical_input", "dental-ct:1"],
+                            "codes": [], "withholds": "numbers", "resolved": False}]
+    from dentalcase import capabilities as C
+    of = {(v["module"], v["module_version"]): v["state"] for v in d["validation"]}
+    roots = _by_id({"outputs": C.assess(d, of)})["roots_bone_canal_sinus_airway"]
+    assert roots["platform_blocks"] == ["contradiction=c1"] and "numbers_withheld" in roots["notices"]
 
 
 def test_a_frontal_output_needs_an_extraoral_frontal_photo(tmp_path):
@@ -135,22 +138,32 @@ def test_a_refused_file_keeps_its_modality_from_being_shown(tmp_path):
 
 
 def test_contradictions_are_found_not_resolved(tmp_path):
-    """The platform names a contradiction and shows neither side as the answer: the clinician decides."""
+    """The platform names a contradiction and shows neither side as the answer: the clinician decides. Each one
+    found withholds the whole result: with the declaration the module itself would have refused (dental-seg G-55)
+    or blocked (dental-ct rule 3.6), or chose its norms by another age."""
     child = synthetic.make_case(tmp_path / "child", ("intraoral_scan", "cbct", "ceph"), clinical="child")
     found = sorted((c["topic"], c["sources"][1], c["withholds"]) for c in child["contradictions"])
-    assert found == [("age", "dental-ceph:1", "result"), ("age", "dental-ct:1", "numbers"),
-                     ("dentition_stage", "dental-ct:1", "numbers"), ("dentition_stage", "dental-seg:2", "numbers")]
+    assert found == [("age", "dental-ceph:1", "result"), ("age", "dental-ct:1", "result"),
+                     ("dentition_stage", "dental-ct:1", "result"), ("dentition_stage", "dental-seg:2", "result")]
     assert all(c["resolved"] is False for c in child["contradictions"])
     out = _by_id(child)
     assert out["crowns_gingiva_numbering"]["reason"] == "module_blocked"        # the upper scan: labelling deferred
-    roots = out["roots_bone_canal_sinus_airway"]
-    assert roots["assessment"] == "available"                                    # the roots, without numbers
-    assert len([c for c in roots["platform_blocks"] if c.startswith("contradiction=")]) == 2
+    assert out["roots_bone_canal_sinus_airway"]["reason"] == "contradiction_unresolved"
     assert out["ceph_profile_measurements"]["reason"] == "contradiction_unresolved"
     lower = _by_id(synthetic.make_case(tmp_path / "lower", ("intraoral_scan",), clinical="child", jaws="lower"))
-    assert lower["crowns_gingiva_numbering"]["platform_blocks"] == ["contradiction=c1"]
+    assert lower["crowns_gingiva_numbering"] == {"output_id": "crowns_gingiva_numbering", "assessment": "not_assessed",
+                                                 "reason": "contradiction_unresolved", "codes": ["contradiction=c1"]}
     adult = synthetic.make_case(tmp_path / "adult", ("intraoral_scan", "cbct", "ceph", "photo"), photo="extraoral_only")
     assert adult["contradictions"] == []
+
+
+def test_the_age_dental_ct_read_is_read_as_dicom_writes_it(doc):
+    d = copy.deepcopy(doc)
+    ct = next(r for r in d["module_results"] if r["kind"] == "cbct_analysis")
+    ct["contents"] = [c if not c.startswith("qa.dentition.age.value=") else "qa.dentition.age.value=035Y"
+                      for c in ct["contents"]]
+    found = capabilities.contradictions(d)
+    assert [(c["topic"], c["codes"][-1]) for c in found] == [("age", "qa.dentition.age.value=35")]
 
 
 def test_the_strictest_source_sets_review_validation_and_mode():

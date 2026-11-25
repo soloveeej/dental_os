@@ -56,7 +56,7 @@ WITHHOLDS = ("numbers", "result")             # what an unresolved contradiction
 # Why the platform did not accept a module's file (the adapters and the profile).
 REJECTION_CODES = ("not_json", "unknown_format", "unknown_version", "schema_invalid", "unexpected_keys",
                    "missing_keys", "unknown_status", "wrong_module", "clinic_study_without_protocol",
-                   "module_not_in_profile", "identifier_suspect", "model_not_in_profile")
+                   "module_not_in_profile", "identifier_suspect", "model_not_in_profile", "renumbered_from_scan")
 PROFILES = ("personal_research", "product")
 
 # The glossary term of each shown value: (vocabulary, term id prefix). Tests hold every value to a term.

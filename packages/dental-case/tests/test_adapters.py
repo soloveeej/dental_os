@@ -82,6 +82,12 @@ def _rejection(module, path) -> str:
     ("dental-ct", "dental-ct/research/analysis.json", lambda d: d["qa"]["dentition"].pop("blocked"), "missing_keys"),
     ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(provenance=None), "schema_invalid"),
     ("dental-ct", "dental-ct/research/fusion.json", lambda d: d.update(upper=[]), "schema_invalid"),
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(review=None), "schema_invalid"),
+    ("dental-ct", "dental-ct/research/planner.json", lambda d: d.update(review={}), "missing_keys"),
+    ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(mode="clinical"), "schema_invalid"),
+    # brief 5.3: `--renumber-from-scan` stays off
+    ("dental-ct", "dental-ct/research/analysis.json",
+     lambda d: d["provenance"]["inputs"].update(labels_renumbered_from_scan=True), "renumbered_from_scan"),
     # privacy rule 4: an identifier that is not a pseudonym is refused, never stored
     ("dental-ct", "dental-ct/research/analysis.json", lambda d: d.update(study_id="phantom:demo_P_2090-03-01_cbct"), "identifier_suspect"),
     ("dental-ceph", "dental-ceph/adult/ceph.json", lambda d: d.update(case_id="12345678"), "identifier_suspect"),
@@ -230,3 +236,10 @@ def test_photos_the_doctor_did_not_name_or_excluded_do_not_count(tmp_path):
     assert r.accepted
     assert not any(c.startswith("images.view_type=") for c in r.fields["contents"])
     assert "images.eo_frontal_smile.status=excluded_by_doctor" in r.fields["module_blocks"]
+
+
+def test_the_anonymisers_pseudonyms_pass_whatever_digits_they_hold(tmp_path):
+    """8 symbols of A-Z and 0-9 with a letter (the case_id rule), alone or with a study suffix."""
+    for value in ("A1234567", "K2024031"):
+        r = adapters.read("dental-ceph", _edited(tmp_path, "dental-ceph/adult/ceph.json", lambda d: d.update(case_id=value)))
+        assert r.accepted and r.fields["subject"]["pseudonym"] == value

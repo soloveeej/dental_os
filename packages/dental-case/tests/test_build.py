@@ -139,3 +139,11 @@ def test_the_product_profile_takes_no_attachment_of_unknown_kind(tmp_path):
     m = synthetic.lay_out(tmp_path, ("photo",), attachments=("other",))
     with pytest.raises(build.ManifestError, match="attachment"):
         build.build(m, tmp_path, profile="product")
+
+
+def test_verify_names_a_stale_case(tmp_path):
+    _make(tmp_path)
+    stored = json.loads((tmp_path / "case.json").read_text())
+    stored["provenance"]["status_map_sha256"] = "0" * 64
+    (tmp_path / "case.json").write_text(json.dumps(stored))
+    assert build.verify(tmp_path) == ["stale: status_map.yaml"]

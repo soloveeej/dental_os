@@ -8,6 +8,7 @@ reads a missing result as normal. A contradiction is found, never resolved: it w
 from __future__ import annotations
 
 import math
+import re
 from functools import lru_cache
 from importlib import resources
 
@@ -76,17 +77,30 @@ def _content(r: dict, name: str) -> str | None:
     return None
 
 
+_AS_AGE = re.compile(r"^(\d{3})([DWMY])$")      # DICOM AS, as dental-ct reads it (volmeta.AGE, age_years)
+
+
 def _module_years(r: dict, name: str) -> int | None:
+    """A module's age in whole years: a number, or a DICOM AS string (`035Y`); None if it does not read."""
     v = _content(r, name)
+    if v is None:
+        return None
+    m = _AS_AGE.match(v.upper())
+    if m:
+        n, unit = int(m.group(1)), m.group(2)
+        return math.floor({"Y": n, "M": n / 12, "W": n * 7 / 365.25, "D": n / 365.25}[unit])
     try:
-        return math.floor(float(v)) if v is not None else None
+        return math.floor(float(v))
     except ValueError:
         return None
 
 
 def contradictions(doc: dict) -> list[dict]:
     """Contradictions between the clinician's declarations and what a module wrote or was run with (brief 5.6).
-    Each withholds the tooth numbers of its result or the whole result; none is resolved here."""
+    None is resolved here. Each withholds the whole result: every one found in phase 1a is one the module itself
+    would have answered with a refusal or a block had it read the declaration (dental-seg G-55 refuses a declared
+    mixed dentition; dental-ct blocks every tooth, plane and side below its adult age, rule 3.6), or one about the
+    age a module chose its norms by. Only a missing declaration withholds just the numbers (assess)."""
     found: list[dict] = []
     ci = doc["clinical_input"]
     stage = (ci["dentition_stage"] or {}).get("value")
@@ -103,21 +117,21 @@ def contradictions(doc: dict) -> list[dict]:
         if r["kind"] == "scan_segmentation" and stage in ("mixed", "primary") and not r["whole_result_blocked"] \
                 and r["refusal"] is None:
             # dental-seg numbers a scan as permanent dentition unless told otherwise (K-38)
-            add("dentition_stage", r, "numbers", f"clinical_input.dentition_stage={stage}",
+            add("dentition_stage", r, "result", f"clinical_input.dentition_stage={stage}",
                 "scan_segmentation=numbered_not_deferred")
         if r["kind"] == "cbct_analysis" and not r["whole_result_blocked"]:
             ct_type = _content(r, "qa.dentition.type")
             if stage is not None and ct_type is not None and ct_type != stage:
-                add("dentition_stage", r, "numbers", f"clinical_input.dentition_stage={stage}",
+                add("dentition_stage", r, "result", f"clinical_input.dentition_stage={stage}",
                     f"qa.dentition.type={ct_type}")
             adult = _module_years(r, "provenance.parameters.dentition_adult_age_years")
             if years is not None and adult is not None and years < adult:
                 # dental-ct withholds numbering below its own adult age (rule 3.6) by the age it reads; it did not
-                add("age", r, "numbers", f"clinical_input.age_at_study={years}y",
+                add("age", r, "result", f"clinical_input.age_at_study={years}y",
                     f"provenance.parameters.dentition_adult_age_years={adult}", "qa.dentition.blocked=false")
             read = _module_years(r, "qa.dentition.age.value")
             if years is not None and read is not None and read != years:
-                add("age", r, "numbers", f"clinical_input.age_at_study={years}y", f"qa.dentition.age.value={read}")
+                add("age", r, "result", f"clinical_input.age_at_study={years}y", f"qa.dentition.age.value={read}")
         for kind, age_name, stage_name in (("ceph_analysis", "patient.age_years", "patient.dentition"),
                                            ("photo_analysis", "patient_context.age_years", "patient_context.dentition"),
                                            ("tmj_findings", "study.patient_age_years", None)):
@@ -143,8 +157,9 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
     (it may be the newer result: nothing of that modality is shown); no result of the kind; the module refused;
     the clinician rejected; the module withheld its whole result; a needed photo view is missing; the module has
     no model for such data yet (only its synthetic results are shown); an unresolved contradiction on the result.
-    The tooth numbers of a numbered output are withheld without the clinician's declarations, with an unresolved
-    contradiction on them, or when taken from the scan (`platform_blocks`, notice `numbers_withheld`)."""
+    The tooth numbers of a numbered output are withheld without the clinician's declarations (`platform_blocks`,
+    notice `numbers_withheld`; proposal П-6), or with a contradiction that withholds only the numbers (none in
+    phase 1a)."""
     present = {s["modality"] for s in doc["studies"]}
     studies = {s["study_key"]: s for s in doc["studies"]}
     ci = doc["clinical_input"]
@@ -213,8 +228,6 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
                                     if ci["age_at_study"].get(r["study_key"]) is None})
             withheld += [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
                          if c["withholds"] == "numbers" and set(c["sources"]) & ids]
-            withheld += [f"{r['result_id']}:{b}" for r in good for b in r["module_blocks"]
-                         if b == "provenance.inputs.labels_renumbered_from_scan=true"]
         validation = _strictest_validation([validation_of[(r["module"], r["module_version"] or "unknown")]
                                             for r in good])
         mode = "clinical" if all(r["mode"] == "clinical" for r in good) else "research"

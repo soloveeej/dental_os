@@ -145,3 +145,4 @@ terms:
   - {id: code_clinical_input_dentition_stage, uk: "стадія прикусу від лікаря", en: "dentition stage from the clinician", meaning: "Platform code", src: proposed}
   - {id: code_clinical_input_age_at_study, uk: "вік від лікаря", en: "age from the clinician", meaning: "Platform code", src: proposed}
   - {id: code_scan_segmentation, uk: "сегментація скану", en: "scan segmentation", meaning: "Platform code", src: proposed}
+  - {id: rejection_renumbered_from_scan, uk: "номери КПКТ узято зі скану", en: "the CBCT numbers were taken from the scan", meaning: "Why a dental-ct file was not accepted: --renumber-from-scan stays off (brief 5.3)", src: proposed}
