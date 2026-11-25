@@ -131,8 +131,13 @@ module's original.
   days with `days_from_first_scan`, not `days_from_anchor`.
 - **Platform** (`dental-case`, from 25.11.2026) — reads the outputs above as files, refuses an unknown format,
   version or status value, and never rewrites a module's output. Its own contract with each module is held by
-  repository tests (the module schema copies; the adapters on each module's own examples). Its decisions and
-  requirements: `packages/dental-case/docs/`.
+  `tests/test_case_contracts.py`: the module schema copies are byte-equal to the modules' own; the modules' own
+  examples, and the outputs they write now with their own commands (dental-ct, dental-ceph) and pipelines
+  (dental-seg with the stand-in network of CONV-10, dental-photo in its own environment), are accepted with the
+  formats of the platform's fixtures. A module that changes a contract turns this test red, and `dental-case`
+  follows in its own `case:` commit. Where a module withholds a whole result by its own rule (dental-ct
+  `is_blocked()`, dental-seg deferred labelling), the platform applies that rule; it does not weaken it. Its
+  decisions and requirements: `packages/dental-case/docs/`.
 
 ## Data and weights
 
