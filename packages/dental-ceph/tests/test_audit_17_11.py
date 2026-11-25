@@ -1838,3 +1838,66 @@ def test_review_n16_the_class_switch_is_a_switch_even_with_a_decision(config_cop
     config_copy.edit("rules/interpretation.yaml", lambda r: [r["sagittal_class"].pop(k_) for k_ in
                                                              ("enabled", "decided", "decision")])
     assert [p_ for p_ in check_config(load_config(config_copy.root)) if "sagittal_class" in p_] == []
+
+
+# ------------------------------------------------------------------ P3-06: a zip is unpacked next to the ID table
+
+
+def _zip_case(tmp_path):
+    import zipfile
+
+    from dicom_synth import make_dicom
+
+    src = tmp_path / "export"
+    src.mkdir()
+    one = make_dicom(tmp_path / "one.dcm", pixel_spacing=[0.1, 0.1])
+    with zipfile.ZipFile(src / "T-031.zip", "w") as z:
+        z.write(one, "disc/IMG0001.dcm")
+    return src
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_p3_06_a_zip_is_unpacked_next_to_the_id_table_and_cleared(tmp_path, monkeypatch, dry_run):
+    """Аудит 17.11, P3-06: the originals of a zip went to the system temp folder and stayed there after kill -9.  Now
+    they are unpacked into ceph_unzip/ next to ids.csv (the clinic's folder, like ceph_pending/), each zip into its own
+    dentalceph_zip_<process>_… folder, removed after the case; the empty ceph_unzip/ goes too."""
+    import os
+    import tempfile
+
+    from dentalceph import deid as D
+
+    src = _zip_case(tmp_path)
+    ids = tmp_path / "clinic" / "ids.csv"
+    seen, real = [], D._safe_extract
+    monkeypatch.setattr(D, "_safe_extract", lambda z, out: (seen.append(Path(out)), real(z, out))[1])
+    before = {p.name for p in Path(tempfile.gettempdir()).glob("dentalceph_zip_*")}
+    s = D.import_images(src, tmp_path / "dst", ids, log=lambda *_: None, dry_run=dry_run)
+    assert s["errors"] == 0 and len(seen) == 1
+    assert seen[0].parent == D.unzip_dir(ids) == tmp_path / "clinic" / "ceph_unzip"
+    assert seen[0].name.startswith(f"dentalceph_zip_{os.getpid()}_")
+    assert not seen[0].exists() and not D.unzip_dir(ids).exists()
+    if dry_run:                                   # a dry run writes nothing — not even the clinic's folder
+        assert not ids.parent.exists()
+    assert {p.name for p in Path(tempfile.gettempdir()).glob("dentalceph_zip_*")} <= before
+
+
+def test_p3_06_the_leftovers_of_a_killed_run_are_removed_at_the_start_and_nothing_else(tmp_path):
+    import os
+
+    from dentalceph import deid as D
+
+    src = _zip_case(tmp_path)
+    ids = tmp_path / "clinic" / "ids.csv"
+    root = D.unzip_dir(ids)
+    dead = root / "dentalceph_zip_999999999_abc"            # no such process (above any pid_max)
+    live = root / f"dentalceph_zip_{os.getppid()}_def"      # a running process: a dry run beside this one, say
+    other = root / "keep_me"
+    for d in (dead, live, other):
+        d.mkdir(parents=True)
+        (d / "IMG0001.dcm").write_bytes(b"original")
+    logs = []
+    s = D.import_images(src, tmp_path / "dst", ids, log=logs.append)
+    assert s["imported"] == 1
+    assert not dead.exists() and live.exists() and other.exists() and root.exists()     # root keeps the others
+    assert any("перерваний запуск: 1" in line for line in logs)
+    assert D.clear_unzip_leftovers(ids, log=logs.append) == 0

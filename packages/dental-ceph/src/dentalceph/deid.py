@@ -77,6 +77,8 @@ MANIFEST_FIELDS = ["anon_id", "tag", "file", "view", "landmarks", "format", "dic
 SALT_FIELDS = ["salt"]
 MANIFEST = "manifest_ceph.csv"
 PENDING_DIR = "ceph_pending"          # поруч із таблицями клініки: неперевірені копії — поза спільною текою
+UNZIP_DIR = "ceph_unzip"              # поруч із таблицями клініки: zip справи розпаковується тут (аудит 17.11, P3-06)
+ZIP_PREFIX = "dentalceph_zip_"        # + номер процесу: теку перерваного запуску прибирає наступний, живого — ніколи
 LANDMARKS_VERSION = "1.1"
 # dentalct.anonymize: ≥ 20 файлів однієї серії — об'єм (зрізи КПКТ), а не ТРГ (технічна межа dental-ct)
 SLICE_SERIES_MIN = 20
@@ -342,6 +344,54 @@ def _check_private_location(dst: Path, *private: Path) -> None:
 def pending_dir(ids_csv) -> Path:
     """Неперевірені копії — поруч із таблицями клініки, не в спільній теці (огляд кроку 2, 2)."""
     return Path(ids_csv).parent / PENDING_DIR
+
+
+def unzip_dir(ids_csv) -> Path:
+    """Куди розпаковується zip справи — поруч із таблицями клініки, а не в системну тимчасову теку: запуск, перерваний
+    так, що ``finally`` не виконався (kill -9, вимкнене живлення), лишає там оригінали з даними пацієнтів, і з системної
+    теки їх ніхто не прибере (аудит 17.11, P3-06).  Тека кожного zip — ``dentalceph_zip_<номер процесу>_…``."""
+    return Path(ids_csv).parent / UNZIP_DIR
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OverflowError, ValueError):
+        return pid > 0
+    return True
+
+
+def _make_dirs(path: Path, made: list) -> None:
+    """mkdir -p, що пам'ятає, які теки створив сам (``made``), — щоб пробний запуск їх прибрав і нічого не лишив."""
+    todo, p = [], Path(path)
+    while not p.exists():
+        todo.append(p)
+        p = p.parent
+    for d in reversed(todo):
+        d.mkdir()
+        made.append(d)
+
+
+def clear_unzip_leftovers(ids_csv, log=print) -> int:
+    """Теки розпакування, які лишив перерваний запуск (процесу з таким номером уже немає), — видалити; теки живих
+    запусків (і пробного, що йде поряд) і все інше в ``ceph_unzip/`` не чіпати.  Повертає, скільки прибрано."""
+    root = unzip_dir(ids_csv)
+    if not root.is_dir() or root.is_symlink():
+        return 0
+    gone = 0
+    for d in sorted(root.iterdir()):
+        m = re.fullmatch(re.escape(ZIP_PREFIX) + r"(\d+)_.*", d.name)
+        if m is None or not d.is_dir() or d.is_symlink():
+            continue
+        pid = int(m.group(1))
+        if pid != os.getpid() and not _pid_alive(pid):
+            shutil.rmtree(d, ignore_errors=True)
+            gone += not d.exists()
+    if gone:
+        log(f"[info] прибрано тек розпакування zip, які лишив перерваний запуск: {gone}")
+    return gone
 
 
 # ------------------------------------------------------------------------------------------------- salt, hashes
@@ -1027,6 +1077,8 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
         st.anchors[anon] = day0
         return day0
 
+    clear_unzip_leftovers(ids_csv, log)                  # аудит 17.11, P3-06: оригінали перерваного запуску
+    made_dirs: list = []                                 # теки, які створило розпакування (пробний запуск їх прибере)
     ctx = {"dst": dst, "pend": pend, "salt": salt, "band": magnification_band, "profiles": profiles, "device": device,
            "known_devices": frozenset(known_devices) | _known_devices(profiles), "anchor_of": anchor_of}
     for ci, case in enumerate(discover_cases(src), 1):
@@ -1034,7 +1086,9 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
         try:
             root = case.path
             if case.kind == "zip":
-                tmp = Path(tempfile.mkdtemp(prefix="dentalceph_zip_"))
+                zroot = unzip_dir(ids_csv)
+                _make_dirs(zroot, made_dirs)
+                tmp = Path(tempfile.mkdtemp(prefix=f"{ZIP_PREFIX}{os.getpid()}_", dir=zroot))
                 _safe_extract(case.path, tmp)
                 root = tmp
 
@@ -1105,6 +1159,11 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
         finally:
             if tmp is not None:
                 shutil.rmtree(tmp, ignore_errors=True)
+    for d in [unzip_dir(ids_csv)] + made_dirs[::-1]:     # порожні — прибрати; з чимось іншим — лишаються
+        try:
+            d.rmdir()
+        except OSError:
+            pass
     if not dry_run and manifest and (_header(dst / MANIFEST) or []) != MANIFEST_FIELDS:
         # маніфест старішої версії (days_from_first_ceph): переписано цілим, дні — від якоря (R-ANON-07)
         _write_manifest(dst, manifest, _read_csv(private_csv), anchor_of)
