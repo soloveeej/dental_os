@@ -14,7 +14,8 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   manifest (`manifest.py`), the orchestrator (`orchestrate.py`), the locks (`locks.py`); the independent review
   (12 findings, 1 critical), its fixes, the re-check (10 new minor findings) and their fixes, among them case
   document 0.2.0 (the dentition stage per study).
-- **Phase 2** (one coordinate system; the brief, section 12): next. Its design comes first (`docs/phase2.md`).
+- **Phase 2** (one coordinate system; the brief, section 12): design written 25.11 (`docs/phase2.md`), before any
+  code; waiting for the user's reading, proposals П-16…П-18 (`docs/decisions.md`) and the [PARAM]s.
 
 ## What exists
 
@@ -45,8 +46,8 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 Phase 2 (the brief, section 12): the register of coordinate systems and the graph of transforms; scan ↔ CBCT
 through dental-ct's fusion; two bodies and the states of the mandible; identity, side and time checks; the
-contradiction model; link levels; validation state; deliberate breakages. Its design (`docs/phase2.md`) comes
-first. Still open with the module chats: ЗК-01…ЗК-18, none sent (ЗК-18: a dental-ct command that checks a
+contradiction model; link levels; validation state; deliberate breakages. Design: `docs/phase2.md`; the user's
+answers to П-16…П-18 first, then its order of work (section "Order of work"). Still open with the module chats: ЗК-01…ЗК-18, none sent (ЗК-18: a dental-ct command that checks a
 phantom record without analysing the volume). dental-seg needs model weights to run `predict` (none are in git):
 its step is `blocked: no_registered_model` until the user's registered weights are there.
 
@@ -64,3 +65,4 @@ its step is `blocked: no_registered_model` until the user's registered weights a
   the gate record (commit `case:`); the orchestrator's commands in `docs/architecture.md` (commit `root:`).
 - 2026-11-25: phase 1b gate confirmed, П-8…П-15 accepted (`docs/decisions.md`); glossary 0.3.0 approved
   (commit `case:`).
+- 2026-11-25: phase 2 design (`docs/phase2.md`), proposals П-16…П-18 (commit `case:`).

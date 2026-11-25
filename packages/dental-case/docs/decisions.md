@@ -162,3 +162,16 @@ Phase 2 starts (one coordinate system; the brief, section 12). Still open: Р-4 
 MetiSmile formats; Р-10 hardware; Р-13 final product name; reading primary sources with WebFetch; whether
 `CLAUDE.md` may name `dentalcase` and the `case:`/`face:`/`viewer:` prefixes; deleting `index.md` in the root of the
 Project; the contract change requests ЗК-01…ЗК-18 to the module chats, none sent (Р-8).
+
+## 2026-11-25 — phase 2 design; proposals П-16…П-18
+
+The design of phase 2 (`docs/phase2.md`) is written before its code, for the user to read. Proposals:
+
+| No. | Proposal |
+| --- | --- |
+| П-16 | The patient frame: LPS axes; for a case with a CBCT whose side is confirmed, that CBCT's frame; a case without one has no patient frame and its studies stay in their own frames, linked semantically |
+| П-17 | Study dates from the clinician's declaration per study (days from the anchor) until clinic data; a module's own date (dental-photo 1.2.0) is compared with it, a disagreement is a contradiction of topic `date`; the anonymisers' manifests are read only with clinic data |
+| П-18 | The mandible state of each study declared by the clinician (an assistant's only with the clinician's confirmation); without it the study is `unknown` |
+
+Every number of the phase is a [PARAM] for the user; until set, its check reports "not assessed: parameter not
+set", and no link is `geometric`.
