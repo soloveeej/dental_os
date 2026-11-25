@@ -35,7 +35,7 @@ def surface_metrics(a: np.ndarray, b: np.ndarray, spacing_zyx, P: Params | None 
         return {"hd95": float("nan"), "assd": float("nan"), "nsd": 0.0 if (a.any() or b.any()) else float("nan")}
     u = a | b
     sl = ndimage.find_objects(u.astype(np.uint8))[0]
-    pad = 3
+    pad = 3  # numeric: a margin around the union box - any margin of one voxel or more gives the same metrics
     sl = tuple(slice(max(0, s.start - pad), min(n, s.stop + pad)) for s, n in zip(sl, a.shape))
     a, b = a[sl], b[sl]
     sa, sb = _surface(a), _surface(b)

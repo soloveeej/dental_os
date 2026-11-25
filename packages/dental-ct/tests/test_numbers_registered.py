@@ -11,8 +11,9 @@ comparison).  The same rules hold here for every other module of src/dentalct:
 
 Since the review of stage 6 (S3), over every module but the exempt ones, the analysis included: an integer other than
 0 and +-1 as a slice's bound or step, an integer other than 0, +-1 and 2 (a half, a double, a square) as an operand of
-arithmetic - an FDI code (``q * 10 + p``), a unit factor and a divisor alike say why on their line - and a number in a
-class's body (a trainer's epochs); 100 and 1000 are no tolerance either (a percent or a unit factor says so).
+arithmetic - an FDI code (``q * 10 + p``), a unit factor and a divisor alike say why on their line - or given to a
+name inside a function (``k = 3``; the author's mutant S3b), and a number in a class's body (a trainer's epochs); 100
+and 1000 are no tolerance either (a percent or a unit factor says so).
 Positional arguments of calls are not checked: the second pass found decimals, shapes, axes and formats there, nothing
 that decides a result.
 
@@ -155,8 +156,10 @@ def _int_over(node, limit: int) -> bool:
 
 def test_no_unmarked_integer_in_slices_arithmetic_or_class_bodies():
     """Review of stage 6, S3 (its mutants R1-R3, R5): the rules above saw no integer in a slice (``[:50]`` files read,
-    ``[:10]`` teeth), in arithmetic (``// 5`` for a registered divisor) or in a class's body (a trainer's 1000 epochs).
-    Every module of src/dentalct but the exempt ones, the analysis too; a drawing function's lines are not read."""
+    ``[:10]`` teeth), in arithmetic (``// 5`` for a registered divisor) or in a class's body (a trainer's 1000 epochs);
+    nor (the author's mutant S3b, round 2) an integer given to a name inside a function (``k = 3`` for a registered
+    corner).  Every module of src/dentalct but the exempt ones, the analysis too; a drawing function's lines are not
+    read."""
     found = []
     for f in sorted(p for p in SRC.rglob("*.py") if "schemas" not in p.parts
                     and p.relative_to(SRC).as_posix() not in EXEMPT):
@@ -167,6 +170,13 @@ def test_no_unmarked_integer_in_slices_arithmetic_or_class_bodies():
 
         def unmarked(c) -> bool:
             return c.lineno not in drawing and not MARK.search(src[c.lineno - 1])
+        for fn in ast.walk(tree):                   # an integer given to a name inside a function (0, +-1, 2 aside)
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for n in ast.walk(fn):
+                    if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and n.value is not None:
+                        c = n.value.operand if isinstance(n.value, ast.UnaryOp) else n.value
+                        if _int_over(c, 2) and unmarked(c):
+                            found.append(f"{rel}:{c.lineno} assigned {c.value!r}")
         for n in ast.walk(tree):
             if isinstance(n, ast.Slice):
                 found += [f"{rel}:{c.lineno} slice {c.value!r}" for part in (n.lower, n.upper, n.step)

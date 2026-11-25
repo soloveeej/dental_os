@@ -77,7 +77,9 @@ def mask_to_mesh(mask: np.ndarray, img: sitk.Image, smooth_sigma_vox: float | st
     sl = ndimage.find_objects(mask.astype(np.uint8))
     if not sl or sl[0] is None:
         return None
-    pad = 3
+    # the crop's margin: the Gaussian before marching cubes reaches 4 sigma (scipy's truncate) - within v0's 3 voxels
+    # at the registered sigma, wider for a wider sigma
+    pad = max(3, int(np.ceil(4.0 * smooth_sigma_vox)))  # numeric: scipy's Gaussian truncate (4 sigma), v0's margin
     box = tuple(slice(max(0, s.start - pad), min(n, s.stop + pad)) for s, n in zip(sl[0], mask.shape))
     sub = np.zeros(tuple(s.stop - s.start + 2 for s in box), dtype=np.float32)
     sub[1:-1, 1:-1, 1:-1] = mask[box]
