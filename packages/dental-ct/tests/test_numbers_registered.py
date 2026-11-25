@@ -178,8 +178,9 @@ def test_no_unmarked_integer_in_slices_arithmetic_or_class_bodies():
                         found.append(f"{rel}:{c.lineno} arithmetic {c.value!r}")
             elif isinstance(n, ast.ClassDef):
                 allowed = CONSTANTS.get(rel, {})
-                for b in n.body:
-                    if isinstance(b, (ast.Assign, ast.AnnAssign)) and b.value is not None and _numbers(b.value):
+                for b in n.body:                            # 0 and +-1: an identity's defaults (scale 1, offset 0)
+                    if isinstance(b, (ast.Assign, ast.AnnAssign)) and b.value is not None and \
+                            [v for v in _numbers(b.value) if abs(v) not in (0, 1)]:
                         targets = b.targets if isinstance(b, ast.Assign) else [b.target]
                         names = {f"{n.name}.{t.id}" for t in targets if isinstance(t, ast.Name)}
                         if not names <= set(allowed) and not MARK.search(src[b.lineno - 1]):

@@ -348,13 +348,14 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     gap = distance(res, "contact_gap_mm", gap_mm, case.res)
     if gap is not None:
         res["space_mm"] = round(gap, 1)
-    # the walk leaves the crowns and runs through the gum to the septum; one that enters a tooth again before any bone
-    # runs along a root (the teeth tilted against the occlusal normal), and the bone it meets after is no crest of
-    # this pair (review of stage 6, M4: 14.8 mm for 13-12 on the phantom, through the canine's root)
-    in_tooth = case.sample_mask(case.teeth, pts) >= case.inside
-    left = np.flatnonzero(~in_tooth)
+    # the walk leaves the crowns and runs through the gum to the septum; one that never leaves a tooth before the bone,
+    # or enters one again, runs along a root (the teeth tilted against the occlusal normal), and the bone it meets
+    # there is no crest of this pair (review of stage 6, M4: 14.8 mm for 13-12 on the phantom, inside the canine).
+    # Inside a tooth is past its surface: a walk along a crown's wall, at the inside fraction itself, is in the gum
+    in_tooth = case.sample_mask(case.teeth, pts) > case.inside
     first = hit[0] if len(hit) else len(r)
-    through_root = not len(left) or (left[0] < first and in_tooth[left[0]:first].any())
+    left = np.flatnonzero(~in_tooth[:first])          # the walk's places out of every tooth before the bone
+    through_root = not len(left) or bool(in_tooth[left[0]:first].any())
     if len(hit) and hit[0] > 0 and not through_root:
         res["contact_to_crest_mm"] = round(float(r[hit[0]]), 1)
         dist = res["contact_to_crest_mm"]

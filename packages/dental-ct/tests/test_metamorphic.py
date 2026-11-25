@@ -281,11 +281,16 @@ def _teeth(xs) -> list[int]:
 
 
 def _flags(res) -> list[tuple]:
-    """The flags of the analysis and of every tooth as (code, severity, tooth, pair): who and what, not the words."""
+    """The flags of the analysis and of every tooth as (code, severity, tooth, pair): who and what, not the words - a
+    tooth's own flag is a line of text (teeth.py), on that tooth."""
     out = []
-    for f in list(res.get("flags") or []) + [g for t in res["teeth"].values() for g in t.get("flags") or []]:
+    for f, tooth in [(f, None) for f in res.get("flags") or []] + \
+            [(g, int(k)) for k, t in res["teeth"].items() for g in t.get("flags") or []]:
+        if isinstance(f, str):
+            out.append((f, None, tooth, None))
+            continue
         pair = (f.get("data") or {}).get("pair")
-        out.append((f.get("code"), f.get("severity"), f.get("fdi"), tuple(sorted(pair)) if pair else None))
+        out.append((f.get("code"), f.get("severity"), f.get("fdi") or tooth, tuple(sorted(pair)) if pair else None))
     return sorted(out, key=repr)
 
 

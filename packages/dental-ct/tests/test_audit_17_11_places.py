@@ -43,10 +43,11 @@ class _LowerFrame:
         return float(p[0] - self.mid), 0.0
 
 
-def _pair(contacts: list[int], prong: int = 3, between: bool = False):
+def _pair(contacts: list[int], prong: int = 3, between: bool = False, root_at: int | None = None):
     """(z, y, x) map: mandible below z = 20; tooth 44 (crown x 5..14) and tooth 45 (crown x 18..27) whose prongs
     reach x = 15..17, next to 44's crown, at the heights ``contacts``; ``between``: no prongs, a retained 85 fills
-    x = 15..17 between the two crowns instead."""
+    x = 15..17 between the two crowns instead; ``root_at``: a piece of another tooth (85) three voxels high at that
+    height under the contact, in the gum between the two."""
     lbl = np.zeros((70, 30, 34), np.uint8)
     lbl[:20] = L.MANDIBLE
     lbl[12:20, 10:20, 7:13] = 44
@@ -55,6 +56,8 @@ def _pair(contacts: list[int], prong: int = 3, between: bool = False):
     lbl[20:60, 10:20, 18:28] = 45
     if between:
         lbl[20:40, 10:20, 15:18] = 85
+    if root_at is not None:
+        lbl[root_at:root_at + 3, 10:20, 15:18] = 85
     for z0 in contacts:
         lbl[z0:z0 + prong, 10:20, 15:18] = 45
     return Case(_image(_hu(lbl)), _image(lbl), "probe", params=load_params())
@@ -85,6 +88,17 @@ def test_a_retained_tooth_between_the_crowns_is_no_contact_of_the_pair():
         assert r[k] is None and r["not_assessed"][k] == ["other_tooth_between"], r
     assert r["papilla_risk"] is None and r["not_assessed"]["papilla_risk"] == ["dependency:contact_to_crest_mm"]
     assert "papilla_risk" in r["verdicts"] and "space_mm" not in r
+
+
+def test_a_walk_to_the_crest_that_meets_a_tooth_again_gives_no_number():
+    """Review of stage 6, M4: the walk from the contact (z 36) leaves the crowns, runs through the gum and meets a
+    piece of another tooth (z 25..27) before the bone: the bone below it is no crest of this pair - not assessed
+    (walk_in_root); without that piece the same pair is measured, 8.25 mm (from the contact's lower edge to the bone's
+    top between index 19 and 20)."""
+    r = interdental(_pair([36], root_at=25), _tooth(44), _tooth(45), _LowerFrame())
+    assert r["contact_to_crest_mm"] is None and r["not_assessed"]["contact_to_crest_mm"] == ["walk_in_root"], r
+    r0 = interdental(_pair([36]), _tooth(44), _tooth(45), _LowerFrame())
+    assert r0["contact_to_crest_mm"] == pytest.approx(8.25, abs=0.1), r0
 
 
 def _two_rooted_molar():
