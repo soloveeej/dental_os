@@ -8,12 +8,13 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 - **Phase 0** (study and decisions, no code): closed 25.11.2026 — `docs/gates/phase-0.md`.
 - **Phase 1a** (case schema and parser, five read-only adapters, synthetic patient generator, every combination of
   modalities): closed 25.11.2026, confirmed by the user with П-1…П-7 accepted — `docs/gates/phase-1a.md`.
-- **Phase 1b** (intake, orchestrator, roles, a page without network): **built and reviewed; the gate waits for the
-  user's confirmation** — `docs/gates/phase-1b.md`, design in `docs/phase1b.md`. Done 25.11: intake and its report
+- **Phase 1b** (intake, orchestrator, roles, a page without network): closed 25.11.2026, confirmed by the user with
+  П-8…П-15 accepted — `docs/gates/phase-1b.md`, design in `docs/phase1b.md`. Done 25.11: intake and its report
   (`intake.py`), roles (`roles.py`), the page (`page.py`), the clinician's declarations (`declare.py`), the derived
   manifest (`manifest.py`), the orchestrator (`orchestrate.py`), the locks (`locks.py`); the independent review
   (12 findings, 1 critical), its fixes, the re-check (10 new minor findings) and their fixes, among them case
   document 0.2.0 (the dentition stage per study).
+- **Phase 2** (one coordinate system; the brief, section 12): next. Its design comes first (`docs/phase2.md`).
 
 ## What exists
 
@@ -42,9 +43,10 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-The user's confirmation of the phase 1b gate and of proposals П-8…П-15 (`docs/decisions.md`), among them glossary
-0.3.0 (50 proposed terms). After it: phase 2 (identity, side and time checks, frames and transforms; the brief,
-section 12). Still open with the module chats: ЗК-01…ЗК-18, none sent (ЗК-18: a dental-ct command that checks a
+Phase 2 (the brief, section 12): the register of coordinate systems and the graph of transforms; scan ↔ CBCT
+through dental-ct's fusion; two bodies and the states of the mandible; identity, side and time checks; the
+contradiction model; link levels; validation state; deliberate breakages. Its design (`docs/phase2.md`) comes
+first. Still open with the module chats: ЗК-01…ЗК-18, none sent (ЗК-18: a dental-ct command that checks a
 phantom record without analysing the volume). dental-seg needs model weights to run `predict` (none are in git):
 its step is `blocked: no_registered_model` until the user's registered weights are there.
 
@@ -60,3 +62,5 @@ its step is `blocked: no_registered_model` until the user's registered weights a
 - 2026-11-25: phase 1b - declarations, the derived manifest, the orchestrator; the independent review (12
   findings), its fixes, the re-check (10 findings) and their fixes; case document 0.2.0; 51 deliberate breakages;
   the gate record (commit `case:`); the orchestrator's commands in `docs/architecture.md` (commit `root:`).
+- 2026-11-25: phase 1b gate confirmed, П-8…П-15 accepted (`docs/decisions.md`); glossary 0.3.0 approved
+  (commit `case:`).

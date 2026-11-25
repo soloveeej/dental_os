@@ -1,7 +1,7 @@
 # Gate record — phase 1b (intake, declarations, orchestrator, roles, a page without network)
 
-Status: **waiting for the user's confirmation.** Written 2026-11-25, after the independent review, its fixes and
-the re-check of the fixes.
+Status: **closed — confirmed by the user on 2026-11-25, with proposals П-8…П-15 accepted (`docs/decisions.md`).**
+Written 2026-11-25, after the independent review, its fixes and the re-check of the fixes.
 
 ## Criteria (approved with step 0b, `docs/gates/README.md`)
 
@@ -12,7 +12,7 @@ the re-check of the fixes.
 | PLT-RUN-02…04 with deliberate breakages | `scripts/breakages_phase1b.py`: 51 of 51 caught (list below), 16 of them for PLT-RUN-02…04; phase 1a's breakages on the same code: 12 of 12 caught | done |
 | A page shows what is there with its statuses, without network | `tests/test_page.py`, `tests/test_orchestrate.py`: both languages, no external URL, script, style sheet or font; the steps with states and reasons in glossary words; a run older than the latest intake or declaration is marked, and a case that still holds its results is refused; an attachment says «якість не перевірялась»; only an actor who may view the case | done |
 | Independent review by a separate agent | below: 12 findings (1 critical, 4 major), fixed; the re-check of the fixes found them fixed (three partly) and 10 new minor ones, fixed too | done |
-| The user's confirmation | — | **waiting** |
+| The user's confirmation | `docs/decisions.md`, 2026-11-25 | done |
 
 Commands and results (2026-11-25, on the final code, after rebasing it onto `main` @ `799975a`, which brought the
 other chats' commits of that day: dental-photo 0.3.0, dental-ceph 0.11.0.dev30, dental-seg D-90 and D-91,
@@ -142,7 +142,7 @@ fixed; 2, 3 and 10 fixed with new edge cases; ten new minor findings, all fixed 
 | N9 | A kept step stayed `failed` if a newer platform accepted its results | a kept step's results are read again by the platform as it is now (test with the adapters changed and back) |
 | N10 | The limit text left out a record made by hand for a clinic volume's own voxels | stated in phase1b.md §3, PLT-H18 and here |
 
-## Proposals for the user (П-8…П-15, `docs/decisions.md`)
+## Proposals for the user (П-8…П-15, `docs/decisions.md`): all accepted on 2026-11-25
 
 | No. | Proposal |
 | --- | --- |

@@ -4,11 +4,11 @@
 # 0.1.0: the 24 rows of step 0b, section 7, approved by the user on 2026-11-25 («+»). Rows that named several
 # values in one line («рівень зв'язку: геометричний / наближений / смисловий», the mandible states and the
 # feasibility marks) are split into one term per value here; the words are unchanged.
-# 0.3.0 (draft): the terms proposed with phase 1b (src: proposed), for the user's approval at its gate.
 # 0.2.0 (the terms of phase 1a) was approved with the phase 1a gate (П-2, docs/decisions.md).
+# 0.3.0 (the terms of phase 1b) was approved with the phase 1b gate (П-14, docs/decisions.md).
 version: 0.3.0
-status: draft
-approved: {version: 0.2.0, by: user, date: 2026-11-25, record: docs/decisions.md}
+status: approved
+approved: {version: 0.3.0, by: user, date: 2026-11-25, record: docs/decisions.md}
 terms:
   - {id: case, uk: "кейс", en: "case", meaning: "All data of one patient in the platform, under a pseudonym", src: approved}
   - {id: study, uk: "дослідження", en: "study", meaning: "One image or scan with one date", src: approved}
@@ -148,53 +148,53 @@ terms:
   - {id: code_scan_segmentation, uk: "сегментація скану", en: "scan segmentation", meaning: "Platform code", src: approved}
   - {id: rejection_renumbered_from_scan, uk: "номери КПКТ узято зі скану", en: "the CBCT numbers were taken from the scan", meaning: "Why a dental-ct file was not accepted: --renumber-from-scan stays off (brief 5.3)", src: approved}
   # --- proposed 2026-11-25 (phase 1b): the page and the intake report
-  - {id: page_case, uk: "Кейс", en: "Case", meaning: "Heading of the page", src: proposed}
-  - {id: page_studies, uk: "Дослідження", en: "Studies", meaning: "Section of the page", src: proposed}
-  - {id: page_module_results, uk: "Результати модулів", en: "Module results", meaning: "Section of the page", src: proposed}
-  - {id: page_outputs, uk: "Що показує кейс", en: "What the case shows", meaning: "Section of the page: the outputs", src: proposed}
-  - {id: page_contradictions, uk: "Суперечності", en: "Contradictions", meaning: "Section of the page", src: proposed}
-  - {id: page_intake, uk: "Прийом файлів", en: "File intake", meaning: "Section of the page: the intake report", src: proposed}
-  - {id: page_none, uk: "немає", en: "none", meaning: "An empty section", src: proposed}
-  - {id: fate_module_result, uk: "результат модуля", en: "module result", meaning: "Fate of a file at intake", src: proposed}
-  - {id: fate_input, uk: "дані для модуля", en: "input for a module", meaning: "Fate of a file at intake", src: proposed}
-  - {id: fate_attachment, uk: "вкладення", en: "attachment", meaning: "Fate of a file at intake", src: proposed}
-  - {id: fate_question, uk: "питання до лікаря", en: "question for the clinician", meaning: "Fate of a file at intake: several roles possible", src: proposed}
-  - {id: fate_duplicate, uk: "дублікат", en: "duplicate", meaning: "Fate of a file at intake: the same content as an earlier file", src: proposed}
-  - {id: fate_quarantine, uk: "карантин", en: "quarantine", meaning: "Fate of a file at intake: kept, never processed", src: proposed}
-  - {id: fate_refused, uk: "не прийнято в кейс: лишається лише у вхідній теці", en: "not taken into the case: it stays in the inbox only", meaning: "Fate of a file at intake: its bytes never enter the case folder", src: proposed}
-  - {id: whole_result_withheld, uk: "модуль не віддав увесь результат", en: "the module withheld its whole result", meaning: "Status of a module result", src: proposed}
-  - {id: accepted, uk: "прийнято платформою", en: "accepted by the platform", meaning: "Status of a module file the platform accepted (its format and version are known); says nothing of a clinician's reading", src: proposed}
-  - {id: quality_not_checked, uk: "якість не перевірялась", en: "quality not checked", meaning: "Data without a module's quality rules (brief 4.2: never «в нормі»)", src: proposed}
-  - {id: page_steps, uk: "Кроки обробки", en: "Processing steps", meaning: "Section of the page: the orchestrator's steps", src: proposed}
-  - {id: page_run_outdated, uk: "Обробка була до останнього прийому файлів чи заяви лікаря: її результатів у кейсі немає, доки обробку не запущено знову", en: "The processing ran before the latest intake or declaration: its results are not in the case until it runs again", meaning: "Notice of a run state from other inputs", src: proposed}
-  - {id: step_queued, uk: "у черзі", en: "queued", meaning: "State of a step (the brief's own word)", src: proposed}
-  - {id: step_running, uk: "виконується", en: "running", meaning: "State of a step (the brief's own word)", src: proposed}
-  - {id: step_done, uk: "готово", en: "done", meaning: "State of a step (the brief's own word)", src: proposed}
-  - {id: step_awaiting_clinician, uk: "чекає лікаря", en: "waiting for the clinician", meaning: "State of a step (the brief's own word)", src: proposed}
-  - {id: step_module_refused, uk: "відмова модуля", en: "the module refused", meaning: "State of a step (the brief's own word): the module withheld its whole result", src: proposed}
-  - {id: step_failed, uk: "збій", en: "failed", meaning: "State of a step (the brief's own word)", src: proposed}
-  - {id: step_blocked, uk: "зупинено правилом платформи", en: "held by a rule of the platform", meaning: "State of a step the platform does not run, or whose results it does not take, by a rule of its own, with the reason", src: proposed}
-  - {id: step_reason_awaiting_clinician, uk: "бракує заяви лікаря про стадію прикусу чи вік", en: "the clinician's declaration of the dentition stage or age is missing", meaning: "Why a numbering step waits (PLT-RUN-04)", src: proposed}
-  - {id: step_reason_clinic_study_without_protocol, uk: "це може бути знімок клініки: без протоколу не обробляється", en: "this may be a clinic study: not processed without a protocol", meaning: "Why a dental-ct step does not run (PLT-RUN-03, decision Г-5)", src: proposed}
-  - {id: step_reason_no_registered_model, uk: "у модуля немає зареєстрованої моделі", en: "the module has no registered model", meaning: "Why a step does not run", src: proposed}
-  - {id: step_reason_module_not_in_profile, uk: "модуля немає в профілі збірки", en: "the module is not in the build profile", meaning: "Why a step does not run", src: proposed}
-  - {id: step_reason_not_implemented_in_this_version, uk: "платформа цього ще не запускає", en: "the platform does not run this yet", meaning: "Why a step does not run: a later phase", src: proposed}
-  - {id: step_reason_inputs_incomplete, uk: "бракує файла дослідження", en: "a file of the study is missing", meaning: "Why a step does not run", src: proposed}
-  - {id: step_reason_inputs_ambiguous, uk: "у дослідженні кілька файлів однієї ролі", en: "several files of one role in the study", meaning: "Why a step does not run", src: proposed}
-  - {id: step_reason_tool_not_found, uk: "команду модуля не знайдено", en: "the module's command was not found", meaning: "Why a step failed", src: proposed}
-  - {id: step_reason_module_exit_nonzero, uk: "модуль завершився з помилкою", en: "the module ended with an error", meaning: "Why a step failed", src: proposed}
-  - {id: step_reason_no_module_output, uk: "модуль не записав результату", en: "the module wrote no result", meaning: "Why a step failed", src: proposed}
-  - {id: step_reason_whole_result_blocked, uk: "модуль не віддав увесь результат", en: "the module withheld its whole result", meaning: "Why a step is a refusal of the module", src: proposed}
-  - {id: step_reason_results_not_accepted, uk: "платформа не прийняла результат модуля", en: "the platform did not accept the module's result", meaning: "Why a step failed: an unknown format or version; the codes are in the case", src: proposed}
-  - {id: step_reason_phantom_not_confirmed, uk: "модуль не підтвердив, що це фантом: його результату в кейсі немає", en: "the module did not confirm a phantom: its result is not in the case", meaning: "Why a dental-ct step's results are not taken: its phantom record did not hold for the voxels", src: proposed}
-  - {id: step_reason_platform_error, uk: "збій платформи", en: "a failure of the platform", meaning: "Why a step failed", src: proposed}
-  - {id: page_col_what, uk: "Що", en: "What", meaning: "Column heading of the page", src: proposed}
-  - {id: page_col_state, uk: "Стан", en: "State", meaning: "Column heading of the page", src: proposed}
-  - {id: page_col_detail, uk: "Подробиці й коди", en: "Details and codes", meaning: "Column heading of the page", src: proposed}
-  - {id: intake_reason_answer_not_a_candidate, uk: "відповідь не підходить до цього файла", en: "the answer does not fit this file", meaning: "Why a file of the intake is still a question", src: proposed}
-  - {id: intake_reason_study_not_named, uk: "не названо дослідження, до якого належить файл", en: "the study the file belongs to is not named", meaning: "Why a file of the intake is still a question: a part of a study (label map, record)", src: proposed}
-  - {id: intake_reason_study_of_another_modality, uk: "у це дослідження названо дані іншого виду", en: "data of another kind are named into this study", meaning: "Why a file of the intake is still a question: one study holds one modality", src: proposed}
-  - {id: intake_reason_archive_not_unpacked, uk: "архів не розпаковано", en: "archive not unpacked", meaning: "Why a file is in quarantine: the modules' own imports unpack", src: proposed}
-  - {id: intake_reason_type_unknown, uk: "тип файла не розпізнано", en: "file type not recognised", meaning: "Why a file is in quarantine", src: proposed}
-  - {id: intake_reason_private_table, uk: "таблиця ідентифікаторів клініки: лише на комп'ютері клініки, не в кейсі", en: "a table of the clinic's identifiers: on the clinic computer only, not in the case", meaning: "Why a file is not taken (CLAUDE.md rule 4)", src: proposed}
-  - {id: intake_reason_identifier_suspect, uk: "може містити ідентифікатор (дату чи довге число)", en: "may hold an identifier (a date or a long number)", meaning: "Why a text file is not taken", src: proposed}
+  - {id: page_case, uk: "Кейс", en: "Case", meaning: "Heading of the page", src: approved}
+  - {id: page_studies, uk: "Дослідження", en: "Studies", meaning: "Section of the page", src: approved}
+  - {id: page_module_results, uk: "Результати модулів", en: "Module results", meaning: "Section of the page", src: approved}
+  - {id: page_outputs, uk: "Що показує кейс", en: "What the case shows", meaning: "Section of the page: the outputs", src: approved}
+  - {id: page_contradictions, uk: "Суперечності", en: "Contradictions", meaning: "Section of the page", src: approved}
+  - {id: page_intake, uk: "Прийом файлів", en: "File intake", meaning: "Section of the page: the intake report", src: approved}
+  - {id: page_none, uk: "немає", en: "none", meaning: "An empty section", src: approved}
+  - {id: fate_module_result, uk: "результат модуля", en: "module result", meaning: "Fate of a file at intake", src: approved}
+  - {id: fate_input, uk: "дані для модуля", en: "input for a module", meaning: "Fate of a file at intake", src: approved}
+  - {id: fate_attachment, uk: "вкладення", en: "attachment", meaning: "Fate of a file at intake", src: approved}
+  - {id: fate_question, uk: "питання до лікаря", en: "question for the clinician", meaning: "Fate of a file at intake: several roles possible", src: approved}
+  - {id: fate_duplicate, uk: "дублікат", en: "duplicate", meaning: "Fate of a file at intake: the same content as an earlier file", src: approved}
+  - {id: fate_quarantine, uk: "карантин", en: "quarantine", meaning: "Fate of a file at intake: kept, never processed", src: approved}
+  - {id: fate_refused, uk: "не прийнято в кейс: лишається лише у вхідній теці", en: "not taken into the case: it stays in the inbox only", meaning: "Fate of a file at intake: its bytes never enter the case folder", src: approved}
+  - {id: whole_result_withheld, uk: "модуль не віддав увесь результат", en: "the module withheld its whole result", meaning: "Status of a module result", src: approved}
+  - {id: accepted, uk: "прийнято платформою", en: "accepted by the platform", meaning: "Status of a module file the platform accepted (its format and version are known); says nothing of a clinician's reading", src: approved}
+  - {id: quality_not_checked, uk: "якість не перевірялась", en: "quality not checked", meaning: "Data without a module's quality rules (brief 4.2: never «в нормі»)", src: approved}
+  - {id: page_steps, uk: "Кроки обробки", en: "Processing steps", meaning: "Section of the page: the orchestrator's steps", src: approved}
+  - {id: page_run_outdated, uk: "Обробка була до останнього прийому файлів чи заяви лікаря: її результатів у кейсі немає, доки обробку не запущено знову", en: "The processing ran before the latest intake or declaration: its results are not in the case until it runs again", meaning: "Notice of a run state from other inputs", src: approved}
+  - {id: step_queued, uk: "у черзі", en: "queued", meaning: "State of a step (the brief's own word)", src: approved}
+  - {id: step_running, uk: "виконується", en: "running", meaning: "State of a step (the brief's own word)", src: approved}
+  - {id: step_done, uk: "готово", en: "done", meaning: "State of a step (the brief's own word)", src: approved}
+  - {id: step_awaiting_clinician, uk: "чекає лікаря", en: "waiting for the clinician", meaning: "State of a step (the brief's own word)", src: approved}
+  - {id: step_module_refused, uk: "відмова модуля", en: "the module refused", meaning: "State of a step (the brief's own word): the module withheld its whole result", src: approved}
+  - {id: step_failed, uk: "збій", en: "failed", meaning: "State of a step (the brief's own word)", src: approved}
+  - {id: step_blocked, uk: "зупинено правилом платформи", en: "held by a rule of the platform", meaning: "State of a step the platform does not run, or whose results it does not take, by a rule of its own, with the reason", src: approved}
+  - {id: step_reason_awaiting_clinician, uk: "бракує заяви лікаря про стадію прикусу чи вік", en: "the clinician's declaration of the dentition stage or age is missing", meaning: "Why a numbering step waits (PLT-RUN-04)", src: approved}
+  - {id: step_reason_clinic_study_without_protocol, uk: "це може бути знімок клініки: без протоколу не обробляється", en: "this may be a clinic study: not processed without a protocol", meaning: "Why a dental-ct step does not run (PLT-RUN-03, decision Г-5)", src: approved}
+  - {id: step_reason_no_registered_model, uk: "у модуля немає зареєстрованої моделі", en: "the module has no registered model", meaning: "Why a step does not run", src: approved}
+  - {id: step_reason_module_not_in_profile, uk: "модуля немає в профілі збірки", en: "the module is not in the build profile", meaning: "Why a step does not run", src: approved}
+  - {id: step_reason_not_implemented_in_this_version, uk: "платформа цього ще не запускає", en: "the platform does not run this yet", meaning: "Why a step does not run: a later phase", src: approved}
+  - {id: step_reason_inputs_incomplete, uk: "бракує файла дослідження", en: "a file of the study is missing", meaning: "Why a step does not run", src: approved}
+  - {id: step_reason_inputs_ambiguous, uk: "у дослідженні кілька файлів однієї ролі", en: "several files of one role in the study", meaning: "Why a step does not run", src: approved}
+  - {id: step_reason_tool_not_found, uk: "команду модуля не знайдено", en: "the module's command was not found", meaning: "Why a step failed", src: approved}
+  - {id: step_reason_module_exit_nonzero, uk: "модуль завершився з помилкою", en: "the module ended with an error", meaning: "Why a step failed", src: approved}
+  - {id: step_reason_no_module_output, uk: "модуль не записав результату", en: "the module wrote no result", meaning: "Why a step failed", src: approved}
+  - {id: step_reason_whole_result_blocked, uk: "модуль не віддав увесь результат", en: "the module withheld its whole result", meaning: "Why a step is a refusal of the module", src: approved}
+  - {id: step_reason_results_not_accepted, uk: "платформа не прийняла результат модуля", en: "the platform did not accept the module's result", meaning: "Why a step failed: an unknown format or version; the codes are in the case", src: approved}
+  - {id: step_reason_phantom_not_confirmed, uk: "модуль не підтвердив, що це фантом: його результату в кейсі немає", en: "the module did not confirm a phantom: its result is not in the case", meaning: "Why a dental-ct step's results are not taken: its phantom record did not hold for the voxels", src: approved}
+  - {id: step_reason_platform_error, uk: "збій платформи", en: "a failure of the platform", meaning: "Why a step failed", src: approved}
+  - {id: page_col_what, uk: "Що", en: "What", meaning: "Column heading of the page", src: approved}
+  - {id: page_col_state, uk: "Стан", en: "State", meaning: "Column heading of the page", src: approved}
+  - {id: page_col_detail, uk: "Подробиці й коди", en: "Details and codes", meaning: "Column heading of the page", src: approved}
+  - {id: intake_reason_answer_not_a_candidate, uk: "відповідь не підходить до цього файла", en: "the answer does not fit this file", meaning: "Why a file of the intake is still a question", src: approved}
+  - {id: intake_reason_study_not_named, uk: "не названо дослідження, до якого належить файл", en: "the study the file belongs to is not named", meaning: "Why a file of the intake is still a question: a part of a study (label map, record)", src: approved}
+  - {id: intake_reason_study_of_another_modality, uk: "у це дослідження названо дані іншого виду", en: "data of another kind are named into this study", meaning: "Why a file of the intake is still a question: one study holds one modality", src: approved}
+  - {id: intake_reason_archive_not_unpacked, uk: "архів не розпаковано", en: "archive not unpacked", meaning: "Why a file is in quarantine: the modules' own imports unpack", src: approved}
+  - {id: intake_reason_type_unknown, uk: "тип файла не розпізнано", en: "file type not recognised", meaning: "Why a file is in quarantine", src: approved}
+  - {id: intake_reason_private_table, uk: "таблиця ідентифікаторів клініки: лише на комп'ютері клініки, не в кейсі", en: "a table of the clinic's identifiers: on the clinic computer only, not in the case", meaning: "Why a file is not taken (CLAUDE.md rule 4)", src: approved}
+  - {id: intake_reason_identifier_suspect, uk: "може містити ідентифікатор (дату чи довге число)", en: "may hold an identifier (a date or a long number)", meaning: "Why a text file is not taken", src: approved}

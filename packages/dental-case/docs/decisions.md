@@ -141,3 +141,24 @@ Proposals for the gate:
 | П-13 | In phase 1b dental-tmj-mri and dental-photo come in only through their outputs; a cephalogram image without its landmarks waits for the annotation flow; a DICOM CBCT is never run |
 | П-14 | Glossary 0.3.0: its 50 proposed terms (`src/dentalcase/glossary.yaml`, `src: proposed`) |
 | П-15 | An assistant's answer to an intake question counts only with the clinician's confirmation, as a declaration does |
+
+## 2026-11-25 — phase 1b gate confirmed; proposals П-8…П-15 accepted
+
+Source: the user's answers of 25.11.2026 (afternoon, Kyiv) to two questions in the session: «Підтверджую» to
+confirming the phase 1b gate (`docs/gates/phase-1b.md`), and «Прийняти всі» to proposals П-8…П-15 of that gate.
+
+| No. | Accepted |
+| --- | --- |
+| П-8 | Step states: the brief's six and «зупинено правилом платформи» (`blocked`) for a step the platform does not run, or whose results it does not take, by a rule of its own |
+| П-9 | dental-ct on a phantom: `--study-id phantom:<study>`, the module's own record laid out beside the renamed volume, `confirm-age` with the declared age and the declaring clinician's id; no change of dental-ct; the residual of ЗК-18 accepted for the synthetic-only phase 1b |
+| П-10 | Any sign of clinic data in a case (a file named like an anonymiser ID, the anonymiser's sidecar, a table of the clinic's identifiers, a module's result of a clinic study) stops every CBCT of that case, a genuine phantom included |
+| П-11 | dental-seg and dental-ct run only with both the stage and the age declared at their study (dental-seg itself takes only the stage) |
+| П-12 | The dentition stage per study (case document 0.2.0) |
+| П-13 | In phase 1b dental-tmj-mri and dental-photo come in only through their outputs; a cephalogram image without its landmarks waits for the annotation flow; a DICOM CBCT is never run |
+| П-14 | Glossary 0.3.0 with its 50 proposed terms (`src/dentalcase/glossary.yaml`, now approved) |
+| П-15 | An assistant's answer to an intake question counts only with the clinician's confirmation, as a declaration does |
+
+Phase 2 starts (one coordinate system; the brief, section 12). Still open: Р-4 consultant; Р-7 phone, retractors,
+MetiSmile formats; Р-10 hardware; Р-13 final product name; reading primary sources with WebFetch; whether
+`CLAUDE.md` may name `dentalcase` and the `case:`/`face:`/`viewer:` prefixes; deleting `index.md` in the root of the
+Project; the contract change requests ЗК-01…ЗК-18 to the module chats, none sent (Р-8).
