@@ -1316,3 +1316,44 @@ def test_p2_11_point_sigma_only_with_its_source(config_copy, edit, ok):
     config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(edit))
     probs = [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if "sigma_mm" in p_]
     assert (probs == []) == ok, probs
+
+
+# ---------------------------------------------------------------------------------------------------- P2-07
+# Реєстру небезпек, опису призначення й режиму використання в пакеті не було.  Критерій приймання: «файл docs/risks.md
+# з посиланнями на тести; відповідь юриста в нотатці» (друга частина — коли юрист відповість).
+
+RISKS_MD = Path(__file__).resolve().parents[1] / "docs" / "risks.md"
+
+
+def _register_rows():
+    rows = []
+    for line in RISKS_MD.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^\| (H\d+) \| (.*) \|$", line)
+        if m:
+            cells = [c_.strip() for c_ in re.split(r"(?<!\\)\|", m.group(2))]
+            rows.append((m.group(1), cells))
+    return rows
+
+
+def test_p2_07_every_test_the_register_names_exists():
+    """Кожен тест, названий у реєстрі, є (рівно одна функція з такою назвою в тестах пакета чи кореня); кожна
+    небезпека із заходом має щонайменше один тест; ідентифікатори H1… йдуть по порядку без пропусків; небезпеки, які
+    назвав аудит (бік профілю, масштаб, один контур, норми, вшитий текст), — у реєстрі."""
+    tests_dir = Path(__file__).resolve().parent
+    sources = {p_: p_.read_text(encoding="utf-8") for p_ in [*tests_dir.glob("test_*.py"),
+                                                             *(tests_dir.parents[2] / "tests").glob("test_*.py")]}
+    rows = _register_rows()
+    assert [r_[0] for r_ in rows] == [f"H{i_}" for i_ in range(1, len(rows) + 1)] and len(rows) >= 15
+    for hid, cells in rows:
+        assert len(cells) == 5, (hid, len(cells))
+        hazard, _, measure, tests, _ = cells
+        named = re.findall(r"`(test_[a-z0-9_]+)`", tests)
+        if measure.startswith("—"):
+            continue
+        assert named, hid
+        for t_ in named:
+            hits = [p_ for p_, src in sources.items() if re.search(rf"^def {t_}\(", src, re.M)]
+            assert len(hits) == 1, (hid, t_, hits)
+    text = " ".join(c_[0] for _, c_ in rows).lower()
+    for word in ("бік профілю", "масштаб", "одним видимим контуром", "норма", "вшитий текст"):
+        assert word in text, word
