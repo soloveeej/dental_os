@@ -359,7 +359,7 @@ def scan_input(path) -> tuple[dict, list[str]]:
                     break
     for d in docs:
         info, prob, warn = scan_document(d)
-        if info.get("jaw") is None and len(crown_jaws.get(d, ())) == 1:
+        if info.get("jaw") is None and len(crown_jaws.get(d, ())) == 1:  # numeric: the crowns name one jaw
             info["jaw"] = next(iter(crown_jaws[d]))
         entry["documents"].append(info)
         problems += prob
