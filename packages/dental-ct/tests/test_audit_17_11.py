@@ -648,6 +648,26 @@ def test_a_tooth_on_the_wrong_side_is_not_measured_to_the_canal_of_its_number(ph
     assert others and all("numbering_check" not in json.dumps(res["structures"]["sinus_canal"][f]) for f in others)
 
 
+def test_a_tooth_on_the_wrong_side_keeps_no_possible_contact_with_the_other_side_s_canal(phantom):
+    """Author mutant S4b: with every distance below the resolution limit (a floor of 100 mm - stricter than the
+    release's, so allowed), every relation of a lower tooth is "possible contact" - except those of 37 and 47,
+    swapped: the canal of their number's side is the other side's, so that suspicion says nothing and goes with the
+    value."""
+    from dentalct.analysis import analyze_case
+    from dentalct.params import load_params
+
+    P = load_params()
+    P = P.with_changes("resolution_limit_mm", value={**P["resolution_limit_mm"], "floor_mm": 100.0})
+    lab = _relabel(phantom.labels, lambda a: np.where(a == 37, 47, np.where(a == 47, 37, a)))
+    res = analyze_case(phantom.hu, lab, "phantom:p37b", trust_phantom_id=True, log=lambda *a: None, params=P)
+    sc = res["structures"]["sinus_canal"]
+    assert all("suspicion" not in sc[f] for f in (37, 47)), {f: sc[f] for f in (37, 47)}
+    below = [f for f in sc if L.jaw_of(f) == "lower" and f not in (37, 47)
+             and "below_resolution" in (sc[f].get("not_assessed") or {}).get("min_root_distance_mm", [])]
+    assert len(below) >= 3, below
+    assert all(sc[f].get("suspicion") == "possible_contact" for f in below), {f: sc[f] for f in below}
+
+
 def test_an_implant_site_without_its_canal_has_no_distance_and_no_length(phantom, tmp_path):
     """Review S5: a site of a missing lower tooth on the side whose canal the segmentation did not find: the distance
     to the canal and the available length are not assessed (not_found:canal_right) - never the length to the end of
@@ -677,6 +697,25 @@ def test_a_sinus_the_segmentation_did_not_find_flags_the_study(phantom):
     for f in upper_left:
         assert res["structures"]["sinus_canal"][f]["not_assessed"]["relation"] == ["not_found:sinus_left"]
     assert any(x["code"] == "structure_not_found" and x["data"]["structure"] == "sinus_left" for x in res["flags"])
+
+
+def test_an_upper_implant_site_without_its_sinus_has_no_distance_and_no_length(phantom):
+    """Author mutant S5c: the sinus branch of review S5 - 26 healed into bone (a gap between 25 and 27) and the left
+    sinus not found: the site's depth to the sinus floor and its available length are not assessed
+    (not_found:sinus_left), never the length to the end of the bone, and the flag names the site."""
+    from dentalct.analysis import analyze_case
+
+    lab = _relabel(phantom.labels, lambda a: np.where(a == 26, L.MAXILLA, np.where(a == L.SINUS_LEFT, 0, a)))
+    res = analyze_case(phantom.hu, lab, "phantom:i26", trust_phantom_id=True, log=lambda *a: None)
+    sites = {e["fdi"]: e for e in res["structures"]["implant_sites"] if e.get("status") == "site"}
+    assert 26 in sites, sorted(sites)
+    e = sites[26]
+    na = e["not_assessed"]
+    assert e["crest_to_sinus_floor_mm"] is None and na["crest_to_sinus_floor_mm"] == ["not_found:sinus_left"], e
+    assert e["available_length_mm"] is None and na["available_length_mm"] == ["not_found:sinus_left"], e
+    assert e["limited_by"] is None
+    fl = [x for x in res["flags"] if x["code"] == "structure_not_found" and x["data"]["structure"] == "sinus_left"]
+    assert fl and 26 in fl[0]["data"]["sites"]
 
 
 def test_renumbering_refuses_merged_pulps_split_labels_and_other_targets():
