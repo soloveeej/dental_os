@@ -1983,3 +1983,34 @@ def _typical():
     from dentalceph.phantoms import typical_tracing
 
     return typical_tracing()
+
+
+# ------------------------------------------------------------------ P3-01, P3-02: the package as the repository sees it
+
+
+def test_p3_01_the_root_readme_names_the_current_version():
+    """Аудит 17.11, P3-01: the root README showed 0.11.0.dev8 while the package was at dev14.  Its row of dental-ceph
+    names the version of the package, so the row changes with every version (pyproject.toml, __init__.py)."""
+    import tomllib
+
+    from conftest import ROOT
+    from dentalceph import __version__
+
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"] == __version__
+    rows = [r_ for r_ in (ROOT.parents[1] / "README.md").read_text(encoding="utf-8").splitlines()
+            if r_.startswith("| `packages/dental-ceph` |")]
+    assert len(rows) == 1 and f" {__version__}," in rows[0], rows
+
+
+def test_p3_02_python_and_test_dependencies_as_in_the_repository():
+    """P3-02: the package asked for Python ≥ 3.10 while the repository needs ≥ 3.11, and a test used SciPy, which the
+    package did not name."""
+    import tomllib
+
+    from conftest import ROOT
+
+    pkg = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    root = tomllib.loads((ROOT.parents[1] / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert pkg["requires-python"] == root["requires-python"] == ">=3.11"
+    assert any(d_.startswith("scipy") for d_ in pkg["optional-dependencies"]["dev"])
+    assert "scipy" in (ROOT / "tests" / "test_annotator.py").read_text(encoding="utf-8")

@@ -7,7 +7,7 @@ name = "dental-ceph"
 version = "0.11.0.dev29"
 description = "Lateral cephalogram analysis for Treatment planning OS: landmarks, configurable analyses, norms, uncertainty, planner JSON"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"            # як корінь монорепозиторію (аудит 17.11, P3-02)
 license = { text = "Proprietary - all rights reserved" }
 dependencies = [
     "numpy>=1.24",
@@ -18,7 +18,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = [
+    "pytest>=7",
+    "scipy>=1.11",              # tests/test_annotator.py: квантилі χ² звіряються з SciPy (аудит 17.11, P3-02)
+]
 
 [project.scripts]
 dentalceph = "dentalceph.cli:main"
