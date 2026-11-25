@@ -39,6 +39,8 @@ def test_check_config_names_a_pending_one_and_refuses_an_approved_one(tmp_path):
     assert errors == []
     named = {n for n in BELOW_FLOOR if any(f"'{n}' = " in w and "resolution floor" in w for w in warnings)}
     assert named == BELOW_FLOOR
+    # the floor says where it comes from: floor_mm or the device's measured resolution, the larger (recheck N5)
+    assert all("the larger of floor_mm and device_phantom_mm" in w for w in warnings if "resolution floor" in w)
     errors, warnings = check_config(_approved(tmp_path, "canal_contact_mm", "canal_close_mm"))
     assert len(errors) == 1 and "'canal_contact_mm' = 0.3 mm is below the resolution floor" in errors[0], errors
     assert not any("canal_close_mm" in e for e in errors)          # 2.0 mm: above the floor, approved, fine

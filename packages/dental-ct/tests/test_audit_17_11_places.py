@@ -131,6 +131,28 @@ def test_the_contact_lies_on_the_crowns_above_their_cej():
     assert r["contact_to_crest_mm"] == pytest.approx(0.75, abs=0.1), r
 
 
+def test_a_contact_in_bone_is_not_assessed():
+    """The recheck of stage 6, N1: the phantom's 37-38 no longer gives a contact in bone (its crowns do not touch above
+    their CEJ), so a small map keeps that branch: 45's prong meets 44 across one voxel of bone, 1 mm - below the limit
+    of a device that resolves 1.2 mm, so the crowns may touch - and the place of their contact lies in the bone: the
+    walk to the crest starts there, not assessed (contact_in_bone), never 0.0 mm."""
+    P = load_params()
+    P = P.with_changes("resolution_limit_mm", value={**P["resolution_limit_mm"], "device_phantom_mm": 1.2})
+    lbl = np.zeros((70, 30, 34), np.uint8)
+    lbl[:20] = L.MANDIBLE
+    lbl[12:20, 10:20, 7:13] = 44
+    lbl[20:60, 10:20, 5:15] = 44
+    lbl[12:20, 10:20, 20:26] = 45
+    lbl[20:60, 10:20, 18:28] = 45
+    lbl[21:24, 10:20, 16:18] = 45                         # the prong, one voxel short of 44
+    lbl[21:24, 10:20, 15] = L.MANDIBLE                    # bone between them
+    case = Case(_image(_hu(lbl)), _image(lbl), "probe", params=P)
+    r = interdental(case, _tooth(44), _tooth(45), _LowerFrame())
+    assert r["contact_gap_mm"] is None and "space_mm" not in r, r
+    assert r["contact_to_crest_mm"] is None and r["not_assessed"]["contact_to_crest_mm"] == ["contact_in_bone"], r
+    assert r["papilla_risk"] is None and r["not_assessed"]["papilla_risk"] == ["dependency:contact_to_crest_mm"]
+
+
 def _two_rooted_molar():
     """A lower right first molar (46) whose mesial and distal roots end at the same height, equally close to the
     canal under both; the midline far on the patient's left (+x), so the root at larger x is the mesial one."""

@@ -850,9 +850,11 @@ def test_a_contact_in_bone_or_no_crest_below_it_is_not_assessed(analysis):
     meets no bone had no value and no word (v0 too).  Both are not assessed, and so is the papilla's verdict; so is a
     walk that runs through a root before any bone (review of stage 6, M4: 13-12 and 22-23 read 14.8 mm through the
     canine's root once the contact sat at its lower edge); every measured pair stays above 0 and short of the walk's
-    end."""
+    end.  Since the recheck of stage 6 (N1) a pair's crowns are the teeth above their CEJ: the impacted 38's crown and
+    37's are 3.4 mm apart - the teeth come within the resolution limit of each other only below a CEJ - so 37-38 has
+    no contact (no_contact); a contact in bone has its own map (test_audit_17_11_places.py)."""
     inter = {tuple(p["pair"]): p for p in to_json(analysis)["pairs"]["interdental"]}
-    for pair, why in (((37, 38), "contact_in_bone"), ((13, 12), "walk_in_root"), ((22, 23), "walk_in_root")):
+    for pair, why in (((37, 38), "no_contact"), ((13, 12), "walk_in_root"), ((22, 23), "walk_in_root")):
         p = inter[pair]
         assert p["contact_to_crest_mm"] is None and p["not_assessed"]["contact_to_crest_mm"] == [why], (pair, p)
         assert p["papilla_risk"] is None and "papilla_risk" in p["verdicts"], pair       # its record kept (M3)
@@ -1071,12 +1073,14 @@ def test_a_tooth_deep_below_the_plane_gets_no_bone(analysis):
 
 
 def test_a_borrowed_occlusal_plane_limits_the_tooth(phantom):
-    """S7: a jaw with too few teeth borrows the opposing plane; its frame-dependent values are limited."""
+    """S7: a jaw with too few teeth borrows the opposing plane; its frame-dependent values are limited.  Two lower
+    teeth whose crowns touch (31-32: the crowns of 41 and 31 are 0.8 mm apart on the phantom, no contact - the recheck
+    of stage 6, N1)."""
     from dentalct.analysis import analyze_case
 
     arr = sitk.GetArrayFromImage(phantom.labels).copy()
     for f in L.PERMANENT_FDI:
-        if L.jaw_of(f) == "lower" and f not in (31, 41):
+        if L.jaw_of(f) == "lower" and f not in (31, 32):
             arr[arr == f] = 0
     arr[arr == L.PHARYNX] = 0
     lbl = sitk.GetImageFromArray(arr)
@@ -1087,9 +1091,9 @@ def test_a_borrowed_occlusal_plane_limits_the_tooth(phantom):
     t = r["teeth"][31]
     assert t["frame_borrowed"] and t["limited"]["angulation_deg"] == why
     # recheck R3: values of the pair computed with that plane are limited as well
-    idd = next(d for d in r["pairs"]["interdental"] if d["pair"] == [41, 31])
+    idd = next(d for d in r["pairs"]["interdental"] if set(d["pair"]) == {31, 32})
     assert idd["contact_to_crest_mm"] is not None and idd["limited"]["contact_to_crest_mm"] == why
-    par = next(p for p in r["pairs"]["parallelism"] if p["pair"] == [41, 31])
+    par = next(p for p in r["pairs"]["parallelism"] if set(p["pair"]) == {31, 32})
     assert par["limited"]["md_angle_difference_deg"] == why
     # m9: a jaw with too few teeth lists no missing teeth and says why; no pharynx - the airway is not assessed
     assert r["inventory"]["not_assessed"] == {"missing_lower": ["dependency:teeth_lower"]}

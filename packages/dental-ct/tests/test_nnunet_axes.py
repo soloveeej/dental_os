@@ -128,3 +128,28 @@ def test_a_resumed_session_keeps_the_first_settings_and_adds_its_own(tmp_path):
     assert training_record(back.dentalct_state) == {**first, "planned_epochs": 300,
                                                     "settings_on_resume": back.dentalct_state["settings_on_resume"]}
     assert training_record(same.dentalct_state) == {**first, "planned_epochs": 300}
+
+
+def test_model_json_keeps_the_trainer_s_record_of_each_fold(tmp_path):
+    """Recheck of stage 6, N4 (its mutant M3o1): the exported model's model.json holds each fold's training record -
+    the first session's settings, the planned epochs and the resumed sessions' changes - as the trainer wrote them.
+    The export reads the checkpoints with torch: without it the test is skipped."""
+    torch = pytest.importorskip("torch")
+    import json
+    import zipfile
+
+    from dentalct.nnunet.model import export_model, training_record
+
+    d = tmp_path / "Dataset990_probe" / "nnUNetTrainer_DentalNoLR__nnUNetPlans__3d_fullres"
+    (d / "fold_0").mkdir(parents=True)
+    for name in ("plans.json", "dataset.json"):
+        (d / name).write_text("{}", encoding="utf-8")
+    torch.save({"network_weights": {"w": torch.zeros(2)}, "current_epoch": 120}, d / "fold_0" / "checkpoint_final.pth")
+    state = {"settings": {"budget_h": 36.0}, "planned_epochs": 300, "elapsed_s": 5.0,
+             "settings_on_resume": [{"from_epoch": 40, "budget_h": 12.0}, {"from_epoch": 80, "budget_h": 36.0}]}
+    (d / "fold_0" / "dentalct_state.json").write_text(json.dumps(state), encoding="utf-8")
+    with zipfile.ZipFile(export_model(tmp_path / "Dataset990_probe", tmp_path / "model.zip")) as z:
+        meta = json.loads(z.read("model/model.json"))
+    assert meta["training"] == {"0": training_record(state)}
+    assert meta["training"]["0"]["settings_on_resume"] == state["settings_on_resume"] and "elapsed_s" not in \
+        meta["training"]["0"]
