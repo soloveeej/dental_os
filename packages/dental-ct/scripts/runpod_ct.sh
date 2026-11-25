@@ -551,13 +551,19 @@ cmd_pipeline() {
 
   step 2 "Самоперевірка коду"
   if ! is_done 2; then
-    # without this run's settings: the package's tests set their own (review of stage 5 of the audit, F1)
+    # without this run's settings: the package's tests set their own (review of stage 5 of the audit, F1); one -q
+    # only - the package's addopts carry another, and pytest -qq prints no summary line (the slow dry run found it:
+    # the empty grep below raised the error trap and a FAILED archive while the run went on)
     if ! env -u PURPOSE -u TEST_LIST -u TEST_LIST_SHA256 -u DATASET -u DATASET_ID -u RUN_DIR -u DATA_DIR -u SMOKE \
         -u SMOKE_INSTALL -u WORKSPACE -u DENTALCT_INIT_CHECKPOINT -u DENTALCT_LICENCES_MD \
-        "$PY" -m pytest -q -m "not slow" -p no:cacheprovider "$CODE/tests" >"$RUN/selftest.txt" 2>&1; then
+        "$PY" -m pytest -q -o addopts= -m "not slow" -p no:cacheprovider "$CODE/tests" >"$RUN/selftest.txt" 2>&1; then
       tail -n 30 "$RUN/selftest.txt"; false
     fi
-    echo "[selftest] $(grep -E '[0-9]+ (passed|failed|error)' "$RUN/selftest.txt" | tail -n 1)"
+    selftest="$(grep -E '[0-9]+ (passed|failed|error)' "$RUN/selftest.txt" | tail -n 1 || true)"
+    if [ -z "$selftest" ]; then
+      echo "[selftest] pytest не надрукував підсумку - перевірте $RUN/selftest.txt"; false
+    fi
+    echo "[selftest] $selftest"
     mark_done 2
   fi
 

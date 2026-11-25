@@ -410,7 +410,22 @@ def test_the_self_test_of_step_2_runs_without_the_run_s_settings():
               "DENTALCT_INIT_CHECKPOINT", "DENTALCT_LICENCES_MD"):
         assert f"-u {v} " in step2, v
     assert '>"$RUN/selftest.txt"' in step2 and "[selftest]" in step2
+    # one -q: with the package's addopts a second one makes pytest print no summary line (the slow dry run)
+    assert '-m pytest -q -o addopts= -m "not slow"' in step2
     assert "--verify_dataset_integrity --clean" in s                     # F2: a fresh fingerprint
+
+
+def test_a_self_test_without_a_summary_line_stops_the_run(tmp_path):
+    """The slow dry run of 25.11.2026 (P2-11): pytest ran with -q twice (its own and the package's addopts), printed no
+    summary line, and the empty search for it raised the error trap - "[error]" and a FAILED archive - while the run
+    went on.  A self-test that says nothing now stops the run at step 2, before the data."""
+    script, py, calls = _fake_pod(tmp_path)
+    run = tmp_path / "ws" / "ct-run-toothfairy3-personal"
+    rc, out = _run(script, tmp_path, "_pipeline", PYTHON=str(py), SMOKE="1", FAKE_PYTEST_SILENT="1")
+    assert rc != 0 and "pytest не надрукував підсумку" in out and not (run / ".done_2").exists(), out
+    assert not _calls(calls, "cli import-dataset")
+    rc, out = _run(script, tmp_path, "_pipeline", PYTHON=str(py), SMOKE="1")
+    assert rc == 0 and "[selftest] 3 passed" in out and "[error]" not in out, out
 
 
 @pytest.mark.parametrize("locale", ["C", "C.UTF-8"])
@@ -449,7 +464,7 @@ case "${1:-}" in
   -m)
     case "${2:-}" in
       dentalct.cli) shift 2; exec "@REAL@" -I "@STUB@" "$@" ;;
-      pytest) echo "3 passed in 0.01s"; exit 0 ;;
+      pytest) [ -n "${FAKE_PYTEST_SILENT:-}" ] || echo "3 passed in 0.01s"; exit 0 ;;
       pip) touch "@STATE@/installed"; exit 0 ;;
     esac ;;
 esac
