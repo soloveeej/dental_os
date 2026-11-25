@@ -566,10 +566,12 @@ cmd_pipeline() {
     # caller's pytest options - a -k or -q in PYTEST_ADDOPTS shrinks the self-test or silences its summary (recheck 2
     # of stage 5) - and its temporary files in the run's folder, removed once it passed.  One -q only: the package's
     # addopts carry another, and pytest -qq prints no summary line (the slow dry run found it: the empty grep below
-    # raised the error trap and a FAILED archive while the run went on)
+    # raised the error trap and a FAILED archive while the run went on).  No plugin of the caller's or the pod
+    # image's either (recheck 3 of stage 5, nit 1): the package's tests need none but pytest's own
     st_tmp="$RUN/selftest-tmp"
     if ! env -u PURPOSE -u TEST_LIST -u TEST_LIST_SHA256 -u DATASET -u DATASET_ID -u RUN_DIR -u DATA_DIR -u SMOKE \
         -u SMOKE_INSTALL -u WORKSPACE -u DENTALCT_INIT_CHECKPOINT -u DENTALCT_LICENCES_MD -u PYTEST_ADDOPTS \
+        -u PYTEST_PLUGINS PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
         "$PY" -m pytest -q -o addopts= -m "not slow" -p no:cacheprovider --basetemp="$st_tmp" "$CODE/tests" \
         >"$RUN/selftest.txt" 2>&1; then
       tail -n 30 "$RUN/selftest.txt"; false
@@ -746,9 +748,11 @@ EOF
   rm -f "$RUN/test_list.txt"
   # the list the split applied (import-dataset keeps it, byte for byte, next to splits.json)
   [ -f "$DS_DIR/test_list.txt" ] && cp -f "$DS_DIR/test_list.txt" "$RUN/test_list.txt"
+  # the training logs, if any: without "|| true" the error trap would fire inside the substitution and remove this
+  # attempt's archives there (recheck 3 of stage 5, nit 2)
   "$PY" "$CODE/scripts/zipfiles.py" "$res" "$RUN" run.log import_report.txt selftest.txt metrics model_meta.json \
       manifest.csv splits.json splits_final.json progress.png test_list.txt \
-      $(cd "$RUN" && ls training_log_*.txt 2>/dev/null)
+      $(cd "$RUN" && { ls training_log_*.txt 2>/dev/null || true; })
   finish_outputs "$model_zip" "$res" "$stamp"
   mark_done 8                    # after the checksums and the registry entry (recheck of stage 5, R5)
 }

@@ -136,7 +136,11 @@ def test_the_purpose_decides_the_dataset_id_the_folder_and_the_names(tmp_path):
     # and a Python that is not there at all, by name, by path or as a folder (recheck 2 of stage 5): every command
     # stops on it at once - a product check no longer blames the test list for it
     tl, sha = _list(tmp_path)
-    for missing in ("python3.99", str(tmp_path / "no" / "python3"), str(tmp_path / "python3"), str(tmp_path)):
+    noexec = tmp_path / "not_executable_python"              # a file that cannot run (recheck 3 of stage 5, nit 3)
+    noexec.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    noexec.chmod(0o644)
+    for missing in ("python3.99", str(tmp_path / "no" / "python3"), str(tmp_path / "python3"), str(tmp_path),
+                    str(noexec)):
         for cmd, env in (("vars", {}), ("check", {"PURPOSE": "product", "TEST_LIST": str(tl),
                                                   "TEST_LIST_SHA256": sha})):
             rc, out = _run(script, tmp_path, cmd, PYTHON=missing, **env)
@@ -450,11 +454,13 @@ def test_a_self_test_without_a_summary_line_stops_the_run(tmp_path):
     assert len(failed) == 1, out
     with zipfile.ZipFile(failed[0]) as z:
         assert "selftest.txt" in z.namelist()
-    # the caller's pytest options never reach the self-test (a -k would shrink it, a -q silence it), and its temporary
-    # files live in the run's folder until it passed (recheck 2 of stage 5)
-    rc, out = _run(script, tmp_path, "_pipeline", PYTHON=str(py), SMOKE="1", PYTEST_ADDOPTS="-k nothing -q")
+    # the caller's pytest options never reach the self-test (a -k would shrink it, a -q silence it), nor a plugin of
+    # the caller's or the pod image's (recheck 3 of stage 5, nit 1), and its temporary files live in the run's folder
+    # until it passed (recheck 2 of stage 5)
+    rc, out = _run(script, tmp_path, "_pipeline", PYTHON=str(py), SMOKE="1", PYTEST_ADDOPTS="-k nothing -q",
+                   PYTEST_PLUGINS="some_plugin")
     assert rc == 0 and "[selftest] 3 passed" in out and "[error]" not in out, out
-    assert _calls(calls, "pytest-env") == ["pytest-env addopts=unset"] * 2
+    assert _calls(calls, "pytest-env") == ["pytest-env addopts=unset plugins=unset autoload_off=1"] * 2
     st = [c for c in _calls(calls, "py") if c.startswith("py -m pytest")]
     assert len(st) == 2 and all(f"--basetemp={run}/selftest-tmp " in c for c in st), st
     assert not (run / "selftest-tmp").exists()
@@ -497,13 +503,17 @@ case "${1:-}" in
   -m)
     case "${2:-}" in
       dentalct.cli) shift 2; exec "@REAL@" -I "@STUB@" "$@" ;;
-      pytest) printf 'pytest-env addopts=%s\n' "${PYTEST_ADDOPTS-unset}" >> "@CALLS@"
+      pytest) printf 'pytest-env addopts=%s plugins=%s autoload_off=%s\n' "${PYTEST_ADDOPTS-unset}" \
+                  "${PYTEST_PLUGINS-unset}" "${PYTEST_DISABLE_PLUGIN_AUTOLOAD-unset}" >> "@CALLS@"
               for a in "$@"; do case "$a" in --basetemp=*) mkdir -p "${a#--basetemp=}/test_x0" ;; esac; done
               [ -n "${FAKE_PYTEST_SILENT:-}" ] || echo "3 passed in 0.01s"; exit 0 ;;
       pip) touch "@STATE@/installed"; exit 0 ;;
     esac ;;
 esac
-case "$*" in *"pod_finish.py sums"*) [ -z "${FAKE_SUMS_FAIL:-}" ] || exit 1 ;; esac
+case "$*" in *"pod_finish.py sums"*)
+  [ -z "${FAKE_SUMS_FAIL:-}" ] || exit 1
+  if [ -n "${FAKE_SUMS_LATE_FAIL:-}" ]; then "@REAL@" "$@"; exit 1; fi ;;   # the sums written, then a failure
+esac
 exec "@REAL@" "$@"
 '''
 
@@ -531,7 +541,7 @@ ds="$(ls -d "$nnUNet_raw"/Dataset"$did"_* | head -n 1)"
 out="$nnUNet_results/$(basename "$ds")/${tr}__${plans}__${cfg}/fold_${fold}"
 mkdir -p "$out/validation"
 echo ckpt > "$out/checkpoint_final.pth"; echo '{}' > "$out/validation/summary.json"
-echo log > "$out/training_log_fake.txt"; echo png > "$out/progress.png"
+[ -n "${FAKE_NO_TRAINING_LOG:-}" ] || echo log > "$out/training_log_fake.txt"; echo png > "$out/progress.png"
 [ -z "${FAKE_RM:-}" ] || rm -f "$FAKE_RM"           # the list leaves the pod while the model trains
 '''
 
@@ -692,10 +702,26 @@ def test_a_run_is_done_only_after_its_checksums(tmp_path):
     # stage 5); the archive for the chat stays
     assert not list(ws.glob("model_*.zip")) and not [p for p in ws.glob("results_*.zip") if "FAILED" not in p.name]
     assert "Неповний архів кроку 8 прибрано" in out
+    # a failure after the checksums were written: they go with the archives they name (recheck 3 of stage 5, nit 3)
+    rc, out = _run(script, tmp_path, "_pipeline", PYTHON=str(py), SMOKE="1", FAKE_SUMS_LATE_FAIL="1")
+    assert rc == 1 and not (run / ".done_8").exists(), out
+    assert not list(ws.glob("SHA256SUMS_*.txt")) and not list(ws.glob("model_*.zip")), out
     rc, out = _run(script, tmp_path, "_pipeline", PYTHON=str(py), SMOKE="1")
     assert rc == 0 and (run / ".done_8").exists() and list(ws.glob("SHA256SUMS_*.txt")), out
     assert len(list(ws.glob("model_*.zip"))) == 1
     assert len([p for p in ws.glob("results_*.zip") if "FAILED" not in p.name]) == 1
+
+
+def test_a_run_without_a_training_log_finishes(tmp_path):
+    """Recheck 3 of stage 5, nit 2: step 8 lists the training logs inside a command substitution; with none there the
+    error trap must not fire inside it - it would remove this attempt's model archive there.  The run finishes."""
+    script, py, calls = _fake_pod(tmp_path)
+    ws = tmp_path / "ws"
+    run = ws / "ct-run-toothfairy3-personal"
+    rc, out = _run(script, tmp_path, "_pipeline", PYTHON=str(py), SMOKE="1", FAKE_NO_TRAINING_LOG="1")
+    assert rc == 0 and (run / ".done_8").exists() and "[error]" not in out, out
+    assert len(list(ws.glob("model_*.zip"))) == 1 and list(ws.glob("SHA256SUMS_*.txt"))
+    assert not list(run.glob("training_log_*.txt"))
 
 
 @LINUX_START
