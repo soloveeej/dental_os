@@ -65,6 +65,11 @@ STRICTER = {"resolution_limit_mm": 1, "min_teeth_plane": 1, "below_plane_skip_mm
             "orientation_enamel_vote": 1}
 # lower bounds that are geometry, not clinical choice: a plane through crown tips needs three of them
 HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
+# verdict thresholds a measured thickness or distance is compared with only when the value is at or above the
+# resolution limit (analysis.status.distance: below it the value is not determined): one below the limit's floor
+# can never be met, so its class is never given (dental-ct audit of 17.11.2026, P2-09; decision Л-4)
+RESOLVED_VERDICTS = ("thin_bone_flag_mm", "root_proximity_critical_mm", "root_proximity_attention_mm",
+                     "canal_contact_mm", "canal_close_mm", "sinus_contact_mm", "sinus_close_mm")
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
 START_VALUES_SHA256 = "121d05427373e701d6c06a110525e206ed1670ba0176a0c99363fcd1920784d0"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
@@ -476,11 +481,21 @@ def code_files() -> list[Path]:
     return sorted(p for p in root.rglob("*.py") if "schemas" not in p.parts)
 
 
+def unreachable_verdicts(P: Params) -> list[tuple[str, Any, Any]]:
+    """``(name, value, floor)`` of each threshold of ``RESOLVED_VERDICTS`` below ``resolution_limit_mm.floor_mm``:
+    every value it would be compared with is at least the floor, so its class can never be given (P2-09)."""
+    if "resolution_limit_mm" not in P:
+        return []
+    floor = P["resolution_limit_mm"]["floor_mm"]
+    return [(n, P[n], floor) for n in RESOLVED_VERDICTS if n in P and float(P[n]) < float(floor)]
+
+
 def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings).  Errors: unreadable files, a record without kind, source or label, an approved
     record without approver or date, a pending value other than its start value, start values other than the
     release's, a name the code reads that the YAML lacks, a kind other than the one the code uses the name as,
-    a reason without both languages.  Warnings: parameters no code reads."""
+    a reason without both languages, an approved verdict threshold below the resolution floor (P2-09).
+    Warnings: parameters no code reads, a pending verdict threshold below the resolution floor."""
     errors, warnings = [], []
     try:
         d = config_dir(directory)
@@ -521,6 +536,11 @@ def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str],
         for n in P:
             if n not in read:
                 warnings.append(f"'{n}' is in thresholds.yaml but no code reads it")
+        # a verdict that can never be given (P2-09): refused once approved, named while pending
+        for n, value, floor in unreachable_verdicts(P):
+            text = (f"'{n}' = {value} mm is below the resolution floor (resolution_limit_mm.floor_mm = {floor} mm): "
+                    "no value under the limit is measured, so this class can never be given (decision Л-4)")
+            (errors if P.param(n).approved else warnings).append(text)
     from .age_units import profile_errors as age_profile_errors
     from .qa.orientation import load_profiles, profile_errors      # the device profiles decide left-right trust (S-5)
 

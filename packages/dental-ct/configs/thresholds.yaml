@@ -219,6 +219,8 @@ parameters:
     note: >-
       v0: margin more than 2.5 mm below the CEJ AND more than `dehiscence_below_crest_mm` below the interproximal
       crest. Sources mostly use > 2 mm from the CEJ; the 2.5 + 1.5 combination was not found (phase 1, 7.1, item 4).
+      The audit of 17.11.2026 (P2-04, X14) reads Sun 2015 (see fenestration_min_mm) as giving 2.2 mm for
+      dehiscences too; keeping 2.5 mm needs a source of its own - decision Л-5.
   dehiscence_below_crest_mm:
     value: 1.5
     start_value: 1.5
@@ -244,7 +246,10 @@ parameters:
     label_uk: фенестрація — ділянка без кістки довша за
     note: >-
       OQ8 a: the value phase 1 recommends (7.1, item 5) instead of v0's >= 1 mm: the ROC optimum against direct
-      surgical measurement. Shorter stretches from `fenestration_suspect_min_mm` are only a suspicion.
+      surgical measurement. Shorter stretches from `fenestration_suspect_min_mm` are only a suspicion. The audit of
+      17.11.2026 (P2-04, X14) reads Sun 2015 as giving 2.2 mm for dehiscences and fenestrations alike, with a
+      positive predictive value of 0.16 for fenestrations - a class named "fenestration" says more than that;
+      decision Л-5 (a "suspected" class until phase 4 gives its own predictive value, or the class as it is).
   fenestration_suspect_min_mm:
     value: 1.0
     start_value: 1.0
@@ -303,7 +308,7 @@ parameters:
     unit: mm
     kind: verdict
     used_by: [M32]
-    source: "Kim 2008, doi:10.1902/jop.2008.070477"
+    source: "verify - transferred from Kim 2008, doi:10.1902/jop.2008.070477"
     status: pending
     approved_by: null
     approved_at: null
@@ -311,6 +316,9 @@ parameters:
     note: >-
       OQ8 a: phase 1 (7.1, item 6) recommends < 0.8 mm "attention" (Kim 2008) instead of v0's 0.3 mm, at which
       there is no bone between the roots any more. Below the resolution limit only "possible contact" is reported.
+      Transferred (dental-ct audit of 17.11.2026, P2-04, X15): the audit reads Kim 2008's 0.8 mm as the distance
+      between roots of lower incisors at the level of the CEJ on periapical radiographs; here it is used for any
+      pair of roots, at any height, in 3D - a use the source does not show; decision Л-5.
   root_proximity_critical_mm:
     value: 0.5
     start_value: 0.5
