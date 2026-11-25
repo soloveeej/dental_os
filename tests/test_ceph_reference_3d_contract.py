@@ -86,10 +86,20 @@ def blocks(tmp_path_factory) -> dict:
     contradicted = _map_px(right, lambda p: (right["image"]["width_px"] - p[0], p[1]))   # drawn facing left, said right
     uncertain = copy.deepcopy(right)
     uncertain["landmarks"]["U6"].update(status="uncertain", reason="contour_unclear")
+    apex_uncertain = copy.deepcopy(right)                  # a point outside the occlusal plane (ceph review 25.11, № 4)
+    apex_uncertain["landmarks"]["U1A"].update(status="uncertain", reason="contour_unclear")
+    retroclined = copy.deepcopy(right)                     # the U1 apex moved in front of its tip: crown backward
+    tip, apex = retroclined["landmarks"]["U1T"]["px"], retroclined["landmarks"]["U1A"]["px"]
+    apex[0] = tip[0] + (tip[0] - apex[0])
+    no_scale = copy.deepcopy(right)
+    no_scale["scale"] = {"method": "none"}
     docs = {"right": right, "mirrored": mirrored, "turned_plus": _turned(right, 8.0), "turned_minus": _turned(right, -8.0),
-            "contradicted": contradicted, "uncertain": uncertain}
+            "contradicted": contradicted, "uncertain": uncertain, "apex_uncertain": apex_uncertain,
+            "retroclined": retroclined, "no_scale": no_scale}
     assert mirrored["image"]["profile"] == "left" and right["image"]["profile"] == "right"
-    return {k: _measure(v, work, k)["reference_3d"] for k, v in docs.items()}
+    out = {k: _measure(v, work, k)["reference_3d"] for k, v in docs.items()}
+    out["_input"] = right
+    return out
 
 
 def test_the_frame_is_the_occlusal_plane_forward_and_up(blocks):
@@ -106,6 +116,18 @@ def test_the_frame_is_the_occlusal_plane_forward_and_up(blocks):
     for code in ("Me", "Pog", "L1A"):
         assert p[code][1] < 0.0, (code, p[code])                 # below it
     assert p["Me"][1] < p["L1A"][1] < 0.0 < p["U1A"][1] < p["N"][1]
+    # ceph review 25.11, № 4 — the frame itself, from the block's own points and from the input file, not by signs only:
+    # M6c — the middle of the first molars — is the origin; PMc lies on the x axis, in front; and the coordinates are mm
+    # of the mid-sagittal plane: |S–N| in the block is |S–N| of the input in pixels times its pixel spacing
+    m6c = [(p["U6"][i] + p["L6"][i]) / 2.0 for i in (0, 1)]
+    pmc = [(p["UPM"][i] + p["LPM"][i]) / 2.0 for i in (0, 1)]
+    assert all(abs(v) < TOL_MM for v in m6c), m6c
+    assert pmc[0] > 0.0 and abs(pmc[1]) < TOL_MM, pmc
+    doc = blocks["_input"]
+    row, col = doc["scale"]["pixel_spacing_mm"]
+    s_px, n_px = doc["landmarks"]["S"]["px"], doc["landmarks"]["N"]["px"]
+    sn_mm = math.hypot((n_px[0] - s_px[0]) * col, (n_px[1] - s_px[1]) * row)
+    assert math.isclose(math.dist(p["S"], p["N"]), sn_mm, abs_tol=TOL_MM), (math.dist(p["S"], p["N"]), sn_mm)
 
 
 def test_the_incisor_axes_run_from_the_tip_to_the_apex_and_agree_with_the_angles(blocks):
@@ -152,3 +174,26 @@ def test_an_uncertain_point_of_the_occlusal_plane_gives_no_frame(blocks):
     b = blocks["uncertain"]
     assert b["status"] == "hidden_uncertain_landmark" and "U6" in b["reason"]
     assert b["frame"] is None and b["points_fop"] == {}
+
+
+def test_a_retroclined_incisor_has_the_other_sign(blocks):
+    """The sign rule held on proclined incisors only (ceph review 25.11, № 4): with the U1 apex in front of its tip the
+    axis runs forward and the angle U1–FOP is negative — the crown is behind the apex."""
+    ax = blocks["retroclined"]["incisor_axes"]["U1"]
+    assert ax["status"] == "ok" and ax["unit_vector_fop"][0] > 0.0 and ax["unit_vector_fop"][1] > 0.0
+    tilt = blocks["retroclined"]["angles"]["U1_FOP"]["value"]
+    assert tilt < 0.0 and math.isclose(abs(tilt), math.degrees(math.acos(abs(ax["unit_vector_fop"][1]))), abs_tol=1e-6)
+
+
+def test_without_a_scale_the_block_is_in_relative_units(blocks):
+    """No absolute scale: the block says `relative`, never `mm` (ceph review 25.11, № 4)."""
+    b = blocks["no_scale"]
+    assert b["units"] == "relative" and b["status"] == "ok"
+
+
+def test_an_uncertain_point_off_the_plane_hides_only_what_rests_on_it(blocks):
+    """An uncertain incisor apex: the frame stays; the point is listed as hidden and the U1 axis is not given."""
+    b = blocks["apex_uncertain"]
+    assert b["status"] == "ok" and b["frame"] == blocks["right"]["frame"]
+    assert "U1A" in b["hidden_points"] and "U1A" not in b["points_fop"]
+    assert b["incisor_axes"]["U1"]["status"] == "hidden_uncertain_landmark" and b["incisor_axes"]["L1"]["status"] == "ok"
