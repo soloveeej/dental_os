@@ -297,6 +297,8 @@ def _case(cfg, k: int, rng):
     """A phantom image: pairs for some bilateral points, one contour for the rest (Ar alone in most cases), RP of
     one contour, of a pair or of the other side (К4), the profile facing either way, a known or an unknown device."""
     pts = random_tracings(1, seed=1000 + k)[0]
+    if k % 5 == 1:          # Ba close to Ar: the limits of Ba (К1, Л2) and the deterministic side come into play
+        pts["Ba"] = pts["Ar"] + float(rng.uniform(0.12, 0.45)) * (np.asarray(pts["Ba"]) - np.asarray(pts["Ar"]))
     psi = float(rng.uniform(-4.5, 4.5))
     phi = float(rng.uniform(-3.0, 3.0))
     g = (float(rng.uniform(0, 1)), float(rng.uniform(0, 1)))
@@ -349,10 +351,16 @@ def _same_value(a, b, unit_, tol=1e-7) -> bool:
 
 
 def test_b_the_module_wires_the_formulas_as_specified(rd, rm, cfg):
+    """Огляд 25.11 (№ 5, № 6): h and q come from the second implementation and the configuration — and are compared
+    with what the module reports — not from the module's output; a pair outside the joint fit is oriented by the second
+    implementation (the whole model with the estimated ω); the deterministic side of Ar (К1) is compared."""
     rmod, rspec = rm
+    geo = cfg.geometry
+    q_cfg = float(geo["ar_shift"]["q_second_contour_missed"])
     rng = np.random.default_rng(2026)
     stats = {"single": 0, "ar_sides": 0, "pairs": 0, "pairs_ar": 0, "rp_other_side": 0, "rp_pair": 0, "cases": 0,
-             "side_values": 0}
+             "side_values": 0, "h": 0, "oriented_here": 0, "k1_side": 0, "both_possible": 0, "second_beyond": 0,
+             "both_beyond": 0}
     bad = []
     for k in range(N_CASES):
         doc, rp_mode = _case(cfg, k, rng)
@@ -371,28 +379,68 @@ def test_b_the_module_wires_the_formulas_as_specified(rd, rm, cfg):
         if proj["central_ray"] != "Po_offset" or not close(c, proj["central_ray_point"]["mm"]):
             bad.append((k, "central_ray", c, proj["central_ray_point"]))
             continue
+
+        def h_of(code):
+            h_, _sd = rd.half_width(code, geo["half_width_prior_mm"], geo["premolar_interpolation"], sex="M",
+                                    fop_variant=doc.get("fop_variant", "PM1"), pts=pts, alpha_deg=alpha)
+            return h_
+
         mids_of, tied_of = {}, {}           # the second implementation's midpoints of every single contour, per side
         for code, e in out["doubling"].items():
+            if e.get("h_mm") is not None:
+                stats["h"] += 1
+                if not close(e["h_mm"], h_of(code)):
+                    bad.append((k, code, "h", e["h_mm"], h_of(code)))
+                    continue
             if code in pair and e.get("status") == "ok":                       # a pair
                 a, b = pair[code]
-                d0 = (b[0] - a[0], b[1] - a[1])
-                orient = 1.0 if (e["observed_mm"][0] * d0[0] + e["observed_mm"][1] * d0[1]) >= 0 else -1.0
                 uv = None
                 if e.get("oblique"):
                     dirs = rd.ar_pair_directions(pts["Ar"], rp=pts.get("RP"), ba=pts.get("Ba"))
                     uv = (dirs["u"], dirs["v"])
-                th = rd.pair(a, b, c, e["h_mm"], dd, g, alpha, orient=orient, ar_uv=uv)
+                if e.get("in_rotation_fit"):       # the joint fit decided the orientation: taken from the module
+                    d0 = (b[0] - a[0], b[1] - a[1])
+                    kw = {"orient": 1.0 if (e["observed_mm"][0] * d0[0] + e["observed_mm"][1] * d0[1]) >= 0 else -1.0}
+                else:                              # outside the fit: the second implementation decides, with ω
+                    kw = {"omega": om}
+                    stats["oriented_here"] += 1
+                th = rd.pair(a, b, c, h_of(code), dd, g, alpha, ar_uv=uv, **kw)
                 stats["pairs_ar" if uv else "pairs"] += 1
-                ok = close(e["expected_mm"], th["expected"], 1e-7) and close(e["residual_mm"], th["residual"], 1e-7)
+                ok = close(e["expected_mm"], th["expected"], 1e-7) and close(e["residual_mm"], th["residual"], 1e-7) \
+                    and close(e["observed_mm"], th["observed"], 1e-7)
                 if code != "Ar" or uv is not None:
                     ok &= close(e["rotation_deg"], th["psi_deg"], 1e-7) and e["inconsistent"] == th["inconsistent"]
                 if not ok:
-                    bad.append((k, code, "pair", e.get("rotation_deg"), th["psi_deg"], e["expected_mm"], th["expected"]))
+                    bad.append((k, code, "pair", e.get("rotation_deg"), th["psi_deg"], e["observed_mm"], th["observed"]))
                 continue
+            if code == "Ar" and code not in pair:
+                ar_ref = None
+                dirs = rd.ar_directions(pts["Ar"], alpha, rp=pts.get("RP") if "RP" not in pair else pts["RP"],
+                                        ba=pts.get("Ba"))
+                if dirs.get("reason") is None:
+                    found = pts["Ar"]
+                    delta = rd.predicted_doubling(h_of("Ar"), (found[0] - c[0], found[1] - c[1]), dd, g, om, alpha)
+                    w = (delta[0] / 2.0, delta[1] / 2.0)
+                    rp_kw = {}
+                    if rp_mode == "pair":
+                        rp_kw = {"rp_mid": pts["RP"]}
+                    else:
+                        d_rp = rd.predicted_doubling(h_of("RP"), (pts["RP"][0] - c[0], pts["RP"][1] - c[1]), dd, g, om,
+                                                     alpha)
+                        rp_kw = {"rp": pts["RP"], "w_rp": (d_rp[0] / 2.0, d_rp[1] / 2.0),
+                                 "rp_other_side": rp_mode == "other_side"}
+                    ar_ref = rd.ar_sides(found, w, dirs["u"], dirs["v"], alpha, ba=pts.get("Ba"), q=q_cfg, **rp_kw)
+                    det = ar_ref["deterministic"]
+                    if det["reason"] == "second_ar_beyond_limit_both_sides":
+                        stats["both_beyond"] += 1
+                        if not (e.get("status") == "not_determined"
+                                and "second_ar_beyond_limit_both_sides" in str(e.get("reason"))):
+                            bad.append((k, "Ar", "both_beyond", e.get("status"), e.get("reason")))
+                        continue
             if e.get("status") != "predicted" or e.get("mm_hidden"):
                 continue
             found = pts[code]
-            delta = rd.predicted_doubling(e["h_mm"], (found[0] - c[0], found[1] - c[1]), dd, g, om, alpha)
+            delta = rd.predicted_doubling(h_of(code), (found[0] - c[0], found[1] - c[1]), dd, g, om, alpha)
             stats["single"] += 1
             if not close(e["predicted_mm"], delta, 1e-7):
                 bad.append((k, code, "predicted", e["predicted_mm"], delta))
@@ -403,29 +451,21 @@ def test_b_the_module_wires_the_formulas_as_specified(rd, rm, cfg):
                 if not close(e["half_shift_mm"], (found[0] - mids["+"][0], found[1] - mids["+"][1]), 1e-7):
                     bad.append((k, code, "half_shift", e["half_shift_mm"], mids))
                 continue
-            if not e.get("sides"):
+            if not e.get("sides") or ar_ref is None:
                 continue
             stats["ar_sides"] += 1
-            w = (delta[0] / 2.0, delta[1] / 2.0)
-            dirs = rd.ar_directions(found, alpha, rp=pts.get("RP") if "RP" not in pair else pts["RP"], ba=pts.get("Ba"))
-            rp_kw = {}
-            if rp_mode == "pair":
-                rp_kw = {"rp_mid": pts["RP"]}
-                stats["rp_pair"] += 1
-            elif "RP" in out["doubling"] and out["doubling"]["RP"].get("status") == "predicted":
-                e_rp = out["doubling"]["RP"]
-                d_rp = rd.predicted_doubling(e_rp["h_mm"], (pts["RP"][0] - c[0], pts["RP"][1] - c[1]), dd, g, om, alpha)
-                rp_kw = {"rp": pts["RP"], "w_rp": (d_rp[0] / 2.0, d_rp[1] / 2.0),
-                         "rp_other_side": rp_mode == "other_side"}
-                stats["rp_other_side"] += rp_mode == "other_side"
-            th = rd.ar_sides(found, w, dirs["u"], dirs["v"], alpha, ba=pts.get("Ba"), q=e["q_second_contour_missed"],
-                             **rp_kw)
+            stats["rp_pair"] += rp_mode == "pair"
+            stats["rp_other_side"] += rp_mode == "other_side"
+            if not close(e["q_second_contour_missed"], q_cfg):
+                bad.append((k, "Ar", "q", e["q_second_contour_missed"], q_cfg))
+            th = ar_ref
             mids_of["Ar"] = {sg: th[sg]["midpoint"] for sg in ("+", "-")}
-            if "rp" in rp_kw:                        # RP of one contour goes with the side of Ar (К4: the other way)
+            if rp_mode != "pair":                    # RP of one contour goes with the side of Ar (К4: the other way)
                 tied_of["Ar"] = {sg: {"RP": th[sg]["rp_midpoint"]} for sg in ("+", "-")}
             for name, side in e["sides"].items():
                 sg = side["side"]
                 ts = th[sg]
+                stats["second_beyond"] += bool(ts.get("second_beyond_limit"))
                 mid_px = rd.to_pixels(ts["midpoint"], *fr)
                 ok = (close(side["midpoint_px"], mid_px, 1e-7) and close(side["weight"], ts["weight"])
                       and side["second_ar_beyond_limit"] == ts["second_beyond_limit"]
@@ -436,6 +476,18 @@ def test_b_the_module_wires_the_formulas_as_specified(rd, rm, cfg):
                 if not ok:
                     bad.append((k, "Ar", name, rp_mode, side, {x: ts.get(x) for x in ("name", "weight", "midpoint")},
                                 mid_px))
+            det = th["deterministic"]                # К1: the side the module shows, or none
+            if det["side"] is not None:
+                stats["k1_side"] += 1
+                ts = th[det["side"]]
+                ok = e.get("side_source") == "limit" and e.get("visible_contour") == ts["name"] \
+                    and close(e.get("midpoint_shift_mm"), ts["shift"], 1e-7)
+            else:
+                stats["both_possible"] += det["reason"] == "both_sides_possible"
+                ok = e.get("side_source") != "limit" and e.get("midpoint_shift_mm") is None
+            if not ok:
+                bad.append((k, "Ar", "deterministic", det, e.get("side_source"), e.get("visible_contour"),
+                            e.get("midpoint_shift_mm")))
         # P1-01 (РЛ-2 а): the value of every measure for every combination of the sides of its single contours —
         # recomputed by the two second implementations together: the midpoints by ref_doubling, the measure by
         # ref_measures (its own computed points and formulas)
@@ -454,7 +506,10 @@ def test_b_the_module_wires_the_formulas_as_specified(rd, rm, cfg):
                 if not _same_value(ent["value"], cache[key][mid], cfg.measurements[mid].unit):
                     bad.append((k, mid, "side_value", ent, cache[key][mid]))
     assert not bad, f"{len(bad)} розбіжностей, перші: {bad[:3]}"
-    assert stats["side_values"] >= 2000, stats
+    assert stats["side_values"] >= 2000 and stats["h"] >= 1500, stats
     assert stats["cases"] >= 0.9 * N_CASES and stats["single"] >= 300 and stats["ar_sides"] >= 60, stats
     assert stats["pairs"] >= 200 and stats["pairs_ar"] >= 5 and stats["rp_other_side"] >= 10 and stats["rp_pair"] >= 15, \
         stats
+    # 25.11.2026: 11 pairs oriented here, 15 sides chosen by К1, 124 with both sides possible, 15 «second Ar beyond Ba»
+    assert stats["oriented_here"] >= 8 and stats["k1_side"] >= 10 and stats["both_possible"] >= 30 \
+        and stats["second_beyond"] >= 10, stats

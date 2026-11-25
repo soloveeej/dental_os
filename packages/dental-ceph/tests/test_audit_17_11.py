@@ -1860,8 +1860,8 @@ def _zip_case(tmp_path):
 def test_p3_06_a_zip_is_unpacked_next_to_the_id_table_and_cleared(tmp_path, monkeypatch, dry_run):
     """Аудит 17.11, P3-06: the originals of a zip went to the system temp folder and stayed there after kill -9.  Now
     they are unpacked into ceph_unzip/ next to ids.csv (the clinic's folder, like ceph_pending/), each zip into its own
-    dentalceph_zip_<process>_… folder, removed after the case; the empty ceph_unzip/ goes too."""
-    import os
+    dentalceph_zip_… folder holding a lock this run keeps (огляд 25.11, № 1, № 8), removed after the case; the empty
+    ceph_unzip/ goes too, and a dry run leaves nothing — not even the clinic's folder."""
     import tempfile
 
     from dentalceph import deid as D
@@ -1870,18 +1870,32 @@ def test_p3_06_a_zip_is_unpacked_next_to_the_id_table_and_cleared(tmp_path, monk
     ids = tmp_path / "clinic" / "ids.csv"
     seen, real = [], D._safe_extract
     monkeypatch.setattr(D, "_safe_extract", lambda z, out: (seen.append(Path(out)), real(z, out))[1])
-    before = {p.name for p in Path(tempfile.gettempdir()).glob("dentalceph_zip_*")}
+    before = {p_.name for p_ in Path(tempfile.gettempdir()).glob("dentalceph_zip_*")}
     s = D.import_images(src, tmp_path / "dst", ids, log=lambda *_: None, dry_run=dry_run)
     assert s["errors"] == 0 and len(seen) == 1
-    assert seen[0].parent == D.unzip_dir(ids) == tmp_path / "clinic" / "ceph_unzip"
-    assert seen[0].name.startswith(f"dentalceph_zip_{os.getpid()}_")
-    assert not seen[0].exists() and not D.unzip_dir(ids).exists()
+    assert seen[0].parent.parent == D.unzip_dir(ids) == tmp_path / "clinic" / "ceph_unzip"
+    assert seen[0].parent.name.startswith("dentalceph_zip_") and seen[0].name == "zip"
+    assert not seen[0].parent.exists() and not D.unzip_dir(ids).exists()
     if dry_run:                                   # a dry run writes nothing — not even the clinic's folder
         assert not ids.parent.exists()
-    assert {p.name for p in Path(tempfile.gettempdir()).glob("dentalceph_zip_*")} <= before
+    assert {p_.name for p_ in Path(tempfile.gettempdir()).glob("dentalceph_zip_*")} <= before
 
 
-def test_p3_06_the_leftovers_of_a_killed_run_are_removed_at_the_start_and_nothing_else(tmp_path):
+def _unzip_folder(root, name, *, lock=True):
+    d = root / name
+    (d / "zip" / "disc").mkdir(parents=True)
+    (d / "zip" / "disc" / "IMG0001.dcm").write_bytes(b"original")
+    if lock:
+        (d / ".dentalceph_unzip.lock").write_bytes(b"")
+    return d
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_p3_06_only_folders_whose_lock_nobody_holds_are_removed(tmp_path, dry_run):
+    """The leftovers of a killed run go at the start of the next run, the dry run too; a folder is ours only with our
+    lock file (огляд 25.11, № 1: not by its name), and a lock somebody holds is a live run (№ 8: by flock, not by the
+    number of a process).  Folders named like ours without the lock, links and other folders stay."""
+    import fcntl
     import os
 
     from dentalceph import deid as D
@@ -1889,18 +1903,99 @@ def test_p3_06_the_leftovers_of_a_killed_run_are_removed_at_the_start_and_nothin
     src = _zip_case(tmp_path)
     ids = tmp_path / "clinic" / "ids.csv"
     root = D.unzip_dir(ids)
-    dead = root / "dentalceph_zip_999999999_abc"            # no such process (above any pid_max)
-    live = root / f"dentalceph_zip_{os.getppid()}_def"      # a running process: a dry run beside this one, say
-    other = root / "keep_me"
-    for d in (dead, live, other):
-        d.mkdir(parents=True)
-        (d / "IMG0001.dcm").write_bytes(b"original")
+    dead = _unzip_folder(root, "dentalceph_zip_dead")
+    live = _unzip_folder(root, "dentalceph_zip_live")
+    unlocked = _unzip_folder(root, "dentalceph_zip_2024_backup", lock=False)      # a user's folder with our prefix
+    other = _unzip_folder(root, "keep_me")
+    (root / "dentalceph_zip_link").symlink_to(other, target_is_directory=True)
+    fd = os.open(live / ".dentalceph_unzip.lock", os.O_RDWR)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)                               # a run that is alive
+    try:
+        logs = []
+        s = D.import_images(src, tmp_path / "dst", ids, log=logs.append, dry_run=dry_run)
+        assert s["errors"] == 0
+        assert not dead.exists() and live.exists() and unlocked.exists() and other.exists()
+        assert (root / "dentalceph_zip_link").is_symlink() and (other / "zip" / "disc" / "IMG0001.dcm").exists()
+        assert any("перерваний запуск: 1" in line for line in logs)
+    finally:
+        os.close(fd)
+    assert D.clear_unzip_leftovers(ids, log=lambda *_: None) == 1                  # released: now it is a leftover
+    assert not live.exists()
+
+
+def test_p3_06_the_input_or_shared_folder_inside_ceph_unzip_is_refused_before_anything(tmp_path):
+    """Огляд 25.11, № 1, № 2: an input folder (an unpacked zip imported by hand) or the shared folder inside
+    ceph_unzip/ — refused, before the cleaning that could remove it, and before the originals could land in the shared
+    folder; the dry run too."""
+    from dentalceph import deid as D
+
+    ids = tmp_path / "clinic" / "ids.csv"
+    root = D.unzip_dir(ids)
+    inside = _unzip_folder(root, "dentalceph_zip_old")
+    for kw, code in (({"src": inside / "zip", "dst": tmp_path / "dst"}, "src_inside_unzip"),
+                     ({"src": _zip_case(tmp_path), "dst": root}, "dst_inside_unzip"),
+                     ({"src": tmp_path / "export", "dst": root / "shared"}, "dst_inside_unzip")):
+        for dry_run in (False, True):
+            with pytest.raises(D.DeidError) as e:
+                D.import_images(kw["src"], kw["dst"], ids, log=lambda *_: None, dry_run=dry_run)
+            assert e.value.code == code
+            assert inside.exists() and (inside / "zip" / "disc" / "IMG0001.dcm").exists()
+
+
+def test_p3_06_links_the_race_and_a_vanished_folder(tmp_path, monkeypatch):
+    """Огляд 25.11: № 10 — ids.csv as a link: the originals go next to the table itself (the link may sit in a synced
+    folder); ceph_unzip as a link — refused; № 9 — another run removing the empty ceph_unzip/ meanwhile is retried;
+    № 8 — the folder vanishing while it is read is an error of the case, not «no images»."""
+    from dentalceph import deid as D
+
+    src = _zip_case(tmp_path)
+    (tmp_path / "clinic").mkdir()
+    (tmp_path / "synced").mkdir()
+    link = tmp_path / "synced" / "ids.csv"
+    link.symlink_to(tmp_path / "clinic" / "ids.csv")
+    assert D.unzip_dir(link) == tmp_path / "clinic" / "ceph_unzip"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    dead_there = _unzip_folder(elsewhere, "dentalceph_zip_dead")       # never cleaned through the link
+    (tmp_path / "clinic" / "ceph_unzip").symlink_to(elsewhere, target_is_directory=True)
+    s = D.import_images(src, tmp_path / "dst1", tmp_path / "clinic" / "ids.csv", log=lambda *_: None, dry_run=True)
+    assert s["errors"] == 1 and list(elsewhere.iterdir()) == [dead_there]               # unzip_dir_is_link
+    assert D.clear_unzip_leftovers(tmp_path / "clinic" / "ids.csv", log=lambda *_: None) == 0 and dead_there.exists()
+    (tmp_path / "clinic" / "ceph_unzip").unlink()
+    real_mk, calls = D.tempfile.mkdtemp, []
+
+    def flaky(*a, **k):                                   # the first try finds ceph_unzip/ removed by another run
+        calls.append(1)
+        if len(calls) == 1:
+            Path(k["dir"]).rmdir()
+            raise FileNotFoundError(k["dir"])
+        return real_mk(*a, **k)
+
+    monkeypatch.setattr(D.tempfile, "mkdtemp", flaky)
+    s = D.import_images(src, tmp_path / "dst2", tmp_path / "clinic" / "ids.csv", log=lambda *_: None, dry_run=True)
+    assert s["errors"] == 0 and s["imported"] == 1 and len(calls) == 2
+    monkeypatch.setattr(D.tempfile, "mkdtemp", real_mk)
+    real_scan = D.studies_in
+
+    def vanish(root, source_of):
+        import shutil
+        shutil.rmtree(root)
+        return real_scan(root, source_of)
+
+    monkeypatch.setattr(D, "studies_in", vanish)
     logs = []
-    s = D.import_images(src, tmp_path / "dst", ids, log=logs.append)
-    assert s["imported"] == 1
-    assert not dead.exists() and live.exists() and other.exists() and root.exists()     # root keeps the others
-    assert any("перерваний запуск: 1" in line for line in logs)
-    assert D.clear_unzip_leftovers(ids, log=logs.append) == 0
+    s = D.import_images(src, tmp_path / "dst3", tmp_path / "clinic" / "ids.csv", log=logs.append, dry_run=True)
+    assert s["errors"] == 1 and any("unzip_folder_vanished" in line for line in logs)
+
+
+def test_p3_06_a_dry_run_removes_the_folders_it_made_deepest_first(tmp_path):
+    """M05 of the review: two missing levels above ids.csv — both made for the zip, both gone after the dry run."""
+    from dentalceph import deid as D
+
+    src = _zip_case(tmp_path)
+    ids = tmp_path / "a" / "b" / "ids.csv"
+    assert D.import_images(src, tmp_path / "dst", ids, log=lambda *_: None, dry_run=True)["imported"] == 1
+    assert not (tmp_path / "a").exists()
 
 
 # ------------------------------------------------------------------ P3-05: the dry run counts; an old prior file
@@ -1944,20 +2039,32 @@ def test_p3_05_coverage_with_an_old_prior_file_is_a_message_not_a_traceback(tmp_
 # ------------------------------------------------------------------ P3-07: no time of the visit on the files
 
 
-def _not_fixed(paths):
+def _dated(paths):
+    """What carries a date: a file whose time is not FIXED_MTIME + a small counter, or whose access time differs; a
+    folder whose time is not FIXED_MTIME."""
     from dentalceph.filetime import FIXED_MTIME
 
-    return [(p.name, p.stat().st_mtime) for p in paths if p.stat().st_mtime != FIXED_MTIME]
+    bad = []
+    for p_ in paths:
+        st = p_.stat()
+        ok = st.st_mtime == FIXED_MTIME if p_.is_dir() else \
+            (FIXED_MTIME <= st.st_mtime < FIXED_MTIME + 1000 and st.st_atime == st.st_mtime)
+        if not ok:
+            bad.append((p_.name, st.st_mtime, st.st_atime))
+    return bad
 
 
 def test_p3_07_the_files_the_module_writes_carry_no_time_of_the_visit(tmp_path, cfg):
     """Аудит 17.11, P3-07: the copies had the time of the import — usually the day of the patient's visit — as their
-    modification time, and only a note asked whoever packs the folder to fix it.  Every file the module writes into
-    ceph_pending/ and the shared folder (copy, view, landmark template, manifest, the result of measure), and these
-    folders, now carry the one fixed time."""
+    modification time.  Every file the module writes into ceph_pending/ and the shared folder (copy, view, landmark
+    file, manifest, the result of measure) now carries a counter, not a date: a new file FIXED_MTIME, a rewritten one a
+    second later than the file it replaced — so that a copy redacted again with the same size still looks changed to
+    rsync / cp -u (огляд 25.11, № 3); the access time is the same (№ 12); the folders — FIXED_MTIME, the --out folder
+    and the folders after a refused redact too (№ 13)."""
     from dicom_synth import make_dicom
 
     from dentalceph import deid as D
+    from dentalceph.filetime import FIXED_MTIME
     from dentalceph.measure import write_case
 
     case = tmp_path / "export" / "Testcase_T050"
@@ -1967,16 +2074,52 @@ def test_p3_07_the_files_the_module_writes_carry_no_time_of_the_visit(tmp_path, 
     assert D.import_images(tmp_path / "export", dst, ids, log=lambda *_: None)["imported"] == 1
     pend = D.pending_dir(ids)
     written = sorted(pend.rglob("*")) + sorted(dst.rglob("*")) + [pend, dst]
-    assert len(written) >= 6 and not _not_fixed(written)
+    assert len(written) >= 6 and not _dated(written)
+    assert all(p_.stat().st_mtime == FIXED_MTIME for p_ in pend.iterdir())       # new files: the constant itself
     name = next(pend.glob("*_ceph.dcm")).stem
     D.redact(dst, name, ids, no_text=True, by="IS", log=lambda *_: None)
     written = sorted(dst.rglob("*")) + [dst, pend]
-    assert any(p.suffix == ".dcm" for p in written) and not _not_fixed(written)
-    doc = json.loads((dst / f"{name}_landmarks.json").read_text(encoding="utf-8"))
-    assert doc["image"]["sha256"]
+    assert any(p_.suffix == ".dcm" for p_ in written) and not _dated(written)
+    copy_ = dst / f"{name}.dcm"
+    size0, t0 = copy_.stat().st_size, copy_.stat().st_mtime
+    D.redact(dst, name, ids, regions_doc={"format": "dentalceph-redaction", "version": "1.0", "case_id": name[:8],
+                                          "study": "ceph", "regions": [[0, 0, 5, 5]]}, by="IS", log=lambda *_: None)
+    assert copy_.stat().st_size == size0 and copy_.stat().st_mtime == t0 + 1      # same size, later: rsync sees it
+    assert not _dated(sorted(dst.rglob("*")) + [dst, pend])
+    with pytest.raises(D.DeidError):
+        D.redact(dst, "ZZZZ9999_ceph", ids, no_text=True, by="IS", log=lambda *_: None)
+    assert not _dated([dst, pend])
     out = measure_case(tracing_to_input(_typical(), sex="M", age_years=30), cfg)
-    p = write_case(out, tmp_path / "cases")
-    assert not _not_fixed([p, p.parent])
+    p_ = write_case(out, tmp_path / "cases")
+    assert not _dated([p_, p_.parent, tmp_path / "cases"]) and p_.stat().st_mtime == FIXED_MTIME
+    assert write_case(out, tmp_path / "cases").stat().st_mtime == FIXED_MTIME + 1
+
+
+def test_p3_07_a_folder_whose_time_cannot_be_set_does_not_stop_the_import(tmp_path, monkeypatch):
+    """Огляд 25.11, № 14: setting a time is refused (a folder of another owner, a network disk) — the import goes on
+    and warns once, instead of leaving copies without a manifest."""
+    import os
+
+    from dicom_synth import make_dicom
+
+    from dentalceph import deid as D
+    from dentalceph import filetime as FT
+
+    case = tmp_path / "export" / "Testcase_T051"
+    case.mkdir(parents=True)
+    make_dicom(case / "a.dcm", pixel_spacing=[0.1, 0.1])
+    real = os.utime
+
+    def refused(path, *a, **k):
+        if Path(path).is_dir():
+            raise PermissionError(1, "Operation not permitted")
+        return real(path, *a, **k)
+
+    monkeypatch.setattr(FT.os, "utime", refused)
+    monkeypatch.setattr(FT, "_warned", False)
+    with pytest.warns(FT.FileTimeWarning):
+        s = D.import_images(tmp_path / "export", tmp_path / "dst", tmp_path / "clinic" / "ids.csv", log=lambda *_: None)
+    assert (s["imported"], s["errors"]) == (1, 0) and (tmp_path / "dst" / "manifest_ceph.csv").exists()
 
 
 def _typical():
@@ -2013,4 +2156,155 @@ def test_p3_02_python_and_test_dependencies_as_in_the_repository():
     root = tomllib.loads((ROOT.parents[1] / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert pkg["requires-python"] == root["requires-python"] == ">=3.11"
     assert any(d_.startswith("scipy") for d_ in pkg["optional-dependencies"]["dev"])
-    assert "scipy" in (ROOT / "tests" / "test_annotator.py").read_text(encoding="utf-8")
+    # огляд 25.11, № 19: the check against SciPy is there, and in this environment (dev extras) it runs, not skipped
+    import importlib.util
+
+    assert 'importorskip("scipy.stats")' in (ROOT / "tests" / "test_annotator.py").read_text(encoding="utf-8")
+    assert importlib.util.find_spec("scipy") is not None
+
+
+def test_p3_05_the_plan_of_a_dry_run_is_what_the_real_run_does(tmp_path):
+    """Огляд 25.11, № 15: an unreadable image was planned as «import» (the real run: an error), and one file in three
+    places was planned three times (the real run: one import and two «already imported»)."""
+    import shutil
+
+    from dicom_synth import make_dicom
+
+    from dentalceph import deid as D
+
+    a = tmp_path / "export" / "Testcase_T060"
+    b = tmp_path / "export" / "Testcase_T061"
+    a.mkdir(parents=True)
+    b.mkdir(parents=True)
+    one = make_dicom(a / "a.dcm", pixel_spacing=[0.1, 0.1])
+    make_dicom(a / "b.dcm", pixel_spacing=[0.1, 0.1], rows=44)
+    shutil.copy(one, a / "a_copy.dcm")
+    shutil.copy(one, b / "same.dcm")
+    bad = make_dicom(b / "cut.dcm", pixel_spacing=[0.1, 0.1], rows=46)
+    bad.write_bytes(bad.read_bytes()[:-1500])                                    # truncated pixel data
+    keys = ("imported", "already", "restored", "skipped", "errors")
+    dry = D.import_images(tmp_path / "export", tmp_path / "dst", tmp_path / "clinic" / "ids.csv", log=lambda *_: None,
+                          dry_run=True)
+    real = D.import_images(tmp_path / "export", tmp_path / "dst", tmp_path / "clinic" / "ids.csv", log=lambda *_: None)
+    assert {k: dry[k] for k in keys} == {k: real[k] for k in keys}, (dry, real)
+    assert real["errors"] >= 1 and real["already"] >= 2
+
+
+@pytest.mark.parametrize("content", ["key: [unclosed", "- 1\n- 2\n", "kind: ar_midpoint_prior\nversion: 2\nar: {}\n",
+                                     "kind: ar_midpoint_prior\nversion: 2\npredictors: [1, 2]\n"])
+def test_p3_05_any_unreadable_prior_file_is_a_message(tmp_path, capsys, content):
+    """Огляд 25.11, № 16: not only the old version — a file that is not YAML, of another shape or without the keys
+    gives the message and code 2, not a traceback."""
+    bad = tmp_path / "bad_prior.yaml"
+    bad.write_text(content, encoding="utf-8")
+    assert main(["coverage", "--prior-file", str(bad), "--variants", "33", "--n", "2"]) == 2
+    assert "[помилка] апріорне з даних не прочитано" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ review of 25.11 (docs/reviews/audit_17_11_batch_25_11.md)
+
+# № 7: the date and the values of every decision that sets values (sha256 of date, status and sets, 16 hex digits).
+DECIDED_VALUES = {"А1": "dbb72f190517d03d", "Б1": "f74b198f217d5148", "Б2": "cdfc04acf71d56bc", "Б6": "c85102e2110ad6f2",
+                  "В1": "d4ef8be0a4e233ab", "Ж2": "5fcfc2cc791a44ca", "З1": "a3169ff00795668e", "З3": "44ae0791031fa4fb",
+                  "З5": "bacc02348938b45f", "З7": "559ee79845c814fa", "И1": "7480fb27936f216d", "Л4": "6347c7e92645ea7b",
+                  "Н5": "8da3f24b9529eba5", "О2": "f1d9b3944cbb14e6", "РЛ-1": "5c747722456436fb"}
+
+
+def test_review_b07_a_decided_value_is_not_rewritten_with_its_register_entry():
+    """Огляд 25.11, № 7: a value the doctor decided, changed together with the `sets` of its decision (and docs
+    regenerated), passed check-config and every test.  A decision's values are not rewritten: a new decision is a new
+    record with its own identifier and date (configs/decisions.yaml, header) — and this snapshot is updated knowingly."""
+    import hashlib
+
+    reg = yaml.safe_load((CONFIGS / "decisions.yaml").read_text(encoding="utf-8"))["decisions"]
+    now = {}
+    for k_, v_ in reg.items():
+        if isinstance(v_, dict) and v_.get("sets"):
+            blob = json.dumps({"date": str(v_.get("date")), "status": v_.get("status"), "sets": v_["sets"]},
+                              sort_keys=True, ensure_ascii=False)
+            now[k_] = hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+    changed = sorted(k_ for k_ in set(now) | set(DECIDED_VALUES) if now.get(k_) != DECIDED_VALUES.get(k_))
+    assert not changed, (f"значення чи дату рішень {changed} змінено: рішення лікаря не переписують — нове рішення є "
+                         "новим записом зі своїм ідентифікатором і датою; знімок DECIDED_VALUES оновлюють свідомо")
+
+
+def test_review_b17_the_edges_of_the_sets_rule():
+    """№ 17: a key without the dot boundary is another key; 0.1 is a change; true is not 1."""
+    from dentalceph.config import _same, covers
+
+    assert covers(["geometry.yaml:projection"], "geometry.yaml:projection.g.deterministic")
+    assert not covers(["geometry.yaml:proj"], "geometry.yaml:projection.g.deterministic")
+    assert not covers(["geometry.yaml:projection.g.deterministic"], "geometry.yaml:projection")
+    assert _same(0.5, 0.5) and _same(1, 1.0) and not _same(0.5, 0.6) and not _same(0.5, 0.5000001)
+    assert not _same(True, 1) and not _same(1, True) and _same(True, True)
+    assert _same({"a": [1, 2.0]}, {"a": [1.0, 2]}) and not _same({"a": [1, 2]}, {"a": [1, 2.1]})
+
+
+def test_review_b18_a_register_entry_that_is_not_a_mapping_is_a_message(config_copy):
+    """№ 18: `Н5: "text"` in the register gave a traceback in check_sources."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("decisions.yaml", lambda d: d["decisions"].__setitem__("Н5", "текст"), follow=False)
+    probs = check_config(load_config(config_copy.root, check=False))
+    assert any("Н5" in p_ and "не словник" in p_ for p_ in probs), probs
+
+
+def test_review_b13_a_rewritten_file_is_later_than_the_one_it_replaced(tmp_path):
+    """Огляд 25.11, № 3, № 13: the landmark file `redact` rewrites in place goes through _write_atomic — a new file
+    gets FIXED_MTIME, every rewrite a second more (rsync and cp -u see a change of the same size), access time alike."""
+    from dentalceph import deid as D
+    from dentalceph.filetime import FIXED_MTIME
+
+    f = tmp_path / "AB12CD34_ceph_landmarks.json"
+    D._write_atomic(f, b"{}")
+    assert f.stat().st_mtime == f.stat().st_atime == FIXED_MTIME
+    D._write_atomic(f, b"[]")
+    assert f.stat().st_mtime == f.stat().st_atime == FIXED_MTIME + 1
+
+
+
+def test_review_b08_a_run_starting_meanwhile_does_not_remove_a_live_run_s_folder(tmp_path, monkeypatch):
+    """Огляд 25.11, № 8: another run (a dry run beside this one) clears leftovers while this run reads its zip — the
+    folder of this run is locked, so it stays and the case is imported."""
+    from dentalceph import deid as D
+
+    src = _zip_case(tmp_path)
+    ids = tmp_path / "clinic" / "ids.csv"
+    real, removed = D._safe_extract, []
+
+    def extract_then_another_run_clears(z, out):
+        real(z, out)
+        removed.append(D.clear_unzip_leftovers(ids, log=lambda *_: None))
+
+    monkeypatch.setattr(D, "_safe_extract", extract_then_another_run_clears)
+    s = D.import_images(src, tmp_path / "dst", ids, log=lambda *_: None)
+    assert removed == [0] and (s["imported"], s["errors"]) == (1, 0)
+
+
+def test_review_b08_the_lock_gets_its_name_only_once_it_is_held(tmp_path, monkeypatch):
+    """Огляд 25.11, № 8 (checking the fix): another run clears leftovers between the moment this run creates its lock
+    file and the moment it takes ``flock`` — the file has no lock name yet, so the folder of this run stays."""
+    import os
+    import shutil
+
+    from dentalceph import deid as D
+
+    if D.fcntl is None:
+        pytest.skip("flock — POSIX only")
+    ids = tmp_path / "clinic" / "ids.csv"
+    ids.parent.mkdir()
+    real, removed = D.fcntl.flock, []
+
+    def another_run_clears_first(fd, op):
+        if not removed:
+            removed.append(None)
+            removed[0] = D.clear_unzip_leftovers(ids, log=lambda *_: None)
+        return real(fd, op)
+
+    monkeypatch.setattr(D.fcntl, "flock", another_run_clears_first)
+    tmp, fd = D._new_unzip_folder(ids, [])
+    try:
+        assert removed == [0] and tmp.is_dir() and [p.name for p in tmp.iterdir()] == [D.UNZIP_LOCK]
+    finally:
+        os.close(fd)
+        shutil.rmtree(tmp.parent)

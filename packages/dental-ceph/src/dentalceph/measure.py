@@ -2466,6 +2466,7 @@ def write_case(out: dict, out_dir: str | Path) -> Path:
     record (``first_record_no``) is carried over from the output it replaces, under the same prior only (огляд О3,
     T3: under another its journal starts anew); the content is the new one."""
     p = Path(out_dir) / "ceph" / f"{out['case_id']}_{out.get('study') or 'ceph'}.json"
+    made_ceph = not p.parent.exists()                    # огляд 25.11, № 13: тоді змінився й час теки --out
     p.parent.mkdir(parents=True, exist_ok=True)
     recs = _prior_records(out)
     if recs:
@@ -2487,8 +2488,10 @@ def write_case(out: dict, out_dir: str | Path) -> Path:
                 same_prior = sha_old == (rec.get("prior") or {}).get("file_sha256")
                 if first_old is not None and same_prior and first_old < rec["first_record_no"]:
                     rec["first_record_no"] = first_old
-    p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    from .filetime import fix_times
+    from . import filetime as FT
 
-    fix_times(p, p.parent)                               # аудит 17.11, P3-07: час — не день вимірювання
+    prev = FT.mtime_or_none(p)
+    p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    FT.stamp(p, prev)                                    # аудит 17.11, P3-07: час — лічильник, не день вимірювання
+    FT.fix_times(p.parent, *([Path(out_dir)] if made_ceph else []))
     return p

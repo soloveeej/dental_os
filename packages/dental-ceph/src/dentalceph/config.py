@@ -818,7 +818,11 @@ def _check_ref(where: str, ref, decisions: dict) -> tuple[list[str], bool]:
             out.append(f"{where}: decision — ідентифікатор рішення лікаря (А1, З1, Н5, РЛ-1 …), маємо {did!r}")
         elif did not in decisions:
             out.append(f"{where}: рішення {did} немає в configs/decisions.yaml")
-        elif isinstance(decisions[did], dict) and decisions[did].get("status") != "in_force":
+        elif not isinstance(decisions[did], dict):
+            # огляд 25.11, № 18: запис не словником — повідомлення, а не traceback у check_sources
+            out.append(f"{where}: запис рішення {did} у configs/decisions.yaml — не словник; число на ньому не "
+                       "тримається")
+        elif decisions[did].get("status") != "in_force":
             # аудит 17.11, P2-09: a number rests only on a decision in force (not on a pending one or a note)
             out.append(f"{where}: рішення {did} не чинне (status: {decisions[did].get('status')}) — число на ньому "
                        "не тримається")

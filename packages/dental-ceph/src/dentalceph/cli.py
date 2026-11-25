@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+
+import yaml
 import sys
 from pathlib import Path
 
@@ -356,8 +358,10 @@ def cmd_coverage(args) -> int:
             if prior_src is not None:
                 try:
                     meta["prior"] = _prior_meta(prior_src)
-                except ValueError as e:      # аудит 17.11, P3-05: файл старої версії — повідомлення, не traceback
-                    print(f"[помилка] апріорне з даних не прочитано: {e}")
+                except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as e:
+                    # аудит 17.11, P3-05; огляд 25.11, № 16: файл, який не читається, — повідомлення, не traceback
+                    print(f"[помилка] апріорне з даних не прочитано ({type(e).__name__}): {e} — створіть файл знову: "
+                          "`dentalceph ar-prior-fit --cl-detection train-gt.json`")
                     return 2
         for vid in ids:
             label, edits, ph_kw = COVERAGE_VARIANTS[vid]

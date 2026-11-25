@@ -4,6 +4,8 @@ Written ONLY from ``reference/spec/doubling.md`` (audit item P2-02).  Nothing el
 while writing it: not ``src/dentalceph``, not the package tests, docs or configs.  The package
 test compares this module with the main implementation on ≥ 10 000 inputs, so every formula is a
 literal transcription of a spec line, and that line is quoted (Ukrainian) next to the code.
+After the spec was extended, §3а (:func:`half_width`) and the rotation-model rule of §5 step 2
+(``pair(..., omega=...)``) were added the same way, from the extended spec only.
 
 Conventions (spec §1 and §7):
 
@@ -21,7 +23,7 @@ Python standard library only (``math``).
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 __all__ = [
@@ -33,6 +35,7 @@ __all__ = [
     "central_ray_from_ear_rods",
     "central_ray_from_po",
     "geometric_doubling",
+    "half_width",
     "horizontal_deg",
     "oblique",
     "pair",
@@ -68,6 +71,13 @@ POINT_EPS = 1e-6
 TANGENT_EPS = 1e-9
 #: §5/§6 «правило 20°».
 MIN_ANGLE_DEG = 20.0
+#: §3а RP: «коли однієї з трьох точок немає чи |(Ar − Go) · up| ≤ 10⁻⁶ — f = 0,5».
+RP_HEIGHT_EPS = 1e-6
+RP_FALLBACK_FRACTION = 0.5
+#: §3а premolars: «варіант FOP PM1 чи PM2 — його position».
+PREMOLAR_VARIANTS = ("PM1", "PM2")
+#: §3а premolars: «fop_teeth: upper_premolar для UPM, lower_premolar для LPM».
+FOP_TEETH_KEY = {"UPM": "upper_premolar", "LPM": "lower_premolar"}
 
 
 # --------------------------------------------------------------------------------------------
@@ -255,6 +265,205 @@ def predicted_doubling(h: float, r: VecLike, d: float, g: VecLike, omega: VecLik
 
 
 # --------------------------------------------------------------------------------------------
+# §3а Half-width h (Ж1, З3, З8, И2)
+# --------------------------------------------------------------------------------------------
+
+def half_width(code: str, table: Mapping | None, premolars: Mapping | None,
+               sex: str | None = None, fop_variant: str | None = None,
+               fop_teeth: Mapping | None = None, pts: Mapping | None = None,
+               alpha_deg: float = 0.0) -> tuple[float, float] | tuple[None, None]:
+    """Prior half-width h of a bilateral point and its SD: ``(h, SD)`` or ``(None, None)``.
+
+    «h — середнє з таблиці апріорних напівширин (half_width_prior_mm ...; функції дістають її як
+    словник)»; ``table`` is ``half_width_prior_mm``, ``premolars`` is ``premolar_interpolation``,
+    ``pts`` the working points (code -> (x, y); used for RP).  Rules, by entry:
+
+    * plain entry «{стать: [середнє, SD], …, any: [середнє, SD]}» (Go, Ar, Co, Po, Or, U6, L6);
+    * RP «{interpolate: [Go, Ar], by: height, sd_mm}» — between Go and the condyle by height;
+    * MT «{like: Go, sd_factor}» — «те саме середнє, SD × sd_factor»;
+    * UPM, LPM (the keys of ``premolars["to"]``) — between the canine and the first molar;
+    * «Точки, якої в таблиці немає (чи її запис без any), — h невідома (None)».
+
+    SPEC AMBIGUITY: a premolar code is resolved by the premolar rule even if ``table`` also had
+    an entry under that code.
+    NOT IN SPEC: a cycle of ``like`` / ``interpolate`` references gives (None, None); a
+    configuration key the spec names but the input lacks (``sd_mm``, ``sd_factor``, ``from``,
+    ``position`` …) or an ``interpolate`` entry whose ``by`` is not ``height`` -> ValueError.
+    """
+    found = _half_width(code, table if table is not None else {}, premolars, sex, fop_variant,
+                        fop_teeth, pts, alpha_deg, ())
+    return found if found is not None else (None, None)
+
+
+def _half_width(code: str, table: Mapping, premolars: Mapping | None, sex: str | None,
+                fop_variant: str | None, fop_teeth: Mapping | None, pts: Mapping | None,
+                alpha_deg: float, seen: tuple[str, ...]) -> tuple[float, float] | None:
+    if code in seen:
+        return None                       # NOT IN SPEC: like / interpolate reference cycle
+    seen = (*seen, code)
+    targets = premolars.get("to") if isinstance(premolars, Mapping) else None
+    if isinstance(targets, Mapping) and code in targets:
+        return _premolar_half_width(code, table, premolars, sex, fop_variant, fop_teeth, pts,
+                                    alpha_deg, seen)
+    rec = table.get(code)
+    if not isinstance(rec, Mapping):
+        return None                       # «Точки, якої в таблиці немає ... — h невідома»
+    if "interpolate" in rec:
+        return _interpolated_half_width(code, rec, table, premolars, sex, fop_variant, fop_teeth,
+                                        pts, alpha_deg, seen)
+    if "like" in rec:
+        # MT (З8): «як Go: запис {like: Go, sd_factor} — те саме середнє, SD × sd_factor».
+        # The target is resolved by its own rule (for Go: its table entry, by sex).
+        base = _half_width(rec["like"], table, premolars, sex, fop_variant, fop_teeth, pts,
+                           alpha_deg, seen)
+        if base is None:
+            return None
+        return (base[0], base[1] * float(_required(rec, "sd_factor", code)))
+    return _table_row(table, code, sex)
+
+
+def _table_row(table: Mapping, code: str, sex: str | None) -> tuple[float, float] | None:
+    """A plain entry: «Запис точки — {стать: [середнє, SD], …, any: [середнє, SD]}: береться запис
+    статі пацієнта (M / F), якщо він є, інакше any» and «Точки, якої в таблиці немає (чи її запис
+    без any), — h невідома (None)».
+
+    SPEC AMBIGUITY: an entry without ``any`` gives None even when it has a row for the patient's
+    sex — the last bullet is read literally, as a condition on the entry.  (The other reading
+    would take the sex row and fail only when that is missing too.)  A null row counts as absent.
+    """
+    rec = table.get(code)
+    if not isinstance(rec, Mapping) or rec.get("any") is None:
+        return None
+    row = rec.get(sex) if sex is not None else None
+    if row is None:
+        row = rec["any"]
+    return (float(row[0]), float(row[1]))
+
+
+def _interpolated_half_width(code: str, rec: Mapping, table: Mapping, premolars: Mapping | None,
+                             sex: str | None, fop_variant: str | None,
+                             fop_teeth: Mapping | None, pts: Mapping | None, alpha_deg: float,
+                             seen: tuple[str, ...]) -> tuple[float, float] | None:
+    """RP (З8): «між Go і виростком за висотою: запис {interpolate: [Go, Ar], by: height, sd_mm}
+    ... h = h_Go + f·(h_Ar − h_Go) (середні за статтю), SD — sd_mm».
+
+    The point itself is ``pts[code]``; the two ends are the codes listed in ``interpolate``.
+    NOT IN SPEC: when an end has no h (missing from the table) the point has no h either.
+    """
+    ends = _required(rec, "interpolate", code)
+    if len(ends) != 2:
+        raise ValueError(f"{code}: interpolate needs two point codes, got {ends!r}")
+    if rec.get("by") != "height":
+        raise ValueError(f"{code}: only interpolation 'by: height' is specified, got {rec.get('by')!r}")
+    low = _half_width(ends[0], table, premolars, sex, fop_variant, fop_teeth, pts, alpha_deg, seen)
+    high = _half_width(ends[1], table, premolars, sex, fop_variant, fop_teeth, pts, alpha_deg, seen)
+    if low is None or high is None:
+        return None
+    f = _height_fraction(pts, code, ends[0], ends[1], alpha_deg)
+    return (low[0] + f * (high[0] - low[0]), float(_required(rec, "sd_mm", code)))
+
+
+def _height_fraction(pts: Mapping | None, code: str, low: str, high: str,
+                     alpha_deg: float) -> float:
+    """«Частка f = ((RP − Go) · up) / ((Ar − Go) · up), up = rot((0, 1), α) — вертикаль голови,
+    f обмежено [0; 1]; коли однієї з трьох точок немає чи |(Ar − Go) · up| ≤ 10⁻⁶ — f = 0,5».
+
+    A point is missing when ``pts`` is None, has no such key, or holds None there.
+    """
+    if pts is None:
+        return RP_FALLBACK_FRACTION
+    p, lo, hi = pts.get(code), pts.get(low), pts.get(high)
+    if p is None or lo is None or hi is None:
+        return RP_FALLBACK_FRACTION
+    up = rotate((0.0, 1.0), alpha_deg)
+    den = _dot(_sub(hi, lo), up)
+    if abs(den) <= RP_HEIGHT_EPS:
+        return RP_FALLBACK_FRACTION
+    f = _dot(_sub(p, lo), up) / den
+    return min(1.0, max(0.0, f))
+
+
+def _premolar_half_width(code: str, table: Mapping, premolars: Mapping, sex: str | None,
+                         fop_variant: str | None, fop_teeth: Mapping | None,
+                         pts: Mapping | None, alpha_deg: float,
+                         seen: tuple[str, ...]) -> tuple[float, float] | None:
+    """Premolars UPM, LPM (Ж1, З3): «лінійно між іклом і першим молярем за положенням на дузі
+    (premolar_interpolation: from: canine, to: {UPM: U6, LPM: L6}, position: {PM1: 0,3333,
+    PM2: 0,6667}, sd_mm: {LPM: 3,0}) ... h = h_ікла + p·(h_моляра − h_ікла); SD — sd_mm точки,
+    якщо задано, інакше так само лінійно між SD».
+
+    Position: «варіант FOP PM1 чи PM2 — його position; інший варіант — з номера зуба FDI
+    (fop_teeth: upper_premolar для UPM, lower_premolar для LPM) ...».
+    SPEC AMBIGUITY: ``fop_variant=None`` counts as «інший варіант», so the FDI number decides.
+    The canine and the molar take the patient's sex like every table entry (§3а, first rule).
+    ``from`` is the canine's code as in the spec; a per-premolar mapping is accepted too.
+    """
+    positions = _required(premolars, "position", "premolar_interpolation")
+    if fop_variant in PREMOLAR_VARIANTS:
+        variant = fop_variant
+    else:
+        key = FOP_TEETH_KEY.get(code)
+        tooth = fop_teeth.get(key) if (isinstance(fop_teeth, Mapping) and key is not None) else None
+        variant = _fdi_premolar_variant(tooth)
+        if variant is None:
+            return None                   # «інакше (молочний зуб, номера немає) — h невідома»
+    p = float(_required(positions, variant, "premolar_interpolation.position"))
+    source = _required(premolars, "from", "premolar_interpolation")
+    canine_code = _required(source, code, "premolar_interpolation.from") \
+        if isinstance(source, Mapping) else source
+    molar_code = premolars["to"][code]
+    canine = _half_width(canine_code, table, premolars, sex, fop_variant, fop_teeth, pts,
+                         alpha_deg, seen)
+    molar = _half_width(molar_code, table, premolars, sex, fop_variant, fop_teeth, pts,
+                        alpha_deg, seen)
+    if canine is None or molar is None:
+        return None                       # NOT IN SPEC: no h for the canine or the molar
+    h = canine[0] + p * (molar[0] - canine[0])
+    own = premolars.get("sd_mm")
+    own_sd = own.get(code) if isinstance(own, Mapping) else None
+    sd = float(own_sd) if own_sd is not None else canine[1] + p * (molar[1] - canine[1])
+    return (h, sd)
+
+
+def _fdi_premolar_variant(tooth: Any) -> str | None:
+    """«квадрант 1–4 і зуб 4 — PM1, зуб 5 — PM2; інакше (молочний зуб, номера немає) — h невідома».
+
+    FDI = two digits: quadrant (1–4 permanent, 5–8 deciduous) and tooth.
+    SPEC AMBIGUITY / NOT IN SPEC: an int, an integral float or a string of digits is a number;
+    anything else is "no number".  The quadrant is not checked against the jaw (an UPM given as
+    34 still counts as PM1) — the spec only asks for quadrant 1–4.
+    """
+    if tooth is None or isinstance(tooth, bool):
+        return None
+    if isinstance(tooth, str):
+        text = tooth.strip()
+        if not text.isdigit():
+            return None
+        number = int(text)
+    elif isinstance(tooth, (int, float)) and float(tooth).is_integer():
+        number = int(tooth)
+    else:
+        return None
+    quadrant, tooth_no = divmod(number, 10)
+    if 1 <= quadrant <= 4 and tooth_no == 4:
+        return "PM1"
+    if 1 <= quadrant <= 4 and tooth_no == 5:
+        return "PM2"
+    return None
+
+
+def _required(mapping: Any, key: Any, where: str) -> Any:
+    """NOT IN SPEC: a configuration key the spec names but the input lacks -> ValueError."""
+    try:
+        value = mapping[key]
+    except (KeyError, IndexError, TypeError):
+        value = None
+    if value is None:
+        raise ValueError(f"{where}: missing {key!r}")
+    return value
+
+
+# --------------------------------------------------------------------------------------------
 # §4 One contour: where the midpoint can be (Ж3)
 # --------------------------------------------------------------------------------------------
 
@@ -286,11 +495,11 @@ def oblique(x: VecLike, u: VecLike, v: VecLike) -> Vec | None:
 
 
 def _orientation(d0: Vec, E: Vec | None) -> int:
-    """§5.2 «σ = знак(d₀ · E), коли |d₀| > 0, |E| > 0 і |d₀ · E| > 10⁻⁹·|d₀|·|E|; інакше — знак
-    першої компоненти d₀ (спершу x, потім y), модуль якої більший за 10⁻¹²·max(|d₀|, 10⁻³⁰⁰);
-    такої немає — σ = +1».
+    """§5.2, third case: «інакше — за геометричним очікуванням: σ = знак(d₀ · E), коли |d₀| > 0,
+    |E| > 0 і |d₀ · E| > 10⁻⁹·|d₀|·|E|; інакше — знак першої компоненти d₀ (спершу x, потім y),
+    модуль якої більший за 10⁻¹²·max(|d₀|, 10⁻³⁰⁰); такої немає — σ = +1».
 
-    An E without value (oblique E of nearly parallel u, v) takes the «інакше» branch.
+    An E without value (oblique E of nearly parallel u, v) takes the inner «інакше» branch.
     """
     n0 = _norm(d0)
     if E is not None:
@@ -306,15 +515,30 @@ def _orientation(d0: Vec, E: Vec | None) -> int:
     return 1
 
 
+def _side_closest_to_model(d0: Vec, model: Vec) -> int:
+    """§5.2, second case: «σ — той із ±1, для якого |σ·d₀ − M| менше (за рівності — +1)».
+
+    Both distances are computed as written (no shortcut through the sign of d₀ · M).
+    SPEC AMBIGUITY: at a tie (d₀ ⟂ M, e.g. M = 0) σ = +1 makes d = d₀ = b − a depend on the
+    order of the contours, against «від порядку контурів не залежить»; implemented as written.
+    """
+    plus = _norm(_sub(d0, model))
+    minus = _norm(_sub(_scale(d0, -1.0), model))
+    return 1 if plus <= minus else -1
+
+
 def pair(a: VecLike, b: VecLike, c: VecLike, h: float | None, d: float, g: VecLike,
          alpha_deg: float, orient: int | None = None,
-         ar_uv: tuple[VecLike, VecLike] | None = None) -> dict[str, Any]:
+         ar_uv: tuple[VecLike, VecLike] | None = None,
+         omega: VecLike | None = None) -> dict[str, Any]:
     """Two contours a, b of one bilateral structure (§5).
 
     Returns ``expected`` (E), ``observed`` (d), ``residual`` (e), ``residual_head`` (e_h),
     ``psi_deg`` (ψ ≥ 0 or None) and ``inconsistent`` (bool); h None -> ``{"status":
     "not_determined"}``.  ``d`` is D (source → mid plane); ``ar_uv = (u, v)`` makes it the Ar
-    pair («E = O(u, v)·G (замість G)», ψ from the residual along v).
+    pair («E = O(u, v)·G (замість G)», ψ from the residual along v); ``omega`` is ω = (sin ψ,
+    sin φ) the module computed with, for a pair NOT in the joint rotation fit — the side is then
+    decided by the whole model (§5 step 2; «g — той самий g»).  E (and so e) stays geometric.
     """
     # §5.5 «h не задано — розрахунку немає (статус not_determined)».
     if h is None:
@@ -329,23 +553,35 @@ def pair(a: VecLike, b: VecLike, c: VecLike, h: float | None, d: float, g: VecLi
     if ar_uv is None:
         E: Vec | None = G
     else:
-        # «очікуване розходження пари Ar — E = O(u, v)·G (замість G); кроки 2–3 — з цим E».
-        # SPEC AMBIGUITY: u, v are «одиничні» in §5 but the spec does not say that pair()
-        # normalises ar_uv; it does (as oblique() does), so that e·v below is the component
-        # along v.  For unit input this changes nothing.
+        # «очікуване розходження пари Ar — E = O(u, v)·G (замість G); кроки 2–3 — з цим E»;
+        # §7 «ar_uv = (u, v) — пара Ar (розділ 5; u і v нормуються всередині)».
         u_raw, v_raw = ar_uv
         E = oblique(G, u_raw, v_raw)
         uu, vv = _unit(u_raw), _unit(v_raw)
 
-    # §5.2 «Коли орієнтацію задано ззовні (orient = ±1 ...), σ = orient. Спостережене
-    # розходження d = σ·d₀.»
+    # §5.2 «Орієнтація — від порядку контурів не залежить, у такому порядку:»
     if orient is not None:
+        # «пару взято в спільну підгонку ротації — σ = orient (±1, її вирішила підгонка)»
         # NOT IN SPEC: orient other than ±1 is rejected.
         if orient not in (1, -1):
             raise ValueError(f"orient must be +1 or -1, got {orient!r}")
         sigma = 1 if orient == 1 else -1
+    elif omega is not None:
+        # «пару в підгонку не взято, але ротацію оцінено (дано ω і g, з якими модуль рахує): σ —
+        # той із ±1, для якого |σ·d₀ − M| менше (за рівності — +1), де M — передбачене
+        # подвоєння Δ (розділ 3, r = m − c) з цими ω і g, а для пари Ar — O(u, v)·Δ»
+        model: Vec | None = predicted_doubling(h, r, d, g, omega, alpha_deg)
+        if ar_uv is not None:
+            model = oblique(model, u_raw, v_raw)
+        if model is None:
+            # NOT IN SPEC: Ar pair with |v × u| ≤ 1e-12 — O(u, v)·Δ has no value; the third
+            # case is used (its E has no value either -> the first-component tie-break).
+            sigma = _orientation(d0, E)
+        else:
+            sigma = _side_closest_to_model(d0, model)
     else:
         sigma = _orientation(d0, E)
+    # «Спостережене розходження d = σ·d₀.»
     observed = _scale(d0, sigma)
 
     if E is None:
@@ -582,7 +818,8 @@ def ar_sides(found: VecLike, w: VecLike, u: VecLike | None, v: VecLike, alpha_de
             else:
                 # «модель К1 (reject ...): вага 0, коли другий контур за Ba, інакше 1»
                 weight = 0.0 if second else 1.0
-            # «з Ba — posterior ..., коли x_s < 0 (середина далі від Ba, ніж A), інакше anterior»
+            # «з Ba — posterior ..., коли x_s < 0 (середина зсунута від A в бік, протилежний Ba),
+            # інакше anterior»
             side["name"] = "posterior" if x < 0 else "anterior"
             side["toward"] = x
             side["second_beyond_limit"] = second

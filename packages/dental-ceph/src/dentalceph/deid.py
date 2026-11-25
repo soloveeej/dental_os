@@ -51,6 +51,11 @@ import shutil
 import string
 import struct
 import tempfile
+
+try:                                       # POSIX (Mac клініки, Linux); без нього залишки zip не прибираються
+    import fcntl
+except ImportError:                        # pragma: no cover — Windows
+    fcntl = None
 import unicodedata
 import zipfile
 import zlib
@@ -60,6 +65,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
+from . import filetime as FT
 from .filetime import fix_times
 from .imageio import MAGNIFICATION_BAND, RASTER_MAGIC, ImageReadError, input_blocks, load_dicom, open_raster, read_image
 
@@ -79,7 +85,8 @@ SALT_FIELDS = ["salt"]
 MANIFEST = "manifest_ceph.csv"
 PENDING_DIR = "ceph_pending"          # поруч із таблицями клініки: неперевірені копії — поза спільною текою
 UNZIP_DIR = "ceph_unzip"              # поруч із таблицями клініки: zip справи розпаковується тут (аудит 17.11, P3-06)
-ZIP_PREFIX = "dentalceph_zip_"        # + номер процесу: теку перерваного запуску прибирає наступний, живого — ніколи
+ZIP_PREFIX = "dentalceph_zip_"        # тека одного zip; своя — лише з замком UNZIP_LOCK (огляд 25.11, № 1, № 8)
+UNZIP_LOCK = ".dentalceph_unzip.lock"  # flock на час справи: ОС знімає його, хоч би як закінчився процес
 LANDMARKS_VERSION = "1.1"
 # dentalct.anonymize: ≥ 20 файлів однієї серії — об'єм (зрізи КПКТ), а не ТРГ (технічна межа dental-ct)
 SLICE_SERIES_MIN = 20
@@ -348,20 +355,11 @@ def pending_dir(ids_csv) -> Path:
 
 
 def unzip_dir(ids_csv) -> Path:
-    """Куди розпаковується zip справи — поруч із таблицями клініки, а не в системну тимчасову теку: запуск, перерваний
-    так, що ``finally`` не виконався (kill -9, вимкнене живлення), лишає там оригінали з даними пацієнтів, і з системної
-    теки їх ніхто не прибере (аудит 17.11, P3-06).  Тека кожного zip — ``dentalceph_zip_<номер процесу>_…``."""
-    return Path(ids_csv).parent / UNZIP_DIR
-
-
-def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except (PermissionError, OverflowError, ValueError):
-        return pid > 0
-    return True
+    """Куди розпаковується zip справи — поруч із таблицею ID (з розкритим посиланням: поруч із самою таблицею, а не з
+    посиланням на неї, яке може лежати в синхронізованій теці — огляд 25.11, № 10), а не в системну тимчасову теку:
+    запуск, перерваний так, що ``finally`` не виконався (kill -9, вимкнене живлення), лишає там оригінали з даними
+    пацієнтів, і з системної теки їх ніхто не прибере (аудит 17.11, P3-06)."""
+    return real_path(ids_csv).parent / UNZIP_DIR
 
 
 def _make_dirs(path: Path, made: list) -> None:
@@ -371,25 +369,74 @@ def _make_dirs(path: Path, made: list) -> None:
         todo.append(p)
         p = p.parent
     for d in reversed(todo):
-        d.mkdir()
+        try:
+            d.mkdir()
+        except FileExistsError:                        # інший запуск створив її щойно — не наша
+            continue
         made.append(d)
 
 
+def _new_unzip_folder(ids_csv, made: list):
+    """Тека розпакування одного zip: ``ceph_unzip/dentalceph_zip_…/`` із замком ``.dentalceph_unzip.lock``, який цей
+    запуск тримає (``flock``) до кінця справи: ОС знімає його, хоч би як процес закінчився (і kill -9), тож наступний
+    запуск відрізнить теку мертвого процесу від живого — і на іншому просторі номерів процесів (огляд 25.11, № 8).
+    Своєю тека вважається лише з цим замком, а не за назвою (№ 1); файл замка дістає свою назву, коли його вже взято.
+    Повертає (тека, дескриптор замка)."""
+    zroot = unzip_dir(ids_csv)
+    if zroot.is_symlink():
+        raise DeidError("unzip_dir_is_link", f"{UNZIP_DIR} поруч з ids.csv — посилання: оригінали розпакувалися б в "
+                                             "інше місце, і їх ніхто не прибрав би; приберіть посилання")
+    for attempt in range(3):
+        _make_dirs(zroot, made)
+        try:
+            tmp = Path(tempfile.mkdtemp(prefix=ZIP_PREFIX, dir=zroot))
+            break
+        except FileNotFoundError:                      # інший запуск щойно прибрав порожню ceph_unzip/ (№ 9)
+            if attempt == 2:
+                raise
+    new = tmp / (UNZIP_LOCK + ".new")
+    fd = os.open(new, os.O_CREAT | os.O_WRONLY, 0o600)
+    try:
+        if fcntl is not None:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # під своєю назвою замок з'являється лише вже взятим: запуск, що прибирає залишки, не застане його вільним
+        # між створенням і flock; теку, яку лишив запуск, не встигнувши взяти замок (знімків у ній ще немає), не
+        # прибирає ніхто
+        os.replace(new, tmp / UNZIP_LOCK)
+    except BaseException:
+        os.close(fd)
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    return tmp, fd
+
+
 def clear_unzip_leftovers(ids_csv, log=print) -> int:
-    """Теки розпакування, які лишив перерваний запуск (процесу з таким номером уже немає), — видалити; теки живих
-    запусків (і пробного, що йде поряд) і все інше в ``ceph_unzip/`` не чіпати.  Повертає, скільки прибрано."""
+    """Теки розпакування, які лишив перерваний запуск, — видалити: лише теки ``dentalceph_zip_…`` з нашим замком, який
+    ніхто не тримає (процес, що його взяв, закінчився).  Теки живих запусків (і пробного, що йде поряд), теки з такою
+    самою назвою без замка, посилання й усе інше в ``ceph_unzip/`` не чіпати; не POSIX (немає ``flock``) — не чіпати
+    нічого.  Повертає, скільки прибрано."""
     root = unzip_dir(ids_csv)
-    if not root.is_dir() or root.is_symlink():
+    if fcntl is None or not root.is_dir() or root.is_symlink():
         return 0
     gone = 0
     for d in sorted(root.iterdir()):
-        m = re.fullmatch(re.escape(ZIP_PREFIX) + r"(\d+)_.*", d.name)
-        if m is None or not d.is_dir() or d.is_symlink():
+        lock = d / UNZIP_LOCK
+        if not d.name.startswith(ZIP_PREFIX) or d.is_symlink() or not d.is_dir() or lock.is_symlink() \
+                or not lock.is_file():
             continue
-        pid = int(m.group(1))
-        if pid != os.getpid() and not _pid_alive(pid):
+        try:
+            fd = os.open(lock, os.O_RDWR)
+        except OSError:
+            continue
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:                            # тримає живий запуск (чи замків тут немає) — лишити
+                continue
             shutil.rmtree(d, ignore_errors=True)
             gone += not d.exists()
+        finally:
+            os.close(fd)
     if gone:
         log(f"[info] прибрано тек розпакування zip, які лишив перерваний запуск: {gone}")
     return gone
@@ -855,13 +902,13 @@ class _State:
     pids: dict = field(default_factory=dict)            # anon_id → PatientID (norm_key), записані для нього раніше
     anchors: dict = field(default_factory=dict)         # anon_id → дата якоря (R-ANON-07)
     dates: dict = field(default_factory=dict)           # anon_id → дати імпортованих знімків ТРГ
+    planned: set = field(default_factory=set)           # пробний запуск: sha256, уже в плані (огляд 25.11, № 15)
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(data)
-    os.replace(tmp, path)
-    fix_times(path)                                      # аудит 17.11, P3-07
+    FT.replace(tmp, path)                                # аудит 17.11, P3-07: час — лічильник, не дата
 
 
 def _fmt_list(v) -> str:
@@ -915,8 +962,8 @@ def _write_manifest(dst: Path, rows: dict, private_rows: list[dict] | None, anch
         w = csv.DictWriter(fh, fieldnames=MANIFEST_FIELDS, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows[k] for k in sorted(rows))
-    os.replace(tmp, dst / MANIFEST)
-    fix_times(dst / MANIFEST, dst)                       # аудит 17.11, P3-07: час — не час запуску
+    FT.replace(tmp, dst / MANIFEST)                      # аудит 17.11, P3-07: час — лічильник, не дата
+    fix_times(dst)
 
 
 def read_manifest(dst: Path) -> dict:
@@ -984,6 +1031,11 @@ def import_images(src, dst, ids_csv, private_csv=None, pairs_csv=None, salt_csv=
             profiles, device)
     if device is not None and not any(p_.name == device for p_ in (profiles or ())):     # до замка (N3)
         raise DeidError("device_unknown", f"профілю апарата «{device}» немає в configs/devices/")
+    zroot = unzip_dir(ids_csv)                           # огляд 25.11, № 1, № 2 — і для пробного запуску
+    for what_, p_, name_ in (("src", Path(src), "вхідна тека"), ("dst", Path(dst), "тека копій")):
+        if _is_inside(p_, zroot):
+            raise DeidError(f"{what_}_inside_unzip", f"{name_} лежить у {UNZIP_DIR}/ поруч з ids.csv — теці, куди "
+                                                   "модуль розпаковує zip і яку прибирає; перенесіть її")
     if dry_run:
         return _import_images(*args)
     _check_locations(Path(src), Path(dst), Path(ids_csv), private_csv, pairs_csv, salt_csv)   # before the lock
@@ -1085,15 +1137,14 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
     ctx = {"dst": dst, "pend": pend, "salt": salt, "band": magnification_band, "profiles": profiles, "device": device,
            "known_devices": frozenset(known_devices) | _known_devices(profiles), "anchor_of": anchor_of}
     for ci, case in enumerate(discover_cases(src), 1):
-        tmp = None
+        tmp, tmp_lock = None, None
         try:
             root = case.path
             if case.kind == "zip":
-                zroot = unzip_dir(ids_csv)
-                _make_dirs(zroot, made_dirs)
-                tmp = Path(tempfile.mkdtemp(prefix=f"{ZIP_PREFIX}{os.getpid()}_", dir=zroot))
-                _safe_extract(case.path, tmp)
-                root = tmp
+                tmp, tmp_lock = _new_unzip_folder(ids_csv, made_dirs)
+                root = tmp / "zip"                         # окремо від замка: замок — не знімок
+                root.mkdir()
+                _safe_extract(case.path, root)
 
             def source_of(p, case=case, root=root):
                 if case.kind == "zip":
@@ -1101,6 +1152,11 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
                 return str(p.resolve())
 
             images, skipped = studies_in(root, source_of)
+            if case.kind == "zip" and not root.is_dir():
+                # огляд 25.11, № 8: тека зникла під час читання (її прибрав інший запуск) — помилка справи, а не
+                # «знімків не знайдено»
+                raise DeidError("unzip_folder_vanished", "тека розпакування zip зникла під час читання — справу не "
+                                                         "імпортовано; запустіть ще раз")
             for f in skipped:
                 summary["skipped"] += 1
                 summary["skips"][f.skip] = summary["skips"].get(f.skip, 0) + 1
@@ -1162,6 +1218,7 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
         finally:
             if tmp is not None:
                 shutil.rmtree(tmp, ignore_errors=True)
+                os.close(tmp_lock)
     for d in [unzip_dir(ids_csv)] + made_dirs[::-1]:     # порожні — прибрати; з чимось іншим — лишаються
         try:
             d.rmdir()
@@ -1170,6 +1227,8 @@ def _import_images(src, dst, ids_csv, private_csv, pairs_csv, salt_csv, known_de
     if not dry_run and manifest and (_header(dst / MANIFEST) or []) != MANIFEST_FIELDS:
         # маніфест старішої версії (days_from_first_ceph): переписано цілим, дні — від якоря (R-ANON-07)
         _write_manifest(dst, manifest, _read_csv(private_csv), anchor_of)
+    if not dry_run:                                      # аудит 17.11, P3-07: власні читання — без дати
+        FT.align_access(Path(dst), pending_dir(ids_csv))
     return summary
 
 
@@ -1204,14 +1263,15 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
             log(f"[ok] {where}: рядок маніфесту {prev['anon_id']}_{prev['tag']} відновлено")
             return "restored", row, prev["anon_id"]
     if dry_run:
-        try:
-            o_ = read_image(f.path)
-            p_, _pn = _match(o_, ctx)
-            b_ = input_blocks(o_, ctx["band"], p_)
-            what = (f"{o_.format} {o_.width_px}×{o_.height_px}, масштаб — {b_['scale'].get('method', 'none')}"
-                    + (f", профіль апарата — {p_.name}" if p_ is not None else ""))
-        except ImageReadError as e:
-            what = f"не прочитано ({e.code})"
+        if f.sha256 in st.planned:                       # огляд 25.11, № 15: той самий файл удруге — як справжній запуск
+            log(f"[план] {where}: той самий файл, що вже в плані, — буде «уже імпортовано»")
+            return "already", None, anon
+        o_ = read_image(f.path)                          # не прочитано — помилка, як у справжньому запуску (№ 15)
+        p_, _pn = _match(o_, ctx)
+        b_ = input_blocks(o_, ctx["band"], p_)
+        what = (f"{o_.format} {o_.width_px}×{o_.height_px}, масштаб — {b_['scale'].get('method', 'none')}"
+                + (f", профіль апарата — {p_.name}" if p_ is not None else ""))
+        st.planned.add(f.sha256)
         log(f"[план] {where}: {what}; ID — {how if anon else 'новий'}")
         return "imported", None, anon                      # аудит 17.11, P3-05: «План: N» — те, що було б імпортовано
     if prev is not None:
@@ -1236,8 +1296,8 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
                         key=("anon_id", "sha256"))
         _append_csv(private_csv, PRIVATE_FIELDS, [priv], key=("file", "sha256", "status"))
         for tmp_, final in files:
-            os.replace(tmp_, final)
-        fix_times(*(f_ for _t, f_ in files), *{f_.parent for _t, f_ in files})   # P3-07
+            FT.replace(tmp_, final)                     # аудит 17.11, P3-07
+        fix_times(*{f_.parent for _t, f_ in files})
     except BaseException:
         for tmp_, _final in files:
             if tmp_.exists():
@@ -1423,6 +1483,17 @@ def _write_json(path: Path, doc: dict) -> None:
 
 def redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bool = False, by: str | None = None,
            log=print) -> dict:
+    """Див. ``_redact``; хоч би чим закінчився (і відмовою), теки ``dst`` і ``ceph_pending/`` дістають час без дати
+    (аудит 17.11, P3-07; огляд 25.11, № 13)."""
+    try:
+        return _redact(dst, name, ids_csv, regions_doc=regions_doc, no_text=no_text, by=by, log=log)
+    finally:
+        FT.align_access(Path(dst), pending_dir(ids_csv))
+        fix_times(*(p_ for p_ in (Path(dst), pending_dir(ids_csv)) if p_.is_dir()))
+
+
+def _redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bool = False, by: str | None = None,
+           log=print) -> dict:
     """Р3: ``no_text`` — лікар переглянув знімок і підтвердив «тексту з даними пацієнта немає» (а); ``regions_doc`` —
     області, які лікар позначив, зафарбувати в копії й виді (в).  Тоді копія, вид і заготовка файлу точок переходять
     з ``ceph_pending/`` (поруч з ``ids.csv``) до спільної теки ``dst``; у маніфесті — ``burned_in_text``
@@ -1499,8 +1570,8 @@ def redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bo
             writes.append((stub_p.with_name(stub_p.name + ".tmp"), stub_p))
             writes[-1][0].write_bytes((json.dumps(stub, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
         for tmp_, final in writes:
-            os.replace(tmp_, final)
-        fix_times(*(f_ for _t, f_ in writes), *{f_.parent for _t, f_ in writes})  # P3-07
+            FT.replace(tmp_, final)                     # аудит 17.11, P3-07
+        fix_times(*{f_.parent for _t, f_ in writes})
     except BaseException:
         for tmp_, _final in writes:
             if tmp_.exists():
@@ -1514,8 +1585,8 @@ def redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bo
     row["checked_by"] = by or ""
     dst.mkdir(parents=True, exist_ok=True)
     if in_pending:
-        os.replace(copy_p, dst / copy_p.name)
-        os.replace(view_p, dst / view_p.name)                  # вид — похідний: старий у спільній теці замінено
+        FT.replace(copy_p, dst / copy_p.name)                  # час — пізніший за замінений файл (огляд 25.11, № 3, № 12)
+        FT.replace(view_p, dst / view_p.name)                  # вид — похідний: старий у спільній теці замінено
     for p in stale:
         p.unlink()
     if stub is not None and _is_inside(stub_p.parent, pend):
@@ -1527,9 +1598,8 @@ def redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bo
             _write_json(target, old)
             stub_p.unlink()
         else:
-            os.replace(stub_p, target)
+            FT.replace(stub_p, target)
     _write_manifest(dst, manifest, None)
-    fix_times(pend)          # аудит 17.11, P3-07: файли переходять зі сталим часом (os.replace його не змінює), тека — теж
     log(f"[ok] {name}: вшитий текст — {row['burned_in_text']}"
         + (f", зафарбовано областей: {row['redacted_regions']}" if regs else "")
         + ("; файли — у спільній теці" if in_pending or stale or _is_inside(stub_p.parent, pend) else ""))

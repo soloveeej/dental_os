@@ -196,6 +196,155 @@ def test_predicted_doubling():
 
 
 # ------------------------------------------------------------------------------------------
+# §3а Half-width h
+# ------------------------------------------------------------------------------------------
+# A small prior table in the §3а format (numbers chosen for easy arithmetic) and the premolar
+# settings with the spec's own values.
+HW_TABLE = {
+    "Go": {"M": [48.0, 3.0], "F": [44.0, 2.0], "any": [46.0, 2.5]},
+    "Ar": {"M": [52.0, 2.0], "F": [48.0, 2.0], "any": [50.0, 2.5]},
+    "Co": {"any": [50.0, 3.0]},
+    "U6": {"M": [26.0, 2.0], "any": [25.0, 2.0]},
+    "L6": {"any": [24.0, 2.5]},
+    "canine": {"M": [17.0, 1.0], "any": [16.0, 1.5]},
+    "RP": {"interpolate": ["Go", "Ar"], "by": "height", "sd_mm": 4.0},
+    "MT": {"like": "Go", "sd_factor": 1.5},
+    "Po": {"M": [70.0, 3.0], "F": [66.0, 3.0]},          # an entry WITHOUT "any"
+}
+HW_PM = {"from": "canine", "to": {"UPM": "U6", "LPM": "L6"},
+         "position": {"PM1": 0.3333, "PM2": 0.6667}, "sd_mm": {"LPM": 3.0}}
+
+
+def hw(code, **kw):
+    return rd.half_width(code, HW_TABLE, HW_PM, **kw)
+
+
+def hwclose(got, exp):
+    return len(got) == 2 and close(got[0], exp[0]) and close(got[1], exp[1])
+
+
+def test_half_width_table_entry_sex_or_any():
+    # «береться запис статі пацієнта (M / F), якщо він є, інакше any»
+    assert hwclose(hw("Go", sex="M"), (48.0, 3.0))
+    assert hwclose(hw("Go", sex="F"), (44.0, 2.0))
+    assert hwclose(hw("Go"), (46.0, 2.5))                 # sex unknown -> any
+    assert hwclose(hw("Go", sex="X"), (46.0, 2.5))        # no such row -> any
+    assert hwclose(hw("Ar", sex="F"), (48.0, 2.0))
+    assert hwclose(hw("Co", sex="M"), (50.0, 3.0))        # Co has only any
+    assert hwclose(hw("U6", sex="F"), (25.0, 2.0))        # U6 has M and any, no F -> any
+
+
+def test_half_width_unknown_point():
+    # «Точки, якої в таблиці немає (чи її запис без any), — h невідома (None)»
+    assert hw("Xx", sex="M") == (None, None)
+    assert hw("Ba") == (None, None)
+    # Po has M and F rows but no "any" -> None, even for sex M (SPEC AMBIGUITY: literal reading)
+    assert hw("Po", sex="M") == (None, None)
+    assert hw("Po") == (None, None)
+    # empty / missing table
+    assert rd.half_width("Go", {}, HW_PM, sex="M") == (None, None)
+    assert rd.half_width("Go", None, None, sex="M") == (None, None)
+
+
+def test_half_width_rp_between_go_and_ar_by_height():
+    # RP = {interpolate: [Go, Ar], by: height, sd_mm: 4}; α = 0 -> up = rot((0, 1), 0) = (0, 1)
+    # Go = (0, −80), Ar = (0, −30), RP = (−3, −70): f = ((RP − Go)·up)/((Ar − Go)·up) = 10/50 = 0.2
+    pts = {"Go": (0, -80), "Ar": (0, -30), "RP": (-3, -70)}
+    # M: h = h_Go + f·(h_Ar − h_Go) = 48 + 0.2·(52 − 48) = 48.8; SD = sd_mm = 4
+    assert hwclose(hw("RP", sex="M", pts=pts), (48.8, 4.0))
+    # «середні за статтю»: F 44 + 0.2·(48 − 44) = 44.8; no sex (any) 46 + 0.2·(50 − 46) = 46.8
+    assert hwclose(hw("RP", sex="F", pts=pts), (44.8, 4.0))
+    assert hwclose(hw("RP", pts=pts), (46.8, 4.0))
+    # RP at Go's height -> f = 0 -> h_Go = 48; at Ar's height -> f = 1 -> h_Ar = 52 (M)
+    assert hwclose(hw("RP", sex="M", pts={**pts, "RP": (5, -80)}), (48.0, 4.0))
+    assert hwclose(hw("RP", sex="M", pts={**pts, "RP": (5, -30)}), (52.0, 4.0))
+
+
+def test_half_width_rp_clamp_and_fallback():
+    pts = {"Go": (0, -80), "Ar": (0, -30)}
+    # «f обмежено [0; 1]»: below Go, RP = (0, −90): f = −10/50 = −0.2 -> 0 -> h_Go = 48 (M)
+    assert hwclose(hw("RP", sex="M", pts={**pts, "RP": (0, -90)}), (48.0, 4.0))
+    # above Ar, RP = (0, −20): f = 60/50 = 1.2 -> 1 -> h_Ar = 52 (M)
+    assert hwclose(hw("RP", sex="M", pts={**pts, "RP": (0, -20)}), (52.0, 4.0))
+    # «коли однієї з трьох точок немає чи |(Ar − Go) · up| ≤ 10⁻⁶ — f = 0,5»:
+    #   h = 48 + 0.5·(52 − 48) = 50 (M) — RP missing, no pts at all, Ar missing, RP given as None
+    assert hwclose(hw("RP", sex="M", pts=pts), (50.0, 4.0))
+    assert hwclose(hw("RP", sex="M"), (50.0, 4.0))
+    assert hwclose(hw("RP", sex="M", pts={"Go": (0, -80), "RP": (0, -70)}), (50.0, 4.0))
+    assert hwclose(hw("RP", sex="M", pts={**pts, "RP": None}), (50.0, 4.0))
+    #   Go and Ar at the same height ((Ar − Go)·up = 0), and 5e-7 apart (≤ 1e-6)
+    flat = {"Go": (0, -50), "Ar": (30, -50), "RP": (10, -40)}
+    assert hwclose(hw("RP", sex="M", pts=flat), (50.0, 4.0))
+    assert hwclose(hw("RP", sex="M", pts={**flat, "Ar": (30, -50 + 5e-7)}), (50.0, 4.0))
+    #   no sex: 46 + 0.5·(50 − 46) = 48
+    assert hwclose(hw("RP", pts=pts), (48.0, 4.0))
+
+
+def test_half_width_rp_height_along_head_vertical():
+    # α = 90: up = rot((0, 1), 90) = (−1, 0) — "height" runs along −x
+    # Go = (10, 0), Ar = (−40, 0), RP = (0, 5): (Ar − Go)·up = (−50)(−1) = 50,
+    #   (RP − Go)·up = (−10)(−1) + 5·0 = 10 -> f = 0.2 -> h = 48 + 0.2·4 = 48.8 (M)
+    pts = {"Go": (10, 0), "Ar": (-40, 0), "RP": (0, 5)}
+    assert hwclose(hw("RP", sex="M", pts=pts, alpha_deg=90.0), (48.8, 4.0))
+    # the same points with α = 0: (Ar − Go)·(0, 1) = 0 -> f = 0.5 -> 50
+    assert hwclose(hw("RP", sex="M", pts=pts, alpha_deg=0.0), (50.0, 4.0))
+
+
+def test_half_width_mt_like_go():
+    # MT = {like: Go, sd_factor: 1.5}: «те саме середнє, SD × sd_factor»
+    # M: (48, 3·1.5 = 4.5); F: (44, 2·1.5 = 3); no sex: (46, 2.5·1.5 = 3.75)
+    assert hwclose(hw("MT", sex="M"), (48.0, 4.5))
+    assert hwclose(hw("MT", sex="F"), (44.0, 3.0))
+    assert hwclose(hw("MT"), (46.0, 3.75))
+    # no Go in the table -> MT has no h either
+    assert rd.half_width("MT", {"MT": {"like": "Go", "sd_factor": 1.5}}, HW_PM) == (None, None)
+
+
+def test_half_width_premolars_from_fop_variant():
+    # h = h_ікла + p·(h_моляра − h_ікла), p = position[PM1] = 0.3333 or position[PM2] = 0.6667;
+    # UPM -> U6, LPM -> L6; canine (M) = (17, 1), (any) = (16, 1.5); U6 (M) = (26, 2),
+    # (any) = (25, 2); L6 (any) = (24, 2.5); sd_mm only for LPM (3.0)
+    # UPM, PM1, M: 17 + 0.3333·(26 − 17) = 19.9997; SD linear 1 + 0.3333·(2 − 1) = 1.3333
+    assert hwclose(hw("UPM", sex="M", fop_variant="PM1"), (19.9997, 1.3333))
+    # UPM, PM2, M: 17 + 0.6667·9 = 23.0003; SD 1 + 0.6667·1 = 1.6667
+    assert hwclose(hw("UPM", sex="M", fop_variant="PM2"), (23.0003, 1.6667))
+    # UPM, PM1, no sex: 16 + 0.3333·(25 − 16) = 18.9997; SD 1.5 + 0.3333·(2 − 1.5) = 1.66665
+    assert hwclose(hw("UPM", fop_variant="PM1"), (18.9997, 1.66665))
+    # LPM, PM1, M: canine (17, 1), L6 -> any (24, 2.5): 17 + 0.3333·7 = 19.3331; SD = sd_mm 3.0
+    assert hwclose(hw("LPM", sex="M", fop_variant="PM1"), (19.3331, 3.0))
+    # LPM, PM2, no sex: 16 + 0.6667·(24 − 16) = 21.3336; SD 3.0
+    assert hwclose(hw("LPM", fop_variant="PM2"), (21.3336, 3.0))
+
+
+def test_half_width_premolars_from_fdi_number():
+    # «інший варіант — з номера зуба FDI ...: квадрант 1–4 і зуб 4 — PM1, зуб 5 — PM2»
+    # x4 -> PM1: UPM 14 -> 19.9997 / 1.3333 (M), LPM 44 -> 19.3331 / 3.0 (M)
+    teeth = {"upper_premolar": 14, "lower_premolar": 44}
+    assert hwclose(hw("UPM", sex="M", fop_variant="M1", fop_teeth=teeth), (19.9997, 1.3333))
+    assert hwclose(hw("LPM", sex="M", fop_variant="M1", fop_teeth=teeth), (19.3331, 3.0))
+    # x5 -> PM2: UPM 25 -> 23.0003 / 1.6667; LPM 35 -> 17 + 0.6667·7 = 21.6669 / 3.0
+    teeth = {"upper_premolar": 25, "lower_premolar": 35}
+    assert hwclose(hw("UPM", sex="M", fop_variant="M1", fop_teeth=teeth), (23.0003, 1.6667))
+    assert hwclose(hw("LPM", sex="M", fop_variant="M1", fop_teeth=teeth), (21.6669, 3.0))
+    # a string number "24" -> PM1; no variant at all (None) also goes to the number
+    # (SPEC AMBIGUITY: None read as «інший варіант»)
+    assert hwclose(hw("UPM", sex="M", fop_teeth={"upper_premolar": "24"}), (19.9997, 1.3333))
+    # the PM1 / PM2 variant comes first: PM1 with tooth 15 -> PM1
+    assert hwclose(hw("UPM", sex="M", fop_variant="PM1", fop_teeth={"upper_premolar": 15}),
+                   (19.9997, 1.3333))
+    # «інакше (молочний зуб, номера немає) — h невідома»: deciduous 54, 64, 74, 85 (quadrants
+    # 5–8), a canine 13, a molar 16, no quadrant (4), quadrant 9 (94), no number, not a number
+    for tooth in (54, 64, 74, 85, 13, 16, 4, 94, None, "x5"):
+        assert hw("UPM", sex="M", fop_variant="M1",
+                  fop_teeth={"upper_premolar": tooth}) == (None, None), tooth
+    assert hw("UPM", sex="M", fop_variant="M1") == (None, None)                 # no fop_teeth
+    assert hw("LPM", sex="M", fop_teeth={"upper_premolar": 14}) == (None, None)  # LPM reads lower_premolar
+    # the canine missing from the table -> h unknown
+    table = {k: val for k, val in HW_TABLE.items() if k != "canine"}
+    assert rd.half_width("UPM", table, HW_PM, sex="M", fop_variant="PM1") == (None, None)
+
+
+# ------------------------------------------------------------------------------------------
 # §4 One contour
 # ------------------------------------------------------------------------------------------
 
@@ -460,6 +609,102 @@ def test_ar_pair_parallel_directions_give_no_expected():
     assert res["expected"] is None and res["residual"] is None and res["residual_head"] is None
     assert res["psi_deg"] is None and res["inconsistent"] is True
     assert vclose(res["observed"], (2.4, 3.2))
+
+
+# ------------------------------------------------------------------------------------------
+# §5 step 2, second case: ω given (pair outside the joint fit) -> the side by the whole model
+# ------------------------------------------------------------------------------------------
+# Plain geometry: c = (0, 0), h = 50, D = 1000, g = (1, 1), m = (20, −10) -> E = G = (2, −1).
+# ω = (0.0625, 0) -> 2hω = (6.25, 0).  σ = the one of ±1 with the smaller |σ·d₀ − M|, tie -> +1.
+
+
+def test_pair_orientation_by_model_disagrees_with_geometry():
+    # α = 0: M = Δ = G + rot((6.25, 0), 0) = (8.25, −1)
+    # a = (19.5, −11.5), b = (20.5, −8.5): m = (20, −10), d₀ = (1, 3)
+    # geometric rule: d₀·E = 2 − 3 = −1 -> σ = −1 -> d = (−1, −3); e = (−3, −2); sin ψ = 0.03
+    # model rule: |d₀ − M| = |(−7.25, 4)| = √68.5625 ≈ 8.28 < |−d₀ − M| = |(−9.25, −2)| = √89.5625
+    #   ≈ 9.46 -> σ = +1 -> d = (1, 3); e = d − E = (−1, 4) (E stays geometric); sin ψ = 0.01
+    a, b = (19.5, -11.5), (20.5, -8.5)
+    res = rd.pair(a, b, (0, 0), 50, 1000, (1, 1), 0.0)
+    assert vclose(res["observed"], (-1.0, -3.0)) and close(res["psi_deg"], asin_deg(0.03))
+    for first, second in ((a, b), (b, a)):
+        # swapped: d₀ = (−1, −3): |d₀ − M| ≈ 9.46 > |−d₀ − M| ≈ 8.28 -> σ = −1 -> the same d
+        res = rd.pair(first, second, (0, 0), 50, 1000, (1, 1), 0.0, omega=(0.0625, 0.0))
+        assert set(res) == PAIR_KEYS
+        assert vclose(res["expected"], (2.0, -1.0))
+        assert vclose(res["observed"], (1.0, 3.0))
+        assert vclose(res["residual"], (-1.0, 4.0))
+        assert close(res["psi_deg"], asin_deg(0.01)) and res["inconsistent"] is False
+    # the joint fit comes first: orient = −1 with ω given -> d = −d₀ = (−1, −3)
+    res = rd.pair(a, b, (0, 0), 50, 1000, (1, 1), 0.0, orient=-1, omega=(0.0625, 0.0))
+    assert vclose(res["observed"], (-1.0, -3.0))
+
+
+def test_pair_orientation_by_model_uses_head_horizontal():
+    # α = 90: rot((6.25, 0), 90) = (0, 6.25) -> M = (2, −1) + (0, 6.25) = (2, 5.25)
+    # a = (20.5, −10.5), b = (19.5, −9.5): m = (20, −10), d₀ = (−1, 1)
+    # |d₀ − M| = |(−3, −4.25)| = √27.0625 ≈ 5.20 < |−d₀ − M| = |(−1, −6.25)| = √40.0625 ≈ 6.33
+    #   -> σ = +1 -> d = (−1, 1); e = d − E = (−3, 2); e_h = rot(e, −90) = (e_y, −e_x) = (2, 3)
+    #   -> sin ψ = 2/100 = 0.02
+    a, b = (20.5, -10.5), (19.5, -9.5)
+    res = rd.pair(a, b, (0, 0), 50, 1000, (1, 1), 90.0, omega=(0.0625, 0.0))
+    assert vclose(res["observed"], (-1.0, 1.0)) and vclose(res["residual_head"], (2.0, 3.0))
+    assert close(res["psi_deg"], asin_deg(0.02))
+    # α = 0, M = (8.25, −1): |d₀ − M| = |(−9.25, 2)| ≈ 9.46 > |−d₀ − M| = |(−7.25, 0)| = 7.25 -> σ = −1
+    res = rd.pair(a, b, (0, 0), 50, 1000, (1, 1), 0.0, omega=(0.0625, 0.0))
+    assert vclose(res["observed"], (1.0, -1.0))
+    # geometric rule (no ω): d₀·E = −2 − 1 = −3 -> σ = −1 -> d = (1, −1)
+    assert vclose(rd.pair(a, b, (0, 0), 50, 1000, (1, 1), 90.0)["observed"], (1.0, -1.0))
+
+
+def test_pair_orientation_by_model_ties():
+    # «за рівності — +1»: d = d₀ = b − a, so at a tie the order of the contours DOES matter
+    # (SPEC AMBIGUITY, implemented as written).
+    # (i) M = 0: m = c (G = 0) and ω = (0, 0) -> |d₀ − 0| = |−d₀ − 0| for every d₀
+    #   a = (1, 0), b = (−1, 0.5), c = (0, 0.25): d₀ = (−2, 0.5) -> d = (−2, 0.5); swapped
+    #   -> d₀ = (2, −0.5) -> d = (2, −0.5)   (the geometric rule gives (2, −0.5) both ways)
+    res = rd.pair((1, 0), (-1, 0.5), (0, 0.25), 50, 1000, (1, 1), 0.0, omega=(0.0, 0.0))
+    assert vclose(res["observed"], (-2.0, 0.5))
+    res = rd.pair((-1, 0.5), (1, 0), (0, 0.25), 50, 1000, (1, 1), 0.0, omega=(0.0, 0.0))
+    assert vclose(res["observed"], (2.0, -0.5))
+    # (ii) d₀ ⟂ M: M = (8.25, −1), d₀ = (1, 8.25) (d₀·M = 0):
+    #   |d₀ − M| = |(−7.25, 9.25)| = |−d₀ − M| = |(−9.25, −7.25)| -> σ = +1 -> d = d₀
+    #   a = (19.5, −14.125), b = (20.5, −5.875): m = (20, −10), d₀ = (1, 8.25)
+    a, b = (19.5, -14.125), (20.5, -5.875)
+    res = rd.pair(a, b, (0, 0), 50, 1000, (1, 1), 0.0, omega=(0.0625, 0.0))
+    assert vclose(res["observed"], (1.0, 8.25))
+    res = rd.pair(b, a, (0, 0), 50, 1000, (1, 1), 0.0, omega=(0.0625, 0.0))
+    assert vclose(res["observed"], (-1.0, -8.25))
+
+
+def test_pair_ar_orientation_by_model():
+    # Ar geometry above: G = (−2, 1), u = (0, −1), v = (−0.6, −0.8), E = (10/3)·v, d₀ = 4v
+    # (a) ω = (0.0625, 0), α = 0: Δ = G + (6.25, 0) = (4.25, 1); M = O(u, v)·Δ:
+    #   Δ × u = 4.25·(−1) − 1·0 = −4.25, v × u = 0.6 -> t = −85/12 -> M = (−85/12)·v
+    #   along v: σ = +1 -> |4 + 85/12| = 133/12; σ = −1 -> |−4 + 85/12| = 37/12 -> σ = −1
+    #   (the geometric rule says +1: d₀·E = 4·(10/3) > 0)
+    #   d = −4v = (2.4, 3.2); e = d − E = −(22/3)·v = (4.4, 88/15); e·v = −22/3;
+    #   |sin ψ| = (22/3)(0.6)/(2·50·1) = 0.044
+    for first, second in ((AR_A, AR_B), (AR_B, AR_A)):
+        res = rd.pair(first, second, (0, 0), 50, 1000, (1, 1), 0.0, ar_uv=((0, -1), AR_V),
+                      omega=(0.0625, 0.0))
+        assert vclose(res["expected"], AR_E)
+        assert vclose(res["observed"], (2.4, 3.2))
+        assert vclose(res["residual"], (4.4, 88.0 / 15.0))
+        assert close(res["psi_deg"], asin_deg(0.044)) and res["inconsistent"] is False
+    # (b) it is O(u, v)·Δ, not Δ: ω = (0, 0.0625) (tilt only) -> Δ = G + (0, 6.25) = (−2, 7.25);
+    #   Δ × u = (−2)(−1) − 7.25·0 = 2 -> t = 10/3 -> M = (10/3)·v (a vertical ramus slides along
+    #   itself): |4 − 10/3| = 2/3 < |−4 − 10/3| = 22/3 -> σ = +1 -> d = 4v, e = (2/3)·v, ψ = asin(0.004).
+    #   (Δ itself would give σ = −1: |4v − Δ| = |(−0.4, −10.45)| ≈ 10.46 > |−4v − Δ| = |(4.4, −4.05)| ≈ 5.98)
+    res = rd.pair(AR_A, AR_B, (0, 0), 50, 1000, (1, 1), 0.0, ar_uv=((0, -1), AR_V),
+                  omega=(0.0, 0.0625))
+    assert vclose(res["observed"], (-2.4, -3.2)) and vclose(res["residual"], AR_RES)
+    assert close(res["psi_deg"], asin_deg(0.004))
+    # NOT IN SPEC (documented): u ∥ v -> O(u, v)·Δ has no value -> the geometric rule, whose E has
+    # no value either -> first-component tie-break: d₀ = (−2.4, −3.2) -> σ = −1 -> (2.4, 3.2)
+    res = rd.pair(AR_A, AR_B, (0, 0), 50, 1000, (1, 1), 0.0, ar_uv=(AR_V, AR_V),
+                  omega=(0.0625, 0.0))
+    assert res["expected"] is None and vclose(res["observed"], (2.4, 3.2))
 
 
 def test_ar_pair_directions():
