@@ -7,15 +7,21 @@ fixtures to the modules as they are now:
   * outputs the modules write now with their own commands (dental-ct, dental-ceph) and pipeline (dental-seg,
     with the stand-in network of tests/test_seg_ct_fusion.py) are accepted with the same format as the committed
     fixtures, including the dental-seg refusal of a declared mixed dentition;
-  * every review status dental-ct's code writes has a display status (dental-ct v0.2 outputs have no schema).
+  * every review status dental-ct's code writes has a display status (dental-ct v0.2 outputs have no schema);
+  * the commands dental-case's orchestrator builds use only options the modules have, the dental-ct commands that
+    take a mode are the ones it adds `--mode research` to, and the scan names it gives dental-seg are scan ids
+    dental-seg takes.
 A failure here means a module changed a contract: dental-case is updated in its own commit (`case:`), never the
 module from here (brief, section 0, rule 7).
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -120,7 +126,7 @@ def test_the_dental_seg_refusal_of_a_declared_mixed_dentition_reaches_the_case(r
     (tmp_path / "modules" / "scan-upper").mkdir(parents=True)
     (tmp_path / "modules" / "scan-upper" / "dental-seg-1.json").write_bytes((out / refusal["file"]).read_bytes())
     m = {"case_id": "SYNTHCH1", "synthetic": True, "clinical_input": {
-            "dentition_stage": {"value": "mixed", "declared_by": "clinician"},
+            "dentition_stage": {"scan-upper": {"value": "mixed", "declared_by": "clinician"}},
             "age_at_study": {"scan-upper": {"value": 10, "unit": "years", "declared_by": "clinician"}},
             "sex": "unspecified"},
          "studies": [{"study_key": "scan-upper", "modality": "intraoral_scan",
@@ -129,3 +135,31 @@ def test_the_dental_seg_refusal_of_a_declared_mixed_dentition_reaches_the_case(r
     crowns = next(o for o in doc["outputs"] if o["output_id"] == "crowns_gingiva_numbering")
     assert crowns["reason"] == "module_refused"
     assert all(c.startswith("dental-seg:1:quality.flags=") for c in crowns["codes"])
+
+
+def test_the_orchestrators_commands_use_only_options_the_modules_have():
+    """PLT-RUN-02 rests on two facts of the modules: which dental-ct commands take --mode (the orchestrator adds
+    --mode research to exactly those) and the options of every command it builds (its guard lets only those through)."""
+    from dentalcase import orchestrate
+    from dentalct import cli as ct
+
+    subs = next(a for a in ct.build_parser()._actions if isinstance(a, argparse._SubParsersAction)).choices
+    assert sorted(n for n, p in subs.items() if "--mode" in p._option_string_actions) == \
+        sorted(orchestrate.MODE_SUBCOMMANDS)
+    for (tool, sub), options in orchestrate.OPTIONS.items():
+        if tool == "dentalct":
+            assert options <= set(subs[sub]._option_string_actions), (sub, options)
+            continue
+        text = subprocess.run([str(Path(sys.executable).parent / tool), sub, "--help"], capture_output=True,
+                              text=True, check=True).stdout
+        for option in options:
+            assert re.search(rf"(?<![\w-]){re.escape(option)}(?![\w-])", text), (tool, sub, option)
+
+
+def test_the_scan_names_the_orchestrator_gives_are_scan_ids_dental_seg_takes():
+    from dentalcase import orchestrate
+    from dentalseg.document import check_scan_id
+
+    for case_id in ("SYNTHPT1", "Q7K2M9XA", "A0000000"):
+        for jaw in orchestrate.JAWS.values():
+            check_scan_id(orchestrate.seg_scan_name(case_id, jaw))

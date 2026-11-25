@@ -1,7 +1,10 @@
 """Deliberate breakages of the controls added after the phase 1a review: each is applied to the package source,
-the fast suite runs (`-k "not every_combination"`), and the file is restored. Every one must be caught.
+the fast suite runs (`-k "not every_combination"`, stopping at the first failure since phase 1b made the suite
+longer), and the file is restored. Every one must be caught.
 
-    python3 -I packages/dental-case/scripts/breakages_phase1a.py .      # from the repository root, ~1 minute
+    python3 -I packages/dental-case/scripts/breakages_phase1a.py .      # from the repository root, ~2 minutes
+
+Stop it only with Ctrl-C (SIGINT): the file is restored in `finally`, which a SIGTERM or `timeout` would skip.
 """
 import pathlib, subprocess, sys
 ROOT = pathlib.Path(sys.argv[1]); SRC = ROOT / "packages/dental-case/src/dentalcase"
@@ -32,14 +35,16 @@ rows = []
 for name, f, old, new in M:
     p = SRC / f; orig = p.read_text(encoding="utf-8")
     assert orig.count(old) == 1, name
+    if f.endswith(".py"):         # a breakage must still be code: an error from its own syntax is no catch
+        compile(orig.replace(old, new), f, "exec")
     p.write_text(orig.replace(old, new), encoding="utf-8")
     try:
-        r = subprocess.run(["uv", "run", "pytest", "packages/dental-case/tests", "-q", "-p", "no:cacheprovider",
-                            "-k", "not every_combination"], cwd=ROOT, capture_output=True, text=True, timeout=600)
-        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l][-1]
+        r = subprocess.run(["uv", "run", "pytest", "packages/dental-case/tests", "-q", "-x", "-p", "no:cacheprovider",
+                            "-k", "not every_combination"], cwd=ROOT, capture_output=True, text=True, timeout=900)
+        last = [l for l in r.stdout.splitlines() if " passed" in l or " failed" in l or " error" in l][-1]
     finally:
         p.write_text(orig, encoding="utf-8")
-    rows.append((name, "caught" if "failed" in last else "NOT CAUGHT", last))
+    rows.append((name, "caught" if ("failed" in last or "error" in last) else "NOT CAUGHT", last))
 for row in rows:
     print(" | ".join(row))
 print(f"{sum(r[1] == 'caught' for r in rows)} of {len(rows)} caught")

@@ -8,9 +8,12 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 - **Phase 0** (study and decisions, no code): closed 25.11.2026 — `docs/gates/phase-0.md`.
 - **Phase 1a** (case schema and parser, five read-only adapters, synthetic patient generator, every combination of
   modalities): closed 25.11.2026, confirmed by the user with П-1…П-7 accepted — `docs/gates/phase-1a.md`.
-- **Phase 1b** (intake, orchestrator, roles, a page without network): **in progress** — design and order of work in
-  `docs/phase1b.md`. Done 25.11: intake and its report (`intake.py`), roles (`roles.py`), the page (`page.py`).
-  Next: the orchestrator (see "Next step").
+- **Phase 1b** (intake, orchestrator, roles, a page without network): **built and reviewed; the gate waits for the
+  user's confirmation** — `docs/gates/phase-1b.md`, design in `docs/phase1b.md`. Done 25.11: intake and its report
+  (`intake.py`), roles (`roles.py`), the page (`page.py`), the clinician's declarations (`declare.py`), the derived
+  manifest (`manifest.py`), the orchestrator (`orchestrate.py`), the locks (`locks.py`); the independent review
+  (12 findings, 1 critical), its fixes, the re-check (10 new minor findings) and their fixes, among them case
+  document 0.2.0 (the dentition stage per study).
 
 ## What exists
 
@@ -20,9 +23,13 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 - The capability matrix in machine form and its evaluation; the status map; validation records (empty); build
   profiles.
 - The synthetic patient generator; module-output fixtures made by the modules (`scripts/make_module_fixtures.py`).
+- Phase 1b: intake (a type from the content, one fate per file, batches, no original name in the report, the
+  assistant's answers only with the clinician's confirmation), declarations (one source of truth, the stage and the
+  age per study), the orchestrator (dental-ct `confirm-age` and `analyze --mode research` on phantom studies only,
+  dental-ceph `measure`, dental-seg `predict --dentition` with a registered model; explicit states; idempotent;
+  every CBCT of a case with a sign of a clinic study stopped), the page with the steps and their states.
 - `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
-- Tests: `uv run pytest packages/dental-case/tests` → 153 passed (about 5 minutes: 15 059 synthetic cases);
-  `uv run pytest tests` → 61 passed; `scripts/breakages_phase1a.py` → 12 of 12 deliberate breakages caught.
+- Tests: see the latest gate record (`docs/gates/phase-1b.md`, "Commands and results").
 
 ## Open questions (all for the user)
 
@@ -35,14 +42,11 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 1b: the orchestrator (`docs/phase1b.md`, section 3), then the gate. Found on 25.11 and to be settled first:
-dental-ct knows a phantom by the study id in its file name (`dentalct/ids.py`) and trusts its orientation by a
-record next to the volume (`qa/orientation.py`), so the intake's renaming would make a phantom `unvalidated` and
-its orientation unconfirmed. Options: the orchestrator passes `--study-id` and keeps a module's sidecar with its
-volume (the intake must then group a volume with its record and label map), or dental-ct is asked for a way to
-take the study kind and record explicitly (a contract change request to its chat). dental-seg needs model weights
-to run `predict` (none are in git): its step is `blocked: no_registered_model` until the user's weights are there.
-Glossary 0.3.0 is a draft: the 15 terms of the page and the intake report wait for approval at the 1b gate.
+The user's confirmation of the phase 1b gate and of proposals П-8…П-15 (`docs/decisions.md`), among them glossary
+0.3.0 (50 proposed terms). After it: phase 2 (identity, side and time checks, frames and transforms; the brief,
+section 12). Still open with the module chats: ЗК-01…ЗК-18, none sent (ЗК-18: a dental-ct command that checks a
+phantom record without analysing the volume). dental-seg needs model weights to run `predict` (none are in git):
+its step is `blocked: no_registered_model` until the user's registered weights are there.
 
 ## Session log
 
@@ -53,3 +57,6 @@ Glossary 0.3.0 is a draft: the 15 terms of the page and the intake report wait f
 - 2026-11-25: phase 1a gate confirmed, П-1…П-7 accepted (`docs/decisions.md`); glossary 0.2.0 approved; hazard
   severities set; phase 1b design (commit `case:`).
 - 2026-11-25: phase 1b - intake, roles (commit `case:` 94ff25f); the page, glossary 0.3.0 draft (commit `case:`).
+- 2026-11-25: phase 1b - declarations, the derived manifest, the orchestrator; the independent review (12
+  findings), its fixes, the re-check (10 findings) and their fixes; case document 0.2.0; 51 deliberate breakages;
+  the gate record (commit `case:`); the orchestrator's commands in `docs/architecture.md` (commit `root:`).

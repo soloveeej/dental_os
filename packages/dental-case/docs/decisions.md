@@ -91,3 +91,53 @@ confirming the phase 1a gate (`docs/gates/phase-1a.md`), and «Прийняти 
 Phase 1b starts. Still open: Р-4 consultant; Р-7 phone, retractors, MetiSmile formats; Р-10 hardware; Р-13 final
 product name; reading primary sources with WebFetch; whether `CLAUDE.md` may name `dentalcase` and the
 `case:`/`face:`/`viewer:` prefixes; deleting `index.md` in the root of the Project.
+
+## 2026-11-25 — phase 1b: the independent review and its fixes; proposals П-8…П-15 for the gate; ЗК-18
+
+Source: the engineer, after the independent review of phase 1b and its re-check (`docs/gates/phase-1b.md`: twelve
+findings, one critical; the re-check found the twelve fixed, three of them partly, and ten new minor ones, also
+fixed). Nothing here is the user's decision yet: proposals П-8…П-15 wait for the gate.
+
+Changes the fixes made beyond the design of phase 1b:
+
+- **The dentition stage is declared per study**, as the age is (finding 5): `clinical_input.dentition_stage` is keyed
+  by study (case document **0.2.0**; a 0.1.0 document is not read). Rule П-6 of phase 1a holds study by study.
+- **The intake is additive** (finding 2): a later intake into a case adds a batch; the intake report is format 0.2
+  (batches, marks, `answered_by`), the run state 0.2 (the module's version per step).
+- **After every intake, declaration and run the manifest and the case are made again** (finding 3); `build.verify`
+  also says when the stored manifest is not what the folder's sources say.
+- **PLT-RUN-03** (finding 1, critical): every CBCT of a case holding a file named like an anonymiser ID or the
+  anonymiser's sidecar, answered or not, is blocked before any command; the results of a study whose phantom record
+  dental-ct does not find holding for its voxels never enter the case, and its work folder is removed.
+- dental-seg's scans are named `<case pseudonym>_<jaw>` (finding 4): the jaw is part of the intake role
+  (`intraoral_scan_upper` / `intraoral_scan_lower`).
+- An assistant's answers to intake questions count only with the clinician's confirmation (finding 11); the page
+  checks that its viewer may view the case.
+- Locks of a run and of a write are operating-system locks that end with their process (finding 10); a write waits
+  up to 30 seconds for another one.
+- From the re-check: a file the platform must not hold — a table of the clinic's identifiers, a text with a date or
+  a long number — is listed but never taken into the case folder (fate `refused`), and a module's result of a clinic
+  study marks the case; a question settled by a later batch leaves `pending/` only once the new report is stored;
+  an answer that settles nothing is listed; the scans of a case's later visits carry the visit's number; a kept step
+  is read again by the platform as it is now; the page made from a case folder refuses a case its folder does not
+  stand behind; the reason of a phantom whose record did not hold is its own («модуль не підтвердив, що це
+  фантом»).
+
+ЗК-18 (to the dental-ct chat; not sent — brief rule 7, decision Р-8): a dental-ct command that checks a phantom
+record against a volume and its label map without analysing the volume (an exit code of its own when the record
+does not hold), so that the platform could refuse a "phantom" whose record does not hold before any processing.
+Until then a clinic volume stripped of every sign and given another phantom's record is analysed by dental-ct on
+the clinic computer before its record is found not holding; nothing of it enters the case (hazard PLT-H18).
+
+Proposals for the gate:
+
+| No. | Proposal |
+| --- | --- |
+| П-8 | Step states: the brief's six and «зупинено правилом платформи» (`blocked`) for a step the platform does not run, or whose results it does not take, by a rule of its own |
+| П-9 | dental-ct on a phantom: `--study-id phantom:<study>`, the module's own record laid out beside the renamed volume, `confirm-age` with the declared age and the declaring clinician's id; no change of dental-ct; the residual of ЗК-18 accepted for the synthetic-only phase 1b |
+| П-10 | Any sign of clinic data in a case (a file named like an anonymiser ID, the anonymiser's sidecar, a table of the clinic's identifiers, a module's result of a clinic study) stops every CBCT of that case, a genuine phantom included |
+| П-11 | dental-seg and dental-ct run only with both the stage and the age declared at their study (dental-seg itself takes only the stage) |
+| П-12 | The dentition stage per study (case document 0.2.0), a change of the structure confirmed at gate 1a |
+| П-13 | In phase 1b dental-tmj-mri and dental-photo come in only through their outputs; a cephalogram image without its landmarks waits for the annotation flow; a DICOM CBCT is never run |
+| П-14 | Glossary 0.3.0: its 50 proposed terms (`src/dentalcase/glossary.yaml`, `src: proposed`) |
+| П-15 | An assistant's answer to an intake question counts only with the clinician's confirmation, as a declaration does |

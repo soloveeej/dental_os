@@ -91,13 +91,18 @@ def test_each_reason_comes_from_the_check_that_failed(doc):
 
 
 def test_the_numbers_wait_for_both_declarations(doc):
-    """Without the dentition stage, or without the age at a study, the numbers are withheld and the rest shown."""
+    """Without the dentition stage at a study, or without the age at a study, the numbers are withheld and the rest
+    shown; both are declared per study (a child's scan and a later adult one of one case)."""
     d = copy.deepcopy(doc)
-    d["clinical_input"]["dentition_stage"] = None
-    d["null_reasons"]["/clinical_input/dentition_stage"] = {"reason": "awaiting_clinician"}
+    scans = [s["study_key"] for s in d["studies"] if s["modality"] == "intraoral_scan"]
+    for key in scans:
+        d["clinical_input"]["dentition_stage"][key] = None
+        d["null_reasons"][f"/clinical_input/dentition_stage/{key}"] = {"reason": "awaiting_clinician"}
     out = _by_id(rebuild_outputs(d))
-    assert out["crowns_gingiva_numbering"]["platform_blocks"] == ["clinical_input.dentition_stage=null"]
+    assert out["crowns_gingiva_numbering"]["platform_blocks"] == sorted(
+        f"clinical_input.dentition_stage.{k}=null" for k in scans)
     assert "numbers_withheld" in out["crowns_gingiva_numbering"]["notices"]
+    assert out["roots_bone_canal_sinus_airway"]["platform_blocks"] == []      # the CBCT keeps its declared stage
     assert out["ceph_profile_measurements"]["platform_blocks"] == []          # no tooth numbers
     assert problems_of(d) == []
 
@@ -206,3 +211,13 @@ def test_a_result_without_a_module_version_is_never_validated(monkeypatch):
         {"module": "dental-seg", "module_version": "unknown", "state": "validated_clinic", "record": "x"},))
     of, entries = capabilities.validation_entries([{"module": "dental-seg", "module_version": None, "accepted": True}])
     assert of == {("dental-seg", "unknown"): "not_validated"} and "record" not in entries[0]
+
+
+def test_the_stage_is_read_at_each_study(doc):
+    """A mixed dentition declared at one scan and a permanent one at the other studies (a child followed into
+    adulthood): only the scan declared mixed contradicts its numbered result (review of phase 1b, finding 5)."""
+    d = copy.deepcopy(doc)
+    d["clinical_input"]["dentition_stage"]["scan-lower"] = {"value": "mixed", "declared_by": "clinician"}
+    d = rebuild_outputs(d)
+    lower = next(r["result_id"] for r in d["module_results"] if r["study_key"] == "scan-lower")
+    assert sorted((c["topic"], c["sources"][1]) for c in d["contradictions"]) == [("dentition_stage", lower)]

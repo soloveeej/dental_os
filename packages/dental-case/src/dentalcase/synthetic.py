@@ -46,11 +46,10 @@ PHOTOS = {"full": "dental-photo/mvp-case-example.json", "intraoral_only": "denta
 CLINICAL = {
     "none": None,
     # 29, female: the photo module's own example patient; the cephalogram fixture is measured at 29 too
-    "adult": {"dentition_stage": {"value": "permanent", "declared_by": "clinician"}, "age_years": 29, "sex": "female"},
-    "child": {"dentition_stage": {"value": "mixed", "declared_by": "clinician"}, "age_years": 10, "sex": "unspecified"},
+    "adult": {"stage": "permanent", "age_years": 29, "sex": "female"},
+    "child": {"stage": "mixed", "age_years": 10, "sex": "unspecified"},
     # the dentition stage declared, no age: the numbers stay withheld
-    "stage_only": {"dentition_stage": {"value": "permanent", "declared_by": "clinician"}, "age_years": None,
-                   "sex": "female"},
+    "stage_only": {"stage": "permanent", "age_years": None, "sex": "female"},
 }
 VARIANTS = {"jaws": ("both", "upper", "lower"), "bite": (True, False), "clinical": tuple(CLINICAL),
             "damaged": (False, True),
@@ -111,7 +110,9 @@ def manifest(modalities, *, jaws: str = "both", bite: bool = True, clinical: str
         ages = {} if spec["age_years"] is None else {
             s["study_key"]: {"value": spec["age_years"], "unit": "years", "declared_by": "clinician"}
             for s in studies if s["modality"] != "attachment"}
-        clinical_input = {"dentition_stage": spec["dentition_stage"], "age_at_study": ages, "sex": spec["sex"]}
+        stages = {s["study_key"]: {"value": spec["stage"], "declared_by": "clinician"}
+                  for s in studies if s["modality"] != "attachment"}
+        clinical_input = {"dentition_stage": stages, "age_at_study": ages, "sex": spec["sex"]}
     if damaged and any(s["results"] for s in studies):
         # an intake fault, not a module output: the first module file of the case is not readable JSON
         first = next(s["results"][0]["path"] for s in studies if s["results"])

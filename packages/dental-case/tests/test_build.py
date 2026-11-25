@@ -115,14 +115,30 @@ def test_every_study_without_a_declared_age_has_a_null_with_its_reason(tmp_path)
     assert d["null_reasons"]["/clinical_input/age_at_study/cbct"] == {"reason": "awaiting_clinician"}
 
 
-def test_one_writer_at_a_time(tmp_path):
+def test_one_writer_at_a_time(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    from dentalcase import locks
+
     first = _make(tmp_path)
-    (tmp_path / build.LOCK).write_text("")
-    with pytest.raises(FileExistsError):
-        build.write(tmp_path, first)
-    (tmp_path / build.LOCK).unlink()
+    monkeypatch.setattr(build, "WRITE_WAIT", 0.3)
+    with locks.exclusive(tmp_path / build.LOCK, "a write"):          # another writer holds the case past the wait
+        with pytest.raises(FileExistsError):
+            build.write(tmp_path, first)
+    held = threading.Event()
+
+    def short_writer():
+        with locks.exclusive(tmp_path / build.LOCK, "a write"):
+            held.set()
+            time.sleep(0.1)
+    t = threading.Thread(target=short_writer)
+    t.start()
+    held.wait()
+    assert build.write(tmp_path, first)["case_version"] == 1         # waits for a short writer, then writes
+    t.join()
+    (tmp_path / build.LOCK).write_text("left by a writer that was killed")  # a lock file alone stops nothing
     assert build.write(tmp_path, first)["case_version"] == 1
-    assert not (tmp_path / build.LOCK).exists()
 
 
 def test_verify_finds_an_edited_case_document(tmp_path):

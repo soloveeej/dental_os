@@ -3,8 +3,9 @@
 The manifest names the case, its studies and, for each study, the module output files and attachments that
 belong to it, and the clinician's declarations. Identity comes from the manifest (brief 4.3); its cross-checks
 come with phase 2 (PLT-ID-01). Paths are relative to the case folder and are names the intake made from the
-study key, the module and a number (`modules/cbct/dental-ct-1.json`, `attachments/face-scan-1.obj`): an export's
-own file name never enters the case document (privacy rule 4).
+study key, the module and a number (`modules/cbct/dental-ct-1.json`, `attachments/face-scan-1.obj`), or names the
+orchestrator made for what its runs wrote (`modules/cbct/dental-ct-run-1.json`): an export's own file name never
+enters the case document (privacy rule 4).
 
 `write(case_dir, doc)` keeps every earlier version: a new input is a new case version that names the previous
 one by its sha256, and a stored version is never overwritten (PLT-CASE-03). Writes are atomic and one at a time
@@ -24,16 +25,17 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, adapters, capabilities, case, vocab
+from . import __version__, adapters, capabilities, case, locks, vocab
 
-MODULE_PATH = re.compile(r"^modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo))"
-                         r"-[0-9]{1,4}\.json$")
-ATTACHMENT_PATH = re.compile(r"^attachments/(?P<study>[a-z][a-z0-9_-]{0,63})-[0-9]{1,4}\.[a-z0-9]{1,8}"
-                             r"(\.[a-z0-9]{1,4})?$")
+MODULE_PATH = re.compile(r"modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo))"
+                         r"(?:-run)?-[0-9]{1,4}\.json")
+ATTACHMENT_PATH = re.compile(r"attachments/(?P<study>[a-z][a-z0-9_-]{0,63})-[0-9]{1,4}\.[a-z0-9]{1,8}"
+                             r"(\.[a-z0-9]{1,4})?")         # both matched whole (fullmatch)
 MANIFEST_KEYS = {"case_id", "synthetic", "studies", "clinical_input"}
 STUDY_KEYS = {"study_key", "modality", "attachment_kind", "mandible_state", "face_scan_state", "results",
               "attachments"}
 LOCK = "case.lock"
+WRITE_WAIT = 30.0          # seconds a write of the case waits for another one (a write takes far less)
 
 
 class ManifestError(ValueError):
@@ -67,12 +69,12 @@ def _check_manifest(m: dict, profile: str) -> None:
         for r in s.get("results", []):
             if r["module"] != vocab.MODULE_OF_MODALITY.get(s["modality"]):
                 raise ManifestError(f"study {key}: {r['module']} does not analyse {s['modality']}")
-            g = MODULE_PATH.match(r["path"])
+            g = MODULE_PATH.fullmatch(r["path"])
             if not g or g["study"] != key or g["module"] != r["module"]:
                 raise ManifestError(f"study {key}: a module file is named modules/{key}/{r['module']}-<n>.json "
-                                    "by the intake")
+                                    "by the intake (or -run-<n>.json by the orchestrator)")
         for p in s.get("attachments", []):
-            g = ATTACHMENT_PATH.match(p)
+            g = ATTACHMENT_PATH.fullmatch(p)
             if not g or g["study"] != key:
                 raise ManifestError(f"study {key}: an attachment is named attachments/{key}-<n>.<ext> by the intake")
 
@@ -154,22 +156,22 @@ def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
             nulls[f"/studies/{i_study}/days_from_anchor"] = {"reason": "not_implemented_in_this_version",
                                                              "codes": ["platform_phase=2"]}
     clinical = manifest.get("clinical_input") or {}
-    declared = dict(clinical.get("age_at_study") or {})
-    keys = {s["study_key"] for s in studies}
-    for k in declared:
-        if k not in keys:
-            raise ManifestError(f"age_at_study names a study the manifest lacks: {k}")
-    ages = {}
-    for s in studies:
-        if s["modality"] == "attachment":
-            continue
-        ages[s["study_key"]] = declared.get(s["study_key"])
-        if ages[s["study_key"]] is None:
-            nulls[f"/clinical_input/age_at_study/{s['study_key']}"] = {"reason": "awaiting_clinician"}
-    clinical_input = {"dentition_stage": clinical.get("dentition_stage"), "age_at_study": ages,
+    keys = {s["study_key"] for s in studies if s["modality"] != "attachment"}
+    per_study = {}
+    for name in ("dentition_stage", "age_at_study"):        # both are declared per study (brief 4.6)
+        declared = dict(clinical.get(name) or {})
+        for k in declared:
+            if k not in keys:
+                raise ManifestError(f"{name} names a study the manifest lacks (or an attachment): {k}")
+        per_study[name] = {}
+        for s in studies:
+            if s["modality"] == "attachment":
+                continue
+            per_study[name][s["study_key"]] = declared.get(s["study_key"])
+            if per_study[name][s["study_key"]] is None:
+                nulls[f"/clinical_input/{name}/{s['study_key']}"] = {"reason": "awaiting_clinician"}
+    clinical_input = {"dentition_stage": per_study["dentition_stage"], "age_at_study": per_study["age_at_study"],
                       "sex": clinical.get("sex")}
-    if clinical_input["dentition_stage"] is None:
-        nulls["/clinical_input/dentition_stage"] = {"reason": "awaiting_clinician"}
     if clinical_input["sex"] is None:
         nulls["/clinical_input/sex"] = {"reason": "awaiting_clinician"}
     validation_of, validation = capabilities.validation_entries(results)
@@ -227,35 +229,35 @@ def _atomic_write(path: Path, data: bytes) -> None:
 def write(case_dir, doc: dict) -> dict:
     """Store `doc` as the case's current version and return what is stored. If its content equals the current
     version, nothing changes; otherwise the current one is kept as versions/<sha256>.json and `doc` becomes the
-    next version, naming it. One writer at a time: a second one gets FileExistsError."""
+    next version, naming it. One writer at a time: a second one waits for it up to WRITE_WAIT seconds, then gets
+    `locks.Busy` (a FileExistsError); a writer that was killed leaves no lock behind."""
     case_dir = Path(case_dir)
-    lock = case_dir / LOCK
-    fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    try:
-        current = case_dir / "case.json"
-        if current.exists():
-            old = case.load(current, derived=False)
-            if old["case_id"] != doc["case_id"]:
-                raise case.CaseError(["the folder holds another case"])
-            if _content(old) == _content(doc):
-                return old
-            digest = case.case_sha256(old)
-            keep = case_dir / "versions" / f"{digest}.json"
-            if keep.exists():
-                if hashlib.sha256(keep.read_bytes()).hexdigest() != digest:
-                    raise RuntimeError("a stored case version differs from its name: refusing to overwrite it")
-            else:
-                _atomic_write(keep, case.canonical_bytes(old))
-            doc = dict(doc)
-            doc["case_version"] = old["case_version"] + 1
-            doc["previous_version_sha256"] = digest
-            doc["null_reasons"] = {k: v for k, v in doc["null_reasons"].items() if k != "/previous_version_sha256"}
-        case.validate(doc)
-        _atomic_write(current, (json.dumps(doc, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
-        return doc
-    finally:
-        os.close(fd)
-        os.unlink(lock)
+    with locks.exclusive(case_dir / LOCK, "a write", wait=WRITE_WAIT):
+        return _write(case_dir, doc)
+
+
+def _write(case_dir: Path, doc: dict) -> dict:
+    current = case_dir / "case.json"
+    if current.exists():
+        old = case.load(current, derived=False)
+        if old["case_id"] != doc["case_id"]:
+            raise case.CaseError(["the folder holds another case"])
+        if _content(old) == _content(doc):
+            return old
+        digest = case.case_sha256(old)
+        keep = case_dir / "versions" / f"{digest}.json"
+        if keep.exists():
+            if hashlib.sha256(keep.read_bytes()).hexdigest() != digest:
+                raise RuntimeError("a stored case version differs from its name: refusing to overwrite it")
+        else:
+            _atomic_write(keep, case.canonical_bytes(old))
+        doc = dict(doc)
+        doc["case_version"] = old["case_version"] + 1
+        doc["previous_version_sha256"] = digest
+        doc["null_reasons"] = {k: v for k, v in doc["null_reasons"].items() if k != "/previous_version_sha256"}
+    case.validate(doc)
+    _atomic_write(current, (json.dumps(doc, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    return doc
 
 
 def changed_inputs(case_dir, doc: dict) -> list[str]:
@@ -274,13 +276,18 @@ def changed_inputs(case_dir, doc: dict) -> list[str]:
 def verify(case_dir) -> list[str]:
     """Rebuild the case from its manifest and files: [] when the stored current version is exactly that case
     (an edited result, output or declaration in case.json shows here), else what differs; `stale: <file>` for
-    each data file that changed since it was built (rebuild it)."""
+    each data file that changed since it was built (rebuild it), and `stale: manifest.json` when the folder's
+    sources (intake report, declarations, run state) now say something else than the stored manifest."""
+    from . import manifest as mf
+
     case_dir = Path(case_dir)
     stored = case.load(case_dir / "case.json")
     old = case.stale(stored)
     if old:
         return [f"stale: {name}" for name in old]
     manifest = json.loads((case_dir / "manifest.json").read_text(encoding="utf-8"))
+    if mf.report(case_dir) is not None and mf.compose(case_dir) != manifest:
+        return ["stale: manifest.json"]
     fresh = build(manifest, case_dir, profile=stored["provenance"]["profile"])
     a, b = _content(stored), _content(fresh)
     return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))

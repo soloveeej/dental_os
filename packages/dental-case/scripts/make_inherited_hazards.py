@@ -14,12 +14,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(sys.argv[1])
+DONE = {"1a", "1b"}    # phases whose controls are in tests
 P = ROOT / "packages"
 C = {  # control patterns
  "carry": ("yes", "the platform shows this module's result", "PLT-ADP-04: the module's blocks, refusals and flags reach the case and the screen unchanged; a block of the whole result shows none of it (WHOLE_RESULT_BLOCKS); never a missing value read as normal (PLT-H06); on screen with phase 3", "1a, 3"),
- "number": ("yes", "tooth numbers from the module are shown and merged across modalities", "PLT-ADP-04 (module flags carried); numbered outputs only with the clinician's dentition stage and age (needs_clinical); a numbered scan of a child declared mixed or primary is a contradiction (PLT-H12); the tooth correspondence across modalities in phase 2", "1a, 2"),
+ "number": ("yes", "tooth numbers from the module are shown and merged across modalities", "PLT-ADP-04 (module flags carried); numbered outputs only with the clinician's dentition stage and age (needs_clinical); a numbered scan of a child declared mixed or primary is a contradiction (PLT-H12); a numbering step runs only with the stage and the age declared at its study, which reach the modules the way they take them: dental-seg `--dentition` (and a scan name it takes), dental-ct `confirm-age` (PLT-RUN-04, 1b, test_orchestrate); the tooth correspondence across modalities in phase 2", "1a, 1b, 2"),
  "side": ("yes", "sides from several modules meet in one model", "PLT-LAT-01..04 (phase 2, PLT-H02); in 1a every result carries its own side status (laterality.side_confirmed) and an unconfirmed orientation of dental-ct blocks the whole result", "1a, 2"),
- "identity": ("yes", "the platform puts studies of one patient together", "PLT-ID-01 and PLT-H01 (phase 2: cross-checks, pair_inconsistent stops the merge); in 1a identity comes from the manifest only and each result keeps the module's own pseudonym (subject)", "2"),
+ "identity": ("yes", "the platform puts studies of one patient together", "PLT-ID-01 and PLT-H01 (phase 2: cross-checks, pair_inconsistent stops the merge); in 1a identity comes from the manifest only and each result keeps the module's own pseudonym (subject); in 1b a part of a study (a label map, a record) joins only the study the clinician's answer names (an assistant's answer only with the clinician's confirmation), and a study answered with two modalities stays a question (test_intake)", "1b, 2"),
  "scale": ("yes", "the platform will place module geometry in one frame", "PLT-REG-01..04 and PLT-H03 (phase 2); module scale flags carried in 1a (PLT-ADP-04)", "2"),
  "fusion": ("yes", "the platform shows the merged roots and crowns", "the merged output waits for phase 2 (platform_phase 2: PLT-REG-04, step 0a ЗК-03..07); link levels and residual limits (PLT-H03)", "2"),
  "time": ("yes", "studies of different dates meet in one model", "PLT-TIME-01 and PLT-H04 (phase 2: state as of a date, the age of each layer); in 1a a module that gives no date has days_from_anchor null with its reason", "2"),
@@ -27,7 +28,7 @@ C = {  # control patterns
  "mode": ("yes", "the platform displays results of either mode", "PLT-H05/H16: the output's mode is clinical only when every source says so, research mode is a notice; PLT-RUN-02 passes --mode research to dental-ct (phase 1b, decision Г-5)", "1a, 1b"),
  "bias": ("yes", "the platform's screens and confirmation queue", "PLT-REV-01..02 and PLT-H14 (phase 3: no accept-all, evidence first); in 1a every output carries the automated-result notice until confirmed", "3"),
  "complete": ("yes", "the platform shows what was assessed", "PLT-H13: every output is either available or not assessed with a reason from a closed list (1a); the list of what was not assessed is on every screen (phase 3)", "1a, 3"),
- "privacy": ("yes", "the platform reads and stores the modules' outputs", "PLT-SEC-02 and PLT-H10: the guard over every file of the package, intake names instead of export names, no logs (1a, test_privacy); local only (decision Р-1)", "1a"),
+ "privacy": ("yes", "the platform reads and stores the modules' outputs", "PLT-SEC-02 and PLT-H10: the guard over every file of the package, intake names instead of export names, no logs (1a, test_privacy); the orchestrator's state names no original file and no path of the machine, and a module's messages are kept with the machine's paths replaced and only through the privacy screen (1b, test_orchestrate); local only (decision Р-1)", "1a, 1b"),
  "versions": ("yes", "the platform reads module files of a given format", "PLT-ADP-01/02 and PLT-H07: only known formats and versions are accepted, the rest refused with a code (1a, test_adapters)", "1a"),
  "threshold": ("yes", "lenses and targets may show values against limits", "the platform holds no threshold of its own (PLT-LENS-01, PLT-H17, phase 5); pending parameters stay pending (docs/planner-parameters-pending.md)", "5, 6"),
  "words": ("yes", "the platform's own words on screen and in reports", "every shown word from the approved glossary (rule 5, PLT-H08; 1a: test_package checks every shown value has a term)", "1a, 7"),
@@ -36,7 +37,7 @@ C = {  # control patterns
  "mandible": ("yes", "the platform shows one bite", "PLT-H15: the mandible state is a property of each study (1a: mandible_state); occlusion only from a verified habitual occlusion (phase 3)", "1a, 3"),
  "licence": ("yes", "the platform's build profiles", "PLT-PROF-01: the product profile is not assembled until the user decides; a model enters it only with a recorded decision; dental-ceph, dental-tmj-mri and the face scan never (1a, test_profiles)", "1a"),
  "acquire": ("yes", "the platform says which data are missing", "a missing modality is stated as data missing (`missing=cbct`), never as a request to take a study; whether to irradiate stays the clinician's decision (brief, section 1: decision support only); wording from the approved glossary (PLT-H08)", "1a, 3"),
- "availability": ("yes", "the platform shows what a module did not deliver", "a module that did not run or failed is not assessed with its reason; nothing is substituted or guessed (PLT-H06, PLT-ADP-01)", "1a"),
+ "availability": ("yes", "the platform shows what a module did not deliver", "a module that did not run or failed is not assessed with its reason; nothing is substituted or guessed (PLT-H06, PLT-ADP-01); a step that did not run or failed says why, and one failure stops no other step (PLT-RUN-01, 1b, test_orchestrate)", "1a, 1b"),
  "module": ("no", "inside the module's own processing or development", "none needed from the platform: the module's own control stands; the platform carries any flag the module writes (PLT-ADP-04)", "-"),
 }
 rows = []
@@ -78,8 +79,9 @@ with open(out, "w", encoding="utf-8", newline="") as f:
         touches, where, control, phase = C[key]
         if i == "tmj:R7":
             control = "PLT-ADP-04 (the module's paediatric mode and blocks carried); the clinician's age declared per study and compared where a module states its own (1a: ceph, dental-ct)"
-        status = ("not_applicable" if touches == "no" else "in_test" if phase == "1a"
-                  else "partly_in_test" if phase.startswith("1a") else "planned")
+        phases = [x.strip() for x in phase.split(",") if x.strip() != "-"]
+        status = ("not_applicable" if touches == "no" else "in_test" if phases and all(x in DONE for x in phases)
+                  else "partly_in_test" if any(x in DONE for x in phases) else "planned")
         w.writerow([src, i, hz, sev, touches, where, control, phase, status])
 print(len(rows), "rows ->", out)
 from collections import Counter

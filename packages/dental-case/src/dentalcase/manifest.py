@@ -1,0 +1,170 @@
+"""The manifest the builder reads, composed from the case folder's sources of truth (phase 1b).
+
+- the intake report (`intake_report.json`): the studies, the module results that came in the inbox, the attachments;
+- the orchestrator's state (`run_state.json`): the module results its steps wrote;
+- the declarations (`declarations.json`): the clinical input.
+
+`manifest.json` is derived from them and never edited by hand. `refresh()` makes the manifest and the case again
+after every change of a source (an intake, a declaration, a run), so that the stored case is never older than its
+sources (hazard PLT-H04). The results of a run count only while what the run started from is unchanged - the inputs
+of the studies, the marks of a clinic study the intake found, and the declarations (its `basis`): after a change
+they stay out of the case until the orchestrator runs again and finds them still holding.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from . import vocab
+
+FILE = "manifest.json"
+REPORT = "intake_report.json"
+STATE = "run_state.json"
+STATE_SCHEMA = "dental-case/run/0.2"         # 0.2: the module's version in every step
+
+
+class StateError(ValueError):
+    """A run state that is not one the orchestrator wrote: nothing is read from it, and nothing deleted."""
+
+
+STATE_KEYS = {"schema", "case_id", "profile", "basis", "steps"}
+STEP_KEYS = {"step", "study_key", "module", "module_version", "state", "reasons", "codes", "commands", "inputs",
+             "stage", "key", "exit_codes", "outputs"}
+_KEY = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+_SHA = re.compile(r"[0-9a-f]{64}")
+
+
+def report(case_dir) -> dict | None:
+    path = Path(case_dir) / REPORT
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def clinic_marks(rep: dict) -> list[str]:
+    """What in the case says that a CBCT of it may be the clinic's (PLT-RUN-03): a file the intake found named like
+    an anonymiser ID, or the anonymiser's sidecar - in any study, answered or not."""
+    marks = set()
+    for e in rep["files"]:
+        marks.update(e.get("marks") or [])
+        if e.get("role") == "cbct_sidecar" or "cbct_sidecar" in (e.get("candidates") or []):
+            marks.add("anonymiser_sidecar")
+    return sorted(marks)
+
+
+def basis(case_dir) -> str:
+    """sha256 of what a run starts from: every input with its study, role and sha256, the clinic marks of the case,
+    and the declarations as stored."""
+    case_dir = Path(case_dir)
+    rep = report(case_dir) or {"files": []}
+    inputs = sorted((e["study_key"], e["role"], e["type"], e["path"], e["sha256"]) for e in rep["files"]
+                    if e.get("fate") == "input")
+    path = case_dir / "declarations.json"
+    decl = path.read_bytes() if path.is_file() else b""
+    data = json.dumps({"inputs": inputs, "marks": clinic_marks(rep),
+                       "declarations": hashlib.sha256(decl).hexdigest()}, sort_keys=True)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def read_state(case_dir, case_id: str) -> dict | None:
+    """The orchestrator's state, checked: its outputs are paths it may have written (`modules/<study>/<module>-run-
+    <n>.json` of the step's own study and module), so that a damaged file can neither add a result nor make a run
+    delete another file."""
+    path = Path(case_dir) / STATE
+    if not path.is_file():
+        return None
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise StateError("run_state.json does not read as JSON") from None
+    if not isinstance(state, dict) or set(state) != STATE_KEYS or state["schema"] != STATE_SCHEMA \
+            or state["case_id"] != case_id or not isinstance(state["steps"], list):
+        raise StateError("run_state.json is not a state of this case's orchestrator")
+    for s in state["steps"]:
+        ok = isinstance(s, dict) and set(s) == STEP_KEYS and isinstance(s["study_key"], str) \
+            and _KEY.fullmatch(s["study_key"]) is not None and s["module"] in vocab.MODULE_OF_MODALITY.values() \
+            and s["step"] == f"{s['study_key']}/{s['module']}" and s["state"] in vocab.STEP_STATES \
+            and isinstance(s["reasons"], list) and set(s["reasons"]) <= set(vocab.STEP_REASONS) \
+            and isinstance(s["outputs"], list)
+        own = re.compile(rf"modules/{re.escape(s['study_key'])}/{re.escape(s['module'])}-run-[0-9]{{1,4}}\.json") \
+            if ok else None
+        if not ok or not all(isinstance(o, dict) and set(o) == {"path", "sha256"} and isinstance(o["path"], str)
+                             and own.fullmatch(o["path"]) and isinstance(o["sha256"], str)
+                             and _SHA.fullmatch(o["sha256"]) for o in s["outputs"]):
+            raise StateError("run_state.json holds a step this orchestrator does not write")
+    return state
+
+
+def modality_of_role(role: str) -> tuple[str, str | None]:
+    """(modality, attachment kind) of an intake role."""
+    if role.startswith("attachment:"):
+        return "attachment", role.split(":", 1)[1]
+    return vocab.ROLE_MODALITY[role], None
+
+
+def study_modalities(case_dir) -> dict[str, tuple[str, str | None]]:
+    """The studies the intake made: {study key: (modality, attachment kind)}."""
+    rep = report(case_dir)
+    if rep is None:
+        raise FileNotFoundError("no intake report in the case folder: the intake comes first")
+    out: dict[str, tuple[str, str | None]] = {}
+    for e in rep["files"]:
+        if e["fate"] in ("module_result", "input", "attachment"):
+            out.setdefault(e["study_key"], modality_of_role(e["role"]))
+    return out
+
+
+def compose(case_dir) -> dict:
+    """The manifest of the case folder as its sources say it now."""
+    from . import declare
+
+    case_dir = Path(case_dir)
+    rep = report(case_dir)
+    if rep is None:
+        raise FileNotFoundError("no intake report in the case folder: the intake comes first")
+    studies: dict[str, dict] = {}
+    for e in rep["files"]:
+        if e["fate"] not in ("module_result", "input", "attachment"):
+            continue
+        s = studies.get(e["study_key"])
+        if s is None:
+            modality, kind = modality_of_role(e["role"])
+            s = studies[e["study_key"]] = {"study_key": e["study_key"], "modality": modality, "results": [],
+                                           "attachments": []}
+            if kind:
+                s["attachment_kind"] = kind
+        if e["fate"] == "module_result":
+            s["results"].append({"module": e["module"], "path": e["path"]})
+        elif e["fate"] == "attachment":
+            s["attachments"].append(e["path"])
+    state = read_state(case_dir, rep["case_id"])
+    if state is not None and state["basis"] == basis(case_dir):
+        for step in state["steps"]:
+            s = studies.get(step["study_key"])
+            if s is not None:
+                s["results"] += [{"module": step["module"], "path": o["path"]} for o in step["outputs"]]
+    return {"case_id": rep["case_id"], "synthetic": rep["synthetic"], "studies": list(studies.values()),
+            "clinical_input": declare.clinical_input(declare.load(case_dir))}
+
+
+def write(case_dir) -> dict:
+    """Compose the manifest and store it as `manifest.json`."""
+    from .build import _atomic_write
+
+    m = compose(case_dir)
+    _atomic_write(Path(case_dir) / FILE, (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    return m
+
+
+def refresh(case_dir, profile: str | None = None) -> dict:
+    """Make the manifest and the case again from the folder's sources; returns the stored case. The profile is the
+    stored case's, or `personal_research` for a new case."""
+    from . import build
+
+    case_dir = Path(case_dir)
+    if profile is None:
+        stored = case_dir / "case.json"
+        profile = json.loads(stored.read_text(encoding="utf-8"))["provenance"]["profile"] if stored.is_file() \
+            else "personal_research"
+    m = write(case_dir)
+    return build.write(case_dir, build.build(m, case_dir, profile=profile))

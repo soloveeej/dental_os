@@ -103,7 +103,6 @@ def contradictions(doc: dict) -> list[dict]:
     age a module chose its norms by. Only a missing declaration withholds just the numbers (assess)."""
     found: list[dict] = []
     ci = doc["clinical_input"]
-    stage = (ci["dentition_stage"] or {}).get("value")
 
     def add(topic, r, withholds, *codes):
         found.append({"topic": topic, "sources": ["clinical_input", r["result_id"]], "codes": list(codes),
@@ -114,6 +113,7 @@ def contradictions(doc: dict) -> list[dict]:
             continue
         age = ci["age_at_study"].get(r["study_key"])
         years = _age_years(age) if age else None
+        stage = (ci["dentition_stage"].get(r["study_key"]) or {}).get("value")     # the stage at this study
         if r["kind"] == "scan_segmentation" and stage in ("mixed", "primary") and not r["whole_result_blocked"] \
                 and r["refusal"] is None:
             # dental-seg numbers a scan as permanent dentition unless told otherwise (K-38)
@@ -221,8 +221,9 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             continue
         withheld = []
         if row.get("needs_clinical"):
-            if "dentition_stage" in row["needs_clinical"] and ci["dentition_stage"] is None:
-                withheld.append("clinical_input.dentition_stage=null")
+            if "dentition_stage" in row["needs_clinical"]:
+                withheld += sorted({f"clinical_input.dentition_stage.{r['study_key']}=null" for r in good
+                                    if ci["dentition_stage"].get(r["study_key"]) is None})
             if "age" in row["needs_clinical"]:
                 withheld += sorted({f"clinical_input.age_at_study.{r['study_key']}=null" for r in good
                                     if ci["age_at_study"].get(r["study_key"]) is None})

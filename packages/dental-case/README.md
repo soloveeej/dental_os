@@ -29,7 +29,7 @@ target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12)
 | Glossary uk/en | `src/dentalcase/glossary.yaml` |
 | The module hazards and the platform's control for each | `docs/hazards-inherited.csv` |
 
-## The code (phase 1a)
+## The code (phases 1a, 1b)
 
 | Part | File |
 | --- | --- |
@@ -44,13 +44,28 @@ target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12)
 | Case builder, version store, `verify` (rebuild from the files and compare) | `build.py` |
 | Synthetic patient generator | `synthetic.py` |
 | Intake: a type from the content, one fate per file, the intake report (phase 1b) | `intake.py` |
+| The clinician's declarations: the stage and the age at each study, the sex; one source of truth (phase 1b) | `declare.py` |
+| The manifest, derived from the intake report, the run state and the declarations; `refresh` (phase 1b) | `manifest.py` |
+| One run and one write of a case at a time: operating-system locks (phase 1b) | `locks.py` |
+| The orchestrator: the modules' own commands per study, explicit states, idempotent (phase 1b) | `orchestrate.py` |
 | Roles and permissions in the data model and the API (phase 1b) | `roles.py` |
 | A page of the case without network (phase 1b) | `page.py` |
 | Module-output fixtures, made by the modules (how: `tests/data/modules/fixtures.json`) | `scripts/make_module_fixtures.py` |
 
 A case folder holds the module files under names the intake gives them (`modules/<study>/<module>-<n>.json`,
-`attachments/<study>-<n>.<ext>`), `manifest.json` and `case.json`; earlier versions stay in
-`versions/<sha256>.json`.
+`inputs/<study>/…`, `attachments/<study>-<n>.<ext>`) and the orchestrator gives what its runs wrote
+(`modules/<study>/<module>-run-<n>.json`, the work under `runs/`), the intake report, `declarations.json`,
+`run_state.json`, the derived `manifest.json` and `case.json`; earlier versions stay in `versions/<sha256>.json`;
+`run.lock` and `case.lock` are the empty files of the locks. `intake_private_mapping.csv` (original names) never
+leaves the clinic computer. After every intake, declaration and run the manifest and the case are made again.
+
+```python
+from dentalcase import declare, intake, orchestrate, roles
+clinician = roles.Actor("clinician", "clin-01")
+intake.intake("/tmp/inbox", "/tmp/case", {"case_id": "SYNTHPT1", "synthetic": True, "answers": {}}, clinician)
+declare.declare("/tmp/case", clinician, dentition_stage={"cbct-1": "permanent"}, age_at_study={"cbct-1": (29, "years")})
+doc = orchestrate.run("/tmp/case", clinician)       # the modules' CLIs beside this Python; run_state.json
+```
 
 ```python
 from dentalcase import synthetic, vocab
@@ -77,6 +92,7 @@ uv run pytest tests            # repository contracts, including the module sche
 uv run python packages/dental-case/scripts/make_module_fixtures.py      # remake the committed fixtures
 python3 packages/dental-case/scripts/make_inherited_hazards.py .         # remake docs/hazards-inherited.csv
 python3 -I packages/dental-case/scripts/breakages_phase1a.py .           # deliberate breakages, all must be caught
+python3 -I packages/dental-case/scripts/breakages_phase1b.py .           # the same for phase 1b (~40 minutes)
 ```
 
 The fixture script runs the modules' own commands; its `dental-photo` part needs that package's environment
