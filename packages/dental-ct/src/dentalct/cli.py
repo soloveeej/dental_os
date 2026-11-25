@@ -479,17 +479,22 @@ def _journal(out: Path, stem: str) -> dict:
 
 def _analysed_renumbering(out: Path, stem: str, labels_path, digests: set, seg_info: dict | None) -> dict | None:
     """Whether the map analysed now is a renumbered map, and what tells it (recheck N2; second recheck S-1, m-1, m-4):
-    ``{"how": "journal", "doc": ...}`` - the journal in ``out`` is its own (the map is that folder's renumbered map, or
-    its digest is the journal's); ``{"how": "name"}`` - it is that folder's renumbered map, its journal gone;
-    ``{"how": "predict_record"}`` - predict's record names its digest (a copy elsewhere); None - it is not.  The two
-    without a journal carry predict's event when its record names this map's digest."""
-    ren_map = out / f"{stem}_labels_scan_numbering.nii.gz"
-    doc = _journal(out, stem)
-    is_file = ren_map.is_file() and ren_map.resolve() == Path(labels_path).resolve()
+    ``{"how": "journal", "doc": ...}`` - a journal is its own: the one in ``out``, or beside the map analysed (a
+    renumbered map of another folder), when the map is that folder's renumbered map or its digest is the journal's;
+    ``{"how": "name"}`` - it is such a folder's renumbered map, its journal gone; ``{"how": "predict_record"}`` -
+    predict's record names its digest (a copy elsewhere); None - it is not.  The two without a journal carry predict's
+    event when its record names this map's digest."""
+    analysed = Path(labels_path).resolve()
+    is_file = False
+    for folder in dict.fromkeys((out.resolve(), analysed.parent)):
+        ren_map = folder / f"{stem}_labels_scan_numbering.nii.gz"
+        here = ren_map.is_file() and ren_map.resolve() == analysed
+        is_file = is_file or here
+        doc = _journal(folder, stem)
+        if doc.get("event_id") and (here or doc.get("labels_scan_numbering_sha256") in digests):
+            return {"how": "journal", "doc": doc}
     mark = seg_info or {}
     by_mark = mark.get("superseded_by_sha256") in digests and mark.get("superseded_by_event")
-    if doc.get("event_id") and (is_file or doc.get("labels_scan_numbering_sha256") in digests):
-        return {"how": "journal", "doc": doc}
     if is_file or by_mark:
         return {"how": "name" if is_file else "predict_record",
                 "event_id": mark["superseded_by_event"] if by_mark else None}
