@@ -120,7 +120,13 @@ module's original.
   (`packages/dental-ceph/src/dentalceph/schema/landmarks.schema.json`), whose points a person places in the
   annotator; output: `ceph/<ID>_<image>.json` (`ceph.schema.json`, schema_version 1.21: measurements with a status
   and a 95 % interval, norms marked for checking, the `reference_3d` block in the FOP frame for the planner) and
-  `manifest_ceph.csv` with `days_from_anchor`. Nothing writes `half_width_mm` yet (ceph audit P2-06).
+  `manifest_ceph.csv` with `days_from_anchor`. The `reference_3d` block: origin M6c, x along the functional occlusal
+  plane forward (M6c → PMc), y perpendicular to it upward, mm of the mid-sagittal plane (`relative` without a trusted
+  scale); the incisor axes are unit vectors from the tip to the apex; an image whose profile faces left, or a turned
+  image, gives the same block; points that contradict the stated side of the profile give `hidden_profile_side` with
+  no frame. Until `dental-plan` reads it, `tests/test_ceph_reference_3d_contract.py` holds this from the module's
+  written output (ceph audit P2-06). Nothing writes `half_width_mm`, reads `<ID>_ct.json` or uses `axis_ceph` yet
+  (stage 4 of dental-ceph).
 - **TMJ MRI** (`dental-tmj-mri`, research use only) — `tmj_findings.json` (`src/tmjmri/schemas/`,
   0.12.0) is the single source of truth; `tmj_flags.json` (0.5.0) is its summary for the planner, where `null`
   means "not cleared"; `clinical_input.json` (0.2.0) is an input no module writes yet (the platform is meant to).
