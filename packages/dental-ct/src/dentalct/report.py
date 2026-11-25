@@ -87,13 +87,16 @@ def _num(obj: dict, key: str, nd: int = 1) -> str:
 
 
 def _verdict(obj: dict, key: str, text: dict | None = None) -> str:
+    # not assessed - «н/в», with its reason below - is neither "no value" nor a verdict waiting for its threshold: an
+    # approved threshold would give no value either (recheck of stages 2-3, the cosmetic of S5)
+    if obj.get(key) is None and key in (obj.get("not_assessed") or {}):
+        return NA_CELL
     v = (obj.get("verdicts") or {}).get(key)
     if v is not None and v.get("status") == "disabled":
         return OFF_CELL
     val = obj.get(key)
     if val is None:
-        # not assessed - «н/в», with its reason below - is not "no value" (recheck of stages 2-3, cosmetic of S5)
-        return NA_CELL if key in (obj.get("not_assessed") or {}) else "—"
+        return "—"
     return _e((text or {}).get(val, val))
 
 
