@@ -39,16 +39,8 @@ from . import provenance as PV
 from .io import load_mesh, save_stl, write_json
 from .params import Params, load_params
 
-# numerical discretisation of the registration (not clinical parameters)
-ICP_COARSE_MM, ICP_FINE_MM = 3.0, 1.0       # correspondence distance of the two ICP passes
-ICP_KEEP_COARSE, ICP_KEEP_FINE = 0.85, 0.9  # trimmed fraction of correspondences
-SCAN_POINTS_JAW, SCAN_POINTS_TOOTH = 2500, 3000
-MESH_SMOOTH_SIGMA_VOX, MESH_TAUBIN_ITERS, MESH_FACES = 0.6, 10, 12000
-VOTE_POINTS = 400
-RANK_TOL_MM = 1.0                           # three crown centres must span a plane
-ICP_NORMAL_COS = 0.3                        # correspondences with normals this far apart are dropped
-ICP_MIN_DIST_MM, ICP_DIST_PAD_MM = 0.5, 0.3 # adaptive correspondence distance: max(0.5, 4 x median + 0.3)
-ICP_INLIER_MM = 0.5                         # "inlier" in the ICP report
+# the registration's sampling and ICP, and the CBCT surfaces it registers to: fusion_registration and fusion_meshes
+# in configs/thresholds.yaml (dental-ct audit of 17.11.2026, P1-11)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -101,25 +93,31 @@ def _rot(w: np.ndarray) -> np.ndarray:
 
 
 def icp_point_to_plane(src: np.ndarray, src_n: np.ndarray | None, tgt: np.ndarray, tgt_n: np.ndarray,
-                       T0: np.ndarray, iters: int = 40, max_dist: float = ICP_COARSE_MM, keep: float = ICP_KEEP_COARSE,
-                       tree: cKDTree | None = None) -> tuple[np.ndarray, dict]:
+                       T0: np.ndarray, iters: int = 40, max_dist: float | None = None, keep: float | None = None,
+                       tree: cKDTree | None = None, params: Params | None = None) -> tuple[np.ndarray, dict]:
+    """Trimmed point-to-plane ICP; ``max_dist`` and ``keep``: the coarse pass's of ``fusion_registration`` unless
+    given."""
+    P = params or load_params()
+    reg = P["fusion_registration"]
+    max_dist = reg["icp_coarse_mm"] if max_dist is None else max_dist
+    keep = reg["keep_coarse"] if keep is None else keep
     tree = tree or cKDTree(tgt)
     T = T0.copy()
     info = {"iterations": 0}
     prev = None
     for it in range(iters):
-        P = apply(T, src)
-        d, idx = tree.query(P)
+        pts = apply(T, src)
+        d, idx = tree.query(pts)
         ok = d < max(max_dist, 1e-3)
         if src_n is not None:
             nP = apply_dir(T, src_n)
-            ok &= (nP * tgt_n[idx]).sum(1) > ICP_NORMAL_COS
+            ok &= (nP * tgt_n[idx]).sum(1) > reg["normal_cos_min"]
         if ok.sum() < 20:  # numeric: fewest points
             break
         thr = np.quantile(d[ok], keep)
         ok &= d <= thr
         q, n = tgt[idx[ok]], tgt_n[idx[ok]]
-        p = P[ok]
+        p = pts[ok]
         r = ((p - q) * n).sum(1)
         A = np.c_[np.cross(p, n), n]
         x = np.linalg.solve(A.T @ A + 1e-6 * np.eye(6), -A.T @ r)
@@ -132,11 +130,11 @@ def icp_point_to_plane(src: np.ndarray, src_n: np.ndarray | None, tgt: np.ndarra
         if prev is not None and abs(prev - rms) < 1e-5 and np.linalg.norm(x) < 1e-5:
             break
         prev = rms
-        max_dist = max(ICP_MIN_DIST_MM, min(max_dist, 4 * float(np.median(d[ok])) + ICP_DIST_PAD_MM))
-    P = apply(T, src)
-    d, _ = tree.query(P)
+        max_dist = max(reg["min_dist_mm"], min(max_dist, 4 * float(np.median(d[ok])) + reg["dist_pad_mm"]))
+    pts = apply(T, src)
+    d, _ = tree.query(pts)
     info.update(median_mm=float(np.median(d)), p95_mm=float(np.percentile(d, 95)),
-                inlier_frac=float(np.mean(d < ICP_INLIER_MM)))
+                inlier_frac=float(np.mean(d < reg["inlier_mm"])))
     return T, info
 
 
@@ -400,8 +398,9 @@ def cbct_teeth(labels: sitk.Image, analysis: dict | None = None, params: Params 
         m = arr == fdi
         if fdi in crowns:
             m = m | crowns[fdi]
-        res = mask_to_mesh(m, labels, smooth_sigma_vox=MESH_SMOOTH_SIGMA_VOX, taubin_iters=MESH_TAUBIN_ITERS,
-                           target_faces=MESH_FACES)
+        fm = P["fusion_meshes"]
+        res = mask_to_mesh(m, labels, smooth_sigma_vox=fm["smooth_sigma_vox"], taubin_iters=fm["taubin_iterations"],
+                           target_faces=fm["faces"], P=P)
         if res is None:
             continue
         V, F = res
@@ -434,7 +433,9 @@ def cbct_teeth(labels: sitk.Image, analysis: dict | None = None, params: Params 
 # Registration
 # ----------------------------------------------------------------------------------------------
 
-def initial_by_fdi(scan: dict, cbct: dict[int, CbctTooth], inlier_mm: float):
+def initial_by_fdi(scan: dict, cbct: dict[int, CbctTooth], inlier_mm: float, params: Params | None = None):
+    P = params or load_params()
+    rank_tol = P["fusion_registration"]["rank_tol_mm"]
     common = sorted(set(scan) & set(cbct))
     if len(common) < 3:  # numeric: fewest points
         return None, {"common_teeth": common, "why": "fewer than 3 teeth numbered in both"}
@@ -448,7 +449,7 @@ def initial_by_fdi(scan: dict, cbct: dict[int, CbctTooth], inlier_mm: float):
         triplets = [triplets[i] for i in rng.choice(len(triplets), 3000, replace=False)]
     for tri in triplets:
         tri = list(tri)
-        if np.linalg.matrix_rank(src[tri] - src[tri].mean(0), tol=RANK_TOL_MM) < 2:  # numeric: matrix rank
+        if np.linalg.matrix_rank(src[tri] - src[tri].mean(0), tol=rank_tol) < 2:  # numeric: matrix rank
             continue
         T = kabsch(src[tri], dst[tri])
         res = np.linalg.norm(apply(T, src) - dst, axis=1)
@@ -469,22 +470,25 @@ def initial_by_fdi(scan: dict, cbct: dict[int, CbctTooth], inlier_mm: float):
 def _register_jaw(scan_j: dict, cbct_j: dict[int, CbctTooth], P: Params, rng) -> tuple:
     """``(T, initial info, icp info)`` of one jaw: RANSAC by FDI number, then the two trimmed ICP passes of all
     scan crowns against the CBCT crown surfaces; ``T`` is None when the numbers give no consistent start."""
-    T0, info0 = initial_by_fdi(scan_j, cbct_j, P["fusion_initial_inlier_mm"])
+    T0, info0 = initial_by_fdi(scan_j, cbct_j, P["fusion_initial_inlier_mm"], params=P)
+    reg = P["fusion_registration"]
     if T0 is None:
         return None, info0, None
     # source: scan crowns; target: CBCT surfaces of the jaw (crown parts first)
     src, src_n = [], []
     for f, (V, F) in scan_j.items():
         N = _vertex_normals(V, F)
-        v, n = _subsample(V, N, SCAN_POINTS_JAW, rng)
+        v, n = _subsample(V, N, reg["scan_points_jaw"], rng)
         src.append(v)
         src_n.append(n)
     src, src_n = np.vstack(src), np.vstack(src_n)
     tgt = np.vstack([t.V[t.crown_sel] if t.crown_sel.sum() > 50 else t.V for t in cbct_j.values()])  # numeric: fewest points
     tgt_n = np.vstack([t.N[t.crown_sel] if t.crown_sel.sum() > 50 else t.N for t in cbct_j.values()])  # numeric: fewest points
     tree = cKDTree(tgt)
-    T, info = icp_point_to_plane(src, src_n, tgt, tgt_n, T0, max_dist=ICP_COARSE_MM, keep=ICP_KEEP_COARSE, tree=tree)
-    T, info = icp_point_to_plane(src, src_n, tgt, tgt_n, T, max_dist=ICP_FINE_MM, keep=ICP_KEEP_FINE, tree=tree)
+    T, info = icp_point_to_plane(src, src_n, tgt, tgt_n, T0, max_dist=reg["icp_coarse_mm"], keep=reg["keep_coarse"],
+                                 tree=tree, params=P)
+    T, info = icp_point_to_plane(src, src_n, tgt, tgt_n, T, max_dist=reg["icp_fine_mm"], keep=reg["keep_fine"],
+                                 tree=tree, params=P)
     return T, info0, info
 
 
@@ -559,6 +563,7 @@ def fuse_jaw(scan: dict, cbct: dict[int, CbctTooth], jaw: str, per_tooth: bool =
     flag_fit = P["fusion_crown_fit_flag_mm"]
     flag_move = P["fusion_moved_flag"]
     vote = P["fusion_numbering_vote"]
+    reg = P["fusion_registration"]
     rng = np.random.default_rng(seed)
     scan_j = {f: v for f, v in scan.items() if L.jaw_of(f) == jaw}
     cbct_j = {f: v for f, v in cbct.items() if L.jaw_of(f) == jaw}
@@ -586,8 +591,9 @@ def fuse_jaw(scan: dict, cbct: dict[int, CbctTooth], jaw: str, per_tooth: bool =
             entry["residual_median_mm"] = round(float(np.median(d)), 3)
             entry["residual_p95_mm"] = round(float(np.percentile(d, 95)), 3)
             if per_tooth:
-                v, n = _subsample(V, N, SCAN_POINTS_TOOTH, rng)
-                Tt, it = icp_point_to_plane(v, n, ct.V, ct.N, T, max_dist=ICP_FINE_MM, keep=ICP_KEEP_FINE, tree=tr)
+                v, n = _subsample(V, N, reg["scan_points_tooth"], rng)
+                Tt, it = icp_point_to_plane(v, n, ct.V, ct.N, T, max_dist=reg["icp_fine_mm"], keep=reg["keep_fine"],
+                                            tree=tr, params=P)
                 dT = Tt @ inverse(T)
                 # motion of the tooth between CBCT and scan, measured at its crown centre
                 c = apply(T, V.mean(0)[None])[0]
@@ -605,7 +611,7 @@ def fuse_jaw(scan: dict, cbct: dict[int, CbctTooth], jaw: str, per_tooth: bool =
         votes = {}
         tr_all = {g: cKDTree(t.V) for g, t in cbct_j.items()}
         for g, trg in tr_all.items():
-            d, _ = trg.query(Ps[:: max(1, len(Ps) // VOTE_POINTS)])
+            d, _ = trg.query(Ps[:: max(1, len(Ps) // reg["vote_points"])])
             votes[g] = float(np.mean(d < vote["distance_mm"]))
         g_best = max(votes, key=votes.get) if votes else None
         entry["cbct_tooth"] = g_best if g_best is not None and votes[g_best] > vote["min_fraction"] else None

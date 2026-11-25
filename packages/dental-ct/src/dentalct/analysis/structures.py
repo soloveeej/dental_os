@@ -23,21 +23,12 @@ from scipy.spatial import cKDTree
 
 from .. import labels as L
 from ..geometry import unit
-from .context import INSIDE, Case
+from .context import Case
 from .frame import JawFrame
 from .status import add_na_reasons, distance, set_limited, set_na, set_verdict
 
-# numerical discretisation (not clinical parameters)
-SEGMENT_HALF_MM = 12.0          # ridge-width probe, each side of the site
-SEGMENT_STEP_MM = 0.05
-SITE_SEARCH_MM = (-6.0, 45.0)   # from above the occlusal plane towards the roots, looking for the crest
-SITE_STEP_MM = 0.1
-DEPTH_MAX_MM = 40.0             # longest column below the crest
-IMPLANT_PROBE_MM = 30.0
-IMPLANT_PROBE_STEP_MM = 0.5
-TAD_SLAB_MM = 0.3               # half-thickness of the root slices compared at each TAD level
-TRANSVERSE_RAY_MM = 25.0
-TRANSVERSE_STEP_MM = 0.05
+# the sampling of sites, columns, probes and rays: structure_sampling in configs/thresholds.yaml (dental-ct audit
+# of 17.11.2026, P1-11)
 
 
 # ----------------------------------------------------------------------------------------------
@@ -205,10 +196,13 @@ def eruption_status(case: Case, teeth: dict[int, dict], frames: dict) -> dict:
 # Implant sites
 # ----------------------------------------------------------------------------------------------
 
-def _bone_segment(case: Case, centre: np.ndarray, d: np.ndarray, half: float = SEGMENT_HALF_MM):
-    r = np.arange(-half, half, SEGMENT_STEP_MM)
+def _bone_segment(case: Case, centre: np.ndarray, d: np.ndarray, half: float | None = None):
+    P = case.P
+    smp = P["structure_sampling"]
+    half = smp["segment_half_mm"] if half is None else half
+    r = np.arange(-half, half, smp["segment_step_mm"])
     pts = centre[None] + r[:, None] * d[None]
-    b = case.sample_mask(L.JAWBONES, pts) >= INSIDE
+    b = case.sample_mask(L.JAWBONES, pts) >= case.inside
     if not b.any():
         return None
     # the bone run closest to the centre
@@ -222,7 +216,7 @@ def _bone_segment(case: Case, centre: np.ndarray, d: np.ndarray, half: float = S
             start = None
     c0 = len(r) // 2
     best = min(runs, key=lambda se: 0 if se[0] <= c0 < se[1] else min(abs(se[0] - c0), abs(se[1] - c0)))
-    return float((best[1] - best[0]) * SEGMENT_STEP_MM), pts[best[0]], pts[best[1] - 1]
+    return float((best[1] - best[0]) * smp["segment_step_mm"]), pts[best[0]], pts[best[1] - 1]
 
 
 def _arch_point(fr: JawFrame, s_rel: float) -> np.ndarray:
@@ -234,6 +228,7 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
     """Sites of missing teeth 1-7: crest, bone height, distance to the canal or the sinus floor, ridge width
     (measurements) and the available implant length with the margin (verdict on the margin)."""
     P = case.P
+    smp = P["structure_sampling"]
     out = []
     implants = case.mask([L.IMPLANT]) if L.IMPLANT in case.present else None
     for jaw in ("upper", "lower"):
@@ -282,15 +277,16 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
                 o = fr.occlusal
                 _, b3, _ = fr.directions(site_top)
                 # crest: from above the plane towards the roots, first bone
-                r = np.arange(SITE_SEARCH_MM[0], SITE_SEARCH_MM[1], SITE_STEP_MM)
+                r = np.arange(smp["site_search_mm"][0], smp["site_search_mm"][1], smp["site_step_mm"])
                 line = site_top[None] - r[:, None] * o[None]
                 bone = case.sample_mask(L.JAWBONES, line)
-                hit = np.where(bone >= INSIDE)[0]
+                hit = np.where(bone >= case.inside)[0]
                 entry = {"fdi": fdi, "site_point": site_top.round(2).tolist(),
                          "mesiodistal_space_mm": None if space_here is None else round(space_here, 1)}
                 if implants is not None:
                     dimp = case.dist_to([L.IMPLANT])
-                    probe = site_top[None] - np.arange(0.0, IMPLANT_PROBE_MM, IMPLANT_PROBE_STEP_MM)[:, None] * o[None]
+                    along = np.arange(0.0, smp["implant_probe_mm"], smp["implant_probe_step_mm"])
+                    probe = site_top[None] - along[:, None] * o[None]
                     if dimp is not None and case.sample(dimp, probe, order=1).min() < P["implant_presence_mm"]:
                         entry["status"] = "implant present"
                         out.append(entry)
@@ -301,9 +297,9 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
                     continue
                 crest = line[hit[0]]
                 entry["crest_point"] = crest.round(2).tolist()
-                depth = np.arange(0.0, DEPTH_MAX_MM, SITE_STEP_MM)
+                depth = np.arange(0.0, smp["depth_max_mm"], smp["site_step_mm"])
                 col = crest[None] - depth[:, None] * o[None]
-                inb = case.sample_mask(L.JAWBONES, col) >= INSIDE
+                inb = case.sample_mask(L.JAWBONES, col) >= case.inside
                 end_bone = int(np.argmin(inb)) if (~inb).any() else len(inb)
                 limit, limit_what, margin_p = depth[min(end_bone, len(depth) - 1)], "end of bone", None
                 missing = None
@@ -375,6 +371,7 @@ def tad_sites(case: Case, teeth: dict[int, dict], pairs: list[tuple[int, int]], 
     """Inter-radicular distance at ``tad_levels_mm`` below the interdental crest (measurements, as measured
     between root voxel centres) and the suitability (verdict)."""
     P = case.P
+    slab = P["structure_sampling"]["tad_slab_half_mm"]
     out = []
     for a, b in pairs:
         if L.position(a) < 2 and L.position(b) < 2:  # numeric: FDI position
@@ -390,8 +387,8 @@ def tad_sites(case: Case, teeth: dict[int, dict], pairs: list[tuple[int, int]], 
         for d in P["tad_levels_mm"]:
             key = f"{d:.0f}"
             q = start - axis * d
-            sa = Pa[np.abs((Pa - q) @ axis) <= TAD_SLAB_MM]
-            sb = Pb[np.abs((Pb - q) @ axis) <= TAD_SLAB_MM]
+            sa = Pa[np.abs((Pa - q) @ axis) <= slab]
+            sb = Pb[np.abs((Pb - q) @ axis) <= slab]
             if len(sa) < 3 or len(sb) < 3:  # numeric: fewest points
                 res["inter_radicular_mm"][key] = None
                 add_na_reasons(res, f"inter_radicular_mm.{key}", "dependency:roots_at_level")
@@ -444,6 +441,7 @@ def _end_of_run(inside: np.ndarray, step: float, max_gap_mm: float) -> int | Non
 
 def transverse(case: Case, teeth: dict[int, dict], frames: dict) -> dict:
     P = case.P
+    smp = P["structure_sampling"]
     out = {}
     for jaw, (fr_r, fr_l) in (("upper", (16, 26)), ("lower", (46, 36))):
         fr = frames.get(jaw)
@@ -462,10 +460,10 @@ def transverse(case: Case, teeth: dict[int, dict], frames: dict) -> dict:
                     break
                 p = np.array(t["apex"]) + np.array(t["axis"]) * (frac * crest)
                 d = unit(fr.left * sgn)
-                r = np.arange(0.0, TRANSVERSE_RAY_MM, TRANSVERSE_STEP_MM)
+                r = np.arange(0.0, smp["transverse_ray_mm"], smp["transverse_step_mm"])
                 ray = p[None] + r[:, None] * d[None]
-                inb = case.sample_mask(L.JAWBONES + tuple(L.PERMANENT_FDI), ray) >= INSIDE
-                last = _end_of_run(inb, TRANSVERSE_STEP_MM, max_gap_mm=P["pdl_gap_max_mm"])
+                inb = case.sample_mask(L.JAWBONES + tuple(L.PERMANENT_FDI), ray) >= case.inside
+                last = _end_of_run(inb, smp["transverse_step_mm"], max_gap_mm=P["pdl_gap_max_mm"])
                 if last is None:
                     break
                 pts.append(ray[last])

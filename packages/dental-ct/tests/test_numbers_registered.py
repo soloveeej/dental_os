@@ -136,7 +136,11 @@ def test_the_moved_numbers_are_parameters():
                  "intensity_standardisation", "intensity_landmarks", "fov_padding", "orientation_enamel_sampling",
                  "training_grid", "training_import", "training_set_vote", "training_split", "prediction_crop",
                  "prediction_memory", "prediction_slabs", "prediction_tiles", "surface_meshes", "evaluation_metrics",
-                 "dicom_volume_series", "volume_sanity_warnings")
+                 "dicom_volume_series", "volume_sanity_warnings",
+                 # the analysis' and the fusion's own sampling (section 8.2, its last rows)
+                 "bone_rays", "bone_cross_section", "bone_profile", "interdental_crest_search", "structure_sampling",
+                 "restoration_detection", "mask_inside_fraction", "tooth_sampling", "fusion_registration",
+                 "fusion_meshes")
     for n in technical:
         assert P.param(n).kind == "technical" and P.param(n).status == "pending", n
     assert {"postprocess_canal_island_min_mm3", "numbering_checks", "orientation_enamel_vote"} <= PROTECTIVE
@@ -145,3 +149,16 @@ def test_the_moved_numbers_are_parameters():
     for name in ("MIN_MM3", "PULP_MIN_MM3", "LOOSE_PULP_MAX_MM3", "TOOTH_PIECE_MIN_MM3", "TYPICAL_MD"):
         assert not hasattr(postprocess, name), name
     assert not hasattr(geometry, "TYPICAL_MD") and not hasattr(geometry, "TYPICAL_VOLUME")
+    from dentalct import fusion
+    from dentalct.analysis import bone, context, findings, structures, teeth
+
+    gone = {bone: ("RAY_STEP", "RAY_LEN", "SLAB_MM", "GRID_MM", "MIN_LEVEL_ABOVE_APEX_MM", "PROFILE_STEP_MM",
+                   "CONTACT_WALK_MM", "PAIR_PAD_MM"),
+            structures: ("SEGMENT_HALF_MM", "SITE_SEARCH_MM", "DEPTH_MAX_MM", "IMPLANT_PROBE_MM", "TAD_SLAB_MM",
+                         "TRANSVERSE_RAY_MM"),
+            teeth: ("PROFILE_STEP_MM", "CROWN_PAD_MM", "SURFACE_PAD_MM", "PAIR_PAD_MM", "RATIO_MIN_ROOT_MM"),
+            context: ("INSIDE",), findings: ("RING_ITER", "CORE_EROSION", "BOX_PAD_MM"),
+            fusion: ("ICP_COARSE_MM", "ICP_KEEP_FINE", "SCAN_POINTS_JAW", "MESH_FACES", "VOTE_POINTS", "RANK_TOL_MM",
+                     "ICP_NORMAL_COS", "ICP_INLIER_MM")}
+    for mod, names in gone.items():
+        assert not [n for n in names if hasattr(mod, n)], mod.__name__

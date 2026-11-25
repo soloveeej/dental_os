@@ -555,7 +555,7 @@ def _fake_model(ph, monkeypatch):
         index_to_value = np.array(sorted({int(v) for v in np.unique(sitk.GetArrayFromImage(ph.labels))}),
                                   dtype=np.uint8)
 
-    def fake_segment(img, model, roi=True, log=print):
+    def fake_segment(img, model, roi=True, log=print, P=None):
         info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": "ab" * 32,
                 "device": "cpu", "input": image_info(img), "warnings": [],
                 "present": [int(v) for v in FakeModel.index_to_value if v]}

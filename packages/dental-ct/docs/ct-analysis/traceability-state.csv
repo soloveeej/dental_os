@@ -1,0 +1,347 @@
+id,kind,release,title,tests,code,state
+BT-01,breakage,,Блок змінного прикусу (3.6),,,none
+BT-02,breakage,,Блок експорту при змінному прикусі,,,none
+BT-03,breakage,,Анатомічна перевірка орієнтації,,,none
+BT-04,breakage,,Блок сторони при `unconfirmed`,,,none
+BT-05,breakage,,Дзеркалення з обміном міток,,,none
+BT-06,breakage,,Тест ліво-право експорту,,,none
+BT-07,breakage,,Підписи R/L і шкала,,,none
+BT-08,breakage,,Зріз-доказ із R/L,,,none
+BT-09,breakage,,Перевірка кроку й геометрії,,,none
+BT-10,breakage,,Шкала інтенсивності,,,none
+BT-100,breakage,,Рекомендації лише у формі «розгляньте…»,,,none
+BT-101,breakage,,Повтори прапорців об'єднано,,,none
+BT-102,breakage,,Файл для планувальника несе ID дослідження й хеш,,,none
+BT-103,breakage,,Карта товщини не показує 0 нижче межі роздільності,,,none
+BT-104,breakage,,Клінічні числа — лише в конфігах із джерелами,,,none
+BT-105,breakage,,Go і Co завжди зі стороною,,,none
+BT-106,breakage,,Площина відліку — з достатньої кількості зубів однієї щелепи з обох боків,,,none
+BT-107,breakage,,Невизначеність орієнтирів,,,none
+BT-108,breakage,,Числа v0 — у `thresholds.yaml`,tests/test_v0_fixes.py::test_no_unregistered_numbers_in_the_analysis_code; tests/test_v0_fixes.py::test_the_v0_numbers_are_gone_from_their_functions,,test
+BT-109,breakage,,Міграції схем із тестом сумісності,,,none
+BT-11,breakage,,Збіг пацієнта й ID дослідження,,,none
+BT-110,breakage,,Сигнали постринкового спостереження,,,none
+BT-111,breakage,,Товщина піднебіння враховує різцевий канал,,,none
+BT-112,breakage,,Плагіни рахують геометрію лише спільним ядром,,,none
+BT-113,breakage,,Дозові метадані в паспорті,,,none
+BT-114,breakage,,Структура звіту,,,none
+BT-115,breakage,,Панорама — лише для навігації,,,none
+BT-116,breakage,,Доступ до клінічного режиму — після навчання,,,none
+BT-117,breakage,,SBOM у кожному випуску,,,none
+BT-118,breakage,,Видалення за ID дослідження,,,none
+BT-119,breakage,,"Постобробка маски (острівці, нумерація)",,,none
+BT-12,breakage,,Походження кожного виходу,,,none
+BT-120,breakage,,Ймовірності класів біля межі зберігаються,,,none
+BT-121,breakage,,Під'язикова й підщелепна ямки,,,none
+BT-122,breakage,,Прапорці детермінованого режиму записано й увімкнено,,,none
+BT-123,breakage,,«Межу ще не обчислено»: одне попередження на план,,,none
+BT-124,breakage,,«Невідомо»: без автоматичного руху до рішення лікаря,,,none
+BT-125,breakage,,Файл для планувальника — лише після повного перегляду об'єму,,,none
+BT-126,breakage,,Позначка «Об'єм не переглянуто повністю»,,,none
+BT-127,breakage,,Реєстр протоколів веде не лікар-користувач,,,none
+BT-128,breakage,,SEG і KOS — у PACS лише після підпису,,,none
+BT-129,breakage,,Без прапорців детермінованого режиму клінічний експорт блокується,,,none
+BT-13,breakage,,Сторож завантаження RunPod,,,none
+BT-14,breakage,,Профіль PS3.15 Annex E,tests/test_anonymize.py::<module>; tests/test_anonymize.py::test_phi_audit_every_attribute_of_table_e1_1,,test
+BT-15,breakage,,Defacing перед передачею,tests/test_deface.py::test_guard_refuses_the_anonymiser_s_folder_before_defacing; tests/test_deface.py::test_guard_refuses_whatever_is_not_a_defaced_volume,,test
+BT-16,breakage,,Правила потоків даних,,,none
+BT-17,breakage,,Вшитий текст,,,none
+BT-18,breakage,,Метал біля каналу → `limited`,,,none
+BT-19,breakage,,Нижче межі роздільності — «не визначено»,tests/test_v0_fixes.py::test_root_distance_is_as_measured,,test
+BT-20,breakage,,Відлік від коронального краю,,,none
+BT-21,breakage,,Зона «не оцінено» ментального отвору,,,none
+BT-22,breakage,,Дегісценція — лише «підозра»,,,none
+BT-23,breakage,,"Тонка кістка без прапорця «< 0,5 мм»",,,none
+BT-24,breakage,,Поширення статусів,,,none
+BT-25,breakage,,Статус і причина кожного значення,,,none
+BT-26,breakage,,Запасний ЕЦМ → `limited`,,,none
+BT-27,breakage,,Позначка запасного ЕЦМ у STL-маніфесті,,,none
+BT-28,breakage,,Межі лише затверджені й перевірені,,,none
+BT-29,breakage,,`research` не йде в планувальник,,,none
+BT-30,breakage,,`envelope_mm` вимкнено до затвердження,,,none
+BT-31,breakage,,Інтервал для кожного клінічного значення,,,none
+BT-32,breakage,,Експериментальні ознаки лише в `research`,,,none
+BT-33,breakage,,Калібрована ймовірність знахідки моделі,,,none
+BT-34,breakage,,Тексти «не оцінено: патологія» й «система не шукає випадкових знахідок»,,,none
+BT-35,breakage,,Референси з джерелом і за віком,,,none
+BT-36,breakage,,Утримання від висновку,,,none
+BT-37,breakage,,Детектор металу,,,none
+BT-38,breakage,,Таблиця «задача → крок вокселя»,,,none
+BT-39,breakage,,Рішення QA-брами,,,none
+BT-40,breakage,,Підпис лише після перевірки,,,none
+BT-41,breakage,,Журнал із хеш-ланцюгом,,,none
+BT-42,breakage,,Щільність не звітується,,,none
+BT-43,breakage,,Розпізнавання МСКТ,,,none
+BT-44,breakage,,Профіль апарата,,,none
+BT-45,breakage,,Ознаки ризику дихальних шляхів лише після затвердження,,,none
+BT-46,breakage,,Випадкові знахідки вимкнено в клінічному режимі (пошук — лише `research`),,,none
+BT-47,breakage,,Позначка «2D-класифікація»,,,none
+BT-48,breakage,,Корінь біля дна пазухи — «можливий контакт»,,,none
+BT-49,breakage,,Язикове піднутрення й тонка кортикальна пластинка,,,none
+BT-50,breakage,,Немає маршруту відправки пацієнту,,,none
+BT-51,breakage,,Параметри зі статусом,,,none
+BT-52,breakage,,Етап поздовжнього аналізу пропущено у v1,,,none
+BT-53,breakage,,Детермінізм CPU,,,none
+BT-54,breakage,,Реєстр моделей,,,none
+BT-55,breakage,,Перевірка цілісності перед запуском,,,none
+BT-56,breakage,,Резервні копії,,,none
+BT-57,breakage,,Контроль злиття,,,none
+BT-58,breakage,,Дедуплікація й поділ за пацієнтом,,,none
+BT-59,breakage,,Інтервал між сканом і КПКТ,,,none
+BT-60,breakage,,«Прийняти всі» без критичних елементів,,,none
+BT-61,breakage,,Позначка й смуга невизначеності маски каналу,,,none
+BT-62,breakage,,Доступна довжина лише із затвердженим запасом,,,none
+BT-63,breakage,,Каталог текстів обома мовами,,,none
+BT-64,breakage,,Журнали без PHI,,,none
+BT-65,breakage,,Автентифікація перед Orthanc і DICOMweb,,,none
+BT-66,breakage,,Переідентифікування лише ролями,,,none
+BT-67,breakage,,Роль для режиму `research`,,,none
+BT-68,breakage,,Відкликання версії,,,none
+BT-69,breakage,,Підтвердження перегляду всього об'єму перед підписом,,,none
+BT-70,breakage,,Текст про опромінення в кожному звіті,,,none
+BT-71,breakage,,Клінічне питання не підставляється,,,none
+BT-72,breakage,,Каталог не радить повторного знімка,,,none
+BT-73,breakage,,Статус скидається після перерахунку й видний в API та файлі для планувальника,,,none
+BT-74,breakage,,Жодних вердиктів «безпечно»,,,none
+BT-75,breakage,,Поза полем зору — «не оцінено»,,,none
+BT-76,breakage,,"Вимір із системою відліку, кроком вокселя й полем зору, без пікселів",,,none
+BT-77,breakage,,Детермінований режим GPU,,,none
+BT-78,breakage,,Зміна номера зуба лише з підтвердженням,,,none
+BT-79,breakage,,Нумерація при постійному прикусі з відсутніми зубами,,,none
+BT-80,breakage,,Перенесені значення v0 — `limited` з `migrated_from_v0`,,,none
+BT-81,breakage,,"FrameOfReferenceUID у SEG і SR — той самий, що у вхідного тому",,,none
+BT-82,breakage,,Ревалідація — умова клінічного запуску,,,none
+BT-83,breakage,,Цілісність серії,,,none
+BT-84,breakage,,Перерахунок залежних вимірів після правки,,,none
+BT-85,breakage,,Неперевірений DICOM SR — UNVERIFIED,,,none
+BT-86,breakage,,Ліміти й ізоляція імпорту,,,none
+BT-87,breakage,,Узгоджений зсув дат між модулями,,,none
+BT-88,breakage,,Формат чисел не залежить від локалі системи,,,none
+BT-89,breakage,,Накладання маски й вимірів у переглядачі збігається із зображенням,,,none
+BT-90,breakage,,Тонка кістка (`below_resolution`): блок до явного зняття,,,none
+BT-91,breakage,,`research` для ID клініки — лише в межах чинного протоколу з реєстру,,,none
+BT-92,breakage,,Підпис лише після повного перегляду об'єму,,,none
+BT-93,breakage,,Позначка «судини не оцінюються» на перерізах ділянки імплантації,,,none
+BT-94,breakage,,Сегмент каналу в SEG — з позначкою «not for surgical guide design»; поверхня каналу не експортується,tests/test_audit_17_11_outputs.py::test_every_output_of_a_run_says_what_v0_is_and_no_canal_gets_a_surface; tests/test_audit_17_11_outputs.py::test_no_canal_class_gets_a_surface,,test
+BT-95,breakage,,Банер «застаріла версія» на не останній версії звіту,,,none
+BT-96,breakage,,Поріг дихальних шляхів явний і на нормалізованій шкалі,,,none
+BT-97,breakage,,Стан під час зйомки записано,,,none
+BT-98,breakage,,Приватні таблиці ID не потрапляють у теку передачі,,,none
+BT-99,breakage,,Значущість без діагнозу,,,none
+H01,hazard,,Пропуск або зміщення нижньощелепного каналу,,src/dentalct/analysis/findings.py; src/dentalct/analysis/structures.py; src/dentalct/mesh.py,code
+H02,hazard,,Пропуск ментального отвору чи передньої петлі,,,none
+H03,hazard,,"Хибний номер зуба, зокрема в тимчасовому і змінному прикусі",,,none
+H04,hazard,,"Дзеркальне ліво-право, зокрема при експорті",,,none
+H05,hazard,,"Помилка масштабу: крок вокселя, RescaleSlope, анізотропія",,,none
+H06,hazard,,Змішування пацієнтів або досліджень,,,none
+H07,hazard,,Вимір із попереднього знімка в поточному звіті,,,none
+H08,hazard,,Хибна «зміна» через збій реєстрації,,,none
+H09,hazard,,"Псевдо-HU, прочитане як HU",,,none
+H10,hazard,,Хибна дегісценція або «0 мм кістки» нижче межі роздільності,,,none
+H11,hazard,,"Патологія поза класами моделі, якої мовчки «немає»",,src/dentalct/analysis/pipeline.py,code
+H12,hazard,,Хибні межі переміщень для планувальника елайнерів,,,none
+H13,hazard,,Хибна «норма» для дитини,,,none
+H14,hazard,,Впевнений висновок на знімку низької якості,,,none
+H15,hazard,,Автоматизаційне упередження лікаря й втома від попереджень,,,none
+H16,hazard,,Оновлення моделі без ревалідації,,,none
+H17,hazard,,Пропуск інших судинно-нервових структур,,,none
+H18,hazard,,Хибне відношення кореня чи імпланта до пазухи або носової порожнини,,,none
+H19,hazard,,Хибна оцінка дихальних шляхів,,,none
+H20,hazard,,Хибне трактування випадкової знахідки поза стоматологією,,,none
+H21,hazard,,"Хибна класифікація: неоднозначне визначення, 2D-метод на 3D, інша площина",,,none
+H22,hazard,,"Вимір від підставленого орієнтира, поданий як справжній",,,none
+H23,hazard,,Знімок поза навчальними даними без позначки,,,none
+H24,hazard,,Витік або переідентифікування даних пацієнта,,,none
+H25,hazard,,"Несанкціонована зміна моделей, порогів, результатів чи журналу",,,none
+H26,hazard,,Недоступність або збій системи,,,none
+H27,hazard,,Висновок потрапляє до пацієнта без перевірки лікарем,,,none
+H28,hazard,,"Поріг, норма чи референс без джерела або без затвердження",,,none
+H29,hazard,,Значення без каліброваної невизначеності або з хибно вузьким інтервалом,,,none
+H30,hazard,,Невідтворюваний результат,,,none
+H31,hazard,,Вихід режиму `research` використано клінічно,,,none
+H32,hazard,,"Хибне трактування позначок, інтервалів, статусів чи мови звіту",,,none
+H33,hazard,,Використання поза призначенням,,src/dentalct/mesh.py,code
+H34,hazard,,Стимул до необґрунтованого опромінення,,,none
+H35,hazard,,Хибне злиття скану IOS і КПКТ,,,none
+H36,hazard,,Оцінка якості моделі не відповідає реальній роботі,,,none
+R-AIR-01,requirement,v1,Об'єм із явним порогом,,src/dentalct/analysis/structures.py,code
+R-AIR-02,requirement,v1,Найменший переріз,,,none
+R-AIR-03,requirement,v1,Ознаки ризику — лише після затвердження,,,none
+R-AIR-04,requirement,v1,Стан під час зйомки,,,none
+R-ANON-01,requirement,v1,Знеособлення за PS3.15 Annex E,tests/test_anonymize.py::test_phi_audit_every_attribute_of_table_e1_1; tests/test_anonymize.py::test_phi_audit_keeps_only_sex_age_and_intervals; tests/test_numbers_registered.py::<module>,src/dentalct/anonymize.py; src/dentalct/qa/dentition.py; src/dentalct/volmeta.py,test
+R-ANON-02,requirement,v1,Defacing перед будь-якою передачею,tests/test_data_transfer_texts.py::<module>; tests/test_deface.py::<module>; tests/test_deface.py::test_guard_refuses_the_anonymiser_s_folder_before_defacing,src/dentalct/anonymize.py; src/dentalct/cli.py; src/dentalct/deface.py; src/dentalct/predict.py; src/dentalct/volmeta.py,test
+R-ANON-03,requirement,v1,Вшитий текст,,src/dentalct/deface.py,code
+R-ANON-04,requirement,v1,Таблиця ID,,src/dentalct/deface.py,code
+R-ANON-05,requirement,v2,Знеособлення й defacing у браузері,,,none
+R-ANON-06,requirement,v1,Правила потоків даних,tests/test_data_transfer_texts.py::<module>,src/dentalct/anonymize.py,test
+R-ANON-07,requirement,v1,Узгоджений зсув дат між модулями,tests/test_anchor.py::<module>; tests/test_anonymize.py::test_a_later_export_of_the_same_case_never_overwrites_an_earlier_study; tests/test_anonymize.py::test_days_count_from_the_anchor_set_by_the_first_registered_study; tests/test_deface.py::test_guard_refuses_whatever_is_not_a_defaced_volume; tests/test_deface.py::test_guard_takes_negative_days_and_checks_the_age_status,src/dentalct/anchor.py; src/dentalct/anonymize.py; src/dentalct/cli.py; src/dentalct/deface.py; src/dentalct/migrate.py; src/dentalct/volmeta.py,test
+R-END-01,requirement,v1,Пульпа й ендолікування — описово,,,none
+R-EXP-01,requirement,v1,JSON v3 зі схемою,,,none
+R-EXP-02,requirement,v1,DICOM Segmentation,,,none
+R-EXP-03,requirement,v1,DICOM SR TID 1500 і ключові зображення,,,none
+R-EXP-04,requirement,v1,Поверхні STL і PLY,,,none
+R-EXP-05,requirement,v2,Surface Segmentation,,,none
+R-EXP-06,requirement,v2,"DIMSE, DICOMweb і FHIR",,,none
+R-EXP-07,requirement,v1,Міграція виходів v0,,,none
+R-EXP-08,requirement,v1,DICOM Conformance Statement для v1,,,none
+R-EXP-09,requirement,v1,"Статус перевірки в DICOM SR, SEG і KOS",,,none
+R-FND-01,requirement,v1,Рівень довіри й обмеження,,,none
+R-FND-02,requirement,v1,Значущість без діагнозу,,,none
+R-FND-03,requirement,v1,Зрізи-докази,,,none
+R-FND-04,requirement,v1,Рекомендації — лише «розгляньте…»,,,none
+R-FND-05,requirement,v1,Захист від втоми від попереджень,,,none
+R-FND-06,requirement,v1,Невизначеність знахідок,,,none
+R-FUS-01,requirement,v1,Злиття IOS + КПКТ,tests/test_audit_17_11.py::<module>; tests/test_dentition.py::test_renumbering_from_the_scan_is_checked_before_anything_is_written; tests/test_fusion.py::test_numbering_from_scan,src/dentalct/cli.py; src/dentalct/fusion.py; src/dentalct/report.py,test
+R-FUS-02,requirement,v1,Межа коронки й кореня,tests/test_fusion.py::test_fusion_recovers_transform,src/dentalct/fusion.py,test
+R-FUS-03,requirement,v1,Експорт у планувальник v2,,,none
+R-FUS-04,requirement,v1,Межі переміщень — лише затверджені й перевірені,,src/dentalct/analysis/bone.py,code
+R-FUS-05,requirement,v1,Тест ліво-право для кожного експорту,,,none
+R-FUS-06,requirement,v1,Блок експорту при змінному прикусі,tests/test_dentition.py::<module>; tests/test_dentition.py::test_block_leaves_no_tooth_number_anywhere; tests/test_dentition.py::test_fusion_refuses_under_the_block,src/dentalct/analysis/pipeline.py; src/dentalct/cli.py; src/dentalct/fusion.py,test
+R-FUS-07,requirement,дослідж.,Злиття з фото й обличчям,,,none
+R-FUS-08,requirement,v1,Вихід режиму `research` не йде в планувальник пацієнта,tests/test_v0_fixes.py::test_run_path_keeps_the_model_hash,src/dentalct/cli.py,test
+R-FUS-09,requirement,v1,Кісткова оболонка й карта товщини,,,none
+R-FUS-10,requirement,v1,Інтервал між сканом і КПКТ,,,none
+R-FUS-11,requirement,v1,Контракт із планувальником,,,none
+R-GEN-01,requirement,v1,Одиниці й системи відліку,,,none
+R-GEN-02,requirement,v1,Статус кожного значення,,,none
+R-GEN-03,requirement,v1,Параметри зі статусом,tests/test_v0_fixes.py::<module>,src/dentalct/params.py,test
+R-GEN-04,requirement,v1,Детермінізм CPU-частини,,,none
+R-GEN-05,requirement,v1,Детермінізм GPU-сегментації й узгодженість CPU ↔ GPU,,,none
+R-GEN-06,requirement,v1,Походження кожного виходу,tests/test_v0_fixes.py::<module>; tests/test_v0_fixes.py::test_export_refuses_without_provenance,src/dentalct/analysis/pipeline.py; src/dentalct/cli.py; src/dentalct/nnunet/model.py; src/dentalct/params.py; src/dentalct/provenance.py,test
+R-GEN-07,requirement,v1,Контракти етапів конвеєра,,,none
+R-GEN-08,requirement,v1,Дві мови з одного каталогу,,src/dentalct/params.py,code
+R-GEN-09,requirement,v1,Клінічне — у конфігах із джерелами,,,none
+R-GEN-10,requirement,v1,Режим «дослідження»,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/pipeline.py,test
+R-IMP-01,requirement,v1,Ділянки імплантації,,,none
+R-IMP-02,requirement,v1,Висота й ширина гребеня,,,none
+R-IMP-03,requirement,v1,Відстані до структур,,,none
+R-IMP-04,requirement,v1,Доступна довжина імпланта,,,none
+R-IMP-05,requirement,v1,Язикове піднутрення й кортикал,,,none
+R-IMP-06,requirement,v1,Наявні імплантати й опорні зуби,,,none
+R-LMK-01,requirement,v1,ЕЦМ по поверхнях і запасний ЕЦМ,,src/dentalct/analysis/teeth.py,code
+R-LMK-02,requirement,v1,Гребінь по поверхнях,,,none
+R-LMK-03,requirement,v1,Верхівки й осі зубів,,,none
+R-LMK-04,requirement,v1,Контактні пункти,,,none
+R-LMK-05,requirement,v1,Горбки й ріжучі краї,,,none
+R-LMK-06,requirement,v1,Центр опору як оцінка,,,none
+R-LMK-07,requirement,v1,Go і Co для `dental-ceph`,,,none
+R-LMK-08,requirement,v1,Площини відліку,,,none
+R-LMK-09,requirement,v1,Невизначеність орієнтирів,,,none
+R-MEAS-01,requirement,v1,Реєстр визначень вимірів,,,none
+R-MEAS-02,requirement,v1,Нижче межі роздільності — «не визначено»,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/bone.py; src/dentalct/analysis/context.py; src/dentalct/analysis/status.py; src/dentalct/cli.py,test
+R-MEAS-03,requirement,v1,Інтервал для кожного виміру,,src/dentalct/provenance.py,code
+R-MEAS-04,requirement,v1,Референси,,,none
+R-MEAS-05,requirement,v1,Друга незалежна реалізація формул,,,none
+R-MEAS-06,requirement,v1,Метаморфічні тести,tests/test_metamorphic.py::<module>,,test
+R-MEAS-07,requirement,v1,Геометрична точність на фантомі,,,none
+R-MEAS-08,requirement,v1,Поширення статусів,,,none
+R-MEAS-09,requirement,v1,Виміри без вердиктів,,,none
+R-MIG-01,requirement,v1,Вимкнути `envelope_mm` до затвердження,tests/test_fusion.py::test_fusion_recovers_transform; tests/test_v0_fixes.py::<module>,src/dentalct/analysis/bone.py; src/dentalct/analysis/pipeline.py; src/dentalct/analysis/status.py; src/dentalct/fusion.py,test
+R-MIG-02,requirement,v1,Запасний ЕЦМ → «не визначено»,tests/test_fusion.py::test_fusion_recovers_transform; tests/test_v0_fixes.py::<module>; tests/test_v0_fixes.py::test_pell_gregory_needs_the_enamel_cej_of_the_second_molar,src/dentalct/analysis/pipeline.py; src/dentalct/analysis/teeth.py; src/dentalct/fusion.py,test
+R-MIG-03,requirement,v1,"Тонка кістка й прапорець «< 0,5 мм»",tests/test_analysis.py::test_dehiscence_only_where_built; tests/test_v0_fixes.py::<module>,src/dentalct/analysis/bone.py,test
+R-MIG-04,requirement,v1,Експериментальні ознаки — лише в режимі `research`,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/findings.py; src/dentalct/analysis/pipeline.py,test
+R-MIG-05,requirement,v1,Блок змінного прикусу,tests/test_dentition.py::<module>,src/dentalct/qa/dentition.py,test
+R-MIG-06,requirement,v1,Перевірка орієнтації клінічних знімків,tests/test_orientation.py::<module>,src/dentalct/qa/orientation.py,test
+R-MIG-07,requirement,v1,Defacing і опції PS3.15,,,none
+R-MIG-08,requirement,v1,`schema_version` і походження,tests/test_v0_fixes.py::<module>,src/dentalct/ids.py; src/dentalct/provenance.py,test
+R-MIG-09,requirement,v1,Числа v0 — у `thresholds.yaml`,tests/test_v0_fixes.py::<module>; tests/test_v0_fixes.py::test_no_unregistered_numbers_in_the_analysis_code,src/dentalct/params.py,test
+R-MIG-10,requirement,v1,"Звіт: R/L, масштаб, «не оцінено», статуси",tests/test_v0_fixes.py::<module>,src/dentalct/report.py,test
+R-MIG-11,requirement,v1,Дихальні шляхи: прапорець і поріг,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/structures.py,test
+R-MIG-12,requirement,v1,Відстані v0: без обрізання до нуля й віднімання вокселя,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/structures.py; src/dentalct/analysis/teeth.py,test
+R-OPS-01,requirement,v1,Час і пам'ять,,,none
+R-OPS-02,requirement,v1,Реєстр моделей,,,none
+R-OPS-03,requirement,v1,Міграції схем,,,none
+R-OPS-04,requirement,v1,Моніторинг і дрейф,tests/test_anonymize.py::test_console_and_outputs_name_no_case,,test
+R-OPS-05,requirement,v1,Керований план змін моделей,,,none
+R-OPS-06,requirement,v1,Резервні копії й відновлення,,,none
+R-OPS-07,requirement,v1,Сигнали для постринкового спостереження,,,none
+R-OPS-08,requirement,v1,Відкликання версії,,,none
+R-ORT-01,requirement,v1,"Довжини, кути й паралельність",,,none
+R-ORT-02,requirement,v1,Корені в кістці,,,none
+R-ORT-03,requirement,v1,Близькість коренів і мінігвинти,,,none
+R-ORT-04,requirement,v1,Товщина піднебіння для TAD і MARPE,,,none
+R-ORT-05,requirement,v1,Ретеновані ікла,,,none
+R-ORT-06,requirement,v1,Інтерфейс до `dental-ceph`,,,none
+R-PER-01,requirement,v1,Рівень кістки й RBL по поверхнях,,,none
+R-PER-02,requirement,v1,Дегісценції й фенестрації — лише «підозра»,,,none
+R-PER-03,requirement,v1,«Чорний трикутник»,,,none
+R-PLG-01,requirement,v1,Контракт плагіна,,,none
+R-PLG-02,requirement,v1,Спільне ядро геометрії,,,none
+R-QA-01,requirement,v1,Формати й цілісність серії,,src/dentalct/report.py,code
+R-QA-02,requirement,v1,Геометрія,,,none
+R-QA-03,requirement,v1,Інтенсивність,,,none
+R-QA-04,requirement,v1,Анатомічна перевірка орієнтації кожного клінічного знімка,tests/test_dentition.py::_write_input; tests/test_orientation.py::<module>; tests/test_orientation.py::test_anatomy_finds_a_flipped_header_on_every_axis; tests/test_orientation.py::test_unconfirmed_orientation_leaves_no_number_and_no_side; tests/test_v0_fixes.py::test_run_path_keeps_the_model_hash,src/dentalct/analysis/pipeline.py; src/dentalct/cli.py; src/dentalct/labels.py; src/dentalct/predict.py; src/dentalct/qa/__init__.py; src/dentalct/qa/dentition.py; src/dentalct/qa/orientation.py; src/dentalct/report.py; src/dentalct/synthetic.py; src/dentalct/volmeta.py,test
+R-QA-05,requirement,v1,Металеві артефакти,,,none
+R-QA-06,requirement,v1,Обрізане поле й покриття задачі,,,none
+R-QA-07,requirement,v1,Таблиця «задача → крок вокселя й поле зору»,,,none
+R-QA-08,requirement,v1,Тип прикусу й блок за правилом 3.6,tests/test_dentition.py::<module>; tests/test_dentition.py::assert_no_tooth_number; tests/test_dentition.py::test_block_leaves_no_tooth_number_anywhere,src/dentalct/analysis/pipeline.py; src/dentalct/labels.py; src/dentalct/predict.py; src/dentalct/qa/dentition.py; src/dentalct/report.py,test
+R-QA-09,requirement,v1,Збіг пацієнта й ID дослідження,,,none
+R-QA-10,requirement,v1,Показання й анамнез,,,none
+R-QA-11,requirement,v1,Дозові метадані,,,none
+R-QA-12,requirement,v1,Нормалізація за профілем апарата,,,none
+R-QA-13,requirement,v1,МСКТ,,,none
+R-QA-14,requirement,v1,Рішення QA-брами,,,none
+R-QA-15,requirement,v1,Поза розподілом: утримання від висновку,,src/dentalct/provenance.py,code
+R-QA-16,requirement,v1,Щільність і HU з КПКТ не звітуються,tests/test_v0_fixes.py::test_no_grey_values_are_reported,src/dentalct/analysis/findings.py; src/dentalct/analysis/pipeline.py; src/dentalct/analysis/teeth.py,test
+R-RAD-01,requirement,v1,Описовий інвентар,,,none
+R-RAD-02,requirement,v1,Явне «не оцінено: патологія»,,,none
+R-RAD-03,requirement,дослідж.,Випадкові знахідки поза стоматологією,,,none
+R-RAD-04,requirement,v1,Клінічний режим без пошуку випадкових знахідок,,,none
+R-REP-01,requirement,v1,Структура звіту,,,none
+R-REP-02,requirement,v1,Паспорт дослідження,,,none
+R-REP-03,requirement,v1,Таблиці вимірів,,,none
+R-REP-04,requirement,v1,Розділ «не оцінено»,tests/test_v0_fixes.py::test_report_has_sides_scale_statuses_and_versions,src/dentalct/report.py,test
+R-REP-05,requirement,v1,"Версії, статуси й підпис",tests/test_v0_fixes.py::test_report_has_sides_scale_statuses_and_versions,src/dentalct/report.py,test
+R-REP-06,requirement,v1,Підписи R/L і масштаб,tests/test_v0_fixes.py::test_report_has_sides_scale_statuses_and_versions,src/dentalct/report.py,test
+R-REP-07,requirement,v1,Без автоматичної відправки пацієнту,,,none
+R-REP-08,requirement,v1,Що показує звіт для кожного рядка Tier 1,,,none
+R-REP-09,requirement,v1,Межі застосування у звіті,,,none
+R-REP-10,requirement,v1,Формулювання для дітей і межі звіту,,,none
+R-REP-11,requirement,v1,Текст про опромінення,,,none
+R-REV-01,requirement,v1,Статуси перевірки,,,none
+R-REV-02,requirement,v1,Правки з перерахунком,,,none
+R-REV-03,requirement,v1,Журнал дій,,src/dentalct/qa/orientation.py,code
+R-REV-04,requirement,v1,Підтвердження зміни номера зуба,tests/test_audit_17_11.py::<module>; tests/test_fusion.py::test_numbering_from_scan,src/dentalct/cli.py; src/dentalct/fusion.py; src/dentalct/report.py,test
+R-REV-05,requirement,v1,Переглядач,,,none
+R-REV-06,requirement,v1,Час перевірки — метрика,,,none
+R-REV-07,requirement,v2,Попередження про розбіжність із попереднім знімком,,,none
+R-REV-08,requirement,v1,Панорамна реконструкція — лише для навігації,,,none
+R-REV-09,requirement,v1,Підпис лише після перевірки,,,none
+R-REV-10,requirement,v1,«Прийняти всі» не охоплює критичних елементів,,,none
+R-REV-11,requirement,v1,Навчання перед доступом до клінічного режиму,,,none
+R-REV-12,requirement,v1,Відстеження перегляду об'єму,,src/dentalct/provenance.py; src/dentalct/report.py,code
+R-SEC-01,requirement,v1,Профіль А: on-prem у клініці,,,none
+R-SEC-02,requirement,v2,Профіль Б: сервер у ЄС,,,none
+R-SEC-03,requirement,v2,Ваги не публікуються,,,none
+R-SEC-04,requirement,v1,"Шифрування, ролі й журнал доступу",,,none
+R-SEC-05,requirement,v1,SBOM і вразливості,,,none
+R-SEC-06,requirement,v1,RunPod і машини розробників,tests/test_data_transfer_texts.py::<module>,,test
+R-SEC-07,requirement,v1,Зберігання й видалення,,,none
+R-SEC-08,requirement,v1,Контрольоване переідентифікування в клініці,,,none
+R-SEC-09,requirement,v1,Перевірка цілісності перед запуском,,,none
+R-SEC-10,requirement,v1,Ролі для клінічних виходів і режиму `research`,,,none
+R-SEC-11,requirement,v1,Безпечний прийом файлів,,,none
+R-SEG-01,requirement,v1,Продуктова модель і класи,,,none
+R-SEG-02,requirement,v1,Слабкі й дрібні класи,,,none
+R-SEG-03,requirement,v1,Дзеркалення лише з обміном сторін,,,none
+R-SEG-04,requirement,v1,Нумерація зубів,,,none
+R-SEG-05,requirement,v1,Зона «не оцінено» для ментального отвору,,,none
+R-SEG-06,requirement,v1,Постобробка,,,none
+R-SEG-07,requirement,v1,Невизначеність меж,,,none
+R-SEG-08,requirement,v1,Ділянки щелеп,,,none
+R-SEG-09,requirement,v1,Під'язикова й підщелепна ямки,,,none
+R-SEG-10,requirement,v1,Позначка «на Sirona не валідовано»,,src/dentalct/provenance.py; src/dentalct/report.py,code
+R-SEG-11,requirement,v2,Модель на нативному кроці для малих полів,,,none
+R-SEG-12,requirement,v1,Нижньощелепний канал: невизначеність і обмеження,,,none
+R-SEG-13,requirement,v1,Маска каналу: статус і невизначеність у переглядачі,tests/test_audit_17_11_outputs.py::<module>; tests/test_audit_17_11_outputs.py::test_no_canal_class_gets_a_surface; tests/test_orientation.py::test_unconfirmed_orientation_leaves_no_number_and_no_side,src/dentalct/cli.py; src/dentalct/mesh.py,test
+R-SUR-01,requirement,v1,Треті моляри: класифікації,,,none
+R-SUR-02,requirement,v1,Третій моляр і канал,,,none
+R-SUR-03,requirement,v1,Язикова пластинка,,,none
+R-SUR-04,requirement,v1,Корені й дно пазухи,,,none
+R-VER-01,requirement,v1,Рівні тестів,,,none
+R-VER-02,requirement,v1,Навмисні поломки,,,none
+R-VER-03,requirement,v1,Фантоми,,,none
+R-VER-04,requirement,v1,Незалежний огляд кожного етапу,,,none
+R-VER-05,requirement,v1,Дедуплікація й поділ за пацієнтом,,,none
+R-VER-06,requirement,v1,Метрики за підгрупами,,,none
+усі з H17*–H23*,requirement,,,,,none

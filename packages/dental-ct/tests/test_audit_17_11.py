@@ -470,8 +470,10 @@ def test_a_ray_that_ends_inside_bone_gives_at_least_its_length(analysis, monkeyp
     case, frames = analysis["_case"], analysis["_frames"]
     t = analysis["teeth"][11]
     limited = []
+    rays = case.P["bone_rays"]                                  # the ray's length: configs/thresholds.yaml (P1-11)
     for ray_len in np.arange(1.0, 8.0, 0.5):                  # a ray ending inside the bone around the root
-        monkeypatch.setattr(B, "RAY_LEN", float(ray_len))
+        shorter = case.P.with_changes("bone_rays", value={**rays, "length_mm": float(ray_len)})
+        monkeypatch.setattr(case, "params", shorter)
         r = B.thickness_at(case, t, frame_for(frames, 11), 3.0)
         limited += [s for s, e in r.items() if (e.get("limited") or {}).get("thickness_mm") == ["ray_limit"]]
     assert limited

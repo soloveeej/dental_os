@@ -444,7 +444,7 @@ def test_a_contradiction_found_after_the_confirmation_needs_the_doctor_again(tmp
 
     _fake_model(ph, monkeypatch)
 
-    def upside_down(img, model, roi=True, log=print):
+    def upside_down(img, model, roi=True, log=print, P=None):
         info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": "ab" * 32,
                 "device": "cpu", "input": image_info(img), "warnings": []}
         return predict.SegResult(flip_header(ph.hu, "si"), flip_header(ph.labels, "si"), info)

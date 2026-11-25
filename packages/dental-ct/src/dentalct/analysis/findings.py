@@ -19,10 +19,8 @@ from .context import Case
 from .status import POSSIBLE_CONTACT, distance, set_limited, set_na
 
 STRUCT26 = np.ones((3, 3, 3), dtype=bool)
-# numerical discretisation (not clinical parameters)
-RING_ITER = 2                   # voxels of the ring around a restoration that finds the tooth under it
-CORE_EROSION = 2                # voxels peeled off a tooth before looking for a root filling
-BOX_PAD_MM = 1.0
+# the ring around a restoration, the core of a root, the boxes' pad: restoration_detection in configs/thresholds.yaml
+# (dental-ct audit of 17.11.2026, P1-11)
 
 
 def flag(code: str, text: str, severity: str = "note", fdi: int | None = None, **data) -> dict:
@@ -37,12 +35,14 @@ def flag(code: str, text: str, severity: str = "note", fdi: int | None = None, *
 def restorations(case: Case, teeth: dict[int, dict]) -> dict:
     """Crowns, bridges and implants, each assigned to the tooth (or site) it sits on."""
     rule = case.P["restoration_rule"]
+    P = case.P
+    det = P["restoration_detection"]
     out = {"crowns": [], "bridges": [], "implants": []}
     lbl = case.lbl
     for v, key in ((L.CROWN, "crowns"), (L.BRIDGE, "bridges"), (L.IMPLANT, "implants")):
         if v not in case.present:
             continue
-        box = case.bbox(v, pad_mm=BOX_PAD_MM)
+        box = case.bbox(v, pad_mm=det["box_pad_mm"])
         sub = lbl[box]
         lab, n = ndimage.label(sub == v, structure=STRUCT26)
         off = np.array([s.start for s in box])
@@ -51,7 +51,7 @@ def restorations(case: Case, teeth: dict[int, dict]) -> dict:
             vol = float(comp.sum() * case.voxel_mm3)
             if vol < rule["min_mm3"]:
                 continue
-            ring = ndimage.binary_dilation(comp, STRUCT26, iterations=RING_ITER) & ~comp
+            ring = ndimage.binary_dilation(comp, STRUCT26, iterations=det["ring_iterations"]) & ~comp
             neigh = sub[ring]
             teeth_n = neigh[np.isin(neigh, L.PERMANENT_FDI + L.DECIDUOUS_FDI)]
             counts = np.bincount(teeth_n, minlength=1) if teeth_n.size else np.zeros(1)
@@ -109,7 +109,8 @@ def root_filling(case: Case, t: dict) -> dict | None:
     fdi = t["fdi"]
     box = case.bbox(fdi, pad_mm=0.5)  # numeric
     m = case.lbl[box] == fdi
-    core = ndimage.binary_erosion(m, iterations=CORE_EROSION)
+    P = case.P
+    core = ndimage.binary_erosion(m, iterations=P["restoration_detection"]["core_erosion_voxels"])
     if not core.any():
         return None
     hu = case.hu[box]

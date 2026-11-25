@@ -21,34 +21,26 @@ from scipy import ndimage
 
 from .. import labels as L
 from ..geometry import unit
-from .context import INSIDE, Case
+from .context import Case
 from .frame import JawFrame
 from .status import distance, set_limited, set_na, set_verdict
 from .teeth import local_dirs
 
-# numerical discretisation (not clinical parameters)
-RAY_STEP = 0.05                 # mm between samples along a thickness ray
-RAY_LEN = 15.0                  # mm, longest thickness ray
-SLAB_MM = 0.3                   # half-thickness of the root cross-section slab
-GRID_MM = 0.3                   # 2-D grid that splits a cross-section into roots
-MIN_LEVEL_ABOVE_APEX_MM = 0.5   # a thickness level must lie this far above the apex
-PROFILE_STEP_MM = 0.5           # thickness profile from the CEJ towards the apex
-PROFILE_START_BELOW_CEJ_MM = 0.5
-PROFILE_END_ABOVE_APEX_MM = 1.0
-CONTACT_WALK_MM = 15.0          # from the crown contact towards the roots, looking for the crest
-CONTACT_WALK_STEP_MM = 0.1
-PAIR_PAD_MM = 1.0
+# the sampling of rays, cross-sections and levels: configs/thresholds.yaml (bone_rays, bone_cross_section,
+# bone_profile, interdental_crest_search; dental-ct audit of 17.11.2026, P1-11)
 
 
 def _ray(case: Case, start: np.ndarray, d: np.ndarray, fdi: int) -> dict:
     """Walk from inside a root outwards: root exit, bone entry, bone exit.  ``thickness_mm`` is the raw
     value (0.0 when no bone was found); the caller decides whether it is determined."""
-    r = np.arange(0.0, RAY_LEN, RAY_STEP)
+    P = case.P
+    rays = P["bone_rays"]
+    r = np.arange(0.0, rays["length_mm"], rays["step_mm"])
     pts = start[None] + r[:, None] * d[None]
     tooth = case.sample_mask([fdi], pts)
     bone = case.sample_mask(L.JAWBONES, pts)
     other_teeth = case.sample_mask([f for f in case.teeth if f != fdi], pts)
-    inside = tooth >= INSIDE
+    inside = tooth >= case.inside
     if not inside[0]:
         return {"valid": False, "why": "start outside the root"}
     exit_i = int(np.argmax(~inside)) if (~inside).any() else None
@@ -56,23 +48,23 @@ def _ray(case: Case, start: np.ndarray, d: np.ndarray, fdi: int) -> dict:
         return {"valid": False, "why": "ray never leaves the root"}
     r_root = r[exit_i]
     after = slice(exit_i, None)
-    b_in = bone[after] >= INSIDE
+    b_in = bone[after] >= case.inside
     if not b_in.any():
         return {"valid": True, "root_exit_mm": r_root, "thickness_mm": 0.0, "gap_mm": None,
                 "bone": False}
     j = int(np.argmax(b_in))
     r_b1 = r[exit_i + j]
     gap = r_b1 - r_root
-    if other_teeth[exit_i: exit_i + j + 1].max() >= INSIDE:
+    if other_teeth[exit_i: exit_i + j + 1].max() >= case.inside:
         return {"valid": False, "why": "another tooth before the bone"}
     if gap > case.P["pdl_gap_max_mm"]:
         return {"valid": True, "root_exit_mm": r_root, "thickness_mm": 0.0, "gap_mm": round(gap, 2),
                 "bone": False}
-    rest = bone[exit_i + j:] < INSIDE
+    rest = bone[exit_i + j:] < case.inside
     k = int(np.argmax(rest)) if rest.any() else len(rest)
     r_b2 = r[min(len(r) - 1, exit_i + j + k)]
     seg = slice(exit_i + j, exit_i + j + k)
-    if other_teeth[seg].max(initial=0) >= INSIDE or tooth[seg].max(initial=0) >= INSIDE:
+    if other_teeth[seg].max(initial=0) >= case.inside or tooth[seg].max(initial=0) >= case.inside:
         return {"valid": False, "why": "ray reaches another root inside the bone"}
     # bone up to the end of the ray: the thickness is at least this much, not this much (audit 17.11.2026, P3-01)
     return {"valid": True, "root_exit_mm": r_root, "thickness_mm": round(float(r_b2 - r_b1), 2),
@@ -81,8 +73,11 @@ def _ray(case: Case, start: np.ndarray, d: np.ndarray, fdi: int) -> dict:
 
 
 def _root_centres(case: Case, fdi: int, apex: np.ndarray, a: np.ndarray, h: float,
-                  m: np.ndarray, b: np.ndarray, slab: float = SLAB_MM):
+                  m: np.ndarray, b: np.ndarray, slab: float | None = None):
     """Centres of the root cross-sections at height h above the apex (one per root)."""
+    P = case.P
+    cut = P["bone_cross_section"]
+    slab = cut["slab_half_mm"] if slab is None else slab
     pts = case.tooth_points(fdi)
     if not len(pts):
         return []
@@ -93,7 +88,7 @@ def _root_centres(case: Case, fdi: int, apex: np.ndarray, a: np.ndarray, h: floa
     Q = pts[sel]
     uv = np.c_[(Q - apex) @ m, (Q - apex) @ b]
     # 2-D connected pieces on a coarse grid
-    g = np.floor((uv - uv.min(0)) / GRID_MM).astype(int)
+    g = np.floor((uv - uv.min(0)) / cut["grid_mm"]).astype(int)
     grid = np.zeros(g.max(0) + 1, dtype=bool)
     grid[g[:, 0], g[:, 1]] = True
     lab, n = ndimage.label(grid, structure=np.ones((3, 3)))
@@ -115,7 +110,8 @@ def thickness_at(case: Case, t: dict, fr: JawFrame, depth: float) -> dict:
     if crest_t is None:
         return {}
     h = crest_t - depth
-    if h < MIN_LEVEL_ABOVE_APEX_MM:
+    P = case.P
+    if h < P["bone_profile"]["min_level_above_apex_mm"]:
         return {}
     geo = {"axis": a, "crown_center": np.array(t["crown_center"])}
     _, _, m, b, _ = local_dirs(geo, fr)
@@ -143,16 +139,19 @@ def thickness_at(case: Case, t: dict, fr: JawFrame, depth: float) -> dict:
     return out
 
 
-def thickness_profile(case: Case, t: dict, fr: JawFrame, step: float = PROFILE_STEP_MM) -> dict:
-    """Raw thickness every ``step`` mm from the CEJ to 1 mm above the apex, per side - internal input of
-    the dehiscence / fenestration rule (0.0 = no bone found on the ray)."""
+def thickness_profile(case: Case, t: dict, fr: JawFrame, step: float | None = None) -> dict:
+    """Raw thickness every ``step`` mm (``bone_profile``) from below the CEJ to above the apex, per side - internal
+    input of the dehiscence / fenestration rule (0.0 = no bone found on the ray)."""
+    P = case.P
+    lv = P["bone_profile"]
+    step = lv["step_mm"] if step is None else step
     a, apex = np.array(t["axis"]), np.array(t["apex"])
     cej_t = t.get("_cej_t")
     if cej_t is None:
         return {}
     geo = {"axis": a, "crown_center": np.array(t["crown_center"])}
     _, _, m, b, _ = local_dirs(geo, fr)
-    hs = np.arange(cej_t - PROFILE_START_BELOW_CEJ_MM, PROFILE_END_ABOVE_APEX_MM, -step)
+    hs = np.arange(cej_t - lv["start_below_cej_mm"], lv["end_above_apex_mm"], -step)
     prof = {"buccal": [], "lingual": [], "height_mm": [round(float(h), 2) for h in hs]}
     for h in hs:
         centres = _root_centres(case, t["fdi"], apex, a, float(h), m, b)
@@ -163,7 +162,7 @@ def thickness_profile(case: Case, t: dict, fr: JawFrame, step: float = PROFILE_S
 
 
 def dehiscence_fenestration(case: Case, prof: dict, cej_t: float, cej_estimated: bool,
-                            crest_below_cej: float | None = None, step: float = PROFILE_STEP_MM) -> dict:
+                            crest_below_cej: float | None = None, step: float | None = None) -> dict:
     """Bone margin below the CEJ per side and the dehiscence / fenestration verdicts.
 
     Measurement: the margin (first level covered by bone for ``bone_margin_min_run_mm``) below the CEJ.  It
@@ -176,8 +175,10 @@ def dehiscence_fenestration(case: Case, prof: dict, cej_t: float, cej_estimated:
     A level where no ray reached bone without meeting another tooth stays unknown - it never takes a neighbour's value
     (dental-ct audit of 17.11.2026, P1-06): the margin is the first covered run below which, and above which, nothing
     is unknown; with an unknown level above it, or no covered run and an unknown level, the side is not assessed; a
-    side with fewer than three known levels is not assessed (``dependency:bone_thickness``) - never left out."""
+    side with fewer than three known levels is not assessed (``dependency:bone_thickness``) - never left out.
+    ``step``: the profile's (``bone_profile``)."""
     P = case.P
+    step = P["bone_profile"]["step_mm"] if step is None else step
     out = {}
     if not prof:
         return out
@@ -303,7 +304,8 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     ``black_triangle_risk_mm`` low, from ``black_triangle_high_mm`` high, between them moderate (OQ8 a)."""
     P = case.P
     fa, fb = a["fdi"], b["fdi"]
-    box = case.union_bbox([fa, fb], pad_mm=PAIR_PAD_MM)
+    walk = P["interdental_crest_search"]
+    box = case.union_bbox([fa, fb], pad_mm=walk["pair_pad_mm"])
     if box is None:
         return None
     sub = case.lbl[box]
@@ -326,10 +328,10 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     p_contact = Pa[sel][j]
     o = fr.occlusal
     # walk from the contact towards the roots until bone
-    r = np.arange(0.0, CONTACT_WALK_MM, CONTACT_WALK_STEP_MM)
+    r = np.arange(0.0, walk["walk_mm"], walk["walk_step_mm"])
     pts = p_contact[None] - r[:, None] * o[None]
     bone = case.sample_mask(L.JAWBONES, pts)
-    hit = np.where(bone >= INSIDE)[0]
+    hit = np.where(bone >= case.inside)[0]
     res = {"pair": [fa, fb], "contact_point": p_contact.round(2).tolist()}
     gap = distance(res, "contact_gap_mm", float(d[j]), case.res)
     if gap is not None:

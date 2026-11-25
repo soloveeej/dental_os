@@ -93,8 +93,13 @@ def test_start_values_are_v0_or_the_oq8a_values():
 
 
 def test_check_config_passes_on_the_package_configuration():
+    """No error; the only warnings are the four pending verdict thresholds below the resolution floor (dental-ct
+    audit of 17.11.2026, P2-09, decision Л-4) - any other warning fails."""
     errors, warnings = check_config()
-    assert errors == [] and warnings == []
+    assert errors == []
+    named = sorted(w.split("'")[1] for w in warnings if "is below the resolution floor" in w)
+    assert len(named) == len(warnings), warnings
+    assert named == ["canal_contact_mm", "root_proximity_critical_mm", "sinus_contact_mm", "thin_bone_flag_mm"]
 
 
 @pytest.fixture
@@ -282,26 +287,19 @@ def test_configs_are_never_taken_from_the_current_folder(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("DENTALCT_CONFIG", raising=False)
     monkeypatch.setattr(PR, "SOURCE_TREE", tmp_path / "nowhere")
+    monkeypatch.setattr(PR, "INSTALLED", tmp_path / "nowhere")      # an install's own copy (P3-04)
     with pytest.raises(ConfigError):
         PR.config_dir()
 
 
-# numeric constants of the analysis modules that are numerical discretisation, not clinical parameters
+# numeric constants of the analysis modules that are codes or structure, not parameters: the 26-neighbourhood, the size
+# of a uint8 table, the 8 positions of a quadrant and positions 1-7 of the germ sign (anatomy, not thresholds); the
+# sampling numbers of the analysis and the fusion are parameters since the audit of 17.11.2026 (P1-11)
 NUMERICS = {
-    "teeth.py": {"PROFILE_STEP_MM", "CROWN_PAD_MM", "SURFACE_PAD_MM", "PAIR_PAD_MM", "STRUCT26", "RATIO_MIN_ROOT_MM"},
-    "bone.py": {"RAY_STEP", "RAY_LEN", "SLAB_MM", "GRID_MM", "MIN_LEVEL_ABOVE_APEX_MM", "PROFILE_STEP_MM",
-                "PROFILE_START_BELOW_CEJ_MM", "PROFILE_END_ABOVE_APEX_MM", "CONTACT_WALK_MM",
-                "CONTACT_WALK_STEP_MM", "PAIR_PAD_MM"},
-    "structures.py": {"SEGMENT_HALF_MM", "SEGMENT_STEP_MM", "SITE_SEARCH_MM", "SITE_STEP_MM", "DEPTH_MAX_MM",
-                      "IMPLANT_PROBE_MM", "IMPLANT_PROBE_STEP_MM", "TAD_SLAB_MM", "TRANSVERSE_RAY_MM",
-                      "TRANSVERSE_STEP_MM"},
-    "findings.py": {"RING_ITER", "CORE_EROSION", "BOX_PAD_MM", "STRUCT26"},
-    "context.py": {"LUT_SIZE", "INSIDE"},
-    # the 26-neighbourhood, the 8 positions of a quadrant and positions 1-7 of the germ sign (anatomy, not thresholds)
+    "teeth.py": {"STRUCT26"},
+    "findings.py": {"STRUCT26"},
+    "context.py": {"LUT_SIZE"},
     "dentition.py": {"STRUCT26", "POSITIONS", "GERM_POSITIONS"},
-    "fusion.py": {"ICP_COARSE_MM", "ICP_FINE_MM", "ICP_KEEP_COARSE", "ICP_KEEP_FINE", "SCAN_POINTS_JAW",
-                  "SCAN_POINTS_TOOTH", "MESH_SMOOTH_SIGMA_VOX", "MESH_TAUBIN_ITERS", "MESH_FACES", "VOTE_POINTS",
-                  "RANK_TOL_MM", "ICP_NORMAL_COS", "ICP_MIN_DIST_MM", "ICP_DIST_PAD_MM", "ICP_INLIER_MM"},
 }
 TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12, 100.0, 1000.0}    # tolerances, percent, mm3 -> cm3
 # "# numeric" or "# numeric: <why>" marks a line whose literals are not clinical numbers (unit vector, midpoint,
@@ -593,7 +591,7 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     class FakeModel:
         index_to_value = np.array(sorted({int(v) for v in np.unique(sitk.GetArrayFromImage(ph.labels))}), dtype=np.uint8)
 
-    def fake_segment(img, model, roi=True, log=print):
+    def fake_segment(img, model, roi=True, log=print, P=None):
         info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": sha,
                 "device": "cpu", "input": image_info(img), "warnings": []}
         hu, lbl = sitk.Image(ph.hu), sitk.Image(ph.labels)
@@ -961,10 +959,10 @@ def test_tad_distance_is_as_measured(analysis):
     import numpy as np
     from scipy.spatial import cKDTree
 
-    from dentalct.analysis.structures import TAD_SLAB_MM
     from dentalct.geometry import unit
 
     case = analysis["_case"]
+    slab = case.P["structure_sampling"]["tad_slab_half_mm"]
     site = next(s for s in analysis["structures"]["tad_sites"] if s["inter_radicular_mm"].get("4") is not None)
     a, b = site["pair"]
     idd = next(p for p in analysis["pairs"]["interdental"] if p["pair"] == [a, b])
@@ -972,7 +970,7 @@ def test_tad_distance_is_as_measured(analysis):
     axis = unit(np.array(ta["axis"]) + np.array(tb["axis"]))
     q = np.array(idd["contact_point"]) - axis * float(idd["contact_to_crest_mm"]) - axis * 4.0
     Pa, Pb = case.tooth_points(a), case.tooth_points(b)
-    sa, sb = Pa[np.abs((Pa - q) @ axis) <= TAD_SLAB_MM], Pb[np.abs((Pb - q) @ axis) <= TAD_SLAB_MM]
+    sa, sb = Pa[np.abs((Pa - q) @ axis) <= slab], Pb[np.abs((Pb - q) @ axis) <= slab]
     raw = float(cKDTree(sb).query(sa)[0].min())
     assert site["inter_radicular_mm"]["4"] == pytest.approx(round(raw, 1), abs=1e-9)
     for s in analysis["structures"]["tad_sites"]:                   # level reasons only under not_assessed

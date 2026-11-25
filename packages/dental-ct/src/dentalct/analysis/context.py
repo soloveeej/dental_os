@@ -15,7 +15,6 @@ from ..params import Params, load_params
 from .status import Resolution, resolution
 
 LUT_SIZE = 256                   # label values are uint8
-INSIDE = 0.5                     # interpolated mask membership counted as inside the structure
 
 
 @dataclass
@@ -39,6 +38,13 @@ class Case:
     @property
     def P(self) -> Params:
         return self.params
+
+    @cached_property
+    def inside(self) -> float:
+        """A sampled point is inside a structure from this linearly interpolated mask value on
+        (``mask_inside_fraction``)."""
+        P = self.P
+        return float(P["mask_inside_fraction"])
 
     @cached_property
     def res(self) -> Resolution:

@@ -38,6 +38,11 @@ where = ["src"]
 [tool.setuptools.package-data]
 dentalct = ["schemas/*.json"]
 
+# the configuration a non-editable install reads (params.INSTALLED; dental-ct audit of 17.11.2026, P3-04)
+[tool.setuptools.data-files]
+"share/dental-ct/configs" = ["configs/*.yaml"]
+"share/dental-ct/configs/devices" = ["configs/devices/*.yaml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q -m 'not slow'"

@@ -25,15 +25,11 @@ from .status import distance, set_limited, set_na, set_verdict
 
 SECTORS = ("buccal", "mesial", "lingual", "distal")
 STRUCT26 = np.ones((3, 3, 3), dtype=bool)
-# numerical discretisation (not clinical parameters)
-PROFILE_STEP_MM = 0.3          # height bins of the surface profile
-CROWN_PAD_MM = 0.6             # bounding-box pad of a tooth
-SURFACE_PAD_MM = 3.0           # bounding-box pad for the bone distance map around a tooth
-PAIR_PAD_MM = 1.0              # bounding-box pad of a pair of teeth
+# the surface profile's bins and the boxes' pads: tooth_sampling in configs/thresholds.yaml (dental-ct audit of
+# 17.11.2026, P1-11)
 FROM_CEJ = ("root_length_mm", "crown_length_mm", "crown_root_ratio", "cej_to_crest_mm", "bone_support_pct")
 FROM_FRAME = ("angulation_deg", "inclination_deg", "tilt_from_plane_normal_deg", "arc_mm", "tip_to_occlusal_plane_mm",
               "bone_margin_height_mm", "cej", "crest", "center_of_resistance") + FROM_CEJ
-RATIO_MIN_ROOT_MM = 1.0        # numerical guard: no crown/root ratio from a root shorter than this
 
 
 def _occlusal_guess(fdi: int) -> np.ndarray:
@@ -44,7 +40,7 @@ def raw_geometry(case: Case, fdi: int) -> dict | None:
     """Geometry that needs no reference frame (used to build the frame)."""
     P = case.P
     ax = P["axis_definition"]
-    box = case.bbox(fdi, pad_mm=CROWN_PAD_MM)
+    box = case.bbox(fdi, pad_mm=P["tooth_sampling"]["crown_pad_mm"])
     if box is None:
         return None
     sub = case.lbl[box] == fdi
@@ -123,13 +119,17 @@ def angles(g: dict, fr: JawFrame) -> dict:
             "tilt_from_plane_normal_deg": round(tilt, 1), "arc_mm": round(s, 1)}
 
 
-def surface_profile(case: Case, g: dict, fr: JawFrame, step: float = PROFILE_STEP_MM) -> dict:
+def surface_profile(case: Case, g: dict, fr: JawFrame, step: float | None = None) -> dict:
     """Per-sector bone contact along the root and the grey level just under the tooth surface.
 
     Returns bins of height t (mm from the apex) with, per sector, the fraction of surface voxels
-    touching bone, plus the median grey value of the second voxel layer (enamel vs dentine)."""
+    touching bone, plus the median grey value of the second voxel layer (enamel vs dentine); ``step``: the bins'
+    height (``tooth_sampling``)."""
+    P = case.P
+    ts = P["tooth_sampling"]
+    step = ts["profile_step_mm"] if step is None else step
     fdi = g["fdi"]
-    box = case.bbox(fdi, pad_mm=SURFACE_PAD_MM)
+    box = case.bbox(fdi, pad_mm=ts["surface_pad_mm"])
     sub = case.lbl[box]
     tooth = sub == fdi
     bone = np.isin(sub, L.JAWBONES)
@@ -176,7 +176,7 @@ def surface_profile(case: Case, g: dict, fr: JawFrame, step: float = PROFILE_STE
     with np.errstate(invalid="ignore"):
         valid = ~np.isnan(frac)
         any_frac = np.where(valid.any(0), np.nansum(frac, 0) / np.maximum(valid.sum(0), 1), np.nan)
-    return {"t": centers, "frac": frac, "any": any_frac, "grey": grey, "tip_t": t_hi}
+    return {"t": centers, "frac": frac, "any": any_frac, "grey": grey, "tip_t": t_hi, "step": step}
 
 
 def crest_heights(prof: dict, rule: dict) -> dict:
@@ -184,7 +184,7 @@ def crest_heights(prof: dict, rule: dict) -> dict:
     level where contact >= ``contact_fraction`` holds for ``min_run_mm``."""
     t = prof["t"]
     thr, agree = rule["contact_fraction"], rule["run_agreement"]
-    step = float(t[1] - t[0]) if len(t) > 1 else PROFILE_STEP_MM  # numeric: index guard
+    step = float(t[1] - t[0]) if len(t) > 1 else float(prof["step"])  # numeric: index guard
     run = max(1, int(round(rule["min_run_mm"] / step)))
     out = {}
     for s, name in enumerate(SECTORS):
@@ -297,7 +297,8 @@ def measure_tooth(case: Case, g: dict, fr: JawFrame | None, restored: bool = Fal
     root_cej = cej_t
     out["root_length_mm"] = round(root_cej, 2)
     out["crown_length_mm"] = round(L_len - cej_t, 2)
-    out["crown_root_ratio"] = round((L_len - cej_t) / root_cej, 2) if root_cej > RATIO_MIN_ROOT_MM else None
+    shortest = P["tooth_sampling"]["ratio_min_root_mm"]
+    out["crown_root_ratio"] = round((L_len - cej_t) / root_cej, 2) if root_cej > shortest else None
     if crest_t is not None:
         out["root_in_bone_mm"] = round(min(crest_t, L_len), 2)
         out["cej_to_crest_mm"] = round(cej_t - crest_t, 2)
@@ -366,7 +367,7 @@ def root_proximity(case: Case, a: dict, b: dict) -> dict | None:
     needs approved thresholds; on a distance that is not determined it is not assessed, never "none"."""
     P = case.P
     fa, fb = a["fdi"], b["fdi"]
-    box = case.union_bbox([fa, fb], pad_mm=PAIR_PAD_MM)
+    box = case.union_bbox([fa, fb], pad_mm=P["tooth_sampling"]["pair_pad_mm"])
     if box is None:
         return None
     sub = case.lbl[box]

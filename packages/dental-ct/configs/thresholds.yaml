@@ -1313,3 +1313,152 @@ parameters:
     note: >-
       anonymize warns of a voxel outside voxel_min_mm..voxel_max_mm and, above face_in_fov_mm of field of view, that
       the face is in the volume (never publish it; dentalct deface). Warnings only: nothing is refused by them.
+
+  # ------------------------------------------------------------------ sampling of the analysis and the fusion
+  # (dental-ct audit of 17.11.2026, P1-11, section 8.2: the analysis' own module constants). Start values: the v0
+  # numbers. They decide where a measurement looks, how finely and how far - not what is concluded from it.
+  bone_rays:
+    value: {step_mm: 0.05, length_mm: 15.0}
+    start_value: {step_mm: 0.05, length_mm: 15.0}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: промені товщини кістки (крок і довжина)
+    note: >-
+      A thickness ray samples bone and tooth every step_mm from the root outwards, up to length_mm; a ray that ends
+      inside bone gives its length as a lower bound ("at least", ray_limit - P3-01).
+  bone_cross_section:
+    value: {slab_half_mm: 0.3, grid_mm: 0.3}
+    start_value: {slab_half_mm: 0.3, grid_mm: 0.3}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: переріз кореня на рівні товщини
+    note: >-
+      The root's cross-section at a level: its points within slab_half_mm of the level, split into roots as connected
+      pieces on a grid_mm grid; each root sends its own rays.
+  bone_profile:
+    value: {min_level_above_apex_mm: 0.5, step_mm: 0.5, start_below_cej_mm: 0.5, end_above_apex_mm: 1.0}
+    start_value: {min_level_above_apex_mm: 0.5, step_mm: 0.5, start_below_cej_mm: 0.5, end_above_apex_mm: 1.0}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: рівні профілю кістки
+    note: >-
+      A thickness level lies at least min_level_above_apex_mm above the apex; the dehiscence/fenestration profile runs
+      every step_mm from start_below_cej_mm below the CEJ to end_above_apex_mm above the apex.
+  interdental_crest_search:
+    value: {walk_mm: 15.0, walk_step_mm: 0.1, pair_pad_mm: 1.0}
+    start_value: {walk_mm: 15.0, walk_step_mm: 0.1, pair_pad_mm: 1.0}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: пошук міжзубного гребеня від контакту
+    note: >-
+      From the contact of two crowns towards the roots, every walk_step_mm up to walk_mm, looking for the interdental
+      crest; the pair's box is padded by pair_pad_mm.
+  structure_sampling:
+    value: {segment_half_mm: 12.0, segment_step_mm: 0.05, site_search_mm: [-6.0, 45.0], site_step_mm: 0.1,
+            depth_max_mm: 40.0, implant_probe_mm: 30.0, implant_probe_step_mm: 0.5, tad_slab_half_mm: 0.3,
+            transverse_ray_mm: 25.0, transverse_step_mm: 0.05}
+    start_value: {segment_half_mm: 12.0, segment_step_mm: 0.05, site_search_mm: [-6.0, 45.0], site_step_mm: 0.1,
+                  depth_max_mm: 40.0, implant_probe_mm: 30.0, implant_probe_step_mm: 0.5, tad_slab_half_mm: 0.3,
+                  transverse_ray_mm: 25.0, transverse_step_mm: 0.05}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: вибірка ділянок імплантації, мінігвинтів і трансверзальних вимірів
+    note: >-
+      Ridge width: a probe of segment_half_mm each side of a site, every segment_step_mm. The crest of a site: from
+      site_search_mm[0] (above the occlusal plane) to site_search_mm[1] towards the roots, every site_step_mm; the column
+      below the crest up to depth_max_mm. Implant direction probes: implant_probe_mm every implant_probe_step_mm. TAD
+      levels compare root slices of tad_slab_half_mm. Transverse rays: transverse_ray_mm every transverse_step_mm.
+  restoration_detection:
+    value: {ring_iterations: 2, core_erosion_voxels: 2, box_pad_mm: 1.0}
+    start_value: {ring_iterations: 2, core_erosion_voxels: 2, box_pad_mm: 1.0}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: пошук зуба під реставрацією й кореневої пломби
+    note: >-
+      A ring of ring_iterations voxels around a restoration finds the tooth under it; core_erosion_voxels are peeled off
+      a tooth before looking for a root filling inside it; boxes are padded by box_pad_mm.
+  mask_inside_fraction:
+    value: 0.5
+    start_value: 0.5
+    unit: fraction
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: точка всередині структури, коли інтерпольована маска не менша за
+    note: >-
+      A point sampled between voxels is inside a structure when the linearly interpolated mask is at least this
+      (the midpoint between in and out).
+  tooth_sampling:
+    value: {profile_step_mm: 0.3, crown_pad_mm: 0.6, surface_pad_mm: 3.0, pair_pad_mm: 1.0, ratio_min_root_mm: 1.0}
+    start_value: {profile_step_mm: 0.3, crown_pad_mm: 0.6, surface_pad_mm: 3.0, pair_pad_mm: 1.0,
+                  ratio_min_root_mm: 1.0}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: вибірка поверхні зуба й найкоротший корінь для співвідношення
+    note: >-
+      Height bins of the surface profile every profile_step_mm; bounding boxes padded by crown_pad_mm (a tooth),
+      surface_pad_mm (the bone distance map around it) and pair_pad_mm (a pair); no crown/root ratio from a root
+      shorter than ratio_min_root_mm (a numerical guard).
+  fusion_registration:
+    value: {icp_coarse_mm: 3.0, icp_fine_mm: 1.0, keep_coarse: 0.85, keep_fine: 0.9, scan_points_jaw: 2500,
+            scan_points_tooth: 3000, vote_points: 400, rank_tol_mm: 1.0, normal_cos_min: 0.3, min_dist_mm: 0.5,
+            dist_pad_mm: 0.3, inlier_mm: 0.5}
+    start_value: {icp_coarse_mm: 3.0, icp_fine_mm: 1.0, keep_coarse: 0.85, keep_fine: 0.9, scan_points_jaw: 2500,
+                  scan_points_tooth: 3000, vote_points: 400, rank_tol_mm: 1.0, normal_cos_min: 0.3, min_dist_mm: 0.5,
+                  dist_pad_mm: 0.3, inlier_mm: 0.5}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: реєстрація скану на КПКТ (ICP)
+    note: >-
+      Two trimmed point-to-plane ICP passes (correspondences within icp_coarse_mm, then icp_fine_mm; the closest
+      keep_coarse / keep_fine of them kept; normals with a cosine below normal_cos_min dropped; the distance adapts as
+      max(min_dist_mm, 4 x median + dist_pad_mm)) on scan_points_jaw points of a jaw, scan_points_tooth of a tooth;
+      the scan's number is voted on vote_points points; three crown centres must span rank_tol_mm; "inlier" in the
+      report: within inlier_mm.
+  fusion_meshes:
+    value: {smooth_sigma_vox: 0.6, taubin_iterations: 10, faces: 12000}
+    start_value: {smooth_sigma_vox: 0.6, taubin_iterations: 10, faces: 12000}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: поверхні зубів КПКТ для суміщення
+    note: >-
+      The CBCT tooth surfaces the scan is registered to: smoothed by smooth_sigma_vox voxels, taubin_iterations of
+      Taubin smoothing, decimated to faces.

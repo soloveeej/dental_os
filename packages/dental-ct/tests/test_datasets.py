@@ -231,6 +231,14 @@ def _without_incisors(path):
     sitk.WriteImage(out_im, str(path))
 
 
+def _set_vote_min_judged(monkeypatch, datasets, n: int):
+    """The set vote's least number of judged cases (``training_set_vote`` in configs/thresholds.yaml, P1-11), changed
+    for the import of one test."""
+    P = datasets.load_params()
+    vote = {**P["training_set_vote"], "min_judged": n}
+    monkeypatch.setattr(datasets, "load_params", lambda *a, **k: P.with_changes("training_set_vote", value=vote))
+
+
 def test_unjudged_cases_follow_their_set(tmp_path, monkeypatch):
     """The real ToothFairy3 download: after the authors' fix every case anatomy could judge was
     upside down and back to front.  A case without incisors (front/back cannot be judged) must be
@@ -239,7 +247,7 @@ def test_unjudged_cases_follow_their_set(tmp_path, monkeypatch):
     from dentalct import datasets
     from dentalct.synthetic import write_toothfairy2_like
 
-    monkeypatch.setattr(datasets, "SET_VOTE_MIN_JUDGED", 2)
+    _set_vote_min_judged(monkeypatch, datasets, 2)
     root = write_toothfairy2_like(tmp_path / "tf3", n=6, spacing=1.2, ending=".nii.gz", version=3)
     for p in list((root / "imagesTr").glob("*.nii.gz")) + list((root / "labelsTr").glob("*.nii.gz")):
         im = sitk.ReadImage(str(p))           # RPI as before, plus upside down and back to front
@@ -472,7 +480,7 @@ def test_the_set_vote_turns_a_case_the_split_moved(tmp_path, monkeypatch):
     from dentalct import datasets
     from dentalct.synthetic import write_toothfairy2_like
 
-    monkeypatch.setattr(datasets, "SET_VOTE_MIN_JUDGED", 2)
+    _set_vote_min_judged(monkeypatch, datasets, 2)
     root = write_toothfairy2_like(tmp_path / "tf3", n=6, spacing=1.2, ending=".nii.gz", version=3)
     for p in list((root / "imagesTr").glob("*.nii.gz")) + list((root / "labelsTr").glob("*.nii.gz")):
         im = sitk.ReadImage(str(p))           # RPI as before, plus upside down and back to front

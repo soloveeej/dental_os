@@ -620,7 +620,7 @@ def test_a_converters_json_beside_a_phantom_does_not_stop_the_commands(tmp_path,
         index_to_value = np.array(sorted({int(v) for v in np.unique(sitk.GetArrayFromImage(ph.labels))}),
                                   dtype=np.uint8)
 
-    def fake_segment(img, model, roi=True, log=print):
+    def fake_segment(img, model, roi=True, log=print, P=None):
         info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": "ab" * 32,
                 "device": "cpu", "input": image_info(img), "warnings": []}
         return predict.SegResult(sitk.Image(ph.hu), sitk.Image(ph.labels), info)

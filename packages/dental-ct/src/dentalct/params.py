@@ -19,7 +19,8 @@ themselves belong to the release, not to the configuration: their sha256 is pinn
 value is a code change and goes through review like one.
 
 Where the configuration lives (first found wins): an explicit directory (CLI ``--config``), the environment
-variable ``DENTALCT_CONFIG``, ``configs/`` of the source tree (editable install, the pod archive).  There is no
+variable ``DENTALCT_CONFIG``, ``configs/`` of the source tree (editable install, the pod archive), the copy a
+non-editable install puts at ``<prefix>/share/dental-ct/configs`` (the release's own, P3-04).  There is no
 fall-back to the current directory: a stray ``configs/`` folder must never be picked up silently.
 """
 
@@ -31,6 +32,7 @@ import datetime as dt
 import hashlib
 import os
 import re
+import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -47,6 +49,9 @@ SOURCE = re.compile(r"(^verify$)|doi:10\.|\b(REF|C|T|V)-\d+")
 VALIDATION = re.compile(r"\bV-\d+\b")             # a row of the phase-4 acceptance table (phase4-acceptance.csv)
 READ_METHODS = ("param", "verdict", "enabled", "pending")
 SOURCE_TREE = Path(__file__).resolve().parents[2] / "configs"
+# the copy a non-editable install puts next to the environment (pyproject.toml, [tool.setuptools.data-files]; dental-ct
+# audit of 17.11.2026, P3-04): the release's own configuration, every parameter as shipped
+INSTALLED = Path(sys.prefix) / "share" / "dental-ct" / "configs"
 # kinds the code relies on (the kind is bound to the name, phase 2 section 2.5): verdict parameters are the
 # ones the code gates verdicts on (found by check-config); these two sets are fixed here
 PROTECTIVE = frozenset({"resolution_limit_mm", "min_teeth_plane", "below_plane_skip_mm", "fusion_crown_fit_flag_mm",
@@ -71,7 +76,7 @@ HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
 RESOLVED_VERDICTS = ("thin_bone_flag_mm", "root_proximity_critical_mm", "root_proximity_attention_mm",
                      "canal_contact_mm", "canal_close_mm", "sinus_contact_mm", "sinus_close_mm")
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
-START_VALUES_SHA256 = "121d05427373e701d6c06a110525e206ed1670ba0176a0c99363fcd1920784d0"
+START_VALUES_SHA256 = "31c08a85bcb81b64d1a719cafaba71bd359af876a984aaefee41ca7a409955fa"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
              "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 
@@ -86,7 +91,7 @@ def config_dir(explicit: str | os.PathLike | None = None) -> Path:
         if not (Path(explicit) / "thresholds.yaml").is_file():
             raise ConfigError(f"{explicit}: no thresholds.yaml there")
         return Path(explicit).resolve()
-    for c in (os.environ.get("DENTALCT_CONFIG"), SOURCE_TREE):
+    for c in (os.environ.get("DENTALCT_CONFIG"), SOURCE_TREE, INSTALLED):
         if c and (Path(c) / "thresholds.yaml").is_file():
             return Path(c).resolve()
     raise ConfigError("configs/thresholds.yaml not found: pass --config <dir> or set DENTALCT_CONFIG")
