@@ -451,6 +451,38 @@ def test_a_renumbered_map_renumbered_again_keeps_the_first_renumbering(tmp_path,
     assert cli.main(["meshes", "--labels", str(own), "--out", str(tmp_path / "m")]) == 0
 
 
+def test_a_renumbered_map_of_another_folder_renumbered_again_keeps_its_journal_s_renumbering(tmp_path, monkeypatch,
+                                                                                             permanent):
+    """Second recheck S-1, the renumbered map of another folder: predict's folder holds the first renumbering
+    (12:13,13:12) and its journal; the second (22:23,23:22) is confirmed on that map with the outputs in another
+    folder - its journal there keeps the first, read from beside the map analysed."""
+    from dentalct import cli
+
+    table = {12: 13, 13: 12, 22: 23, 23: 22}
+
+    class Ph:
+        hu, labels = permanent.hu, _relabel(permanent.labels, lambda a: np.vectorize(
+            lambda v: table.get(int(v), int(v)), otypes=[a.dtype])(a))
+
+    _fake_model(Ph, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", "040Y")
+    write_ios_crowns(ios_crowns(permanent), tmp_path / "scans", "ABCDEFGH")
+    p, q = tmp_path / "p", tmp_path / "q"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(p), "--no-postprocess"]) == 0
+    base = ["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--no-figures", "--scan",
+            str(tmp_path / "scans")]
+    assert cli.main(base + ["--labels", str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(p),
+                            "--confirm-renumbering", "12:13,13:12", "--by", "DOCTORONE"]) == 0
+    first = json.loads((p / "ABCDEFGH_cbct_renumbering.json").read_text(encoding="utf-8"))
+    assert cli.main(base + ["--labels", str(p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"), "--out", str(q),
+                            "--confirm-renumbering", "22:23,23:22", "--by", "DOCTORTWO"]) == 0
+    second = json.loads((q / "ABCDEFGH_cbct_renumbering.json").read_text(encoding="utf-8"))
+    (earlier,) = second["earlier"]
+    assert earlier["event_id"] == first["event_id"] and earlier["confirmed_by"] == "DOCTORONE"
+    assert _seg(p)["superseded_by_event"] == second["event_id"]
+
+
 def test_a_blocked_analysis_of_the_renumbered_map_records_none_and_its_journal_s_loss_is_said(
         tmp_path, monkeypatch, permanent, capsys):
     """Second recheck m-1 (probe P1b; mutants R9, R10): the renumbered map analysed while the study is blocked (the
