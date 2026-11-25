@@ -483,8 +483,9 @@ def test_a_renumbered_map_of_another_folder_renumbered_again_keeps_its_journal_s
     """Second recheck S-1, the renumbered map of another folder: predict's folder holds the first renumbering
     (12:13,13:12) and its journal; the second (22:23,23:22) is confirmed on that map with the outputs in another
     folder - its journal there keeps the first, read from beside the map analysed; the meshes written from the first
-    renumbered map, in its folder, go (third recheck S-A).  Then that folder holds a renumbering of its own: the
-    first folder's renumbered map is not analysed or renumbered into it (m-B)."""
+    renumbered map, in its folder, go (third recheck S-A).  Then that folder holds a renumbering of its own - its
+    journal and map, or its journal alone: the first folder's renumbered map is not analysed or renumbered into it
+    (m-B; the author's mutant B5)."""
     from dentalct import cli
 
     table = {12: 13, 13: 12, 22: 23, 23: 22}
@@ -523,6 +524,11 @@ def test_a_renumbered_map_of_another_folder_renumbered_again_keeps_its_journal_s
             cli.main(base + ["--labels", str(p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"), "--out", str(q),
                              *extra])
         assert (q / "ABCDEFGH_cbct_renumbering.json").read_bytes() == held
+    # its journal alone, its renumbered map gone, still holds the folder (the author's mutant B5)
+    (q / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").unlink()
+    with pytest.raises(SystemExit, match="this folder holds another renumbering"):
+        cli.main(base + ["--labels", str(p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"), "--out", str(q)])
+    assert (q / "ABCDEFGH_cbct_renumbering.json").read_bytes() == held
 
 
 def test_a_blocked_analysis_of_the_renumbered_map_records_none_and_its_journal_s_loss_is_said(
