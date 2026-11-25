@@ -21,6 +21,15 @@ Mesh formats
   of an STL mesh must therefore list one label per merged vertex in exactly that order.
   ``stl_vertex_order(faces)`` returns that order for an indexed mesh written facet by facet;
   facets that become degenerate after merging are dropped (their vertices are kept).
+* PLY (ASCII, binary little- or big-endian): the ``vertex`` element's x, y, z in file order (other vertex
+  properties are read too and returned by ``read_ply``), faces from the list property ``vertex_indices`` (or
+  ``vertex_index``), fan-triangulated. dental-seg's scan de-identifier and its labelled export write PLY.
+
+Labels: besides 0 and the FDI codes, the value ``OTHER`` (99) is accepted: not a tooth and not gingiva - an object
+(attachment, bracket, scan body), an artifact, a supernumerary tooth or an unknown region, as dental-seg's v1 export
+writes them. It is never a tooth (``present_teeth``) and never a gingival margin (``boundary_vertex_mask``).
+The full output of dental-seg (schema ``dental-seg/2.0``, its own codes) is read by ``photoanalysis.stl.seg2``;
+``load_jaw`` hands such a document to it (photo audit P2-02).
 """
 from __future__ import annotations
 
@@ -41,6 +50,7 @@ from ..core import fdi as fdi_iso
 
 FORMAT_ID = "teeth3ds_v1"
 JAWS = ("upper", "lower")
+OTHER = 99      # not a tooth, not gingiva: object, artifact, supernumerary tooth, unknown (dental-seg v1 code 99)
 STL_MERGE_TOL_MM = 1e-6
 _JAW_QUADRANTS = {"upper": "1, 2, 5, 6", "lower": "3, 4, 7, 8"}
 _STL_RECORD = np.dtype([("normal", "<f4", (3,)), ("corners", "<f4", (3, 3)), ("attr", "<u2")])
@@ -76,18 +86,21 @@ def validate_labels(labels: Any, jaw: str, *, n_vertices: int | None = None,
         raise ValueError(f"{source}: {arr.size} labels for {n_vertices} mesh vertices; exactly one "
                          f"label per vertex is required{hint}")
     bad = [int(u) for u in np.unique(arr)
-           if u != 0 and not (fdi_iso.is_valid(int(u)) and fdi_iso.arch(int(u)) == jaw)]
+           if u not in (0, OTHER) and not (fdi_iso.is_valid(int(u)) and fdi_iso.arch(int(u)) == jaw)]
     if bad:
         raise ValueError(f"{source}: label values {bad[:12]} are not valid for the {jaw} jaw "
-                         f"(allowed: 0 = gingiva, or an FDI code of quadrants {_JAW_QUADRANTS[jaw]})")
+                         f"(allowed: 0 = gingiva, {OTHER} = not a tooth, or an FDI code of quadrants "
+                         f"{_JAW_QUADRANTS[jaw]})")
     return arr
 
 
 def derive_instances(labels: np.ndarray) -> np.ndarray:
-    """Instance ids when the labels file has none: 0 for gingiva, 1..n per FDI code in ascending order."""
-    teeth = np.unique(labels[labels != 0])
+    """Instance ids when the labels file has none: 0 for gingiva and OTHER, 1..n per FDI code in ascending order."""
+    labels = np.asarray(labels)
+    tooth = (labels != 0) & (labels != OTHER)
+    teeth = np.unique(labels[tooth])
     out = np.zeros(labels.shape, dtype=np.int64)
-    out[labels != 0] = np.searchsorted(teeth, labels[labels != 0]) + 1
+    out[tooth] = np.searchsorted(teeth, labels[tooth]) + 1
     return out
 
 
@@ -142,11 +155,11 @@ class JawMesh:
         return len(self.vertices)
 
     def present_teeth(self) -> list[int]:
-        """FDI codes with at least one vertex, ascending."""
-        return [k for k in sorted(self._label_index) if k != 0]
+        """FDI codes with at least one vertex, ascending (gingiva and OTHER are not teeth)."""
+        return [k for k in sorted(self._label_index) if k not in (0, OTHER)]
 
     def has_tooth(self, fdi: int) -> bool:
-        return int(fdi) != 0 and int(fdi) in self._label_index
+        return int(fdi) not in (0, OTHER) and int(fdi) in self._label_index
 
     def tooth_indices(self, fdi: int) -> np.ndarray:
         """Vertex indices of one tooth (empty when the tooth is absent)."""
@@ -194,20 +207,57 @@ class JawMesh:
                            minlength=len(self.vertices))
 
     @cached_property
-    def _boundary_mask(self) -> np.ndarray:
+    def _edges(self) -> np.ndarray:
+        """Unique undirected mesh edges (E, 2), smaller index first."""
         f = self.faces
+        e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+        e = np.sort(e, axis=1)
+        return np.unique(e, axis=0) if len(e) else np.zeros((0, 2), dtype=np.int64)
+
+    @cached_property
+    def _boundary_mask(self) -> np.ndarray:
+        e = self._edges
         mask = np.zeros(len(self.vertices), dtype=bool)
-        lab = self.labels[f]
-        for i, j in ((0, 1), (1, 2), (2, 0)):
-            diff = lab[:, i] != lab[:, j]
-            mask[f[diff, i]] = True
-            mask[f[diff, j]] = True
+        la, lb = self.labels[e[:, 0]], self.labels[e[:, 1]]
+        diff = (la != lb) & (la != OTHER) & (lb != OTHER)
+        mask[e[diff, 0]] = True
+        mask[e[diff, 1]] = True
         mask.setflags(write=False)
         return mask
 
     def boundary_vertex_mask(self) -> np.ndarray:
-        """True for vertices joined by a mesh edge to a vertex with a different label (read-only)."""
+        """True for vertices joined by a mesh edge to a vertex with another label, neither of them OTHER (read-only):
+        the margins between a tooth and the gingiva or another tooth; the edge of an object on a crown is not one."""
         return self._boundary_mask
+
+    @cached_property
+    def _covered_mask(self) -> np.ndarray:
+        e = self._edges
+        other = self.labels == OTHER
+        mask = np.zeros(len(self.vertices), dtype=bool)
+        if not other.any() or not len(e):
+            mask.setflags(write=False)
+            return mask
+        n = len(self.vertices)
+        both = other[e[:, 0]] & other[e[:, 1]]
+        graph = coo_matrix((np.ones(int(both.sum())), (e[both, 0], e[both, 1])), shape=(n, n))
+        _, comp = connected_components(graph, directed=False)
+        ging = self.labels == 0
+        touch = (other[e[:, 0]] & ging[e[:, 1]]) | (other[e[:, 1]] & ging[e[:, 0]])
+        at_gingiva = np.zeros(n, dtype=bool)
+        at_gingiva[np.unique(np.concatenate([e[touch & other[e[:, 0]], 0], e[touch & other[e[:, 1]], 1]]))] = True
+        covering = np.isin(comp, np.unique(comp[at_gingiva])) & other
+        tooth = (self.labels != 0) & ~other
+        for a, b in ((0, 1), (1, 0)):
+            hit = tooth[e[:, a]] & covering[e[:, b]]
+            mask[e[hit, a]] = True
+        mask.setflags(write=False)
+        return mask
+
+    def covered_margin_mask(self) -> np.ndarray:
+        """True for tooth vertices joined to an OTHER region (an object, an artifact ...) that also touches the
+        gingiva: there the gingival margin lies under the object and the scan does not show it (read-only)."""
+        return self._covered_mask
 
     def transformed(self, matrix: np.ndarray) -> "JawMesh":
         """Copy with vertices mapped by a 4x4 homogeneous affine matrix.
@@ -364,6 +414,141 @@ def write_stl(path: str | Path, vertices: np.ndarray, faces: np.ndarray, *, bina
         fh.write(f"endsolid {name}\n")
 
 
+# --- PLY ------------------------------------------------------------------------------------
+_PLY_TYPES = {"char": "i1", "int8": "i1", "uchar": "u1", "uint8": "u1", "short": "i2", "int16": "i2",
+              "ushort": "u2", "uint16": "u2", "int": "i4", "int32": "i4", "uint": "u4", "uint32": "u4",
+              "float": "f4", "float32": "f4", "double": "f8", "float64": "f8"}
+_PLY_FORMATS = {"ascii": None, "binary_little_endian": "<", "binary_big_endian": ">"}
+_FACE_LISTS = ("vertex_indices", "vertex_index")
+
+
+def _ply_header(raw: bytes, path) -> tuple[str, list[dict[str, Any]], int]:
+    """The format, the elements ``[{name, count, props: [(name, type | ("list", count type, item type))]}]`` and the
+    offset of the body."""
+    end = raw.find(b"end_header")
+    if not raw.startswith(b"ply") or end < 0:
+        raise ValueError(f"{path}: not a PLY file (no 'ply' magic or no 'end_header')")
+    nl = raw.find(b"\n", end)
+    body = nl + 1 if nl >= 0 else len(raw)
+    fmt, elements = None, []
+    try:
+        for line in raw[:end].decode("ascii", "replace").splitlines()[1:]:
+            t = line.split()
+            if not t or t[0] in ("comment", "obj_info"):
+                continue
+            if t[0] == "format":
+                fmt = t[1]
+            elif t[0] == "element":
+                elements.append({"name": t[1], "count": int(t[2]), "props": []})
+            elif t[0] == "property":
+                if t[1] == "list":
+                    elements[-1]["props"].append((t[4], ("list", _PLY_TYPES[t[2]], _PLY_TYPES[t[3]])))
+                else:
+                    elements[-1]["props"].append((t[2], _PLY_TYPES[t[1]]))
+    except (IndexError, KeyError, ValueError) as exc:
+        raise ValueError(f"{path}: unreadable PLY header ({exc!r})") from None
+    if fmt not in _PLY_FORMATS:
+        raise ValueError(f"{path}: unsupported PLY format {fmt!r}")
+    return fmt, elements, body
+
+
+def _ply_binary_element(raw: bytes, off: int, el: dict[str, Any], e: str) -> tuple[dict[str, Any], int]:
+    props = el["props"]
+    lists = [i for i, (_, t) in enumerate(props) if isinstance(t, tuple)]
+    if not lists:
+        dt = np.dtype([(n, e + t) for n, t in props])
+        arr = np.frombuffer(raw, dtype=dt, count=el["count"], offset=off)
+        return {n: arr[n] for n, _ in props}, off + dt.itemsize * el["count"]
+    if el["count"] == 0:
+        return {n: (np.zeros((0, 0), dtype=np.int64) if isinstance(t, tuple) else np.zeros(0)) for n, t in props}, off
+    # fast path: every list of the element has the length of the first record's (triangles, as dental-seg writes)
+    sizes, pos = {}, off
+    for i, (n, t) in enumerate(props):
+        if isinstance(t, tuple):
+            c = int(np.frombuffer(raw, dtype=e + t[1], count=1, offset=pos)[0])
+            sizes[i] = c
+            pos += np.dtype(t[1]).itemsize + c * np.dtype(t[2]).itemsize
+        else:
+            pos += np.dtype(t).itemsize
+    fields = []
+    for i, (n, t) in enumerate(props):
+        if isinstance(t, tuple):
+            fields += [(f"__n_{n}", e + t[1]), (n, e + t[2], (sizes[i],))]
+        else:
+            fields.append((n, e + t))
+    dt = np.dtype(fields)
+    if off + dt.itemsize * el["count"] <= len(raw):
+        arr = np.frombuffer(raw, dtype=dt, count=el["count"], offset=off)
+        if all((arr[f"__n_{props[i][0]}"] == sizes[i]).all() for i in lists):
+            return {n: arr[n] for n, _ in props}, off + dt.itemsize * el["count"]
+    out: dict[str, list] = {n: [] for n, _ in props}                       # slow path: lists of mixed lengths
+    for _ in range(el["count"]):
+        for n, t in props:
+            if isinstance(t, tuple):
+                c = int(np.frombuffer(raw, dtype=e + t[1], count=1, offset=off)[0])
+                off += np.dtype(t[1]).itemsize
+                out[n].append(np.frombuffer(raw, dtype=e + t[2], count=c, offset=off))
+                off += c * np.dtype(t[2]).itemsize
+            else:
+                out[n].append(np.frombuffer(raw, dtype=e + t, count=1, offset=off)[0])
+                off += np.dtype(t).itemsize
+    return {n: (v if isinstance(t, tuple) else np.asarray(v)) for (n, t), v in zip(props, out.values())}, off
+
+
+def read_ply(path: str | Path) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:
+    """Vertices (N, 3) float64, fan-triangulated faces (M, 3) int64 and the other vertex properties
+    (``{name: (N,) array}``, e.g. dental-seg's ``label`` and ``code``) of an ASCII or binary PLY file."""
+    raw = Path(path).read_bytes()
+    fmt, elements, off = _ply_header(raw, path)
+    data: dict[str, dict[str, Any]] = {}
+    try:
+        if fmt == "ascii":
+            tokens = raw[off:].split()
+            k = 0
+            for el in elements:
+                cols: dict[str, list] = {n: [] for n, _ in el["props"]}
+                for _ in range(el["count"]):
+                    for n, t in el["props"]:
+                        if isinstance(t, tuple):
+                            c = int(tokens[k])
+                            cols[n].append(np.array(tokens[k + 1:k + 1 + c], dtype=np.float64).astype(np.int64))
+                            k += 1 + c
+                        else:
+                            cols[n].append(float(tokens[k]) if t[0] == "f" else int(tokens[k]))
+                            k += 1
+                data[el["name"]] = {n: (v if isinstance(t, tuple) else
+                                        np.asarray(v, dtype=np.float64 if t[0] == "f" else np.int64))
+                                    for (n, t), v in zip(el["props"], cols.values())}
+        else:
+            e = _PLY_FORMATS[fmt]
+            for el in elements:
+                data[el["name"]], off = _ply_binary_element(raw, off, el, e)
+    except (IndexError, ValueError, TypeError) as exc:
+        raise ValueError(f"{path}: the PLY body does not match its header ({exc!r})") from None
+    vertex = data.get("vertex")
+    if vertex is None or not all(c in vertex for c in "xyz"):
+        raise ValueError(f"{path}: a PLY mesh needs a 'vertex' element with x, y, z")
+    verts = np.stack([np.asarray(vertex[c], dtype=np.float64) for c in "xyz"], axis=1)
+    face = data.get("face", {})
+    name = next((n for n in _FACE_LISTS if n in face), None)
+    tri: list[np.ndarray] = []
+    if name is not None:
+        polys = face[name]
+        if isinstance(polys, np.ndarray) and polys.ndim == 2 and polys.shape[1] == 3:
+            tri = [np.asarray(polys, dtype=np.int64)]
+        else:
+            for poly in polys:
+                poly = np.asarray(poly, dtype=np.int64)
+                if len(poly) < 3:
+                    raise ValueError(f"{path}: a PLY face needs at least 3 vertices")
+                tri.append(np.stack([np.full(len(poly) - 2, poly[0]), poly[1:-1], poly[2:]], axis=1))
+    faces = np.concatenate(tri) if tri else np.zeros((0, 3), dtype=np.int64)
+    if faces.size and (faces.min() < 0 or faces.max() >= len(verts)):
+        raise ValueError(f"{path}: a PLY face references a vertex that is not defined")
+    props = {n: np.asarray(v) for n, v in vertex.items() if n not in ("x", "y", "z")}
+    return verts, faces, props
+
+
 # --- labels + mesh --------------------------------------------------------------------------
 def _read_labels_json(path: Path) -> dict[str, Any]:
     try:
@@ -383,12 +568,22 @@ def _read_labels_json(path: Path) -> dict[str, Any]:
 
 
 def load_jaw(mesh_path: str | Path, labels_path: str | Path) -> JawMesh:
-    """Load one jaw of the upstream segmentation output ("teeth3ds_v1").
+    """Load one jaw of the upstream segmentation output: a Teeth3DS-style labels file ("teeth3ds_v1", also
+    dental-seg's v1 export ``<scan_id>.v1.json``) or dental-seg's 2.0 document (``photoanalysis.stl.seg2``).
 
-    The mesh format follows the file suffix (.obj, .stl). For STL the labels must follow the
-    merged-vertex order (module docstring). Raises ValueError on any inconsistency.
+    The mesh format follows the file suffix (.obj, .stl, .ply). For STL the labels must follow the
+    merged-vertex order (module docstring). Raises ValueError on any inconsistency; a dental-seg document that
+    dental-seg itself refused or deferred raises ``seg2.ScanNotUsable``.
     """
     mesh_path, labels_path = Path(mesh_path), Path(labels_path)
+    try:
+        head = json.loads(labels_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        head = None
+    if isinstance(head, dict) and str(head.get("schema", "")).startswith("dental-seg/"):
+        from .seg2 import load_seg2_jaw
+
+        return load_seg2_jaw(labels_path, mesh_path)
     doc = _read_labels_json(labels_path)
     jaw = doc["jaw"].strip().lower()
     suffix = mesh_path.suffix.lower()
@@ -400,8 +595,11 @@ def load_jaw(mesh_path: str | Path, labels_path: str | Path) -> JawMesh:
         verts, faces, info = read_stl(mesh_path)
         hint = (f" (STL: {info['stl_corners']} facet corners were merged into {info['merged_vertices']} "
                 f"vertices; labels must follow the merged-vertex order of first appearance)")
+    elif suffix == ".ply":
+        verts, faces, _ = read_ply(mesh_path)
+        hint = ""
     else:
-        raise ValueError(f"{mesh_path}: unsupported mesh format {suffix!r} (expected .obj or .stl)")
+        raise ValueError(f"{mesh_path}: unsupported mesh format {suffix!r} (expected .obj, .stl or .ply)")
     labels = validate_labels(doc["labels"], jaw, n_vertices=len(verts), source=str(labels_path), hint=hint)
     if "instances" in doc:
         instances = _as_int_array(doc["instances"], "instances", str(labels_path))

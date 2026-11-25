@@ -46,6 +46,7 @@ codes:
   VIEW_BY_ASSISTANT: {groups: [needs_review], message_key: review.view_by_assistant}
   OVERRIDE_UNIT_CHANGED: {groups: [needs_review], message_key: review.override_unit_changed}
   SCAN_SIDE_CHECK_FAILED: {groups: [warning, needs_review], severity: warning, message_key: warn.scan_side_check_failed}
+  SCAN_NOT_USABLE: {groups: [warning], severity: warning, message_key: warn.scan_not_usable}
   # warnings
   PROTOCOL_INCOMPLETE: {groups: [warning], severity: warning, message_key: warn.protocol_incomplete}
   SCALE_TRANSFER_POSE: {groups: [warning], severity: warning, message_key: warn.scale_transfer_pose}
@@ -55,6 +56,7 @@ codes:
   # contradictions (5.7)
   TOOTH_NOT_IN_STL: {groups: [contradiction, needs_review], severity: high, message_key: contr.tooth_not_in_stl}
   MIDLINE_PHOTO_SCAN_MISMATCH: {groups: [contradiction], severity: medium, message_key: contr.midline_photo_scan_mismatch}
+  SCAN_POSSIBLY_MIRRORED: {groups: [contradiction, needs_review, blocking_reason], severity: medium, message_key: contr.scan_possibly_mirrored}
   BITE_REGISTRATION_MISMATCH: {groups: [contradiction], severity: medium, message_key: contr.bite_registration_mismatch}
   OJ_OB_MISMATCH: {groups: [contradiction], severity: low, message_key: contr.oj_ob_mismatch}
   PHOTO_SCAN_DATE_GAP: {groups: [contradiction], severity: low, message_key: contr.photo_scan_date_gap}

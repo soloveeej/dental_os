@@ -73,9 +73,9 @@ def load_case(folder: str | Path) -> CaseInput:
                 root / s["lower_labels"] if s.get("lower_labels") else None,
                 scan_id=s.get("id"), scan_day=scan_day, first_scan_date=first_date)
         widths = measured.widths if measured else None
-        # a scan whose labels contradict its geometry is not measured at all - neither from the meshes nor from
-        # numbers written for the same scan (audit P1-12, decision 10 a)
-        usable = not (measured and measured.facts.side_check is False)
+        # a scan whose labels contradict its geometry, or one dental-seg withheld, is not measured at all - neither
+        # from the meshes nor from numbers written for the same scan (audit P1-12, decision 10 a; audit P2-02)
+        usable = not (measured and not measured.facts.usable)
         if s.get("widths_mm") and usable:
             w = s["widths_mm"]
             widths = StlIncisorWidths(float(w[11]), float(w[21]), float(w.get("sigma", 0.05)), scan_day, s.get("id"))

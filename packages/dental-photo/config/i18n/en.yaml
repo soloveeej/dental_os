@@ -46,6 +46,7 @@ review:
   view_by_assistant: "The view of image {image_id} was named by the assistant: confirm the view."
   override_unit_changed: "The value of \"{name}\" the doctor typed in {unit} was not carried over: the parameter is now in {new_unit}. Type it again."
   scan_side_check_failed: "The tooth labels of the scan contradict its geometry: check the segmentation or the scan export."
+  scan_possibly_mirrored: "The scan may be mirrored: check the scan export and the photos' parity. Side-dependent inputs from photos without a confirmed parity were withheld."
 warn:
   protocol_incomplete: "{n} required views missing: {views}."
   scale_transfer_pose: "Scale transfer to the rest image with |yaw| >= 5 deg on one image: no mm reported."
@@ -53,12 +54,14 @@ warn:
   stl_occlusion_unverified: "Occlusion of the upper and lower STL not confirmed ({reason}): bite cross-checks disabled."
   l1_state_mismatch: "Scale from the 11/21 STL widths not applied: {reason}. Parameters are in units of the width of 11."
   scan_side_check_failed: "The tooth labels of the scan contradict its geometry (teeth on the wrong side: {teeth}); the scan may be mirrored. The scan was not used: no millimetres from the STL and no midline comparison."
+  scan_not_usable: "The scan was not used: dental-seg gave no numbering for it ({reasons}). No millimetres from the STL and no midline comparison."
 calib:
   photo_date_gap: "photos and scan are {days} days apart (limit {max_days} days)"
   photo_date_unknown: "the photo date is unknown and the doctor has not confirmed that photos and scan belong to one time point"
   treatment_between: "{kind} on {fdi} between the scan and the photos"
   widths_inconsistent: "scales computed separately from 11 and from 21 differ by {pct} % (tolerance {tol_pct} %)"
   head_pose_unknown: "head pose unknown on one of the images"
+  widths_swapped: "the widths of 11 and 21 from the STL match the photo only when swapped: the scan or the photo may be mirrored"
 treatment:
   ipr: "interproximal reduction (IPR)"
   restoration: "restoration"
@@ -74,9 +77,11 @@ contr:
   photo_scan_date_gap: "Photos were taken {days} days {direction} than the scan of this timepoint."
   scale_plausibility: "The 11/21 scale disagrees with the iris diameter ({ratio}): check calibration."
   embrasure_cbct_note: "The open gingival embrasure can be assessed from the contact-to-crest distance on CBCT."
+  scan_possibly_mirrored: "The scan may be mirrored although its labels agree with its geometry: {evidence} match the photos only with the sides swapped."
 hint:
   check_timepoint: "Check that the photos and the scan belong to one timepoint."
   check_scale: "Check the 11/21 contact points or add a marker to the frame."
+  check_scan_mirror: "Check whether the scan was mirrored on export, and the photos' parity."
 problem:
   unsupported_media: "Unsupported file format."
   qc_upload_limit: "Upload limit exceeded."
@@ -202,3 +207,6 @@ view:
   side_left: "left"
   arch_upper: "upper"
   arch_lower: "lower"
+mirror:
+  incisor_widths: "the widths of 11 and 21"
+  midline: "the midline offsets"

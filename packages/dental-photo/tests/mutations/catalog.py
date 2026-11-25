@@ -138,9 +138,30 @@ MUT = [
     ("X24", S + "cli.py", '        print(f"the case folder cannot be analysed: {_without_paths(str(exc), Path(args.case_dir))}", file=sys.stderr)', '        print(f"the case folder cannot be analysed: {exc}", file=sys.stderr)', "P3-12: a refused case folder reported with its paths"),
     ("X25", S + "contracts.py", "            problems += _q5_problems(c, gap_images)", "            pass", "P1-02: L1 'ok' outside the Q5 condition accepted by the contract"),
     ("X26", S + "contracts.py", '        if c["status"] == "ok" and c.get("failure_reasons"):', "        if False:", "contract: a calibration 'ok' with failure reasons"),
-    ("X27", S + "pipeline/case_file.py", "        usable = not (measured and measured.facts.side_check is False)", "        usable = True", "P1-12: numbers written for a scan that failed the side check are used"),
+    ("X27", S + "pipeline/case_file.py", "        usable = not (measured and not measured.facts.usable)", "        usable = True", "P1-12, P2-02: numbers written for a scan that failed the side check or that dental-seg withheld are used"),
     ("X28", S + "report/overlays.py", '        body = _side_marks(s, lang) + _landmark_marks(s, slot["points"])', '        body = _landmark_marks(s, slot["points"])', "P1-10: the overlay does not name the patient's sides"),
     ("X29", S + "report/overlays.py", '    if state.view_type not in FRONTAL_VIEWS or state.parity is None or state.parity.value == "undetermined":', "    if state.view_type not in FRONTAL_VIEWS:", "P1-10: sides marked on an image whose parity is not known"),
+    # --- dental-seg 2.0 (audit P2-02; ЗК-11) ------------------------------------------------------------------
+    ("X30", S + "stl/seg2.py", '    reasons = [f"refused: {c}" for c in _flags(quality, "refuse")]', "    reasons = []", "P2-02: a scan dental-seg refused is measured"),
+    ("X31", S + "stl/seg2.py", '    if meta.get("deferred_reason"):', "    if False:", "P2-02: a scan whose labelling dental-seg deferred is measured"),
+    ("X32", S + "stl/seg2.py", '    if mesh.get("scale_to_mm") is None and not reasons:', "    if False:", "P2-02: a scan without units is measured"),
+    ("X33", S + "stl/seg2.py", '    if hashlib.sha256(raw).hexdigest() == (doc.get("provenance") or {}).get("input_sha256"):', "    if True:", "P2-02: the labels of one mesh are put on another"),
+    ("X34", S + "stl/seg2.py", "    if unknown:", "    if False:", "P2-02: a code the table does not know is not refused"),
+    ("X35", S + "stl/seg2.py", '    if doc.get("schema_draft") not in DRAFTS:', "    if False:", "P2-02: a document of an unknown draft is read"),
+    ("X36", S + "stl/io.py", "        return [k for k in sorted(self._label_index) if k not in (0, OTHER)]", "        return [k for k in sorted(self._label_index) if k != 0]", "P2-02: an object (99) counted as a tooth"),
+    ("X37", S + "stl/io.py", "        diff = (la != lb) & (la != OTHER) & (lb != OTHER)", "        diff = la != lb", "P2-02: the edge of an object on a crown taken for its margin"),
+    ("X38", S + "stl/teeth.py", "    if len(covered) and (not labial_only or ((covered - centroid) @ labial > 0).any()):", "    if False:", "P2-02: a margin under an object is not flagged"),
+    ("X39", S + "pipeline/scan_facts.py", 'CROWN_NOT_USED = {"ZENITH_NOT_APICAL_TO_INCISAL", "MARGIN_COVERED_BY_OBJECT"}', 'CROWN_NOT_USED = {"ZENITH_NOT_APICAL_TO_INCISAL"}', "P2-02: a crown height with its margin under an object is used"),
+    ("X40", S + "pipeline/scan_facts.py", '                          not_usable=[f"upper {r}" for r in exc.reasons])', "                          not_usable=[])", "P2-02: a withheld scan is not recorded as such"),
+    ("X41", S + "analyzers/crosscheck/checks.py", "    if scan.not_usable:", "    if False:", "P2-02: a withheld scan without a warning"),
+    # --- a scan mirrored before its segmentation (audit P2-03; ЗК-12) -----------------------------------------
+    ("X42", S + "calibration/l1.py", "        if abs(t11 - t21) <= st.consistency_k * math.hypot(t11 * r11, t21 * r21):", "        if False:", "P2-03: widths that agree only when swapped are not said so"),
+    ("X43", S + "analyzers/crosscheck/checks.py", "    return abs(photo - stl) > tol and abs(photo + stl) <= tol and abs(photo - stl) - abs(photo + stl) >= tol", "    return abs(photo - stl) > tol and abs(photo + stl) <= tol", "P2-03: a flip that changes less than the tolerance taken as evidence"),
+    ("X44", S + "analyzers/crosscheck/checks.py", "    if pair is not None and mirror_fits(pair[0].value, pair[1], pair[2]):", "    if False:", "P2-03: the midline evidence of a mirrored scan ignored"),
+    ("X45", S + "analyzers/crosscheck/checks.py", '        if c.kind == "stl_tooth_scale" and "widths_swapped" in (c.failure_reasons or []):', "        if False:", "P2-03: the width evidence of a mirrored scan ignored"),
+    ("X46", S + "pipeline/run.py", "    if facts.possibly_mirrored:          # audit P2-03: the doctor checks the scan export and the photos' parity", "    if False:", "P2-03: a possibly mirrored scan without a review"),
+    ("X47", S + "pipeline/run.py", '        if not sources or any(s.parity is None or "doctor" not in s.parity.evidence for s in sources):', "        if False:", "P2-03: side-dependent inputs of an unconfirmed parity stay usable"),
+    ("X48", S + "analyzers/parity/fusion.py", "                if self.scan_side_verified or k not in SCAN_KINDS}", "                if True}", "P2-03: the scan vouches for a photo's parity with its own labels"),
 ]
 
 # Redundant layers must still be caught together.

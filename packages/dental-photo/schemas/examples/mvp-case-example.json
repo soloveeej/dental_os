@@ -3706,7 +3706,7 @@
  "contradictions": [
   {
    "contradiction_id": "c_001",
-   "code": "MIDLINE_PHOTO_SCAN_MISMATCH",
+   "code": "SCAN_POSSIBLY_MIRRORED",
    "severity": "medium",
    "sources": [
     {
@@ -3724,11 +3724,11 @@
      "calibration_id": null
     }
    ],
-   "text": "Зміщення середніх ліній на фото (-1.99 мм) і в скані (+1.00 мм) розходяться.",
+   "text": "Скан, можливо, віддзеркалений, хоча його мітки узгоджені з геометрією: зміщення середніх ліній збігаються з фото, лише якщо поміняти боки місцями.",
    "parameter_ids": [
     "p_occlusion_midline_lower_to_upper_offset"
    ],
-   "resolution_hint_key": "hint.check_timepoint"
+   "resolution_hint_key": "hint.check_scan_mirror"
   }
  ],
  "needs_review": {
@@ -3757,6 +3757,12 @@
     "image_id": null,
     "parameter_id": "p_smile_arc",
     "text": "Норму для «Дуга посмішки» ще не звірено лікарем."
+   },
+   {
+    "code": "SCAN_POSSIBLY_MIRRORED",
+    "image_id": null,
+    "parameter_id": null,
+    "text": "Скан, можливо, віддзеркалений: перевірте експорт скану й парність фото. Входи, що залежать від боку, без підтвердженої парності фото не передано."
    }
   ]
  },
@@ -4187,7 +4193,7 @@
    "308afcbde14c16b739ce43085b4c1e4cc5a6fc905dc2e940370fdbe8f5b2178d",
    "0000000000000000000000000000000000000000000000000000000000000000"
   ],
-  "config_sha256": "c379d6d2730711f8274d0ab4c1336f48253a6fed1225e46d6435aab8df5e66cd",
+  "config_sha256": "9ecc6a951f40dee97f8cb35d367d2fa83ccdafbf1daebd462acc486809d67fc5",
   "code_version": "0.2.0"
  }
 }

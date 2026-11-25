@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from photoanalysis.analyzers.parity.fusion import ParityEvidence, decide_parity, resolve_side
 from photoanalysis.analyzers.protocol.completeness import assess_protocol
@@ -42,8 +43,20 @@ def test_parity_strong_evidence_and_symmetric_threshold():
     s = _state("a", "io_occlusal", arch="upper")
     for llr, expected in ((6.0, "mirrored"), (-6.0, "direct"), (2.0, "undetermined"), (-2.0, "undetermined")):
         ev = ParityEvidence()
-        ev.add("a", "stl_match", llr)
+        ev.add("a", "mirror_artifacts", llr)
         assert decide_parity([s], ev, SIDE_DEP)["a"].value == expected
+
+
+@pytest.mark.parametrize("kind", ["stl_match", "stl_incisal_pattern"])
+def test_scan_evidence_counts_only_with_a_scan_side_known_from_elsewhere(kind):
+    """Audit P2-03 (ЗК-12): the scan's side comes from its labels, so its evidence on a photo's parity counts only
+    when that side is verified by something else - photo and scan never vouch for each other."""
+    s = _state("a", "io_occlusal", arch="upper")
+    for verified, expected in ((False, "undetermined"), (True, "mirrored")):
+        ev = ParityEvidence(scan_side_verified=verified)
+        ev.add("a", kind, 6.0)
+        d = decide_parity([s], ev, SIDE_DEP)["a"]
+        assert d.value == expected and (kind in d.evidence) is verified
 
 
 def test_buccal_pair_set_prior_decides_jointly():

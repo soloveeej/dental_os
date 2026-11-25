@@ -102,8 +102,16 @@ def compute_l1(state: ImageState, widths: StlIncisorWidths | None, cfg: Config, 
     # (3) consistency of the two per-tooth scales
     combined = math.hypot(s11 * rel11, s21 * rel21)
     if abs(s11 - s21) > st.consistency_k * combined:
-        reasons.append(("widths_inconsistent", {"pct": round(100 * abs(s11 - s21) / scale, 1),
-                                                "tol_pct": round(100 * st.consistency_k * combined / scale, 1)}))
+        # audit P2-03: when the scales agree once the scan's 11 and 21 change places, the scan (or the photo) is
+        # probably mirrored - said as such, never used to decide a side
+        t11, t21 = widths.width_21_mm / w11, widths.width_11_mm / w21
+        r11 = math.hypot(math.hypot(a.sigma_px, b.sigma_px) / w11, widths.sigma_mm / widths.width_21_mm)
+        r21 = math.hypot(math.hypot(b.sigma_px, c.sigma_px) / w21, widths.sigma_mm / widths.width_11_mm)
+        if abs(t11 - t21) <= st.consistency_k * math.hypot(t11 * r11, t21 * r21):
+            reasons.append(("widths_swapped", {}))
+        else:
+            reasons.append(("widths_inconsistent", {"pct": round(100 * abs(s11 - s21) / scale, 1),
+                                                    "tol_pct": round(100 * st.consistency_k * combined / scale, 1)}))
 
     status = "failed" if reasons else ("poor" if rel > st.poor_rel_sigma else "ok")
     cal = Calibration(

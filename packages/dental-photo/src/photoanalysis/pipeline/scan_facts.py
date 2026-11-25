@@ -25,6 +25,9 @@ WIDTH_SIGMA_MM = 0.05            # STL measurement of a contact-to-contact width
 WIDTH_SIGMA_EXTREME_MM = 0.20    # a contact replaced by the tooth's extreme point (open contact, missing 12/22)
 CROWN_SIGMA_MM = 0.15            # zenith on the mesh margin vs the visible zenith [verify]
 CROWN_TEETH = (13, 12, 11, 21, 22, 23)
+# a crown height with one of these is not used: the zenith is not apical to the incisal edge, or an object (bracket,
+# attachment ...) covers part of the labial margin, so the scan does not show where the gingiva meets the tooth
+CROWN_NOT_USED = {"ZENITH_NOT_APICAL_TO_INCISAL", "MARGIN_COVERED_BY_OBJECT"}
 
 
 def scan_input_from_jaws(upper, lower=None, *, scan_id: str | None = None, scan_day: int = 0,
@@ -33,9 +36,14 @@ def scan_input_from_jaws(upper, lower=None, *, scan_id: str | None = None, scan_
     from ..stl import anatomical_frame, clinical_crown, contact_point, incisor_widths, occlusion_check
 
     frame = anatomical_frame(upper, lower)
-    audit: dict = {"frame_side_check": frame.side_check, "flags": {}}
+    audit: dict = {"frame_side_check": frame.side_check, "flags": {},
+                   "label_source": {j.jaw: {k: j.source.get(k) for k in ("format", "label_status", "mesh_mode")}
+                                    for j in (upper, lower) if j is not None}}
     facts = ScanFacts(scan_id=scan_id, scan_day=scan_day, side_check=bool(frame.side_check),
-                      side_violations=sorted(int(f) for f in frame.quality.get("side_violations", [])))
+                      side_violations=sorted(int(f) for f in frame.quality.get("side_violations", [])),
+                      supernumerary_near=sorted(set(upper.source.get("supernumerary_near", []))
+                                                | set((lower.source if lower is not None else {})
+                                                      .get("supernumerary_near", []))))
     widths = None
     crowns = {}
     # widths and crowns by FDI number: a label on the wrong side names another tooth (11 <-> 21, 13 <-> 23)
@@ -47,7 +55,7 @@ def scan_input_from_jaws(upper, lower=None, *, scan_id: str | None = None, scan_
             audit["flags"]["widths"] = sorted(set(w[11].flags) | set(w[21].flags))
         for f in CROWN_TEETH:
             c = clinical_crown(upper, frame, f, labial_only=True)
-            if c is not None and "ZENITH_NOT_APICAL_TO_INCISAL" not in c.flags:
+            if c is not None and not set(c.flags) & CROWN_NOT_USED:
                 crowns[f] = (c.crown_height_mm, CROWN_SIGMA_MM)
                 if c.flags:
                     audit["flags"][f"crown_{f}"] = list(c.flags)
@@ -68,8 +76,27 @@ def scan_input_from_jaws(upper, lower=None, *, scan_id: str | None = None, scan_
 
 def scan_input_from_files(upper_mesh: str | Path, upper_labels: str | Path, lower_mesh: str | Path | None = None,
                           lower_labels: str | Path | None = None, **kw) -> tuple[ScanInput, dict]:
+    """The labels files are Teeth3DS-style (``teeth3ds_v1``, dental-seg's v1 export) or dental-seg's 2.0 documents.
+    An upper scan dental-seg withheld (``ScanNotUsable``) gives a ScanInput with nothing measured and the reasons in
+    ``facts.not_usable``; a withheld lower scan leaves the occlusion unchecked, with the reasons as its reason."""
     from ..stl import load_jaw
+    from ..stl.seg2 import ScanNotUsable
 
-    upper = load_jaw(upper_mesh, upper_labels)
-    lower = load_jaw(lower_mesh, lower_labels) if lower_mesh and lower_labels else None
-    return scan_input_from_jaws(upper, lower, **kw)
+    try:
+        upper = load_jaw(upper_mesh, upper_labels)
+    except ScanNotUsable as exc:
+        facts = ScanFacts(scan_id=kw.get("scan_id"), scan_day=kw.get("scan_day", 0),
+                          not_usable=[f"upper {r}" for r in exc.reasons])
+        return (ScanInput(widths=None, crowns={}, facts=facts, first_scan_date=kw.get("first_scan_date")),
+                {"not_usable": facts.not_usable, "flags": {}})
+    lower, lower_withheld = None, None
+    if lower_mesh and lower_labels:
+        try:
+            lower = load_jaw(lower_mesh, lower_labels)
+        except ScanNotUsable as exc:
+            lower_withheld = [f"lower {r}" for r in exc.reasons]
+    scan, audit = scan_input_from_jaws(upper, lower, **kw)
+    if lower_withheld:
+        scan.facts.occlusion_verified, scan.facts.occlusion_reason = None, "; ".join(lower_withheld)
+        audit["lower_not_usable"] = lower_withheld
+    return scan, audit

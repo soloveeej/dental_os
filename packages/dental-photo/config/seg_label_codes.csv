@@ -1,0 +1,93 @@
+code,role,meaning
+0,gingiva,gingiva
+11,tooth,permanent 11
+12,tooth,permanent 12
+13,tooth,permanent 13
+14,tooth,permanent 14
+15,tooth,permanent 15
+16,tooth,permanent 16
+17,tooth,permanent 17
+18,tooth,permanent 18
+21,tooth,permanent 21
+22,tooth,permanent 22
+23,tooth,permanent 23
+24,tooth,permanent 24
+25,tooth,permanent 25
+26,tooth,permanent 26
+27,tooth,permanent 27
+28,tooth,permanent 28
+31,tooth,permanent 31
+32,tooth,permanent 32
+33,tooth,permanent 33
+34,tooth,permanent 34
+35,tooth,permanent 35
+36,tooth,permanent 36
+37,tooth,permanent 37
+38,tooth,permanent 38
+41,tooth,permanent 41
+42,tooth,permanent 42
+43,tooth,permanent 43
+44,tooth,permanent 44
+45,tooth,permanent 45
+46,tooth,permanent 46
+47,tooth,permanent 47
+48,tooth,permanent 48
+51,tooth,primary 51
+52,tooth,primary 52
+53,tooth,primary 53
+54,tooth,primary 54
+55,tooth,primary 55
+61,tooth,primary 61
+62,tooth,primary 62
+63,tooth,primary 63
+64,tooth,primary 64
+65,tooth,primary 65
+71,tooth,primary 71
+72,tooth,primary 72
+73,tooth,primary 73
+74,tooth,primary 74
+75,tooth,primary 75
+81,tooth,primary 81
+82,tooth,primary 82
+83,tooth,primary 83
+84,tooth,primary 84
+85,tooth,primary 85
+99,other,object (umbrella; type in objects[])
+100,gingiva,base
+101,gingiva,palate
+102,gingiva,soft_tissue
+103,other,artifact
+104,gingiva,torus_exostosis
+211,supernumerary,supernumerary near 11
+212,supernumerary,supernumerary near 12
+213,supernumerary,supernumerary near 13
+214,supernumerary,supernumerary near 14
+215,supernumerary,supernumerary near 15
+216,supernumerary,supernumerary near 16
+217,supernumerary,supernumerary near 17
+218,supernumerary,supernumerary near 18
+221,supernumerary,supernumerary near 21
+222,supernumerary,supernumerary near 22
+223,supernumerary,supernumerary near 23
+224,supernumerary,supernumerary near 24
+225,supernumerary,supernumerary near 25
+226,supernumerary,supernumerary near 26
+227,supernumerary,supernumerary near 27
+228,supernumerary,supernumerary near 28
+231,supernumerary,supernumerary near 31
+232,supernumerary,supernumerary near 32
+233,supernumerary,supernumerary near 33
+234,supernumerary,supernumerary near 34
+235,supernumerary,supernumerary near 35
+236,supernumerary,supernumerary near 36
+237,supernumerary,supernumerary near 37
+238,supernumerary,supernumerary near 38
+241,supernumerary,supernumerary near 41
+242,supernumerary,supernumerary near 42
+243,supernumerary,supernumerary near 43
+244,supernumerary,supernumerary near 44
+245,supernumerary,supernumerary near 45
+246,supernumerary,supernumerary near 46
+247,supernumerary,supernumerary near 47
+248,supernumerary,supernumerary near 48
+255,other,unknown

@@ -263,7 +263,9 @@ def clinical_crown(jaw: JawMesh, frame: "AnatomicalFrame", fdi: int, *,
     """Gingival zenith, incisal point and clinical crown height of one tooth (13..23 or 33..43).
 
     Margin = vertices of the tooth joined by a mesh edge to a gingiva (label 0) or other-tooth
-    vertex. Zenith = mean of the margin vertices within 0.05 mm of the most apical one (apical =
+    vertex; the edge of an object (label OTHER) on the crown is not a margin, and an object that reaches the gingiva
+    (part of the margin under it) gives the flag MARGIN_COVERED_BY_OBJECT - on the labial half only when
+    ``labial_only``. Zenith = mean of the margin vertices within 0.05 mm of the most apical one (apical =
     +z for the upper jaw, -z for the lower, RAS). ``labial_only`` restricts the margin to its
     labial half (recommended when the value is compared with a frontal photo). Returns None if
     the tooth is missing or has no margin. For the lower jaw the mesh must share the frame's scan
@@ -295,6 +297,9 @@ def clinical_crown(jaw: JawMesh, frame: "AnatomicalFrame", fdi: int, *,
             margin = lab
         else:
             flags.append("NO_LABIAL_MARGIN")
+    covered = pts[jaw.covered_margin_mask()[idx]]      # an object (label OTHER) over the gingival margin
+    if len(covered) and (not labial_only or ((covered - centroid) @ labial > 0).any()):
+        flags.append("MARGIN_COVERED_BY_OBJECT")
     occl = _occlusal_sign(jaw.jaw)
     apical = -occl * margin[:, 2]
     zenith = margin[apical >= apical.max() - ZENITH_TOL_MM].mean(axis=0)

@@ -91,10 +91,11 @@ def test_cli_names_no_file_of_the_case(tmp_path, capsys):
     assert main(["analyze", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
     err = capsys.readouterr().err
     assert "skipped image #2" in err and marker not in err
-    # labels outside FDI (an object code of dental-seg) in a file named like the patient
+    # a label the Teeth3DS-style file may not hold (255: dental-seg 2.0's "unknown", not a v1 code) in a file named
+    # like the patient
     upper = build_jaw("upper")
     labels = [int(v) for v in upper.labels]
-    labels[0] = 99
+    labels[0] = 255
     write_obj(tmp_path / f"{marker}_upper.obj", upper.vertices, upper.faces)
     (tmp_path / f"{marker}_upper.json").write_text(json.dumps({"jaw": "upper", "labels": labels}), encoding="utf-8")
     spec["scan"] = {"id": "S", "upper_mesh": f"{marker}_upper.obj", "upper_labels": f"{marker}_upper.json"}
@@ -102,3 +103,40 @@ def test_cli_names_no_file_of_the_case(tmp_path, capsys):
     assert main(["analyze", str(tmp_path), "--out", str(tmp_path / "out2")]) == 2
     err = capsys.readouterr().err
     assert "cannot be analysed" in err and marker not in err and str(tmp_path) not in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("withheld", [False, True])
+def test_a_scan_dental_seg_withheld_is_not_used_and_said_so(tmp_path, withheld):
+    """Audit P2-02: dental-seg's 2.0 documents are read; one dental-seg refused (here a declared mixed dentition)
+    gives no millimetres - neither from the mesh nor from numbers written for the scan - and a warning that says
+    why, while the photos are analysed."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "stl"))
+    from test_seg2 import doc as seg_doc
+    from test_seg2 import write_ply
+
+    w = UPPER_WIDTHS[1]
+    t = SyntheticTruth(width_11_mm=w, width_21_mm=w, upper_midline_mm=1.5, lower_midline_mm=-0.5)
+    images = {"img_smile": synthetic_image("eo_frontal_smile", "img_smile", truth=t, seed=1),
+              "img_io": synthetic_image("io_frontal_occlusion", "img_io", truth=t, px_per_mm=14, center=(600, 500),
+                                        size=(1200, 900), seed=4)}
+    upper, lower = build_jaw("upper"), build_jaw("lower")
+    write_ply(tmp_path / "SYNT_upper.ply", upper.vertices, upper.faces)
+    write_ply(tmp_path / "SYNT_lower.ply", lower.vertices, lower.faces)
+    flags = [("primary_permanent_ambiguous", "refuse")] if withheld else []
+    seg_doc(tmp_path / "SYNT_upper.json", upper.labels, tmp_path / "SYNT_upper.ply", flags=flags,
+            deferred="primary_or_supernumerary" if withheld else None, scan_id="SYNT_upper")
+    seg_doc(tmp_path / "SYNT_lower.json", lower.labels, tmp_path / "SYNT_lower.ply", jaw="lower", scan_id="SYNT_lower")
+    write_case_folder(tmp_path, images, truth=t, scan={
+        "id": "SYNT_upper", "upper_mesh": "SYNT_upper.ply", "upper_labels": "SYNT_upper.json",
+        "lower_mesh": "SYNT_lower.ply", "lower_labels": "SYNT_lower.json",
+        **({"widths_mm": {11: 8.5, 21: 8.5, "sigma": 0.05}} if withheld else {})})
+    assert main(["analyze", str(tmp_path), "--out", str(tmp_path / "out")]) == 0
+    doc = json.loads((tmp_path / "out" / "result.json").read_text(encoding="utf-8"))
+    warning = [x for x in doc["warnings"] if x["code"] == "SCAN_NOT_USABLE"]
+    in_mm = [p["key"] for p in doc["parameters"] if p["unit"] == "mm"]
+    l1_ok = [c for c in doc["calibrations"] if c["kind"] == "stl_tooth_scale" and c["status"] == "ok"]
+    if withheld:
+        assert warning and "primary_permanent_ambiguous" in warning[0]["text"] and in_mm == [] and l1_ok == []
+        assert doc["status"] in ("completed", "partial") and doc["parameters"]
+    else:
+        assert not warning and in_mm and l1_ok

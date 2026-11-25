@@ -7,6 +7,12 @@ expected). Images that are coupled by pairwise evidence or by the set prior are 
 enumerating parity assignments. A decision needs posterior >= threshold in either direction
 (0.98 by default); otherwise the parity is `undetermined` and everything side-dependent on that image is
 blocked downstream. The uploader prior is never sufficient on its own.
+
+Evidence from the scan (`stl_match`, `stl_incisal_pattern`) counts only when the scan's own side is known from
+something other than its tooth labels (`ParityEvidence.scan_side_verified`: the doctor's check of the export, a
+CBCT fusion, an earlier verified scan). The scan's side comes from its labels, and the labels of a scan mirrored
+before segmentation agree with its geometry: photo and scan would vouch for each other (audit P2-03; the platform's
+request ЗК-12, "side evidence does not go in circles"). Nothing sets it yet, so scan evidence is ignored.
 """
 from __future__ import annotations
 
@@ -23,6 +29,7 @@ P_BUCCAL_PAIR_OK = 0.98
 
 ABSOLUTE_KINDS = ("mirror_artifacts", "stl_match", "stl_incisal_pattern", "frontal_match", "in_frame_text",
                   "uploader_prior")
+SCAN_KINDS = ("stl_match", "stl_incisal_pattern")
 PAIRWISE_KINDS = ("session_face_consistency", "frontal_match")
 
 
@@ -31,6 +38,12 @@ class ParityEvidence:
     absolute: dict[str, dict[str, float]] = field(default_factory=dict)       # image_id -> kind -> LLR
     pairwise: list[tuple[str, str, str, float]] = field(default_factory=list)  # (a, b, kind, LLR opposite-vs-same)
     doctor: dict[str, str] = field(default_factory=dict)                       # image_id -> direct|mirrored
+    scan_side_verified: bool = False   # the scan's side known from something other than its labels (module doc)
+
+    def usable(self, image_id: str) -> dict[str, float]:
+        """The absolute evidence of an image that counts: scan kinds only with a scan side verified elsewhere."""
+        return {k: v for k, v in self.absolute.get(image_id, {}).items()
+                if self.scan_side_verified or k not in SCAN_KINDS}
 
     def add(self, image_id: str, kind: str, llr: float) -> None:
         if kind not in ABSOLUTE_KINDS:
@@ -107,7 +120,7 @@ def _decide_group(group: list[str], by_id: dict[str, ImageState], ev: ParityEvid
     def log_joint(assign: dict[str, int], with_prior: bool) -> float:
         total = 0.0
         for i in group:
-            for kind, llr in ev.absolute.get(i, {}).items():
+            for kind, llr in ev.usable(i).items():
                 if kind == "uploader_prior" and not with_prior:
                     continue
                 total += llr if assign[i] else 0.0
@@ -130,7 +143,7 @@ def _decide_group(group: list[str], by_id: dict[str, ImageState], ev: ParityEvid
     with_prior, without_prior = marginals(True), marginals(False)
     for i in group:
         p_mirror = with_prior[i]
-        kinds = sorted(k for k, v in ev.absolute.get(i, {}).items() if v)
+        kinds = sorted(k for k, v in ev.usable(i).items() if v)
         coupled = bool(pairs) or (len(buccal) >= 2 and i in buccal)
         evidence = kinds + (["case_consistency"] if coupled else [])
         # The account prior never decides on its own (spec 4.4): the other evidence must already point the

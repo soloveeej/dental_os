@@ -21,7 +21,7 @@ import numpy as np
 
 from .. import __version__
 from ..analyzers.crosscheck.checks import (ScanFacts, date_gap, midline_photo_scan, occlusion_warning, scale_plausibility,
-                                          scan_side_warning)
+                                          scan_possibly_mirrored, scan_side_warning)
 from ..analyzers.face_landmarks.providers import FRONTAL_VIEWS, LandmarkProvider
 from ..analyzers.parity.fusion import ParityEvidence, decide_parity, resolve_side
 from ..analyzers.protocol.completeness import assess_protocol
@@ -261,11 +261,17 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
     if facts.scan_day == 0 and case.timepoint.get("days_from_first_scan") is not None:
         facts.scan_day = int(case.timepoint["days_from_first_scan"])
     contradictions = (date_gap(states, facts, cfg, lang) + midline_photo_scan(params, facts, cfg, lang)
-                      + scale_plausibility(states, cals, cfg))
+                      + scan_possibly_mirrored(params, cals, facts, cfg, lang) + scale_plausibility(states, cals, cfg))
+    if facts.possibly_mirrored:
+        _block_on_a_possibly_mirrored_scan(planner, params, states)
     review = _needs_review(states, params, planner, cfg, lang)
     if scan.facts.side_check is False:   # the scan goes back for checking (audit decision 10 a)
         review["reasons"].append({"code": "SCAN_SIDE_CHECK_FAILED", "image_id": None, "parameter_id": None,
                                   "text": cfg.text("review.scan_side_check_failed", lang)})
+        review["required"] = True
+    if facts.possibly_mirrored:          # audit P2-03: the doctor checks the scan export and the photos' parity
+        review["reasons"].append({"code": "SCAN_POSSIBLY_MIRRORED", "image_id": None, "parameter_id": None,
+                                  "text": cfg.text("review.scan_possibly_mirrored", lang)})
         review["required"] = True
 
     # 13: overlays, summary ------------------------------------------------------------------------------
@@ -341,6 +347,23 @@ def _dedupe(items: list[IssueResult]) -> list[IssueResult]:
         else:
             seen[key] = w
     return list(seen.values())
+
+
+def _block_on_a_possibly_mirrored_scan(planner, params: list[ParameterResult], states: list[ImageState]) -> None:
+    """Audit P2-03: when the scan may be mirrored, it is not known whether the scan or a photo is. A side-dependent
+    input of block 3 keeps `usable` only when a person confirmed the parity of every image it comes from (the
+    doctor's or assistant's parity at upload, evidence "doctor"); otherwise it is withheld with this reason."""
+    by_param = {p.parameter_id: p for p in params}
+    by_image = {s.image_id: s for s in states}
+    for pi in planner:
+        p = by_param.get(pi.parameter_id)
+        if not pi.side_dependent or p is None:
+            continue
+        sources = [by_image[i] for i in p.source_image_ids if i in by_image]
+        if not sources or any(s.parity is None or "doctor" not in s.parity.evidence for s in sources):
+            if "SCAN_POSSIBLY_MIRRORED" not in pi.blocking_reasons:
+                pi.blocking_reasons.append("SCAN_POSSIBLY_MIRRORED")
+            pi.usable = False
 
 
 def _needs_review(states: list[ImageState], params: list[ParameterResult], planner, cfg: Config, lang: str) -> dict[str, Any]:

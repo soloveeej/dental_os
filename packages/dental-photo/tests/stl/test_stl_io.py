@@ -111,8 +111,8 @@ def test_label_count_mismatch(tmp_path):
         load_jaw(tmp_path / "u.obj", write_labels(tmp_path / "u.json", up.labels[:-1], "upper"))
 
 
-@pytest.mark.parametrize("jaw, bad", [("upper", 36), ("lower", 11), ("upper", 19), ("upper", 99),
-                                      ("upper", -1), ("lower", 56)])
+@pytest.mark.parametrize("jaw, bad", [("upper", 36), ("lower", 11), ("upper", 19), ("upper", 98),
+                                      ("upper", -1), ("lower", 56), ("upper", 255)])
 def test_labels_must_be_fdi_of_the_jaw(tmp_path, jaw, bad):
     up = build_jaw(jaw)
     labels = up.labels.copy()
@@ -137,7 +137,7 @@ def test_labels_file_structure(tmp_path):
     with pytest.raises(ValueError, match="not valid JSON"):
         load_jaw(tmp_path / "u.obj", tmp_path / "u.json")
     with pytest.raises(ValueError, match="unsupported mesh format"):
-        load_jaw(tmp_path / "u.ply", write_labels(tmp_path / "u.json", labels, "upper"))
+        load_jaw(tmp_path / "u.off", write_labels(tmp_path / "u.json", labels, "upper"))
 
 
 def test_instances_derived_when_absent(tmp_path):
