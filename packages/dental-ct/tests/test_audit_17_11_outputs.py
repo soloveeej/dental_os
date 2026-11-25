@@ -108,6 +108,9 @@ def test_an_export_that_says_more_than_v0_has_is_refused(analysis):
     for wrong in ([1], "not_validated", list(V0)):
         with pytest.raises(ProvenanceError, match="validation \\(not an object\\)"):
             planner_export({**analysis, "validation": wrong})
+    # two extra keys of different types (a library call's dict): named, never a TypeError (recheck of stage 4, F6)
+    with pytest.raises(ProvenanceError, match="not of v0"):
+        planner_export({**analysis, "validation": {**V0, 1: True, "x": True}})
 
 
 def test_a_blocked_planner_file_carries_its_qa_and_validation(adult):
@@ -257,6 +260,104 @@ def test_a_canal_outside_the_bone_adds_nothing_to_the_bone_s_mask():
     assert (m & ~canal).sum() == (arr == L.MANDIBLE).sum()  # and nothing but canal voxels joins
 
 
+# the canal classes of each bone (CANALS_IN), spelled out: the mandible's seven, the maxilla's nasopalatine canal
+IN_BONE = {L.MANDIBLE: (3, 4, 92, 102, 103, 104, 105), L.MAXILLA: (101,)}
+
+
+@pytest.mark.parametrize("bone, canal", [(b, c) for b, cs in IN_BONE.items() for c in cs])
+def test_every_canal_class_is_filled_in_its_own_bone_and_only_there(bone, canal):
+    """Recheck of stage 4, F2 (mutant N4567: 101, 102, 104 and 105 were not pinned): each canal class running through
+    a block of its bone is filled where the bone encloses it and nowhere else; the other bone does not take it."""
+    from dentalct.mesh import bone_with_canals
+
+    arr = np.zeros((30, 30, 60), dtype=np.uint8)
+    arr[5:25, 5:25, 5:40] = bone
+    arr[13:17, 13:17, 0:55] = canal
+    x = np.arange(arr.shape[2])[None, None, :]
+    inside = (arr == canal) & (x >= 6) & (x < 39)
+    m = bone_with_canals(arr, bone, (0.3, 0.3, 0.3))
+    assert m[inside].all() and not m[(arr == canal) & ~inside & ((x < 5) | (x >= 40))].any()
+    assert (m & (arr != canal)).sum() == (arr == bone).sum()
+    other = L.MAXILLA if bone == L.MANDIBLE else L.MANDIBLE
+    swapped = np.where(arr == bone, other, arr).astype(np.uint8)
+    assert not bone_with_canals(swapped, other, (0.3, 0.3, 0.3))[arr == canal].any()
+
+
+def test_a_canal_whose_box_is_all_near_bone_is_filled():
+    """Recheck of stage 4, F1: a canal in bone that fills the whole map, in the map's corner - no voxel of the closing's
+    box is farther than R from bone, so the closing is that whole box (scipy's distance transform of an array without
+    background measures to a point just outside the array's first corner: near it the canal stayed open)."""
+    from dentalct.mesh import bone_with_canals
+
+    arr = np.full((40, 40, 40), L.MANDIBLE, np.uint8)
+    arr[0:4, 0:4, 0:20] = L.CANAL_LEFT
+    assert bone_with_canals(arr, L.MANDIBLE, (0.3, 0.3, 0.3)).all()
+
+
+def _whole_volume_fill(arr, bone, classes, sp):
+    """The fill as the review of stage 4 checked it (C1): the half-width over the whole volume, the closing over the
+    bone's box - the reference for the boxed computation."""
+    from scipy import ndimage
+
+    m, c = arr == bone, np.isin(arr, classes)
+    sp = np.asarray(sp, dtype=float)
+    R = float(ndimage.distance_transform_edt(c, sampling=sp).max()) + float(sp.max())
+    sl = ndimage.find_objects((m | c).astype(np.uint8))[0]
+    pad = [int(np.ceil(R / s)) + 2 for s in sp]
+    box = tuple(slice(max(0, s.start - p), min(n, s.stop + p)) for s, p, n in zip(sl, pad, arr.shape))
+    dilated = ndimage.distance_transform_edt(~m[box], sampling=sp) <= R
+    closed = ndimage.distance_transform_edt(dilated, sampling=sp) > R
+    out = m.copy()
+    out[box] |= c[box] & closed
+    return out
+
+
+def test_the_fill_in_boxes_is_the_whole_volume_s_and_adds_only_canal_voxels(adult):
+    """Recheck of stage 4: F1 - the fill is computed in boxes (the canals' own, the closing's widened by 2R) to keep
+    its memory near the bone's; its result is the whole volume's, voxel for voxel, on the phantom's two canals, on
+    one relabelled as an incisive canal, on a canal leaving its block of bone, a thick one across the bone's surface
+    one without a roof (a closing box one voxel wider than the canal filled all of it: the author's mutant F1c), and
+    the second recheck's two (G1: a lid of bone that only the 2R box sees - mutant F1b; canal 3 in bone going on as
+    103 out of it - mutant G5).  F2 (mutant N03) - it adds
+    nothing but canal voxels: every voxel the closing reaches (an implant, root tips, background) would add 3978 on
+    the phantom."""
+    from dentalct.mesh import bone_with_canals
+
+    arr = sitk.GetArrayFromImage(adult.labels)
+    sp = adult.labels.GetSpacing()[::-1]
+    mixed = np.where(arr == L.CANAL_LEFT, 103, arr).astype(arr.dtype)
+    block = np.zeros((30, 30, 60), dtype=np.uint8)
+    block[5:25, 5:25, 5:40] = L.MANDIBLE
+    block[13:17, 13:17, 0:55] = L.CANAL_LEFT
+    plug = np.zeros((30, 30, 30), dtype=np.uint8)            # a thick canal across the bone's surface
+    plug[:, :, :15] = L.MANDIBLE
+    plug[10:18, 10:18, 9:21] = L.CANAL_LEFT
+    roofless = np.zeros((30, 30, 60), dtype=np.uint8)        # a canal just under the bone's surface, through it along
+    roofless[10:, :, :] = L.MANDIBLE                         # its length: whether its top joins the bone depends on
+    zz, yy = np.mgrid[:30, :30]                              # soft tissue beside it, beyond its own box
+    roofless[((zz - 12) ** 2 + (yy - 15) ** 2 <= 9)[:, :, None] & (np.arange(60) >= 5)[None, None, :]] = L.CANAL_LEFT
+    # the second recheck's shapes (G1): a canal open on top under soft tissue and a lid of bone between R and 2R from
+    # its box - only a closing box widened by 2R sees the lid (one widened by R left 120 of 1152 canal voxels open);
+    # and canal 3 in bone continuing as 103 out of it - each class's box adds that class only (adding every class
+    # there made a stub of 103 outside the bone)
+    lid = np.zeros((40, 44, 24), dtype=np.uint8)
+    lid[:, :19, :] = L.MANDIBLE
+    lid[:, 26:32, :] = L.MANDIBLE
+    zz, yy = np.mgrid[:40, :44]
+    lid[((zz - 20) ** 2 + (yy - 15) ** 2 <= 16) & (yy <= 18)] = L.CANAL_LEFT
+    two = np.zeros((40, 40, 90), dtype=np.uint8)
+    two[5:30, 5:35, 5:48] = L.MANDIBLE
+    two[15:20, 18:23, 0:40] = L.CANAL_LEFT
+    two[15:20, 18:23, 40:85] = 103
+    for a, s in ((arr, sp), (mixed, sp), (block, (0.3, 0.3, 0.3)), (plug, (0.3, 0.3, 0.3)),
+                 (roofless, (0.3, 0.3, 0.3)), (lid, (0.3, 0.3, 0.3)), (two, (0.3, 0.3, 0.3))):
+        got = bone_with_canals(a, L.MANDIBLE, s)
+        assert np.array_equal(got, _whole_volume_fill(a, L.MANDIBLE, IN_BONE[L.MANDIBLE], s))
+    canal = np.isin(arr, [L.CANAL_LEFT, L.CANAL_RIGHT])
+    got = bone_with_canals(arr, L.MANDIBLE, sp)
+    assert got[canal].sum() > 1000 and (got & ~canal).sum() == (arr == L.MANDIBLE).sum()
+
+
 def test_a_withdrawal_keeps_the_record_s_own_qa(tmp_path):
     """Author mutant M1 of the stage-4 fixes (review M1): withdrawing the numbers replaces the record's dentition and
     orientation and keeps the rest of its qa - an earlier record's list of checks not run stays as it was."""
@@ -271,3 +372,11 @@ def test_a_withdrawal_keeps_the_record_s_own_qa(tmp_path):
     after = json.loads(seg.read_text(encoding="utf-8"))
     assert after["qa"]["checks_not_run"] == ["QA-01"] and after["qa"]["dentition"] == dent
     assert after["numbers_withdrawn"] and not L.numbered_values(after["present"])
+    # a record of an earlier version, without the list and the validation state, gains both (recheck of stage 4, F2,
+    # mutant N0910)
+    seg.write_text(json.dumps({"present": [11, 21], "volumes_mm3": {}, "qa": {"dentition": {"blocked": False}}}),
+                   encoding="utf-8")
+    assert withdraw_numbers(tmp_path / "ABCDEFGH_cbct_labels.nii.gz", dent, {"status": "confirmed"},
+                            log=lambda *a: None, keep_map=True)
+    after = json.loads(seg.read_text(encoding="utf-8"))
+    assert after["qa"]["checks_not_run"] == NOT_RUN and after["validation"] == V0
