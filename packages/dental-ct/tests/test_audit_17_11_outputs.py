@@ -316,8 +316,9 @@ def test_the_fill_in_boxes_is_the_whole_volume_s_and_adds_only_canal_voxels(adul
     """Recheck of stage 4: F1 - the fill is computed in boxes (the canals' own, the closing's widened by 2R) to keep
     its memory near the bone's; its result is the whole volume's, voxel for voxel, on the phantom's two canals, on
     one relabelled as an incisive canal, on a canal leaving its block of bone, a thick one across the bone's surface
-    and one without a roof (a closing box one voxel wider than the canal filled all of it: the author's mutant F1c;
-    one widened by R instead of 2R gives the same result on all of these).  F2 (mutant N03) - it adds
+    one without a roof (a closing box one voxel wider than the canal filled all of it: the author's mutant F1c), and
+    the second recheck's two (G1: a lid of bone that only the 2R box sees - mutant F1b; canal 3 in bone going on as
+    103 out of it - mutant G5).  F2 (mutant N03) - it adds
     nothing but canal voxels: every voxel the closing reaches (an implant, root tips, background) would add 3978 on
     the phantom."""
     from dentalct.mesh import bone_with_canals
@@ -335,8 +336,21 @@ def test_the_fill_in_boxes_is_the_whole_volume_s_and_adds_only_canal_voxels(adul
     roofless[10:, :, :] = L.MANDIBLE                         # its length: whether its top joins the bone depends on
     zz, yy = np.mgrid[:30, :30]                              # soft tissue beside it, beyond its own box
     roofless[((zz - 12) ** 2 + (yy - 15) ** 2 <= 9)[:, :, None] & (np.arange(60) >= 5)[None, None, :]] = L.CANAL_LEFT
+    # the second recheck's shapes (G1): a canal open on top under soft tissue and a lid of bone between R and 2R from
+    # its box - only a closing box widened by 2R sees the lid (one widened by R left 120 of 1152 canal voxels open);
+    # and canal 3 in bone continuing as 103 out of it - each class's box adds that class only (adding every class
+    # there made a stub of 103 outside the bone)
+    lid = np.zeros((40, 44, 24), dtype=np.uint8)
+    lid[:, :19, :] = L.MANDIBLE
+    lid[:, 26:32, :] = L.MANDIBLE
+    zz, yy = np.mgrid[:40, :44]
+    lid[((zz - 20) ** 2 + (yy - 15) ** 2 <= 16) & (yy <= 18)] = L.CANAL_LEFT
+    two = np.zeros((40, 40, 90), dtype=np.uint8)
+    two[5:30, 5:35, 5:48] = L.MANDIBLE
+    two[15:20, 18:23, 0:40] = L.CANAL_LEFT
+    two[15:20, 18:23, 40:85] = 103
     for a, s in ((arr, sp), (mixed, sp), (block, (0.3, 0.3, 0.3)), (plug, (0.3, 0.3, 0.3)),
-                 (roofless, (0.3, 0.3, 0.3))):
+                 (roofless, (0.3, 0.3, 0.3)), (lid, (0.3, 0.3, 0.3)), (two, (0.3, 0.3, 0.3))):
         got = bone_with_canals(a, L.MANDIBLE, s)
         assert np.array_equal(got, _whole_volume_fill(a, L.MANDIBLE, IN_BONE[L.MANDIBLE], s))
     canal = np.isin(arr, [L.CANAL_LEFT, L.CANAL_RIGHT])
