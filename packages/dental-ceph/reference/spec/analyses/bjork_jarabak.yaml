@@ -1,7 +1,7 @@
 # Полігон Björk / Jarabak. Go — конструктивний на контурі; чи брав автор норм tGo — verify (Б12).
 analysis: bjork_jarabak
 name_uk: Björk / Jarabak
-version: "1.0"
+version: "1.1"
 measurements:
   N_S_Ar:
     name_uk: N–S–Ar (сідловий кут)
@@ -15,19 +15,28 @@ measurements:
     unit: deg
     kind: angle3
     points: [S, Ar, Go]
+    verify: true
+    open_question: Б12
   Ar_Go_Me:
     name_uk: Ar–Go–Me (гоніальний кут)
     group: vertical
     unit: deg
     kind: angle3
     points: [Ar, Go, Me]
+    verify: true
+    open_question: Б12
   Bjork_sum:
     name_uk: Сума кутів Björk
     group: vertical
     unit: deg
-    kind: sum
-    of: [N_S_Ar, S_Ar_Go, Ar_Go_Me]
-    note_uk: Дорівнює 360° + кут між SN і Go–Me — перевірка геометрії
+    # І2: N–S–Ar + S–Ar–Go + Ar–Go–Me = 360° + кут SN до Go–Me (той самий Go, що в полігоні) — тотожність, тож сума
+    # від Ar не залежить і рахується так: лишається з інтервалом, навіть коли Ar «не визначено»
+    kind: line_angle
+    lines: [[S, N], [Go, Me]]
+    offset_deg: 360
+    note_uk: N–S–Ar + S–Ar–Go + Ar–Go–Me = 360° + кут SN до Go–Me — від Ar не залежить
+    verify: true
+    open_question: Б12
   Jarabak_ratio:
     name_uk: S–Go / N–Me
     group: vertical
@@ -35,3 +44,5 @@ measurements:
     kind: ratio
     num: {kind: dist, points: [S, Go]}
     den: {kind: dist, points: [N, Me]}
+    verify: true
+    open_question: Б12

@@ -32,6 +32,8 @@ measurements:
     lines: [[M6c, PMc], [MT, Me]]
     sign_uk: + площини сходяться дозаду
     note_uk: MP — Tweed (дотична через Me); Tweed чи Go–Gn — питання Б7
+    verify: true
+    open_question: Б7
   U1_FOP:
     name_uk: U1 до перпендикуляра FOP
     group: reference_3d

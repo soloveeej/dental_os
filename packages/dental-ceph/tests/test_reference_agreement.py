@@ -95,3 +95,18 @@ def test_agreement_on_degenerate_geometry(cfg, ref):
         a = None if res[mid].value is None else float(res[mid].value)
         assert _agree(a, theirs[mid], m.unit), (mid, a, theirs[mid])
     assert theirs["SNA"] is None
+
+
+def test_spec_snapshot_is_current():
+    """Аудит 17.11, P2-02: reference/spec/ is the specification the second implementation is checked against — the
+    landmarks, every analysis and docs/primitives.md exactly as the package has them.  The snapshot of 30.10 had
+    fallen five analyses and primitives.md behind; a change to any of these files now means copying it there too
+    (and rerunning reference/test_ref_selfcheck.py)."""
+    spec = ROOT / "reference" / "spec"
+    pairs = [(CONFIGS / "landmarks.yaml", spec / "landmarks.yaml"), (ROOT / "docs" / "primitives.md", spec / "primitives.md")]
+    ours = sorted(p.name for p in (CONFIGS / "analyses").glob("*.yaml"))
+    theirs = sorted(p.name for p in (spec / "analyses").glob("*.yaml"))
+    assert ours == theirs, f"файли аналізів у reference/spec/analyses — не ті, що в configs/analyses: {ours} ≠ {theirs}"
+    pairs += [(CONFIGS / "analyses" / n, spec / "analyses" / n) for n in ours]
+    stale = [str(b.relative_to(ROOT)) for a, b in pairs if a.read_bytes() != b.read_bytes()]
+    assert not stale, f"знімок специфікації застарів (скопіюйте з configs/ чи docs/): {stale}"

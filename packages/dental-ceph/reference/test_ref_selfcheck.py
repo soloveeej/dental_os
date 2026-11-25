@@ -52,8 +52,11 @@ def fop(m6c, pmc, half_gap=1.0):
 
 # ------------------------------------------------------------------------------------------
 def test_spec_loaded():
-    assert len(SPEC["analyses"]) == 10
-    assert len(SPEC["measurements"]) == 43
+    # snapshot of 25.11 (аудит 17.11, P2-02): 10 analyses and mvp.yaml — the report's list, no measurements;
+    # 42 measurements — FOP_FH, the duplicate of FH_FOP found on 30.10, is gone
+    assert len(SPEC["analyses"]) == 11
+    assert sum(1 for a in SPEC["analyses"].values() if a["measurements"]) == 10
+    assert len(SPEC["measurements"]) == 42
     assert set(SPEC["computed"]) == {"M6c", "PMc", "tGo", "Gn_c", "I_mid", "AO", "BO"}
     assert len(SPEC["landmarks"]) == 42
     assert all(isinstance(k, str) for k in SPEC["landmarks"])   # YAML must not turn N into bool
@@ -314,7 +317,8 @@ def test_full_realistic_and_identities():
     assert all(isinstance(x, float) for x in v.values()), [k for k, x in v.items() if x is None]
     assert flags == {}                                             # U1L/L1L present
     assert close(v["ANB"], v["SNA"] - v["SNB"])
-    assert close(v["FH_FOP"], v["FOP_FH"])                         # identical definitions
+    # FOP_FH — the duplicate of FH_FOP found on 30.10 — is no longer in spec/ (snapshot refreshed, аудит 17.11, P2-02)
+    assert "FOP_FH" not in v
     # bjork_jarabak.yaml note: sum = 360° + angle between SN and Go–Me
     sn_gome = rm.line_angle((REALISTIC["S"], REALISTIC["N"]), (REALISTIC["Go"], REALISTIC["Me"]))
     assert close(v["Bjork_sum"], 360.0 + sn_gome)
@@ -339,12 +343,12 @@ def test_missing_points_propagate():
     del pts["UPM"]                              # PMc -> None -> AO, BO, all FOP measures None
     v = rm.compute_all(pts, SPEC)
     for mid in ["Wits", "Overjet", "Overbite", "SN_FOP", "FH_FOP", "PP_FOP", "MP_FOP",
-                "U1_FOP", "L1_FOP", "FOP_FH"]:
+                "U1_FOP", "L1_FOP"]:
         assert v[mid] is None, mid
     pts["UPM"] = (float("nan"), 0.0)            # NaN coordinate counts as missing
     assert rm.compute_all(pts, SPEC)["Wits"] is None
     v = rm.compute_all({}, SPEC)                # nothing at all -> every value None
-    assert len(v) == 43 and all(x is None for x in v.values())
+    assert len(v) == 42 and all(x is None for x in v.values())
 
 
 def test_degenerate_geometry_gives_none():

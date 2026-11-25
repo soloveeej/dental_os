@@ -18,6 +18,8 @@ measurements:
     points: [U1T, L1T]
     line: [M6c, PMc]
     sign_uk: + U1 попереду L1 уздовж FOP
+    verify: true
+    open_question: Б8
   Overbite:
     name_uk: Overbite
     group: dental
@@ -26,6 +28,8 @@ measurements:
     points: [U1T, L1T]
     line: [M6c, PMc]
     sign_uk: + вертикальне перекриття, − відкритий прикус
+    verify: true
+    open_question: Б8
   Li_E:
     name_uk: Нижня губа до E-лінії
     group: soft_tissue

@@ -1,0 +1,18 @@
+# Набір звіту MVP: які виміри й у якому порядку. Новий звіт — новий файл такого вигляду.
+report: mvp
+name_uk: MVP — бокова ТРГ, постійний прикус
+version: "1.0"
+sections:
+  - title_uk: Сагітальні
+    measurements: [SNA, SNB, ANB, Wits]
+  - title_uk: Вертикальні
+    measurements: [SN_GoGn, FMA, SN_PP, N_S_Ar, S_Ar_Go, Ar_Go_Me, Bjork_sum, Jarabak_ratio, LAFH_ratio]
+  - title_uk: Зубні
+    measurements: [U1_SN, U1_PP, U1_NA_deg, U1_NA_mm, L1_NB_deg, L1_NB_mm, IMPA, U1_L1, L1_APog, Overjet, Overbite]
+  - title_uk: М'які тканини
+    measurements: [Li_E, Ls_E, Nasolabial, Convexity]
+  - title_uk: Службові
+    measurements: [Interlabial_gap, U_alveolus_width, U1A_to_labial_cortex, U1A_to_palatal_cortex,
+                   L_symphysis_width, L1A_to_labial_cortex, L1A_to_lingual_cortex, SN_FH]
+  - title_uk: Опорні кути для 3D
+    measurements: [SN_FOP, FH_FOP, PP_FOP, MP_FOP, U1_FOP, L1_FOP]

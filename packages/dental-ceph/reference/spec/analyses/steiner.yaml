@@ -40,6 +40,8 @@ measurements:
     line: [N, A]
     tooth: {apex: U1A, tip: U1T}
     sign_uk: + коронка попереду NA
+    verify: true
+    open_question: Б4
   U1_NA_mm:
     name_uk: U1–NA, мм
     group: dental
@@ -50,6 +52,8 @@ measurements:
     fallback: {U1L: U1T}
     fallback_flag: from_incisal_edge
     sign_uk: + спереду NA
+    verify: true
+    open_question: Б3
   L1_NB_deg:
     name_uk: L1–NB, °
     group: dental
@@ -58,6 +62,8 @@ measurements:
     line: [N, B]
     tooth: {apex: L1A, tip: L1T}
     sign_uk: + коронка попереду NB
+    verify: true
+    open_question: Б4
   L1_NB_mm:
     name_uk: L1–NB, мм
     group: dental
@@ -68,6 +74,8 @@ measurements:
     fallback: {L1L: L1T}
     fallback_flag: from_incisal_edge
     sign_uk: + спереду NB
+    verify: true
+    open_question: Б3
   U1_L1:
     name_uk: U1–L1
     group: dental

@@ -15,36 +15,48 @@ measurements:
     unit: mm
     kind: dist
     points: [UAL, UAP]
+    verify: true
+    open_question: Б5
   U1A_to_labial_cortex:
     name_uk: Від верхівки U1 до вестибулярної пластинки
     group: service
     unit: mm
     kind: dist
     points: [U1A, UAL]
+    verify: true
+    open_question: Б5
   U1A_to_palatal_cortex:
     name_uk: Від верхівки U1 до піднебінної пластинки
     group: service
     unit: mm
     kind: dist
     points: [U1A, UAP]
+    verify: true
+    open_question: Б5
   L_symphysis_width:
     name_uk: Ширина симфізу на рівні верхівки L1
     group: service
     unit: mm
     kind: dist
     points: [LAL, LAI]
+    verify: true
+    open_question: Б5
   L1A_to_labial_cortex:
     name_uk: Від верхівки L1 до вестибулярної пластинки
     group: service
     unit: mm
     kind: dist
     points: [L1A, LAL]
+    verify: true
+    open_question: Б5
   L1A_to_lingual_cortex:
     name_uk: Від верхівки L1 до язикової пластинки
     group: service
     unit: mm
     kind: dist
     points: [L1A, LAI]
+    verify: true
+    open_question: Б5
   SN_FH:
     name_uk: SN–FH (допоміжний, без норми)
     group: service
@@ -52,10 +64,3 @@ measurements:
     kind: line_angle
     lines: [[S, N], [Po, Or]]
     sign_uk: + FH спадає вперед відносно SN
-  FOP_FH:
-    name_uk: FOP–FH (допоміжний, без норми)
-    group: service
-    unit: deg
-    kind: line_angle
-    lines: [[Po, Or], [M6c, PMc]]
-    sign_uk: + FOP спадає вперед відносно FH
