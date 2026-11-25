@@ -398,6 +398,24 @@ UNDETERMINED_UK = {
 }
 
 
+def _changes_uk(changes) -> str:
+    return ", ".join(f"{int(o)} → {int(n)}" for o, n in changes or [])
+
+
+def _earlier_renumberings_uk(ren: dict) -> str:
+    """The renumberings the renumbered map had been through before this one (second recheck of stages 2-3, S-1)."""
+    out = []
+    for e in ren.get("earlier") or []:
+        out.append("Мапу, номери якої змінено, теж було змінено за сканом раніше — журналу тієї зміни немає."
+                   if e.get("journal") == "not_found" else
+                   f"Раніше на цій мапі (запис — у тому ж файлі перенумерації): {_changes_uk(e.get('changes'))}.")
+    return " ".join(out)
+
+
+NO_JOURNAL_UK = ("Номери зубів КПКТ цієї мапи змінено за сканом раніше, але журналу перенумерації тут немає: які "
+                 "саме зміни й хто їх підтвердив, звіт не називає (R-REV-04).")
+
+
 def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
     """What the scans were (P1-02), whether one may be mirrored (P1-03), and the CBCT numbers: the doctor's confirmed
     changes, one line each, or the scan's proposal that changed nothing (P1-01; dental-ct audit of 17.11.2026)."""
@@ -435,15 +453,26 @@ def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
                      "сканом, перевірте його сторону.</p>")
     ren = ((result.get("provenance") or {}).get("inputs") or {}).get("renumbering")
     prop = fusion.get("numbering_proposal") or {}
-    if ren:
+    if ren and ren.get("journal") == "not_found":
+        H.append(f"<p>{NO_JOURNAL_UK}</p>")
+    elif ren:
         # who confirmed it is in <ID>_renumbering.json only, as for the orientation (review of stages 2-3, minor 4)
         H.append("<p>Номери зубів КПКТ змінено за сканом — підтвердив лікар (запис — у файлі перенумерації; R-FUS-01, "
                  "R-REV-04):</p><ul>" +
                  "".join(f"<li>{int(o)} → {int(n)}</li>" for o, n in ren.get("changes") or []) + "</ul>")
-        moved = sorted({L.jaw_of(int(o)) for o, _ in ren.get("changes") or []} & set(doubtful))
+        if ren.get("earlier"):
+            H.append(f"<p>{_earlier_renumberings_uk(ren)}</p>")
+        # the jaws the record names - the first fusion pass's, on the map's numbers before the change, as the journal
+        # says (second recheck of stages 2-3, m-2); a record without them: this fusion's
+        recorded = "jaws_with_doubtful_scan_side" in ren
+        moved = [j for j in ren["jaws_with_doubtful_scan_side"] if j in names] if recorded else \
+            sorted({L.jaw_of(int(o)) for o, _ in ren.get("changes") or []} & set(doubtful))
         if moved:
             H.append("<p class='warn'>Зміну підтверджено для щелепи, скан якої може бути дзеркальним чи сторону "
-                     "якого не визначено (" + ", ".join(names[j] for j in moved) + ").</p>")
+                     "якого не визначено (" + ", ".join(names[j] for j in moved) + ")"
+                     + (" — так сказав перший прохід злиття, на номерах мапи до зміни й без аналізу (зуб, якого "
+                        "аналіз ще не бачив глибоко під оклюзійною площиною, рахувався відсутнім у скані); запис "
+                        "зміни каже те саме" if recorded else "") + ".</p>")
     if prop.get("changes"):
         pairs = ", ".join(f"{int(o)} → {int(n)}" for o, n in prop["changes"])
         H.append(f"<p>Номери КПКТ не змінено (R-FUS-01): скан пропонує {pairs}. " + (
@@ -496,10 +525,12 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     ren = ((result.get("provenance") or {}).get("inputs") or {}).get("renumbering")
     if ren and not fusion:
         # a map renumbered from the scan earlier, analysed without a scan now (recheck of stages 2-3, N2): its numbers
-        # are the doctor's confirmed change - the fusion section says so when there is a scan
-        H.append("<p class='meta'>Номери зубів КПКТ цієї мапи змінено за сканом раніше — підтвердив лікар (запис — у "
-                 "файлі перенумерації; R-FUS-01, R-REV-04): "
-                 + ", ".join(f"{int(o)} → {int(n)}" for o, n in ren.get("changes") or []) + ".</p>")
+        # are the doctor's confirmed change - the fusion section says so when there is a scan; without its journal, the
+        # report says that and no change (second recheck, m-1, m-4)
+        H.append(f"<p class='meta'>{NO_JOURNAL_UK}</p>" if ren.get("journal") == "not_found" else
+                 "<p class='meta'>Номери зубів КПКТ цієї мапи змінено за сканом раніше — підтвердив лікар (запис — у "
+                 "файлі перенумерації; R-FUS-01, R-REV-04): " + _changes_uk(ren.get("changes")) + "."
+                 + (" " + _earlier_renumberings_uk(ren) if ren.get("earlier") else "") + "</p>")
     segs = (dent or {}).get("segments") or {}
     if segs:
         H.append("<div class='banner'>Номери зубів квадрантів " + ", ".join(SEGMENT_UK.get(k, k) for k in segs)

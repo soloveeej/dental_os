@@ -1,11 +1,14 @@
 """The recheck of stages 2-3 of the dental-ct audit of 17.11.2026 (its findings N1-N9, from the reviewer's probes): the
 mirror check when the scan and the CBCT hold different teeth, what a renumbering leaves after a later analysis,
 dental-seg's flag on the jaw its document is of, the document's codes, a jaw whose scan does not register, the journal
-before the map."""
+before the map.  The second recheck (S-1, m-1 ... m-5 and its surviving mutants): a renumbered map renumbered again, a
+blocked analysis of a renumbered map, a renumbered map without its journal, the first pass of a renumbering against
+the final fusion, a mark an earlier version wrote, a date-shaped version, the words of the tooth sets."""
 from __future__ import annotations
 
 import dataclasses
 import json
+import shutil
 
 import numpy as np
 import pytest
@@ -130,6 +133,7 @@ def test_the_renumbered_map_analysed_again_keeps_its_journal_and_records_it(tmp_
     rec = inputs["renumbering"]
     assert rec["event_id"] == journal["event_id"] and rec["changes"] == [[12, 13], [13, 12]]
     assert rec["confirmed_in"] == "earlier_run" and "labels_changed_since" not in rec
+    assert rec["jaws_with_doubtful_scan_side"] == journal["jaws_with_doubtful_scan_side"]       # mutant R18
     assert "DOCTORX" not in json.dumps(a)
     html = (p / "ABCDEFGH_cbct_report.html").read_text(encoding="utf-8")
     assert "змінено за сканом раніше" in html and "12 → 13" in html and "DOCTORX" not in html
@@ -382,3 +386,300 @@ def test_every_tooth_of_a_jaw_without_a_registered_scan_is_named_in_the_scan_fra
     from dentalct.params import load_reasons
 
     assert "реєстрація скану цієї щелепи" in load_reasons().text("dependency:scan_registration", "uk")
+
+
+# ----------------------------------------------------------------------------------------------
+# Second recheck of stages 2-3: S-1, m-1 ... m-5 and the surviving mutants
+# ----------------------------------------------------------------------------------------------
+
+def _analysis(folder) -> dict:
+    return json.loads((folder / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+
+
+def _seg(folder) -> dict:
+    return json.loads((folder / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+
+
+MARK_KEYS = {"superseded_by", "superseded_by_event", "superseded_by_sha256"}
+
+
+def test_a_renumbered_map_renumbered_again_keeps_the_first_renumbering(tmp_path, monkeypatch, permanent, capsys):
+    """Second recheck S-1 (probe P5): predict swapped 12/13 and 22/23.  The doctor confirms 12:13,13:12 on predict's
+    map, then 22:23,23:22 - the scan's next proposal - on the renumbered map: the journal keeps the first renumbering
+    as the earlier one, with who confirmed it; the analysis and the report name both changes and nobody; predict's
+    record names the latest event and the map's digest.  predict's map analysed again: both go, and the mark -
+    `meshes` takes predict's map (it refused it, naming a map that was gone)."""
+    from dentalct import cli
+
+    table = {12: 13, 13: 12, 22: 23, 23: 22}
+
+    class Ph:
+        hu, labels = permanent.hu, _relabel(permanent.labels, lambda a: np.vectorize(
+            lambda v: table.get(int(v), int(v)), otypes=[a.dtype])(a))
+
+    _fake_model(Ph, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", "040Y")
+    write_ios_crowns(ios_crowns(permanent), tmp_path / "scans", "ABCDEFGH")
+    p = tmp_path / "p"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(p), "--no-postprocess"]) == 0
+    image, own = p / "ABCDEFGH_cbct_image.nii.gz", p / "ABCDEFGH_cbct_labels.nii.gz"
+    ren, journal = p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz", p / "ABCDEFGH_cbct_renumbering.json"
+    base = ["analyze", "--image", str(image), "--out", str(p), "--no-figures", "--scan", str(tmp_path / "scans")]
+    assert cli.main(base + ["--labels", str(own), "--confirm-renumbering", "12:13,13:12", "--by", "DOCTORONE"]) == 0
+    first = json.loads(journal.read_text(encoding="utf-8"))
+    capsys.readouterr()
+    assert cli.main(base + ["--labels", str(ren), "--confirm-renumbering", "22:23,23:22", "--by", "DOCTORTWO"]) == 0
+    assert "the journal keeps that renumbering as an earlier one" in capsys.readouterr().out
+    second = json.loads(journal.read_text(encoding="utf-8"))
+    assert second["changes"] == [[22, 23], [23, 22]] and second["confirmed_by"] == "DOCTORTWO"
+    assert second["labels_sha256"] == first["labels_scan_numbering_sha256"]
+    (earlier,) = second["earlier"]
+    assert earlier["event_id"] == first["event_id"] and earlier["changes"] == [[12, 13], [13, 12]]
+    assert earlier["confirmed_by"] == "DOCTORONE"
+    rec = _analysis(p)["provenance"]["inputs"]["renumbering"]
+    assert rec["event_id"] == second["event_id"] and rec["earlier"][0]["changes"] == [[12, 13], [13, 12]]
+    html = (p / "ABCDEFGH_cbct_report.html").read_text(encoding="utf-8")
+    assert "22 → 23" in html and "Раніше на цій мапі" in html and "12 → 13" in html
+    outputs = html + "".join(f.read_text(encoding="utf-8") for f in p.rglob("*.json") if f != journal)
+    assert "DOCTORONE" not in outputs and "DOCTORTWO" not in outputs
+    seg = _seg(p)
+    assert seg["superseded_by_event"] == second["event_id"]
+    assert seg["superseded_by_sha256"] == second["labels_scan_numbering_sha256"]
+    assert cli.main(["analyze", "--image", str(image), "--labels", str(own), "--out", str(p), "--no-figures"]) == 0
+    assert not ren.exists() and not journal.exists() and not MARK_KEYS & set(_seg(p))
+    assert cli.main(["meshes", "--labels", str(own), "--out", str(tmp_path / "m")]) == 0
+
+
+def test_a_blocked_analysis_of_the_renumbered_map_records_none_and_its_journal_s_loss_is_said(
+        tmp_path, monkeypatch, permanent, capsys):
+    """Second recheck m-1 (probe P1b; mutants R9, R10): the renumbered map analysed while the study is blocked (the
+    anonymiser's sidecar, both copies, now gives a child's age: rule 3.6) - the analysis records no renumbering (its
+    outputs carry no number) and the console says the journal goes with the numbered outputs, never that it stays.
+    Then, the sidecar as it was: the map is still the renumbered one - by its name - and is recorded so, without the
+    changes its lost journal held; the report says so."""
+    from dentalct import cli, volmeta
+    from dentalct.io import image_info, write_json
+
+    p = _predict_and_confirm(tmp_path, monkeypatch, permanent)
+    ren, journal = p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz", p / "ABCDEFGH_cbct_renumbering.json"
+    again = ["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels", str(ren), "--out", str(p),
+             "--no-figures"]
+    sides = [tmp_path / "in" / "ABCDEFGH_cbct.json", p / "ABCDEFGH_cbct.json"]
+    saved = [s.read_bytes() for s in sides]
+    child = volmeta.sidecar("ABCDEFGH_cbct", sex="F", age="120M", days_from_anchor="0", tech={},
+                            info=image_info(permanent.raw()), age_source="birth_and_study_dates")
+    for side in sides:
+        write_json(side, child)
+    capsys.readouterr()
+    assert cli.main(again) == 0
+    console = capsys.readouterr().out
+    inputs = _analysis(p)["provenance"]["inputs"]
+    assert inputs["labels_renumbered_from_scan"] is True and "renumbering" not in inputs          # mutant R9
+    assert "its journal stays" not in console and "its journal among them" in console
+    assert not journal.exists() and ren.is_file()
+    for side, b in zip(sides, saved):
+        side.write_bytes(b)
+    capsys.readouterr()
+    assert cli.main(again) == 0
+    console = capsys.readouterr().out
+    inputs = _analysis(p)["provenance"]["inputs"]
+    assert inputs["labels_renumbered_from_scan"] is True                                         # mutant R10
+    rec = inputs["renumbering"]
+    assert {k: rec[k] for k in ("journal", "known_by", "confirmed_in")} == {
+        "journal": "not_found", "known_by": "name", "confirmed_in": "earlier_run"} and "changes" not in rec
+    assert "its journal (<ID>_renumbering.json) is not here" in console
+    assert "журналу перенумерації тут немає" in (p / "ABCDEFGH_cbct_report.html").read_text(encoding="utf-8")
+
+
+def test_a_copy_of_the_renumbered_map_elsewhere_is_known_by_predict_s_record(tmp_path, monkeypatch, permanent, capsys):
+    """Second recheck m-4 (probe P1 i): a copy of the renumbered map, under another name, analysed into a folder without
+    its journal - predict's record names its digest: the analysis records that it is renumbered (the event, no
+    changes), not "not renumbered"; predict's record keeps its mark."""
+    from dentalct import cli
+
+    p = _predict_and_confirm(tmp_path, monkeypatch, permanent)
+    journal = json.loads((p / "ABCDEFGH_cbct_renumbering.json").read_text(encoding="utf-8"))
+    c = tmp_path / "c"
+    c.mkdir()
+    shutil.copy(p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz", c / "ABCDEFGH_cbct_labels.nii.gz")
+    capsys.readouterr()
+    assert cli.main(["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+                     str(c / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(c), "--no-figures"]) == 0
+    assert "predict's record names it" in capsys.readouterr().out
+    inputs = _analysis(c)["provenance"]["inputs"]
+    assert inputs["labels_renumbered_from_scan"] is True
+    rec = inputs["renumbering"]
+    assert rec["journal"] == "not_found" and rec["known_by"] == "predict_record" and "changes" not in rec
+    assert rec["event_id"] == journal["event_id"]
+    assert _seg(p)["superseded_by_event"] == journal["event_id"]
+
+
+def test_a_mark_of_an_earlier_version_goes_only_with_the_renumbered_map_in_predict_s_folder(
+        tmp_path, monkeypatch, permanent, capsys):
+    """Second recheck m-3 (probe P3; mutants R11, R12): a mark an earlier version wrote names the renumbered map's file
+    and no event, no folder.  A renumbered map of that name removed in another folder may be another renumbering's:
+    the mark stays, and the console and `meshes` say what the record does not know.  Removed in predict's own folder,
+    it is the mark's: the mark goes, and `meshes` takes predict's map again."""
+    from dentalct import cli
+
+    p = _predict_and_confirm(tmp_path, monkeypatch, permanent)
+    own = p / "ABCDEFGH_cbct_labels.nii.gz"
+    base = ["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels", str(own), "--no-figures"]
+    q = tmp_path / "q"
+    assert cli.main(base + ["--out", str(q), "--scan", str(tmp_path / "scans"), "--confirm-renumbering", "12:13,13:12",
+                            "--by", "DOCTORX"]) == 0
+    segp = p / "ABCDEFGH_cbct_segmentation.json"
+
+    def as_an_earlier_version_wrote():
+        d = _seg(p)
+        d.pop("superseded_by_event", None)
+        d.pop("superseded_by_sha256", None)
+        segp.write_text(json.dumps(d), encoding="utf-8")
+
+    as_an_earlier_version_wrote()
+    capsys.readouterr()
+    assert cli.main(base + ["--out", str(q)]) == 0
+    console = capsys.readouterr().out
+    assert not (q / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists()
+    assert _seg(p)["superseded_by"] == "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"            # mutant R12
+    assert "does not say in which folder that map is" in console
+    capsys.readouterr()
+    assert cli.main(["meshes", "--labels", str(own), "--out", str(tmp_path / "m")]) == 2
+    assert "names no folder" in capsys.readouterr().out
+    assert cli.main(base + ["--out", str(p)]) == 0
+    assert not (p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists() and not MARK_KEYS & set(_seg(p))  # R11
+    assert cli.main(["meshes", "--labels", str(own), "--out", str(tmp_path / "m2")]) == 0
+
+
+def test_predict_s_mark_goes_by_the_journal_s_own_event(tmp_path, monkeypatch, permanent):
+    """Second recheck, mutant R13: the fusion files of a renumbering gone (removed by hand) - the removed journal's own
+    event is what takes predict's mark away when predict's map is analysed again in that folder."""
+    from dentalct import cli
+
+    p = _predict_and_confirm(tmp_path, monkeypatch, permanent)
+    shutil.rmtree(p / "fusion")
+    assert cli.main(["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+                     str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(p), "--no-figures"]) == 0
+    assert not (p / "ABCDEFGH_cbct_renumbering.json").exists() and not MARK_KEYS & set(_seg(p))
+
+
+def test_the_report_names_the_jaw_the_journal_names_and_the_first_pass_is_said_as_such(tmp_path, capsys):
+    """Second recheck m-2 (probe P2): 42 and 43 swapped in a lower jaw with 38 impacted, 48 erupted, 32 missing.  The
+    renumbering's first fusion pass has no analysis yet - 38 counts as a tooth the scan lacks: the side is not
+    determined, and the journal records the change as made in a doubtful jaw.  The final fusion, with 38 below the
+    plane, finds no sign of mirroring.  The report says what the journal says, as the first pass's; the console's
+    first-pass lines are said as such."""
+    from dentalct import cli
+    from dentalct import provenance as PV
+    from dentalct.ids import study_id_from_path
+    from dentalct.io import read_image, write_image, write_json
+    from dentalct.qa import orientation as OQ
+
+    ph = make_phantom(PhantomConfig(spacing=0.6, missing=(18, 28, 46, 36, 32)))
+    folder = tmp_path / "ph"
+    folder.mkdir()
+    vol, lab = folder / "phantom-lowj_cbct.nii.gz", folder / "phantom-lowj_cbct_labels.nii.gz"
+    write_image(ph.raw(), vol)
+    write_image(_relabel(ph.labels, lambda a: np.where(a == 42, 43, np.where(a == 43, 42, a))), lab)
+    write_json(OQ.phantom_record_path(vol), OQ.phantom_record(study_id_from_path(vol).study_id,
+                                                              PV.image_digest(read_image(vol)),
+                                                              PV.image_digest(sitk.ReadImage(str(lab)))))
+    scan = tmp_path / "scan"
+    write_ios_crowns(ios_crowns(ph, transform=random_rigid(np.random.default_rng(8), 25, 30), seed=1), scan, "PH")
+    out = tmp_path / "a"
+    capsys.readouterr()
+    assert cli.main(["analyze", "--image", str(vol), "--labels", str(lab), "--out", str(out), "--no-figures",
+                     "--scan", str(scan), "--confirm-renumbering", "42:43,43:42", "--by", "DOCTORONE"]) == 0
+    console = capsys.readouterr().out
+    j = json.loads((out / "phantom-lowj_cbct_renumbering.json").read_text(encoding="utf-8"))
+    fu = json.loads((out / "fusion" / "phantom-lowj_cbct_fusion.json").read_text(encoding="utf-8"))
+    assert j["jaws_with_doubtful_scan_side"] == ["lower"]
+    assert fu["lower"]["handedness"]["state"] == "given_fits_better", fu["lower"]["handedness"]
+    html = (out / "phantom-lowj_cbct_report.html").read_text(encoding="utf-8")
+    assert "Зміну підтверджено для щелепи, скан якої може бути дзеркальним чи сторону якого не визначено (нижньої) " \
+           "— так сказав перший прохід злиття" in html
+    assert "[fusion, first pass on the map's own numbers] lower: whether the scan is mirrored cannot be told" in console
+
+
+def test_an_erupted_third_molar_counts_in_the_tooth_sets():
+    """Second recheck, mutant R1 (the reviewer's X3): the analysis writes an eruption entry for every third molar - an
+    erupted one without a depth below the plane; only that depth leaves a tooth out of the sets.  38 impacted (9 mm),
+    48 erupted, 32 missing: the true scan - no sign of mirroring; its mirrored export holds exactly the CBCT's teeth
+    mirrored, 48 counted - possibly mirrored.  Were 48 left out, the mirrored scan would hold a tooth (38, from 48) that
+    the mirrored CBCT set lacks: undetermined, no longer "may be mirrored"."""
+    ph = make_phantom(PhantomConfig(spacing=0.6, missing=(18, 28, 46, 36, 32)))
+    rec = {"structures": {"eruption": {"38": {"tip_below_plane_mm": 9.0, "winter_angle_deg": 0.0},
+                                       "48": {"winter_angle_deg": 0.0}}}}      # as an analysis writes them
+    teeth = cbct_teeth(ph.labels, rec)
+    assert teeth[38].below_plane and not teeth[48].below_plane
+    lower = {f: t for f, t in teeth.items() if L.jaw_of(f) == "lower"}
+    scan = ios_crowns(ph, transform=random_rigid(np.random.default_rng(8), 25, 30))["lower"]
+    true = fuse_jaw(scan, lower, "lower", per_tooth=False)["handedness"]
+    mirrored = fuse_jaw(_mirrored({"lower": scan})["lower"], lower, "lower", per_tooth=False)["handedness"]
+    assert true["state"] == "given_fits_better", true
+    assert mirrored["state"] == "mirrored_copy_fits_better" and mirrored["possibly_mirrored"], mirrored
+
+
+def test_the_console_and_the_report_name_the_teeth_the_scan_lacks(phantom, analysis, tmp_path):
+    """Second recheck, mutants R5-R7: the tooth sets' undetermined state names its teeth on the console and in the
+    report, in the report's own words (the partial upper scan 11-17, 21-23 of the CBCT without 14)."""
+    from dentalct.report import _fusion_inputs_html
+
+    lab = _relabel(phantom.labels, lambda a: np.where(a == 14, L.MAXILLA, a))
+    up = ios_crowns(phantom, transform=random_rigid(np.random.default_rng(600), 25, 30), seed=1)["upper"]
+    write_ios_crowns({"upper": {f: v for f, v in up.items() if f in (11, 12, 13, 14, 15, 16, 17, 21, 22, 23)}},
+                     tmp_path / "scan", "PH")
+    lines: list[str] = []
+    qa = analysis["qa"]          # the checks that clear the phantom: the fusion runs (as the renumbering's first pass)
+    res = fuse(lab, [tmp_path / "scan"], tmp_path / "o", "PH", analysis=None, per_tooth=False, log=lines.append,
+               dentition=qa["dentition"], orientation=qa["orientation"])
+    h = res["upper"]["handedness"]
+    assert h["state"] == "undetermined" and h["tooth_sets"]["cbct_teeth_the_scan_lacks"] == [24, 25, 26, 27], h
+    assert any("the scan lacks 24, 25, 26, 27, which the CBCT has, while holding their partners" in x
+               for x in lines), lines                                                           # mutant R7
+    html = "".join(_fusion_inputs_html(res, {}))
+    assert "скан і КПКТ мають різні зуби на двох боках дуги" in html                           # mutant R6
+    assert "у скані немає 24, 25, 26, 27, які є на КПКТ" in html                                # mutant R5
+
+
+def test_a_flagged_document_without_a_jaw_flags_only_the_jaws_of_its_own_scan(phantom, analysis, tmp_path):
+    """Second recheck, mutant R31: a labelled upper mesh whose dental-seg document names no jaw - no crown is named
+    after it to tell - flags the jaws its own scan holds, the upper; never the lower jaw of another scan."""
+    import trimesh
+
+    crowns = ios_crowns(phantom)
+    up = tmp_path / "up"
+    up.mkdir()
+    V, F, lab = [], [], []
+    for f, (v, faces) in sorted(crowns["upper"].items()):
+        F.append(faces + sum(len(x) for x in V))
+        V.append(v)
+        lab += [f] * len(v)
+    trimesh.Trimesh(np.vstack(V), np.vstack(F), process=False).export(up / "PH_upper.ply")
+    _doc(up, "PH_upper", quality={"flags": [{"code": "possibly_mirrored", "target": "scan"}]}, labels=lab)
+    write_ios_crowns({"lower": crowns["lower"]}, tmp_path / "low", "PH")
+    _doc(tmp_path / "low", "PH_lower")
+    res = fuse(phantom.labels, [up / "PH_upper.ply", tmp_path / "low"], tmp_path / "o", "PH", analysis=analysis,
+               log=lambda *a: None)
+    first = res["scan_inputs"][0]
+    assert first["jaws"] == ["upper"] and first["documents"][0]["jaw"] is None
+    assert first["documents"][0]["seg_possibly_mirrored"]
+    assert res["upper"]["handedness"]["dental_seg_flag"] and not res["lower"]["handedness"].get("dental_seg_flag")
+
+
+def test_a_date_shaped_schema_or_version_is_left_out(tmp_path):
+    """Second recheck m-5 (probe P4): a schema or version that reads as a date ("14.03.92", "31.12.95", "1.2.24") or a
+    number of the 2090s never reaches the fusion files; dental-seg's own ("dental-seg/2.0", 0.x versions) does."""
+    p = tmp_path / "d.json"
+    for schema, version, kept in (("dental-seg/2.0", "0.2.0.dev0", (True, True)),
+                                  ("dental-seg/14.03", "14.03.92", (False, False)),
+                                  ("dental-seg/2.0", "31.12.95", (True, False)),
+                                  ("dental-seg/2.0", "1.2.24", (True, False)),
+                                  ("dental-seg/2.0", "209.104.2", (True, False)),
+                                  ("dental-seg/2091.1", "2091.1", (False, False))):
+        p.write_text(json.dumps({"schema": schema, "meta": {"producer": {"tool": "dental-seg", "version": version}}}),
+                     encoding="utf-8")
+        info = scan_document(p)[0]
+        assert (info["schema"] == schema) is kept[0], (schema, info)
+        assert ((info["producer"] or {}).get("version") == version) is kept[1], (version, info)
