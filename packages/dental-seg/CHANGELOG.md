@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0.dev0 — stage 6 tooling: `dentalseg clinic-test` on the clinic Mac (D-91; 25.11.2026)
+
+- **`dentalseg clinic-test`** (`dentalseg/clinic.py`): the selection's test scans that the collect output holds with
+  clinician-reviewed labels and no `deferred` tag (`list.csv` says why any other is left out) through the product,
+  once per route (the pipeline's network with its second route; each `--candidate NAME=CHECKPOINT`); the documents
+  scored against the reviewed labels - T-01…T-04, T-06, OUT-50's bad scan (`spill` per T-17, `bad_scan`), T-14 with
+  and without the second route and against the wrong numbers alone, OUT-49's reliability table and ECE, T-13 under the
+  swapped name, runtime; paired comparison (indicative); resumes a stopped run; `clinic_test_results.zip` only after a
+  clean privacy scan. Runbook `docs/phase2/clinic_test_uk.md`.
+- **`dentalseg predict --list`**; the predict loop is shared (`cli.predict_files`, `predict_setup`, `predict_one`,
+  `build_parser`) - predict's behaviour unchanged.
+- **`privacy-scan --deny-table`** (`privacy.deny_values_from_tables`): the deny list from `ids.csv` and
+  `scans_private.csv`.
+- **Docs:** EV-31 (10 bins), EV-32 (0.90, the 99th percentile, 90 s); T-21's example corrected to 73–98 % (exact);
+  OUT-49, OUT-50, NFR-07, NFR-10 notes; K-08.
+- **Tests:** `tests/dentalseg/test_ds_clinic.py` (15).
+
 ## 0.2.0.dev0 — `dentalseg predict` wrote no document with its default `--device auto` (D-90; 25.11.2026)
 
 - **Fixed:** `provenance.device` takes `cpu` or `gpu` from the device the predictor resolved

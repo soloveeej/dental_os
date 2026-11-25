@@ -1656,3 +1656,69 @@ count, so the share of scans sent to review is not comparable one to one with ru
 - **Checked:** `tests/dentalseg/test_ds_device.py` (10): the mapping, and `dentalseg predict` with the default device
   writes a valid document naming `cpu` (or `gpu` for a network on cuda); without the fix its two command-line tests
   fail with `DocumentInvalid`.
+
+### D-91 Stage 6 tooling: `dentalseg clinic-test` on the clinic Mac (CPU)
+- **What:** one command for the clinic test of the phase plan (stage 6; runbook `docs/phase2/clinic_test_uk.md`).
+  It takes the test subset of `selection.csv` (subset `test`; the other visits of the test patients, `held_out`, are
+  not part of it) from the collect output, keeps the scans whose labels are clinician-reviewed (status `reviewed`,
+  read as `collect` reads it) and not tagged `deferred`, and lists every left-out scan with its reason
+  (`list.csv`). Each network runs once over them through the product itself - the code path and the defaults of
+  `dentalseg predict` (`cli.predict_files`, `predict_setup`, `predict_one`, and `build_parser` for predict's own
+  defaults); checked: its documents have the labels, flags and config hash of a direct `dentalseg predict` run.
+  Routes: the pipeline's network (with `--second-route` as in predict) and any `--candidate NAME=CHECKPOINT`, compared
+  paired with it (`compare`, marked indicative). A stopped run resumes: while a route's settings stay the same
+  (model sha256, second route, dentition list, mirror augmentation as resolved, device), a scan with its document is
+  not predicted again; `--fresh` starts over.
+- **Scored against the reviewed labels** (`dentalseg/clinic.py`): T-01…T-04 and T-06 by `bench.score_row`, means with
+  a patient bootstrap, T-03 also by the teeth in the reviewed label; OUT-50's bad scan; T-14's recall and precision
+  with exact (Clopper–Pearson) intervals, with and without the second route, and `numbering-eval`'s review / silent /
+  false-alarm counts; OUT-49's per-tooth reliability table and ECE; T-13 on the correct names and on the same
+  predictions under the swapped name; seconds per scan against the brief's 90 s on a CPU. Everything indicative at
+  n = 30 (T-21): the report shows each number with its interval next to the target of `thresholds.md`, never a
+  verdict.
+- **Readings for the user to confirm (not new thresholds):**
+  - bad (OUT-50) = not every number correct - T-03's `all_correct`: a reference tooth without a prediction of the same
+    number at IoU >= 0.5, or an extra predicted tooth - or a spill beyond X (T-17) with the provisional X every
+    document records (X_g 1.0 mm, X_t 0.5 mm, G-11);
+  - spill (T-17) = the 99th percentile of the distances from a predicted tooth's vertices that are gingiva or another
+    tooth in the reviewed label to that tooth's reference boundary, taken as the midpoints of the reference label's
+    edges between the tooth and the gingiva (or another tooth); only teeth both labellings have (a renumbered or extra
+    tooth is bad through `all_correct` already); a construction (99) in either labelling is not scored. As T-17 reads,
+    a tooth predicted too small at the gingiva is no spill;
+  - flagged (T-14) = any flag of severity review or refuse, as the edge-case suite counts; a refused scan is a failed
+    row, out of the means and of T-14, listed with its reason;
+  - OUT-49's per-tooth event = IoU >= 0.90 against the same number in the reviewed label; the documents' confidences
+    are raw (`calibrated: false`), so the report measures what a calibration starts from; the per-scan confidence
+    does not exist yet, and its event ("no tooth needs more than a minor edit") is the clinicians' acceptability
+    rating of the brief's clinical validation protocol, which the review does not record: not measured;
+  - ECE over 10 equal-width bins (EV-31, provisional), with a bootstrap over patients;
+  - T-13 under the swapped name: the jaw check on the same prediction with the other jaw (positional classes do not
+    depend on the name, G-24), as `jaw-eval` measured the 600.
+- **Privacy (NFR-07):** `privacy-scan --deny-table CSV` and `clinic-test --deny-table` build the deny list from the
+  private tables (`ids.csv`, `scans_private.csv`: case, source file and its name and stem, file, visit key, patient
+  fields, sha256; not `anon_id`, which every output carries); the values stay in memory. `clinic-test` writes
+  `clinic_test_results.zip` (report, list, per-scan and per-tooth rows, comparisons, privacy report) only after a
+  scan of those files without errors; the documents stay on the Mac. `dentalseg predict --list` takes only the
+  listed scans of a folder.
+- **Checked:** `tests/dentalseg/test_ds_clinic.py` (15): the list (statuses, the `deferred` tag, other visits of
+  test patients, scans never returned); the spill on a grid with a known boundary (0.55 mm of either kind, none,
+  a construction left out); the bad-scan rule; Clopper–Pearson and ECE; the targets tied to `thresholds.md` and
+  the brief; a whole run with a stand-in network - a correct scan, a flagged and a silent numbering error, a scan
+  in cm refused: T-14 recall 1 of 2, precision 1 of 1, the swapped name flagged on all three, a zip without the
+  documents; its documents equal those of `dentalseg predict`; resume and `--fresh`; a trial says so first; a
+  private identifier in the outputs withholds the zip; early stops; an error row without the Mac's folders; the
+  deny list from the private tables; `predict --list`.
+- **Tried (25.11.2026, this 2-CPU container):** on synthetic arches with stand-in and real networks, and on the
+  public Teeth3DS+ example (a training scan, 0.18 M faces, with the dataset's labels as the "reviewed" ones) and a
+  copy of it divided to 0.71 M faces: teeth3ds_v1 with the second route took 18 s and 47 s per scan, B alone 6 s and
+  24 s - at 1 M faces about 65 s and 35 s, so about 50 min for 30 scans and both routes on such a processor. On that
+  scan (mIoU 0.92, ASSD 0.17 mm) teeth3ds_v1's spill passed X_t = 0.5 mm at 4 of 14 teeth (up to 1.66 mm at
+  tooth 31, where B agreed with it, not with the label) and X_g = 1.0 mm at the second molars (1.3-1.4 mm): with
+  the provisional X nearly every scan may be bad by the spill alone, so the report gives T-14 against the wrong
+  numbers alone too. One scan against independent labels; X stays the user's decision (T-17, Q13).
+- **A bias the report names:** the reviewed labels began as teeth3ds_v1's pre-labels (`alignerseg prelabel`;
+  main_v1 for closed models) and keep their boundaries where they were acceptable, so the boundary measures and
+  spills of the clinic test favour the network that pre-labelled; the numbers do not depend on it.
+- **Also:** T-21's example in `thresholds.md` said 74–98 % for 27 of 30; the exact interval is 73.5–97.9 % (Wilson
+  gives 74–97 %), now "73–98 % (exact)". `EV-32` registers the requirement values the module uses (0.90, the 99th
+  percentile, 90 s).

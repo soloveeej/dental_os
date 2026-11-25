@@ -446,7 +446,17 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    of the schema - now `2.0.0-draft.5`. Its request to dental-seg, ЗК-13 (the declared dentition stage written into
    the document), is described in `packages/dental-case/docs/phase0/step0a-report.md` but not sent yet: such
    requests are taken when the user passes them on (its decision Р-8).
-5. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
-   the 30 scans (K-08). The clinic evaluation passes `--tta-mirror auto`.
+5. Stage 6, the clinic test: **tooling built (25.11.2026, D-91)** - `dentalseg clinic-test` on the clinic Mac's CPU,
+   runbook `docs/phase2/clinic_test_uk.md`. It takes the test scans that the doctor reviewed (status `reviewed`) from
+   the collect output, runs each network through the product (`teeth3ds_v1` with `--second-route models/cand_b.pt`,
+   and B as a candidate), scores the documents against the reviewed labels (T-01…T-04, T-06, OUT-50, T-14 with and
+   without the second route, OUT-49, T-13 under the swapped name, runtime) and writes a zip for the chat only after a
+   clean privacy scan with the deny list of `ids.csv` and `scans_private.csv`. Tried here on synthetic arches and on
+   the public Teeth3DS+ example: ≈ 65 s per 1 M-face scan for teeth3ds_v1 with the second route, ≈ 35 s for B on
+   this 2-CPU container. Two things for the user when the numbers come: X of T-17 (on the public scan the spill
+   passed X_t = 0.5 mm at 4 of 14 teeth of a good segmentation, so the report also gives T-14 against wrong numbers
+   alone), and the boundary measures favour teeth3ds_v1, whose pre-labels the reviewed labels began from. Waits for
+   the doctor's review of the 30 scans (K-08); until then `--statuses reviewed labeled` is a trial of the tooling.
+   Candidate C: not now (G-45); revisited after the clinic test.
 6. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
    downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).

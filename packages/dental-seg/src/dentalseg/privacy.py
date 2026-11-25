@@ -162,6 +162,40 @@ def deny_patterns(values) -> list:
             for k, v in enumerate(vals, start=1)]
 
 
+# the identifying columns of the clinic's private tables: ids.csv (MAPPING_FIELDS of the anonymisers), scans_private.csv
+# (alignerseg) and the CT anonymiser's private table (dentalct). anon_id is not private - every output carries it -
+# and the dates of these tables are found by the scan's own date patterns.
+PRIVATE_COLUMNS = ("case", "source", "file", "visit_key", "patient_id", "patient_name", "study_uid", "series_uid",
+                   "sha256")
+
+
+def deny_values_from_tables(paths) -> tuple[list[str], int]:
+    """The deny list of the clinic Mac (NFR-07, stage 6) from its private tables: every value of their identifying
+    columns (``PRIVATE_COLUMNS``) and, for a file path, its file name and stem too. Returns (values, tables read);
+    the values stay in memory, never in a file."""
+    import csv
+    from pathlib import PurePosixPath, PureWindowsPath
+
+    vals, n = set(), 0
+    for p in paths or ():
+        with open(p, newline="", encoding="utf-8-sig") as fh:
+            sample = fh.read(4096)
+            fh.seek(0)
+            delim = ";" if sample.count(";") > sample.count(",") else ","
+            rows = list(csv.DictReader(fh, delimiter=delim))
+        n += 1
+        for r in rows:
+            for k in PRIVATE_COLUMNS:
+                v = str(r.get(k) or "").strip()
+                if not v:
+                    continue
+                vals.add(v)
+                if k in ("source", "file"):
+                    for pp in (PureWindowsPath(v), PurePosixPath(v)):
+                        vals.update(x for x in (pp.name, pp.stem) if x)
+    return sorted(vals), n
+
+
 def privacy_scan(paths, deny_values=()) -> list[dict]:
     """Every file under ``paths`` (folders recursively, zip archives opened): dates and the private identifiers
     of the deny list. Scan meshes are skipped (no text); their file names are still checked."""

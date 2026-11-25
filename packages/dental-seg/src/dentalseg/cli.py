@@ -100,24 +100,21 @@ def _predictor(a):
     return pred, meta, inference
 
 
-def cmd_predict(a):
-    import re
-
-    from alignerseg.dentition import stage_of
+def predict_files(a):
+    """The mesh files of a predict namespace (``input``, ``--list``) and the dentition stage of each listed in
+    ``--dentition-list``; OSError or ValueError on a bad list, before any model loads."""
     from alignerseg.io import MESH_EXTS
-
-    from .pipeline import document_device, predict_scan
 
     src = Path(a.input)
     files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix.lower() in MESH_EXTS)
-    try:                                       # a bad list stops the run before the model loads
-        listed = _dentition_list(a, [a.scan_id or f.stem for f in files])
-    except (OSError, ValueError) as exc:
-        print(f"x {exc}")
-        return 2
-    if getattr(a, "second_route", None) and getattr(a, "renumber", None) == "apply":
-        print("x --second-route compares the networks' own numbers: use it with --renumber flag (the default)")
-        return 2
+    if getattr(a, "list", None):
+        files = listed_files(files, a.list)
+    return files, _dentition_list(a, [a.scan_id or f.stem for f in files])
+
+
+def predict_setup(a):
+    """The predictor of a predict namespace with its note and inference settings, and the optional second route
+    (G-49): what ``dentalseg predict`` loads once per run. The clinic test (stage 6) loads its routes this way."""
     pred, meta, inference = _predictor(a)
     second = second_meta = None
     if getattr(a, "second_route", None):       # G-49: off by default; measured on the clinic test
@@ -130,6 +127,40 @@ def cmd_predict(a):
         second_meta = model_info(second, a.second_route)
         inference["second_route"] = Path(a.second_route).stem
     _midline_args(a)
+    return pred, meta, inference, second, second_meta
+
+
+def predict_one(a, f, n_files: int, setup, listed: dict, keep_result: bool = False) -> dict:
+    """One scan as ``dentalseg predict`` runs it: the document is written to ``a.out`` and returned (with the
+    prediction itself when ``keep_result``, for the clinic test's jaw check of the swapped name)."""
+    from alignerseg.dentition import stage_of
+
+    from .pipeline import document_device, predict_scan
+
+    pred, meta, inference, second, second_meta = setup
+    sid = a.scan_id if n_files == 1 else None
+    stage = stage_of(sid or f.stem, a.dentition, listed)
+    return predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=sid,
+                        model_meta=meta, config={"units": a.units, "device": a.device, **inference,
+                                                 "dentition": stage or "not_declared"},
+                        device=document_device(pred, a.device),
+                        units=a.units, dentition=stage, model_metas=getattr(pred, "model_metas", None),
+                        crowns=bool(getattr(a, "crowns", False)), second=second, second_meta=second_meta,
+                        meshes=bool(getattr(a, "meshes", False)), keep_result=keep_result)
+
+
+def cmd_predict(a):
+    import re
+
+    try:                                       # a bad list stops the run before the model loads
+        files, listed = predict_files(a)
+    except (OSError, ValueError) as exc:
+        print(f"x {exc}")
+        return 2
+    if getattr(a, "second_route", None) and getattr(a, "renumber", None) == "apply":
+        print("x --second-route compares the networks' own numbers: use it with --renumber flag (the default)")
+        return 2
+    setup = predict_setup(a)
     unlike = sum(1 for f in files if not re.match(r"^[A-Z0-9]{8}_(upper|lower)\d*$", a.scan_id or f.stem))
     if unlike:
         print(f"note: {unlike} of {len(files)} names do not look like anonymiser IDs (8 capitals/digits + jaw); "
@@ -137,15 +168,7 @@ def cmd_predict(a):
     bad = n_refused = 0
     for k, f in enumerate(files, 1):
         try:
-            sid = a.scan_id if len(files) == 1 else None
-            stage = stage_of(sid or f.stem, a.dentition, listed)
-            doc = predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=sid,
-                               model_meta=meta, config={"units": a.units, "device": a.device, **inference,
-                                                        "dentition": stage or "not_declared"},
-                               device=document_device(pred, a.device),
-                               units=a.units, dentition=stage, model_metas=getattr(pred, "model_metas", None),
-                               crowns=bool(getattr(a, "crowns", False)), second=second, second_meta=second_meta,
-                               meshes=bool(getattr(a, "meshes", False)))
+            doc = predict_one(a, f, len(files), setup, listed)
         except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
             bad += 1
             print(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
@@ -160,6 +183,26 @@ def cmd_predict(a):
     if n_refused:
         print(f"refused: {n_refused} of {len(files)} (logged in {Path(a.out) / 'refusals.csv'})")
     return 1 if bad else 0
+
+
+def listed_files(files, list_path) -> list[Path]:
+    """The mesh files a list names (one scan name per line, the extension optional), in the list's order. Every
+    listed name must be found once under the input: a missing or doubled name stops the run (ValueError)."""
+    from alignerseg.io import MESH_EXTS
+
+    from .bench import read_list
+
+    names = [n[: -len(Path(n).suffix)] if Path(n).suffix.lower() in MESH_EXTS else n for n in read_list(list_path)]
+    by = {}
+    for f in files:
+        by.setdefault(f.stem, []).append(f)
+    missing = [n for n in names if n not in by]
+    twice = sorted({n for n in names if len(by.get(n, ())) > 1} | {n for n in names if names.count(n) > 1})
+    if missing:
+        raise ValueError(f"{len(missing)} listed scan(s) not found under the input, e.g. {missing[:3]}")
+    if twice:
+        raise ValueError(f"{len(twice)} listed scan(s) found or listed more than once, e.g. {twice[:3]}")
+    return [by[n][0] for n in names]
 
 
 def _dentition_list(a, names) -> dict:
@@ -1049,10 +1092,212 @@ def cmd_numbering_eval(a):
     return 2 if bad else 0
 
 
+def _clinic_predict(pa, names, docs, fresh: bool = False, log=print) -> dict:
+    """Runs or resumes one route of the clinic test (stage 6): the documents of ``names`` in ``docs`` (as
+    ``dentalseg predict`` writes them, ``predict_one``) and the jaw check of each prediction under the swapped name
+    (``docs/jaw_swapped.csv``). ``docs/route.json`` records the route's settings; while they stay the same, a scan
+    with its document and its swapped-name row is not predicted again. Returns name -> swapped-name check."""
+    import csv
+
+    from . import clinic as cl
+    from .document import sha256_file
+    from .pipeline import mirror_tta_for
+
+    docs = Path(docs)
+    docs.mkdir(parents=True, exist_ok=True)
+
+    def sha(p):
+        return sha256_file(p) if p else None
+
+    settings = {"checkpoint": sha(pa.checkpoint), "checkpoint_base": sha(pa.checkpoint_base),
+                "second_route": sha(getattr(pa, "second_route", None)), "dentition_list": sha(pa.dentition_list),
+                "tta_mirror": mirror_tta_for(sha(pa.checkpoint), _tta_choice(pa)), "device": pa.device,
+                "renumber": pa.renumber or "flag", "units": pa.units}
+    state, table = docs / "route.json", docs / "jaw_swapped.csv"
+    same = not fresh and state.exists() and json.loads(state.read_text(encoding="utf-8")) == settings
+    swapped = {}
+    if same and table.exists():
+        swapped = {r["name"]: {"jaw": r["jaw"], "decision": r["decision"],
+                               "flagged": int(r["flagged"]) if r["flagged"] in ("0", "1") else ""}
+                   for r in cl.read_csv(table)}
+    else:
+        state.write_text(json.dumps(settings), encoding="utf-8")
+        table.unlink(missing_ok=True)
+        swapped = {}
+    todo = [n for n in names if not ((docs / f"{n}.json").exists() and n in swapped)]
+    log(f"route {Path(pa.checkpoint).stem}: {len(names) - len(todo)} of {len(names)} scans already predicted with "
+        f"these settings; {len(todo)} to predict")
+    if not todo:
+        return swapped
+    files, listed = predict_files(pa)
+    files = [f for f in files if f.stem in set(todo)]
+    setup = predict_setup(pa)
+    new = not table.exists()
+    with open(table, "a", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["name", "jaw", "decision", "flagged"])
+        if new:
+            w.writeheader()
+        for k, f in enumerate(files, 1):
+            try:
+                doc = predict_one(pa, f, len(files), setup, listed, keep_result=True)
+            except Exception as exc:  # noqa: BLE001 - a failed scan is a failed row of the report
+                log(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
+                continue
+            res = doc.pop("_result", None)
+            sw = cl.swapped_jaw_check(res, doc["jaw"]) if res is not None else {"jaw": "", "decision": "",
+                                                                                "flagged": ""}
+            swapped[doc["scan_id"]] = sw
+            w.writerow({"name": doc["scan_id"], **sw})
+            fh.flush()
+            fl = [x["code"] for x in doc["quality"]["flags"] if x["severity"] in cl.FLAGGING]
+            log(f"[{k}/{len(files)}] {doc['scan_id']}: {len(doc['teeth'])} teeth, "
+                f"{doc['provenance']['runtime_s']:.0f} s" + (f", flags: {' '.join(sorted(set(fl)))}" if fl else ""))
+    return swapped
+
+
+def cmd_clinic_test(a):
+    """Stage 6 (``clinic.py``, docs/phase2/clinic_test_uk.md): the clinician-reviewed test scans of the collect
+    output through the product, once per network; the documents scored against the reviewed labels; a report and a
+    zip of the files that may leave the Mac, after the privacy scan with the deny list of the private tables."""
+    import re
+    import zipfile
+
+    from . import clinic as cl
+    from .bench import list_sha256, scan_sources
+    from .compare import compare, write_compare_md
+    from .document import SPILL_GINGIVAL_MM, SPILL_INTERPROXIMAL_MM, sha256_file
+    from .pipeline import mirror_tta_for
+    from .privacy import privacy_scan
+
+    out = Path(a.out)
+    routes = [(Path(a.checkpoint).stem, a.checkpoint, a.second_route)]
+    for c in a.candidate or []:
+        nm, path = c.split("=", 1) if "=" in c else (Path(c).stem, c)
+        routes.append((nm, path, None))
+    names_r = [r[0] for r in routes]
+    if len(set(names_r)) != len(names_r) or not all(re.fullmatch(r"[A-Za-z0-9_.-]+", n) for n in names_r):
+        print(f"x route names must be distinct letters, digits, _ . - (got {names_r}); name a candidate NAME=CHECKPOINT")
+        return 2
+    for _, path, second in routes:
+        for p in (path, second, a.checkpoint_base):
+            if p and not Path(p).is_file():
+                print(f"x model file not found: {Path(p).name}")
+                return 2
+    statuses = tuple(a.statuses)
+    try:
+        rows = cl.test_list(a.labels, a.selection, statuses)
+        deny, deny_src = deny_list(a)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"x {_safe(exc, a.selection, a.labels)}")
+        return 2
+    out.mkdir(parents=True, exist_ok=True)
+    names = [r["name"] for r in rows if r["included"]]
+    if a.limit:
+        for r in rows:
+            if r["included"] and r["name"] not in names[: a.limit]:
+                r.update(included=0, reason="beyond --limit (a trial run)")
+        names = names[: a.limit]
+    cl.write_csv(rows, out / "list.csv", cl.LIST_FIELDS)
+    if not names:
+        print(f"x no scan to test: none of the {len(rows)} test scans is in the collect output with status "
+              f"{', '.join(statuses)} (see list.csv)")
+        return 2
+    (out / "scans.txt").write_text("\n".join(names) + "\n", encoding="utf-8")
+    if not deny:
+        print("note: no deny list (--deny-table ids.csv): the privacy scan looks for dates only")
+    if statuses != cl.REVIEWED:
+        print(f"note: statuses {', '.join(statuses)} included - a trial of the tooling, not the clinic test (K-08)")
+    left = {}
+    for r in rows:
+        if not r["included"]:
+            key = ("not collected" if r["reason"].startswith("not in the collect") else
+                   "deferred" if r["reason"].startswith("tagged deferred") else
+                   "beyond --limit" if r["reason"].startswith("beyond") else "not reviewed")
+            left[key] = left.get(key, 0) + 1
+    report = {"statuses": list(statuses), "x_g_mm": SPILL_GINGIVAL_MM, "x_t_mm": SPILL_INTERPROXIMAL_MM,
+              "device": a.device, "code_version": f"dental-seg {__version__}", "list_sha256": list_sha256(names),
+              "list": {"selected": len(rows), "collected": sum(1 for r in rows if not r["reason"].startswith("not in")),
+                       "included": len(names), "patients": len({r["patient"] for r in rows if r["name"] in names}),
+                       "left_out": left},
+              "routes": {}, "comparisons": {}}
+    sources = scan_sources([a.labels])
+    for name, ckpt, second in routes:
+        argv = ["predict", str(a.labels), "--out", str(out / f"docs_{name}"), "--list", str(out / "scans.txt"),
+                "--checkpoint", ckpt, "--device", a.device]
+        argv += ["--checkpoint-base", a.checkpoint_base] if a.checkpoint_base else []
+        argv += ["--second-route", second] if second else []
+        argv += ["--dentition-list", a.dentition_list] if a.dentition_list else []
+        argv += ["--tta-mirror", a.tta_mirror] if a.tta_mirror else []
+        pa = build_parser().parse_args(argv)
+        swapped = _clinic_predict(pa, names, out / f"docs_{name}", fresh=a.fresh)
+        prow, teeth = cl.score_route(out / f"docs_{name}", sources, names, name, swapped)
+        cl.write_csv(prow, out / f"per_scan_{name}.csv", cl.PER_SCAN_FIELDS)
+        cl.write_csv(teeth, out / f"teeth_{name}.csv", cl.TEETH_FIELDS)
+        sha = sha256_file(ckpt)
+        report["routes"][name] = {"model": Path(ckpt).stem, "sha256": sha,
+                                  "second_route": Path(second).stem if second else "",
+                                  "tta_mirror": "on" if mirror_tta_for(sha, _tta_choice(pa)) else "off",
+                                  "summary": cl.summarize_route(prow, teeth)}
+    base = routes[0][0]
+    for name, _, _ in routes[1:]:
+        res = compare(out / f"per_scan_{base}.csv", out / f"per_scan_{name}.csv")
+        path = out / f"compare_{name}.md"
+        write_compare_md(res, path, base, name)
+        path.write_text("> Clinic test, n = 30: indicative (T-21). The T-20 margins were set on the 600 Teeth3DS+ "
+                        "scans; here the verdicts below decide nothing on their own.\n\n"
+                        + path.read_text(encoding="utf-8"), encoding="utf-8")
+        report["comparisons"][name] = {"baseline": base, "metrics": {
+            m: {k: v[k] for k in ("baseline", "candidate", "mean", "lo", "hi", "better", "worse")}
+            for m, v in res["metrics"].items()}}
+    share = ["clinic_test.md", "clinic_test.json", "list.csv"] + [
+        f"{p}_{n}.{e}" for n in names_r for p, e in (("per_scan", "csv"), ("teeth", "csv"))] + [
+        f"compare_{n}.md" for n in names_r[1:]]
+    found = []
+    for _ in range(2):                         # the report states the scan's result, then is scanned itself
+        cl.write_report(report, out)
+        found = privacy_scan([out / f for f in share], deny)
+        report["privacy"] = {"errors": sum(f["severity"] == "error" for f in found),
+                             "warnings": sum(f["severity"] != "error" for f in found),
+                             "deny_entries": len(deny), "deny_sources": deny_src}
+    lines = ["# Privacy scan (NFR-07) of the clinic test's shareable files", "",
+             f"{report['privacy']['errors']} errors, {report['privacy']['warnings']} warnings; deny list: "
+             f"{len(deny)} entries from {deny_src}.", "", "| severity | kind | where | excerpt (masked) |",
+             "|---|---|---|---|"] + [f"| {f['severity']} | {f['kind']} | {f['where']} | "
+                                    f"{f['excerpt'].replace('|', '/')} |" for f in found[:500]]
+    (out / "privacy.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print((out / "clinic_test.md").read_text(encoding="utf-8"))
+    zpath = out / "clinic_test_results.zip"
+    zpath.unlink(missing_ok=True)
+    if report["privacy"]["errors"]:
+        print(f"x the privacy scan found {report['privacy']['errors']} error(s) (privacy.md): no zip was written; "
+              "nothing of this run leaves the Mac until they are resolved")
+        return 2
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in share + ["privacy.md"]:
+            z.write(out / f, f)
+    print(f"-> {zpath.name}: the report, per-scan and per-tooth rows under the anonymised names, the privacy scan. "
+          f"The documents (docs_*) stay on this Mac.")
+    return 0
+
+
+def deny_list(a) -> tuple[list[str], str]:
+    """The deny values of ``--deny`` (one per line) and ``--deny-table`` (the private tables: ids.csv,
+    scans_private.csv), and a description of where they came from (never the values)."""
+    from .privacy import deny_values_from_tables
+
+    vals = list(_lines(a.deny)) if getattr(a, "deny", None) else []
+    tables = getattr(a, "deny_table", None) or []
+    if tables:
+        vals += deny_values_from_tables(tables)[0]
+    src = ", ".join(x for x in ((f"{len(tables)} private table(s)" if tables else ""),
+                                ("a list" if getattr(a, "deny", None) else "")) if x) or "none"
+    return sorted(set(vals)), src
+
+
 def cmd_privacy_scan(a):
     from .privacy import privacy_scan
 
-    deny = _lines(a.deny) if a.deny else ()
+    deny, _ = deny_list(a)
     found = privacy_scan(a.paths, deny)
     errors = [f for f in found if f["severity"] == "error"]
     lines = [f"# Privacy scan (NFR-07)", "", f"{len(errors)} errors, {len(found) - len(errors)} warnings; deny list: "
@@ -1133,7 +1378,9 @@ def _crop_chunk(args):
     return rows
 
 
-def main(argv=None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """The command line of every subcommand; the clinic test builds its predict namespaces with it, so that they
+    carry ``dentalseg predict``'s own defaults."""
     p = argparse.ArgumentParser(prog="dentalseg", description=f"dental-seg {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -1167,6 +1414,9 @@ def main(argv=None) -> int:
     s = sub.add_parser("predict", help="segment scans -> dental-seg 2.0 JSON + aligner-seg v1 JSON")
     s.add_argument("input", help="mesh file or folder")
     s.add_argument("--out", required=True)
+    s.add_argument("--list", help="only the scans this file names (one name per line) from the input folder, e.g. "
+                                  "the clinic test's scans in the collect output (stage 6); a name not found stops "
+                                  "the run")
     s.add_argument("--jaw", choices=["upper", "lower"])
     s.add_argument("--scan-id", help="anonymised ID_upper / ID_lower (single file only)")
     s.add_argument("--units", default="auto", choices=["auto", "mm", "cm", "inch", "um", "m"])
@@ -1476,9 +1726,36 @@ def main(argv=None) -> int:
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_numbering_eval)
 
+    s = sub.add_parser("clinic-test", help="stage 6, on the clinic Mac: the clinician-reviewed test scans through "
+                                           "the product per network, scored against the reviewed labels (T-01…T-04, "
+                                           "T-13, T-14, OUT-49); a zip that may leave the Mac")
+    s.add_argument("--labels", required=True, help="the collect output (data/raw/clinic_labeled: <ID>/<name>.ply + .json)")
+    s.add_argument("--selection", required=True, help="selection.csv of alignerseg select: its scans of subset 'test'")
+    s.add_argument("--out", required=True)
+    s.add_argument("--checkpoint", required=True, help="the pipeline's network (models/teeth3ds_v1.pt)")
+    s.add_argument("--second-route", metavar="CHECKPOINT",
+                   help="with the pipeline's network, as dentalseg predict --second-route (G-49): its flag is measured")
+    s.add_argument("--candidate", action="append", metavar="NAME=CHECKPOINT",
+                   help="another network run as the pipeline's (e.g. cand_b=models/cand_b.pt), compared paired with it")
+    s.add_argument("--checkpoint-base", help="model for closed models with a base (models/main_v1.pt), as in predict")
+    s.add_argument("--dentition-list", metavar="CSV", help="as in predict (G-55): declared mixed or primary scans refused")
+    s.add_argument("--tta-mirror", choices=["auto", "on", "off"], help="as in predict (default there: auto)")
+    s.add_argument("--device", default="cpu", help="cpu on the clinic Mac (default)")
+    s.add_argument("--statuses", nargs="+", default=["reviewed"], choices=["reviewed", "labeled"],
+                   help="label statuses taken (default reviewed: the clinic test; with labeled: a trial of the tooling)")
+    s.add_argument("--limit", type=int, help="only the first N included scans (a trial run)")
+    s.add_argument("--fresh", action="store_true", help="predict every scan again (default: resume a stopped run)")
+    s.add_argument("--deny", help="private identifiers, one per line (never leaves the Mac)")
+    s.add_argument("--deny-table", action="append", metavar="CSV",
+                   help="ids.csv, scans_private.csv: their identifying columns form the privacy scan's deny list")
+    s.set_defaults(func=cmd_clinic_test)
+
     s = sub.add_parser("privacy-scan", help="NFR-07: dates and private identifiers in logs, reports, previews, archives, models")
     s.add_argument("paths", nargs="+", help="files or folders; zip archives are opened")
     s.add_argument("--deny", help="private identifiers, one per line (on the clinic Mac only; never leaves it)")
+    s.add_argument("--deny-table", action="append", metavar="CSV",
+                   help="a private table of the clinic Mac (ids.csv, scans_private.csv): the values of its identifying "
+                        "columns (case, source file and its name, patient fields, sha256) join the deny list")
     s.add_argument("--out", help="markdown report (masked excerpts only)")
     s.set_defaults(func=cmd_privacy_scan)
 
@@ -1513,7 +1790,11 @@ def main(argv=None) -> int:
     s.add_argument("--import-split", help="split.json of import-teeth3ds (accepted test scans)")
     s.set_defaults(func=cmd_official_lists)
 
-    a = p.parse_args(argv)
+    return p
+
+
+def main(argv=None) -> int:
+    a = build_parser().parse_args(argv)
     return a.func(a)
 
 
