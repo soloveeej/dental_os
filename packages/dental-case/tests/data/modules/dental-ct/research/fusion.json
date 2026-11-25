@@ -4,6 +4,13 @@
   "patient_pseudo_id": null,
   "case_id": "phantom-synth_cbct",
   "study_kind": "phantom",
+  "validation": {
+    "state": "not_validated",
+    "for_clinical_decisions": false,
+    "validated_on_sirona": false,
+    "uncertainty_intervals": false,
+    "volume_review_recorded": false
+  },
   "research_use_only": "Research use only",
   "scan_teeth": [
     11,
@@ -64,6 +71,46 @@
   ],
   "boundary_estimated": [
     16
+  ],
+  "scan_inputs": [
+    {
+      "files_sha256": [
+        "09ea87724f02ce21f8e13c4913d0538ff95a373f0308831a4559115ca0df2d69",
+        "20469d3d94ce611cc05c0d2c8dadf6b339021e588d0f491e9a0e03813ef38cbc",
+        "2b5ec2dea30818660e1b1dc7e4270f197fe6539835984d3d1b81a87a644666ee",
+        "31d18b3347012e49b0c498f1bc386418844d146c5243c42005be78cfb4006b6a",
+        "361f15cd50d90b9a62dad4ce26e4f9434f54926bc03bfddf0abb2e404d3be65e",
+        "3af8831b67a19c7db4e838e75589b2c5ae870c5d705e169481eaf99fe68a5b95",
+        "41bac04fb72a7c4cf77a00fa9cad7ef5c5a424ea68906993bee177164721e9b9",
+        "445319bf615b5f39baada1a927ebe0a55dbd8b0ae198a16d1ef760ed9e5d344c",
+        "479b46badeca13fe6c5acbbecf0149ef8b625e22f98cba2af7065be74ac1166b",
+        "4f3099c2184ce7d2027528ac434f199f580bdd9992063400af61839ce9b20b32",
+        "5b745c9d3a5e9dc6ec98fe9ec7c2cff1d0e070f030cbfde80fcab4b4c212d58d",
+        "5d4dec4ed583560d0018e205b3d80d8da0cfcf1317df3626dd4cc856de8b0af0",
+        "5ecb31375988a30635cf6cc4fb42a1efe1df5a238e93331b3a52793e0d7ed95a",
+        "60afde7cb131146fb852c6df6113f5f9e43b9d2db251e2065fd18fd584f58a68",
+        "659d063c3bb18e3b7cd61807b54709811cdef8bd2b423b7df4c2d961a44e794d",
+        "7190b8d11b06a4c60b02d287f98c95c1eb9df3ae1a1fa696cce7da0e59936c8c",
+        "83e5e8ad448d8643b2b0f86d34b852b7a86d48982693ac4d61cb7b3dcb858d45",
+        "892280a74aad7ef3c08e08f33cc0fca815da4ed7aca680f3897c86ebb63e2f59",
+        "8b48956072574a22ddc3b63ffdbb8283a9bd38085d40e364bdd8d13e4bfa8446",
+        "a2709729f158637210cd5d5470b0939ad59693badf7950841875633527f2bf7c",
+        "a72fea807efd1c78abe0ff235cc83f7aad33d12bb9a2f285405ba31d60f16cf8",
+        "a93b3eeee6912ed1d1f52d91378da06261f1763f34ecbf408674a8bdc11ace13",
+        "c44ea2a9bf69b7eca92fb368a33372ce59976142a1fe90f3099fbc356e0f538b",
+        "c7c0772469f6a3c773388ea9afd54e202494f3120c8224e6fe8137b429e01e41",
+        "ee5516167eed257821da7e419610ccc81e27483123461025ace9f9e9c18d3276",
+        "f0c2932a60eed37f62a4833e26cb89216aafae6f5e65d2b94aea418db79a4966"
+      ],
+      "documents": [],
+      "warnings": [
+        "no_document"
+      ],
+      "jaws": [
+        "lower",
+        "upper"
+      ]
+    }
   ],
   "upper": {
     "jaw": "upper",
@@ -675,7 +722,17 @@
     },
     "numbering_disagreements": [],
     "crown_fit_median_mm": 0.137,
-    "crown_fit_p95_mm": 0.449
+    "crown_fit_p95_mm": 0.449,
+    "handedness": {
+      "checked": true,
+      "state": "undetermined",
+      "possibly_mirrored": false,
+      "crown_fit_mean_mm": 0.138,
+      "mirrored_copy_crown_fit_mean_mm": 0.138,
+      "margin_mm": 0.137,
+      "crowns_compared": 14,
+      "why": "the two orientations fit within a crown's own fit"
+    }
   },
   "lower": {
     "jaw": "lower",
@@ -1208,7 +1265,36 @@
     },
     "numbering_disagreements": [],
     "crown_fit_median_mm": 0.141,
-    "crown_fit_p95_mm": 0.226
+    "crown_fit_p95_mm": 0.226,
+    "handedness": {
+      "checked": true,
+      "state": "undetermined",
+      "possibly_mirrored": false,
+      "crown_fit_mean_mm": 0.141,
+      "mirrored_copy_crown_fit_mean_mm": 0.141,
+      "margin_mm": 0.141,
+      "crowns_compared": 12,
+      "why": "the two orientations fit within a crown's own fit"
+    }
+  },
+  "numbering_proposal": {
+    "changes": [],
+    "problems": []
+  },
+  "qa": {
+    "status": "not_run",
+    "checks_not_run": [
+      "integrity",
+      "modality",
+      "device",
+      "voxel",
+      "coverage",
+      "metal",
+      "image_quality",
+      "out_of_distribution"
+    ],
+    "dentition": "permanent",
+    "orientation": "consistent"
   },
   "provenance": {
     "software": {
@@ -1223,12 +1309,52 @@
       "labels_sha256": "16a6da3d49c75bfc04ee4aa8ba2390a3f5d20ad687982d283527b11ae07aaae9",
       "image_file_sha256": "c053684c64cf298a123385f6a1790ae2741ff54d78936217e53df04f193bd3d3",
       "labels_file_sha256": "8c14f7ff0444559e207a296dba46ac00d3723484406f0a7a8d08934492bd3ae5",
-      "labels_renumbered_from_scan": false
+      "labels_renumbered_from_scan": false,
+      "intraoral_scans": [
+        {
+          "files_sha256": [
+            "09ea87724f02ce21f8e13c4913d0538ff95a373f0308831a4559115ca0df2d69",
+            "20469d3d94ce611cc05c0d2c8dadf6b339021e588d0f491e9a0e03813ef38cbc",
+            "2b5ec2dea30818660e1b1dc7e4270f197fe6539835984d3d1b81a87a644666ee",
+            "31d18b3347012e49b0c498f1bc386418844d146c5243c42005be78cfb4006b6a",
+            "361f15cd50d90b9a62dad4ce26e4f9434f54926bc03bfddf0abb2e404d3be65e",
+            "3af8831b67a19c7db4e838e75589b2c5ae870c5d705e169481eaf99fe68a5b95",
+            "41bac04fb72a7c4cf77a00fa9cad7ef5c5a424ea68906993bee177164721e9b9",
+            "445319bf615b5f39baada1a927ebe0a55dbd8b0ae198a16d1ef760ed9e5d344c",
+            "479b46badeca13fe6c5acbbecf0149ef8b625e22f98cba2af7065be74ac1166b",
+            "4f3099c2184ce7d2027528ac434f199f580bdd9992063400af61839ce9b20b32",
+            "5b745c9d3a5e9dc6ec98fe9ec7c2cff1d0e070f030cbfde80fcab4b4c212d58d",
+            "5d4dec4ed583560d0018e205b3d80d8da0cfcf1317df3626dd4cc856de8b0af0",
+            "5ecb31375988a30635cf6cc4fb42a1efe1df5a238e93331b3a52793e0d7ed95a",
+            "60afde7cb131146fb852c6df6113f5f9e43b9d2db251e2065fd18fd584f58a68",
+            "659d063c3bb18e3b7cd61807b54709811cdef8bd2b423b7df4c2d961a44e794d",
+            "7190b8d11b06a4c60b02d287f98c95c1eb9df3ae1a1fa696cce7da0e59936c8c",
+            "83e5e8ad448d8643b2b0f86d34b852b7a86d48982693ac4d61cb7b3dcb858d45",
+            "892280a74aad7ef3c08e08f33cc0fca815da4ed7aca680f3897c86ebb63e2f59",
+            "8b48956072574a22ddc3b63ffdbb8283a9bd38085d40e364bdd8d13e4bfa8446",
+            "a2709729f158637210cd5d5470b0939ad59693badf7950841875633527f2bf7c",
+            "a72fea807efd1c78abe0ff235cc83f7aad33d12bb9a2f285405ba31d60f16cf8",
+            "a93b3eeee6912ed1d1f52d91378da06261f1763f34ecbf408674a8bdc11ace13",
+            "c44ea2a9bf69b7eca92fb368a33372ce59976142a1fe90f3099fbc356e0f538b",
+            "c7c0772469f6a3c773388ea9afd54e202494f3120c8224e6fe8137b429e01e41",
+            "ee5516167eed257821da7e419610ccc81e27483123461025ace9f9e9c18d3276",
+            "f0c2932a60eed37f62a4833e26cb89216aafae6f5e65d2b94aea418db79a4966"
+          ],
+          "documents": [],
+          "warnings": [
+            "no_document"
+          ],
+          "jaws": [
+            "lower",
+            "upper"
+          ]
+        }
+      ]
     },
     "model": null,
     "configs": {
       "thresholds.yaml": "5e6db627073ab348f5b258d869ad5aba33ecd6b4489b3fe07eeb63d354b691c9",
-      "reasons.yaml": "796bec0abda077ee91d1380b73f1c6b7731d0ca4e599eee708878109758b8830",
+      "reasons.yaml": "5dcdd2f1702f333c89b8aa9d586a071d4b378d3d18adff1324a71976299091e9",
       "devices": "00db9bd93690e5ded88a146682d8a58f9642de065035b207b38d51b4ab516c93"
     },
     "parameters": {

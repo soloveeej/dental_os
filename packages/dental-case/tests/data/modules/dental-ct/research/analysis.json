@@ -4,6 +4,13 @@
   "patient_pseudo_id": null,
   "case_id": "phantom-synth_cbct",
   "study_kind": "phantom",
+  "validation": {
+    "state": "not_validated",
+    "for_clinical_decisions": false,
+    "validated_on_sirona": false,
+    "uncertainty_intervals": false,
+    "volume_review_recorded": false
+  },
   "research_use_only": "Research use only",
   "mode": "research",
   "grid": {
@@ -789,7 +796,12 @@
             },
             "lingual": {
               "bone_present": true,
-              "thickness_mm": 11.75
+              "thickness_mm": 11.75,
+              "limited": {
+                "thickness_mm": [
+                  "ray_limit"
+                ]
+              }
             }
           }
         },
@@ -1337,7 +1349,12 @@
           },
           "lingual": {
             "bone_present": true,
-            "thickness_mm": 11.75
+            "thickness_mm": 11.75,
+            "limited": {
+              "thickness_mm": [
+                "ray_limit"
+              ]
+            }
           }
         },
         "dehiscence_fenestration": {
@@ -1608,7 +1625,12 @@
             },
             "lingual": {
               "bone_present": true,
-              "thickness_mm": 14.15
+              "thickness_mm": 14.15,
+              "limited": {
+                "thickness_mm": [
+                  "ray_limit"
+                ]
+              }
             }
           }
         },
@@ -1619,7 +1641,12 @@
           },
           "lingual": {
             "bone_present": true,
-            "thickness_mm": 14.35
+            "thickness_mm": 14.35,
+            "limited": {
+              "thickness_mm": [
+                "ray_limit"
+              ]
+            }
           }
         },
         "dehiscence_fenestration": {
@@ -2660,7 +2687,12 @@
             },
             "lingual": {
               "bone_present": true,
-              "thickness_mm": 11.75
+              "thickness_mm": 11.75,
+              "limited": {
+                "thickness_mm": [
+                  "ray_limit"
+                ]
+              }
             }
           }
         },
@@ -3208,7 +3240,12 @@
           },
           "lingual": {
             "bone_present": true,
-            "thickness_mm": 11.75
+            "thickness_mm": 11.75,
+            "limited": {
+              "thickness_mm": [
+                "ray_limit"
+              ]
+            }
           }
         },
         "dehiscence_fenestration": {
@@ -3473,7 +3510,12 @@
             },
             "lingual": {
               "bone_present": true,
-              "thickness_mm": 14.2
+              "thickness_mm": 14.2,
+              "limited": {
+                "thickness_mm": [
+                  "ray_limit"
+                ]
+              }
             }
           }
         },
@@ -3484,7 +3526,12 @@
           },
           "lingual": {
             "bone_present": true,
-            "thickness_mm": 14.3
+            "thickness_mm": 14.3,
+            "limited": {
+              "thickness_mm": [
+                "ray_limit"
+              ]
+            }
           }
         },
         "dehiscence_fenestration": {
@@ -5366,8 +5413,12 @@
         },
         "dehiscence_fenestration": {
           "buccal": {
-            "margin_below_cej_mm": 2.5,
-            "below_interproximal_crest_mm": 1.3,
+            "margin_below_cej_mm": null,
+            "not_assessed": {
+              "margin_below_cej_mm": [
+                "dependency:bone_thickness"
+              ]
+            },
             "verdicts": {
               "dehiscence": {
                 "status": "disabled",
@@ -7089,8 +7140,12 @@
         },
         "dehiscence_fenestration": {
           "buccal": {
-            "margin_below_cej_mm": 2.5,
-            "below_interproximal_crest_mm": 1.0,
+            "margin_below_cej_mm": null,
+            "not_assessed": {
+              "margin_below_cej_mm": [
+                "dependency:bone_thickness"
+              ]
+            },
             "verdicts": {
               "dehiscence": {
                 "status": "disabled",
@@ -10161,7 +10216,7 @@
     "model": null,
     "configs": {
       "thresholds.yaml": "5e6db627073ab348f5b258d869ad5aba33ecd6b4489b3fe07eeb63d354b691c9",
-      "reasons.yaml": "796bec0abda077ee91d1380b73f1c6b7731d0ca4e599eee708878109758b8830",
+      "reasons.yaml": "5dcdd2f1702f333c89b8aa9d586a071d4b378d3d18adff1324a71976299091e9",
       "devices": "00db9bd93690e5ded88a146682d8a58f9642de065035b207b38d51b4ab516c93"
     },
     "parameters": {

@@ -62,6 +62,10 @@ def status_map() -> dict:
     return yaml.safe_load(_data("status_map.yaml"))
 
 
+# the format names of dental-ct's files (planner_scan_frame: its scan-frame file since its audit of 17.11.2026, P2-12)
+CT_PREFIXES = ("ct_", "planner_export", "planner_scan_frame")
+
+
 @lru_cache(maxsize=None)
 def ct_contract() -> dict:
     return yaml.safe_load(_data("ct_contract.yaml"))
@@ -246,7 +250,7 @@ def _ct(doc: dict) -> _Out:
     contract = ct_contract()
     fmt = doc.get("schema_version")
     if fmt not in contract["formats"]:
-        raise Refused("unknown_format" if not str(fmt).startswith(("ct_", "planner_export")) else "unknown_version",
+        raise Refused("unknown_format" if not str(fmt).startswith(CT_PREFIXES) else "unknown_version",
                       code("schema_version", fmt))
     spec = contract["formats"][fmt]
     if "variants" in spec:
@@ -547,7 +551,7 @@ _READERS = {"dental-seg": _seg, "dental-ct": _ct, "dental-ceph": _ceph, "dental-
             "dental-photo": _photo}
 # what makes a file look like another module's (wrong_module)
 _OWN = {"dental-seg": lambda d: str(d.get("schema", "")).startswith("dental-seg"),
-        "dental-ct": lambda d: str(d.get("schema_version", "")).startswith(("ct_", "planner_export")),
+        "dental-ct": lambda d: str(d.get("schema_version", "")).startswith(CT_PREFIXES),
         "dental-ceph": lambda d: isinstance(d.get("module"), dict) and d["module"].get("name") == "dental-ceph",
         "dental-tmj-mri": lambda d: ("joints" in d and "study" in d) or "null_means" in d,
         "dental-photo": lambda d: "analysis_id" in d and "doctor_review" in d}

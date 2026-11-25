@@ -53,3 +53,9 @@ Glossary 0.3.0 is a draft: the 15 terms of the page and the intake report wait f
 - 2026-11-25: phase 1a gate confirmed, П-1…П-7 accepted (`docs/decisions.md`); glossary 0.2.0 approved; hazard
   severities set; phase 1b design (commit `case:`).
 - 2026-11-25: phase 1b - intake, roles (commit `case:` 94ff25f); the page, glossary 0.3.0 draft (commit `case:`).
+- 2026-11-25: dental-ct's audit stages 2-5 changed its outputs; `ct_contract.yaml` 0.2.0 follows them (`validation`,
+  `qa`, the fusion's `scan_inputs`, `numbering_proposal`, `numbering_not_assessed` optional where older files lack
+  them; the scan-frame file's own format `planner_scan_frame.v1`), the adapter knows the new name, the dental-ct
+  fixtures remade by the module (commit `case:` from the dental-ct session, as `tests/test_case_contracts.py` asks).
+  Not read yet: the new `validation` and `qa` blocks and the scan-frame file's `not_assessed` (its teeth without a
+  scan crown or with another number) - the platform's to map.
