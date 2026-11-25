@@ -75,9 +75,9 @@ module's original.
   `run_manifest.v1`) are not written by the code yet.
 - **Case IDs** — one pseudonymous table shared by all modules (`ids.csv`: `anon_id, jaw, case,
   source, sha256, anonymized_at, anchor_date`; one row per anonymised file, `jaw` = its tag: `upper`,
-  `lower2`, `cbct`, `ceph2` …). The private tables (`scans_private.csv`, `cbct_private.csv`,
-  `ceph_private.csv`, any `*mapping*.csv`) never leave the clinic Mac and are blocked from the
-  repository by `.gitignore` and `scripts/guard_private_files.py`.
+  `lower2`, `cbct`, `ceph2`, `photo2` …). The private tables (`scans_private.csv`, `cbct_private.csv`,
+  `ceph_private.csv`, `photos_private.csv`, any `*mapping*.csv`) never leave the clinic Mac and are blocked from
+  the repository by `.gitignore` and `scripts/guard_private_files.py`.
 - **Anchor date** (R-ANON-07, the user's decision of 08.11.2026) — every module counts a study's days
   from one date per patient, so that the interval between a scan, a CBCT and a cephalogram is right
   whichever module wrote them and in whatever order the archives arrive:
@@ -90,8 +90,8 @@ module's original.
     and never edited or moved;
   - `days_from_anchor` = study date − anchor in whole days: negative for an older study found later,
     empty without a date. Outputs: `manifest.csv` (scans), `manifest_cbct.csv` and the volume
-    sidecar `ct_volume.v3` (CBCT), `manifest_ceph.csv` (cephalograms). The anchor date itself stays
-    in `ids.csv`, in the clinic;
+    sidecar `ct_volume.v3` (CBCT), `manifest_ceph.csv` (cephalograms), `manifest_photo.csv` (photos). The
+    anchor date itself stays in `ids.csv`, in the clinic;
   - an anchor row without a readable date or ID, two different anchors of one patient, or an anchor
     date on a file row stop every module before it writes anything;
   - one run at a time writes `ids.csv`: every tool holds `ids.csv.lock` next to the table for its
@@ -113,9 +113,13 @@ module's original.
     migrate` rewrites them in the clinic; a table without the `anchor_date` column gets it once;
   - each package keeps its own copy of these rules (files only, no imports); the repository test
     `tests/test_anchor_contract.py` holds the copies to the same results and checks the intervals of
-    one patient anonymised by the three modules separately.
-  - `dental-tmj-mri` and `dental-photo` do not use `ids.csv` or the anchor yet (their audits, tmj P2-06 and
-    photo P2-01): until they do, the platform gives their studies no date (`null` with a reason).
+    one patient anonymised by the four modules separately (dental-photo's standalone `photoanalysis/deid.py`
+    is loaded by its path: the package is outside the workspace).
+  - `dental-photo` joined on 25.11.2026 (photo audit P2-01): `photoanalysis import` de-identifies the clinic's
+    photos into the share folder (`<ID>_photo.jpg`, `photo2` …; JPEG data kept bit for bit, metadata replaced by
+    the orientation and technical tags) with `manifest_photo.csv`, and its result counts `days_from_anchor`
+    (schema 1.2.0). `dental-tmj-mri` does not use `ids.csv` or the anchor yet (tmj audit P2-06): until it does,
+    the platform gives its studies no date (`null` with a reason).
 - **Cephalogram** (`dental-ceph`) — input: the landmark file `<ID>_<image>_landmarks.json`
   (`packages/dental-ceph/src/dentalceph/schema/landmarks.schema.json`), whose points a person places in the
   annotator; output: `ceph/<ID>_<image>.json` (`ceph.schema.json`, schema_version 1.21: measurements with a status
@@ -132,9 +136,16 @@ module's original.
   means "not cleared"; `clinical_input.json` (0.2.0) is an input no module writes yet (the platform is meant to).
   The study pseudonym `pseudo_id` is a free string, not a row of `ids.csv`, and `acquired_at` is always `null`.
 - **Photos** (`dental-photo`) — the result `packages/dental-photo/schemas/photo-analysis-result.schema.json`
-  (1.1.0) with the inputs of planner block 3; the API `packages/dental-photo/api/openapi.yaml`. It reads a scan as an
-  OBJ or STL mesh with a Teeth3DS-style label file, not the dental-seg 2.0 document (photo audit P2-02), and counts
-  days with `days_from_first_scan`, not `days_from_anchor`.
+  (1.2.0) with the inputs of planner block 3; the API `packages/dental-photo/api/openapi.yaml`, run on the clinic
+  computer (platform decision Г-2 а, 25.11.2026). It reads a scan segmented by dental-seg - the 2.0 document with the
+  mesh dental-seg read (PLY, STL welded as dental-seg welds it, OBJ), its labelled export `<scan_id>_segmented.ply`, or
+  its v1 export - reads every code of `label_codes.csv` as dental-seg's own v1 down-mapping does
+  (`packages/dental-photo/config/seg_label_codes.csv`), and measures nothing from a scan dental-seg refused or deferred
+  (photo audit P2-02; `tests/test_seg_photo_contract.py` runs a scan through dental-seg's pipeline into the photo
+  module). Its days count from the anchor (`days_from_anchor`, photo audit P2-01). Side evidence does not go in
+  circles (photo audit P2-03, the platform's request ЗК-12): evidence from a scan decides no photo's parity unless the
+  scan's side is known from something other than its labels, and a scan that matches the photos only with its sides
+  swapped (incisor widths, midline offsets) is reported as `SCAN_POSSIBLY_MIRRORED` for review.
 - **Platform** (`dental-case`, from 25.11.2026) — reads the outputs above as files, refuses an unknown format,
   version or status value, and never rewrites a module's output. Its own contract with each module is held by
   `tests/test_case_contracts.py`: the module schema copies are byte-equal to the modules' own; the modules' own

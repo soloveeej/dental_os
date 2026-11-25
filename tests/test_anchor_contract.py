@@ -1,12 +1,14 @@
 """R-ANON-07 (the user's decision of 08.11.2026; BT-87): one anchor date per patient in the shared ID table.
 
 The packages exchange files only, so each keeps its own copy of the anchor rules (dentalct.anchor,
-alignerseg.anonymize, dentalceph.deid).  This test holds the copies to the same results, and anonymises a scan, a
-CBCT and a cephalogram of one synthetic patient separately, in different orders: the days in their outputs give the
-right intervals, one anchor row is written, and a table with two different anchors stops every module.  The recheck
-of the anchor review added: an anchor another tool set meanwhile is adopted, a race stops the whole run and leaves one
-anchor, a table saved by Excel (BOM) and a symbolic link to the table are read and written alike, and the three
-locks behave alike (a token of their run; nothing left behind when their content cannot be written)."""
+alignerseg.anonymize, dentalceph.deid, photoanalysis.deid).  This test holds the copies to the same results, and
+anonymises a scan, a CBCT, a cephalogram and a photo of one synthetic patient separately, in different orders: the
+days in their outputs give the right intervals, one anchor row is written, and a table with two different anchors
+stops every module.  The recheck of the anchor review added: an anchor another tool set meanwhile is adopted, a race
+stops the whole run and leaves one anchor, a table saved by Excel (BOM) and a symbolic link to the table are read and
+written alike, and the locks behave alike (a token of their run; nothing left behind when their content cannot be
+written).  The photo module joined on 25.11.2026 (photo audit P2-01; the platform's request ЗК-10); it lives outside
+the uv workspace, so its standalone ``deid.py`` is loaded by its path."""
 
 import csv
 import datetime as dt
@@ -30,6 +32,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("ceph_dicom_synth", ROOT / "packages/dental-ceph/tests/dicom_synth.py")
 SYNTH = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(SYNTH)
+_spec = importlib.util.spec_from_file_location("photo_deid", ROOT / "packages/dental-photo/src/photoanalysis/deid.py")
+PHOTO = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(PHOTO)
 
 
 def _anchor(anon, value):
@@ -51,14 +56,14 @@ BROKEN = [[_anchor("GLKFXILD", "2026-01-05"), _anchor("GLKFXILD", "2026-01-06")]
           [_file("GLKFXILD", "cbct", "0001", "2026-01-05")]]
 
 
-def test_the_three_copies_of_the_rules_agree():
-    assert CT.MAPPING_FIELDS == SEG.MAPPING_FIELDS == CEPH.MAPPING_FIELDS
-    assert CT.ANCHOR_TAG == SEG.ANCHOR_TAG == CEPH.ANCHOR_TAG == "anchor"
+def test_the_copies_of_the_rules_agree():
+    assert CT.MAPPING_FIELDS == SEG.MAPPING_FIELDS == CEPH.MAPPING_FIELDS == PHOTO.MAPPING_FIELDS
+    assert CT.ANCHOR_TAG == SEG.ANCHOR_TAG == CEPH.ANCHOR_TAG == PHOTO.ANCHOR_TAG == "anchor"
     for rows in GOOD:
-        assert CT.read_anchors(rows) == SEG.read_anchors(rows) == CEPH.read_anchors(rows)
+        assert CT.read_anchors(rows) == SEG.read_anchors(rows) == CEPH.read_anchors(rows) == PHOTO.read_anchors(rows)
     for rows in BROKEN:
         for reader, error in ((CT.read_anchors, CT.AnchorError), (SEG.read_anchors, SEG.AnonymizeError),
-                              (CEPH.read_anchors, CEPH.DeidError)):
+                              (CEPH.read_anchors, CEPH.DeidError), (PHOTO.read_anchors, PHOTO.DeidError)):
             with pytest.raises(error):
                 reader(rows)
 
@@ -82,7 +87,24 @@ def _rows(path):
         return list(csv.DictReader(fh))
 
 
-DATES = {"scan": dt.date(2026, 1, 15), "cbct": dt.date(2026, 3, 10), "ceph": dt.date(2025, 12, 1)}
+DATES = {"scan": dt.date(2026, 1, 15), "cbct": dt.date(2026, 3, 10), "ceph": dt.date(2025, 12, 1),
+         "photo": dt.date(2026, 2, 20)}
+
+
+def _jpeg(day: dt.date) -> bytes:
+    """A small JPEG as a camera writes it: the date in EXIF, a serial number and an owner beside it."""
+    from PIL import Image
+
+    img = Image.fromarray((np.arange(48 * 64 * 3) % 251).astype(np.uint8).reshape(48, 64, 3))
+    exif = Image.Exif()
+    exif[0x0132] = f"{day:%Y:%m:%d} 10:00:00"
+    exif[0x013B] = "Owner"
+    sub = exif.get_ifd(0x8769)
+    sub[0x9003] = f"{day:%Y:%m:%d} 09:30:00"
+    sub[0xA431] = "SN0001"
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=90, exif=exif.tobytes())
+    return buf.getvalue()
 
 
 def _run(module, base, ids, raw):
@@ -100,12 +122,20 @@ def _run(module, base, ids, raw):
         (row,) = _rows(dst / "manifest_cbct.csv")
         side = json.loads((dst / row["file"].replace(".nii.gz", ".json")).read_text(encoding="utf-8"))
         assert side["days_from_anchor"] == int(row["days_from_anchor"])
-    else:
+    elif module == "ceph":
         (src / "0001").mkdir(parents=True)
         SYNTH.make_dicom(src / "0001" / "a.dcm", identifiers=False, extra={"StudyDate": f"{d:%Y%m%d}"})
         s = CEPH.import_images(src, dst, ids, log=lambda *a: None)
         assert s["imported"] == 1, s
         (row,) = _rows(dst / "manifest_ceph.csv")
+    else:
+        (src / "0001").mkdir(parents=True)
+        (src / "0001" / "DSC_0001.JPG").write_bytes(_jpeg(d))
+        s = PHOTO.import_photos(src, dst, ids, log=lambda *a: None)
+        assert s["imported"] == 1, s
+        (row,) = _rows(dst / "manifest_photo.csv")
+        copy = (dst / row["file"]).read_bytes()
+        assert f"{d:%Y:%m:%d}".encode() not in copy and b"SN0001" not in copy and b"Owner" not in copy
     return row["anon_id"], int(row["days_from_anchor"])
 
 
@@ -114,7 +144,8 @@ def raw():
     return make_phantom(PhantomConfig(spacing=1.0)).raw()
 
 
-@pytest.mark.parametrize("order", [("cbct", "scan", "ceph"), ("scan", "ceph", "cbct"), ("ceph", "cbct", "scan")])
+@pytest.mark.parametrize("order", [("cbct", "scan", "photo", "ceph"), ("photo", "scan", "ceph", "cbct"),
+                                   ("ceph", "cbct", "scan", "photo")])
 def test_one_patient_anonymised_separately_gives_the_right_intervals(tmp_path, raw, order):
     """BT-87: whichever module meets the patient first sets the anchor (its study's date); the others count from
     it, earlier studies with negative days; every interval between two outputs is the true one."""
@@ -147,7 +178,8 @@ def test_two_anchors_stop_every_module_before_it_writes(tmp_path, raw):
         w.writerows([_file("GLKFXILD", "upper", "0001"), _anchor("GLKFXILD", "2026-01-05"),
                      _anchor("GLKFXILD", "2025-01-05")])
     before = ids.read_bytes()
-    for module, error in (("scan", SEG.AnonymizeError), ("cbct", CTError), ("ceph", CEPH.DeidError)):
+    for module, error in (("scan", SEG.AnonymizeError), ("cbct", CTError), ("ceph", CEPH.DeidError),
+                          ("photo", PHOTO.DeidError)):
         with pytest.raises(error):
             _run(module, tmp_path, ids, raw)
         assert ids.read_bytes() == before and not (tmp_path / f"share_{module}").exists()
@@ -156,7 +188,9 @@ def test_two_anchors_stop_every_module_before_it_writes(tmp_path, raw):
 # ------------------------------------------------------------------- the recheck of the anchor review (N2, N3, N6, BOM)
 MODULES = {"scan": (SEG, "_append_csv", "discover_scans", SEG.AnonymizeError),
            "cbct": (__import__("dentalct.anonymize", fromlist=["x"]), "_append_csv", "discover_cases", CTError),
-           "ceph": (CEPH, "_append_csv", "discover_cases", CEPH.DeidError)}
+           "ceph": (CEPH, "_append_csv", "discover_cases", CEPH.DeidError),
+           "photo": (PHOTO, "_append_csv", "discover_cases", PHOTO.DeidError)}
+COPY_SUFFIXES = (".ply", ".json", ".gz", ".png", ".dcm", ".jpg")
 
 
 def _ids(path, rows, encoding="utf-8", fields=CT.MAPPING_FIELDS):
@@ -167,7 +201,7 @@ def _ids(path, rows, encoding="utf-8", fields=CT.MAPPING_FIELDS):
         w.writerows(rows)
 
 
-@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph", "photo"])
 def test_an_anchor_set_meanwhile_is_adopted_by_every_module(tmp_path, raw, module, monkeypatch):
     """Recheck N2: another tool sets the patient's anchor after this run read the table (while it lists the export) -
     every module takes that anchor instead of writing a second one."""
@@ -189,7 +223,7 @@ def test_an_anchor_set_meanwhile_is_adopted_by_every_module(tmp_path, raw, modul
     assert [r["anchor_date"] for r in _rows(ids) if r["jaw"] == "anchor"] == ["2026-01-01"]
 
 
-@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph", "photo"])
 def test_a_race_for_the_anchor_stops_every_module(tmp_path, raw, module, monkeypatch):
     """Recheck N2, R1-R6: an anchor that appears while a module appends its own (the lock bypassed) stops the whole
     run with the module's error; the table keeps one anchor - the other's - and nothing counts from the module's
@@ -211,11 +245,11 @@ def test_a_race_for_the_anchor_stops_every_module(tmp_path, raw, module, monkeyp
     share = tmp_path / f"share_{module}"
     for m in share.glob("manifest*.csv"):
         assert not [r for r in _rows(m) if r.get("anon_id") == "GLKFXILD" and r.get("days_from_anchor")], m.name
-    assert not [p for p in share.glob("GLKFXILD_*") if p.suffix in (".ply", ".json", ".gz", ".png", ".dcm")]
+    assert not [p for p in share.glob("GLKFXILD_*") if p.suffix in COPY_SUFFIXES]
     assert not ids.with_name("ids.csv.lock").exists()
 
 
-@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph", "photo"])
 def test_a_table_saved_by_excel_is_read_alike(tmp_path, raw, module):
     """Recheck, pre-existing: Excel's "CSV UTF-8" starts the table with a BOM - every module still finds the patient
     (no second ID, no second anon_id column) and counts from the patient's anchor."""
@@ -228,7 +262,7 @@ def test_a_table_saved_by_excel_is_read_alike(tmp_path, raw, module):
     assert len([r for r in _rows(ids) if r["jaw"] == "anchor"]) == 1
 
 
-@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph", "photo"])
 def test_a_link_to_the_table_stays_a_link(tmp_path, raw, module):
     """Recheck N6: when ids.csv is a symbolic link to the table, a module that adds the anchor column rewrites the
     table it points to - the link stays, the shared table does not fork - and its lock sits next to that table."""
@@ -245,8 +279,8 @@ def test_a_link_to_the_table_stays_a_link(tmp_path, raw, module):
 
 
 @pytest.mark.parametrize("lock, error", [(CT.table_lock, CT.AnchorError), (SEG.table_lock, SEG.AnonymizeError),
-                                         (CEPH.table_lock, CEPH.DeidError)])
-def test_the_three_locks_behave_alike(tmp_path, lock, error, monkeypatch):
+                                         (CEPH.table_lock, CEPH.DeidError), (PHOTO.table_lock, PHOTO.DeidError)])
+def test_the_locks_behave_alike(tmp_path, lock, error, monkeypatch):
     """Recheck N3: a lock whose content cannot be written is not left behind (every later run would be refused); a run
     removes only its own lock (one deleted by hand and taken by another run stays); a held lock stops a second run."""
     import os
@@ -277,7 +311,7 @@ def test_the_three_locks_behave_alike(tmp_path, lock, error, monkeypatch):
     assert not held.exists()
 
 
-@pytest.mark.parametrize("module", ["scan", "cbct", "ceph"])
+@pytest.mark.parametrize("module", ["scan", "cbct", "ceph", "photo"])
 def test_a_table_broken_during_the_run_stops_every_module(tmp_path, raw, module, monkeypatch):
     """Recheck N2: the table gets two anchors of the patient while a module runs (after it read the table) - the
     module stops the whole run and says the table changed during it (not "nothing was written")."""
@@ -298,4 +332,4 @@ def test_a_table_broken_during_the_run_stops_every_module(tmp_path, raw, module,
     with pytest.raises(error, match="changed during this run|змінилася під час запуску"):
         _run(module, tmp_path, ids, raw)
     share = tmp_path / f"share_{module}"
-    assert not [p for p in share.glob("GLKFXILD_*") if p.suffix in (".ply", ".json", ".gz", ".png", ".dcm")]
+    assert not [p for p in share.glob("GLKFXILD_*") if p.suffix in COPY_SUFFIXES]
