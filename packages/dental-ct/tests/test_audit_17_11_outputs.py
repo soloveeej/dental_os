@@ -315,7 +315,9 @@ def _whole_volume_fill(arr, bone, classes, sp):
 def test_the_fill_in_boxes_is_the_whole_volume_s_and_adds_only_canal_voxels(adult):
     """Recheck of stage 4: F1 - the fill is computed in boxes (the canals' own, the closing's widened by 2R) to keep
     its memory near the bone's; its result is the whole volume's, voxel for voxel, on the phantom's two canals, on
-    each relabelled as an incisive canal, and on a canal leaving its block of bone.  F2 (mutant N03) - it adds
+    one relabelled as an incisive canal, on a canal leaving its block of bone, a thick one across the bone's surface
+    and one without a roof (a closing box one voxel wider than the canal filled all of it: the author's mutant F1c;
+    one widened by R instead of 2R gives the same result on all of these).  F2 (mutant N03) - it adds
     nothing but canal voxels: every voxel the closing reaches (an implant, root tips, background) would add 3978 on
     the phantom."""
     from dentalct.mesh import bone_with_canals
@@ -329,11 +331,12 @@ def test_the_fill_in_boxes_is_the_whole_volume_s_and_adds_only_canal_voxels(adul
     plug = np.zeros((30, 30, 30), dtype=np.uint8)            # a thick canal across the bone's surface
     plug[:, :, :15] = L.MANDIBLE
     plug[10:18, 10:18, 9:21] = L.CANAL_LEFT
-    border = np.zeros((30, 30, 60), dtype=np.uint8)          # a canal along the bone's lower border, half below it
-    border[15:, :, :] = L.MANDIBLE
-    zz, yy = np.mgrid[:30, :30]
-    border[((zz - 15) ** 2 + (yy - 15) ** 2 <= 9)[:, :, None] & (np.arange(60) >= 5)[None, None, :]] = L.CANAL_LEFT
-    for a, s in ((arr, sp), (mixed, sp), (block, (0.3, 0.3, 0.3)), (plug, (0.3, 0.3, 0.3)), (border, (0.3, 0.3, 0.3))):
+    roofless = np.zeros((30, 30, 60), dtype=np.uint8)        # a canal just under the bone's surface, through it along
+    roofless[10:, :, :] = L.MANDIBLE                         # its length: whether its top joins the bone depends on
+    zz, yy = np.mgrid[:30, :30]                              # soft tissue beside it, beyond its own box
+    roofless[((zz - 12) ** 2 + (yy - 15) ** 2 <= 9)[:, :, None] & (np.arange(60) >= 5)[None, None, :]] = L.CANAL_LEFT
+    for a, s in ((arr, sp), (mixed, sp), (block, (0.3, 0.3, 0.3)), (plug, (0.3, 0.3, 0.3)),
+                 (roofless, (0.3, 0.3, 0.3))):
         got = bone_with_canals(a, L.MANDIBLE, s)
         assert np.array_equal(got, _whole_volume_fill(a, L.MANDIBLE, IN_BONE[L.MANDIBLE], s))
     canal = np.isin(arr, [L.CANAL_LEFT, L.CANAL_RIGHT])
