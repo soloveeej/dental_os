@@ -382,6 +382,12 @@ SCAN_WARNINGS_UK = {
     "seg_possibly_mirrored": "dental-seg позначив скан можливо дзеркальним — зуби його щелепи «обмежено»",
     "crowns_without_faces": "номери з позначеними точками, але без жодної грані, пропущено (це не коронки)",
 }
+# why the mirror check cannot tell (fusion.handedness): its words for the report
+UNDETERMINED_UK = {
+    "the two orientations fit within a crown's own fit": "скан і його дзеркальна копія лягають на КПКТ однаково в "
+                                                         "межах власної похибки коронок (майже симетрична дуга)",
+    "no crown to compare": "немає коронки, яку можна порівняти зі своєю дзеркальною копією",
+}
 
 
 def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
@@ -407,10 +413,14 @@ def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
                      "сканом, перевірте його експорт.</p>")
         elif h.get("state") == "undetermined":
             doubtful.append(jaw)
-            H.append(f"<p class='warn'>Не визначено, чи скан {names[jaw]} щелепи не дзеркальний: скан і його "
-                     "дзеркальна копія лягають на КПКТ однаково в межах власної похибки коронок (майже симетрична "
-                     "дуга). Зуби цієї щелепи в файлі для планувальника — «обмежено»; перш ніж підтверджувати зміну "
-                     "номерів за цим сканом, перевірте його сторону.</p>")
+            why = str(h.get("why") or "")
+            # the reason the check gives, never a near-symmetric arch for a copy that did not register (mutant S2c)
+            how = UNDETERMINED_UK.get(why) or (
+                "дзеркальну копію скану не вдалося зареєструвати на КПКТ, тож порівняти немає з чим"
+                if why.startswith("the mirrored copy does not register") else "перевірка не дала відповіді")
+            H.append(f"<p class='warn'>Не визначено, чи скан {names[jaw]} щелепи не дзеркальний: {how}. Зуби цієї "
+                     "щелепи в файлі для планувальника — «обмежено»; перш ніж підтверджувати зміну номерів за цим "
+                     "сканом, перевірте його сторону.</p>")
     ren = ((result.get("provenance") or {}).get("inputs") or {}).get("renumbering")
     prop = fusion.get("numbering_proposal") or {}
     if ren:

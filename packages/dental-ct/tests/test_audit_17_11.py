@@ -584,7 +584,39 @@ def test_the_mirror_check_says_when_it_cannot_tell(asymmetric, phantom, analysis
     from dentalct.report import build_report
 
     html = build_report(analysis, tmp_path / "r.html", fusion=res, figures=False).read_text(encoding="utf-8")
-    assert "Не визначено, чи скан верхньої щелепи не дзеркальний" in html
+    assert "Не визначено, чи скан верхньої щелепи не дзеркальний: скан і його дзеркальна копія лягають" in html
+
+
+def test_a_mirrored_copy_that_does_not_register_leaves_the_check_undetermined(phantom, analysis, tmp_path):
+    """Review S2, the third way to "undetermined" (author mutant S2c): one side of the lower arch only, in the scan and
+    in the CBCT (the other side's teeth lost) - the mirrored copy carries the other side's numbers, none of which the
+    CBCT has, so it does not register and nothing can be compared.  The check cannot tell: "undetermined" with that
+    reason, never "given_fits_better", and the jaw's teeth are limited (handedness_undetermined)."""
+    from dentalct.fusion import cbct_teeth, export_scan_frame, fuse_jaw
+
+    cbct = {f: t for f, t in cbct_teeth(phantom.labels, analysis).items() if f // 10 == 3}
+    crowns = ios_crowns(phantom, transform=random_rigid(np.random.default_rng(5), 25, 30))["lower"]
+    scan = {f: c for f, c in crowns.items() if f // 10 == 3}
+    assert len(set(scan) & set(cbct)) >= 3 and not {L.mirror_fdi(f) for f in scan} & set(cbct)
+    r = fuse_jaw(scan, cbct, "lower")
+    assert "error" not in r and r["teeth"], r.get("error")
+    h = r["handedness"]
+    assert h["state"] == "undetermined" and not h["possibly_mirrored"], h
+    assert h["why"] == "the mirrored copy does not register: fewer than 3 teeth numbered in both", h
+    sf = export_scan_frame({"lower": r, "scan_inputs": []}, cbct, scan, analysis, tmp_path, "PH")
+    assert sf["teeth"] and all("handedness_undetermined" in t["limited"]["registration"] for t in sf["teeth"].values())
+    # the report gives the check's own reason - never "a near-symmetric arch" for a copy that did not register
+    import inspect
+
+    from dentalct import fusion as FU
+    from dentalct.report import UNDETERMINED_UK, build_report
+
+    html = build_report(analysis, tmp_path / "r.html", fusion={"lower": r}, figures=False).read_text(encoding="utf-8")
+    assert ("Не визначено, чи скан нижньої щелепи не дзеркальний: дзеркальну копію скану не вдалося "
+            "зареєструвати") in html
+    assert "майже симетрична дуга" not in html
+    source = inspect.getsource(FU.handedness)
+    assert all(f'"{k}"' in source for k in UNDETERMINED_UK), "the report's reasons are the check's own"
 
 
 def test_dental_seg_s_own_mirror_flag_limits_the_jaw(phantom, analysis, tmp_path):

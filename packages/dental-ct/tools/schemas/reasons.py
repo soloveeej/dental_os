@@ -68,9 +68,10 @@ REASONS = {
         "limited (the scan may be mirrored - its mirrored copy fits better, or dental-seg says so)"),
     "handedness_undetermined": (
         "скан і його дзеркальна копія лягають на КПКТ однаково в межах власної похибки коронок (майже симетрична "
-        "дуга) або копія не реєструється: не визначено, чи скан не дзеркальний (огляд етапів 2-3 аудиту 17.11.2026)",
-        "R-FUS-05", "обмежено (не визначено, чи скан не дзеркальний — дуга майже симетрична)",
-        "limited (whether the scan is mirrored cannot be told - the arch is nearly symmetric)"),
+        "дуга), копія не реєструється чи немає коронки, яку можна порівняти: не визначено, чи скан не дзеркальний "
+        "(огляд етапів 2-3 аудиту 17.11.2026)",
+        "R-FUS-05", "обмежено (не визначено, чи скан не дзеркальний)",
+        "limited (whether the scan is mirrored cannot be told)"),
     "no_scan": (
         "функція потребує скану IOS, а його немає", "R-FUS-01, R-LMK-05",
         "не оцінено (немає внутрішньоротового скану)", "not assessed (no intra-oral scan)"),

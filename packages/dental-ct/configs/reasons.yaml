@@ -82,8 +82,8 @@ reasons:
     en: limited (the scan may be mirrored - its mirrored copy fits better, or dental-seg says so)
   handedness_undetermined:
     requirement: R-FUS-05
-    uk: обмежено (не визначено, чи скан не дзеркальний — дуга майже симетрична)
-    en: limited (whether the scan is mirrored cannot be told - the arch is nearly symmetric)
+    uk: обмежено (не визначено, чи скан не дзеркальний)
+    en: limited (whether the scan is mirrored cannot be told)
   no_scan:
     requirement: R-FUS-01, R-LMK-05
     uk: не оцінено (немає внутрішньоротового скану)
