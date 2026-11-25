@@ -1641,3 +1641,18 @@ count, so the share of scans sent to review is not comparable one to one with ru
   labelling; `pack_batches` takes the PLY. The labeler's own loader (three.js 0.160.0 `PLYLoader`, as
   `tools/labeler.html` imports it) read a synthetic export: indexed, every vertex and face, colours, and `label`
   equal to the v1 labels - the extra `code` property does not disturb it.
+
+### D-90 `provenance.device` from the device that ran: `dentalseg predict` wrote no document with its default device
+- **Found (25.11.2026, trying the clinic test of stage 6 on synthetic scans):** `dentalseg predict` copied its
+  `--device` option into `provenance.device`, which the schema allows as `cpu` or `gpu` only. With the default `auto`
+  - and with `cuda` or `mps` - every document failed validation and none was written: each scan printed
+  `DocumentInvalid` and the run returned 1. Only `--device cpu` worked, which is what every check so far passed.
+  Edge-suite passed no device at all, so its documents said `cpu` on GPU pods (its outcomes do not read it). No pod
+  script calls `dentalseg predict`; the archive of run 2-5 (G-61) is not affected beyond that label.
+- **What:** `pipeline.document_device` takes the device the predictor resolved (cpu -> `cpu`; cuda, mps -> `gpu`;
+  through the network of a chooser or of candidate A's two stages; a stand-in without a device falls back to the
+  request, `auto` meaning cpu as `pick_device` resolves it without CUDA). `dentalseg predict` and edge-suite pass it;
+  the documents' `config` keeps the option as given, so `config_sha256` is unchanged. No schema change.
+- **Checked:** `tests/dentalseg/test_ds_device.py` (10): the mapping, and `dentalseg predict` with the default device
+  writes a valid document naming `cpu` (or `gpu` for a network on cuda); without the fix its two command-line tests
+  fail with `DocumentInvalid`.

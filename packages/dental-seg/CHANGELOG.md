@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0.dev0 — `dentalseg predict` wrote no document with its default `--device auto` (D-90; 25.11.2026)
+
+- **Fixed:** `provenance.device` takes `cpu` or `gpu` from the device the predictor resolved
+  (`pipeline.document_device`); the option itself (`auto`, `cuda`, `mps`) made every document invalid, so only
+  `--device cpu` wrote any. Edge-suite's documents now name the device that ran (they said `cpu` on GPU pods).
+- **Tests:** `tests/dentalseg/test_ds_device.py` (10).
+
 ## 0.2.0.dev0 — OUT-51: `dentalseg predict --meshes`; a deferred labelling exports nothing (D-89; 25.11.2026)
 
 - **`--meshes`** (`pipeline.write_meshes`, `segmented_ply`): `<scan_id>_segmented.ply` (per-vertex `label` = v1 code,

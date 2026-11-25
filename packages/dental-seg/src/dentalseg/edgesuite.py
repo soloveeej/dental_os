@@ -351,18 +351,19 @@ def run_cases(cases: list[Case], model, out_dir, base_scans: dict | None = None,
     ``export``: a ``numbering2.RecordWriter`` that gets a numbering record of every base run and case (stage 4)."""
     from alignerseg.io import save_ply
 
-    from .pipeline import predict_scan
+    from .pipeline import document_device, predict_scan
 
     out = Path(out_dir)
     (out / "meshes").mkdir(parents=True, exist_ok=True)
     (out / "docs").mkdir(parents=True, exist_ok=True)
+    device = document_device(model)          # D-90: the documents name the device that ran (was always "cpu")
 
     def run(case_id, V, F, units="auto"):
         p = out / "meshes" / f"{case_id}.ply"
         save_ply(p, V, F)
         try:
             doc = predict_scan(model, p, out / "docs", scan_id=case_id, model_meta=model_meta, units=units,
-                               keep_result=export is not None, model_metas=model_metas)
+                               keep_result=export is not None, model_metas=model_metas, device=device)
             return doc, ""
         except Exception as exc:  # noqa: BLE001 - recorded as a silent failure
             return None, f"{type(exc).__name__}: {exc}"[:300] + " | " + traceback.format_exc(limit=1).strip()[-200:]

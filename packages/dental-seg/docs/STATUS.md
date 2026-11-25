@@ -439,6 +439,9 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    `code`, the labeler's colours - its own three.js loader reads it; `alignerseg pack` takes it), one STL per tooth
    and per object, referenced from the document (`teeth[].crown_mesh`, `objects[].mesh`; no schema change). For the
    clinic test this lets the doctor open the product's output in the labeler. A deferred labelling exports nothing.
+3a. Fixed (25.11.2026, D-90): `dentalseg predict` with its default `--device auto` (or `cuda`, `mps`) wrote no
+   document - the option went into `provenance.device`, which allows `cpu` or `gpu` only; every check so far ran
+   with `--device cpu`. The document now names the device that ran (`pipeline.document_device`).
 4. The platform `packages/dental-case` (from 25.11.2026) reads dental-seg's documents as files and will keep a copy
    of the schema - now `2.0.0-draft.5`. Its request to dental-seg, ЗК-13 (the declared dentition stage written into
    the document), is described in `packages/dental-case/docs/phase0/step0a-report.md` but not sent yet: such

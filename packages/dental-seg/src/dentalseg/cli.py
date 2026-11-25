@@ -106,7 +106,7 @@ def cmd_predict(a):
     from alignerseg.dentition import stage_of
     from alignerseg.io import MESH_EXTS
 
-    from .pipeline import predict_scan
+    from .pipeline import document_device, predict_scan
 
     src = Path(a.input)
     files = [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.suffix.lower() in MESH_EXTS)
@@ -142,7 +142,7 @@ def cmd_predict(a):
             doc = predict_scan(pred, f, a.out, jaw=a.jaw, scan_id=sid,
                                model_meta=meta, config={"units": a.units, "device": a.device, **inference,
                                                         "dentition": stage or "not_declared"},
-                               device=a.device,
+                               device=document_device(pred, a.device),
                                units=a.units, dentition=stage, model_metas=getattr(pred, "model_metas", None),
                                crowns=bool(getattr(a, "crowns", False)), second=second, second_meta=second_meta,
                                meshes=bool(getattr(a, "meshes", False)))

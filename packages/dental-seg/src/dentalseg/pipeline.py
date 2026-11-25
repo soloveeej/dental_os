@@ -173,6 +173,18 @@ def mirror_tta_for(sha256: str | None, choice: str = "auto") -> bool:
     return choice == "on" or (choice == "auto" and (sha256 or "") in MIRROR_TTA_ADOPTED)
 
 
+def document_device(predictor, requested: str = "cpu") -> str:
+    """``provenance.device`` of a document - "cpu" or "gpu", the schema's values - from the device the predictor
+    resolved (cuda or mps -> gpu). ``--device auto`` or ``cuda`` are options, not schema values: passed through,
+    they made every document of ``dentalseg predict`` without ``--device cpu`` invalid, so none was written (D-90).
+    A predictor without a resolved device (a stand-in) falls back to the request, auto meaning cpu."""
+    for obj in (predictor, getattr(predictor, "intraoral", None), getattr(predictor, "stage1", None)):
+        dev = getattr(obj, "device", None)
+        if dev is not None:
+            return "cpu" if str(getattr(dev, "type", dev)).lower() == "cpu" else "gpu"
+    return "cpu" if str(requested or "cpu").lower() in ("cpu", "auto") else "gpu"
+
+
 def model_info(predictor, checkpoint) -> dict:
     meta = getattr(predictor, "meta", {}) or {}
     note = str(meta.get("licence_note") or "not recorded in the checkpoint; see docs/licenses.md")
