@@ -1,6 +1,6 @@
 # Gate record — phase 1a (case document, adapters, synthetic patient, every combination)
 
-Status: **independent review and re-check done; their findings fixed; awaiting the user's confirmation.**
+Status: **closed — confirmed by the user on 2026-11-25, with proposals П-1…П-7 accepted (`docs/decisions.md`).**
 Written 2026-11-25; updated after the review and after its re-check the same day.
 
 ## Criteria (approved with step 0b, `docs/gates/README.md`)
@@ -17,7 +17,7 @@ Written 2026-11-25; updated after the review and after its re-check the same day
 | Privacy guard | `tests/test_privacy.py`: the repository guard over every file of the package; intake names only; the anonymisers' pseudonyms pass as they are, and any other module identifier holding a date, five digits in a row or a space is refused and repeated nowhere; codes screened the same way; the package prints and logs nothing | done; **a name without digits is not caught** (as the repository guard: «Not caught: a surname or a card number alone») |
 | Profile test | `profiles.yaml`, `tests/test_profiles.py`: `personal_research` has every module and the face scan; `product` is not assembled until the user decides; dental-ceph, dental-tmj-mri and the face scan never in it; in `product` a result is refused unless its module is listed and every model it names (or does not name) is one of the profile's models; no attachment of unknown kind | done |
 | Independent review by a separate agent | below | done, with a re-check of the fixes |
-| The user's confirmation | — | pending |
+| The user's confirmation | `docs/decisions.md`, 2026-11-25 | done |
 
 Commands and results (2026-11-25, after the fixes of the re-check):
 

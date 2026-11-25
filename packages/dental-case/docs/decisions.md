@@ -72,3 +72,22 @@ Approved:
 
 Not answered by that message (still open): Р-4 consultant; Р-7 phone, retractors, MetiSmile formats; Р-10
 hardware; whether «Цифровий пацієнт» is the final product name; reading primary sources with WebFetch.
+
+## 2026-11-25 — phase 1a gate confirmed; proposals П-1…П-7 accepted
+
+Source: the user's answers of 25.11.2026 (morning, Kyiv) to two questions in the session: «Підтверджую» to
+confirming the phase 1a gate (`docs/gates/phase-1a.md`), and «Прийняти всі» to proposals П-1…П-7 of that gate.
+
+| No. | Accepted |
+| --- | --- |
+| П-1 | The display statuses of review and the mapping of every module status in `src/dentalcase/status_map.yaml` |
+| П-2 | Glossary 0.2.0 with its 95 proposed terms (`src/dentalcase/glossary.yaml`, now approved) |
+| П-3 | «Параметри посмішки й обличчя анфас» need an extraoral frontal photo the doctor named (`needs_contents_any`) |
+| П-4 | «Без прикусу» read as "no bite registration": the scans' mandible state is unknown |
+| П-5 | Hazard severities PLT-H01…H18 as proposed in the gate record (`docs/hazards.csv`) |
+| П-6 | Without the clinician's dentition stage and age, a numbered output is shown without tooth numbers; a contradiction withholds the whole result |
+| П-7 | «Інвентар зубів між модальностями» and «Корені й кістка, зведені з коронками» wait for phase 2 |
+
+Phase 1b starts. Still open: Р-4 consultant; Р-7 phone, retractors, MetiSmile formats; Р-10 hardware; Р-13 final
+product name; reading primary sources with WebFetch; whether `CLAUDE.md` may name `dentalcase` and the
+`case:`/`face:`/`viewer:` prefixes; deleting `index.md` in the root of the Project.
