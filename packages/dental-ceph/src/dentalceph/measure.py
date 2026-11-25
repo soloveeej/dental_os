@@ -2488,4 +2488,7 @@ def write_case(out: dict, out_dir: str | Path) -> Path:
                 if first_old is not None and same_prior and first_old < rec["first_record_no"]:
                     rec["first_record_no"] = first_old
     p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    from .filetime import fix_times
+
+    fix_times(p, p.parent)                               # аудит 17.11, P3-07: час — не день вимірювання
     return p

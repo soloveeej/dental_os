@@ -60,6 +60,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
+from .filetime import fix_times
 from .imageio import MAGNIFICATION_BAND, RASTER_MAGIC, ImageReadError, input_blocks, load_dicom, open_raster, read_image
 
 _ALPHABET = string.ascii_uppercase + string.digits
@@ -860,6 +861,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_bytes(data)
     os.replace(tmp, path)
+    fix_times(path)                                      # аудит 17.11, P3-07
 
 
 def _fmt_list(v) -> str:
@@ -914,6 +916,7 @@ def _write_manifest(dst: Path, rows: dict, private_rows: list[dict] | None, anch
         w.writeheader()
         w.writerows(rows[k] for k in sorted(rows))
     os.replace(tmp, dst / MANIFEST)
+    fix_times(dst / MANIFEST, dst)                       # аудит 17.11, P3-07: час — не час запуску
 
 
 def read_manifest(dst: Path) -> dict:
@@ -1234,6 +1237,7 @@ def _one(f, case, anon, how, st, manifest, ctx, ids_csv, private_csv, now, dry_r
         _append_csv(private_csv, PRIVATE_FIELDS, [priv], key=("file", "sha256", "status"))
         for tmp_, final in files:
             os.replace(tmp_, final)
+        fix_times(*(f_ for _t, f_ in files), *{f_.parent for _t, f_ in files})   # P3-07
     except BaseException:
         for tmp_, _final in files:
             if tmp_.exists():
@@ -1496,6 +1500,7 @@ def redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bo
             writes[-1][0].write_bytes((json.dumps(stub, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
         for tmp_, final in writes:
             os.replace(tmp_, final)
+        fix_times(*(f_ for _t, f_ in writes), *{f_.parent for _t, f_ in writes})  # P3-07
     except BaseException:
         for tmp_, _final in writes:
             if tmp_.exists():
@@ -1524,6 +1529,7 @@ def redact(dst, name: str, ids_csv, regions_doc: dict | None = None, no_text: bo
         else:
             os.replace(stub_p, target)
     _write_manifest(dst, manifest, None)
+    fix_times(pend)          # аудит 17.11, P3-07: файли переходять зі сталим часом (os.replace його не змінює), тека — теж
     log(f"[ok] {name}: вшитий текст — {row['burned_in_text']}"
         + (f", зафарбовано областей: {row['redacted_regions']}" if regs else "")
         + ("; файли — у спільній теці" if in_pending or stale or _is_inside(stub_p.parent, pend) else ""))

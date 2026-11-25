@@ -1939,3 +1939,47 @@ def test_p3_05_coverage_with_an_old_prior_file_is_a_message_not_a_traceback(tmp_
     assert main(["coverage", "--prior-file", str(old), "--variants", "33", "--n", "2"]) == 2
     out = capsys.readouterr().out
     assert "[помилка] апріорне з даних не прочитано" in out and "version" in out and "ar-prior-fit" in out
+
+
+# ------------------------------------------------------------------ P3-07: no time of the visit on the files
+
+
+def _not_fixed(paths):
+    from dentalceph.filetime import FIXED_MTIME
+
+    return [(p.name, p.stat().st_mtime) for p in paths if p.stat().st_mtime != FIXED_MTIME]
+
+
+def test_p3_07_the_files_the_module_writes_carry_no_time_of_the_visit(tmp_path, cfg):
+    """Аудит 17.11, P3-07: the copies had the time of the import — usually the day of the patient's visit — as their
+    modification time, and only a note asked whoever packs the folder to fix it.  Every file the module writes into
+    ceph_pending/ and the shared folder (copy, view, landmark template, manifest, the result of measure), and these
+    folders, now carry the one fixed time."""
+    from dicom_synth import make_dicom
+
+    from dentalceph import deid as D
+    from dentalceph.measure import write_case
+
+    case = tmp_path / "export" / "Testcase_T050"
+    case.mkdir(parents=True)
+    make_dicom(case / "a.dcm", pixel_spacing=[0.1, 0.1])
+    dst, ids = tmp_path / "dst", tmp_path / "clinic" / "ids.csv"
+    assert D.import_images(tmp_path / "export", dst, ids, log=lambda *_: None)["imported"] == 1
+    pend = D.pending_dir(ids)
+    written = sorted(pend.rglob("*")) + sorted(dst.rglob("*")) + [pend, dst]
+    assert len(written) >= 6 and not _not_fixed(written)
+    name = next(pend.glob("*_ceph.dcm")).stem
+    D.redact(dst, name, ids, no_text=True, by="IS", log=lambda *_: None)
+    written = sorted(dst.rglob("*")) + [dst, pend]
+    assert any(p.suffix == ".dcm" for p in written) and not _not_fixed(written)
+    doc = json.loads((dst / f"{name}_landmarks.json").read_text(encoding="utf-8"))
+    assert doc["image"]["sha256"]
+    out = measure_case(tracing_to_input(_typical(), sex="M", age_years=30), cfg)
+    p = write_case(out, tmp_path / "cases")
+    assert not _not_fixed([p, p.parent])
+
+
+def _typical():
+    from dentalceph.phantoms import typical_tracing
+
+    return typical_tracing()
