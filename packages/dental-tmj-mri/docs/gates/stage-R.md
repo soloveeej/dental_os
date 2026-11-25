@@ -37,8 +37,8 @@ question 2.
 | Check | Command | Result |
 |---|---|---|
 | Independent review of ADR-0020 … ADR-0024 (reviewers C and D; A and B for stage 1) | `docs/gates/review-2026-11-18.md` | 13 blockers in all four scopes; stage R's own: C-01 … C-03, D-01 … D-03 — fixed, except D-03 for text no tag declares (question 3 of the review). Second pass on 2026-11-25 (the record's last section): stage R's majors D-05 and D-07 and its minors C-09, C-12, C-19, D-09, D-10, D-12 … D-15 fixed; D-08 and D-11 open with stage (а) |
-| Mutation set: every safeguard removed alone, a test must fail | `uv run python packages/dental-tmj-mri/tests/mutation/run.py`; journal `tests/mutation/journal.jsonl` | caught 536 of 537 on 2026-11-25, after the audit's findings outside its steps (503 of 504 earlier that day, 470 of 471 on 2026-11-18); open: `P12` (the OCR of an import, step 4 of the audit — not stage R) |
-| Tests | `uv run pytest packages/dental-tmj-mri/tests` | 643 passed on 2026-11-25, after the audit's findings outside its steps (569 earlier that day, 524 on 2026-11-18; Python 3.11.18, `uv.lock`, the pinned dcm2niix, tesseract, Playwright, node) |
+| Mutation set: every safeguard removed alone, a test must fail | `uv run python packages/dental-tmj-mri/tests/mutation/run.py`; journal `tests/mutation/journal.jsonl` | caught 610 of 611 on 2026-11-25, after the third pass (section 10 of the audit: the breaks `a15-…` and `r2-…`; 536 of 537 and 503 of 504 earlier that day, 470 of 471 on 2026-11-18); open: `P12` (the OCR of an import, step 4 of the audit — not stage R) |
+| Tests | `uv run pytest packages/dental-tmj-mri/tests` | 656 passed on 2026-11-25, after the third pass (643 and 569 earlier that day, 524 on 2026-11-18; Python 3.11.18, `uv.lock`, the pinned dcm2niix, tesseract, Playwright, node) |
 
 ## Open
 

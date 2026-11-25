@@ -29,7 +29,7 @@ the tests named as hints and, when they pass, the whole suite. The first failing
 the journal. Exit 0 only when every chosen break that is not marked `open` is caught and every
 `open` one is still not caught.
 
-The whole set takes about 30 minutes on two cores (406 breaks, 2026-11-18; 537 since 2026-11-25); the breaks of one
+The whole set takes about 30 minutes on two cores (406 breaks, 2026-11-18; 611 since the third pass of 2026-11-25); the breaks of one
 changed file take minutes.
 
 ## Rules
@@ -65,4 +65,10 @@ is such a comparison, a test of the rule itself is worth adding.
   (its ids kept).
 - `adr11-..` … `adr24-..` — the developer's own breaks of each decision, 2026-11-05 … 2026-11-13.
 - `rev2-..`, `rev3-..` — the mutants of the independent reviewers of 2026-11-01 and 2026-11-05.
+- `phi-..`, `rf-..` — steps 8 and 9 of the audit of 2026-11-18; `rv-..` — the fixes of the
+  independent review of 2026-11-18 (its finding ids in `what` and `origin`); `p302-..` … `p309-..`
+  — the audit's findings P3-02 … P3-09.
+- `a15-..` — the safeguards no break of the audit touched (its section 10, item 15); `r2-..` — the
+  fixes of the second independent review of 2026-11-01 and the gate conditions of the decision of
+  that day (section 10, item 5; the table is in `docs/gates/stage-1.md`).
 - `also` in an entry: the same break was made in another origin as well.

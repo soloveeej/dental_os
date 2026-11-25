@@ -43,13 +43,26 @@ delivery. No data have been received yet.
 | Cohort | Content (verified from the paper) | Availability statement (verified) |
 |---|---|---|
 | **TISC** — Ju D, Kim C, Jung S et al., arXiv 2606.21177 (2026) | 2,488 PD volumes, 1,300 patients, disc masks on 4,601 slices, MedDINOv3 features + mouth-opening-limitation flag | No code/data statement found ("evaluated on a private dataset"). |
-| **Yu et al. 2024**, Front Physiol 15:1445258 | 618 patients, 840 PD images, 2 hospitals; 4 classes (normal/ADD × closed/open) | "The raw data supporting the conclusions of this article will be made available by the authors, without undue reservation." |
-| **Lee et al. 2022**, Sci Rep 12:11352 | 1,260 TMD patients (2,520 joints), PD | "available from the corresponding author on reasonable request"; requests "discussed by the KHU-IRB before disclosure". |
-| **Dong et al. 2021** (Shanghai Ninth People's Hospital), QIMS 11:1343 | 9 sequences compared in 20 volunteers; 1,479 ADDwR/ADDwoR patients compared with arthroscopy or open surgery | No data-availability statement found. |
+| **Yu et al. 2024**, Front Physiol 15:1445258 (PMID 39735724, doi:10.3389/fphys.2024.1445258) | 618 patients, 840 PD images, 2 hospitals; 4 classes (normal/ADD × closed/open) | "The raw data supporting the conclusions of this article will be made available by the authors, without undue reservation." |
+| **Lee et al. 2022**, Sci Rep 12:11352 (PMID 35790841, doi:10.1038/s41598-022-15231-5) | 1,260 TMD patients (2,520 joints), PD | "available from the corresponding author on reasonable request"; requests "discussed by the KHU-IRB before disclosure". |
+| **Dong et al. 2021** (Shanghai Ninth People's Hospital), QIMS 11:1343 (PMID 33816173, doi:10.21037/qims-20-67) | 9 sequences compared in 20 volunteers; 1,479 ADDwR/ADDwoR patients compared with arthroscopy or open surgery | No data-availability statement found. |
 | **RDC/TMD Validation Project** (Univ. of Minnesota; Schiffman, Ohrbach, Ahmad) | 724 participants; MRI 1.5 T (Siemens, GE), CT, panoramic; calibrated radiologists (Ahmad et al. 2009) | Terms unknown — ask the PI. |
-| **Ito et al. 2022**, Sci Rep 12:221 | 217 PD sagittal images, 10 patients + 10 controls, disc masks | No data-availability statement found. |
-| **Liu et al. 2025**, Kouqiang Yixue (Stomatology) 45:445–452 | 104 subjects, masks of disc, condyle, fossa; nnU-Net Dice 0.77 / 0.85 / 0.66 | Not checked (PDF unreadable). |
-| **Xu L et al. 2026**, J Clin Med 15:6225 (MRI DJD) | 104 patients / 208 joints, MRI + CBCT within one month, CBCT reference | "the authors cannot publicly release patients' MRI images or related medical data"; code on request → **data request unlikely to succeed**. |
+| **Ito et al. 2022**, Sci Rep 12:221 (PMID 34997167, doi:10.1038/s41598-021-04354-w) | 217 PD sagittal images, 10 patients + 10 controls, disc masks | No data-availability statement found. |
+| **Liu et al. 2025**, Kouqiang Yixue (Stomatology) 45:445–452 (doi:10.13591/j.cnki.kqyx.2025.06.009; no PubMed record) | 104 subjects, masks of disc, condyle, fossa; nnU-Net Dice 0.77 / 0.85 / 0.66 | Not checked (PDF unreadable). |
+| **Xu L et al. 2026**, J Clin Med 15:6225 (MRI DJD; PMID 42652629, doi:10.3390/jcm15166225) | 104 patients / 208 joints, MRI + CBCT within one month, CBCT reference | "the authors cannot publicly release patients' MRI images or related medical data"; code on request → **data request unlikely to succeed**. |
+
+**Checked again on 2026-11-25** (independent audit of 2026-11-18, section 10, item 2) in PubMed and
+PubMed Central: the content column agrees with the full texts of Yu et al. 2024 (PMC11671476: 618
+patients, 840 PD images, 700 from one hospital and 140 from the other, four classes), Lee et al.
+2022 (PMC9256683: 1,260 patients, 2,520 joints; the network used the proton-density images), Ito
+et al. 2022 (PMC8741780: 217 proton-density sagittal images, 106 from 10 patients and 111 from 10
+controls; the disc masks were drawn on JPEG copies of the DICOM images) and Xu et al. 2026
+(PMC13513506: 208 joints of 104 patients, CBCT the reference standard, patients without CBCT or MRI
+"within the previous month" excluded), and with the abstract of Dong et al. 2021. The availability
+statements were **not** checked again: the PMC text the tool returns has no back matter, and the
+publishers' pages need web access this session was not given. TISC (arXiv) and Liu et al. 2025
+were not checked. The terms of the open datasets above wait for the same web access (section 10,
+item 1).
 
 ## Rules for every dataset
 

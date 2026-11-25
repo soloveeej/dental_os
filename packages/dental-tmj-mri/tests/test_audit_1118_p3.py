@@ -296,3 +296,132 @@ def test_p3_02_dcm2niix_is_pinned_and_the_pinned_one_is_run(tmp_path, monkeypatc
     (scripts / "dcm2niix").unlink()                  # not installed with the package: the one on PATH
     assert CV.dcm2niix_path() == str(elsewhere / "dcm2niix")
     assert PV.environment(dcm2niix=True, ocr=False)["dcm2niix"] == "dcm2niiX version other v1.0.20200101"
+
+
+# ------------------------------------------------------------------ review A-11: SpacingBetweenSlices
+def test_review_a11_every_file_tag_counts_and_a_negative_or_zero_one_is_a_mismatch(tmp_path):
+    """PS3.3 C.7.6.2 and C.7.6.16.2.1: SpacingBetweenSlices, "if present, shall not be negative" -
+    the MR image IODs give its sign no meaning. A negative tag disabled the 5 % comparison, and only
+    the first file's tag was read (independent review of 2026-11-18, A-11)."""
+    from test_decisions_1108 import _one_file, _scale
+
+    trusted = {"trusted": True, "reasons": []}
+    mismatch = {"trusted": False, "reasons": ["slice_step_tag_mismatch"]}
+    every = lambda v: lambda i, ds: setattr(ds, "SpacingBetweenSlices", v)  # noqa: E731
+    assert _scale(tmp_path, "sbs_ok", every(3.0)) == trusted                      # the step is 3 mm
+    assert _scale(tmp_path, "sbs_negative", every(-3.0)) == mismatch             # not a sign
+    assert _scale(tmp_path, "sbs_zero", every(0.0)) == mismatch
+    # one file whose tag disagrees with the step, the others without the tag or with the right one
+    assert _scale(tmp_path, "sbs_one_off", _one_file(3, lambda ds: setattr(ds, "SpacingBetweenSlices", 6.0))) \
+        == mismatch
+    both = lambda i, ds: setattr(ds, "SpacingBetweenSlices", 6.0 if i == 4 else 3.0)  # noqa: E731
+    assert _scale(tmp_path, "sbs_two_values", both) == mismatch
+    assert _scale(tmp_path, "sbs_one_right", _one_file(3, lambda ds: setattr(ds, "SpacingBetweenSlices", 3.0))) \
+        == trusted
+
+
+# ------------------------------------------------------------------ section 10, item 15: what no break had touched
+def test_a15_a_disputed_sequence_class_or_the_fat_image_of_a_dixon_series_is_not_used(tmp_path):
+    """A series whose sequence class the tags and the description dispute, and the fat image of
+    a Dixon series, are listed as present but never serve an output (gates.joint_availability)."""
+    import copy
+
+    from synthetic_dicom import SeriesSpec, StudySpec, write_study
+    from tmjmri.ingest import gates as G
+    from tmjmri.ingest.inventory import build_inventory
+
+    write_study(StudySpec([SeriesSpec("PD_SAG_R_CLOSED", series_number=1)]), tmp_path / "in")
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    (s,) = [x for x in doc["studies"][0]["series"] if not x["is_localizer"]]
+    assert s["sequence"]["agreement"] != "conflict" and s["fat_suppression"]["dixon_component"] != "fat"
+    usable = G.joint_availability("R", [s])
+    assert usable["gates"]["disc_closed"]["status"] == "ok"
+    assert usable["series"]["closed_sag_pd_t1"] == [s["series_ref"]]
+    disputed, fat = copy.deepcopy(s), copy.deepcopy(s)
+    disputed["sequence"]["agreement"] = "conflict"
+    fat["fat_suppression"]["dixon_component"] = "fat"
+    for bad in (disputed, fat):
+        a = G.joint_availability("R", [bad])
+        assert a["series"]["present"] == [bad["series_ref"]]
+        assert a["series"]["closed_sag_pd_t1"] == [] and a["gates"]["disc_closed"]["status"] == "not_assessable"
+
+
+def test_a15_without_an_acquisition_order_the_mouth_state_stays_unknown(tmp_path):
+    """The order fallback of the mouth state needs the order of every series of its group; a
+    study whose files carry neither a time nor a series number keeps the state unknown."""
+    import pydicom
+
+    from synthetic_dicom import SeriesSpec, StudySpec, write_study
+    from tmjmri.ingest.inventory import build_inventory
+
+    write_study(StudySpec([SeriesSpec(None, series_number=1, acq_time=None),
+                           SeriesSpec(None, series_number=2, acq_time=None)]), tmp_path / "in")
+    for p in (tmp_path / "in").rglob("*.dcm"):
+        ds = pydicom.dcmread(p)
+        for kw in ("SeriesNumber", "AcquisitionTime", "ContentTime", "SeriesTime", "AcquisitionDateTime"):
+            if kw in ds:
+                delattr(ds, kw)
+        ds.save_as(p)
+    doc, _ = build_inventory(tmp_path / "in", salt="t")
+    series = [s for s in doc["studies"][0]["series"] if not s["is_localizer"]]
+    assert len(series) == 2 and {s["side"]["value"] for s in series} == {"R"}
+    assert all(s["acquisition_order"] is None for s in series)
+    assert all(s["mouth"]["state"] == "unknown" and "mouth_state_unknown" in s["needs_confirmation"]
+               for s in series)
+
+
+@pytest.mark.parametrize("source, confirmed", [("description_tokens", True), ("acquisition_order", False),
+                                               ("unknown", False)])
+def test_a15_a_mouth_state_not_read_from_the_description_sends_the_reduction_to_review(source, confirmed):
+    from dataclasses import replace
+
+    joint = A.assemble_joint(replace(EX.synthetic_ddwr_right(), mouth_state_source=source), load_rules())
+    named = "mouth_state_not_confirmed" in joint["disc_open"]["reasons"]
+    assert named is not confirmed and ("mouth_state_not_confirmed" in joint["review_reasons"]) is not confirmed
+
+
+def _left(**changes):
+    """The left example joint (marked effusion on T2, marrow edema read on a fat-suppressed
+    fluid-sensitive sequence, sclerosis absent) with some fields changed."""
+    from dataclasses import replace
+
+    return A.assemble_joint(replace(EX.synthetic_ddwor_left(), **changes), load_rules())
+
+
+def _routing(joint):
+    [t] = joint["routing_trace"]
+    return t["inputs"], joint["radiologist_reading_recommended"]
+
+
+def test_a15_the_marrow_is_read_only_on_its_sequences():
+    """Decision 2026-10-31, item 3: edema on T2 FS, STIR or PD FS (T2 without fat suppression
+    with reduced confidence); sclerosis on PD or T1 without fat suppression plus T2."""
+    no_edema_sequence = _left(marrow_edema_sequence="none", marrow_sclerosis_sequences_ok=True)
+    assert no_edema_sequence["bone_marrow"]["category"] == "not_assessable"          # edema yes is not read
+    no_sclerosis_sequences = _left(edema="no", sclerosis="yes", marrow_sclerosis_sequences_ok=False)
+    assert no_sclerosis_sequences["bone_marrow"]["category"] == "not_assessable"     # sclerosis yes is not read
+    reason = "edema_on_t2_without_fat_suppression_reduced_confidence"
+    t2, fs = _left(marrow_edema_sequence="non_fs_t2"), _left(marrow_edema_sequence="fs_fluid")
+    assert t2["bone_marrow"]["category"] == fs["bone_marrow"]["category"] == "edema"
+    assert reason in t2["bone_marrow"]["reasons"] and reason not in fs["bone_marrow"]["reasons"]
+
+
+def test_a15_the_routing_inputs_are_read_from_the_blocks():
+    """Decision 2026-10-31, item 7, and assumption 7: what the routing table is given."""
+    inputs, rec = _routing(_left())                       # marked on T2 + marrow edema (RR-02)
+    assert inputs["large_effusion_with_marrow_change"] == "yes" and rec == "yes"
+    frank = _left(effusion_sequence="non_reference", larheim_grade="unknown", rdc_grade="frank")
+    assert frank["effusion"]["larheim"] == "not_assessable"
+    inputs, rec = _routing(frank)                         # frank on STIR / PD FS counts as large
+    assert inputs["large_effusion_with_marrow_change"] == "yes" and rec == "yes"
+    inputs, _ = _routing(_left(effusion_sequence="non_reference", larheim_grade="unknown", rdc_grade="slight"))
+    assert inputs["large_effusion_with_marrow_change"] == "no"
+    inputs, _ = _routing(_left(effusion_assessed=False))  # effusion not read, marrow changed: never "no"
+    assert inputs["large_effusion_with_marrow_change"] == "unknown"
+    inputs, rec = _routing(_left(effusion_assessed=False, sclerosis="yes"))   # edema + sclerosis (RR-03)
+    assert inputs["edema_and_sclerosis"] == "yes" and rec == "yes"
+    loose = [{"type": "loose_body", "location": "condyle", "size_mm": None, "visible_in_two_orientations": True,
+              "merged_with_erosion": False, "evidence_ref": None}]
+    inputs, rec = _routing(_left(effusion_assessed=False, marrow_assessed=False, osseous_assessed=True,
+                                 osseous_findings=loose))                       # a loose body (RR-01)
+    assert inputs["loose_body"] == "yes" and rec == "yes"

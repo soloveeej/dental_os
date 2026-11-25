@@ -124,7 +124,11 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   leaves no pixel on the model grid excludes the image; a size within 1 % of 0.4 mm is on the grid,
   as assumption 35 says. Later that day: a file of an imported dataset that cannot be read is a
   changed file, named, and `dataset verify` / `export` refuse it without a traceback (P3-04); one
-  lock (`requirements-lock.txt` exported from `uv.lock`) and dcm2niix pinned (P3-02).
+  lock (`requirements-lock.txt` exported from `uv.lock`) and dcm2niix pinned (P3-02). Third pass
+  (section 10 of the audit, items 5, 9 and 15, and the review's A-11): a SpacingBetweenSlices of
+  zero or below, or one file's tag that differs, is a mismatch of the scale (PS3.3: "shall not be
+  negative"); the second review of 2026-11-01 as a table «problem → fix → test» in
+  `docs/gates/stage-1.md`; breaks and tests for the safeguards no break had touched.
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Measured on the first cohort** (audit of 2026-11-18, P1-07 and P3-10): the classification of
   its series against the cohort's own metadata (`classification_check`; where it is not 100 %, the

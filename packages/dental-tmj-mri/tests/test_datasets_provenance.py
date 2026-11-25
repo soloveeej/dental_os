@@ -366,6 +366,9 @@ def test_dataset_hash_is_verified_and_recorded_in_model_cards(tmp_path):
     assert validation_errors("model_card", {**card, "code": {"git_sha": "b" * 40, "git_dirty": True}})
     with pytest.raises(DatasetIntegrityError):
         verify_model_card({**card, "datasets": [{**ref, "dataset_sha256": "c" * 64}]}, [res.out_dir])
+    for other in ({"dataset_id": "another_cohort"}, {"manifest_sha256": "d" * 64}):   # the hash alone is not enough
+        with pytest.raises(DatasetIntegrityError, match="no verified folder"):
+            verify_model_card({**card, "datasets": [{**ref, **other}]}, [res.out_dir])
     with pytest.raises(ValueError):
         dataset_reference(res.out_dir, ["holdout"])
     # any change to the data breaks the reference
@@ -419,6 +422,9 @@ def test_dataset_reference_refuses_an_unmet_gate_unless_the_reason_is_accepted(t
         dataset_reference(dirty.out_dir, ["train"], accept_gate_reasons=["no_tmj_labels"])
     with pytest.raises(ValueError):
         dataset_reference(dirty.out_dir, ["train"], accept_gate_reasons=["output_phi_leaks"])
+    # a reason outside ACCEPTABLE_GATE_REASONS is refused also when it is the one that is open
+    with pytest.raises(ValueError, match="may be accepted"):
+        dataset_reference(dirty.out_dir, ["train"], accept_gate_reasons=["importer_uncommitted_changes"])
 
 
 def test_manifest_cannot_exempt_public_data_from_the_face_rule():
@@ -426,3 +432,113 @@ def test_manifest_cannot_exempt_public_data_from_the_face_rule():
     assert data["face_policy"] == "crop_to_joints"
     bad = yaml.safe_load(yaml.safe_dump({**data, "face_policy": "public_source_exempt"}))
     assert validation_errors("dataset_manifest", bad)
+
+
+# ------------------------------------------------------------------ the second review of 2026-11-01, one by one
+# Audit of 2026-11-18, section 10, item 5: each fix of the second independent review has a break
+# in tests/mutation/safeguards.py (r2-01 ... r2-35; the masks: a15-35). The tests below hold the
+# fixes that no earlier test held; the table is in docs/gates/stage-1.md.
+def test_the_card_and_provenance_are_bound_to_the_dataset_hash(tmp_path):
+    src = tmp_path / "src"
+    _nifti_cohort(src)
+    res = import_dataset(_nifti_manifest(tmp_path, "bound"), src, tmp_path / "out",
+                         **{**_prov(tmp_path, src), "git_dirty": True})
+    card_path, prov_path = res.out_dir / "data_card.json", res.out_dir / "provenance.json"
+    card_text, prov_text = card_path.read_text(), prov_path.read_text()
+    # a card that names another files.sha256, its provenance part untouched
+    card = json.loads(card_text)
+    card["import"]["outputs_sha256"] = "0" * 64
+    card_path.write_text(json.dumps(card))
+    with pytest.raises(DatasetIntegrityError, match="does not describe this files.sha256"):
+        verify_dataset(res.out_dir)
+    # the card and provenance.json forged alike: they agree, only the dataset hash can tell
+    from tmjmri.datasets import provenance as PV
+
+    card, prov = json.loads(card_text), json.loads(prov_text)
+    for d in (card, prov):
+        d["import"]["software"]["git_dirty"] = False
+        d["gate_stage1"].update(met=True, reasons=[])
+    assert PV.core(card) == prov
+    card_path.write_text(json.dumps(card))
+    prov_path.write_text(json.dumps(prov))
+    with pytest.raises(DatasetIntegrityError, match="changed"):
+        verify_dataset(res.out_dir)
+    card_path.write_text(card_text)
+    prov_path.write_text(prov_text)
+    assert verify_dataset(res.out_dir)["dataset_sha256"] == res.card["import"]["outputs_sha256"]
+    # a folder reached through a link, and a pipe where no hash looks (qa/), are refused
+    linked = tmp_path / "linked"
+    linked.symlink_to(res.out_dir, target_is_directory=True)
+    with pytest.raises(DatasetIntegrityError, match="is a symbolic link"):
+        verify_dataset(linked)
+    (res.out_dir / "qa").mkdir(exist_ok=True)
+    os.mkfifo(res.out_dir / "qa" / "pipe")
+    with pytest.raises(DatasetIntegrityError, match="special file"):
+        verify_dataset(res.out_dir)
+
+
+def test_png_content_hash_is_taken_over_the_pixels(tmp_path):
+    from PIL import Image
+
+    from tmjmri.datasets import provenance as PV
+
+    px = (np.arange(48 * 64) % 251).astype(np.uint8).reshape(48, 64)
+    a, b = tmp_path / "a.png", tmp_path / "b.png"
+    Image.fromarray(px).save(a, compress_level=9)
+    Image.fromarray(px).save(b, compress_level=0)                    # another encoder, the same pixels
+    assert a.read_bytes() != b.read_bytes()
+    assert PV.content_sha256(a) == PV.content_sha256(b)
+    px[0, 0] ^= 1
+    Image.fromarray(px).save(b, compress_level=9)
+    assert PV.content_sha256(a) != PV.content_sha256(b)
+
+
+def test_key_store_refuses_a_linked_folder_a_damaged_salt_and_an_unusable_name(tmp_path):
+    real = tmp_path / "real_keys"
+    real.mkdir(mode=0o700)
+    real.chmod(0o700)
+    linked = tmp_path / "keys_link"
+    linked.symlink_to(real, target_is_directory=True)
+    with pytest.raises(K.KeyStoreError, match="not a link"):
+        K.salt_for("cohort_a", linked)
+    assert not list(real.iterdir())
+    store = tmp_path / "keys"
+    K.salt_for("cohort_a", store)
+    (store / "cohort_a.salt").write_text("not a salt\n")              # the mode stays 0600
+    with pytest.raises(K.KeyStoreError, match="not a valid salt"):
+        K.salt_for("cohort_a", store)
+    with pytest.raises(K.KeyStoreError, match="key name"):
+        K.salt_for("../cohort_a", store)
+    assert not (tmp_path / "cohort_a.salt").exists()
+
+
+def test_the_local_only_folder_is_locked_down_without_following_links(tmp_path):
+    from tmjmri.datasets.importer import _lock_down
+
+    outside = tmp_path / "outside.txt"
+    outside.write_text("someone else's file\n")
+    outside.chmod(0o644)
+    folder = tmp_path / "local_only"
+    (folder / "sub").mkdir(parents=True)
+    (folder / "sub" / "map.csv").write_text("ref,key\n")
+    (folder / "sub" / "link.txt").symlink_to(outside)
+    _lock_down(folder)
+    assert stat.S_IMODE(os.stat(outside).st_mode) == 0o644
+    assert stat.S_IMODE(os.stat(folder / "sub" / "map.csv").st_mode) == 0o600
+    assert {stat.S_IMODE(os.stat(d).st_mode) for d in (folder, folder / "sub")} == {0o700}
+
+
+def test_a_failing_qa_sheet_never_decides_an_import(tmp_path, monkeypatch):
+    from tmjmri.datasets import qa
+
+    def no_sheet(*args, **kwargs):
+        raise RuntimeError("no sheet")
+
+    monkeypatch.setattr(qa, "contact_sheet", no_sheet)
+    src = tmp_path / "src"
+    _nifti_cohort(src)
+    res = import_dataset(_nifti_manifest(tmp_path, "no_sheet"), src, tmp_path / "out", **_prov(tmp_path, src))
+    assert res.card["gate_stage1"]["met"], res.card["gate_stage1"]
+    assert "qa_sheet_failed:runtimeerror" in res.card["limitations"]
+    assert not (res.out_dir / "qa" / "sample_sheet.png").exists()
+    assert verify_dataset(res.out_dir)["dataset_sha256"] == res.card["import"]["outputs_sha256"]

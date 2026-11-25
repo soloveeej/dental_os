@@ -154,7 +154,11 @@ def mm_scale(headers: list[FileHeader], frames: list[Frame],
             reasons.append("orientation_inconsistent")
         if any(f.ipp is None for f in frames):
             reasons.append("position_missing")          # its slice step cannot be checked
-        tag = next((h.spacing_between_slices for h in headers if h.spacing_between_slices), None)
+        # every file's SpacingBetweenSlices, not only the first one's; zero, a negative value or one that
+        # is not a number is a mismatch, as the NIfTI path has it: "If present, shall not be negative"
+        # (PS3.3 C.7.6.2, Image Plane Module; C.7.6.16.2.1, Pixel Measures Macro), and the MR image
+        # IODs give the sign no meaning (independent review of 2026-11-18, A-11)
+        tags_sbs = list(dict.fromkeys(h.spacing_between_slices for h in headers if h.spacing_between_slices is not None))
         for idx in stacks or [list(range(len(frames)))]:
             positions = slice_positions([frames[i] for i in idx])
             steps = list(np.diff(positions))
@@ -163,8 +167,9 @@ def mm_scale(headers: list[FileHeader], frames: list[Frame],
             median = float(np.median(steps))
             if len(steps) > 1 and rel_dev(steps, median) > SLICE_STEP_REL_TOL:
                 reasons.append("slice_step_inconsistent")
-            if tag and abs(median - tag) / tag > SLICE_STEP_REL_TOL:
-                reasons.append("slice_step_tag_mismatch")
+            for tag in tags_sbs:
+                if not (math.isfinite(tag) and tag > 0) or abs(median - tag) / tag > SLICE_STEP_REL_TOL:
+                    reasons.append("slice_step_tag_mismatch")
     return {"trusted": not reasons, "reasons": sorted(set(reasons), key=reasons.index)}
 
 

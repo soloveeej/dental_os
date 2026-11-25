@@ -257,8 +257,9 @@ def test_effusion_mapping_and_sequence_gate(rules):
         d = rules.decide("effusion_grade", sequence="reference", larheim=lar, rdc_direct="unknown")
         assert (d["rdc_tmd"], d["larheim"], d["basis"]) == (rdc, lar, "reference_sequence")
     # STIR / PD FS: RDC levels only (decision 2026-10-31, item 3)
-    d = rules.decide("effusion_grade", sequence="non_reference", larheim="marked", rdc_direct="slight")
-    assert (d["rdc_tmd"], d["larheim"], d["basis"]) == ("slight", "not_assessable", "non_reference_sequence")
+    for rdc in ("absent", "slight", "frank"):                  # no Larheim grade off the reference sequence
+        d = rules.decide("effusion_grade", sequence="non_reference", larheim="marked", rdc_direct=rdc)
+        assert (d["rdc_tmd"], d["larheim"], d["basis"]) == (rdc, "not_assessable", "non_reference_sequence")
     d = rules.decide("effusion_grade", sequence="none", larheim="marked", rdc_direct="frank")
     assert d["rdc_tmd"] == "not_assessable" and "no_fluid_sensitive_closed_series" in d.flags
 

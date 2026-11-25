@@ -95,6 +95,48 @@ The clinician answered every open item (`docs/inputs/decisions-2026-11-01.md`):
 4. ADR-0007 accepted. 5. Risk scales approved as preliminary (to be merged with dental-ct's).
 6. The clinician creates the GitHub repository.
 
+## The second review of 2026-11-01, problem by problem (recorded 2026-11-25)
+
+The independent audit of 2026-11-18 (section 10, item 5) asked for this table, as for the first
+review: the second review's 13 problems were recorded only in prose. The reviewer's own list was
+not kept — not in the repository, in the commit of that day (`887a927`) or in this record; ADR-0009
+and the commit name five problems "and smaller ones". The rows below are those five, then the
+fixes as the work list of that session named them, in one line: "archive names private;
+provenance hashed and checked; git state robust; received files cover the source; masks defaced;
+canonical content hashes and tool versions; key-store hardening; geometry guards, wiring and
+oblique tests; dataset_reference gate; symlinks; 2D FOV and QA gate; nits". How these fixes fall
+onto the reviewer's 13 numbers cannot be checked now, so the rows carry no numbers. Every
+safeguard has a break in `tests/mutation/safeguards.py` (`r2-01` … `r2-35`, origin "second
+independent review of 2026-11-01" or, for the gate conditions it hardened, "decision 2026-11-01,
+item 2"); tests are in `tests/test_datasets_provenance.py` unless named otherwise.
+
+| Problem (as recorded) | Fix | Test | Breaks |
+|---|---|---|---|
+| The received archive's file name (free text) reached the shareable data card | The card shows `received_N`, the checksum, the size, the kind and the name the manifest declares; the file name stays in `.private/received_files.csv` | `test_received_file_names_stay_local_and_must_cover_the_source` | `r2-01` |
+| The data card was not covered by the dataset hash: a forged card passed verification | `provenance.json`, one of the hashed files, holds what defines the import; `dataset verify` refuses a card that disagrees with it or names another `files.sha256` | `test_a_forged_data_card_is_detected`, `test_the_card_and_provenance_are_bound_to_the_dataset_hash` | `r2-02` … `r2-04` |
+| An installed copy of the package, or a git setting hiding untracked files, was reported as a clean commit | `git_state`: no commit unless the package is tracked in the checkout; untracked files counted whatever the local settings; an unknown or dirty commit keeps the gate open | `test_git_state_sees_untracked_files_and_ignored_copies`, `test_gate_needs_the_source_archive_date_and_a_clean_importer_commit` | `r2-05` … `r2-08` |
+| Any file was accepted as "the archive" | Every source file must be found, by content, among the members of the received files; checksums a manifest declares must match; otherwise the gate stays open and a local list names the files not covered | `test_received_file_names_stay_local_and_must_cover_the_source`, `test_archive_checksum_declared_by_the_manifest_is_matched_by_checksum`, `test_gate_needs_the_source_archive_date_and_a_clean_importer_commit` | `r2-09` … `r2-12` |
+| Masks were not cut where their image was defaced | The mask is cut at the same plane, filled with `ignore` | `test_mask_is_cut_where_its_image_is_defaced` | `a15-35` |
+| Canonical content hashes | `.gz` files hashed over their content, `.png` files over their pixels, so another zlib or encoder gives the same dataset hash | `test_hashes_are_taken_over_content_not_compressed_bytes`, `test_png_content_hash_is_taken_over_the_pixels` | `r2-13`, `r2-14` |
+| Tool versions | Python, numpy, nibabel, pydicom, Pillow, FreeType, zlib, dcm2niix and tesseract versions in the data card; they explain a difference and are not part of the dataset hash | `test_dicom_reimport_gives_the_same_file_checksums_and_split`; `tests/test_audit_1118_p3.py::test_p3_02_dcm2niix_is_pinned_and_the_pinned_one_is_run` | `p302-02` (the dcm2niix that is run); the other versions are records, not safeguards |
+| Key-store hardening | The key folder private (700) and not a link; the salt file private (600), not a link and a valid salt; the dataset id a plain name; the folder apart from the data and from the code repository | `test_key_store_refuses_links_shared_folders_and_the_code_repository`, `test_key_store_refuses_a_linked_folder_a_damaged_salt_and_an_unusable_name`, `test_salt_lives_in_the_key_store_apart_from_the_data` | `r2-15` … `r2-22` |
+| Geometry guards, wiring and oblique tests | The 12:00 construction refuses an eminence base that is not anterior and inferior of the fossa point, and an axial slice; it places no reference point when the perpendicular misses the condyle, meets only its lower half or the radius is unknown; it agrees with an independent 2D computation on random oblique slices | `tests/test_clock_geometry.py` (the Shaefer tests) | `r2-32` … `r2-35`; the reviewer's own mutants `rev2-07`, `rev2-08`, `rev2-10`, `rev2-12` |
+| The model-card gate (`dataset_reference`) | A dataset whose stage-1 gate is open is refused unless every open reason is one a model may accept (`no_tmj_labels` only); a model card entry matches its folder by hash, id and manifest | `test_dataset_reference_refuses_an_unmet_gate_unless_the_reason_is_accepted`, `test_dataset_hash_is_verified_and_recorded_in_model_cards` | `r2-27` … `r2-29` |
+| Symbolic links | A link or a special file in a dataset folder, or a folder that is a link, is refused; the local-only folder is locked down without following links | `test_dataset_hash_is_verified_and_recorded_in_model_cards`, `test_the_card_and_provenance_are_bound_to_the_dataset_hash`, `test_the_local_only_folder_is_locked_down_without_following_links` | `r2-23` … `r2-26` |
+| 2D field of view and the QA gate | A 2D export wider than the limit of its plane is excluded (200 mm; 240 mm for coronal and axial images since decision 2026-11-03, item 4); the QA sheet never decides an import | `test_2d_field_of_view_limit_depends_on_the_plane`, `test_2d_pixel_above_0_7_mm_excludes_and_the_qa_sheet_never_blocks`, `test_a_failing_qa_sheet_never_decides_an_import` | `r2-30`, `r2-31` |
+| The smaller ones ("nits") | Not itemised in the work list; nothing to map | — | — |
+
+Run on 2026-11-25 (`run.py --only r2-01 … r2-35`): caught 35 of 35; `a15-35` caught. The tests
+`test_the_card_and_provenance_are_bound_to_the_dataset_hash`, `test_png_content_hash_is_taken_over_the_pixels`,
+`test_key_store_refuses_a_linked_folder_a_damaged_salt_and_an_unusable_name`,
+`test_the_local_only_folder_is_locked_down_without_following_links` and
+`test_a_failing_qa_sheet_never_decides_an_import`, and the new assertions of
+`test_dataset_reference_refuses_an_unmet_gate_unless_the_reason_is_accepted` (a reason a model may not
+accept is refused also when it is the open one) and `test_dataset_hash_is_verified_and_recorded_in_model_cards`
+(an entry matches its folder by id and manifest, not by hash alone) were written in the same pass where,
+by reading the tests, none asserted the fix; they catch 12 of the 35 breaks. Whether those 12 were caught
+before is not known: the breaks were not run without the new tests.
+
 ## Gate criteria
 
 | Criterion | Status |

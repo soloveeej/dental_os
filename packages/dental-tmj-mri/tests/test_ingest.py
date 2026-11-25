@@ -138,7 +138,8 @@ def test_without_descriptions_side_from_geometry_and_mouth_from_order(tmp_path):
         assert got[n]["sequence"]["agreement"] == "tags_only"
     pd_sag = [s for s in study["series"] if s["sequence"]["class"] == "PD" and s["plane"]["label"] == "oblique_sagittal"]
     assert {s["mouth"]["state"] for s in pd_sag} == {"closed", "open"}
-    assert all(s["mouth"]["method"] == "acquisition_order" for s in pd_sag)
+    assert all(s["mouth"]["state"] == truth[s["series_number"]][4] for s in pd_sag)   # earliest closed, latest open
+    assert all(s["mouth"]["method"] == "acquisition_order" and s["mouth"]["confidence"] == "low" for s in pd_sag)
     assert all("mouth_state_inferred_from_order" in s["needs_confirmation"] for s in pd_sag)
     for j in study["joints"]:
         assert j["gates"]["reduction"]["status"] == "limited"
