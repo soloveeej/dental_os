@@ -749,3 +749,89 @@ def test_renumbering_refuses_merged_pulps_split_labels_and_other_targets():
         renumber_from_scan(img, fusion, {16: 18})
     out, changes = renumber_from_scan(img, fusion, {16: 17})
     assert changes == [[16, 17]] and set(np.unique(sitk.GetArrayFromImage(out))) == {0, 17, 117}
+
+
+# ----------------------------------------------------------------------------------------------
+# The reviewer's surviving mutants of stages 2-3, run again on the fixed branch: each kept by a test
+# ----------------------------------------------------------------------------------------------
+
+def test_renumbering_refuses_a_tooth_not_in_the_map_and_a_move_to_the_other_jaw():
+    """Mutants F5, F6b: a confirmed change of a number no tooth of the map has, or one to the other jaw, is refused."""
+    from dentalct.fusion import renumbering_problems
+
+    assert renumbering_problems([16, 26, 36], {15: 14}) == [{"kind": "not_in_map", "tooth": 15}]
+    assert renumbering_problems([16, 26, 36], {16: 46}) == [{"kind": "other_jaw", "from": 16, "to": 46}]
+
+
+def test_a_draft_document_is_unreviewed_and_a_document_in_the_crowns_folder_counts(phantom, tmp_path):
+    """Mutants D4, D7: dental-seg's "draft" is a status nobody reviewed, as "auto" is; a scan's document may lie in its
+    crowns folder as well as beside it."""
+    from dentalct.fusion import scan_input
+
+    scan = tmp_path / "scan"
+    write_ios_crowns(ios_crowns(phantom), scan, "PH")
+    _doc(scan / "crowns", "PH_upper", meta={"status": "draft"})
+    _doc(scan, "PH_lower")
+    entry, problems = scan_input(scan)
+    assert problems == [] and len(entry["documents"]) == 2
+    assert entry["warnings"] == ["status:draft"]
+
+
+def _profile(buccal, lingual=None):
+    hs = [10.0 - 0.5 * i for i in range(len(buccal))]         # every 0.5 mm from the CEJ (10.5 mm) towards the apex
+    return {"buccal": list(buccal), "lingual": list(lingual or [1.2] * len(buccal)), "height_mm": hs}
+
+
+def test_two_known_levels_are_too_few_to_judge_a_side(analysis):
+    """Mutant B1: a side whose profile knows two levels only is not assessed, even with nothing unknown above them."""
+    from dentalct.analysis.bone import dehiscence_fenestration
+
+    out = dehiscence_fenestration(analysis["_case"], _profile([1.2, 1.2] + [None] * 10), 10.5, False)
+    assert out["buccal"]["margin_below_cej_mm"] is None
+    assert out["buccal"]["not_assessed"]["margin_below_cej_mm"] == ["dependency:bone_thickness"]
+    assert out["lingual"]["margin_below_cej_mm"] == 0.5
+
+
+def test_an_unknown_level_below_the_margin_limits_the_fenestrations_and_a_side_not_judged_says_why(
+        analysis_approved):
+    """Mutants B5, B9 (enabled verdicts): a fenestration found above an unknown level is limited, wherever below the
+    margin that level lies; a side that cannot be judged says why for the dehiscence and the fenestrations too.
+    (Mutant B4 is equivalent: a stretch next to an unknown level always has that level below the margin.)"""
+    from dentalct.analysis.bone import dehiscence_fenestration
+
+    case = analysis_approved["_case"]
+    #           margin      no bone (1.5 mm)   bone again       unknown, away from the stretch
+    buccal = [1.2, 1.2] + [0.0, 0.0, 0.0] + [1.2, 1.2, 1.2] + [1.2, None, 1.2, 1.2]
+    out = dehiscence_fenestration(case, _profile(buccal), 10.5, False)
+    b = out["buccal"]
+    assert b["verdicts"]["fenestrations"]["status"] == "enabled" and b["fenestrations"]
+    assert b["limited"]["fenestrations"] == ["dependency:bone_thickness"]
+    assert "fenestrations" not in (out["lingual"].get("limited") or {})
+    few = dehiscence_fenestration(case, _profile([None] * 10 + [1.2, 1.2]), 10.5, False)["buccal"]
+    assert few["verdicts"]["dehiscence"]["status"] == "enabled"
+    assert few["dehiscence"] is None and few["not_assessed"]["dehiscence"] == ["dependency:bone_thickness"]
+    assert few["not_assessed"]["fenestrations"] == ["dependency:bone_thickness"]
+
+
+def test_a_reversed_arch_order_limits_its_two_teeth_and_upper_teeth_below_lower_limit_all(phantom):
+    """Mutants P4, P5: the teeth an order check names are limited (and no other); with the upper teeth below the lower
+    ones every tooth is."""
+    from dentalct.analysis import analyze_case
+
+    swap = {15: 16, 16: 15}
+    lab = _relabel(phantom.labels, lambda a: np.vectorize(lambda v: swap.get(int(v), int(v)), otypes=[a.dtype])(a))
+    res = analyze_case(phantom.hu, lab, "phantom:p4", trust_phantom_id=True, log=lambda *a: None)
+    checks = res["qa"]["numbering_checks"]
+    assert {"kind": "order", "teeth": [15, 16]} in checks and not [c for c in checks if c["kind"] == "side"]
+    limited = {f for f, t in res["teeth"].items() if "qa_limited:numbering_check" in (t.get("limited") or {}).get(
+        "numbering", [])}
+    assert limited == {15, 16}
+    other = {1: 4, 2: 3, 3: 2, 4: 1}                         # each quadrant's number to the other jaw, the same side
+    jaws = {f: other[f // 10] * 10 + f % 10 for f in L.PERMANENT_FDI}
+    lab2 = _relabel(phantom.labels, lambda a: np.vectorize(lambda v: jaws.get(int(v), int(v)), otypes=[a.dtype])(a))
+    res2 = analyze_case(phantom.hu, lab2, "phantom:p5", trust_phantom_id=True, log=lambda *a: None)
+    if res2.get("blocked"):
+        pytest.fail(f"the swapped jaws were blocked before the numbering checks: {res2['blocked']}")
+    assert {"kind": "jaws"} in res2["qa"]["numbering_checks"]
+    assert all("qa_limited:numbering_check" in (t.get("limited") or {}).get("numbering", [])
+               for t in res2["teeth"].values()) and res2["teeth"]
