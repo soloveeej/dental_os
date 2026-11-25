@@ -118,7 +118,11 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   and screens every attribute of PS3.15 Table E.1-1; tests for the safeguards no test held; the
   mutation set in the repository (`tests/mutation/`); the review of ADR-0012 … ADR-0019 and its
   fixes (`docs/gates/review-2026-11-18.md`). Steps 2–5 of the audit wait for the clinician's
-  decisions Л-1 … Л-4.
+  decisions Л-1 … Л-4. **2026-11-25** (the review's second pass, what needed no decision): a series
+  with a pixel size of zero, below zero or not a number is excluded by name, not the end of the
+  import; a count of pixels in the tags is a whole number or a mismatch; a declared 2D size that
+  leaves no pixel on the model grid excludes the image; a size within 1 % of 0.4 mm is on the grid,
+  as assumption 35 says.
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
   question 3); data come without descriptions or acquisition times (basic de-identification
@@ -261,7 +265,14 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   findings 0.12.0 (`red_flags_assessed` false only, `acquired_at` null only); the report and the
   review page show a review only when its audit log ends with it; key images only from MR images
   that declare no burned-in text, and the pages embed the checked pixels encoded again. Questions
-  3, 6, 7, 8 and 13 of the review wait for the clinician.
+  3, 6, 7, 8 and 13 of the review wait for the clinician. **2026-11-25** (the review's second pass): tests read the
+  letters at the edges back from the pixels, measure the 10 mm bar, check the window and the caption
+  and the order of the two pixel sizes; a key image is refused when a label would cover an
+  element, when the inventory finds the series repeating its positions, for a palette or colour
+  slice or one whose values are not numbers; the plane tolerance is half the gap to the slice's
+  nearer neighbour; the notice on the display convention stands above the images; review-verify
+  refuses a stored report text that is not the findings'; an application interrupted between the
+  audit log and its files completes when the same command runs again; a missing library is exit 3.
 
 ### Stage V — external and silent validation (prompt stage 6)
 

@@ -17,7 +17,7 @@ from .render import render_html, render_text
 __all__ = ["Document", "Glossary", "GlossaryError", "GlossaryGap", "ReportRefused", "REPORT_FILES", "REPORT_LANGS",
            "IMAGES_DIR", "build_document", "draft_reasons", "fill_report_text", "findings_digest", "image_refs",
            "load_glossary", "load_images", "render_html", "render_text", "report_html", "report_text", "review_errors",
-           "reviewable_items", "write_report"]
+           "reviewable_items", "stale_report_text", "write_report"]
 
 REPORT_LANGS = ("uk", "en")
 REPORT_FILES = {"uk": "report.uk.html", "en": "report.en.html"}
@@ -55,6 +55,17 @@ def load_images(findings: dict[str, Any], folder: str | Path | None) -> dict[str
 
 def report_text(findings: dict[str, Any], lang: str, glossary: Glossary | None = None) -> str:
     return render_text(build_document(findings, lang, glossary or load_glossary()))
+
+
+def stale_report_text(findings: dict[str, Any], glossary: Glossary | None = None) -> list[str]:
+    """The languages whose stored ``report_text`` is not the text these findings give with this
+    glossary (independent review of 2026-11-18, C-09: the findings' digest leaves the text out,
+    so nothing else checks it): edited by hand, or written with another glossary. A text not
+    written yet (null) is not stale. Raises GlossaryGap like the report."""
+    stored = findings.get("report_text") or {}
+    glossary = glossary or load_glossary()
+    return [lang for lang in REPORT_LANGS
+            if stored.get(lang) is not None and stored[lang] != report_text(findings, lang, glossary)]
 
 
 def report_html(findings: dict[str, Any], lang: str, glossary: Glossary | None = None,

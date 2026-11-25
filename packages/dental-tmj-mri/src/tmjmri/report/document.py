@@ -620,10 +620,10 @@ class _Builder:
                          self.rule_ids(b), self.decision(side, name) if reviewable else T.t("ui.dash")])
             keys.append(name if reviewable else None)
             extras += extra
+        if figures:                          # the notice above the items, before the first image (ADR-0023, 11)
+            items.append(Para(T.t("ui.image_convention"), "notice"))
         items.append(Table(header, rows, caption=T.t("ui.items_caption"), row_keys=keys, decision_col=len(header) - 1,
                            figures=figures or None, figure_col=1))
-        if figures:
-            items.append(Para(T.t("ui.image_convention"), "notice"))
         items += extras
         w = j["wilkes_imaging_estimate"]
         items.append(Field(self.lbl("joint.wilkes_imaging_estimate"),

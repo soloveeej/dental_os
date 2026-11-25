@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import fnmatch
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -218,13 +219,22 @@ def discover_dicom(root: Path, manifest: Manifest, salt: str) -> tuple[list[Item
                 item.excluded = f"not_mr_image:{s['sop_class']}"
             elif s["plane"]["label"] in ("unknown", "mixed") or s["geometry"]["center_lps_mm"] is None:
                 item.excluded = "no_patient_geometry"
-            elif s["geometry"]["pixel_spacing_mm"] is None:
-                # a missing PixelSpacing is unknown, never 1.0 (decision 2026-11-06, item 1): the
-                # series cannot become a NIfTI without inventing a pixel size, nor be placed
-                # against the joints, so it is excluded
+            elif not _size_known(s["geometry"]["pixel_spacing_mm"]):
+                # a missing PixelSpacing is unknown, never 1.0 (decision 2026-11-06, item 1), and so
+                # is one of zero, below zero or not a number (independent review of 2026-11-18,
+                # A-10: 0\0 ended the whole import): the series cannot become a NIfTI without
+                # inventing a pixel size, nor be placed against the joints, so it is excluded
                 item.excluded = "pixel_spacing_unknown"
             items.append(item)
     return items, doc, private
+
+
+def _size_known(ps: Any) -> bool:
+    """A pixel size the series states: two finite numbers above zero."""
+    try:
+        return ps is not None and len(ps) == 2 and all(math.isfinite(float(v)) and float(v) > 0 for v in ps)
+    except (TypeError, ValueError):
+        return False
 
 
 # ------------------------------------------------------------------------------- files
@@ -500,11 +510,19 @@ def fov_mm_2d(width: int, height: int, spacing: tuple[float, float]) -> float:
     return max(int(width) * spacing[0], int(height) * spacing[1])
 
 
+def on_grid(size: float) -> bool:
+    """A pixel size already on the model grid: within 1 % of 0.4 mm (assumption 35), the 1 %
+    taken of the grid and «within» inclusive - 0.404 mm is on it, whatever the binary rounding
+    of 0.404 - 0.4 (independent review of 2026-11-18, A-12/B-09)."""
+    gap, limit = abs(size - MODEL_GRID_2D_MM), C.PIXEL_SPACING_REL_TOL * MODEL_GRID_2D_MM
+    return gap <= limit or math.isclose(gap, limit)
+
+
 def grid_raster(width: int, height: int, spacing: tuple[float, float]) -> tuple[int, int]:
     """(columns, rows) of a 2D export of known pixel size once on the model grid
     (``MODEL_GRID_2D_MM``); unchanged when both sizes are within 1 % of it."""
     h, v = spacing
-    if same_size(h, MODEL_GRID_2D_MM) and same_size(v, MODEL_GRID_2D_MM):
+    if on_grid(h) and on_grid(v):
         return int(width), int(height)
     return int(round(width * h / MODEL_GRID_2D_MM)), int(round(height * v / MODEL_GRID_2D_MM))
 
@@ -559,9 +577,10 @@ def declared_pixel_trusted(orient: dict[str, Any], width: int, height: int) -> t
     """The pixel size (horizontal, vertical) a source declared for its 2D exports, known for an
     image only when the source also named the image matrix and this raster is exactly that
     matrix (decision 2026-11-08, item 1: an export downscaled by half would turn a 240 mm field
-    into 120 mm). It enters only the gates — the width check and the 0.7 mm rule (decision
-    2026-11-08 evening, item 1) — and the resampling to the model grid (22:05, item 1); the
-    image itself stays in pixel units (assumption 36)."""
+    into 120 mm). It enters only the width check (decision 2026-11-08 evening, item 1) and the
+    resampling to the model grid (22:05, item 1); the 0.7 mm rule reads the declared size
+    itself, on any raster (23:19, item 2; importer). The image itself stays in pixel units
+    (assumption 36)."""
     spacing, matrix = declared_spacing(orient), orient.get("image_matrix")
     if not spacing or not matrix:
         return None
@@ -600,7 +619,11 @@ def discover_image2d(root: Path, manifest: Manifest, salt: str) -> tuple[list[It
             # a known size: resampled at once to the model grid (decision 2026-11-08, 22:05, item 1)
             geometry["model_grid_mm"] = MODEL_GRID_2D_MM
             target = grid_raster(w, h, trusted)
-            if target != (w, h):
+            if min(target) < 1:
+                # a declared size so small that the model grid holds no pixel of the image
+                # (independent review of 2026-11-18, B-09: 0.004 mm wrote an image of 0 rows)
+                it.excluded = it.excluded or "declared_pixel_size_gives_an_empty_image"
+            elif target != (w, h):
                 geometry["resampled_to"] = list(target)
         elif not matrix and declared and anisotropic(declared):
             # sizes per axis without the matrix: whether this raster still has the declared aspect

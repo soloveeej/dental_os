@@ -53,7 +53,8 @@ browser tests skipped):
   within the same tolerances and which shows no undocumented sign of cropping or resampling;
   a missing PixelSpacing is unknown, never 1.0, and an image of unknown size is written with
   the unit "unknown". 2D exports are written in pixel units: their declared size enters only
-  the gates (width check, 0.7 mm) and the resampling to the 0.4 mm model grid, and only on a
+  the gates and the resampling — the 0.7 mm rule on any raster (above it every image of the
+  dataset is excluded), the width check and the resampling to the 0.4 mm model grid only on a
   raster of the declared image matrix; a published image on another raster is kept without a
   size, with no angle unless its raster is proportional to the matrix; their angles assume
   square pixels (band 7°) and they enter no acceptance criterion. A NIfTI whose qform and sform
@@ -204,17 +205,23 @@ ends with, 6 = a word without a glossary entry; `review-apply` 1 = a file does n
 (order, time, an item the clinician does not decide on, a rejection without its comment, a
 comment that looks like patient data), 5 = refused (the review was saved from other findings or
 for another study, the audit log is broken or does not end with these findings), 6 = a word
-without a glossary entry — nothing is written; `review-verify` 5 = the audit log is broken or
-does not end with these findings; `key-images` 1 = invalid findings, a series not found (the
+without a glossary entry — nothing is written (run again after an interruption between the audit log and its
+files, the same command writes the files the log already holds and appends nothing); `review-verify` 5 = the audit
+log is broken or does not end with these findings, or their stored report text is not the text they give (edited by
+hand, or written with another glossary: `tmjmri report` writes it again), 6 = a word without a glossary entry;
+`key-images` 1 = invalid findings, a series not found (the
 salt is not the inventory's), a slice that does not exist or cannot be named (repeated
-positions, a frame without its geometry) or read (pixels that cannot be decoded), an overlay
-element that does not lie on its slice inside the image, a series that is not of MR images, a localizer, a series
+positions, a frame without its geometry) or read (pixels that cannot be decoded, a palette or colour image, values
+that are not numbers), an overlay element that does not lie on its slice inside the image or that a label would
+cover (the side, a letter, the scale), a series the inventory found repeating its slice positions, a series that is
+not of MR images, a localizer, a series
 that declares text burned into its pixels, 2 = side conflict (the joint's side is not the side of the slice's
 series, or of the slice's own laterality tag; a series that holds both joints in one image; an axial series, which
 the inventory never places against the joints), 5 = refused
 (findings that already have a review) — nothing is written; `convert`, `inventory`,
 `phi-audit`, `examples`, `report`, `review-page`, `review-apply`, `key-images` and
-`localize define` 5 = the target is in the cloud folder. `report`, `review-page` and
+`localize define` 5 = the target is in the cloud folder. Every command: 3 = a tool or library it needs is not
+installed (named on the screen; `convert` without dcm2niix). `report`, `review-page` and
 `review-apply` take the key images from `--images` or from the folder `images` next to the
 findings.
 `private_map.csv`, `<out_dir>/<id>.private/`, `<id>.quarantine.private/` (UIDs, paths, patient

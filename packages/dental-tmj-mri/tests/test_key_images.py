@@ -126,7 +126,8 @@ def test_an_element_off_the_slice_or_outside_it_is_never_drawn():
     img = render_key_image(a, unknown, near, "R")
     assert img.not_drawn == [("fossa_roof", "pixel_size_unknown")] and img.drawn == []
     no_tolerance = SliceGeometry(geom.ipp, geom.row_dir, geom.col_dir, geom.spacing, None)
-    assert render_key_image(a, no_tolerance, near, "R").not_drawn == [("fossa_roof", "off_slice")]
+    # nothing says how far the slice reaches: named so, not "off the slice" (review of 2026-11-18, D-12)
+    assert render_key_image(a, no_tolerance, near, "R").not_drawn == [("fossa_roof", "plane_tolerance_unknown")]
 
 
 def test_every_kind_of_element_is_drawn_and_named():
@@ -392,8 +393,13 @@ def test_pixels_that_cannot_be_decoded_are_refused_without_naming_the_file(tmp_p
     rgb.BitsAllocated, rgb.BitsStored, rgb.HighBit = 8, 8, 7
     rgb.PixelData = np.zeros((8, 8, 3), dtype=np.uint8).tobytes()
     pydicom.dcmwrite(tmp_path / "rgb.dcm", rgb, enforce_file_format=True)
-    with pytest.raises(KeyImageError, match="not one greyscale image"):
+    # refused by its photometric interpretation before any pixel is decoded (review of 2026-11-18, D-13)
+    with pytest.raises(KeyImageError, match="not a greyscale image .PhotometricInterpretation RGB"):
         dicom_stack_slice([tmp_path / "rgb.dcm"], 0)
+    rgb.PhotometricInterpretation = "MONOCHROME2"           # three samples under a greyscale name: malformed
+    pydicom.dcmwrite(tmp_path / "mono3.dcm", rgb, enforce_file_format=True)
+    with pytest.raises(KeyImageError, match="not one greyscale image"):
+        dicom_stack_slice([tmp_path / "mono3.dcm"], 0)
 
 
 # ---------------------------------------------------------------- the command

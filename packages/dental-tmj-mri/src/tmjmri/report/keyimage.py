@@ -284,6 +284,57 @@ def _anchor(overlay: Mapping[str, Any]) -> np.ndarray | None:
     return None
 
 
+def _labels(W: int, H: int, side: str, plane: str, mm_xy: tuple[float, float] | None, sx: int,
+            synthetic: bool) -> list[tuple]:
+    """What is drawn over the image, in order: the side, the patient's directions, the 10 mm
+    bar and its label, the synthetic label - ("text", x, y, text, scale, colour, pad) and
+    ("bar", x0, y0, x1, y1). The overlay is checked against their boxes before it is drawn."""
+    s_big, s_small = 4, 2
+    out: list[tuple] = [("text", 8, 8, side, s_big, (255, 255, 255), 6)]
+    left, right_l, top, bottom = EDGE_LETTERS[plane]
+    tw, th = _text_size("A", s_small)
+    for letter, (x, y) in ((left, (4, H // 2 - th // 2)), (right_l, (W - tw - 4, H // 2 - th // 2)),
+                           (top, (W // 2 - tw // 2, 4)), (bottom, (W // 2 - tw // 2, H - th - 4))):
+        out.append(("text", x, y, letter, s_small, (255, 255, 255), 2))
+    if mm_xy is not None:
+        bar = 10.0 / mm_xy[0] * sx
+        if bar < W - 24:
+            bx1, by = W - 12, H - 14
+            out.append(("bar", bx1 - bar, by, bx1, by + 3))
+            lw, lh = _text_size("10 mm", s_small)
+            out.append(("text", int(bx1 - lw), by - lh - 4, "10 mm", s_small, (255, 255, 255), 2))
+    if synthetic:
+        lw, lh = _text_size("SYNTHETIC", s_small)
+        out.append(("text", W - lw - 8, 8, "SYNTHETIC", s_small, (255, 214, 0), 3))
+    return out
+
+
+def _label_box(op: tuple) -> tuple[float, float, float, float]:
+    """The pixels a label covers: (x0, y0, x1, y1), inclusive."""
+    if op[0] == "bar":
+        return tuple(float(v) for v in op[1:])
+    _, x, y, text, scale, _, pad = op
+    w, h = _text_size(text, scale)
+    return x - pad, y - pad, x + w + pad - 1, y + h + pad - 1
+
+
+def _under_label(kind: str, pts: list[tuple[float, float]], boxes: list[tuple[float, float, float, float]]) -> bool:
+    """Whether a label drawn over the image would cover part of an overlay element: a marker
+    (it reaches 7 pixels around its point) or any point along a line or a contour (2 pixels
+    wide). Such an element is named, never reported as drawn (review of 2026-11-18, D-14)."""
+    def hit(x: float, y: float, m: float) -> bool:
+        return any(x0 - m <= x <= x1 + m and y0 - m <= y <= y1 + m for x0, y0, x1, y1 in boxes)
+
+    if kind == "points":
+        return hit(pts[0][0], pts[0][1], 7.0)
+    ring = pts + [pts[0]] if kind == "contours" else pts
+    for (ax, ay), (bx, by) in zip(ring, ring[1:]):
+        n = max(1, int(np.ceil(max(abs(bx - ax), abs(by - ay)))))
+        if any(hit(ax + (bx - ax) * t, ay + (by - ay) * t, 1.0) for t in np.linspace(0.0, 1.0, n + 1)):
+            return True
+    return False
+
+
 def render_key_image(pixels: np.ndarray, geom: SliceGeometry, overlay: Mapping[str, Any] | None, side: str,
                      synthetic: bool = False) -> KeyImage:
     """The key image of one slice: the display convention, the crop to the joint, the overlay
@@ -296,17 +347,25 @@ def render_key_image(pixels: np.ndarray, geom: SliceGeometry, overlay: Mapping[s
     a = np.asarray(pixels, dtype=float)
     if a.ndim != 2 or a.size == 0:
         raise KeyImageError("a key image needs one 2D slice")
+    if not np.isfinite(a).all():
+        # one value that is not a number blanks the whole picture (a rescale slope "NaN"): an
+        # image that shows nothing is never made (review of 2026-11-18, D-13)
+        raise KeyImageError("the slice holds values that are not finite numbers (a rescale slope or intercept that "
+                            "is not a number): no key image is made")
     overlay = overlay or {}
     disp = Display.for_slice(geom)
     shown = disp.array(a)
     h, w = shown.shape
     not_drawn: list[tuple[str, str]] = []
 
-    def place(p) -> tuple[float, float] | None:
+    def place(p) -> tuple[tuple[float, float] | None, str | None]:
+        """(x, y) on the displayed slice, or None and why not."""
         r, c, dist = geom.to_pixel(p)
-        if geom.plane_tolerance_mm is None or abs(dist) > geom.plane_tolerance_mm:
-            return None
-        return disp.point(r, c, a.shape)
+        if geom.plane_tolerance_mm is None:
+            return None, "plane_tolerance_unknown"    # nothing says how far the slice reaches (D-12)
+        if abs(dist) > geom.plane_tolerance_mm:
+            return None, "off_slice"
+        return disp.point(r, c, a.shape), None
 
     # the crop: the joint box around the temporal-bone anchor (or the condylar centre)
     x0, y0, x1, y1 = 0, 0, w, h
@@ -342,6 +401,9 @@ def render_key_image(pixels: np.ndarray, geom: SliceGeometry, overlay: Mapping[s
 
     W, H = img.size
     inside = lambda q: 0 <= q[0] < W and 0 <= q[1] < H     # noqa: E731
+    on_slice = lambda q: -0.5 <= q[0] < w - 0.5 and -0.5 <= q[1] < h - 0.5     # noqa: E731
+    labels = _labels(W, H, side, disp.plane, mm_xy, sx, synthetic)
+    covered = [_label_box(op) for op in labels]
     drawn: list[str] = []
     marks: dict[str, list[tuple[float, float]]] = {}
     if overlay and geom.spacing is None:
@@ -353,13 +415,20 @@ def render_key_image(pixels: np.ndarray, geom: SliceGeometry, overlay: Mapping[s
                 name = _element_name(kind, el)
                 coords = el["lps_mm"] if kind == "contours" else (
                     [el["from_lps_mm"], el["to_lps_mm"]] if kind == "lines" else [el["lps_mm"]])
-                placed = [place(p) for p in coords]
-                if any(q is None for q in placed):
-                    not_drawn.append((name, "off_slice"))
+                found = [place(p) for p in coords]
+                why = next((r for _, r in found if r), None)
+                if why:
+                    not_drawn.append((name, why))
                     continue
+                placed = [q for q, _ in found]
                 pts = [canvas(q) for q in placed]
                 if not all(inside(q) for q in pts):
-                    not_drawn.append((name, "outside_image"))
+                    # on the slice but outside the joint box is not outside the image (D-12)
+                    not_drawn.append((name, "outside_crop" if all(on_slice(q) for q in placed) else "outside_image"))
+                    continue
+                if _under_label(kind, pts, covered):
+                    # the side, a letter, the scale or the label would cover it (D-14)
+                    not_drawn.append((name, "under_label"))
                     continue
                 colour = COLOURS[name]
                 if kind == "contours":
@@ -371,24 +440,13 @@ def render_key_image(pixels: np.ndarray, geom: SliceGeometry, overlay: Mapping[s
                 drawn.append(name)
                 marks[name] = pts
 
-    # the side, the patient's directions, the scale (and the synthetic label)
-    s_big, s_small = 4, 2
-    _draw_text(draw, 8, 8, side, s_big, (255, 255, 255), box=(0, 0, 0), pad=6)
-    left, right_l, top, bottom = EDGE_LETTERS[disp.plane]
-    tw, th = _text_size("A", s_small)
-    for letter, (x, y) in ((left, (4, H // 2 - th // 2)), (right_l, (W - tw - 4, H // 2 - th // 2)),
-                           (top, (W // 2 - tw // 2, 4)), (bottom, (W // 2 - tw // 2, H - th - 4))):
-        _draw_text(draw, x, y, letter, s_small, (255, 255, 255), box=(0, 0, 0), pad=2)
-    if mm_xy is not None:
-        bar = 10.0 / mm_xy[0] * sx
-        if bar < W - 24:
-            bx1, by = W - 12, H - 14
-            draw.rectangle([bx1 - bar, by, bx1, by + 3], fill=(255, 255, 255), outline=(0, 0, 0))
-            lw, lh = _text_size("10 mm", s_small)
-            _draw_text(draw, int(bx1 - lw), by - lh - 4, "10 mm", s_small, (255, 255, 255), box=(0, 0, 0), pad=2)
-    if synthetic:
-        lw, lh = _text_size("SYNTHETIC", s_small)
-        _draw_text(draw, W - lw - 8, 8, "SYNTHETIC", s_small, (255, 214, 0), box=(0, 0, 0), pad=3)
+    # the side, the patient's directions, the scale (and the synthetic label), over everything
+    for op in labels:
+        if op[0] == "bar":
+            draw.rectangle(list(op[1:]), fill=(255, 255, 255), outline=(0, 0, 0))
+        else:
+            _, x, y, text, scale, colour, pad = op
+            _draw_text(draw, x, y, text, scale, colour, box=(0, 0, 0), pad=pad)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=False, compress_level=6)
@@ -473,6 +531,7 @@ class _Frame:
     intercept: float
     laterality: str | None
     monochrome1: bool
+    photometric: str
     transfer_syntax: str
 
 
@@ -494,10 +553,11 @@ def _frames_of(path: Path) -> list[_Frame]:
     groups, else from the shared ones (PS3.3 C.7.6.16). Headers only: no pixel is read."""
     import pydicom
 
-    ds = pydicom.dcmread(str(path), stop_before_pixels=True)
+    ds = pydicom.dcmread(str(path), stop_before_pixels=True, force=True)    # as the inventory reads it (D-12)
     n = int(_number(ds.get("NumberOfFrames"), 1) or 1)
     meta = getattr(ds, "file_meta", None)
-    common = dict(monochrome1=str(ds.get("PhotometricInterpretation") or "").strip().upper() == "MONOCHROME1",
+    photometric = str(ds.get("PhotometricInterpretation") or "").strip().upper()
+    common = dict(monochrome1=photometric == "MONOCHROME1", photometric=photometric,
                   transfer_syntax=str(meta.get("TransferSyntaxUID") or "") if meta is not None else "")
     shared_seq, per_seq = ds.get("SharedFunctionalGroupsSequence"), ds.get("PerFrameFunctionalGroupsSequence")
     if shared_seq is None and per_seq is None:
@@ -548,6 +608,10 @@ def _pixels_of(f: _Frame) -> np.ndarray:
     refused; the message names the transfer syntax, never the file."""
     from pydicom.pixels import pixel_array
 
+    if f.photometric not in ("MONOCHROME1", "MONOCHROME2"):
+        # a palette or colour image would show its indices or one channel as grey levels (D-13)
+        raise KeyImageError(f"the slice is not a greyscale image (PhotometricInterpretation "
+                            f"{f.photometric or 'missing'}): its values cannot be shown as grey levels")
     try:
         arr = pixel_array(str(f.path), index=f.index)
     except Exception as exc:                                     # the decoder's own error, whatever its kind
@@ -564,9 +628,9 @@ def dicom_stack_slice(paths: Sequence[str | Path], index: int) -> StackSlice:
     (multi-frame) images alike — ordered by their position along the slice normal, ascending
     (the convention of ``slice_index`` in the findings). Every slice must share one orientation
     and lie at its own position (a dynamic series or a repeated acquisition repeats positions,
-    and an index would not name one slice); the plane tolerance is half the median spacing
-    between neighbouring slice centres (half the slice thickness for one slice). Only the
-    chosen slice's pixels are read."""
+    and an index would not name one slice); the plane tolerance is half the gap between the
+    chosen slice's centre and its nearer neighbour's (half the slice thickness for one slice).
+    Only the chosen slice's pixels are read."""
     frames = [f for p in paths for f in _frames_of(Path(p))]
     if not frames:
         raise KeyImageError("the series has no image")
@@ -580,11 +644,17 @@ def dicom_stack_slice(paths: Sequence[str | Path], index: int) -> StackSlice:
     if len(gaps) and float(np.min(gaps)) < REPEATED_POSITION_MM:
         raise KeyImageError("the stack repeats slice positions (a dynamic series or a repeated acquisition): a "
                             "slice index does not name one slice")
+    if isinstance(index, bool) or not isinstance(index, (int, float)) or not float(index).is_integer():
+        raise KeyImageError(f"the slice index {index!r} is not a whole number: it names no slice")   # D-12
+    index = int(index)
     if not 0 <= index < len(frames):
         raise KeyImageError(f"slice {index} does not exist: the stack has {len(frames)} slices")
     f = frames[index]
-    if len(gaps) and np.median(gaps) > 0:
-        tol = float(np.median(gaps)) / 2.0
+    if len(gaps):
+        # half the gap to the nearer of the slice's own neighbours: whatever lies nearer another
+        # slice is never drawn on this one (ADR-0023, decision 4; review of 2026-11-18, D-09)
+        near = [float(gaps[i]) for i in (index - 1, index) if 0 <= i < len(gaps)]
+        tol = min(near) / 2.0
     else:
         tol = f.thickness / 2.0 if f.thickness and f.thickness > 0 else None
     geom = SliceGeometry(ipp=f.ipp, row_dir=f.row, col_dir=f.col,
@@ -661,8 +731,8 @@ def check_series(series: Mapping[str, Any] | None, files: list[Path]) -> None:
     """A key image is made only from the MR images of a series the inventory read (ADR-0023,
     decision 8; ADR-0024): never from a CT, a secondary capture or a localizer, nor from a series
     any of whose images declares text burned into its pixels (BurnedInAnnotation YES) - a name
-    or a date would reach the report (independent review of 2026-11-18, D-03, D-06). Raises
-    KeyImageError."""
+    or a date would reach the report (independent review of 2026-11-18, D-03, D-06) -, nor from
+    a series the inventory found repeating its slice positions (D-10). Raises KeyImageError."""
     import pydicom
 
     if series is None:
@@ -672,9 +742,14 @@ def check_series(series: Mapping[str, Any] | None, files: list[Path]) -> None:
                             f"({series.get('sop_class')}): no key image is made from it")
     if series.get("is_localizer"):
         raise KeyImageError(f"series {series.get('series_ref')} is a localizer: no key image is made from it")
+    if "repeated_positions" in ((series.get("qc") or {}).get("flags") or []):
+        # the inventory's tolerance (0.1 mm) decides what a repeated position is, for both (D-10)
+        raise KeyImageError(f"series {series.get('series_ref')} repeats slice positions (the inventory found fewer "
+                            "positions than images: a dynamic series or a repeated acquisition): a slice index does "
+                            "not name one slice, no key image is made from it")
     for f in files:
         try:
-            ds = pydicom.dcmread(str(f), stop_before_pixels=True, specific_tags=["BurnedInAnnotation"])
+            ds = pydicom.dcmread(str(f), stop_before_pixels=True, specific_tags=["BurnedInAnnotation"], force=True)
         except Exception:  # noqa: BLE001 - unreadable files are refused when their slice is read
             continue
         if str(ds.get("BurnedInAnnotation") or "").strip().upper() == "YES":

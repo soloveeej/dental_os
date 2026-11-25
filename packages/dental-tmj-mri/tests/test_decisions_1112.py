@@ -96,7 +96,8 @@ def test_a_criterion_trace_names_the_function_the_parameter_and_its_source():
     [d] = [t for t in full["osseous"]["rule_trace"] if t["table"] == "criterion"]
     assert d["rule_id"] == "djd_grade" and d["source"].startswith("Clinical definitions 4.9; parameter djd_grade2_size_mm: Ahmad")
     assert d["inputs"] == {"graded_features": "1", "largest_mm": "2.5", "erosions_or_pseudocysts": "0",
-                           "size_limit_mm": "2"} and d["outputs"] == {"grade": "2"}
+                           "size_limit_mm": "2", "sizes_missing": "0",            # the last two: review C-12
+                           "most_severe_in_two_orientations": "yes"} and d["outputs"] == {"grade": "2"}
     [c] = full["condyle_fossa_position"]["rule_trace"]
     assert c["outputs"] == {"index_pct": "-20", "category": "posterior"}
     findings = A.build_findings(EX.synthetic_study(), [right, full], RULES, now=EX.FIXED_NOW, record_git_sha=False)

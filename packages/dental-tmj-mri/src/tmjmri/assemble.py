@@ -689,11 +689,16 @@ def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
         if dd["category"] == "djd":
             graded = criteria.graded_djd_features(j.osseous_findings)
             sizes = [f["size_mm"] for f in graded if f.get("size_mm") is not None]
+            # every input that can withhold the grade is named (independent review of 2026-11-18,
+            # C-12): a size missing, and the most severe finding seen in two orientations or not
+            most_severe = max(graded, key=lambda f: f["size_mm"]) if graded and len(sizes) == len(graded) else None
             otrace.append(_criterion_trace(
                 "djd_grade", "djd_grade2_size_mm", "4.9", rules,
                 {"graded_features": len(graded), "largest_mm": max(sizes) if sizes else None,
                  "erosions_or_pseudocysts": sum(f["type"] in ("surface_erosion", "subcortical_pseudocyst") for f in graded),
-                 "size_limit_mm": rules.param("djd_grade2_size_mm")},
+                 "size_limit_mm": rules.param("djd_grade2_size_mm"), "sizes_missing": len(graded) - len(sizes),
+                 "most_severe_in_two_orientations":
+                     most_severe.get("visible_in_two_orientations") is True if most_severe else None},
                 {"grade": grade}))
         osseous = _meta("assessed", dd.reasons + greasons, dd.needs_review, otrace)
         osseous.update({"findings": [dict(f) for f in j.osseous_findings], "djd_category": dd["category"],

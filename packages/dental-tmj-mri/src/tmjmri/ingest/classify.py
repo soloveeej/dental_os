@@ -193,6 +193,17 @@ def _tag_values(value: Any) -> list[Any] | None:
     return [value]
 
 
+def _whole(value: Any) -> int | None:
+    """A count of pixels from a tag: a finite whole number (256 or 256.0), else None."""
+    if isinstance(value, bool):
+        return None
+    try:
+        f = float(value)
+    except (TypeError, ValueError):
+        return None
+    return int(f) if math.isfinite(f) and f.is_integer() else None
+
+
 def _tag_numbers(value: Any, n: int) -> list[float] | None:
     vals = _tag_values(value)
     if vals is None or len(vals) != n:
@@ -442,19 +453,15 @@ def nifti_scale_from_tags(tags: dict[str, Any] | None, affine_lps: Any, shape: t
     rows, cols = tags.get("Rows"), tags.get("Columns")
     if rows is not None and cols is not None:
         checks.append("matrix")
-        try:
-            if int(cols) != dims[k_row] or int(rows) != dims[k_col]:
-                signs.append("matrix_mismatch")
-        except (TypeError, ValueError):
+        # a whole number of pixels or nothing: 40.7 is not truncated into a match, and an infinite
+        # value is a mismatch, not an error that ends the import (review of 2026-11-18, A-12)
+        if _whole(cols) != dims[k_row] or _whole(rows) != dims[k_col]:
             signs.append("matrix_mismatch")
     phase = tags.get("PhaseEncodingDirection") or tags.get("PhaseEncodingAxis")
     k_phase = PHASE_AXES.get(str(phase).strip().rstrip("-+").lower()) if phase is not None else None
     if tags.get("ReconMatrixPE") is not None and k_phase is not None:
         checks.append("recon_matrix_pe")
-        try:
-            if int(tags["ReconMatrixPE"]) != dims[k_phase]:
-                signs.append("recon_matrix_pe_mismatch")
-        except (TypeError, ValueError):
+        if _whole(tags["ReconMatrixPE"]) != dims[k_phase]:
             signs.append("recon_matrix_pe_mismatch")
     if not ({"pixel_spacing", "matrix"} <= set(checks) or "recon_matrix_pe" in checks):
         signs.append("inplane_size_not_verifiable")

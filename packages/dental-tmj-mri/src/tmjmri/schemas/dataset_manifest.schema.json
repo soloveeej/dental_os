@@ -407,7 +407,7 @@
               }
             }
           ],
-          "description": "Pixel size the source states for its exports: one number for both axes (square pixels assumed), or {horizontal, vertical} — mm between columns and between rows of the image as displayed (DICOM PixelSpacing lists them the other way round: [vertical, horizontal]); sizes per axis need image_matrix, and the images are resampled to square pixels by the declared ratio (decision 2026-11-08 evening, item 2). The images are written in pixel units: the size enters only the gates — the width (face) check and the 0.7 mm rule — never millimetre outputs (decisions 2026-11-06, 2026-11-08 and 2026-11-08 evening, item 1). An unpublished dataset is imported only with it and image_matrix."
+          "description": "Pixel size the source states for its exports: one number for both axes (square pixels assumed), or {horizontal, vertical} — mm between columns and between rows of the image as displayed (DICOM PixelSpacing lists them the other way round: [vertical, horizontal]); sizes per axis need no image_matrix: without it their images have no angles (decision 2026-11-08, 23:19, item 2); a published image on a raster proportional to the matrix is made square by the declared ratio (decision 2026-11-08 evening, item 2). The images are written in pixel units: the size enters only the gates — the 0.7 mm rule on any raster (the coarser of two sizes), the width (face) check and the resampling to the 0.4 mm model grid on the raster of image_matrix — never millimetre outputs (decisions 2026-11-06, 2026-11-08, 2026-11-08 evening, item 1, and 22:05, item 1). An unpublished dataset is imported only with it and image_matrix."
         },
         "image_matrix": {
           "type": [

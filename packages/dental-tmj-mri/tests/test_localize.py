@@ -47,7 +47,7 @@ def _template_files(tmp: Path, head) -> Path:
 def test_box_size_is_the_decided_one_in_one_place():
     cfg = LJ.load_config()
     assert tuple(cfg["box_mm"]["value"]) == CR.TMJ_BOX_MM == (40.0, 50.0, 50.0)
-    assert cfg["box_mm"]["provisional"] is True                     # axis order is our reading
+    assert cfg["box_mm"]["provisional"] is True                     # the size is «about»; the axes confirmed 2026-11-05
     assert LJ.pending_qa_params(cfg) == ["box_similarity_min", "lr_symmetry_min", "registration_cost_max"]
 
 

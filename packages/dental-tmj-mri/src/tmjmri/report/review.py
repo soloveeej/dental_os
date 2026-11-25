@@ -275,6 +275,7 @@ class Applied:
     head: str
     written: list[Path]
     removed: list[Path]
+    resumed: bool = False             # the log already held this application: only its files were written
 
 
 def _write(path: Path, text: str) -> None:
@@ -325,7 +326,16 @@ def apply_review(findings: dict[str, Any], review_doc: dict[str, Any], out_dir: 
     out = Path(out_dir)
     log_file = log_path_for(findings, out, log)
     audit_log = read_audit_log(log_file)
-    check_audit(findings, audit_log)
+    review_sha = _sha(review_bytes if review_bytes is not None else canonical(review_doc))
+    refusal: ReviewRefused | None = None
+    try:
+        check_audit(findings, audit_log)
+        resumed = False
+    except ReviewRefused as exc:
+        # the same application, interrupted after the log and before its files: completed (C-19)
+        resumed, refusal = _logged_but_not_written(findings, review_doc, review_sha, audit_log), exc
+        if not resumed:
+            raise
     reviewed = derive_review(findings, review_doc)
     errs = review_errors(reviewed)
     if errs:                                         # derive_review keeps these by construction
@@ -334,10 +344,8 @@ def apply_review(findings: dict[str, Any], review_doc: dict[str, Any], out_dir: 
     now = now or _dt.datetime.now(_dt.timezone.utc)
     logged_at = now.isoformat(timespec="seconds")
     lines, prev, seq = [], audit_log.head, len(audit_log.lines)
-    applied = {"type": "applied", "status": reviewed["review"]["status"], "reviewer": reviewed["review"]["reviewer"],
-               "review_sha256": _sha(review_bytes if review_bytes is not None else canonical(review_doc)),
-               "result_findings_sha256": result_digest(reviewed)}
-    for event in [*review_doc["events"], applied]:
+    applied = _applied_event(reviewed, review_sha)
+    for event in ([] if resumed else [*review_doc["events"], applied]):    # a resumed application is logged already
         seq += 1
         line = canonical({"seq": seq, "prev_sha256": prev, "logged_at": logged_at, "findings_sha256": digest,
                           "event": event})
@@ -361,6 +369,8 @@ def apply_review(findings: dict[str, Any], review_doc: dict[str, Any], out_dir: 
     errs = validation_errors("flags", flags)
     if errs:
         raise ReviewInvalid("the flags do not match the schema: " + "; ".join(errs[:5]))
+    if resumed and refusal is not None and _all_written(out, reviewed, list(pages)):
+        raise refusal                                # not interrupted: its files are there - a second application
 
     # everything is ready. A rejected analysis keeps no report: its old pages go first, before
     # anything is written, so an interruption never leaves a final report next to findings he
@@ -374,17 +384,70 @@ def apply_review(findings: dict[str, Any], review_doc: dict[str, Any], out_dir: 
                 removed.append(stale)
     out.mkdir(parents=True, exist_ok=True)
     log_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(log_file, "a", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
-        fh.flush()
-        os.fsync(fh.fileno())
+    if lines:
+        with open(log_file, "a", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
     written = []
     for name, text in [(FINDINGS_FILE, json.dumps(reviewed, ensure_ascii=False, indent=2) + "\n"),
                        ("tmj_flags.json", json.dumps(flags, ensure_ascii=False, indent=2) + "\n"),
                        *sorted(pages.items())]:
         _write(out / name, text)
         written.append(out / name)
-    return Applied(reviewed["review"]["status"], reviewed, log_file, prev, written, removed)
+    return Applied(reviewed["review"]["status"], reviewed, log_file, prev, written, removed, resumed)
+
+
+def _all_written(out: Path, reviewed: dict[str, Any], pages: list[str]) -> bool:
+    """Whether every file an application writes is there and is its own: the reviewed findings
+    (their digest), the flags that name them and each page, which carries their digest. Then
+    the application was not interrupted, and running it again is a second application."""
+    from . import FINDINGS_FILE
+
+    digest = findings_digest(reviewed)
+    try:
+        written = json.loads((out / FINDINGS_FILE).read_text(encoding="utf-8"))
+        flags = json.loads((out / "tmj_flags.json").read_text(encoding="utf-8"))
+        if not isinstance(written, dict) or not isinstance(flags, dict) or findings_digest(written) != digest:
+            return False
+        if (flags.get("source") or {}).get("findings_ref") != f"sha256:{digest}":
+            return False
+        return all(digest in (out / name).read_text(encoding="utf-8") for name in pages)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _applied_event(reviewed: dict[str, Any], review_sha: str) -> dict[str, Any]:
+    return {"type": "applied", "status": reviewed["review"]["status"], "reviewer": reviewed["review"]["reviewer"],
+            "review_sha256": review_sha, "result_findings_sha256": result_digest(reviewed)}
+
+
+def _logged_but_not_written(findings: dict[str, Any], review_doc: dict[str, Any], review_sha: str,
+                            log: AuditLog) -> bool:
+    """Whether the log ends with exactly this application of this review to these findings - its
+    events, then «applied» with this review file and this result, each entry naming these
+    findings - after a log that ended with them. If its files are not all there (``_all_written``)
+    the application was interrupted between the log and its files (independent review of
+    2026-11-18, C-19): running it again writes the files the log already describes and appends
+    nothing."""
+    n = len(review_doc["events"]) + 1
+    if len(log.entries) < n:
+        return False
+    tail = log.entries[-n:]
+    digest = findings_digest(findings)
+    if any(e.get("findings_sha256") != digest for e in tail):
+        return False
+    try:
+        reviewed = derive_review(findings, review_doc)
+    except ReviewInvalid:
+        return False
+    if [e.get("event") for e in tail] != [*review_doc["events"], _applied_event(reviewed, review_sha)]:
+        return False
+    try:
+        check_audit(findings, AuditLog(log.path, log.lines[:-n], log.entries[:-n]))
+    except ReviewRefused:
+        return False
+    return True
 
 
 __all__ = ["AUDIT_LOG", "Applied", "AuditLog", "ReviewInvalid", "ReviewRefused", "apply_review", "check_audit",

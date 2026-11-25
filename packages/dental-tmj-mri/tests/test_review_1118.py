@@ -1045,3 +1045,376 @@ def _joint_label_dataset_1118(tmp_path):
     from test_audit_1118 import _joint_label_dataset
 
     return _joint_label_dataset(tmp_path, 59, "consensus")
+
+
+def _stack_at(folder: Path, xs, photometric: str = "MONOCHROME2", slope=None, preamble: bool = True,
+              n: int = 64) -> list[Path]:
+    """SYNTHETIC classic sagittal MR images, n x n voxels of 0.5 mm from y = z = 8 mm, at the given
+    positions along the normal (x); pixels 100 + their order."""
+    import pydicom
+    from pydicom.uid import generate_uid
+    from test_key_images import SAG, _dataset
+
+    folder.mkdir(parents=True, exist_ok=True)
+    uid, paths = generate_uid(), []
+    for k, x in enumerate(xs):
+        ds = _dataset("1.2.840.10008.5.1.4.1.1.4")
+        ds.SeriesInstanceUID, ds.InstanceNumber, ds.PhotometricInterpretation = uid, k + 1, photometric
+        ds.ImageOrientationPatient, ds.ImagePositionPatient = SAG, [float(x), 8.0, 8.0]
+        ds.PixelSpacing, ds.SliceThickness, ds.Rows, ds.Columns = [0.5, 0.5], 1.0, n, n
+        if slope is not None:
+            ds.RescaleSlope, ds.RescaleIntercept = slope, "0"
+        ds.PixelData = np.full((n, n), 100 + k, dtype=np.uint16).tobytes()
+        p = folder / f"f{k}.dcm"
+        pydicom.dcmwrite(p, ds, enforce_file_format=True)
+        if not preamble:                              # as some exporters write: no preamble, no "DICM"
+            p.write_bytes(p.read_bytes()[132:])
+        paths.append(p)
+    return paths
+
+
+def test_the_plane_tolerance_is_half_the_gap_to_the_nearer_neighbour(tmp_path):
+    """D-09: in a stack of 1 mm steps then 5 mm steps every slice got half the MEDIAN gap
+    (2.5 mm), so a point measured nearer another slice was drawn on the slice at 1 mm. The
+    tolerance is half the gap to the slice's own nearer neighbour (ADR-0023, decision 4)."""
+    from tmjmri.report.keyimage import dicom_stack_slice, render_key_image
+
+    paths = _stack_at(tmp_path, [0.0, 1.0, 6.0, 11.0, 16.0, 21.0])
+    assert [dicom_stack_slice(paths, i).geom.plane_tolerance_mm for i in range(6)] == pytest.approx(
+        [0.5, 0.5, 2.5, 2.5, 2.5, 2.5])
+    sl = dicom_stack_slice(paths, 1)
+    off = {"points": [{"name": "fossa_roof", "lps_mm": [3.0, -8.0, -8.0]}]}        # 2 mm off the slice at 1 mm
+    on = {"points": [{"name": "fossa_roof", "lps_mm": [1.4, -8.0, -8.0]}]}
+    assert render_key_image(sl.pixels, sl.geom, off, "R").not_drawn == [("fossa_roof", "off_slice")]
+    assert render_key_image(sl.pixels, sl.geom, on, "R").drawn == ["fossa_roof"]
+
+
+def test_a_series_the_inventory_finds_repeating_its_positions_gives_no_key_image(tmp_path):
+    """D-10: key images called slices 0.01 mm apart different, the inventory merges them up to
+    0.1 mm: a repeat 0.05 mm off was a repeated acquisition for the inventory but a longer stack
+    for key-images, and an image was made. A series the inventory flags is refused (exit 1)."""
+    import pydicom
+    from pydicom.uid import generate_uid
+    from test_key_images import _study
+    from tmjmri.report.keyimage import KeyImageError, check_series
+
+    with pytest.raises(KeyImageError, match="repeats slice positions"):
+        check_series({"series_ref": "se_x", "sop_class": "mr", "is_localizer": False,
+                      "qc": {"flags": ["repeated_positions"]}}, [])
+    root, f, _ = _study(tmp_path)
+    central = root / "series_003" / "s003_0003.dcm"
+    ds = pydicom.dcmread(central)
+    ds.SOPInstanceUID = ds.file_meta.MediaStorageSOPInstanceUID = generate_uid()
+    ds.ImagePositionPatient = [float(ds.ImagePositionPatient[0]) + 0.05] + [float(v) for v in ds.ImagePositionPatient[1:]]
+    ds.save_as(root / "series_003" / "s003_0003b.dcm", enforce_file_format=True)
+    src = tmp_path / "f.json"
+    src.write_text(json.dumps(f, ensure_ascii=False), encoding="utf-8")
+    rc, err = _cli(["key-images", str(src), str(root), "--salt", "synthetic-salt", "--out", str(tmp_path / "out")])
+    assert rc == 1 and "repeats slice positions" in err and not (tmp_path / "out").exists()
+
+
+def test_an_element_is_named_with_the_reason_it_is_not_drawn():
+    """D-12: an element inside the slice but outside the joint box was called «outside the
+    image», and one on a slice whose tolerance nobody knows «off the slice»: the operator read
+    a wrong reason."""
+    from test_key_images import FRONT, DOWN, _slice
+    from tmjmri.report.keyimage import SliceGeometry, render_key_image
+
+    a, geom = _slice(FRONT, DOWN, n=256, px=0.5)                      # 128 mm of 0.5 mm voxels
+    box = [{"name": "condyle_centre", "lps_mm": [0.0, 0.0, 0.0]}]      # anchors the 50 mm joint box
+    in_slice = render_key_image(a, geom, {"points": box + [{"name": "fossa_roof", "lps_mm": [0.0, -40.0, 0.0]}]}, "R")
+    beyond = render_key_image(a, geom, {"points": box + [{"name": "fossa_roof", "lps_mm": [0.0, -90.0, 0.0]}]}, "R")
+    assert in_slice.not_drawn == [("fossa_roof", "outside_crop")] and beyond.not_drawn == [("fossa_roof", "outside_image")]
+    unknown = SliceGeometry(geom.ipp, geom.row_dir, geom.col_dir, geom.spacing, None)
+    assert render_key_image(a, unknown, {"points": box}, "R").not_drawn == [("condyle_centre", "plane_tolerance_unknown")]
+
+
+def test_a_slice_index_is_a_whole_number(tmp_path):
+    """D-12: an index 2.0 (valid for the schema) ended key-images with a traceback; it names slice
+    2, and what is not a whole number names no slice."""
+    from tmjmri.report.keyimage import KeyImageError, dicom_stack_slice
+
+    paths = _stack_at(tmp_path, [0.0, 3.0, 6.0, 9.0, 12.0])
+    assert dicom_stack_slice(paths, 2.0).pixels[0, 0] == 102
+    for bad in (2.5, True, "2", float("nan")):
+        with pytest.raises(KeyImageError, match="not a whole number"):
+            dicom_stack_slice(paths, bad)
+
+
+def test_a_file_without_preamble_is_read_as_the_inventory_reads_it(tmp_path):
+    """D-12: a file without its 128-byte preamble, which the inventory reads, ended key-images
+    with a traceback - and the burned-in text check skipped it as unreadable. Both read it."""
+    import pydicom
+    from tmjmri.report.keyimage import KeyImageError, check_series, dicom_stack_slice
+
+    paths = _stack_at(tmp_path / "a", [0.0, 3.0, 6.0], preamble=False)
+    assert dicom_stack_slice(paths, 1).pixels[0, 0] == 101
+    marked = _stack_at(tmp_path / "b", [0.0, 3.0, 6.0])
+    ds = pydicom.dcmread(marked[1])
+    ds.BurnedInAnnotation = "YES"
+    ds.save_as(marked[1], enforce_file_format=True)
+    marked[1].write_bytes(marked[1].read_bytes()[132:])
+    with pytest.raises(KeyImageError, match="burned into its pixels"):
+        check_series({"series_ref": "se_x", "sop_class": "mr", "is_localizer": False, "qc": {"flags": []}}, marked)
+
+
+def test_a_missing_library_is_an_installation_error_with_its_own_code(tmp_path, monkeypatch):
+    """D-12: without Pillow key-images ended with a traceback and exit 1, the code of invalid
+    findings. A library that is not installed is named, exit 3 (as dcm2niix for convert)."""
+    import sys
+
+    from test_key_images import _study
+
+    root, f, _ = _study(tmp_path)
+    src = tmp_path / "f.json"
+    src.write_text(json.dumps(f, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setitem(sys.modules, "PIL", None)                     # import PIL now raises ImportError
+    rc, err = _cli(["key-images", str(src), str(root), "--salt", "synthetic-salt", "--out", str(tmp_path / "out")])
+    assert rc == 3 and "not installed (PIL)" in err and "Traceback" not in err and not (tmp_path / "out").exists()
+
+
+@pytest.mark.filterwarnings("ignore:Invalid value for VR DS")      # the «NaN» written on purpose
+def test_a_slice_that_shows_nothing_or_no_grey_levels_is_refused(tmp_path):
+    """D-13: a RescaleSlope «NaN» gave a black key image with its badge (exit 0), and a PALETTE
+    COLOR slice showed its palette indices as grey levels. Neither is shown."""
+    from test_key_images import FRONT, DOWN, _slice
+    from tmjmri.report.keyimage import KeyImageError, dicom_stack_slice, render_key_image
+
+    a, geom = _slice(FRONT, DOWN)
+    a[3, 3] = np.nan
+    with pytest.raises(KeyImageError, match="not finite numbers"):
+        render_key_image(a, geom, None, "R")
+    nan_slope = dicom_stack_slice(_stack_at(tmp_path / "a", [0.0, 3.0, 6.0], slope="NaN"), 1)
+    with pytest.raises(KeyImageError, match="not finite numbers"):
+        render_key_image(nan_slope.pixels, nan_slope.geom, None, "R")
+    with pytest.raises(KeyImageError, match="not a greyscale image .PhotometricInterpretation PALETTE COLOR"):
+        dicom_stack_slice(_stack_at(tmp_path / "b", [0.0, 3.0, 6.0], photometric="PALETTE COLOR"), 1)
+
+
+def test_an_element_under_a_label_is_named_and_not_drawn():
+    """D-14: a landmark in a corner was reported drawn although the side badge covered it (0 of
+    its pixels visible). The labels are drawn over the image, so an element they would cover is
+    named and not drawn - and key-images makes no such image (ADR-0023, decision 4)."""
+    from tmjmri.report.keyimage import render_key_image
+
+    n = 101
+    geom = _slice_geom(_ANT, _INF, n, n, (0.5, 0.5))
+
+    def at(row, col):                                  # the patient point of a stored voxel
+        return list(geom.ipp + geom.row_dir * geom.spacing[1] * col + geom.col_dir * geom.spacing[0] * row)
+
+    corner = at(3, n - 1 - 3)                          # shown 3 voxels from the top-left corner (face to the left)
+    middle = at(50, 50)
+    a = np.full((n, n), 300.0)
+    img = render_key_image(a, geom, {"points": [{"name": "fossa_roof", "lps_mm": corner},
+                                                {"name": "condyle_centre", "lps_mm": middle}]}, "R")
+    assert img.not_drawn == [("fossa_roof", "under_label")] and img.drawn == ["condyle_centre"]
+    line = {"lines": [{"name": "pb_line", "from_lps_mm": at(50, 50), "to_lps_mm": at(n - 2, 50)}]}   # down to the letter I
+    assert render_key_image(a, geom, line, "R").not_drawn == [("pb_line", "under_label")]
+
+
+def test_the_notice_on_the_display_convention_stands_above_the_images():
+    """D-15: ADR-0023 (decision 11) puts the notice on the display convention above the items;
+    it stood below them, after the images."""
+    import re
+
+    from test_key_images import EXAMPLE, IMAGES
+    from tmjmri.report import load_glossary, report_html
+    from tmjmri.report.review_page import build_review_page
+
+    for lang in ("uk", "en"):
+        notice = getattr(load_glossary().get("ui.image_convention"), lang).replace("'", "&#x27;")
+        for page in (report_html(EXAMPLE, lang, images=IMAGES), build_review_page(EXAMPLE, lang, images=IMAGES)):
+            marks = [m.group(0) for m in re.finditer(re.escape(notice) + '|<figure class="key">', page)]
+            assert marks and marks[0] == notice
+            assert "".join("N" if m == notice else "F" for m in marks) == "NFFNFF"
+
+
+def _reviewed(tmp_path: Path) -> Path:
+    """The SYNTHETIC example findings with a review applied (the page opened): out/ holds the
+    reviewed findings with their report text, and the audit log."""
+    from test_key_images import EXAMPLE
+    from tmjmri.report import findings_digest
+    from tmjmri.report.review import apply_review
+
+    doc = {"kind": "tmj_review", "format": "0.1.0", "findings_sha256": findings_digest(EXAMPLE),
+           "pseudo_id": EXAMPLE["study"]["pseudo_id"], "events": [{"seq": 1, "at": "2026-11-13T00:00:00Z",
+                                                                  "type": "opened"}]}
+    apply_review(EXAMPLE, doc, tmp_path / "out")
+    return tmp_path / "out" / "tmj_findings.json"
+
+
+def test_review_verify_compares_the_stored_report_text_with_the_findings(tmp_path):
+    """C-09: the findings' digest leaves the report text out, so a text edited by hand (a degree
+    of effusion changed in one language) passed validate and review-verify. review-verify now
+    renders it again and refuses a text that says something else (exit 5)."""
+    path = _reviewed(tmp_path)
+    assert _cli(["review-verify", str(path)])[0] == 0
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    for lang in ("uk", "en"):
+        edited = json.loads(json.dumps(doc))
+        text = edited["report_text"][lang]
+        edited["report_text"][lang] = text.replace("SYNTH", "SYNTX", 1)
+        assert edited["report_text"][lang] != text
+        path.write_text(json.dumps(edited, ensure_ascii=False), encoding="utf-8")
+        rc, err = _cli(["review-verify", str(path)])
+        assert rc == 5 and f"stored report_text ({lang})" in err
+    doc["report_text"] = {"uk": None, "en": None}                      # not written yet: nothing to compare
+    path.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+    assert _cli(["review-verify", str(path)])[0] == 0
+
+
+def test_the_trace_of_a_withheld_djd_grade_names_what_withheld_it():
+    """C-12: a DJD grade withheld because the most severe finding is seen in one orientation only
+    had a trace whose inputs did not name that input (ADR-0021: the trace names inputs -> output)."""
+    from dataclasses import replace
+
+    from tmjmri import assemble as A
+    from tmjmri import examples as EX
+    from tmjmri.rules import load_rules
+
+    def trace(findings):
+        j = replace(EX.synthetic_ddwor_left(), modality="CBCT", osseous_findings=findings)
+        t = [r for r in A.assemble_joint(j, load_rules())["osseous"]["rule_trace"] if r.get("rule_id") == "djd_grade"]
+        return t[0]["inputs"], t[0]["outputs"]
+
+    one_view = {"type": "osteophyte", "location": "condyle", "size_mm": 3.0, "visible_in_two_orientations": False,
+                "merged_with_erosion": False, "evidence_ref": None}
+    inputs, outputs = trace([one_view])
+    assert outputs == {"grade": "none"} and inputs["most_severe_in_two_orientations"] == "no"
+    inputs, outputs = trace([{**one_view, "visible_in_two_orientations": True}])
+    assert outputs == {"grade": "2"} and inputs["most_severe_in_two_orientations"] == "yes"
+    inputs, outputs = trace([{**one_view, "size_mm": None}])
+    assert outputs == {"grade": "none"} and inputs["sizes_missing"] == "1"
+
+
+def test_an_application_interrupted_between_the_log_and_its_files_completes_when_run_again(tmp_path, monkeypatch):
+    """C-19: a failure after the audit log was appended and before the findings were written left
+    a log whose last application had no result anywhere; running the command again said «apply
+    the review to the findings that log ends with» (they existed nowhere). The same command run
+    again now writes the files the log describes and appends nothing."""
+    from test_key_images import EXAMPLE
+    from tmjmri.report import findings_digest
+    from tmjmri.report import review as RV
+
+    src = tmp_path / "f.json"
+    src.write_text(json.dumps(EXAMPLE, ensure_ascii=False), encoding="utf-8")
+    review = tmp_path / "review.json"
+    review.write_text(json.dumps({"kind": "tmj_review", "format": "0.1.0", "findings_sha256": findings_digest(EXAMPLE),
+                                  "pseudo_id": EXAMPLE["study"]["pseudo_id"],
+                                  "events": [{"seq": 1, "at": "2026-11-13T00:00:00Z", "type": "opened"}]}),
+                      encoding="utf-8")
+    out = tmp_path / "out"
+    real_write = RV._write
+
+    def failing(path, text):
+        raise OSError("the disk is full")                    # after the log, before the first file
+
+    monkeypatch.setattr(RV, "_write", failing)
+    rc, _ = _cli(["review-apply", str(src), str(review), "--out", str(out)])
+    assert rc == 1 and not (out / "tmj_findings.json").exists()
+    log = (out / "audit-log.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(log[-1])["event"]["type"] == "applied"
+    monkeypatch.setattr(RV, "_write", real_write)
+    # another review of the same findings, as long, is not the interrupted application: refused
+    second = tmp_path / "second.json"
+    doc = json.loads(review.read_text(encoding="utf-8"))
+    doc["events"][0]["at"] = "2026-11-13T00:00:01Z"
+    second.write_text(json.dumps(doc), encoding="utf-8")
+    rc, _ = _cli(["review-apply", str(src), str(second), "--out", str(out)])
+    assert rc == 5 and not (out / "tmj_findings.json").exists()
+    rc, _ = _cli(["review-apply", str(src), str(review), "--out", str(out)])
+    assert rc == 0 and (out / "audit-log.jsonl").read_text(encoding="utf-8").splitlines() == log   # nothing appended
+    assert _cli(["review-verify", str(out / "tmj_findings.json")])[0] == 0
+    assert (out / "tmj_flags.json").exists()
+    (out / "tmj_flags.json").unlink()                         # interrupted after the findings, before the flags
+    assert _cli(["review-apply", str(src), str(review), "--out", str(out)])[0] == 0 and (out / "tmj_flags.json").exists()
+    rc, err = _cli(["review-apply", str(src), str(review), "--out", str(out)])     # all written: a second application
+    assert rc == 5 and "already holds a review history" in err
+    # another review of the same findings is not «the same application»: refused, nothing written
+    from test_review import every_item
+    from test_review import review as full_review
+
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps(full_review(EXAMPLE, *every_item(EXAMPLE))), encoding="utf-8")
+    before = (out / "tmj_findings.json").read_bytes()
+    rc, err = _cli(["review-apply", str(src), str(other), "--out", str(out)])
+    assert rc == 5 and (out / "tmj_findings.json").read_bytes() == before
+    assert (out / "audit-log.jsonl").read_text(encoding="utf-8").splitlines() == log
+
+
+def _broken_spacing_cohort(src: Path) -> None:
+    """The SYNTHETIC two-patient DICOM cohort of test_datasets, one coronal series of each patient
+    with a pixel size of 0\\0 and of -0.5\\-0.5."""
+    import pydicom
+    from test_datasets import _dicom_cohort
+
+    _dicom_cohort(src)
+    for pid, series, value in (("SYNTH0001", "series_004", [0.0, 0.0]), ("SYNTH0002", "series_008", [-0.5, -0.5])):
+        for f in sorted((src / pid / series).glob("*.dcm")):
+            ds = pydicom.dcmread(f)
+            ds.PixelSpacing = value
+            ds.save_as(f, enforce_file_format=True)
+
+
+@pytest.mark.parametrize("convert", [False, pytest.param(True, marks=pytest.mark.skipif(
+    __import__("shutil").which("dcm2niix") is None, reason="dcm2niix not installed"))])
+def test_a_series_with_a_pixel_size_of_zero_or_below_is_excluded_by_name(tmp_path, convert):
+    """A-10: only a missing PixelSpacing excluded a series; one series of 0\\0 ended the whole
+    DICOM import (exit 7, nothing written) and a negative one was kept with the converter's
+    absolute value. Both are unknown: the series is excluded by name, the cohort imported."""
+    from test_datasets import _dicom_manifest
+
+    src = tmp_path / "src"
+    _broken_spacing_cohort(src)
+    res = import_dataset(_dicom_manifest(tmp_path), src, tmp_path / "out", convert=convert, **_prov(tmp_path, src))
+    assert {"reason": "pixel_spacing_unknown", "count": 2} in res.card["exclusions"]
+    assert res.card["counts"]["subjects"] == 2
+
+
+def test_a_matrix_in_the_tags_is_a_whole_number_or_a_mismatch():
+    """A-12: ReconMatrixPE «Infinity» in a tag JSON ended the import with an error, and 48.7
+    was truncated to 48 and matched. A count of pixels is a finite whole number, else the
+    tags do not vouch for the size."""
+    from test_decisions_1108 import _tags_case
+
+    tags, aff, shape, header = _tags_case()
+    d2n = {"Modality": "MR", "ImageType": ["ORIGINAL", "PRIMARY", "M", "ND", "MAGNITUDE"],
+           "ImageOrientationPatientDICOM": [round(v, 6) for v in tags["ImageOrientationPatient"]],
+           "SpacingBetweenSlices": 3.3, "ReconMatrixPE": 48, "PhaseEncodingAxis": "j"}     # the file has 48 along j
+    assert C.nifti_scale_from_tags({**d2n, "ReconMatrixPE": 48.0}, aff, shape, True, header)["trusted"]
+    for bad in (float("inf"), 48.7, "48.7", True):
+        assert C.nifti_scale_from_tags({**d2n, "ReconMatrixPE": bad}, aff, shape, True, header)["reasons"] == [
+            "recon_matrix_pe_mismatch"], bad
+    assert C.nifti_scale_from_tags({**tags, "Rows": 48.0}, aff, shape, True, header)["trusted"]
+    for bad in (float("inf"), 48.4):
+        assert C.nifti_scale_from_tags({**tags, "Rows": bad}, aff, shape, True, header)["reasons"] == [
+            "matrix_mismatch"], bad
+
+
+def test_a_declared_size_that_leaves_no_pixel_on_the_model_grid_is_refused(tmp_path):
+    """B-09: a declared 2D size of 0.004 mm on a 64 x 48 matrix wrote an image of 0 rows on the
+    0.4 mm model grid and kept it. Such an image is excluded by name."""
+    import yaml
+    from test_datasets import _image2d_cohort, _image2d_manifest
+
+    src = tmp_path / "src"
+    _image2d_cohort(src)                                                   # 64 x 48 PNGs
+    data = yaml.safe_load(_image2d_manifest(tmp_path, "tiny", access="dua").read_text())
+    data["orientation_2d"].update(pixel_spacing_mm=0.004, image_matrix=[64, 48])
+    res = import_dataset(_write_manifest(tmp_path, data), src, tmp_path / "out", **_prov(tmp_path, src))
+    assert res.card["counts"]["items_kept"] == 0
+    assert {"reason": "declared_pixel_size_gives_an_empty_image", "count": 12} in res.card["exclusions"]
+    assert not list((tmp_path / "out").rglob("*.nii.gz"))
+
+
+def test_a_size_within_1_percent_of_the_grid_is_on_it():
+    """A-12, B-09: 0.404 mm (exactly 1 % above 0.4 mm) was resampled although «within 1 %», the
+    binary rounding of 0.404 - 0.4 lying just above 0.004, and below 0.4 mm the 1 % was taken of
+    the smaller size. The register (assumption 35): within 1 % of 0.4 mm, so 0.396 to 0.404 mm."""
+    from tmjmri.datasets.sources import grid_raster
+
+    for size in (0.396, 0.4, 0.404):
+        assert grid_raster(64, 48, (size, size)) == (64, 48), size
+    assert grid_raster(64, 48, (0.405, 0.405)) == (65, 49)
+    assert grid_raster(64, 48, (0.395, 0.404)) == (63, 48)

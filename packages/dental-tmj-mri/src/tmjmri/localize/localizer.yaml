@@ -15,7 +15,7 @@ box_mm:
   value: [40.0, 50.0, 50.0]
   axes: [left_right, anterior_posterior, superior_inferior]
   status: approved
-  provisional: true
+  provisional: true   # the size, decided as «about» 50 x 50 x 40 mm - the axes are the clinician's (2026-11-05)
   source: >-
     Decision 2026-11-03, item 6: a box of about 50 x 50 x 40 mm per joint. The axes were not
     named; reading 40 mm as left-right (the condyle is narrower medio-laterally than the

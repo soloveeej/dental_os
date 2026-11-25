@@ -245,8 +245,9 @@ def cmd_review_apply(args) -> int:
     except (ReviewInvalid, ValueError) as exc:
         print(f"not applied: {exc}", file=sys.stderr)
         return 1
-    except OSError as exc:                               # the review file cannot be read (C-20)
-        print(f"not applied: a file cannot be read ({type(exc).__name__})", file=sys.stderr)
+    except OSError as exc:                               # a file cannot be read (C-20) or written (C-19)
+        print(f"not applied: a file cannot be read or written ({type(exc).__name__}); once the cause is fixed, run "
+              "the same command again - an application the audit log already holds is completed", file=sys.stderr)
         return 1
     except ReviewRefused as exc:
         print(f"not applied: {exc}", file=sys.stderr)
@@ -255,6 +256,9 @@ def cmd_review_apply(args) -> int:
         print(f"not applied: {exc}", file=sys.stderr)
         return 6
     print(f"review {done.status}; audit log {done.log} (head {done.head[:12]}…)")
+    if done.resumed:
+        print("the audit log already held this application (interrupted before its files were written): nothing "
+              "appended, its files written")
     if done.status == "rejected":
         print("the analysis is rejected: no report")
     for p in done.written:
@@ -265,7 +269,9 @@ def cmd_review_apply(args) -> int:
 
 
 def cmd_review_verify(args) -> int:
-    """Stage R, part 2 (ADR-0022): check the audit log against the reviewed findings."""
+    """Stage R, part 2 (ADR-0022): check the audit log against the reviewed findings, and their
+    stored report text against the text they give."""
+    from .report import GlossaryGap, load_glossary, stale_report_text
     from .report.review import ReviewRefused, read_audit_log, verify_review
 
     doc, code = _read_findings(args.findings)
@@ -275,11 +281,21 @@ def cmd_review_verify(args) -> int:
     log = Path(args.log) if args.log else Path(args.findings).parent / (audit["log"] if audit else "audit-log.jsonl")
     try:
         head = verify_review(doc, log)
+        stale = stale_report_text(doc)
     except ReviewRefused as exc:
         print(f"not verified: {exc}", file=sys.stderr)
         return 5
     except (OSError, UnicodeDecodeError) as exc:       # a folder or a file that is not text (C-20)
         print(f"not verified: the audit log cannot be read ({type(exc).__name__})", file=sys.stderr)
+        return 5
+    except GlossaryGap as exc:
+        print(f"not verified: {exc}", file=sys.stderr)
+        return 6
+    if stale:
+        # the digest leaves the text out (C-09): a text that says something else is caught here
+        print(f"not verified: the stored report_text ({', '.join(stale)}) is not the text these findings give with "
+              f"glossary {load_glossary().version} - edited by hand, or written with another glossary: write it "
+              "again with tmjmri report", file=sys.stderr)
         return 5
     print(f"audit log intact: {len(read_audit_log(log).lines)} entries, ends with these findings (head {head[:12]}…)")
     return 0
@@ -671,7 +687,14 @@ def main(argv: list[str] | None = None) -> int:
     d.set_defaults(func=cmd_localize_define)
 
     args = p.parse_args(argv)
-    return int(args.func(args) or 0)
+    try:
+        return int(args.func(args) or 0)
+    except ImportError as exc:
+        # an installation problem, not a result: no traceback, its own code (review of
+        # 2026-11-18, D-12; the code dcm2niix already had for convert)
+        print(f"tmjmri {args.command}: a library it needs is not installed ({exc.name or 'unknown'}): install the "
+              "package with its dependencies", file=sys.stderr)
+        return 3
 
 
 if __name__ == "__main__":  # pragma: no cover

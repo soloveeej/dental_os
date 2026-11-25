@@ -29,7 +29,7 @@ the tests named as hints and, when they pass, the whole suite. The first failing
 the journal. Exit 0 only when every chosen break that is not marked `open` is caught and every
 `open` one is still not caught.
 
-The whole set takes about 30 minutes on two cores (406 breaks, 2026-11-18); the breaks of one
+The whole set takes about 30 minutes on two cores (406 breaks, 2026-11-18; 504 since 2026-11-25); the breaks of one
 changed file take minutes.
 
 ## Rules
