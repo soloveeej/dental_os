@@ -1009,11 +1009,13 @@ def test_review_p1_02_markers_come_back_on_the_right_side(cfg, typical):
 
 
 def test_review_p1_03_the_population_band_and_its_edges(config_copy):
-    """Поломки P1-03i, P1-03j: межа [12, 12] — не діапазон; [0, 12] — чинна (від народження)."""
+    """Поломки P1-03i, P1-03j: межа [12, 12] — не діапазон; [0, 12] — чинна (від народження).  Межа без рішення —
+    з позначкою verify (огляд P2-03, № 6: числа набору поза нормами — з позначкою чи джерелом)."""
     from dentalceph.config import check_config, load_config
 
     for band, bad in (([12.0, 12.0], True), ([0.0, 12.0], False), ([0.0, None], False), ([-1.0, 12.0], True)):
-        config_copy.edit("norms/riedel1952_mixed.yaml", lambda d, b=band: d.update(population_age_years=b))
+        config_copy.edit("norms/riedel1952_mixed.yaml", lambda d, b=band: d.update(
+            population_age_years=b, unconfirmed={"population_age_years": "verify"}))
         probs = [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if "population_age_years" in p_]
         assert bool(probs) == bad, (band, probs)
 
@@ -1173,7 +1175,7 @@ def test_p2_03_every_number_of_the_shipped_configs_has_a_mark_or_a_source(cfg):
     ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg=[{"cite": "X 2000", "doi": "doi:10.1/x",
                                                                           "where": "с. 5"}]), "doi — 10.xxxx"),
     ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg=[{"cite": "X 2000", "pmid": "PMID 1",
-                                                                          "where": "с. 5"}]), "pmid — ціле число"),
+                                                                          "where": "с. 5"}]), "pmid — додатне ціле число"),
     ("geometry.yaml", lambda g: g["sources"].update(no_such_key={"decision": "А1"}),
      "sources.no_such_key — такого параметра немає"),
     # the register itself
@@ -1203,12 +1205,12 @@ def test_p2_03_a_mark_a_decision_or_an_article_with_its_place_is_enough(config_c
         return check_config(load_config(config_copy.root, check=False))
 
     config_copy.edit("geometry.yaml", lambda g: g["ar_shift"].update(new_rule={"a_mm": 0.3, "b": [1, 2]}))
-    assert [p_ for p_ in problems() if "new_rule" in p_] == [
-        "geometry.yaml: ar_shift.new_rule.a_mm — число без джерела: запис у unconfirmed (verify), рішення лікаря з "
-        "ідентифікатором (sources: {decision: …}, configs/decisions.yaml) чи стаття з PMID або DOI і місцем у ній "
-        "(sources: {cite, pmid, doi, where}) — аудит 17.11, P2-03",
-        "geometry.yaml: ar_shift.new_rule.b — число без джерела: запис у unconfirmed (verify), рішення лікаря з "
-        "ідентифікатором (sources: {decision: …}, configs/decisions.yaml) чи стаття з PMID або DOI і місцем у ній "
+    # огляд P2-03, № 13: each number named, the explanation once
+    assert [p_ for p_ in problems() if "без джерела" in p_] == [
+        "geometry.yaml: ar_shift.new_rule.a_mm — число без джерела",
+        "geometry.yaml: ar_shift.new_rule.b — число без джерела",
+        "geometry.yaml: числу без джерела — запис у unconfirmed (verify), рішення лікаря, що його встановило "
+        "(sources: {decision: …}; sets у configs/decisions.yaml), чи стаття з PMID або DOI і місцем у ній "
         "(sources: {cite, pmid, doi, where}) — аудит 17.11, P2-03"]
     assert main(["--config", str(config_copy.root), "check-config"]) != 0
     assert "ar_shift.new_rule.a_mm — число без джерела" in capsys.readouterr().out
@@ -1289,21 +1291,22 @@ def test_p2_03_point_sigma_written_into_the_configuration_is_unconfirmed(config_
 @pytest.mark.parametrize("extra, ok", [
     ({}, False),                                                    # no decision
     ({"decided": "18.11.2026"}, False),                             # not a date РРРР-ММ-ДД
-    ({"decided": "2026-11-18"}, True),
+    ({"decided": "2026-11-18"}, False),                             # огляд, № 4: the decision itself is required …
     ({"decided": "2026-11-18", "decision": "Г99"}, False),          # an id the register does not have
-    ({"decided": "2026-11-18", "decision": "Б6"}, True),            # (only that the id is in the register is checked)
+    ({"decided": "2026-11-18", "decision": "Б6"}, False),           # … and it must name this rule (Б6 is the rotation)
+    ({"decided": "2026-11-18", "decision": "Г1"}, False),           # an open question is not a decision
     ({"enabled": "так", "decided": "2026-11-18"}, False),           # not true / false, even with a decision
 ])
 def test_p2_11_the_sagittal_class_is_enabled_only_with_the_decision(config_copy, extra, ok):
     """Правило, яке код уміє рахувати, але чиї структура й числа — рішення лікаря (Г1), вмикається лише з датою цього
-    рішення; ідентифікатор, якщо названо, має бути в реєстрі."""
+    рішення й самим рішенням: чинним у реєстрі й таким, що називає це правило (огляд P2-11, № 4)."""
     from dentalceph.config import check_config, load_config
 
     config_copy.edit("rules/interpretation.yaml", lambda d: d["sagittal_class"].update({"enabled": True, **extra}))
     probs = [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if "sagittal_class" in p_]
     assert (probs == []) == ok, probs
     if not ok and "enabled" not in extra:
-        assert any("рішенням лікаря" in p_ or "немає в configs/decisions.yaml" in p_ for p_ in probs)
+        assert any(s_ in p_ for s_ in ("рішенням лікаря", "немає в configs/decisions.yaml", "не називає") for p_ in probs)
 
 
 @pytest.mark.parametrize("edit, ok", [
@@ -1558,3 +1561,280 @@ def test_p2_09_every_review_is_a_file():
     for f_ in files:
         text = (REVIEWS / f_).read_text(encoding="utf-8")
         assert "Знахідки" in text and "Навмисні поломки" in text, f_
+
+
+# ---------------------------------------------------------------------------------------------------- огляд P2-08, P2-03, P2-11
+# Незалежний огляд комітів P2-08, P2-03 і P2-11 (docs/reviews/audit_17_11_p2_08_p2_03_p2_11.md): серйозних знахідок
+# немає, 3 середні й 13 дрібних; з 53 навмисних поломок тести ловили 33.  № 2 і № 7 закрито реєстром P2-09; тут —
+# решта, кожна з тестом.
+
+def _move_open_to_decisions(qid, **entry):
+    """A copy of the register in which the open question ``qid`` has been decided (what a test of the path needs)."""
+    def fn(d):
+        d["open"].pop(qid)
+        d["decisions"][qid] = {"date": "2026-11-25", "status": "in_force", "summary_uk": "тестове рішення", **entry}
+    return fn
+
+
+def test_review_n1_an_article_without_the_number_is_not_its_source(cfg, config_copy):
+    """№ 1: Pancherz і Gökbuget 1996 зсуву олив 2,3 і −10,3 мм не містить — where: null (статтю названо, числа в ній не
+    знайдено), тож без запису в unconfirmed число — без джерела, а не «зі статтею»."""
+    from dentalceph.config import check_config, load_config
+
+    ref = cfg.geometry["sources"]["central_ray.offset_mm"][0]
+    assert ref["pmid"] == 8921658 and ref["where"] is None and "Choi 2015" in ref["note_uk"]
+    config_copy.edit("geometry.yaml", lambda g: g["unconfirmed"].pop("central_ray.offset_mm"))
+    assert "geometry.yaml: central_ray.offset_mm — число без джерела" in check_config(
+        load_config(config_copy.root, check=False))
+
+
+@pytest.mark.parametrize("edit, needle", [
+    ({"confirm_by_clinician": False}, "z_status — лише з рішенням лікаря: decided"),
+    ({"confirm_by_clinician": False, "decided": "2026-11-25"}, "z_status — лише з рішенням лікаря: decision"),
+    ({"confirm_by_clinician": False, "decided": "2026-11-25", "decision": "Б6"},
+     "рішення Б6 у реєстрі не встановлює rules/interpretation.yaml:z_status.normal_within"),
+    ({"confirm_by_clinician": False, "decided": "2026-11-25", "decision": "В5"}, "рішення 'В5' немає в configs/decisions.yaml"),
+    ({"confirm_by_clinician": "ні"}, "z_status.confirm_by_clinician — true / false"),
+    ({"confirmed_by": "лікар"}, "z_status — зайвий ключ 'confirmed_by'"),
+])
+def test_review_n3_the_z_threshold_is_confirmed_only_by_a_decision(config_copy, typical, edit, needle):
+    """№ 3: поріг |z| ≤ 2 «підтверджувався» самим конфігом (confirm_by_clinician: false) — без рішення лікаря.  Тепер
+    лише з датою й рішенням з реєстру, що встановило поріг (В5 відкрите — до того confirm_by_clinician); measure з
+    конфігом, завантаженим без перевірки, поріг теж не підтверджує."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("rules/interpretation.yaml", lambda r: r["z_status"].update(edit))
+    c_ = load_config(config_copy.root, check=False)
+    assert any(needle in p_ for p_ in check_config(c_)), check_config(c_)
+    if edit.get("confirm_by_clinician") is False:
+        out = measure_case(tracing_to_input(typical, sex="M", age_years=30), c_)
+        assert out["interpretation"]["z_threshold_confirmed"] is False and "z_status.normal_within" in _assumed(out)
+
+
+def test_review_n3_a_decision_that_set_the_threshold_confirms_it(config_copy, typical):
+    """Шлях, яким поріг підтверджується: рішення в реєстрі (тут — тестове В5) встановлює z_status.normal_within, у
+    правилі — його дата й ідентифікатор."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("decisions.yaml", _move_open_to_decisions(
+        "В5", sets={"rules/interpretation.yaml:z_status.normal_within": 2.0}))
+    config_copy.edit("rules/interpretation.yaml", lambda r: r["z_status"].update(
+        confirm_by_clinician=False, decided="2026-11-25", decision="В5"))
+    c_ = load_config(config_copy.root)
+    assert check_config(c_) == []
+    out = measure_case(tracing_to_input(typical, sex="M", age_years=30), c_)
+    assert out["interpretation"]["z_threshold_confirmed"] is True and "z_status.normal_within" not in _assumed(out)
+
+
+@pytest.mark.parametrize("decided, ok", [
+    ("2026-11-25", True),
+    (__import__("datetime").date(2026, 11, 25), True),               # № 4: a YAML date written without quotes
+    ("2026-11-25T10:00", False), ("2026-99-99", False), ("2026-11-25\n", False), (None, False),
+])
+def test_review_n4_the_class_rule_with_its_decision(config_copy, typical, decided, ok):
+    """№ 4: правило класу — лише з датою (справжній день; YAML-дата без лапок теж) і рішенням з реєстру, що називає
+    правило; зайвий ключ (decison) — помилка, а не мовчання."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("decisions.yaml", _move_open_to_decisions("Г1", keys=["rules/interpretation.yaml:sagittal_class"]))
+    extra = {"decision": "Г1"} if decided is None else {"decided": decided, "decision": "Г1"}
+    config_copy.edit("rules/interpretation.yaml", lambda r: r["sagittal_class"].update(enabled=True, **extra))
+    probs = [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if "sagittal_class" in p_]
+    assert (probs == []) == ok, probs
+    config_copy.edit("rules/interpretation.yaml", lambda r: r["sagittal_class"].update(decison="Г99"))
+    assert any("sagittal_class — зайвий ключ 'decison'" in p_
+               for p_ in check_config(load_config(config_copy.root, check=False)))
+
+
+def test_review_n11_measure_does_not_apply_an_undecided_class_rule(config_copy, typical):
+    """№ 11: конфіг, завантажений без перевірки (check=False), з правилом класу без рішення — measure правила не
+    рахує й каже чому; з рішенням — рахує."""
+    from dentalceph.config import load_config
+
+    doc = tracing_to_input(typical, sex="M", age_years=30)
+    config_copy.edit("rules/interpretation.yaml", lambda r: r["sagittal_class"].update(enabled=True))
+    rule = measure_case(doc, load_config(config_copy.root, check=False))["interpretation"]["rules"]["sagittal_class"]
+    assert rule["enabled"] is False and rule["result"] is None and "без рішення лікаря" in rule["note_uk"]
+    config_copy.edit("decisions.yaml", _move_open_to_decisions("Г1", keys=["rules/interpretation.yaml:sagittal_class"]))
+    config_copy.edit("rules/interpretation.yaml", lambda r: r["sagittal_class"].update(decided="2026-11-25", decision="Г1"))
+    rule = measure_case(doc, load_config(config_copy.root))["interpretation"]["rules"]["sagittal_class"]
+    assert rule["enabled"] is True and rule["result"] is not None
+
+
+@pytest.mark.parametrize("rel, edit, needle", [
+    ("uncertainty.yaml", lambda u: u.update(sigma_mm=0.5), "uncertainty.yaml: sigma_mm — {default, per_landmark, source}"),
+    ("uncertainty.yaml", lambda u: u["sigma_mm"].update(per_landmark=[0.5], source="тест"),
+     "uncertainty.yaml: sigma_mm.per_landmark — точка → σ"),
+    ("decisions.yaml", lambda d: d.update(decisions=["А1"]), "decisions.yaml: decisions — ідентифікатор → запис"),
+])
+def test_review_n5_wrong_types_give_a_message_not_a_traceback(config_copy, rel, edit, needle):
+    """№ 5: sigma_mm числом, per_landmark списком, decisions списком — повідомлення check-config, а не AttributeError."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit(rel, edit, follow=False)
+    assert any(needle in p_ for p_ in check_config(load_config(config_copy.root, check=False)))
+
+
+@pytest.mark.parametrize("edit, needle", [
+    (lambda d: d["sources"].pop("population_age_years"), "norms/classic.yaml: population_age_years — число без джерела"),
+    (lambda d: d["unconfirmed"].pop("policy.assume_magnification"),
+     "norms/classic.yaml: policy.assume_magnification — число без джерела"),
+    (lambda d: d.update(population_age_years=[16.0, None]),
+     "decisions.yaml: РЛ-1: norms/classic.yaml:population_age_years = [16.0, None] у конфігурації"),
+])
+def test_review_n6_numbers_of_a_norm_set_outside_its_norms(config_copy, edit, needle):
+    """№ 6: числа набору норм поза нормами (вік популяції — РЛ-1, припущене збільшення — verify) мають позначку чи
+    джерело, як у geometry.yaml; змінений вік популяції — не те, що вирішив лікар."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("norms/classic.yaml", edit, follow=False)
+    assert any(needle in p_ for p_ in check_config(load_config(config_copy.root, check=False)))
+
+
+def test_review_n7_the_number_of_draws_is_marked_as_technical(cfg, typical):
+    """№ 7: ТЗ-7 вимагає ≥ 500 вибірок, не 1000 — samples: verify (технічне) і в блоці assumptions, коли Монте-Карло
+    рахувався з числом конфігурації; з числом, заданим явно, чи без Монте-Карло — ні.  Зміст ТЗ-7 — дослівно."""
+    doc = tracing_to_input(typical, sex="M", age_years=30)
+    assert cfg.uncertainty["unconfirmed"]["samples"] == "verify" and "samples" not in cfg.uncertainty["sources"]
+    assert "з валідації, ≥ 500 вибірок" in cfg.decisions["ТЗ-7"]["summary_uk"]
+    assert "samples" in _assumed(measure_case(doc, cfg, sigma_mm=0.5))
+    assert "samples" not in _assumed(measure_case(doc, cfg, sigma_mm=0.5, samples=600))
+    assert "samples" not in _assumed(measure_case(doc, cfg))
+
+
+@pytest.mark.parametrize("edit, needle", [
+    (lambda g: g.update(x_text="0.3"), "geometry.yaml: x_text — число без джерела"),           # № 10: text that reads
+    (lambda g: g.update(x_exp="1e-6"), "geometry.yaml: x_exp — число без джерела"),            # as a number
+    (lambda g: g.update(x_deep=[[{"a": 1.5}]]), "geometry.yaml: x_deep — число без джерела"),  # a mapping in nested lists
+    (lambda g: g.update(x_rows=[{"a": 1.5}]), "geometry.yaml: x_rows.a — число без джерела"),  # M02: a mapping in a list
+    (lambda g: g["ar_shift"].update(version=3), "geometry.yaml: ar_shift.version — число без джерела"),   # M03
+    (lambda g: g.update(x_pairs=[[3, 1], [5, 2]]), "geometry.yaml: x_pairs — число без джерела"),        # M04
+    (lambda g: g.update({"rotation_flags_deg.extra": 7}), "ключ 'rotation_flags_deg.extra' з крапкою"),
+])
+def test_review_n10_numbers_in_text_nested_lists_and_dotted_keys(config_copy, edit, needle):
+    """№ 10 і № 16: число рядком (PyYAML читає 1e-6 як текст), у словнику всередині списку списків, у словнику в
+    списку, у вкладених списках, під вкладеним ключем version; ключ з крапкою (успадкував би джерело ключа вище)."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("geometry.yaml", edit)
+    assert any(needle in p_ for p_ in check_config(load_config(config_copy.root, check=False)))
+
+
+def test_review_n10_a_switch_is_not_a_number(config_copy):
+    """true / false — перемикачі, не числа: джерела не потребують (рішення про них — у реєстрі, keys)."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("geometry.yaml", lambda g: g.update(x_flag=True))
+    assert [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if "x_flag" in p_] == []
+
+
+@pytest.mark.parametrize("ref, needle", [
+    ({"cite": "X 2000", "pmid": True, "where": "с. 5"}, "pmid — додатне ціле число"),          # M10
+    ({"cite": "X 2000", "pmid": 0, "where": "с. 5"}, "pmid — додатне ціле число"),             # M11
+    ({"pmid": 123, "where": "с. 5"}, "cite — автори, рік, видання"),                           # M12
+    ({"cite": "X 2000", "pmid": 123, "where": "с. 5", "page": 5}, "зайвий ключ 'page'"),        # M13
+    ({"decision": "А1", "cite": "X 2000"}, "зайвий ключ 'cite' (рішення — decision і note_uk)"),  # M14
+    ({"cite": "X 2000", "pmid": 123, "where": "  "}, "where — сторінка, таблиця чи «анотація»"),  # M15
+])
+def test_review_n16_every_part_of_a_reference_is_checked(config_copy, ref, needle):
+    """№ 16: поломки, яких тести не ловили, — PMID true чи 0, стаття без cite, зайвий ключ статті, ключі статті поруч з
+    рішенням, порожнє місце в статті."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg=[ref]))
+    assert any(needle in p_ for p_ in check_config(load_config(config_copy.root, check=False)))
+
+
+def test_review_n16_a_reference_only_norm_with_a_source_still_needs_its_place(config_copy):
+    """№ 16 (M31): no_z звільняє від ref лише довідку без джерела (source: null); норма з джерелом без verify — як
+    будь-яка інша, з ref."""
+    from dentalceph.config import check_config, load_config
+
+    def fn(d):
+        n_ = d["norms"]["SN_PP"]
+        n_.update(source="X 2000")
+    config_copy.edit("norms/classic.yaml", fn)
+    assert any("SN_PP: норма без verify — потрібне ref" in p_
+               for p_ in check_config(load_config(config_copy.root, check=False)))
+
+
+def test_review_n16_point_sigma_of_the_configuration_where_it_took_part(config_copy, typical):
+    """№ 16 (M50, M51): σ з конфігурації — у блоці assumptions лише коли брала участь: не тоді, коли кожна точка має
+    свою коваріацію (cov_px), і тоді, коли σ задано лише для Ar (Монте-Карло тоді не рахується — інтервалів немає)."""
+    from dentalceph.config import load_config
+
+    doc = tracing_to_input(typical, sex="M", age_years=30)
+    config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(default=0.5, source="тест"))
+    cfg2 = load_config(config_copy.root)
+    with_cov = copy.deepcopy(doc)
+    for lm_ in with_cov["landmarks"].values():
+        if lm_.get("px") is not None:
+            lm_["cov_px"] = [[4.0, 0.0], [0.0, 4.0]]
+    out = measure_case(with_cov, cfg2)
+    assert "config" not in out["uncertainty"]["sigma_sources"] and "sigma_mm" not in _assumed(out)
+    config_copy.edit("uncertainty.yaml", lambda d: d["sigma_mm"].update(default=None, per_landmark={"Ar": 0.4}))
+    assert "sigma_mm" in _assumed(measure_case(doc, load_config(config_copy.root)))
+
+
+def test_review_n14_an_article_without_the_norm_is_not_shown_as_a_confirmation(cfg):
+    """№ 14: у docs/measurements.md PMID статті, де норми не знайдено (where: null), названо так, а не як джерело."""
+    from dentalceph.docs_gen import measurements_md
+
+    text = measurements_md(cfg)
+    sna = next(l_ for l_ in text.splitlines() if l_.startswith("| SNA |"))
+    wits = next(l_ for l_ in text.splitlines() if l_.startswith("| Wits |"))
+    assert "PMID 1066054 — числа норми там не знайдено" in sna
+    assert "PMID 1054214," in wits and "PMID 1054214 —" not in wits      # the abstract holds the means of Wits
+
+
+def test_review_n8_n15_the_written_limits_say_what_the_sources_say():
+    """№ 8: до 18 років зсув олив змінюється з ростом (а не «інший»); № 15: SD іклів у Sanders менші за молярні, крім
+    верхнього ікла до осьової площини (0,96 проти 0,90 мм, табл. 3)."""
+    geo_text = (CONFIGS / "geometry.yaml").read_text(encoding="utf-8")
+    assert "зсув інший" not in geo_text and "зсув змінюється з ростом" in geo_text
+    assert "0,96 проти 0,90" in geo_text and "0,96 проти 0,90" in _item(ASSUMPTIONS_MD.read_text(encoding="utf-8"), 30)
+
+
+@pytest.mark.parametrize("rel, edit, needle", [
+    ("geometry.yaml", lambda g: g.update(sources="А1"), "geometry.yaml: sources — ключ → посилання чи список посилань"),
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg=[]), "sources.rotation_flags_deg — порожній список"),
+    ("geometry.yaml", lambda g: g["sources"].update({"unconfirmed.asymmetry_sd_mm": {"decision": "А1"}}),
+     "sources.unconfirmed.asymmetry_sd_mm — такого параметра немає"),
+    ("norms/classic.yaml", lambda d: d["norms"]["SNA"].update(ref="Jacobson 1976"), "SNA: ref — непорожній список посилань"),
+])
+def test_review_n16_a_malformed_source_is_named(config_copy, rel, edit, needle):
+    """№ 16 (M24, M21, M20, M33): sources не словником, порожній список, джерело для version / unconfirmed / sources,
+    ref не списком — check-config каже, що саме не так (а не лише «число без джерела»)."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit(rel, edit, follow=False)
+    assert any(needle in p_ for p_ in check_config(load_config(config_copy.root, check=False)))
+
+
+def test_review_n16_a_good_reference_counts_whatever_comes_after_it(config_copy):
+    """№ 16 (M32): норму тримає будь-яке добре посилання в ref, а не лише останнє (статтю, де норми немає, можна
+    назвати поруч)."""
+    from dentalceph.config import check_config, load_config
+
+    def fn(d):
+        n_ = d["norms"]["SNA"]
+        n_.pop("verify")
+        n_["ref"] = [{"cite": "Jacobson A. 1976", "pmid": 1066054, "where": "с. 181, табл. 1"},
+                     {"cite": "Jacobson A. 1975", "pmid": 1054214, "where": None}]
+    config_copy.edit("norms/classic.yaml", fn)
+    assert [p_ for p_ in check_config(load_config(config_copy.root, check=False)) if ".SNA" in p_] == []
+
+
+def test_review_n16_the_class_switch_is_a_switch_even_with_a_decision(config_copy):
+    """№ 16 (M34, M38): enabled — лише true / false, навіть коли рішення є; без ключа enabled правило вимкнене, а не
+    помилкове."""
+    from dentalceph.config import check_config, load_config
+
+    config_copy.edit("decisions.yaml", _move_open_to_decisions("Г1", keys=["rules/interpretation.yaml:sagittal_class"]))
+    config_copy.edit("rules/interpretation.yaml", lambda r: r["sagittal_class"].update(
+        enabled="так", decided="2026-11-25", decision="Г1"))
+    assert "rules/interpretation.yaml: sagittal_class.enabled — true / false" in check_config(
+        load_config(config_copy.root, check=False))
+    config_copy.edit("rules/interpretation.yaml", lambda r: [r["sagittal_class"].pop(k_) for k_ in
+                                                             ("enabled", "decided", "decision")])
+    assert [p_ for p_ in check_config(load_config(config_copy.root)) if "sagittal_class" in p_] == []

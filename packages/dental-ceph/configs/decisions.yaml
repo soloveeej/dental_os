@@ -1113,11 +1113,13 @@ open:
   В5:
     where_uk: план, «Відкриті питання», В
     question_uk: пороги z для статусів «норма / ↑ / ↓»
-    interim_uk: '|z| ≤ 2 — норма, тимчасово з прикладу лікаря у В1; confirm_by_clinician'
+    interim_uk: '|z| ≤ 2 — норма, тимчасово з прикладу лікаря у В1; confirm_by_clinician — зняти лише з датою й рішенням,
+      що встановлює поріг (огляд P2-03 / P2-11, № 3)'
     keys:
     - rules/interpretation.yaml:z_status
     tests:
     - test_norms.py::test_threshold_is_marked_unconfirmed
+    - test_audit_17_11.py::test_review_n3_the_z_threshold_is_confirmed_only_by_a_decision
   В6:
     where_uk: план, «Відкриті питання», В
     question_uk: 'українські популяційні норми: джерело, n, стать, вік, апарат і збільшення — у якому вигляді?'
@@ -1156,13 +1158,15 @@ open:
   Г1:
     where_uk: план, «Відкриті питання», Г
     question_uk: структура правил з розділу «Інтерпретація» (клас за ANB + Wits, тип за 4 показниками) — підходить?
-    interim_uk: правила вимкнено; увімкнути — лише з датою рішення лікаря (аудит 17.11, P2-11)
+    interim_uk: правила вимкнено; увімкнути — лише з датою й рішенням лікаря в реєстрі, що називає правило (аудит 17.11,
+      P2-11; огляд, № 4)
     keys:
     - rules/interpretation.yaml:sagittal_class.enabled
     - rules/interpretation.yaml:vertical_type.enabled
     tests:
     - test_config.py::test_clinical_rules_disabled_until_confirmed
     - test_audit_17_11.py::test_p2_11_the_sagittal_class_is_enabled_only_with_the_decision
+    - test_audit_17_11.py::test_review_n4_the_class_rule_with_its_decision
   Г2:
     where_uk: план, «Відкриті питання», Г
     question_uk: 'числа для правила L1: IMPA > [X]°, «вузький симфіз» < [X] мм на рівні верхівки L1, товщина кістки з dental-ct

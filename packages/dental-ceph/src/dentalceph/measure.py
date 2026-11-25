@@ -1651,7 +1651,11 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
     # ------------------------------------------------------------------ measurement blocks
     zcfg = cfg.interpretation.get("z_status") or {}
     thr = zcfg.get("normal_within")
-    thr_confirmed = not zcfg.get("confirm_by_clinician", True)
+    # огляд P2-03 / P2-11, № 3: the threshold is confirmed only by the doctor's decision in the register (the
+    # configuration alone, loaded without its check, does not confirm it)
+    from .config import z_threshold_confirmed
+
+    thr_confirmed = z_threshold_confirmed(cfg)
     policy = cfg.norm_sets[norm_set].get("policy") or {}
     fop_moved = (g.get("fop_line") or [None, None])[1]
     status_of: dict[str, str] = {}
@@ -2321,6 +2325,8 @@ def _versions(cfg, doc, report, norm_set) -> dict:
 
 
 def _interpretation(cfg, meas_out, thr, thr_confirmed):
+    from .config import class_rule_decided
+
     rules = cfg.interpretation
     out = {"z_threshold": thr, "z_threshold_confirmed": thr_confirmed, "rules": {}}
     for name in ("sagittal_class", "vertical_type", "incisors"):
@@ -2328,6 +2334,11 @@ def _interpretation(cfg, meas_out, thr, thr_confirmed):
         res = {"enabled": bool(r.get("enabled")), "result": None}
         if not r.get("enabled"):
             res["note_uk"] = "Правило вимкнене до затвердження лікарем"
+        elif name == "sagittal_class" and not class_rule_decided(cfg):
+            # огляд P2-03 / P2-11, № 11: switched on without the doctor's decision in the register (a configuration
+            # loaded without its check) — not evaluated
+            res["enabled"] = False
+            res["note_uk"] = "Правило ввімкнене без рішення лікаря в реєстрі — не рахується"
         elif name == "sagittal_class":
             res["result"] = _sagittal_class(r, meas_out)
         out["rules"][name] = res

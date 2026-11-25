@@ -163,6 +163,7 @@ class Config:
     unnumbered_decisions: list = field(default_factory=list)  # P2-09: rows of the table of 30.10 without a number
     open_questions: dict = field(default_factory=dict)        # P2-09: id → open question (what acts now)
     register_version: str | None = None
+    register_raw: dict = field(default_factory=dict)           # the register as read (check_config checks its shape)
 
     @property
     def point_codes(self) -> set[str]:
@@ -277,6 +278,11 @@ def _toposort(measurements: dict) -> dict:
     return {m: measurements[m] for m in order}
 
 
+def _typed(v, typ):
+    """A part of the register of the right type, or an empty one (check_config names the wrong type)."""
+    return v if isinstance(v, typ) else typ()
+
+
 def load_config(root: str | Path | None = None, check: bool = True) -> Config:
     root = Path(root) if root else default_config_dir()
     if not (root / "landmarks.yaml").is_file():
@@ -329,10 +335,11 @@ def load_config(root: str | Path | None = None, check: bool = True) -> Config:
         hash=digest,
         versions=versions,
         norm_files=norm_files,
-        decisions=reg.get("decisions") or {},
-        unnumbered_decisions=reg.get("unnumbered") or [],
-        open_questions=reg.get("open") or {},
+        decisions=_typed(reg.get("decisions"), dict),
+        unnumbered_decisions=_typed(reg.get("unnumbered"), list),
+        open_questions=_typed(reg.get("open"), dict),
         register_version=reg.get("version"),
+        register_raw=reg,
     )
     if check:
         problems = check_config(cfg)
@@ -560,6 +567,11 @@ def check_config(cfg: Config) -> list[str]:
         if ns.get("default") and band is None:
             problems.append(f"norms/{set_name}: набір за замовчуванням має назвати вік своєї популяції — "
                             "population_age_years: [від, до] (для дорослих — [18, null])")
+        # огляд P2-03, № 6: the numbers of the set outside its norms (the age of the population, the assumed
+        # magnification) — a mark or a source, as in geometry.yaml
+        top, wf = {k: v for k, v in ns.items() if k != "norms"}, cfg.norm_files.get(set_name, f"norms/{set_name}.yaml")
+        problems += _check_unconfirmed(wf, top)
+        problems += check_sources(wf, top, cfg.decisions)
         pol = (ns.get("policy") or {}).get("linear_unknown_magnification", "no_z")
         if pol not in ("no_z", "assume"):
             problems.append(f"norms/{set_name}: policy.linear_unknown_magnification — no_z або assume")
@@ -660,7 +672,14 @@ def check_config(cfg: Config) -> list[str]:
     u = cfg.uncertainty
     if not (_is_num(u.get("samples")) and _is_num(u.get("min_samples")) and u["samples"] >= u["min_samples"] >= 100):
         problems.append("uncertainty.yaml: samples ≥ min_samples ≥ 100")
-    sig = (u.get("sigma_mm") or {})
+    sig = u.get("sigma_mm") or {}
+    if not isinstance(sig, dict):                    # огляд P2-03, № 5: a message, not a traceback
+        problems.append("uncertainty.yaml: sigma_mm — {default, per_landmark, source}, маємо "
+                        f"{type(sig).__name__} {sig!r}")
+        sig = {}
+    if not isinstance(sig.get("per_landmark") or {}, dict):
+        problems.append("uncertainty.yaml: sigma_mm.per_landmark — точка → σ")
+        sig = {**sig, "per_landmark": {}}
     if sig.get("default") is not None and not (_is_num(sig["default"]) and sig["default"] > 0):
         problems.append("uncertainty.yaml: sigma_mm.default — додатне число або null")
     # аудит 17.11, P2-11: σ of the points switches the intervals on — only with where the numbers come from
@@ -732,14 +751,24 @@ def config_path(d: dict, dotted: str):
     return cur
 
 
+NUMBER_TEXT_RE = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+
+
+def _numberlike(v) -> bool:
+    """A number, or text that reads as one («0.3», «1e-6» — PyYAML 1.1 reads 1e-6 without a dot as text): огляд P2-03,
+    № 10.  true / false are switches, not numbers."""
+    return _is_num(v) or (isinstance(v, str) and NUMBER_TEXT_RE.fullmatch(v.strip()) is not None)
+
+
 def numeric_keys(d: dict, prefix: str = ""):
-    """Аудит 17.11, P2-03: the dotted key of every number of a config — a number, or a list holding numbers (one key
-    for the whole list) — outside version, unconfirmed and sources."""
+    """Аудит 17.11, P2-03: the dotted key of every number of a config — a number (or text that reads as one), or a
+    list holding numbers at any depth, in lists or mappings inside it (one key for the whole list) — outside the
+    top-level version, unconfirmed and sources."""
     for k, v in d.items():
         if not prefix and k in _SOURCE_SKIP:
             continue
         key = f"{prefix}.{k}" if prefix else str(k)
-        if _is_num(v):
+        if _numberlike(v):
             yield key
         elif isinstance(v, dict):
             yield from numeric_keys(v, key)
@@ -752,7 +781,22 @@ def numeric_keys(d: dict, prefix: str = ""):
 
 
 def _holds_number(v) -> bool:
-    return _is_num(v) or (isinstance(v, list) and any(_holds_number(x) for x in v))
+    if isinstance(v, dict):
+        return any(_holds_number(x) for x in v.values())
+    return _numberlike(v) or (isinstance(v, list) and any(_holds_number(x) for x in v))
+
+
+def dotted_keys(d: dict, prefix: str = ""):
+    """Keys with a dot outside the top-level unconfirmed and sources (whose keys are dotted paths): «a.b: 7» next to
+    «a: {b: …}» would take the source of «a»."""
+    for k, v in d.items():
+        if not prefix and k in _SOURCE_SKIP:
+            continue
+        key = f"{prefix}.{k}" if prefix else str(k)
+        if "." in str(k):
+            yield key
+        if isinstance(v, dict):
+            yield from dotted_keys(v, key)
 
 
 def _ancestors(key: str) -> set[str]:
@@ -784,7 +828,7 @@ def _check_ref(where: str, ref, decisions: dict) -> tuple[list[str], bool]:
         out.append(f"{where}: cite — автори, рік, видання")
     pmid, doi, loc = ref.get("pmid"), ref.get("doi"), ref.get("where")
     if pmid is not None and not (isinstance(pmid, int) and not isinstance(pmid, bool) and pmid > 0):
-        out.append(f"{where}: pmid — ціле число (PubMed), маємо {pmid!r}")
+        out.append(f"{where}: pmid — додатне ціле число (PubMed), маємо {pmid!r}")
     if doi is not None and not (isinstance(doi, str) and DOI_RE.fullmatch(doi)):
         out.append(f"{where}: doi — 10.xxxx/…, маємо {doi!r}")
     if loc is not None and not (isinstance(loc, str) and loc.strip()):
@@ -821,11 +865,15 @@ def check_sources(where: str, d: dict, decisions: dict) -> list[str]:
             if ok:
                 counted.add(k)
     marked = set(d.get("unconfirmed") or {})
-    for key in numeric_keys(d):
-        if not _ancestors(key) & (marked | counted):
-            out.append(f"{where}: {key} — число без джерела: запис у unconfirmed (verify), рішення лікаря з "
-                       "ідентифікатором (sources: {decision: …}, configs/decisions.yaml) чи стаття з PMID або DOI і "
-                       "місцем у ній (sources: {cite, pmid, doi, where}) — аудит 17.11, P2-03")
+    bare = [key for key in numeric_keys(d) if not _ancestors(key) & (marked | counted)]
+    out += [f"{where}: {key} — число без джерела" for key in bare]
+    if bare:
+        # огляд P2-03, № 13: the explanation once, not with every number
+        out.append(f"{where}: числу без джерела — запис у unconfirmed (verify), рішення лікаря, що його встановило "
+                   "(sources: {decision: …}; sets у configs/decisions.yaml), чи стаття з PMID або DOI і місцем у ній "
+                   "(sources: {cite, pmid, doi, where}) — аудит 17.11, P2-03")
+    out += [f"{where}: ключ {key!r} з крапкою — крапка розділяє рівні, тож такий ключ неоднозначний (огляд P2-03, № 10)"
+            for key in dotted_keys(d)]
     return out
 
 
@@ -981,12 +1029,10 @@ def _check_decisions(cfg) -> list[str]:
     if not _nonempty(cfg.register_version):
         out.append(f"{w0}: version — рядок")
     dec, opn, unn = cfg.decisions, cfg.open_questions, cfg.unnumbered_decisions
-    for name, v, typ in (("decisions", dec, dict), ("open", opn, dict), ("unnumbered", unn, list)):
-        if not isinstance(v, typ):
+    for name, typ in (("decisions", dict), ("open", dict), ("unnumbered", list)):
+        v = (cfg.register_raw or {}).get(name)
+        if v is not None and not isinstance(v, typ):
             out.append(f"{w0}: {name} — " + ("ідентифікатор → запис" if typ is dict else "список рядків"))
-    dec = dec if isinstance(dec, dict) else {}
-    opn = opn if isinstance(opn, dict) else {}
-    unn = unn if isinstance(unn, list) else []
     ids = set(dec) | set(opn)
     for did, d in dec.items():
         w = f"{w0}: {did}"
@@ -1327,6 +1373,50 @@ def _check_geometry(cfg, known) -> list[str]:
 _STATUS_WORDS = {"normal", "high", "low"}
 
 
+RULES_FILE = "rules/interpretation.yaml"
+_Z_STATUS_KEYS = {"normal_within", "confirm_by_clinician", "borderline", "decided", "decision"}
+_CLASS_KEYS = {"enabled", "uses", "class_I", "class_II", "class_III", "otherwise", "conflict_helpers", "decided",
+               "decision", "note_uk"}
+
+
+def rule_decision_problems(cfg, name: str, block: dict, needs_value: str | None = None) -> list[str]:
+    """Аудит 17.11, P2-11 і огляд P2-03 / P2-11, № 3, № 4: what the doctor decides in rules/interpretation.yaml (the
+    class rule switched on, the z threshold confirmed) acts only with the date of the decision (decided) and the
+    decision itself (decision): in force in the register and naming this rule — ``needs_value``: the key whose value
+    the decision must have set (sets).  Empty list — decided."""
+    w, out = f"{RULES_FILE}: {name}", []
+    if not is_date(block.get("decided")):
+        out.append(f"{w} — лише з рішенням лікаря: decided: РРРР-ММ-ДД, дата рішення (у лапках чи без)")
+    did = block.get("decision")
+    key = f"{RULES_FILE}:{name}"
+    if did is None:
+        out.append(f"{w} — лише з рішенням лікаря: decision — його ідентифікатор у configs/decisions.yaml")
+    elif not isinstance(did, str) or did not in (cfg.decisions or {}):
+        out.append(f"{w}.decision — рішення {did!r} немає в configs/decisions.yaml")
+    else:
+        d = cfg.decisions[did] if isinstance(cfg.decisions[did], dict) else {}
+        if d.get("status") != "in_force":
+            out.append(f"{w}.decision — рішення {did} не чинне (status: {d.get('status')})")
+        elif needs_value and not covers(d.get("sets"), f"{RULES_FILE}:{needs_value}"):
+            out.append(f"{w}.decision — рішення {did} у реєстрі не встановлює {RULES_FILE}:{needs_value} (sets)")
+        elif not (covers(d.get("sets"), key) or covers(d.get("keys"), key)
+                  or any(isinstance(k, str) and k.startswith(key + ".") for k in d.get("sets") or {})):
+            out.append(f"{w}.decision — рішення {did} у реєстрі не називає {key} (keys чи sets)")
+    return out
+
+
+def z_threshold_confirmed(cfg) -> bool:
+    """The threshold of the statuses is confirmed only by the doctor's decision (огляд, № 3); otherwise — as before."""
+    zs = cfg.interpretation.get("z_status") or {}
+    return zs.get("confirm_by_clinician", True) is False and not rule_decision_problems(
+        cfg, "z_status", zs, needs_value="z_status.normal_within")
+
+
+def class_rule_decided(cfg) -> bool:
+    sc = cfg.interpretation.get("sagittal_class") or {}
+    return sc.get("enabled") is True and not rule_decision_problems(cfg, "sagittal_class", sc)
+
+
 def _check_rules(cfg) -> list[str]:
     """Interpretation and planner rules: ids exist; a rule the code cannot evaluate yet must stay disabled."""
     out = []
@@ -1335,6 +1425,13 @@ def _check_rules(cfg) -> list[str]:
     z = zs.get("normal_within")
     if z is not None and not (_is_num(z) and z > 0):
         out.append("rules/interpretation.yaml: z_status.normal_within — додатне число або null")
+    out += [f"rules/interpretation.yaml: z_status — зайвий ключ {k!r}" for k in zs if k not in _Z_STATUS_KEYS]
+    if not isinstance(zs.get("confirm_by_clinician", True), bool):
+        out.append("rules/interpretation.yaml: z_status.confirm_by_clinician — true / false")
+    elif zs.get("confirm_by_clinician", True) is False:
+        # огляд P2-03, P2-11, № 3: the threshold «confirmed» by the configuration alone — only with the decision that
+        # set it (В5 is open: until then it stays confirm_by_clinician)
+        out += rule_decision_problems(cfg, "z_status", zs, needs_value="z_status.normal_within")
 
     def ids(where, seq):
         for mid in seq or []:
@@ -1346,15 +1443,11 @@ def _check_rules(cfg) -> list[str]:
     if not isinstance(sc.get("enabled", False), bool):
         out.append("rules/interpretation.yaml: sagittal_class.enabled — true / false")
     elif sc.get("enabled"):
-        # аудит 17.11, P2-11: the code can evaluate the rule, but its structure and numbers are the doctor's (Г1) —
-        # enabled only with the date of his decision (and, if named, its id in the register)
-        if not is_date(sc.get("decided")):
-            out.append("rules/interpretation.yaml: sagittal_class — enabled: true лише з рішенням лікаря: decided: "
-                       "РРРР-ММ-ДД, дата рішення про структуру й числа правила (Г1; аудит 17.11, P2-11)")
-        did = sc.get("decision")
-        if did is not None and did not in (cfg.decisions or {}):
-            out.append(f"rules/interpretation.yaml: sagittal_class.decision — рішення {did!r} немає в "
-                       "configs/decisions.yaml")
+        # аудит 17.11, P2-11 (і огляд, № 4): the code can evaluate the rule, but its structure and numbers are the
+        # doctor's (Г1, open) — enabled only with the date of his decision and the decision of the register in force
+        # that names the rule
+        out += rule_decision_problems(cfg, "sagittal_class", sc)
+    out += [f"rules/interpretation.yaml: sagittal_class — зайвий ключ {k!r}" for k in sc if k not in _CLASS_KEYS]
     ids("sagittal_class.conflict_helpers", sc.get("conflict_helpers"))
     for cls in ("class_I", "class_II", "class_III"):
         cond = (sc.get(cls) or {}).get("all") or {}

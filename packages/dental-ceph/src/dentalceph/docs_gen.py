@@ -110,8 +110,11 @@ def _norm_text(cfg, set_name: str, mid: str) -> str:
         else:
             parts.append(f"{pre}{e['mean']:g}")
     src = n.get("source") or "джерело не встановлено"
-    pm = [f"PMID {r['pmid']}" for r in n.get("ref") or [] if isinstance(r, dict) and r.get("pmid")]
-    if pm:                                          # аудит 17.11, P2-03
+    # аудит 17.11, P2-03: the PMID of the articles; огляд, № 14: an article where the norm was not found (where: null)
+    # is named as such, not as a confirmation
+    pm = [f"PMID {r['pmid']}" + ("" if r.get("where") else " — числа норми там не знайдено")
+          for r in n.get("ref") or [] if isinstance(r, dict) and r.get("pmid")]
+    if pm:
         src += "; " + ", ".join(pm)
     tail = []
     if n.get("verify"):

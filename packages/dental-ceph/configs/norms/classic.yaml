@@ -20,11 +20,16 @@ population_uk: дорослі; вибірка своя для кожного з�
 # (reference_only, причина norm_population_mismatch / norm_population_age_unknown) і з позначкою справи. Запис з
 # власними межами age — сам собі популяція (Li_E, 8,5–9 років).
 population_age_years: [18.0, null]
-version: "1.2"
+version: "1.3"
 default: true
 policy:
   linear_unknown_magnification: no_z   # no_z (пропозиція плану) | assume
-  assume_magnification: [1.08, 1.10]   # лише для політики assume: вимір множиться на m, z — інтервал
+  assume_magnification: [1.08, 1.10]   # лише для політики assume: вимір множиться на m, z — інтервал (verify)
+# Числа набору поза нормами (огляд P2-03, № 6): позначка чи джерело, як у geometry.yaml; ключ — через крапку.
+unconfirmed:
+  policy.assume_magnification: verify  # 8–10 % — пропозиція плану (питання В4 відкрите); діє лише з policy: assume
+sources:
+  population_age_years: {decision: РЛ-1}
 norms:
   SNA:
     unit: deg
