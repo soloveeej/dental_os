@@ -14,7 +14,8 @@ Blocked:
     ``packages/dental-tmj-mri/examples/images/<sha256 of the pixels>.png``, which the package
     generates and its tests compare with the generated ones;
   * anything inside ``ceph_pending/`` (de-identified copies not yet checked for
-    burned-in text);
+    burned-in text) or ``ceph_unzip/`` (the originals of a zip case while dentalceph import
+    reads them, ceph audit P3-06);
   * the clinic's identifier tables (``ids.csv``, ``*_private.csv``,
     ``*mapping*.csv``, ``pairs.csv``, ``*_pairs.csv``, ``test_patients.txt``);
   * CSV/TSV files whose header names a person (name, surname, birth date, phone);
@@ -44,7 +45,7 @@ BLOCKED_SUFFIXES = {
 # HEIC/HEIF (phones) and WebP: formats the photo module accepts (photo audit 17.11.2026, P3-04)
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".heic", ".heif", ".webp"}
 BLOCKED_NAMES = ("ids.csv", "*_private.csv", "*mapping*.csv", "pairs.csv", "*_pairs.csv", "test_patients.txt")
-BLOCKED_DIRS = ("ceph_pending",)
+BLOCKED_DIRS = ("ceph_pending", "ceph_unzip")
 FIXTURE_DIR_PARTS = ("tests", "data")
 FIGURE_DIR_PARTS = ("docs", "img")
 # The recorded exception (docs/architecture.md, Data and weights): generated synthetic key images.

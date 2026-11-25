@@ -66,6 +66,8 @@ def test_blocks_the_pending_copies_and_pair_tables():
     for p in (
         "clinic/ceph_pending/AB12CD34_ceph_landmarks.json",
         "clinic/ceph_pending/AB12CD34_ceph.png",
+        "clinic/ceph_unzip/dentalceph_zip_4242_x1/disc/IMG0001.dcm",       # ceph audit P3-06: originals of a zip
+        "clinic/ceph_unzip/dentalceph_zip_4242_x1/report.pdf",
         "pairs.csv",
         "clinic/ceph_pairs.csv",
         "ceph_pairs_private.csv",
