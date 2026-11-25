@@ -145,6 +145,33 @@ def test_no_canal_class_gets_a_surface(tmp_path, adult):
     assert not list(tmp_path.glob("*canal*")) and not list(tmp_path.glob("*foramen*"))
 
 
+def test_an_earlier_canal_surface_goes_only_from_the_folder_itself_and_never_as_a_link(tmp_path):
+    """Review of stage 4, M5 (the author's mutant M5b survived without it): dental-ct's earlier canal STL goes from the
+    output folder itself; reached through a folder that is a link to another one, or as a link itself, it stays and
+    the log says so."""
+    from dentalct.io import save_stl
+
+    tri = (np.eye(3), np.array([[0, 1, 2]]))
+    empty = sitk.GetImageFromArray(np.zeros((4, 4, 4), np.uint8))
+    real, elsewhere = tmp_path / "real", tmp_path / "elsewhere"
+    for d in (real, elsewhere):
+        save_stl(d / "S_canal_left.stl", *tri, header="dentalct canal_left SPACE=LPS")
+    (real / "S_canal_right.stl").symlink_to(elsewhere / "S_canal_left.stl")
+    (tmp_path / "linked").symlink_to(elsewhere, target_is_directory=True)
+    logs = []
+    assert export_meshes(empty, real, "S", log=logs.append) == {}
+    assert not (real / "S_canal_left.stl").exists()
+    assert (real / "S_canal_right.stl").is_symlink() and (elsewhere / "S_canal_left.stl").is_file()
+    assert any("removed S_canal_left.stl" in x for x in logs), logs
+    assert any(x.startswith("[meshes] S_canal_right.stl:") and "left as it is" in x for x in logs), logs
+    logs = []
+    export_meshes(empty, tmp_path / "linked", "S", log=logs.append)
+    assert (elsewhere / "S_canal_left.stl").is_file()
+    assert [x for x in logs if "S_canal_left.stl" in x] == [
+        "[meshes] S_canal_left.stl: named like a canal surface but not written by dental-ct here (a link, or another "
+        "program's file): left as it is - check it"], logs
+
+
 def _near_canal(V: np.ndarray, centre: np.ndarray, r_mm: float) -> int:
     from scipy.spatial import cKDTree
 
