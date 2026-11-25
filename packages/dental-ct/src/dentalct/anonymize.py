@@ -66,6 +66,8 @@ MANIFEST_FIELDS = ["anon_id", "tag", "file", "sex", "age", "manufacturer", "mode
                    "days_from_anchor", "paired_with_scans", "warnings"]
 CASES_FIELDS = ["case_no", "case", "status", "reason", "files", "at"]        # rewritten by every run
 CASES_CSV = "cbct_cases_private.csv"
+# slices read at a time by the check whether a float volume holds integers: the answer is the same for any piece
+INT_CHECK_SLICES = 16
 
 
 class AnonymizeError(RuntimeError):
@@ -237,9 +239,11 @@ def _to_storage_type(img: sitk.Image) -> sitk.Image:
     is_int = pid in (sitk.sitkInt8, sitk.sitkUInt8, sitk.sitkInt16, sitk.sitkUInt16,
                      sitk.sitkInt32, sitk.sitkUInt32, sitk.sitkInt64, sitk.sitkUInt64)
     if not is_int:
+        # every slice, a few at a time: a voxel that is no integer anywhere keeps the volume float (the review of stage
+        # 6 of the dental-ct audit of 17.11.2026, S3 - about eight sampled slices decided, and the rest was cast)
         arr = sitk.GetArrayViewFromImage(img)
-        if np.allclose(arr[:: max(1, arr.shape[0] // 8)], np.round(arr[:: max(1, arr.shape[0] // 8)])):
-            is_int = True
+        is_int = all(np.allclose(arr[i:i + INT_CHECK_SLICES], np.round(arr[i:i + INT_CHECK_SLICES]))
+                     for i in range(0, arr.shape[0], INT_CHECK_SLICES))
     if is_int and -32768 <= arr_min and arr_max <= 32767:  # numeric: the int16 range
         return sitk.Cast(img, sitk.sitkInt16)
     return sitk.Cast(img, sitk.sitkFloat32)
@@ -262,7 +266,7 @@ def _hash_files(files: list[str]) -> str:
     h = hashlib.sha256()
     for f in sorted(files):
         with open(f, "rb") as fh:
-            for chunk in iter(lambda: fh.read(1 << 20), b""):
+            for chunk in iter(lambda: fh.read(1 << 20), b""):  # numeric: read buffer
                 h.update(chunk)
     return h.hexdigest()
 

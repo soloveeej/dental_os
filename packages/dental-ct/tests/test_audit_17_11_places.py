@@ -1,0 +1,133 @@
+"""Where a smallest distance is placed, on small maps whose answer is known (the review of stage 6 of the dental-ct
+audit of 17.11.2026, S1, its probes; P2-03).  A crowns' contact is measured from its lower edge - Tarnow 1992 measured
+from the lower edge of the contact point (phase 1, M56) - wherever along it the crowns touch, and two separate contacts
+at different heights give the lower one, never a place between them; a root's closest point lies on a root, the
+mesial one of two alike; a contact point inside another tooth is no contact of the pair; and a walk to the crest that
+runs through a root, or a TAD site without its crest, gives no number (B1, M4)."""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+import SimpleITK as sitk
+
+from dentalct import labels as L
+from dentalct.analysis.bone import interdental
+from dentalct.analysis.context import Case
+from dentalct.analysis.structures import relation_to
+from dentalct.params import load_params
+
+SP = 0.5
+
+
+def _image(arr) -> sitk.Image:
+    im = sitk.GetImageFromArray(arr)
+    im.SetSpacing((SP, SP, SP))
+    im.SetOrigin((0.0, 0.0, 0.0))
+    im.SetDirection(np.eye(3).flatten().tolist())
+    return im
+
+
+def _hu(lbl):
+    return np.where(lbl == L.MANDIBLE, 1200.0, np.where(lbl > 0, 2000.0, 0.0)).astype(np.float32)
+
+
+class _LowerFrame:
+    """A lower jaw's frame: its occlusal side is +z (superior, LPS); the midline at x = ``mid`` mm, the patient's
+    left beyond it; buccal away from the midline."""
+    occlusal = np.array([0.0, 0.0, 1.0])
+
+    def __init__(self, mid: float = 0.0):
+        self.mid = mid
+
+    def arc(self, p):
+        return float(p[0] - self.mid), 0.0
+
+
+def _pair(contacts: list[int], prong: int = 3, between: bool = False):
+    """(z, y, x) map: mandible below z = 20; tooth 44 (crown x 5..14) and tooth 45 (crown x 18..27) whose prongs
+    reach x = 15..17, next to 44's crown, at the heights ``contacts``; ``between``: no prongs, a retained 85 fills
+    x = 15..17 between the two crowns instead."""
+    lbl = np.zeros((70, 30, 34), np.uint8)
+    lbl[:20] = L.MANDIBLE
+    lbl[12:20, 10:20, 7:13] = 44
+    lbl[20:60, 10:20, 5:15] = 44
+    lbl[12:20, 10:20, 20:26] = 45
+    lbl[20:60, 10:20, 18:28] = 45
+    if between:
+        lbl[20:40, 10:20, 15:18] = 85
+    for z0 in contacts:
+        lbl[z0:z0 + prong, 10:20, 15:18] = 45
+    return Case(_image(_hu(lbl)), _image(lbl), "probe", params=load_params())
+
+
+def _tooth(fdi):
+    apex_z, crest_z = 12 * SP, 19.5 * SP                 # the bone's top between index 19 and 20
+    return {"fdi": fdi, "apex": [0.0, 0.0, apex_z], "axis": [0.0, 0.0, 1.0], "_crest_t": crest_z - apex_z}
+
+
+@pytest.mark.parametrize("contacts", [[21], [21, 36], [21, 50], [36, 21]])
+def test_the_contact_is_measured_from_its_lower_edge(contacts):
+    """One contact over 1.5 mm of height (z 21..23), or two separate ones (a rotated or tipped neighbour): the
+    distance to the crest is the lowest contact's lower edge's, 0.75 mm here (v0 0.8 from the first voxel in the
+    array's order; the mean of every tied pair gave 1.3, 5.0 and 8.5 mm - a place where the crowns do not touch)."""
+    r = interdental(_pair(contacts), _tooth(44), _tooth(45), _LowerFrame())
+    assert r["contact_point"][2] == pytest.approx(21 * SP, abs=0.01), r
+    assert r["contact_to_crest_mm"] == pytest.approx(0.75, abs=0.1), r
+    assert r["contact_gap_mm"] is None or r["contact_gap_mm"] == pytest.approx(SP, abs=0.01)
+
+
+def test_a_retained_tooth_between_the_crowns_is_no_contact_of_the_pair():
+    """44 and 45 with a retained 85 between them: the place of their smallest distance lies inside 85 - no gap, no
+    contact-to-crest, no papilla, each with its reason (v0 measured 0.3 mm from 44's surface; the mean, 10.5 mm
+    through 85)."""
+    r = interdental(_pair([], between=True), _tooth(44), _tooth(45), _LowerFrame())
+    for k in ("contact_gap_mm", "contact_to_crest_mm"):
+        assert r[k] is None and r["not_assessed"][k] == ["other_tooth_between"], r
+    assert r["papilla_risk"] is None and r["not_assessed"]["papilla_risk"] == ["dependency:contact_to_crest_mm"]
+    assert "papilla_risk" in r["verdicts"] and "space_mm" not in r
+
+
+def _two_rooted_molar():
+    """A lower right first molar (46) whose mesial and distal roots end at the same height, equally close to the
+    canal under both; the midline far on the patient's left (+x), so the root at larger x is the mesial one."""
+    lbl = np.zeros((50, 30, 30), np.uint8)
+    lbl[:30] = L.MANDIBLE
+    lbl[12:30, 12:18, 6:10] = 46                         # distal root (further from the midline)
+    lbl[12:30, 12:18, 18:22] = 46                        # mesial root
+    lbl[30:45, 10:20, 5:23] = 46                         # crown
+    lbl[5:7, 13:17, :] = L.CANAL_RIGHT
+    case = Case(_image(_hu(lbl)), _image(lbl), "probe2", params=load_params())
+    t = {"fdi": 46, "apex": [14 * SP, 15 * SP, 12 * SP], "axis": [0.0, 0.0, 1.0], "_crest_t": (29.5 - 12) * SP}
+    return case, t, lbl
+
+
+def test_a_root_s_closest_point_lies_on_the_mesial_root_of_two_alike():
+    """Both roots equally close to the canal: the closest point is the apical end of the mesial one - a point of a
+    root, the same on either side of the patient (the mean of every tied voxel lay in the furcation, in bone)."""
+    case, t, lbl = _two_rooted_molar()
+    r = relation_to(case, t, [L.CANAL_RIGHT], "canal", _LowerFrame(mid=40.0))
+    p = np.array(r["closest_point"])
+    z, y, x = np.round(p[::-1] / SP).astype(int)
+    assert lbl[z, y, x] == 46 and 18 <= x <= 21 and z == 12, (r, (z, y, x))
+    mirrored = relation_to(case, t, [L.CANAL_RIGHT], "canal", _LowerFrame(mid=-40.0))   # the midline on the right
+    z, y, x = np.round(np.array(mirrored["closest_point"])[::-1] / SP).astype(int)
+    assert lbl[z, y, x] == 46 and 6 <= x <= 9, mirrored                                # now the other root is mesial
+
+
+def test_tad_depths_need_the_crest(analysis):
+    """Review of stage 6, B1: the TAD levels are depths below the interdental crest - a pair whose contact-to-crest is
+    not determined (37-38 on the test phantom: the contact lies in bone) gets no inter-radicular distance at any level
+    and no suitability, each with the dependency, never distances below the contact point itself."""
+    idd = {tuple(p["pair"]): p for p in analysis["pairs"]["interdental"]}
+    tad = {tuple(p["pair"]): p for p in analysis["structures"]["tad_sites"]}
+    without = [k for k, v in idd.items() if v.get("contact_to_crest_mm") is None and k in tad]
+    assert (37, 38) in without
+    for k in without:
+        t = tad[k]
+        assert t["inter_radicular_mm"] and all(v is None for v in t["inter_radicular_mm"].values()), t
+        for level in t["inter_radicular_mm"]:
+            assert t["not_assessed"][f"inter_radicular_mm.{level}"] == ["dependency:contact_to_crest_mm"], t
+        assert t["suitability"] is None and t["not_assessed"]["suitability"] == ["dependency:contact_to_crest_mm"]
+        assert "suitability" in t["verdicts"]
+    measured = [tad[k] for k, v in idd.items() if v.get("contact_to_crest_mm") is not None and k in tad]
+    assert measured and any(v is not None for t in measured for v in t["inter_radicular_mm"].values())

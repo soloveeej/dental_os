@@ -9,9 +9,12 @@ comparison).  The same rules hold here for every other module of src/dentalct:
   unit, a format, a definition, a sign; a marker without its reason does not count);
 * a module that makes no result is named below with its reason, and so is a function that only draws.
 
-Positional integers and integer arithmetic are not checked: an FDI code (``q * 10 + p``) and a factor look the same to
-the syntax tree. The audit's pass and the reviews read them (the ICP gate's factor, the crest rule's share of measured
-bins and the root pieces' floor of voxels are parameters since stage 6).
+Since the review of stage 6 (S3), over every module but the exempt ones, the analysis included: an integer other than
+0 and +-1 as a slice's bound or step, an integer other than 0, +-1 and 2 (a half, a double, a square) as an operand of
+arithmetic - an FDI code (``q * 10 + p``), a unit factor and a divisor alike say why on their line - and a number in a
+class's body (a trainer's epochs); 100 and 1000 are no tolerance either (a percent or a unit factor says so).
+Positional arguments of calls are not checked: the second pass found decimals, shapes, axes and formats there, nothing
+that decides a result.
 
 The audit's own pass over the code (section 8.2) found these numbers outside the registry: the post-processing, the
 grey-scale step, the orientation check, the prediction's crop and slabs, the surfaces, the metrics, the selection of a
@@ -26,7 +29,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src" / "dentalct"
 MARK = re.compile(r"#\s*numeric:\s*\S")            # the marker with its reason
 FORMATS = {"indent"}                                  # keyword arguments that only format (JSON indentation)
-TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12, 100.0, 1000.0}    # tolerances, percent, unit factors
+TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12}    # tolerances (review of stage 6, S3: 100 and 1000 were too)
 
 # test_v0_fixes.py holds these to the stricter rules of the analysis
 ANALYSIS = sorted((SRC / "analysis").glob("*.py")) + sorted((SRC / "qa").glob("*.py")) + [SRC / "fusion.py"]
@@ -43,7 +46,10 @@ CONSTANTS = {
                     "HASH_SLAB_VOXELS": "the piece the hash reads at a time: the digest is the same for any piece",
                     "_INT16": "the int16 range of the hash"},
     "deface.py": {"LABEL_VALUES": "the label values of the face mask (codes)"},
+    "anonymize.py": {"INT_CHECK_SLICES": "the slices the integer check reads at a time: the answer is the same for any"},
     "nnunet/trainers.py": {"LR_ARRAY_AXIS": "the x axis of a (z, y, x) LPS array",
+                           "nnUNetTrainer_DentalNoLR.default_epochs": "the trainer's: recorded in model.json (training: "
+                                                                       "num_epochs)",
                            "BUDGET_EPOCHS_TIMED": "the trainer's: recorded in model.json (training)",
                            "FT_EPOCHS": "the trainer's: recorded in model.json (training)",
                            "FT_LR": "the trainer's: recorded in model.json (training)",
@@ -58,7 +64,7 @@ CONSTANTS = {
                                   "dentition rule's adult age is dentition_adult_age_years"},
 }
 # functions that only draw: their numbers place lines, text and colours on a figure
-DRAWING = {"report.py": {"tooth_section_png"}}
+DRAWING = {"report.py": {"tooth_section_png", "odontogram_svg"}}
 
 
 def _modules() -> list[Path]:
@@ -89,6 +95,7 @@ def test_the_lists_name_real_things():
         defined = {e.id for n in tree.body if isinstance(n, (ast.Assign, ast.AnnAssign))
                    for t in (n.targets if isinstance(n, ast.Assign) else [n.target])
                    for e in ([t] if isinstance(t, ast.Name) else getattr(t, "elts", [])) if isinstance(e, ast.Name)}
+        defined |= {f"{c.name}.{n}" for c in tree.body if isinstance(c, ast.ClassDef) for n in _class_names(c)}
         assert set(names) <= defined, (rel, sorted(set(names) - defined))
     for rel, names in DRAWING.items():
         tree = ast.parse((SRC / rel).read_text(encoding="utf-8"))
@@ -137,6 +144,49 @@ def test_no_unregistered_number_in_any_module():
     assert not found, "numbers outside configs/thresholds.yaml:\n" + "\n".join(sorted(set(found)))
 
 
+def _class_names(cls: ast.ClassDef) -> set[str]:
+    return {t.id for n in cls.body if isinstance(n, (ast.Assign, ast.AnnAssign))
+            for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
+
+
+def _int_over(node, limit: int) -> bool:
+    return isinstance(node, ast.Constant) and type(node.value) is int and abs(node.value) > limit
+
+
+def test_no_unmarked_integer_in_slices_arithmetic_or_class_bodies():
+    """Review of stage 6, S3 (its mutants R1-R3, R5): the rules above saw no integer in a slice (``[:50]`` files read,
+    ``[:10]`` teeth), in arithmetic (``// 5`` for a registered divisor) or in a class's body (a trainer's 1000 epochs).
+    Every module of src/dentalct but the exempt ones, the analysis too; a drawing function's lines are not read."""
+    found = []
+    for f in sorted(p for p in SRC.rglob("*.py") if "schemas" not in p.parts
+                    and p.relative_to(SRC).as_posix() not in EXEMPT):
+        rel = f.relative_to(SRC).as_posix()
+        src = f.read_text(encoding="utf-8").splitlines()
+        tree = ast.parse("\n".join(src))
+        drawing = _drawing_lines(rel, tree)
+
+        def unmarked(c) -> bool:
+            return c.lineno not in drawing and not MARK.search(src[c.lineno - 1])
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Slice):
+                found += [f"{rel}:{c.lineno} slice {c.value!r}" for part in (n.lower, n.upper, n.step)
+                          if part is not None for c in ast.walk(part) if _int_over(c, 1) and unmarked(c)]
+            elif isinstance(n, ast.BinOp):
+                for side in (n.left, n.right):
+                    c = side.operand if isinstance(side, ast.UnaryOp) else side
+                    if _int_over(c, 2) and unmarked(c):
+                        found.append(f"{rel}:{c.lineno} arithmetic {c.value!r}")
+            elif isinstance(n, ast.ClassDef):
+                allowed = CONSTANTS.get(rel, {})
+                for b in n.body:
+                    if isinstance(b, (ast.Assign, ast.AnnAssign)) and b.value is not None and _numbers(b.value):
+                        targets = b.targets if isinstance(b, ast.Assign) else [b.target]
+                        names = {f"{n.name}.{t.id}" for t in targets if isinstance(t, ast.Name)}
+                        if not names <= set(allowed) and not MARK.search(src[b.lineno - 1]):
+                            found.append(f"{rel}:{b.lineno} class constant {sorted(names)}")
+    assert not found, "numbers outside configs/thresholds.yaml:\n" + "\n".join(sorted(set(found)))
+
+
 def _counts(node, drawing: set[int], src: list[str]) -> bool:
     """An integer literal other than 0 and +-1 on a line that neither draws nor says why it is no parameter."""
     return isinstance(node, ast.Constant) and type(node.value) is int and abs(node.value) > 1 \
@@ -162,14 +212,21 @@ def test_the_moved_numbers_are_parameters():
                  "restoration_detection", "mask_inside_fraction", "tooth_sampling", "fusion_registration",
                  "fusion_meshes",
                  # integers a second pass found as arguments (stage 6): points sampled, iterations
-                 "postprocess_sampling", "orientation_centroid_points")
+                 "postprocess_sampling", "orientation_centroid_points",
+                 # scopes by FDI position the review of stage 6 found (S3)
+                 "tooth_scope", "numbering_order_scope", "orientation_ap_teeth")
     for n in technical:
         assert P.param(n).kind == "technical" and P.param(n).status == "pending", n
     for n, keys in {"fusion_registration": ("icp_iterations", "icp_min_pairs", "gate_median_factor",
                                             "crown_target_vertices_min"),
                     "fusion_meshes": ("crown_ring_voxels",), "grey_reference": ("core_erosion_voxels",),
-                    "fov_padding": ("slices_sampled",), "axis_definition": ("root_piece_min_voxels",),
-                    "crest_rule": ("run_known_share",)}.items():
+                    "fov_padding": ("slices_sampled", "corner_voxels"), "axis_definition": ("root_piece_min_voxels",),
+                    "crest_rule": ("run_known_share",),
+                    # the fewest points, samples and slices behind a "fewest" marker before the review of stage 6 (S3)
+                    "periapical_rule": ("min_inner_voxels", "min_shell_voxels"), "bone_cross_section": ("min_points",),
+                    "bone_profile": ("min_known_samples",), "tooth_sampling": ("min_bin_samples", "min_grey_points"),
+                    "cej_enamel_rule": ("min_window_bins",),
+                    "structure_sampling": ("tad_min_root_points", "airway_min_slices")}.items():
         assert set(keys) <= set(P[n]), (n, sorted(set(keys) - set(P[n])))
     assert {"postprocess_canal_island_min_mm3", "numbering_checks", "orientation_enamel_vote"} <= PROTECTIVE
     assert STRICTER["postprocess_canal_island_min_mm3"] == STRICTER["numbering_checks"] == -1
@@ -190,3 +247,41 @@ def test_the_moved_numbers_are_parameters():
                      "ICP_NORMAL_COS", "ICP_INLIER_MM")}
     for mod, names in gone.items():
         assert not [n for n in names if hasattr(mod, n)], mod.__name__
+    # the grey reference everyone falls back on is the registry's (P3-05; the review of stage 6, R7: copies of its numbers
+    # were left in datasets.py and predict.py, and the float rule did not see them)
+    from dentalct.preprocess import default_reference
+
+    s = P["intensity_standardisation"]
+    moved = P.with_changes("intensity_standardisation", value={**s, "reference_air_hu": -900.0, "reference_soft_hu": 50.0})
+    assert default_reference(moved) == {"air": -900.0, "soft": 50.0}
+
+
+def test_a_float_volume_is_stored_as_integers_only_when_every_slice_holds_integers():
+    """Review of stage 6, S3: the storage type was decided from about eight sampled slices - a volume whose other slices
+    held fractions was cast to int16 and rounded.  Every slice is read now (a few at a time)."""
+    import numpy as np
+    import SimpleITK as sitk
+
+    from dentalct.anonymize import _to_storage_type
+
+    arr = np.zeros((40, 6, 6), np.float32)
+    arr[:, 2, 2] = 300.0
+    whole = sitk.GetImageFromArray(arr)
+    assert _to_storage_type(whole).GetPixelID() == sitk.sitkInt16
+    arr[3, 1, 1] = 0.5                                    # slice 3: no multiple of 40 // 8, which the sample read
+    assert _to_storage_type(sitk.GetImageFromArray(arr)).GetPixelID() == sitk.sitkFloat32
+
+
+def test_a_dicom_export_is_refused_however_many_other_files_come_first(tmp_path):
+    """Review of stage 6, S3: predict refused a folder with a DICOM file only when it was among the first 50 files."""
+    import pytest
+
+    from dentalct.cli import _refuse_dicom
+
+    for i in range(60):
+        (tmp_path / f"note_{i:02d}.txt").write_text("x", encoding="utf-8")
+    _refuse_dicom(tmp_path)                               # no DICOM: nothing to refuse
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "slice.dcm").write_bytes(b"\0" * 200)
+    with pytest.raises(SystemExit, match="DICOM export"):
+        _refuse_dicom(tmp_path)

@@ -75,7 +75,7 @@ def image_digest(img: sitk.Image) -> str:
 def file_digest(path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
+        for chunk in iter(lambda: fh.read(1 << 20), b""):  # numeric: read buffer
             h.update(chunk)
     return h.hexdigest()
 

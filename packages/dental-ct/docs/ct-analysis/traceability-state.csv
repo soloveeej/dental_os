@@ -173,7 +173,7 @@ R-ANON-02,requirement,v1,Defacing перед будь-якою передаче�
 R-ANON-03,requirement,v1,Вшитий текст,,src/dentalct/deface.py,code
 R-ANON-04,requirement,v1,Таблиця ID,,src/dentalct/deface.py,code
 R-ANON-05,requirement,v2,Знеособлення й defacing у браузері,,,none
-R-ANON-06,requirement,v1,Правила потоків даних,tests/test_data_transfer_texts.py::<module>,src/dentalct/anonymize.py,test
+R-ANON-06,requirement,v1,Правила потоків даних,tests/test_data_transfer_texts.py::<module>,src/dentalct/anonymize.py,test_file
 R-ANON-07,requirement,v1,Узгоджений зсув дат між модулями,tests/test_anchor.py::<module>; tests/test_anonymize.py::test_a_later_export_of_the_same_case_never_overwrites_an_earlier_study; tests/test_anonymize.py::test_days_count_from_the_anchor_set_by_the_first_registered_study; tests/test_deface.py::test_guard_refuses_whatever_is_not_a_defaced_volume; tests/test_deface.py::test_guard_takes_negative_days_and_checks_the_age_status,src/dentalct/anchor.py; src/dentalct/anonymize.py; src/dentalct/cli.py; src/dentalct/deface.py; src/dentalct/migrate.py; src/dentalct/volmeta.py,test
 R-END-01,requirement,v1,Пульпа й ендолікування — описово,,,none
 R-EXP-01,requirement,v1,JSON v3 зі схемою,,,none
@@ -204,14 +204,14 @@ R-FUS-10,requirement,v1,Інтервал між сканом і КПКТ,,,none
 R-FUS-11,requirement,v1,Контракт із планувальником,,,none
 R-GEN-01,requirement,v1,Одиниці й системи відліку,,,none
 R-GEN-02,requirement,v1,Статус кожного значення,,,none
-R-GEN-03,requirement,v1,Параметри зі статусом,tests/test_v0_fixes.py::<module>,src/dentalct/params.py,test
+R-GEN-03,requirement,v1,Параметри зі статусом,tests/test_v0_fixes.py::<module>,src/dentalct/params.py,test_file
 R-GEN-04,requirement,v1,Детермінізм CPU-частини,,,none
 R-GEN-05,requirement,v1,Детермінізм GPU-сегментації й узгодженість CPU ↔ GPU,,,none
 R-GEN-06,requirement,v1,Походження кожного виходу,tests/test_v0_fixes.py::<module>; tests/test_v0_fixes.py::test_export_refuses_without_provenance,src/dentalct/analysis/pipeline.py; src/dentalct/cli.py; src/dentalct/nnunet/model.py; src/dentalct/params.py; src/dentalct/provenance.py,test
 R-GEN-07,requirement,v1,Контракти етапів конвеєра,,,none
 R-GEN-08,requirement,v1,Дві мови з одного каталогу,,src/dentalct/params.py,code
 R-GEN-09,requirement,v1,Клінічне — у конфігах із джерелами,,,none
-R-GEN-10,requirement,v1,Режим «дослідження»,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/pipeline.py,test
+R-GEN-10,requirement,v1,Режим «дослідження»,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/pipeline.py,test_file
 R-IMP-01,requirement,v1,Ділянки імплантації,,,none
 R-IMP-02,requirement,v1,Висота й ширина гребеня,,,none
 R-IMP-03,requirement,v1,Відстані до структур,,,none
@@ -228,26 +228,26 @@ R-LMK-07,requirement,v1,Go і Co для `dental-ceph`,,,none
 R-LMK-08,requirement,v1,Площини відліку,,,none
 R-LMK-09,requirement,v1,Невизначеність орієнтирів,,,none
 R-MEAS-01,requirement,v1,Реєстр визначень вимірів,,,none
-R-MEAS-02,requirement,v1,Нижче межі роздільності — «не визначено»,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/bone.py; src/dentalct/analysis/context.py; src/dentalct/analysis/status.py; src/dentalct/cli.py,test
+R-MEAS-02,requirement,v1,Нижче межі роздільності — «не визначено»,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/bone.py; src/dentalct/analysis/context.py; src/dentalct/analysis/status.py; src/dentalct/cli.py,test_file
 R-MEAS-03,requirement,v1,Інтервал для кожного виміру,,src/dentalct/provenance.py,code
 R-MEAS-04,requirement,v1,Референси,,,none
 R-MEAS-05,requirement,v1,Друга незалежна реалізація формул,,,none
-R-MEAS-06,requirement,v1,Метаморфічні тести,tests/test_metamorphic.py::<module>,,test
+R-MEAS-06,requirement,v1,Метаморфічні тести,tests/test_metamorphic.py::<module>; tests/test_metamorphic.py::test_the_mirror_image_is_analysed_as_the_same_patient_with_the_sides_exchanged,,test
 R-MEAS-07,requirement,v1,Геометрична точність на фантомі,,,none
 R-MEAS-08,requirement,v1,Поширення статусів,,,none
 R-MEAS-09,requirement,v1,Виміри без вердиктів,,,none
 R-MIG-01,requirement,v1,Вимкнути `envelope_mm` до затвердження,tests/test_fusion.py::test_fusion_recovers_transform; tests/test_v0_fixes.py::<module>,src/dentalct/analysis/bone.py; src/dentalct/analysis/pipeline.py; src/dentalct/analysis/status.py; src/dentalct/fusion.py,test
 R-MIG-02,requirement,v1,Запасний ЕЦМ → «не визначено»,tests/test_fusion.py::test_fusion_recovers_transform; tests/test_v0_fixes.py::<module>; tests/test_v0_fixes.py::test_pell_gregory_needs_the_enamel_cej_of_the_second_molar,src/dentalct/analysis/pipeline.py; src/dentalct/analysis/teeth.py; src/dentalct/fusion.py,test
 R-MIG-03,requirement,v1,"Тонка кістка й прапорець «< 0,5 мм»",tests/test_analysis.py::test_dehiscence_only_where_built; tests/test_v0_fixes.py::<module>,src/dentalct/analysis/bone.py,test
-R-MIG-04,requirement,v1,Експериментальні ознаки — лише в режимі `research`,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/findings.py; src/dentalct/analysis/pipeline.py,test
-R-MIG-05,requirement,v1,Блок змінного прикусу,tests/test_dentition.py::<module>,src/dentalct/qa/dentition.py,test
-R-MIG-06,requirement,v1,Перевірка орієнтації клінічних знімків,tests/test_orientation.py::<module>,src/dentalct/qa/orientation.py,test
+R-MIG-04,requirement,v1,Експериментальні ознаки — лише в режимі `research`,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/findings.py; src/dentalct/analysis/pipeline.py,test_file
+R-MIG-05,requirement,v1,Блок змінного прикусу,tests/test_dentition.py::<module>,src/dentalct/qa/dentition.py,test_file
+R-MIG-06,requirement,v1,Перевірка орієнтації клінічних знімків,tests/test_orientation.py::<module>,src/dentalct/qa/orientation.py,test_file
 R-MIG-07,requirement,v1,Defacing і опції PS3.15,,,none
-R-MIG-08,requirement,v1,`schema_version` і походження,tests/test_v0_fixes.py::<module>,src/dentalct/ids.py; src/dentalct/provenance.py,test
+R-MIG-08,requirement,v1,`schema_version` і походження,tests/test_v0_fixes.py::<module>,src/dentalct/ids.py; src/dentalct/provenance.py,test_file
 R-MIG-09,requirement,v1,Числа v0 — у `thresholds.yaml`,tests/test_v0_fixes.py::<module>; tests/test_v0_fixes.py::test_no_unregistered_numbers_in_the_analysis_code,src/dentalct/params.py,test
-R-MIG-10,requirement,v1,"Звіт: R/L, масштаб, «не оцінено», статуси",tests/test_v0_fixes.py::<module>,src/dentalct/report.py,test
-R-MIG-11,requirement,v1,Дихальні шляхи: прапорець і поріг,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/structures.py,test
-R-MIG-12,requirement,v1,Відстані v0: без обрізання до нуля й віднімання вокселя,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/structures.py; src/dentalct/analysis/teeth.py,test
+R-MIG-10,requirement,v1,"Звіт: R/L, масштаб, «не оцінено», статуси",tests/test_v0_fixes.py::<module>,src/dentalct/report.py,test_file
+R-MIG-11,requirement,v1,Дихальні шляхи: прапорець і поріг,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/structures.py,test_file
+R-MIG-12,requirement,v1,Відстані v0: без обрізання до нуля й віднімання вокселя,tests/test_v0_fixes.py::<module>,src/dentalct/analysis/structures.py; src/dentalct/analysis/teeth.py,test_file
 R-OPS-01,requirement,v1,Час і пам'ять,,,none
 R-OPS-02,requirement,v1,Реєстр моделей,,,none
 R-OPS-03,requirement,v1,Міграції схем,,,none
@@ -315,7 +315,7 @@ R-SEC-02,requirement,v2,Профіль Б: сервер у ЄС,,,none
 R-SEC-03,requirement,v2,Ваги не публікуються,,,none
 R-SEC-04,requirement,v1,"Шифрування, ролі й журнал доступу",,,none
 R-SEC-05,requirement,v1,SBOM і вразливості,,,none
-R-SEC-06,requirement,v1,RunPod і машини розробників,tests/test_data_transfer_texts.py::<module>,,test
+R-SEC-06,requirement,v1,RunPod і машини розробників,tests/test_data_transfer_texts.py::<module>,,test_file
 R-SEC-07,requirement,v1,Зберігання й видалення,,,none
 R-SEC-08,requirement,v1,Контрольоване переідентифікування в клініці,,,none
 R-SEC-09,requirement,v1,Перевірка цілісності перед запуском,,,none

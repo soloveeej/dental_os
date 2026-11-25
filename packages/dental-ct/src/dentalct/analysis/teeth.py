@@ -167,12 +167,12 @@ def surface_profile(case: Case, g: dict, fr: JawFrame, step: float | None = None
         cnt = np.bincount(k[sel], minlength=len(centers))
         hit = np.bincount(k[sel], weights=contact[sel].astype(float), minlength=len(centers))
         with np.errstate(invalid="ignore", divide="ignore"):
-            frac[s] = np.where(cnt >= 2, hit / np.maximum(cnt, 1), np.nan)  # numeric: fewest samples
+            frac[s] = np.where(cnt >= ts["min_bin_samples"], hit / np.maximum(cnt, 1), np.nan)
     k2 = np.clip(np.digitize(t_l2, edges) - 1, 0, len(centers) - 1)
     grey = np.full(len(centers), np.nan)
     for i in np.unique(k2):
         v = hu2[k2 == i]
-        if len(v) >= 3:  # numeric: fewest points
+        if len(v) >= ts["min_grey_points"]:
             grey[i] = float(np.median(v))
     with np.errstate(invalid="ignore"):
         valid = ~np.isnan(frac)
@@ -214,7 +214,7 @@ def cej_from_enamel(prof: dict, length: float, crown_guess: float, rule: dict) -
     crown_sel = ok & (t <= start) & (t >= tip - rule["crown_span_fraction"] * crown_guess)
     lo, hi = rule["root_window_fraction"]
     root_sel = ok & (t >= lo * length) & (t <= hi * length)
-    if crown_sel.sum() < 2 or root_sel.sum() < 2:  # numeric: fewest samples
+    if crown_sel.sum() < rule["min_window_bins"] or root_sel.sum() < rule["min_window_bins"]:
         return {"t": None, "confidence": "none"}
     enamel = float(np.median(g[crown_sel]))
     dentin = float(np.median(g[root_sel]))
@@ -304,7 +304,7 @@ def measure_tooth(case: Case, g: dict, fr: JawFrame | None, restored: bool = Fal
     if crest_t is not None:
         out["root_in_bone_mm"] = round(min(crest_t, L_len), 2)
         out["cej_to_crest_mm"] = round(cej_t - crest_t, 2)
-        out["bone_support_pct"] = round(100.0 * min(crest_t, cej_t) / max(cej_t, 1e-6), 1)
+        out["bone_support_pct"] = round(100.0 * min(crest_t, cej_t) / max(cej_t, 1e-6), 1)  # numeric: a percent (unit)
     if estimated:
         for key in FROM_CEJ:
             set_na(out, key, *out["cej"]["reasons"])
@@ -361,10 +361,11 @@ def neighbour_pairs(teeth: list[int], adjacent_only: bool = True) -> list[tuple[
 
 
 def closest_pairs(ia: np.ndarray, ib: np.ndarray, spacing_zyx) -> tuple[float, np.ndarray]:
-    """The smallest distance between two sets of voxels (``(N, 3)`` indices) and the mean of the midpoints of every
-    pair at that distance (fractional indices).  Distances come from the voxel steps, as a distance transform takes
+    """The smallest distance between two sets of voxels (``(N, 3)`` indices) and the midpoints of every pair at that
+    distance (fractional indices, ``(M, 3)``).  Distances come from the voxel steps, as a distance transform takes
     them, so a tie - and its mirror image - is exact; the result is the same for either order of the two sets
-    (dental-ct audit of 17.11.2026, P2-03: v0 took the first closest voxel of the first set in the array's order)."""
+    (dental-ct audit of 17.11.2026, P2-03: v0 took the first closest voxel of the first set in the array's order).
+    Where the distance is placed is :func:`lowest_place`'s."""
     sp = np.asarray(spacing_zyx, dtype=float)
     tree = cKDTree(ib * sp)
     d, _ = tree.query(ia * sp)
@@ -373,17 +374,59 @@ def closest_pairs(ia: np.ndarray, ib: np.ndarray, spacing_zyx) -> tuple[float, n
     pairs = [(x, ib[k]) for x, ks in zip(near, tree.query_ball_point(near * sp, reach)) for k in ks]
     exact = [float(np.sqrt((((x - y) * sp) ** 2).sum())) for x, y in pairs]
     gap = min(exact)
-    ends = [x + y for (x, y), e in zip(pairs, exact) if e == gap]
-    return gap, np.mean(ends, axis=0) / 2.0  # numeric: the midpoints' mean
+    ends = np.array([x + y for (x, y), e in zip(pairs, exact) if e == gap], dtype=float)
+    return gap, ends / 2.0  # numeric: midpoints (definition)
 
 
-def root_proximity(case: Case, a: dict, b: dict) -> dict | None:
+def _pieces(pts: np.ndarray, link_mm: float) -> list[np.ndarray]:
+    """``pts`` (world, mm) in connected pieces: two points within ``link_mm`` of each other are in one piece."""
+    if len(pts) < 2:  # numeric: one point is one piece
+        return [pts]
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    ij = np.array(sorted(cKDTree(pts).query_pairs(link_mm)), dtype=int).reshape(-1, 2)
+    g = coo_matrix((np.ones(len(ij)), (ij[:, 0], ij[:, 1])), shape=(len(pts), len(pts)))
+    n, lab = connected_components(g, directed=False)
+    return [pts[lab == k] for k in range(n)]
+
+
+def lowest_place(pts: np.ndarray, down: np.ndarray, spacing_zyx, fr: JawFrame | None = None) -> np.ndarray:
+    """Where a smallest distance reached at several points ``pts`` (world, mm) is placed: in the row of them farthest
+    along ``down`` - the points within half a voxel of the farthest, one row of the grid - the lower edge of a
+    crowns' contact (Tarnow 1992 measured from the lower edge of the contact point; phase 1, M56), the apical end of
+    a root's closest part.  That row's mean; given the jaw's frame ``fr``, of separate pieces in the row (two roots
+    alike) the one first in the arch's own order - the mesial one (nearer the midline along the arch), then the buccal
+    one - so that the place is a place of the closest part, not the gap between two.  The same on either side of the
+    patient: nothing depends on the array's order or on a side (the review of stage 6 of the dental-ct audit of
+    17.11.2026, S1 - the mean of every tied point lay up to 4.9 mm off the contact's lower edge, and in a molar's
+    furcation)."""
+    sp = np.asarray(spacing_zyx, dtype=float)
+    half = 0.5 * float(sp.min())  # numeric: half a voxel - one row of the grid (definition)
+    h = np.asarray(pts, dtype=float) @ np.asarray(down, dtype=float)
+    row = np.asarray(pts, dtype=float)[h >= h.max() - half]
+    if fr is None or len(row) < 2:  # numeric: one point is its own place
+        return row.mean(0)
+    pieces = _pieces(row, float(np.sqrt((sp ** 2).sum())) * (1 + 1e-6))  # numeric: the grid's diagonal links neighbours
+    if len(pieces) < 2:  # numeric: one piece is the row
+        return row.mean(0)
+    arc = [fr.arc(p.mean(0)) for p in pieces]
+    s = np.array([abs(x[0]) for x in arc])
+    mesial = [k for k in range(len(pieces)) if s[k] <= s.min() + half]
+    off = np.array([arc[k][1] for k in mesial])
+    first = [k for k, o in zip(mesial, off) if o >= off.max() - half]
+    return np.concatenate([pieces[k] for k in first]).mean(0)
+
+
+def root_proximity(case: Case, a: dict, b: dict, fr: JawFrame | None = None) -> dict | None:
     """Closest distance between the root parts (below each tooth's crest) of two teeth.
 
     The distance is between the centres of the closest surface voxels, as measured - no voxel is
     subtracted and nothing is clipped to 0 (R-MIG-12); below the resolution limit it is not determined and
     the pair gets ``suspicion: possible_contact``.  The verdict ``proximity`` (critical / attention / none, OQ8 a)
-    needs approved thresholds; on a distance that is not determined it is not assessed, never "none"."""
+    needs approved thresholds; on a distance that is not determined it is not assessed, never "none".  The place
+    (``point``, ``at_height_above_apex_mm``) is :func:`lowest_place`'s: the apical end of the closest part, along the
+    pair's axis."""
     P = case.P
     fa, fb = a["fdi"], b["fdi"]
     box = case.union_bbox([fa, fb], pad_mm=P["tooth_sampling"]["pair_pad_mm"])
@@ -407,11 +450,11 @@ def root_proximity(case: Case, a: dict, b: dict) -> dict | None:
     ra, rb = root_mask(a, fa), root_mask(b, fb)
     if not ra.any() or not rb.any():
         return None
-    gap, p = closest_pairs(np.argwhere(ra & ~ndimage.binary_erosion(ra)), np.argwhere(rb & ~ndimage.binary_erosion(rb)),
-                           case.spacing_zyx)
-    p = case.to_world(p[None] + off)[0]
+    gap, mids = closest_pairs(np.argwhere(ra & ~ndimage.binary_erosion(ra)),
+                              np.argwhere(rb & ~ndimage.binary_erosion(rb)), case.spacing_zyx)
     # the place above the pair's own apical level, along the pair's axis: the same for either order of the two teeth
     axis = unit(np.array(a["axis"]) + np.array(b["axis"]))
+    p = lowest_place(case.to_world(mids + off), -axis, case.spacing_zyx, fr)
     h = float((p - 0.5 * (np.array(a["apex"]) + np.array(b["apex"]))) @ axis)  # numeric: the apices' mean
     out = {"pair": [fa, fb], "at_height_above_apex_mm": round(h, 1), "point": p.round(2).tolist()}
     v = distance(out, "min_root_distance_mm", gap, case.res, contact=True)

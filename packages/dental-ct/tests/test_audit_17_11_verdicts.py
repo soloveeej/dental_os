@@ -54,6 +54,23 @@ def test_a_lower_floor_makes_the_threshold_reachable():
         "canal_close_mm"}
 
 
+def test_the_device_s_resolution_counts_as_the_floor_does():
+    """Review of stage 6, S4: every case's limit is at least the device's resolution measured on a phantom, too - with
+    0.8 mm there, root proximity's attention (0.8, given below it) can never be given either; and the limit counts as
+    the values are compared, rounded to 2 decimals (0.625 mm: a value at it reads 0.62)."""
+    P = load_params()
+    r = P["resolution_limit_mm"]
+    device = P.with_changes("resolution_limit_mm", value={**r, "device_phantom_mm": 0.8})
+    assert {n for n, _, _ in unreachable_verdicts(device)} == BELOW_FLOOR | {"root_proximity_attention_mm"}
+    assert {f for _, _, f in unreachable_verdicts(device)} == {0.8}
+    odd = P.with_changes("resolution_limit_mm", value={**r, "floor_mm": 0.625})
+
+    def named(value):
+        return "canal_contact_mm" in {n for n, _, _ in unreachable_verdicts(odd.with_changes("canal_contact_mm",
+                                                                                              value=value))}
+    assert not named(0.62) and named(0.61)
+
+
 def test_a_threshold_at_the_floor_is_unreachable_only_where_the_class_is_given_below_it():
     """At the floor itself: thin bone and root proximity are given below their thresholds, so at the floor they can
     never be; contact with a canal or a sinus is given at its threshold too, so it can (P2-09)."""

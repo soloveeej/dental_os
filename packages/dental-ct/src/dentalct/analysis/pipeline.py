@@ -150,7 +150,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     prox, par, inter = [], [], {}
     for a, b in pairs:
         fr = frame_for(frames, a)
-        r = T.root_proximity(case, teeth[a], teeth[b])
+        r = T.root_proximity(case, teeth[a], teeth[b], fr)
         if r:
             prox.append(r)
         if fr is not None:
@@ -161,7 +161,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
 
     # 6) structures and sites
     structures = {
-        "sinus_canal": S.sinus_and_canal(case, teeth),
+        "sinus_canal": S.sinus_and_canal(case, teeth, frames),
         "eruption": S.eruption_status(case, teeth, frames),
         "implant_sites": S.implant_sites(case, teeth, frames),
         "tad_sites": S.tad_sites(case, teeth, pairs, inter),

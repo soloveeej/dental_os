@@ -24,6 +24,20 @@ def test_islands_and_tooth_pieces(phantom):
     assert out[2, 2, 2] == 0
     assert (out == 21).sum() >= (sitk.GetArrayFromImage(phantom.labels) == 21).sum() - 5
     assert any(m[0] == 11 and m[1] == 21 for m in rep["tooth_pieces_moved"])
+    assert "params_pending" not in rep                     # no canal removed here
+
+
+def test_a_canal_island_removed_by_a_pending_cut_off_is_recorded(phantom, approved_params):
+    """Review of stage 6, M3: the canals' island cut-off is protective and pending - canal it removed says so in the
+    record; approved, nothing to say."""
+    lbl = sitk.GetArrayFromImage(phantom.labels).copy()
+    sp = np.array(phantom.labels.GetSpacing())[::-1]
+    lbl[2:3, 2:3, 2:4] = L.CANAL_LEFT                      # a stray speck of the left canal, far from the canal
+    out, rep = clean_components(lbl, sp)
+    assert out[2, 2, 2] == 0 and rep["removed_mm3"].get(L.label_name(L.CANAL_LEFT))
+    assert rep["params_pending"] == ["param_pending:postprocess_canal_island_min_mm3"]
+    out, rep = clean_components(lbl, sp, approved_params)
+    assert out[2, 2, 2] == 0 and "params_pending" not in rep
 
 
 def test_unnumbered_teeth_are_split_and_numbered(phantom):

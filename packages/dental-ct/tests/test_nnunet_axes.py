@@ -79,3 +79,38 @@ def test_the_trainer_keeps_the_left_right_axis_out_of_training_and_inference_mir
     two_d = lr - 1
     _, _, _, axes2 = t2.configure_rotation_dummyDA_mirroring_and_inital_patch_size()
     assert axes2 == (tuple(a for a in (0, 1) if a != two_d) or None) and t2.inference_allowed_mirroring_axes == axes2
+
+
+def test_a_resumed_session_keeps_the_first_settings_and_adds_its_own(tmp_path):
+    """Review of stage 6, M3: the trainer's record of its settings (model.json's ``training``) - a resumed session
+    whose settings differ (another budget) adds them, from its epoch on, and never overwrites the first session's;
+    a session with the same settings adds nothing."""
+    import json
+    import os
+
+    tree = ast.parse(TRAINERS.read_text(encoding="utf-8"))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "nnUNetTrainer_DentalNoLR")
+    methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in ("_state_path", "_load_state")]
+    state_file = next(n.value.value for n in tree.body if isinstance(n, ast.Assign)
+                      and any(getattr(t, "id", None) == "STATE_FILE" for t in n.targets))
+    stub = ast.ClassDef(name="Trainer", bases=[], keywords=[], body=methods, decorator_list=[], type_params=[])
+    ns = {"json": json, "isfile": os.path.isfile, "join": os.path.join, "STATE_FILE": state_file}
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[stub], type_ignores=[])), str(TRAINERS), "exec"), ns)
+
+    def trainer(settings, epoch):
+        t = ns["Trainer"]()
+        t.output_folder, t.current_epoch, t.num_epochs = str(tmp_path), epoch, 1000
+        t.lr_scheduler = type("S", (), {"max_steps": 1000})()
+        t.dentalct_state = {"elapsed_s": 0.0, "planned_epochs": None, "epoch_times": [], "settings": settings}
+        return t
+
+    first, later = {"budget_h": 36.0, "initial_lr": 0.01}, {"budget_h": 12.0, "initial_lr": 0.01}
+    (tmp_path / state_file).write_text(json.dumps({"elapsed_s": 5.0, "planned_epochs": 300, "epoch_times": [1.0],
+                                                   "settings": first}), encoding="utf-8")
+    t = trainer(later, 40)
+    t._load_state()
+    assert t.dentalct_state["settings"] == first and t.num_epochs == 300
+    assert t.dentalct_state["settings_on_resume"] == [{"from_epoch": 40, **later}]
+    same = trainer(dict(first), 40)
+    same._load_state()
+    assert "settings_on_resume" not in same.dentalct_state

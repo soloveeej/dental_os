@@ -301,7 +301,7 @@ NUMERICS = {
     "context.py": {"LUT_SIZE"},
     "dentition.py": {"STRUCT26", "POSITIONS", "GERM_POSITIONS"},
 }
-TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12, 100.0, 1000.0}    # tolerances, percent, mm3 -> cm3
+TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12}    # tolerances (a percent or mm3 -> cm3 says so: review of stage 6)
 # "# numeric: <why>" marks a line whose literals are not clinical numbers (unit vector, midpoint, sign, FDI position,
 # fewest points for a fit); a marker without its reason does not count (dental-ct audit of 17.11.2026, P1-11)
 MARK = re.compile(r"#\s*numeric:\s*\S")
@@ -847,16 +847,20 @@ def test_no_zero_and_nothing_below_the_limit_in_the_outputs(analysis):
 def test_a_contact_in_bone_or_no_crest_below_it_is_not_assessed(analysis):
     """The full run of stage 6 of the audit of 17.11.2026 (the test above failed): with the symmetric contact the crowns'
     contact of 37 and the third molar below its crest lay in bone and read 0.0 mm; a pair whose walk towards the roots
-    meets no bone had no value and no word (v0 too).  Both are not assessed, and so is the papilla's verdict; every
-    measured pair stays above 0."""
+    meets no bone had no value and no word (v0 too).  Both are not assessed, and so is the papilla's verdict; so is a
+    walk that runs through a root before any bone (review of stage 6, M4: 13-12 and 22-23 read 14.8 mm through the
+    canine's root once the contact sat at its lower edge); every measured pair stays above 0 and short of the walk's
+    end."""
     inter = {tuple(p["pair"]): p for p in to_json(analysis)["pairs"]["interdental"]}
-    for pair, why in (((37, 38), "contact_in_bone"), ((14, 13), "crest_not_found"), ((23, 24), "crest_not_found")):
+    for pair, why in (((37, 38), "contact_in_bone"), ((13, 12), "walk_in_root"), ((22, 23), "walk_in_root")):
         p = inter[pair]
         assert p["contact_to_crest_mm"] is None and p["not_assessed"]["contact_to_crest_mm"] == [why], (pair, p)
-        assert p["papilla_risk"] is None, pair
+        assert p["papilla_risk"] is None and "papilla_risk" in p["verdicts"], pair       # its record kept (M3)
         assert p["not_assessed"]["papilla_risk"] == ["dependency:contact_to_crest_mm"], pair
     measured = [p["contact_to_crest_mm"] for p in inter.values() if p.get("contact_to_crest_mm") is not None]
+    walk = load_params()["interdental_crest_search"]
     assert len(measured) >= 15 and min(measured) > 0, measured
+    assert max(measured) < walk["walk_mm"] - walk["walk_step_mm"], measured
 
 
 def test_the_raw_thickness_profile_stays_internal(analysis):

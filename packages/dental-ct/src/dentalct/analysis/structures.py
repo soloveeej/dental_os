@@ -24,8 +24,9 @@ from scipy.spatial import cKDTree
 from .. import labels as L
 from ..geometry import unit
 from .context import Case
-from .frame import JawFrame
+from .frame import JawFrame, frame_for
 from .status import add_na_reasons, distance, set_limited, set_na, set_verdict
+from .teeth import lowest_place
 
 # the sampling of sites, columns, probes and rays: structure_sampling in configs/thresholds.yaml (dental-ct audit
 # of 17.11.2026, P1-11)
@@ -44,10 +45,12 @@ def _root_points(case: Case, t: dict) -> np.ndarray:
     return pts[h <= crest]
 
 
-def relation_to(case: Case, t: dict, values, name: str) -> dict | None:
+def relation_to(case: Case, t: dict, values, name: str, fr: JawFrame | None = None) -> dict | None:
     """Smallest root -> structure and apex -> structure distances, and the relation verdict.  The closest point is
-    the mean of every root voxel at the smallest distance: on the voxel grid several often are, and the first in the
-    array's order - v0's - moves under a left-right reflection (dental-ct audit of 17.11.2026, P2-03)."""
+    a root voxel's at the smallest distance - on the voxel grid several often are, and the first in the array's order,
+    v0's, moves under a left-right reflection (dental-ct audit of 17.11.2026, P2-03) - placed by
+    :func:`~.teeth.lowest_place` along the tooth's axis: the apical end of the closest part, of two roots alike the
+    mesial one (the review of its stage 6, S1: the mean of them all lay in a molar's furcation)."""
     P = case.P
     dist = case.dist_to(values)
     if dist is None:
@@ -57,7 +60,8 @@ def relation_to(case: Case, t: dict, values, name: str) -> dict | None:
         return None
     d_root = case.sample(dist, R, order=0)
     nearest = float(d_root.min())
-    out = {"structure": name, "closest_point": R[d_root == nearest].mean(0).round(2).tolist()}
+    place = lowest_place(R[d_root == nearest], -np.array(t["axis"]), case.spacing_zyx, fr)
+    out = {"structure": name, "closest_point": place.round(2).tolist()}
     v = distance(out, "min_root_distance_mm", nearest, case.res, contact=True)
     distance(out, "apex_distance_mm", float(case.sample(dist, np.array(t["apex"])[None], order=1)[0]),
              case.res, contact=True)
@@ -86,16 +90,16 @@ STRUCTURE_LABEL = {L.SINUS_RIGHT: "sinus_right", L.SINUS_LEFT: "sinus_left",
 RELATION_KEYS = ("min_root_distance_mm", "apex_distance_mm", "relation")
 
 
-def relation_or_not_assessed(case: Case, t: dict, value: int, name: str) -> dict:
+def relation_or_not_assessed(case: Case, t: dict, value: int, name: str, fr: JawFrame | None = None) -> dict:
     """:func:`relation_to`, or - when the structure is not in the segmentation, or the tooth gives no root points -
     the same record with every value not assessed and the reason: never a missing record, which a reader would take
     for "no proximity" (dental-ct audit of 17.11.2026, P1-05; hazard H01)."""
-    r = relation_to(case, t, [value], name)
+    r = relation_to(case, t, [value], name, fr)
     if r is not None:
         return r
     if value in L.CANALS and case.dist_to([L.CANAL_UNSIDED]) is not None:
         # the canal without a side (no midline to split it, P3-02): the distance to the nearest canal, limited
-        r = relation_to(case, t, [L.CANAL_UNSIDED], name)
+        r = relation_to(case, t, [L.CANAL_UNSIDED], name, fr)
         if r is not None:
             for k in RELATION_KEYS:
                 if r.get(k) is not None:
@@ -108,16 +112,20 @@ def relation_or_not_assessed(case: Case, t: dict, value: int, name: str) -> dict
     return out
 
 
-def sinus_and_canal(case: Case, teeth: dict[int, dict]) -> dict:
+def sinus_and_canal(case: Case, teeth: dict[int, dict], frames: dict | None = None) -> dict:
+    """Each root's relation to the sinus (upper teeth) or the canal (lower teeth) of its side, from the FDI positions
+    ``tooth_scope`` names."""
+    scope = case.P["tooth_scope"]
     out = {}
     for f, t in teeth.items():
         p = L.position(f)
-        if L.jaw_of(f) == "upper" and p >= 3:  # numeric: FDI position
+        fr = frame_for(frames, f) if frames else None
+        if L.jaw_of(f) == "upper" and p >= scope["sinus_from_position"]:
             v = L.SINUS_RIGHT if L.side_of(f) == "right" else L.SINUS_LEFT
-            out[f] = relation_or_not_assessed(case, t, v, "sinus")
-        elif L.jaw_of(f) == "lower" and p >= 4:  # numeric: FDI position
+            out[f] = relation_or_not_assessed(case, t, v, "sinus", fr)
+        elif L.jaw_of(f) == "lower" and p >= scope["canal_from_position"]:
             v = L.CANAL_RIGHT if L.side_of(f) == "right" else L.CANAL_LEFT
-            out[f] = relation_or_not_assessed(case, t, v, "canal")
+            out[f] = relation_or_not_assessed(case, t, v, "canal", fr)
     return out
 
 
@@ -157,7 +165,7 @@ def eruption_status(case: Case, teeth: dict[int, dict], frames: dict) -> dict:
                         if -gap > P["impacted_depth_mm"] else None)
         if L.position(f) == 8:  # numeric: FDI position
             q = L.quadrant(f)
-            f7 = q * 10 + 7
+            f7 = q * 10 + 7  # numeric: an FDI code (quadrant x 10 + position)
             fr = frames.get(L.jaw_of(f))
             if f7 in teeth and fr is not None:
                 t7 = teeth[f7]
@@ -241,9 +249,9 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
         for side in ("right", "left"):
             q = {"upper": {"right": 1, "left": 2}, "lower": {"right": 4, "left": 3}}[jaw][side]
             sign = 1.0 if side == "left" else -1.0  # numeric: sign
-            present = {p: q * 10 + p for p in range(1, 8) if q * 10 + p in teeth}
+            present = {p: q * 10 + p for p in range(1, 8) if q * 10 + p in teeth}  # numeric: FDI code
             for p in range(1, 8):
-                fdi = q * 10 + p
+                fdi = q * 10 + p  # numeric: an FDI code (quadrant x 10 + position)
                 if fdi in teeth:
                     continue
                 mes = max([k for k in present if k < p], default=None)
@@ -373,25 +381,37 @@ def tad_sites(case: Case, teeth: dict[int, dict], pairs: list[tuple[int, int]], 
     """Inter-radicular distance at ``tad_levels_mm`` below the interdental crest (measurements, as measured
     between root voxel centres) and the suitability (verdict)."""
     P = case.P
-    slab = P["structure_sampling"]["tad_slab_half_mm"]
+    smp = P["structure_sampling"]
+    slab = smp["tad_slab_half_mm"]
     out = []
     for a, b in pairs:
-        if L.position(a) < 2 and L.position(b) < 2:  # numeric: FDI position
+        if max(L.position(a), L.position(b)) < P["tooth_scope"]["tad_pair_from_position"]:
             continue
         ta, tb = teeth[a], teeth[b]
         idd = interdental.get(f"{a}-{b}") or {}
         if "contact_point" not in idd:
             continue
-        axis = unit(np.array(ta["axis"]) + np.array(tb["axis"]))
-        start = np.array(idd["contact_point"]) - axis * float(idd.get("contact_to_crest_mm") or 0.0)
-        Pa, Pb = case.tooth_points(a), case.tooth_points(b)
         res = {"pair": [a, b], "inter_radicular_mm": {}}
+        if idd.get("contact_to_crest_mm") is None:
+            # the levels are depths below the crest: with no crest found under the contact there are none - never
+            # depths below the contact point instead (review of stage 6 of the audit of 17.11.2026, B1)
+            for d in P["tad_levels_mm"]:
+                res["inter_radicular_mm"][f"{d:.0f}"] = None
+                add_na_reasons(res, f"inter_radicular_mm.{d:.0f}", "dependency:contact_to_crest_mm")
+            set_verdict(res, "suitability", P, ("tad_min_space_mm", "tad_borderline_mm", "tad_suitability_levels_mm"),
+                        None)
+            set_na(res, "suitability", "dependency:contact_to_crest_mm")
+            out.append(res)
+            continue
+        axis = unit(np.array(ta["axis"]) + np.array(tb["axis"]))
+        start = np.array(idd["contact_point"]) - axis * float(idd["contact_to_crest_mm"])
+        Pa, Pb = case.tooth_points(a), case.tooth_points(b)
         for d in P["tad_levels_mm"]:
             key = f"{d:.0f}"
             q = start - axis * d
             sa = Pa[np.abs((Pa - q) @ axis) <= slab]
             sb = Pb[np.abs((Pb - q) @ axis) <= slab]
-            if len(sa) < 3 or len(sb) < 3:  # numeric: fewest points
+            if len(sa) < smp["tad_min_root_points"] or len(sb) < smp["tad_min_root_points"]:
                 res["inter_radicular_mm"][key] = None
                 add_na_reasons(res, f"inter_radicular_mm.{key}", "dependency:roots_at_level")
                 continue
@@ -495,8 +515,8 @@ def airway(case: Case, frames: dict) -> dict | None:
     # axial slices along the volume z axis (LPS superior)
     counts = m.sum(axis=(1, 2)).astype(float)
     zs = np.where(counts > 0)[0]
-    res["volume_cm3"] = round(vol / 1000, 1)
-    if len(zs) < 5:  # numeric: fewest slices
+    res["volume_cm3"] = round(vol / 1000, 1)  # numeric: mm3 -> cm3 (unit)
+    if len(zs) < P["structure_sampling"]["airway_min_slices"]:
         set_na(res, "min_area_mm2", "truncated")
         return res
     lo, hi = zs[0], zs[-1]

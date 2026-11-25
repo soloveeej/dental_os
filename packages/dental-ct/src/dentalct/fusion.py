@@ -58,28 +58,28 @@ def kabsch(src: np.ndarray, dst: np.ndarray, w=None) -> np.ndarray:
     D[2, 2] = np.sign(np.linalg.det(Vt.T @ U.T))
     R = Vt.T @ D @ U.T
     T = np.eye(4)
-    T[:3, :3] = R
-    T[:3, 3] = cd - R @ cs
+    T[:3, :3] = R  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
+    T[:3, 3] = cd - R @ cs  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
     return T
 
 
 def apply(T: np.ndarray, P: np.ndarray) -> np.ndarray:
-    return np.asarray(P) @ T[:3, :3].T + T[:3, 3]
+    return np.asarray(P) @ T[:3, :3].T + T[:3, 3]  # numeric: 4x4 transform
 
 
 def apply_dir(T: np.ndarray, d: np.ndarray) -> np.ndarray:
-    return np.asarray(d) @ T[:3, :3].T
+    return np.asarray(d) @ T[:3, :3].T  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
 
 
 def inverse(T: np.ndarray) -> np.ndarray:
     Ti = np.eye(4)
-    Ti[:3, :3] = T[:3, :3].T
-    Ti[:3, 3] = -T[:3, :3].T @ T[:3, 3]
+    Ti[:3, :3] = T[:3, :3].T  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
+    Ti[:3, 3] = -T[:3, :3].T @ T[:3, 3]  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
     return Ti
 
 
 def rotation_deg(T: np.ndarray) -> float:
-    c = (np.trace(T[:3, :3]) - 1) / 2
+    c = (np.trace(T[:3, :3]) - 1) / 2  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
     return float(np.degrees(np.arccos(np.clip(c, -1, 1))))
 
 
@@ -124,8 +124,8 @@ def icp_point_to_plane(src: np.ndarray, src_n: np.ndarray | None, tgt: np.ndarra
         A = np.c_[np.cross(p, n), n]
         x = np.linalg.solve(A.T @ A + 1e-6 * np.eye(6), -A.T @ r)
         dT = np.eye(4)
-        dT[:3, :3] = _rot(x[:3])
-        dT[:3, 3] = x[3:]
+        dT[:3, :3] = _rot(x[:3])  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
+        dT[:3, 3] = x[3:]  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
         T = dT @ T
         info["iterations"] = it + 1
         rms = float(np.sqrt(np.mean(r ** 2)))

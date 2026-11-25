@@ -92,6 +92,14 @@ reasons:
     requirement: R-PER-03
     uk: не визначено (міжзубного гребеня під контактом не знайдено)
     en: not determined (no interdental crest found below the contact)
+  walk_in_root:
+    requirement: R-PER-03
+    uk: не визначено (шлях від контакту до гребеня проходить коренем)
+    en: not determined (the walk from the contact to the crest runs through a root)
+  other_tooth_between:
+    requirement: R-PER-03
+    uk: не визначено (між коронками інший зуб)
+    en: not determined (another tooth lies between the crowns)
   no_scan:
     requirement: R-FUS-01, R-LMK-05
     uk: не оцінено (немає внутрішньоротового скану)

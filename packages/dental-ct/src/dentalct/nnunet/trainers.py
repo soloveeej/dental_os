@@ -113,8 +113,15 @@ class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
 
     def _load_state(self):
         if self.current_epoch > 0 and isfile(self._state_path()):
+            now = self.dentalct_state["settings"]
             with open(self._state_path()) as fh:
                 self.dentalct_state.update(json.load(fh))
+            # the record keeps the first session's settings and adds a resumed session's where they differ: a budget or
+            # a learning rate changed between sessions is part of how the model was trained (review of stage 6 of the
+            # dental-ct audit of 17.11.2026, M3 - the first session's overwrote them unseen)
+            if self.dentalct_state.get("settings") != now:
+                self.dentalct_state.setdefault("settings_on_resume", []).append(
+                    {"from_epoch": int(self.current_epoch), **now})
             planned = self.dentalct_state.get("planned_epochs")
             if planned:
                 self.num_epochs = min(self.num_epochs, int(planned))
@@ -130,7 +137,7 @@ class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
         """Book-keeping after an epoch; returns False when this session should stop."""
         st = self.dentalct_state
         st["elapsed_s"] += seconds
-        st["epoch_times"] = (st["epoch_times"] + [round(seconds, 2)])[-50:]
+        st["epoch_times"] = (st["epoch_times"] + [round(seconds, 2)])[-50:]  # numeric: record length
         if self.dentalct_budget_s > 0 and st["planned_epochs"] is None and \
                 len(st["epoch_times"]) >= BUDGET_EPOCHS_TIMED:
             t_epoch = float(np.median(st["epoch_times"][1:]))
@@ -141,7 +148,7 @@ class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
                 self.num_epochs = planned
                 self.lr_scheduler.max_steps = planned
             self.print_to_log_file(
-                f"dentalct: {t_epoch:.1f} s per epoch, budget {self.dentalct_budget_s / 3600:.1f} h "
+                f"dentalct: {t_epoch:.1f} s per epoch, budget {self.dentalct_budget_s / 3600:.1f} h "  # numeric: unit
                 f"-> {self.num_epochs} epochs in total")
         self._save_state()
         if self.dentalct_session_s > 0 and time.time() - session_start > self.dentalct_session_s:
@@ -228,4 +235,4 @@ class nnUNetTrainer_DentalNoLR_FT(nnUNetTrainer_DentalNoLR):
                                "(nnUNetv2_move_plans_between_datasets).")
         mod.load_state_dict(dst)
         self.print_to_log_file(f"dentalct: initialised {loaded}/{len(dst)} tensors from {path}; "
-                               f"not matched: {skipped[:10]}")
+                               f"not matched: {skipped[:10]}")  # numeric: the first ones only, in a log line (format)

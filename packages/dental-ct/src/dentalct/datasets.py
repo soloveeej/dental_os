@@ -48,7 +48,7 @@ import SimpleITK as sitk
 from . import labels as L
 from .io import is_volume_file, read_image, strip_volume_ext, write_image
 from .params import Params, load_params
-from .preprocess import check_label_orientation, prepare_labels, prepare_volume
+from .preprocess import check_label_orientation, default_reference, prepare_labels, prepare_volume
 
 
 @dataclass(frozen=True)
@@ -478,12 +478,12 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
             with ProcessPoolExecutor(workers) as ex:
                 for i, r in enumerate(ex.map(_convert_case, jobs, chunksize=1), 1):
                     results.append(r)
-                    if i % 20 == 0 or i == len(jobs):
+                    if i % 20 == 0 or i == len(jobs):  # numeric: a progress line every 20 cases (log)
                         log(f"[dataset] {i}/{len(jobs)} {what} ({time.time() - t0:.0f} s)")
         else:
             for i, j in enumerate(jobs, 1):
                 results.append(_convert_case(j))
-                if i % 20 == 0 or i == len(jobs):
+                if i % 20 == 0 or i == len(jobs):  # numeric: a progress line every 20 cases (log)
                     log(f"[dataset] {i}/{len(jobs)} {what} ({time.time() - t0:.0f} s)")
         for r in results:
             r["stamp"] = stamp(by_id[r["case_id"]])
@@ -503,8 +503,9 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
         return float(np.median(vals)) if vals else None
     reference = {"air": med("air"), "soft": med("soft"), "p995": med("p995")}
     if reference["air"] is None or reference["soft"] is None:
+        # the registry's reference, never a copy of its numbers (the review of stage 6, S3: one was written here)
         reference = (old_dj.get("dentalct", {}).get("intensity_reference")
-                     or {"air": -1000.0, "soft": 0.0, "p995": None})
+                     or {**default_reference(P), "p995": None})
     # 2) everything else is mapped onto it
     run([c for c in todo if c.source not in HU_SOURCES], reference, "standardised")
 
@@ -545,8 +546,9 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
     log(f"[dataset] done: {len(ok)} ok, {len(failed)} failed -> {out}")
     dups = duplicate_groups(ok)
     if dups:
+        shown = "; ".join("=".join(g) for g in dups[:20])  # numeric: the first 20 groups, in a log line (format)
         log(f"[dataset] exact duplicates (the same voxels): {len(dups)} group(s) - each goes whole to one part of the "
-            "split, and the copies of a test case leave training: " + "; ".join("=".join(g) for g in dups[:20]))
+            "split, and the copies of a test case leave training: " + shown)
         flips = {r["case_id"]: sorted(f for f in _flag_list(r) if f.startswith(("flipped:", "set_flipped:")))
                  for r in ok}
         for g in dups:
@@ -579,7 +581,7 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
         log("[dataset] anatomy could not judge (kept as the header says): " + axes_text(counts["unsure:"]))
     for note in set_notes:
         log(f"[dataset]   by set: {note}")
-    for r in failed[:10]:
+    for r in failed[:10]:  # numeric: the first ones only, in a log line (format)
         log(f"   failed {r['case_id']}: {r.get('reason', '')}")
     return {"folder": str(out), "ok": len(ok), "failed": len(failed),
             "failed_cases": [(r["case_id"], r.get("reason", "")) for r in failed]}
@@ -593,7 +595,7 @@ HASH_OF = "lps_int16"          # what voxel_sha256 of a manifest row was taken o
 SPLIT_FOLDERS = ("Tr", "Ts", "Excluded")       # imagesTr/labelsTr: training; Ts: the test list; Excluded: its copies
 
 
-HASH_SLAB_VOXELS = 1 << 22      # voxels per piece of voxel_sha256: its memory does not grow with the volume
+HASH_SLAB_VOXELS = 1 << 22      # numeric: voxels per piece of voxel_sha256 - its memory does not grow with the volume
 _INT16 = np.iinfo(np.int16)
 
 
@@ -656,7 +658,7 @@ def duplicate_groups(rows: list[dict]) -> list[list[str]]:
 def file_sha256(path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
+        for chunk in iter(lambda: fh.read(1 << 20), b""):  # numeric: read buffer
             h.update(chunk)
     return h.hexdigest()
 
@@ -746,7 +748,7 @@ def make_splits(dataset_folder: str | Path, n_val: int | None = None, val_full_f
     n_full = min(val_full_fov, max(0, len(full) // int(split["full_fov_val_one_in"])), n_val)
     val_units = full[:n_full] + other[: max(0, n_val - n_full)]
     if len(units) - len(val_units) < 2:  # numeric: nnU-Net needs two training cases
-        val_units = val_units[: max(0, len(units) - 2)]
+        val_units = val_units[: max(0, len(units) - 2)]  # numeric: nnU-Net needs two training cases
     val = sorted(c for u in val_units for c in u)
     train = sorted({r["case_id"] for r in pool} - set(val))
     for cid in train + val:

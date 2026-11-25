@@ -700,8 +700,9 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
 
     # ---- not assessed and disabled checks (R-REP-04)
     rows, n_na, share = not_assessed_rows(result, P, R)
+    pct = 100 * share  # numeric: a percent (unit)
     H.append(f"<h2 id='not-assessed'>Не оцінено</h2><p>Значень без оцінки — {n_na} "
-             f"({_fmt(100 * share, 0)} % усіх значень звіту). Причина — людською мовою; місце — зуб, пара чи ділянка."
+             f"({_fmt(pct, 0)} % усіх значень звіту). Причина — людською мовою; місце — зуб, пара чи ділянка."
              "</p><div class='wrap'><table class='na-table'><tr><th>Що</th><th>Чому</th><th>Де</th></tr>")
     for what, why, where in rows:
         H.append(f"<tr><td>{_e(what)}</td><td>{_e(why)}</td><td>{_e(', '.join(where))}</td></tr>")

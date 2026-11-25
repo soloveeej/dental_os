@@ -173,7 +173,7 @@ def age_string(birth_date: str, study_date: str) -> str:
     years = s.year - b.year - ((s.month, s.day) < (b.month, b.day))
     if years >= ADULT_YEARS:
         return f"{years:03d}Y"
-    months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)
+    months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)  # numeric: months per year (unit)
     return f"{months:03d}M"
 
 
@@ -207,7 +207,7 @@ def header_age(text, unitless_years: bool = False, max_years: float | None = Non
         age, warnings, state = header_age(f"{lo[0]:g}Y", max_years=max_years, adult_years=adult_years)
         return age, ([AGE_DEVICE_RULE] if state == "ok" else warnings), ("device_rule" if state == "ok" else state)
     if unit == "Y" and n < ADULT_YEARS and not n.is_integer():
-        unit, n = "M", n * 12                       # below 18 the months are what the profile keeps
+        unit, n = "M", n * 12                       # below 18 the months are what the profile keeps  # numeric: unit
     if int(n) > 999:  # numeric: the AS form has three digits
         return "", [AGE_UNREADABLE], "unreadable"
     age = f"{int(n):03d}{unit}"
@@ -219,7 +219,7 @@ def header_age(text, unitless_years: bool = False, max_years: float | None = Non
 def _unitless_sides(n: float, adult: float, max_years: float) -> set[bool]:
     """Which sides of the adult age (True = a minor) a number without a unit may stand for: ``n`` years and ``n``
     months, each if it is plausible; both sides when neither is (then nothing contradicts the dates)."""
-    sides = {r < adult for r in (n, n / 12) if r <= max_years}
+    sides = {r < adult for r in (n, n / 12) if r <= max_years}  # numeric: months per year (unit)
     return sides or {True, False}
 
 

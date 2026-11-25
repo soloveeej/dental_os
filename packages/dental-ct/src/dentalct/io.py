@@ -224,8 +224,8 @@ def index_to_world_matrix(img: sitk.Image) -> np.ndarray:
     D = np.array(img.GetDirection(), dtype=float).reshape(3, 3)
     S = np.diag(img.GetSpacing())
     M = np.eye(4)
-    M[:3, :3] = D @ S
-    M[:3, 3] = img.GetOrigin()
+    M[:3, :3] = D @ S  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
+    M[:3, 3] = img.GetOrigin()  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
     return M
 
 
@@ -234,13 +234,13 @@ def zyx_to_world(img: sitk.Image, zyx: np.ndarray) -> np.ndarray:
     zyx = np.asarray(zyx, dtype=float).reshape(-1, 3)
     ijk = zyx[:, ::-1]
     M = index_to_world_matrix(img)
-    return ijk @ M[:3, :3].T + M[:3, 3]
+    return ijk @ M[:3, :3].T + M[:3, 3]  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
 
 
 def world_to_zyx(img: sitk.Image, pts: np.ndarray) -> np.ndarray:
     pts = np.asarray(pts, dtype=float).reshape(-1, 3)
     M = index_to_world_matrix(img)
-    ijk = (pts - M[:3, 3]) @ np.linalg.inv(M[:3, :3]).T
+    ijk = (pts - M[:3, 3]) @ np.linalg.inv(M[:3, :3]).T  # numeric: 4x4 transform
     return ijk[:, ::-1]
 
 
@@ -267,7 +267,7 @@ def save_stl(path, V: np.ndarray, F: np.ndarray, header: str = "dentalct SPACE=L
     rec["n"] = n
     rec["v"] = tri
     with open(p, "wb") as fh:
-        fh.write(header.encode("ascii", "ignore")[:80].ljust(80, b" "))
+        fh.write(header.encode("ascii", "ignore")[:80].ljust(80, b" "))  # numeric: an STL header is 80 bytes (format)
         fh.write(np.uint32(len(F)).tobytes())
         fh.write(rec.tobytes())
 

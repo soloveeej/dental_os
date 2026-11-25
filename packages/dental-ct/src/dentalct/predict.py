@@ -22,7 +22,7 @@ import SimpleITK as sitk
 from . import labels as L
 from . import volmeta
 from .io import array_to_image, image_info, read_image, write_image, write_json
-from .preprocess import prepare_volume, resample
+from .preprocess import default_reference, prepare_volume, resample
 
 
 @dataclass
@@ -118,7 +118,7 @@ def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int
         return idx
 
     Z = data.shape[1]
-    plane = int(np.prod(data.shape[2:]))
+    plane = int(np.prod(data.shape[2:]))  # numeric: the axes after the first two (definition)
     if Z * plane <= max_voxels:
         return run(data)
     margin = max(1, patch0 // int(slabs["context_patch_divisor"]))
@@ -146,7 +146,7 @@ def segment(img: sitk.Image, model, roi: bool = True, log=print, P=None) -> SegR
     info: dict = {"model": Path(str(model.source)).name, "model_kind": model.kind, "folds": model.folds,
                   "model_sha256": getattr(model, "weights_sha256", None),
                   "device": getattr(model, "device", None), "input": image_info(img), "warnings": []}
-    air = (model.intensity_reference or {}).get("air", -1000.0) or -1000.0  # numeric: air in HU (definition)
+    air = (model.intensity_reference or {}).get("air") or default_reference(P)["air"]   # the registry's, no copy
     prep = prepare_volume(img, reference=model.intensity_reference, standardize=True, P=P)
     info["preprocess"] = prep.info
     info["warnings"] += prep.info.get("warnings", [])

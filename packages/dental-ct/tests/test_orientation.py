@@ -68,6 +68,11 @@ def test_a_one_jaw_volume_is_judged_up_down_by_its_grey_values(ph, jaw, axis):
     assert d["status"] == "unconfirmed" and "anatomy_not_enough:si" in d["problems"]
     d = OQ.assess(lab, study_kind="phantom", trust_phantom_id=True, image=img)
     assert (d["status"] == "consistent") is (axis is None)
+    # up-down contradicted by the enamel vote, whose numbers are pending: the reason names them; contradicted on
+    # another axis (up-down agreeing), or judged without the vote, it does not (review of stage 6, M3 - mutant O1)
+    vote = "param_pending:orientation_enamel_vote"
+    assert (vote in d.get("reasons", [])) is (axis == "si"), d
+    assert vote not in OQ.assess(lab, study_kind="phantom", trust_phantom_id=True).get("reasons", [])
 
 
 def test_left_right_needs_a_verified_profile_or_the_doctor(ph):

@@ -116,7 +116,7 @@ def build_jaw_frame(jaw: str, geo: dict[int, dict], P: Params | None = None) -> 
             fr.arch = None
     if fr.arch is not None:
         q = 1 if jaw == "upper" else 4  # numeric: FDI quadrant
-        a, b = q * 10 + 1, (q + 1 if jaw == "upper" else q - 1) * 10 + 1
+        a, b = q * 10 + 1, (q + 1 if jaw == "upper" else q - 1) * 10 + 1  # numeric: FDI code
         if a in geo and b in geo:
             mid = 0.5 * (geo[a]["crown_center"] + geo[b]["crown_center"])  # numeric: midpoint
             fr.s_mid = float(fr.arch.project(fr.to2d(mid))[0][0])

@@ -54,7 +54,7 @@ def weights_digest(files) -> str:
     for f in sorted(Path(x) for x in files):
         h.update(f.name.encode())
         with open(f, "rb") as fh:
-            for chunk in iter(lambda: fh.read(1 << 20), b""):
+            for chunk in iter(lambda: fh.read(1 << 20), b""):  # numeric: read buffer
                 h.update(chunk)
     return h.hexdigest()
 
@@ -122,7 +122,7 @@ def safe_torch_load(path, allow_pickle: bool = False):
         if not allow_pickle:
             raise ModelError(
                 f"{Path(path).name}: cannot be opened in safe mode ({type(exc).__name__}: "
-                f"{str(exc)[:200]}). If this file comes from a source you trust, pass "
+                f"{str(exc)[:200]}). If this file comes from a source you trust, pass "  # numeric: format
                 "--allow-pickle") from exc
         return torch.load(path, map_location="cpu", weights_only=False)
 
@@ -293,7 +293,9 @@ def export_model(results_dir, out_zip, folds=None, fp16: bool = True, extra_meta
             if state.is_file():
                 st = json.loads(state.read_text(encoding="utf-8"))
                 meta.setdefault("training", {})[f] = {**(st.get("settings") or {}),
-                                                      "planned_epochs": st.get("planned_epochs")}
+                                                      "planned_epochs": st.get("planned_epochs"),
+                                                      **({"settings_on_resume": st["settings_on_resume"]}
+                                                         if st.get("settings_on_resume") else {})}
         if not meta["folds"]:
             raise ModelError(f"{d}: no {checkpoint} in any fold")
         (stage / "model.json").write_text(json.dumps(meta, indent=2))

@@ -381,8 +381,8 @@ def _whole_on(b: dt.date | None, s: dt.date | None) -> tuple[int, int] | None:
     """Whole years and whole months from the birth to a day, or None."""
     if b is None or s is None or s < b:
         return None
-    months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)
-    return months // 12, months
+    months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)  # numeric: months per year (unit)
+    return months // 12, months  # numeric: months per year (unit)
 
 
 def _whole(birth, study) -> tuple[int, int] | None:
@@ -409,7 +409,7 @@ def _unit_group() -> dict:
 
 def _counted(n: float, unit: str) -> tuple[float, str]:
     """A number with its unit as the age is counted: a fraction of a year in months (``1.5Y`` is 18 months)."""
-    return (n * 12, "M") if unit == "Y" and not float(n).is_integer() else (n, unit)
+    return (n * 12, "M") if unit == "Y" and not float(n).is_integer() else (n, unit)  # numeric: months per year (unit)
 
 
 def _in_unit(unit: str, b: dt.date | None, d: dt.date | None) -> int | None:
@@ -418,8 +418,8 @@ def _in_unit(unit: str, b: dt.date | None, d: dt.date | None) -> int | None:
         return None
     if unit in ("D", "W"):
         return (d - b).days // (7 if unit == "W" else 1)
-    months = (d.year - b.year) * 12 + (d.month - b.month) - (d.day < b.day)
-    return months if unit == "M" else months // 12
+    months = (d.year - b.year) * 12 + (d.month - b.month) - (d.day < b.day)  # numeric: months per year (unit)
+    return months if unit == "M" else months // 12  # numeric: months per year (unit)
 
 
 def _keys(pid: str, name: str, birth: str) -> frozenset:
@@ -539,8 +539,8 @@ def record(counts: dict, params=None) -> dict:
 def record_name(device: dict) -> str:
     """A file name for a device's record: its strings in plain letters and digits, and a digest of them."""
     text = " ".join(str(device.get(k) or "") for k in MATCH_KEYS)
-    plain = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:60] or "device"
-    return f"age_units_{plain}_{hashlib.sha256(text.encode()).hexdigest()[:8]}.json"
+    plain = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")[:60] or "device"  # numeric: a text's length (format)
+    return f"age_units_{plain}_{hashlib.sha256(text.encode()).hexdigest()[:8]}.json"  # numeric: format
 
 
 def check_export(src, params=None) -> tuple[dict, int]:

@@ -194,7 +194,7 @@ def periapical_lucency(case: Case, t: dict) -> dict | None:
         return None
     inner = (d <= r_in) & ~np.isin(lab, L.PERMANENT_FDI + L.DECIDUOUS_FDI)
     shell = (d >= r_out[0]) & (d <= r_out[1]) & np.isin(lab, L.JAWBONES)
-    if inner.sum() < 10 or shell.sum() < 30:  # numeric: fewest voxels
+    if inner.sum() < rule["min_inner_voxels"] or shell.sum() < rule["min_shell_voxels"]:
         return None
     hin, hb = float(np.mean(hu[inner])), float(np.median(hu[shell]))
     if hb - soft < rule["min_bone_soft_grey"]:

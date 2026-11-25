@@ -24,7 +24,7 @@ from ..geometry import unit
 from .context import Case
 from .frame import JawFrame
 from .status import distance, set_limited, set_na, set_verdict
-from .teeth import closest_pairs, local_dirs
+from .teeth import closest_pairs, local_dirs, lowest_place
 
 # the sampling of rays, cross-sections and levels: configs/thresholds.yaml (bone_rays, bone_cross_section,
 # bone_profile, interdental_crest_search; dental-ct audit of 17.11.2026, P1-11)
@@ -83,7 +83,7 @@ def _root_centres(case: Case, fdi: int, apex: np.ndarray, a: np.ndarray, h: floa
         return []
     t = (pts - apex) @ a
     sel = np.abs(t - h) <= slab
-    if sel.sum() < 3:  # numeric: fewest points
+    if sel.sum() < cut["min_points"]:
         return []
     Q = pts[sel]
     uv = np.c_[(Q - apex) @ m, (Q - apex) @ b]
@@ -95,7 +95,7 @@ def _root_centres(case: Case, fdi: int, apex: np.ndarray, a: np.ndarray, h: floa
     centres = []
     for c in range(1, n + 1):
         sel_c = lab[g[:, 0], g[:, 1]] == c
-        if sel_c.sum() < 3:  # numeric: fewest points
+        if sel_c.sum() < cut["min_points"]:
             continue
         centres.append(Q[sel_c].mean(0))
     return centres
@@ -194,7 +194,7 @@ def dehiscence_fenestration(case: Case, prof: dict, cej_t: float, cej_estimated:
             out[side] = res
             continue
         known = [x is not None for x in v]
-        if sum(known) < 3:  # numeric: fewest profile samples
+        if sum(known) < P["bone_profile"]["min_known_samples"]:
             _side_not_assessed(res, P, "dependency:bone_thickness")
             out[side] = res
             continue
@@ -304,9 +304,12 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     ``black_triangle_risk_mm`` low, from ``black_triangle_high_mm`` high, between them moderate (OQ8 a).
 
     The gap is the smallest distance between the two crowns' surface voxels (each crown: its tooth above its own
-    crest), the contact point the mean of the midpoints of every pair of voxels at that distance: the same for
-    either order of the two teeth and on either side of the patient (dental-ct audit of 17.11.2026, P2-03 - v0
-    took tooth ``a``'s crown against all of ``b`` and the first closest voxel in the array's order)."""
+    crest), the contact point the lower edge of where it is reached (:func:`~.teeth.lowest_place` along the walk's
+    direction - Tarnow measured from the lower edge of the contact point): the same for either order of the two teeth
+    and on either side of the patient (dental-ct audit of 17.11.2026, P2-03 - v0 took tooth ``a``'s crown against all
+    of ``b`` and the first closest voxel in the array's order; the review of its stage 6, S1).  A contact point inside
+    another tooth (a retained one between the two) is no contact of this pair: its gap and everything from it are not
+    assessed."""
     P = case.P
     fa, fb = a["fdi"], b["fdi"]
     walk = P["interdental_crest_search"]
@@ -325,29 +328,47 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     ia, ib = crown_surface(a, fa), crown_surface(b, fb)
     if not len(ia) or not len(ib):
         return None
-    gap_mm, mid = closest_pairs(ia, ib, case.spacing_zyx)
-    p_contact = case.to_world(mid[None] + off)[0]
+    gap_mm, mids = closest_pairs(ia, ib, case.spacing_zyx)
     o = fr.occlusal
+    p_contact = lowest_place(case.to_world(mids + off), -o, case.spacing_zyx)
     # walk from the contact towards the roots until bone
     r = np.arange(0.0, walk["walk_mm"], walk["walk_step_mm"])
     pts = p_contact[None] - r[:, None] * o[None]
     bone = case.sample_mask(L.JAWBONES, pts)
     hit = np.where(bone >= case.inside)[0]
     res = {"pair": [fa, fb], "contact_point": p_contact.round(2).tolist()}
+    others = [v for v in case.teeth if v not in (fa, fb)]
+    if others and case.sample_mask(others, p_contact[None])[0] >= case.inside:
+        # another tooth lies between the two crowns (a retained one): they have no contact, and the walk would cross it
+        for k in ("contact_gap_mm", "contact_to_crest_mm"):
+            set_na(res, k, "other_tooth_between")
+        set_verdict(res, "papilla_risk", P, ("black_triangle_risk_mm", "black_triangle_high_mm"), None)
+        set_na(res, "papilla_risk", "dependency:contact_to_crest_mm")
+        return res
     gap = distance(res, "contact_gap_mm", gap_mm, case.res)
     if gap is not None:
         res["space_mm"] = round(gap, 1)
-    if len(hit) and hit[0] > 0:
+    # the walk leaves the crowns and runs through the gum to the septum; one that enters a tooth again before any bone
+    # runs along a root (the teeth tilted against the occlusal normal), and the bone it meets after is no crest of
+    # this pair (review of stage 6, M4: 14.8 mm for 13-12 on the phantom, through the canine's root)
+    in_tooth = case.sample_mask(case.teeth, pts) >= case.inside
+    left = np.flatnonzero(~in_tooth)
+    first = hit[0] if len(hit) else len(r)
+    through_root = not len(left) or (left[0] < first and in_tooth[left[0]:first].any())
+    if len(hit) and hit[0] > 0 and not through_root:
         res["contact_to_crest_mm"] = round(float(r[hit[0]]), 1)
         dist = res["contact_to_crest_mm"]
         risk = "low" if dist <= P["black_triangle_risk_mm"] else \
             "high" if dist >= P["black_triangle_high_mm"] else "moderate"
         set_verdict(res, "papilla_risk", P, ("black_triangle_risk_mm", "black_triangle_high_mm"), risk)
     else:
-        # the contact lies in bone (no crest below it), or no bone within walk_mm towards the roots: not assessed,
-        # never 0 mm nor silence (the full run of stage 6 of the audit of 17.11.2026: the symmetric contact put the
-        # contact of a third molar below its crest at 0.0 mm; v0 left a pair whose walk met no bone without a word)
-        set_na(res, "contact_to_crest_mm", "contact_in_bone" if len(hit) else "crest_not_found")
+        # the contact lies in bone (no crest below it), the walk runs through a root, or no bone within walk_mm
+        # towards the roots: not assessed, never 0 mm nor silence (the full run of stage 6 of the audit of 17.11.2026:
+        # the symmetric contact put the contact of a third molar below its crest at 0.0 mm; v0 left a pair whose walk
+        # met no bone without a word); the verdict's record stays, as thin bone's does (review of stage 6, M3)
+        why = "contact_in_bone" if len(hit) and hit[0] == 0 else "walk_in_root" if through_root else "crest_not_found"
+        set_na(res, "contact_to_crest_mm", why)
+        set_verdict(res, "papilla_risk", P, ("black_triangle_risk_mm", "black_triangle_high_mm"), None)
         set_na(res, "papilla_risk", "dependency:contact_to_crest_mm")
     return res
 

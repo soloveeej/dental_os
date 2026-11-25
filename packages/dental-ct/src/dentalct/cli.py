@@ -386,8 +386,10 @@ def _refuse_dicom(path) -> None:
     from .anonymize import _looks_like_dicom
 
     p = Path(path)
-    files = [x for x in p.rglob("*") if x.is_file()][:50] if p.is_dir() else [p]
-    if any(_looks_like_dicom(x) or x.suffix.lower() == ".dcm" for x in files):
+    # every file of a folder until the first DICOM one (the review of stage 6 of the audit of 17.11.2026, S3: the first
+    # 50 decided, and a DICOM export behind them went on)
+    files = (x for x in p.rglob("*") if x.is_file()) if p.is_dir() else iter([p])
+    if any(x.suffix.lower() == ".dcm" or _looks_like_dicom(x) for x in files):
         raise SystemExit("error: a DICOM export - anonymise it first (dentalct anonymize): the volume then comes "
                          "with its sidecar (age at the study, device) that the checks need")
 
@@ -1020,8 +1022,9 @@ def cmd_deface(a):
     write_image(img, vol)
     write_image(labels, lab)
     write_json(out / f"{sid.file_stem}.json", seal(doc, vol, lab))
+    kept = 100 * rep["kept_fraction"]  # numeric: a percent (unit)
     _log(f"{sid.study_id}: defaced ({rep['changed_voxels']} voxels outside the segmented structures cleared, "
-         f"{100 * rep['kept_fraction']:.1f} % kept) -> {out}. The method awaits validation V-07: until then no "
+         f"{kept:.1f} % kept) -> {out}. The method awaits validation V-07: until then no "
          "clinic volume leaves (dentalct phi-audit says why)")
     return 0
 

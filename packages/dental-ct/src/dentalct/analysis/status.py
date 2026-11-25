@@ -148,8 +148,9 @@ def _collect(result: dict, field: str) -> list[dict]:
     for path, node, where in _located(result):
         if path and path[-1] in (NA, LIM, "verdicts"):
             continue
+        head = ".".join(str(p) for p in path[:2])  # numeric: the first two parts of a path name the place (format)
         for key, reasons in (node.get(field) or {}).items():
-            out.append({"path": ".".join(str(p) for p in path), "where": where or ".".join(str(p) for p in path[:2]),
+            out.append({"path": ".".join(str(p) for p in path), "where": where or head,
                         "key": key, "reasons": list(reasons)})
     return out
 

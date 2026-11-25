@@ -122,6 +122,11 @@ def clean_components(lbl: np.ndarray, spacing_zyx, P: Params | None = None) -> t
             rep["removed_mm3"][L.label_name(v)] = round(rep["removed_mm3"].get(L.label_name(v), 0)
                                                          + removed, 1)
             sub[drop[lab]] = 0
+            if v in CANAL_ISLAND_FIELD:
+                # canal removed by a protective cut-off still pending: the record says so (review of stage 6, M3)
+                for why in P.pending("postprocess_canal_island_min_mm3"):
+                    if why not in rep.setdefault("params_pending", []):
+                        rep["params_pending"].append(why)
         if examine:
             boxes = ndimage.find_objects(lab)
             for c in examine:
@@ -172,8 +177,8 @@ def assign_pulp(lbl: np.ndarray, spacing_zyx, P: Params | None = None) -> tuple[
         host = np.zeros(n + 1, dtype=np.int64)
         if ok.any():
             # most frequent tooth label around each piece, without an (n x 256) table
-            keys, counts = np.unique(cid[ok] * 256 + nb[ok], return_counts=True)
-            comp, tooth = keys // 256, keys % 256
+            keys, counts = np.unique(cid[ok] * 256 + nb[ok], return_counts=True)  # numeric: encoding
+            comp, tooth = keys // 256, keys % 256  # numeric: encoding
             order = np.lexsort((-counts, comp))
             comp, tooth = comp[order], tooth[order]
             first = np.r_[True, comp[1:] != comp[:-1]]
@@ -339,7 +344,7 @@ def number_by_arch(inst: np.ndarray, img: sitk.Image, jaw: str,
         out = {}
         for i in ids:
             q = (2 if jaw == "upper" else 3) if xy[i][0] > 0 else (1 if jaw == "upper" else 4)  # numeric: quadrant
-            out[i] = q * 10 + 1
+            out[i] = q * 10 + 1  # numeric: an FDI code (quadrant x 10 + position)
         return out, flags
     arch = Arch(np.array([xy[i] for i in ids]), weights=[vol[i] for i in ids], sampling=P["arch_curve_sampling"])
     s_of = {i: float(arch.project(xy[i][None])[0][0]) for i in ids}
@@ -396,7 +401,7 @@ def number_by_arch(inst: np.ndarray, img: sitk.Image, jaw: str,
             flags.append(f"{side} {jaw}: more than 8 tooth pieces, numbering skipped")
             continue
         for i, p in zip(members, best[1]):
-            out[i] = q * 10 + p
+            out[i] = q * 10 + p  # numeric: an FDI code (quadrant x 10 + position)
     flags.append(f"{jaw} teeth numbered by arch order (verify, or number from the scan)")
     return out, flags
 
@@ -449,8 +454,9 @@ def numbering_checks(lbl: np.ndarray, img: sitk.Image, P: Params | None = None) 
             want_left = L.side_of(f) == "left"
             if (want_left and dx < -side_tol_mm) or (not want_left and dx > side_tol_mm):
                 out.append({"kind": "side", "tooth": f, "side": "right" if dx < 0 else "left"})
+    scope = P["numbering_order_scope"]           # the teeth the order check covers (FDI positions)
     for jaw in ("upper", "lower"):
-        js = [f for f in teeth if L.jaw_of(f) == jaw and not L.position(f) == 8]  # numeric: FDI position
+        js = [f for f in teeth if L.jaw_of(f) == jaw and L.position(f) <= scope["to_position"]]
         for side in ("left", "right"):
             ss = sorted([f for f in js if L.side_of(f) == side], key=L.position)
             if len(ss) < int(chk["min_teeth_side"]) or x0 is None:
@@ -458,7 +464,7 @@ def numbering_checks(lbl: np.ndarray, img: sitk.Image, P: Params | None = None) 
             # posterior teeth sit further back (+y in LPS) than anterior ones
             ys = [cent[f][1] for f in ss]
             for a, b, ya, yb in zip(ss, ss[1:], ys, ys[1:]):
-                if yb < ya - order_tol_mm and L.position(b) >= 4:  # numeric: FDI position
+                if yb < ya - order_tol_mm and L.position(b) >= scope["from_position"]:
                     out.append({"kind": "order", "teeth": [a, b]})
     upper = [cent[f][2] for f in teeth if L.jaw_of(f) == "upper"]
     lower = [cent[f][2] for f in teeth if L.jaw_of(f) == "lower"]

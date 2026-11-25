@@ -65,7 +65,7 @@ def _resample_axis_aligned(img: sitk.Image, is_label: bool) -> sitk.Image:
     new_size = np.ceil((hi - lo) / sp).astype(int) + 1
     res = sitk.ResampleImageFilter()
     res.SetOutputOrigin(lo.tolist())
-    res.SetOutputSpacing([sp] * 3)
+    res.SetOutputSpacing([sp] * 3)  # numeric: three axes
     res.SetOutputDirection(np.eye(3).flatten().tolist())
     res.SetSize([int(s) for s in new_size])
     res.SetInterpolator(sitk.sitkNearestNeighbor if is_label else sitk.sitkLinear)
@@ -90,8 +90,9 @@ def detect_padding_value(arr: np.ndarray, P: Params | None = None) -> float | No
     pad = P["fov_padding"]
     z = arr.shape[0]
     sl = arr[:: max(1, z // int(pad["slices_sampled"]))]
-    corners = np.concatenate([sl[:, :3, :3].ravel(), sl[:, :3, -3:].ravel(),
-                              sl[:, -3:, :3].ravel(), sl[:, -3:, -3:].ravel()])
+    k = int(pad["corner_voxels"])                 # the square read in each corner of a slice
+    corners = np.concatenate([sl[:, :k, :k].ravel(), sl[:, :k, -k:].ravel(),
+                              sl[:, -k:, :k].ravel(), sl[:, -k:, -k:].ravel()])
     vals, counts = np.unique(corners, return_counts=True)
     v = vals[np.argmax(counts)]
     if counts.max() < float(pad["corner_share"]) * corners.size:
@@ -207,7 +208,7 @@ def standardize_intensity(arr: np.ndarray, reference: dict | None = None,
 def resample(img: sitk.Image, spacing: float | tuple[float, float, float],
              is_label: bool = False, default_value: float | None = None) -> sitk.Image:
     if np.isscalar(spacing):
-        spacing = (float(spacing),) * 3
+        spacing = (float(spacing),) * 3  # numeric: three axes
     old_sp = np.array(img.GetSpacing())
     old_size = np.array(img.GetSize())
     new_size = np.maximum(1, np.round(old_size * old_sp / np.array(spacing))).astype(int)
@@ -299,8 +300,9 @@ def check_label_orientation(lbl: np.ndarray, img: sitk.Image, P: Params | None =
     right = [L.CANAL_RIGHT, L.SINUS_RIGHT] + [v for v in L.PERMANENT_FDI if L.side_of(v) == "right"]
     upper = [L.MAXILLA] + [v for v in L.PERMANENT_FDI if L.jaw_of(v) == "upper"]
     lower = [L.MANDIBLE] + [v for v in L.PERMANENT_FDI if L.jaw_of(v) == "lower"]
-    front = [v for v in L.PERMANENT_FDI if L.position(v) <= 2]  # numeric: FDI positions (incisors)
-    back = [v for v in L.PERMANENT_FDI if L.position(v) in (6, 7)]  # numeric: FDI positions (first and second molars)
+    ap = P["orientation_ap_teeth"]                # the teeth that stand for front and back (FDI positions)
+    front = [v for v in L.PERMANENT_FDI if L.position(v) in ap["front_positions"]]
+    back = [v for v in L.PERMANENT_FDI if L.position(v) in ap["back_positions"]]
     res: dict = {}
     most = int(P["orientation_centroid_points"])
     cl, cr = _centroid(lbl, left, img, most), _centroid(lbl, right, img, most)
