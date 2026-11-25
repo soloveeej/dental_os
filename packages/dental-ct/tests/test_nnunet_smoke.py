@@ -77,7 +77,10 @@ def test_runpod_pipeline_smoke(tmp_path):
     logs = []
     os.environ["DENTALCT_MAX_LOGITS_GB"] = "0.02"          # force prediction in slabs
     try:
-        out = run_segmentation(vol, m, tmp_path / "pred", case_id="phantom-smoke_cbct", log=logs.append)
+        # the study as the CLI passes it (a validated ID): from a bare case name the library makes an "unvalidated"
+        # study, for which the phantom's record does not count (the fifth full run of this test, 25.11.2026)
+        sid = study_id_from_path(vol)
+        out = run_segmentation(vol, m, tmp_path / "pred", case_id=sid.file_stem, study=sid, log=logs.append)
     finally:
         os.environ.pop("DENTALCT_MAX_LOGITS_GB", None)
     assert Path(out["labels"]).exists() and any("slabs" in str(x) for x in logs)
@@ -86,7 +89,7 @@ def test_runpod_pipeline_smoke(tmp_path):
     # the phantom's record vouches for its left and right; a dry-run model's map is noise, so the anatomy may still
     # leave the orientation unconfirmed and the dentition may be judged not permanent (rule 3.6): then the map and the
     # colour table hold no tooth numbers, and no sides while the orientation is unconfirmed (the first full runs of
-    # this test, 25.11.2026: mixed dentition, orientation unconfirmed by the anatomy - the table rightly had no pulps)
+    # this test, 25.11.2026: mixed dentition - the table rightly had no pulps)
     ori = out["info"]["qa"]["orientation"]
     assert "lr_phantom_without_record" not in ori["problems"], ori
     assert "(its record)" in str(ori["lr"]["trusted_because"]), ori
