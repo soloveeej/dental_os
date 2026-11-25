@@ -4,9 +4,10 @@
 # 0.1.0: the 24 rows of step 0b, section 7, approved by the user on 2026-11-25 («+»). Rows that named several
 # values in one line («рівень зв'язку: геометричний / наближений / смисловий», the mandible states and the
 # feasibility marks) are split into one term per value here; the words are unchanged.
-# 0.2.0: the terms proposed with phase 1a, approved with its gate (П-2, docs/decisions.md).
-version: 0.2.0
-status: approved
+# 0.3.0 (draft): the terms proposed with phase 1b (src: proposed), for the user's approval at its gate.
+# 0.2.0 (the terms of phase 1a) was approved with the phase 1a gate (П-2, docs/decisions.md).
+version: 0.3.0
+status: draft
 approved: {version: 0.2.0, by: user, date: 2026-11-25, record: docs/decisions.md}
 terms:
   - {id: case, uk: "кейс", en: "case", meaning: "All data of one patient in the platform, under a pseudonym", src: approved}
@@ -146,3 +147,19 @@ terms:
   - {id: code_clinical_input_age_at_study, uk: "вік від лікаря", en: "age from the clinician", meaning: "Platform code", src: approved}
   - {id: code_scan_segmentation, uk: "сегментація скану", en: "scan segmentation", meaning: "Platform code", src: approved}
   - {id: rejection_renumbered_from_scan, uk: "номери КПКТ узято зі скану", en: "the CBCT numbers were taken from the scan", meaning: "Why a dental-ct file was not accepted: --renumber-from-scan stays off (brief 5.3)", src: approved}
+  # --- proposed 2026-11-25 (phase 1b): the page and the intake report
+  - {id: page_case, uk: "Кейс", en: "Case", meaning: "Heading of the page", src: proposed}
+  - {id: page_studies, uk: "Дослідження", en: "Studies", meaning: "Section of the page", src: proposed}
+  - {id: page_module_results, uk: "Результати модулів", en: "Module results", meaning: "Section of the page", src: proposed}
+  - {id: page_outputs, uk: "Що показує кейс", en: "What the case shows", meaning: "Section of the page: the outputs", src: proposed}
+  - {id: page_contradictions, uk: "Суперечності", en: "Contradictions", meaning: "Section of the page", src: proposed}
+  - {id: page_intake, uk: "Прийом файлів", en: "File intake", meaning: "Section of the page: the intake report", src: proposed}
+  - {id: page_none, uk: "немає", en: "none", meaning: "An empty section", src: proposed}
+  - {id: fate_module_result, uk: "результат модуля", en: "module result", meaning: "Fate of a file at intake", src: proposed}
+  - {id: fate_input, uk: "дані для модуля", en: "input for a module", meaning: "Fate of a file at intake", src: proposed}
+  - {id: fate_attachment, uk: "вкладення", en: "attachment", meaning: "Fate of a file at intake", src: proposed}
+  - {id: fate_question, uk: "питання до лікаря", en: "question for the clinician", meaning: "Fate of a file at intake: several roles possible", src: proposed}
+  - {id: fate_duplicate, uk: "дублікат", en: "duplicate", meaning: "Fate of a file at intake: the same content as an earlier file", src: proposed}
+  - {id: fate_quarantine, uk: "карантин", en: "quarantine", meaning: "Fate of a file at intake: kept, never processed", src: proposed}
+  - {id: whole_result_withheld, uk: "модуль не віддав увесь результат", en: "the module withheld its whole result", meaning: "Status of a module result", src: proposed}
+  - {id: accepted, uk: "прочитано", en: "read", meaning: "Status of a module file the platform accepted", src: proposed}

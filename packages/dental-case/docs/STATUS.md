@@ -9,7 +9,8 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 - **Phase 1a** (case schema and parser, five read-only adapters, synthetic patient generator, every combination of
   modalities): closed 25.11.2026, confirmed by the user with П-1…П-7 accepted — `docs/gates/phase-1a.md`.
 - **Phase 1b** (intake, orchestrator, roles, a page without network): **in progress** — design and order of work in
-  `docs/phase1b.md`.
+  `docs/phase1b.md`. Done 25.11: intake and its report (`intake.py`), roles (`roles.py`), the page (`page.py`).
+  Next: the orchestrator (see "Next step").
 
 ## What exists
 
@@ -34,8 +35,14 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 1b, in the order of `docs/phase1b.md`: intake and its report; roles; the orchestrator with the dental-ct and
-dental-seg command rules; the page; the phase 1b gate with an independent review.
+Phase 1b: the orchestrator (`docs/phase1b.md`, section 3), then the gate. Found on 25.11 and to be settled first:
+dental-ct knows a phantom by the study id in its file name (`dentalct/ids.py`) and trusts its orientation by a
+record next to the volume (`qa/orientation.py`), so the intake's renaming would make a phantom `unvalidated` and
+its orientation unconfirmed. Options: the orchestrator passes `--study-id` and keeps a module's sidecar with its
+volume (the intake must then group a volume with its record and label map), or dental-ct is asked for a way to
+take the study kind and record explicitly (a contract change request to its chat). dental-seg needs model weights
+to run `predict` (none are in git): its step is `blocked: no_registered_model` until the user's weights are there.
+Glossary 0.3.0 is a draft: the 15 terms of the page and the intake report wait for approval at the 1b gate.
 
 ## Session log
 
@@ -45,3 +52,4 @@ dental-seg command rules; the page; the phase 1b gate with an independent review
 - 2026-11-25: re-check of the fixes (N1–N3 and four partial fixes); fixes (commit `case:`).
 - 2026-11-25: phase 1a gate confirmed, П-1…П-7 accepted (`docs/decisions.md`); glossary 0.2.0 approved; hazard
   severities set; phase 1b design (commit `case:`).
+- 2026-11-25: phase 1b - intake, roles (commit `case:` 94ff25f); the page, glossary 0.3.0 draft (commit `case:`).

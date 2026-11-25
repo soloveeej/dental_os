@@ -43,6 +43,9 @@ target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12)
 | Build profiles `personal_research`, `product` | `profiles.yaml` |
 | Case builder, version store, `verify` (rebuild from the files and compare) | `build.py` |
 | Synthetic patient generator | `synthetic.py` |
+| Intake: a type from the content, one fate per file, the intake report (phase 1b) | `intake.py` |
+| Roles and permissions in the data model and the API (phase 1b) | `roles.py` |
+| A page of the case without network (phase 1b) | `page.py` |
 | Module-output fixtures, made by the modules (how: `tests/data/modules/fixtures.json`) | `scripts/make_module_fixtures.py` |
 
 A case folder holds the module files under names the intake gives them (`modules/<study>/<module>-<n>.json`,
