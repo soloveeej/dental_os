@@ -35,6 +35,17 @@ def test_short_coverage_run(cfg):
     r = V.coverage(cfg, n=100, seed=3, samples=500)
     assert 0.92 <= r["pooled"] <= 0.985, r["pooled"]
     assert r["rotation_estimated_share"] > 0.9
+    # аудит 17.11, P3-08: the pooled figure alone hides a group drifting off.  The measures with Ar (one contour of Ar —
+    # the riskiest logic) and with the functional occlusal plane (premolars without pairs, Wits) are held each within
+    # the 99.9 % binomial band of 95 % for the number of their intervals.  The intervals of one phantom are not
+    # independent, so the band is a guide for a regression with the fixed seed, not a statistical test
+    # (25.11.2026: Ar 97.2 % of 282, FOP 96.3 % of 700)
+    for name, group in (("Ar", ("N_S_Ar", "S_Ar_Go", "Ar_Go_Me")),
+                        ("FOP", ("SN_FOP", "FH_FOP", "PP_FOP", "MP_FOP", "U1_FOP", "L1_FOP", "Wits"))):
+        n_ = sum(r["per_measure"][m]["n"] for m in group)
+        cov = sum(r["per_measure"][m]["n"] * r["per_measure"][m]["coverage"] for m in group) / n_
+        half = 3.29 * math.sqrt(0.95 * 0.05 / n_)
+        assert n_ >= 250 and 0.95 - half <= cov <= 0.95 + half, (name, n_, cov, 0.95 - half, 0.95 + half)
 
 
 def test_coverage_doc_keeps_the_hand_written_notes(cfg):
