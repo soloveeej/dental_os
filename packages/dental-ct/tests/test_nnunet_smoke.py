@@ -81,4 +81,14 @@ def test_runpod_pipeline_smoke(tmp_path):
     finally:
         os.environ.pop("DENTALCT_MAX_LOGITS_GB", None)
     assert Path(out["labels"]).exists() and any("slabs" in str(x) for x in logs)
-    assert "136 pulp_36" in (tmp_path / "pred" / "dentalct_colors.ctbl").read_text()
+    ctbl = (tmp_path / "pred" / "dentalct_colors.ctbl").read_text()
+    values = sorted({int(line.split()[0]) for line in ctbl.splitlines() if line[:1].isdigit()})
+    if out["blocked"]:
+        # a dry-run model's map is noise: its dentition may be judged not permanent and its numbers withheld (rule
+        # 3.6) - never for want of a confirmed orientation, the phantom's record holds - and the colour table follows
+        # the map (the first full run of this test, 25.11.2026: the map was blocked, the table rightly without pulps)
+        why = [str(x) for x in logs if "the mask is written without tooth numbers" in str(x)]
+        assert not out["unsided"] and why and "orientation" not in why[0], why
+        assert not L.numbered_values(values), values
+    else:
+        assert "136 pulp_36" in ctbl
