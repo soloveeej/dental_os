@@ -19,7 +19,7 @@ approved (verdicts given), the same comparisons.
 Compared: every measurement and verdict of every tooth, of each root to its canal or sinus, of each pair of roots and
 of neighbouring crowns, of the implant and TAD sites, the eruption, the transverse widths and the airway; the places
 where a smallest distance is reached; the restorations, the inventory, the jaws' frames, the dentition and orientation
-records and the flags (their codes, teeth and severity - their free text is not).  The tests found two side errors of
+records and the flags (their codes, teeth or pairs and severity - their free text is not).  The tests found two side errors of
 v0, fixed with them: the crowns' contact took the first tooth of the pair in arch order (the patient's right one)
 against the whole of the second, so a pair measured differently on the two sides (the contact's height above the crest
 given on one side and not the other, the TAD distances apart by up to 1.2 mm); and every place of a smallest distance
@@ -282,7 +282,9 @@ def _teeth(xs) -> list[int]:
 
 def _flags(res) -> list[tuple]:
     """The flags of the analysis and of every tooth as (code, severity, tooth, pair): who and what, not the words - a
-    tooth's own flag is a line of text (teeth.py), on that tooth."""
+    tooth's own flag is a line of text (teeth.py), on that tooth.  A pair's flag is compared by its pair: the tooth it
+    names is the pair's first in arch order (the patient's right first) - the distal one on the right, the mesial one
+    on the left, and of a midline pair (31-41) no single tooth could be the mirror's (the stage 6 record, "Відкрите")."""
     out = []
     for f, tooth in [(f, None) for f in res.get("flags") or []] + \
             [(g, int(k)) for k, t in res["teeth"].items() for g in t.get("flags") or []]:
@@ -290,7 +292,8 @@ def _flags(res) -> list[tuple]:
             out.append((f, None, tooth, None))
             continue
         pair = (f.get("data") or {}).get("pair")
-        out.append((f.get("code"), f.get("severity"), f.get("fdi") or tooth, tuple(sorted(pair)) if pair else None))
+        out.append((f.get("code"), f.get("severity"), None if pair else f.get("fdi") or tooth,
+                    tuple(sorted(pair)) if pair else None))
     return sorted(out, key=repr)
 
 
@@ -303,15 +306,15 @@ def test_restorations_inventory_frames_qa_and_flags_are_the_mirror_s(mirror):
     ra, rm = a.get("restorations") or {}, m.get("restorations") or {}
     assert set(ra) == set(rm)
     for kind in ra:
-        def mine(r):
+        def mine(r):                    # the teeth as a tuple: three tooth numbers are no point to reflect
             return {**r, "centroid": [c - r["centroid"][0], *r["centroid"][1:]],
-                    **{k: _teeth(r[k]) for k in ("touches_teeth",) if k in r},
+                    **{k: tuple(_teeth(r[k])) for k in ("touches_teeth",) if k in r},
                     **({"on_tooth": L.mirror_fdi(int(r["on_tooth"]))} if r.get("on_tooth") else {})}
 
         def key(r):
             return tuple(round(x) for x in r["centroid"])
         left = sorted((mine(r) for r in ra[kind]), key=key)
-        right = sorted(({**r, **{k: sorted(int(f) for f in r[k]) for k in ("touches_teeth",) if k in r}}
+        right = sorted(({**r, **{k: tuple(sorted(int(f) for f in r[k])) for k in ("touches_teeth",) if k in r}}
                         for r in rm[kind]), key=key)
         assert len(left) == len(right), kind
         for i, (x, y) in enumerate(zip(left, right)):
