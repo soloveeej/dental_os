@@ -40,6 +40,26 @@ def test_a_canal_island_removed_by_a_pending_cut_off_is_recorded(phantom, approv
     assert out[2, 2, 2] == 0 and "params_pending" not in rep
 
 
+def test_the_record_without_numbers_keeps_the_pending_reason_of_canal_removed():
+    """Recheck of stage 6, N5(c): under rule 3.6 the record of post-processing loses every field that names a tooth;
+    the reason a pending cut-off gives for canal it removed names none, and stays."""
+    import json
+
+    from dentalct.predict import _without_numbers
+
+    why = ["param_pending:postprocess_canal_island_min_mm3"]
+    info = {"present": [11, 21], "volumes_mm3": {"tooth_11": 500.0},
+            "postprocess": {"canal": {"canal_unsided": False},
+                            "components": {"removed_mm3": {"canal_left": 5.4}, "tooth_pieces_moved": [[11, 21, 3.0]],
+                                           "tooth_pieces_removed": 2, "params_pending": why}}}
+    out = _without_numbers(info)
+    assert out["postprocess"] == {"canal": {"canal_unsided": False}, "components": {"params_pending": why},
+                                  "per_tooth_details": "withheld under rule 3.6 (they name teeth)"}
+    assert not {"present", "volumes_mm3"} & set(out) and "11" not in json.dumps(out)
+    info["postprocess"]["components"].pop("params_pending")
+    assert "components" not in _without_numbers(info)["postprocess"]
+
+
 def test_unnumbered_teeth_are_split_and_numbered(phantom):
     gt = sitk.GetArrayFromImage(phantom.labels)
     lbl = gt.copy()

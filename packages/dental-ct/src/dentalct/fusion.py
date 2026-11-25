@@ -375,7 +375,7 @@ def _crowns_by_tooth(arr: np.ndarray, ring_voxels: int) -> dict[int, np.ndarray]
     out: dict[int, np.ndarray] = {}
     if not (arr == L.CROWN).any():
         return out
-    lab, n = ndimage.label(arr == L.CROWN, structure=np.ones((3, 3, 3), dtype=bool))
+    lab, n = ndimage.label(arr == L.CROWN, structure=np.ones((3, 3, 3), dtype=bool))  # numeric: 26-neighbourhood
     for c in range(1, n + 1):
         comp = lab == c
         ring = ndimage.binary_dilation(comp, iterations=ring_voxels) & ~comp
@@ -683,7 +683,7 @@ def renumbering_problems(values, mapping: dict[int, int], fusion: dict | None = 
 
         for old in sorted(mapping):
             if old in present:
-                n = ndimage.label(arr == old, structure=np.ones((3, 3, 3), dtype=bool))[1]
+                n = ndimage.label(arr == old, structure=np.ones((3, 3, 3), dtype=bool))[1]  # numeric: 26-neighbourhood
                 if n > 1:  # numeric: one tooth is one part
                     out.append({"kind": "split", "tooth": old, "parts": int(n)})
     claims: dict[int, list[int]] = {}

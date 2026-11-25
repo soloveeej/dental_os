@@ -486,7 +486,7 @@ def _strictest(blocks) -> dict:
         if b.get("age_status") in volmeta.BLOCKING_AGE_STATUSES:
             return (0, 0.0)
         years = volmeta.age_years(b.get("age"))
-        return (1, years) if years is not None else (2, 0.0)
+        return (1, years) if years is not None else (2, 0.0)  # numeric: the order of the three ranks
 
     return min(blocks, key=rank) if blocks else {}
 

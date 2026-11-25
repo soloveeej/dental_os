@@ -91,7 +91,7 @@ def _root_centres(case: Case, fdi: int, apex: np.ndarray, a: np.ndarray, h: floa
     g = np.floor((uv - uv.min(0)) / cut["grid_mm"]).astype(int)
     grid = np.zeros(g.max(0) + 1, dtype=bool)
     grid[g[:, 0], g[:, 1]] = True
-    lab, n = ndimage.label(grid, structure=np.ones((3, 3)))
+    lab, n = ndimage.label(grid, structure=np.ones((3, 3)))  # numeric: the 8-neighbourhood of a grid (connectivity)
     centres = []
     for c in range(1, n + 1):
         sel_c = lab[g[:, 0], g[:, 1]] == c
@@ -303,13 +303,17 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     distance contact -> crest predicts the papilla (Tarnow 1992: <= 5 mm almost always filled): up to
     ``black_triangle_risk_mm`` low, from ``black_triangle_high_mm`` high, between them moderate (OQ8 a).
 
-    The gap is the smallest distance between the two crowns' surface voxels (each crown: its tooth above its own
-    crest), the contact point the lower edge of where it is reached (:func:`~.teeth.lowest_place` along the walk's
+    The gap is the smallest distance between the two crowns' surface voxels (each crown: its tooth above its CEJ and
+    its own crest - the contact lies on the crowns, never on roots whose labels touch below them: the recheck of stage
+    6, N1), the contact point the lower edge of where it is reached (:func:`~.teeth.lowest_place` along the walk's
     direction - Tarnow measured from the lower edge of the contact point): the same for either order of the two teeth
     and on either side of the patient (dental-ct audit of 17.11.2026, P2-03 - v0 took tooth ``a``'s crown against all
     of ``b`` and the first closest voxel in the array's order; the review of its stage 6, S1).  A contact point inside
     another tooth (a retained one between the two) is no contact of this pair: its gap and everything from it are not
-    assessed."""
+    assessed.  A gap that is measured - above the resolution limit - is no contact either: the crowns do not touch, and
+    the contact-to-crest distance (Tarnow's, for teeth in contact) and the papilla risk are not assessed
+    (``no_contact``; the recheck of stage 6, N1: 41-31 on the phantom, 0.8 mm apart, read 0.3 mm from the lowest of
+    their tied places, on the roots)."""
     P = case.P
     fa, fb = a["fdi"], b["fdi"]
     walk = P["interdental_crest_search"]
@@ -323,7 +327,8 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
         m = sub == f
         idx = np.argwhere(m & ~ndimage.binary_erosion(m))
         h = (case.to_world(idx + off) - np.array(t["apex"])) @ np.array(t["axis"])
-        return idx[h >= (t.get("_crest_t") or 0.0)]
+        floor = max((v for v in (t.get("_cej_t"), t.get("_crest_t")) if v is not None), default=0.0)
+        return idx[h >= floor]
 
     ia, ib = crown_surface(a, fa), crown_surface(b, fb)
     if not len(ia) or not len(ib):
@@ -347,7 +352,13 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
         return res
     gap = distance(res, "contact_gap_mm", gap_mm, case.res)
     if gap is not None:
+        # the crowns do not touch at this resolution: no contact point - neither a distance from it to the crest nor
+        # the papilla's risk (the recheck of stage 6, N1)
         res["space_mm"] = round(gap, 1)
+        set_na(res, "contact_to_crest_mm", "no_contact")
+        set_verdict(res, "papilla_risk", P, ("black_triangle_risk_mm", "black_triangle_high_mm"), None)
+        set_na(res, "papilla_risk", "dependency:contact_to_crest_mm")
+        return res
     # the walk leaves the crowns and runs through the gum to the septum; one that never leaves a tooth before the bone,
     # or enters one again, runs along a root (the teeth tilted against the occlusal normal), and the bone it meets
     # there is no crest of this pair (review of stage 6, M4: 14.8 mm for 13-12 on the phantom, inside the canine).

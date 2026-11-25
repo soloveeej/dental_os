@@ -90,7 +90,8 @@ class Arch:
         else:
             coef, *_ = np.linalg.lstsq(A, xy[:, 1], rcond=None)
         self.a, self.b, self.c = coef
-        self.x0 = -self.b / (2 * self.a) if abs(self.a) > 1e-9 else float(np.mean(xy[:, 0]))
+        self.x0 = (-self.b / (2 * self.a)  # numeric: the parabola's vertex (definition)
+                   if abs(self.a) > 1e-9 else float(np.mean(xy[:, 0])))
         span = max(float(sampling["min_half_span_mm"]), np.ptp(xy[:, 0]) * float(sampling["span_factor"]))
         self.xs = np.linspace(self.x0 - span, self.x0 + span, int(sampling["samples"]))
         self.ys = self.a * self.xs ** 2 + self.b * self.xs + self.c

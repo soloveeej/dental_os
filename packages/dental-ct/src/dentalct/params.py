@@ -79,7 +79,7 @@ HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
 RESOLVED_VERDICTS = {"thin_bone_flag_mm": "<", "root_proximity_critical_mm": "<", "root_proximity_attention_mm": "<",
                      "canal_contact_mm": "<=", "canal_close_mm": "<=", "sinus_contact_mm": "<=", "sinus_close_mm": "<="}
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
-START_VALUES_SHA256 = "e743afe580d5a34b0c95bfa6859a6100a0cfd3796519c84d44adb57186add3e7"
+START_VALUES_SHA256 = "3f6ab7c46a4ba9e182f3558e1f01b00794977f6dc6783dde572c25c7d6ebd62d"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
              "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 
@@ -570,8 +570,9 @@ def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str],
         # a verdict that can never be given (P2-09): refused once approved, named while pending
         for n, value, floor in unreachable_verdicts(P):
             where = "below" if float(value) < float(floor) else "at"
-            text = (f"'{n}' = {value} mm is {where} the resolution floor (resolution_limit_mm.floor_mm = {floor} mm): "
-                    "no value under the limit is measured, so this class can never be given (decision Л-4)")
+            text = (f"'{n}' = {value} mm is {where} the resolution floor (resolution_limit_mm: the larger of floor_mm "
+                    f"and device_phantom_mm, {floor} mm): no value under the limit is measured, so this class can never "
+                    "be given (decision Л-4)")
             (errors if P.param(n).approved else warnings).append(text)
     from .age_units import profile_errors as age_profile_errors
     from .qa.orientation import load_profiles, profile_errors      # the device profiles decide left-right trust (S-5)

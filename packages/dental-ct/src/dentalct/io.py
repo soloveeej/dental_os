@@ -263,7 +263,7 @@ def save_stl(path, V: np.ndarray, F: np.ndarray, header: str = "dentalct SPACE=L
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     norm = np.linalg.norm(n, axis=1, keepdims=True)
     n = np.divide(n, norm, out=np.zeros_like(n), where=norm > 0)
-    rec = np.zeros(len(F), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("attr", "<u2")])
+    rec = np.zeros(len(F), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("attr", "<u2")])  # numeric: STL format
     rec["n"] = n
     rec["v"] = tri
     with open(p, "wb") as fh:

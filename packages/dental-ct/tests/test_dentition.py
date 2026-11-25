@@ -744,6 +744,17 @@ def test_a_germ_at_a_molar_position_is_a_sign():
     assert d["blocked"] and d["basis"] == ["age_unknown", "germs"]
 
 
+def test_the_germ_sign_s_scope_is_the_registry_s(permanent):
+    """Recheck of stage 6, N2(a): the positions a germ can be at are ``tooth_scope.germ_to_position`` - 7, as v0 (a
+    third molar below the plane is common in adults); counting position 8 too, the phantom's impacted 38 is one."""
+    from dentalct.params import load_params
+
+    P = load_params()
+    assert DQ.signs(permanent.labels, P)["germs"] == []
+    P8 = P.with_changes("tooth_scope", value={**P["tooth_scope"], "germ_to_position": 8})
+    assert DQ.signs(permanent.labels, P8)["germs"] == ["lower_left"]
+
+
 def test_is_blocked_reads_both_checks():
     """M06: a result without the "blocked" key is blocked when either check did not clear it - the orientation as
     much as the dentition - and its planner file is a status."""

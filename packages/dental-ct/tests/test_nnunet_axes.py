@@ -84,7 +84,8 @@ def test_the_trainer_keeps_the_left_right_axis_out_of_training_and_inference_mir
 def test_a_resumed_session_keeps_the_first_settings_and_adds_its_own(tmp_path):
     """Review of stage 6, M3: the trainer's record of its settings (model.json's ``training``) - a resumed session
     whose settings differ (another budget) adds them, from its epoch on, and never overwrites the first session's;
-    a session with the same settings adds nothing."""
+    a session with the settings in force adds nothing.  Its recheck, N4: a later session back on the first settings
+    adds them again (the record suggested the changed ones ran to the end), and model.json keeps the record (M3o1)."""
     import json
     import os
 
@@ -114,3 +115,16 @@ def test_a_resumed_session_keeps_the_first_settings_and_adds_its_own(tmp_path):
     same = trainer(dict(first), 40)
     same._load_state()
     assert "settings_on_resume" not in same.dentalct_state
+    (tmp_path / state_file).write_text(json.dumps(t.dentalct_state), encoding="utf-8")
+    back = trainer(dict(first), 80)
+    back._load_state()
+    assert back.dentalct_state["settings_on_resume"] == [{"from_epoch": 40, **later}, {"from_epoch": 80, **first}]
+    again = trainer(dict(first), 120)                       # the settings in force are the first again: nothing new
+    (tmp_path / state_file).write_text(json.dumps(back.dentalct_state), encoding="utf-8")
+    again._load_state()
+    assert again.dentalct_state["settings_on_resume"] == back.dentalct_state["settings_on_resume"]
+    from dentalct.nnunet.model import training_record
+
+    assert training_record(back.dentalct_state) == {**first, "planned_epochs": 300,
+                                                    "settings_on_resume": back.dentalct_state["settings_on_resume"]}
+    assert training_record(same.dentalct_state) == {**first, "planned_epochs": 300}

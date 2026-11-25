@@ -543,7 +543,7 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
     # ---- sections
     if figures and case is not None:
         chosen = [f["fdi"] for f in flags if f.get("severity") == "attention" and "fdi" in f]
-        chosen += [f for f in (11, 21, 31, 41, 12, 22, 32, 42) if f in teeth]
+        chosen += [f for f in (11, 21, 31, 41, 12, 22, 32, 42) if f in teeth]  # numeric: FDI codes (incisors)
         seen, order = set(), []
         for f in chosen:
             if f in teeth and f not in seen and teeth[f].get("bone"):

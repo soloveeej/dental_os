@@ -189,7 +189,7 @@ class Case:
         if key not in self._cache:
             box = self.bbox(fdi)
             if box is None:
-                self._cache[key] = np.zeros((0, 3))
+                self._cache[key] = np.zeros((0, 3))  # numeric: no point (three coordinates each)
             else:
                 off = np.array([s.start for s in box])
                 self._cache[key] = self.to_world(np.argwhere(self.lbl[box] == fdi) + off)

@@ -109,7 +109,7 @@ def clean_components(lbl: np.ndarray, spacing_zyx, P: Params | None = None) -> t
             ok = np.isin(nb, L.PERMANENT_FDI + L.DECIDUOUS_FDI) & (nb != v)
             target = np.zeros(n + 1, dtype=np.int64)
             if ok.any():
-                counts = np.zeros((n + 1, 256), dtype=np.int32)
+                counts = np.zeros((n + 1, 256), dtype=np.int32)  # numeric: one count per uint8 label value
                 np.add.at(counts, (pid[ok], nb[ok]), 1)
                 has = counts.max(1) > 0
                 target[has] = counts[has].argmax(1)
@@ -219,7 +219,7 @@ def midline_x(lbl: np.ndarray, img: sitk.Image, P: Params | None = None) -> floa
         if not m.any():
             return None
         return float(mask_points(m, img, max_points=most)[:, 0].mean())
-    for a, b in ((11, 21), (31, 41)):
+    for a, b in ((11, 21), (31, 41)):  # numeric: FDI codes of the central incisors
         xa, xb = cx([a]), cx([b])
         if xa is not None and xb is not None:
             return 0.5 * (xa + xb)  # numeric: midpoint
@@ -360,7 +360,7 @@ def number_by_arch(inst: np.ndarray, img: sitk.Image, jaw: str,
         members = sorted([i for i in ids if (s_of[i] > 0) == (side == "left")], key=lambda i: abs(s_of[i]))
         if not members:
             continue
-        q = {"upper": {"right": 1, "left": 2}, "lower": {"right": 4, "left": 3}}[jaw][side]
+        q = {"upper": {"right": 1, "left": 2}, "lower": {"right": 4, "left": 3}}[jaw][side]  # numeric: FDI quadrants
         best = None
         for scale in np.linspace(float(a["scale_min"]), float(a["scale_max"]), int(a["scale_steps"])):
             # DP over (member k, position p): cost of assigning member k to position p
@@ -368,8 +368,8 @@ def number_by_arch(inst: np.ndarray, img: sitk.Image, jaw: str,
             if m > 8:  # numeric: 8 positions in a quadrant
                 break
             INF = 1e18  # numeric: infinity of the dynamic programme
-            cost = np.full((m + 1, 9), INF)
-            back = np.zeros((m + 1, 9), dtype=int)
+            cost = np.full((m + 1, 9), INF)  # numeric: positions 0-8 of a quadrant (0: none yet)
+            back = np.zeros((m + 1, 9), dtype=int)  # numeric: positions 0-8 of a quadrant
             cost[0, 0] = 0.0
             for k in range(1, m + 1):
                 i = members[k - 1]

@@ -72,7 +72,7 @@ def restorations(case: Case, teeth: dict[int, dict]) -> dict:
                 h = (pts - c0) @ ax
                 item["length_mm"] = round(float(h.max() - h.min()), 1)
                 area = len(pts) * case.voxel_mm3 / max(item["length_mm"], 1e-3)
-                item["diameter_mm"] = round(float(2 * np.sqrt(area / np.pi)), 1)
+                item["diameter_mm"] = round(float(2 * np.sqrt(area / np.pi)), 1)  # numeric: a diameter from an area
             out[key].append(item)
     return out
 
@@ -332,7 +332,7 @@ def collect_flags(result: dict) -> list[dict]:
     if aw and aw.get("small_mcsa"):
         flags.append(flag("airway", f"Найменша площа перерізу глотки {aw['min_area_mm2']:.0f} мм² "
                           "(залежить від положення голови й фази дихання)", "note"))
-    order = {"attention": 0, "note": 1, "experimental": 2}
+    order = {"attention": 0, "note": 1, "experimental": 2}  # numeric: the severities' order
     flags.sort(key=lambda x: (order.get(x["severity"], 3), x.get("fdi", 0)))
     return flags
 

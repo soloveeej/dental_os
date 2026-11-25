@@ -246,6 +246,13 @@ def load_model(path, device: str = "cpu", folds=None, checkpoint: str = "checkpo
 # Export
 # ----------------------------------------------------------------------------------------------
 
+def training_record(state: dict) -> dict:
+    """What model.json keeps of a fold's ``dentalct_state.json`` (P1-11): the first session's settings, the planned
+    epochs and each resumed session's settings where they changed (review of stage 6, M3; its recheck, N4)."""
+    return {**(state.get("settings") or {}), "planned_epochs": state.get("planned_epochs"),
+            **({"settings_on_resume": state["settings_on_resume"]} if state.get("settings_on_resume") else {})}
+
+
 def export_model(results_dir, out_zip, folds=None, fp16: bool = True, extra_meta: dict | None = None,
                  checkpoint: str = "checkpoint_final.pth") -> Path:
     """A trained nnU-Net folder (our own pod run) -> a compact zip with plain-tensor weights."""
@@ -291,11 +298,7 @@ def export_model(results_dir, out_zip, folds=None, fp16: bool = True, extra_meta
             # the trainer's own numbers, as the run wrote them (dental-ct audit of 17.11.2026, P1-11)
             state = fd / "dentalct_state.json"
             if state.is_file():
-                st = json.loads(state.read_text(encoding="utf-8"))
-                meta.setdefault("training", {})[f] = {**(st.get("settings") or {}),
-                                                      "planned_epochs": st.get("planned_epochs"),
-                                                      **({"settings_on_resume": st["settings_on_resume"]}
-                                                         if st.get("settings_on_resume") else {})}
+                meta.setdefault("training", {})[f] = training_record(json.loads(state.read_text(encoding="utf-8")))
         if not meta["folds"]:
             raise ModelError(f"{d}: no {checkpoint} in any fold")
         (stage / "model.json").write_text(json.dumps(meta, indent=2))

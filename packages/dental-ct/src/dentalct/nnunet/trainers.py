@@ -116,10 +116,14 @@ class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
             now = self.dentalct_state["settings"]
             with open(self._state_path()) as fh:
                 self.dentalct_state.update(json.load(fh))
-            # the record keeps the first session's settings and adds a resumed session's where they differ: a budget or
-            # a learning rate changed between sessions is part of how the model was trained (review of stage 6 of the
-            # dental-ct audit of 17.11.2026, M3 - the first session's overwrote them unseen)
-            if self.dentalct_state.get("settings") != now:
+            # the record keeps the first session's settings and adds a resumed session's where they differ from the
+            # ones in force - the last change, else the first: a budget or a learning rate changed between sessions is
+            # part of how the model was trained (review of stage 6 of the dental-ct audit of 17.11.2026, M3 - the first
+            # session's overwrote them unseen; its recheck, N4 - a return to the first settings went unrecorded)
+            changes = self.dentalct_state.get("settings_on_resume") or []
+            in_force = {k: v for k, v in changes[-1].items() if k != "from_epoch"} if changes else \
+                self.dentalct_state.get("settings")
+            if in_force != now:
                 self.dentalct_state.setdefault("settings_on_resume", []).append(
                     {"from_epoch": int(self.current_epoch), **now})
             planned = self.dentalct_state.get("planned_epochs")

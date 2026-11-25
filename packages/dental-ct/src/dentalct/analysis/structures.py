@@ -224,7 +224,7 @@ def _bone_segment(case: Case, centre: np.ndarray, d: np.ndarray, half: float | N
             end = i if not v else i + 1
             runs.append((start, end))
             start = None
-    c0 = len(r) // 2
+    c0 = len(r) // 2  # numeric: the middle sample
     best = min(runs, key=lambda se: 0 if se[0] <= c0 < se[1] else min(abs(se[0] - c0), abs(se[1] - c0)))
     return float((best[1] - best[0]) * smp["segment_step_mm"]), pts[best[0]], pts[best[1] - 1]
 
@@ -235,10 +235,12 @@ def _arch_point(fr: JawFrame, s_rel: float) -> np.ndarray:
 
 
 def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict]:
-    """Sites of missing teeth 1-7: crest, bone height, distance to the canal or the sinus floor, ridge width
-    (measurements) and the available implant length with the margin (verdict on the margin)."""
+    """Sites of missing teeth up to ``tooth_scope.implant_site_to_position`` (1-7): crest, bone height, distance to
+    the canal or the sinus floor, ridge width (measurements) and the available implant length with the margin (verdict
+    on the margin)."""
     P = case.P
     smp = P["structure_sampling"]
+    to = int(P["tooth_scope"]["implant_site_to_position"])
     out = []
     implants = case.mask([L.IMPLANT]) if L.IMPLANT in case.present else None
     for jaw in ("upper", "lower"):
@@ -247,10 +249,10 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
             continue
         widths = P["typical_md_width_mm"][jaw]
         for side in ("right", "left"):
-            q = {"upper": {"right": 1, "left": 2}, "lower": {"right": 4, "left": 3}}[jaw][side]
+            q = {"upper": {"right": 1, "left": 2}, "lower": {"right": 4, "left": 3}}[jaw][side]  # numeric: quadrants
             sign = 1.0 if side == "left" else -1.0  # numeric: sign
-            present = {p: q * 10 + p for p in range(1, 8) if q * 10 + p in teeth}  # numeric: FDI code
-            for p in range(1, 8):
+            present = {p: q * 10 + p for p in range(1, to + 1) if q * 10 + p in teeth}  # numeric: FDI code
+            for p in range(1, to + 1):
                 fdi = q * 10 + p  # numeric: an FDI code (quadrant x 10 + position)
                 if fdi in teeth:
                     continue
@@ -272,8 +274,6 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
                     s_abs = gap_start + before + widths[p] * scale / 2
                     space_here = widths[p] * scale
                 elif mes is not None:
-                    if p > 7:  # numeric: FDI position
-                        continue
                     s_abs = abs(s_of[mes]) + widths[mes] / 2 + sum(widths[k] for k in range(mes + 1, p)) \
                         + widths[p] / 2
                     space_here = None
@@ -465,7 +465,8 @@ def transverse(case: Case, teeth: dict[int, dict], frames: dict) -> dict:
     P = case.P
     smp = P["structure_sampling"]
     out = {}
-    for jaw, (fr_r, fr_l) in (("upper", (16, 26)), ("lower", (46, 36))):
+    # the width is measured between the first molars
+    for jaw, (fr_r, fr_l) in (("upper", (16, 26)), ("lower", (46, 36))):  # numeric: FDI codes
         fr = frames.get(jaw)
         if fr is None or fr_r not in teeth or fr_l not in teeth:
             continue
@@ -513,7 +514,7 @@ def airway(case: Case, frames: dict) -> dict | None:
     # the volume is the segmentation class, not a grey threshold: the method descriptor says so (R-MIG-11)
     res = {"method": {"kind": "segmentation_class", "grey_threshold": None}}
     # axial slices along the volume z axis (LPS superior)
-    counts = m.sum(axis=(1, 2)).astype(float)
+    counts = m.sum(axis=(1, 2)).astype(float)  # numeric: the axes of a slice
     zs = np.where(counts > 0)[0]
     res["volume_cm3"] = round(vol / 1000, 1)  # numeric: mm3 -> cm3 (unit)
     if len(zs) < P["structure_sampling"]["airway_min_slices"]:

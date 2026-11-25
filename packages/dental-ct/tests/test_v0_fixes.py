@@ -299,7 +299,7 @@ NUMERICS = {
     "teeth.py": {"STRUCT26"},
     "findings.py": {"STRUCT26"},
     "context.py": {"LUT_SIZE"},
-    "dentition.py": {"STRUCT26", "POSITIONS", "GERM_POSITIONS"},
+    "dentition.py": {"STRUCT26", "POSITIONS"},
 }
 TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12}    # tolerances (a percent or mm3 -> cm3 says so: review of stage 6)
 # "# numeric: <why>" marks a line whose literals are not clinical numbers (unit vector, midpoint, sign, FDI position,

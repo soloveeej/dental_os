@@ -123,7 +123,8 @@ def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int
         return run(data)
     margin = max(1, patch0 // int(slabs["context_patch_divisor"]))
     # beyond the budget only if it must
-    core = max(max_voxels // plane - 2 * margin, max(1, patch0 // int(slabs["min_core_patch_divisor"])))
+    context = 2 * margin  # numeric: the context on both sides of a slab
+    core = max(max_voxels // plane - context, max(1, patch0 // int(slabs["min_core_patch_divisor"])))
     starts = list(range(0, Z, core))
     log(f"[predict] {len(starts)} slabs of {core} slices (+{margin} context) to stay within memory")
     out = np.zeros(data.shape[1:], dtype=np.uint8)
@@ -152,7 +153,7 @@ def segment(img: sitk.Image, model, roi: bool = True, log=print, P=None) -> SegR
     info["warnings"] += prep.info.get("warnings", [])
     image = prep.image
     sp_xyz = tuple(model.spacing_zyx[::-1])
-    if not np.allclose(image.GetSpacing(), sp_xyz, rtol=0.01):  # numeric: the model's grid, within 1 %
+    if not np.allclose(image.GetSpacing(), sp_xyz, rtol=float(P["training_grid"]["inference_rtol"])):
         image = resample(image, sp_xyz, default_value=air)
     arr = sitk.GetArrayFromImage(image)
     box = head_bbox(arr, model.spacing_zyx, P) if roi else tuple(slice(0, s) for s in arr.shape)
@@ -513,9 +514,13 @@ def _unnumbered_image(lbl: sitk.Image, unsided: bool = False) -> sitk.Image:
 
 def _without_numbers(info: dict) -> dict:
     """The record of ``segment`` and post-processing under rule 3.6: every field that names a tooth goes (the
-    classes found, the per-tooth details of post-processing); the canal split stays."""
+    classes found, the per-tooth details of post-processing); the canal split stays, and so does the reason a pending
+    cut-off gives for canal it removed - it names no tooth (recheck of stage 6, N5)."""
     out = {k: v for k, v in info.items() if k not in ("present", "postprocess", "teeth", "pulp", "volumes_mm3")}
     if "postprocess" in info:
-        out["postprocess"] = {"canal": (info["postprocess"] or {}).get("canal"),
-                              "per_tooth_details": "withheld under rule 3.6 (they name teeth)"}
+        pp = info["postprocess"] or {}
+        out["postprocess"] = {"canal": pp.get("canal"), "per_tooth_details": "withheld under rule 3.6 (they name teeth)"}
+        pending = (pp.get("components") or {}).get("params_pending")
+        if pending:
+            out["postprocess"]["components"] = {"params_pending": list(pending)}
     return out

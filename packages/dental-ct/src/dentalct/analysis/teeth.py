@@ -161,7 +161,7 @@ def surface_profile(case: Case, g: dict, fr: JawFrame, step: float | None = None
     edges = np.arange(t_lo, t_hi + step, step)
     centers = 0.5 * (edges[:-1] + edges[1:])  # numeric: bin centres
     k = np.clip(np.digitize(t, edges) - 1, 0, len(centers) - 1)
-    frac = np.full((4, len(centers)), np.nan)
+    frac = np.full((4, len(centers)), np.nan)  # numeric: the four sectors (buccal, mesial, lingual, distal)
     for s in range(4):
         sel = sector == s
         cnt = np.bincount(k[sel], minlength=len(centers))

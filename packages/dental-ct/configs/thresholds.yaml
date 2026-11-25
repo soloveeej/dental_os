@@ -57,7 +57,8 @@ parameters:
     approved_at: null
     label_uk: найменша кількість зубів для оклюзійної площини
     note: >-
-      v0: the plane of a jaw needs crown tips of at least 3 teeth (1-7, else any). Phase 2 (section 2.1) plans a
+      v0: the plane of a jaw needs crown tips of at least 3 teeth (1-7 - tooth_scope.occlusal_plane_to_position -
+      else any). Phase 2 (section 2.1) plans a
       stricter rule for v1 (3 teeth on both sides of the arch); not applied in v0.
   below_plane_skip_mm:
     value: 4.0
@@ -101,7 +102,8 @@ parameters:
     approved_at: null
     label_uk: зачаток — глибина коронки під оклюзійною площиною
     note: >-
-      A tooth object at positions 1-7 whose crown tip lies deeper than this under its jaw's occlusal plane is a
+      A tooth object at positions 1-7 (tooth_scope.germ_to_position) whose crown tip lies deeper than this under its
+      jaw's occlusal plane is a
       sign of a germ (mixed dentition) or, in an adult, of a retained tooth next to a persistent primary one.
       Start value: the v0 depth of "below the occlusal plane (unerupted, impacted)" (phase 1, section 7.2,
       item 4; `impacted_depth_mm`). Validation V-03.
@@ -1197,20 +1199,29 @@ parameters:
       The anatomical orientation check compares the mean positions of left and right, upper and lower, front and back
       labels; each mean reads at most this many voxels, evenly spaced.
   tooth_scope:
-    value: {sinus_from_position: 3, canal_from_position: 4, tad_pair_from_position: 2}
-    start_value: {sinus_from_position: 3, canal_from_position: 4, tad_pair_from_position: 2}
+    value: {sinus_from_position: 3, canal_from_position: 4, tad_pair_from_position: 2, occlusal_plane_to_position: 7,
+      implant_site_to_position: 7, germ_to_position: 7}
+    start_value: {sinus_from_position: 3, canal_from_position: 4, tad_pair_from_position: 2,
+      occlusal_plane_to_position: 7, implant_site_to_position: 7, germ_to_position: 7}
     unit: FDI position
     kind: technical
     source: verify
     status: pending
     approved_by: null
     approved_at: null
-    label_uk: які зуби вимірюються до пазухи, до каналу, які пари - ділянки мінігвинтів
+    label_uk: які зуби вимірюються до пазухи й до каналу, які пари - ділянки мінігвинтів, які зуби задають оклюзійну
+      площину, для яких відсутніх шукають ділянку імплантата, які можуть бути зачатком
     note: >-
       Upper teeth from sinus_from_position on are measured to the sinus of their side, lower teeth from
       canal_from_position on to the canal; a pair of neighbours is a TAD site when one of them is at
-      tad_pair_from_position or further back (the central incisors' pair is none). Scopes of the code, v0's (review of
-      stage 6 of the audit of 17.11.2026, S3); which teeth a measure covers is the doctor's to confirm.
+      tad_pair_from_position or further back (the central incisors' pair is none); a jaw's occlusal plane goes through
+      the crown tips of its teeth up to occlusal_plane_to_position (third molars, often out of the plane, left out)
+      when they are enough for it (min_teeth_plane), else through all its teeth; implant sites are sought for missing
+      teeth up to implant_site_to_position, between the present teeth up to it; the dentition check (QA10,
+      protective) counts a tooth object deep under the plane as a germ up to germ_to_position (a third molar below
+      the plane is common in adults) - a change there changes a protective check, so it needs the phase-4
+      validation. Scopes of the code, v0's (review of stage 6 of the audit of 17.11.2026, S3, and its recheck, N2);
+      which teeth a measure covers is the doctor's to confirm.
   numbering_order_scope:
     value: {from_position: 4, to_position: 7}
     start_value: {from_position: 4, to_position: 7}
@@ -1241,8 +1252,8 @@ parameters:
       first and second molars (back_positions). v0's choice (review of stage 6 of the audit of 17.11.2026, S3); it is
       part of a protective check, so a change needs the phase-4 validation.
   training_grid:
-    value: {spacing_mm: 0.3, resample_below_factor: 0.95}
-    start_value: {spacing_mm: 0.3, resample_below_factor: 0.95}
+    value: {spacing_mm: 0.3, resample_below_factor: 0.95, inference_rtol: 0.01}
+    start_value: {spacing_mm: 0.3, resample_below_factor: 0.95, inference_rtol: 0.01}
     unit: mixed
     kind: technical
     source: verify
@@ -1252,7 +1263,9 @@ parameters:
     label_uk: сітка навчального набору
     note: >-
       dentalct import-dataset resamples a volume finer than resample_below_factor x spacing_mm to spacing_mm (the grid
-      the model is trained on; --spacing overrides it). Inference resamples to the model's own grid.
+      the model is trained on; --spacing overrides it). Inference resamples to the model's own grid unless the
+      volume's spacing is within inference_rtol of it on every axis (relative; v0's 1 %, recheck of stage 6 of the
+      audit of 17.11.2026, N2).
   training_import:
     value: {min_foreground_voxels: 1000}
     start_value: {min_foreground_voxels: 1000}

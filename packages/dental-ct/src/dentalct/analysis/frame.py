@@ -78,13 +78,15 @@ class JawFrame:
 
 
 def build_jaw_frame(jaw: str, geo: dict[int, dict], P: Params | None = None) -> JawFrame | None:
-    """Plane through crown tips of teeth 1-7 (robust: impacted teeth fall out), arch through crown
-    centres.  ``geo``: per-tooth raw geometry with 'crown_tip', 'crown_center', 'centroid'.  The plane needs
-    ``min_teeth_plane`` teeth (protective); the outlier rule is ``plane_fit``."""
+    """Plane through crown tips of the teeth up to ``tooth_scope.occlusal_plane_to_position`` (1-7; robust:
+    impacted teeth fall out), arch through crown centres.  ``geo``: per-tooth raw geometry with 'crown_tip',
+    'crown_center', 'centroid'.  The plane needs ``min_teeth_plane`` teeth (protective); the outlier rule is
+    ``plane_fit``."""
     P = P or load_params()
     fit = P["plane_fit"]
     need = P["min_teeth_plane"]
-    cand = [f for f in geo if L.jaw_of(f) == jaw and L.position(f) <= 7]  # numeric: FDI position
+    to = int(P["tooth_scope"]["occlusal_plane_to_position"])
+    cand = [f for f in geo if L.jaw_of(f) == jaw and L.position(f) <= to]
     if len(cand) < need:
         cand = [f for f in geo if L.jaw_of(f) == jaw]
     if len(cand) < need:

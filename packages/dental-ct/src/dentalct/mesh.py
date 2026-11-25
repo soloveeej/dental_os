@@ -47,7 +47,8 @@ def bone_with_canals(arr: np.ndarray, bone: int, spacing_zyx) -> np.ndarray:
     sp = np.asarray(spacing_zyx, dtype=float)
     R = float(ndimage.distance_transform_edt(c, sampling=sp).max()) + float(sp.max())
     sl = ndimage.find_objects((m | c).astype(np.uint8))[0]
-    pad = [int(np.ceil(R / s)) + 2 for s in sp]
+    # the crop holds the closing's reach and two voxels beyond it: a wider crop closes alike
+    pad = [int(np.ceil(R / s)) + 2 for s in sp]  # numeric: a margin
     box = tuple(slice(max(0, s.start - p), min(n, s.stop + p)) for s, p, n in zip(sl, pad, arr.shape))
     mb = m[box]
     dilated = ndimage.distance_transform_edt(~mb, sampling=sp) <= R
@@ -81,7 +82,7 @@ def mask_to_mesh(mask: np.ndarray, img: sitk.Image, smooth_sigma_vox: float | st
     # at the registered sigma, wider for a wider sigma
     pad = max(3, int(np.ceil(4.0 * smooth_sigma_vox)))  # numeric: scipy's Gaussian truncate (4 sigma), v0's margin
     box = tuple(slice(max(0, s.start - pad), min(n, s.stop + pad)) for s, n in zip(sl[0], mask.shape))
-    sub = np.zeros(tuple(s.stop - s.start + 2 for s in box), dtype=np.float32)
+    sub = np.zeros(tuple(s.stop - s.start + 2 for s in box), dtype=np.float32)  # numeric: an empty border voxel
     sub[1:-1, 1:-1, 1:-1] = mask[box]
     if smooth_sigma_vox > 0:
         sub = ndimage.gaussian_filter(sub, smooth_sigma_vox)
