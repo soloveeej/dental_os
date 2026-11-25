@@ -1,6 +1,8 @@
 """Command line: `photoanalysis <command>`.
 
   check-config            validate config/*.yaml (cross-file rules)
+  import EXPORT SHARE     in the clinic: de-identified copies of the photos of every case folder, the shared ID
+                          table and the patient's anchor; days in SHARE/manifest_photo.csv (photoanalysis.deid)
   ingest FILE...          normalisation + instant QC of single photos (no landmarks), JSON to stdout
   analyze CASE_DIR        full case analysis from a case folder (pipeline.case_file), result JSON + overlays
   demo                    synthetic case with known ground truth, to see a complete result without data
@@ -37,6 +39,19 @@ def cmd_check_config(args: argparse.Namespace) -> int:
         return 1
     print(f"config ok: {cfg.root} sha256={cfg.sha256}")
     return 0
+
+
+def cmd_import(args: argparse.Namespace) -> int:
+    from .deid import DeidError, import_photos
+
+    try:
+        summary = import_photos(args.export, args.share, args.ids, private_csv=args.private,
+                                log=lambda line: print(line, file=sys.stderr))
+    except DeidError as exc:          # its messages name no file or folder (they carry patients' names)
+        print(f"import stopped: {exc.code} - {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(summary))
+    return 0 if not summary["errors"] else 1
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
@@ -164,6 +179,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", help="config directory (default: $PHOTOANALYSIS_CONFIG or the repository's config/)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("check-config").set_defaults(fn=cmd_check_config)
+    p = sub.add_parser("import", help="in the clinic: de-identified copies, the ID table and the anchor (photo audit P2-01)")
+    p.add_argument("export", help="the clinic's export folder: one folder per case (its name, often the card number, "
+                                  "goes only to the ID table)")
+    p.add_argument("share", help="the folder of de-identified copies and manifest_photo.csv")
+    p.add_argument("--ids", required=True, help="the clinic's shared ID table ids.csv (stays in the clinic)")
+    p.add_argument("--private", help="photos_private.csv (default: next to ids.csv; stays in the clinic)")
+    p.set_defaults(fn=cmd_import)
     p = sub.add_parser("ingest")
     p.add_argument("files", nargs="+")
     p.add_argument("--view", help="doctor-confirmed view for all files")

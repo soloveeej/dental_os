@@ -185,7 +185,7 @@ def synthetic_image(view: str, image_id: str, *, truth: SyntheticTruth | None = 
         polys = {c: np.c_[(w - 1) - q[:, 0], q[:, 1]] for c, q in polys.items()}
     masks = _masks_from_polygons(polys, h, w)
     state = ImageState(image=img, view=ViewPrediction(view, 1.0, source="doctor"),
-                       landmarks=landmarks, masks=masks, days_from_first_scan=capture_day,
+                       landmarks=landmarks, masks=masks, days_from_anchor=capture_day,
                        head_pose=HeadPose(t.yaw_deg, t.pitch_deg, roll_deg, 2.0, "mediapipe") if view.startswith("eo_") else None)
     state.qc = QCResult(1.0, "good", [], ["face_frontal", "smile", "midline", "gingival", "tissue_status"], [])
     return SyntheticImage(state, px_per_mm, t, polys, mirrored)
@@ -222,6 +222,7 @@ def synthetic_case(case_id: str = "case_synth_01", *, truth: SyntheticTruth | No
                    roll_deg: float = 0.0, with_io: bool = True):
     """A complete MVP case (smile, lips apart, rest, IO frontal) with STL widths and crowns of 11/21.
     Returns (CaseInput, {image_id: SyntheticImage})."""
+    from .analyzers.crosscheck.checks import ScanFacts
     from .calibration.l1 import StlIncisorWidths
     from .pipeline.run import CaseInput, ImageInput, ScanInput
 
@@ -239,11 +240,13 @@ def synthetic_case(case_id: str = "case_synth_01", *, truth: SyntheticTruth | No
     inputs = [ImageInput(encode_jpeg(si), f"{iid}.jpg", image_id=iid, capture_day=0) for iid, si in images.items()]
     case = CaseInput(
         case_id=case_id, images=inputs,
+        timepoint={"kind": "initial", "index": 0, "scan_visit": 1, "days_from_anchor": 0},   # photos and scan: day 0
         annotations={iid: to_annotation(si) for iid, si in images.items()},
         head_poses={iid: {"yaw_deg": t.yaw_deg, "pitch_deg": t.pitch_deg, "roll_deg": roll_deg, "sigma_deg": 2.0,
                           "source": "mediapipe"} for iid in images if iid != "img_io"},
         scan=ScanInput(widths=StlIncisorWidths(t.width_11_mm, t.width_21_mm, 0.05, 0, "SYNTH_upper"),
-                       crowns={11: (t.crown_height_11_mm, 0.1), 21: (t.crown_height_11_mm, 0.1)}),
+                       crowns={11: (t.crown_height_11_mm, 0.1), 21: (t.crown_height_11_mm, 0.1)},
+                       facts=ScanFacts(scan_id="SYNTH_upper", scan_day=0)),
     )
     return case, images
 
@@ -271,12 +274,12 @@ def write_case_folder(folder, images: dict, *, case_id: str = "case_synth_01", s
             "view": {"view_type": si.state.view_type}, "parity": ann.parity,
             "landmarks": {n: [round(x, 2), round(y, 2), m] for n, (x, y, m) in ann.landmarks.items()},
             "polygons": [{"class": c, "points": np.round(q, 2).tolist()} for c, q in ann.polygons]}
-        items.append({"file": name, "image_id": iid, "view": si.state.view_type, "capture_day": 0})
+        items.append({"file": name, "image_id": iid, "view": si.state.view_type, "day": 0})
         if si.state.view_type.startswith("eo_"):
             poses[name] = {"yaw_deg": t.yaw_deg, "pitch_deg": t.pitch_deg, "roll_deg": 0.0, "sigma_deg": 2.0,
                            "source": "mediapipe"}
     (root / "annotations.json").write_text(json.dumps(ann_doc, ensure_ascii=False), encoding="utf-8")
-    spec = {"case_id": case_id, "timepoint": {"kind": "initial", "index": 0, "scan_visit": 1, "days_from_first_scan": 0},
+    spec = {"case_id": case_id, "timepoint": {"kind": "initial", "index": 0, "scan_visit": 1, "days_from_anchor": 0},
             "patient": {"age_years": 30, "sex": "female"}, "images": items, "annotations": "annotations.json",
             "head_poses": poses, "language": "uk"}
     if scan is not None:

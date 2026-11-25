@@ -276,6 +276,7 @@ def _l1(doc):
     ({"photo_day": -41, "scan_day": 0}, "41 days apart"),                    # the old example 8.2
     ({"photo_day": 31, "scan_day": 0}, "31 days apart"),
     ({"photo_day": None, "same_timepoint_by_doctor": False}, "undated photo"),
+    ({"scan_day": None, "same_timepoint_by_doctor": False}, "undated photo or scan"),     # audit P2-01
     ({"max_date_gap_days": 45}, "exceeds 30"),
 ])
 def test_q5_l1_ok_only_within_its_condition(q5, expected):

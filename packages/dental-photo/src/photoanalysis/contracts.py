@@ -127,9 +127,9 @@ def check_references(doc):
 
 
 def _q5_problems(c: dict[str, Any], gap_images: set[str]) -> list[str]:
-    """An L1 scale (`stl_tooth_scale`) is `ok` only when the Q5 condition holds (audit P1-02): the photo is dated
-    and at most 30 days from the scan, or undated and the doctor confirmed one time point; never on an image with
-    a PHOTO_SCAN_DATE_GAP contradiction."""
+    """An L1 scale (`stl_tooth_scale`) is `ok` only when the Q5 condition holds (audit P1-02): photo and scan are
+    dated (days from the patient's anchor) and at most 30 days apart, or one of them is undated and the doctor
+    confirmed one time point; never on an image with a PHOTO_SCAN_DATE_GAP contradiction."""
     cid, q5 = c["calibration_id"], (c.get("reference") or {}).get("q5")
     if q5 is None:
         return [f"{cid}: L1 ok without the record of its Q5 condition"]
@@ -137,9 +137,9 @@ def _q5_problems(c: dict[str, Any], gap_images: set[str]) -> list[str]:
     limit = q5["max_date_gap_days"]
     if limit > Q5_MAX_DAYS:
         out.append(f"{cid}: Q5 date limit {limit} days exceeds {Q5_MAX_DAYS}")
-    if q5["photo_day"] is None:
+    if q5["photo_day"] is None or q5["scan_day"] is None:
         if not q5["same_timepoint_by_doctor"]:
-            out.append(f"{cid}: L1 ok for an undated photo the doctor did not confirm as the scan's time point")
+            out.append(f"{cid}: L1 ok for an undated photo or scan the doctor did not confirm as one time point")
     elif abs(q5["photo_day"] - q5["scan_day"]) > min(limit, Q5_MAX_DAYS):
         out.append(f"{cid}: L1 ok with photo and scan {abs(q5['photo_day'] - q5['scan_day'])} days apart (Q5)")
     if c["image_id"] in gap_images:

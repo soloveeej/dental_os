@@ -21,7 +21,7 @@ SCALE_PLAUSIBILITY_REL = 0.15
 class ScanFacts:
     """What the cross-checks need from the scan (filled from the STL module)."""
     scan_id: str | None = None
-    scan_day: int = 0
+    scan_day: int | None = None                  # the scan's days_from_anchor; None: not known
     occlusion_verified: bool | None = None       # None: not checked (no lower arch, or no STL)
     occlusion_reason: str | None = None
     lower_to_upper_midline_mm: float | None = None  # + lower midline toward the patient's right
@@ -57,9 +57,9 @@ def scan_side_warning(scan: ScanFacts) -> list[IssueResult]:
 def date_gap(states: list[ImageState], scan: ScanFacts, cfg: Config, lang: str = "uk") -> list[ContradictionResult]:
     out = []
     for s in states:
-        if s.status != "analyzed" or s.days_from_first_scan is None:
+        if s.status != "analyzed" or s.days_from_anchor is None or scan.scan_day is None:
             continue
-        gap = s.days_from_first_scan - scan.scan_day
+        gap = s.days_from_anchor - scan.scan_day
         if abs(gap) > DATE_GAP_DAYS:
             out.append(ContradictionResult(
                 "PHOTO_SCAN_DATE_GAP", "low",

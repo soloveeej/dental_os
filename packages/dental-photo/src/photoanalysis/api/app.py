@@ -200,20 +200,21 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
         view = ViewPrediction(v.get("view_type", "unknown"), 1.0 if v else 0.0, source=_view_source(v) if v else "model",
                               visible_side=v.get("side", "none"), arch=v.get("arch", "none"))
         s = ImageState(image=img, view=view, side=view.visible_side, arch=view.arch,
-                       days_from_first_scan=meta.get("days_from_first_scan"))
+                       days_from_anchor=meta.get("days_from_anchor"))
         s.status = "excluded_by_doctor" if meta.get("excluded") else "analyzed"
         s.qc = assess_quality(s, cfg)
         return s
 
     @app.post("/v1/cases/{case_id}/timepoints/{timepoint}/images", status_code=201)
     async def upload_image(case_id: str, timepoint: str, file: UploadFile = File(...), view_hint: str | None = Form(default=None),
+                           days_from_anchor: int | None = Form(default=None),
                            idempotency_key: str = Header(alias="Idempotency-Key"), who=Depends(actor)):
         need(who, "image.write")
         check_path(case_id=case_id, timepoint=timepoint)
         case = load_case(case_id)
         data = await file.read()
         scope = f"upload|{case_id}|{timepoint}"
-        fingerprint = hashlib.sha256(data + f"|{view_hint}".encode()).hexdigest()
+        fingerprint = hashlib.sha256(data + f"|{view_hint}|{days_from_anchor}".encode()).hexdigest()
         replay = idem_get(scope, idempotency_key, fingerprint)
         if replay is not None:
             return JSONResponse(replay, status_code=201)
@@ -231,9 +232,9 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
         meta = {"image_id": image_id, "case_id": case_id, "timepoint": timepoint, "filename": img.original_filename,
                 "sha256_original": img.sha256_original, "exif_orientation": img.exif_orientation,
                 "transform": img.transform.tolist(), "icc_source": img.icc_source, "camera": vars(img.camera),
-                # minimisation (spec 13.2): no absolute dates outside the clinic - only days_from_first_scan, which
-                # the scan module fills once the scan visit is known
-                "jpeg_quality": img.jpeg_quality, "days_from_first_scan": None,
+                # minimisation (spec 13.2): no absolute dates - only the day from the patient's anchor, which comes
+                # with the upload (photoanalysis import's manifest_photo.csv; audit P2-01)
+                "jpeg_quality": img.jpeg_quality, "days_from_anchor": days_from_anchor,
                 # who named the view is kept: an assistant's view waits for the doctor (audit P1-13)
                 "view": {"view_type": view_hint, "side": "none", "arch": "none",
                          "source": "doctor" if who["role"] == "doctor" else "assistant"} if view_hint else None,
@@ -382,7 +383,7 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
             images.append(ImageInput(b"", m["filename"], image_id=m["image_id"], normalized=img,
                                      view_hint=DoctorView(v["view_type"], v.get("side", "none"), v.get("arch", "none"),
                                                           source=_view_source(v)) if v else None,
-                                     parity_hint=m.get("parity"), capture_day=m.get("days_from_first_scan"),
+                                     parity_hint=m.get("parity"), capture_day=m.get("days_from_anchor"),
                                      excluded=m.get("excluded", False),
                                      landmark_overrides={k: tuple(v) for k, v in m.get("landmark_overrides", {}).items()}))
         p = case.get("patient") or {}

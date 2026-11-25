@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Dental Photo Analysis Module API
-  version: 1.1.0-draft
+  version: 1.2.0-draft
   summary: Block 1 (photos) of Treatment planning OS — clinician decision support.
   description: >-
     Every result is a proposal for the treating clinician: values carry confidence and evidence,
@@ -86,6 +86,9 @@ paths:
                   description: JPEG, PNG, TIFF or HEIC/HEIF, up to 50 MB. GPS metadata is removed before storage.
                 view_hint:
                   $ref: '../schemas/photo-analysis-result.schema.json#/$defs/ViewType'
+                days_from_anchor:
+                  type: integer
+                  description: The photo's day from the patient's anchor date in the clinic's ID table, as `photoanalysis import` writes it in manifest_photo.csv (R-ANON-07). Without it the photo is undated; the photo's own date is never used.
             encoding:
               file:
                 contentType: image/jpeg, image/png, image/tiff, image/heic, image/heif

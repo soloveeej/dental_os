@@ -83,10 +83,10 @@ MUT = [
     ("J7", S + "contracts.py", '            if pi[field] != p.get(field, False if field == "side_dependent" else None):', "            if False:", "contract: planner input differs from its parameter"),
     # --- pipeline (pipeline/run.py) ------------------------------------------------------------------------------
     ("K1", S + "pipeline/run.py", "    problems = validate_result(doc, cfg)   # schema, references, and the texts against the numbers", "    problems = []", "pipeline: result not validated before it is returned"),
-    ("V3", S + "calibration/l1.py", "        lo, hi = widths.scan_day - st.max_date_gap_days, widths.scan_day + st.max_date_gap_days", "        lo, hi = 1, 0", "fix 3: Q5 with an unknown photo date ignores treatment events"),
+    ("V3", S + "calibration/l1.py", "        lo, hi = known[0] - st.max_date_gap_days, known[0] + st.max_date_gap_days", "        lo, hi = 1, 0", "fix 3: Q5 with an unknown photo date ignores treatment events"),
     ("V4", S + "pipeline/run.py", '        (same if flipped == s.flip_applied else other)[name] = Landmark(name, x, y, 1.0, 1.5, "visible", "doctor")', '        same[name] = Landmark(name, x, y, 1.0, 1.5, "visible", "doctor")', "fix 4: points placed before a parity change are not mirrored (wrong sign)"),
     ("V4c", S + "pipeline/run.py", "            s.landmarks = mirror_landmarks(s.landmarks, w)\n            s.masks = mirror_masks(s.masks)", "            pass", "fix 4: flip from evidence without mirroring the points"),
-    ("T4", S + "pipeline/run.py", "            days = (img.capture_time.date() - scan.first_scan_date).days", "            days = (scan.first_scan_date - img.capture_time.date()).days", "photo day from EXIF with the wrong sign"),
+    ("T4", S + "pipeline/case_file.py", "    old = _old_day_fields(spec)", "    old = []", "P2-01 (was: photo day from EXIF with the wrong sign - that code is gone): case.yaml fields that counted from the first scan read with the anchor's meaning"),
     ("T2", S + "calibration/l1.py", "    elif any(abs(p.yaw_deg) >= st.max_abs_yaw_deg for p in poses):", "    elif False:", "scale transfer (L1b) beyond the yaw limit"),
     # --- configuration -------------------------------------------------------------------------------------------
     ("L1", "config/parameter_catalog.yaml", "  target.upper_midline_shift: {role: target, semantics: measured_deviation, frame: patient_ras, requires_mm: true, pose: {max_abs_yaw_deg: 3.0}}", "  target.upper_midline_shift: {role: target, semantics: measured_deviation, frame: patient_ras, requires_mm: true, pose: {max_abs_yaw_deg: 30.0}}", "config: yaw limit 3 -> 30 deg"),
@@ -162,6 +162,24 @@ MUT = [
     ("X46", S + "pipeline/run.py", "    if facts.possibly_mirrored:          # audit P2-03: the doctor checks the scan export and the photos' parity", "    if False:", "P2-03: a possibly mirrored scan without a review"),
     ("X47", S + "pipeline/run.py", '        if not sources or any(s.parity is None or "doctor" not in s.parity.evidence for s in sources):', "        if False:", "P2-03: side-dependent inputs of an unconfirmed parity stay usable"),
     ("X48", S + "analyzers/parity/fusion.py", "                if self.scan_side_verified or k not in SCAN_KINDS}", "                if True}", "P2-03: the scan vouches for a photo's parity with its own labels"),
+    # --- days from the patient's anchor and the clinic-side import (audit P2-01, P2-04; ЗК-10) ------------------
+    ("Y01", S + "deid.py", "            if keep is None or not seg[4:].startswith(keep):", "            if False:", "P2-04: EXIF, XMP and IPTC segments stay in the copy"),
+    ("Y02", S + "deid.py", "        if m == 0xFE:                                    # COM", "        if False:", "P2-04: a JPEG comment stays in the copy"),
+    ("Y03", S + "deid.py", "    for name in TECHNICAL_TAGS:", "    for name in [ExifTags.TAGS.get(t, '') for t in merged]:", "P2-04: every EXIF tag (dates, serial, owner) copied, not only the technical ones"),
+    ("Y04", S + "deid.py", "        if not same:", "        if False:", "P2-04: a copy that does not read back as the original is kept"),
+    ("Y05", S + "deid.py", "    return (day - anchor).days", "    return (anchor - day).days", "P2-01: days from the anchor with the wrong sign"),
+    ("Y06", S + "deid.py", "        day0 = min(known_days)", "        day0 = max(known_days)", "P2-01: the anchor is not the earliest date known"),
+    ("Y07", S + "deid.py", "        if held is not None:", "        if False:", "P2-01: an anchor set meanwhile is doubled instead of adopted"),
+    ("Y08", S + "deid.py", "        check_written(_read_csv(ids_csv), anon, day0)        # anchor_race: stops the whole run", "        pass", "P2-01: a race for the anchor goes unnoticed"),
+    ("Y09", S + "deid.py", "        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)", "        fd = os.open(lock, os.O_CREAT | os.O_WRONLY)", "P2-01: two runs write the ID table at once"),
+    ("Y10", S + "deid.py", "        ids = known.get(norm_key(case.key), set())", "        ids = set()", "P2-01: a known patient gets a second ID"),
+    ("Y11", S + "deid.py", "        if len(ids) > 1:", "        if False:", "P2-01: a case name with two IDs is imported under one of them"),
+    ("Y12", S + "deid.py", "            if sha in by_sha:", "            if False:", "P2-01: an original imported before is copied again"),
+    ("Y13", S + "deid.py", "        if _is_inside(p, dst):", "        if False:", "P2-04: the clinic's tables inside the folder that is shared"),
+    ("Y14", S + "pipeline/case_file.py", '        day = _day(item["day"], "images[].day") if "day" in item else manifest.get(item["file"])', '        day = _day(item["day"], "images[].day") if "day" in item else None', "P2-01: the import's manifest gives the case no days"),
+    ("Y15", S + "calibration/l1.py", "    if photo_day is None or widths.scan_day is None:", "    if photo_day is None:", "P2-01: an undated scan passes Q5"),
+    ("Y16", S + "contracts.py", '    if q5["photo_day"] is None or q5["scan_day"] is None:', '    if q5["photo_day"] is None:', "P2-01: the contract lets an undated scan's L1 be ok"),
+    ("Y17", S + "pipeline/run.py", "        s = ImageState(image=img, view=view, days_from_anchor=inp.capture_day, arch=view.arch, side=view.visible_side)", "        s = ImageState(image=img, view=view, days_from_anchor=None, arch=view.arch, side=view.visible_side)", "P2-01: the photo's day is dropped"),
 ]
 
 # Redundant layers must still be caught together.

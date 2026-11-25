@@ -152,7 +152,7 @@ class ImageState:
     status: str = "analyzed"  # analyzed | qc_rejected | duplicate | excluded_by_doctor | unsupported
     duplicate_of: str | None = None
     duplicate_relation: str | None = None
-    days_from_first_scan: int | None = None
+    days_from_anchor: int | None = None    # the photo's day from the patient's anchor (R-ANON-07)
 
     @property
     def image_id(self) -> str:

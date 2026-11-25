@@ -58,6 +58,7 @@ warn:
 calib:
   photo_date_gap: "photos and scan are {days} days apart (limit {max_days} days)"
   photo_date_unknown: "the photo date is unknown and the doctor has not confirmed that photos and scan belong to one time point"
+  scan_date_unknown: "the scan's date is not known (no days from the patient's anchor), and the doctor did not confirm that photo and scan are one time point"
   treatment_between: "{kind} on {fdi} between the scan and the photos"
   widths_inconsistent: "scales computed separately from 11 and from 21 differ by {pct} % (tolerance {tol_pct} %)"
   head_pose_unknown: "head pose unknown on one of the images"

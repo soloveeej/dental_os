@@ -13,7 +13,7 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +43,7 @@ from ..report.overlays import build_overlays
 from ..report.summary import build_summary, display_text
 from . import assemble
 
-SCHEMA_VERSION = "1.1.0"
+SCHEMA_VERSION = "1.2.0"
 PIPELINE_VERSION = f"{__version__}-mvp"
 VIEW_REVIEW_BELOW = 0.9   # model view confidence below which the doctor is asked to confirm (starting value)
 
@@ -55,7 +55,7 @@ class ImageInput:
     image_id: str | None = None
     view_hint: DoctorView | None = None   # the doctor's confirmation at upload (spec 3.3 step 3)
     parity_hint: str | None = None        # "direct" | "mirrored", confirmed by the doctor
-    capture_day: int | None = None        # days from the first scan, when known from the visit record
+    capture_day: int | None = None        # days_from_anchor of the photo (photoanalysis import's manifest, the API)
     excluded: bool = False
     normalized: NormalizedImage | None = None  # already normalised at upload (API): skip decoding
     # doctor corrections from review: name -> (x, y, made_on_flipped_frame); see _apply_landmark_overrides
@@ -68,7 +68,6 @@ class ScanInput:
     widths: StlIncisorWidths | None = None
     crowns: dict[int, tuple[float, float]] = field(default_factory=dict)   # fdi -> (clinical crown mm, 1 sigma)
     facts: ScanFacts = field(default_factory=ScanFacts)
-    first_scan_date: date | None = None
 
 
 @dataclass
@@ -76,7 +75,7 @@ class CaseInput:
     case_id: str
     images: list[ImageInput]
     timepoint: dict[str, Any] = field(default_factory=lambda: {"kind": "initial", "index": 0, "scan_visit": 1,
-                                                                "days_from_first_scan": 0})
+                                                                "days_from_anchor": None})
     patient: PatientContext = field(default_factory=PatientContext)
     annotations: dict[str, ImageAnnotation] = field(default_factory=dict)  # by file name or image id
     head_poses: dict[str, dict[str, float]] = field(default_factory=dict)   # optional, by file name or image id
@@ -153,10 +152,9 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
         view = _view_from(inp, ann, providers, img)
         if view.rotation_deg:
             img = apply_rotation(img, view.rotation_deg)
-        days = inp.capture_day
-        if days is None and img.capture_time is not None and scan.first_scan_date is not None:
-            days = (img.capture_time.date() - scan.first_scan_date).days
-        s = ImageState(image=img, view=view, days_from_first_scan=days, arch=view.arch, side=view.visible_side)
+        # the day counts from the patient's anchor and comes with the photo (photoanalysis import's manifest, the
+        # API's days_from_anchor); the EXIF date is never turned into days here (audit P2-01)
+        s = ImageState(image=img, view=view, days_from_anchor=inp.capture_day, arch=view.arch, side=view.visible_side)
         if inp.excluded:
             s.status = "excluded_by_doctor"
         if (inp.parity_hint or (ann.parity if ann else None)) == "mirrored":
@@ -258,8 +256,8 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
         warnings.append(IssueResult("PROTOCOL_INCOMPLETE", "warning", {"n": len(protocol["missing"]), "views": names}))
     warnings += cal_warnings + frontal_warnings + occlusion_warning(scan.facts) + scan_side_warning(scan.facts)
     facts = scan.facts
-    if facts.scan_day == 0 and case.timepoint.get("days_from_first_scan") is not None:
-        facts.scan_day = int(case.timepoint["days_from_first_scan"])
+    if facts.scan_day is None and case.timepoint.get("days_from_anchor") is not None:   # the visit's day
+        facts.scan_day = int(case.timepoint["days_from_anchor"])
     contradictions = (date_gap(states, facts, cfg, lang) + midline_photo_scan(params, facts, cfg, lang)
                       + scan_possibly_mirrored(params, cals, facts, cfg, lang) + scale_plausibility(states, cals, cfg))
     if facts.possibly_mirrored:

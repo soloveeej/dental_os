@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "photo-analysis"
-version = "0.2.0"
+version = "0.3.0"
 description = "Dental photo analysis (intraoral and extraoral) for the aligner planning system: clinician decision support, not diagnosis."
 readme = "README.md"
 requires-python = ">=3.12"

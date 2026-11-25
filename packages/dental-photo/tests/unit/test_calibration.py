@@ -53,6 +53,15 @@ def test_q5_doctor_confirmation_replaces_unknown_date(cfg):
     assert compute_l1(_smile(), W, cfg, photo_day=None, doctor_same_timepoint=True).calibration.status == "ok"
 
 
+def test_q5_a_scan_without_its_day_needs_the_doctors_confirmation(cfg):
+    """Audit P2-01: the scan's day counts from the patient's anchor too; without it the photo's day decides nothing."""
+    undated = StlIncisorWidths(8.6, 8.6, 0.05, None, "S_upper")
+    out = compute_l1(_smile(), undated, cfg, photo_day=3)
+    assert out.calibration.status == "failed" and out.calibration.failure_reasons == ["scan_date_unknown"]
+    assert out.calibration.reference["q5"]["scan_day"] is None
+    assert compute_l1(_smile(), undated, cfg, photo_day=3, doctor_same_timepoint=True).calibration.status == "ok"
+
+
 def test_q5_asymmetric_change_is_caught_by_the_per_tooth_scales(cfg):
     # a veneer on 21 that nobody recorded: the STL width of 21 no longer matches the photo (8 %). At 12 px/mm
     # (a smile close-up) the per-tooth sigma is ~2 %, so 2 combined sigmas (~6 %) catch it; at 6 px/mm they

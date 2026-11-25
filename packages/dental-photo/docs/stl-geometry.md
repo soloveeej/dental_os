@@ -19,10 +19,36 @@ Label 0 = gingiva, otherwise the FDI (ISO 3950) code.
   must list one label per merged vertex in exactly this order. `stl_vertex_order(faces)` gives that order for an
   indexed mesh written facet by facet. Binary/ASCII detection uses the facet count in the header (a binary header
   that starts with `solid` is handled). Facets that become degenerate after merging are dropped.
-- **Validation (ValueError, with the offending values):** label count = vertex count; every label is 0 or a
+- **PLY** (ASCII, binary little- or big-endian): the `vertex` element's x, y, z in file order, faces from the list
+  property `vertex_indices` (or `vertex_index`), fan-triangulated; other vertex properties are read too
+  (dental-seg's `label` and `code`).
+- **Validation (ValueError, with the offending values):** label count = vertex count; every label is 0, 99 or a
   valid FDI of that jaw (upper quadrants 1, 2, 5, 6; lower 3, 4, 7, 8); integers only; `jaw` present and valid;
   face indices in range; finite coordinates. `instances` is optional here (derived from labels when absent).
-  Prosthesis code 99 is rejected by this rule.
+- **Label 99 (`OTHER`)** - an object (attachment, bracket, scan body), an artifact, a supernumerary tooth or an
+  unknown region, as dental-seg's v1 export writes them (since 0.3.0; 0.1.0-0.2.0 rejected it, photo audit P2-02).
+  It is never a tooth and never a gingival margin; an `OTHER` region that touches both a crown and the gingiva hides
+  part of the margin (`covered_margin_mask`).
+
+### 1a. dental-seg's own output (`stl/seg2.py`, photo audit P2-02)
+
+`load_jaw` hands a document whose `schema` starts with `dental-seg/` to `load_seg2_jaw`. The document's `labels` hold
+one code per vertex of the mesh dental-seg read, in the codes of its `label_codes.csv`; this module reads each code
+by `config/seg_label_codes.csv` - roles `tooth` (11-48, 51-85: the code is the FDI), `gingiva` (0; base, palate,
+soft tissue, torus: label 0), `other` (99 object, 103 artifact, 255 unknown: label 99) and `supernumerary`
+(211-248: label 99, recorded as "near" code - 200) - the same split as dental-seg's own v1 down-mapping. The
+repository test `tests/test_seg_photo_contract.py` holds the table to dental-seg's and runs a scan through
+dental-seg's pipeline into this reader (PLY input, STL input, labelled export, v1 export, a refused scan).
+
+- **The mesh.** Either the file dental-seg read - its sha256 equals `provenance.input_sha256`; an STL is welded as
+  dental-seg welds it (`weld_like_dental_seg`: corners equal after rounding to 1e-6, numbered by first appearance);
+  coordinates are multiplied by `mesh.scale_to_mm` - or dental-seg's labelled export `<scan_id>_segmented.ply` (mm,
+  the codes in the vertex property `code`, compared with the document's `labels`). Any other mesh is refused.
+- **What dental-seg withholds is not used.** A quality flag of severity `refuse`, `meta.deferred_reason`, or units
+  that were not determined raise `ScanNotUsable` with the reasons; the photos are analysed without the scan
+  (warning `SCAN_NOT_USABLE`; no millimetres, crowns or midline from it).
+- **Contract changes are refused, not guessed.** An unknown `schema_draft` (the reader knows `2.0.0-draft.5`), an
+  unknown code, a status outside `auto | draft | labeled | reviewed`, or teeth of the other jaw raise ValueError.
 - The absolute orientation of an export is never used. Upper and lower files are usually, but not always,
   exported in one coordinate system and in occlusion (iTero "Files per Arch (Arches oriented in occlusion)",
   TRIOS Y-up/Z-up question, Medit bite variants); `occlusion_check` verifies this.
@@ -104,7 +130,9 @@ Question: are both meshes in one frame and in occlusion? Per patient side, the l
   0.1 mm of the most occlusal point inside the central 40 % of the mesiodistal extent (along the arch tangent);
   canines = cusp tip (most occlusal point, mean of vertices within 0.05 mm).
 - **Clinical crown** `clinical_crown(jaw, frame, fdi)` for 13..23 and 33..43: gingival margin = tooth vertices
-  joined by a mesh edge to a gingiva or other-tooth vertex; zenith = most apical margin point (+z upper, -z lower;
+  joined by a mesh edge to a gingiva or other-tooth vertex (the edge of an `OTHER` object on the crown is not a
+  margin; an object that reaches the gingiva flags `MARGIN_COVERED_BY_OBJECT`, and the photo pipeline does not use
+  that crown height); zenith = most apical margin point (+z upper, -z lower;
   mean of margin vertices within 0.05 mm of it); incisal point as above (lower: highest z); crown height =
   |z(incisal) - z(zenith)| along RAS z. Returns None without the tooth or without a margin. `zenith_side`
   reports whether the zenith lies labially or lingually of the tooth centroid (flag `ZENITH_LINGUAL`);

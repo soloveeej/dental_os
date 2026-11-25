@@ -12,7 +12,6 @@ and the failed check travels in `ScanFacts.side_check` to the result (audit P1-1
 """
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -30,9 +29,10 @@ CROWN_TEETH = (13, 12, 11, 21, 22, 23)
 CROWN_NOT_USED = {"ZENITH_NOT_APICAL_TO_INCISAL", "MARGIN_COVERED_BY_OBJECT"}
 
 
-def scan_input_from_jaws(upper, lower=None, *, scan_id: str | None = None, scan_day: int = 0,
-                         first_scan_date: date | None = None) -> tuple[ScanInput, dict]:
-    """`upper` / `lower` are `stl.JawMesh`. Returns the ScanInput and an audit dict (flags, frame quality)."""
+def scan_input_from_jaws(upper, lower=None, *, scan_id: str | None = None,
+                         scan_day: int | None = None) -> tuple[ScanInput, dict]:
+    """`upper` / `lower` are `stl.JawMesh`; `scan_day` is the scan's days_from_anchor (None: not known). Returns the
+    ScanInput and an audit dict (flags, frame quality)."""
     from ..stl import anatomical_frame, clinical_crown, contact_point, incisor_widths, occlusion_check
 
     frame = anatomical_frame(upper, lower)
@@ -71,7 +71,7 @@ def scan_input_from_jaws(upper, lower=None, *, scan_id: str | None = None, scan_
                 x_up = float(frame.to_ras(np.asarray(cu.point))[0])
                 x_lo = float(frame.to_ras(np.asarray(cl.point))[0])
                 facts.lower_to_upper_midline_mm = x_lo - x_up   # + lower midline toward the patient's right
-    return ScanInput(widths=widths, crowns=crowns, facts=facts, first_scan_date=first_scan_date), audit
+    return ScanInput(widths=widths, crowns=crowns, facts=facts), audit
 
 
 def scan_input_from_files(upper_mesh: str | Path, upper_labels: str | Path, lower_mesh: str | Path | None = None,
@@ -85,10 +85,9 @@ def scan_input_from_files(upper_mesh: str | Path, upper_labels: str | Path, lowe
     try:
         upper = load_jaw(upper_mesh, upper_labels)
     except ScanNotUsable as exc:
-        facts = ScanFacts(scan_id=kw.get("scan_id"), scan_day=kw.get("scan_day", 0),
+        facts = ScanFacts(scan_id=kw.get("scan_id"), scan_day=kw.get("scan_day"),
                           not_usable=[f"upper {r}" for r in exc.reasons])
-        return (ScanInput(widths=None, crowns={}, facts=facts, first_scan_date=kw.get("first_scan_date")),
-                {"not_usable": facts.not_usable, "flags": {}})
+        return ScanInput(widths=None, crowns={}, facts=facts), {"not_usable": facts.not_usable, "flags": {}}
     lower, lower_withheld = None, None
     if lower_mesh and lower_labels:
         try:

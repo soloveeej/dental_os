@@ -4,7 +4,7 @@ The identifiers (K1, C3, E4 ...) are those of the audit's deliberate breaks; the
 that switches them off one by one are in `tests/mutations/`.
 """
 import copy
-from datetime import date, datetime
+from datetime import datetime
 
 import numpy as np
 import pytest
@@ -18,7 +18,7 @@ from photoanalysis.core.mirror import mirror_name
 from photoanalysis.core.types import (HeadPose, ImageState, NormalizedImage, ParameterResult, ParityDecision,
                                       QCResult, ViewPrediction)
 from photoanalysis.ingest.annotations import ImageAnnotation
-from photoanalysis.pipeline.run import CaseInput, ImageInput, Providers, ScanInput, run_case
+from photoanalysis.pipeline.run import CaseInput, ImageInput, Providers, run_case
 from photoanalysis.planner_bridge.inputs import build_planner_inputs
 from photoanalysis.testing import encode_jpeg, synthetic_case, synthetic_image
 
@@ -149,14 +149,39 @@ def test_v4c_flip_from_evidence_mirrors_the_points():
         assert got[mirror_name(name)] == pytest.approx(((w - 1) - lm.x, lm.y), abs=0.02)
 
 
-# --- T4: the day of a photo from its EXIF date ------------------------------------------------------------------
-def test_t4_photo_day_counts_from_the_first_scan():
+# --- T4 (audit P2-01): days count from the patient's anchor, never from the photo's own date ------------------------
+def test_t4_a_photo_date_is_never_turned_into_days():
     si = synthetic_image("eo_frontal_smile", "img_s", seed=1)
     img = si.state.image
     img.capture_time = datetime(2090, 1, 11, 10, 0)                  # synthetic dates (repository rule)
-    case = CaseInput(case_id="case_t4", images=[ImageInput(b"", "s.jpg", image_id="img_s", normalized=img)],
-                     scan=ScanInput(first_scan_date=date(2090, 1, 1)))
-    assert run_case(case).result["images"][0]["days_from_first_scan"] == 10
+    case = CaseInput(case_id="case_t4", images=[ImageInput(b"", "s.jpg", image_id="img_s", normalized=img)])
+    image = run_case(case).result["images"][0]
+    assert image["days_from_anchor"] is None and "days_from_first_scan" not in image
+    case.images[0].capture_day = 12                                  # given with the photo (import's manifest, API)
+    assert run_case(case).result["images"][0]["days_from_anchor"] == 12
+
+
+@pytest.mark.parametrize("old", [{"first_scan_date": "2090-01-01"}, {"timepoint": {"days_from_first_scan": 0}},
+                                 {"image": {"capture_day": 0}}, {"scan": {"scan_day": 0}}])
+def test_t4_fields_that_counted_from_the_first_scan_are_refused(tmp_path, old):
+    from photoanalysis.cli import main
+    from photoanalysis.testing import write_case_folder
+
+    write_case_folder(tmp_path, {"img_s": synthetic_image("eo_frontal_smile", "img_s", seed=1)},
+                      scan={"id": "S_upper", "widths_mm": {11: 8.6, 21: 8.6, "sigma": 0.05}})
+    import yaml
+    spec = yaml.safe_load((tmp_path / "case.yaml").read_text(encoding="utf-8"))
+    if "image" in old:
+        spec["images"][0].update(old["image"])
+    elif "scan" in old:
+        spec["scan"].update(old["scan"])
+    elif "timepoint" in old:
+        spec["timepoint"].update(old["timepoint"])
+    else:
+        spec.update(old)
+    (tmp_path / "case.yaml").write_text(yaml.safe_dump(spec), encoding="utf-8")
+    assert main(["analyze", str(tmp_path), "--out", str(tmp_path / "out")]) == 2
+    assert not (tmp_path / "out" / "result.json").exists()
 
 
 # --- M1: a line removed from the middle of the access log ---------------------------------------------------------

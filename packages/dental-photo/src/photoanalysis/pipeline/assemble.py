@@ -69,7 +69,7 @@ def image_json(s: ImageState) -> dict[str, Any]:
     out: dict[str, Any] = {
         # original file names are left out on purpose: they often carry the patient's name (spec 13.2)
         "image_id": s.image_id, "status": s.status, "sha256_original": img.sha256_original,
-        "days_from_first_scan": s.days_from_first_scan,
+        "days_from_anchor": s.days_from_anchor,
         "view_type": s.view_type, "view_confidence": round(float(view.confidence if view else 0.0), 4),
         "view_source": view.source if view else "model",
         "side": s.side if s.side in ("right", "left", "none", "undetermined") else "undetermined",

@@ -33,12 +33,12 @@ EO_TRANSFER_TARGETS = {"eo_frontal_rest", "eo_frontal_lips_apart", "eo_frontal_s
 @dataclass
 class StlIncisorWidths:
     """Mesiodistal widths of 11 and 21 from the STL segmentation, projected onto the frontal plane of the
-    arch (stl.incisor_widths), and the day of the scan relative to the first scan of the case."""
+    arch (stl.incisor_widths), and the scan's day from the patient's anchor (None: not known)."""
 
     width_11_mm: float
     width_21_mm: float
     sigma_mm: float = 0.05
-    scan_day: int = 0
+    scan_day: int | None = None
     scan_id: str | None = None
 
 
@@ -83,18 +83,22 @@ def compute_l1(state: ImageState, widths: StlIncisorWidths | None, cfg: Config, 
     rel = math.hypot(meas_rel, st.model_rel_sigma)
 
     reasons: list[tuple[str, dict]] = []
-    # (1) one time point
-    if photo_day is None:
+    # (1) one time point; both days count from the patient's anchor (audit P2-01)
+    if photo_day is None or widths.scan_day is None:
         if not doctor_same_timepoint:
-            reasons.append(("photo_date_unknown", {}))
+            reasons.append(("photo_date_unknown" if photo_day is None else "scan_date_unknown", {}))
     elif abs(photo_day - widths.scan_day) > st.max_date_gap_days:
         reasons.append(("photo_date_gap", {"days": abs(photo_day - widths.scan_day), "max_days": st.max_date_gap_days}))
-    # (2) no width-changing treatment on 11/21 between scan and photos. With an unknown photo date (the doctor
-    # confirmed one time point) every such event within the time-point window counts: it may lie in between.
-    if photo_day is not None:
-        lo, hi = sorted((widths.scan_day, photo_day))
+    # (2) no width-changing treatment on 11/21 between scan and photos. With one day unknown (the doctor
+    # confirmed one time point) every such event within the time-point window of the other counts: it may lie in
+    # between; with neither known, every such event counts.
+    known = [d for d in (widths.scan_day, photo_day) if d is not None]
+    if len(known) == 2:
+        lo, hi = sorted(known)
+    elif known:
+        lo, hi = known[0] - st.max_date_gap_days, known[0] + st.max_date_gap_days
     else:
-        lo, hi = widths.scan_day - st.max_date_gap_days, widths.scan_day + st.max_date_gap_days
+        lo, hi = -math.inf, math.inf
     for ev in events or []:
         touched = sorted(set(ev.fdi) & {11, 21})
         if ev.kind in WIDTH_CHANGING and touched and lo <= ev.day <= hi:
@@ -191,7 +195,7 @@ def calibrate_case(states: list[ImageState], cfg: Config, widths: StlIncisorWidt
     warnings: list[IssueResult] = []
     analyzed = [s for s in states if s.status == "analyzed"]
     for s in analyzed:
-        out = compute_l1(s, widths, cfg, events=events, photo_day=s.days_from_first_scan,
+        out = compute_l1(s, widths, cfg, events=events, photo_day=s.days_from_anchor,
                          doctor_same_timepoint=doctor_same_timepoint, settings=settings, lang=lang)
         if out.calibration:
             cals.append(out.calibration)

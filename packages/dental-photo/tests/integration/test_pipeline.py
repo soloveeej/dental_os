@@ -111,7 +111,8 @@ def test_case_folder_cli(tmp_path):
         "polygons": [{"class": c, "points": q.tolist()} for c, q in ann.polygons]}}}), encoding="utf-8")
     (tmp_path / "case.yaml").write_text(yaml.safe_dump({
         "case_id": "K_TEST", "patient": {"age_years": 31, "sex": "female"},
-        "images": [{"file": "smile.jpg", "view": "eo_frontal_smile", "capture_day": 0}],
+        "images": [{"file": "smile.jpg", "view": "eo_frontal_smile", "day": 0}], "timepoint": {"days_from_anchor": 0,
+                                                                                            "kind": "initial", "index": 0},
         "annotations": "annotations.json",
         "head_poses": {"smile.jpg": {"yaw_deg": 0.5, "pitch_deg": 1.0, "roll_deg": 0.0, "sigma_deg": 2.0, "source": "mediapipe"}},
         "scan": {"id": "K_TEST_upper", "widths_mm": {11: 8.6, 21: 8.6, "sigma": 0.05}, "crowns_mm": {11: [10.0, 0.1], 21: [10.0, 0.1]},
