@@ -1597,7 +1597,8 @@ count, so the share of scans sent to review is not comparable one to one with ru
   fusion of dental-seg's crowns equals the v1 path's (transforms within 1e-6, the same crown fit, no numbering
   disagreements) and recovers the move (rotation under 0.4 degrees, translation under 0.25 mm). A real clinic pair
   is not run yet (it needs a clinic CBCT and its scan on the Mac).
-- **Not built yet (OUT-51):** the labelled PLY (label + colour) and one mesh per object.
+- **Not built yet (OUT-51):** the labelled PLY (label + colour) and one mesh per object - built in D-89, which also
+  keeps the crowns of a deferred labelling back.
 - **Correction (25.11.2026):** there is no `dentalct fusion` command - the fusion is the `--scan` option of
   `dentalct analyze` and `dentalct run` (the root `docs/architecture.md` was corrected that day); the texts
   here and in `docs/cli.md` now name it so.
@@ -1620,3 +1621,23 @@ count, so the share of scans sent to review is not comparable one to one with ru
   models/cand_b.pt` is that configuration. Not measured: beside main_v1 (`--checkpoint-base`) or with `--refiner`.
 - **Next:** measured on the clinic test (stage 6) on the Mac's CPU - reviews added, silent errors removed, the
   second pass's time. B's registry role now names the option (root commit); the 4 mm and 20 mm² are EV-30.
+
+### D-89 `dentalseg predict --meshes`: the mesh exports of OUT-51; a deferred labelling exports none
+- **What:** `--meshes` (off by default) writes, beside the document: `<scan_id>_segmented.ply` - the scan in its own
+  vertex order and original faces with per-vertex `label` (the v1 code, `v1map`), `code` (the 2.0 code of the
+  document) and the labeler's colours (the palette of the positional classes, its prosthesis colour for 99, dark grey
+  otherwise; the colours only show) - the name and properties `alignerseg prelabel` uses, so the labeler opens it
+  and `alignerseg pack` takes it as a pre-label; one STL per tooth (`crowns/<scan_id>_<FDI>.stl`, as `--crowns`) and
+  per object (`objects/<scan_id>_object1.stl`: the vertices labelled 99, the document's object 1). All in mm in the
+  scan file's frame. The document references the files with their sha256: `teeth[].crown_mesh` and
+  `objects[].mesh`, fields the schema always had (no schema change). A tooth or object without a face of its own is
+  null with `not_applicable`; without `--meshes` they stay null with `not_requested`.
+- **A deferred labelling exports nothing:** when the pipeline defers the labelling (`orientation_uncertain`), no
+  crown, mesh or labelled PLY is written - with `--crowns` too, which until now wrote them (D-87) - and the document
+  says `scan_deferred`. The labels of a withheld result must not reach the CT fusion or a viewer as if they stood
+  (the platform applies the same rule to the document, root `docs/architecture.md`).
+- **Checked:** `tests/dentalseg/test_ds_meshes.py` (5): the PLY's `label` equals the v1 view, `code` the document,
+  the colours the labeler's; the references and sha256; nothing without the option; nothing for a deferred
+  labelling; `pack_batches` takes the PLY. The labeler's own loader (three.js 0.160.0 `PLYLoader`, as
+  `tools/labeler.html` imports it) read a synthetic export: indexed, every vertex and face, colours, and `label`
+  equal to the v1 labels - the extra `code` property does not disturb it.

@@ -148,7 +148,8 @@ P1-03 → P1-02 → P1-06 → P1-07 with the determinism and EC-02 tests → P2-
   scan file's frame), the layout dental-ct's fusion reads (`dentalct analyze` / `run --scan`; the root
   `docs/architecture.md` corrected the command's name on 25.11); CONV-10 on the dental-ct phantom pair (the repository's
   `tests/test_seg_ct_fusion.py`): the fusion of these crowns equals the v1 path's and recovers the move. A real
-  clinic pair not run; OUT-51's labelled PLY and per-object meshes not built yet.
+  clinic pair not run. OUT-51's labelled PLY and per-object meshes: built on 25.11 (`--meshes`, D-89), and a
+  deferred labelling now exports no crowns or meshes.
 - **Open:** P2-05 (the side check), P2-06 (the user's: seed replicates or a note), P2-12 (the user's: the
   permission letters), P3-04 (the user's: the Wheeler edition) (P3-01 went with P1-07).
 
@@ -434,11 +435,15 @@ pod; adopted with G-51); D-69 (a partial cue from the mesh — proposed).
    2-CPU container). B's registry role names the option. Measured on the clinic test (stage 6): reviews added,
    silent errors removed, time on the Mac. The pod archive of 18.11 stays valid: everything since is off by default
    or documentation.
-3. The platform `packages/dental-case` (from 25.11.2026) reads dental-seg's documents as files and will keep a copy
+3. OUT-51 built (25.11.2026, D-89): `dentalseg predict --meshes` writes `<scan_id>_segmented.ply` (v1 `label`, 2.0
+   `code`, the labeler's colours - its own three.js loader reads it; `alignerseg pack` takes it), one STL per tooth
+   and per object, referenced from the document (`teeth[].crown_mesh`, `objects[].mesh`; no schema change). For the
+   clinic test this lets the doctor open the product's output in the labeler. A deferred labelling exports nothing.
+4. The platform `packages/dental-case` (from 25.11.2026) reads dental-seg's documents as files and will keep a copy
    of the schema - now `2.0.0-draft.5`. Its request to dental-seg, ЗК-13 (the declared dentition stage written into
    the document), is described in `packages/dental-case/docs/phase0/step0a-report.md` but not sent yet: such
    requests are taken when the user passes them on (its decision Р-8).
-4. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
+5. Candidate C: not now (G-45); revisited after the clinic test (stage 6), which waits for the doctor's review of
    the 30 scans (K-08). The clinic evaluation passes `--tta-mirror auto`.
-5. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
+6. Every pod starts from scratch (G-41): ≈ 0.9 h for tests, data and import, and the models worth keeping are
    downloaded before it stops. Models on the Mac: teeth3ds_v1, main_v1, the run 2-2 pilots, B (`cand_b.pt`).

@@ -174,6 +174,7 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
           candidate_poses: int = 1, orientation_uncertain: bool = False, model: dict | None = None,
           config: dict | None = None, input_sha256: str | None = None, runtime_s: float = 0.0,
           device: str = "cpu", seed: int | None = None, crown_files: dict | None = None,
+          object_files: dict | None = None, mesh_null_reason: str = "not_applicable",
           scene_type: str | None = None, partial: bool | None = None, repairs=None, components: dict | None = None,
           unmeasured: str = "not_implemented_in_this_version", second_route: dict | None = None,
           second_route_null_reason: str = "not_requested") -> dict:
@@ -183,6 +184,10 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
     ``scene_type``, ``partial``, ``repairs`` and ``components`` are what the caller measured; one left as None is
     written null with the reason ``unmeasured`` - a document claims nothing it did not measure (audit P2-03,
     schema draft 4): a refusal passes ``not_applicable``, an import the default.
+
+    ``crown_files`` / ``object_files``: ``{tooth code | object id: {file, sha256}}`` of exported meshes (OUT-51);
+    None means not requested; given, a tooth or object without an entry is null with ``mesh_null_reason``
+    (``not_applicable``: no face of its own; ``scan_deferred``: a deferred labelling exports nothing).
 
     ``second_route``: ``{name, sha256, licence_note, agrees}`` of the optional second network (G-49, schema draft
     5); without one it is null with ``second_route_null_reason`` - ``not_requested`` when the option was off,
@@ -230,8 +235,8 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
         sup = cv.is_supernumerary(c)
         reasons["fdi" if sup else "nearest_fdi"] = "supernumerary" if sup else "not_applicable"
         crown = (crown_files or {}).get(c)
-        if crown is None:
-            reasons["crown_mesh"] = "not_requested"
+        if crown is None:                         # exported, but the tooth has no face of its own: nothing to write
+            reasons["crown_mesh"] = "not_requested" if crown_files is None else mesh_null_reason
         teeth.append({
             "instance_id": iid[c], "code": c, "fdi": cv.fdi_designation(c), "nearest_fdi": cv.nearest_fdi(c),
             "position": cv.position(c, jaw), "dentition": cv.dentition(c), "eruption": None, "restoration": None,
@@ -250,12 +255,15 @@ def build(*, scan_id: str, jaw: str, V, F, labels, face_labels=None, frame=None,
     objects = []
     if obj_mask_v.any():
         P = V[obj_mask_v]
+        omesh = (object_files or {}).get(1)                 # OUT-51 (D-89): its STL when the meshes were exported
         objects.append({"object_id": 1, "type": "removable_prosthesis" if "denture" in tags else "other",
                         "subtype": None, "attached_to_teeth": [], "bbox": {"min": P.min(0).tolist(), "max": P.max(0).tolist()},
                         "axis": None, "confidence": {"value": None, "calibrated": False,
                                                       "null_reasons": {"value": "not_applicable"}},
-                        "mesh": None, "null_reasons": {"subtype": "not_applicable", "axis": "not_implemented_in_this_version",
-                                                       "mesh": "not_requested"}})
+                        "mesh": omesh, "null_reasons": {"subtype": "not_applicable",
+                                                        "axis": "not_implemented_in_this_version"}
+                                                       | ({} if omesh else {"mesh": "not_requested" if object_files is None
+                                                                             else mesh_null_reason})})
     regions = [{"code": c, "name": cv.REGIONS[c], "face_count": int((face_labels == c).sum())}
                for c in sorted(cv.REGIONS) if (face_labels == c).any()]
     if not teeth and not any(f["code"] == "no_teeth_detected" for f in flags):

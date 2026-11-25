@@ -144,7 +144,8 @@ def cmd_predict(a):
                                                         "dentition": stage or "not_declared"},
                                device=a.device,
                                units=a.units, dentition=stage, model_metas=getattr(pred, "model_metas", None),
-                               crowns=bool(getattr(a, "crowns", False)), second=second, second_meta=second_meta)
+                               crowns=bool(getattr(a, "crowns", False)), second=second, second_meta=second_meta,
+                               meshes=bool(getattr(a, "meshes", False)))
         except Exception as exc:  # noqa: BLE001 - report and go on with the next scan
             bad += 1
             print(f"x {_ref(f, k, len(files))}: {_safe(exc, f)}")
@@ -1179,6 +1180,11 @@ def main(argv=None) -> int:
     s.add_argument("--crowns", action="store_true",
                    help="also write crowns/<scan_id>_<FDI>.stl, one STL per tooth in mm in the scan's frame: what "
                         "dental-ct's fusion reads (dentalct analyze/run --scan; audit P2-11, CONV-10)")
+    s.add_argument("--meshes", action="store_true",
+                   help="OUT-51: also write <scan_id>_segmented.ply (per-vertex label = the v1 code the labeler reads, "
+                        "code = the 2.0 code, the labeler's colours), crowns/<scan_id>_<FDI>.stl and "
+                        "objects/<scan_id>_object1.stl, in mm in the scan's frame, referenced from the document "
+                        "(teeth[].crown_mesh, objects[].mesh); none for a refused or deferred scan")
     s.add_argument("--second-route", metavar="CHECKPOINT",
                    help="a second network (e.g. models/cand_b.pt): when its numbering does not agree with the "
                         "pipeline's, the scan gets the review flag second_route_disagrees (G-49; off by default)")

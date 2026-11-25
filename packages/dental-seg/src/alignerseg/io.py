@@ -99,8 +99,9 @@ def save_obj(path, V: np.ndarray, F: np.ndarray) -> None:
 
 
 def save_ply(path, V: np.ndarray, F: np.ndarray, colors: np.ndarray | None = None,
-             labels: np.ndarray | None = None) -> None:
-    """Binary little-endian PLY with no comments or other metadata."""
+             labels: np.ndarray | None = None, extra: dict | None = None) -> None:
+    """Binary little-endian PLY with no comments or other metadata. ``extra``: more per-vertex integer
+    properties, ``{name: values}``, written after ``label`` (readers that do not know them skip them)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     fields = [("x", "<f4"), ("y", "<f4"), ("z", "<f4")]
@@ -112,6 +113,9 @@ def save_ply(path, V: np.ndarray, F: np.ndarray, colors: np.ndarray | None = Non
     if labels is not None:
         fields += [("label", "<i4")]
         header += ["property int label"]
+    for name in extra or {}:
+        fields += [(name, "<i4")]
+        header += [f"property int {name}"]
     header += [f"element face {len(F)}", "property list uchar int vertex_indices", "end_header"]
     vert = np.zeros(len(V), dtype=fields)
     vert["x"], vert["y"], vert["z"] = V[:, 0], V[:, 1], V[:, 2]
@@ -119,6 +123,8 @@ def save_ply(path, V: np.ndarray, F: np.ndarray, colors: np.ndarray | None = Non
         vert["red"], vert["green"], vert["blue"] = colors[:, 0], colors[:, 1], colors[:, 2]
     if labels is not None:
         vert["label"] = labels
+    for name, values in (extra or {}).items():
+        vert[name] = values
     face = np.zeros(len(F), dtype=[("n", "u1"), ("v", "<i4", (3,))])
     face["n"] = 3
     face["v"] = F

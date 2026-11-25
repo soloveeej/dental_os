@@ -253,11 +253,61 @@ def write_crowns(out_dir, scan_id: str, V, F, labels) -> list[Path]:
     return paths
 
 
+PROSTHESIS_RGB = (224, 229, 236)              # the labeler's colour for 99 (tools/labeler.html PROSTHESIS_COLOR)
+
+
+def segmented_ply(path, V, F, labels, jaw: str) -> Path:
+    """The labelled PLY of OUT-51: the scan in its own vertex order and faces with per-vertex ``label`` - the v1 code
+    (``v1map``), what the labeler, ``alignerseg pack`` and the v1 tools read, as ``<name>_segmented.ply`` of
+    ``alignerseg prelabel`` - and ``code`` - the 2.0 code of the document - and the labeler's colours: the palette of
+    the positional classes, its prosthesis colour for 99, dark grey where neither applies. The colours only show;
+    the labels are the properties."""
+    from alignerseg.fdi import colors_for_classes, fdi_to_class
+    from alignerseg.io import save_ply
+
+    from .v1map import v1_code
+
+    codes = np.asarray(labels, dtype=np.int64)
+    table = {int(c): v1_code(int(c)) for c in np.unique(codes)}
+    v1 = np.vectorize(table.__getitem__, otypes=[np.int64])(codes) if codes.size else codes
+    colours = colors_for_classes(fdi_to_class(v1, jaw))
+    colours[v1 == 99] = PROSTHESIS_RGB
+    save_ply(path, np.asarray(V, dtype=np.float64), np.asarray(F), colors=colours, labels=v1, extra={"code": codes})
+    return Path(path)
+
+
+def write_meshes(out_dir, scan_id: str, V, F_original, F_repaired, labels, jaw: str) -> tuple[dict, dict]:
+    """The mesh exports of OUT-51 (D-89), beside the document: ``<scan_id>_segmented.ply`` (``segmented_ply``, on the
+    original faces), one STL per tooth (``crowns/<scan_id>_<FDI>.stl``, ``write_crowns``) and one per object
+    (``objects/<scan_id>_object1.stl``: the vertices labelled 99, the document's object 1), in mm in the scan file's
+    frame. Returns the references the document carries: ``{tooth code: {file, sha256}}`` for ``teeth[].crown_mesh``
+    and ``{object id: {file, sha256}}`` for ``objects[].mesh``."""
+    from alignerseg.export import crown_meshes
+    from alignerseg.io import save_stl
+
+    out = Path(out_dir)
+    segmented_ply(out / f"{scan_id}_segmented.ply", V, F_original, labels, jaw)
+
+    def ref(p: Path) -> dict:
+        return {"file": p.relative_to(out).as_posix(), "sha256": dm.sha256_file(p)}
+
+    crowns = {int(p.stem.rsplit("_", 1)[1]): ref(p) for p in write_crowns(out, scan_id, V, F_repaired, labels)}
+    objects = {}
+    labels = np.asarray(labels)
+    if (labels == 99).any():
+        pieces = crown_meshes(np.asarray(V, dtype=np.float64), np.asarray(F_repaired), np.where(labels == 99, 99, 0))
+        if 99 in pieces:
+            p = out / "objects" / f"{scan_id}_object1.stl"
+            save_stl(p, *pieces[99])
+            objects[1] = ref(p)
+    return crowns, objects
+
+
 def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str | None = None,
                  model_meta: dict | None = None, config: dict | None = None, device: str = "cpu",
                  units: str = "auto", keep_result: bool = False, dentition: str | None = None,
                  model_metas: dict | None = None, crowns: bool = False, second=None,
-                 second_meta: dict | None = None) -> dict:
+                 second_meta: dict | None = None, meshes: bool = False) -> dict:
     """Segment one scan and write ``<scan_id>.json`` (2.0) and ``<scan_id>.v1.json``; returns the 2.0 document.
 
     ``units``: "auto" (detect, refuse when ambiguous) or a declared unit (mm, cm, inch, um, m).
@@ -271,8 +321,11 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
     ``--checkpoint-base``); the document's ``provenance.model`` is then the model that labelled this scan, as its
     report names it (audit P2-02), and ``model_meta`` is kept only when the report names none.
     ``crowns``: also write one STL per labelled tooth (``write_crowns``), what dental-ct's fusion reads (audit
-    P2-11); a refused scan has none. ``second`` (G-49, off by default): a second network whose numbering is set
-    against the pipeline's (``second_opinion``); ``second_meta`` names it in ``provenance.second_route``."""
+    P2-11). ``meshes`` (OUT-51): the labelled PLY and one STL per tooth and per object (``write_meshes``),
+    referenced from the document (``teeth[].crown_mesh``, ``objects[].mesh``); it includes the crowns of
+    ``crowns``. A refused scan, or one whose labelling is deferred, has neither (D-89). ``second`` (G-49, off by
+    default): a second network whose numbering is set against the pipeline's (``second_opinion``);
+    ``second_meta`` names it in ``provenance.second_route``."""
     if dentition not in (None, *DENTITION_STAGES):
         raise ValueError(f"dentition must be one of {DENTITION_STAGES} or not given, not {dentition!r}")
     mesh_path = Path(mesh_path)
@@ -361,18 +414,25 @@ def predict_scan(model, mesh_path, out_dir, jaw: str | None = None, scan_id: str
             flags.append(sflag)
         route = {**(second_meta or {"name": "second_route", "sha256": "0" * 64, "licence_note": "not recorded"}),
                  "agrees": sflag is None}
+    deferred = "orientation_uncertain" if uncertain else None
+    crown_refs = object_refs = None
+    mesh_reason = "not_applicable"                   # exported, but a tooth or object has no face of its own
+    if meshes and deferred:                  # a deferred labelling is withheld: no meshes leave with it (D-89)
+        crown_refs, object_refs, mesh_reason = {}, {}, "scan_deferred"
+    elif meshes:
+        crown_refs, object_refs = write_meshes(out_dir, scan_id, V, mesh.faces, insp.faces, labels, jaw)
     doc = dm.build(scan_id=scan_id, jaw=jaw, V=V, F=mesh.faces, labels=labels, frame=res["frame"],
                    scale_to_mm=ud.scale_to_mm, units=ud.unit, mesh_format=fmt, welded=welded,
                    colour_present=getattr(mesh, "colors", None) is not None,
                    status="auto", tooth_confidence={t["fdi"]: t["confidence"] for t in rep["teeth"]},
                    flags=flags, auto_fixes=rep.get("auto_fixes", []), candidate_poses=n_poses,
-                   orientation_uncertain=uncertain,
-                   deferred_reason="orientation_uncertain" if uncertain else None,
+                   orientation_uncertain=uncertain, deferred_reason=deferred,
                    model=model_meta, config=config, input_sha256=sha, runtime_s=time.time() - t0, device=device,
                    seed=0, scene_type=scene["scene_type"], partial=scene["partial"],
-                   repairs=insp.repairs, components=insp.components, second_route=route)
+                   repairs=insp.repairs, components=insp.components, second_route=route,
+                   crown_files=crown_refs, object_files=object_refs, mesh_null_reason=mesh_reason)
     dm.write(doc, out_dir)
-    if crowns:
+    if crowns and not meshes and not deferred:
         write_crowns(out_dir, scan_id, V, insp.faces, labels)
     if keep_result:
         doc["_result"], doc["_pose"], doc["_partial_cues"] = res, chosen, cues

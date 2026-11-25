@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0.dev0 — OUT-51: `dentalseg predict --meshes`; a deferred labelling exports nothing (D-89; 25.11.2026)
+
+- **`--meshes`** (`pipeline.write_meshes`, `segmented_ply`): `<scan_id>_segmented.ply` (per-vertex `label` = v1 code,
+  `code` = 2.0 code, the labeler's colours), `crowns/<scan_id>_<FDI>.stl`, `objects/<scan_id>_object1.stl`; the
+  document references them with sha256 (`teeth[].crown_mesh`, `objects[].mesh`); no schema change.
+- **A deferred labelling** (`orientation_uncertain`) writes no crowns or meshes, `--crowns` included; the document
+  says `scan_deferred`.
+- **`alignerseg.io.save_ply`:** optional extra integer vertex properties (`extra`).
+- **Tests:** `tests/dentalseg/test_ds_meshes.py` (5). OUT-51 done in `docs/requirements`.
+
 ## 0.2.0.dev0 — G-49: the second route, `dentalseg predict --second-route` (D-88; schema 2.0.0-draft.5; 25.11.2026)
 
 - **`--second-route CHECKPOINT`** (off by default; `pipeline.second_opinion`): a second network's numbering against
