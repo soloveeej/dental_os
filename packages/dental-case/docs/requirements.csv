@@ -8,9 +8,9 @@ PLT-ADP-03,1a,"A table module status -> display status for every module, with a 
 PLT-ADP-04,1a,"Blocks and refusals of the modules reach the case document and the screen unchanged","brief 1 (principle 3), 13","tests/test_adapters.py; tests/test_combinations.py","tested for the case document; the screen from 1b"
 PLT-COMB-01,1a,"A valid case document for each of the 63 non-empty combinations of modalities and for the sub-variant rows of the capability matrix","brief 4.5","tests/test_combinations.py","tested: 63 combinations x sub-variant rows, 14996 cases, and 63 with a damaged file"
 PLT-SYN-01,1a,"A synthetic patient generator with the variants of brief section 11","brief 11","tests/test_combinations.py","partial: the matrix sub-variants; one synthetic person only where the modules state it; the geometric variants of brief section 11 with phase 2"
-PLT-ING-01,1b,"File type from content and headers; an ambiguous file is a question; an unrecognised file goes to quarantine; no file disappears silently","brief 4.2",,planned
+PLT-ING-01,1b,"File type from content and headers; an ambiguous file is a question; an unrecognised file goes to quarantine; no file disappears silently","brief 4.2","tests/test_intake.py","tested: a type from the content, one fate per file, questions, quarantine, no file lost"
 PLT-ING-02,1b,"De-identification only by the modules' own commands; one case key per patient for every de-identifier","brief 4.2",,planned
-PLT-ING-03,1b,"Duplicates by content hash","brief 4.2",,planned
+PLT-ING-03,1b,"Duplicates by content hash","brief 4.2","tests/test_intake.py","tested"
 PLT-ING-04,1b,"Quality is checked by the rules the module has; where it has none: quality not checked","brief 4.2",,planned
 PLT-RUN-01,1b,"Orchestrator: explicit step states, idempotent, a failure of one modality does not stop the others","brief 9",,planned
 PLT-RUN-02,1b,"dental-ct is always called with an explicit --mode research","decision Г-5",,planned
@@ -38,7 +38,7 @@ PLT-FACE-02,4,"Face scan states (rest, smile, retractor) are separate files; reg
 PLT-LENS-01,5,"A lens only reads the case; its one-page specification is approved before code; it has no thresholds of its own","brief 6",,planned
 PLT-TGT-01,6,"The target is parameters with units and reference frames; only verified norms","brief 7",,planned
 PLT-TGT-02,6,"Simulation label; the patient sees only the variant approved for showing","brief 7",,planned
-PLT-SEC-01,1b,"Roles (clinician, assistant, patient, admin, auditor) in the data model and the API from phase 1; patient interface in phase 7","brief 3; decision Г-7",,planned
+PLT-SEC-01,1b,"Roles (clinician, assistant, patient, admin, auditor) in the data model and the API from phase 1; patient interface in phase 7","brief 3; decision Г-7","tests/test_roles.py; tests/test_intake.py","tested in the data model and the API; the patient's interface in phase 7"
 PLT-SEC-02,1a,"No identifiers in logs, reports and previews; the repository privacy guard on every fixture","brief 4.2, 10","tests/test_privacy.py","tested: guard, intake names, module identifiers screened (a name without digits is not caught), no logs; reports and previews do not exist yet"
 PLT-SEC-03,4,"The face never leaves the clinic computer","brief 10; decisions Г-1, Р-6",,planned
 PLT-PROF-01,1a,"The product profile holds no non-commercial modules or weights; a test checks it","brief 10; decision Р-3","tests/test_profiles.py","tested: product not assembled until the user decides"

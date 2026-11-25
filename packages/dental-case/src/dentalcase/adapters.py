@@ -556,9 +556,13 @@ _OWN = {"dental-seg": lambda d: str(d.get("schema", "")).startswith("dental-seg"
 def read(module: str, path) -> Read:
     """Read one output file of `module`. Never raises for the file's content: a file the platform does not
     accept comes back with `accepted=False` and a rejection code."""
+    return read_bytes(module, Path(path).read_bytes())
+
+
+def read_bytes(module: str, raw: bytes) -> Read:
+    """`read` for bytes already in memory (the intake reads each file once)."""
     if module not in _READERS:
         raise ValueError(f"unknown module {module!r}")
-    raw = Path(path).read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
     if (module, digest) not in _CACHE:
         if len(_CACHE) >= 256:
