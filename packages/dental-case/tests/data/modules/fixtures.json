@@ -39,7 +39,7 @@
   {
    "module": "dental-photo",
    "file": "dental-photo/mvp-case-example.json",
-   "sha256": "cf8450610b11fe784fcdb24ea68b115d091cf23a09e829af59c34571aef5f8d6",
+   "sha256": "3ae4fb37e87b05fc1b1f9b88a8f584d17eea6669a6bd48315edc002beec99347",
    "how": "copy of the module's generated example (scripts/make_examples.py)",
    "variant": "partial, review pending"
   },
@@ -102,21 +102,21 @@
   {
    "module": "dental-photo",
    "file": "dental-photo/intraoral_only.json",
-   "sha256": "2e7665aa883630342c2209d64f3aecb9e3188abf6e1107275afeda924a24e917",
+   "sha256": "901366db945d02cc333ee8f1bede0eb8d326bf6ed180c02b4752b4cf16a176e1",
    "how": "photoanalysis run_case on photoanalysis.testing.synthetic_case with the photos img_io",
    "variant": "intraoral only"
   },
   {
    "module": "dental-photo",
    "file": "dental-photo/extraoral_only.json",
-   "sha256": "a43d027c0fab380d5a135fc5a2ac36386415fcf5a5aa1105f45c5aabafbbf93e",
+   "sha256": "d1c4fa40834c71dabb8c7ba949eeda591f7539bdc77e162b459f6e1d754ee64c",
    "how": "photoanalysis run_case on photoanalysis.testing.synthetic_case with the photos img_smile+img_apart+img_rest",
    "variant": "extraoral only"
   },
   {
    "module": "dental-photo",
    "file": "dental-photo/failed.json",
-   "sha256": "16a292188a1b3f5cc18bbbe8ecc29294a7876fb57ed2751e977babbb0e33f092",
+   "sha256": "71f7e1d5786f6a231a78478cbf4ca2a97e4f2c4aaf1fa61fb6b259ae8476b3a6",
    "how": "photoanalysis run_case on photoanalysis.testing.synthetic_case with the photos ",
    "variant": "failed"
   },
