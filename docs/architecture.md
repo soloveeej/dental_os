@@ -66,13 +66,34 @@ module's original.
   `dentalct analyze` and `dentalct run` (a correction of 25.11.2026; this line named a command that does
   not exist). It consumes scan crowns, `crowns/<name>_<FDI>.stl` in mm in the scan's own frame, as
   `alignerseg predict` and `dentalseg predict --crowns` write them (CONV-10: the same fusion result from
-  both on the dental-ct phantom pair, `tests/test_seg_ct_fusion.py`), and writes, under `fusion/`,
-  `<case>_fusion.json` (`ct_fusion.v0.2`), roots, apices and centres of resistance in the scan frame
-  (`<stem>_planner_scan_frame.json`, `planner_export.v1`) and per-tooth STL for the planner. It runs only
-  with a confirmed orientation and outside rule 3.6 (R-FUS-06). The current dental-ct outputs
-  (`ct_analysis.v0.2`, `ct_segmentation.v0.2`, `ct_fusion.v0.2`, `planner_export.v1`) have no schema yet;
-  the schemas in `packages/dental-ct/src/dentalct/schemas/` (`ct_result.v3`, `planner_export.v2`,
-  `run_manifest.v1`) are not written by the code yet.
+  both on the dental-ct phantom pair, `tests/test_seg_ct_fusion.py`), and the dental-seg document next to them:
+  a scan the document marks `deferred`, one not in millimetres or a document not shaped as dental-seg writes it is
+  refused; `auto` / `draft`, an unknown status, an uncertain orientation or no document are said in the report and
+  in `fusion.json`; only dental-seg's own codes reach the outputs, and a scan is named by its place on the command
+  line, never by its file name. A mirrored copy of each jaw's scan is registered too and both are measured without
+  their numbers: the copy fitting better than the crowns' own fit flags the jaw `possibly_mirrored`, a difference
+  within it leaves it `undetermined` (`handedness_undetermined`); either limits the jaw's teeth for the planner.
+  The CBCT tooth numbers change only by the changes a doctor confirms (`--confirm-renumbering … --by`, R-FUS-01),
+  never one that merges two teeth. It writes, under `fusion/`, `<case>_fusion.json` (`ct_fusion.v0.2`; the scan
+  inputs with the sha256 of their files and documents, the scan's numbering proposal), roots, apices and centres
+  of resistance in the scan frame (`<stem>_planner_scan_frame.json`, `planner_scan_frame.v1`; files written before
+  25.11.2026 carry `planner_export.v1`) and per-tooth STL for the planner. It runs only with a confirmed
+  orientation and outside rule 3.6 (R-FUS-06). The current dental-ct outputs (`ct_analysis.v0.2`,
+  `ct_segmentation.v0.2`, `ct_fusion.v0.2`, `planner_export.v1`, `planner_scan_frame.v1`) have no schema yet; the
+  schemas in `packages/dental-ct/src/dentalct/schemas/` (`ct_result.v3`, `planner_export.v2`, `run_manifest.v1`)
+  are not written by the code yet (dental-ct audit of 17.11.2026, P1-01 … P1-03, P2-12).
+- **dental-ct outputs for the planner** — `<ID>_planner.json` (`planner_export.v1`, CBCT, LPS mm) and the
+  scan-frame file above. Every dental-ct JSON carries `validation` (`state: not_validated`,
+  `for_clinical_decisions: false`, `validated_on_sirona: false`, `uncertainty_intervals: false`,
+  `volume_review_recorded: false`); both planner files are written only with exactly that block, and they and
+  `fusion.json` carry a `qa` block (audit P1-07). No surface of a canal is exported, neither as a file nor inside a
+  bone's surface (R-SEG-13, audit P1-08). `<ID>_ct.json` (`ct_result.v3`) is specified, not written.
+- **Label codes above 90** — module-specific, never mixed: dental-seg (`label_codes.csv`) 99 object, 100 base,
+  101 palate, 102 soft tissue, 103 artifact, 104 torus or exostosis, 2xx supernumerary teeth; dental-ct
+  (`dentalct/labels.py`) 90 and 91 teeth without numbers (upper, lower), 92 a canal without its side, 101
+  nasopalatine canal, 102 mental foramen, 103 and 104 incisive canals, 105 lingual canal, 100 + FDI a tooth's pulp.
+  Neither of the two reads the other's codes above 90; a shared table with a namespace is for `dental-core` (dental-ct audit
+  P2-06).
 - **Case IDs** — one pseudonymous table shared by all modules (`ids.csv`: `anon_id, jaw, case,
   source, sha256, anonymized_at, anchor_date`; one row per anonymised file, `jaw` = its tag: `upper`,
   `lower2`, `cbct`, `ceph2`, `photo2` …). The private tables (`scans_private.csv`, `cbct_private.csv`,
@@ -199,7 +220,7 @@ one lock of the repository to 3.12, while `dental-tmj-mri` is tested on 3.11. It
 Whether it joins the workspace (the repository moves to 3.12, or the package is checked on 3.11) is open.
 
 Tests: `uv run pytest tests` (repository guards), `uv run pytest packages/dental-seg/tests -m "not slow"`,
-`uv run pytest packages/dental-ct/tests` (synthetic phantoms, ≈2–4 min), `uv run pytest packages/dental-case/tests`, `uv run pytest packages/dental-ceph`
+`uv run pytest packages/dental-ct/tests` (synthetic phantoms, ≈32 min on two cores), `uv run pytest packages/dental-case/tests`, `uv run pytest packages/dental-ceph`
 (≈1 min), `uv run pytest packages/dental-tmj-mri/tests` (≈2 min; without the `dcm2niix` binary the tests that convert DICOM skip — `uv pip install dcm2niix` runs them), `packages/dental-photo` in its own environment (above; ≈1 min). Each package keeps its own pytest
 options. Without torch the torch-only tests of dental-seg and dental-ct skip (5.11.2026); to run them
 too, `uv pip install torch` (CPU is enough). Nine dental-seg tests also need `packages/dental-seg/models/*.pt`
