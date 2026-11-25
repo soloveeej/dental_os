@@ -499,7 +499,7 @@ def _tmj(doc: dict) -> _Out:
 def _photo(doc: dict) -> _Out:
     if "analysis_id" not in doc or "doctor_review" not in doc:
         raise Refused("unknown_format", code("schema_version", doc.get("schema_version")))
-    if doc.get("schema_version") != "1.1.0":
+    if doc.get("schema_version") != "1.2.0":
         raise Refused("unknown_version", code("schema_version", doc.get("schema_version")))
     _schema_check("dental-photo", "photo-analysis-result.schema.json", doc)
     o = _Out()
@@ -508,10 +508,10 @@ def _photo(doc: dict) -> _Out:
     o.set("format_version", doc["schema_version"])
     o.set("module_version", doc.get("pipeline_version"), "not_provided_by_module", "pipeline_version")
     o.set("subject", {"pseudonym": ref(doc["case_id"], "case_id"), "study_ref": ref(doc["analysis_id"], "analysis_id")})
-    o.set("synthetic", None, "not_provided_by_module", "photo=1.1.0")
+    o.set("synthetic", None, "not_provided_by_module", "photo=1.2.0")
     o.set("source_review_status", doc["doctor_review"]["status"])
     o.set("review", review_of("dental-photo", doc["doctor_review"]["status"]))
-    o.set("mode", None, "not_provided_by_module", "photo=1.1.0")
+    o.set("mode", None, "not_provided_by_module", "photo=1.2.0")
     o.set("refusal", {"codes": [code("status", "failed")]} if doc["status"] == "failed" else None, "not_applicable")
     o.set("whole_result_blocked", False)
     blocks = [code("status", doc["status"])] if doc["status"] != "completed" else []

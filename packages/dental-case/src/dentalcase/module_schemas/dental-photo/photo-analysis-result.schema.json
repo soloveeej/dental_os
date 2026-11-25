@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.treatment-planning-os.invalid/photo-analysis/1.1.0/result.schema.json",
+  "$id": "https://schemas.treatment-planning-os.invalid/photo-analysis/1.2.0/result.schema.json",
   "title": "PhotoAnalysisResult",
   "description": "Dental photo analysis result for one case and one timepoint. Clinician decision support: every value carries confidence and evidence; unit 'mm' requires a calibration.",
   "type": "object",
@@ -183,7 +183,10 @@
           "minimum": 1,
           "description": "Scan visit number of the same patient ID (upper, upper2, ...)."
         },
-        "days_from_first_scan": {"type": ["integer", "null"]}
+        "days_from_anchor": {
+          "type": ["integer", "null"],
+          "description": "The visit's day from the patient's anchor date in the clinic's ID table (R-ANON-07, docs/architecture.md); null when not known. Replaces days_from_first_scan of 1.1.0 (photo audit P2-01)."
+        }
       }
     },
     "ModelVersion": {
@@ -373,7 +376,10 @@
         "image_id": {"$ref": "#/$defs/Id"},
         "status": {"enum": ["analyzed", "qc_rejected", "duplicate", "excluded_by_doctor", "unsupported"]},
         "sha256_original": {"$ref": "#/$defs/Sha256"},
-        "days_from_first_scan": {"type": ["integer", "null"]},
+        "days_from_anchor": {
+          "type": ["integer", "null"],
+          "description": "The photo's day from the patient's anchor (photoanalysis import's manifest_photo.csv, or given with the upload); never from the photo's own date. Null when not known."
+        },
         "view_type": {"$ref": "#/$defs/ViewType"},
         "view_confidence": {"$ref": "#/$defs/Probability"},
         "view_source": {"enum": ["model", "doctor", "assistant"], "description": "Who named the view: the view model, the doctor, or the assistant at upload (waits for the doctor's confirmation in the review)."},
@@ -564,10 +570,10 @@
               "type": "object",
               "additionalProperties": false,
               "required": ["photo_day", "scan_day", "max_date_gap_days", "same_timepoint_by_doctor"],
-              "description": "L1 only: what the Q5 condition (doctor's decision of 30.10.2026) was decided on - photo and scan days, the date limit, the doctor's confirmation of one time point.",
+              "description": "L1 only: what the Q5 condition (doctor's decision of 30.10.2026) was decided on - photo and scan days from the patient's anchor, the date limit, the doctor's confirmation of one time point.",
               "properties": {
                 "photo_day": {"type": ["integer", "null"]},
-                "scan_day": {"type": "integer"},
+                "scan_day": {"type": ["integer", "null"]},
                 "max_date_gap_days": {"type": "integer", "minimum": 0},
                 "same_timepoint_by_doctor": {"type": "boolean"}
               }

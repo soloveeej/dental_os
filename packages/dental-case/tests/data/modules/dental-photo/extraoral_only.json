@@ -1,5 +1,5 @@
 {
- "schema_version": "1.1.0",
+ "schema_version": "1.2.0",
  "analysis_id": "29087e77-a936-5631-b5ed-cad73b38fad4",
  "revision": 1,
  "case_id": "SYNTHPT1",
@@ -7,11 +7,11 @@
   "kind": "initial",
   "index": 0,
   "scan_visit": 1,
-  "days_from_first_scan": 0
+  "days_from_anchor": 0
  },
  "created_at": "2090-01-01T09:00:00Z",
  "status": "partial",
- "pipeline_version": "0.2.0-mvp",
+ "pipeline_version": "0.3.0-mvp",
  "model_versions": [
   {
    "component": "annotations",
@@ -64,7 +64,7 @@
    "image_id": "img_smile",
    "status": "analyzed",
    "sha256_original": "4e63f4bffd53e1fee6969e29bdbcaa13eab5f18056b5dd1d829ac43138406993",
-   "days_from_first_scan": 0,
+   "days_from_anchor": 0,
    "view_type": "eo_frontal_smile",
    "view_confidence": 1.0,
    "view_source": "doctor",
@@ -1533,7 +1533,7 @@
    "image_id": "img_apart",
    "status": "analyzed",
    "sha256_original": "7b34ffbf01604633c59f42e3a5795eab07d469614bc525b2aa191910a130122f",
-   "days_from_first_scan": 0,
+   "days_from_anchor": 0,
    "view_type": "eo_frontal_lips_apart",
    "view_confidence": 1.0,
    "view_source": "doctor",
@@ -1811,7 +1811,7 @@
    "image_id": "img_rest",
    "status": "analyzed",
    "sha256_original": "0c2e28f95f518c3aee085ffd6079e95718aaa1cb3f6644261ef30ec8beb8f13b",
-   "days_from_first_scan": 0,
+   "days_from_anchor": 0,
    "view_type": "eo_frontal_rest",
    "view_confidence": 1.0,
    "view_source": "doctor",
@@ -4663,16 +4663,16 @@
   "template_version": "1.1.0"
  },
  "audit": {
-  "run_id": "825cba3a-7b39-4036-b5da-fd93a73b8e76",
+  "run_id": "79a685c6-ea63-47bf-9b0d-de5e9b1da236",
   "started_at": "2090-01-01T09:00:00Z",
   "finished_at": "2090-01-01T09:00:00Z",
-  "duration_ms": 206,
+  "duration_ms": 170,
   "input_image_sha256": [
    "4e63f4bffd53e1fee6969e29bdbcaa13eab5f18056b5dd1d829ac43138406993",
    "7b34ffbf01604633c59f42e3a5795eab07d469614bc525b2aa191910a130122f",
    "0c2e28f95f518c3aee085ffd6079e95718aaa1cb3f6644261ef30ec8beb8f13b"
   ],
-  "config_sha256": "c379d6d2730711f8274d0ab4c1336f48253a6fed1225e46d6435aab8df5e66cd",
-  "code_version": "0.2.0"
+  "config_sha256": "83fa8a18b05dc5087d286b4035061bad3568948d1f9fba50ae2e17d945149246",
+  "code_version": "0.3.0"
  }
 }

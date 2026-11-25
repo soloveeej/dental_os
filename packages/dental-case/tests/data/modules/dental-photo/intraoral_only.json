@@ -1,5 +1,5 @@
 {
- "schema_version": "1.1.0",
+ "schema_version": "1.2.0",
  "analysis_id": "29087e77-a936-5631-b5ed-cad73b38fad4",
  "revision": 1,
  "case_id": "SYNTHPT1",
@@ -7,11 +7,11 @@
   "kind": "initial",
   "index": 0,
   "scan_visit": 1,
-  "days_from_first_scan": 0
+  "days_from_anchor": 0
  },
  "created_at": "2090-01-01T09:00:00Z",
  "status": "partial",
- "pipeline_version": "0.2.0-mvp",
+ "pipeline_version": "0.3.0-mvp",
  "model_versions": [
   {
    "component": "annotations",
@@ -64,7 +64,7 @@
    "image_id": "img_io",
    "status": "analyzed",
    "sha256_original": "308afcbde14c16b739ce43085b4c1e4cc5a6fc905dc2e940370fdbe8f5b2178d",
-   "days_from_first_scan": 0,
+   "days_from_anchor": 0,
    "view_type": "io_frontal_occlusion",
    "view_confidence": 1.0,
    "view_source": "doctor",
@@ -1826,14 +1826,14 @@
   "template_version": "1.1.0"
  },
  "audit": {
-  "run_id": "e8bbc901-b2a2-4e7d-8ffc-fdd2981a44b2",
+  "run_id": "45dccbec-386f-4c65-b02d-6c6350fa4688",
   "started_at": "2090-01-01T09:00:00Z",
   "finished_at": "2090-01-01T09:00:00Z",
-  "duration_ms": 145,
+  "duration_ms": 57,
   "input_image_sha256": [
    "308afcbde14c16b739ce43085b4c1e4cc5a6fc905dc2e940370fdbe8f5b2178d"
   ],
-  "config_sha256": "c379d6d2730711f8274d0ab4c1336f48253a6fed1225e46d6435aab8df5e66cd",
-  "code_version": "0.2.0"
+  "config_sha256": "83fa8a18b05dc5087d286b4035061bad3568948d1f9fba50ae2e17d945149246",
+  "code_version": "0.3.0"
  }
 }

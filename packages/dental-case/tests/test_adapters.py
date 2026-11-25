@@ -95,7 +95,9 @@ def _rejection(module, path) -> str:
     ("dental-ceph", "dental-ceph/adult/ceph.json", lambda d: d.update(schema_version="1.22"), "unknown_version"),
     ("dental-tmj-mri", "dental-tmj-mri/tmj_flags.synthetic.json", lambda d: d.update(schema_version="0.6.0"), "unknown_version"),
     ("dental-tmj-mri", "dental-tmj-mri/tmj_flags.synthetic.json", lambda d: d.update(null_means="cleared"), "schema_invalid"),
-    ("dental-photo", "dental-photo/mvp-case-example.json", lambda d: d.update(schema_version="1.2.0"), "unknown_version"),
+    ("dental-photo", "dental-photo/mvp-case-example.json", lambda d: d.update(schema_version="1.3.0"), "unknown_version"),
+    # the version before days_from_anchor (photo 0.3.0, schema 1.2.0; photo audit P2-01): refused, not read
+    ("dental-photo", "dental-photo/mvp-case-example.json", lambda d: d.update(schema_version="1.1.0"), "unknown_version"),
 ])
 def test_a_changed_file_is_refused_with_its_code(tmp_path, module, fixture, edit, code):
     assert _rejection(module, _edited(tmp_path, fixture, edit)) == code
