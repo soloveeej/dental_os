@@ -443,7 +443,7 @@ def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
 
 
 def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: dict | None = None,
-                 figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:  # numeric
+                 figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:  # numeric: no result
     from .analysis.pipeline import is_blocked
 
     if is_blocked(result):          # also a result whose checks did not clear it, without the "blocked" key (m6)

@@ -4,6 +4,7 @@ configuration it reads - pyproject's data-files put ``configs/`` at ``<prefix>/s
 from __future__ import annotations
 
 import glob
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,9 @@ def test_the_install_carries_every_configuration_file():
     for dest, pats in data.items():          # each file lands at the same place under the installed copy
         for pat in pats:
             assert Path(dest) == Path("share/dental-ct/configs") / Path(pat).parent.relative_to("configs"), pat
+    from dentalct import params as PR        # and the search looks exactly there
+
+    assert "share/dental-ct/configs" in data and PR.INSTALLED == Path(sys.prefix) / "share" / "dental-ct" / "configs"
 
 
 def test_a_non_editable_install_reads_its_own_copy(tmp_path, monkeypatch):

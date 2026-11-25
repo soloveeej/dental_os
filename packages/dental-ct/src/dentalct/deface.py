@@ -340,7 +340,8 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
         bad.append("the acquisition's fields")
     geo = doc.get("geometry") or {}
     if not isinstance(geo, dict) or set(geo) - {"spacing_mm", "size_xyz", "fov_mm"} or any(
-            not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) for x in v))  # numeric
+            not (isinstance(v, list) and len(v) == 3  # numeric: 3-vector
+                 and all(isinstance(x, (int, float)) for x in v))
             for v in geo.values()):
         bad.append("the geometry's fields")
     deid = doc.get("deidentification") or {}

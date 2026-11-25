@@ -302,9 +302,9 @@ NUMERICS = {
     "dentition.py": {"STRUCT26", "POSITIONS", "GERM_POSITIONS"},
 }
 TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12, 100.0, 1000.0}    # tolerances, percent, mm3 -> cm3
-# "# numeric" or "# numeric: <why>" marks a line whose literals are not clinical numbers (unit vector, midpoint,
-# sign, FDI position, fewest points for a fit)
-MARK = re.compile(r"#\s*numeric\b")
+# "# numeric: <why>" marks a line whose literals are not clinical numbers (unit vector, midpoint, sign, FDI position,
+# fewest points for a fit); a marker without its reason does not count (dental-ct audit of 17.11.2026, P1-11)
+MARK = re.compile(r"#\s*numeric:\s*\S")
 
 
 def _analysis_files():
@@ -345,6 +345,25 @@ def test_no_unregistered_numbers_in_the_analysis_code():
                         and not MARK.search(src[c.lineno - 1]):
                     found.append(f"{f.name}:{c.lineno} {c.value}")
     assert not found, "numbers outside thresholds.yaml:\n" + "\n".join(sorted(set(found)))
+
+
+def test_no_unregistered_integer_argument_in_the_analysis_code():
+    """An integer default or keyword argument other than 0 and +-1 (iterations of an erosion, of the ICP, points
+    sampled) comes from thresholds.yaml unless its line says why it is none (dental-ct audit of 17.11.2026, P1-11)."""
+    def counts(node, src):
+        return isinstance(node, ast.Constant) and type(node.value) is int and abs(node.value) > 1 \
+            and not MARK.search(src[node.lineno - 1])
+
+    found = []
+    for f in _analysis_files():
+        src, tree = _source(f)
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                found += [f"{f.name}:{d.lineno} default {d.value}" for d in
+                          [*fn.args.defaults, *[d for d in fn.args.kw_defaults if d is not None]] if counts(d, src)]
+        found += [f"{f.name}:{k.value.lineno} {k.arg}={k.value.value}" for k in ast.walk(tree)
+                  if isinstance(k, ast.keyword) and counts(k.value, src)]
+    assert not found, "integers outside thresholds.yaml:\n" + "\n".join(sorted(set(found)))
 
 
 def test_no_number_in_a_comparison():

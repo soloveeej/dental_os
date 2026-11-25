@@ -95,7 +95,7 @@ def set_verdict(obj: dict, key: str, P: Params, names: tuple | list, value) -> b
 
 
 def distance(obj: dict, key: str, value_mm: float | None, res: Resolution, contact: bool = False,
-             nd: int = 2) -> float | None:
+             nd: int = 2) -> float | None:  # numeric: decimals
     """A smallest distance or thickness: the value (rounded to ``nd`` decimals as in v0), or not determined
     below the resolution limit.  For a distance to a structure (``contact=True``) below the limit the entry
     also gets ``suspicion: possible_contact`` - never a measured contact."""

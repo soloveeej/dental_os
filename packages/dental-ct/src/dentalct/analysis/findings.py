@@ -107,7 +107,7 @@ def root_filling(case: Case, t: dict) -> dict | None:
     rule = case.P["root_filling_rule"]
     thr = max(case.grey.get("tooth_p95", rule["grey_min"]) + rule["grey_above_tooth_p95"], rule["grey_min"])
     fdi = t["fdi"]
-    box = case.bbox(fdi, pad_mm=0.5)  # numeric
+    box = case.bbox(fdi, pad_mm=0.5)  # numeric: a margin - the box holds the whole tooth for any pad from 0 on
     m = case.lbl[box] == fdi
     P = case.P
     core = ndimage.binary_erosion(m, iterations=P["restoration_detection"]["core_erosion_voxels"])
@@ -158,7 +158,7 @@ def pulp_info(case: Case, t: dict, research: bool = False) -> dict:
     if research:
         out["detected"] = found
     if found and t.get("apex") is not None and t.get("axis") is not None:
-        box = case.bbox(fdi, pad_mm=0.5)  # numeric
+        box = case.bbox(fdi, pad_mm=0.5)  # numeric: a margin - the tooth's box holds its pulp for any pad from 0 on
         if box is not None:
             m = case.raw_lbl[box] == L.PULP_OFFSET + fdi
             if m.any():
@@ -176,7 +176,7 @@ def periapical_lucency(case: Case, t: dict) -> dict | None:
     apex = np.array(t["apex"])
     g = case.grey
     soft = g.get("soft", 0.0)
-    pad = r_out[1] + 1.0  # numeric
+    pad = r_out[1] + 1.0  # numeric: a margin - the box holds the shell for any margin from 0 on
     zyx = case.to_index(apex[None])[0]
     rad = np.ceil(pad / case.spacing_zyx).astype(int)
     lo = np.maximum(np.floor(zyx).astype(int) - rad, 0)

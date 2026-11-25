@@ -54,6 +54,30 @@ def test_a_lower_floor_makes_the_threshold_reachable():
         "canal_close_mm"}
 
 
+def test_a_threshold_at_the_floor_is_unreachable_only_where_the_class_is_given_below_it():
+    """At the floor itself: thin bone and root proximity are given below their thresholds, so at the floor they can
+    never be; contact with a canal or a sinus is given at its threshold too, so it can (P2-09)."""
+    P = load_params()
+    floor = P["resolution_limit_mm"]["floor_mm"]
+    at = P
+    for n in RESOLVED_VERDICTS:
+        at = at.with_changes(n, value=floor)
+    assert {n for n, _, _ in unreachable_verdicts(at)} == {n for n, op in RESOLVED_VERDICTS.items() if op == "<"} == {
+        "thin_bone_flag_mm", "root_proximity_critical_mm", "root_proximity_attention_mm"}
+
+
+def test_the_table_s_comparisons_are_the_analysis_own():
+    """RESOLVED_VERDICTS says how the analysis compares each threshold; the code's own comparisons, read from its
+    source, are the same (a change of one is a change of the other)."""
+    src = Path(__file__).resolve().parents[1] / "src" / "dentalct" / "analysis"
+    bone, teeth, structures = ((src / f).read_text(encoding="utf-8") for f in ("bone.py", "teeth.py", "structures.py"))
+    assert 'x < P["thin_bone_flag_mm"]' in bone
+    assert 'v < P["root_proximity_critical_mm"]' in teeth and 'v < P["root_proximity_attention_mm"]' in teeth
+    assert "elif v <= contact_mm:" in structures and "elif v <= close_mm:" in structures
+    assert 'contact_mm, close_mm = P["canal_contact_mm"], P["canal_close_mm"]' in structures
+    assert 'contact_mm, close_mm = P["sinus_contact_mm"], P["sinus_close_mm"]' in structures
+
+
 def test_a_threshold_used_wider_than_its_source_is_marked_to_verify():
     """P2-04 (X14, X15): Kim 2008's 0.8 mm, used for any pair of roots at any height in 3D, keeps its source but is
     marked to verify; the fenestration and dehiscence records give the audit's reading of Sun 2015 - each names

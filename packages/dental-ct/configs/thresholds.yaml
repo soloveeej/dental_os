@@ -568,9 +568,10 @@ parameters:
     approved_at: null
     label_uk: найменший зуб (вокселів) для вимірів
   axis_definition:
-    value: {coronal_fraction: 0.3, apical_root_fraction: 0.4, root_piece_min_mm3: 2.0, apex_cap_mm: 0.5,
-            tip_cap_mm: 0.5, upright_cos: 0.5, bulk_percentiles: [15, 85]}
-    start_value: {coronal_fraction: 0.3, apical_root_fraction: 0.4, root_piece_min_mm3: 2.0, apex_cap_mm: 0.5, tip_cap_mm: 0.5, upright_cos: 0.5, bulk_percentiles: [15, 85]}
+    value: {coronal_fraction: 0.3, apical_root_fraction: 0.4, root_piece_min_mm3: 2.0, root_piece_min_voxels: 3,
+            apex_cap_mm: 0.5, tip_cap_mm: 0.5, upright_cos: 0.5, bulk_percentiles: [15, 85]}
+    start_value: {coronal_fraction: 0.3, apical_root_fraction: 0.4, root_piece_min_mm3: 2.0, root_piece_min_voxels: 3,
+                  apex_cap_mm: 0.5, tip_cap_mm: 0.5, upright_cos: 0.5, bulk_percentiles: [15, 85]}
     unit: mixed
     kind: technical
     used_by: [L15, L18]
@@ -581,7 +582,8 @@ parameters:
     label_uk: вісь, верхівки й кінчик коронки
     note: >-
       Axis from the apex (mean of the apices) to the centre of the coronal 30 % of the tooth; roots = connected
-      pieces of the apical 40 % (pieces under 2 mm3 ignored); apex and crown tip = means of the last 0.5 mm. A
+      pieces of the apical 40 % (pieces under 2 mm3, and under 3 voxels on a coarse grid, ignored); apex and crown
+      tip = means of the last 0.5 mm. A
       tooth whose principal axis makes less than acos(0.5) with the jaw direction is upright; else the crown is
       the bulkier end (15th / 85th percentiles).
   crest_contact_tolerance_mm:
@@ -597,8 +599,8 @@ parameters:
     label_uk: гребінь — відстань поверхні кореня до кістки, що вважається контактом
     note: No source defines the crest this way; CBCT locates the crest to about 0.6-0.8 mm (phase 1, 7.1, item 1).
   crest_rule:
-    value: {contact_fraction: 0.5, min_run_mm: 1.0, run_agreement: 0.75}
-    start_value: {contact_fraction: 0.5, min_run_mm: 1.0, run_agreement: 0.75}
+    value: {contact_fraction: 0.5, min_run_mm: 1.0, run_agreement: 0.75, run_known_share: 0.5}
+    start_value: {contact_fraction: 0.5, min_run_mm: 1.0, run_agreement: 0.75, run_known_share: 0.5}
     unit: mixed
     kind: technical
     used_by: [M51, M30]
@@ -609,7 +611,8 @@ parameters:
     label_uk: гребінь — правило рівня контакту
     note: >-
       Crest of a sector = scanning from the crown down, the first level where at least half of the surface is in
-      contact and 75 % of the bins of a 1 mm run agree (phase 1, section 7.2, item 12).
+      contact and 75 % of the bins of a 1 mm run agree (phase 1, section 7.2, item 12); at least half of the run's
+      bins (run_known_share) must be measured.
   pdl_gap_max_mm:
     value: 0.8
     start_value: 0.8
@@ -826,8 +829,8 @@ parameters:
     label_uk: темніша зона біля верхівки (лише режим «дослідження»)
     note: Heuristic without validation; research mode only (R-MIG-04; phase 1, section 7.2, item 14).
   grey_reference:
-    value: {soft_window: [-500.0, 300.0], bone_percentile: 90, tooth_percentile: 95}
-    start_value: {soft_window: [-500.0, 300.0], bone_percentile: 90, tooth_percentile: 95}
+    value: {soft_window: [-500.0, 300.0], bone_percentile: 90, tooth_percentile: 95, core_erosion_voxels: 2}
+    start_value: {soft_window: [-500.0, 300.0], bone_percentile: 90, tooth_percentile: 95, core_erosion_voxels: 2}
     unit: grey
     kind: technical
     source: verify
@@ -1052,6 +1055,20 @@ parameters:
       lying more than order_tol_mm in front of its neighbour, is a sign of a wrong numbering or a mirror (dental-ct
       audit of 17.11.2026, P1-12): the tooth is limited. The checks need min_teeth teeth in the map, the order check
       min_teeth_side on a side. Every number protects more when smaller (more checks, more flags).
+  postprocess_sampling:
+    value: {midline_points: 20000, canal_side_points: 5000, arch_points: 4000, check_points: 3000}
+    start_value: {midline_points: 20000, canal_side_points: 5000, arch_points: 4000, check_points: 3000}
+    unit: points
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: вибірка точок постобробки (середня лінія, бік каналу, дуга, перевірки нумерації)
+    note: >-
+      The voxels read for a mean position, evenly spaced, at most: midline_points per incisor (the dental midline),
+      canal_side_points per canal piece (its side against the midline), arch_points per unnumbered tooth (numbering
+      by the arch), check_points per tooth (the numbering checks).
   plane_fit_refit:
     value: {iterations: 5, keep_percentile: 60}
     start_value: {iterations: 5, keep_percentile: 60}
@@ -1114,8 +1131,8 @@ parameters:
       air_max_range_fraction of the range holding air_min_share of the voxels; soft tissue - the highest peak between
       soft_min_above_air_range_fraction of the range above air and soft_max_range_fraction of it.
   fov_padding:
-    value: {min_fraction: 0.02, corner_share: 0.9}
-    start_value: {min_fraction: 0.02, corner_share: 0.9}
+    value: {min_fraction: 0.02, corner_share: 0.9, slices_sampled: 16}
+    start_value: {min_fraction: 0.02, corner_share: 0.9, slices_sampled: 16}
     unit: mixed
     kind: technical
     source: verify
@@ -1125,7 +1142,7 @@ parameters:
     label_uk: значення поза полем зору
     note: >-
       The constant value outside the reconstructed cylinder: the value of corner_share of the slices' corners that fills
-      at least min_fraction of the volume; it is set to air.
+      at least min_fraction of the volume; it is set to air. About slices_sampled slices, evenly spaced, are read.
   orientation_enamel_vote:
     value: {share: 0.75, min_votes: 2}
     start_value: {share: 0.75, min_votes: 2}
@@ -1154,6 +1171,19 @@ parameters:
     note: >-
       Up to teeth_max teeth, posterior first, each with at least tooth_min_voxels voxels; a tooth's enamel - its voxels
       from the dense_percentile percentile of its grey values on.
+  orientation_centroid_points:
+    value: 20000
+    start_value: 20000
+    unit: points
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: вибірка точок для анатомічної перевірки орієнтації
+    note: >-
+      The anatomical orientation check compares the mean positions of left and right, upper and lower, front and back
+      labels; each mean reads at most this many voxels, evenly spaced.
   training_grid:
     value: {spacing_mm: 0.3, resample_below_factor: 0.95}
     start_value: {spacing_mm: 0.3, resample_below_factor: 0.95}
@@ -1432,10 +1462,12 @@ parameters:
   fusion_registration:
     value: {icp_coarse_mm: 3.0, icp_fine_mm: 1.0, keep_coarse: 0.85, keep_fine: 0.9, scan_points_jaw: 2500,
             scan_points_tooth: 3000, vote_points: 400, rank_tol_mm: 1.0, normal_cos_min: 0.3, min_dist_mm: 0.5,
-            dist_pad_mm: 0.3, inlier_mm: 0.5}
+            dist_pad_mm: 0.3, inlier_mm: 0.5, icp_iterations: 40, icp_min_pairs: 20, gate_median_factor: 4.0,
+            crown_target_vertices_min: 50}
     start_value: {icp_coarse_mm: 3.0, icp_fine_mm: 1.0, keep_coarse: 0.85, keep_fine: 0.9, scan_points_jaw: 2500,
                   scan_points_tooth: 3000, vote_points: 400, rank_tol_mm: 1.0, normal_cos_min: 0.3, min_dist_mm: 0.5,
-                  dist_pad_mm: 0.3, inlier_mm: 0.5}
+                  dist_pad_mm: 0.3, inlier_mm: 0.5, icp_iterations: 40, icp_min_pairs: 20, gate_median_factor: 4.0,
+                  crown_target_vertices_min: 50}
     unit: mixed
     kind: technical
     source: verify
@@ -1450,8 +1482,8 @@ parameters:
       the scan's number is voted on vote_points points; three crown centres must span rank_tol_mm; "inlier" in the
       report: within inlier_mm.
   fusion_meshes:
-    value: {smooth_sigma_vox: 0.6, taubin_iterations: 10, faces: 12000}
-    start_value: {smooth_sigma_vox: 0.6, taubin_iterations: 10, faces: 12000}
+    value: {smooth_sigma_vox: 0.6, taubin_iterations: 10, faces: 12000, crown_ring_voxels: 2}
+    start_value: {smooth_sigma_vox: 0.6, taubin_iterations: 10, faces: 12000, crown_ring_voxels: 2}
     unit: mixed
     kind: technical
     source: verify
@@ -1461,4 +1493,5 @@ parameters:
     label_uk: поверхні зубів КПКТ для суміщення
     note: >-
       The CBCT tooth surfaces the scan is registered to: smoothed by smooth_sigma_vox voxels, taubin_iterations of
-      Taubin smoothing, decimated to faces.
+      Taubin smoothing, decimated to faces; a prosthetic crown joins the tooth that holds the most of a ring of
+      crown_ring_voxels voxels around it.

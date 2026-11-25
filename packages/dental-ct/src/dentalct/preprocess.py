@@ -89,7 +89,7 @@ def detect_padding_value(arr: np.ndarray, P: Params | None = None) -> float | No
     P = P or load_params()
     pad = P["fov_padding"]
     z = arr.shape[0]
-    sl = arr[:: max(1, z // 16)]  # numeric: about 16 slices sampled
+    sl = arr[:: max(1, z // int(pad["slices_sampled"]))]
     corners = np.concatenate([sl[:, :3, :3].ravel(), sl[:, :3, -3:].ravel(),
                               sl[:, -3:, :3].ravel(), sl[:, -3:, -3:].ravel()])
     vals, counts = np.unique(corners, return_counts=True)
@@ -120,7 +120,7 @@ def intensity_landmarks(arr: np.ndarray, mask: np.ndarray | None = None, P: Para
     if v.size > cap:
         v = v[:: v.size // cap + 1]
     # the landmarks' own definitions: the 99.5th percentile ("p995") and the median
-    out = {"air": None, "soft": None, "p995": float(np.percentile(v, 99.5)),  # numeric
+    out = {"air": None, "soft": None, "p995": float(np.percentile(v, 99.5)),  # numeric: the landmark's definition
            "p50": float(np.percentile(v, 50))}
     sh = _smooth_hist(v, lm)
     if sh is None:
@@ -269,9 +269,9 @@ def prepare_labels(lbl: sitk.Image, reference: sitk.Image) -> sitk.Image:
     """Label map onto the grid of an already prepared image."""
     lbl, _ = to_lps(sitk.Cast(lbl, sitk.sitkUInt8), is_label=True)
     same = (lbl.GetSize() == reference.GetSize()  # numeric: tolerances of the same grid (spacing, origin, direction)
-            and np.allclose(lbl.GetSpacing(), reference.GetSpacing(), atol=1e-4)  # numeric
+            and np.allclose(lbl.GetSpacing(), reference.GetSpacing(), atol=1e-4)  # numeric: the same grid
             and np.allclose(lbl.GetOrigin(), reference.GetOrigin(), atol=1e-3)
-            and np.allclose(lbl.GetDirection(), reference.GetDirection(), atol=1e-4))  # numeric
+            and np.allclose(lbl.GetDirection(), reference.GetDirection(), atol=1e-4))  # numeric: the same grid
     return lbl if same else resample_like(lbl, reference, is_label=True)
 
 
@@ -279,7 +279,7 @@ def prepare_labels(lbl: sitk.Image, reference: sitk.Image) -> sitk.Image:
 # Anatomical orientation check (on FDI-coded labels)
 # ----------------------------------------------------------------------------------------------
 
-def _centroid(lbl: np.ndarray, values, img: sitk.Image, max_points: int = 20000):  # numeric
+def _centroid(lbl: np.ndarray, values, img: sitk.Image, max_points: int):
     m = np.isin(lbl, list(values))
     if not m.any():
         return None
@@ -302,15 +302,16 @@ def check_label_orientation(lbl: np.ndarray, img: sitk.Image, P: Params | None =
     front = [v for v in L.PERMANENT_FDI if L.position(v) <= 2]  # numeric: FDI positions (incisors)
     back = [v for v in L.PERMANENT_FDI if L.position(v) in (6, 7)]  # numeric: FDI positions (first and second molars)
     res: dict = {}
-    cl, cr = _centroid(lbl, left, img), _centroid(lbl, right, img)
+    most = int(P["orientation_centroid_points"])
+    cl, cr = _centroid(lbl, left, img, most), _centroid(lbl, right, img, most)
     res["lr_flipped"] = None if cl is None or cr is None else bool(cl[0] < cr[0])
-    cu, cd = _centroid(lbl, upper, img), _centroid(lbl, lower, img)
+    cu, cd = _centroid(lbl, upper, img, most), _centroid(lbl, lower, img, most)
     both = cu is not None and cd is not None
     res["si_flipped"] = bool(cu[2] < cd[2]) if both \
         else _enamel_vote(lbl, img, P)            # one jaw only (e.g. a cropped lower-jaw volume)
     if basis is not None:
         basis["si"] = "jaws" if both else "enamel"
-    cf, cb = _centroid(lbl, front, img), _centroid(lbl, back, img)
+    cf, cb = _centroid(lbl, front, img, most), _centroid(lbl, back, img, most)
     res["ap_flipped"] = None if cf is None or cb is None else bool(cf[1] > cb[1])
     return res
 

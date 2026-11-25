@@ -71,12 +71,13 @@ STRICTER = {"resolution_limit_mm": 1, "min_teeth_plane": 1, "below_plane_skip_mm
 # lower bounds that are geometry, not clinical choice: a plane through crown tips needs three of them
 HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
 # verdict thresholds a measured thickness or distance is compared with only when the value is at or above the
-# resolution limit (analysis.status.distance: below it the value is not determined): one below the limit's floor
-# can never be met, so its class is never given (dental-ct audit of 17.11.2026, P2-09; decision Л-4)
-RESOLVED_VERDICTS = ("thin_bone_flag_mm", "root_proximity_critical_mm", "root_proximity_attention_mm",
-                     "canal_contact_mm", "canal_close_mm", "sinus_contact_mm", "sinus_close_mm")
+# resolution limit (analysis.status.distance: below it the value is not determined), with the code's comparison:
+# "<" - the class is given below the threshold, "<=" - at it too. One below the limit's floor, or at it with "<", can
+# never be met, so its class is never given (dental-ct audit of 17.11.2026, P2-09; decision Л-4)
+RESOLVED_VERDICTS = {"thin_bone_flag_mm": "<", "root_proximity_critical_mm": "<", "root_proximity_attention_mm": "<",
+                     "canal_contact_mm": "<=", "canal_close_mm": "<=", "sinus_contact_mm": "<=", "sinus_close_mm": "<="}
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
-START_VALUES_SHA256 = "31c08a85bcb81b64d1a719cafaba71bd359af876a984aaefee41ca7a409955fa"
+START_VALUES_SHA256 = "90dfb16af5e054da2fc162c2279475658f163439264f52106443eee893d117e9"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
              "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 
@@ -470,7 +471,7 @@ def verdict_names_in_code(paths) -> dict[str, list[str]]:
         for node in ast.walk(tree):
             names = []
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "set_verdict" \
-                    and len(node.args) >= 4 and isinstance(node.args[3], (ast.Tuple, ast.List)):  # numeric
+                    and len(node.args) >= 4 and isinstance(node.args[3], (ast.Tuple, ast.List)):  # numeric: arg place
                 names = [e.value for e in node.args[3].elts if isinstance(e, ast.Constant)]
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
                     node.func.attr in ("verdict", "enabled") and isinstance(node.func.value, (ast.Name, ast.Attribute)):
@@ -487,12 +488,14 @@ def code_files() -> list[Path]:
 
 
 def unreachable_verdicts(P: Params) -> list[tuple[str, Any, Any]]:
-    """``(name, value, floor)`` of each threshold of ``RESOLVED_VERDICTS`` below ``resolution_limit_mm.floor_mm``:
-    every value it would be compared with is at least the floor, so its class can never be given (P2-09)."""
+    """``(name, value, floor)`` of each threshold of ``RESOLVED_VERDICTS`` below ``resolution_limit_mm.floor_mm``, or at
+    it where the class is given only below the threshold: every value it would be compared with is at least the floor,
+    so its class can never be given (P2-09)."""
     if "resolution_limit_mm" not in P:
         return []
     floor = P["resolution_limit_mm"]["floor_mm"]
-    return [(n, P[n], floor) for n in RESOLVED_VERDICTS if n in P and float(P[n]) < float(floor)]
+    return [(n, P[n], floor) for n, op in RESOLVED_VERDICTS.items() if n in P
+            and (float(P[n]) < float(floor) or (op == "<" and float(P[n]) == float(floor)))]
 
 
 def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str], list[str]]:
@@ -543,7 +546,8 @@ def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str],
                 warnings.append(f"'{n}' is in thresholds.yaml but no code reads it")
         # a verdict that can never be given (P2-09): refused once approved, named while pending
         for n, value, floor in unreachable_verdicts(P):
-            text = (f"'{n}' = {value} mm is below the resolution floor (resolution_limit_mm.floor_mm = {floor} mm): "
+            where = "below" if float(value) < float(floor) else "at"
+            text = (f"'{n}' = {value} mm is {where} the resolution floor (resolution_limit_mm.floor_mm = {floor} mm): "
                     "no value under the limit is measured, so this class can never be given (decision Л-4)")
             (errors if P.param(n).approved else warnings).append(text)
     from .age_units import profile_errors as age_profile_errors

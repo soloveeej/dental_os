@@ -50,7 +50,7 @@ class JawFrame:
         """In-plane unit vectors (mesial, buccal) at the arch position of point ``p``."""
         if self.arch is None:
             s = float(self.to2d(p)[0][0])
-            t2 = np.array([1.0, 0.0])  # numeric
+            t2 = np.array([1.0, 0.0])  # numeric: unit vector
         else:
             s_abs = float(self.arch.project(self.to2d(p))[0][0])
             s = s_abs - self.s_mid
@@ -103,7 +103,7 @@ def build_jaw_frame(jaw: str, geo: dict[int, dict], P: Params | None = None) -> 
         if n[2] < 0:
             n = -n
     rms = float(np.sqrt(np.mean(((np.array([geo[f]["crown_tip"] for f in keep]) - c) @ n) ** 2)))
-    post = np.array([0.0, 1.0, 0.0])  # numeric
+    post = np.array([0.0, 1.0, 0.0])  # numeric: unit vector
     post = unit(post - n * (post @ n))
     left = unit(np.cross(post, n))
     centres = np.array([geo[f]["crown_center"] for f in keep])
@@ -118,7 +118,7 @@ def build_jaw_frame(jaw: str, geo: dict[int, dict], P: Params | None = None) -> 
         q = 1 if jaw == "upper" else 4  # numeric: FDI quadrant
         a, b = q * 10 + 1, (q + 1 if jaw == "upper" else q - 1) * 10 + 1
         if a in geo and b in geo:
-            mid = 0.5 * (geo[a]["crown_center"] + geo[b]["crown_center"])  # numeric
+            mid = 0.5 * (geo[a]["crown_center"] + geo[b]["crown_center"])  # numeric: midpoint
             fr.s_mid = float(fr.arch.project(fr.to2d(mid))[0][0])
         else:
             fr.s_mid = float(np.interp(fr.arch.x0, fr.arch.xs, fr.arch.s))
@@ -130,7 +130,7 @@ def build_frames(geo: dict[int, dict], P: Params | None = None) -> dict:
     out = {"upper": frames["upper"], "lower": frames["lower"], "inter_plane_angle_deg": None}
     if frames["upper"] is not None and frames["lower"] is not None:
         cosang = abs(float(frames["upper"].n_sup @ frames["lower"].n_sup))
-        out["inter_plane_angle_deg"] = round(float(np.degrees(np.arccos(min(1.0, cosang)))), 1)  # numeric
+        out["inter_plane_angle_deg"] = round(float(np.degrees(np.arccos(min(1.0, cosang)))), 1)  # numeric: cosine range
     return out
 
 

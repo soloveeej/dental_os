@@ -93,12 +93,14 @@ def _rot(w: np.ndarray) -> np.ndarray:
 
 
 def icp_point_to_plane(src: np.ndarray, src_n: np.ndarray | None, tgt: np.ndarray, tgt_n: np.ndarray,
-                       T0: np.ndarray, iters: int = 40, max_dist: float | None = None, keep: float | None = None,
-                       tree: cKDTree | None = None, params: Params | None = None) -> tuple[np.ndarray, dict]:
-    """Trimmed point-to-plane ICP; ``max_dist`` and ``keep``: the coarse pass's of ``fusion_registration`` unless
-    given."""
+                       T0: np.ndarray, iters: int | None = None, max_dist: float | None = None,
+                       keep: float | None = None, tree: cKDTree | None = None,
+                       params: Params | None = None) -> tuple[np.ndarray, dict]:
+    """Trimmed point-to-plane ICP; ``iters``, ``max_dist`` and ``keep``: those of ``fusion_registration`` (the coarse
+    pass's) unless given."""
     P = params or load_params()
     reg = P["fusion_registration"]
+    iters = int(reg["icp_iterations"]) if iters is None else iters
     max_dist = reg["icp_coarse_mm"] if max_dist is None else max_dist
     keep = reg["keep_coarse"] if keep is None else keep
     tree = tree or cKDTree(tgt)
@@ -112,7 +114,7 @@ def icp_point_to_plane(src: np.ndarray, src_n: np.ndarray | None, tgt: np.ndarra
         if src_n is not None:
             nP = apply_dir(T, src_n)
             ok &= (nP * tgt_n[idx]).sum(1) > reg["normal_cos_min"]
-        if ok.sum() < 20:  # numeric: fewest points
+        if ok.sum() < reg["icp_min_pairs"]:
             break
         thr = np.quantile(d[ok], keep)
         ok &= d <= thr
@@ -130,7 +132,8 @@ def icp_point_to_plane(src: np.ndarray, src_n: np.ndarray | None, tgt: np.ndarra
         if prev is not None and abs(prev - rms) < 1e-5 and np.linalg.norm(x) < 1e-5:
             break
         prev = rms
-        max_dist = max(reg["min_dist_mm"], min(max_dist, 4 * float(np.median(d[ok])) + reg["dist_pad_mm"]))
+        gate = reg["gate_median_factor"] * float(np.median(d[ok])) + reg["dist_pad_mm"]
+        max_dist = max(reg["min_dist_mm"], min(max_dist, gate))
     pts = apply(T, src)
     d, _ = tree.query(pts)
     info.update(median_mm=float(np.median(d)), p95_mm=float(np.percentile(d, 95)),
@@ -182,7 +185,7 @@ def load_scan_crowns(path: str | Path, dropped: list | None = None) -> dict[int,
     for fdi in np.unique(lab):
         if not L.is_tooth(int(fdi)):
             continue
-        sel = (flab == fdi).sum(1) >= 2  # numeric: fewest vertices
+        sel = (flab == fdi).sum(1) >= 2  # numeric: a face is the tooth's when two of its three vertices are
         Fs = F[sel]
         used = np.unique(Fs)
         remap = -np.ones(len(V), dtype=np.int64)
@@ -364,9 +367,9 @@ class CbctTooth:
     cej_method: str = "none"
 
 
-def _crowns_by_tooth(arr: np.ndarray) -> dict[int, np.ndarray]:
-    """Prosthetic crowns (label 9) assigned to the tooth they sit on (largest shared surface): the
-    scan sees the restoration, so registration and the clinical crown must include it."""
+def _crowns_by_tooth(arr: np.ndarray, ring_voxels: int) -> dict[int, np.ndarray]:
+    """Prosthetic crowns (label 9) assigned to the tooth they sit on (the most of a ring of ``ring_voxels`` around
+    the crown): the scan sees the restoration, so registration and the clinical crown must include it."""
     from scipy import ndimage
 
     out: dict[int, np.ndarray] = {}
@@ -375,7 +378,7 @@ def _crowns_by_tooth(arr: np.ndarray) -> dict[int, np.ndarray]:
     lab, n = ndimage.label(arr == L.CROWN, structure=np.ones((3, 3, 3), dtype=bool))
     for c in range(1, n + 1):
         comp = lab == c
-        ring = ndimage.binary_dilation(comp, iterations=2) & ~comp
+        ring = ndimage.binary_dilation(comp, iterations=ring_voxels) & ~comp
         neigh = arr[ring]
         neigh = neigh[np.isin(neigh, L.PERMANENT_FDI + L.DECIDUOUS_FDI)]
         if neigh.size:
@@ -392,7 +395,7 @@ def cbct_teeth(labels: sitk.Image, analysis: dict | None = None, params: Params 
 
     P = params or load_params()
     arr = L.to_v1(sitk.GetArrayFromImage(labels))      # pulp is part of the tooth
-    crowns = _crowns_by_tooth(arr)
+    crowns = _crowns_by_tooth(arr, int(P["fusion_meshes"]["crown_ring_voxels"]))
     out = {}
     for fdi in [int(v) for v in np.unique(arr) if L.is_tooth(v)]:
         m = arr == fdi
@@ -416,7 +419,8 @@ def cbct_teeth(labels: sitk.Image, analysis: dict | None = None, params: Params 
             c = V.mean(0)
             w, vec = np.linalg.eigh(np.cov((V - c).T))
             axis = vec[:, -1]
-            occl = np.array([0, 0, -1.0]) if L.jaw_of(fdi) == "upper" else np.array([0, 0, 1.0])  # numeric
+            up = L.jaw_of(fdi) == "upper"
+            occl = np.array([0, 0, -1.0]) if up else np.array([0, 0, 1.0])  # numeric: unit vectors
             if axis @ occl < 0:
                 axis = -axis
             h = (V - c) @ axis
@@ -437,16 +441,16 @@ def initial_by_fdi(scan: dict, cbct: dict[int, CbctTooth], inlier_mm: float, par
     P = params or load_params()
     rank_tol = P["fusion_registration"]["rank_tol_mm"]
     common = sorted(set(scan) & set(cbct))
-    if len(common) < 3:  # numeric: fewest points
+    if len(common) < 3:  # numeric: a rigid fit needs three points
         return None, {"common_teeth": common, "why": "fewer than 3 teeth numbered in both"}
     src = np.array([scan[f][0].mean(0) for f in common])
     dst = np.array([cbct[f].V[cbct[f].crown_sel].mean(0) if cbct[f].crown_sel.any() else
                     cbct[f].V.mean(0) for f in common])
     best = None
     triplets = list(itertools.combinations(range(len(common)), 3))
-    if len(triplets) > 3000:  # numeric: subsampling
+    if len(triplets) > 3000:  # numeric: a guard one jaw never reaches (26 teeth at most: C(26, 3) = 2600 triplets)
         rng = np.random.default_rng(0)
-        triplets = [triplets[i] for i in rng.choice(len(triplets), 3000, replace=False)]
+        triplets = [triplets[i] for i in rng.choice(len(triplets), 3000, replace=False)]  # numeric: the same guard
     for tri in triplets:
         tri = list(tri)
         if np.linalg.matrix_rank(src[tri] - src[tri].mean(0), tol=rank_tol) < 2:  # numeric: matrix rank
@@ -457,7 +461,7 @@ def initial_by_fdi(scan: dict, cbct: dict[int, CbctTooth], inlier_mm: float, par
         score = (inl.sum(), -res[inl].sum())
         if best is None or score > best[0]:
             best = (score, inl)
-    if best is None or best[1].sum() < 3:  # numeric: fewest points
+    if best is None or best[1].sum() < 3:  # numeric: a rigid fit needs three points
         return None, {"common_teeth": common, "why": "no consistent set of 3 teeth"}
     inl = best[1]
     T = kabsch(src[inl], dst[inl])
@@ -482,8 +486,9 @@ def _register_jaw(scan_j: dict, cbct_j: dict[int, CbctTooth], P: Params, rng) ->
         src.append(v)
         src_n.append(n)
     src, src_n = np.vstack(src), np.vstack(src_n)
-    tgt = np.vstack([t.V[t.crown_sel] if t.crown_sel.sum() > 50 else t.V for t in cbct_j.values()])  # numeric: fewest points
-    tgt_n = np.vstack([t.N[t.crown_sel] if t.crown_sel.sum() > 50 else t.N for t in cbct_j.values()])  # numeric: fewest points
+    few = reg["crown_target_vertices_min"]                 # a crown part with no more vertices: the whole tooth
+    tgt = np.vstack([t.V[t.crown_sel] if t.crown_sel.sum() > few else t.V for t in cbct_j.values()])
+    tgt_n = np.vstack([t.N[t.crown_sel] if t.crown_sel.sum() > few else t.N for t in cbct_j.values()])
     tree = cKDTree(tgt)
     T, info = icp_point_to_plane(src, src_n, tgt, tgt_n, T0, max_dist=reg["icp_coarse_mm"], keep=reg["keep_coarse"],
                                  tree=tree, params=P)

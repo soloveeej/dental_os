@@ -1199,7 +1199,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", required=True, help="folder for the archive")
     s.add_argument("--name", help="archive file name (default: as the portal names it)")
     s.add_argument("--url", help="the download link from the portal's e-mail, or the archive's address")
-    s.add_argument("--connections", type=int, default=4)
+    s.add_argument("--connections", type=int, default=4)  # numeric: parallel downloads
     s.add_argument("--debug-dir", help="save the pages seen (secrets masked) when no archive is found")
     s.set_defaults(func=cmd_fetch_ditto)
 
@@ -1214,7 +1214,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("phantom-dataset", help="ToothFairy-like dataset of phantoms (pipeline dry runs)")
     s.add_argument("out")
-    s.add_argument("--n", type=int, default=4)
+    s.add_argument("--n", type=int, default=4)  # numeric: how many phantoms
     s.add_argument("--spacing", type=float, default=1.0)  # numeric: a synthetic phantom's voxel
     s.add_argument("--like", choices=["toothfairy2", "toothfairy3"], default="toothfairy2")
     s.set_defaults(func=cmd_phantom_dataset)
@@ -1228,7 +1228,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dataset-id", type=int)
     s.add_argument("--schema", default=None, choices=["v1", "v2-tf3"],
                    help="label schema (default: v2-tf3 for toothfairy3, v1 otherwise)")
-    s.add_argument("--workers", type=int, default=4)
+    s.add_argument("--workers", type=int, default=4)  # numeric: processes
     s.add_argument("--spacing", type=float, default=None,
                    help="grid of the training set, mm (default: training_grid of configs/thresholds.yaml)")
     s.add_argument("--ignore-value", type=int, help="label value meaning 'not annotated'")

@@ -45,7 +45,9 @@ def _root_points(case: Case, t: dict) -> np.ndarray:
 
 
 def relation_to(case: Case, t: dict, values, name: str) -> dict | None:
-    """Smallest root -> structure and apex -> structure distances, and the relation verdict."""
+    """Smallest root -> structure and apex -> structure distances, and the relation verdict.  The closest point is
+    the mean of every root voxel at the smallest distance: on the voxel grid several often are, and the first in the
+    array's order - v0's - moves under a left-right reflection (dental-ct audit of 17.11.2026, P2-03)."""
     P = case.P
     dist = case.dist_to(values)
     if dist is None:
@@ -54,9 +56,9 @@ def relation_to(case: Case, t: dict, values, name: str) -> dict | None:
     if not len(R):
         return None
     d_root = case.sample(dist, R, order=0)
-    j = int(np.argmin(d_root))
-    out = {"structure": name, "closest_point": R[j].round(2).tolist()}
-    v = distance(out, "min_root_distance_mm", float(d_root[j]), case.res, contact=True)
+    nearest = float(d_root.min())
+    out = {"structure": name, "closest_point": R[d_root == nearest].mean(0).round(2).tolist()}
+    v = distance(out, "min_root_distance_mm", nearest, case.res, contact=True)
     distance(out, "apex_distance_mm", float(case.sample(dist, np.array(t["apex"])[None], order=1)[0]),
              case.res, contact=True)
     if name == "canal":
@@ -238,7 +240,7 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
         widths = P["typical_md_width_mm"][jaw]
         for side in ("right", "left"):
             q = {"upper": {"right": 1, "left": 2}, "lower": {"right": 4, "left": 3}}[jaw][side]
-            sign = 1.0 if side == "left" else -1.0  # numeric
+            sign = 1.0 if side == "left" else -1.0  # numeric: sign
             present = {p: q * 10 + p for p in range(1, 8) if q * 10 + p in teeth}
             for p in range(1, 8):
                 fdi = q * 10 + p
@@ -257,7 +259,7 @@ def implant_sites(case: Case, teeth: dict[int, dict], frames: dict) -> list[dict
                     space = gap_end - gap_start
                     if space < P["implant_min_space_mm"]:
                         continue
-                    scale = space / need if need > 0 else 1.0  # numeric
+                    scale = space / need if need > 0 else 1.0  # numeric: no scaling
                     before = sum(widths[k] for k in range(mes + 1, p)) * scale
                     s_abs = gap_start + before + widths[p] * scale / 2
                     space_here = widths[p] * scale
@@ -454,7 +456,7 @@ def transverse(case: Case, teeth: dict[int, dict], frames: dict) -> dict:
         res["intermolar_crown_width_mm"] = round(float(abs((cl - cr) @ fr.left)), 1)
         for name, frac in P["transverse_levels"].items():
             pts = []
-            for t, sgn in ((tr, -1.0), (tl, 1.0)):  # numeric
+            for t, sgn in ((tr, -1.0), (tl, 1.0)):  # numeric: signs
                 crest = t.get("_crest_t")
                 if crest is None:
                     break

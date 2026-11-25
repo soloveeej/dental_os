@@ -8,11 +8,14 @@ what the analysis says of 16 it must say of 26, of 36's canal what it says of 46
 instead of the anatomy, the sign of the left-right axis, a structure of the wrong side, a measurement that depends
 on which side is scanned first: each breaks it.  Points are compared reflected (x -> c - x).
 
-Every measurement of every tooth, of each root to its canal or sinus and of each pair of roots holds.  What does not
-is the place where a smallest distance is reached: on the voxel grid several voxels are often equally close, and
-the first in the array's order is reported - the reflection reverses that order, so the place (and its height above
-the apex) can move to the other end of the tie while the distance stays.  That test is kept as a strict expected
-failure: the tie-break is the analysis' to decide (it is not a side error - the distances agree)."""
+Every measurement of every tooth, of each root to its canal or sinus, of each pair of roots and of neighbouring
+crowns, of the implant and TAD sites, the eruption, the transverse widths and the airway holds, and so does the place
+where a smallest distance is reached.  The tests found two side errors of v0, fixed with them: the crowns' contact
+took the first tooth of the pair in arch order (the patient's right one) against the whole of the second, so a pair
+measured differently on the two sides (the contact's height above the crest given on one side and not the other, the
+TAD distances apart by up to 1.2 mm); and every place of a smallest distance was the first voxel in the array's order
+on the first tooth - a reflection reverses that order and the first tooth.  A place is now the mean of every closest
+voxel (of the midpoints of every closest pair), the root-proximity height above the pair's own apical level."""
 from __future__ import annotations
 
 import math
@@ -165,10 +168,48 @@ def test_each_pair_of_roots_measures_as_its_mirror(mirror):
     assert not bad, bad[:25]
 
 
-@pytest.mark.xfail(strict=True, reason="a tie of smallest distances on the voxel grid is broken by the array's order, "
-                   "which a reflection reverses: the reported place (closest point, height above the apex) can be "
-                   "the other end of the tie - author's finding with P2-03, for the analysis' tie-break")
+def test_each_site_pair_and_structure_measures_as_its_mirror(mirror):
+    """The implant and TAD sites, the contacts and parallelism of neighbours, the eruption of third molars, the
+    transverse widths and inclinations and the airway: each as its mirror's (a sign taken from the arch position, a
+    structure of the wrong side or a left-right axis breaks it)."""
+    a, m, c = mirror
+    sa, sm = a["structures"], m["structures"]
+    bad: list = []
+
+    def keyed(items, mirrored: bool, by: str):
+        if by == "fdi":
+            return {L.mirror_fdi(int(x["fdi"])) if mirrored else int(x["fdi"]): x for x in items or []}
+        return {frozenset(L.mirror_fdi(int(f)) if mirrored else int(f) for f in x["pair"]): x for x in items or []}
+
+    lists = {"implant_sites": (sa.get("implant_sites"), sm.get("implant_sites"), "fdi"),
+             "tad_sites": (sa.get("tad_sites"), sm.get("tad_sites"), "pair")}
+    for kind in ("interdental", "parallelism"):
+        lists[kind] = ((a.get("pairs") or {}).get(kind), (m.get("pairs") or {}).get(kind), "pair")
+    for kind, (mine, theirs, by) in lists.items():
+        left, right = keyed(mine, True, by), keyed(theirs, False, by)
+        assert left and set(left) == set(right), kind
+        for k, x in left.items():
+            _diff({n: v for n, v in x.items() if n not in ("pair", "fdi")},
+                  {n: v for n, v in right[k].items() if n not in ("pair", "fdi")}, c, (kind, str(k)), bad)
+            if kind == "interdental":         # the contact point: the mean of every closest pair's midpoints
+                _diff({"contact": x["contact_point"]}, {"contact": right[k]["contact_point"]}, c, (kind, str(k)), bad)
+    for f, e in (sa.get("eruption") or {}).items():
+        _diff(e, _get(sm.get("eruption") or {}, L.mirror_fdi(int(f))), c, ("eruption", int(f)), bad)
+    for jaw, t in (sa.get("transverse") or {}).items():
+        u = (sm.get("transverse") or {}).get(jaw) or {}
+        assert sorted(L.mirror_fdi(int(f)) for f in t.get("molars") or []) == sorted(int(f) for f in u.get("molars") or [])
+        mine = {L.mirror_fdi(int(f)): v for f, v in (t.get("inclination_deg") or {}).items()}
+        _diff(mine, {int(f): v for f, v in (u.get("inclination_deg") or {}).items()}, c,
+              ("transverse", jaw, "inclination_deg"), bad)
+        _diff({k: v for k, v in t.items() if k not in ("molars", "inclination_deg")},
+              {k: v for k, v in u.items() if k not in ("molars", "inclination_deg")}, c, ("transverse", jaw), bad)
+    _diff(sa.get("airway"), sm.get("airway"), c, ("airway",), bad)
+    assert not bad, bad[:25]
+
+
 def test_the_place_of_a_smallest_distance_is_the_mirror_s_too(mirror):
+    """The closest point of a root to its canal or sinus, and the place and height of two roots' closest approach:
+    the mirror's (v0 took the first closest voxel in the array's order, on the first tooth of the pair)."""
     a, m, c = mirror
     bad: list = []
     theirs = m["structures"].get("sinus_canal") or {}

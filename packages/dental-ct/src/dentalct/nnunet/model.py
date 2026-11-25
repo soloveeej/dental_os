@@ -202,7 +202,7 @@ def load_model(path, device: str = "cpu", folds=None, checkpoint: str = "checkpo
             mirror_axes = ck.get("inference_allowed_mirroring_axes", mirror_axes)
             used_folds.append(fd.name.replace("fold_", ""))
         parts = d.name.split("__")
-        configuration = parts[2] if len(parts) == 3 else meta.get("configuration", "3d_fullres")  # numeric
+        configuration = parts[2] if len(parts) == 3 else meta.get("configuration", "3d_fullres")  # numeric: 3 parts
     if not params:
         raise ModelError(f"{d}: no weights found for folds {folds}")
 
@@ -260,9 +260,9 @@ def export_model(results_dir, out_zip, folds=None, fp16: bool = True, extra_meta
         shutil.copy(d / "plans.json", stage / "plans.json")
         shutil.copy(d / "dataset.json", stage / "dataset.json")
         parts = d.name.split("__")
-        meta = {"configuration": parts[2] if len(parts) == 3 else "3d_fullres",  # numeric
-                "trainer": parts[0] if len(parts) == 3 else "",  # numeric
-                "plans": parts[1] if len(parts) == 3 else "",  # numeric
+        meta = {"configuration": parts[2] if len(parts) == 3 else "3d_fullres",  # numeric: a name's 3 parts
+                "trainer": parts[0] if len(parts) == 3 else "",  # numeric: a name's 3 parts
+                "plans": parts[1] if len(parts) == 3 else "",  # numeric: a name's 3 parts
                 "exported": time.strftime("%Y-%m-%d %H:%M"), "fp16": fp16, "folds": []}
         meta.update(extra_meta or {})
         for fd in sorted(d.glob("fold_*")):

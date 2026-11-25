@@ -203,14 +203,17 @@ def assign_pulp(lbl: np.ndarray, spacing_zyx, P: Params | None = None) -> tuple[
 # Midline and sides
 # ----------------------------------------------------------------------------------------------
 
-def midline_x(lbl: np.ndarray, img: sitk.Image) -> float | None:
+def midline_x(lbl: np.ndarray, img: sitk.Image, P: Params | None = None) -> float | None:
     """x (LPS) of the dental midline: between the central incisors, else mean of paired teeth,
     else the mandible centre."""
+    P = P or load_params()
+    most = int(P["postprocess_sampling"]["midline_points"])
+
     def cx(values):
         m = np.isin(lbl, values)
         if not m.any():
             return None
-        return float(mask_points(m, img, max_points=20000)[:, 0].mean())
+        return float(mask_points(m, img, max_points=most)[:, 0].mean())
     for a, b in ((11, 21), (31, 41)):
         xa, xb = cx([a]), cx([b])
         if xa is not None and xb is not None:
@@ -231,21 +234,22 @@ def midline_x(lbl: np.ndarray, img: sitk.Image) -> float | None:
     return None
 
 
-def split_unsided_canal(lbl: np.ndarray, img: sitk.Image) -> tuple[np.ndarray, dict]:
+def split_unsided_canal(lbl: np.ndarray, img: sitk.Image, P: Params | None = None) -> tuple[np.ndarray, dict]:
     """A canal class without a side (DentalSegmentator) split into left and right at the midline.  With no midline
     found the pieces keep no side (92) and the record says so - never all "left" (dental-ct audit of 17.11.2026,
     P3-02); the analysis then measures to the canal without a side and limits that."""
     m = lbl == L.CANAL_UNSIDED
     if not m.any():
         return lbl, {}
-    x0 = midline_x(lbl, img)
+    P = P or load_params()
+    x0 = midline_x(lbl, img, P)
     lab, n = ndimage.label(m, structure=STRUCT26)
     if x0 is None:
         return lbl, {"canal_split_midline_x": None, "canal_components": int(n), "canal_unsided": int(n)}
     out = lbl.copy()
     for c in range(1, n + 1):
         comp = lab == c
-        x = mask_points(comp, img, max_points=5000)[:, 0].mean()
+        x = mask_points(comp, img, max_points=int(P["postprocess_sampling"]["canal_side_points"]))[:, 0].mean()
         out[comp] = L.CANAL_LEFT if x > x0 else L.CANAL_RIGHT
     return out, {"canal_split_midline_x": x0, "canal_components": int(n)}
 
@@ -325,7 +329,7 @@ def number_by_arch(inst: np.ndarray, img: sitk.Image, jaw: str,
     vox = float(np.prod(sp))
     cent, vol = {}, {}
     for i in ids:
-        pts = mask_points(inst == i, img, max_points=4000)
+        pts = mask_points(inst == i, img, max_points=int(P["postprocess_sampling"]["arch_points"]))
         cent[i] = pts.mean(0)
         vol[i] = float((inst == i).sum() * vox)
     c, n, left, post, _ = _dental_plane(cent, jaw, P)
@@ -436,8 +440,9 @@ def numbering_checks(lbl: np.ndarray, img: sitk.Image, P: Params | None = None) 
     teeth = [int(v) for v in np.unique(lbl) if L.is_tooth(v)]
     if len(teeth) < int(chk["min_teeth"]):
         return out
-    x0 = midline_x(lbl, img)
-    cent = {f: mask_points(lbl == f, img, max_points=3000).mean(0) for f in teeth}
+    x0 = midline_x(lbl, img, P)
+    most = int(P["postprocess_sampling"]["check_points"])
+    cent = {f: mask_points(lbl == f, img, max_points=most).mean(0) for f in teeth}
     if x0 is not None:
         for f in teeth:
             dx = cent[f][0] - x0
@@ -488,7 +493,7 @@ def postprocess_labels(lbl_img: sitk.Image, image: sitk.Image | None = None, log
     arr, rep["components"] = clean_components(arr, sp, P)
     if np.any(arr > L.PULP_OFFSET):
         arr, rep["pulp"] = assign_pulp(arr, sp, P)
-    arr, rep["canal"] = split_unsided_canal(arr, ref)
+    arr, rep["canal"] = split_unsided_canal(arr, ref, P)
     if np.isin(arr, L.UNNUMBERED_TEETH).any():
         arr, rep["numbering"] = number_unnumbered_teeth(arr, ref, P)
         arr, more = clean_components(arr, sp, P)

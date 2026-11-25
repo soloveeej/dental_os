@@ -24,7 +24,7 @@ from ..geometry import unit
 from .context import Case
 from .frame import JawFrame
 from .status import distance, set_limited, set_na, set_verdict
-from .teeth import local_dirs
+from .teeth import closest_pairs, local_dirs
 
 # the sampling of rays, cross-sections and levels: configs/thresholds.yaml (bone_rays, bone_cross_section,
 # bone_profile, interdental_crest_search; dental-ct audit of 17.11.2026, P1-11)
@@ -301,7 +301,12 @@ def envelope(case: Case, levels: dict, apical: dict, reviewed: bool = False) -> 
 def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     """Contact between neighbouring crowns and the interdental bone crest below it.  The vertical
     distance contact -> crest predicts the papilla (Tarnow 1992: <= 5 mm almost always filled): up to
-    ``black_triangle_risk_mm`` low, from ``black_triangle_high_mm`` high, between them moderate (OQ8 a)."""
+    ``black_triangle_risk_mm`` low, from ``black_triangle_high_mm`` high, between them moderate (OQ8 a).
+
+    The gap is the smallest distance between the two crowns' surface voxels (each crown: its tooth above its own
+    crest), the contact point the mean of the midpoints of every pair of voxels at that distance: the same for
+    either order of the two teeth and on either side of the patient (dental-ct audit of 17.11.2026, P2-03 - v0
+    took tooth ``a``'s crown against all of ``b`` and the first closest voxel in the array's order)."""
     P = case.P
     fa, fb = a["fdi"], b["fdi"]
     walk = P["interdental_crest_search"]
@@ -310,22 +315,18 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
         return None
     sub = case.lbl[box]
     off = np.array([s.start for s in box])
-    ma, mb = sub == fa, sub == fb
-    db = ndimage.distance_transform_edt(~mb, sampling=case.spacing_zyx)
-    sa = ma & ~ndimage.binary_erosion(ma)
-    ia = np.argwhere(sa)
-    if not len(ia):
+
+    def crown_surface(t: dict, f: int) -> np.ndarray:
+        m = sub == f
+        idx = np.argwhere(m & ~ndimage.binary_erosion(m))
+        h = (case.to_world(idx + off) - np.array(t["apex"])) @ np.array(t["axis"])
+        return idx[h >= (t.get("_crest_t") or 0.0)]
+
+    ia, ib = crown_surface(a, fa), crown_surface(b, fb)
+    if not len(ia) or not len(ib):
         return None
-    Pa = case.to_world(ia + off)
-    # crown part only: above the crest of tooth a
-    ha = (Pa - np.array(a["apex"])) @ np.array(a["axis"])
-    crest_a = a.get("_crest_t") or 0.0
-    sel = ha >= crest_a
-    if not sel.any():
-        return None
-    d = db[tuple(ia[sel].T)]
-    j = int(np.argmin(d))
-    p_contact = Pa[sel][j]
+    gap_mm, mid = closest_pairs(ia, ib, case.spacing_zyx)
+    p_contact = case.to_world(mid[None] + off)[0]
     o = fr.occlusal
     # walk from the contact towards the roots until bone
     r = np.arange(0.0, walk["walk_mm"], walk["walk_step_mm"])
@@ -333,7 +334,7 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     bone = case.sample_mask(L.JAWBONES, pts)
     hit = np.where(bone >= case.inside)[0]
     res = {"pair": [fa, fb], "contact_point": p_contact.round(2).tolist()}
-    gap = distance(res, "contact_gap_mm", float(d[j]), case.res)
+    gap = distance(res, "contact_gap_mm", gap_mm, case.res)
     if gap is not None:
         res["space_mm"] = round(gap, 1)
     if len(hit):

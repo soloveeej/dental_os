@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from .. import labels as L
 from ..geometry import principal_axes, unit
@@ -33,7 +34,7 @@ FROM_FRAME = ("angulation_deg", "inclination_deg", "tilt_from_plane_normal_deg",
 
 
 def _occlusal_guess(fdi: int) -> np.ndarray:
-    return np.array([0, 0, -1.0]) if L.jaw_of(fdi) == "upper" else np.array([0, 0, 1.0])  # numeric
+    return np.array([0, 0, -1.0]) if L.jaw_of(fdi) == "upper" else np.array([0, 0, 1.0])  # numeric: unit vectors
 
 
 def raw_geometry(case: Case, fdi: int) -> dict | None:
@@ -72,7 +73,7 @@ def raw_geometry(case: Case, fdi: int) -> dict | None:
         m[tuple(apical.T)] = True
         lab, n = ndimage.label(m, structure=STRUCT26)
         sizes = np.bincount(lab.ravel())[1:]
-        min_vox = max(3, int(ax["root_piece_min_mm3"] / case.voxel_mm3))
+        min_vox = max(int(ax["root_piece_min_voxels"]), int(ax["root_piece_min_mm3"] / case.voxel_mm3))
         for ci in range(n):
             if sizes[ci] < min_vox:
                 continue
@@ -158,7 +159,7 @@ def surface_profile(case: Case, g: dict, fr: JawFrame, step: float | None = None
     hu2 = case.hu[box][tuple(l2.T)]
     t_lo, t_hi = float(min(t.min(), 0.0)), float(t.max())
     edges = np.arange(t_lo, t_hi + step, step)
-    centers = 0.5 * (edges[:-1] + edges[1:])  # numeric
+    centers = 0.5 * (edges[:-1] + edges[1:])  # numeric: bin centres
     k = np.clip(np.digitize(t, edges) - 1, 0, len(centers) - 1)
     frac = np.full((4, len(centers)), np.nan)
     for s in range(4):
@@ -186,6 +187,7 @@ def crest_heights(prof: dict, rule: dict) -> dict:
     thr, agree = rule["contact_fraction"], rule["run_agreement"]
     step = float(t[1] - t[0]) if len(t) > 1 else float(prof["step"])  # numeric: index guard
     run = max(1, int(round(rule["min_run_mm"] / step)))
+    known = max(1, int(run * rule["run_known_share"]))      # the run's measured bins needed
     out = {}
     for s, name in enumerate(SECTORS):
         f = prof["frac"][s]
@@ -193,7 +195,7 @@ def crest_heights(prof: dict, rule: dict) -> dict:
         for i in range(len(t) - 1, -1, -1):
             seg = f[max(0, i - run + 1): i + 1]
             seg = seg[~np.isnan(seg)]
-            if len(seg) >= max(1, run // 2) and (seg >= thr).mean() >= agree and \
+            if len(seg) >= known and (seg >= thr).mean() >= agree and \
                     not np.isnan(f[i]) and f[i] >= thr:
                 h = float(t[i])
                 break
@@ -358,6 +360,23 @@ def neighbour_pairs(teeth: list[int], adjacent_only: bool = True) -> list[tuple[
     return pairs
 
 
+def closest_pairs(ia: np.ndarray, ib: np.ndarray, spacing_zyx) -> tuple[float, np.ndarray]:
+    """The smallest distance between two sets of voxels (``(N, 3)`` indices) and the mean of the midpoints of every
+    pair at that distance (fractional indices).  Distances come from the voxel steps, as a distance transform takes
+    them, so a tie - and its mirror image - is exact; the result is the same for either order of the two sets
+    (dental-ct audit of 17.11.2026, P2-03: v0 took the first closest voxel of the first set in the array's order)."""
+    sp = np.asarray(spacing_zyx, dtype=float)
+    tree = cKDTree(ib * sp)
+    d, _ = tree.query(ia * sp)
+    reach = float(d.min()) + 1e-6                       # the candidates; the exact distances decide
+    near = ia[d <= reach]
+    pairs = [(x, ib[k]) for x, ks in zip(near, tree.query_ball_point(near * sp, reach)) for k in ks]
+    exact = [float(np.sqrt((((x - y) * sp) ** 2).sum())) for x, y in pairs]
+    gap = min(exact)
+    ends = [x + y for (x, y), e in zip(pairs, exact) if e == gap]
+    return gap, np.mean(ends, axis=0) / 2.0  # numeric: the midpoints' mean
+
+
 def root_proximity(case: Case, a: dict, b: dict) -> dict | None:
     """Closest distance between the root parts (below each tooth's crest) of two teeth.
 
@@ -388,15 +407,14 @@ def root_proximity(case: Case, a: dict, b: dict) -> dict | None:
     ra, rb = root_mask(a, fa), root_mask(b, fb)
     if not ra.any() or not rb.any():
         return None
-    db = ndimage.distance_transform_edt(~rb, sampling=case.spacing_zyx)
-    surf_a = ra & ~ndimage.binary_erosion(ra)
-    ia = np.argwhere(surf_a)
-    d = db[tuple(ia.T)]
-    j = int(np.argmin(d))
-    p = case.to_world(ia[j:j + 1] + off)[0]
-    h = float((p - np.array(a["apex"])) @ np.array(a["axis"]))
+    gap, p = closest_pairs(np.argwhere(ra & ~ndimage.binary_erosion(ra)), np.argwhere(rb & ~ndimage.binary_erosion(rb)),
+                           case.spacing_zyx)
+    p = case.to_world(p[None] + off)[0]
+    # the place above the pair's own apical level, along the pair's axis: the same for either order of the two teeth
+    axis = unit(np.array(a["axis"]) + np.array(b["axis"]))
+    h = float((p - 0.5 * (np.array(a["apex"]) + np.array(b["apex"]))) @ axis)  # numeric: the apices' mean
     out = {"pair": [fa, fb], "at_height_above_apex_mm": round(h, 1), "point": p.round(2).tolist()}
-    v = distance(out, "min_root_distance_mm", float(d[j]), case.res, contact=True)
+    v = distance(out, "min_root_distance_mm", gap, case.res, contact=True)
     level = None if v is None else "critical" if v < P["root_proximity_critical_mm"] else \
         "attention" if v < P["root_proximity_attention_mm"] else "none"
     if set_verdict(out, "proximity", P, ("root_proximity_attention_mm", "root_proximity_critical_mm"), level) \

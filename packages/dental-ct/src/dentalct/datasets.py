@@ -335,7 +335,7 @@ def _convert_case(job: tuple) -> dict:
         unknown = [v for v in present if v not in mapping and v != ignore_value]
         if unknown:
             raise ValueError(f"label values not in the label list: {unknown}")
-        fdi = L.remap(src, mapping, ignore_value=255, unmapped="background")
+        fdi = L.remap(src, mapping, ignore_value=255, unmapped="background")  # numeric: the map's ignore value
         if ignore_value is not None:
             fdi = np.where(src == ignore_value, 255, fdi).astype(np.uint8)
         extra = schema.unknown_values(np.where(fdi == 255, 0, fdi))  # numeric: 255 is the ignore value of the map
@@ -378,7 +378,7 @@ def _convert_case(job: tuple) -> dict:
                    seconds=round(time.time() - t0, 1))
     except Exception as exc:  # noqa: BLE001
         row.update(ok=False, reason=f"{type(exc).__name__}: {exc}",
-                   trace=traceback.format_exc(limit=3)[-600:])
+                   trace=traceback.format_exc(limit=3)[-600:])  # numeric: the log's lines and characters
     return row
 
 
@@ -416,7 +416,7 @@ def check_licences(cases: list[CaseFiles], purpose: str) -> None:
 
 def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
                   dataset_id: int | None = None, schema_name: str = "v1",
-                  workers: int = 4, ignore_value: int | None = None, fix_flips: bool = False,  # numeric
+                  workers: int = 4, ignore_value: int | None = None, fix_flips: bool = False,  # numeric: processes
                   target_spacing: float | None | str = FROM_REGISTRY, min_fg_voxels: int | str = FROM_REGISTRY,
                   log=print) -> dict:
     """Write ``<raw_root>/DatasetXXX_.../{imagesTr,labelsTr,dataset.json,manifest.csv}``.
