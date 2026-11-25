@@ -153,8 +153,12 @@ module's original.
   (dental-seg with the stand-in network of CONV-10, dental-photo in its own environment), are accepted with the
   formats of the platform's fixtures. A module that changes a contract turns this test red, and `dental-case`
   follows in its own `case:` commit. Where a module withholds a whole result by its own rule (dental-ct
-  `is_blocked()`, dental-seg deferred labelling), the platform applies that rule; it does not weaken it. Its
-  decisions and requirements: `packages/dental-case/docs/`.
+  `is_blocked()`, dental-seg deferred labelling), the platform applies that rule; it does not weaken it. From phase
+  1b its orchestrator also runs the modules' own commands as separate processes — dental-ct `confirm-age` and
+  `analyze --mode research` on phantom studies only, dental-ceph `measure`, dental-seg `predict` with a registered
+  model — still importing no module code; the same test holds the options of those commands, the dental-ct
+  commands that take a mode, and the scan names dental-seg takes. Its decisions and requirements:
+  `packages/dental-case/docs/`.
 
 ## Data and weights
 
