@@ -84,6 +84,14 @@ reasons:
     requirement: R-FUS-05
     uk: обмежено (не визначено, чи скан не дзеркальний)
     en: limited (whether the scan is mirrored cannot be told)
+  contact_in_bone:
+    requirement: R-PER-03
+    uk: не визначено (контакт коронок лежить у кістці)
+    en: not determined (the crowns' contact lies in bone)
+  crest_not_found:
+    requirement: R-PER-03
+    uk: не визначено (міжзубного гребеня під контактом не знайдено)
+    en: not determined (no interdental crest found below the contact)
   no_scan:
     requirement: R-FUS-01, R-LMK-05
     uk: не оцінено (немає внутрішньоротового скану)
@@ -133,6 +141,7 @@ labels:
   bone_thickness: {uk: товщина кістки, en: bone thickness}
   canal_below_site: {uk: канал під ділянкою, en: canal below the site}
   margin_below_cej_mm: {uk: край кістки під ЕЦМ, en: bone margin below the CEJ}
+  contact_to_crest_mm: {uk: відстань від контактного пункту до гребеня, en: contact point to crest}
   native_voxel: {uk: воксель знімка (невідомий), en: voxel of the scan (unknown)}
   roots_at_level: {uk: корені на цьому рівні, en: roots at this level}
   tip_to_occlusal_plane_mm: {uk: глибина під оклюзійною площиною, en: depth below the occlusal plane}

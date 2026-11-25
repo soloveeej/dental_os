@@ -337,12 +337,18 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     gap = distance(res, "contact_gap_mm", gap_mm, case.res)
     if gap is not None:
         res["space_mm"] = round(gap, 1)
-    if len(hit):
+    if len(hit) and hit[0] > 0:
         res["contact_to_crest_mm"] = round(float(r[hit[0]]), 1)
         dist = res["contact_to_crest_mm"]
         risk = "low" if dist <= P["black_triangle_risk_mm"] else \
             "high" if dist >= P["black_triangle_high_mm"] else "moderate"
         set_verdict(res, "papilla_risk", P, ("black_triangle_risk_mm", "black_triangle_high_mm"), risk)
+    else:
+        # the contact lies in bone (no crest below it), or no bone within walk_mm towards the roots: not assessed,
+        # never 0 mm nor silence (the full run of stage 6 of the audit of 17.11.2026: the symmetric contact put the
+        # contact of a third molar below its crest at 0.0 mm; v0 left a pair whose walk met no bone without a word)
+        set_na(res, "contact_to_crest_mm", "contact_in_bone" if len(hit) else "crest_not_found")
+        set_na(res, "papilla_risk", "dependency:contact_to_crest_mm")
     return res
 
 

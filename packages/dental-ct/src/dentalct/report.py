@@ -36,6 +36,7 @@ KEY_UK = {
     "margin_below_cej_mm": "край кістки нижче ЕЦМ", "dehiscence": "дегісценція", "fenestrations": "фенестрації",
     "cervical": "межа переміщення на рівні шийки", "middle": "межа переміщення посередині кореня",
     "apical": "межа переміщення біля верхівки", "contact_gap_mm": "проміжок між коронками",
+    "contact_to_crest_mm": "контактний пункт → гребінь", "papilla_risk": "ризик «чорного трикутника»",
     "grey_threshold": "поріг сірого для дихальних шляхів", "bone": "кістка навколо зуба",
     "crest_to_canal_mm": "гребінь → канал", "pell_gregory_depth": "глибина за Pell–Gregory",
     "crest_to_sinus_floor_mm": "гребінь → дно пазухи", "volume_mm3": "об'єм пульпи",
@@ -581,10 +582,12 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
         if p.get("suspicion") == ST.POSSIBLE_CONTACT:
             d += " (можливий контакт)"
         idd = inter.get(k, {})
+        c2c = _num(idd, "contact_to_crest_mm") if idd else "—"
+        papilla = "—" if not idd else NA_CELL if "papilla_risk" in (idd.get("not_assessed") or {}) else \
+            _verdict(idd, "papilla_risk", risk_uk)
         H.append(f"<tr><td>{k[0]}–{k[1]}</td><td class='n'>{d}</td><td>{_verdict(p, 'proximity', prox_uk)}</td>"
                  f"<td class='n'>{_fmt(par.get(k, {}).get('md_angle_difference_deg'))}</td>"
-                 f"<td class='n'>{_fmt(idd.get('contact_to_crest_mm'))}</td>"
-                 f"<td>{_verdict(idd, 'papilla_risk', risk_uk) if idd else '—'}</td></tr>")
+                 f"<td class='n'>{c2c}</td><td>{papilla}</td></tr>")
     H.append("</table></div><small>Відстань між коренями — між центрами найближчих вокселів, без поправок; "
              "справжня може бути меншою до одного вокселя. Ризик «чорного трикутника» — за відстанню від "
              "контакту до гребеня (Tarnow 1992).</small>")

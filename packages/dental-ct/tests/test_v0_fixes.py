@@ -844,6 +844,21 @@ def test_no_zero_and_nothing_below_the_limit_in_the_outputs(analysis):
     assert n > 500 and not zero and not small, (zero[:5], small[:5])
 
 
+def test_a_contact_in_bone_or_no_crest_below_it_is_not_assessed(analysis):
+    """The full run of stage 6 of the audit of 17.11.2026 (the test above failed): with the symmetric contact the crowns'
+    contact of 37 and the third molar below its crest lay in bone and read 0.0 mm; a pair whose walk towards the roots
+    meets no bone had no value and no word (v0 too).  Both are not assessed, and so is the papilla's verdict; every
+    measured pair stays above 0."""
+    inter = {tuple(p["pair"]): p for p in to_json(analysis)["pairs"]["interdental"]}
+    for pair, why in (((37, 38), "contact_in_bone"), ((14, 13), "crest_not_found"), ((23, 24), "crest_not_found")):
+        p = inter[pair]
+        assert p["contact_to_crest_mm"] is None and p["not_assessed"]["contact_to_crest_mm"] == [why], (pair, p)
+        assert p["papilla_risk"] is None, pair
+        assert p["not_assessed"]["papilla_risk"] == ["dependency:contact_to_crest_mm"], pair
+    measured = [p["contact_to_crest_mm"] for p in inter.values() if p.get("contact_to_crest_mm") is not None]
+    assert len(measured) >= 15 and min(measured) > 0, measured
+
+
 def test_the_raw_thickness_profile_stays_internal(analysis):
     """BT (C1): the raw thickness profile (0.0 = no bone on the ray) only feeds the dehiscence rule.  The output
     carries no list of raw numbers per side - each thickness it reports went through the resolution check."""
