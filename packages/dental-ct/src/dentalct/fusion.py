@@ -224,7 +224,13 @@ SEG_STATUSES = ("auto", "draft", "labeled", "reviewed")
 SEG_DEFERRED_REASONS = ("primary_or_supernumerary", "prosthesis_covers_arch", "orientation_uncertain", "other")
 SEG_UNITS = ("mm", "cm", "inch", "um", "m")
 SEG_MIRROR_FLAGS = ("possibly_mirrored", "chirality_conflict")    # dental-seg's own signs of a mirrored scan
-_CODE_LIKE = re.compile(r"^[A-Za-z0-9_.:/+-]{1,64}$")      # a schema or a version string, never free text
+SEG_JAWS = ("upper", "lower")
+# a document's schema, producer and version as dental-seg writes them (dentalseg/document.py: "dental-seg/2.0",
+# {"tool": "dental-seg", "version": "0.2.0.dev0"}) - any other string is left out, never shown: a code-like string
+# may be a card number or a name (recheck of stages 2-3, N5)
+SEG_SCHEMA = re.compile(r"^dental-seg/\d{1,3}\.\d{1,3}$")
+SEG_PRODUCERS = ("dental-seg",)
+SEG_VERSION = re.compile(r"^\d{1,3}\.\d{1,3}(\.\d{1,3})?([-.]?(a|b|rc|dev|post|test)\d{0,3})?$")
 
 
 class ScanInputError(ValueError):
@@ -290,16 +296,21 @@ def scan_document(doc_path) -> tuple[dict, list[str], list[str]]:
         return info, ["its dental-seg document is malformed (" + ", ".join(sorted(bad)) + ")"], []
     producer = obj(meta, "producer")
     tags = sorted({t for t in (doc.get("tags") or []) if t in SEG_TAGS})
-    codes = {f.get("code") for f in (quality.get("flags") or []) if isinstance(f, dict)}
+    codes = {f["code"] for f in (quality.get("flags") or []) if isinstance(f, dict) and isinstance(f.get("code"), str)}
     status = meta.get("status") if meta.get("status") in SEG_STATUSES else None
     units, scale = mesh.get("units_detected"), mesh.get("scale_to_mm")
     scale_ok = scale is None or (isinstance(scale, (int, float)) and not isinstance(scale, bool))
-    info.update(schema=doc.get("schema") if isinstance(doc.get("schema"), str) and _CODE_LIKE.match(doc["schema"])
+    tool, version = producer.get("tool"), producer.get("version")
+    known = {"tool": tool if tool in SEG_PRODUCERS else None,
+             "version": version if isinstance(version, str) and SEG_VERSION.match(version) else None}
+    info.update(schema=doc.get("schema") if isinstance(doc.get("schema"), str) and SEG_SCHEMA.match(doc["schema"])
                 else None, status=status, tags=tags,
-                producer={k: producer.get(k) for k in ("tool", "version")
-                          if isinstance(producer.get(k), str) and _CODE_LIKE.match(producer[k])} or None,
+                producer={k: v for k, v in known.items() if v is not None} or None,
                 units_detected=units if units in SEG_UNITS or units is None else "other",
-                scale_to_mm=scale if scale_ok else "other")
+                scale_to_mm=scale if scale_ok else "other",
+                # the jaw the document is of, and dental-seg's own sign of a mirrored scan on it (recheck N4)
+                jaw=doc.get("jaw") if doc.get("jaw") in SEG_JAWS else None,
+                seg_possibly_mirrored=bool(codes & set(SEG_MIRROR_FLAGS)))
     problems, warnings = [], []
     reason = meta.get("deferred_reason")
     if "deferred" in tags or reason or "scan_deferred" in codes:
@@ -320,14 +331,35 @@ def scan_document(doc_path) -> tuple[dict, list[str], list[str]]:
     return info, problems, warnings
 
 
+def _seg_flags_jaw(entry: dict, jaw: str) -> bool:
+    """dental-seg's own sign of a mirrored scan on this jaw: a document of that jaw (its ``jaw`` field) flagged it;
+    a flagged document that names no jaw flags every jaw its scan path holds (recheck of stages 2-3, N4)."""
+    return any(d.get("seg_possibly_mirrored") and (d.get("jaw") == jaw or (d.get("jaw") is None and
+                                                                          jaw in entry.get("jaws", [])))
+               for d in entry.get("documents") or [])
+
+
 def scan_input(path) -> tuple[dict, list[str]]:
     """``(entry, problems)`` of one ``--scan`` path: the sha256 of the files the fusion reads, what its dental-seg
     documents say, and the warning codes (``no_document`` when there is none: status, tags and units unchecked)."""
     files, docs = scan_sources(path)
     entry: dict = {"files_sha256": sorted(PV.file_digest(f) for f in files), "documents": [], "warnings": []}
     problems: list[str] = []
+    # the jaw of the crowns named after each document (<name>.json for <name>_<FDI>.stl): a document's jaw when it
+    # names none (recheck N4)
+    crown_jaws: dict[Path, set[str]] = {}
+    p = Path(path)
+    if p.is_dir():
+        crowns_dir = p / "crowns" if (p / "crowns").is_dir() else p
+        for _, name, fdi in _crown_stls(crowns_dir):
+            for d in (crowns_dir.parent / f"{name}.json", crowns_dir / f"{name}.json"):
+                if d in docs:
+                    crown_jaws.setdefault(d, set()).add(L.jaw_of(fdi))
+                    break
     for d in docs:
         info, prob, warn = scan_document(d)
+        if info.get("jaw") is None and len(crown_jaws.get(d, ())) == 1:
+            info["jaw"] = next(iter(crown_jaws[d]))
         entry["documents"].append(info)
         problems += prob
         entry["warnings"] += [w for w in warn if w not in entry["warnings"]]
@@ -364,6 +396,9 @@ class CbctTooth:
     cej_h: float
     boundary_estimated: bool = True        # crown/root boundary not from a CEJ found on the enamel (R-FUS-02)
     cej_method: str = "none"
+    # the analysis found its crown tip deep below the occlusal plane (structures.eruption): maybe unerupted - no
+    # crown of it in a scan, so the mirror check's tooth sets leave it out (recheck N1)
+    below_plane: bool = False
 
 
 def _crowns_by_tooth(arr: np.ndarray) -> dict[int, np.ndarray]:
@@ -395,6 +430,7 @@ def cbct_teeth(labels: sitk.Image, analysis: dict | None = None, params: Params 
     P = params or load_params()
     arr = L.to_v1(sitk.GetArrayFromImage(labels))      # pulp is part of the tooth
     crowns = _crowns_by_tooth(arr)
+    eruption = ((analysis or {}).get("structures") or {}).get("eruption") or {}
     out = {}
     for fdi in [int(v) for v in np.unique(arr) if L.is_tooth(v)]:
         m = arr == fdi
@@ -425,8 +461,9 @@ def cbct_teeth(labels: sitk.Image, analysis: dict | None = None, params: Params 
             cej_h = P["crown_root_split_fraction"] * float(h.max() - h.min())
         h = (V - apex) @ axis
         crown_sel = h >= cej_h + P["fusion_crown_margin_mm"]
+        er = eruption.get(fdi) or eruption.get(str(fdi)) or {}
         out[fdi] = CbctTooth(fdi, V, F, N, crown_sel, axis, apex, cej_h, boundary_estimated=cej_method != "enamel",
-                             cej_method=cej_method)
+                             cej_method=cej_method, below_plane=er.get("tip_below_plane_mm") is not None)
     return out
 
 
@@ -522,7 +559,20 @@ def handedness(scan_j: dict, cbct_j: dict[int, CbctTooth], T: np.ndarray, P: Par
     register, no crown to compare.  The margin is no number of ours: the median fit of a crown in the orientation
     that fits better (the median of each crown's median distance), the size of a fit that is right; a difference
     below it is within the fit's own error.  Whether an undetermined jaw is limited is the doctor's decision; until
-    then it is (fail-safe, as a possibly mirrored one, under its own reason ``handedness_undetermined``)."""
+    then it is (fail-safe, as a possibly mirrored one, under its own reason ``handedness_undetermined``).
+
+    The tooth sets (recheck of stages 2-3, N1): a crown lands on a CBCT tooth in one orientation and on none in the
+    other when only one tooth of its pair (16 and 26) is on the CBCT - a tooth missing on one side, the asymmetry
+    the check reads; but a scan that does not hold the CBCT's teeth alike on both sides (it lacks a crown the CBCT
+    has while holding that crown's partner: a partial scan, a tooth not captured or extracted since, or a tooth in
+    one dataset only - an implant crown placed after the CBCT, a tooth the segmentation missed) can make either
+    orientation fit better, mirrored or not.  Then the check cannot tell: ``undetermined``, the teeth named
+    (``tooth_sets``).  Teeth the analysis finds deep below the occlusal plane (maybe unerupted: no crown in a scan)
+    are left out of the sets.  One exception: a scan that holds exactly the CBCT's teeth mirrored - what a mirrored
+    export of a mouth looks like - stays ``mirrored_copy_fits_better``.  A mirrored scan whose tooth set equals the
+    CBCT's because the scan and the CBCT each lack a tooth the other has, on opposite sides, looks exactly like a
+    true scan of an unchanged mouth: no rule on the sets separates them (hazards H04, H35).  ``given_fits_better``
+    says there is no sign of mirroring, never that the side was verified."""
     tree = cKDTree(np.vstack([t.V for t in cbct_j.values()]))
     given = _crown_fits(scan_j, tree, T)
     out: dict = {"checked": True, "state": "undetermined", "possibly_mirrored": False,
@@ -550,6 +600,15 @@ def handedness(scan_j: dict, cbct_j: dict[int, CbctTooth], T: np.ndarray, P: Par
         out.update(state="mirrored_copy_fits_better", possibly_mirrored=True)
     else:
         out["why"] = "the two orientations fit within a crown's own fit"
+    cbct_set = {f for f, t in cbct_j.items() if not t.below_plane}
+    scan_set = {f for f, (V, _) in scan_j.items() if len(V)}
+    lacking = sorted(g for g in cbct_set - scan_set if L.mirror_fdi(g) in scan_set)
+    mirrored_export = scan_set == {L.mirror_fdi(f) for f in cbct_set}
+    if lacking and (out["state"] == "given_fits_better" or
+                    (out["state"] == "mirrored_copy_fits_better" and not mirrored_export)):
+        out.update(state="undetermined", possibly_mirrored=False,
+                   why="the scan and the CBCT hold different teeth on the two sides",
+                   tooth_sets={"cbct_teeth_the_scan_lacks": lacking})
     return out
 
 
@@ -772,6 +831,12 @@ def export_scan_frame(fusion: dict, cbct: dict[int, CbctTooth], scan: dict, anal
     for jaw in ("upper", "lower"):
         fj = fusion.get(jaw) or {}
         if "transform_scan_to_cbct" not in fj:
+            # no tooth of this jaw is in the scan's frame - each is named, never left out (recheck of stages 2-3, N6):
+            # its scan did not register (too few crowns, a partial scan), or there is no scan of this jaw
+            why = ["dependency:scan_registration"] if fj.get("error") else ["no_scan"]
+            for g in sorted(t for t in cbct if L.jaw_of(t) == jaw):
+                if str(g) not in withheld:
+                    no_pair[g] = why
             continue
         hand = fj.get("handedness") or {}
         mirrored = bool(hand.get("possibly_mirrored"))
@@ -961,7 +1026,7 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
                 f"p95 {r['crown_fit_p95_mm']} mm; numbering disagreements: "
                 f"{r['numbering_disagreements'] or 'none'}")
             h = r["handedness"]
-            if any("seg_possibly_mirrored" in e["warnings"] and jaw in e.get("jaws", []) for e in scan_inputs):
+            if any(_seg_flags_jaw(e, jaw) for e in scan_inputs):
                 h.update(dental_seg_flag=True, possibly_mirrored=True)      # dental-seg's own sign: the safe side
             if h.get("possibly_mirrored"):
                 by_seg = h.get("dental_seg_flag") and h.get("state") != "mirrored_copy_fits_better"
@@ -971,7 +1036,11 @@ def fuse(labels: sitk.Image, scan_paths: list, out_dir, case_id: str, analysis: 
                        f"{h.get('crown_fit_mean_mm')} mm")
                     + ") - its teeth are limited; check the scan's export before confirming a renumbering from it")
             elif h.get("state") == "undetermined":
-                log(f"[fusion] {jaw}: whether the scan is mirrored cannot be told ({h.get('why')}) - its teeth are "
+                sets = h.get("tooth_sets") or {}
+                why = h.get("why") if not sets else (
+                    f"{h.get('why')}: the scan lacks " + ", ".join(str(f) for f in sets["cbct_teeth_the_scan_lacks"])
+                    + ", which the CBCT has, while holding their partners")
+                log(f"[fusion] {jaw}: whether the scan is mirrored cannot be told ({why}) - its teeth are "
                     "limited (handedness_undetermined); check the scan's side before confirming a renumbering from it")
     result["numbering_proposal"] = numbering_proposal(labels, result)
     out_dir = Path(out_dir)
