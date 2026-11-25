@@ -2,12 +2,12 @@
  "schema_version": "1.21",
  "module": {
   "name": "dental-ceph",
-  "version": "0.11.0.dev20"
+  "version": "0.11.0.dev21"
  },
  "case_id": "SYNTHPT1",
  "study": "ceph",
  "config": {
-  "hash": "45d647da0d908d9b157834ece7ad03a31e1fbab164075b395691cb56464a658d",
+  "hash": "a4ce852d37899d1ecb718dd2ce2bd839e6e82c476d7d5eeca1c738e8df792560",
   "report": "mvp",
   "norm_set": "classic"
  },
@@ -86,7 +86,7 @@
  "fop_variant": "PM1",
  "fop_teeth": null,
  "versions": {
-  "code": "0.11.0.dev20",
+  "code": "0.11.0.dev21",
   "output_schema": "1.21",
   "input_format": "1.0",
   "landmarks": "1.0",
@@ -110,10 +110,10 @@
    "interpretation": "1.0",
    "planner_limits": "1.0"
   },
-  "geometry": "1.13",
+  "geometry": "1.14",
   "uncertainty": "1.5",
   "model": null,
-  "config_hash": "45d647da0d908d9b157834ece7ad03a31e1fbab164075b395691cb56464a658d"
+  "config_hash": "a4ce852d37899d1ecb718dd2ce2bd839e6e82c476d7d5eeca1c738e8df792560"
  },
  "landmarks": {
   "S": {
@@ -1733,8 +1733,8 @@
      }
     ],
     "range95": [
-     -4.230210843703942,
-     1.8466213412443515
+     -4.044001391292118,
+     1.7066671802797775
     ],
     "range95_reason": null,
     "reason": null
@@ -1887,8 +1887,8 @@
      }
     ],
     "range95": [
-     21.659176949736782,
-     28.00200569217318
+     21.72279624690659,
+     28.035916254909214
     ],
     "range95_reason": null,
     "reason": null
@@ -2743,8 +2743,8 @@
      }
     ],
     "range95": [
-     86.99799430782683,
-     93.34082305026323
+     86.9640837450908,
+     93.27720375309343
     ],
     "range95_reason": null,
     "reason": null
@@ -2983,8 +2983,8 @@
      }
     ],
     "range95": [
-     2.289283853044365,
-     2.670354183729665
+     2.2986845584984787,
+     2.6595049865150107
     ],
     "range95_reason": null,
     "reason": null
@@ -3097,8 +3097,8 @@
      }
     ],
     "range95": [
-     2.3171552673651314,
-     2.6942864385659515
+     2.3295993674263342,
+     2.6862705015336266
     ],
     "range95_reason": null,
     "reason": null
@@ -3769,8 +3769,8 @@
      }
     ],
     "range95": [
-     10.353922198950213,
-     19.050735069680723
+     10.554132159221526,
+     18.783188341869252
     ],
     "range95_reason": null,
     "reason": null
@@ -3870,8 +3870,8 @@
      }
     ],
     "range95": [
-     3.353922198950213,
-     12.050735069680723
+     3.5541321592215254,
+     11.783188341869252
     ],
     "range95_reason": null,
     "reason": null
@@ -3971,8 +3971,8 @@
      }
     ],
     "range95": [
-     2.230619484874805,
-     10.927432355605287
+     2.4308294451460895,
+     10.659885627793816
     ],
     "range95_reason": null,
     "reason": null
@@ -4111,8 +4111,8 @@
      }
     ],
     "range95": [
-     11.408014169595258,
-     22.608096920644066
+     11.29383280084432,
+     22.532158889755667
     ],
     "range95_reason": null,
     "reason": null
@@ -4212,8 +4212,8 @@
      }
     ],
     "range95": [
-     23.353922198950226,
-     32.05073506968072
+     23.55413215922152,
+     31.783188341869238
     ],
     "range95_reason": null,
     "reason": null
@@ -4313,8 +4313,8 @@
      }
     ],
     "range95": [
-     12.949264930319305,
-     21.6460778010498
+     13.216811658130787,
+     21.445867840778504
     ],
     "range95_reason": null,
     "reason": null
@@ -4586,7 +4586,7 @@
  "uncertainty": {
   "method": "monte_carlo",
   "samples": 1000,
-  "seed": 118941907314340,
+  "seed": 133460104764207,
   "estimated": false,
   "units": "mm",
   "rough_scale": null,
@@ -4648,7 +4648,7 @@
   "single_contour_range": {
    "method": "monte_carlo_mixture_only",
    "samples": 1000,
-   "seed": 118941907314340,
+   "seed": 133460104764207,
    "points": [
     "LPM",
     "MT",

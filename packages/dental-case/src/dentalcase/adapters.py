@@ -113,7 +113,8 @@ class _Out:
 def _seg(doc: dict) -> _Out:
     if doc.get("schema") != "dental-seg/2.0":
         raise Refused("unknown_format", code("schema", doc.get("schema")))
-    if doc.get("schema_draft") != "2.0.0-draft.4":
+    # the module's current draft only: a document of an earlier draft is refused (re-run dental-seg on it)
+    if doc.get("schema_draft") != "2.0.0-draft.5":
         raise Refused("unknown_version", code("schema_draft", doc.get("schema_draft")))
     _schema_check("dental-seg", "dental-seg-2.0.schema.json", doc)
     o = _Out()

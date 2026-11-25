@@ -756,6 +756,37 @@
     "config_sha256": {
      "$ref": "#/$defs/sha256"
     },
+    "second_route": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "sha256": {
+         "$ref": "#/$defs/sha256"
+        },
+        "licence_note": {
+         "type": "string"
+        },
+        "agrees": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "name",
+        "sha256",
+        "licence_note",
+        "agrees"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "runtime_s": {
      "type": "number",
      "minimum": 0
@@ -785,6 +816,7 @@
     "code_version",
     "model",
     "config_sha256",
+    "second_route",
     "runtime_s",
     "device",
     "seed",
@@ -1455,7 +1487,8 @@
       "few_teeth",
       "unmapped_v1_flag",
       "weld_ambiguous",
-      "units_declared"
+      "units_declared",
+      "second_route_disagrees"
      ]
     },
     "target": {
@@ -1905,7 +1938,8 @@
        "few_teeth",
        "unmapped_v1_flag",
        "weld_ambiguous",
-       "units_declared"
+       "units_declared",
+       "second_route_disagrees"
       ]
      }
     },

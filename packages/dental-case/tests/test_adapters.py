@@ -60,7 +60,8 @@ def _rejection(module, path) -> str:
 
 
 @pytest.mark.parametrize("module,fixture,edit,code", [
-    ("dental-seg", "dental-seg/scan_upper_edentulous.json", lambda d: d.update(schema_draft="2.0.0-draft.5"), "unknown_version"),
+    ("dental-seg", "dental-seg/scan_upper_edentulous.json", lambda d: d.update(schema_draft="2.0.0-draft.4"), "unknown_version"),
+    ("dental-seg", "dental-seg/scan_upper_edentulous.json", lambda d: d.update(schema_draft="2.0.0-draft.6"), "unknown_version"),
     ("dental-seg", "dental-seg/scan_upper_edentulous.json", lambda d: d.update(schema="dental-seg/3.0"), "unknown_format"),
     ("dental-seg", "dental-seg/scan_upper_edentulous.json", lambda d: d["meta"].update(status="checked"), "schema_invalid"),
     # the next result version of dental-ct (its schema is in the module, its outputs not yet written: README)

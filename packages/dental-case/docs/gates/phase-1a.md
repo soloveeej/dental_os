@@ -9,7 +9,7 @@ Status: **awaiting the independent review and the user's confirmation.** Written
 | Case schema and reference parser | `src/dentalcase/schemas/case.schema.json` (JSON Schema 2020-12, every object closed), `case.py` (`problems`, `validate`, `load`, `case_sha256`); `tests/test_case.py`, `tests/test_vocab_schema.py` | done |
 | Every null has a reason from a closed list | `vocab.NULL_REASONS` (13 reasons) = the schema enum; the parser refuses a null without a reason and a reason without a null | done |
 | Inputs immutable, a new input is a new version | `build.write` keeps `versions/<sha256>.json` (the name is the sha256 of the bytes), never overwrites one, names the previous version; `build.changed_inputs`; `tests/test_build.py` | done (nothing depends on a case yet: views and reports come with 1b) |
-| Five adapters on the modules' own examples | `adapters.py`: dental-seg 2.0 (draft.4), dental-ct (`ct_analysis.v0.2`, `ct_fusion.v0.2`, three `planner_export.v1` variants; key sets in `ct_contract.yaml`), dental-ceph 1.21, dental-tmj-mri findings 0.12.0 and flags 0.5.0, dental-photo 1.1.0; every fixture accepted; 14 changed-file cases refused with their codes, a non-JSON file and another module's file refused for each module (`tests/test_adapters.py`); the modules' own examples and newly regenerated outputs accepted (`tests/test_case_contracts.py`) | done |
+| Five adapters on the modules' own examples | `adapters.py`: dental-seg 2.0 (draft.5, the module's current; a draft.4 document is refused), dental-ct (`ct_analysis.v0.2`, `ct_fusion.v0.2`, three `planner_export.v1` variants; key sets in `ct_contract.yaml`), dental-ceph 1.21, dental-tmj-mri findings 0.12.0 and flags 0.5.0, dental-photo 1.1.0; every fixture accepted; 14 changed-file cases refused with their codes, a non-JSON file and another module's file refused for each module (`tests/test_adapters.py`); the modules' own examples and newly regenerated outputs accepted (`tests/test_case_contracts.py`) | done |
 | The status table complete | `status_map.yaml`: every review status of every module schema equals the table (test resolves the enum in the schema copy); dental-ct statuses read from its code (root test) | done; **the display vocabulary is proposed, for approval (below)** |
 | All 63 combinations × sub-variant rows give a valid case | `tests/test_combinations.py`: 8997 cases (63 combinations × every value of the rows that apply × three states of the declarations), each valid, with the invariants of the test; plus the 63 combinations stored and re-read | done |
 | Synthetic generator with every variant | `synthetic.py`: jaws (both, upper, lower), bite registration (yes, no), declarations (none, adult, child), dental-ct (research, clinical mode, blocked orientation, small field), cephalogram (age, no age), photos (all, intraoral only, extraoral only), face-scan states, attachments | done for the matrix rows; **the geometric variants of brief section 11 come with phase 2** |
@@ -21,8 +21,8 @@ Status: **awaiting the independent review and the user's confirmation.** Written
 Commands and results (2026-11-25, this snapshot):
 
 ```
-uv run pytest packages/dental-case/tests -q      ->  106 passed in 122.10s
-uv run pytest tests -q                           ->  61 passed, 128 warnings in 96.39s
+uv run pytest packages/dental-case/tests -q      ->  107 passed in 123.70s
+uv run pytest tests -q                           ->  61 passed, 128 warnings in 99.07s
 ```
 
 The 128 warnings come from the existing repository tests (`test_seg_ct_fusion.py`, `test_anchor_contract.py`,
@@ -61,7 +61,10 @@ missing → an unresolved contradiction. The clinical view is empty: no module v
    case with only intraoral or only extraoral photos (needs that package's environment). The dental-seg
    documents of the phantom (600–800 KB each) and the dental-seg refusal of a declared mixed dentition are made
    anew by the repository test, not committed.
-7. dental-ct already has `ct_result.v3` and `planner_export.v2` schemas, but writes v0.2 outputs (its README):
+7. The contract test worked once already: while phase 1a was being written, dental-seg moved to schema
+   2.0.0-draft.5 (its G-49 second route, commit `2c06afc`) and dental-ceph changed its output (audit P2-08,
+   `cae75ac`); the schema copy and the fixtures were remade and the adapter reads draft.5 only.
+8. dental-ct already has `ct_result.v3` and `planner_export.v2` schemas, but writes v0.2 outputs (its README):
    a v3 file is refused (`unknown_version`) until the platform reads that version. dental-seg's occlusion and
    longitudinal documents are refused (`unknown_format`): phase 1a reads scan segmentations only.
 

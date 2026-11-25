@@ -19,7 +19,7 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   profiles.
 - The synthetic patient generator; module-output fixtures made by the modules (`scripts/make_module_fixtures.py`).
 - `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
-- Tests: `uv run pytest packages/dental-case/tests` → 106 passed; `uv run pytest tests` → 61 passed.
+- Tests: `uv run pytest packages/dental-case/tests` → 107 passed; `uv run pytest tests` → 61 passed.
 
 ## Open questions (all for the user)
 
