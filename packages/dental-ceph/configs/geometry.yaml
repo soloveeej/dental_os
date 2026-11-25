@@ -1,6 +1,6 @@
 # Геометрія знімка: перевірки масштабу, проєкція, подвоєння двобічних структур, ротація голови.
 # Рішення лікаря 30.10: А1, Б1, Б6, Б10 (ніч), Ж1–Ж5 (день) і З1–З8 (вечір).
-version: "1.15"
+version: "1.16"
 
 # Масштаб: якщо S–N поза цими межами, масштаб відкидається (лишаються кути й співвідношення).
 sn_length_plausible_mm: [55.0, 95.0]   # рішення 30.10, А1
@@ -313,8 +313,8 @@ sources:
   projection.cbct_synthetic_g: {decision: Ж2}
   asymmetry_test_chi2: {decision: З1}
   rotation_flags_deg: {decision: Б6}
-  projection_error_deg.bands: {decision: З1, note_uk: "колишні смуги Ahlqvist — лише для порівняння покриття (И1 б)"}
-  projection_error_deg.no_z_above_deg: {decision: И1}
+  projection_error_deg: {decision: И1, note_uk: "смуг немає (И1 б); колишні смуги Ahlqvist (З1) — лише для порівняння покриття"}
+  hp_from_sn_deg: {decision: Б2, note_uk: "7° — з рішення; джерела 7° у пакеті немає — тому й verify"}
   ar_shift.other_side_min_probability: {decision: Н5}
   ar_shift.prior_check: {decision: О2}
   asymmetry_sd_mm:

@@ -1,53 +1,1335 @@
-# Рішення лікаря, на які спираються числа конфігурації (аудит 17.11, P2-03). check-config: кожне число geometry.yaml
-# і uncertainty.yaml — у unconfirmed (не звірене) або з джерелом у sources: рішенням звідси ({decision: ідентифікатор})
-# чи статтею з PMID або DOI і місцем у ній; кожна норма без verify — те саме в ref.
-# Ідентифікатор і дата — як у плані розробки («Рішення лікаря 30.10», «Ж. Після етапу 1» … «П. Після рішень О») і в
-# нотатці Проєкту claude/ceph-analysis.md («Рішення лікаря (30.10)»); summary_uk — що рішення каже про ці числа (повний
-# текст — там). ТЗ-7 — розділ 7 ТЗ модуля (промпт 29.10). Повний журнал рішень з ключами конфігурації й тестами —
-# аудит 17.11, P2-09 (ще не зроблено).
-version: "1.0"
+# Реєстр рішень лікаря (аудит 17.11, P2-03 і P2-09). Джерело для docs/decisions.md (`dentalceph docs`); у хеш
+# конфігурації не входить (числа не змінює, зерна Монте-Карло — теж), перевіряє його check-config.
+#
+# decisions — рішення з ідентифікатором плану розробки («Рішення лікаря 30.10», серії Ж … П, етап 2 — Р, аудит 17.11 —
+#   РЛ; ТЗ-7 — розділ 7 ТЗ модуля): date — коли прийнято; summary_uk — що каже (повний текст — у плані й у нотатці
+#   Проєкту claude/ceph-analysis.md); status: in_force — діє, pending — ще не зроблено (where_uk — де і коли), info —
+#   ні числа, ні поведінки коду (note_uk — чому); later_uk — що з рішення відкладено; note_uk — що змінили пізніші
+#   рішення; see — пов'язані ідентифікатори.
+#   Де рішення видно: sets — ключ → значення, яке встановило рішення (check-config звіряє його з конфігурацією),
+#   keys — ключі конфігурації без значення, tests — тести; чинне рішення має хоч одне з трьох.
+# unnumbered — рядки таблиці «Рішення лікаря 30.10» без номера в плані (за назвою title_uk).
+# open — питання без рішення: де поставлено, питання, що діє зараз (interim_uk) і де це видно.
+# Ключ — «файл:ключ.через.крапку» в configs/; тест — «файл::тест» у tests/ (наявність перевіряє тест пакета). Число в
+# sources конфігурації чи норма з ref на рішення спирається лише на чинне рішення, у sets якого є цей ключ (чи ключ
+# вище); open_question виміру — лише питання з open.
+version: '2.0'
 decisions:
   ТЗ-7:
-    date: "2026-10-29"
-    summary_uk: невизначеність ± — Монте-Карло, точки збурюються за своєю похибкою, ≥ 500 вибірок
+    date: '2026-10-29'
+    title_uk: ТЗ модуля, розділ 7
+    status: in_force
+    summary_uk: '«невизначеність ± (Монте-Карло: точки збурюються за своєю похибкою з валідації, ≥ 500 вибірок)»'
+    note_uk: 'вимога ТЗ модуля (промпт 29.10), не рішення серії; 1000 вибірок за замовчуванням — технічне значення понад
+      мінімум (uncertainty.yaml: samples — verify)'
+    keys:
+    - uncertainty.yaml:samples
+    - uncertainty.yaml:min_samples
+    tests:
+    - test_uncertainty.py::test_samples_below_minimum_are_refused
+    see:
+    - Л4
   А1:
-    date: "2026-10-30"
-    summary_uk: джерела масштабу розходяться понад 2 % — мм приховано; S–N поза 55–95 мм — масштаб відкинуто
+    date: '2026-10-30'
+    title_uk: Апарат і масштаб
+    status: in_force
+    summary_uk: 'незалежно від апарата: формати DICOM (DX, CR, SC) > TIFF 8/16 біт > PNG > JPEG > BMP; масштаб автоматично
+      — лінійка назіон-упора → PixelSpacing з типом калібрування GEOMETRY або FIDUCIAL → ImagerPixelSpacing / збільшення
+      (тег, SID / SOD або профіль апарата) → scale: none (лише кути); джерела розходяться понад 2 % — мм приховано; S–N
+      поза 55–95 мм — масштаб відкинуто; крок по рядках і стовпцях окремо'
+    sets:
+      geometry.yaml:sn_length_plausible_mm:
+      - 55.0
+      - 95.0
+    tests:
+    - test_measure_json.py::test_implausible_sn_rejects_scale
+    - test_measure_json.py::test_no_scale_hides_mm_keeps_angles
+    - test_devices.py::test_two_sources_of_one_number_that_disagree_hide_the_mm
+    - test_annotator.py::test_ruler_against_the_tags
+    - test_properties.py::test_anisotropic_spacing_is_undone_by_the_frame
+  А2:
+    date: '2026-10-30'
+    title_uk: Знімки клініки
+    status: in_force
+    summary_uk: 'знімків клініки не буде: синтетичні DICOM на всі комбінації тегів (MONOCHROME1, VOI LUT, 8/12/16 біт, вшитий
+      текст, профіль ліворуч) і публічні набори з відомим масштабом; невідомий випадок — лише кути'
+    later_uk: растр — на публічних наборах з відомим масштабом (етап 3)
+    tests:
+    - test_imageio.py::test_monochrome1_minimum_is_white_and_voi_lut
+    - test_imageio.py::test_bit_depths_without_voi_are_stretched
+    - test_imageio.py::test_voi_lut_8_bit_not_applied_and_a_lut_without_data
+    - test_properties.py::test_mirrored_image_gives_same_values
+    - test_measure_json.py::test_no_scale_hides_mm_keeps_angles
+    see:
+    - РЛ-4
+  А4:
+    date: '2026-10-30'
+    title_uk: dental-ct
+    status: in_force
+    summary_uk: 'знеособлення й ID — за правилами dentalct.anonymize: випадковий 8-символьний ID, спільний ids.csv, приватний
+      CSV, маніфест без дат; плюс EXIF і вшитий текст'
+    tests:
+    - test_deid.py::test_ids_follow_the_shared_table
+    - test_deid.py::test_ids_are_never_all_digits
+    - test_deid.py::test_private_tables_stay_outside_and_the_folders_do_not_nest
+    - test_deid.py::test_days_count_from_the_shared_anchor
+    - test_deid.py::test_raster_copy_has_only_pixels
+  А6:
+    date: '2026-10-30'
+    title_uk: Золоті випадки
+    status: in_force
+    summary_uk: золотих випадків не буде; замість них — синтетичні трасування, друга незалежна реалізація формул (окремий
+      агент, лише за YAML) на ≥ 10 000 наборів, розбіжність понад 10⁻⁶ — помилка; властивості (зсув, поворот, масштаб, віддзеркалення,
+      анізотропний крок); розкид експертів Aariz / ISBI
+    later_uk: розкид експертів Aariz / ISBI — етап 3
+    tests:
+    - test_reference_agreement.py::test_agreement_on_10000_random_tracings
+    - test_properties.py::test_translation_and_rotation_invariance
+    - test_properties.py::test_scale_angles_ratios_invariant_lengths_scale
+    - test_properties.py::test_mirrored_image_gives_same_values
+    - test_properties.py::test_anisotropic_spacing_is_undone_by_the_frame
+    see:
+    - РЛ-5
   Б1:
-    date: "2026-10-30"
-    summary_uk: Gn — середина контуру симфізу між Pog і Me; перевірка — проєкція в 25–75 % хорди Pog–Me, опуклий бік
+    date: '2026-10-30'
+    title_uk: Gn
+    status: in_force
+    summary_uk: 'Gn — середина контуру симфізу між Pog і Me; бісектриса — лише перевірка: проєкція в 25–75 % хорди Pog–Me,
+      на опуклому боці; Gn_c за Ricketts — окрема точка'
+    sets:
+      geometry.yaml:gnathion_check.chord_fraction:
+      - 0.25
+      - 0.75
+    keys:
+    - geometry.yaml:gnathion_check
+    - landmarks.yaml:landmarks.Gn
+    tests:
+    - test_engine.py::test_gnathion_check
+    - test_config.py::test_decisions_of_30_10_are_in_config
+  Б2:
+    date: '2026-10-30'
+    title_uk: Орієнтир
+    status: in_force
+    summary_uk: 'орієнтир — FH: «найбільш передня / найглибша» — уздовж FH, «найнижча» — уздовж перпендикуляра; без Po /
+      Or або за низької впевненості — горизонталь Burstone: через N під 7° до SN'
+    note_uk: джерела 7° у пакеті немає — hp_from_sn_deg лишається verify
+    sets:
+      geometry.yaml:hp_from_sn_deg: 7.0
+    tests:
+    - test_review_zh.py::test_without_fh_the_horizontal_is_sn_minus_7
+    - test_audit_30_10.py::test_rotation_measured_along_fh_of_a_tilted_head
   Б6:
-    date: "2026-10-30"
-    summary_uk: подвійні контури — ротація ≥ 3° «можлива», ≥ 5° «значна»
+    date: '2026-10-30'
+    title_uk: Подвійні контури
+    status: in_force
+    summary_uk: 'подвійні контури — не поріг 5 мм: від виміряного розходження віднімається очікуване геометричне; пороги
+      — у градусах повороту: ≥ 3° — «можлива ротація / асиметрія», ≥ 5° — «значна»; у Монте-Карло σ ≈ ½ залишку'
+    sets:
+      geometry.yaml:rotation_flags_deg:
+        possible: 3.0
+        significant: 5.0
+    keys:
+    - uncertainty.yaml:doubling_residual_sigma_factor
+    tests:
+    - test_doubling.py::test_rotation_from_the_horizontal_residual_of_one_pair
+    - test_config.py::test_decisions_of_30_10_are_in_config
+    see:
+    - Ж1
+    - З1
+  Б9:
+    date: '2026-10-30'
+    title_uk: Вісь для 3D
+    status: pending
+    summary_uk: у dental-ct додати axis_ceph (ріжучий край → верхівка) поруч з axis_anatomic; порівняння в серединно-сагітальній
+      проєкції від FOP
+    where_uk: 'dental-ct і етап 4: критерій — середнє зміщення ≤ 2° і ≥ 95 % випадків у 95 % інтервалі Монте-Карло'
+  Б10:
+    date: '2026-10-30'
+    title_uk: FOP
+    status: in_force
+    summary_uk: 'FOP за визначенням — через перший премоляр (Jacobson 1976); на старті моделі — другий з fop_variant: PM2
+      і додатковою невизначеністю; у 3D — 16/46 + 14/44 і 26/36 + 24/34, паралельно варіант з 15/45 і 25/35'
+    later_uk: у 3D — етап 4 (dental-ct)
+    keys:
+    - geometry.yaml:fop_line
+    tests:
+    - test_uncertainty.py::test_fop_pm2_widens_fop_angles
+    - test_audit_30_10.py::test_other_fop_tooth_is_recorded
+    - test_review_findings.py::test_uncertain_premolar_hides_fop_frame
+  В1:
+    date: '2026-10-30'
+    title_uk: SD норм
+    status: in_force
+    summary_uk: SNA 82 ± 3,5°, ANB 2 ± 2°, SN–GoGn 32 ± 5°, Wits ♂ −1 ± 2 мм, ♀ 0 ± 2 мм — Jacobson 1976; SNB 80 ± 3,7°
+      — Riedel 1952 (verify); дитячий набір Riedel і українські норми Драчевської (ВНМУ, 2022) — окремими наборами, не за
+      замовчуванням
+    note_uk: 'сторінки джерела немає: SNA, ANB, SN–GoGn і Wits — verify до рішення РЛ-7 (аудит 17.11, P2-03)'
+    sets:
+      norms/classic.yaml:norms.SNA.entries:
+      - mean: 82.0
+        sd: 3.5
+      norms/classic.yaml:norms.ANB.entries:
+      - mean: 2.0
+        sd: 2.0
+      norms/classic.yaml:norms.SN_GoGn.entries:
+      - mean: 32.0
+        sd: 5.0
+      norms/classic.yaml:norms.Wits.entries:
+      - sex: M
+        mean: -1.0
+        sd: 2.0
+      - sex: F
+        mean: 0.0
+        sd: 2.0
+      norms/classic.yaml:norms.SNB.entries:
+      - mean: 80.0
+        sd: 3.7
+    tests:
+    - test_config.py::test_decisions_of_30_10_are_in_config
+    - test_norms.py::test_sna_z_from_config
+    - test_norms.py::test_wits_needs_sex_and_has_unknown_magnification
+    - test_norms.py::test_child_set_is_not_default
+    see:
+    - РЛ-7
+  Ж1:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: h — з власних 3D-даних (скан aligner-seg для U6, L6, премолярів; КПКТ dental-ct для Go, виростків, Po, Or)
+      → таблиця апріорних h; ротація — спільна підгонка d = s·2h·(g⊙r/D + ω), ω = (sin ψ, sin φ); σ² — контури, асиметрія
+      (Sanders 2014) і невизначеність геометричної частини; пара понад 2σ — «асиметрія» структури; лише одна пара — ψ з
+      горизонталі, φ «не оцінено»
+    note_uk: одну пару змінено рішенням И4 (нахил ніколи не 0)
+    keys:
+    - geometry.yaml:half_width_prior_mm
+    - geometry.yaml:asymmetry_sd_mm
+    - geometry.yaml:premolar_interpolation
+    tests:
+    - test_doubling.py::test_joint_fit_recovers_rotation_and_tilt
+    - test_doubling.py::test_po_and_ar_are_the_cleanest_rotation_sensors
+    - test_review_findings.py::test_uncertain_gonion_gives_no_rotation
+    - test_config.py::test_decisions_zh_are_in_config
+    see:
+    - З3
+    - И4
   Ж2:
-    date: "2026-10-30"
-    summary_uk: g по осях знімка — 1 точкове джерело, 0 вісь сканування, невідомий 0…1; ТРГ з КПКТ — 0
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: 'промінь — через вушні оливи: до етапу 2 Po + (2,3 вперед; 10,3 вниз) мм, σ (2,3; 2,8) (Choi 2015); етап
+      2 — центр мітки олив або центр подібності c = (ρ·p_ближня − p_дальня)/(ρ − 1); D = SID / M з тегів або профіль, інакше
+      1355–1524 мм, 1440 для звіту; g по осях: 1 — точкове джерело, 0 — вісь сканування, невідомий — 0…1; ТРГ з КПКТ — 0'
+    sets:
+      geometry.yaml:projection.g.unknown_range:
+      - 0.0
+      - 1.0
+      geometry.yaml:projection.cbct_synthetic_g:
+      - 0.0
+      - 0.0
+    keys:
+    - geometry.yaml:central_ray
+    - geometry.yaml:projection.source_to_midsagittal_mm
+    - geometry.yaml:ear_rods
+    tests:
+    - test_doubling.py::test_geometric_doubling_matches_point_source_projection
+    - test_doubling.py::test_ear_rod_similarity_centre
+    - test_devices.py::test_source_distance_and_g_from_the_profile
+    - test_config.py::test_decisions_zh_are_in_config
+    see:
+    - Р15
+  Ж3:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: один контур — двоточкова суміш (середина = контур − s·D_i / 2, s = ±1 з імовірністю ½), h, D, c, g — з розподілів,
+      ω — з підгонки; Ar — уздовж дотичної до контуру основи черепа; без пар — лише геометрія й «ротацію не оцінено»; бік
+      за різкістю не визначати
+    note_uk: без пар — змінено рішенням И4
+    keys:
+    - uncertainty.yaml:single_contour_asymmetry
+    tests:
+    - test_uncertainty.py::test_single_contour_mixture_is_two_point_along_the_doubling
+    - test_review_zh.py::test_mixture_samples_every_source
+    - test_doubling.py::test_predicted_half_doubling_orders_of_magnitude
+    see:
+    - З4
+    - И4
+  Ж4:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: 'немає S або N: фізичне калібрування (лінійка; PixelSpacing GEOMETRY / FIDUCIAL; ≥ 2 джерела в межах 2 %)
+      → мм з позначкою; одне джерело (ImagerPixelSpacing + M або профіль) → перевірка U1 23,5 мм, k поза 0,7–1,4 → відкинути
+      (verify); U1 немає — мм приховати; будь-яка перевірка не пройшла — мм приховати; ImagerPixelSpacing без M → scale:
+      none'
+    keys:
+    - geometry.yaml:u1_length_check
+    tests:
+    - test_imageio.py::test_detector_step_without_magnification_is_class_c
+    - test_devices.py::test_magnification_from_the_profile
+    - test_scale_zh.py::test_class_a_without_s_is_checked_by_u1_when_it_can
+    - test_config.py::test_decisions_zh_are_in_config
+  Ж5:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: 'кути без масштабу: z показувати; відношення кроків відоме з будь-якого джерела — як зазвичай, невідоме
+      — позначка й a ~ U(0,96; 1,04) у Монте-Карло; без z — фото плівки без корекції перспективи й суперечливі метадані;
+      σ без масштабу — через грубу оцінку (S–N або U1) лише для інтервалів; етап 2 — еліпс кульки оливи дає відношення кроків'
+    keys:
+    - uncertainty.yaml:aspect_ratio_unknown_range
+    - uncertainty.yaml:rough_scale_for_intervals
+    tests:
+    - test_scale_zh.py::test_no_scale_intervals_use_the_rough_scale
+    - test_imageio.py::test_pixel_aspect_ratio_tag_and_a_conflict
+    - test_annotator.py::test_measure_spreads_an_unknown_aspect_across_the_ruler
+    - test_ear_rods.py::test_one_mark_and_the_aspect_rules
   З1:
-    date: "2026-10-30"
-    summary_uk: залишок пари після підгонки — лише тест χ² (2 ступені свободи, 5,99); не пройдено — «асиметрія або
-      помилка контуру — перевірити», тоді σ = ½ залишку вздовж нього; похибка проєкції кутів — смуги Ahlqvist (за
-      Yoon 2001), понад 10° — кути без z
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: σ середини двох контурів = σ контуру / √2; залишок пари після підгонки — лише тест χ² (2 ступені свободи,
+      5,99), не пройдено — «асиметрія або помилка контуру — перевірити», тоді σ = ½ залишку вздовж нього; похибка проєкції
+      кутів — смуги Ahlqvist (за Yoon 2001), понад 10° — кути без z; перевірка — покриття (1000 фантомів, мета 93–97 %)
+    note_uk: смуги похибки проєкції прибрано рішенням И1 — лишилися для порівняння
+    sets:
+      geometry.yaml:asymmetry_test_chi2: 5.99
+      uncertainty.yaml:doubling_residual_sigma_factor: 0.5
+    keys:
+    - uncertainty.yaml:pair_midpoint_sigma
+    - geometry.yaml:projection_error_deg
+    tests:
+    - test_review_zh.py::test_pair_midpoint_sigma_is_contour_over_sqrt2
+    - test_review_y.py::test_pairs_keep_the_midpoint_sigma_without_a_central_ray
+    - test_review_zh.py::test_former_projection_error_bands_still_work_for_the_comparison
+    - test_coverage.py::test_coverage_reports_regimes_and_bias
+    see:
+    - И1
+  З2:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: неоднозначна сторона ротації — діапазон, рівень за більшим, примітка; у Монте-Карло обидва розв'язки з рівною
+      вагою; у JSON — p_rot_ge_3, p_rot_ge_5
+    note_uk: рівну вагу замінено вагами ∝ exp(−χ²/2) рішенням И5 — лишилася для порівняння
+    keys:
+    - uncertainty.yaml:solution_weights
+    tests:
+    - test_decisions_y.py::test_former_equal_weights_stay_for_the_comparison
+    - test_ar_base.py::test_ar_pair_alone_gives_psi_from_the_component_across_the_ramus
+    see:
+    - И5
   З3:
-    date: "2026-10-30"
-    summary_uk: g підганяється разом з ротацією; 0,5 — лише запасний варіант
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: таблиця Sanders 2014 (SD асиметрії Po, Or, Go, виростка для Ar, U6, L6) — напряму, без √2; підлітки → для
+      дорослих verify; σ підгонки — лише D і c; g підганяється, 0,5 — запасний; оцінку g накопичувати по апарату; у Монте-Карло
+      g ~ U(0, 1), доки апарат не визначено; нижні премоляри — верхнє ікло 18,2 мм, SD 3 мм, verify
+    note_uk: 'SD асиметрії — verify для всіх віків: вибірку Sanders відібрано як симетричну (аудит 17.11, P2-08)'
+    sets:
+      geometry.yaml:projection.g.deterministic: 0.5
+    keys:
+    - geometry.yaml:asymmetry_sd_mm
+    - geometry.yaml:projection.g.fit
+    - geometry.yaml:premolar_interpolation.sd_mm
+    tests:
+    - test_review_zh.py::test_fit_sigma_has_contour_asymmetry_and_geometric_terms
+    - test_config.py::test_decisions_z_are_in_config
+    - test_audit_17_11.py::test_p2_08_the_asymmetry_sd_is_verify_at_every_age
+  З4:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: Ar з одним контуром — t·v, t = (w × u)/(v × u), u — Ar → RP, v — Ar → Ba; кут менше 20° → «не визначено»
+      (verify); етап 2 — дотична; немає Ba + один контур + значна ротація → виміри з Ar «не визначено» до етапу 3
+    keys:
+    - geometry.yaml:ar_shift.ramus
+    - geometry.yaml:ar_shift.base
+    - geometry.yaml:ar_shift.min_angle_deg
+    tests:
+    - test_doubling.py::test_ar_slides_along_the_cranial_base_contour
+    - test_review_zh.py::test_mixture_ar_shift_is_t_times_v
+    see:
+    - К1
+    - Л1
   З5:
-    date: "2026-10-30"
-    summary_uk: груба оцінка масштабу — U1 і S–N; розходяться понад 30 % — позначка, береться S–N; U1 — з 11 років,
-      закрита верхівка, не змінний прикус
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: груба оцінка масштабу — U1 і S–N з вагами 1/σ² (S–N 6–8 %, U1 10–12 %); S–N дорослих 71 ± 3 мм на плівці
+      (Jarabak), справжні ≈ на 10 % менші, 8–12 років — 60–64 мм; розходяться понад 30 % — позначка, береться S–N; U1 —
+      з 11 років, закрита верхівка, не змінний прикус
+    sets:
+      geometry.yaml:u1_length_check.min_age_years: 11
+      uncertainty.yaml:rough_scale_for_intervals.disagreement_flag: 0.3
+    keys:
+    - uncertainty.yaml:rough_scale_for_intervals
+    tests:
+    - test_scale_zh.py::test_no_scale_intervals_use_the_rough_scale
+    - test_scale_zh.py::test_sn_reference_by_age
+    - test_config.py::test_decisions_z_are_in_config
+  З6:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: 'класи масштабу A / B / C: σ масштабу A — з підгонки лінійки або ½ розбіжності, B — 1 % (verify), C — груба
+      оцінка лише для σ точок; розбіжність понад 2 % → C'
+    keys:
+    - uncertainty.yaml:scale_sigma_rel
+    tests:
+    - test_scale_zh.py::test_scale_sigma_in_the_monte_carlo
+    - test_annotator.py::test_ruler_alone_gives_class_a_with_its_sigma
+    - test_annotator.py::test_ruler_disagreeing_tags_is_class_c_and_the_count_of_sources
   З7:
-    date: "2026-10-30"
-    summary_uk: фото плівки — похибка відношення сторін ≤ 4 % — z з невизначеністю; більше чи невідомо — без z
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: фото плівки — гомографія, дисторсія; відношення сторін з кульки / кільця олив або ректифікації за EXIF;
+      похибка ≤ 4 % — z з невизначеністю, більше чи невідомо — без z; мм лише з лінійкою на плівці (клас A, збільшення 1,09–1,16);
+      завжди «попередній» і позначка; похибку корекції — до σ точок
+    sets:
+      uncertainty.yaml:film_photo.max_aspect_error_rel: 0.04
+    keys:
+    - uncertainty.yaml:film_photo
+    tests:
+    - test_scale_zh.py::test_corrected_film_photo
+    - test_ear_rods.py::test_review_film_photo_with_its_own_aspect_error
+    - test_ear_rods.py::test_the_marks_against_the_tags_and_the_film_photo
+    see:
+    - Р18
+    - Р19
+  З8:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: RP — між Go (48,8) і виростком (52,9) за висотою, SD 4,1 (verify); MT — як Go, SD × 1,5 ≈ 6 мм (verify)
+    keys:
+    - geometry.yaml:half_width_prior_mm.RP
+    - geometry.yaml:half_width_prior_mm.MT
+    tests:
+    - test_config.py::test_decisions_z_are_in_config
+    - test_decisions_y.py::test_neighbour_asymmetry_sd
   И1:
-    date: "2026-10-30"
-    summary_uk: (б) доданок похибки проєкції прибрано, лишилося «понад 10° — кути без z»
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: '(б) доданок похибки проєкції прибрано, лишилося «понад 10° — кути без z»; IMPA і L1 до A–Pog не латати
+      (5000 фантомів: зміщення немає); coverage — регресійний тест'
+    later_uk: етап 4 — синтетичні ТРГ з реальних КПКТ, повернутих на відомий кут
+    sets:
+      geometry.yaml:projection_error_deg:
+        bands: []
+        no_z_above_deg: 10.0
+    tests:
+    - test_decisions_y.py::test_no_projection_error_term_by_default
+    - test_review_zh.py::test_projection_error_term_is_off_and_over_10_deg_has_no_z
+    - test_coverage.py::test_coverage_reports_regimes_and_bias
+  И2:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: 'асиметрія сусідів: премоляри — молярні, MT — як Go, RP — між Go і виростком за висотою (горизонтальна SD
+      до 2,01); verify лишається'
+    keys:
+    - geometry.yaml:asymmetry_sd_like
+    tests:
+    - test_decisions_y.py::test_neighbour_asymmetry_sd
+    - test_config.py::test_decisions_z_are_in_config
+  И3:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: пара Ar — одна величина вздовж основи (ψ — діапазоном), поруч із Co — поза підгонкою; t ≈ 1,0–1,2·|w| (≈
+      1,03 на типовій геометрії), рахувати з точок
+    tests:
+    - test_decisions_y.py::test_ar_shift_is_about_one_ramus_doubling_on_the_typical_geometry
+    - test_decisions_y.py::test_lone_ar_pair_estimates_no_omega
+    - test_decisions_y.py::test_co_pair_keeps_the_ar_pair_out_of_the_fit
+  И4:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: 'одна пара — нахил ніколи не 0: весь двовимірний розподіл ω з g ~ U(0, 1) і вертикальною асиметрією; жодної
+      пари — виміри з одноконтурними двобічними точками (FH, Ar, Go, MT, FOP): значення і z без інтервалу; у формат детектора
+      й розмітника — «контури збігаються» (пара з d ≈ 0) проти «другого не видно»'
+    later_uk: етап 3 — емпірична ротація з CephaAdoAdu46
+    keys:
+    - uncertainty.yaml:single_pair_omega
+    - uncertainty.yaml:without_rotation
+    tests:
+    - test_decisions_y.py::test_without_pairs_single_contour_measures_have_no_interval
+    - test_decisions_y.py::test_coincident_contours_are_a_pair_with_zero_separation
+    - test_doubling.py::test_single_pair_in_pipeline_takes_psi_and_tilt_from_the_pair
+    - test_audit_17_11.py::test_p1_01_no_rotation_no_side_values_but_the_flag
+    see:
+    - РЛ-2
+  И5:
+    date: '2026-10-30'
+    status: in_force
+    summary_uk: розподіл похибки проєкції — неактуально; асиметрія невидимого боку — так (вага ½); S–N 12–18 років — лінійно,
+      вік невідомий — дорослий; класи масштабу — нові правила PixelSpacing / ImagerPixelSpacing / GEOMETRY / FIDUCIAL /
+      «ручний»; ТРГ з КПКТ — A з позначкою; Δχ² < 4 — лише позначка, у Монте-Карло ваги ∝ exp(−χ²/2) з апріорними (виправляє
+      «рівну вагу» З2)
+    keys:
+    - geometry.yaml:ambiguity_delta_chi2
+    - uncertainty.yaml:solution_weights
+    - uncertainty.yaml:single_contour_asymmetry
+    - geometry.yaml:pixel_spacing_to_imager_ratio
+    tests:
+    - test_decisions_y.py::test_solution_weights_follow_the_likelihood
+    - test_decisions_y.py::test_scale_class_rules
+    - test_decisions_y.py::test_cbct_synthetic_ceph_is_class_a_with_a_flag
+    - test_scale_zh.py::test_sn_reference_by_age
+  І1:
+    date: '2026-10-31'
+    status: in_force
+    summary_uk: «визначити не можна» — лише коли немає всіх трьох тегів (тип калібрування, ImagerPixelSpacing, NominalScannedPixelSpacing;
+      PS3.3 §10.7.1.1); тип є → правила типу, площину для A шукати в описі (0028,0A04) чи в профілі; DX без ImagerPixelSpacing
+      — обрізаний експорт, ті самі правила й позначка; NominalScannedPixelSpacing — як ImagerPixelSpacing (дорівнює PixelSpacing
+      → M чи лінійка; 1,08–1,16 → B з позначкою)
+    tests:
+    - test_decisions_y.py::test_calibration_type_without_imager_spacing_follows_the_type
+    - test_decisions_y.py::test_nominal_scanned_pixel_spacing_rules
+    - test_imageio.py::test_cr_pixel_spacing_alone_cannot_be_determined
+    - test_imageio.py::test_scanned_film_secondary_capture
+  І2:
+    date: '2026-10-31'
+    status: in_force
+    summary_uk: '(в) як правило чинності: u для t — напрямок видимого контуру, без зворотного зв''язку; лінія гілки у вимірах
+      — від виправленого Ar; другий Ar не далі за Ba, вибірки за межею не обрізати; фантом — Ar як справжній перетин викривлених
+      контурів; сума Björk = 360° + SN–GoMe, від Ar не залежить'
+    note_uk: частку понад 5 % (ar_shift_unstable) скасовано рішенням К1
+    keys:
+    - geometry.yaml:ar_shift.second_ar_limit
+    tests:
+    - test_ar_base.py::test_single_ar_takes_u_of_the_visible_contour_without_feedback
+    - test_ar_base.py::test_phantom_ar_is_the_true_crossing_of_curved_contours
+    - test_decisions_i.py::test_second_ar_beyond_ba_never_hides_ar
+    - test_decisions_i.py::test_bjork_sum_is_360_plus_sn_to_gome_and_does_not_depend_on_ar
+    see:
+    - К1
+  І3:
+    date: '2026-10-31'
+    status: in_force
+    summary_uk: ротацію оцінювати з грубим масштабом — підгонка від його помилки не залежить; від масштабу — лише ω у градусах
+      і мм-величини; у кожній вибірці — k з грубої оцінки, пороги через p_rot_ge_* і «рівень за більшим»; варіант покриття
+      «масштаб класу C»; немає грубої оцінки — як раніше
+    tests:
+    - test_decisions_i.py::test_rotation_is_estimated_with_the_rough_scale
+    - test_decisions_i.py::test_rough_scale_level_like_the_trusted_one
+    - test_decisions_i.py::test_rough_scale_factor_per_draw_scales_the_mm_sigma
+    - test_decisions_i.py::test_no_rough_scale_no_rotation
+    see:
+    - К2
+  І4:
+    date: '2026-10-31'
+    status: in_force
+    summary_uk: нахил ≈ 0 при збігу Ar не брати (одне косе обмеження); для Po, Co, Or збіг — ψ ≈ 0 і φ ≈ 0, для Ar — лише
+      складова впоперек гілки; коли Ar збігається — перевірити Co і Po
+    tests:
+    - test_decisions_i.py::test_coincident_ar_is_one_oblique_constraint_not_psi_zero
+    - test_decisions_i.py::test_coincident_ar_alone_asks_to_check_po_and_co
+    - test_decisions_i.py::test_coincident_ar_with_coincident_po_is_a_full_pair
+  І5:
+    date: '2026-10-31'
+    status: in_force
+    summary_uk: рівномірне апріорне g — і в підгонці, і у вагах; g — по [0, 1], межі [0, 1] у підгонці; для накопичення
+      по апарату — ĝ без апріорного, обрізання до [0, 1] лише в кінці; у Монте-Карло g ~ U(0, 1)
+    note_uk: накопичення «1/SE² по осях» скасовано рішенням К5
+    keys:
+    - geometry.yaml:projection.g.prior
+    tests:
+    - test_decisions_i.py::test_uniform_prior_does_not_pull_g_to_the_middle
+    - test_decisions_i.py::test_combine_g_keeps_g_in_the_box_without_pulling_it_inward
+    - test_decisions_i.py::test_impossible_g_is_kept_without_the_box_for_accumulation
+    see:
+    - К5
+  К1:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: 'правило 5 % було помилкою: лише відкидати неможливі вибірки, нічого не приховуючи — всю вибірку, з добором
+      до потрібної кількості; детермінований вивід — з тим самим обмеженням; ar_shift_unstable за часткою прибрати, правило
+      20° лишити; у JSON — імовірність, що видимий контур задній; не пройде перевірка покриття — запобіжник за ротацією
+      (один контур Ar + значна ротація → «не визначено»)'
+    keys:
+    - geometry.yaml:ar_shift.deterministic_side_from_limit
+    - geometry.yaml:ar_shift.single_contour_at_significant_rotation
+    tests:
+    - test_decisions_k.py::test_impossible_draws_are_rejected_whole_and_nothing_is_hidden
+    - test_decisions_k.py::test_rejection_replenishes_to_n_and_keeps_the_draws_whole
+    - test_decisions_k.py::test_probability_that_the_visible_contour_is_posterior
+    - test_decisions_k.py::test_share_rule_is_gone_from_the_config
+    - test_decisions_k.py::test_single_ar_at_significant_rotation_is_not_determined
+    see:
+    - Л1
+    - Л2
+  К2:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: рівень ротації й правило «понад 10° — без z» — за точковою оцінкою («за більшим» — лише для окремих розв'язків);
+      смуга масштабу — у діапазоні ω у звіті та в p_rot_ge_3/5, p_total_ge_10
+    tests:
+    - test_decisions_k.py::test_rough_scale_level_by_the_point_estimate
+    - test_decisions_k.py::test_possible_rotation_message_shows_the_scale_band
+    - test_decisions_k.py::test_ten_degree_rule_by_the_point_estimate
+  К3:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: справжніх вимірів кривизни немає; стрес-тест — кривизна ×2 (основа 1/30 мм⁻¹, гілка 0,24·|Ar–RP|); тримається
+      — лишити verify
+    later_uk: етап 4 — кривизну виміряти через dental-ct на HaN-Seg
+    tests:
+    - test_decisions_k.py::test_curve_scale_doubles_both_curvatures_on_the_same_phantom
+    see:
+    - О3
+  К4:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: поле «Ar і RP — різні контури» — необов'язкове (у файлі точок і в анотаторі), за замовчуванням — той самий
+      контур; якщо вказано — у кожній вибірці RP переноситься на бік Ar перед обчисленням u
+    tests:
+    - test_decisions_k.py::test_same_contour_field_is_checked
+    - test_decisions_k.py::test_rp_takes_the_side_of_ar_or_the_opposite
+    - test_decisions_k.py::test_rp_other_side_in_the_report
+    - test_decisions_k.py::test_deterministic_side_with_rp_of_the_other_side
+  К5:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: 'зберігати всю інформацію про g: для кожної комбінації сторін — матрицю 2×2 після виключення ω (доповнення
+      Шура), вектор і χ²_min; device-g — добуток правдоподібностей на сітці [0, 1]² 101×101, рівномірне апріорне один раз
+      на апарат; D — одне на апарат, його невизначеність — один раз на результат; частково визначені знімки не відкидати'
+    tests:
+    - test_decisions_k.py::test_components_keep_the_schur_complement_vector_and_chi2
+    - test_decisions_k.py::test_rank_one_images_together_determine_g
+    - test_decisions_k.py::test_correlation_of_full_rank_images_is_used
+    - test_decisions_k.py::test_device_posterior_is_the_product_with_one_uniform_prior
+    - test_decisions_k.py::test_one_d_for_the_device_and_its_uncertainty_once
+  Л1:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: запобіжник поки лишити; після Л2 повторити групи |ψ| 5–8° і «далекий бік за Ba» — в межах мети → прибрати;
+      лишиться — за ψ, а не за рівнем ротації загалом; зміщення в групі φ ≥ 5°, ψ < 5° немає → умову за φ прибрати
+    keys:
+    - geometry.yaml:ar_shift.single_contour_at_significant_rotation
+    tests:
+    - test_decisions_k.py::test_safeguard_by_psi_alone_and_the_whole_level_for_comparison
+    - test_decisions_l.py::test_tilt_group_of_the_phantom
+    see:
+    - Н2
+    - О3
+    - П1
+  Л2:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: 'правдоподібність замість відкидання: вага 1 — видно передній, а задній Ar за Ba (один контур неминучий);
+      q — обидва Ar є, але один не видно; 0 — середина за Ba (єдина справжня межа); ваги множать апріорне середини (Л3);
+      детермінований вивід — бік з більшою вагою, обидва боки — у JSON; q = ½ (verify)'
+    note_uk: детермінований бік — правило К1, доки немає апріорного з даних (М1)
+    keys:
+    - geometry.yaml:ar_shift.single_contour_model
+    - geometry.yaml:ar_shift.q_second_contour_missed
+    - geometry.yaml:ar_shift.deterministic_side_weights
+    tests:
+    - test_decisions_l.py::test_weight_of_one_contour
+    - test_decisions_l.py::test_mixture_weighs_every_draw_and_never_flips_the_side
+    - test_decisions_l.py::test_deterministic_side_by_the_larger_weight
+    - test_decisions_l.py::test_far_side_beyond_ba_is_taken_by_the_likelihood_and_missed_by_the_rejection
+    - test_decisions_l.py::test_model_and_q_are_checked
+    see:
+    - М1
+    - М3
+  Л3:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: анатомічне апріорне — на етапі 3, до того рівномірне з межею «середина не за Ba»; з наборів, де є і Ar,
+      і Ba, у частках |S–Ba|; генератор фантомів має брати той самий розподіл з даних
+    note_uk: апріорне не чекає етапу 3 — рішення М2
+    keys:
+    - geometry.yaml:ar_shift.midpoint_prior
+    tests:
+    - test_decisions_l.py::test_midpoint_beyond_ba_leaves_only_the_posterior_side
+    - test_decisions_m.py::test_phantom_draws_ar_from_the_prior
+    see:
+    - М2
   Л4:
-    date: "2026-11-01"
-    summary_uk: min_samples 500 за ефективною кількістю (Σw)²/Σw² — точність Монте-Карло, не клінічний поріг
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: шум у напрямках і межі Ba — у кожній вибірці; правило 20° у кожній вибірці з відкиданням цілої вибірки (verify);
+      min_samples 500 за ефективною кількістю (Σw)²/Σw² — точність Монте-Карло, не клінічний поріг
+    sets:
+      uncertainty.yaml:min_samples: 500
+    tests:
+    - test_decisions_l.py::test_weighted_run_reaches_the_effective_number_and_returns_the_weights
+    - test_decisions_l.py::test_too_few_effective_draws_make_ar_not_determined
+    - test_decisions_l.py::test_review_l_weights_take_ba_of_every_draw
+    - test_uncertainty.py::test_samples_below_minimum_are_refused
+  Л5:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: апостеріорна сітка g апарата — апріорне для нових знімків, g як відоме — ні; перевірка конфлікту (інформативний
+      знімок поза 95 % областю апарата → позначка й U(0, 1)); ключ апарата — Manufacturer + ManufacturerModelName + DeviceSerialNumber,
+      якщо є, + розмір кадру; «визначено» — лише позначка звіту за шириною найкоротшого 95 % інтервалу (поріг — verify)
+    keys:
+    - geometry.yaml:projection.g.device_determined_max_width
+    tests:
+    - test_decisions_l.py::test_device_g_determined_by_the_width_of_the_interval
+    - test_device_prior.py::test_a_conflicting_image_falls_back_to_uniform
+    - test_device_prior.py::test_measure_uses_the_device_prior
+    - test_devices.py::test_import_with_profiles
+    see:
+    - Р2
+  Л6:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: середину показувати в анотаторі маркером «середина — розрахунок» (не перетягується, не пишеться у файл точок),
+      обидва положення з імовірностями; підказка розмітнику; RP чи Go з двома контурами — вказати, у який контур переходить
+      Ar (фіксує бік прямо), — необов'язкове поле
+    keys:
+    - geometry.yaml:ar_shift.continuation_points
+    tests:
+    - test_annotator.py::test_ar_sides_carry_their_midpoints_in_pixels
+    - test_annotator.py::test_side_midpoints_in_pixels_side_by_side
+    - test_decisions_l.py::test_marked_contour_gives_the_side
+    - test_decisions_l.py::test_marked_side_in_every_draw
+    - test_decisions_l.py::test_marked_field_is_checked
+  М1:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: 'детермінований бік одного контуру Ar — правило К1, доки немає апріорного з даних; коли К1 і модель Л2 не
+      згодні — позначка «бік Ar неоднозначний: значення за правилом К1; якщо видимий контур передній — …°»; з апріорним
+      (М2) повторити перевірку для model'
+    keys:
+    - geometry.yaml:ar_shift.deterministic_side_weights
+    tests:
+    - test_decisions_l.py::test_m1_rule_of_k1_takes_the_posterior_and_flags_the_ambiguity
+    - test_decisions_l.py::test_m1_no_ambiguity_when_the_rules_agree
+    see:
+    - Н4
+  М2:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: 'апріорне не чекати етапу 3: окреме завдання лише з розмітки CL-Detection 2023 (CC BY-NC-ND — для особистого
+      використання); мінімум — положення Ar уздовж Ar–Ba від Ba в частках |S–Ba|, краще — регресія на серединні точки; перевірки
+      — генератор фантомів з того самого розподілу, стійкість до зсунутого й ширшого, нетипова анатомія; до того — рівномірне
+      й К1'
+    later_uk: апріорне з даних — коли буде файл CL-Detection (О1); зараз — рівномірне
+    keys:
+    - geometry.yaml:ar_shift.midpoint_prior
+    - geometry.yaml:ar_shift.midpoint_prior_file
+    - geometry.yaml:ar_shift.midpoint_prior_applies_to
+    tests:
+    - test_decisions_m.py::test_cl_detection_format_is_read
+    - test_decisions_m.py::test_fit_recovers_a_known_conditional_prior
+    - test_decisions_m.py::test_prior_settles_the_side_near_ba
+    - test_decisions_m.py::test_phantom_draws_ar_from_the_prior
+    - test_decisions_m.py::test_pull_toward_the_typical_is_measured
+    see:
+    - О1
+  М3:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: q/2 на бік підтверджено (q — імовірність, що з двох наявних контурів показано лише один); вага 1 для єдиного
+      наявного контуру — його видно завжди
+    later_uk: етап 3 — q залежно від розходження контурів
+    keys:
+    - geometry.yaml:ar_shift.q_second_contour_missed
+    tests:
+    - test_decisions_l.py::test_weight_of_one_contour
+    - test_decisions_l.py::test_generator_q_of_ar
+  М4:
+    date: '2026-11-01'
+    status: in_force
+    summary_uk: 'позначка знімає запобіжник — так, з перевірками: група «|ψ| 5–8°, бік позначено правильно»; позначений
+      бік за моделлю неможливий — повідомлення й обробка як без позначки; поріг 0,5 мм уздовж FH — технічний (verify)'
+    note_uk: 'для позначених запобіжник лишено рішенням П1 (mark_lifts_safeguard: false)'
+    keys:
+    - geometry.yaml:ar_shift.mark_lifts_safeguard
+    - geometry.yaml:ar_shift.continuation_min_fwd_mm
+    tests:
+    - test_decisions_l.py::test_review_l_mark_lifts_the_safeguard
+    - test_decisions_l.py::test_review_l_marked_side_with_the_midpoint_beyond_ba_is_handled_as_unmarked
+    - test_decisions_m.py::test_mark_phantom_marks_the_side_of_the_visible_contour
+    see:
+    - О3
+    - П1
+  Н1:
+    date: '2026-11-03'
+    status: info
+    summary_uk: 'як отримати train-gt.json CL-Detection 2023: через організаторів (User Agreement Form, акаунт Grand Challenge,
+      заявка на участь); потрібна лише розмітка (400 знімків, 38 точок), знімки — ні; умови форми — прочитати перед підписом'
+    note_uk: спосіб отримати файл — ні числа, ні поведінки коду; самого файлу ще немає (О1)
+    see:
+    - О1
+  Н2:
+    date: '2026-11-03'
+    status: in_force
+    summary_uk: 'запобіжник прибрати, якщо підтвердиться на апріорному з даних (|ψ| 5–8°: покриття в межах мети, зміщення
+      незначуще; група «далекий бік за Ba»; генератор зі зсунутим і ширшим розподілом); лишити запасним; де апріорне не
+      діє — усе як зараз'
+    keys:
+    - geometry.yaml:ar_shift.safeguard_with_prior
+    tests:
+    - test_decisions_n.py::test_safeguard_lifted_by_the_prior_only_when_asked_and_where_it_applies
+    - test_decisions_n.py::test_review_m6_lift_flags_go_when_ar_ends_up_hidden
+  Н3:
+    date: '2026-11-03'
+    status: in_force
+    summary_uk: 'зараз (а) — хорда Ar → Ba; з апріорним з даних — (в): поєднання хорди й апріорного напрямку від Ba до середини
+      Ar з вагами за точністю, без порога; (б) — ні'
+    keys:
+    - geometry.yaml:ar_shift.base_direction_with_prior
+    tests:
+    - test_decisions_n.py::test_combination_weighs_the_two_directions_by_precision
+    - test_decisions_n.py::test_base_direction_in_the_module
+    - test_decisions_n.py::test_short_chord_takes_the_prior_direction_in_the_draws
+  Н4:
+    date: '2026-11-03'
+    status: in_force
+    summary_uk: так — повернути model з апріорним і позначкою «бік вибрало апріорне»; захист від пропущеної аномалії — правило
+      Н5; перевірити на даних чутливість (Ar на ±2 SD); model помітно гірший — лишити К1
+    keys:
+    - geometry.yaml:ar_shift.side_rule_with_prior
+    tests:
+    - test_decisions_m.py::test_most_probable_side_and_the_other_side_when_unsure
+    - test_decisions_n.py::test_uniform_prior_keeps_the_rule_of_k1
+    - test_decisions_n.py::test_coverage_reports_calibration_and_sensitivity
   Н5:
-    date: "2026-11-03"
-    summary_uk: p = 0,975 — P(іншого боку Ar) ≤ 2,5 %, інший бік поза 95 % інтервалом; більше — значення обох боків і
-      позначка «бік Ar неоднозначний»
+    date: '2026-11-03'
+    status: in_force
+    summary_uk: 'p = 0,975: P(іншого боку Ar) ≤ 2,5 % — інший бік поза 95 % інтервалом; більше — значення обох боків і позначка
+      «бік Ar неоднозначний»; з Н4 — бік найімовірніший за моделлю з апріорним; лише з апріорним з даних і після перевірки
+      каліброваності'
+    sets:
+      geometry.yaml:ar_shift.other_side_min_probability: 0.025
+    tests:
+    - test_decisions_m.py::test_most_probable_side_and_the_other_side_when_unsure
+    - test_decisions_n.py::test_review_m2_flag_whenever_the_other_side_reaches_the_threshold
+    - test_decisions_o.py::test_unsure_prior_keeps_the_rule_of_h5_and_adds_the_note
+    see:
+    - О2
+  Н6:
+    date: '2026-11-03'
+    status: in_force
+    summary_uk: 'verify лишити, частину закрити на даних: «середина двох контурів» — verify; предиктори — на даних (перехресна
+      перевірка за логарифмом густини, по апаратах, найпростіший у межах 1 SE); нумерація — ще й за напрямком зсуву Co від
+      Ar; N(r)/r замінити двовимірною; регресія на Co замість добутку густин'
+    tests:
+    - test_decisions_m.py::test_fit_recovers_a_known_conditional_prior
+    - test_decisions_m.py::test_predictors_are_chosen_on_the_data
+    - test_decisions_m.py::test_po_in_place_of_co_is_caught_by_its_direction
+    - test_decisions_m.py::test_density_is_the_two_dimensional_normal
   О2:
-    date: "2026-11-03"
-    summary_uk: (а) фоновий журнал апріорного — 100 впевнених випадків; ≤ 5 хибних — можна перейти на правило Н5, ≥ 6 —
-      апріорне не відповідає пацієнтам
+    date: '2026-11-03'
+    status: in_force
+    summary_uk: 'зараз (в): коли бік вибрало апріорне — значення іншого боку завжди, з приміткою «бік вибрало анатомічне
+      апріорне, на ваших пацієнтах ще не перевірене»; (а) — фоновий журнал: 100 впевнених випадків, ≤ 5 хибних — перейти
+      на правило Н5, ≥ 6 — апріорне не відповідає пацієнтам, тоді (б); (б) без журналу — ні'
+    sets:
+      geometry.yaml:ar_shift.prior_check:
+        confident_cases: 100
+        max_wrong: 5
+    keys:
+    - geometry.yaml:ar_shift.other_side_with_prior
+    tests:
+    - test_decisions_o.py::test_other_side_shown_whenever_the_prior_chose
+    - test_decisions_o.py::test_rule_of_the_journal
+    - test_decisions_o.py::test_journal_record_of_a_marked_case
+    - test_decisions_o.py::test_prior_journal_command
+    see:
+    - П2
+  О3:
+    date: '2026-11-03'
+    status: in_force
+    summary_uk: '(а) — лишити запобіжник: причина зміщення — довжина зсуву, а не бік; прогнати групу |ψ| 5–8° з прямими
+      контурами; один стандарт для позначених і непозначених (М4); (в) — ні'
+    later_uk: етап 2 — простежити контур основи й задній край гілки; кривизна — HaN-Seg (К3, етап 4)
+    keys:
+    - geometry.yaml:ar_shift.mark_lifts_safeguard
+    tests:
+    - test_coverage.py::test_coverage_doc_o3_table
+    - test_decisions_o.py::test_safeguard_kept_for_a_marked_ar_when_asked
+    - test_decisions_o.py::test_review_o_m2_mark_never_hides_an_ar_the_unmarked_case_would_show
+    see:
+    - П1
+  П1:
+    date: '2026-11-06'
+    status: in_force
+    summary_uk: '(а) — запобіжник за ψ і для Ar з позначкою Л6, доки перевірка на реальних даних не покаже малого зміщення:
+      один стандарт для позначених і непозначених (О3, М4)'
+    keys:
+    - geometry.yaml:ar_shift.mark_lifts_safeguard
+    - geometry.yaml:ar_shift.single_contour_at_significant_rotation
+    tests:
+    - test_decisions_o.py::test_safeguard_kept_for_a_marked_ar_when_asked
+    - test_decisions_o.py::test_review_p_m1_hidden_marked_ar_has_one_message
+    - test_decisions_o.py::test_review_p_m1_uncertain_mark_at_a_significant_rotation
+  П2:
+    date: '2026-11-06'
+    status: in_force
+    summary_uk: (б) — у журнал О2 (а) і позначки з непевним боком, бік — за знаком (верхня межа частки хибних); у вивід
+      вони не йдуть
+    tests:
+    - test_decisions_o.py::test_journal_counts_uncertain_marks_and_hidden_marked_apart
+    - test_decisions_o.py::test_prior_journal_command_reports_uncertain_and_hidden_marks
+    - test_decisions_o.py::test_review_p_m2_side_by_sign_is_the_sign_of_the_offset
+  Р2:
+    date: '2026-11-06'
+    status: in_force
+    summary_uk: нова копія DICOM за білим списком (як dental-ct), а не оригінал, очищений за PS3.15; серійний номер — лише
+      в ceph_private.csv; ключ апарата — sha256 виробника, моделі, серійного номера й розміру кадру з сіллю, що лежить лише
+      на Mac клініки; виробник і модель у копії — як є лише тоді, коли збігаються з профілем апарата
+    tests:
+    - test_deid.py::test_dicom_whitelist_copy_leaks_nothing
+    - test_deid.py::test_whitelisted_tags_survive
+    - test_deid.py::test_device_key_salt_and_known_devices
+    - test_deid.py::test_the_copy_is_checked_against_the_original
+  Р3:
+    date: '2026-11-06'
+    status: in_force
+    summary_uk: (а) + (в) — тег BurnedInAnnotation і ручне підтвердження «тексту з даними пацієнта немає» плюс зафарбовування
+      областей, які лікар позначив; OCR — ні
+    tests:
+    - test_deid.py::test_no_text_confirmation_and_refusals
+    - test_deid.py::test_redaction_fills_regions_and_moves_the_files
+    - test_deid.py::test_raster_redaction_hides_text
+  Р13:
+    date: '2026-11-09'
+    status: in_force
+    summary_uk: «візьми дані з інтернету» — що стоїть в оливах цефалостатів, з відкритих джерел (docs/ear_rods.md); конкретний
+      апарат клініки — у Р10, форму кожної мітки називає розмітник
+    tests:
+    - test_ear_rods_r13_r14.py::test_r13_a_ring_and_a_ball
+    - test_ear_rods_r13_r14.py::test_r13_measure_with_a_ring_and_a_ball
+    see:
+    - Р10
+  Р14:
+    date: '2026-11-09'
+    status: in_force
+    summary_uk: '(а), але з чесним інтервалом: на знімку відношення кроків — з тегів (А1), у Монте-Карло — між тегами й
+      кульками (з їхніми σ), позначку лишити; для апарата — накопичувати «кульки / теги» по знімках; стабільно ≠ 1 — з підтвердження
+      лікаря записати в профіль апарата (Р10)'
+    keys:
+    - geometry.yaml:ear_rods.aspect_disagreement_interval
+    tests:
+    - test_ear_rods_r13_r14.py::test_r14_between_factors_and_the_y_stretch
+    - test_ear_rods_r13_r14.py::test_r14_the_interval_spans_tags_and_balls
+    - test_ear_rods_r13_r14.py::test_r14_device_pool
+    - test_ear_rods_r13_r14.py::test_r14_device_aspect_command
+  Р15:
+    date: '2026-11-11'
+    status: in_force
+    summary_uk: '(б) — так, (в) — лише якщо допуск десь знайдеться: промінь — середина центрів кільця й кульки, σ розширена
+      на половину розходження; кулька поза кільцем — позначка «перевірити апарат», промінь — та сама середина'
+    keys:
+    - geometry.yaml:ear_rods
+    tests:
+    - test_ear_rods_r13_r14.py::test_r15_a_tilted_rod_axis_and_the_widened_middle
+    - test_ear_rods_r13_r14.py::test_r15_two_marks_of_one_shape_the_gate_and_the_widening
+    - test_ear_rods_r13_r14.py::test_r15_the_reported_rotation_both_ways
+    - test_ear_rods_r13_r14.py::test_r15_review_the_phantom_check_passes_the_rays_and_the_tilt
+    see:
+    - Р16
+  Р17:
+    date: '2026-11-13'
+    status: in_force
+    summary_uk: '(а) — часу дії немає: порядок і хто діяв — seq і код працівника; «коли» в клініці вже є (ids.csv, ceph_private.csv);
+      дату в журналі апріорного замінити лічильником записів; старі записи журналу з at — перенумерувати, у форматі 1.2
+      at не приймати'
+    tests:
+    - test_annotator.py::test_format_1_2_ruler_and_log_without_time
+    - test_annotator.py::test_journal_without_time_in_the_output
+    - test_decisions_o.py::test_r17_record_numbers_stay_unique_and_the_first_place_holds
+    - test_decisions_o.py::test_r17_read_records_by_numbers_one_folder
+  Р18:
+    date: '2026-11-13'
+    status: in_force
+    summary_uk: '(б), але з перевіркою чисел поділок: клас A — ≥ 3 поділки й залишки сумісні з точністю кліку (χ², технічний
+      рівень); не пройшла — лінійку не брати; σ ніколи не 0 (розширення до t з n − 2); клас A — лише коли σ лінійки ≤ σ
+      класу B (1 %); дві поділки чи σ > 1 % — клас B з позначкою; фото плівки — лише з лінійкою класу A; анотатор просить
+      щонайменше три великі поділки'
+    keys:
+    - uncertainty.yaml:ruler
+    tests:
+    - test_annotator.py::test_ruler_class_by_ticks_and_sigma
+    - test_annotator.py::test_ruler_with_a_skipped_tick_is_not_taken
+    - test_annotator.py::test_ruler_check_on_phantoms
+    - test_annotator.py::test_chi2_without_scipy
+    see:
+    - Р19
+    - Р20
+  РЛ-1:
+    date: '2026-11-18'
+    status: in_force
+    summary_uk: пацієнтові до 18 років — доросла норма без статусу «норма / ↑ / ↓», з позначкою (аудит 17.11, P1-03)
+    sets:
+      norms/classic.yaml:population_age_years:
+      - 18.0
+      - null
+    tests:
+    - test_audit_17_11.py::test_p1_03_adult_norms_give_a_child_no_status
+    - test_audit_17_11.py::test_p1_03_the_age_of_the_population_decides_the_status
+    - test_audit_17_11.py::test_p1_03_check_config_requires_the_population_age_of_the_default_set
+  РЛ-2:
+    date: '2026-11-18'
+    status: in_force
+    summary_uk: 'вимір з одноконтурною точкою, коли σ не задано: значення видимого контуру, позначка й значення для обох
+      боків (аудит 17.11, P1-01)'
+    tests:
+    - test_audit_17_11.py::test_p1_01_one_contour_without_sigma_is_flagged_at_the_measure
+    - test_audit_17_11.py::test_p1_01_with_sigma_the_flag_and_the_sides_stay
+    - test_audit_17_11.py::test_p1_01_single_contour_check_on_phantoms
+  РЛ-3:
+    date: '2026-11-18'
+    status: in_force
+    summary_uk: файл точок без боку профілю — відмова (аудит 17.11, P1-02)
+    tests:
+    - test_audit_17_11.py::test_p1_02_a_file_without_the_profile_side_is_refused
+    - test_audit_17_11.py::test_p1_02_there_is_no_default_side
+unnumbered:
+- title_uk: Ліцензії
+  date: '2026-10-30'
+  status: in_force
+  summary_uk: особистий конвеєр поєднує Aariz, ISBI, PKU, CL-Detection 2023/2024; його ваги — personal-noncommercial, не
+    поширюються і не йдуть у продукт; продукт — лише Aariz (CC BY 4.0), ISBI / PKU — після дозволу
+  later_uk: ваг ще немає (етап 3); апріорне положення Ar з CL-Detection — лише в особистому конвеєрі (М2)
+  tests:
+  - test_decisions_m.py::test_cl_detection_format_is_read
+  see:
+  - М2
+  - Д2
+  - Д3
+- title_uk: Точки без розмітки
+  date: '2026-10-30'
+  status: in_force
+  summary_uk: м'які тканини — з межі шкіра / повітря; MT, RP і Go — дотичними до знайденого контуру нижньої щелепи; невпевнений
+    контур → залежні виміри не показуються; U1–NA і L1–NB у мм — від ріжучого краю з позначкою, без z
+  later_uk: точки з контурів — детектор етапу 3
+  tests:
+  - test_measure_json.py::test_uncertain_contour_hides_dependent_measures
+  - test_engine.py::test_fallback_from_incisal_edge
+  - test_norms.py::test_fallback_value_never_gets_z
+  see:
+  - Б3
+- title_uk: Перевірка лікарем
+  date: '2026-10-30'
+  status: in_force
+  summary_uk: 'необов''язкова; без неї статус «автоматично, не перевірено» (review.status: auto_unreviewed); межі з такого
+    результату — лише підказка'
+  tests:
+  - test_measure_json.py::test_review_status_and_disclaimer
+  - test_measure_json.py::test_review_status_is_derived_not_trusted
+  see:
+  - РЛ-8
+- title_uk: Похибка точок
+  date: '2026-10-30'
+  status: pending
+  summary_uk: до валідації — з розкиду експертів Aariz і ISBI (ISBI — основне джерело, Aariz — нижня межа)
+  where_uk: 'етап 3; до того σ точок дає --sigma-mm чи коваріація точки, а в конфігурації — лише з джерелом (uncertainty.yaml:
+    sigma_mm, аудит 17.11, P2-11)'
+  keys:
+  - uncertainty.yaml:sigma_mm
+- title_uk: Метрика
+  date: '2026-10-30'
+  status: pending
+  summary_uk: головна — leave-one-device-out; перевірка «незнайомий знімок» зі зниженням впевненості; аугментації під обробку
+    різних виробників
+  where_uk: етап 3 (детектор точок)
+open:
+  А3:
+    where_uk: план, «Відкриті питання», А
+    question_uk: скільки ТРГ в архіві і скільки з парою IOS або КПКТ
+    interim_uk: відповіді в документах пакета немає; знімків клініки модуль не рахує (А2)
+    see:
+    - А2
+    - РЛ-4
+  А5:
+    where_uk: план, «Відкриті питання», А
+    question_uk: розділи Jacobson, Rakosi, Proffit про точки й аналізи — PDF у чат
+    interim_uk: відповіді в документах пакета немає; визначення й норми без звіреної сторінки — verify
+    see:
+    - РЛ-7
+  Б3:
+    where_uk: план, «Відкриті питання», Б
+    question_uk: U1–NA і L1–NB у мм — від вестибулярної точки коронки, як у Steiner; показувати додатково від ріжучого краю
+      для звірки з іншими програмами?
+    interim_uk: від вестибулярної точки (U1L / L1L), без неї — від ріжучого краю з позначкою from_incisal_edge і без z;
+      визначення — verify
+    keys:
+    - analyses/steiner.yaml:measurements.U1_NA_mm
+    - analyses/steiner.yaml:measurements.L1_NB_mm
+    tests:
+    - test_engine.py::test_fallback_from_incisal_edge
+  Б4:
+    where_uk: план, «Відкриті питання», Б
+    question_uk: кути U1–NA і L1–NB зі знаком («+» — коронка попереду лінії) — підходить?
+    interim_uk: зі знаком, «+» — коронка попереду лінії; визначення — verify
+    keys:
+    - analyses/steiner.yaml:measurements.U1_NA_deg
+    - analyses/steiner.yaml:measurements.L1_NB_deg
+    tests:
+    - test_engine.py::test_sign_flips
+  Б5:
+    where_uk: план, «Відкриті питання», Б
+    question_uk: 'рівень кортикальних точок: як у Handelman — паралельно PP вгорі й оклюзійній площині внизу чи перпендикулярно
+      осі різця, як на КПКТ?'
+    interim_uk: як у Handelman (пропозиція плану); службові виміри — verify
+    keys:
+    - analyses/service.yaml:measurements.U_alveolus_width
+    - analyses/service.yaml:measurements.L_symphysis_width
+  Б7:
+    where_uk: план, «Відкриті питання», Б
+    question_uk: 'MP для опорного кута MP–FOP: Tweed (дотична) чи Go–Gn?'
+    interim_uk: Tweed — дотична через Me; verify
+    keys:
+    - analyses/reference_3d.yaml:measurements.MP_FOP
+  Б8:
+    where_uk: план, «Відкриті питання», Б
+    question_uk: overjet і overbite за Ricketts, і звірка зі сканом рахує так само — згодні?
+    interim_uk: за Ricketts; verify
+    keys:
+    - analyses/ricketts.yaml:measurements.Overjet
+    - analyses/ricketts.yaml:measurements.Overbite
+  Б11:
+    where_uk: план, «Відкриті питання», Б
+    question_uk: 'дата знімка: у JSON лише вік і «днів від першого знімка», а дата — у приватній таблиці?'
+    interim_uk: 'так: у знеособлених файлах дат немає — лише вік і дні від першого знімка; дата знімка — у ceph_private.csv'
+    see:
+    - А4
+    - Р17
+  Б12:
+    where_uk: план, «Відкриті питання», Б
+    question_uk: 'Go для полігона Björk / Jarabak: точка на контурі чи tGo (перетин дотичних) — як у джерелі норм?'
+    interim_uk: Go — конструктивний на контурі; чи брав автор норм tGo — verify
+    keys:
+    - analyses/bjork_jarabak.yaml:measurements.Ar_Go_Me
+    - analyses/bjork_jarabak.yaml:measurements.S_Ar_Go
+  В2:
+    where_uk: план, «Відкриті питання», В
+    question_uk: 'без джерела: SN–PP 8 ± 3°, U1–SN 103 ± 6° — дасте джерело чи показувати без z?'
+    interim_uk: 'лише для довідки, без z (no_z, source: null)'
+    keys:
+    - norms/classic.yaml:norms.SN_PP
+    - norms/classic.yaml:norms.U1_SN
+  В3:
+    where_uk: план, «Відкриті питання», В
+    question_uk: 'U1–L1: Steiner 130 чи 131°? Вмикати Downs 135,4° окремим набором?'
+    interim_uk: 131° (verify); Downs — окремо, не ввімкнено
+    keys:
+    - norms/classic.yaml:norms.U1_L1
+  В4:
+    where_uk: план, «Відкриті питання», В
+    question_uk: 'збільшення вибірок класичних норм невідоме: для лінійних вимірів не рахувати z чи рахувати з припущенням
+      8–10 % і позначкою?'
+    interim_uk: 'лінійні виміри з невідомим збільшенням норми — без z (policy: no_z)'
+    keys:
+    - norms/classic.yaml:policy.linear_unknown_magnification
+    tests:
+    - test_norms.py::test_wits_needs_sex_and_has_unknown_magnification
+    - test_norms.py::test_assume_policy_gives_z_range
+  В5:
+    where_uk: план, «Відкриті питання», В
+    question_uk: пороги z для статусів «норма / ↑ / ↓»
+    interim_uk: '|z| ≤ 2 — норма, тимчасово з прикладу лікаря у В1; confirm_by_clinician'
+    keys:
+    - rules/interpretation.yaml:z_status
+    tests:
+    - test_norms.py::test_threshold_is_marked_unconfirmed
+  В6:
+    where_uk: план, «Відкриті питання», В
+    question_uk: 'українські популяційні норми: джерело, n, стать, вік, апарат і збільшення — у якому вигляді?'
+    interim_uk: окремий набір norms/ua_drachevska2022.yaml не заповнено й не за замовчуванням (В1)
+    keys:
+    - norms/ua_drachevska2022.yaml:default
+  В7:
+    where_uk: план, «Відкриті питання», В
+    question_uk: 'E-лінія в дорослих: порівнювати з −2 / −4 мм без z чи є джерело з поправкою на вік?'
+    interim_uk: дорослим — середнє без SD, отже без z; поправка на вік — лише з джерела
+    keys:
+    - norms/classic.yaml:norms.Li_E
+    - norms/classic.yaml:norms.Ls_E
+  В8:
+    where_uk: план, «Відкриті питання», В
+    question_uk: 'FMA і IMPA: у Tweed — мети 25° і 90° та діапазони вибірки, без SD; показувати без z чи взяти SD з іншої
+      вибірки — якої?'
+    interim_uk: мета лікування без SD — без z
+    keys:
+    - norms/classic.yaml:norms.FMA
+    - norms/classic.yaml:norms.IMPA
+    tests:
+    - test_norms.py::test_target_range_and_no_z
+  В9:
+    where_uk: план, «Відкриті питання», В
+    question_uk: 'S–Go / N–Me: норма 62–65 % (Jarabak) чи 59–63 %?'
+    interim_uk: 62–65 % (verify)
+    keys:
+    - norms/classic.yaml:norms.Jarabak_ratio
+  В10:
+    where_uk: план, «Відкриті питання», В
+    question_uk: 'U1–PP: брати норми COGS за статтю (♂ 111°, ♀ 112,5°) замість 112–117° з ТЗ?'
+    interim_uk: COGS за статтю (verify)
+    keys:
+    - norms/classic.yaml:norms.U1_PP
+  Г1:
+    where_uk: план, «Відкриті питання», Г
+    question_uk: структура правил з розділу «Інтерпретація» (клас за ANB + Wits, тип за 4 показниками) — підходить?
+    interim_uk: правила вимкнено; увімкнути — лише з датою рішення лікаря (аудит 17.11, P2-11)
+    keys:
+    - rules/interpretation.yaml:sagittal_class.enabled
+    - rules/interpretation.yaml:vertical_type.enabled
+    tests:
+    - test_config.py::test_clinical_rules_disabled_until_confirmed
+    - test_audit_17_11.py::test_p2_11_the_sagittal_class_is_enabled_only_with_the_decision
+  Г2:
+    where_uk: план, «Відкриті питання», Г
+    question_uk: 'числа для правила L1: IMPA > [X]°, «вузький симфіз» < [X] мм на рівні верхівки L1, товщина кістки з dental-ct
+      < [X] мм'
+    interim_uk: правило вимкнено, чисел немає
+    keys:
+    - rules/interpretation.yaml:incisors.enabled
+    tests:
+    - test_config.py::test_clinical_rules_disabled_until_confirmed
+  Г3:
+    where_uk: план, «Відкриті питання», Г
+    question_uk: межі ANB / Wits для позначки «межі камуфляжу»
+    interim_uk: межі планувальника вимкнено
+    keys:
+    - rules/planner_limits.yaml:rules
+    tests:
+    - test_config.py::test_clinical_rules_disabled_until_confirmed
+  Г4:
+    where_uk: план, «Відкриті питання», Г
+    question_uk: 'що показувати у звіті з першої версії: лише клас і вертикальний тип чи також компенсацію і профіль?'
+    interim_uk: звіту ще немає (крок 6 етапу 2 відкладено аудитом 17.11)
+  Д1:
+    where_uk: план, «Відкриті питання», Д
+    question_uk: 'ISBI 2015: еталон — середнє двох лікарів, як в офіційному челенджі, чи мітки старшого?'
+    interim_uk: середнє двох лікарів (пропозиція плану)
+    keys:
+    - datasets/isbi2015.yaml:reference_labels
+  Д2:
+    where_uk: план, «Відкриті питання», Д
+    question_uk: лист авторам ISBI і PKU про продуктове використання — від кого і в якому варіанті?
+    interim_uk: відповіді в документах пакета немає; ISBI / PKU — у продукт лише після дозволу (30.10, «Ліцензії»)
+  Д3:
+    where_uk: план, «Відкриті питання», Д
+    question_uk: 'Aariz: CC BY дозволяє комерційне використання, але пацієнти погоджувалися «для освіти й досліджень» —
+      показати юристу до тренування продуктової моделі?'
+    interim_uk: у питаннях юристу аудиту 17.11 (умови CL-Detection і Aariz); моделі ще немає
+  Д4:
+    where_uk: план, «Відкриті питання», Д
+    question_uk: CeLDA+ (2950 знімків, 46 точок, некомерційний) — подавати заявку для особистого конвеєра?
+    interim_uk: відповіді в документах пакета немає
+  Е1:
+    where_uk: план, «Відкриті питання», Е
+    question_uk: хто підтверджує точки і під яким кодом записується в журнал?
+    interim_uk: журнал анотатора пише код працівника (Р17); хто саме підтверджує — не вирішено
+    see:
+    - Р17
+  Е2:
+    where_uk: план, «Відкриті питання», Е
+    question_uk: хто розмічатиме навчальні ТРГ клініки і скільки знімків реально?
+    interim_uk: знімків клініки не буде (А2)
+    see:
+    - А2
+  Е3:
+    where_uk: план, «Відкриті питання», Е
+    question_uk: повторна розмітка 10–20 ТРГ для оцінки похибки точок до появи моделі — реально?
+    interim_uk: похибка точок — з розкиду експертів публічних наборів (30.10, «Похибка точок»; етап 3)
+  О1:
+    where_uk: README, «Відкриті питання»
+    question_uk: файл CL-Detection 2023 train-gt.json — для апріорного з даних (колишнє Н1)
+    interim_uk: рівномірне апріорне
+    keys:
+    - geometry.yaml:ar_shift.midpoint_prior
+    see:
+    - Н1
+    - М2
+  Р1:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: збільшення з (0018,1114) за стандартом SID / SOD до опори, а не до серединної площини?
+    interim_uk: клас B з позначкою, звіряти з профілем апарата
+    tests:
+    - test_imageio.py::test_magnification_not_passed_on
+  Р4:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: бік профілю з Patient Orientation, без тегу — лікар?
+    interim_uk: так і є
+    tests:
+    - test_imageio.py::test_profile_from_patient_orientation
+  Р5:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: 'стиснені DICOM (JPEG Lossless і JPEG-LS): декодера немає, ліцензії — перевірити'
+    interim_uk: такі файли не читаються
+  Р6:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: щільність пікселів растру за замовчуванням як джерело відношення кроків?
+    interim_uk: так, за буквою Ж5
+  Р7:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: ID за назвою справи (тека, zip, основа назви файлу) і за PatientID = назва справи таблиці?
+    interim_uk: обидва правила, з помилкою на інший PatientID і позначками
+    tests:
+    - test_deid.py::test_case_name_wins_over_patient_id_but_is_flagged
+  Р8:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: журнал апріорного за знімками чи за пацієнтами?
+    interim_uk: кожен знімок (за О2 «для кожного знімка»)
+    tests:
+    - test_deid.py::test_journal_counts_each_image_of_a_patient
+  Р9:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: стать і вік із заголовка DICOM у заготовці файлу точок?
+    interim_uk: так; інакше — лише з анотатора
+  Р10:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: 'ваш апарат ТРГ: виробник і модель, теги масштабу експорту, M (чи SID і D), площина калібрування, крок
+      рідного кадру, чи SID фіксований, допуск юстування олив'
+    interim_uk: профілів апаратів немає, усе як у кроці 2
+    see:
+    - Р15
+  Р11:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: 'критерій конфлікту g: на типовому знімку чужий файл апарата майже не відрізнити'
+    interim_uk: області не перетинаються; головний захист — ключ апарата
+  Р12:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: ключ апарата для CR і сканів плівки називає зчитувач чи сканер, а не рентгенівський апарат
+    interim_uk: позначка
+  Р16:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: 'дві мітки однієї форми з нахиленою віссю олив: центр подібності хибить на десятки мм — для променя завжди
+      середина центрів?'
+    interim_uk: центр подібності; відповідь з іншої розмови 13.11 — (б), чекає підтвердження (РЛ-6)
+    see:
+    - РЛ-6
+  Р19:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: правило Р18 «мм лише з лінійкою класу A» — лише для фото плівки чи й для скану плівки без NominalScannedPixelSpacing;
+      давній запис лінійки без поділок на плівці — теж не клас A?
+    interim_uk: лише фото з лінійкою поділками
+    see:
+    - Р18
+  Р20:
+    where_uk: docs/stage2.md і README, «Відкриті питання»
+    question_uk: 'клік на сусідню міліметрову поділку: χ² ловить його лише коли 1 мм — багато пікселів; ще перевірка найбільшого
+      залишку однієї поділки?'
+    interim_uk: лише χ²
+    see:
+    - Р18
+  РЛ-4:
+    where_uk: аудит 17.11, розділ 9 (docs/audit_17_11.md)
+    question_uk: чи рахуватиме модуль знімки пацієнтів клініки до етапу 3
+    interim_uk: 'аудит радить ні: import на знімках пацієнтів не запускати до закриття P1 і відповідей юриста'
+  РЛ-5:
+    where_uk: аудит 17.11, розділ 9 (docs/audit_17_11.md)
+    question_uk: золоті випадки (3–5 ТРГ з вимірами з іншої програми) чи лише публічна розмітка
+    interim_uk: золотих випадків немає (А6)
+    see:
+    - А6
+  РЛ-6:
+    where_uk: аудит 17.11, розділ 9 (docs/audit_17_11.md)
+    question_uk: те саме, що Р16
+    interim_uk: центр подібності
+    see:
+    - Р16
+  РЛ-7:
+    where_uk: аудит 17.11, розділ 9 (docs/audit_17_11.md)
+    question_uk: джерело норм SNA 82 ± 3,5, ANB 2 ± 2, SN–GoGn 32 ± 5 («Jacobson 1976» анотацією PubMed не підтверджується)
+    interim_uk: 'варіант (а), тимчасово: verify на SNA, ANB, SN–GoGn і Wits; z і статуси ті самі (P2-03)'
+    keys:
+    - norms/classic.yaml:norms.SNA
+    - norms/classic.yaml:norms.ANB
+    - norms/classic.yaml:norms.SN_GoGn
+    - norms/classic.yaml:norms.Wits
+    tests:
+    - test_audit_17_11.py::test_p2_03_every_number_of_the_shipped_configs_has_a_mark_or_a_source
+    see:
+    - В1
+  РЛ-8:
+    where_uk: аудит 17.11, розділ 9 (docs/audit_17_11.md)
+    question_uk: чи може результат бути без перегляду лікарем (auto_unreviewed) зі статусами норми
+    interim_uk: 'так: статус auto_unreviewed, межі — лише підказка (30.10, «Перевірка лікарем»)'

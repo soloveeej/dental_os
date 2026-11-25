@@ -1958,6 +1958,9 @@ def measure_case(doc: dict, cfg: Config, *, report: str = "mvp", norm_set: str |
             # аудит 17.11, P2-03: σ of the points written into the configuration took part (not --sigma-mm, not the
             # covariance of a point)
             "sigma_mm": "config" in cov_src,
+            # аудит 17.11, P2-09 (огляд P2-03, № 7): the number of draws of the configuration (technical: ТЗ-7 asks
+            # for ≥ 500, not for 1000) took part — the Monte-Carlo ran and no other number was asked for
+            "samples": mc is not None and not samples,
             "rough_scale_for_intervals.u1_rel_sd": rough_used and "U1" in rough_src,
             "rough_scale_for_intervals.sn_rel_sd": rough_used and "S-N" in rough_src,
             "rough_scale_for_intervals.sn_reference.adult": rough_used and "S-N" in rough_src and rough_ref in (

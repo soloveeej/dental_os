@@ -12,6 +12,7 @@ Where the configuration lives (first found wins):
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import os
 from dataclasses import dataclass, field
@@ -41,6 +42,15 @@ DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _REF_KEYS = {"cite", "pmid", "doi", "where", "note_uk"}
 _SOURCE_SKIP = ("version", "unconfirmed", "sources")
+# аудит 17.11, P2-09: the register of the doctor's decisions — every decision with its date, text, config keys and
+# tests, the rows of the table of 30.10 without a number, and the open questions with what acts now
+DECISIONS_FILE = "decisions.yaml"
+DECISION_STATUS = ("in_force", "pending", "info")
+_DECISION_FIELDS = {"date", "title_uk", "status", "summary_uk", "later_uk", "where_uk", "note_uk", "sets", "keys", "tests",
+                    "see"}
+_OPEN_FIELDS = {"where_uk", "question_uk", "interim_uk", "keys", "tests", "see"}
+KEY_REF_RE = re.compile(r"^([a-z0-9_]+(?:/[a-z0-9_]+)*\.yaml):([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)$")
+TEST_REF_RE = re.compile(r"^(test_[a-z0-9_]+\.py)::(test_[A-Za-z0-9_]+)$")
 _KIND_KEYS = {
     "angle3": {"points"},
     "signed_supplement": {"points"},
@@ -148,7 +158,11 @@ class Config:
     hash: str = ""
     versions: dict = field(default_factory=dict)  # version strings of the YAML files
     ar_prior: object | None = None               # М2: ar_prior.ArPrior when ar_shift.midpoint_prior is «data»
-    decisions: dict = field(default_factory=dict)  # аудит 17.11, P2-03: id → {date, summary_uk} (decisions.yaml)
+    norm_files: dict = field(default_factory=dict)  # set name → its file under configs/ (norms/<name>.yaml)
+    decisions: dict = field(default_factory=dict)  # аудит 17.11, P2-03, P2-09: id → decision (decisions.yaml)
+    unnumbered_decisions: list = field(default_factory=list)  # P2-09: rows of the table of 30.10 without a number
+    open_questions: dict = field(default_factory=dict)        # P2-09: id → open question (what acts now)
+    register_version: str | None = None
 
     @property
     def point_codes(self) -> set[str]:
@@ -234,6 +248,9 @@ def _hash_files(root: Path) -> tuple[dict, str]:
         rel = p.relative_to(root).as_posix()
         if rel.split("/", 1)[0] in (PRIORS_DIR, DEVICES_DIR):
             continue                       # огляд М (m6 e): an unused prior file must not change every seed
+        if rel == DECISIONS_FILE:
+            continue                       # аудит 17.11, P2-09: the register is a record (dates, texts, keys, tests)
+            #                                — it changes no number, so its edits change neither the hash nor the seeds
         data = p.read_bytes()
         files[rel] = hashlib.sha256(data).hexdigest()
         h.update(rel.encode() + b"\0" + data + b"\0")
@@ -280,10 +297,11 @@ def load_config(root: str | Path | None = None, check: bool = True) -> Config:
             measurements[mid] = Measurement(mid, name, spec or {})
     if dup:
         raise ConfigError("повторені id вимірів: " + ", ".join(dup))
-    norm_sets = {}
+    norm_sets, norm_files = {}, {}
     for p in sorted((root / "norms").glob("*.yaml")):
         d = _load_yaml(p) or {}
         norm_sets[d.get("set", p.stem)] = d
+        norm_files[d.get("set", p.stem)] = f"norms/{p.name}"
     datasets = {}
     for p in sorted((root / "datasets").glob("*.yaml")):
         d = _load_yaml(p) or {}
@@ -292,7 +310,9 @@ def load_config(root: str | Path | None = None, check: bool = True) -> Config:
     for p in sorted(rules.glob("*.yaml")):
         versions["rules"][p.stem] = (_load_yaml(p) or {}).get("version")
     files, digest = _hash_files(root)
-    dec = root / "decisions.yaml"
+    dec = root / DECISIONS_FILE
+    reg = (_load_yaml(dec) or {}) if dec.is_file() else {}
+    reg = reg if isinstance(reg, dict) else {}          # not a mapping: check_config reports the missing version
     cfg = Config(
         root=root,
         landmarks=lm.get("landmarks") or {},
@@ -308,7 +328,11 @@ def load_config(root: str | Path | None = None, check: bool = True) -> Config:
         files=files,
         hash=digest,
         versions=versions,
-        decisions=((_load_yaml(dec) or {}).get("decisions") or {}) if dec.is_file() else {},
+        norm_files=norm_files,
+        decisions=reg.get("decisions") or {},
+        unnumbered_decisions=reg.get("unnumbered") or [],
+        open_questions=reg.get("open") or {},
+        register_version=reg.get("version"),
     )
     if check:
         problems = check_config(cfg)
@@ -565,6 +589,13 @@ def check_config(cfg: Config) -> list[str]:
                 else:
                     for i, r in enumerate(refs):
                         probs, ok = _check_ref(f"{w}.ref[{i}]", r, cfg.decisions)
+                        key = f"{cfg.norm_files.get(set_name, f'norms/{set_name}.yaml')}:norms.{mid}.entries"
+                        if ok and isinstance(r, dict) and "decision" in r \
+                                and not covers(cfg.decisions[r["decision"]].get("sets"), key):
+                            # аудит 17.11, P2-09: a norm rests on a decision only when the decision named its numbers
+                            probs.append(f"{w}.ref[{i}]: рішення {r['decision']} у реєстрі не встановлює {key} (sets у "
+                                         "configs/decisions.yaml — записи норми, які встановило рішення)")
+                            ok = False
                         problems += probs
                         ref_ok = ref_ok or ok
             if not n.get("verify") and not (n.get("no_z") and n.get("source") is None) and not ref_ok:
@@ -665,7 +696,7 @@ def check_config(cfg: Config) -> list[str]:
     problems += _check_uncertainty_zh(u)
     problems += _check_unconfirmed("uncertainty.yaml", u)
     problems += check_sources("uncertainty.yaml", u, cfg.decisions)
-    problems += _check_decisions(cfg.decisions)
+    problems += _check_decisions(cfg)
 
     # geometry
     g = cfg.geometry
@@ -739,10 +770,14 @@ def _check_ref(where: str, ref, decisions: dict) -> tuple[list[str], bool]:
         out = [f"{where}: зайвий ключ {k!r} (рішення — decision і note_uk)" for k in ref if k not in ("decision",
                                                                                                     "note_uk")]
         did = ref["decision"]
-        if not (isinstance(did, str) and DECISION_ID_RE.match(did)):
+        if not (isinstance(did, str) and DECISION_ID_RE.fullmatch(did)):
             out.append(f"{where}: decision — ідентифікатор рішення лікаря (А1, З1, Н5, РЛ-1 …), маємо {did!r}")
         elif did not in decisions:
             out.append(f"{where}: рішення {did} немає в configs/decisions.yaml")
+        elif isinstance(decisions[did], dict) and decisions[did].get("status") != "in_force":
+            # аудит 17.11, P2-09: a number rests only on a decision in force (not on a pending one or a note)
+            out.append(f"{where}: рішення {did} не чинне (status: {decisions[did].get('status')}) — число на ньому "
+                       "не тримається")
         return out, not out
     out = [f"{where}: зайвий ключ {k!r}" for k in ref if k not in _REF_KEYS]
     if not (isinstance(ref.get("cite"), str) and ref["cite"].strip()):
@@ -750,7 +785,7 @@ def _check_ref(where: str, ref, decisions: dict) -> tuple[list[str], bool]:
     pmid, doi, loc = ref.get("pmid"), ref.get("doi"), ref.get("where")
     if pmid is not None and not (isinstance(pmid, int) and not isinstance(pmid, bool) and pmid > 0):
         out.append(f"{where}: pmid — ціле число (PubMed), маємо {pmid!r}")
-    if doi is not None and not (isinstance(doi, str) and DOI_RE.match(doi)):
+    if doi is not None and not (isinstance(doi, str) and DOI_RE.fullmatch(doi)):
         out.append(f"{where}: doi — 10.xxxx/…, маємо {doi!r}")
     if loc is not None and not (isinstance(loc, str) and loc.strip()):
         out.append(f"{where}: where — сторінка, таблиця чи «анотація»; null — число в статті не знайдено")
@@ -774,7 +809,14 @@ def check_sources(where: str, d: dict, decisions: dict) -> list[str]:
         if not refs:
             out.append(f"{where}: sources.{k} — порожній список")
         for i, r in enumerate(refs):
-            probs, ok = _check_ref(f"{where}: sources.{k}" + (f"[{i}]" if isinstance(v, list) else ""), r, decisions)
+            w_ = f"{where}: sources.{k}" + (f"[{i}]" if isinstance(v, list) else "")
+            probs, ok = _check_ref(w_, r, decisions)
+            if ok and "decision" in r and not covers(decisions[r["decision"]].get("sets"), f"{where}:{k}"):
+                # аудит 17.11, P2-09: a number rests on a decision only when the register says the decision set it
+                # (sets: the key and the value, which check-config compares with the configuration)
+                probs.append(f"{w_}: рішення {r['decision']} у реєстрі не встановлює {where}:{k} (sets у "
+                             "configs/decisions.yaml — цей ключ чи ключ вище і значення)")
+                ok = False
             out += probs
             if ok:
                 counted.add(k)
@@ -787,20 +829,204 @@ def check_sources(where: str, d: dict, decisions: dict) -> list[str]:
     return out
 
 
-def _check_decisions(decisions: dict) -> list[str]:
+def covers(keys, key: str) -> bool:
+    """Аудит 17.11, P2-09: whether a list of «file:dotted.key» entries holds ``key`` or a key above it."""
+    return any(isinstance(k, str) and (k == key or key.startswith(k + ".")) for k in (keys or []))
+
+
+def _nonempty(v) -> bool:
+    return isinstance(v, str) and bool(v.strip())
+
+
+def is_date(v) -> bool:
+    """A calendar date: «РРРР-ММ-ДД» (an existing day, nothing after it) or a YAML date written without quotes."""
+    if isinstance(v, datetime.date) and not isinstance(v, datetime.datetime):
+        return True
+    if not (isinstance(v, str) and DATE_RE.fullmatch(v)):
+        return False
+    try:
+        datetime.date.fromisoformat(v)
+    except ValueError:
+        return False
+    return True
+
+
+def _same(a, b) -> bool:
+    """Equal values of a config (1 and 1.0 alike; None, lists and mappings compared through)."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return float(a) == float(b)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return set(a) == set(b) and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    return a == b
+
+
+def follow_register(root: str | Path, rel: str) -> list[str]:
+    """Аудит 17.11, P2-09: in a COPY of the configuration whose file ``rel`` was changed on purpose — a comparison
+    variant of the coverage, a test of behaviour — the values that decisions of the copy's register set follow the file,
+    as a new decision would.  The shipped register is never edited this way.  Returns the keys that followed."""
+    root = Path(root)
+    reg_p = root / DECISIONS_FILE
+    if rel == DECISIONS_FILE or not reg_p.is_file() or not (root / rel).is_file():
+        return []
+    reg, doc, changed = _load_yaml(reg_p) or {}, _load_yaml(root / rel), []
+    for d in [*((reg.get("decisions") or {}).values()), *(reg.get("unnumbered") or [])]:
+        sets = d.get("sets") if isinstance(d, dict) else None
+        for ref in list(sets or {}):
+            f, _, key = str(ref).partition(":")
+            v = config_path(doc, key) if f == rel else _MISSING
+            if v is not _MISSING and not _same(v, sets[ref]):
+                sets[ref] = v
+                changed.append(ref)
+    if changed:
+        reg_p.write_text(yaml.safe_dump(reg, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return changed
+
+
+def _config_doc(root: Path, f: str, docs: dict):
+    if f not in docs:
+        p = root / f
+        docs[f] = _load_yaml(p) if p.is_file() and f != DECISIONS_FILE else _MISSING
+    return docs[f]
+
+
+def _check_refs_of(w: str, d: dict, root: Path, docs: dict, ids: set) -> list[str]:
+    """sets (a key of a config file and the value the decision set, compared with the file), keys (each a key of a
+    config file), tests («file::test» — their being there is checked by the package's test) and see (ids of the
+    register) of one entry of the register."""
     out = []
-    for did, d in (decisions or {}).items():
-        w = f"decisions.yaml: {did}"
-        if not (isinstance(did, str) and DECISION_ID_RE.match(did)):
-            out.append(f"{w} — ідентифікатор рішення лікаря (А1, З1, Н5, РЛ-1 …)")
-        if not isinstance(d, dict):
-            out.append(f"{w} — {{date, summary_uk}}")
+    sets = d.get("sets")
+    if sets is not None:
+        if not isinstance(sets, dict) or not sets:
+            out.append(f"{w}: sets — «файл.yaml:ключ» → значення, яке встановило рішення")
+        else:
+            for ref, want in sets.items():
+                m = KEY_REF_RE.fullmatch(ref) if isinstance(ref, str) else None
+                if m is None:
+                    out.append(f"{w}: sets — «файл.yaml:ключ.через.крапку» у configs/, маємо {ref!r}")
+                    continue
+                doc = _config_doc(root, m.group(1), docs)
+                have = _MISSING if doc is _MISSING else config_path(doc, m.group(2))
+                if doc is _MISSING:
+                    out.append(f"{w}: sets — файлу configs/{m.group(1)} немає")
+                elif have is _MISSING:
+                    out.append(f"{w}: sets — у configs/{m.group(1)} немає ключа {m.group(2)}")
+                elif not _same(have, want):
+                    out.append(f"{w}: {ref} = {have!r} у конфігурації, а рішення встановило {want!r} — змінити число "
+                               "можна лише новим рішенням лікаря (аудит 17.11, P2-09)")
+    for name, rx in (("keys", KEY_REF_RE), ("tests", TEST_REF_RE)):
+        v = d.get(name)
+        if v is None:
             continue
-        if not (isinstance(d.get("date"), str) and DATE_RE.match(d["date"])):
-            out.append(f"{w}: date — РРРР-ММ-ДД, коли рішення прийнято")
-        if not (isinstance(d.get("summary_uk"), str) and d["summary_uk"].strip()):
-            out.append(f"{w}: summary_uk — що рішення каже про ці числа")
-        out += [f"{w}: зайвий ключ {k!r}" for k in d if k not in ("date", "summary_uk")]
+        if not isinstance(v, list) or not v:
+            out.append(f"{w}: {name} — непорожній список")
+            continue
+        for ref in v:
+            m = rx.fullmatch(ref) if isinstance(ref, str) else None
+            if m is None:
+                out.append(f"{w}: {name} — " + ("«файл.yaml:ключ.через.крапку» у configs/" if name == "keys" else
+                                                "«test_файл.py::test_назва» у tests/") + f", маємо {ref!r}")
+                continue
+            if name == "keys":
+                f, key = m.group(1), m.group(2)
+                doc = _config_doc(root, f, docs)
+                if doc is _MISSING:
+                    out.append(f"{w}: keys — файлу configs/{f} немає")
+                elif config_path(doc, key) is _MISSING:
+                    out.append(f"{w}: keys — у configs/{f} немає ключа {key}")
+    see = d.get("see")
+    if see is not None:
+        if not isinstance(see, list) or not see:
+            out.append(f"{w}: see — непорожній список ідентифікаторів")
+        else:
+            out += [f"{w}: see — {s!r} немає в реєстрі" for s in see if s not in ids]
+    return out
+
+
+def _check_decision_entry(w: str, d, root: Path, docs: dict, ids: set, extra=()) -> list[str]:
+    if not isinstance(d, dict):
+        return [f"{w} — {{date, status, summary_uk, keys / tests …}}"]
+    out = []
+    if not is_date(d.get("date")):
+        out.append(f"{w}: date — РРРР-ММ-ДД, коли рішення прийнято")
+    if not _nonempty(d.get("summary_uk")):
+        out.append(f"{w}: summary_uk — що каже рішення")
+    st = d.get("status")
+    if st not in DECISION_STATUS:
+        out.append(f"{w}: status — {' / '.join(DECISION_STATUS)}, маємо {st!r}")
+    elif st == "in_force" and not (d.get("sets") or d.get("keys") or d.get("tests")):
+        out.append(f"{w}: чинне рішення — значення (sets), ключ конфігурації (keys) чи тест (tests), де його видно "
+                   "(аудит 17.11, P2-09)")
+    elif st == "pending" and not _nonempty(d.get("where_uk")):
+        out.append(f"{w}: рішення ще не зроблено — where_uk: де і коли")
+    elif st == "info" and not _nonempty(d.get("note_uk")):
+        out.append(f"{w}: рішення без числа й поведінки коду — note_uk: чому")
+    for k in ("title_uk", "later_uk", "where_uk", "note_uk"):
+        if k in d and not _nonempty(d[k]):
+            out.append(f"{w}: {k} — непорожній текст")
+    out += [f"{w}: зайвий ключ {k!r}" for k in d if k not in _DECISION_FIELDS | set(extra)]
+    return out + _check_refs_of(w, d, root, docs, ids)
+
+
+def _check_decisions(cfg) -> list[str]:
+    """Аудит 17.11, P2-03 і P2-09: the register of decisions — ids, dates, texts, the status and where each decision is
+    seen (config keys, tests); rows without a number; open questions with what acts now."""
+    if not (cfg.root / DECISIONS_FILE).is_file():
+        return []
+    out, docs = [], {}
+    w0 = DECISIONS_FILE
+    if not _nonempty(cfg.register_version):
+        out.append(f"{w0}: version — рядок")
+    dec, opn, unn = cfg.decisions, cfg.open_questions, cfg.unnumbered_decisions
+    for name, v, typ in (("decisions", dec, dict), ("open", opn, dict), ("unnumbered", unn, list)):
+        if not isinstance(v, typ):
+            out.append(f"{w0}: {name} — " + ("ідентифікатор → запис" if typ is dict else "список рядків"))
+    dec = dec if isinstance(dec, dict) else {}
+    opn = opn if isinstance(opn, dict) else {}
+    unn = unn if isinstance(unn, list) else []
+    ids = set(dec) | set(opn)
+    for did, d in dec.items():
+        w = f"{w0}: {did}"
+        if not (isinstance(did, str) and DECISION_ID_RE.fullmatch(did)):
+            out.append(f"{w} — ідентифікатор рішення лікаря (А1, З1, Н5, РЛ-1 …)")
+        out += _check_decision_entry(w, d, cfg.root, docs, ids)
+    titles = []
+    for i, d in enumerate(unn):
+        t = d.get("title_uk") if isinstance(d, dict) else None
+        w = f"{w0}: unnumbered[{i}]" + (f" «{t}»" if _nonempty(t) else "")
+        if not _nonempty(t):
+            out.append(f"{w}: title_uk — назва рядка таблиці (номера в плані немає)")
+        elif t in titles:
+            out.append(f"{w}: title_uk — повторено")
+        titles.append(t)
+        out += _check_decision_entry(w, d, cfg.root, docs, ids)
+    for qid, q in opn.items():
+        w = f"{w0}: open.{qid}"
+        if not (isinstance(qid, str) and DECISION_ID_RE.fullmatch(qid)):
+            out.append(f"{w} — ідентифікатор питання з плану (Б3, В4, Р10, РЛ-7 …)")
+        if qid in dec:
+            out.append(f"{w} — питання вирішено (є в decisions): прибрати з open")
+        if not isinstance(q, dict):
+            out.append(f"{w} — {{where_uk, question_uk, interim_uk}}")
+            continue
+        for k in ("where_uk", "question_uk", "interim_uk"):
+            if not _nonempty(q.get(k)):
+                out.append(f"{w}: {k} — " + {"where_uk": "де поставлено", "question_uk": "питання",
+                                             "interim_uk": "що діє зараз, до рішення"}[k])
+        out += [f"{w}: зайвий ключ {k!r}" for k in q if k not in _OPEN_FIELDS]
+        out += _check_refs_of(w, q, cfg.root, docs, ids)
+    # an open question of a measure is a question of the register, not a decision
+    for mid, m in cfg.measurements.items():
+        q = m.spec.get("open_question")
+        if isinstance(q, str) and q:
+            if q in dec:
+                out.append(f"{m.analysis}.{mid}: open_question {q} — питання вирішено (configs/decisions.yaml): "
+                           "прибрати open_question і verify або записати, що лишається")
+            elif q not in opn:
+                out.append(f"{m.analysis}.{mid}: open_question {q} — немає в open configs/decisions.yaml")
     return out
 
 
@@ -1122,7 +1348,7 @@ def _check_rules(cfg) -> list[str]:
     elif sc.get("enabled"):
         # аудит 17.11, P2-11: the code can evaluate the rule, but its structure and numbers are the doctor's (Г1) —
         # enabled only with the date of his decision (and, if named, its id in the register)
-        if not (isinstance(sc.get("decided"), str) and DATE_RE.match(sc["decided"])):
+        if not is_date(sc.get("decided")):
             out.append("rules/interpretation.yaml: sagittal_class — enabled: true лише з рішенням лікаря: decided: "
                        "РРРР-ММ-ДД, дата рішення про структуру й числа правила (Г1; аудит 17.11, P2-11)")
         did = sc.get("decision")

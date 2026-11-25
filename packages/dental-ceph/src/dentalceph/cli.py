@@ -291,7 +291,7 @@ def _variant_cfg(root: Path, edits, tmp: Path, extra: dict | None = None):
 
     import yaml
 
-    from .config import load_config
+    from .config import follow_register, load_config
 
     dst = tmp / "configs"
     shutil.copytree(root, dst)
@@ -306,6 +306,9 @@ def _variant_cfg(root: Path, edits, tmp: Path, extra: dict | None = None):
             cur = cur[k]
         cur[path[-1]] = value
         f.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        # аудит 17.11, P2-09: a comparison variant changes decided numbers on purpose (the former bands of З1 …) — the
+        # register of the copy follows, as a new decision would; the shipped register stays as it is
+        follow_register(dst, rel)
     return load_config(dst)
 
 
@@ -986,7 +989,7 @@ def main(argv=None) -> int:
     p.add_argument("--json", default=None, help="записати підсумок у файл")
     p.set_defaults(func=cmd_prior_journal)
 
-    p = sub.add_parser("docs", help="docs/landmarks.md і docs/measurements.md з конфігурації")
+    p = sub.add_parser("docs", help="docs/landmarks.md, docs/measurements.md і docs/decisions.md з конфігурації")
     p.add_argument("--out", default="docs")
     p.set_defaults(func=cmd_docs)
 

@@ -1,8 +1,9 @@
-"""Generate docs/landmarks.md and docs/measurements.md from the configuration (so the docs never
+"""Generate docs/landmarks.md, docs/measurements.md and docs/decisions.md from the configuration (so the docs never
 drift from what the code actually uses).  A test checks that the committed docs are up to date."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 GROUP_UK = {"skeletal": "кісткова", "dental": "зубна", "soft_tissue": "м'які тканини"}
@@ -170,11 +171,97 @@ def readme_with_sensitivity(cfg, text: str) -> str:
     return text[:i] + sensitivity_block(cfg) + text[j:]
 
 
+STATUS_UK = {"in_force": "діє", "pending": "ще не зроблено", "info": "без числа й коду"}
+# аудит 17.11, P2-09: the series of the plan, in the order they were decided (the ids of each series are listed in the
+# order of the register)
+SERIES = (("ТЗ-", "ТЗ модуля"), ("А", "Рішення 30.10 — таблиця плану"), ("Б", None), ("В", None),
+          ("Ж", "Серія Ж"), ("З", "Серія З"), ("И", "Серія И"), ("І", "Серія І"), ("К", "Серія К"), ("Л", "Серія Л"),
+          ("М", "Серія М"), ("Н", "Серія Н"), ("О", "Серія О"), ("П", "Серія П"), ("Р", "Етап 2 — серія Р"),
+          ("РЛ-", "Аудит 17.11 — РЛ"))
+
+
+def _series(did: str) -> str:
+    if did.startswith("РЛ-"):
+        return "РЛ-"
+    for prefix, title in SERIES:
+        if did.startswith(prefix):
+            return prefix if title else "А"
+    return "?"
+
+
+def _code_list(items) -> str:
+    return "<br>".join(f"`{_esc(x)}`" for x in items)
+
+
+def _where_seen(d: dict) -> str:
+    sets = [f"`{_esc(k)}` = {_esc(json.dumps(v, ensure_ascii=False))}" for k, v in (d.get("sets") or {}).items()]
+    return "<br>".join(sets + [f"`{_esc(k)}`" for k in d.get("keys") or []])
+
+
+def _decision_text(d: dict) -> str:
+    out = _esc(d["summary_uk"])
+    for k, label in (("later_uk", "згодом"), ("where_uk", "де і коли"), ("note_uk", "примітка")):
+        if d.get(k):
+            out += f"<br>*{label}:* {_esc(d[k])}"
+    if d.get("see"):
+        out += "<br>*див.:* " + ", ".join(_esc(s) for s in d["see"])
+    return out
+
+
+def decisions_md(cfg) -> str:
+    """Аудит 17.11, P2-09: docs/decisions.md — every decision of the doctor (id, date, text, where it is seen in the
+    configuration, the tests), the rows of 30.10 without a number and the open questions, from configs/decisions.yaml."""
+    dec, unn, opn = cfg.decisions, cfg.unnumbered_decisions, cfg.open_questions
+    n_st = {s: sum(1 for d in list(dec.values()) + list(unn) if d.get("status") == s) for s in STATUS_UK}
+    out = ["# Рішення лікаря", "",
+           "Згенеровано з `configs/decisions.yaml` командою `dentalceph docs` — не редагувати вручну (аудит 17.11, "
+           "P2-09). Повний текст рішень — у плані розробки й у нотатці Проєкту `claude/ceph-analysis.md`; тут — "
+           "що кожне рішення каже, де його видно в конфігурації й якими тестами перевірено.", "",
+           f"Рішень з ідентифікатором — {len(dec)}, рядків таблиці 30.10 без номера — {len(unn)}: діє {n_st['in_force']}, "
+           f"ще не зроблено {n_st['pending']}, без числа й коду {n_st['info']}. Відкритих питань — {len(opn)}.", "",
+           "«Значення й ключі»: `файл:ключ` = значення — число, яке встановило рішення (check-config звіряє його з "
+           "конфігурацією, і лише на таке рішення може спиратися число в `sources`); `файл:ключ` — де рішення діє. "
+           "Тест — `файл::назва` у `tests/`. Тест пакета перевіряє, що кожне чинне рішення має значення, ключ або тест, "
+           "що кожен названий тест є, і що кожен ідентифікатор рішення чи питання з конфігурації, коду й тестів є тут.",
+           ""]
+    head = ["| ID | Дата | Стан | Рішення | Значення й ключі | Тести |", "| --- | --- | --- | --- | --- | --- |"]
+    groups: dict = {}
+    for did, d in dec.items():
+        groups.setdefault(_series(did), []).append((did, d))
+    for prefix, title in SERIES:
+        if not title or prefix not in groups:
+            continue
+        rows = groups.pop(prefix)
+        out += [f"## {title}", ""] + head
+        for did, d in rows:
+            name = f"{did}. {d['title_uk']}" if d.get("title_uk") else did
+            out.append(f"| {_esc(name)} | {d['date']} | {STATUS_UK.get(d.get('status'), '?')} | {_decision_text(d)} | "
+                       f"{_where_seen(d)} | {_code_list(d.get('tests') or [])} |")
+        if prefix == "А" and unn:
+            out += ["", "Рядки таблиці 30.10 без номера в плані:", "",
+                    "| Рядок | Дата | Стан | Рішення | Значення й ключі | Тести |", "| --- | --- | --- | --- | --- | --- |"]
+            for d in unn:
+                out.append(f"| {_esc(d['title_uk'])} | {d['date']} | {STATUS_UK.get(d.get('status'), '?')} | "
+                           f"{_decision_text(d)} | {_where_seen(d)} | {_code_list(d.get('tests') or [])} |")
+        out.append("")
+    out += ["## Відкриті питання", "",
+            "Питання без рішення лікаря: де поставлено, що діє зараз і де це видно. Вимір з `open_question` у "
+            "конфігурації називає питання звідси; вирішене питання переходить у рішення.", "",
+            "| ID | Де поставлено | Питання | Що діє зараз | Ключі | Тести |", "| --- | --- | --- | --- | --- | --- |"]
+    for qid, q in opn.items():
+        interim = _esc(q["interim_uk"]) + ("<br>*див.:* " + ", ".join(_esc(s) for s in q["see"]) if q.get("see") else "")
+        out.append(f"| {_esc(qid)} | {_esc(q['where_uk'])} | {_esc(q['question_uk'])} | {interim} | "
+                   f"{_code_list(q.get('keys') or [])} | {_code_list(q.get('tests') or [])} |")
+    out.append("")
+    return "\n".join(out)
+
+
 def write_docs(cfg, out_dir: str | Path) -> list[Path]:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
-    for name, text in (("landmarks.md", landmarks_md(cfg)), ("measurements.md", measurements_md(cfg))):
+    for name, text in (("landmarks.md", landmarks_md(cfg)), ("measurements.md", measurements_md(cfg)),
+                       ("decisions.md", decisions_md(cfg))):
         p = out_dir / name
         p.write_text(text, encoding="utf-8")
         paths.append(p)

@@ -98,7 +98,11 @@ def typical_doc(typical):
 
 @pytest.fixture
 def config_copy(tmp_path):
-    """A writable copy of configs/; edit(path, fn) changes one YAML file in place."""
+    """A writable copy of configs/; edit(path, fn) changes one YAML file in place.  Numbers that a decision of the
+    register set (configs/decisions.yaml, sets) follow into the copy's register, as a new decision would (аудит 17.11,
+    P2-09) — unless follow=False: the tests of the register check the mismatch itself."""
+    from dentalceph.config import follow_register
+
     dst = tmp_path / "configs"
     shutil.copytree(CONFIGS, dst)
 
@@ -106,11 +110,13 @@ def config_copy(tmp_path):
         root = dst
 
         @staticmethod
-        def edit(rel, fn):
+        def edit(rel, fn, follow=True):
             p = dst / rel
             d = yaml.safe_load(p.read_text(encoding="utf-8"))
             fn(d)
             p.write_text(yaml.safe_dump(d, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            if follow:
+                follow_register(dst, rel)
 
     return C
 

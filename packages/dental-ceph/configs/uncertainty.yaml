@@ -2,8 +2,8 @@
 # і Aariz (нижня межа). Поки числа не пораховані на етапі 3, sigma_mm = null → інтервали не рахуються
 # (у JSON позначка uncertainty_not_estimated). Для дослідів CLI має --sigma-mm. Числа σ тут — лише з source: звідки
 # вони (набір і розрахунок етапу 3 чи інше; аудит 17.11, P2-11).
-version: "1.7"
-samples: 1000
+version: "1.8"
+samples: 1000          # технічне (ТЗ-7 — ≥ 500): хвіст 2,5 % відомий до ≈ ±0,5 %, з 500 — ±0,7 % (verify)
 min_samples: 500
 sigma_mm:
   default: null
@@ -73,13 +73,14 @@ unconfirmed:
   rough_scale_for_intervals.sn_rel_sd: verify   # З5: «~6–8 %» — середина; джерела немає
   rough_scale_for_intervals.sn_reference.adult: verify   # Jarabak: видання й сторінку не звірено
   rough_scale_for_intervals.sn_reference.child: verify   # «Колумбія, Veraviewepocs 2D»: статті не названо
+  # Аудит 17.11, P2-09 (огляд P2-03, № 7): ТЗ-7 вимагає ≥ 500 вибірок, 1000 — моє технічне значення, а не рішення
+  samples: verify
   # Аудит 17.11, P2-03: σ точок, вписані в конфігурацію (не --sigma-mm і не з точкою), — до етапу 3 не з розкиду
   # експертів; null — не задано
   sigma_mm: verify
 
 # Аудит 17.11, P2-03: звідки кожне число без запису в unconfirmed (див. geometry.yaml, sources).
 sources:
-  samples: {decision: ТЗ-7, note_uk: "1000 — понад мінімум ТЗ (500): технічне, хвіст 2,5 % відомий до ≈ ±0,5 %"}
   min_samples: {decision: Л4}
   doubling_residual_sigma_factor: {decision: З1}
   rough_scale_for_intervals.disagreement_flag: {decision: З5}

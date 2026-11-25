@@ -1158,7 +1158,7 @@ def test_p2_03_every_number_of_the_shipped_configs_has_a_mark_or_a_source(cfg):
 @pytest.mark.parametrize("rel, edit, needle", [
     # a number of a decision loses its source
     ("geometry.yaml", lambda g: g["sources"].pop("rotation_flags_deg"), "rotation_flags_deg.possible — число без джерела"),
-    ("uncertainty.yaml", lambda u: u["sources"].pop("samples"), "uncertainty.yaml: samples — число без джерела"),
+    ("uncertainty.yaml", lambda u: u["sources"].pop("min_samples"), "uncertainty.yaml: min_samples — число без джерела"),
     # a new number, neither marked nor with a source
     ("geometry.yaml", lambda g: g["ar_shift"].update(new_threshold_mm=0.3), "ar_shift.new_threshold_mm — число без джерела"),
     # a decision the register does not have; not an id
@@ -1194,8 +1194,9 @@ def test_p2_03_check_config_requires_a_source_for_every_number(config_copy, rel,
 
 
 def test_p2_03_a_mark_a_decision_or_an_article_with_its_place_is_enough(config_copy, capsys):
-    """Нове число приймається з будь-яким із трьох: запис у unconfirmed, рішення з реєстру, стаття з PMID і місцем;
-    запис для ключа діє на вкладені числа.  CLI check-config називає число без джерела."""
+    """Нове число приймається з будь-яким із трьох: запис у unconfirmed, рішення з реєстру, яке його встановило (sets,
+    P2-09), стаття з PMID і місцем; запис для ключа діє на вкладені числа.  CLI check-config називає число без
+    джерела."""
     from dentalceph.config import check_config, load_config
 
     def problems():
@@ -1215,6 +1216,10 @@ def test_p2_03_a_mark_a_decision_or_an_article_with_its_place_is_enough(config_c
     assert problems() == []
     config_copy.edit("geometry.yaml", lambda g: (g["unconfirmed"].pop("ar_shift.new_rule"),
                                                  g["sources"].update({"ar_shift.new_rule": {"decision": "Н5"}})))
+    assert [p_ for p_ in problems() if "new_rule" in p_][0].startswith(       # P2-09: Н5 did not set these numbers
+        "geometry.yaml: sources.ar_shift.new_rule: рішення Н5 у реєстрі не встановлює geometry.yaml:ar_shift.new_rule")
+    config_copy.edit("decisions.yaml", lambda d: d["decisions"]["Н5"]["sets"].update(
+        {"geometry.yaml:ar_shift.new_rule": {"a_mm": 0.3, "b": [1, 2]}}))   # … a decision that sets them is enough
     assert problems() == []
     config_copy.edit("geometry.yaml", lambda g: g["sources"].update({"ar_shift.new_rule": [
         {"cite": "Y 2001", "pmid": 11605875, "where": None},                    # named, the number not found in it …
@@ -1229,13 +1234,14 @@ def test_p2_03_a_mark_a_decision_or_an_article_with_its_place_is_enough(config_c
     ([{"cite": "Jacobson A. 1976", "pmid": 1066054, "where": None}], False),        # named, the norm not found in it
     ([{"cite": "Jacobson A. 1976", "pmid": 1066054, "where": "с. 181, табл. 1"}], True),
     ([{"cite": "Jacobson A. 1976", "doi": "10.1016/s0002-9416(76)90318-3", "where": "с. 181"}], True),
-    ([{"decision": "А1"}], True),                                                  # a decision of the register
+    ([{"decision": "А1"}], False),                     # a decision of the register that did not set this norm (P2-09)
+    ([{"decision": "В1"}], True),                      # the decision that set it (sets: norms.SNA.entries)
     ([{"decision": "Я7"}], False),
     ([], False),
 ])
 def test_p2_03_a_norm_without_verify_names_its_source(config_copy, ref, ok):
-    """Норма без verify — лише зі статтею (PMID чи DOI і місце в ній) чи з рішенням з реєстру; довідка без джерела
-    (no_z, source: null) — як і досі, без ref."""
+    """Норма без verify — лише зі статтею (PMID чи DOI і місце в ній) чи з рішенням з реєстру, яке встановило її записи
+    (sets, P2-09); довідка без джерела (no_z, source: null) — як і досі, без ref."""
     from dentalceph.config import check_config, load_config
 
     def fn(d):
@@ -1357,3 +1363,198 @@ def test_p2_07_every_test_the_register_names_exists():
     text = " ".join(c_[0] for _, c_ in rows).lower()
     for word in ("бік профілю", "масштаб", "одним видимим контуром", "норма", "вшитий текст"):
         assert word in text, word
+
+
+# ---------------------------------------------------------------------------------------------------- P2-09
+# Простежуваності бракувало артефактів: рішення А1…Р20 розкидано по прозі чотирьох документів, звітів незалежних
+# оглядів і списків мутацій не було — заяву «на кожну знахідку є тест» не можна перевірити.  Критерій приймання:
+# «файли існують; тест перевіряє, що кожне рішення має ключ або тест».
+
+PKG_DIR = Path(__file__).resolve().parents[1]
+REVIEWS = PKG_DIR / "docs" / "reviews"
+# an id of a decision or a question in a text (the series of the plan and of the audit; Ю- and РГ- — the questions to
+# the lawyer and the regulator — are not the doctor's and stay in docs/audit_17_11.md)
+ID_IN_TEXT = re.compile(r"(?<![А-ЯҐЄІЇа-яґєії0-9\-\w])((?:РЛ-|ТЗ-|[АБВГДЕЖЗИІКЛМНОПР])\d{1,2})(?![0-9А-ЯҐЄІЇа-яґєії])")
+FAKE_IDS = {"Б98", "Б99", "Г99"}         # written on purpose by the tests of the register: ids the register does not have
+
+
+def _test_functions():
+    import ast
+
+    return {f_.name: [n_.name for n_ in ast.parse(f_.read_text(encoding="utf-8")).body
+                      if isinstance(n_, ast.FunctionDef)]
+            for f_ in (PKG_DIR / "tests").glob("test_*.py")}
+
+
+def test_p2_09_every_decision_has_a_key_or_a_test(cfg):
+    """Критерій приймання: кожне чинне рішення має значення (sets), ключ конфігурації (keys) чи тест (tests); кожен
+    названий тест є — рівно одна функція з цією назвою в названому файлі; ключі й значення збігаються з конфігурацією
+    (check-config); рішення, якого ще не зроблено, каже де й коли, а без числа й коду — чому.  У реєстрі — усі серії
+    плану, рядки таблиці 30.10 без номера й відкриті питання з тим, що діє зараз."""
+    from dentalceph.config import check_config
+
+    assert check_config(cfg) == []
+    funcs = _test_functions()
+    entries = [*cfg.decisions.items(), *((d_["title_uk"], d_) for d_ in cfg.unnumbered_decisions),
+               *cfg.open_questions.items()]
+    named = 0
+    for name, d_ in entries:
+        if d_.get("status") == "in_force":
+            assert d_.get("sets") or d_.get("keys") or d_.get("tests"), name
+        if d_.get("status") == "pending":
+            assert d_["where_uk"].strip(), name
+        if d_.get("status") == "info":
+            assert d_["note_uk"].strip(), name
+        for t_ in d_.get("tests") or []:
+            f_, n_ = t_.split("::")
+            assert funcs.get(f_, []).count(n_) == 1, (name, t_)
+            named += 1
+    assert named >= 240
+    plan = ["ТЗ-7", "А1", "А2", "А4", "А6", "Б1", "Б2", "Б6", "Б9", "Б10", "В1",
+            *(f"{s_}{i_}" for s_, n_ in (("Ж", 5), ("З", 8), ("И", 5), ("І", 5), ("К", 5), ("Л", 6), ("М", 4), ("Н", 6))
+              for i_ in range(1, n_ + 1)),
+            "О2", "О3", "П1", "П2", "Р2", "Р3", "Р13", "Р14", "Р15", "Р17", "Р18", "РЛ-1", "РЛ-2", "РЛ-3"]
+    assert list(cfg.decisions) == plan
+    assert [d_["title_uk"] for d_ in cfg.unnumbered_decisions] == ["Ліцензії", "Точки без розмітки",
+                                                                   "Перевірка лікарем", "Похибка точок", "Метрика"]
+    assert {i_ for i_, d_ in cfg.decisions.items() if d_["status"] != "in_force"} == {"Б9", "Н1"}
+    for q_ in ("А3", "Б3", "Б12", "В2", "В10", "Г1", "Д1", "Е3", "О1", "Р1", "Р10", "Р16", "Р20", "РЛ-4", "РЛ-7",
+               "РЛ-8"):
+        assert cfg.open_questions[q_]["interim_uk"].strip(), q_
+    assert not set(cfg.open_questions) & set(cfg.decisions)
+
+
+def test_p2_09_every_id_the_configs_the_code_and_the_tests_name_is_in_the_register(cfg):
+    """Кожен ідентифікатор рішення чи питання, який називають конфігурації (і коментарі в них), код і тести пакета, є в
+    реєстрі — рішенням чи відкритим питанням; винятки — ідентифікатори, які тести реєстру пишуть навмисно."""
+    known = set(cfg.decisions) | set(cfg.open_questions)
+    missing, seen = {}, set()
+    for root, pats in ((PKG_DIR / "configs", ("**/*.yaml",)),
+                       (PKG_DIR / "src" / "dentalceph", ("**/*.py", "**/*.js", "**/*.html", "**/*.css")),
+                       (PKG_DIR / "tests", ("*.py",))):
+        for pat in pats:
+            for f_ in root.glob(pat):
+                for m_ in ID_IN_TEXT.finditer(f_.read_text(encoding="utf-8")):
+                    seen.add(m_.group(1))
+                    if m_.group(1) not in known | FAKE_IDS:
+                        missing.setdefault(m_.group(1), set()).add(f_.name)
+    assert missing == {}
+    assert len(seen & set(cfg.decisions)) >= 60 and {"Б3", "Б12", "В4", "Г1", "Д1", "Р1", "РЛ-7"} <= seen
+
+
+@pytest.mark.parametrize("rel, edit, needle", [
+    # where a decision is seen: a value, a key or a test — none
+    ("decisions.yaml", lambda d: [d["decisions"]["И3"].pop(k_) for k_ in ("tests",)],
+     "decisions.yaml: И3: чинне рішення — значення (sets), ключ конфігурації (keys) чи тест (tests)"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(keys=["geometry.yaml:no_such_key"]),
+     "decisions.yaml: Б2: keys — у configs/geometry.yaml немає ключа no_such_key"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(keys=["nofile.yaml:a"]), "keys — файлу configs/nofile.yaml немає"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(keys=["geometry.yaml"]), "«файл.yaml:ключ.через.крапку»"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(tests=["test_x.py:test_y"]), "«test_файл.py::test_назва»"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(tests=["test_x.py::test_y\n"]), "«test_файл.py::test_назва»"),
+    # the status and what each status asks for
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(status="done"), "Б2: status — in_force / pending / info"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б9"].pop("where_uk"), "Б9: рішення ще не зроблено — where_uk"),
+    ("decisions.yaml", lambda d: d["decisions"]["Н1"].pop("note_uk"), "Н1: рішення без числа й поведінки коду — note_uk"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(see=["Ю9"]), "Б2: see — 'Ю9' немає в реєстрі"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(date="2026-02-30"), "Б2: date — РРРР-ММ-ДД"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(date="2026-10-30\n"), "Б2: date — РРРР-ММ-ДД"),
+    ("decisions.yaml", lambda d: d["decisions"]["Б2"].update(by="лікар"), "Б2: зайвий ключ 'by'"),
+    ("decisions.yaml", lambda d: d["decisions"].update({"Б6\n": d["decisions"]["Б6"]}), "— ідентифікатор рішення лікаря"),
+    ("decisions.yaml", lambda d: d.pop("version"), "decisions.yaml: version — рядок"),
+    # open questions and the rows without a number
+    ("decisions.yaml", lambda d: d["open"].update({"Б2": d["open"]["Б3"]}), "open.Б2 — питання вирішено"),
+    ("decisions.yaml", lambda d: d["open"]["Б3"].pop("interim_uk"), "open.Б3: interim_uk — що діє зараз"),
+    ("decisions.yaml", lambda d: d["open"]["Б3"].update(keys=["analyses/steiner.yaml:measurements.U1_NA_cm"]),
+     "open.Б3: keys — у configs/analyses/steiner.yaml немає ключа measurements.U1_NA_cm"),
+    ("decisions.yaml", lambda d: d["unnumbered"][0].pop("title_uk"), "unnumbered[0]: title_uk — назва рядка"),
+    ("decisions.yaml", lambda d: d["unnumbered"][1].update(title_uk="Ліцензії"), "«Ліцензії»: title_uk — повторено"),
+    # the value a decision set (огляд P2-03, № 2): a changed number, a decision that set another number, a new number
+    # under a key with a decision, a decision not in force
+    ("geometry.yaml", lambda g: g.update(sn_length_plausible_mm=[40.0, 120.0]),
+     "decisions.yaml: А1: geometry.yaml:sn_length_plausible_mm = [40.0, 120.0] у конфігурації, а рішення встановило"),
+    ("norms/classic.yaml", lambda d: d["norms"]["SNA"]["entries"][0].update(mean=81.0),
+     "decisions.yaml: В1: norms/classic.yaml:norms.SNA.entries"),
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg={"decision": "А1"}),
+     "sources.rotation_flags_deg: рішення А1 у реєстрі не встановлює geometry.yaml:rotation_flags_deg"),
+    ("geometry.yaml", lambda g: (g["sources"].update({"ar_shift": {"decision": "Н5"}}), g["ar_shift"].update(new_x=9)),
+     "sources.ar_shift: рішення Н5 у реєстрі не встановлює geometry.yaml:ar_shift"),
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg={"decision": "Б9"}),
+     "рішення Б9 не чинне (status: pending)"),
+    ("geometry.yaml", lambda g: g["sources"].update(rotation_flags_deg={"decision": "Г1"}),
+     "рішення Г1 немає в configs/decisions.yaml"),                              # an open question is not a decision
+    # the open question of a measure is a question of the register
+    ("analyses/steiner.yaml", lambda d: d["measurements"]["U1_NA_mm"].update(open_question="Б98"),
+     "steiner.U1_NA_mm: open_question Б98 — немає в open configs/decisions.yaml"),
+    ("analyses/steiner.yaml", lambda d: d["measurements"]["U1_NA_mm"].update(open_question="Б2"),
+     "steiner.U1_NA_mm: open_question Б2 — питання вирішено"),
+])
+def test_p2_09_check_config_checks_the_register(config_copy, rel, edit, needle):
+    """Перевірка реєстру: де видно рішення, стан і що він вимагає, дата, ідентифікатор, відкриті питання й рядки без
+    номера; значення, яке встановило рішення, звіряється з конфігурацією, а число в sources спирається лише на чинне
+    рішення, що його встановило (огляд P2-03, № 2)."""
+    from dentalceph.config import ConfigError, load_config
+
+    config_copy.edit(rel, edit, follow=False)          # the register of the copy does not follow: the mismatch is the test
+    with pytest.raises(ConfigError) as e:
+        load_config(config_copy.root)
+    assert needle in str(e.value)
+
+
+def test_p2_09_a_copy_that_changes_a_decided_number_on_purpose_follows_in_its_register(config_copy):
+    """Варіант порівняння покриття (колишні смуги З1) чи тест поведінки змінює вирішене число навмисно: реєстр КОПІЇ
+    йде слідом, як нове рішення (config.follow_register); справжній реєстр так не правиться."""
+    import tempfile
+
+    from dentalceph.cli import _PE_FORMER, _variant_cfg
+    from dentalceph.config import load_config
+
+    with tempfile.TemporaryDirectory() as td:
+        c_ = _variant_cfg(CONFIGS, [_PE_FORMER], Path(td))
+        assert c_.geometry["projection_error_deg"]["bands"] == [[3.0, 1.0], [5.0, 2.0]]
+        assert c_.decisions["И1"]["sets"]["geometry.yaml:projection_error_deg"]["bands"] == [[3.0, 1.0], [5.0, 2.0]]
+    config_copy.edit("geometry.yaml", lambda g: g.update(sn_length_plausible_mm=[50.0, 100.0]))
+    assert load_config(config_copy.root).decisions["А1"]["sets"]["geometry.yaml:sn_length_plausible_mm"] == [50.0, 100.0]
+    shipped = yaml.safe_load((CONFIGS / "decisions.yaml").read_text(encoding="utf-8"))
+    assert shipped["decisions"]["А1"]["sets"]["geometry.yaml:sn_length_plausible_mm"] == [55.0, 95.0]
+    assert shipped["decisions"]["И1"]["sets"]["geometry.yaml:projection_error_deg"]["bands"] == []
+
+
+def test_p2_09_the_register_is_not_in_the_hash(cfg, config_copy):
+    """Реєстр — запис (дати, тексти, ключі, тести), числа не змінює: його правка не змінює хешу конфігурації (а з ним —
+    зерен Монте-Карло й таблиці покриття); правка числа — змінює."""
+    from dentalceph.config import load_config
+
+    config_copy.edit("decisions.yaml", lambda d: d["decisions"]["А1"].update(summary_uk="інший текст того самого рішення"))
+    c2 = load_config(config_copy.root)
+    assert c2.hash == cfg.hash and "decisions.yaml" not in c2.files and c2.decisions["А1"]["summary_uk"].startswith("інш")
+    config_copy.edit("geometry.yaml", lambda g: g.update(pair_midpoint_tolerance_mm=0.6))
+    assert load_config(config_copy.root).hash != cfg.hash
+
+
+def test_p2_09_docs_decisions_md_names_every_decision_and_its_tests(cfg):
+    """docs/decisions.md — з реєстру (dentalceph docs): кожне рішення з датою, станом, значеннями, ключами й тестами,
+    рядки без номера й відкриті питання."""
+    from dentalceph.docs_gen import decisions_md
+
+    text = decisions_md(cfg)
+    assert (PKG_DIR / "docs" / "decisions.md").read_text(encoding="utf-8") == text, "docs/decisions.md: dentalceph docs"
+    for did, d_ in cfg.decisions.items():
+        row = next(l_ for l_ in text.splitlines() if l_.startswith(f"| {did}"))
+        assert str(d_["date"]) in row and all(t_ in row for t_ in d_.get("tests") or []), did
+        assert all(k_ in row for k_ in [*(d_.get("sets") or {}), *(d_.get("keys") or [])]), did
+    for qid in cfg.open_questions:
+        assert any(l_.startswith(f"| {qid} |") for l_ in text.splitlines()), qid
+    assert "`geometry.yaml:sn_length_plausible_mm` = [55.0, 95.0]" in text and "| Метрика | 2026-10-30 | ще не зроблено" in text
+
+
+def test_p2_09_every_review_is_a_file():
+    """Звіт огляду — файлом у docs/reviews/: покажчик README.md називає кожен файл теки й лише наявні; у кожному звіті —
+    знахідки й навмисні поломки, які тести ловлять і які ні."""
+    index = (REVIEWS / "README.md").read_text(encoding="utf-8")
+    files = sorted(p_.name for p_ in REVIEWS.glob("*.md") if p_.name != "README.md")
+    named = sorted(set(re.findall(r"\]\(([^)]+\.md)\)", index)))
+    assert files and named == files
+    for f_ in files:
+        text = (REVIEWS / f_).read_text(encoding="utf-8")
+        assert "Знахідки" in text and "Навмисні поломки" in text, f_
