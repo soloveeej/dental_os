@@ -210,3 +210,35 @@ def test_meshes_refuses_a_map_without_tooth_numbers_and_writes_none_of_a_canal(t
             assert any("tooth_47" in n for n in names) and any("mandible" in n for n in names), names
         else:
             assert not names
+
+
+def test_a_canal_outside_the_bone_adds_nothing_to_the_bone_s_mask():
+    """Author mutant C1c of the stage-4 fixes: only the canal the bone encloses joins the bone's mask - where the
+    canal runs on outside the bone (soft tissue past a foramen) the mask stays the bone's."""
+    from dentalct.mesh import bone_with_canals
+
+    arr = np.zeros((30, 30, 60), dtype=np.uint8)
+    arr[5:25, 5:25, 5:40] = L.MANDIBLE                   # a block of bone
+    arr[13:17, 13:17, 0:55] = L.CANAL_LEFT               # a canal through it, out into soft tissue on both sides
+    m = bone_with_canals(arr, L.MANDIBLE, (0.3, 0.3, 0.3))
+    x = np.arange(arr.shape[2])[None, None, :]
+    canal = arr == L.CANAL_LEFT
+    assert m[canal & (x >= 6) & (x < 39)].all()            # the tunnel is filled
+    assert not m[canal & ((x < 5) | (x >= 40))].any()      # the canal outside the bone is not
+    assert (m & ~canal).sum() == (arr == L.MANDIBLE).sum()  # and nothing but canal voxels joins
+
+
+def test_a_withdrawal_keeps_the_record_s_own_qa(tmp_path):
+    """Author mutant M1 of the stage-4 fixes (review M1): withdrawing the numbers replaces the record's dentition and
+    orientation and keeps the rest of its qa - an earlier record's list of checks not run stays as it was."""
+    from dentalct.predict import withdraw_numbers
+
+    seg = tmp_path / "ABCDEFGH_cbct_segmentation.json"
+    qa = {"dentition": {"blocked": False}, "orientation": {"status": "confirmed"}, "checks_not_run": ["QA-01"]}
+    seg.write_text(json.dumps({"present": [11, 21], "volumes_mm3": {}, "qa": qa}), encoding="utf-8")
+    dent = {"blocked": True, "basis": ["age_under_adult"]}
+    assert withdraw_numbers(tmp_path / "ABCDEFGH_cbct_labels.nii.gz", dent, {"status": "confirmed"},
+                            log=lambda *a: None, keep_map=True)
+    after = json.loads(seg.read_text(encoding="utf-8"))
+    assert after["qa"]["checks_not_run"] == ["QA-01"] and after["qa"]["dentition"] == dent
+    assert after["numbers_withdrawn"] and not L.numbered_values(after["present"])
