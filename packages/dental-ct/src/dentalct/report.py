@@ -403,13 +403,10 @@ def _changes_uk(changes) -> str:
 
 
 def _earlier_renumberings_uk(ren: dict) -> str:
-    """The renumberings the renumbered map had been through before this one (second recheck of stages 2-3, S-1)."""
-    out = []
-    for e in ren.get("earlier") or []:
-        out.append("Мапу, номери якої змінено, теж було змінено за сканом раніше — журналу тієї зміни немає."
-                   if e.get("journal") == "not_found" else
-                   f"Раніше на цій мапі (запис — у тому ж файлі перенумерації): {_changes_uk(e.get('changes'))}.")
-    return " ".join(out)
+    """The renumberings the renumbered map had been through before this one, newest first (second recheck of stages
+    2-3, S-1; a map without its journal is not renumbered again - third recheck)."""
+    return " ".join(f"Раніше на цій мапі (запис — у тому ж файлі перенумерації): {_changes_uk(e.get('changes'))}."
+                    for e in ren.get("earlier") or [])
 
 
 NO_JOURNAL_UK = ("Номери зубів КПКТ цієї мапи змінено за сканом раніше, але журналу перенумерації тут немає: які "

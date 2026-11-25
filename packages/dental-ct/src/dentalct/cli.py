@@ -477,27 +477,48 @@ def _journal(out: Path, stem: str) -> dict:
     return doc if isinstance(doc, dict) else {}
 
 
-def _analysed_renumbering(out: Path, stem: str, labels_path, digests: set, seg_info: dict | None) -> dict | None:
-    """Whether the map analysed now is a renumbered map, and what tells it (recheck N2; second recheck S-1, m-1, m-4):
-    ``{"how": "journal", "doc": ...}`` - a journal is its own: the one in ``out``, or beside the map analysed (a
-    renumbered map of another folder), when the map is that folder's renumbered map or its digest is the journal's;
-    ``{"how": "name"}`` - it is such a folder's renumbered map, its journal gone; ``{"how": "predict_record"}`` -
-    predict's record names its digest (a copy elsewhere); None - it is not.  The two without a journal carry predict's
-    event when its record names this map's digest."""
+def _analysed_renumbering(out: Path, stem: str, labels_path, digests: set, seg_info: dict | None,
+                          seg_dir: Path | None = None) -> dict | None:
+    """Whether the map analysed now is a renumbered map, and what tells it (recheck N2; second recheck S-1, m-1, m-4;
+    third recheck m-A): ``{"how": "journal", "doc": ..., "folder": ...}`` - a journal is its own: the one in ``out``,
+    beside the map analysed (a renumbered map of another folder) or in predict's folder (a copy of the map made there),
+    when the map is that folder's renumbered map or its digest is the journal's; ``{"how": "name"}`` - it is such a
+    folder's renumbered map, its journal gone; ``{"how": "predict_record"}`` - predict's record names its digest (a
+    copy elsewhere, its journal nowhere here); None - it is not.  The two without a journal carry predict's event when
+    its record names this map's digest."""
     analysed = Path(labels_path).resolve()
     is_file = False
-    for folder in dict.fromkeys((out.resolve(), analysed.parent)):
+    folders = (out.resolve(), analysed.parent) + ((Path(seg_dir).resolve(),) if seg_dir is not None else ())
+    for folder in dict.fromkeys(folders):
         ren_map = folder / f"{stem}_labels_scan_numbering.nii.gz"
         here = ren_map.is_file() and ren_map.resolve() == analysed
         is_file = is_file or here
         doc = _journal(folder, stem)
         if doc.get("event_id") and (here or doc.get("labels_scan_numbering_sha256") in digests):
-            return {"how": "journal", "doc": doc}
+            return {"how": "journal", "doc": doc, "folder": folder}
     mark = seg_info or {}
     by_mark = mark.get("superseded_by_sha256") in digests and mark.get("superseded_by_event")
     if is_file or by_mark:
         return {"how": "name" if is_file else "predict_record",
                 "event_id": mark["superseded_by_event"] if by_mark else None}
+    return None
+
+
+def _other_renumbering_here(out: Path, stem: str, labels_path, found: dict | None) -> str | None:
+    """When the map analysed now is a renumbered map, ``out`` must not hold another renumbering of the study - its
+    journal or its renumbered map, of another event: that one would be replaced or left beside an analysis of other
+    numbers without a word (third recheck of stages 2-3, m-B).  Returns its event (or "unknown"), None when there is
+    none.  A map that is no renumbering removes such files instead (recheck N2)."""
+    if not found:
+        return None
+    doc = _journal(out, stem)
+    ren_map = out / f"{stem}_labels_scan_numbering.nii.gz"
+    own = found["doc"].get("event_id") if found["how"] == "journal" else None
+    if doc.get("event_id") and doc["event_id"] != own:
+        return doc["event_id"]
+    if ren_map.is_file() and ren_map.resolve() != Path(labels_path).resolve() and not (
+            own and doc.get("event_id") == own):
+        return doc.get("event_id") or "unknown"
     return None
 
 
@@ -514,7 +535,8 @@ def _earlier_renumbering(out: Path, stem: str, labels_path, digests: set, analys
     the console)``."""
     from .predict import remove_meshes, unmark_superseded
 
-    found = _analysed_renumbering(out, stem, labels_path, digests, seg_info)
+    found = _analysed_renumbering(out, stem, labels_path, digests, seg_info,
+                                  Path(seg_path).parent if seg_path is not None else None)
     if found and found["how"] == "journal":
         doc = found["doc"]
         record = _public_renumbering(doc)
@@ -539,10 +561,11 @@ def _earlier_renumbering(out: Path, stem: str, labels_path, digests: set, analys
             record["event_id"] = found["event_id"]
         lines.append("[analyze] this label map is the scan's renumbering of an earlier run ("
                      + ("its name in this folder" if found["how"] == "name" else "predict's record names it")
-                     + "), but its journal (<ID>_renumbering.json) is not here - removed with a blocked analysis, or the "
-                     + "map was moved: " + ("the analysis is blocked and records no renumbering" if blocked else
-                                            "the analysis records that it is renumbered, without its changes and "
-                                            "without who confirmed them"))
+                     + "), but its journal (<ID>_renumbering.json) is not here - removed with a blocked analysis, "
+                     + "or the map was moved: "
+                     + ("the analysis is blocked and records no renumbering" if blocked else
+                        "the analysis records that it is renumbered, without its changes and without who confirmed "
+                        "them"))
         if found["how"] == "name":
             return record, lines
     doc = _journal(out, stem)
@@ -754,6 +777,18 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
         _log("[analyze] rule 3.6 or an unconfirmed orientation: no numbering from the scan and no fusion (R-FUS-06)")
         scans = []
     raw_sha = PV.image_digest(raw_labels)
+    seg_json = _seg_path_next_to([image_path, labels_path], sid) if seg_info is not None else None
+    seg_dir = seg_json.parent if seg_json is not None else None          # predict's folder
+    found = _analysed_renumbering(out, stem, labels_path, {labels_sha, raw_sha}, seg_info, seg_dir)
+    other = _other_renumbering_here(out, stem, labels_path, found)
+    if other:
+        raise SystemExit(f"error: this folder holds another renumbering of the study (event {other}, "
+                         "<ID>_renumbering.json): it would be replaced or left beside an analysis of other numbers - "
+                         "analyse this renumbered map into its own folder or into one without a renumbering")
+    if scans and confirm and found and found["how"] != "journal":
+        raise SystemExit("error: this map is the scan's renumbering of an earlier run, but its journal is not here "
+                         "(removed with a blocked analysis, or the map was moved): a further confirmed renumbering "
+                         "would leave the earlier one unrecorded - confirm every change on predict's map (R-REV-04)")
     if scans and confirm:
         # the changes a doctor confirmed (R-FUS-01, R-REV-04): a first pass gets the scan's proposal now, into a
         # folder that does not stay, its lines held back; only confirmed changes the scan still proposes are applied,
@@ -783,18 +818,15 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
             # the map renumbered now may be a renumbered map itself: its journal's renumberings stay in the new journal
             # as the earlier ones, with who confirmed them - none is replaced without a trace (second recheck of
             # stages 2-3, S-1); without that journal, what tells that it is renumbered is recorded instead
-            before = _analysed_renumbering(out, stem, labels_path, {labels_sha, raw_sha}, seg_info)
-            if before and before["how"] == "journal":
-                prior = before["doc"]
+            if found:                              # a journal's own map: a map without it was refused above
+                prior = found["doc"]
                 chain = [{k: prior[k] for k in (*RENUMBERING_KEYS, "confirmed_by", "software") if k in prior
                           and k != "earlier"}, *[e for e in prior.get("earlier") or [] if isinstance(e, dict)]]
-            elif before:
-                chain = [{"journal": "not_found", "known_by": before["how"], "labels_scan_numbering_sha256": labels_sha,
-                          **({"event_id": before["event_id"]} if before["event_id"] else {})}]
             else:
                 chain = []
-            _log(f"[fusion] CBCT teeth renumbered from the scan, as {by} confirmed: "
-                 + ", ".join(f"{o} -> {n}" for o, n in changes)
+            # who confirmed it: in the journal only, never on the console (third recheck of stages 2-3, m-D)
+            _log("[fusion] CBCT teeth renumbered from the scan, as the doctor confirmed (who: in "
+                 "<ID>_renumbering.json): " + ", ".join(f"{o} -> {n}" for o, n in changes)
                  + (" - on a map renumbered before (event " + str(chain[0].get("event_id") or "unknown") + "): the "
                     "journal keeps that renumbering as an earlier one" if chain else ""))
             # a jaw whose scan may be mirrored, or whose side the check cannot tell: the change is the doctor's, and
@@ -825,9 +857,18 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
             labels, dent, ori = new_labels, dent2, ori2
     carried = None
     if renumbered:
+        from .predict import remove_meshes
+
         gone, _ = _remove_fusion_of_other_events(out, stem, renumbering["event_id"])
         if gone:
             _log(f"[analyze] {len(gone)} fusion files of an earlier renumbering removed")
+        # the study's meshes carry the numbers before this renumbering - predict's, or an earlier renumbered map's
+        # written as the console advised: they go, in this folder, the renumbered map's and predict's (third recheck
+        # S-A); `dentalct meshes` on the renumbered map writes them again
+        if sum(remove_meshes(d, stem) for d in dict.fromkeys(
+                d.resolve() for d in (out, Path(labels_path).parent, *((seg_dir,) if seg_dir else ())))):
+            _log("[analyze] the study's meshes had the numbers before this renumbering: removed - write them again "
+                 "from the renumbered map with `dentalct meshes`")
     else:
         # a renumbering of an earlier run in this folder: the map analysed now is it - its journal stays and the
         # analysis records it; or it is not - whatever was made from it goes, never the label map analysed now
@@ -867,18 +908,13 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
             labels = prepare_labels(sitk.ReadImage(str(labels_path)), image)
             files_sha["labels_file_sha256"] = PV.file_digest(labels_path)
     elif own_map and renumbered:
-        from .predict import mark_superseded, remove_meshes
+        from .predict import mark_superseded
 
+        # predict's meshes went with the renumbering above (review of stages 2-3, minor 6)
         mark_superseded(labels_path, f"{stem}_labels_scan_numbering.nii.gz", renumbering["event_id"],
                         renumbering["labels_scan_numbering_sha256"])
-        # predict's meshes carry the old numbers (review of stages 2-3, minor 6): they go; `dentalct meshes` on the
-        # renumbered map writes them again
-        if remove_meshes(Path(labels_path).parent, stem):
-            _log("[analyze] predict's meshes had the numbers before the renumbering: removed - write them again "
-                 "from the renumbered map with `dentalct meshes`")
-    elif renumbered and seg_path is not None and (
-            (seg_info or {}).get("superseded_by_event") in _chain_events({"earlier": renumbering.get("earlier")})
-            or (seg_info or {}).get("superseded_by_sha256") in {labels_sha, raw_sha}):
+    elif renumbered and seg_path is not None and \
+            (seg_info or {}).get("superseded_by_event") in _chain_events({"earlier": renumbering.get("earlier")}):
         from .predict import mark_superseded
 
         # a renumbered map renumbered again: predict's record names the latest renumbering, which holds the earlier

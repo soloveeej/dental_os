@@ -570,11 +570,11 @@ def handedness(scan_j: dict, cbct_j: dict[int, CbctTooth], T: np.ndarray, P: Par
     orientation fit better, mirrored or not.  Then the check cannot tell: ``undetermined``, the teeth named
     (``tooth_sets``).  Teeth the analysis finds deep below the occlusal plane (maybe unerupted: no crown in a scan)
     are left out of the sets.  One exception: a scan that holds exactly the CBCT's teeth mirrored - what a mirrored
-    export of a mouth looks like - stays ``mirrored_copy_fits_better``.  Not told apart (hazards H04, H35; second
-    recheck of stages 2-3, m-6): the CBCT lacks a tooth on one side and the scan as taken lacks its partner on the
-    other (no 14 on the CBCT, no 24 in the scan), and every other CBCT tooth the scan lacks is missing from it on both
-    sides - mirrored, such a scan lacks no CBCT tooth whose partner it holds, and its gap lies where the CBCT's does:
-    it fits as given.  ``given_fits_better`` says there is no sign of mirroring, never that the side was verified."""
+    export of a mouth looks like - stays ``mirrored_copy_fits_better``.  Not told apart (hazards H04, H35; second and
+    third recheck of stages 2-3, m-6, m-C): every tooth that both the CBCT and the scan as taken hold has its partner
+    in the scan - mirrored, such a scan lacks no CBCT tooth whose partner it holds, so the sets say nothing - and the
+    mirrored scan's gap lies where the CBCT's does (no 14 on the CBCT, no 24 in the scan): it fits as given.
+    ``given_fits_better`` says there is no sign of mirroring, never that the side was verified."""
     tree = cKDTree(np.vstack([t.V for t in cbct_j.values()]))
     given = _crown_fits(scan_j, tree, T)
     out: dict = {"checked": True, "state": "undetermined", "possibly_mirrored": False,
