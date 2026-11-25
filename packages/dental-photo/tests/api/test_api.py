@@ -6,44 +6,44 @@ from photoanalysis.testing import SyntheticTruth, encode_jpeg, synthetic_case, s
 
 def test_auth_roles_and_problem_format(client):
     c, _ = client
-    assert c.get("/v1/cases/K1").status_code == 401
-    assert c.post("/v1/cases", json={"case_id": "K1"}, headers=H("svc")).status_code == 403
-    assert c.post("/v1/cases", json={"case_id": "K1"}, headers=H("asst")).status_code == 201
-    r = c.post("/v1/cases", json={"case_id": "K1"}, headers=H("asst"))
+    assert c.get("/v1/cases/KASE0001").status_code == 401
+    assert c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H("svc")).status_code == 403
+    assert c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H("asst")).status_code == 201
+    r = c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H("asst"))
     assert r.status_code == 409 and r.headers["content-type"].startswith("application/problem+json")
 
 
 def test_case_holds_no_personal_identifiers(client):
     c, _ = client
-    r = c.post("/v1/cases", json={"case_id": "K1", "patient": {"age_years": 30, "name": "Іваненко", "phone": "+380"}}, headers=H())
+    r = c.post("/v1/cases", json={"case_id": "KASE0001", "patient": {"age_years": 30, "name": "Іваненко", "phone": "+380"}}, headers=H())
     assert r.status_code == 422 and "name" in r.json()["detail"]
-    assert c.get("/v1/cases/K1", headers=H()).status_code == 404
+    assert c.get("/v1/cases/KASE0001", headers=H()).status_code == 404
     assert c.post("/v1/cases", json={"case_id": "bad id"}, headers=H()).status_code == 422
 
 
 def test_idempotency_is_scoped_and_bound_to_the_request(client):
     c, _ = client
-    for cid in ("K1", "K2"):
+    for cid in ("KASE0001", "KASE0002"):
         c.post("/v1/cases", json={"case_id": cid}, headers=H())
     _, imgs = synthetic_case()
     key = K()
-    r1 = _upload(c, "K1", "s", imgs["img_smile"], key)
-    assert _upload(c, "K1", "s", imgs["img_smile"], key).json()["image_id"] == r1.json()["image_id"]   # replay
-    assert _upload(c, "K1", "a", imgs["img_apart"], key).status_code == 422                            # other payload
-    r2 = _upload(c, "K2", "s", imgs["img_smile"], key)                                                 # other case
+    r1 = _upload(c, "KASE0001", "s", imgs["img_smile"], key)
+    assert _upload(c, "KASE0001", "s", imgs["img_smile"], key).json()["image_id"] == r1.json()["image_id"]   # replay
+    assert _upload(c, "KASE0001", "a", imgs["img_apart"], key).status_code == 422                            # other payload
+    r2 = _upload(c, "KASE0002", "s", imgs["img_smile"], key)                                                 # other case
     assert r2.status_code == 201 and r2.json()["image_id"] != r1.json()["image_id"]
-    bad = c.post("/v1/cases/K1/timepoints/initial/images", files={"file": ("x.jpg", encode_jpeg(imgs["img_smile"]), "image/jpeg")},
+    bad = c.post("/v1/cases/KASE0001/timepoints/initial/images", files={"file": ("x.jpg", encode_jpeg(imgs["img_smile"]), "image/jpeg")},
                  headers=H(**{"Idempotency-Key": "not-a-uuid"}))
     assert bad.status_code == 400
-    assert c.post("/v1/cases/K1/timepoints/2026-10-30/images", files={"file": ("x.jpg", b"x", "image/jpeg")},
+    assert c.post("/v1/cases/KASE0001/timepoints/2026-10-30/images", files={"file": ("x.jpg", b"x", "image/jpeg")},
                   headers=H(**K())).status_code == 400
-    r = c.post("/v1/cases/K1/timepoints/initial/images", files={"file": ("x.txt", b"hello", "text/plain")}, headers=H(**K()))
+    r = c.post("/v1/cases/KASE0001/timepoints/initial/images", files={"file": ("x.txt", b"hello", "text/plain")}, headers=H(**K()))
     assert r.status_code == 415 and r.json()["code"] == "UNSUPPORTED_MEDIA"
 
 
 def test_full_flow_review_and_audit(client):
     c, app = client
-    c.post("/v1/cases", json={"case_id": "K1", "patient": {"age_years": 30, "sex": "female"},
+    c.post("/v1/cases", json={"case_id": "KASE0001", "patient": {"age_years": 30, "sex": "female"},
                               "complaints_text": "хочу рівну посмішку"}, headers=H())
     ids, imgs = _upload_all(c)
     assert c.get(f"/v1/images/{ids['img_smile']}/content", headers=H("svc")).status_code == 403
@@ -78,7 +78,7 @@ def test_full_flow_review_and_audit(client):
 def test_parity_correction_after_placing_points_keeps_the_sign(client):
     """Points placed on a mirrored selfie before its parity was known must move with the later flip."""
     c, _ = client
-    c.post("/v1/cases", json={"case_id": "K1"}, headers=H())
+    c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H())
     t = SyntheticTruth()
     selfie = synthetic_image("eo_frontal_smile", "img_smile", truth=t, mirrored=True, seed=1)
     ids, _ = _upload_all(c, imgs={"img_smile": selfie})
@@ -99,7 +99,7 @@ def test_parity_correction_after_placing_points_keeps_the_sign(client):
 
 def test_failed_reviews_change_nothing_and_history_is_kept(client):
     c, _ = client
-    c.post("/v1/cases", json={"case_id": "K1"}, headers=H())
+    c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H())
     ids, imgs = _upload_all(c)
     aid = _analyze(c)
     smile = ids["img_smile"]
@@ -126,16 +126,16 @@ def test_failed_reviews_change_nothing_and_history_is_kept(client):
 
 def test_deletion_cascades(client):
     c, app = client
-    c.post("/v1/cases", json={"case_id": "K1"}, headers=H())
+    c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H())
     _, imgs = synthetic_case()
     key = K()
-    rest = _upload(c, "K1", "img_rest", imgs["img_rest"], key).json()["image_id"]
+    rest = _upload(c, "KASE0001", "img_rest", imgs["img_rest"], key).json()["image_id"]
     aid = _analyze(c)
     assert c.delete(f"/v1/images/{rest}", headers=H("asst")).status_code == 403
     assert c.delete(f"/v1/images/{rest}", headers=H()).status_code == 204
     assert c.get(f"/v1/images/{rest}", headers=H()).status_code == 404
     assert c.get(f"/v1/analyses/{aid}", headers=H()).status_code == 404          # results computed with it
-    again = _upload(c, "K1", "img_rest", imgs["img_rest"], key)                    # no replay of the deleted image
+    again = _upload(c, "KASE0001", "img_rest", imgs["img_rest"], key)                    # no replay of the deleted image
     assert again.status_code == 201 and again.json()["image_id"] != rest
     assert not [k for k in app.state.store.list("overlays") if k.startswith(aid)]
 

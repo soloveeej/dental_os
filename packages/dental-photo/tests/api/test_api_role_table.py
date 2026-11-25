@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = yaml.safe_load((ROOT / "api" / "openapi.yaml").read_text(encoding="utf-8"))
 METHODS = ("get", "post", "put", "patch", "delete")
 OPERATIONS = [(m, path, op) for path, item in SPEC["paths"].items() for m, op in item.items() if m in METHODS]
-PATH_VALUES = {"case_id": "K1", "timepoint": "initial", "image_id": "img_x", "analysis_id": str(uuid.uuid4()),
+PATH_VALUES = {"case_id": "KASE0001", "timepoint": "initial", "image_id": "img_x", "analysis_id": str(uuid.uuid4()),
                "overlay_id": "ov_1"}
 
 
@@ -70,7 +70,7 @@ def test_v8_an_invalid_result_is_never_stored(client, monkeypatch):
 
     monkeypatch.setattr(app_module, "run_case", unchecked)
     c, _ = client
-    c.post("/v1/cases", json={"case_id": "K1"}, headers=H())
+    c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H())
     _upload_all(c)
     aid = _analyze(c)
     env = c.get(f"/v1/analyses/{aid}", headers=H()).json()
@@ -79,10 +79,10 @@ def test_v8_an_invalid_result_is_never_stored(client, monkeypatch):
 
 def test_f4_the_uploaded_file_name_is_kept_nowhere(client):
     c, app = client
-    c.post("/v1/cases", json={"case_id": "K1"}, headers=H())
+    c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H())
     _, imgs = synthetic_case()
     marker = "MARKERNAMEZQX"
-    r = c.post("/v1/cases/K1/timepoints/initial/images",
+    r = c.post("/v1/cases/KASE0001/timepoints/initial/images",
                files={"file": (f"{marker}.jpg", encode_jpeg(imgs["img_smile"]), "image/jpeg")},
                data={"view_hint": "eo_frontal_smile"}, headers=H(**K()))
     assert r.status_code == 201 and marker not in r.text
@@ -97,3 +97,17 @@ def test_f4_the_uploaded_file_name_is_kept_nowhere(client):
 def test_the_api_contract_is_valid_openapi_3_1():
     validator = pytest.importorskip("openapi_spec_validator")
     validator.validate(SPEC, base_uri=(ROOT / "api" / "openapi.yaml").as_uri())
+
+
+@pytest.mark.parametrize("case_id", ["Ivanenko_P", "0042", "K1", "kase0001", "12345678", "KASE0001_upper"])
+def test_a_case_id_that_is_not_a_pseudonym_is_refused(client, case_id):
+    """Audit P2-16: only the clinic's pseudonym (8 capitals and digits, at least one letter) - a name, a card number
+    or a date never reaches the store or the access log."""
+    client = client[0]
+    r = client.post("/v1/cases", json={"case_id": case_id}, headers=H("doc"))
+    assert r.status_code in (400, 422), (case_id, r.status_code)
+    # in a path the contract's body check does not run: the path check alone refuses it, before the store is asked
+    if "/" not in case_id:
+        r = client.get(f"/v1/cases/{case_id}", headers=H("doc"))
+        assert r.status_code == 400 and "case_id" in r.json()["title"], (case_id, r.status_code, r.text)
+    assert client.post("/v1/cases", json={"case_id": "KASE0002"}, headers=H("doc")).status_code == 201

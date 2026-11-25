@@ -379,7 +379,8 @@ components:
       name: case_id
       in: path
       required: true
-      schema: { $ref: '../schemas/photo-analysis-result.schema.json#/$defs/Id' }
+      description: The patient's pseudonym in the clinic's ID table (8 capitals and digits, at least one letter).
+      schema: { $ref: '#/components/schemas/CasePseudonym' }
     Timepoint:
       name: timepoint
       in: path
@@ -414,12 +415,16 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    CasePseudonym:
+      type: string
+      pattern: '^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8}$'
+      description: The patient's pseudonym in the clinic's ID table (ids.csv anon_id); an id that could carry a name, a card number or a date is refused (audit P2-16).
     CaseCreate:
       type: object
       additionalProperties: false
       required: [case_id]
       properties:
-        case_id: { $ref: '../schemas/photo-analysis-result.schema.json#/$defs/Id' }
+        case_id: { $ref: '#/components/schemas/CasePseudonym' }
         patient:
           type: object
           additionalProperties: false

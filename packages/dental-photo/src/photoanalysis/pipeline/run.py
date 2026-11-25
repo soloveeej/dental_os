@@ -223,7 +223,8 @@ def run_case(case: CaseInput, cfg: Config | None = None, providers: Providers | 
     records = [hash_record(s.image_id, s.view_type, s.image.sha256_original, s.image.pixels,
                            quality_score=s.qc.score if s.qc else 0.0) for s in states if s.status == "analyzed"]
     by_id = {s.image_id: s for s in states}
-    for f in find_duplicates(records):
+    dup = cfg.qc_rules["rules"]["DUPLICATE"]          # the configured distance (it used to be the function's default)
+    for f in find_duplicates(records, max_hamming=int(dup["max_phash_hamming"])):
         s = by_id[f.image_id]
         s.status, s.duplicate_of, s.duplicate_relation = "duplicate", f.duplicate_of, f.relation
         s.qc = assess_quality(s, cfg, lang, duplicate_of=f.duplicate_of)

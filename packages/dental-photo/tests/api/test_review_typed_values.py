@@ -14,7 +14,7 @@ CANT = "smile.occlusal_cant.interpupillary"
 
 def _reviewed_case(c, language=None):
     """The synthetic case after a review that confirmed the parity of the smile and placed its points (revision 2)."""
-    c.post("/v1/cases", json={"case_id": "K1"}, headers=H())
+    c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H())
     ids, imgs = _upload_all(c)
     aid = _analyze(c, language=language)
     smile = ids["img_smile"]
@@ -225,7 +225,7 @@ def test_contract_typed_value_has_no_confidence(client):
 def test_a_view_named_by_the_assistant_is_recorded_as_such_until_the_doctor_confirms(client):
     """E9 of the audit: four images uploaded by the assistant came out with view_source doctor, confidence 1.0."""
     c, _ = client
-    c.post("/v1/cases", json={"case_id": "K1"}, headers=H())
+    c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H())
     ids, _ = _upload_all(c)                               # uploaded by the assistant with a view hint
     aid = _analyze(c)
     doc = c.get(f"/v1/analyses/{aid}", headers=H()).json()["result"]
@@ -243,15 +243,15 @@ def test_a_view_named_by_the_assistant_is_recorded_as_such_until_the_doctor_conf
 
 def test_a_view_named_by_the_doctor_is_the_doctors(client):
     c, _ = client
-    c.post("/v1/cases", json={"case_id": "K1"}, headers=H())
+    c.post("/v1/cases", json={"case_id": "KASE0001"}, headers=H())
     from photoanalysis.testing import encode_jpeg, synthetic_case
     _, imgs = synthetic_case()
     si = imgs["img_smile"]
-    up = c.post("/v1/cases/K1/timepoints/initial/images", files={"file": ("a.jpg", encode_jpeg(si), "image/jpeg")},
+    up = c.post("/v1/cases/KASE0001/timepoints/initial/images", files={"file": ("a.jpg", encode_jpeg(si), "image/jpeg")},
                 data={"view_hint": si.state.view_type}, headers=H("doc", **{"Idempotency-Key": "00000000-0000-4000-8000-000000000001"}))
     assert up.status_code == 201 and up.json()["view_source"] == "doctor"
     _, imgs2 = synthetic_case()
-    up2 = c.post("/v1/cases/K1/timepoints/initial/images", files={"file": ("b.jpg", encode_jpeg(imgs2["img_rest"]), "image/jpeg")},
+    up2 = c.post("/v1/cases/KASE0001/timepoints/initial/images", files={"file": ("b.jpg", encode_jpeg(imgs2["img_rest"]), "image/jpeg")},
                  data={"view_hint": "eo_frontal_rest"}, headers=H("asst", **{"Idempotency-Key": "00000000-0000-4000-8000-000000000002"}))
     assert up2.json()["view_source"] == "assistant"
     fixed = c.patch(f"/v1/images/{up2.json()['image_id']}", json={"view_type": "eo_frontal_rest", "reason": "checked"}, headers=H())

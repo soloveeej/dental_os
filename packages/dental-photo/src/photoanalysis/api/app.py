@@ -33,7 +33,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from .. import __version__
 from ..analyzers.qc.rules import assess_quality
 from ..analyzers.view.models import DoctorView
-from ..audit.log import AuditLog
+from ..audit.log import AuditLog, head_key
 from ..contracts import validate_result
 from ..core.config import Config, load_config
 from ..core.types import CameraInfo, ImageState, NormalizedImage, PatientContext, ViewPrediction
@@ -43,7 +43,7 @@ from ..pipeline.run import CaseInput, ImageInput, Providers, run_case
 from ..norms.lookup import flag_for
 from ..report.summary import rebuild_parameter_texts
 from ..storage.local import LocalStore, load_master_key
-from .validation import ID_PATTERN, LANDMARK_PATTERN, TIMEPOINT_PATTERN, validate_component
+from .validation import CASE_ID_PATTERN, ID_PATTERN, LANDMARK_PATTERN, TIMEPOINT_PATTERN, validate_component
 
 MAX_UPLOAD = 50 * 1024 * 1024
 ROLES = {"doctor", "assistant", "service", "admin", "auditor"}  # annotator and ml_engineer work in CVAT / training
@@ -87,8 +87,9 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
                providers: Providers | None = None) -> FastAPI:
     root = Path(data_dir or os.environ.get("PHOTOANALYSIS_DATA", "./data"))
     insecure = insecure_dev if insecure_dev is not None else os.environ.get("PHOTOANALYSIS_DEV_INSECURE") == "1"
-    store = LocalStore(root / "objects", load_master_key(root, insecure_dev=insecure))
-    audit = AuditLog(root / "audit" / "audit.jsonl")
+    master = load_master_key(root, insecure_dev=insecure)
+    store = LocalStore(root / "objects", master)
+    audit = AuditLog(root / "audit" / "audit.jsonl", key=head_key(master))
     cfg = config or load_config()
     providers = providers if providers is not None else default_providers(cfg)
     token_map = tokens if tokens is not None else json.loads(os.environ.get("PHOTOANALYSIS_TOKENS", "{}"))
@@ -119,7 +120,7 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
     # --- request checks --------------------------------------------------------------------------------
     def check_path(case_id: str | None = None, timepoint: str | None = None, image_id: str | None = None,
                    analysis_id: str | None = None) -> None:
-        for value, pattern, what in ((case_id, ID_PATTERN, "case_id"), (timepoint, TIMEPOINT_PATTERN, "timepoint"),
+        for value, pattern, what in ((case_id, CASE_ID_PATTERN, "case_id"), (timepoint, TIMEPOINT_PATTERN, "timepoint"),
                                      (image_id, ID_PATTERN, "image_id")):
             if value is not None and not re.match(pattern, value):
                 raise ApiError(400, f"malformed {what}")
@@ -159,6 +160,7 @@ def create_app(data_dir: str | os.PathLike | None = None, tokens: dict[str, dict
         need(who, "case.write")
         check_body("CaseCreate", body)  # patient: age and sex only - no names, contacts or dates (spec 13.2)
         case_id = body["case_id"]
+        check_path(case_id=case_id)       # the patient's pseudonym only (audit P2-16)
         if store.exists("cases", case_id):
             raise ApiError(409, "case exists")
         doc = {"case_id": case_id, "created_at": _now(), "patient": body.get("patient") or {},

@@ -60,3 +60,17 @@ def test_typed_ranges_hold_the_definitions(cfg):
         assert cfg.typed_range(key, "deg") == (-90.0, 90.0)
     assert cfg.typed_range("smile.incisor_display_ratio", "ratio") == (0.0, 1.0)
     assert cfg.typed_range("smile.arc", "category") is None
+
+
+def test_check_config_finds_a_key_no_code_reads(cfg):
+    """Audit P3-10: a number in the config that no code reads looks like a working threshold and is not one."""
+    import copy
+    from dataclasses import replace
+
+    from photoanalysis.core.config import validate_config
+
+    assert validate_config(cfg) == []
+    rules = copy.deepcopy(cfg.qc_rules)
+    rules["rules"]["DUPLICATE"]["min_embedding_cosine"] = 0.97
+    problems = validate_config(replace(cfg, qc_rules=rules))
+    assert problems == ["qc_rules.yaml: DUPLICATE.min_embedding_cosine is read by no code"]

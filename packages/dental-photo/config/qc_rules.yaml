@@ -10,7 +10,8 @@ grading:
 rules:
   BLUR:
     views: all
-    roi: teeth_or_face     # teeth_region mask if present, else the face/mouth box, else the whole image
+    # region: the teeth mask if present, else the face/mouth box, else the whole image (fixed in rules._roi_mask;
+    # the former key `roi` was read by no code - audit P3-10)
     normalize_long_side_px: 1024
     min_laplacian_var: 40.0   # starting value; replace by the 5th percentile of accepted images per view
     major_below_ratio: 0.6
@@ -83,7 +84,7 @@ rules:
   DUPLICATE:
     views: all
     max_phash_hamming: 6
-    min_embedding_cosine: 0.97
+    # min_embedding_cosine (0.1.0-0.2.0) removed: no code read it, and no embedding of a face is computed (audit P3-10)
 
 # Which usable_for groups each issue removes when its severity is blocking.
 affects:
@@ -100,7 +101,7 @@ affects:
   HEAD_ROLL: [midline, smile]
   HEAD_YAW_PITCH: [face_frontal, midline, smile, gingival]
   HEAD_PITCH_PROFILE: [profile]
-  IO_PLANE_TILT: []
+  IO_PLANE_TILT: []        # advice for a retake only: the tilt withholds no group (read by rules.rule_io_plane_tilt)
   RETRACTION_INCOMPLETE: [tissue_status, gingival]
   OBSTRUCTION: all
   NOT_IN_OCCLUSION: [midline, occlusion_right, occlusion_left]

@@ -8,6 +8,7 @@
   demo                    synthetic case with known ground truth, to see a complete result without data
   demo-case DIR           the same case written as a case folder (case.yaml + photos + annotations)
   validate RESULT.json    schema + reference rules of a stored result
+  audit-verify            the API's access log against its chain, its head and a head kept elsewhere
   register-model ONNX     write the model card (SHA-256, licence) for exported weights
   eval ...                evaluation harness (photoanalysis.evaluation.cli)
   serve                   run the API (uvicorn) on local storage
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -52,6 +54,23 @@ def cmd_import(args: argparse.Namespace) -> int:
         return 2
     print(json.dumps(summary))
     return 0 if not summary["errors"] else 1
+
+
+def cmd_audit_verify(args: argparse.Namespace) -> int:
+    from .audit.log import AuditLog, head_key
+    from .storage.local import load_master_key
+
+    root = Path(args.data)
+    key = load_master_key(root, insecure_dev=os.environ.get("PHOTOANALYSIS_DEV_INSECURE") == "1")
+    log = AuditLog(root / "audit" / "audit.jsonl", key=head_key(key))
+    expected = None
+    if args.expect:
+        count, _, digest = args.expect.partition(":")
+        expected = (int(count), digest)
+    problems = log.verify(expected)
+    head = log.head() or {}
+    print(json.dumps({"count": head.get("count"), "hash": head.get("hash"), "problems": problems}))
+    return 1 if problems else 0
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
@@ -186,6 +205,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ids", required=True, help="the clinic's shared ID table ids.csv (stays in the clinic)")
     p.add_argument("--private", help="photos_private.csv (default: next to ids.csv; stays in the clinic)")
     p.set_defaults(fn=cmd_import)
+    p = sub.add_parser("audit-verify", help="the access log: chain, head, and a head kept elsewhere (audit P2-16)")
+    p.add_argument("--data", default=os.environ.get("PHOTOANALYSIS_DATA", "./data"), help="the API's data folder")
+    p.add_argument("--expect", help="COUNT:HASH of a head written down earlier (the external anchor)")
+    p.set_defaults(fn=cmd_audit_verify)
     p = sub.add_parser("ingest")
     p.add_argument("files", nargs="+")
     p.add_argument("--view", help="doctor-confirmed view for all files")

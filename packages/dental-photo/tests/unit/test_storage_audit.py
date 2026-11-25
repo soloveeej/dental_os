@@ -60,3 +60,28 @@ def test_audit_chain_detects_edits(tmp_path):
     lines[0] = json.dumps(e)
     (tmp_path / "audit.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert any("altered" in p for p in log.verify())
+
+
+def test_the_head_catches_an_end_cut_off_and_a_head_rewritten_without_the_key(tmp_path):
+    """Audit P2-16: the chain alone does not show records cut off the end of the log; the keyed head does, and a head
+    written down elsewhere catches an end cut off together with its head."""
+    from photoanalysis.audit.log import head_key
+
+    key = head_key(b"k" * 32)
+    log = AuditLog(tmp_path / "audit.jsonl", key=key)
+    for n in range(3):
+        log.record({"user_id": "dr_1", "role": "doctor"}, "image.read_content", f"img_{n}")
+    assert log.verify() == []
+    kept = (log.head()["count"], log.head()["hash"])
+    lines = (tmp_path / "audit.jsonl").read_text(encoding="utf-8").splitlines()
+    (tmp_path / "audit.jsonl").write_text("\n".join(lines[:2]) + "\n", encoding="utf-8")      # the last record cut off
+    assert any("cut off" in p for p in log.verify())
+    # the head rewritten to match, without the key: the MAC fails; the head kept elsewhere still differs
+    head = json.loads(log.head_path.read_text())
+    head.update(count=2, hash=json.loads(lines[1])["hash"])
+    log.head_path.write_text(json.dumps(head))
+    problems = log.verify(expected=kept)
+    assert any("key" in p for p in problems) and any("kept elsewhere" in p for p in problems)
+    log.head_path.unlink()
+    assert any("head is missing" in p for p in log.verify())
+    assert AuditLog(tmp_path / "other.jsonl", key=key).verify() == []                          # an empty log is fine

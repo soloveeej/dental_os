@@ -33,7 +33,7 @@ def _upload(c, case_id, iid, si, key=None):
                   headers=H("asst", **(key or K())))
 
 
-def _upload_all(c, case_id="K1", imgs=None):
+def _upload_all(c, case_id="KASE0001", imgs=None):
     if imgs is None:
         _, imgs = synthetic_case()
     ids = {}
@@ -44,7 +44,7 @@ def _upload_all(c, case_id="K1", imgs=None):
     return ids, imgs
 
 
-def _analyze(c, case_id="K1", language=None):
+def _analyze(c, case_id="KASE0001", language=None):
     body = {"language": language} if language else {}
     r = c.post(f"/v1/cases/{case_id}/timepoints/initial/analyses", json=body, headers=H(**K()))
     assert r.status_code == 202

@@ -146,9 +146,22 @@ USAGE_GROUPS = {"face_frontal", "smile", "midline", "gingival", "profile", "occl
                 "occlusal_upper", "occlusal_lower", "tissue_status", "shade"}
 
 
+def _unread_qc_keys(cfg: Config) -> list[str]:
+    """Keys of the QC rules that no code of the package names (audit P3-10): a number in the config that nothing
+    reads looks like a working threshold and is not one. A key counts as read when its name appears quoted in the
+    package's source."""
+    src = "\n".join(p.read_text(encoding="utf-8") for p in Path(__file__).resolve().parents[1].rglob("*.py"))
+    out = []
+    for code, rule in (cfg.qc_rules.get("rules") or {}).items():
+        for key in rule if isinstance(rule, dict) else ():
+            if f'"{key}"' not in src and f"'{key}'" not in src:
+                out.append(f"qc_rules.yaml: {code}.{key} is read by no code")
+    return out
+
+
 def validate_config(cfg: Config) -> list[str]:
     """Cross-file consistency checks (also run by `photoanalysis check-config`)."""
-    problems: list[str] = []
+    problems: list[str] = _unread_qc_keys(cfg)
     views = cfg.views["views"]
     for v in cfg.views["side_dependent_views"] + cfg.views["mirror_capable_views"] + cfg.views["incisor_plane_views"]:
         if v not in views:

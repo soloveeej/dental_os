@@ -18,6 +18,10 @@ from referencing.jsonschema import DRAFT202012
 from ..contracts import schema_path
 
 ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+# a case is the clinic's pseudonym of the patient (ids.csv anon_id: 8 capitals and digits, at least one letter, as
+# every module's de-identifier makes it): an id that could carry a name, a card number or a date is refused at the door,
+# so that neither the store nor the access log ever holds one (audit P2-16)
+CASE_ID_PATTERN = r"^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{8}$"
 TIMEPOINT_PATTERN = r"^(initial|final|retention|progress-[0-9]{1,3})$"
 LANDMARK_PATTERN = r"^[a-z][a-z0-9_]{0,63}$"
 

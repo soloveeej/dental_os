@@ -1,6 +1,7 @@
 # API / worker image for the photo-analysis module (template). Build from the repository root:
-#   docker build -f docker/Dockerfile -t photo-analysis:0.1.0 .
-# Pin the base image by digest in CI; scan the image and attach the SBOM to the release.
+#   docker build -f docker/Dockerfile -t photo-analysis:0.3.0 .
+# Pin the base image by digest in CI; scan the image and attach the SBOM to the release
+# (requirements/sbom-2026-10-30.cdx.json lists what the lock installs - audit P2-07).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
@@ -8,13 +9,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
 
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
-COPY requirements/lock-2026-10-30.txt requirements/
+COPY requirements/lock-2026-10-30.hashes.txt requirements/
 COPY pyproject.toml README.md ./
 COPY src src
 COPY config config
 COPY schemas schemas
 COPY api api
-RUN pip install --no-cache-dir ".[api]" && pip check
+# the versions and hashes of the lock, nothing resolved at build time (audit P2-07); then the module without deps
+RUN pip install --no-cache-dir --require-hashes -r requirements/lock-2026-10-30.hashes.txt \
+    && pip install --no-cache-dir --no-deps . && pip check
 
 USER app
 VOLUME ["/data"]

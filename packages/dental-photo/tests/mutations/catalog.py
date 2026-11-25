@@ -180,6 +180,17 @@ MUT = [
     ("Y15", S + "calibration/l1.py", "    if photo_day is None or widths.scan_day is None:", "    if photo_day is None:", "P2-01: an undated scan passes Q5"),
     ("Y16", S + "contracts.py", '    if q5["photo_day"] is None or q5["scan_day"] is None:', '    if q5["photo_day"] is None:', "P2-01: the contract lets an undated scan's L1 be ok"),
     ("Y17", S + "pipeline/run.py", "        s = ImageState(image=img, view=view, days_from_anchor=inp.capture_day, arch=view.arch, side=view.visible_side)", "        s = ImageState(image=img, view=view, days_from_anchor=None, arch=view.arch, side=view.visible_side)", "P2-01: the photo's day is dropped"),
+    # --- the access log, the leak check, the config (audit P2-16, P1-11, P3-10) ----------------------------------
+    ("Z01", S + "api/app.py", '        for value, pattern, what in ((case_id, CASE_ID_PATTERN, "case_id"), (timepoint, TIMEPOINT_PATTERN, "timepoint"),', '        for value, pattern, what in ((case_id, ID_PATTERN, "case_id"), (timepoint, TIMEPOINT_PATTERN, "timepoint"),', "P2-16: a case id that may carry a name reaches the store and the log"),
+    ("Z02", S + "audit/log.py", '            if head.get("count") != len(entries) or head.get("hash") != last:', "            if False:", "P2-16: records cut off the end of the log go unnoticed"),
+    ("Z03", S + "audit/log.py", "            if self._key is not None and not hmac.compare_digest(str(head.get(\"mac\")),", "            if False and not hmac.compare_digest(str(head.get(\"mac\")),", "P2-16: a head rewritten without the key is believed"),
+    ("Z04", S + "audit/log.py", '                problems.append("the head is missing: the end of the log cannot be checked")', "                pass", "P2-16: a deleted head goes unnoticed"),
+    ("Z05", S + "audit/log.py", "            if count > len(entries) or (entries[count - 1].get(\"hash\") if count else GENESIS) != digest:", "            if False:", "P2-16: the head kept elsewhere is not compared"),
+    ("Z06", S + "api/app.py", '    audit = AuditLog(root / "audit" / "audit.jsonl", key=head_key(master))', '    audit = AuditLog(root / "audit" / "audit.jsonl")', "P2-16: the API writes its log's head without the key"),
+    ("Z07", S + "evaluation/leakage.py", "    if d <= max_hamming:", "    if False:", "P1-11: a re-encoded or resized copy of a test photo in training goes unnoticed"),
+    ("Z08", S + "evaluation/leakage.py", "    if d <= MAX_HAMMING_MIRROR:", "    if False:", "P1-11: a mirrored copy of a test photo in training goes unnoticed"),
+    ("Z09", S + "evaluation/leakage.py", '               "pairs_by_sha": [{"kind": p["kind"], "hamming": p["hamming"], "test": p["test_sha256"][:12],', '               "pairs_by_sha": [{"kind": p["kind"], "hamming": p["hamming"], "test": p["test_path"],', "P1-11: the summary names the files (patients' names)"),
+    ("Z10", S + "core/config.py", """            if f'"{key}"' not in src and f"'{key}'" not in src:""", "            if False:", "P3-10: a config number no code reads passes check-config"),
 ]
 
 # Redundant layers must still be caught together.

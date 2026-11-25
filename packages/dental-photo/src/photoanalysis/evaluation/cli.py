@@ -4,6 +4,7 @@
     photoanalysis eval tune --config run.yaml --out thresholds.yaml [--min-precision 0.95]
     photoanalysis eval manifest build --data-root DIR --out manifest.json [--index index.csv] [--pattern GLOB]
     photoanalysis eval manifest verify --manifest manifest.json --data-root DIR [--check-extra]
+    photoanalysis eval leak-check --test DIR [--test DIR] --train DIR [--train DIR] --out summary.json
 
 Exit codes: 0 = all gates passed / manifest verified; 1 = a gate failed or could not be
 evaluated / manifest problems; 2 = invalid input, configuration or an unverified frozen test
@@ -64,6 +65,10 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--manifest", required=True)
     v.add_argument("--data-root", required=True)
     v.add_argument("--check-extra", action="store_true", help="also report images missing from the manifest")
+    k = sub.add_parser("leak-check", help="the same photo in the test and in training, by content (audit P1-11)")
+    k.add_argument("--test", action="append", required=True, help="a folder of test (or validation) images")
+    k.add_argument("--train", action="append", required=True, help="a folder of training images")
+    k.add_argument("--out", required=True, help="summary JSON (no paths); the pairs go to leak_check_private.csv")
     return parser
 
 
@@ -185,6 +190,18 @@ def _cmd_tune(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_leak_check(args: argparse.Namespace) -> int:
+    from ..core.config import load_config
+    from .leakage import leak_check, write_report
+
+    dup = load_config().qc_rules["rules"]["DUPLICATE"]
+    summary, pairs = leak_check([Path(p) for p in args.test], [Path(p) for p in args.train],
+                                int(dup["max_phash_hamming"]))
+    out, private = write_report(summary, pairs, Path(args.out))
+    print(f"summary: {out}; pairs with their paths (stays in the clinic): {private}")
+    return 1 if pairs else 0
+
+
 def _cmd_manifest(args: argparse.Namespace) -> int:
     if args.manifest_command == "build":
         entries = (_manifest.read_index(args.index) if args.index
@@ -214,6 +231,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_run(args)
         if args.command == "tune":
             return _cmd_tune(args)
+        if args.command == "leak-check":
+            return _cmd_leak_check(args)
         return _cmd_manifest(args)
     except (ConfigError, TableValidationError, _manifest.ManifestError, _FrozenTestError) as exc:
         print(f"error: {exc}", file=sys.stderr)
