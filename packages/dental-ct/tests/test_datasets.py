@@ -521,6 +521,14 @@ def test_the_voxel_hash_is_taken_piece_by_piece(monkeypatch):
     monkeypatch.setattr(D, "HASH_SLAB_VOXELS", 1 << 16)
     for a in (vol, vol[:, ::-1], vol.astype(np.int16), np.clip(vol, 0, None).astype(np.uint16)):
         assert D.voxel_sha256(a) == whole(a)
+    # values outside int16 are clipped, never wrapped (40000 is no -25536) - in every type (recheck 2 of stage 5: the
+    # manifest's HASH_OF came with this hash, in the same stage, so no manifest holds another reading of them)
+    top, bottom = np.array([[32767, 32767]], np.int16), np.array([[-32768, -32768]], np.int16)
+    assert D.voxel_sha256(np.array([[40000.0, 32767.4]], np.float32)) == whole(top)
+    assert D.voxel_sha256(np.array([[-40000.0, -1e9]], np.float64)) == whole(bottom)
+    assert D.voxel_sha256(np.array([[40000, 1 << 40]], np.int64)) == whole(top)
+    assert D.voxel_sha256(np.array([[-40000, -(1 << 40)]], np.int64)) == whole(bottom)
+    assert D.voxel_sha256(np.array([[40000, 65535]], np.uint16)) == whole(top)
     tracemalloc.start()
     D.voxel_sha256(vol[:, ::-1])
     peak = tracemalloc.get_traced_memory()[1]

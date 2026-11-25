@@ -101,6 +101,9 @@ case "$PY" in
     PY="$(cd "$(dirname "$PY")" && pwd)/$(basename "$PY")" ;;
   *) PY="$(command -v "$PY" 2>/dev/null || echo "$PY")" ;;
 esac
+# a Python that is not there stops every command here - not later, with an error that blames the test list (recheck 2
+# of stage 5 of the audit)
+[ -f "$PY" ] && [ -x "$PY" ] || { echo "PYTHON=$PY: такого виконуваного файлу немає"; exit 2; }
 path_without() {   # $PATH without the folder $1
   local out="" p IFS=:
   for p in $PATH; do [ -n "$p" ] && [ "$p" != "$1" ] && out="${out:+$out:}$p"; done
@@ -318,11 +321,19 @@ is_done() { [ -f "$RUN/.done_$1" ]; }
 mark_done() { touch "$RUN/.done_$1"; }
 
 on_error() {
-  local line="$1"
-  echo "[error] крок $(cat "$RUN/.current_step" 2>/dev/null), рядок $line"
+  local line="$1" now f
+  now="$(cat "$RUN/.current_step" 2>/dev/null || true)"
+  echo "[error] крок $now, рядок $line"
   local z="$WS/results_${TAG}_$(date +%Y%m%d_%H%M)_FAILED.zip"
-  "$PY" "$CODE/scripts/zipfiles.py" "$z" "$RUN" run.log import_report.txt metrics ditto || true
+  # selftest.txt too: a self-test that fails or prints no summary sends the user to it (recheck 2 of stage 5)
+  "$PY" "$CODE/scripts/zipfiles.py" "$z" "$RUN" run.log import_report.txt selftest.txt metrics ditto || true
   echo "Архів для діагностики: $z — надішліть його в чат."
+  if [ "$now" = 8 ]; then
+    # a step 8 that failed leaves no archives without their checksums beside the next attempt's (recheck 2 of stage 5)
+    for f in "${model_zip:-}" "${res:-}" "${stamp:+$WS/SHA256SUMS_${TAG}_$stamp.txt}"; do
+      if [ -n "$f" ] && [ -f "$f" ]; then rm -f -- "$f"; echo "Неповний архів кроку 8 прибрано: $(basename "$f")"; fi
+    done
+  fi
   # background run (own process group): take nnU-Net's worker processes down with us
   if [ "$(ps -o pgid= $$ | tr -d ' ')" = "$$" ]; then kill -TERM -- "-$$" 2>/dev/null || true; fi
   exit 1
@@ -551,12 +562,16 @@ cmd_pipeline() {
 
   step 2 "Самоперевірка коду"
   if ! is_done 2; then
-    # without this run's settings: the package's tests set their own (review of stage 5 of the audit, F1); one -q
-    # only - the package's addopts carry another, and pytest -qq prints no summary line (the slow dry run found it:
-    # the empty grep below raised the error trap and a FAILED archive while the run went on)
+    # without this run's settings: the package's tests set their own (review of stage 5 of the audit, F1); nor the
+    # caller's pytest options - a -k or -q in PYTEST_ADDOPTS shrinks the self-test or silences its summary (recheck 2
+    # of stage 5) - and its temporary files in the run's folder, removed once it passed.  One -q only: the package's
+    # addopts carry another, and pytest -qq prints no summary line (the slow dry run found it: the empty grep below
+    # raised the error trap and a FAILED archive while the run went on)
+    st_tmp="$RUN/selftest-tmp"
     if ! env -u PURPOSE -u TEST_LIST -u TEST_LIST_SHA256 -u DATASET -u DATASET_ID -u RUN_DIR -u DATA_DIR -u SMOKE \
-        -u SMOKE_INSTALL -u WORKSPACE -u DENTALCT_INIT_CHECKPOINT -u DENTALCT_LICENCES_MD \
-        "$PY" -m pytest -q -o addopts= -m "not slow" -p no:cacheprovider "$CODE/tests" >"$RUN/selftest.txt" 2>&1; then
+        -u SMOKE_INSTALL -u WORKSPACE -u DENTALCT_INIT_CHECKPOINT -u DENTALCT_LICENCES_MD -u PYTEST_ADDOPTS \
+        "$PY" -m pytest -q -o addopts= -m "not slow" -p no:cacheprovider --basetemp="$st_tmp" "$CODE/tests" \
+        >"$RUN/selftest.txt" 2>&1; then
       tail -n 30 "$RUN/selftest.txt"; false
     fi
     selftest="$(grep -E '[0-9]+ (passed|failed|error)' "$RUN/selftest.txt" | tail -n 1 || true)"
@@ -564,6 +579,7 @@ cmd_pipeline() {
       echo "[selftest] pytest не надрукував підсумку - перевірте $RUN/selftest.txt"; false
     fi
     echo "[selftest] $selftest"
+    rm -rf -- "$st_tmp"
     mark_done 2
   fi
 
