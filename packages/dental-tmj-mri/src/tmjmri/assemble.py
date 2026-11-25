@@ -410,9 +410,27 @@ def _pixel_size(v: Any) -> float | None:
     return float(v)
 
 
+def _finite_measurements(j: JointInput) -> JointInput:
+    """Every measurement of the joint is a finite number or not made (None): a NaN or an infinity
+    of any float type, or a boolean, from a model or a hand-made input never reaches a criterion
+    or the findings (audit of 2026-11-18, P3-05: a float32 NaN angle read as "normal", and a NaN
+    stopped the assembly); a shift of the disc not made leaves its place to ``disc_moves``. The
+    clinical numbers are checked by the criteria that read them; the findings do not record them."""
+    f = criteria.finite_value
+    closed = [replace(s, pb_angles={m: f(a) for m, a in s.pb_angles.items()},
+                      pb_tangent_offset_deg=f(s.pb_tangent_offset_deg), condyle_radius_mm=f(s.condyle_radius_mm))
+              for s in j.closed_slices]
+    spaces = [replace(sp, anterior_mm=f(sp.anterior_mm), posterior_mm=f(sp.posterior_mm)) for sp in j.joint_spaces]
+    found = [{**x, "size_mm": f(x["size_mm"])} if "size_mm" in x else x for x in j.osseous_findings]
+    return replace(j, laterality_confidence=f(j.laterality_confidence), translation_mm=f(j.translation_mm),
+                   apex_offset_mm=f(j.apex_offset_mm), disc_shift_mm=f(j.disc_shift_mm), closed_slices=closed,
+                   joint_spaces=spaces, osseous_findings=found)
+
+
 def assemble_joint(j: JointInput, rules: RuleSet) -> dict[str, Any]:
     j = replace(j, closed_pixel_spacing_mm=_pixel_size(j.closed_pixel_spacing_mm),
                 open_pixel_spacing_mm=_pixel_size(j.open_pixel_spacing_mm))
+    j = _finite_measurements(j)
     review: list[str] = []
     limitations: list[str] = ["red_flags_not_assessed"]
     if not j.laterality_confirmed:

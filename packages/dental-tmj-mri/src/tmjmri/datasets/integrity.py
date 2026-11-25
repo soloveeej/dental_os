@@ -28,6 +28,17 @@ class DatasetIntegrityError(ValueError):
     """The folder does not match its checksums, its provenance or its data card."""
 
 
+def _content_digest(path: Path) -> str | None:
+    """The content hash of one file, or None when its content cannot be read as its format (a
+    damaged .gz or .png, or a file that cannot be opened): such a file is not the file that was
+    imported. Audit of 2026-11-18, P3-04: one flipped byte stopped `dataset verify` and
+    `dataset export` with a traceback that did not name the file."""
+    try:
+        return PV.content_sha256(path)
+    except Exception:  # noqa: BLE001 - any failure to read the content fails closed as "changed"
+        return None
+
+
 def _walk(d: Path) -> set[str]:
     """Relative paths of all files; symlinks and special files are refused."""
     out: set[str] = set()
@@ -64,9 +75,10 @@ def verify_dataset(folder: str | Path) -> dict[str, Any]:
     if present != set(expected):
         raise DatasetIntegrityError(f"files differ from files.sha256: {len(present - set(expected))} extra, "
                                     f"{len(set(expected) - present)} missing")
-    changed = sum(1 for rel, digest in expected.items() if PV.content_sha256(d / rel) != digest)
+    changed = sorted(rel for rel, digest in expected.items() if _content_digest(d / rel) != digest)
     if changed:
-        raise DatasetIntegrityError(f"{changed} file(s) changed since the import")
+        named = ", ".join(changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
+        raise DatasetIntegrityError(f"{len(changed)} file(s) changed since the import: {named}")
     dataset_sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
     try:
         card = json.loads(card_path.read_text(encoding="utf-8"))

@@ -182,7 +182,9 @@ def environment(*, dcm2niix: bool, ocr: bool) -> dict[str, str | None]:
     except Exception:   # noqa: BLE001
         env["freetype"] = None
     if dcm2niix:
-        env["dcm2niix"] = _first_line(["dcm2niix", "-v"])
+        from ..ingest.convert import dcm2niix_path
+
+        env["dcm2niix"] = _first_line([dcm2niix_path() or "dcm2niix", "-v"])
     if ocr:
         env["tesseract"] = _first_line(["tesseract", "--version"])
     return env

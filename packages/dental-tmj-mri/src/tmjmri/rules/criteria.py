@@ -8,6 +8,7 @@ is "param_pending:<name>".
 from __future__ import annotations
 
 import math
+import numbers
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
@@ -18,9 +19,29 @@ DJD_FEATURES = ("osteophyte", "surface_erosion", "subcortical_pseudocyst", "gene
 INDETERMINATE_FEATURES = ("flattening", "subcortical_sclerosis_local")
 
 
+def finite_number(value: object) -> float | None:
+    """A measurement (an angle, millimetres, days) is a finite real number; anything else is a
+    measurement that was not made (None): None, a NaN or an infinity of any float type (a model's
+    float32 among them), a boolean, a string. Audit of 2026-11-18, P3-05: a float32 NaN angle was
+    read as "normal", an infinity as "anterior", True as "normal", and a NaN stopped the joint's
+    assembly; a NaN shift of the disc read as "the disc moves" the same way."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        return None
+    v = float(value)
+    return v if math.isfinite(v) else None
+
+
+def finite_value(value: object) -> float | int | None:
+    """finite_number for a value the findings record: a whole number stays whole (days)."""
+    if isinstance(value, numbers.Integral) and not isinstance(value, bool):
+        return int(value)
+    return finite_number(value)
+
+
 def pb_criterion(angle_deg: float | None, rules: RuleSet) -> str:
     """Posterior-band junction criterion from its clock angle (section 4.2)."""
-    if angle_deg is None or (isinstance(angle_deg, float) and math.isnan(angle_deg)):
+    angle_deg = finite_number(angle_deg)
+    if angle_deg is None:
         return "not_identified"
     ant = rules.param("pb_anterior_limit_deg")
     post = rules.param("pb_posterior_limit_deg")
@@ -44,7 +65,8 @@ class PbResult:
 
 def _secondary_criterion(angle_deg: float | None, rules: RuleSet) -> str | None:
     """Shaefer et al. 2012: an angle > secondary_anterior_limit_deg (0) = anterior displacement."""
-    if angle_deg is None or (isinstance(angle_deg, float) and math.isnan(angle_deg)):
+    angle_deg = finite_number(angle_deg)
+    if angle_deg is None:
         return None
     return "anterior" if angle_deg > rules.param("secondary_anterior_limit_deg") else "normal"
 
@@ -74,10 +96,9 @@ def pb_assess(angles_by_method: Mapping[str, float | None], rules: RuleSet,
     """
     primary = rules.param("primary_reference_method")
     secondary = rules.param("secondary_reference_method")
-    angles = dict(angles_by_method)
+    angles = {method: finite_number(value) for method, value in angles_by_method.items()}
     theta = angles.get(primary)
-    if isinstance(theta, float) and math.isnan(theta):
-        theta = None
+    tangent_offset_deg = finite_number(tangent_offset_deg)
     per_method: dict[str, str] = {}
     for method, value in angles.items():
         if value is None:
@@ -123,6 +144,7 @@ def disc_motion(disc_shift_mm: float | None, rules: RuleSet) -> tuple[str, list[
     Disc displacement relative to the temporal bone, closed -> open (decision 2026-10-31,
     item 5): "no" below disc_motion_min_mm.
     """
+    disc_shift_mm = finite_number(disc_shift_mm)
     if disc_shift_mm is None:
         return "unknown", []
     try:
@@ -139,6 +161,7 @@ def opened(translation_mm: float | None, rules: RuleSet) -> str:
     registration on the temporal bone (fossa + eminence). Below translation_min_mm the
     series is not taken as open.
     """
+    translation_mm = finite_number(translation_mm)
     if translation_mm is None:
         return "unknown"
     return "yes" if translation_mm >= rules.param("translation_min_mm") else "no"
@@ -165,6 +188,7 @@ def translation_category(apex_offset_mm: float | None, rules: RuleSet,
     item 5). Without the pixel size there is no millimetre and no category: a missing
     PixelSpacing is unknown, never 1.0 (decision 2026-11-06, item 1).
     """
+    apex_offset_mm = finite_number(apex_offset_mm)
     if pixel_spacing_mm is None:
         return "not_assessable", ["pixel_spacing_unknown"]
     if apex_offset_mm is None:
@@ -191,6 +215,7 @@ def jma_comparison(t_mri_chord_mm: float | None, t_jma_chord_mm: float | None,
     """
     if not rules.feature_enabled("jma_comparison"):
         return "not_assessable", ["jma_comparison_not_enabled"]
+    t_mri_chord_mm, t_jma_chord_mm = finite_number(t_mri_chord_mm), finite_number(t_jma_chord_mm)
     if t_mri_chord_mm is None or t_jma_chord_mm is None:
         return "not_assessable", ["translation_not_available"]
     if clinical_freshness(interval_days, rules) != "fresh":
@@ -206,6 +231,7 @@ def jma_comparison(t_mri_chord_mm: float | None, t_jma_chord_mm: float | None,
 
 def pullinger(posterior_mm: float | None, anterior_mm: float | None, rules: RuleSet) -> tuple[float | None, str]:
     """(P - A) / (P + A) x 100 (Pullinger et al. 1985); research parameter (section 4.11)."""
+    posterior_mm, anterior_mm = finite_number(posterior_mm), finite_number(anterior_mm)
     if posterior_mm is None or anterior_mm is None or posterior_mm < 0 or anterior_mm < 0:
         return None, "not_assessable"
     total = posterior_mm + anterior_mm
@@ -224,6 +250,7 @@ def pullinger(posterior_mm: float | None, anterior_mm: float | None, rules: Rule
 
 def clinical_freshness(interval_days: int | None, rules: RuleSet) -> str:
     """fresh / stale / absent for clinical or instrumental data (assumption 10)."""
+    interval_days = finite_number(interval_days)
     if interval_days is None:
         return "absent"
     return "fresh" if abs(interval_days) <= rules.param("clinical_data_max_age_days") else "stale"
@@ -236,6 +263,8 @@ def opening_below_limit(
     rules: RuleSet,
 ) -> str:
     """DC/TMD: maximum assisted opening *including* vertical incisal overlap < 40 mm."""
+    max_assisted_opening_mm = finite_number(max_assisted_opening_mm)
+    vertical_overlap_mm = finite_number(vertical_overlap_mm)
     if max_assisted_opening_mm is None:
         return "unknown"
     total = max_assisted_opening_mm
@@ -274,7 +303,7 @@ def djd_grade(findings: Sequence[Mapping], rules: RuleSet) -> tuple[int | None, 
     graded = graded_djd_features(findings)
     if not graded:
         return None, ["no_gradable_feature"]
-    if any(f.get("size_mm") is None for f in graded):
+    if any(f.get("size_mm") is None or finite_number(f["size_mm"]) is None for f in graded):
         return None, ["feature_size_missing"]
     big = [f for f in graded if f["size_mm"] >= size_limit]
     erosions_cysts = [f for f in graded if f["type"] in ("surface_erosion", "subcortical_pseudocyst")]

@@ -122,8 +122,16 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   with a pixel size of zero, below zero or not a number is excluded by name, not the end of the
   import; a count of pixels in the tags is a whole number or a mismatch; a declared 2D size that
   leaves no pixel on the model grid excludes the image; a size within 1 % of 0.4 mm is on the grid,
-  as assumption 35 says.
+  as assumption 35 says. Later that day: a file of an imported dataset that cannot be read is a
+  changed file, named, and `dataset verify` / `export` refuse it without a traceback (P3-04); one
+  lock (`requirements-lock.txt` exported from `uv.lock`) and dcm2niix pinned (P3-02).
 - **Gate:** ≥ 1 labelled TMJ cohort imported; 100 % of its series classified; zero PHI leaks.
+- **Measured on the first cohort** (audit of 2026-11-18, P1-07 and P3-10): the classification of
+  its series against the cohort's own metadata (`classification_check`; where it is not 100 %, the
+  list of differences), since the classifier has met only synthetic series written with its own
+  vocabularies and the real Siemens and Philips headers of pydicom and nibabel; and the share of
+  items OCR excludes, checked against the slices themselves (on noise-only synthetic series it
+  found text in 3 of 4).
 - **Risks:** a DUA forbids cloud processing (then ask explicitly or do not use the set,
   question 3); data come without descriptions or acquisition times (basic de-identification
   profile) → mouth state only from acquisition order, low confidence; label definitions differ
@@ -273,6 +281,12 @@ time. These are estimates, not commitments; they depend mostly on when data owne
   nearer neighbour; the notice on the display convention stands above the images; review-verify
   refuses a stored report text that is not the findings'; an application interrupted between the
   audit log and its files completes when the same command runs again; a missing library is exit 3.
+  Later that day (the audit's findings outside its steps that need no decision,
+  `docs/gates/audit-2026-11-18.md`): a measurement that is not a finite number (a float32 NaN, an
+  infinity, a boolean) is a measurement not made, before every criterion and in the findings
+  (P3-05); the comment screen reads full-width digits as digits, dates with spaces or with the
+  month in words, a number after a word for a card, a year with a word for birth (P3-07, C-23); the
+  version is 0.24.1, its minor number the newest ADR (P3-09).
 
 ### Stage V — external and silent validation (prompt stage 6)
 
@@ -394,16 +408,21 @@ Report, viewer, interoperability and deployment: ADR-0007.
 
 ## Validation: sample sizes
 
-Exact (Clopper–Pearson) 95 % intervals, 80 % power, joint level, computed for this plan:
+Exact (Clopper–Pearson) 95 % intervals, 80 % power, joint level, computed for this plan. With an
+exact interval the power does not rise steadily with the number of joints: after the first number
+that reaches 80 % it falls below 80 % again for some larger numbers, and stays at 80 % or more only
+from the second number (audit of 2026-11-18, P3-11; both recomputed by
+`tests/test_plan_numbers.py`). A test set of exactly the first number has 80 % power; one a few
+joints larger may not.
 
-| Goal | True value assumed | Joints needed |
-|---|---|---|
-| specificity lower bound ≥ 0.95 | 0.98 | ≈ 312 negative joints |
-| specificity lower bound ≥ 0.95 | 0.99 | ≈ 142 negative joints |
-| sensitivity lower bound ≥ 0.70 | 0.80 | ≈ 155 positive joints |
-| sensitivity lower bound ≥ 0.70 | 0.85 | ≈ 61 positive joints |
-| sensitivity estimate ±0.07 | 0.70 | 165 positive joints |
-| specificity estimate ±0.03 | 0.95 | 203 negative joints |
+| Goal | True value assumed | Joints needed: first number with 80 % power | 80 % power for every larger number |
+|---|---|---|---|
+| specificity lower bound ≥ 0.95 | 0.98 | 312 negative joints | 338 |
+| specificity lower bound ≥ 0.95 | 0.99 | 142 negative joints | 173 |
+| sensitivity lower bound ≥ 0.70 | 0.80 | 155 positive joints | 167 |
+| sensitivity lower bound ≥ 0.70 | 0.85 | 61 positive joints | 70 |
+| sensitivity estimate ±0.07 | 0.70 | 165 positive joints | |
+| specificity estimate ±0.03 | 0.95 | 203 negative joints | |
 
 κ precision (simulation, binary, prevalence 0.3–0.5): at κ = 0.78 the 95 % half-width is
 ≈ ±0.13 with 100 joints and ≈ ±0.09 with 200; at κ = 0.94, ≈ ±0.07 with 100 and ≈ ±0.05 with

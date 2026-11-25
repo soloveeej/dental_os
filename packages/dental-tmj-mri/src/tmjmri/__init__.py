@@ -4,7 +4,11 @@ The module never makes a diagnosis: every output is a structured finding with it
 evidence, confidence and the rule that produced it, for the clinician to accept or reject.
 """
 
-__version__ = "0.1.0"
+# 0.<newest ADR>.<release since it>: the minor number is the newest ADR of docs/adr, raised with
+# the commit that adds an ADR; the last number counts the releases since that ADR that change
+# what the module writes or reads (audit of 2026-11-18, P3-09: 0.1.0 from stage 0 to ADR-0024
+# could not tell the states of the code apart). The commit itself is software.git_sha.
+__version__ = "0.24.1"
 
 INTENDED_USE = "Research use only — not for clinical decision-making"
 DISCLAIMER_UK = "Результат автоматичного аналізу. Висновок формує лікар."

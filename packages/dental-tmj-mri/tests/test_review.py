@@ -586,6 +586,12 @@ def test_the_review_page_works_in_a_browser(findings, tmp_path):
         page.fill(f"{target} textarea", "synthetic: compare 12.03.2025")
         page.click("#rv-save")
         assert GLOSSARY.get("viewer.phi_suspect").uk in page.text_content("#rv-message")
+        # read in NFKC form and lower case, as in Python (audit of 2026-11-18, P3-07; review C-23)
+        for comment in ("synthetic: Картка １２３４５", "synthetic: 12 БЕРЕЗНЯ", "synthetic: 2090 р.н."):
+            page.evaluate("document.getElementById('rv-message').textContent = ''")
+            page.fill(f"{target} textarea", comment)
+            page.click("#rv-save")
+            assert GLOSSARY.get("viewer.phi_suspect").uk in page.text_content("#rv-message"), comment
         page.fill(f"{target} textarea", "synthetic: the angle is on the wrong slice")
         assert "змінено лікарем" in page.text_content("#rv-progress")
         with page.expect_download() as info:

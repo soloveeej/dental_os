@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sysconfig
 import tempfile
 from pathlib import Path
 
@@ -62,6 +63,12 @@ def scrub_nifti_header(path: Path) -> list[str]:
 
 
 def dcm2niix_path() -> str | None:
+    """The dcm2niix the module runs: the one the pinned `dcm2niix` dependency installed next to
+    this Python (extras `data` and `dev`), else the one on PATH; the data card records the
+    version of the one used (audit of 2026-11-18, P3-02)."""
+    exe = Path(sysconfig.get_path("scripts")) / ("dcm2niix.exe" if os.name == "nt" else "dcm2niix")
+    if exe.is_file() and os.access(exe, os.X_OK):
+        return str(exe)
     return shutil.which("dcm2niix")
 
 
@@ -82,7 +89,7 @@ def convert_files(files: list[Path], out_dir: Path, stem: str) -> tuple[list[Pat
     """
     exe = dcm2niix_path()
     if exe is None:
-        raise ConversionError("dcm2niix not found (pip install dcm2niix)")
+        raise ConversionError("dcm2niix not found (install the package with its extra 'data')")
     out_dir.mkdir(parents=True, exist_ok=True)
     dropped: set[str] = set()
     with tempfile.TemporaryDirectory(dir=out_dir, prefix=".convert_") as tmp:

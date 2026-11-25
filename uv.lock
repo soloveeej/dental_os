@@ -689,6 +689,21 @@ wheels = [
 ]
 
 [[package]]
+name = "dcm2niix"
+version = "1.0.20261029"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/46/42/6f5625ca026be37370c56075023357b06c51316e96e4d724ab0684e28a7b/dcm2niix-1.0.20261029.tar.gz", hash = "sha256:ff43c7d522aa445c22edc81133833b0192a9649237730adb03fbce136cf21225", size = 821567, upload-time = "2026-10-29T19:09:49.823Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e6/fc/e7148f38054809b66198404a280c647552153cff39d9301f203fc56423a3/dcm2niix-1.0.20261029-cp38-abi3-macosx_10_9_x86_64.whl", hash = "sha256:77f2818f0f1d77f642968d4b65150979544de54eb40ac233bd1a99ef00aebf9b", size = 1069614, upload-time = "2026-10-29T19:09:34.867Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/97/f3dcc5b4aa147efebc47f719ac95943ee074d461f311e6a3cc93d59252b1/dcm2niix-1.0.20261029-cp38-abi3-macosx_11_0_arm64.whl", hash = "sha256:09913b6300ec5f936040b0c94e4e7b60c18cb465ec80988a4313082362aca387", size = 950352, upload-time = "2026-10-29T19:09:36.521Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/77/f41141a822dd4aa1566931ed3f53074041540b67ee4222a7c1cef5e42f2c/dcm2niix-1.0.20261029-cp38-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:e274892e67be29523c37910d91c33e800b5ed1455fd018a52d2b128896399c22", size = 2199690, upload-time = "2026-10-29T19:09:38.68Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/8a/c90e582be5a8f577a4f4b9951040b8d9bfa389c5b9f5543c2e7c9103bb50/dcm2niix-1.0.20261029-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:9f4e46b2dd82861802b5612d896586163ce09f3b75eef7f59ae0cba44fdd1c35", size = 2184635, upload-time = "2026-10-29T19:09:40.936Z" },
+    { url = "https://files.pythonhosted.org/packages/46/70/628da932a00e9984a49b2a06a1468f89c0d2829e7faecf36a9ca1e359da9/dcm2niix-1.0.20261029-cp38-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:8f59faeafab7c88e1b901b40ed6aca65f5e039c62fed4342ad7c3de67105bea5", size = 2503575, upload-time = "2026-10-29T19:09:43.254Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/76/bb70afed3d59c46d98717cf1a7333a6c995ab6f28bec7ad211768c4c1edb/dcm2niix-1.0.20261029-cp38-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:2dd46d3c7e5b8f838d4cdcb859bbe6031f08c9ef04f5a9310ce4f5ca7bf16abe", size = 2513392, upload-time = "2026-10-29T19:09:45.755Z" },
+    { url = "https://files.pythonhosted.org/packages/b3/fd/016577ba0393cc78a3b5c84364c1393e703e47af98b105d70cb3bcfdb4ce/dcm2niix-1.0.20261029-cp38-abi3-win_amd64.whl", hash = "sha256:7adac7e1d6206b446822b765f9361aa7d9d9393274daffa1f573c32171794a1a", size = 2634171, upload-time = "2026-10-29T19:09:47.927Z" },
+]
+
+[[package]]
 name = "dental-case"
 version = "0.1.0.dev0"
 source = { editable = "packages/dental-case" }
@@ -853,7 +868,7 @@ provides-extras = ["train", "track", "dev"]
 
 [[package]]
 name = "dental-tmj-mri"
-version = "0.1.0"
+version = "0.24.1"
 source = { editable = "packages/dental-tmj-mri" }
 dependencies = [
     { name = "jsonschema" },
@@ -866,10 +881,12 @@ dependencies = [
 
 [package.optional-dependencies]
 data = [
+    { name = "dcm2niix" },
     { name = "nibabel" },
     { name = "pillow" },
 ]
 dev = [
+    { name = "dcm2niix" },
     { name = "nibabel" },
     { name = "pillow" },
     { name = "pytest" },
@@ -884,6 +901,8 @@ ocr = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dcm2niix", marker = "extra == 'data'", specifier = "==1.0.20261029" },
+    { name = "dcm2niix", marker = "extra == 'dev'", specifier = "==1.0.20261029" },
     { name = "jsonschema", specifier = ">=4.21,<5" },
     { name = "nibabel", marker = "extra == 'data'", specifier = ">=5.2" },
     { name = "nibabel", marker = "extra == 'dev'", specifier = ">=5.2" },

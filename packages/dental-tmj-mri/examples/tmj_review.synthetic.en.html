@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; style-src &#x27;sha256-2NqU3zHOqgAEc4Ffjl/7LdWHVo2h8SMNKPalE9Vf8vI=&#x27;; img-src data:; script-src &#x27;sha256-3peNHMXghr+cBw3hhXsDWs+FWBq2W4YIvziQDkQold8=&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; style-src &#x27;sha256-2NqU3zHOqgAEc4Ffjl/7LdWHVo2h8SMNKPalE9Vf8vI=&#x27;; img-src data:; script-src &#x27;sha256-nYvf2Ma1Oh+TQ9gHsBfzmsmE5roJIJ0NpW71zA2vF1E=&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Review of the automated TMJ MRI analysis</title>
@@ -316,7 +316,7 @@ CBCT recommended: yes</td><td data-col="Status and reasons">assessed; research (
 </section>
 <section class="section"><h2>Technical details</h2>
 <dl>
-<dt>Software</dt><dd>dental-tmj-mri 0.1.0</dd>
+<dt>Software</dt><dd>dental-tmj-mri 0.24.1</dd>
 <dt>Findings schema version</dt><dd>0.12.0</dd>
 <dt>Findings generated</dt><dd>2026-10-30T12:00:00+00:00</dd>
 <dt>Rules version</dt><dd>0.6.0 (SHA-256 2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b)</dd>
@@ -357,9 +357,9 @@ CBCT recommended: yes</td><td data-col="Status and reasons">assessed; research (
 <tr><td>Radiologist&#x27;s reading recommended</td><td>radiologist_routing / RR-02 (approved)</td><td>edema_and_sclerosis=no, large_effusion_with_marrow_change=yes, loose_body=no → recommended=yes</td><td>Decision 2026-10-31, item 7: marked or extensive effusion together with a marrow signal change</td></tr>
 </tbody></table></div>
 </section>
-<footer>Findings SHA-256 (report_text excluded): 551461945ec006523ba9b7f37bda67290ece90ca9683f3901cf0f0c213e78ef5<br>Glossary 0.3.0 (draft, not approved by the clinician)</footer>
+<footer>Findings SHA-256 (report_text excluded): 45cf395cf01e7c9bf8b3a7f1ca9ee9a29b7f4c5955d7a9c79d1bdb3b504f7311<br>Glossary 0.3.0 (draft, not approved by the clinician)</footer>
 </main>
-<script type="application/json" id="rv-data">{"analysis": {"comment": null, "rejected": false}, "decisions": {}, "edits": false, "findings_sha256": "551461945ec006523ba9b7f37bda67290ece90ca9683f3901cf0f0c213e78ef5", "format": "0.1.0", "joints": 2, "phi_patterns": ["[^ \\t\\n\\r\\f\\v@]+@[^ \\t\\n\\r\\f\\v@]+\\.[^ \\t\\n\\r\\f\\v@]+", "(?\u003c![0-9])[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}(?![0-9])", "(?\u003c![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])", "[0-9]{6,}", "(?:[0-9][ ()-]{0,2}){8,}[0-9]"], "pseudo_id": "SYNTH0001", "reviewer": "", "words": {"analysis_rejected": "The clinician rejected the analysis: {comment}", "need_comment": "a rejection needs a comment", "outcome": "status once applied: {status}", "phi_suspect": "the comment looks like patient data (a date, a long number or an e-mail address): remove it", "problems": "Not saved. Fix: {list}", "progress": "Decisions: {done} of {total}", "saved": "Saved to {file}. Apply the last saved file: tmjmri review-apply.", "side_accepted": "side confirmed", "side_rejected": "side found wrong", "state_accepted": "accepted", "state_pending": "pending", "state_rejected": "rejected", "status_accepted": "accepted", "status_edited": "edited by the clinician", "status_pending": "pending", "status_rejected": "rejected", "unsaved": "There are unsaved decisions."}}</script>
+<script type="application/json" id="rv-data">{"analysis": {"comment": null, "rejected": false}, "decisions": {}, "edits": false, "findings_sha256": "45cf395cf01e7c9bf8b3a7f1ca9ee9a29b7f4c5955d7a9c79d1bdb3b504f7311", "format": "0.1.0", "joints": 2, "phi_patterns": ["[^ \\t\\n\\r\\f\\v@]+@[^ \\t\\n\\r\\f\\v@]+\\.[^ \\t\\n\\r\\f\\v@]+", "(?\u003c![0-9])[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}(?![0-9])", "(?\u003c![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])", "[0-9]{6,}", "(?:[0-9][ ()-]{0,2}){8,}[0-9]", "(?\u003c![0-9])[0-9]{1,2}[ \\t]*([./–-])[ \\t]*[0-9]{1,2}[ \\t]*\\1[ \\t]*[0-9]{2,4}(?![0-9])", "(?\u003c![0-9])(?:19|20)[0-9]{2}[ \\t]*([./–-])[ \\t]*[0-9]{1,2}[ \\t]*\\1[ \\t]*[0-9]{1,2}(?![0-9])", "(?\u003c![0-9])[0-9]{1,2}[ \\t]+[0-9]{1,2}[ \\t]+(?\u003c![0-9])(?:19|20)[0-9]{2}(?![0-9])", "(?\u003c![0-9])[0-9]{1,2}(?:-?(?:го|st|nd|rd|th))?\\.?(?:[ \\t]+of)?[ \\t]+(?\u003c![a-zа-яіїєґё])(?:січень|січня|лютий|лютого|березень|березня|квітень|квітня|травень|травня|червень|червня|липень|липня|серпень|серпня|вересень|вересня|жовтень|жовтня|листопад|листопада|грудень|грудня|январь|января|февраль|февраля|март|марта|апрель|апреля|май|мая|июнь|июня|июль|июля|август|августа|сентябрь|сентября|октябрь|октября|ноябрь|ноября|декабрь|декабря|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?![a-zа-яіїєґё])", "(?\u003c![a-zа-яіїєґё])(?:січень|січня|лютий|лютого|березень|березня|квітень|квітня|травень|травня|червень|червня|липень|липня|серпень|серпня|вересень|вересня|жовтень|жовтня|листопад|листопада|грудень|грудня|январь|января|февраль|февраля|март|марта|апрель|апреля|май|мая|июнь|июня|июль|июля|август|августа|сентябрь|сентября|октябрь|октября|ноябрь|ноября|декабрь|декабря|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?![a-zа-яіїєґё])\\.?,?[ \\t]+[0-9]{1,4}(?![0-9])", "(?\u003c![a-zа-яіїєґё])(?:(?:медкарт|картк|карт)[a-zа-яіїєґё]*|(?:card|chart|record|mrn|id)(?![a-zа-яіїєґё]))[ \\t]*(?:№|#|no\\.?|nr\\.?)?[ \\t:.-]*[0-9]{3,}", "(?\u003c![0-9])(?:19|20)[0-9]{2}(?![0-9])[ \\t]*(?:р\\.?[ \\t]*н(?![a-zа-яіїєґё])|г\\.?[ \\t]*р(?![a-zа-яіїєґё])|року народження|рік народження|года рождения|год рождения)", "(?\u003c![a-zа-яіїєґё])(?:народ(?:ж|ив|ил)[a-zа-яіїєґё]*|родил[a-zа-яіїєґё]*|рожд[a-zа-яіїєґё]*|born|birth|dob|д\\.?[ \\t]*н(?![a-zа-яіїєґё])|р\\.?[ \\t]*н(?![a-zа-яіїєґё]))[^0-9]{0,12}(?\u003c![0-9])(?:19|20)[0-9]{2}(?![0-9])"], "pseudo_id": "SYNTH0001", "reviewer": "", "words": {"analysis_rejected": "The clinician rejected the analysis: {comment}", "need_comment": "a rejection needs a comment", "outcome": "status once applied: {status}", "phi_suspect": "the comment looks like patient data (a date, a long number or an e-mail address): remove it", "problems": "Not saved. Fix: {list}", "progress": "Decisions: {done} of {total}", "saved": "Saved to {file}. Apply the last saved file: tmjmri review-apply.", "side_accepted": "side confirmed", "side_rejected": "side found wrong", "state_accepted": "accepted", "state_pending": "pending", "state_rejected": "rejected", "status_accepted": "accepted", "status_edited": "edited by the clinician", "status_pending": "pending", "status_rejected": "rejected", "unsaved": "There are unsaved decisions."}}</script>
 <script>
 (function () {
   "use strict";
@@ -386,7 +386,11 @@ CBCT recommended: yes</td><td data-col="Status and reasons">assessed; research (
     });
   }
   function clean(s) { s = (s || "").trim(); return s === "" ? null : s; }
-  function phi(s) { return !!s && PHI.some(function (re) { return re.test(s); }); }
+  function phi(s) {
+    if (!s) { return false; }
+    var t = s.normalize("NFKC").toLowerCase();   // as screened_text() reads it
+    return PHI.some(function (re) { return re.test(t); });
+  }
   function say(text, kind) { msg.textContent = text; msg.setAttribute("data-kind", kind); }
   function record(ev) {
     ev.seq = events.length + 1;

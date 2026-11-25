@@ -12,13 +12,15 @@ The page is one self-contained file: no network (its content security policy all
 but its own style and script, named by hash), no storage. What the clinician does is kept as
 events in memory and saved to a file (`tmj_review`, tmj_review.schema.json); `tmjmri
 review-apply` applies that file to the findings it was built from (review.py). A comment that
-looks like patient data (a date, a long number, an e-mail address) is not recorded.
+looks like patient data (a date, a long number, a card number, a year of birth, an e-mail address)
+is not recorded.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from typing import Any, Mapping
 
 from .document import LATERALITY, Document, Para, _Builder, findings_digest, review_builder, reviewable_items
@@ -29,21 +31,57 @@ REVIEW_FORMAT = "0.1.0"
 REVIEW_PAGE_FILES = {"uk": "review.uk.html", "en": "review.en.html"}
 
 # Comments are free text that reaches the findings and the audit log, which must hold no patient
-# data. A name cannot be told from other words; these catch what can be: an e-mail address, a
-# date, an identifier of six or more digits, a phone number (nine or more digits with
-# separators). A technical screen of ours, not a clinical value; the page uses the same patterns
-# (ASCII classes only, so Python and the browser read them alike).
+# data. A name cannot be told from other words; these catch what can be: an e-mail address; a date
+# in figures (spaces round its separators too) or with its month in words (Ukrainian, Russian,
+# English); an identifier of six or more digits; three or more digits after a word for a card, a
+# chart or a record; a year with a word for birth; a phone number (nine or more digits with
+# separators). The text is read in its NFKC form and in lower case, so full-width digits are
+# digits (audit of 2026-11-18, P3-07; independent review of 2026-11-18, C-23). A technical screen
+# of ours, not a clinical value; the page reads the text the same way with the same patterns
+# (ASCII classes and literal Cyrillic letters only, so Python and the browser read them alike).
+_LETTER = "a-zа-яіїєґё"     # a-z, а-я, і ї є ґ ё
+_MONTHS = ("січень|січня|лютий|лютого|березень|березня|квітень|квітня|травень|травня|червень|червня|липень|липня|"
+           "серпень|серпня|вересень|вересня|жовтень|жовтня|листопад|листопада|грудень|грудня|"
+           "январь|января|февраль|февраля|март|марта|апрель|апреля|май|мая|июнь|июня|июль|июля|август|августа|"
+           "сентябрь|сентября|октябрь|октября|ноябрь|ноября|декабрь|декабря|"
+           "january|february|march|april|may|june|july|august|september|october|november|december|"
+           "jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec")
+_MONTH = f"(?<![{_LETTER}])(?:{_MONTHS})(?![{_LETTER}])"
+_YEAR = "(?<![0-9])(?:19|20)[0-9]{2}(?![0-9])"
 PHI_PATTERNS = (
     re.compile(r"[^ \t\n\r\f\v@]+@[^ \t\n\r\f\v@]+\.[^ \t\n\r\f\v@]+"),   # no \s: JS and Python differ
     re.compile(r"(?<![0-9])[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4}(?![0-9])"),
     re.compile(r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])"),
     re.compile(r"[0-9]{6,}"),
     re.compile(r"(?:[0-9][ ()-]{0,2}){8,}[0-9]"),
+    # a date with spaces round one separator used twice, or with spaces only and a year
+    re.compile(r"(?<![0-9])[0-9]{1,2}[ \t]*([./–-])[ \t]*[0-9]{1,2}[ \t]*\1[ \t]*[0-9]{2,4}(?![0-9])"),
+    re.compile(r"(?<![0-9])(?:19|20)[0-9]{2}[ \t]*([./–-])[ \t]*[0-9]{1,2}[ \t]*\1[ \t]*[0-9]{1,2}(?![0-9])"),
+    re.compile(r"(?<![0-9])[0-9]{1,2}[ \t]+[0-9]{1,2}[ \t]+" + _YEAR),
+    # the month in words: a day before it, or a day or a year after it
+    re.compile(r"(?<![0-9])[0-9]{1,2}(?:-?(?:го|st|nd|rd|th))?\.?(?:[ \t]+of)?[ \t]+" + _MONTH),
+    re.compile(_MONTH + r"\.?,?[ \t]+[0-9]{1,4}(?![0-9])"),
+    # a number after a word for a card, a chart or a record
+    re.compile(rf"(?<![{_LETTER}])(?:(?:медкарт|картк|карт)[{_LETTER}]*|(?:card|chart|record|mrn|id)(?![{_LETTER}]))"
+               r"[ \t]*(?:№|#|no\.?|nr\.?)?[ \t:.-]*[0-9]{3,}"),
+    # a year with a word for birth, after it or before it
+    re.compile(_YEAR + rf"[ \t]*(?:р\.?[ \t]*н(?![{_LETTER}])|г\.?[ \t]*р(?![{_LETTER}])|"
+               r"року народження|рік народження|года рождения|год рождения)"),
+    re.compile(rf"(?<![{_LETTER}])(?:народ(?:ж|ив|ил)[{_LETTER}]*|родил[{_LETTER}]*|рожд[{_LETTER}]*|born|birth|dob|д\.?[ \t]*н(?![{_LETTER}])|"
+               rf"р\.?[ \t]*н(?![{_LETTER}]))[^0-9]{{0,12}}" + _YEAR),
 )
 
 
+def screened_text(text: str) -> str:
+    """The text the screen reads: NFKC form (full-width digits are digits), lower case."""
+    return unicodedata.normalize("NFKC", text).lower()
+
+
 def looks_like_patient_data(text: str | None) -> bool:
-    return bool(text) and any(p.search(text) for p in PHI_PATTERNS)
+    if not text:
+        return False
+    t = screened_text(text)
+    return any(p.search(t) for p in PHI_PATTERNS)
 
 
 _CSS = """
@@ -144,7 +182,11 @@ _JS = r"""
     });
   }
   function clean(s) { s = (s || "").trim(); return s === "" ? null : s; }
-  function phi(s) { return !!s && PHI.some(function (re) { return re.test(s); }); }
+  function phi(s) {
+    if (!s) { return false; }
+    var t = s.normalize("NFKC").toLowerCase();   // as screened_text() reads it
+    return PHI.some(function (re) { return re.test(t); });
+  }
   function say(text, kind) { msg.textContent = text; msg.setAttribute("data-kind", kind); }
   function record(ev) {
     ev.seq = events.length + 1;

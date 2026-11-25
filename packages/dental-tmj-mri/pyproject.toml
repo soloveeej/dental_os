@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dental-tmj-mri"
-version = "0.1.0"
+version = "0.24.1"   # = tmjmri.__version__; the rule is next to it
 description = "TMJ MRI analysis module (clinical decision support, research use only) for the Dental diagnostic and treatment planning OS"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,14 +22,17 @@ dependencies = [
 [project.optional-dependencies]
 # Burned-in text audit renders pixel data and calls the tesseract binary.
 ocr = ["pillow>=10.1"]
-# Stage 1 dataset import: NIfTI volumes and 2D image exports (tmjmri dataset import).
-data = ["nibabel>=5.2", "pillow>=10.1"]
+# Stage 1 dataset import: NIfTI volumes and 2D image exports (tmjmri dataset import), and the
+# DICOM -> NIfTI conversion of import and convert: dcm2niix pinned, since what it writes and
+# what it leaves out of the sidecar is part of the de-identification (audit 2026-11-18, P3-02).
+data = ["nibabel>=5.2", "pillow>=10.1", "dcm2niix==1.0.20261029"]
 # Joint localization of whole-head volumes (crop path, decision 2026-11-03, item 6).
 localize = ["SimpleITK>=2.3,<3", "nibabel>=5.2"]
 dev = [
   "pytest>=8",
   "nibabel>=5.2",   # ships real vendor DICOM headers used as read-only test fixtures
   "pillow>=10.1",
+  "dcm2niix==1.0.20261029",
 ]
 # Planned for stage (a) and later; not installed in stage 0.
 # train = ["torch", "monai", "nnunetv2", "SimpleITK"]

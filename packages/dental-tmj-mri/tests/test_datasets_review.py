@@ -238,8 +238,9 @@ def test_cli_failure_prints_no_source_paths(tmp_path, capsys):
 @needs_dcm2niix
 def test_convert_scrubs_files_when_a_later_series_fails(tmp_path, monkeypatch):
     from tmjmri.cli import main
+    from tmjmri.ingest import convert as CV
 
-    real = shutil.which("dcm2niix")
+    real = CV.dcm2niix_path()                 # the pinned one when installed with the package (P3-02)
     bindir = tmp_path / "bin"
     bindir.mkdir()
     wrapper = bindir / "dcm2niix"
@@ -247,6 +248,7 @@ def test_convert_scrubs_files_when_a_later_series_fails(tmp_path, monkeypatch):
                        f"[ \"$c\" -ge 2 ] && exit 1\nexec '{real}' \"$@\"\n", encoding="utf-8")
     wrapper.chmod(wrapper.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(CV, "dcm2niix_path", lambda: str(wrapper))
     study, _ = standard_bilateral_study("siemens")
     write_study(study, tmp_path / "in")
     assert main(["convert", str(tmp_path / "in"), "--out", str(tmp_path / "nii")]) != 0

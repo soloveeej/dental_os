@@ -70,6 +70,26 @@ and the sentence that introduces the table.
 | 44 | Grade-2 pseudocyst size (row 24) | NOT FOUND verbatim (number missing after "≥" in the PMC text and HTML, per the clinician); 2 mm kept by the structure of the criteria (assumption 19) | Ahmad & Schiffman 2016 |
 | 45 | Larheim 2001a grade names (row 37) | SECONDARY, four citing papers (clinician, 2026-11-03); one checked here verbatim | PMC11231121 (Maxillofac Plast Reconstr Surg 2024, doi:10.1186/s40902-024-00436-7): "Effusion in the MRIs was classified into four grades according to the amount of joint fluid using the grading system of Larheim et al.: absent or minimal fluid = 1; moderate fluid = 2; marked fluid = 3; and extensive fluid = 4" (the reference number is stripped in the PMC text). Also Xu et al. 2023, J Oral Rehabil; T2 mapping, Sci Rep 2022; a Japanese paper of 2003 (OSTI) — as cited by the clinician |
 
+## Addendum, 2026-11-25: row 25 against the full text (audit of 2026-11-18, P3-08)
+
+The audit found the 59 % of row 25 in the abstract of Ahmad et al. 2009 as the examiners'
+positive agreement for OA on MRI, not as a sensitivity. The full text (PMC3139469,
+doi:10.1016/j.tripleo.2009.02.023, read 2026-11-25) holds both numbers:
+
+- Results, criterion validity, verbatim: "When OA was detected on CT, 26% of the panoramic
+  radiographs and 59% of MRI displayed positive finding of OA. When OA was not detected on CT,
+  99% of panoramic radiographs and 98% MRI were also negative for OA." Table 7, MRI vs CT:
+  sensitivity 59.4 (95 % CI 53.7–64.9), specificity 98.0 (97.0–98.8); 1,448 joints; "the
+  diagnoses of normal and indeterminate were combined as no OA, which was then compared with
+  frank OA".
+- Table 6 and the abstract: "% positive agreement" for OA on MRI 59 — the share of images on which
+  the radiologists agreed that the condition was present: another quantity with the same value.
+- The κ values of row 25: OA on MRI 0.46 in the abstract and 0.47 in the text and Table 5 (hence
+  0.46–0.47); DDwR 0.78, DDwoR 0.94, effusion 0.64 (95 % CI 0.39–0.88) — as written.
+
+Row 25 and the sentence of section 4.9 ("MRI showed 59 % of CT-detected osteoarthritis") stand:
+the source is Table 7 and the paragraph above, not the abstract's 59 %. Section 4.9 is unchanged.
+
 ## References
 
 - Ahmad M, Hollender L, Anderson Q, et al. Research diagnostic criteria for temporomandibular disorders (RDC/TMD): development of image analysis criteria and examiner reliability for image analysis. Oral Surg Oral Med Oral Pathol Oral Radiol Endod 2009;107:844–860. doi:10.1016/j.tripleo.2009.02.023. PMC3139469.

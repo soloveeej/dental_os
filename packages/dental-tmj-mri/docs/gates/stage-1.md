@@ -3,7 +3,10 @@
 Date: 2026-10-31; independent review and fixes 2026-11-01; the clinician's decisions on the
 open items applied 2026-11-01 (ADR-0010); clarification 3 (decided 2026-11-03) applied
 2026-11-05 (ADR-0011); the decisions of 2026-11-05 (evening) applied the same day (ADR-0012);
-the decisions of 2026-11-06 applied the same day (ADR-0013).
+the decisions of 2026-11-06 applied the same day (ADR-0013); the four sets of decisions of
+2026-11-08 (ADR-0014, ADR-0015, ADR-0016 and ADR-0017), the decisions of 2026-11-09 (ADR-0018)
+and of 2026-11-10 (ADR-0019): each in its own section below. Stage R has its own record
+(`stage-R.md`).
 Started on the clinician's instruction after gate 0
 ("переходь до етапу 1 згідно нашого плану"). Status: **part A (everything that does not need
 data) done; gate open — no labelled TMJ cohort has arrived.** Design: ADR-0009.

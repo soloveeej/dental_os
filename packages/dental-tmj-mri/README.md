@@ -13,7 +13,7 @@ treatment planning OS* (next to aligner-seg and dental-ct).
 of the monorepo `dental_os` (decision 2026-11-08, item 5); there is no separate repository.
 Commits for it carry the prefix `tmj:`.
 
-## Status: stage 1, part A; stage R, parts 1 to 3 (2026-11-13)
+## Status: stage 1, part A; stage R, parts 1 to 3; the audit of 2026-11-18 (2026-11-25)
 
 Stage 0 passed its gate on 2026-10-31 (`docs/gates/stage-0.md`). Stage 1 (data import) has
 everything that does not need data; its gate waits for the first labelled cohort
@@ -21,9 +21,11 @@ everything that does not need data; its gate waits for the first labelled cohort
 (ADR-0011) and the decisions of 2026-11-05 to 2026-11-10 (ADR-0012 to ADR-0019)
 applied; the report generator of stage R built (ADR-0020), its glossary approved by the
 clinician on 2026-11-12 (ADR-0021); the review page and the audit log built (ADR-0022); the
-key images with their overlay built (ADR-0023), also from enhanced MR images (ADR-0024). Done,
-with tests (449 passing on Python 3.13; on Python 3.11 with the locked versions 447, the two
-browser tests skipped):
+key images with their overlay built (ADR-0023), also from enhanced MR images (ADR-0024). The
+independent audit of 2026-11-18: steps 1 and 6-9 and the findings that need no decision of the
+clinician applied, with the independent review of ADR-0012 ... ADR-0024 and its fixes
+(`docs/gates/audit-2026-11-18.md`, `docs/gates/review-2026-11-18.md`); steps 2-5 wait for his
+decisions. Done, with tests (their number and the checks run: `docs/gates/stage-R.md`):
 
 - **Dataset import** (`tmjmri dataset import`, ADR-0009): one manifest per dataset (templates
   for DICOM + joint-level label table, 2D image exports + image labels, NIfTI + masks; IXI);
@@ -135,22 +137,32 @@ browser tests skipped):
   descriptors, optional OCR of burned-in text; **conversion** to NIfTI with technical-only
   sidecars, localizers and large-FOV series skipped (`tmjmri convert`).
 
-Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′); key-slice
-images and overlays (stage R, after stage (а)); image-based quality checks (motion, metal, SNR,
-cropped FOV); the instrument-data comparison (implemented, disabled until a JMA parser and a
+Not yet: image models (stage а), effusion/marrow (б), bone (в), CBCT TMJ (в′) - so the key
+images of a real study wait for the landmarks of stage (а); image-based quality checks (motion,
+metal, SNR, cropped FOV); the instrument-data comparison (implemented, disabled until a JMA parser and a
 real export exist); the protocol-audit tool for partner centres; an import of a real cohort
 (none received). Plan: `docs/plan.md`; gate records and §14 self-checks: `docs/gates/`.
 
 ## Install
 
+One source of versions: the workspace lock `uv.lock`. In the monorepo, `uv sync --all-packages
+--extra data` (the extra brings the pinned dcm2niix). `requirements-lock.txt` is that lock exported
+for this module with its extras `dev`, `data` and `localize` (the command is in its second line;
+run it again after `uv lock`), for an environment without the workspace; a test holds the two to
+the same packages, versions and hashes (audit of 2026-11-18, P3-02):
+
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements-lock.txt      # exact, hashed versions (generated for Python 3.11)
+python3.11 -m venv .venv && . .venv/bin/activate
+pip install --require-hashes -r requirements-lock.txt   # exact, hashed versions
 pip install -e . --no-deps
-# or simply: pip install -e ".[dev]"
+# with uv inside the monorepo: uv pip install --no-config --require-hashes -r requirements-lock.txt
+# (--no-config: the workspace's constraint torch>=2.2 has no hash and stops a hashed install)
 ```
 
-Optional binaries: `tesseract` (OCR audit), `dcm2niix` (`pip install dcm2niix`).
+`dcm2niix` is pinned (1.0.20261029, extras `data` and `dev`): what it writes is part of the
+de-identification, so the module runs the one installed next to its Python, else the one on PATH,
+and each data card records the version used. `tesseract` (OCR audit) is a system binary, not
+pinned: each data card records its version.
 
 ## Use
 
@@ -239,6 +251,15 @@ python -m pytest -q -m "not ocr and not dcm2niix"
 Test DICOM files are generated on the fly (`tests/synthetic_dicom.py`, synthetic only); real
 vendor headers come from files shipped with pydicom and nibabel.
 
+## Versions
+
+`0.<newest ADR>.<release>` (`software.version` of the findings and the flags): the minor number
+is the number of the newest ADR in `docs/adr/`, raised in the commit that adds it; the last
+number counts the releases since that ADR that change what the module writes or reads (0.24.1:
+the audit of 2026-11-18 and its review, after ADR-0024; until then every state was 0.1.0). The
+exact commit is `software.git_sha`. A test holds the minor number to the newest ADR (audit of
+2026-11-18, P3-09).
+
 ## Layout
 
 ```
@@ -308,8 +329,10 @@ tests/
   with the unit "unknown"); an unpublished 2D dataset without one is not imported — there is
   no anatomical scale (decisions 2026-11-05, item 3, and 2026-11-06, item 1). Pixels of a 2D
   export are taken as square (assumption 35). The declared orientation is not checked by anyone.
-- OCR is a screen with false positives and negatives; reports never contain the recognised
-  text, local records only keyed hashes of it. A word counts only when a second pass at twice
+- OCR is a screen with false positives and negatives (on noise-only synthetic series it found
+  text in 3 of 4; its share of exclusions on real slices is measured on the first cohort, audit
+  of 2026-11-18, P3-10); reports never contain the recognised text, local records only keyed
+  hashes of it. A word counts only when a second pass at twice
   the resolution finds it in the same place; text inside a joint box (or anywhere in a 2D
   export, which has no box) excludes the item, text only on the margins keeps the crop to the
   box. Local review copies only with `--ocr-review`.
@@ -323,3 +346,11 @@ tests/
   import in ADR-0009).
 - Radiologist routing answers `unknown` until every routed item is assessed (loose bodies
   arrive with stage в); the reasons name what is missing.
+- The audit log of the review (ADR-0022) shows the order of the events and that none was
+  changed, not who made them: the head of its hash chain is kept in the same findings, with no
+  anchor outside them, and the reviewer's name is free text without authentication - a
+  limitation of research use (audit of 2026-11-18, P3-10). An application stopped between the
+  log and the files is completed by running the same command again (review C-19).
+- The comment screen of the review page cannot tell a name from other words: a comment with a
+  name passes it (the page asks for no patient data); a bare number of five digits or fewer
+  passes too until the length of the clinic's card numbers is known (P3-07).

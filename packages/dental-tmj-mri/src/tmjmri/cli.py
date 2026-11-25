@@ -342,9 +342,11 @@ def cmd_convert(args) -> int:
 
     if _refuse_cloud("tmjmri convert", args.out):            # decision 2026-11-03, item 10
         return 5
-    exe = shutil.which("dcm2niix")
+    from .ingest.convert import dcm2niix_path
+
+    exe = dcm2niix_path()
     if exe is None:
-        print("dcm2niix not found (pip install dcm2niix)", file=sys.stderr)
+        print("dcm2niix not found (install the package with its extra 'data')", file=sys.stderr)
         return 3
     root, out = Path(args.root), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

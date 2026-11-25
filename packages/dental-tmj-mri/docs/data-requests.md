@@ -90,7 +90,7 @@ each request must ask for, so that the received data pass stage-0 ingest without
 ## Expected numbers (from docs/plan.md)
 
 To check the acceptance criteria on an external set with 80 % power (exact 95 % CI, joint
-level, before adjusting for two joints per patient): about **155 positive joints** for
-sensitivity ≥ 0.70 if the true value is 0.80, and about **310 negative joints** for
-specificity ≥ 0.95 if the true value is 0.98. Ask each cohort how many joints per category it
-can share.
+level, before adjusting for two joints per patient): at least **155 positive joints** (167 for
+the power to stay at 80 % for every larger number) for sensitivity ≥ 0.70 if the true value is
+0.80, and at least **312 negative joints** (338) for specificity ≥ 0.95 if the true value is 0.98.
+Ask each cohort how many joints per category it can share.
