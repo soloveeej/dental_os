@@ -4,7 +4,7 @@
   "generated_at": "2026-10-30T12:00:00+00:00",
   "source": {
     "module": "dental-tmj-mri",
-    "version": "0.1.0",
+    "version": "0.24.1",
     "rules_version": "0.6.0",
     "rules_sha256": "2867381774d3ae118e7149f778a3efe03cca2ca7343c5f44a6300ad85203c84b",
     "findings_ref": null

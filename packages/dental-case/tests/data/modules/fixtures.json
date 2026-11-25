@@ -25,14 +25,14 @@
   {
    "module": "dental-tmj-mri",
    "file": "dental-tmj-mri/tmj_findings.synthetic.json",
-   "sha256": "d5064f459d8113a738f5d549500086ccc79155e2f80ed21b94ec484ed291ef00",
+   "sha256": "c1daa8dccf5c61337b73cc3fd345bb85154b426b5290ed93eafdd6cbccdb0b44",
    "how": "copy of the module's synthetic example",
    "variant": "pending review, sides not confirmed"
   },
   {
    "module": "dental-tmj-mri",
    "file": "dental-tmj-mri/tmj_flags.synthetic.json",
-   "sha256": "638cc8a35b6476ab625a5e0d991229f7841029c035f05b97163092778bfbc74e",
+   "sha256": "6a0b945c5e6d8514e8962308b416dab98cacac1d2a9b685956540fd49b68a170",
    "how": "copy of the module's synthetic example",
    "variant": "pending review, sides not confirmed"
   },
