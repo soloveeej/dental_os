@@ -372,7 +372,7 @@ def number_by_arch(inst: np.ndarray, img: sitk.Image, jaw: str,
                 for p in range(1, 9):
                     e = expected[p] * scale
                     c_pos = ((s - e) / float(a["position_sd_mm"])) ** 2
-                    molar_like = vol[i] > float(a["molar_volume_ratio"]) * big
+                    molar_like = vol[i] > float(a["large_volume_ratio"]) * big
                     # a molar-sized tooth at a canine's place or before it, a small one at a molar's
                     small = vol[i] < float(a["small_volume_ratio"]) * big
                     canine_or_before, molar = p <= 3, p >= 6  # numeric: FDI positions

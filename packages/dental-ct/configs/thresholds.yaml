@@ -1025,8 +1025,8 @@ parameters:
       by watershed; instances under min_tooth_mm3 merge into the neighbour they touch most, at most merge_rounds_max of
       them.
   postprocess_arch_numbering:
-    value: {plane_trim_mm: 2.0, scale_min: 0.85, scale_max: 1.2, scale_steps: 15, position_sd_mm: 2.5, molar_volume_ratio: 1.45, small_volume_ratio: 0.6, volume_cost: 2.0}
-    start_value: {plane_trim_mm: 2.0, scale_min: 0.85, scale_max: 1.2, scale_steps: 15, position_sd_mm: 2.5, molar_volume_ratio: 1.45, small_volume_ratio: 0.6, volume_cost: 2.0}
+    value: {plane_trim_mm: 2.0, scale_min: 0.85, scale_max: 1.2, scale_steps: 15, position_sd_mm: 2.5, large_volume_ratio: 1.45, small_volume_ratio: 0.6, volume_cost: 2.0}
+    start_value: {plane_trim_mm: 2.0, scale_min: 0.85, scale_max: 1.2, scale_steps: 15, position_sd_mm: 2.5, large_volume_ratio: 1.45, small_volume_ratio: 0.6, volume_cost: 2.0}
     unit: mixed
     kind: technical
     source: verify
@@ -1038,8 +1038,9 @@ parameters:
       The numbers of DentalSegmentator's unnumbered teeth (marked in the report; the scan's numbering, when confirmed,
       wins). The occlusal plane through the teeth drops points beyond plane_trim_mm; the typical widths
       (typical_md_width_mm) are scaled from scale_min to scale_max in scale_steps; a tooth's distance from a position's
-      expected place costs ((d / position_sd_mm) squared); a tooth more than molar_volume_ratio x the median volume at
-      a canine's place or before it, or less than small_volume_ratio x it at a molar's place, costs volume_cost more.
+      expected place costs ((d / position_sd_mm) squared); a tooth more than large_volume_ratio x the median volume (a
+      molar's size) at a canine's place or before it, or less than small_volume_ratio x it at a molar's place, costs
+      volume_cost more.
   numbering_checks:
     value: {side_tol_mm: 2.5, order_tol_mm: 2.0, min_teeth: 3, min_teeth_side: 3}
     start_value: {side_tol_mm: 2.5, order_tol_mm: 2.0, min_teeth: 3, min_teeth_side: 3}

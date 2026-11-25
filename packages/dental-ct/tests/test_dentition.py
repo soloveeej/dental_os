@@ -693,7 +693,7 @@ def test_postprocessing_lines_wait_for_the_checks(tmp_path, monkeypatch, permane
     are not shown - only their count; with nothing blocked they are."""
     from dentalct import cli, postprocess
 
-    def naming(lbl, img, log=print):
+    def naming(lbl, img, log=print, P=None):
         log("[check] 36: on the right side of the midline")
         return lbl, {"canal": None}
 

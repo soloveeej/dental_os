@@ -77,7 +77,7 @@ HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
 RESOLVED_VERDICTS = {"thin_bone_flag_mm": "<", "root_proximity_critical_mm": "<", "root_proximity_attention_mm": "<",
                      "canal_contact_mm": "<=", "canal_close_mm": "<=", "sinus_contact_mm": "<=", "sinus_close_mm": "<="}
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
-START_VALUES_SHA256 = "90dfb16af5e054da2fc162c2279475658f163439264f52106443eee893d117e9"
+START_VALUES_SHA256 = "45fc94188a1d6f5288b268c12d92e6f02082538a5e4427ab0ffbd7bc6ba00f9d"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
              "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 
