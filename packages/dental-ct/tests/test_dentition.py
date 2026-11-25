@@ -3,6 +3,7 @@
 import gzip
 import json
 import re
+import shutil
 from html.parser import HTMLParser
 
 import numpy as np
@@ -10,7 +11,6 @@ import pytest
 import SimpleITK as sitk
 
 from dentalct import labels as L
-from dentalct import provenance as PV
 from dentalct.qa import dentition as DQ
 from dentalct.synthetic import PhantomConfig, make_phantom
 
@@ -413,6 +413,8 @@ def test_block_leaves_no_tooth_number_anywhere(tmp_path, monkeypatch, request, p
     assert {L.UPPER_TEETH_UNNUMBERED, L.LOWER_TEETH_UNNUMBERED} <= vals
     html = (out / "ABCDEFGH_cbct_report.html").read_text(encoding="utf-8")
     assert "правило 3.6" in html and "Не оцінено" in html
+    # the blocked report says what v0 is, as the normal one does (audit P1-07; review of stage 4, M18)
+    assert "На Sirona не валідовано" in html and "Об'єм не переглянуто повністю" in html
     # M04: predict alone with --meshes under the block writes no mesh either
     assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "p"), "--meshes"]) == 0
     assert_no_tooth_number(tmp_path / "p")
@@ -608,10 +610,10 @@ def test_predict_decides_under_the_configuration_in_force(tmp_path, monkeypatch,
 
 def test_renumbering_from_the_scan_is_checked_before_anything_is_written(tmp_path, monkeypatch, permanent, capsys):
     """C7: the model gave teeth 33 and 34 their contralateral numbers 43 and 44 (lower right then holds eight
-    objects: no sign); the scan's numbering maps 43 to 33 and 44 to 34, and the map then holds nine tooth objects in
-    lower left - a sign of rule 3.6 (age unknown).  Nothing with the scan's numbers is written (no renumbered map,
-    no first-pass fusion file) and the console names no tooth; predict's own numbered files lose their numbers and
-    meshes too, so that neither `meshes` nor `deface` takes them (S-1)."""
+    objects: no sign); the scan's numbering maps 43 to 33 and 44 to 34.  Without a doctor's confirmation nothing is
+    renumbered (R-FUS-01; audit 17.11.2026, P1-01).  Confirmed, the change is refused: two scan crowns (33 and 43)
+    sit on CBCT number 43, so the label holds two teeth and the change would move both - nothing with the scan's
+    numbers is written (no renumbered map, no first-pass fusion file) and the console names no change."""
     from dentalct import cli
     from dentalct.synthetic import ios_crowns, write_ios_crowns
 
@@ -632,26 +634,27 @@ def test_renumbering_from_the_scan_is_checked_before_anything_is_written(tmp_pat
     assert list((tmp_path / "p" / "meshes").glob("*_tooth_*.stl"))
     capsys.readouterr()
     out = tmp_path / "a"
-    assert cli.main(["analyze", "--image", str(tmp_path / "p" / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
-                     str(tmp_path / "p" / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(out), "--no-figures",
-                     "--renumber-from-scan", "--scan", str(tmp_path / "scans")]) == 0
+    args = ["analyze", "--image", str(tmp_path / "p" / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+            str(tmp_path / "p" / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(out), "--no-figures",
+            "--renumber-from-scan", "--scan", str(tmp_path / "scans")]
+    assert cli.main(args) == 0                                  # the proposal only: the CBCT numbers stay
     console = capsys.readouterr().out
     a = json.loads((out / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
-    assert a["blocked"]["rule"] == "3.6" and "extra_objects" in a["qa"]["dentition"]["basis"]
-    assert not (out / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists() and not (out / "fusion").exists()
-    assert_no_tooth_number(out)
-    assert "renumbered from the scan:" not in console and not _text_leaks(console) and not re.search(rf"\[{FDI},", console)
-    # the first pass's own lines (crowns, disagreements by number) are held back too
-    assert "numbering disagreements" not in console and not re.search(rf"'(?:scan|cbct)':\s*{FDI}", console)
-    # S-1: predict's folder follows the block - its mask, record, colour table and meshes have no number left
-    assert_no_tooth_number(tmp_path / "p")
-    seg = json.loads((tmp_path / "p" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
-    assert seg["mask_variant"] == "unnumbered" and seg["qa"]["dentition"]["blocked"] and seg["numbers_withdrawn"]
-    labels = tmp_path / "p" / "ABCDEFGH_cbct_labels.nii.gz"
-    assert a["provenance"]["inputs"]["labels_file_sha256"] == PV.file_digest(labels)        # m-4: the map on disk
-    assert cli.main(["meshes", "--labels", str(labels), "--out", str(tmp_path / "m")]) == 2
-    assert cli.main(["deface", str(inp), "--labels", str(labels), "--out", str(tmp_path / "share")]) == 0
-    assert_no_tooth_number(tmp_path / "share")
+    assert a["provenance"]["inputs"]["labels_renumbered_from_scan"] is False
+    assert not (out / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists()
+    assert "renumbered from the scan" not in console and "the CBCT numbers stay" in console
+    fu = json.loads((out / "fusion" / "ABCDEFGH_cbct_fusion.json").read_text(encoding="utf-8"))
+    assert fu["numbering_proposal"]["changes"] == [[43, 33], [44, 34]]
+    # two scan crowns on CBCT 43, and 43 two separate parts in the map (review of stages 2-3, minor 9)
+    assert {p["kind"] for p in fu["numbering_proposal"]["problems"]} == {"shared", "split"}
+    out2 = tmp_path / "a2"
+    args2 = [x if x != str(out) else str(out2) for x in args] + ["--confirm-renumbering", "43:33,44:34", "--by", "D1"]
+    with pytest.raises(SystemExit, match="label holds two teeth"):
+        cli.main(args2)
+    console = capsys.readouterr().out
+    assert not (out2 / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists() and not (out2 / "fusion").exists()
+    assert not (out2 / "ABCDEFGH_cbct_renumbering.json").exists() and not (out2 / "ABCDEFGH_cbct_analysis.json").exists()
+    assert "renumbered from the scan" not in console
 
 
 def test_withheld_quadrants_are_left_out_of_meshes_and_lists(tmp_path, monkeypatch, mixed):
@@ -891,7 +894,7 @@ def test_a_map_renumbered_from_the_scan_supersedes_predict_s(tmp_path, monkeypat
     assert cli.main(["predict", str(inp), "--model", "x", "--out", str(p), "--no-postprocess"]) == 0
     assert cli.main(["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
                      str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(p), "--no-figures", "--renumber-from-scan",
-                     "--scan", str(tmp_path / "scans")]) == 0
+                     "--scan", str(tmp_path / "scans"), "--confirm-renumbering", "12:13,13:12", "--by", "D1"]) == 0
     seg = json.loads((p / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
     assert seg["superseded_by"] == "ABCDEFGH_cbct_labels_scan_numbering.nii.gz" and seg["mask_variant"] == "fdi"
     assert cli.main(["meshes", "--labels", str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(tmp_path / "m")]) == 2
@@ -960,3 +963,157 @@ def test_a_record_made_without_the_age_status_is_checked_again(permanent):
     assert not DQ.same_age(old, None, "unreadable") and not DQ.same_age(old, None, None)
     assert DQ.same_age({"age": {"value": None, "source": None, "status": "unknown"}}, None, "unknown")
     assert not DQ.same_age({"age": {"value": None, "source": None, "status": "unknown"}}, None, "unreadable")
+
+
+# ----------------------------------------------------------------------------------------------
+# Review of stages 2-3 of the audit of 17.11.2026: the path after a confirmed renumbering (S6, minors 4-6)
+# ----------------------------------------------------------------------------------------------
+
+def test_a_confirmed_change_the_recheck_blocks_writes_nothing_with_numbers(tmp_path, monkeypatch, permanent, capsys):
+    """C7 (review S6): the scan calls 15 a primary 55; the doctor confirms 15:55; the renumbered map holds a primary
+    number and the age is unknown, so rule 3.6 blocks the study: no renumbered map, no journal, no fusion, no number on
+    the console; predict's own numbers are withdrawn."""
+    import re
+
+    from dentalct import cli
+    from dentalct.synthetic import ios_crowns, write_ios_crowns
+
+    class Ph:
+        hu, labels = permanent.hu, permanent.labels
+
+    _fake_model(Ph, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", None)
+    crowns = ios_crowns(permanent)
+    crowns["upper"][55] = crowns["upper"].pop(15)
+    write_ios_crowns(crowns, tmp_path / "scans", "ABCDEFGH")
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(tmp_path / "p"), "--no-postprocess",
+                     "--meshes"]) == 0
+    seg = json.loads((tmp_path / "p" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "fdi" and not seg["qa"]["dentition"]["blocked"]
+    capsys.readouterr()
+    out = tmp_path / "a"
+    assert cli.main(["analyze", "--image", str(tmp_path / "p" / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+                     str(tmp_path / "p" / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(out), "--no-figures",
+                     "--scan", str(tmp_path / "scans"), "--confirm-renumbering", "15:55", "--by", "D1"]) == 0
+    console = capsys.readouterr().out
+    a = json.loads((out / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert a["blocked"]["rule"] == "3.6"
+    assert not (out / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists() and not (out / "fusion").exists()
+    assert not (out / "ABCDEFGH_cbct_renumbering.json").exists()
+    assert_no_tooth_number(out)
+    assert "renumbered from the scan" not in console
+    assert not re.search(r"'(?:scan|cbct)':\s*(?:[1-4][1-8]|[5-8][1-5])", console), console
+    seg = json.loads((tmp_path / "p" / "ABCDEFGH_cbct_segmentation.json").read_text(encoding="utf-8"))
+    assert seg["mask_variant"] == "unnumbered" and seg["numbers_withdrawn"]
+
+
+def test_a_confirmed_change_whose_map_fails_the_orientation_check_is_blocked(tmp_path, monkeypatch, permanent,
+                                                                             capsys):
+    """C6 (review S6): the renumbered map is checked for its orientation again; when that check does not clear it,
+    nothing with the scan's numbers is written - not even for a moment - and the analysis is blocked; the console
+    says so and announces no renumbering (author mutant S6b: without the recheck the blocked analysis removed the
+    files again, so only the console told)."""
+    from dentalct import cli
+    from dentalct import provenance as PV
+    from dentalct.qa import orientation as OQ
+    from dentalct.synthetic import ios_crowns, write_ios_crowns
+
+    swapped = _relabel(permanent.labels, lambda a: np.where(a == 12, 13, np.where(a == 13, 12, a)))
+
+    class Ph:
+        hu, labels = permanent.hu, swapped
+
+    _fake_model(Ph, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", "040Y")
+    write_ios_crowns(ios_crowns(permanent), tmp_path / "scans", "ABCDEFGH")
+    p = tmp_path / "p"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(p), "--no-postprocess"]) == 0
+    first = PV.image_digest(sitk.ReadImage(str(p / "ABCDEFGH_cbct_labels.nii.gz")))
+    real = OQ.assess
+
+    def assess(lbls, **kw):           # the renumbered map (any other map than predict's) fails the check
+        r = real(lbls, **kw)
+        return r if PV.image_digest(lbls) == first else {**r, "status": "unconfirmed", "problems": ["synthetic"]}
+
+    monkeypatch.setattr(OQ, "assess", assess)
+    out = tmp_path / "a"
+    capsys.readouterr()
+    assert cli.main(["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+                     str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(out), "--no-figures",
+                     "--scan", str(tmp_path / "scans"), "--confirm-renumbering", "12:13,13:12", "--by", "D1"]) == 0
+    console = capsys.readouterr().out
+    a = json.loads((out / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert a["blocked"]["rule"] == "orientation" and not (out / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists()
+    assert not (out / "ABCDEFGH_cbct_renumbering.json").exists() and not (out / "fusion").exists()
+    assert "the orientation check blocks the study" in console, console
+    assert "renumbered from the scan" not in console and "D1" not in console, console
+
+
+def test_the_journal_names_the_doctor_the_outputs_do_not_and_a_later_run_removes_it(tmp_path, monkeypatch, permanent,
+                                                                                     capsys):
+    """Minors 4-6 of the review of stages 2-3: who confirmed a renumbering is in the journal only (the outputs name
+    the role and the event); the journal is written before the renumbered map; predict's meshes, which carry the old
+    numbers, are removed; a later analysis in the same folder without a confirmation removes the renumbered map and
+    its journal (the analysis keeps the CBCT numbers)."""
+    from dentalct import cli
+    from dentalct import doctor_age as DA
+    from dentalct.synthetic import ios_crowns, write_ios_crowns
+
+    swapped = _relabel(permanent.labels, lambda a: np.where(a == 12, 13, np.where(a == 13, 12, a)))
+
+    class Ph:
+        hu, labels = permanent.hu, swapped
+
+    _fake_model(Ph, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", "040Y")
+    write_ios_crowns(ios_crowns(permanent), tmp_path / "scans", "ABCDEFGH")
+    p = tmp_path / "p"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(p), "--no-postprocess", "--meshes"]) == 0
+    assert (p / "meshes" / "ABCDEFGH_cbct_tooth_12.stl").exists()
+    capsys.readouterr()
+    args = ["analyze", "--image", str(p / "ABCDEFGH_cbct_image.nii.gz"), "--labels",
+            str(p / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(p), "--scan", str(tmp_path / "scans")]
+    assert cli.main(args + ["--confirm-renumbering", "12:13,13:12", "--by", "DOCTORX"]) == 0
+    console = capsys.readouterr().out
+    journal = json.loads((p / "ABCDEFGH_cbct_renumbering.json").read_text(encoding="utf-8"))
+    assert journal["confirmed_by"] == "DOCTORX" and journal["role"] == "doctor" and journal["event_id"]
+    for name in ("ABCDEFGH_cbct_analysis.json", "ABCDEFGH_cbct_planner.json", "ABCDEFGH_cbct_report.html",
+                 "fusion/ABCDEFGH_cbct_fusion.json", "fusion/ABCDEFGH_cbct_planner_scan_frame.json"):
+        text = (p / name).read_text(encoding="utf-8")
+        assert "DOCTORX" not in text, name
+    a = json.loads((p / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert a["provenance"]["inputs"]["renumbering"]["event_id"] == journal["event_id"]
+    assert not list((p / "meshes").glob("ABCDEFGH_cbct_tooth_*.stl")) and "removed" in console
+    assert "ABCDEFGH_cbct_renumbering.json" in {f.name for f in DA.analysis_files(p, "ABCDEFGH_cbct")}   # C8
+    # a later run without a confirmation: the renumbered map and its journal go, the analysis keeps the CBCT numbers
+    capsys.readouterr()
+    out2 = tmp_path / "again"
+    shutil.copytree(p, out2)
+    assert cli.main([x.replace(str(p), str(out2)) for x in args]) == 0
+    assert not (out2 / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz").exists()
+    assert not (out2 / "ABCDEFGH_cbct_renumbering.json").exists()
+    a2 = json.loads((out2 / "ABCDEFGH_cbct_analysis.json").read_text(encoding="utf-8"))
+    assert a2["provenance"]["inputs"]["labels_renumbered_from_scan"] is False
+    assert "of an earlier run removed" in capsys.readouterr().out
+
+
+def test_the_confirmation_arguments_are_checked(tmp_path, permanent):
+    """Review of stages 2-3, mutants C2 and C3: a number named twice, and a confirmation without a scan, are refused
+    before anything runs."""
+    from dentalct import cli
+
+    with pytest.raises(SystemExit, match="names 16 twice"):
+        cli._renumbering_arg("16:17,16:18")
+    with pytest.raises(SystemExit, match="CBCT:scan pairs"):
+        cli._renumbering_arg("16-17")
+    img, lbl = str(tmp_path / "ABCDEFGH_cbct.nii.gz"), str(tmp_path / "ABCDEFGH_cbct_labels.nii.gz")
+    with pytest.raises(SystemExit, match="needs the scan"):
+        cli.main(["analyze", "--image", img, "--labels", lbl, "--out", str(tmp_path / "a"),
+                  "--confirm-renumbering", "16:17", "--by", "D1"])
+    with pytest.raises(SystemExit, match="needs --by"):
+        cli.main(["analyze", "--image", img, "--labels", lbl, "--out", str(tmp_path / "a"), "--scan", str(tmp_path),
+                  "--confirm-renumbering", "16:17"])
+    assert not (tmp_path / "a").exists()

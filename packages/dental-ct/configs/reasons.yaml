@@ -72,6 +72,18 @@ reasons:
     requirement: R-QA-04
     uk: не оцінено (орієнтацію знімка не підтверджено)
     en: not assessed (scan orientation not confirmed)
+  ray_limit:
+    requirement: R-MEAS-01
+    uk: обмежено (не менше — промінь закінчився в кістці)
+    en: limited (at least - the ray ended inside bone)
+  possibly_mirrored:
+    requirement: R-FUS-05
+    uk: обмежено (скан може бути дзеркальним — його дзеркальна копія лягає краще або так каже dental-seg)
+    en: limited (the scan may be mirrored - its mirrored copy fits better, or dental-seg says so)
+  handedness_undetermined:
+    requirement: R-FUS-05
+    uk: обмежено (не визначено, чи скан не дзеркальний)
+    en: limited (whether the scan is mirrored cannot be told)
   no_scan:
     requirement: R-FUS-01, R-LMK-05
     uk: не оцінено (немає внутрішньоротового скану)
@@ -96,6 +108,10 @@ reasons:
     requirement: R-QA-06, R-SEG-05
     uk: не оцінено (модель не має класу «…»)
     en: not assessed (model has no class for '…')
+  'not_found:':
+    requirement: R-QA-06, R-SEG-05
+    uk: не оцінено («…» не знайдено в сегментації)
+    en: not assessed ('…' not found in the segmentation)
   'qa_limited:':
     requirement: R-QA-14
     uk: 'обмежено (контроль якості: …)'
@@ -125,6 +141,14 @@ labels:
   teeth_upper: {uk: кількість зубів верхньої щелепи, en: number of teeth in the upper jaw}
   teeth_lower: {uk: кількість зубів нижньої щелепи, en: number of teeth in the lower jaw}
   pharynx: {uk: глотка, en: pharynx}
+  canal_right: {uk: канал нижньої щелепи справа, en: mandibular canal (right)}
+  canal_left: {uk: канал нижньої щелепи зліва, en: mandibular canal (left)}
+  sinus_right: {uk: верхньощелепна пазуха справа, en: maxillary sinus (right)}
+  sinus_left: {uk: верхньощелепна пазуха зліва, en: maxillary sinus (left)}
+  canal_side: {uk: сторона каналу (середню лінію не знайдено), en: side of the canal (no midline found)}
+  numbering_check: {uk: перевірка нумерації (місце зуба суперечить його номеру), en: numbering check (the tooth's place contradicts its number)}
+  scan_numbering: {uk: нумерація скану (коронка лежить на іншому зубі КПКТ), en: scan numbering (the crown sits on another CBCT tooth)}
+  scan_crown: {uk: коронка скану, en: scan crown}
   primary_tooth: {uk: тимчасовий зуб, en: primary tooth}
   numbering: {uk: нумерація зубів щелепи (у розмітці є зуб без номера), en: tooth numbering of the jaw (a tooth without a number in the label map)}
   cej_: {uk: ЕЦМ зуба …, en: CEJ of tooth …}

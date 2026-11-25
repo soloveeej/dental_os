@@ -1,0 +1,57 @@
+6b9ac7b
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________________ test_runpod_pipeline_smoke __________________________
+tests/test_nnunet_smoke.py:34: in test_runpod_pipeline_smoke
+    assert r.returncode == 0, log[-3000:]
+E   AssertionError: 
+E       File "/usr/local/bin/nnUNetv2_train", line 6, in <module>
+E         sys.exit(run_training_entry())
+E                  ~~~~~~~~~~~~~~~~~~^^
+E       File "/usr/local/lib/python3.13/site-packages/nnunetv2/run/run_training.py", line 259, in run_training_entry
+E         run_training(args.dataset_name_or_id, args.configuration, args.fold, args.tr, args.p, args.pretrained_weights,
+E         ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E                      args.num_gpus, args.npz, args.c, args.val, args.disable_checkpointing, args.val_best,
+E                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E                      device=device)
+E                      ^^^^^^^^^^^^^^
+E       File "/usr/local/lib/python3.13/site-packages/nnunetv2/run/run_training.py", line 200, in run_training
+E         nnunet_trainer.run_training()
+E         ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+E       File "/usr/local/lib/python3.13/site-packages/nnunetv2/training/nnUNetTrainer/variants/dentalct/nnUNetTrainer_dentalct.py", line 159, in run_training
+E         self.on_train_end()
+E         ~~~~~~~~~~~~~~~~~^^
+E       File "/usr/local/lib/python3.13/site-packages/nnunetv2/training/nnUNetTrainer/nnUNetTrainer.py", line 987, in on_train_end
+E         self.save_checkpoint(join(self.output_folder, "checkpoint_final.pth"))
+E         ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       File "/usr/local/lib/python3.13/site-packages/nnunetv2/training/nnUNetTrainer/nnUNetTrainer.py", line 1216, in save_checkpoint
+E         torch.save(checkpoint, filename)
+E         ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+E       File "/usr/local/lib/python3.13/site-packages/torch/serialization.py", line 1003, in save
+E         with _open_zipfile_writer(f) as opened_zipfile:
+E              ~~~~~~~~~~~~~~~~~~~~^^^
+E       File "/usr/local/lib/python3.13/site-packages/torch/serialization.py", line 835, in __exit__
+E         self.file_like.write_end_of_file()
+E         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+E     RuntimeError: [enforce fail at inline_container.cc:671] . unexpected pos 34025536 vs 34025424
+E     Exception in thread Thread-1 (results_loop):
+E     Traceback (most recent call last):
+E       File "/usr/local/lib/python3.13/threading.py", line 1044, in _bootstrap_inner
+E         self.run()
+E         ~~~~~~~~^^
+E       File "/usr/local/lib/python3.13/threading.py", line 995, in run
+E         self._target(*self._args, **self._kwargs)
+E         ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       File "/usr/local/lib/python3.13/site-packages/batchgenerators/dataloading/nondet_multi_threaded_augmenter.py", line 216, in results_loop
+E         raise e
+E       File "/usr/local/lib/python3.13/site-packages/batchgenerators/dataloading/nondet_multi_threaded_augmenter.py", line 189, in results_loop
+E         raise RuntimeError("One or more background workers are no longer alive. Exiting. Please check the "
+E                            "print statements above for the actual error message")
+E     RuntimeError: One or more background workers are no longer alive. Exiting. Please check the print statements above for the actual error message
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['bash', '/home/claude/wt_land/packages/dental-ct/scripts/runpod_ct.sh', '_pipeline'], returncod...ckground workers are no longer alive. Exiting. Please check the print statements above for the actual error message\n').returncode
+=========================== short test summary info ============================
+FAILED tests/test_nnunet_smoke.py::test_runpod_pipeline_smoke - AssertionError: 
+1 failed in 1791.29s (0:29:51)
+rc=1 2061s

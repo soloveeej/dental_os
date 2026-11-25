@@ -1,7 +1,8 @@
 import numpy as np
+import pytest
 import SimpleITK as sitk
 
-from dentalct.fusion import fuse, renumber_from_scan, rotation_deg
+from dentalct.fusion import RenumberingError, fuse, renumber_from_scan, rotation_deg
 from dentalct.synthetic import ios_crowns, random_rigid, write_ios_crowns
 
 
@@ -33,7 +34,7 @@ def test_fusion_recovers_transform(phantom, analysis, tmp_path):
     assert np.linalg.norm(np.array(t["apex"]) - (T[:3, :3] @ apex_cbct + T[:3, 3])) < 0.5
     assert (tmp_path / "out" / "PH_11_root.stl").exists()
     # format version and provenance; no movement envelope before approval and review (R-MIG-01)
-    assert pl["schema_version"] == "planner_export.v1" and pl["provenance"]["inputs"]["labels_sha256"]
+    assert pl["schema_version"] == "planner_scan_frame.v1" and pl["provenance"]["inputs"]["labels_sha256"]
     for f, item in pl["teeth"].items():
         env = item["envelope_mm"]
         assert all(v is None for side in ("buccal", "lingual") for v in env[side].values()), f
@@ -61,7 +62,14 @@ def test_numbering_from_scan(phantom, tmp_path):
     # numbering pass without the analysis: no planner export (its statuses come from the analysis)
     assert res["planner"] is None and not (tmp_path / "out" / "PH_planner_scan_frame.json").exists()
     assert (tmp_path / "out" / "PH_fusion.json").exists()
-    fixed, changes = renumber_from_scan(bad, res)
+    # the numbers change only by what a doctor confirmed (R-FUS-01, R-REV-04; audit 17.11.2026, P1-01)
+    assert res["numbering_proposal"] == {"changes": [[12, 13], [13, 12]], "problems": []}
+    with pytest.raises(RenumberingError):
+        renumber_from_scan(bad, res, {})
+    with pytest.raises(RenumberingError, match="merge"):
+        renumber_from_scan(bad, res, {12: 13})           # half of the swap: 12 and 13 would both be 13
+    fixed, changes = renumber_from_scan(bad, res, {12: 13, 13: 12})
+    assert changes == [[12, 13], [13, 12]]
     arr = sitk.GetArrayFromImage(fixed)
     assert np.array_equal(arr == 12, sitk.GetArrayFromImage(phantom.labels) == 12)
 

@@ -1,0 +1,12 @@
+6b9ac7b
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________________ test_runpod_pipeline_smoke __________________________
+tests/test_nnunet_smoke.py:52: in test_runpod_pipeline_smoke
+    assert "[selftest]" in log and "passed" in log.split("[selftest]", 1)[1].splitlines()[0]
+E   AssertionError: assert ('[selftest]' in '===== 2026-11-25 05:28 toothfairy3 -> датасет 602 (схема v2-tf3, personal), SMOKE=1 =====\n[purpose] personal: дослід...uate.py:153: RuntimeWarning: Mean of empty slice\n  m: round(float(np.nanmean([v.get(m, np.nan) for v in vals])), 4)\n' and 'passed' in ' [error] крок 2, рядок 560')
+=========================== short test summary info ============================
+FAILED tests/test_nnunet_smoke.py::test_runpod_pipeline_smoke - AssertionErro...
+1 failed in 1960.94s (0:32:40)
+rc=1 1962s
+/dev/vda        252G   31G   12G  73% /

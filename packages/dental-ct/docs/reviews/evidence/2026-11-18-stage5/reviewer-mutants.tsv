@@ -1,0 +1,31 @@
+T1_M31_constant_axis	tests/test_nnunet_axes.py	killed	5 failed, 3 passed in 0.03s	test_the_left_right_axis_follows_nnunet_s_axis_order[order1] test_the_left_right_axis_follows_nnunet_s_axis_order[order3] test_the_left_right_axis_follows_nnunet_s_axis_order[order4] test_the_left_right_axis_follows_nnunet_s_axis_order[order5] test_the_named_orders 
+T2_inverse_permutation	tests/test_nnunet_axes.py	killed	3 failed, 5 passed in 0.03s	test_the_left_right_axis_follows_nnunet_s_axis_order[order3] test_the_left_right_axis_follows_nnunet_s_axis_order[order4] test_the_named_orders 
+T3_no_2d_shift	tests/test_nnunet_axes.py	killed	7 failed, 1 passed in 0.03s	test_the_left_right_axis_follows_nnunet_s_axis_order[order0] test_the_left_right_axis_follows_nnunet_s_axis_order[order1] test_the_left_right_axis_follows_nnunet_s_axis_order[order2] test_the_left_right_axis_follows_nnunet_s_axis_order[order3] test_the_left_right_axis_follows_nnunet_s_axis_order[order4] test_the_left_right_axis_follows_nnunet_s_axis_order[order5] test_the_named_orders 
+T4_no_inference_axes	tests/test_nnunet_axes.py	survived	8 passed in 0.03s	
+T5_trainer_ignores_plans	tests/test_nnunet_axes.py	killed	1 failed, 7 passed in 0.03s	test_the_trainer_uses_it_and_keeps_that_axis_out_of_mirroring 
+L1_dash_counts_as_filled	tests/test_pod_script.py	killed	1 failed, 5 passed in 0.30s	test_the_permission_record_reader 
+L2_field_prefix_not_required	tests/test_pod_script.py	survived	6 passed in 0.35s	
+S1_no_licence_gate	tests/test_pod_script.py tests/test_runpod_script.py	killed	1 failed, 9 passed in 0.23s	test_product_weights_need_the_test_list_and_the_permission_record 
+S2_default_product	tests/test_pod_script.py tests/test_runpod_script.py	killed	4 failed, 6 passed in 0.22s	test_ephemeral_workspace_allowed_on_request test_product_weights_need_the_test_list_and_the_permission_record test_refuses_a_workspace_on_the_container_disk test_the_script_finds_nnunet_in_its_python_s_environment_and_keeps_the_self_test_counts 
+S3_no_sha_compare	tests/test_pod_script.py tests/test_runpod_script.py	killed	1 failed, 9 passed in 0.33s	test_product_weights_need_the_test_list_and_the_permission_record 
+S4_product_without_list	tests/test_pod_script.py tests/test_runpod_script.py	killed	1 failed, 9 passed in 0.26s	test_product_weights_need_the_test_list_and_the_permission_record 
+S5_step4_list_only_in_comment	tests/test_pod_script.py tests/test_runpod_script.py	survived	10 passed in 0.39s	
+S6_PATH_never_prepended	tests/test_pod_script.py tests/test_runpod_script.py	survived	10 passed in 0.37s	
+S7_sums_to_other_file	tests/test_pod_script.py tests/test_runpod_script.py	survived	10 passed in 0.37s	
+S8_registry_sha_of_results	tests/test_pod_script.py tests/test_runpod_script.py	survived	10 passed in 0.38s	
+S9_meta_manifest_hash_of_splits	tests/test_pod_script.py tests/test_runpod_script.py	killed	3 failed, 7 passed in 0.37s	test_the_model_metadata_carries_its_data_and_an_honest_licence_note[toothfairy2-product] test_the_model_metadata_carries_its_data_and_an_honest_licence_note[toothfairy3-personal] test_the_model_metadata_carries_its_data_and_an_honest_licence_note[toothfairy3-product] 
+S10_personal_note_claims_permission	tests/test_pod_script.py tests/test_runpod_script.py	killed	1 failed, 9 passed in 0.37s	test_the_model_metadata_carries_its_data_and_an_honest_licence_note[toothfairy3-personal] 
+S11_personal_tag_like_product	tests/test_pod_script.py tests/test_runpod_script.py	survived	10 passed in 0.37s	
+S12_personal_uses_product_id	tests/test_pod_script.py tests/test_runpod_script.py	survived	10 passed in 0.39s	
+D1_no_Ts_to_Excluded	tests/test_datasets.py	killed	1 failed, 7 passed in 11.00s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D2_no_Tr_to_Ts	tests/test_datasets.py	killed	1 failed, 7 passed in 11.34s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D3_no_numTraining_rewrite	tests/test_datasets.py	killed	1 failed, 7 passed in 11.40s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D4_unknown_test_id_passes	tests/test_datasets.py	killed	1 failed, 7 passed in 11.24s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D5_M25_test_stays_in_pool	tests/test_datasets.py	killed	1 failed, 7 passed in 11.07s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D6_copies_of_test_kept	tests/test_datasets.py	killed	1 failed, 7 passed in 11.11s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D7_no_group_units	tests/test_datasets.py	killed	1 failed, 7 passed in 11.41s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D8_hash_constant	tests/test_datasets.py	killed	2 failed, 6 passed in 10.78s	test_build_product_dataset test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D9_no_back_to_training	tests/test_datasets.py	killed	1 failed, 7 passed in 11.29s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D10_reimport_Tr_only	tests/test_datasets.py	killed	1 failed, 7 passed in 11.68s	test_exact_duplicates_stay_together_and_the_test_list_leaves_training 
+D11_hash_ignores_shape	tests/test_datasets.py	survived	8 passed in 11.45s	
+E1_method_name_hardcoded	tests/test_v0_fixes.py tests/test_analysis.py -k (estimated_cej or cej_from_enamel or root_filling_from_an_estimated_cej)	survived	3 passed, 115 deselected in 19.78s	

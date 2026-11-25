@@ -1,0 +1,33 @@
+{"id": "K0", "result": "SURVIVED", "summary": "4 passed in 150.37s (0:02:30)", "where": ""}
+{"id": "S1", "result": "killed", "summary": "1 failed in 38.26s", "where": "E   KeyError: 'crowns_without_faces'"}
+{"id": "S2a", "result": "killed", "summary": "1 failed in 74.66s (0:01:14)", "where": "E   AssertionError: ('sym', 'upper', {'checked': True, 'state': 'given_fits_better', 'possibly_mirrored': False, 'crown_fit_mean_mm': 0.138, ...})"}
+{"id": "S2b", "result": "killed", "summary": "1 failed in 81.55s (0:01:21)", "where": "E   AssertionError: ('symm', 'upper', {'checked': True, 'state': 'mirrored_copy_fits_better', 'possibly_mirrored': True, 'crown_fit_mean_mm': 0.138, ...})"}
+{"id": "S2c", "result": "SURVIVED", "summary": "2 passed in 95.84s (0:01:35)", "where": ""}
+{"id": "S2d", "result": "killed", "summary": "1 failed in 82.44s (0:01:22)", "where": "E   KeyError: 'registration'"}
+{"id": "S2e", "result": "killed", "summary": "1 failed in 73.07s (0:01:13)", "where": "E   assert (0.0 > 0)"}
+{"id": "S3", "result": "killed", "summary": "1 failed in 47.70s", "where": "E   AssertionError: assert ([] == ['upper']"}
+{"id": "S4", "result": "killed", "summary": "1 failed in 28.07s", "where": "E   assert (46.79 is None)"}
+{"id": "S4b", "result": "SURVIVED", "summary": "1 passed in 28.02s", "where": ""}
+{"id": "S5a", "result": "killed", "summary": "1 failed in 25.94s", "where": "E   KeyError: 'crest_to_canal_mm'"}
+{"id": "S5b", "result": "killed", "summary": "1 failed in 25.84s", "where": "E   KeyError: 'available_length_mm'"}
+{"id": "S5c", "result": "SURVIVED", "summary": "2 passed in 40.31s", "where": ""}
+{"id": "S5d", "result": "killed", "summary": "1 failed in 25.87s", "where": "E   AssertionError: assert ([{'code': 'structure_not_found', 'severity': 'attention', 'text': '\u043a\u0430\u043d\u0430\u043b \u043d\u0438\u0436\u043d\u044c\u043e\u0457 \u0449\u0435\u043b\u0435\u043f\u0438 \u0441\u043f\u0440\u0430\u0432\u0430 \u043d\u0435 \u0437\u043d\u0430\u0439\u0434\u0435\u043d\u043e \u0432 \u0441\u0435\u0433\u043c\u0435\u043d\u0442\u0430\u0446...47 \u0434\u043e \u043d\u0435\u0457 \u043d\u0435 \u043e\u0446\u0456\u043d\u0435\u043d\u043e; \u043f\u0435\u0440\u0435\u0432\u0456\u0440\u0438\u0442\u0438 \u043d\u0430 \u0437\u0440\u0456\u0437\u0430\u0445', 'data': {'structure': 'canal_right', 'teeth': "}
+{"id": "S6a", "result": "killed", "summary": "1 failed in 11.40s", "where": "E   AssertionError: ('ABCDEFGH_cbct_analysis.json', ['.provenance.inputs.renumbering.changes[0][0] = 15', '.provenance.inputs.renumbering.changes[0][1] = 55'])"}
+{"id": "S6b", "result": "SURVIVED", "summary": "1 passed in 9.68s", "where": ""}
+{"id": "m1a", "result": "killed", "summary": "1 failed, 1 skipped in 0.39s", "where": "E   AssertionError: assert (['a name with...', 'deferred'] == ['deferred']"}
+{"id": "m1b", "result": "killed", "summary": "1 failed, 1 skipped in 0.40s", "where": "E   assert ('2091' not in '[{\"sha256\":...tres only\"]]'"}
+{"id": "m1c", "result": "killed", "summary": "1 failed, 1 skipped in 0.35s", "where": "E   assert ('2091' not in '[{\"sha256\":...tres only\"]]'"}
+{"id": "m1d", "result": "killed", "summary": "1 failed, 1 skipped in 0.34s", "where": "E   AssertionError: assert (['deferred'] == ['deferred']"}
+{"id": "m2a", "result": "killed", "summary": "1 failed in 12.88s", "where": "E   ValueError: the labels (2) do not match the mesh's vertices (3)"}
+{"id": "m2b", "result": "killed", "summary": "1 failed in 12.55s", "where": "E   AssertionError: Regex pattern did not match."}
+{"id": "m3", "result": "SURVIVED", "summary": "1 skipped in 0.33s", "where": ""}
+{"id": "m4", "result": "killed", "summary": "1 failed in 29.14s", "where": "E   AssertionError: ABCDEFGH_cbct_analysis.json"}
+{"id": "m5a", "result": "killed", "summary": "1 failed in 47.91s", "where": "E   AssertionError: assert not True"}
+{"id": "m6", "result": "killed", "summary": "1 failed in 29.14s", "where": "E   AssertionError: assert (not [PosixPath('/tmp/pytest-of-root/pytest-2012/test_the_journal_names_the_doc0/p/meshes/ABCDEFGH_cbct_tooth_38.stl'), Pos... PosixPath('/tmp/pytest-of-root/pytest-2012/test_the_journal_names_the_doc0/p/meshes/AB"}
+{"id": "m7", "result": "SURVIVED", "summary": "2 passed in 42.24s", "where": ""}
+{"id": "m8", "result": "SURVIVED", "summary": "1 passed in 27.95s", "where": ""}
+{"id": "m9a", "result": "killed", "summary": "1 failed in 0.36s", "where": "E   AssertionError: assert set() == {'merge_pulp'}"}
+{"id": "m9b", "result": "killed", "summary": "1 failed in 0.41s", "where": "E   AssertionError: assert set() == {'split'}"}
+{"id": "m11a", "result": "SURVIVED", "summary": "4 passed in 117.68s (0:01:57)", "where": ""}
+{"id": "m11b", "result": "SURVIVED", "summary": "4 passed in 117.08s (0:01:57)", "where": ""}
+{"id": "SEG", "result": "killed", "summary": "1 failed in 36.34s", "where": "E   assert (False)"}

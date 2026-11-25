@@ -51,8 +51,8 @@ the shared ID table, R-ANON-07, the user's decision of 08.11.2026):
 
 Folders are searched with their sub-folders (``cases/`` with predict's ``cases/<ID>/``).  The console names study IDs
 (pseudonyms), counts and the predict folders of edited maps (relative to the working folder) - never an age.  The ID table is changed only by appending anchor rows (and once by adding its
-``anchor_date`` column), under its lock.  The outputs of the analysis (``ct_analysis.v0.2``, ``planner_export.v1``)
-come with the v3 formats (phase 2, section 13, item 1).
+``anchor_date`` column), under its lock.  The outputs of the analysis (``ct_analysis.v0.2``, ``planner_export.v1``,
+``planner_scan_frame.v1``) come with the v3 formats (phase 2, section 13, item 1).
 """
 
 from __future__ import annotations

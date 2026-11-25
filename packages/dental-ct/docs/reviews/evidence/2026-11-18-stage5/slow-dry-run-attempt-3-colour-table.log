@@ -1,0 +1,16 @@
+5dff305
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________________ test_runpod_pipeline_smoke __________________________
+tests/test_nnunet_smoke.py:84: in test_runpod_pipeline_smoke
+    assert "136 pulp_36" in (tmp_path / "pred" / "dentalct_colors.ctbl").read_text()
+E   AssertionError: assert '136 pulp_36' in '# 3D Slicer colour table for dentalct FDI-coded label maps\n0 background 0 0 0 0\n1 mandible 241 214 145 255\n2 maxil...er_teeth 250 250 240 255\n91 lower_teeth 240 240 230 255\n92 canal 128 128 128 255\n105 lingual_canal 250 150 80 255\n'
+E    +  where '# 3D Slicer colour table for dentalct FDI-coded label maps\n0 background 0 0 0 0\n1 mandible 241 214 145 255\n2 maxil...er_teeth 250 250 240 255\n91 lower_teeth 240 240 230 255\n92 canal 128 128 128 255\n105 lingual_canal 250 150 80 255\n' = read_text()
+E    +    where read_text = ((PosixPath('/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/runs/s5_smoke.log.tmp/test_runpod_pipeline_smoke0') / 'pred') / 'dentalct_colors.ctbl').read_text
+----------------------------- Captured stdout call -----------------------------
+perform_everything_on_device=True is only supported for cuda devices! Setting this to False
+=========================== short test summary info ============================
+FAILED tests/test_nnunet_smoke.py::test_runpod_pipeline_smoke - AssertionErro...
+1 failed in 2024.58s (0:33:44)
+rc=1 2192s
+/dev/vda        252G   30G   13G  71% /

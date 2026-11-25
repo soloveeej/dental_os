@@ -2527,7 +2527,7 @@
        },
        {
         "items": {
-         "pattern": "^(below_resolution|cej_not_found|restoration_covers_cej|mixed_dentition|out_of_fov|truncated|metal_artifact|qa_rejected|modality_mdct|low_confidence|uncertainty_uncalibrated|review_rejected|migrated_from_v0|no_v3_counterpart|awaiting_review|research_only|orientation_unconfirmed|no_scan|not_in_release|not_in_request)$|^param_pending:[a-z_.]+$|^dependency:([mfl]-[a-z]{1,2}[0-9]{2,3}-n[0-9]{4}|seg:[a-z_]+|frame:(upper|lower))$|^no_class:[a-z_]+$|^qa_limited:QA[0-9]{2}$|^ood:[a-z]+$|^plugin_error:[a-z_]+$"
+         "pattern": "^(below_resolution|cej_not_found|restoration_covers_cej|mixed_dentition|out_of_fov|truncated|metal_artifact|qa_rejected|modality_mdct|low_confidence|uncertainty_uncalibrated|review_rejected|migrated_from_v0|no_v3_counterpart|awaiting_review|research_only|orientation_unconfirmed|ray_limit|possibly_mirrored|handedness_undetermined|no_scan|not_in_release|not_in_request)$|^param_pending:[a-z_.]+$|^dependency:([mfl]-[a-z]{1,2}[0-9]{2,3}-n[0-9]{4}|seg:[a-z_]+|frame:(upper|lower))$|^no_class:[a-z_]+$|^qa_limited:QA[0-9]{2}$|^ood:[a-z]+$|^plugin_error:[a-z_]+$"
         }
        }
       ]
@@ -2576,7 +2576,7 @@
        },
        {
         "items": {
-         "pattern": "^(below_resolution|cej_not_found|restoration_covers_cej|mixed_dentition|out_of_fov|truncated|metal_artifact|qa_rejected|modality_mdct|low_confidence|uncertainty_uncalibrated|review_rejected|migrated_from_v0|no_v3_counterpart|awaiting_review|research_only|orientation_unconfirmed|no_scan|not_in_release|not_in_request)$|^param_pending:[a-z_.]+$|^dependency:([mfl]-[a-z]{1,2}[0-9]{2,3}-n[0-9]{4}|seg:[a-z_]+|frame:(upper|lower))$|^no_class:[a-z_]+$|^qa_limited:QA[0-9]{2}$|^ood:[a-z]+$|^plugin_error:[a-z_]+$"
+         "pattern": "^(below_resolution|cej_not_found|restoration_covers_cej|mixed_dentition|out_of_fov|truncated|metal_artifact|qa_rejected|modality_mdct|low_confidence|uncertainty_uncalibrated|review_rejected|migrated_from_v0|no_v3_counterpart|awaiting_review|research_only|orientation_unconfirmed|ray_limit|possibly_mirrored|handedness_undetermined|no_scan|not_in_release|not_in_request)$|^param_pending:[a-z_.]+$|^dependency:([mfl]-[a-z]{1,2}[0-9]{2,3}-n[0-9]{4}|seg:[a-z_]+|frame:(upper|lower))$|^no_class:[a-z_]+$|^qa_limited:QA[0-9]{2}$|^ood:[a-z]+$|^plugin_error:[a-z_]+$"
         }
        }
       ]

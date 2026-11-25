@@ -47,6 +47,7 @@ KEY_UK = {
     "arc_mm": "положення на дузі", "tip_to_occlusal_plane_mm": "кінчик коронки → оклюзійна площина",
     "bone_margin_height_mm": "рівень кістки по поверхнях", "cej": "ЕЦМ", "crest": "гребінь",
     "center_of_resistance": "центр опору", "registration": "суміщення зі сканом",
+    "relation": "відношення кореня до структури", "available_length_mm": "доступна довжина імплантата",
     # rule 3.6: what the block takes away (analysis.pipeline.BLOCKED_OUTPUTS)
     "numbering": "нумерація зубів", "teeth": "виміри по зубах", "frames": "оклюзійні площини",
     "pairs": "сусідні зуби", "restorations": "реставрації й імпланти", "inventory": "зубна формула",
@@ -372,6 +373,75 @@ def dentition_line(dent: dict | None) -> str:
                                      else ""))
 
 
+SCAN_WARNINGS_UK = {
+    "no_document": "поруч зі сканом немає документа dental-seg — статус, теги й одиниці скану не перевірено",
+    "status:auto": "статус «auto»: нумерація моделі dental-seg, яку ніхто не перевіряв",
+    "status:draft": "статус «draft»: чернетка dental-seg, яку ніхто не перевіряв",
+    "status_unknown": "документ dental-seg не називає відомого статусу",
+    "orientation_uncertain": "dental-seg не визначив орієнтації скану — його нумерація може бути дзеркальною",
+    "seg_possibly_mirrored": "dental-seg позначив скан можливо дзеркальним — зуби його щелепи «обмежено»",
+    "crowns_without_faces": "номери з позначеними точками, але без жодної грані, пропущено (це не коронки)",
+}
+# why the mirror check cannot tell (fusion.handedness): its words for the report
+UNDETERMINED_UK = {
+    "the two orientations fit within a crown's own fit": "скан і його дзеркальна копія лягають на КПКТ однаково в "
+                                                         "межах власної похибки коронок (майже симетрична дуга)",
+    "no crown to compare": "немає коронки, яку можна порівняти зі своєю дзеркальною копією",
+}
+
+
+def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
+    """What the scans were (P1-02), whether one may be mirrored (P1-03), and the CBCT numbers: the doctor's confirmed
+    changes, one line each, or the scan's proposal that changed nothing (P1-01; dental-ct audit of 17.11.2026)."""
+    from .fusion import problem_text
+
+    H = []
+    for i, e in enumerate(fusion.get("scan_inputs") or [], 1):
+        if e.get("warnings"):
+            H.append(f"<p>Скан {i}: " + "; ".join(_e(SCAN_WARNINGS_UK.get(w, w)) for w in e["warnings"]) + ".</p>")
+    names = {"upper": "верхньої", "lower": "нижньої"}
+    doubtful = []
+    for jaw in ("upper", "lower"):
+        h = (fusion.get(jaw) or {}).get("handedness") or {}
+        if h.get("possibly_mirrored"):
+            doubtful.append(jaw)
+            why = ("його дзеркальна копія (ліво-право, номери на другий бік) лягає на КПКТ краще "
+                   f"({_fmt(h.get('mirrored_copy_crown_fit_mean_mm'), 3)} проти {_fmt(h.get('crown_fit_mean_mm'), 3)} "
+                   "мм)" if h.get("state") == "mirrored_copy_fits_better" else "так позначив dental-seg")
+            H.append(f"<p class='warn'><b>Скан {names[jaw]} щелепи може бути дзеркальним:</b> {why}. Зуби цієї щелепи "
+                     "в файлі для планувальника — «обмежено». Перш ніж підтверджувати зміну номерів КПКТ за цим "
+                     "сканом, перевірте його експорт.</p>")
+        elif h.get("state") == "undetermined":
+            doubtful.append(jaw)
+            why = str(h.get("why") or "")
+            # the reason the check gives, never a near-symmetric arch for a copy that did not register (mutant S2c)
+            how = UNDETERMINED_UK.get(why) or (
+                "дзеркальну копію скану не вдалося зареєструвати на КПКТ, тож порівняти немає з чим"
+                if why.startswith("the mirrored copy does not register") else "перевірка не дала відповіді")
+            H.append(f"<p class='warn'>Не визначено, чи скан {names[jaw]} щелепи не дзеркальний: {how}. Зуби цієї "
+                     "щелепи в файлі для планувальника — «обмежено»; перш ніж підтверджувати зміну номерів за цим "
+                     "сканом, перевірте його сторону.</p>")
+    ren = ((result.get("provenance") or {}).get("inputs") or {}).get("renumbering")
+    prop = fusion.get("numbering_proposal") or {}
+    if ren:
+        # who confirmed it is in <ID>_renumbering.json only, as for the orientation (review of stages 2-3, minor 4)
+        H.append("<p>Номери зубів КПКТ змінено за сканом — підтвердив лікар (запис — у файлі перенумерації; R-FUS-01, "
+                 "R-REV-04):</p><ul>" +
+                 "".join(f"<li>{int(o)} → {int(n)}</li>" for o, n in ren.get("changes") or []) + "</ul>")
+        moved = sorted({L.jaw_of(int(o)) for o, _ in ren.get("changes") or []} & set(doubtful))
+        if moved:
+            H.append("<p class='warn'>Зміну підтверджено для щелепи, скан якої може бути дзеркальним чи сторону "
+                     "якого не визначено (" + ", ".join(names[j] for j in moved) + ").</p>")
+    if prop.get("changes"):
+        pairs = ", ".join(f"{int(o)} → {int(n)}" for o, n in prop["changes"])
+        H.append(f"<p>Номери КПКТ не змінено (R-FUS-01): скан пропонує {pairs}. " + (
+            "Таку зміну не застосувати: " + "; ".join(_e(problem_text(q, "uk")) for q in prop.get("problems") or [])
+            + "." if prop.get("problems") else
+            "Застосовує лише лікар, який перевірив скан: <code>--confirm-renumbering "
+            + ",".join(f"{int(o)}:{int(n)}" for o, n in prop["changes"]) + " --by &lt;ID&gt;</code>.") + "</p>")
+    return H
+
+
 def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: dict | None = None,
                  figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:
     from .analysis.pipeline import is_blocked
@@ -408,6 +478,7 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
              "а не діагноз. Товщини й відстані, менші за межу роздільності, — «н/в» (не визначено), а не 0 мм. "
              "</div>")
     H.append(QA_NOT_RUN_HTML)
+    H.append(VALIDATION_HTML)
     dent = (result.get("qa") or {}).get("dentition")
     H.append(f"<p class='meta'>{_e(orientation_line((result.get('qa') or {}).get('orientation')))} "
              f"{_e(dentition_line(dent))}</p>")
@@ -612,6 +683,7 @@ def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: d
                      f"<td class='n'>{_fmt(fj['crown_fit_median_mm'], 2)} / {_fmt(fj['crown_fit_p95_mm'], 2)}</td>"
                      f"<td>{_e(dis)}</td></tr>")
         H.append("</table></div>")
+        H += _fusion_inputs_html(fusion, result)
         est = fusion.get("boundary_estimated") or []
         if est:
             H.append("<p>Межа коронки й кореня оцінена непрямо (ЕЦМ за емаллю не знайдено) у зубів: "
@@ -717,6 +789,13 @@ def _versions_html(result: dict, research: bool) -> list[str]:
     return H
 
 
+# what v0 is, in both reports and in every JSON (``validation``; dental-ct audit of 17.11.2026, P1-07): R-SEG-10 (the
+# segmentation is not validated on Sirona studies), R-REV-12 (no viewer tracks the review of the whole volume) - the
+# second requirement unnamed: a blocked report holds no number a tooth could have
+VALIDATION_HTML = ("<div class='disc'>На Sirona не валідовано: сегментацію й виміри цієї версії не перевірено на знімках "
+                   "клініки (R-SEG-10). Об'єм не переглянуто повністю: переглядача, що відстежує перегляд усього об'єму, "
+                   "у цій версії немає — звіт не замінює перегляду всіх зрізів лікарем.</div>")
+
 # phase 2, section 3 (R-QA-01-15): the checks this version does not run - said in both reports, so that a missing
 # mark is not read as a passed check (repo rule 6, m10)
 QA_NOT_RUN_HTML = ("<div class='disc'>Перевірки якості цієї версії ще не виконуються: цілісність серії, модальність, "
@@ -770,6 +849,7 @@ def blocked_report(result: dict, out_html, seg_info: dict | None = None, config_
                f"сегментації — {mask}. Контроль якості — обмежений. Для клінічних рішень не використовувати "
                "(OQ10 а).</div>")
     H.append(QA_NOT_RUN_HTML)
+    H.append(VALIDATION_HTML)
     H += _airway_html((result.get("structures") or {}).get("airway"))
     rows, n_na, _ = not_assessed_rows(result, P, R)
     H.append(f"<h2 id='not-assessed'>Не оцінено</h2><p>Пунктів без оцінки — {n_na}.</p><div class='wrap'>"

@@ -210,16 +210,21 @@ def midline_x(lbl: np.ndarray, img: sitk.Image) -> float | None:
 
 
 def split_unsided_canal(lbl: np.ndarray, img: sitk.Image) -> tuple[np.ndarray, dict]:
+    """A canal class without a side (DentalSegmentator) split into left and right at the midline.  With no midline
+    found the pieces keep no side (92) and the record says so - never all "left" (dental-ct audit of 17.11.2026,
+    P3-02); the analysis then measures to the canal without a side and limits that."""
     m = lbl == L.CANAL_UNSIDED
     if not m.any():
         return lbl, {}
     x0 = midline_x(lbl, img)
-    out = lbl.copy()
     lab, n = ndimage.label(m, structure=STRUCT26)
+    if x0 is None:
+        return lbl, {"canal_split_midline_x": None, "canal_components": int(n), "canal_unsided": int(n)}
+    out = lbl.copy()
     for c in range(1, n + 1):
         comp = lab == c
         x = mask_points(comp, img, max_points=5000)[:, 0].mean()
-        out[comp] = L.CANAL_LEFT if (x0 is None or x > x0) else L.CANAL_RIGHT
+        out[comp] = L.CANAL_LEFT if x > x0 else L.CANAL_RIGHT
     return out, {"canal_split_midline_x": x0, "canal_components": int(n)}
 
 
@@ -383,11 +388,14 @@ def number_unnumbered_teeth(lbl: np.ndarray, img: sitk.Image) -> tuple[np.ndarra
 # Checks on numbered teeth
 # ----------------------------------------------------------------------------------------------
 
-def check_numbering(lbl: np.ndarray, img: sitk.Image, side_tol_mm: float = 2.5) -> list[str]:
-    flags = []
+def numbering_checks(lbl: np.ndarray, img: sitk.Image, side_tol_mm: float = 2.5) -> list[dict]:
+    """Where the numbers contradict the anatomy: ``{"kind": "side", "tooth", "side"}`` - a tooth on the other side of
+    the midline; ``{"kind": "order", "teeth": [a, b]}`` - the arch order reversed; ``{"kind": "jaws"}`` - the upper teeth
+    below the lower ones.  Signs of a wrong numbering or of a mirror (P1-12); ``check_numbering`` words them."""
+    out: list[dict] = []
     teeth = [int(v) for v in np.unique(lbl) if L.is_tooth(v)]
     if len(teeth) < 3:
-        return flags
+        return out
     x0 = midline_x(lbl, img)
     cent = {f: mask_points(lbl == f, img, max_points=3000).mean(0) for f in teeth}
     if x0 is not None:
@@ -395,7 +403,7 @@ def check_numbering(lbl: np.ndarray, img: sitk.Image, side_tol_mm: float = 2.5) 
             dx = cent[f][0] - x0
             want_left = L.side_of(f) == "left"
             if (want_left and dx < -side_tol_mm) or (not want_left and dx > side_tol_mm):
-                flags.append(f"{f}: on the {'right' if dx < 0 else 'left'} side of the midline")
+                out.append({"kind": "side", "tooth": f, "side": "right" if dx < 0 else "left"})
     for jaw in ("upper", "lower"):
         js = [f for f in teeth if L.jaw_of(f) == jaw and not L.position(f) == 8]
         for side in ("left", "right"):
@@ -406,12 +414,28 @@ def check_numbering(lbl: np.ndarray, img: sitk.Image, side_tol_mm: float = 2.5) 
             ys = [cent[f][1] for f in ss]
             for a, b, ya, yb in zip(ss, ss[1:], ys, ys[1:]):
                 if yb < ya - 2.0 and L.position(b) >= 4:
-                    flags.append(f"{a}/{b}: arch order looks reversed")
+                    out.append({"kind": "order", "teeth": [a, b]})
     upper = [cent[f][2] for f in teeth if L.jaw_of(f) == "upper"]
     lower = [cent[f][2] for f in teeth if L.jaw_of(f) == "lower"]
     if upper and lower and np.median(upper) < np.median(lower):
-        flags.append("upper teeth lie below lower teeth: check orientation or numbering")
-    return flags
+        out.append({"kind": "jaws"})
+    return out
+
+
+def numbering_check_text(c: dict, lang: str = "en") -> str:
+    if lang == "uk":
+        side = {"right": "праворуч", "left": "ліворуч"}.get(c.get("side"), "")
+        return {"side": lambda: f"{c['tooth']} — {side} від середньої лінії пацієнта",
+                "order": lambda: f"{c['teeth'][0]}/{c['teeth'][1]} — порядок у дузі зворотний",
+                "jaws": lambda: "верхні зуби нижче за нижні"}.get(c.get("kind"), lambda: str(c))()
+    return {"side": lambda: f"{c['tooth']}: on the patient's {c['side']} side of the midline",
+            "order": lambda: f"{c['teeth'][0]}/{c['teeth'][1]}: arch order looks reversed",
+            "jaws": lambda: "upper teeth lie below lower teeth: check orientation or numbering"}.get(
+        c.get("kind"), lambda: str(c))()
+
+
+def check_numbering(lbl: np.ndarray, img: sitk.Image, side_tol_mm: float = 2.5) -> list[str]:
+    return [numbering_check_text(c) for c in numbering_checks(lbl, img, side_tol_mm)]
 
 
 def postprocess_labels(lbl_img: sitk.Image, image: sitk.Image | None = None,
@@ -431,6 +455,8 @@ def postprocess_labels(lbl_img: sitk.Image, image: sitk.Image | None = None,
     rep["numbering_flags"] = check_numbering(arr, ref)
     for f in rep["numbering_flags"]:
         log(f"[check] {f}")
+    if (rep.get("canal") or {}).get("canal_unsided"):
+        log("[check] the midline was not found: the canal keeps no side (the analysis measures to it, limited)")
     out = sitk.GetImageFromArray(arr)
     out.CopyInformation(lbl_img)
     return out, rep

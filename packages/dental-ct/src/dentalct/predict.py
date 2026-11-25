@@ -268,7 +268,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
                             and DQ.segment_of(int(v) - L.PULP_OFFSET) not in withheld]
         if withheld:
             res.info["numbering_not_assessed"] = sorted(withheld)       # quadrants in words (qa.dentition)
-    res.info["qa"] = {"dentition": dent, "orientation": ori}
+    res.info["qa"] = {"dentition": dent, "orientation": ori, "checks_not_run": list(PV.QA_NOT_RUN)}
     res.info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered" if blocked else "fdi"
     write_image(res.image, out / f"{case_id}_image.nii.gz")
     write_image(lbl, out / f"{case_id}_labels.nii.gz")
@@ -286,7 +286,8 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
                    "labels_sha256": PV.image_digest(lbl)},
         "configs": config_digests(P, config)}
     doc = {"schema_version": PV.SCHEMA["segmentation"], "study_id": sid.study_id,
-           "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, **res.info}
+           "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, "validation": dict(PV.VALIDATION),
+           **res.info}
     write_json(out / f"{case_id}_segmentation.json", doc)
     if meta is not None:
         write_json(volmeta.sidecar_path(out / f"{case_id}_image.nii.gz"), meta)
@@ -356,7 +357,11 @@ def withdraw_numbers(labels_path, dentition: dict | None, orientation: dict, log
         if not labels_path.is_file():
             info["labels_not_found_at_withdrawal"] = True     # nothing to rewrite there: predict's own files only
     if dentition is not None:
-        info["qa"] = {"dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
+        # the rest of the record's qa stays - the checks not run included (review of stage 4 of the audit, M1)
+        info["qa"] = {**(info.get("qa") or {}),
+                      "dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
+    info.setdefault("qa", {}).setdefault("checks_not_run", list(PV.QA_NOT_RUN))
+    info.setdefault("validation", dict(PV.VALIDATION))          # a record of an earlier version gains the state
     info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered"
     info.pop("superseded_by", None)             # a withdrawn map supersedes nothing, and is superseded by nothing
     info["numbers_withdrawn"] = {"analyze": "the analysis blocked what predict's checks had cleared",
