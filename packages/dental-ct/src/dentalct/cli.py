@@ -293,7 +293,7 @@ def cmd_import(a):
     try:
         res = build_dataset(cases, a.raw, a.purpose, dataset_id=a.dataset_id, schema_name=a.schema,
                             workers=a.workers, ignore_value=a.ignore_value, fix_flips=a.fix_flips,
-                            target_spacing=a.spacing)
+                            **({"target_spacing": a.spacing} if a.spacing is not None else {}))
     except LicenceError as exc:            # a product dataset its sources or their records do not allow
         raise SystemExit(f"error: {exc}") from None
     try:
@@ -335,21 +335,24 @@ def cmd_export_model(a):
 
     meta = json.loads(Path(a.meta).read_text()) if a.meta else None
     p = export_model(a.results, a.out, folds=a.folds, fp16=not a.fp32, extra_meta=meta)
-    _log(f"model exported: {p} ({p.stat().st_size / 1e6:.0f} MB)")
+    _log(f"model exported: {p} ({p.stat().st_size / 1e6:.0f} MB)")  # numeric: bytes -> MB
     return 0
 
 
 def _load_model(a):
     from .nnunet.model import load_model
+    from .params import load_params
 
+    P = load_params(getattr(a, "config", None))
+    step = a.step if a.step is not None else float(P["prediction_tiles"]["step_fraction"])
     return load_model(a.model, device=a.device, folds=a.folds, use_mirroring=a.tta,
-                      tile_step_size=a.step, allow_pickle=a.allow_pickle, threads=a.threads)
+                      tile_step_size=step, allow_pickle=a.allow_pickle, threads=a.threads)
 
 
-def _gated_meshes(labels, out_dir, stem, dentition, orientation) -> dict | None:
+def _gated_meshes(labels, out_dir, stem, dentition, orientation, config=None) -> dict | None:
     """STL per structure (a tooth's mesh names it) - only when neither rule 3.6 nor the orientation stops the
     numbering, and without the teeth of a quadrant whose numbers are not assessed (an adult with a sign).
-    ``labels``: the label map or its path."""
+    ``labels``: the label map or its path; ``config``: the configuration folder (the surfaces' smoothing and size)."""
     import numpy as np
     import SimpleITK as sitk
 
@@ -372,7 +375,9 @@ def _gated_meshes(labels, out_dir, stem, dentition, orientation) -> dict | None:
                                                             if L.is_tooth(v)}
         values = [v for v in present if not (L.is_tooth(tooth(v)) and DQ.segment_of(tooth(v)) in withheld)]
         _log(f"[meshes] no meshes of the teeth whose numbers are not assessed ({', '.join(sorted(withheld))})")
-    return export_meshes(img, out_dir, stem, values=values, log=_log)
+    from .params import load_params
+
+    return export_meshes(img, out_dir, stem, values=values, log=_log, P=load_params(config))
 
 
 def _refuse_dicom(path) -> None:
@@ -416,7 +421,8 @@ def cmd_predict(a):
             continue
         if a.meshes:
             qa = r["info"].get("qa") or {}
-            _gated_meshes(r["labels"], out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"))
+            _gated_meshes(r["labels"], out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"),
+                          a.config)
         _log(f"{sid.study_id}: {len(r['info']['teeth'])} teeth -> {out}")
     return 0
 
@@ -544,7 +550,7 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     _check_source([image_path, labels_path], sid, "analyze", seg_info)
     out.mkdir(parents=True, exist_ok=True)        # after the refusals: a refused run leaves no folder behind
     # LPS + HU-like grey scale (no-op for volumes written by `predict`)
-    prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True)
+    prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True, P=P)
     image = prep.image
     raw_labels = sitk.ReadImage(str(labels_path))
     labels = prepare_labels(raw_labels, image)
@@ -790,7 +796,7 @@ def cmd_run(a):
     elif a.meshes:
         # the meshes follow the analysis: its checks, and its numbering (renumbered from the scan, if it was)
         qa = result.get("qa") or {}
-        _gated_meshes(labels, out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"))
+        _gated_meshes(labels, out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"), a.config)
     return 0
 
 
@@ -1129,7 +1135,7 @@ def cmd_meshes(a):
         _log("error: the orientation of this label map is not confirmed (dentalct confirm-orientation on its "
              "volume, then predict): no meshes")
         return 2
-    files = _gated_meshes(labels, a.out, sid.file_stem, dent, ori) or {}
+    files = _gated_meshes(labels, a.out, sid.file_stem, dent, ori, a.config) or {}
     _log(f"{len(files)} meshes written to {a.out}")
     return 0
 
@@ -1200,7 +1206,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("phantom", help="synthetic CBCT + labels (+ DICOM, + scan crowns) for dry runs")
     s.add_argument("out")
     s.add_argument("--name", default="demo", help="files are named phantom-<name>_cbct... (study phantom:<name>_cbct)")
-    s.add_argument("--spacing", type=float, default=0.4)
+    s.add_argument("--spacing", type=float, default=0.4)  # numeric: a synthetic phantom's voxel
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--dicom", action="store_true")
     s.add_argument("--scan", action="store_true")
@@ -1209,7 +1215,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("phantom-dataset", help="ToothFairy-like dataset of phantoms (pipeline dry runs)")
     s.add_argument("out")
     s.add_argument("--n", type=int, default=4)
-    s.add_argument("--spacing", type=float, default=1.0)
+    s.add_argument("--spacing", type=float, default=1.0)  # numeric: a synthetic phantom's voxel
     s.add_argument("--like", choices=["toothfairy2", "toothfairy3"], default="toothfairy2")
     s.set_defaults(func=cmd_phantom_dataset)
 
@@ -1223,11 +1229,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--schema", default=None, choices=["v1", "v2-tf3"],
                    help="label schema (default: v2-tf3 for toothfairy3, v1 otherwise)")
     s.add_argument("--workers", type=int, default=4)
-    s.add_argument("--spacing", type=float, default=0.3)
+    s.add_argument("--spacing", type=float, default=None,
+                   help="grid of the training set, mm (default: training_grid of configs/thresholds.yaml)")
     s.add_argument("--ignore-value", type=int, help="label value meaning 'not annotated'")
     s.add_argument("--fix-flips", action="store_true", help="flip volumes whose anatomy contradicts the header")
-    s.add_argument("--n-val", type=int, default=20)
-    s.add_argument("--n-val-full", type=int, default=6, help="validation cases with full field of view")
+    s.add_argument("--n-val", type=int, default=None, help="validation cases (default: training_split)")
+    s.add_argument("--n-val-full", type=int, default=None,
+                   help="validation cases with full field of view (default: training_split)")
     s.add_argument("--test-list", help="file with the case IDs held out for testing (S-INT): they leave imagesTr "
                                        "for imagesTs, and every one of them must be in the dataset")
     s.add_argument("--limit", type=int)
@@ -1254,7 +1262,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--device", default="cpu")
         s.add_argument("--folds", nargs="+")
         s.add_argument("--tta", action="store_true", help="mirroring test-time augmentation (slower)")
-        s.add_argument("--step", type=float, default=0.5, help="sliding-window step (fraction of patch)")
+        s.add_argument("--step", type=float, default=None,
+                       help="sliding-window step, a fraction of the patch (default: prediction_tiles)")
         s.add_argument("--threads", type=int)
         s.add_argument("--allow-pickle", action="store_true",
                        help="open a checkpoint with full pickle (only files from a trusted source)")

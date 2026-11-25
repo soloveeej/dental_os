@@ -37,7 +37,8 @@
 #   DL_CONNECTIONS=4  parallel connections of the download (resumable)
 #   DATA_URL=         direct download link of the dataset zip (if the site gives one)
 #   PLANNER=nnUNetPlannerResEncL   nnU-Net planner (ResEnc L needs a GPU with >= 24 GB)
-#   N_VAL=20 N_VAL_FULL=6          validation cases (full field of view among them)
+#   N_VAL= N_VAL_FULL=             validation cases (full field of view among them); default: training_split of
+#                                  configs/thresholds.yaml (20 and 6)
 #   nnUNet_n_proc_DA=   data-augmentation processes (default: free cores, 12..24, ~5 GB RAM each)
 #   WORKSPACE=/workspace   SMOKE=1 (dry run on synthetic phantoms, CPU is fine; personal only; it installs nothing
 #                     unless SMOKE_INSTALL=1 - the Python it runs with must have dentalct, nnunetv2, torch and pytest)
@@ -89,8 +90,8 @@ CONFIG="${CONFIG:-3d_fullres}"
 FOLD="${FOLD:-0}"
 TRAINER="${TRAINER:-nnUNetTrainer_DentalNoLR}"
 BUDGET_H="${BUDGET_H:-36}"
-N_VAL="${N_VAL:-20}"
-N_VAL_FULL="${N_VAL_FULL:-6}"
+N_VAL="${N_VAL:-}"            # empty: import-dataset takes training_split of configs/thresholds.yaml
+N_VAL_FULL="${N_VAL_FULL:-}"
 LOG="$RUN/run.log"
 PIDF="$RUN/run.pid"
 PY="${PYTHON:-python3}"
@@ -459,8 +460,8 @@ import_dataset() {   # step 4: the import, with the test list (S-INT) when the r
   # the dry run's phantoms are stored like the real set (TF3: RPI).  The CLI asks the permission's record again: this
   # checkout's docs/licences.md, the file check_purpose read, whatever DENTALCT_LICENCES_MD says (recheck R7)
   env -u DENTALCT_LICENCES_MD $DC import-dataset --source "$SOURCE" --src "$SRC_DIR" --raw "$nnUNet_raw" \
-      --purpose "$PURPOSE" --dataset-id "$DATASET_ID" --schema "$SCHEMA" --workers "$workers" --n-val "$N_VAL" \
-      --n-val-full "$N_VAL_FULL" --fix-flips ${TEST_LIST:+--test-list "$TEST_LIST"}
+      --purpose "$PURPOSE" --dataset-id "$DATASET_ID" --schema "$SCHEMA" --workers "$workers" \
+      ${N_VAL:+--n-val "$N_VAL"} ${N_VAL_FULL:+--n-val-full "$N_VAL_FULL"} --fix-flips ${TEST_LIST:+--test-list "$TEST_LIST"}
 }
 
 check_applied_test_list() {   # the dataset was split with this run's test list (review of stage 5 of the audit, F3)

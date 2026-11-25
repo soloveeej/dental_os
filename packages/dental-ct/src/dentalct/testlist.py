@@ -28,7 +28,7 @@ def read_test_list(path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3 or argv[1] != "count":
+    if len(argv) != 3 or argv[1] != "count":  # numeric: the command line's three words
         print("usage: testlist.py count <file>", file=sys.stderr)
         return 2
     try:

@@ -242,22 +242,27 @@ def phantom_holds(doc: dict | None, digests, study_id: str | None = None) -> boo
 # The check
 # ----------------------------------------------------------------------------------------------
 
-def anatomy(labels: sitk.Image, image: sitk.Image | None = None) -> dict:
+def anatomy(labels: sitk.Image, image: sitk.Image | None = None, P=None, basis: dict | None = None) -> dict:
     """Which axes the labels contradict: ``{"lr": bool|None, "si": ..., "ap": ...}`` (True = flipped, None = not
     enough anatomy to tell).  ``image``: the grey volume on the same grid - a volume of one jaw is judged up-down
-    by where the enamel lies, which only the grey values show; without it that axis is not judged."""
+    by where the enamel lies, which only the grey values show; without it that axis is not judged.  ``basis`` (a
+    dict, filled when given): ``si: "enamel"`` when the enamel vote decided up-down."""
     from ..preprocess import check_label_orientation
 
     lbl = L.to_v1(sitk.GetArrayFromImage(labels))
     if image is not None and image.GetSize() != labels.GetSize():
         image = None
-    f = check_label_orientation(lbl, image if image is not None else labels)
+    why: dict = {}
+    f = check_label_orientation(lbl, image if image is not None else labels, P, why)
     out = {"lr": f.get("lr_flipped"), "si": f.get("si_flipped"), "ap": f.get("ap_flipped")}
     present = set(np.unique(lbl).tolist())
     upper = {L.MAXILLA} | {v for v in L.PERMANENT_FDI if L.jaw_of(v) == "upper"}
     lower = {L.MANDIBLE} | {v for v in L.PERMANENT_FDI if L.jaw_of(v) == "lower"}
     if image is None and not (present & upper and present & lower):
         out["si"] = None                      # one jaw and no grey values: the enamel vote would read label values
+        why["si"] = None
+    if basis is not None:
+        basis.update(why)
     return out
 
 
@@ -269,8 +274,12 @@ def assess(labels: sitk.Image, *, study_kind: str, device: dict | None = None, c
     the volume analysed, which a confirmation or a phantom record must hold for.  A phantom is trusted for
     left-right by the record ``dentalct phantom`` wrote for this very volume (``phantom_doc``); a library call may
     vouch for its own phantom (``trust_phantom_id``) - the CLI never does.  Open-dataset IDs are not trusted."""
+    from ..params import load_params
+
+    P = load_params(config)
+    basis: dict = {}
     try:
-        flips = anatomy(labels, image)
+        flips = anatomy(labels, image, P, basis)
         failed = None
     except Exception as exc:  # noqa: BLE001 - a check that cannot run must not let the sides through
         flips, failed = {"lr": None, "si": None, "ap": None}, type(exc).__name__
@@ -314,7 +323,10 @@ def assess(labels: sitk.Image, *, study_kind: str, device: dict | None = None, c
         out["overrides"] = list(problems)
     else:
         out["status"] = "unconfirmed"
-        out["reasons"] = ["orientation_unconfirmed"]
+        # up-down undecided or contradicted by the enamel vote, whose numbers are protective and pending: the reason
+        # says so (dental-ct audit of 17.11.2026, P1-11)
+        vote = P.pending("orientation_enamel_vote") if basis.get("si") == "enamel" and flips["si"] is not False else []
+        out["reasons"] = ["orientation_unconfirmed", *vote]
         if valid:
             out["confirmation_does_not_cover"] = [p for p in problems if not covers(conf, [p])]
     return out

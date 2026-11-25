@@ -284,7 +284,7 @@ def _env(t, side, level):
     return _fmt(env.get(level))
 
 
-def _short(h: str | None, n: int = 12) -> str:
+def _short(h: str | None, n: int = 12) -> str:  # numeric: characters of a shortened hash
     return (h or "—")[:n]
 
 
@@ -443,7 +443,7 @@ def _fusion_inputs_html(fusion: dict, result: dict) -> list[str]:
 
 
 def build_report(result: dict, out_html, fusion: dict | None = None, seg_info: dict | None = None,
-                 figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:
+                 figures: bool = True, max_figures: int = 24, config_dir=None) -> Path:  # numeric
     from .analysis.pipeline import is_blocked
 
     if is_blocked(result):          # also a result whose checks did not clear it, without the "blocked" key (m6)

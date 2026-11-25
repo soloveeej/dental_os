@@ -340,7 +340,7 @@ def _sidecar_problems(p: Path, rel: str, volumes: dict) -> list[str]:
         bad.append("the acquisition's fields")
     geo = doc.get("geometry") or {}
     if not isinstance(geo, dict) or set(geo) - {"spacing_mm", "size_xyz", "fov_mm"} or any(
-            not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) for x in v))
+            not (isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) for x in v))  # numeric
             for v in geo.values()):
         bad.append("the geometry's fields")
     deid = doc.get("deidentification") or {}
@@ -402,6 +402,6 @@ def _looks_like_dicom(p: Path) -> bool:
     try:
         with open(p, "rb") as fh:
             head = fh.read(132)
-        return len(head) >= 132 and head[128:132] == b"DICM"
+        return len(head) >= 132 and head[128:132] == b"DICM"  # numeric: the DICOM preamble (128 bytes and DICM)
     except OSError:
         return False

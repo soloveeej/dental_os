@@ -61,7 +61,7 @@ def field_filled(field: str, value: str) -> bool:
     n = _norm(v)
     if n in PLACEHOLDERS or n.startswith(("незаписано", "notrecorded", "todo", "tbd")):
         return False
-    return sum(ch.isalpha() for ch in n) >= 3
+    return sum(ch.isalpha() for ch in n) >= 3  # numeric: 3 letters
 
 
 def record(text: str, source: str) -> tuple[dict, list[str]]:

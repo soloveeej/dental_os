@@ -119,7 +119,8 @@ parameters:
     note: >-
       A separate piece of a tooth label counts as a tooth object (a germ, or a second tooth that took the same
       number) from this volume on. Start value: the v0 size from which post-processing keeps a separate tooth
-      piece (postprocess.TOOTH_PIECE_MIN_MM3). A smaller value finds more objects, so it protects more.
+      piece - post-processing reads this record too (dental-ct audit of 17.11.2026, P3-05: one number). A smaller
+      value finds more objects, so it protects more.
   age_plausible_max_years:
     value: 100
     start_value: 100
@@ -742,7 +743,9 @@ parameters:
     approved_by: null
     approved_at: null
     label_uk: типові мезіодистальні ширини коронок
-    note: Positions of missing teeth along the arch (phase 1, section 7.2, item 8). Same table as geometry.TYPICAL_MD.
+    note: >-
+      Positions of missing teeth along the arch (phase 1, section 7.2, item 8), and the arch-order numbering of
+      unnumbered teeth in post-processing: the one table (dental-ct audit of 17.11.2026, P3-05).
   tad_levels_mm:
     value: [2.0, 4.0, 6.0, 8.0]
     start_value: [2.0, 4.0, 6.0, 8.0]
@@ -846,7 +849,9 @@ parameters:
     approved_by: null
     approved_at: null
     label_uk: найменший об'єм пульпи, що вважається знайденою
-    note: v0 counted the pulp of a tooth as found from 1 mm3. Below it the volume is not given.
+    note: >-
+      v0 counted the pulp of a tooth as found from 1 mm3. Below it the volume is not given; post-processing keeps
+      pulp pieces down to the same size (dental-ct audit of 17.11.2026, P3-05: one number).
   inventory_min_teeth_jaw:
     value: 4
     start_value: 4
@@ -937,3 +942,366 @@ parameters:
     approved_by: null
     approved_at: null
     label_uk: позначка «положення зуба на КПКТ і скані різне»
+
+  # ------------------------------------------------------------------ segmentation post-processing (dental-ct audit
+  # of 17.11.2026, P1-11): the numbers that change the label map before the analysis.  Start values: the v0 numbers.
+  postprocess_island_min_mm3:
+    value: {jaw_bone: 300.0, sinus: 300.0, pharynx: 300.0, restoration: 8.0, other: 10.0}
+    start_value: {jaw_bone: 300.0, sinus: 300.0, pharynx: 300.0, restoration: 8.0, other: 10.0}
+    unit: mm3
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменший острівець класу, що лишається після сегментації
+    note: >-
+      Islands of a class smaller than this are removed; the largest component of a class always stays (a sinus keeps
+      only it). jaw_bone - mandible and maxilla; restoration - bridge, crown, implant; other - any other class with no
+      field of its own. The canals and foramina have their own record (postprocess_canal_island_min_mm3), teeth and
+      pulp theirs (dentition_object_min_mm3, pulp_min_mm3). To be calibrated on S-DEV predictions (phase 4).
+  postprocess_canal_island_min_mm3:
+    value: {mandibular_canal: 4.0, incisive_canal: 2.0, nasopalatine_canal: 2.0, mental_foramen: 2.0, lingual_canal: 1.0}
+    start_value: {mandibular_canal: 4.0, incisive_canal: 2.0, nasopalatine_canal: 2.0, mental_foramen: 2.0, lingual_canal: 1.0}
+    unit: mm3
+    kind: protective
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменший острівець каналу чи отвору, що лишається після сегментації
+    note: >-
+      A broken canal loses the islands smaller than this, and with them its length near a root or an implant site:
+      a smaller number keeps more canal, so it protects more; an approval that removes more needs the phase-4
+      validation in its source. It limits no output by itself (the removed volume is in segmentation.json's
+      post-processing record). mandibular_canal - left, right and the canal without a side.
+  postprocess_loose_pulp_max_mm3:
+    value: 3.0
+    start_value: 3.0
+    unit: mm3
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: шматок пульпи без зуба навколо, що відкидається
+    note: A pulp piece with no tooth around it is dropped below this volume (above it, it keeps its own number).
+  postprocess_tooth_pieces_examined_max:
+    value: 60
+    start_value: 60
+    unit: count
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: скільки окремих шматків мітки зуба розглядається
+    note: >-
+      The separate pieces of a tooth label from dentition_object_min_mm3 on are examined one by one, largest first (a
+      piece touching another tooth goes to it); beyond this many they are dropped as small pieces are.
+  postprocess_tooth_split:
+    value: {core_mm: 1.4, min_core_mm3: 12.0, min_tooth_mm3: 60.0, merge_rounds_max: 200}
+    start_value: {core_mm: 1.4, min_core_mm3: 12.0, min_tooth_mm3: 60.0, merge_rounds_max: 200}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: поділ суцільної маски зубів (DentalSegmentator) на окремі зуби
+    note: >-
+      Cores are where the mask is thicker than core_mm from its surface (cores under min_core_mm3 dropped), grown back
+      by watershed; instances under min_tooth_mm3 merge into the neighbour they touch most, at most merge_rounds_max of
+      them.
+  postprocess_arch_numbering:
+    value: {plane_trim_mm: 2.0, scale_min: 0.85, scale_max: 1.2, scale_steps: 15, position_sd_mm: 2.5, molar_volume_ratio: 1.45, small_volume_ratio: 0.6, volume_cost: 2.0}
+    start_value: {plane_trim_mm: 2.0, scale_min: 0.85, scale_max: 1.2, scale_steps: 15, position_sd_mm: 2.5, molar_volume_ratio: 1.45, small_volume_ratio: 0.6, volume_cost: 2.0}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: нумерація зубів без номерів за порядком у дузі
+    note: >-
+      The numbers of DentalSegmentator's unnumbered teeth (marked in the report; the scan's numbering, when confirmed,
+      wins). The occlusal plane through the teeth drops points beyond plane_trim_mm; the typical widths
+      (typical_md_width_mm) are scaled from scale_min to scale_max in scale_steps; a tooth's distance from a position's
+      expected place costs ((d / position_sd_mm) squared); a tooth more than molar_volume_ratio x the median volume at
+      a canine's place or before it, or less than small_volume_ratio x it at a molar's place, costs volume_cost more.
+  numbering_checks:
+    value: {side_tol_mm: 2.5, order_tol_mm: 2.0, min_teeth: 3, min_teeth_side: 3}
+    start_value: {side_tol_mm: 2.5, order_tol_mm: 2.0, min_teeth: 3, min_teeth_side: 3}
+    unit: mixed
+    kind: protective
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: перевірки нумерації (сторона, порядок у дузі)
+    note: >-
+      A tooth further than side_tol_mm on the other side of the midline, or a tooth from the first premolar back
+      lying more than order_tol_mm in front of its neighbour, is a sign of a wrong numbering or a mirror (dental-ct
+      audit of 17.11.2026, P1-12): the tooth is limited. The checks need min_teeth teeth in the map, the order check
+      min_teeth_side on a side. Every number protects more when smaller (more checks, more flags).
+  plane_fit_refit:
+    value: {iterations: 5, keep_percentile: 60}
+    start_value: {iterations: 5, keep_percentile: 60}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: уточнення оклюзійної площини
+    note: >-
+      A least-squares plane re-fitted at most `iterations` times, each keeping the points within the caller's trim
+      (plane_fit.trim_mm, postprocess_arch_numbering.plane_trim_mm) or the keep_percentile percentile of the distances,
+      whichever is larger.
+  arch_curve_sampling:
+    value: {min_half_span_mm: 60.0, span_factor: 1.5, samples: 6001}
+    start_value: {min_half_span_mm: 60.0, span_factor: 1.5, samples: 6001}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: дискретизація кривої дуги
+    note: >-
+      The arch parabola is sampled at least min_half_span_mm either side of its vertex (or span_factor x the teeth's
+      spread), in `samples` points; positions along the arch are read off these samples.
+
+  # ------------------------------------------------------------------ preprocessing, prediction, surfaces and the
+  # training import (dental-ct audit of 17.11.2026, P1-11). Start values: the v0 numbers.
+  intensity_standardisation:
+    value: {reference_air_hu: -1000.0, reference_soft_hu: 0.0, already_hu_tolerance_hu: 150.0, min_air_soft_gap_hu: 50.0, fov_erosion_voxels: 2, unusual_scale_min: 0.2, unusual_scale_max: 5.0}
+    start_value: {reference_air_hu: -1000.0, reference_soft_hu: 0.0, already_hu_tolerance_hu: 150.0, min_air_soft_gap_hu: 50.0, fov_erosion_voxels: 2, unusual_scale_min: 0.2, unusual_scale_max: 5.0}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: приведення сірого до спільної шкали
+    note: >-
+      Grey values are mapped linearly so that a volume's air and soft-tissue peaks land on the reference (the training
+      set's, else reference_air_hu and reference_soft_hu). A volume whose two peaks lie within already_hu_tolerance_hu
+      of the reference counts as HU already; the peaks must lie min_air_soft_gap_hu apart; the field of view is eroded
+      by fov_erosion_voxels first; a factor outside unusual_scale_min..max is reported. To be checked on Sirona studies
+      (phase 4).
+  intensity_landmarks:
+    value: {hist_bins: 256, hist_low_percentile: 0.1, hist_high_percentile: 99.9, hist_smooth_bins: 2.0, sample_max: 4000000, peak_prominence: 0.3, air_max_range_fraction: 0.4, air_min_share: 0.0005, soft_min_above_air_range_fraction: 0.15, soft_max_range_fraction: 0.75}
+    start_value: {hist_bins: 256, hist_low_percentile: 0.1, hist_high_percentile: 99.9, hist_smooth_bins: 2.0, sample_max: 4000000, peak_prominence: 0.3, air_max_range_fraction: 0.4, air_min_share: 0.0005, soft_min_above_air_range_fraction: 0.15, soft_max_range_fraction: 0.75}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: пошук піків повітря й м'яких тканин на гістограмі
+    note: >-
+      The histogram of the field of view (hist_bins between the two percentiles, smoothed over hist_smooth_bins bins of
+      its log; at most sample_max voxels): peaks of at least peak_prominence; air - the lowest peak in the lower
+      air_max_range_fraction of the range holding air_min_share of the voxels; soft tissue - the highest peak between
+      soft_min_above_air_range_fraction of the range above air and soft_max_range_fraction of it.
+  fov_padding:
+    value: {min_fraction: 0.02, corner_share: 0.9}
+    start_value: {min_fraction: 0.02, corner_share: 0.9}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: значення поза полем зору
+    note: >-
+      The constant value outside the reconstructed cylinder: the value of corner_share of the slices' corners that fills
+      at least min_fraction of the volume; it is set to air.
+  orientation_enamel_vote:
+    value: {share: 0.75, min_votes: 2}
+    start_value: {share: 0.75, min_votes: 2}
+    unit: mixed
+    kind: protective
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: напрям верх–низ за емаллю (один зубний ряд)
+    note: >-
+      A volume of one jaw is judged up-down by where the enamel of its teeth lies: the vote is clear with at least
+      min_votes teeth and share of them agreeing (1 - share the other way); otherwise up-down is not enough anatomy and
+      the orientation needs the doctor's confirmation. A larger number leaves more volumes undecided, so it protects
+      more. To be calibrated on S-DEV (phase 4).
+  orientation_enamel_sampling:
+    value: {teeth_max: 10, tooth_min_voxels: 50, dense_percentile: 90}
+    start_value: {teeth_max: 10, tooth_min_voxels: 50, dense_percentile: 90}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: які зуби голосують за напрям верх–низ
+    note: >-
+      Up to teeth_max teeth, posterior first, each with at least tooth_min_voxels voxels; a tooth's enamel - its voxels
+      from the dense_percentile percentile of its grey values on.
+  training_grid:
+    value: {spacing_mm: 0.3, resample_below_factor: 0.95}
+    start_value: {spacing_mm: 0.3, resample_below_factor: 0.95}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: сітка навчального набору
+    note: >-
+      dentalct import-dataset resamples a volume finer than resample_below_factor x spacing_mm to spacing_mm (the grid
+      the model is trained on; --spacing overrides it). Inference resamples to the model's own grid.
+  training_import:
+    value: {min_foreground_voxels: 1000}
+    start_value: {min_foreground_voxels: 1000}
+    unit: count
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: найменша розмітка випадку навчального набору
+    note: >-
+      A case whose label map has fewer labelled voxels than this is not imported (an almost empty label map).
+  training_set_vote:
+    value: {min_judged: 10, min_share: 0.9}
+    start_value: {min_judged: 10, min_share: 0.9}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: орієнтація випадків, яких анатомія не оцінила, — за їхнім набором
+    note: >-
+      At import, a case anatomy could not judge on an axis takes its set's verdict when the set has at least min_judged
+      judged cases and min_share of them agree (datasets._orientation_by_set).
+  training_split:
+    value: {n_val: 20, n_val_full_fov: 6, seed: 12345, full_fov_val_one_in: 5}
+    start_value: {n_val: 20, n_val_full_fov: 6, seed: 12345, full_fov_val_one_in: 5}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: поділ навчального набору
+    note: >-
+      nnU-Net fold 0: n_val validation cases, n_val_full_fov of them with the full field of view (at most one in
+      full_fov_val_one_in of those cases), drawn with `seed`; the held-out test (S-INT) is the sealed list's, not a
+      number here. The defaults of import-dataset --n-val and --n-val-full.
+  prediction_crop:
+    value: {threshold_hu: -400.0, margin_mm: 4.0}
+    start_value: {threshold_hu: -400.0, margin_mm: 4.0}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: обрізання тому перед передбаченням
+    note: >-
+      The network sees the bounding box of the voxels above threshold_hu (soft tissue and denser) with margin_mm around
+      it (--no-roi: the whole volume).
+  prediction_memory:
+    value: {free_memory_fraction: 0.4, unknown_memory_gb: 2.0}
+    start_value: {free_memory_fraction: 0.4, unknown_memory_gb: 2.0}
+    unit: GB
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: пам'ять під логіти передбачення
+    note: >-
+      The float16 logits of one pass may take free_memory_fraction of the free memory (unknown_memory_gb when it cannot
+      be read; DENTALCT_MAX_LOGITS_GB overrides both); a larger volume is predicted in slabs.
+  prediction_slabs:
+    value: {context_patch_divisor: 4, min_core_patch_divisor: 2, patch_fallback_voxels: 128}
+    start_value: {context_patch_divisor: 4, min_core_patch_divisor: 2, patch_fallback_voxels: 128}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: передбачення шарами
+    note: >-
+      A slab keeps a patch / context_patch_divisor of context on each side and at least a patch / min_core_patch_divisor
+      of its own slices; patch_fallback_voxels when the model names no patch.
+  prediction_tiles:
+    value: {step_fraction: 0.5}
+    start_value: {step_fraction: 0.5}
+    unit: fraction
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: крок ковзного вікна
+    note: >-
+      The sliding window of nnU-Net moves by this fraction of the patch (--step overrides it).
+  surface_meshes:
+    value: {smooth_sigma_vox: 0.6, pulp_smooth_sigma_vox: 0.5, taubin_iterations: 10, taubin_lambda: 0.5, taubin_mu: -0.53, faces_tooth: 20000, faces_other: 60000, faces_default: 30000}
+    start_value: {smooth_sigma_vox: 0.6, pulp_smooth_sigma_vox: 0.5, taubin_iterations: 10, taubin_lambda: 0.5, taubin_mu: -0.53, faces_tooth: 20000, faces_other: 60000, faces_default: 30000}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: згладжування й розмір поверхонь STL
+    note: >-
+      The surfaces of dentalct meshes (and of predict --meshes): a Gaussian of smooth_sigma_vox voxels before marching
+      cubes (pulp_smooth_sigma_vox for a pulp), taubin_iterations of Taubin smoothing (taubin_lambda, taubin_mu),
+      simplified to faces_tooth faces for a tooth or a pulp and faces_other for another structure (faces_default when a
+      caller names none). How far the surface moves from the voxels is not measured yet.
+  evaluation_metrics:
+    value: {nsd_tolerance_mm: 0.5, tooth_min_mm3: 30.0, detection_overlap_min: 0.5, identification_dice_min: 0.5, false_positive_overlap_max: 0.1}
+    start_value: {nsd_tolerance_mm: 0.5, tooth_min_mm3: 30.0, detection_overlap_min: 0.5, identification_dice_min: 0.5, false_positive_overlap_max: 0.1}
+    unit: mixed
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: метрики сегментації (поверхнева Dice, виявлення й нумерація зубів)
+    note: >-
+      dentalct evaluate: the surface Dice counts surface points within nsd_tolerance_mm; a reference tooth from
+      tooth_min_mm3 on is detected when detection_overlap_min of it lies under predicted teeth and identified when its
+      number's Dice reaches identification_dice_min; a predicted tooth with less than false_positive_overlap_max of it on
+      reference teeth is a false positive. Phase 4's metrics protocol fixes these numbers.
+  dicom_volume_series:
+    value: {min_slices_or_frames: 20}
+    start_value: {min_slices_or_frames: 20}
+    unit: count
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: що вважається серією об'єму (DICOM)
+    note: >-
+      A DICOM series is a volume from this many files or frames on (scouts, panoramas and reports have fewer); of a
+      study's volume series the largest is read, by anonymize and by every reader of a DICOM folder.
+  volume_sanity_warnings:
+    value: {voxel_min_mm: 0.05, voxel_max_mm: 2.0, face_in_fov_mm: 200.0}
+    start_value: {voxel_min_mm: 0.05, voxel_max_mm: 2.0, face_in_fov_mm: 200.0}
+    unit: mm
+    kind: technical
+    source: verify
+    status: pending
+    approved_by: null
+    approved_at: null
+    label_uk: попередження анонімізатора про незвичний воксель і велике поле зору
+    note: >-
+      anonymize warns of a voxel outside voxel_min_mm..voxel_max_mm and, above face_in_fov_mm of field of view, that
+      the face is in the volume (never publish it; dentalct deface). Warnings only: nothing is refused by them.

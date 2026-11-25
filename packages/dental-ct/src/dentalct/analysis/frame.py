@@ -90,13 +90,16 @@ def build_jaw_frame(jaw: str, geo: dict[int, dict], P: Params | None = None) -> 
     if len(cand) < need:
         return None
     tips = np.array([geo[f]["crown_tip"] for f in cand])
-    c, n = fit_plane(tips, trim=fit["trim_mm"])
+    refit = P["plane_fit_refit"]
+    c, n = fit_plane(tips, iters=int(refit["iterations"]), trim=fit["trim_mm"],
+                     keep_percentile=float(refit["keep_percentile"]))
     if n[2] < 0:
         n = -n
     d = np.abs((tips - c) @ n)
     keep = [f for f, di in zip(cand, d) if di <= max(fit["outlier_mm"], np.percentile(d, fit["outlier_percentile"]))]
     if len(keep) >= need:
-        c, n = fit_plane(np.array([geo[f]["crown_tip"] for f in keep]), trim=fit["trim_mm"])
+        c, n = fit_plane(np.array([geo[f]["crown_tip"] for f in keep]), iters=int(refit["iterations"]),
+                         trim=fit["trim_mm"], keep_percentile=float(refit["keep_percentile"]))
         if n[2] < 0:
             n = -n
     rms = float(np.sqrt(np.mean(((np.array([geo[f]["crown_tip"] for f in keep]) - c) @ n) ** 2)))
@@ -108,7 +111,7 @@ def build_jaw_frame(jaw: str, geo: dict[int, dict], P: Params | None = None) -> 
     if len(keep) >= fit["min_teeth_arch"]:
         xy = fr.to2d(centres)
         try:
-            fr.arch = Arch(xy)
+            fr.arch = Arch(xy, sampling=P["arch_curve_sampling"])
         except Exception:  # noqa: BLE001
             fr.arch = None
     if fr.arch is not None:

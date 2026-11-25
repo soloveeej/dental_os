@@ -20,8 +20,12 @@ On the real ToothFairy3 (October 2026) that safety net turned every case it coul
 authors' fix front/back was reversed in 441 of 441 judged cases and up/down in 504 of 507, left/right
 was right everywhere.  Cases anatomy cannot judge on some axis (a cropped volume without incisors,
 one jaw only) therefore take the verdict of the other cases of their set (``_orientation_by_set``:
-the same source and ID prefix, e.g. ``ToothFairy3P_``, at least ``SET_VOTE_MIN_JUDGED`` judged cases
-and ``SET_VOTE_MIN_SHARE`` of them agreeing), so the whole training set ends up in one orientation.
+the same source and ID prefix, e.g. ``ToothFairy3P_``, at least ``training_set_vote.min_judged`` judged cases
+and ``min_share`` of them agreeing), so the whole training set ends up in one orientation.
+
+The numbers of the import and the split - the training grid, the fewest labelled voxels, the set vote, the split's
+sizes and seed - are ``configs/thresholds.yaml``'s (``training_grid``, ``training_import``, ``training_set_vote``,
+``training_split``; dental-ct audit of 17.11.2026, P1-11).
 """
 
 from __future__ import annotations
@@ -43,6 +47,7 @@ import SimpleITK as sitk
 
 from . import labels as L
 from .io import is_volume_file, read_image, strip_volume_ext, write_image
+from .params import Params, load_params
 from .preprocess import check_label_orientation, prepare_labels, prepare_volume
 
 
@@ -147,7 +152,7 @@ def read_segmentation(path: str | Path, v2: bool = False) -> tuple[sitk.Image, d
     p = Path(path)
     img = sitk.ReadImage(str(p))
     if p.name.lower().endswith(".seg.nrrd"):
-        if img.GetDimension() != 3 or img.GetNumberOfComponentsPerPixel() != 1:
+        if img.GetDimension() != 3 or img.GetNumberOfComponentsPerPixel() != 1:  # numeric: three dimensions
             raise ValueError(f"{p.name}: overlapping segments (several layers); in 3D Slicer use "
                              "Segmentations > Export to label map, or remove the overlaps")
         mapping: dict[int, int | None] = {}
@@ -194,8 +199,7 @@ HU_SOURCES = {"toothfairy2", "toothfairy3"}
 # Public datasets are exported the same way within one scanner subset, so a front/back or up/down
 # flip that anatomy found in (nearly) every case it could judge holds for the cases it could not.
 SET_VOTE_SOURCES = {"toothfairy2", "toothfairy3", "synthetic"}
-SET_VOTE_MIN_JUDGED = 10
-SET_VOTE_MIN_SHARE = 0.9
+FROM_REGISTRY = "registry"      # a default that the import takes from configs/thresholds.yaml
 LPS_AXIS = {"si_flipped": 0, "ap_flipped": 1, "lr_flipped": 2}   # (z, y, x) array of an LPS volume
 
 
@@ -230,10 +234,13 @@ def _flip_written_case(job: tuple) -> str:
     return image_path
 
 
-def _orientation_by_set(ok_rows: list[dict], out: Path, workers: int, log) -> list[str]:
+def _orientation_by_set(ok_rows: list[dict], out: Path, workers: int, log, P: Params | None = None) -> list[str]:
     """Cases anatomy could not judge on an axis take the verdict of their set (see the module
     docstring); returns lines for the import log.  Rows get ``set_flipped:<axis>`` flags, so a
     re-run never flips a case twice."""
+    P = P or load_params()
+    vote = P["training_set_vote"]
+    min_judged, min_share = int(vote["min_judged"]), float(vote["min_share"])
     groups: dict[tuple[str, str], list[dict]] = {}
     for r in ok_rows:
         if r.get("source") in SET_VOTE_SOURCES:
@@ -248,18 +255,18 @@ def _orientation_by_set(ok_rows: list[dict], out: Path, workers: int, log) -> li
             if not pending:
                 continue
             short = ax.replace("_flipped", "")
-            if len(judged) < SET_VOTE_MIN_JUDGED:
+            if len(judged) < min_judged:
                 notes.append(f"{name} {short}: only {len(judged)} judged cases in the set - "
                              f"{len(pending)} unjudged kept as the header says")
                 continue
             flipped = sum(1 for r in judged if ax in _flag_axes(_flag_list(r), "flipped:"))
-            if flipped >= SET_VOTE_MIN_SHARE * len(judged):
+            if flipped >= min_share * len(judged):
                 for r in pending:
                     r["flags"] = ";".join(_flag_list(r) + [f"set_flipped:{ax}"])
                     todo.setdefault(r["case_id"], []).append(ax)
                 notes.append(f"{name} {short}: {len(pending)} unjudged cases flipped like the set "
                              f"(anatomy flipped {flipped} of {len(judged)} judged cases)")
-            elif flipped > (1 - SET_VOTE_MIN_SHARE) * len(judged):
+            elif flipped > (1 - min_share) * len(judged):
                 notes.append(f"{name} {short}: judged cases disagree ({flipped} of {len(judged)} "
                              f"flipped) - {len(pending)} unjudged kept as the header says")
     # a written case may sit in imagesTs or imagesExcluded since make_splits (review of stage 5, minor 1)
@@ -300,13 +307,16 @@ def _convert_case(job: tuple) -> dict:
         img = flip_raw(read_image(case.image), raw_flip)
         row["voxel_sha256"], row["voxel_sha256_of"] = lps_voxel_sha256(img), HASH_OF
         is_hu = case.source in HU_SOURCES
+        P = load_params()
+        grid = P["training_grid"]
+        # ``target_spacing`` None: the native grid; volumes finer than resample_below_factor x the grid are resampled
         prep = prepare_volume(img, reference=reference, standardize=not is_hu,
-                              min_spacing=target_spacing * 0.95 if target_spacing else None,
-                              target_spacing=target_spacing or 0.3)
+                              min_spacing=target_spacing * float(grid["resample_below_factor"]) if target_spacing
+                              else None, target_spacing=target_spacing, P=P)
         if is_hu:
             arr = sitk.GetArrayViewFromImage(prep.image)
-            pad = detect_padding_value(np.asarray(arr))
-            lm = intensity_landmarks(np.asarray(arr), (np.asarray(arr) != pad) if pad is not None else None)
+            pad = detect_padding_value(np.asarray(arr), P)
+            lm = intensity_landmarks(np.asarray(arr), (np.asarray(arr) != pad) if pad is not None else None, P)
             row.update(air=lm["air"], soft=lm["soft"], p995=lm["p995"])
         if case.label is None:
             raise ValueError("no label file")
@@ -317,7 +327,7 @@ def _convert_case(job: tuple) -> dict:
         lbl_img = flip_raw(lbl_img, raw_flip)
         mm = sitk.MinimumMaximumImageFilter()
         mm.Execute(lbl_img)
-        if mm.GetMinimum() < 0 or mm.GetMaximum() > 255:
+        if mm.GetMinimum() < 0 or mm.GetMaximum() > 255:  # numeric: the uint8 range of a label map
             raise ValueError(f"label values outside 0..255 ({mm.GetMinimum()}..{mm.GetMaximum()})")
         lbl_img = prepare_labels(lbl_img, prep.image)
         src = sitk.GetArrayFromImage(lbl_img).astype(np.int64)
@@ -328,12 +338,12 @@ def _convert_case(job: tuple) -> dict:
         fdi = L.remap(src, mapping, ignore_value=255, unmapped="background")
         if ignore_value is not None:
             fdi = np.where(src == ignore_value, 255, fdi).astype(np.uint8)
-        extra = schema.unknown_values(np.where(fdi == 255, 0, fdi))
+        extra = schema.unknown_values(np.where(fdi == 255, 0, fdi))  # numeric: 255 is the ignore value of the map
         flags = []
         if extra:
             # classes outside the schema (e.g. pulp in a v1 dataset) are a mapping error
             raise ValueError(f"values outside schema {schema.name}: {extra}")
-        orient = check_label_orientation(fdi, prep.image)
+        orient = check_label_orientation(fdi, prep.image, P)
         bad = [k for k, v in orient.items() if v]
         unsure = [k for k, v in orient.items() if v is None]
         if unsure:              # anatomy cannot judge this axis: the header (and raw fix) decide
@@ -348,7 +358,7 @@ def _convert_case(job: tuple) -> dict:
             fixed.CopyInformation(prep.image)
             prep.image = fixed
             flags.append("flipped:" + "+".join(bad))
-        n_fg = int(((fdi > 0) & (fdi < 255)).sum())
+        n_fg = int(((fdi > 0) & (fdi < 255)).sum())  # numeric: 255 is the ignore value of the map
         if n_fg < min_fg_voxels:
             raise ValueError(f"almost empty label map ({n_fg} voxels)")
         idx = schema.to_index(fdi, ignore_value=255 if ignore_value is not None else None)
@@ -406,8 +416,8 @@ def check_licences(cases: list[CaseFiles], purpose: str) -> None:
 
 def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
                   dataset_id: int | None = None, schema_name: str = "v1",
-                  workers: int = 4, ignore_value: int | None = None, fix_flips: bool = False,
-                  target_spacing: float | None = 0.3, min_fg_voxels: int = 1000,
+                  workers: int = 4, ignore_value: int | None = None, fix_flips: bool = False,  # numeric
+                  target_spacing: float | None | str = FROM_REGISTRY, min_fg_voxels: int | str = FROM_REGISTRY,
                   log=print) -> dict:
     """Write ``<raw_root>/DatasetXXX_.../{imagesTr,labelsTr,dataset.json,manifest.csv}``.
 
@@ -418,7 +428,13 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
     """
     check_licences(cases, purpose)
     L.get_schema(schema_name)
-    dataset_id = dataset_id or DEFAULT_IDS.get((purpose, schema_name), 501 if purpose == "product" else 601)
+    P = load_params()
+    if target_spacing == FROM_REGISTRY:        # None: the native grid
+        target_spacing = float(P["training_grid"]["spacing_mm"])
+    if min_fg_voxels == FROM_REGISTRY:
+        min_fg_voxels = int(P["training_import"]["min_foreground_voxels"])
+    dataset_id = dataset_id or DEFAULT_IDS.get((purpose, schema_name),
+                                               501 if purpose == "product" else 601)  # numeric: dataset IDs
     out = Path(raw_root) / dataset_folder_name(dataset_id, purpose, schema_name)
     (out / "imagesTr").mkdir(parents=True, exist_ok=True)
     (out / "labelsTr").mkdir(parents=True, exist_ok=True)
@@ -498,7 +514,7 @@ def build_dataset(cases: list[CaseFiles], raw_root: str | Path, purpose: str,
         for d in SPLIT_FOLDERS:
             for sub, name in ((f"images{d}", f"{r['case_id']}_0000.nii.gz"), (f"labels{d}", f"{r['case_id']}.nii.gz")):
                 (out / sub / name).unlink(missing_ok=True)
-    set_notes = _orientation_by_set(ok, out, workers, log) if fix_flips else []
+    set_notes = _orientation_by_set(ok, out, workers, log, P) if fix_flips else []
     cols = ["case_id", "source", "ok", "fov", "n_teeth", "teeth", "spacing", "size", "intensity",
             "air", "soft", "p995", "flags", "reason", "seconds", "stamp", "voxel_sha256", "voxel_sha256_of"]
     with open(manifest_path, "w", newline="", encoding="utf-8") as fh:
@@ -670,9 +686,9 @@ def _place_case(folder: Path, cid: str, dst: str) -> None:
                 f.unlink(missing_ok=True)
 
 
-def make_splits(dataset_folder: str | Path, n_val: int = 20, val_full_fov: int = 6,
-                test_ids: list[str] | None = None, seed: int = 12345, test_list_sha256: str | None = None,
-                log=None) -> dict:
+def make_splits(dataset_folder: str | Path, n_val: int | None = None, val_full_fov: int | None = None,
+                test_ids: list[str] | None = None, seed: int | None = None, test_list_sha256: str | None = None,
+                log=None, P: Params | None = None) -> dict:
     """Validation cases for nnU-Net fold 0 (stratified by field of view) and the held-out test list (S-INT of phase 4).
 
     Test cases never appear in train or val, and they leave ``imagesTr`` / ``labelsTr`` for ``imagesTs`` / ``labelsTs``:
@@ -683,6 +699,11 @@ def make_splits(dataset_folder: str | Path, n_val: int = 20, val_full_fov: int =
     Afterwards imagesTr holds exactly train and val: a file of no case of the manifest goes to imagesExcluded.
     """
     log = log or (lambda *a: None)
+    P = P or load_params()
+    split = P["training_split"]          # the defaults: configs/thresholds.yaml (P1-11)
+    n_val = int(split["n_val"]) if n_val is None else n_val
+    val_full_fov = int(split["n_val_full_fov"]) if val_full_fov is None else val_full_fov
+    seed = int(split["seed"]) if seed is None else seed
     if test_ids is not None and not test_ids:
         # a list was given and names no case: refused, never taken for "no list" (review of stage 5, recheck R2)
         raise ValueError("the test list holds no case ID: a test list names at least one case (no list: test_ids=None)")
@@ -722,9 +743,9 @@ def make_splits(dataset_folder: str | Path, n_val: int = 20, val_full_fov: int =
     other = sorted(u for u, r in units.items() if r.get("fov") != "full")
     rng.shuffle(full)
     rng.shuffle(other)
-    n_full = min(val_full_fov, max(0, len(full) // 5), n_val)
+    n_full = min(val_full_fov, max(0, len(full) // int(split["full_fov_val_one_in"])), n_val)
     val_units = full[:n_full] + other[: max(0, n_val - n_full)]
-    if len(units) - len(val_units) < 2:
+    if len(units) - len(val_units) < 2:  # numeric: nnU-Net needs two training cases
         val_units = val_units[: max(0, len(units) - 2)]
     val = sorted(c for u in val_units for c in u)
     train = sorted({r["case_id"] for r in pool} - set(val))

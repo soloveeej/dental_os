@@ -224,7 +224,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     # mirror; such a tooth is limited here, in the report and in the planner files (dental-ct audit 17.11.2026, P1-12)
     from ..postprocess import numbering_checks
 
-    checks = numbering_checks(case.lbl, image)
+    checks = numbering_checks(case.lbl, image, P)
     if checks:
         result["qa"]["numbering_checks"] = checks
         named = {c["tooth"] for c in checks if c["kind"] == "side"} | \
@@ -232,7 +232,8 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
         if any(c["kind"] == "jaws" for c in checks):
             named |= set(teeth)
         for f in sorted(named & set(teeth)):
-            set_limited(teeth[f], "numbering", "qa_limited:numbering_check")
+            # the checks' tolerances are protective and pending: the limit says so (P1-11)
+            set_limited(teeth[f], "numbering", "qa_limited:numbering_check", *P.pending("numbering_checks"))
         # a tooth whose number names the wrong side (or jaw) was measured to the canal or sinus of the number's side:
         # those relations are not assessed (review of stages 2-3 of the audit, S4); a reversed order keeps the side
         sided = {c["tooth"] for c in checks if c["kind"] == "side"} | \

@@ -56,7 +56,7 @@ def iso_day(text) -> dt.date | None:
 def study_day(text) -> dt.date | None:
     """A study date as DICOM writes it (``YYYYMMDD``, DA) or as ISO; None when it does not read as a date."""
     s = str(text or "").strip()
-    m = _DA.match(s[:8]) if len(s) >= 8 and s[:8].isdigit() else None
+    m = _DA.match(s[:8]) if len(s) >= 8 and s[:8].isdigit() else None  # numeric: the date's eight digits
     if m:
         try:
             return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))

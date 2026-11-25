@@ -70,20 +70,25 @@ def find_dicom_series(folder: str | os.PathLike, recursive: bool = True) -> list
     return found
 
 
-def _is_volume_series(s: DicomSeries) -> bool:
-    """3D volumes: many slices, or one multi-frame file.  Skips scouts, panoramas, reports."""
+def _is_volume_series(s: DicomSeries, P=None) -> bool:
+    """3D volumes: many slices, or one multi-frame file (``dicom_volume_series``).  Skips scouts, panoramas,
+    reports."""
+    from .params import load_params
+
+    P = P or load_params()
+    n = int(P["dicom_volume_series"]["min_slices_or_frames"])
     hdr = s.first_header
     if hdr is None:
-        return s.n_files > 20
+        return s.n_files > n
     frames = int(getattr(hdr, "NumberOfFrames", 1) or 1)
     modality = str(getattr(hdr, "Modality", "")).upper()
     if modality in ("SR", "PR", "KO", "DOC", "OT") and frames <= 1:
         return False
-    return s.n_files >= 20 or frames >= 20
+    return s.n_files >= n or frames >= n
 
 
-def pick_volume_series(series: list[DicomSeries]) -> DicomSeries:
-    vols = [s for s in series if _is_volume_series(s)]
+def pick_volume_series(series: list[DicomSeries], P=None) -> DicomSeries:
+    vols = [s for s in series if _is_volume_series(s, P)]
     if not vols:
         raise ValueError("no 3D volume series found (only single images, scouts or reports)")
     def size(s):
@@ -102,7 +107,7 @@ def read_dicom_volume(series: DicomSeries) -> sitk.Image:
         reader.MetaDataDictionaryArrayUpdateOff()
         reader.LoadPrivateTagsOff()
         img = reader.Execute()
-    if img.GetDimension() != 3:
+    if img.GetDimension() != 3:  # numeric: three dimensions
         raise ValueError(f"expected a 3D volume, got {img.GetDimension()}D")
     return img
 
@@ -275,12 +280,12 @@ def load_mesh(path):
     return np.asarray(m.vertices, dtype=float), np.asarray(m.faces, dtype=np.int64)
 
 
-def json_text(obj, indent: int = 2) -> str:
+def json_text(obj, indent: int = 2) -> str:  # numeric: JSON indentation
     """The text ``write_json`` writes."""
     return json.dumps(obj, indent=indent, ensure_ascii=False, default=_json_default)
 
 
-def write_json(path, obj, indent: int = 2) -> None:
+def write_json(path, obj, indent: int = 2) -> None:  # numeric: JSON indentation
     """Write JSON atomically: a failure half-way leaves the previous file (or none), never a cut-off one."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)

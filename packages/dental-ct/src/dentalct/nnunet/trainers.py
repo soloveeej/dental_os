@@ -23,6 +23,11 @@ Environment variables:
   DENTALCT_FINAL_VALIDATION  1 = run nnU-Net's full validation even for fold "all"
   DENTALCT_INIT_CHECKPOINT   fine-tuning: checkpoint to start from
   DENTALCT_FT_LR             fine-tuning: initial learning rate (default 1e-3)
+
+The trainer runs inside nnU-Net and reads no ``configs/thresholds.yaml``: its own numbers (epochs, learning rate of
+fine-tuning, the epochs timed before a budget fits the epoch count, the share of tensors a fine-tuning start must
+match) are written with the run, in ``dentalct_state.json`` of the fold, and ``dentalct export-model`` copies them into
+the model's ``model.json`` (``training``) - the record of the run's configuration (dental-ct audit of 17.11.2026, P1-11).
 """
 
 import json
@@ -36,6 +41,9 @@ from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
 
 LR_ARRAY_AXIS = 2  # x axis of SimpleITK (z, y, x) arrays of LPS volumes = patient right -> left
 STATE_FILE = "dentalct_state.json"
+BUDGET_EPOCHS_TIMED = 6       # epochs timed before a time budget fits the epoch count
+FT_EPOCHS, FT_LR = 300, 1e-3  # fine-tuning's defaults (DENTALCT_MAX_EPOCHS, DENTALCT_FT_LR override them)
+INIT_MATCH_MIN = 0.9          # the share of the network's tensors a fine-tuning start must match
 
 
 def lr_axis(transpose_forward, dim: int, lr_array_axis: int = LR_ARRAY_AXIS):
@@ -44,7 +52,7 @@ def lr_axis(transpose_forward, dim: int, lr_array_axis: int = LR_ARRAY_AXIS):
     sees the last two axes only (minus one), and None when it slices along the left-right axis.  Torch-free, so that
     tests/test_nnunet_axes.py checks it for every permutation without nnU-Net (dental-ct audit 17.11.2026, P2-01)."""
     ax = list(transpose_forward).index(lr_array_axis)
-    if dim == 2:
+    if dim == 2:  # numeric: a 2D configuration
         ax -= 1          # 2D configurations see the last two axes only
     return ax if ax >= 0 else None
 
@@ -72,9 +80,17 @@ class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
         vit = _env_int("DENTALCT_VAL_ITERS", 0)
         if vit > 0:
             self.num_val_iterations_per_epoch = vit
-        self.dentalct_budget_s = _env_float("DENTALCT_TIME_BUDGET_H", 0.0) * 3600.0
-        self.dentalct_session_s = _env_float("DENTALCT_SESSION_HOURS", 0.0) * 3600.0
-        self.dentalct_state = {"elapsed_s": 0.0, "planned_epochs": None, "epoch_times": []}
+        self.dentalct_budget_s = _env_float("DENTALCT_TIME_BUDGET_H", 0.0) * 3600.0  # numeric: hours -> seconds
+        self.dentalct_session_s = _env_float("DENTALCT_SESSION_HOURS", 0.0) * 3600.0  # numeric: hours -> seconds
+        self.dentalct_state = {"elapsed_s": 0.0, "planned_epochs": None, "epoch_times": [],
+                               "settings": self.dentalct_settings()}
+
+    def dentalct_settings(self) -> dict:
+        """The run's own numbers, for model.json (P1-11): this trainer reads no configs/thresholds.yaml."""
+        return {"trainer": type(self).__name__, "num_epochs": int(self.num_epochs),
+                "initial_lr": float(self.initial_lr), "budget_h": _env_float("DENTALCT_TIME_BUDGET_H", 0.0),
+                "budget_epochs_timed": BUDGET_EPOCHS_TIMED, "init_match_min": INIT_MATCH_MIN,
+                "init_checkpoint": bool(os.environ.get("DENTALCT_INIT_CHECKPOINT", ""))}
 
     # ---------------------------------------------------------------- mirroring
     def dentalct_lr_axis(self, dim: int):
@@ -115,7 +131,8 @@ class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
         st = self.dentalct_state
         st["elapsed_s"] += seconds
         st["epoch_times"] = (st["epoch_times"] + [round(seconds, 2)])[-50:]
-        if self.dentalct_budget_s > 0 and st["planned_epochs"] is None and len(st["epoch_times"]) >= 6:
+        if self.dentalct_budget_s > 0 and st["planned_epochs"] is None and \
+                len(st["epoch_times"]) >= BUDGET_EPOCHS_TIMED:
             t_epoch = float(np.median(st["epoch_times"][1:]))
             remaining = max(0.0, self.dentalct_budget_s - st["elapsed_s"])
             planned = int(min(self.num_epochs, self.current_epoch + max(1, int(remaining // t_epoch))))
@@ -175,12 +192,13 @@ class nnUNetTrainer_DentalNoLR(nnUNetTrainer):
 
 
 class nnUNetTrainer_DentalNoLR_FT(nnUNetTrainer_DentalNoLR):
-    default_epochs = 300
+    default_epochs = FT_EPOCHS
 
     def __init__(self, plans: dict, configuration: str, fold: int, dataset_json: dict,
                  device: torch.device = torch.device("cuda")):
         super().__init__(plans, configuration, fold, dataset_json, device)
-        self.initial_lr = _env_float("DENTALCT_FT_LR", 1e-3)
+        self.initial_lr = _env_float("DENTALCT_FT_LR", FT_LR)
+        self.dentalct_state["settings"] = self.dentalct_settings()
 
     def on_train_start(self):
         super().on_train_start()
@@ -204,7 +222,7 @@ class nnUNetTrainer_DentalNoLR_FT(nnUNetTrainer_DentalNoLR):
                 loaded += 1
             else:
                 skipped.append(k)
-        if loaded < 0.9 * len(dst):
+        if loaded < INIT_MATCH_MIN * len(dst):
             raise RuntimeError(f"only {loaded}/{len(dst)} tensors match {path}: different network? "
                                "Fine-tuning needs the plans of the starting model "
                                "(nnUNetv2_move_plans_between_datasets).")

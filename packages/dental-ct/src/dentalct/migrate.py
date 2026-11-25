@@ -143,7 +143,7 @@ def patient_without_export(old: dict, row: dict | None, params=None) -> tuple[di
             return {**none, "age_status": "unverified"}, [volmeta.AGE_ADULT_UNVERIFIED]
         # a minor's age stays (it blocks anyway; unverified would let the doctor replace it): under 18 a number without
         # a unit is a minor's age whatever its unit
-        minor_in_years = str(age).endswith("Y") and years < volmeta.ADULT_YEARS
+        minor_in_years = str(age).endswith("Y") and years < adult
         return {**old, "age_status": "known"}, ([volmeta.AGE_NO_UNIT] if volmeta.AGE_NO_UNIT in w else []) + \
             ([volmeta.MINOR_IN_YEARS] if minor_in_years else [])
     said = [x for x in (volmeta.AGE_UNREADABLE, volmeta.AGE_NO_UNIT) if x in w]

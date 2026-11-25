@@ -1,5 +1,7 @@
 """Segmentation metrics on a test set: Dice, HD95, ASSD and surface Dice per class, tooth
-detection (F1) and FDI identification, apex distance - the acceptance metrics of the plan."""
+detection (F1) and FDI identification, apex distance - the acceptance metrics of the plan.  Their tolerances and
+cut-offs are ``evaluation_metrics`` of ``configs/thresholds.yaml`` (dental-ct audit of 17.11.2026, P1-11): phase 4's
+metrics protocol fixes them."""
 
 from __future__ import annotations
 
@@ -13,19 +15,22 @@ from scipy import ndimage
 
 from . import labels as L
 from .io import is_volume_file, strip_volume_ext
+from .params import Params, load_params
 
 
 def dice(a: np.ndarray, b: np.ndarray) -> float:
     s = a.sum() + b.sum()
-    return float(2.0 * (a & b).sum() / s) if s else float("nan")
+    return float(2.0 * (a & b).sum() / s) if s else float("nan")  # numeric: Dice's definition
 
 
 def _surface(m: np.ndarray) -> np.ndarray:
     return m & ~ndimage.binary_erosion(m)
 
 
-def surface_metrics(a: np.ndarray, b: np.ndarray, spacing_zyx, tol: float = 0.5) -> dict:
-    """HD95, ASSD and normalised surface Dice at ``tol`` mm, on the union bounding box."""
+def surface_metrics(a: np.ndarray, b: np.ndarray, spacing_zyx, P: Params | None = None) -> dict:
+    """HD95, ASSD and normalised surface Dice at ``evaluation_metrics.nsd_tolerance_mm``, on the union bounding box."""
+    P = P or load_params()
+    tol = float(P["evaluation_metrics"]["nsd_tolerance_mm"])
     if not a.any() or not b.any():
         return {"hd95": float("nan"), "assd": float("nan"), "nsd": 0.0 if (a.any() or b.any()) else float("nan")}
     u = a | b
@@ -39,12 +44,19 @@ def surface_metrics(a: np.ndarray, b: np.ndarray, spacing_zyx, tol: float = 0.5)
     d_ab = db[sa]
     d_ba = da[sb]
     allv = np.concatenate([d_ab, d_ba])
-    return {"hd95": float(np.percentile(allv, 95)), "assd": float(allv.mean()),
+    return {"hd95": float(np.percentile(allv, 95)), "assd": float(allv.mean()),  # numeric: HD95's definition
             "nsd": float(((d_ab <= tol).sum() + (d_ba <= tol).sum()) / max(1, len(allv)))}
 
 
 def evaluate_case(pred: np.ndarray, gt: np.ndarray, spacing_zyx, surface: bool = True,
-                  min_tooth_mm3: float = 30.0) -> dict:
+                  P: Params | None = None) -> dict:
+    """Per class Dice, volumes and (``surface``) the surface metrics; per tooth detection - a tooth of the reference
+    from ``tooth_min_mm3`` on is detected when ``detection_overlap_min`` of it lies under predicted teeth, identified
+    when its own number's Dice reaches ``identification_dice_min``; a predicted tooth with less than
+    ``false_positive_overlap_max`` of it on reference teeth is a false positive (``evaluation_metrics``)."""
+    P = P or load_params()
+    em = P["evaluation_metrics"]
+    min_tooth_mm3 = float(em["tooth_min_mm3"])
     vox = float(np.prod(spacing_zyx))
     classes = sorted({int(v) for v in np.unique(gt) if v} | {int(v) for v in np.unique(pred) if v})
     per = {}
@@ -53,7 +65,7 @@ def evaluate_case(pred: np.ndarray, gt: np.ndarray, spacing_zyx, surface: bool =
         r = {"dice": dice(a, b), "gt_mm3": round(float(b.sum() * vox), 1),
              "pred_mm3": round(float(a.sum() * vox), 1)}
         if surface and (a.any() and b.any()):
-            r.update(surface_metrics(a, b, spacing_zyx))
+            r.update(surface_metrics(a, b, spacing_zyx, P))
         per[v] = r
     # teeth: detection (any tooth label overlaps) and identification (same FDI)
     gt_teeth = [v for v in np.unique(gt) if L.is_tooth(v) and (gt == v).sum() * vox >= min_tooth_mm3]
@@ -63,18 +75,18 @@ def evaluate_case(pred: np.ndarray, gt: np.ndarray, spacing_zyx, surface: bool =
     for v in gt_teeth:
         g = gt == v
         overlap = (g & tooth_pred).sum() / g.sum()
-        if overlap >= 0.5:
+        if overlap >= float(em["detection_overlap_min"]):
             detected.append(int(v))
-            if per.get(int(v), {}).get("dice", 0) >= 0.5:
+            if per.get(int(v), {}).get("dice", 0) >= float(em["identification_dice_min"]):
                 identified.append(int(v))
     gt_any = np.isin(gt, L.PERMANENT_FDI + L.DECIDUOUS_FDI)
     for v in pred_teeth:
         p = pred == v
-        if (p & gt_any).sum() / p.sum() < 0.1:
+        if (p & gt_any).sum() / p.sum() < float(em["false_positive_overlap_max"]):
             fp.append(int(v))
     tp = len(detected)
     fn = len(gt_teeth) - tp
-    f1 = 2 * tp / max(1, 2 * tp + fn + len(fp))
+    f1 = 2 * tp / max(1, 2 * tp + fn + len(fp))  # numeric: F1's definition
     return {"classes": per, "teeth": {"gt": [int(x) for x in gt_teeth], "detected": detected,
                                       "identified": identified, "false_positive": fp,
                                       "detection_f1": round(f1, 4),

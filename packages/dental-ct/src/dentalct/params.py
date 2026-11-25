@@ -52,7 +52,8 @@ SOURCE_TREE = Path(__file__).resolve().parents[2] / "configs"
 PROTECTIVE = frozenset({"resolution_limit_mm", "min_teeth_plane", "below_plane_skip_mm", "fusion_crown_fit_flag_mm",
                         "fusion_moved_flag", "dentition_adult_age_years", "dentition_germ_depth_mm",
                         "dentition_object_min_mm3", "age_plausible_max_years", "age_device_rule_min_children",
-                        "age_device_rule_min_birthday_studies"})
+                        "age_device_rule_min_birthday_studies", "postprocess_canal_island_min_mm3",
+                        "numbering_checks", "orientation_enamel_vote"})
 MODEL = frozenset({"cres_root_fraction_single_root", "cres_root_fraction_multi_root"})
 # the direction in which each protective parameter protects more: +1 a larger number, -1 a smaller one.  An
 # approved value softer than the start value needs a phase-4 validation (V-<n>) in its source (decision of
@@ -60,11 +61,12 @@ MODEL = frozenset({"cres_root_fraction_single_root", "cres_root_fraction_multi_r
 STRICTER = {"resolution_limit_mm": 1, "min_teeth_plane": 1, "below_plane_skip_mm": -1, "fusion_crown_fit_flag_mm": -1,
             "fusion_moved_flag": -1, "dentition_adult_age_years": 1, "dentition_germ_depth_mm": -1,
             "dentition_object_min_mm3": -1, "age_plausible_max_years": -1, "age_device_rule_min_children": 1,
-            "age_device_rule_min_birthday_studies": 1}
+            "age_device_rule_min_birthday_studies": 1, "postprocess_canal_island_min_mm3": -1, "numbering_checks": -1,
+            "orientation_enamel_vote": 1}
 # lower bounds that are geometry, not clinical choice: a plane through crown tips needs three of them
 HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
-START_VALUES_SHA256 = "990b62c058cc7e9877033879f9a3c990ba19582eb3135c82649cc51f648118cf"
+START_VALUES_SHA256 = "121d05427373e701d6c06a110525e206ed1670ba0176a0c99363fcd1920784d0"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
              "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 
@@ -458,7 +460,7 @@ def verdict_names_in_code(paths) -> dict[str, list[str]]:
         for node in ast.walk(tree):
             names = []
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "set_verdict" \
-                    and len(node.args) >= 4 and isinstance(node.args[3], (ast.Tuple, ast.List)):
+                    and len(node.args) >= 4 and isinstance(node.args[3], (ast.Tuple, ast.List)):  # numeric
                 names = [e.value for e in node.args[3].elts if isinstance(e, ast.Constant)]
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
                     node.func.attr in ("verdict", "enabled") and isinstance(node.func.value, (ast.Name, ast.Attribute)):

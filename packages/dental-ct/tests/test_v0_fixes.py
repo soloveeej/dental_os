@@ -266,9 +266,12 @@ def test_kind_of_a_parameter_decides_what_pending_means(analysis):
 
 
 def test_typical_widths_are_one_table():
-    from dentalct.geometry import TYPICAL_MD
+    """P3-05 (dental-ct audit of 17.11.2026): the arch-order numbering reads the registry's widths - no copy in code."""
+    from dentalct import geometry, postprocess
 
-    assert load_params()["typical_md_width_mm"] == TYPICAL_MD
+    widths = load_params()["typical_md_width_mm"]
+    assert set(widths) == {"upper", "lower"} and all(set(w) == set(range(1, 9)) for w in widths.values())
+    assert not hasattr(geometry, "TYPICAL_MD") and not hasattr(postprocess, "TYPICAL_MD")
 
 
 def test_configs_are_never_taken_from_the_current_folder(tmp_path, monkeypatch):

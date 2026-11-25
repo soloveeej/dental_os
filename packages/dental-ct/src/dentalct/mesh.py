@@ -5,7 +5,10 @@ a canal's surface from an unvalidated segmentation could be opened in software t
 as a file of its own nor inside a bone's: a bone is meshed with the canal voxels it encloses, so its surface has no
 tunnel along the canal (review of stage 4 of the audit, C1).  R-SEG-13 names the mandibular canal (with or without its
 side); the other canals and foramina of the v2 map are left out the same way - the author's reading, conservative, for
-the doctor to confirm with decision Л-6.  The canals stay in the label map, where the report and a viewer show them."""
+the doctor to confirm with decision Л-6.  The canals stay in the label map, where the report and a viewer show them.
+
+The smoothing and the size of the surfaces are ``surface_meshes`` of ``configs/thresholds.yaml`` (dental-ct audit of
+17.11.2026, P1-11); a function given no ``P`` reads the configuration found as everywhere else."""
 
 from __future__ import annotations
 
@@ -17,6 +20,9 @@ from scipy import ndimage
 
 from . import labels as L
 from .io import save_stl, zyx_to_world
+from .params import Params, load_params
+
+FROM_REGISTRY = "registry"          # a default mask_to_mesh takes from surface_meshes
 
 
 # the mandibular canal (with or without its side), its incisive continuations, the mental foramen, the lingual and the
@@ -51,11 +57,22 @@ def bone_with_canals(arr: np.ndarray, bone: int, spacing_zyx) -> np.ndarray:
     return out
 
 
-def mask_to_mesh(mask: np.ndarray, img: sitk.Image, smooth_sigma_vox: float = 0.6,
-                 taubin_iters: int = 10, target_faces: int | None = 30000):
+def mask_to_mesh(mask: np.ndarray, img: sitk.Image, smooth_sigma_vox: float | str = FROM_REGISTRY,
+                 taubin_iters: int | str = FROM_REGISTRY, target_faces: int | str | None = FROM_REGISTRY,
+                 P: Params | None = None):
     """Binary (z, y, x) mask -> (V, F) in LPS mm.  Light Gaussian smoothing before marching cubes
-    keeps voxel steps out of the surface without shrinking thin roots."""
+    keeps voxel steps out of the surface without shrinking thin roots; Taubin smoothing after it, then a
+    simplification to ``target_faces`` (None: none).  Defaults and the Taubin weights: ``surface_meshes``."""
     from skimage import measure
+
+    P = P or load_params()
+    sm = P["surface_meshes"]
+    if smooth_sigma_vox == FROM_REGISTRY:
+        smooth_sigma_vox = float(sm["smooth_sigma_vox"])
+    if taubin_iters == FROM_REGISTRY:
+        taubin_iters = int(sm["taubin_iterations"])
+    if target_faces == FROM_REGISTRY:
+        target_faces = int(sm["faces_default"])
 
     sl = ndimage.find_objects(mask.astype(np.uint8))
     if not sl or sl[0] is None:
@@ -66,9 +83,9 @@ def mask_to_mesh(mask: np.ndarray, img: sitk.Image, smooth_sigma_vox: float = 0.
     sub[1:-1, 1:-1, 1:-1] = mask[box]
     if smooth_sigma_vox > 0:
         sub = ndimage.gaussian_filter(sub, smooth_sigma_vox)
-    if sub.max() < 0.5:
+    if sub.max() < 0.5:  # numeric: the iso-level halfway between outside (0) and inside (1)
         return None
-    verts, faces, _, _ = measure.marching_cubes(sub, 0.5)
+    verts, faces, _, _ = measure.marching_cubes(sub, 0.5)  # numeric: the same iso-level
     offset = np.array([s.start - 1 for s in box], dtype=float)
     V = zyx_to_world(img, verts + offset)
     F = faces.astype(np.int64)
@@ -81,7 +98,7 @@ def mask_to_mesh(mask: np.ndarray, img: sitk.Image, smooth_sigma_vox: float = 0.
             from trimesh.smoothing import filter_taubin
 
             m = trimesh.Trimesh(V, F, process=False)
-            filter_taubin(m, lamb=0.5, nu=-0.53, iterations=taubin_iters)
+            filter_taubin(m, lamb=float(sm["taubin_lambda"]), nu=float(sm["taubin_mu"]), iterations=taubin_iters)
             V = np.asarray(m.vertices)
         except Exception:  # noqa: BLE001 - smoothing is cosmetic
             pass
@@ -108,14 +125,17 @@ def _written_by_dentalct(path: Path) -> bool:
 
 def _signed_volume(V: np.ndarray, F: np.ndarray) -> float:
     a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
-    return float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0)
+    return float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0)  # numeric: a tetrahedron's volume
 
 
-def export_meshes(lbl_img: sitk.Image, out_dir, case_id: str, values=None,
-                  target_faces_tooth: int = 20000, target_faces_other: int = 60000, log=None) -> dict[int, str]:
+def export_meshes(lbl_img: sitk.Image, out_dir, case_id: str, values=None, log=None,
+                  P: Params | None = None) -> dict[int, str]:
     """One STL per label value present (teeth ``<case>_tooth_36.stl``, ``<case>_mandible.stl``...), never of a canal
     (``NO_SURFACE``), nor a canal inside a bone's surface (``bone_with_canals``); a canal's STL an earlier version wrote
-    there under this study's name goes.  Teeth are solid (their pulp included); a v2 map adds ``<case>_pulp_36.stl``."""
+    there under this study's name goes.  Teeth are solid (their pulp included); a v2 map adds ``<case>_pulp_36.stl``.
+    Smoothing and size: ``surface_meshes``."""
+    P = P or load_params()
+    sm = P["surface_meshes"]
     arr = sitk.GetArrayFromImage(lbl_img)
     solid = L.to_v1(arr)
     present = [int(v) for v in np.unique(arr) if v]
@@ -143,15 +163,15 @@ def export_meshes(lbl_img: sitk.Image, out_dir, case_id: str, values=None,
             "another program's file): left as it is - check it")
     out = {}
     for v in sorted(set(present)):
-        tf = target_faces_tooth if (L.is_tooth(v) or L.is_pulp(v)) else target_faces_other
-        sigma = 0.5 if L.is_pulp(v) else 0.6
+        tf = int(sm["faces_tooth"]) if (L.is_tooth(v) or L.is_pulp(v)) else int(sm["faces_other"])
+        sigma = float(sm["pulp_smooth_sigma_vox"]) if L.is_pulp(v) else float(sm["smooth_sigma_vox"])
         if L.is_tooth(v):
             m = solid == v
         elif v in CANALS_IN:
             m = bone_with_canals(arr, v, lbl_img.GetSpacing()[::-1])
         else:
             m = arr == v
-        res = mask_to_mesh(m, lbl_img, smooth_sigma_vox=sigma, target_faces=tf)
+        res = mask_to_mesh(m, lbl_img, smooth_sigma_vox=sigma, target_faces=tf, P=P)
         if res is None:
             continue
         p = Path(out_dir) / f"{case_id}_{L.label_name(v)}.stl"

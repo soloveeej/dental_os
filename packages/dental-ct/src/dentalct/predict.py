@@ -53,8 +53,13 @@ def _normalise(arr: np.ndarray, model) -> np.ndarray:
     return a
 
 
-def head_bbox(arr: np.ndarray, spacing_zyx, threshold: float = -400.0, margin_mm: float = 4.0):
-    """Bounding box of non-air voxels (soft tissue and denser) with a margin."""
+def head_bbox(arr: np.ndarray, spacing_zyx, P=None):
+    """Bounding box of non-air voxels (soft tissue and denser) with a margin (``prediction_crop``)."""
+    from .params import load_params
+
+    P = P or load_params()
+    crop = P["prediction_crop"]
+    threshold, margin_mm = float(crop["threshold_hu"]), float(crop["margin_mm"])
     m = arr > threshold
     if not m.any():
         return tuple(slice(0, s) for s in arr.shape)
@@ -71,28 +76,39 @@ def _free_memory_gb() -> float | None:
         with open("/proc/meminfo") as fh:
             for line in fh:
                 if line.startswith("MemAvailable:"):
-                    return int(line.split()[1]) / 1e6
+                    return int(line.split()[1]) / 1e6  # numeric: kB -> GB
     except OSError:
         pass
     return None
 
 
-def logits_budget_voxels(n_classes: int, gb: float | None = None) -> int:
-    """Voxels whose float16 logits fit in the budget: DENTALCT_MAX_LOGITS_GB, else 40 % of the
-    free memory (2 GB when unknown)."""
+def logits_budget_voxels(n_classes: int, gb: float | None = None, P=None) -> int:
+    """Voxels whose float16 logits fit in the budget: DENTALCT_MAX_LOGITS_GB, else ``prediction_memory``'s share of
+    the free memory (its fixed budget when the free memory is unknown)."""
     if gb is None:
+        from .params import load_params
+
+        P = P or load_params()
+        mem = P["prediction_memory"]
         env = os.environ.get("DENTALCT_MAX_LOGITS_GB")
         free = _free_memory_gb()
-        gb = float(env) if env else (0.4 * free if free else 2.0)
-    return max(1, int(gb * 1e9 / (2 * max(int(n_classes), 1))))
+        gb = float(env) if env else (float(mem["free_memory_fraction"]) * free if free
+                                     else float(mem["unknown_memory_gb"]))
+    return max(1, int(gb * 1e9 / (2 * max(int(n_classes), 1))))  # numeric: bytes of a float16 logit per GB
 
 
 def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int,
-                  log=print) -> np.ndarray:
+                  log=print, P=None) -> np.ndarray:
     """Class index per voxel of ``data`` (1, Z, Y, X).  ``predict_logits(part) -> (C, z, y, x)``.
-    Too large for the budget: overlapping slabs along the first axis (a quarter patch of context
-    on each side, kept parts never overlap), each reduced to indices before the next one."""
+    Too large for the budget: overlapping slabs along the first axis (``prediction_slabs``: a patch over
+    ``context_patch_divisor`` of context on each side, kept parts never overlap, at least a patch over
+    ``min_core_patch_divisor`` per slab), each reduced to indices before the next one."""
     import torch
+
+    from .params import load_params
+
+    P = P or load_params()
+    slabs = P["prediction_slabs"]
 
     def run(part):
         with torch.no_grad():
@@ -105,8 +121,9 @@ def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int
     plane = int(np.prod(data.shape[2:]))
     if Z * plane <= max_voxels:
         return run(data)
-    margin = max(1, patch0 // 4)
-    core = max(max_voxels // plane - 2 * margin, max(1, patch0 // 2))   # beyond the budget only if it must
+    margin = max(1, patch0 // int(slabs["context_patch_divisor"]))
+    # beyond the budget only if it must
+    core = max(max_voxels // plane - 2 * margin, max(1, patch0 // int(slabs["min_core_patch_divisor"])))
     starts = list(range(0, Z, core))
     log(f"[predict] {len(starts)} slabs of {core} slices (+{margin} context) to stay within memory")
     out = np.zeros(data.shape[1:], dtype=np.uint8)
@@ -118,23 +135,27 @@ def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int
     return out
 
 
-def segment(img: sitk.Image, model, roi: bool = True, log=print) -> SegResult:
+def segment(img: sitk.Image, model, roi: bool = True, log=print, P=None) -> SegResult:
     import torch
+
+    from .params import load_params
+
+    P = P or load_params()
 
     t0 = time.time()
     info: dict = {"model": Path(str(model.source)).name, "model_kind": model.kind, "folds": model.folds,
                   "model_sha256": getattr(model, "weights_sha256", None),
                   "device": getattr(model, "device", None), "input": image_info(img), "warnings": []}
-    air = (model.intensity_reference or {}).get("air", -1000.0) or -1000.0
-    prep = prepare_volume(img, reference=model.intensity_reference, standardize=True)
+    air = (model.intensity_reference or {}).get("air", -1000.0) or -1000.0  # numeric: air in HU (definition)
+    prep = prepare_volume(img, reference=model.intensity_reference, standardize=True, P=P)
     info["preprocess"] = prep.info
     info["warnings"] += prep.info.get("warnings", [])
     image = prep.image
     sp_xyz = tuple(model.spacing_zyx[::-1])
-    if not np.allclose(image.GetSpacing(), sp_xyz, rtol=0.01):
+    if not np.allclose(image.GetSpacing(), sp_xyz, rtol=0.01):  # numeric: the model's grid, within 1 %
         image = resample(image, sp_xyz, default_value=air)
     arr = sitk.GetArrayFromImage(image)
-    box = head_bbox(arr, model.spacing_zyx) if roi else tuple(slice(0, s) for s in arr.shape)
+    box = head_bbox(arr, model.spacing_zyx, P) if roi else tuple(slice(0, s) for s in arr.shape)
     sub = _normalise(arr[box], model)
     tf = model.transpose_forward
     data = np.ascontiguousarray(sub.transpose(tf))[None]
@@ -147,9 +168,9 @@ def segment(img: sitk.Image, model, roi: bool = True, log=print) -> SegResult:
     try:
         patch0 = int(model.predictor.configuration_manager.patch_size[0])
     except AttributeError:
-        patch0 = 128
+        patch0 = int(P["prediction_slabs"]["patch_fallback_voxels"])
     idx = predict_index(lambda part: model.predictor.predict_logits_from_preprocessed_data(
-        torch.from_numpy(part)), data, patch0, logits_budget_voxels(n_classes), log=log)
+        torch.from_numpy(part)), data, patch0, logits_budget_voxels(n_classes, P=P), log=log, P=P)
     inv = np.argsort(tf)
     idx = idx.transpose(inv)
     full = np.zeros(arr.shape, dtype=np.uint8)
@@ -205,7 +226,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         # its age would be dropped: a study ID that is not the volume's own stops here (S-3)
         raise ValueError("the anonymiser's sidecar next to the input belongs to another study than "
                          f"{sid.study_id}: run the volume under its own study ID")
-    res = segment(img, model, roi=roi, log=log)
+    res = segment(img, model, roi=roi, log=log, P=P)
     lbl = res.labels
     held: list[str] = []                          # lines that name teeth or sides: shown once nothing blocks
 
@@ -213,7 +234,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         held.append(" ".join(str(x) for x in a))
 
     if postprocess:
-        lbl, rep = postprocess_labels(lbl, res.image, log=hold)
+        lbl, rep = postprocess_labels(lbl, res.image, log=hold, P=P)
         res.info["postprocess"] = rep
     age_doc = DA.read_record(input_path)
     doctor = age_doc["age"] if age_doc is not None and DA.holds_for(age_doc, input_sha, sid.study_id) else None
@@ -406,7 +427,8 @@ def _unnumbered_record(old: dict, unsided: bool) -> tuple[list[int], dict]:
     """``present`` and ``volumes_mm3`` of predict's own map as its unnumbered variant gives them, from predict's
     record - for a map edited after predict (the doctor's, kept) or not there under predict's name (review m8)."""
     lut = L.UNSIDED_LUT if unsided else L.UNNUMBERED_LUT
-    values = [v for v in (old.get("present") or []) if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 256]
+    values = [v for v in (old.get("present") or [])
+              if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 256]  # numeric: a uint8 map's values
     present = sorted({int(lut[v]) for v in values} - {0})
     by_name = {L.label_name(v): v for v in range(1, 256)}
     volumes: dict = {}
