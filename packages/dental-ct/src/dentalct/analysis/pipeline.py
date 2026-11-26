@@ -29,10 +29,7 @@ from .frame import build_frames, frame_for
 from .status import add_na_reasons, set_limited, set_na
 
 MODES = PV.MODES
-# QA checks of phase 2, section 3 that this release does not run yet (stage 5(a)): said in every output, so that a
-# missing warning is not read as a passed check (repo rule 6)
-QA_NOT_RUN = ("integrity", "modality", "device", "voxel", "coverage", "metal", "image_quality",
-              "out_of_distribution")    # R-QA-15: no detector yet (an unknown age is not marked either, m10)
+QA_NOT_RUN = PV.QA_NOT_RUN        # the QA checks this release does not run yet: said in every output (provenance.py)
 # what rule 3.6 takes away: every output keyed by a tooth number or built on the planes (R-QA-08)
 BLOCKED_OUTPUTS = ("numbering", "teeth", "frames", "pairs", "restorations", "inventory", "structures.sinus_canal",
                    "structures.eruption", "structures.implant_sites", "structures.tad_sites", "structures.transverse",
@@ -153,7 +150,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
     prox, par, inter = [], [], {}
     for a, b in pairs:
         fr = frame_for(frames, a)
-        r = T.root_proximity(case, teeth[a], teeth[b])
+        r = T.root_proximity(case, teeth[a], teeth[b], fr)
         if r:
             prox.append(r)
         if fr is not None:
@@ -164,7 +161,7 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
 
     # 6) structures and sites
     structures = {
-        "sinus_canal": S.sinus_and_canal(case, teeth),
+        "sinus_canal": S.sinus_and_canal(case, teeth, frames),
         "eruption": S.eruption_status(case, teeth, frames),
         "implant_sites": S.implant_sites(case, teeth, frames),
         "tad_sites": S.tad_sites(case, teeth, pairs, inter),
@@ -222,6 +219,33 @@ def analyze_case(image: sitk.Image, labels: sitk.Image, case_id: str | StudyId =
         "review": {"status": "auto_unreviewed"},
         "qa": {"status": "not_run", "dentition": dent, "orientation": ori, "checks_not_run": list(QA_NOT_RUN)},
     }
+    # the numbers against the anatomy of the map analysed - predict's map, an edited one or the one renumbered from the
+    # scan: a tooth on the other side of the midline or a reversed arch order is a sign of a wrong numbering or of a
+    # mirror; such a tooth is limited here, in the report and in the planner files (dental-ct audit 17.11.2026, P1-12)
+    from ..postprocess import numbering_checks
+
+    checks = numbering_checks(case.lbl, image, P)
+    if checks:
+        result["qa"]["numbering_checks"] = checks
+        named = {c["tooth"] for c in checks if c["kind"] == "side"} | \
+            {f for c in checks if c["kind"] == "order" for f in c["teeth"]}
+        if any(c["kind"] == "jaws" for c in checks):
+            named |= set(teeth)
+        for f in sorted(named & set(teeth)):
+            # the checks' tolerances are protective and pending: the limit says so (P1-11)
+            set_limited(teeth[f], "numbering", "qa_limited:numbering_check", *P.pending("numbering_checks"))
+        # a tooth whose number names the wrong side (or jaw) was measured to the canal or sinus of the number's side:
+        # those relations are not assessed (review of stages 2-3 of the audit, S4); a reversed order keeps the side
+        sided = {c["tooth"] for c in checks if c["kind"] == "side"} | \
+            (set(teeth) if any(c["kind"] == "jaws" for c in checks) else set())
+        er = structures.get("eruption") or {}
+        for f in sorted(sided):
+            rels = [structures.get("sinus_canal", {}).get(f), (er.get(f) or {}).get("canal")]
+            for rel in [r for r in rels if r]:
+                rel.pop("suspicion", None)            # a possible contact with the other side's canal says nothing
+                for k in S.RELATION_KEYS:
+                    if k in rel or k in (rel.get("not_assessed") or {}):
+                        set_na(rel, k, "dependency:numbering_check")
     if mode == "clinical":
         # the experimental signs are not looked for in clinical mode: say so, so that no sign is not read as
         # "no lesion" (R-MIG-04, H11)
@@ -283,19 +307,35 @@ def is_blocked(result: dict | None) -> bool:
                              or OQ.unconfirmed(qa.get("orientation")))
 
 
+def planner_qa(result: dict) -> dict:
+    """The QA state a planner file carries (dental-ct audit of 17.11.2026, P1-07): the analysis' QA status, the checks
+    this version does not run, the dentition type and the orientation status, and the numbering checks that failed -
+    never for a blocked result, whose file names no tooth (review of stage 4 of the audit, M3)."""
+    qa = result.get("qa") or {}
+    out = {"status": qa.get("status"), "checks_not_run": list(qa.get("checks_not_run") or QA_NOT_RUN),
+           "dentition": (qa.get("dentition") or {}).get("type"),
+           "orientation": (qa.get("orientation") or {}).get("status")}
+    if qa.get("numbering_checks") and not is_blocked(result):
+        out["numbering_checks"] = copy.deepcopy(qa["numbering_checks"])
+    return out
+
+
 def planner_export(result: dict) -> dict:
     """What the aligner planner needs per tooth (CBCT LPS mm; fusion.py adds the scan frame).
 
     Values that cannot be given are null with their reasons: the movement envelope until its margin is
     approved and the tooth reviewed (R-MIG-01), lengths from an estimated CEJ (R-MIG-02).  The CEJ point
-    always carries its method and status.  A result without its provenance is refused (R-GEN-06)."""
+    always carries its method and status.  The file says what v0 is - not validated, not for clinical decisions, the
+    volume not reviewed (``validation``) - and the QA state (``qa``): P1-07.  A result without its provenance is
+    refused (R-GEN-06)."""
     PV.require(result, "analysis result")
-    head = {k: result.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind")}
+    head = {k: result.get(k) for k in ("schema_version", "study_id", "patient_pseudo_id", "case_id", "study_kind",
+                                       "validation")}
     if is_blocked(result):
         # rule 3.6 (R-FUS-06): a file with the status and its reasons only - no teeth, planes or envelope
         why = list((result.get("blocked") or {}).get("reasons") or ["mixed_dentition"])
         out = {**head, "status": "not_assessable", "reasons": why, "review": copy.deepcopy(result.get("review")),
-               "provenance": copy.deepcopy(result.get("provenance"))}
+               "qa": planner_qa(result), "provenance": copy.deepcopy(result.get("provenance"))}
         out["schema_version"] = PV.SCHEMA["planner"]
         if result.get("research_use_only"):
             out["research_use_only"] = result["research_use_only"]
@@ -319,6 +359,8 @@ def planner_export(result: dict) -> dict:
         }
         na = {k: v for k, v in (t.get("not_assessed") or {}).items() if k in item}
         lim = {k: v for k, v in (t.get("limited") or {}).items() if k in item}
+        if (t.get("limited") or {}).get("numbering"):       # the tooth's number contradicts its place (P1-12)
+            lim["numbering"] = list(t["limited"]["numbering"])
         if cej.get("status") == "limited":
             lim["cej"] = list(cej.get("reasons", []))
         env = b.get("envelope")
@@ -338,7 +380,7 @@ def planner_export(result: dict) -> dict:
             item["limited"] = lim
         teeth_out[str(f)] = item
     out = {"coordinate_system": "CBCT, LPS millimetres", "frames": result["frames"], "teeth": teeth_out,
-           "review": copy.deepcopy(result.get("review"))}
+           "review": copy.deepcopy(result.get("review")), "qa": planner_qa(result)}
     if withheld:
         out["not_assessed"] = withheld
     out = {**head, **out, "provenance": copy.deepcopy(result.get("provenance"))}

@@ -19,7 +19,9 @@ themselves belong to the release, not to the configuration: their sha256 is pinn
 value is a code change and goes through review like one.
 
 Where the configuration lives (first found wins): an explicit directory (CLI ``--config``), the environment
-variable ``DENTALCT_CONFIG``, ``configs/`` of the source tree (editable install, the pod archive).  There is no
+variable ``DENTALCT_CONFIG``, ``configs/`` of the source tree (editable install, the pod archive), the copy a
+non-editable install puts at ``<prefix>/share/dental-ct/configs`` (the release's own, P3-04) - found where the
+install's own record says it went (``--prefix`` and ``--user`` included), else under ``sys.prefix``.  There is no
 fall-back to the current directory: a stray ``configs/`` folder must never be picked up silently.
 """
 
@@ -31,6 +33,7 @@ import datetime as dt
 import hashlib
 import os
 import re
+import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -47,12 +50,17 @@ SOURCE = re.compile(r"(^verify$)|doi:10\.|\b(REF|C|T|V)-\d+")
 VALIDATION = re.compile(r"\bV-\d+\b")             # a row of the phase-4 acceptance table (phase4-acceptance.csv)
 READ_METHODS = ("param", "verdict", "enabled", "pending")
 SOURCE_TREE = Path(__file__).resolve().parents[2] / "configs"
+# the copy a non-editable install puts next to the environment (pyproject.toml, [tool.setuptools.data-files]; dental-ct
+# audit of 17.11.2026, P3-04): the release's own configuration, every parameter as shipped
+INSTALLED = Path(sys.prefix) / "share" / "dental-ct" / "configs"
+INSTALLED_RECORD = "share/dental-ct/configs/thresholds.yaml"
 # kinds the code relies on (the kind is bound to the name, phase 2 section 2.5): verdict parameters are the
 # ones the code gates verdicts on (found by check-config); these two sets are fixed here
 PROTECTIVE = frozenset({"resolution_limit_mm", "min_teeth_plane", "below_plane_skip_mm", "fusion_crown_fit_flag_mm",
                         "fusion_moved_flag", "dentition_adult_age_years", "dentition_germ_depth_mm",
                         "dentition_object_min_mm3", "age_plausible_max_years", "age_device_rule_min_children",
-                        "age_device_rule_min_birthday_studies"})
+                        "age_device_rule_min_birthday_studies", "postprocess_canal_island_min_mm3",
+                        "numbering_checks", "orientation_enamel_vote"})
 MODEL = frozenset({"cres_root_fraction_single_root", "cres_root_fraction_multi_root"})
 # the direction in which each protective parameter protects more: +1 a larger number, -1 a smaller one.  An
 # approved value softer than the start value needs a phase-4 validation (V-<n>) in its source (decision of
@@ -60,11 +68,18 @@ MODEL = frozenset({"cres_root_fraction_single_root", "cres_root_fraction_multi_r
 STRICTER = {"resolution_limit_mm": 1, "min_teeth_plane": 1, "below_plane_skip_mm": -1, "fusion_crown_fit_flag_mm": -1,
             "fusion_moved_flag": -1, "dentition_adult_age_years": 1, "dentition_germ_depth_mm": -1,
             "dentition_object_min_mm3": -1, "age_plausible_max_years": -1, "age_device_rule_min_children": 1,
-            "age_device_rule_min_birthday_studies": 1}
+            "age_device_rule_min_birthday_studies": 1, "postprocess_canal_island_min_mm3": -1, "numbering_checks": -1,
+            "orientation_enamel_vote": 1}
 # lower bounds that are geometry, not clinical choice: a plane through crown tips needs three of them
 HARD_MIN = {"min_teeth_plane": (3, "a plane needs three crown tips")}
+# verdict thresholds a measured thickness or distance is compared with only when the value is at or above the
+# resolution limit (analysis.status.distance: below it the value is not determined), with the code's comparison:
+# "<" - the class is given below the threshold, "<=" - at it too. One below the limit's floor, or at it with "<", can
+# never be met, so its class is never given (dental-ct audit of 17.11.2026, P2-09; decision Л-4)
+RESOLVED_VERDICTS = {"thin_bone_flag_mm": "<", "root_proximity_critical_mm": "<", "root_proximity_attention_mm": "<",
+                     "canal_contact_mm": "<=", "canal_close_mm": "<=", "sinus_contact_mm": "<=", "sinus_close_mm": "<="}
 # sha256 of the start values this release ships (``start_values_digest`` of configs/thresholds.yaml)
-START_VALUES_SHA256 = "990b62c058cc7e9877033879f9a3c990ba19582eb3135c82649cc51f648118cf"
+START_VALUES_SHA256 = "3f6ab7c46a4ba9e182f3558e1f01b00794977f6dc6783dde572c25c7d6ebd62d"
 PIN_ERROR = ("start values differ from the ones this release ships: a start value changes only with the code "
              "(START_VALUES_SHA256 in params.py) and its review; to change what a parameter does, approve a new value")
 
@@ -73,13 +88,30 @@ class ConfigError(ValueError):
     pass
 
 
+def installed_configs() -> Path | None:
+    """The ``configs/`` a non-editable install of dental-ct put with it, where the install's record (its RECORD, read
+    by ``importlib.metadata``) says ``share/dental-ct/configs`` went: under the environment, a ``--prefix`` or the
+    user's folder alike (the review of stage 6 of the dental-ct audit of 17.11.2026, M1 - ``sys.prefix`` alone missed
+    the last two).  None for an editable install or none at all."""
+    from importlib import metadata
+
+    try:
+        dist = metadata.distribution("dental-ct")
+    except metadata.PackageNotFoundError:
+        return None
+    for f in dist.files or ():
+        if f.as_posix().endswith(INSTALLED_RECORD):
+            return Path(dist.locate_file(f)).parent
+    return None
+
+
 def config_dir(explicit: str | os.PathLike | None = None) -> Path:
     """The configuration directory (see the module docstring for the search order)."""
     if explicit:
         if not (Path(explicit) / "thresholds.yaml").is_file():
             raise ConfigError(f"{explicit}: no thresholds.yaml there")
         return Path(explicit).resolve()
-    for c in (os.environ.get("DENTALCT_CONFIG"), SOURCE_TREE):
+    for c in (os.environ.get("DENTALCT_CONFIG"), SOURCE_TREE, installed_configs(), INSTALLED):
         if c and (Path(c) / "thresholds.yaml").is_file():
             return Path(c).resolve()
     raise ConfigError("configs/thresholds.yaml not found: pass --config <dir> or set DENTALCT_CONFIG")
@@ -144,7 +176,7 @@ def start_values_digest(recs: dict) -> str:
 def _as_text(v):
     """Approval fields as text: YAML turns an unquoted 2026-11-06 into a date."""
     if isinstance(v, (dt.date, dt.datetime)):
-        return v.isoformat()[:10]
+        return v.isoformat()[:10]  # numeric: the date part of an ISO time (format)
     return None if v is None else str(v)
 
 
@@ -458,7 +490,7 @@ def verdict_names_in_code(paths) -> dict[str, list[str]]:
         for node in ast.walk(tree):
             names = []
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "set_verdict" \
-                    and len(node.args) >= 4 and isinstance(node.args[3], (ast.Tuple, ast.List)):
+                    and len(node.args) >= 4 and isinstance(node.args[3], (ast.Tuple, ast.List)):  # numeric: arg place
                 names = [e.value for e in node.args[3].elts if isinstance(e, ast.Constant)]
             elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
                     node.func.attr in ("verdict", "enabled") and isinstance(node.func.value, (ast.Name, ast.Attribute)):
@@ -474,11 +506,26 @@ def code_files() -> list[Path]:
     return sorted(p for p in root.rglob("*.py") if "schemas" not in p.parts)
 
 
+def unreachable_verdicts(P: Params) -> list[tuple[str, Any, Any]]:
+    """``(name, value, floor)`` of each threshold of ``RESOLVED_VERDICTS`` below the resolution limit every case has -
+    the larger of ``resolution_limit_mm.floor_mm`` and its ``device_phantom_mm`` - or at it where the class is given
+    only below the threshold: every value it would be compared with is at least that, so its class can never be given
+    (P2-09; the review of stage 6, S4: the device's resolution counted too).  The values are compared as
+    ``analysis.status.distance`` gives them, rounded to 2 decimals, so the limit is too."""
+    if "resolution_limit_mm" not in P:
+        return []
+    r = P["resolution_limit_mm"]
+    floor = round(max(float(r["floor_mm"]), float(r.get("device_phantom_mm") or 0.0)), 2)  # numeric: distance()'s decimals
+    return [(n, P[n], floor) for n, op in RESOLVED_VERDICTS.items() if n in P
+            and (float(P[n]) < floor or (op == "<" and float(P[n]) == floor))]
+
+
 def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str], list[str]]:
     """(errors, warnings).  Errors: unreadable files, a record without kind, source or label, an approved
     record without approver or date, a pending value other than its start value, start values other than the
     release's, a name the code reads that the YAML lacks, a kind other than the one the code uses the name as,
-    a reason without both languages.  Warnings: parameters no code reads."""
+    a reason without both languages, an approved verdict threshold below the resolution floor (P2-09).
+    Warnings: parameters no code reads, a pending verdict threshold below the resolution floor."""
     errors, warnings = [], []
     try:
         d = config_dir(directory)
@@ -504,12 +551,13 @@ def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str],
         read = names_read_by_code(files)
         for n, where in sorted(read.items()):
             if n not in P:
-                errors.append(f"code reads '{n}' ({', '.join(where[:3])}) but thresholds.yaml has no such parameter")
+                places = ", ".join(where[:3])  # numeric: the error names three places (format)
+                errors.append(f"code reads '{n}' ({places}) but thresholds.yaml has no such parameter")
         gated = verdict_names_in_code(files)
         for n, where in sorted(gated.items()):
             if n in P and P.param(n).kind != "verdict":
-                errors.append(f"'{n}' gates a verdict ({', '.join(where[:3])}) but is kind {P.param(n).kind}, "
-                              "not verdict")
+                places = ", ".join(where[:3])  # numeric: the error names three places (format)
+                errors.append(f"'{n}' gates a verdict ({places}) but is kind {P.param(n).kind}, not verdict")
         # the converse: a name the code reads without gating a verdict on it is what the code treats it as
         for n in sorted(set(read) & set(P) - set(gated)):
             expected = "protective" if n in PROTECTIVE else "model" if n in MODEL else "technical"
@@ -519,6 +567,13 @@ def check_config(directory: str | os.PathLike | None = None) -> tuple[list[str],
         for n in P:
             if n not in read:
                 warnings.append(f"'{n}' is in thresholds.yaml but no code reads it")
+        # a verdict that can never be given (P2-09): refused once approved, named while pending
+        for n, value, floor in unreachable_verdicts(P):
+            where = "below" if float(value) < float(floor) else "at"
+            text = (f"'{n}' = {value} mm is {where} the resolution floor (resolution_limit_mm: the larger of floor_mm "
+                    f"and device_phantom_mm, {floor} mm): no value under the limit is measured, so this class can never "
+                    "be given (decision Л-4)")
+            (errors if P.param(n).approved else warnings).append(text)
     from .age_units import profile_errors as age_profile_errors
     from .qa.orientation import load_profiles, profile_errors      # the device profiles decide left-right trust (S-5)
 

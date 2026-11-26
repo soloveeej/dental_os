@@ -1,0 +1,3 @@
+tests/test_pod_script.py rc=0 785s maxrss_mb=55 :: 69 passed in 28.22s
+tests/test_runpod_script.py rc=0 879s maxrss_mb=44 :: 4 passed in 0.24s
+DONE 2026-11-25T15:25:03Z

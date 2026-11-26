@@ -1,0 +1,5 @@
+tests/test_data_transfer_texts.py rc=0 8s maxrss_mb=53 :: 237 passed, 2 skipped in 7.62s
+tests/test_traceability.py rc=0 0s maxrss_mb=54 :: 2 passed in 0.32s
+tests/test_schemas.py rc=0 7s maxrss_mb=49 :: 2 passed in 6.31s
+tests/test_numbers_registered.py rc=0 2s maxrss_mb=208 :: 8 passed in 2.08s
+DONE 2026-11-26T04:20:59Z

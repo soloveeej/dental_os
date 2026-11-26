@@ -1,0 +1,5 @@
+torch export test 00:23:42
+dentalct from ['/home/claude/wt_s6/packages/dental-ct/src/dentalct'] | torch 2.15.0+cu132
+..................                                                       [100%]
+18 passed in 1.61s
+rc=0 00:26:03

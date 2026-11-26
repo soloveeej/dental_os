@@ -51,8 +51,8 @@ the shared ID table, R-ANON-07, the user's decision of 08.11.2026):
 
 Folders are searched with their sub-folders (``cases/`` with predict's ``cases/<ID>/``).  The console names study IDs
 (pseudonyms), counts and the predict folders of edited maps (relative to the working folder) - never an age.  The ID table is changed only by appending anchor rows (and once by adding its
-``anchor_date`` column), under its lock.  The outputs of the analysis (``ct_analysis.v0.2``, ``planner_export.v1``)
-come with the v3 formats (phase 2, section 13, item 1).
+``anchor_date`` column), under its lock.  The outputs of the analysis (``ct_analysis.v0.2``, ``planner_export.v1``,
+``planner_scan_frame.v1``) come with the v3 formats (phase 2, section 13, item 1).
 """
 
 from __future__ import annotations
@@ -143,7 +143,7 @@ def patient_without_export(old: dict, row: dict | None, params=None) -> tuple[di
             return {**none, "age_status": "unverified"}, [volmeta.AGE_ADULT_UNVERIFIED]
         # a minor's age stays (it blocks anyway; unverified would let the doctor replace it): under 18 a number without
         # a unit is a minor's age whatever its unit
-        minor_in_years = str(age).endswith("Y") and years < volmeta.ADULT_YEARS
+        minor_in_years = str(age).endswith("Y") and years < adult
         return {**old, "age_status": "known"}, ([volmeta.AGE_NO_UNIT] if volmeta.AGE_NO_UNIT in w else []) + \
             ([volmeta.MINOR_IN_YEARS] if minor_in_years else [])
     said = [x for x in (volmeta.AGE_UNREADABLE, volmeta.AGE_NO_UNIT) if x in w]
@@ -486,7 +486,7 @@ def _strictest(blocks) -> dict:
         if b.get("age_status") in volmeta.BLOCKING_AGE_STATUSES:
             return (0, 0.0)
         years = volmeta.age_years(b.get("age"))
-        return (1, years) if years is not None else (2, 0.0)
+        return (1, years) if years is not None else (2, 0.0)  # numeric: the order of the three ranks
 
     return min(blocks, key=rank) if blocks else {}
 

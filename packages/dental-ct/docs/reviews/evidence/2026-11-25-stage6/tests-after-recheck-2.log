@@ -1,0 +1,14 @@
+tests/test_numbers_registered.py rc=0 3s maxrss_mb=205 :: 8 passed in 2.51s
+tests/test_audit_17_11_places.py rc=0 44s maxrss_mb=3380 :: 20 passed in 42.95s
+tests/test_schemas.py rc=0 6s maxrss_mb=49 :: 2 passed in 5.46s
+tests/test_traceability.py rc=0 0s maxrss_mb=54 :: 2 passed in 0.28s
+tests/test_audit_17_11_verdicts.py rc=0 3s maxrss_mb=149 :: 7 passed in 2.39s
+tests/test_dentition.py rc=0 224s maxrss_mb=1350 :: 42 passed in 223.06s (0:03:43)
+tests/test_v0_fixes.py rc=0 293s maxrss_mb=3456 :: 111 passed in 291.86s (0:04:51)
+tests/test_analysis.py rc=0 100s maxrss_mb=3373 :: 9 passed in 98.68s (0:01:38)
+tests/test_metamorphic.py rc=0 108s maxrss_mb=3371 :: 14 passed in 105.94s (0:01:45)
+tests/test_audit_17_11_outputs.py rc=0 92s maxrss_mb=3743 :: 11 passed in 91.19s (0:01:31)
+tests/test_audit_17_11.py rc=0 499s maxrss_mb=4540 :: 32 passed in 497.38s (0:08:17)
+tests/test_report.py rc=0 44s maxrss_mb=3373 :: 1 passed in 42.04s
+tests/test_fusion.py rc=0 74s maxrss_mb=3374 :: 3 passed in 72.07s (0:01:12)
+DONE 2026-11-26T02:13:04Z

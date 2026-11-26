@@ -1,0 +1,6 @@
+tests/test_dentition.py rc=0 398s maxrss_mb=1350 :: 41 passed in 219.60s (0:03:39)
+tests/test_audit_17_11.py rc=0 1287s maxrss_mb=4534 :: 32 passed in 524.46s (0:08:44)
+tests/test_report.py rc=0 89s maxrss_mb=3372 :: 1 passed in 49.39s
+tests/test_fusion.py rc=0 145s maxrss_mb=3373 :: 3 passed in 78.45s (0:01:18)
+tests/test_v0_fixes.py rc=1 342s maxrss_mb=3456 :: 1 failed, 108 passed in 284.64s (0:04:44)
+DONE 2026-11-25T19:50:50Z

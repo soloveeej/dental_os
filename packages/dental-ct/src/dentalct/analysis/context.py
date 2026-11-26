@@ -15,7 +15,6 @@ from ..params import Params, load_params
 from .status import Resolution, resolution
 
 LUT_SIZE = 256                   # label values are uint8
-INSIDE = 0.5                     # interpolated mask membership counted as inside the structure
 
 
 @dataclass
@@ -39,6 +38,13 @@ class Case:
     @property
     def P(self) -> Params:
         return self.params
+
+    @cached_property
+    def inside(self) -> float:
+        """A sampled point is inside a structure from this linearly interpolated mask value on
+        (``mask_inside_fraction``)."""
+        P = self.P
+        return float(P["mask_inside_fraction"])
 
     @cached_property
     def res(self) -> Resolution:
@@ -158,7 +164,7 @@ class Case:
         from the label map (no per-structure float volumes are kept in memory)."""
         vals = np.atleast_1d(np.asarray(values, dtype=np.int64))
         lut = np.zeros(LUT_SIZE, dtype=np.float32)
-        lut[vals[(vals >= 0) & (vals < LUT_SIZE)]] = 1.0  # numeric
+        lut[vals[(vals >= 0) & (vals < LUT_SIZE)]] = 1.0  # numeric: a value of the table is in or out
         zyx = self.to_index(np.atleast_2d(pts))
         base = np.floor(zyx).astype(np.int64)
         frac = zyx - base
@@ -183,7 +189,7 @@ class Case:
         if key not in self._cache:
             box = self.bbox(fdi)
             if box is None:
-                self._cache[key] = np.zeros((0, 3))
+                self._cache[key] = np.zeros((0, 3))  # numeric: no point (three coordinates each)
             else:
                 off = np.array([s.start for s in box])
                 self._cache[key] = self.to_world(np.argwhere(self.lbl[box] == fdi) + off)
@@ -205,13 +211,14 @@ class Case:
         ref = self.P["grey_reference"]
         hu = self.hu
         bone = self.bone
+        peel = int(ref["core_erosion_voxels"])         # the surface voxels peeled off before a median
         if bone.any():
-            inner = ndimage.binary_erosion(bone, iterations=2)
+            inner = ndimage.binary_erosion(bone, iterations=peel)
             out["bone_inner"] = float(np.median(hu[inner])) if inner.any() else float(np.median(hu[bone]))
             out["bone_p90"] = float(np.percentile(hu[bone], ref["bone_percentile"]))
         teeth = self.mask(L.PERMANENT_FDI + L.DECIDUOUS_FDI)
         if teeth.any():
-            core = ndimage.binary_erosion(teeth, iterations=2)
+            core = ndimage.binary_erosion(teeth, iterations=peel)
             out["tooth_p50"] = float(np.median(hu[core])) if core.any() else float(np.median(hu[teeth]))
             out["tooth_p95"] = float(np.percentile(hu[teeth], ref["tooth_percentile"]))
         lo, hi = ref["soft_window"]

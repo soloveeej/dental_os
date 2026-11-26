@@ -1,0 +1,11 @@
+same    dental-ct/blocked/analysis.json
+same    dental-ct/blocked/planner.json
+DIFFERS dental-ct/clinical/analysis.json 158 leaves; by key: {'inter_radicular_mm': 24, 'point': 23, 'contact_point': 23, 'contact_to_crest_mm': 23, 'at_height_above_apex_mm': 22, 'papilla_risk': 7, 'inter_radicular_mm.2': 6, 'suitability': 5, 'inter_radicular_mm.4': 5, 'inter_radicular_mm.8': 5, 'inter_radicular_mm.6': 5, 'params': 2} ; top: {'pairs': 105, 'structures': 53}
+same    dental-ct/clinical/fusion.json
+same    dental-ct/clinical/planner.json
+same    dental-ct/clinical/planner_scan_frame.json
+DIFFERS dental-ct/research/analysis.json 158 leaves; by key: {'inter_radicular_mm': 24, 'point': 23, 'contact_point': 23, 'contact_to_crest_mm': 23, 'at_height_above_apex_mm': 22, 'papilla_risk': 7, 'inter_radicular_mm.2': 6, 'suitability': 5, 'inter_radicular_mm.4': 5, 'inter_radicular_mm.8': 5, 'inter_radicular_mm.6': 5, 'params': 2} ; top: {'pairs': 105, 'structures': 53}
+same    dental-ct/research/fusion.json
+same    dental-ct/research/planner.json
+same    dental-ct/research/planner_scan_frame.json
+DIFFERS dental-ct/small_field/analysis.json 55 leaves; by key: {'point': 10, 'contact_point': 10, 'at_height_above_apex_mm': 9, 'contact_to_crest_mm': 6, 'inter_radicular_mm': 5, 'closest_point': 4, 'inter_radicular_mm.2': 2, 'papilla_risk': 2, 'contact_gap_mm': 1, 'space_mm': 1, 'inter_radicular_mm.6': 1, 'suspicion': 1} ; top: {'pairs': 39, 'structures': 16}

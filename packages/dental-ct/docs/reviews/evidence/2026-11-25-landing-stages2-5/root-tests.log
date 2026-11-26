@@ -1,0 +1,5 @@
+tests/test_anchor_contract.py rc=0 159s :: 23 passed in 4.76s
+tests/test_case_contracts.py rc=0 298s :: 14 passed in 129.30s (0:02:09)
+tests/test_guard_private_files.py rc=0 467s :: 23 passed in 3.82s
+tests/test_seg_ct_fusion.py rc=0 34s :: 1 passed in 33.31s
+DONE 2026-11-25T03:27:59Z

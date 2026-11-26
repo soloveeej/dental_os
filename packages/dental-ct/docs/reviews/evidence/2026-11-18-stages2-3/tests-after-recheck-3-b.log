@@ -1,0 +1,4 @@
+tests/test_audit_17_11_recheck.py::test_a_renumbered_map_of_another_folder_renumbered_again_keeps_its_journal_s_renumbering 21:48:00
+.                                                                        [100%]
+1 passed in 57.15s
+rc=0

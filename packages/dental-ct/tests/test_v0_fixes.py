@@ -93,8 +93,13 @@ def test_start_values_are_v0_or_the_oq8a_values():
 
 
 def test_check_config_passes_on_the_package_configuration():
+    """No error; the only warnings are the four pending verdict thresholds below the resolution floor (dental-ct
+    audit of 17.11.2026, P2-09, decision Л-4) - any other warning fails."""
     errors, warnings = check_config()
-    assert errors == [] and warnings == []
+    assert errors == []
+    named = sorted(w.split("'")[1] for w in warnings if "is below the resolution floor" in w)
+    assert len(named) == len(warnings), warnings
+    assert named == ["canal_contact_mm", "root_proximity_critical_mm", "sinus_contact_mm", "thin_bone_flag_mm"]
 
 
 @pytest.fixture
@@ -266,9 +271,12 @@ def test_kind_of_a_parameter_decides_what_pending_means(analysis):
 
 
 def test_typical_widths_are_one_table():
-    from dentalct.geometry import TYPICAL_MD
+    """P3-05 (dental-ct audit of 17.11.2026): the arch-order numbering reads the registry's widths - no copy in code."""
+    from dentalct import geometry, postprocess
 
-    assert load_params()["typical_md_width_mm"] == TYPICAL_MD
+    widths = load_params()["typical_md_width_mm"]
+    assert set(widths) == {"upper", "lower"} and all(set(w) == set(range(1, 9)) for w in widths.values())
+    assert not hasattr(geometry, "TYPICAL_MD") and not hasattr(postprocess, "TYPICAL_MD")
 
 
 def test_configs_are_never_taken_from_the_current_folder(tmp_path, monkeypatch):
@@ -279,31 +287,24 @@ def test_configs_are_never_taken_from_the_current_folder(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("DENTALCT_CONFIG", raising=False)
     monkeypatch.setattr(PR, "SOURCE_TREE", tmp_path / "nowhere")
+    monkeypatch.setattr(PR, "INSTALLED", tmp_path / "nowhere")      # an install's own copy (P3-04)
     with pytest.raises(ConfigError):
         PR.config_dir()
 
 
-# numeric constants of the analysis modules that are numerical discretisation, not clinical parameters
+# numeric constants of the analysis modules that are codes or structure, not parameters: the 26-neighbourhood, the size
+# of a uint8 table, the 8 positions of a quadrant and positions 1-7 of the germ sign (anatomy, not thresholds); the
+# sampling numbers of the analysis and the fusion are parameters since the audit of 17.11.2026 (P1-11)
 NUMERICS = {
-    "teeth.py": {"PROFILE_STEP_MM", "CROWN_PAD_MM", "SURFACE_PAD_MM", "PAIR_PAD_MM", "STRUCT26", "RATIO_MIN_ROOT_MM"},
-    "bone.py": {"RAY_STEP", "RAY_LEN", "SLAB_MM", "GRID_MM", "MIN_LEVEL_ABOVE_APEX_MM", "PROFILE_STEP_MM",
-                "PROFILE_START_BELOW_CEJ_MM", "PROFILE_END_ABOVE_APEX_MM", "CONTACT_WALK_MM",
-                "CONTACT_WALK_STEP_MM", "PAIR_PAD_MM"},
-    "structures.py": {"SEGMENT_HALF_MM", "SEGMENT_STEP_MM", "SITE_SEARCH_MM", "SITE_STEP_MM", "DEPTH_MAX_MM",
-                      "IMPLANT_PROBE_MM", "IMPLANT_PROBE_STEP_MM", "TAD_SLAB_MM", "TRANSVERSE_RAY_MM",
-                      "TRANSVERSE_STEP_MM"},
-    "findings.py": {"RING_ITER", "CORE_EROSION", "BOX_PAD_MM", "STRUCT26"},
-    "context.py": {"LUT_SIZE", "INSIDE"},
-    # the 26-neighbourhood, the 8 positions of a quadrant and positions 1-7 of the germ sign (anatomy, not thresholds)
-    "dentition.py": {"STRUCT26", "POSITIONS", "GERM_POSITIONS"},
-    "fusion.py": {"ICP_COARSE_MM", "ICP_FINE_MM", "ICP_KEEP_COARSE", "ICP_KEEP_FINE", "SCAN_POINTS_JAW",
-                  "SCAN_POINTS_TOOTH", "MESH_SMOOTH_SIGMA_VOX", "MESH_TAUBIN_ITERS", "MESH_FACES", "VOTE_POINTS",
-                  "RANK_TOL_MM", "ICP_NORMAL_COS", "ICP_MIN_DIST_MM", "ICP_DIST_PAD_MM", "ICP_INLIER_MM"},
+    "teeth.py": {"STRUCT26"},
+    "findings.py": {"STRUCT26"},
+    "context.py": {"LUT_SIZE"},
+    "dentition.py": {"STRUCT26", "POSITIONS"},
 }
-TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12, 100.0, 1000.0}    # tolerances, percent, mm3 -> cm3
-# "# numeric" or "# numeric: <why>" marks a line whose literals are not clinical numbers (unit vector, midpoint,
-# sign, FDI position, fewest points for a fit)
-MARK = re.compile(r"#\s*numeric\b")
+TRIVIAL = {0.0, 1e-3, 1e-5, 1e-6, 1e-8, 1e-9, 1e-12}    # tolerances (a percent or mm3 -> cm3 says so: review of stage 6)
+# "# numeric: <why>" marks a line whose literals are not clinical numbers (unit vector, midpoint, sign, FDI position,
+# fewest points for a fit); a marker without its reason does not count (dental-ct audit of 17.11.2026, P1-11)
+MARK = re.compile(r"#\s*numeric:\s*\S")
 
 
 def _analysis_files():
@@ -346,6 +347,40 @@ def test_no_unregistered_numbers_in_the_analysis_code():
     assert not found, "numbers outside thresholds.yaml:\n" + "\n".join(sorted(set(found)))
 
 
+def _alternatives(node):
+    """The node, or each branch of a conditional expression and each operand of ``and`` / ``or``: a number behind
+    them stands for the value all the same (the second recheck of stage 6, N-d; the author's mutant Nd2 after it - an
+    integer threshold behind a conditional expression in a comparison of the analysis went unseen)."""
+    if isinstance(node, ast.IfExp):
+        yield from _alternatives(node.body)
+        yield from _alternatives(node.orelse)
+    elif isinstance(node, ast.BoolOp):
+        for v in node.values:
+            yield from _alternatives(v)
+    else:
+        yield node
+
+
+def test_no_unregistered_integer_argument_in_the_analysis_code():
+    """An integer default or keyword argument other than 0 and +-1 (iterations of an erosion, of the ICP, points
+    sampled) comes from thresholds.yaml unless its line says why it is none (dental-ct audit of 17.11.2026, P1-11)."""
+    def counts(node, src):
+        return isinstance(node, ast.Constant) and type(node.value) is int and abs(node.value) > 1 \
+            and not MARK.search(src[node.lineno - 1])
+
+    found = []
+    for f in _analysis_files():
+        src, tree = _source(f)
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                found += [f"{f.name}:{a.lineno} default {a.value}" for d in
+                          [*fn.args.defaults, *[d for d in fn.args.kw_defaults if d is not None]]
+                          for a in _alternatives(d) if counts(a, src)]
+        found += [f"{f.name}:{a.lineno} {k.arg}={a.value}" for k in ast.walk(tree) if isinstance(k, ast.keyword)
+                  for a in _alternatives(k.value) if counts(a, src)]
+    assert not found, "integers outside thresholds.yaml:\n" + "\n".join(sorted(set(found)))
+
+
 def test_no_number_in_a_comparison():
     """A number compared with is a threshold: in the analysis, the fusion and the report it comes from
     thresholds.yaml unless its line is marked (BT, M27: an integer threshold such as ``len(levels) >= 2``)."""
@@ -355,7 +390,7 @@ def test_no_number_in_a_comparison():
         for node in ast.walk(tree):
             if not isinstance(node, ast.Compare):
                 continue
-            for part in [node.left, *node.comparators]:
+            for part in [a for p in [node.left, *node.comparators] for a in _alternatives(p)]:
                 c = part.operand if isinstance(part, ast.UnaryOp) else part
                 if isinstance(c, ast.Constant) and isinstance(c.value, (int, float)) and not isinstance(c.value, bool) \
                         and abs(c.value) > 1e-3 and not MARK.search(src[c.lineno - 1]):
@@ -590,7 +625,7 @@ def test_run_path_keeps_the_model_hash(tmp_path, monkeypatch, small_phantom):
     class FakeModel:
         index_to_value = np.array(sorted({int(v) for v in np.unique(sitk.GetArrayFromImage(ph.labels))}), dtype=np.uint8)
 
-    def fake_segment(img, model, roi=True, log=print):
+    def fake_segment(img, model, roi=True, log=print, P=None):
         info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": sha,
                 "device": "cpu", "input": image_info(img), "warnings": []}
         hu, lbl = sitk.Image(ph.hu), sitk.Image(ph.labels)
@@ -824,6 +859,28 @@ def test_no_zero_and_nothing_below_the_limit_in_the_outputs(analysis):
     assert n > 500 and not zero and not small, (zero[:5], small[:5])
 
 
+def test_a_contact_in_bone_or_no_crest_below_it_is_not_assessed(analysis):
+    """The full run of stage 6 of the audit of 17.11.2026 (the test above failed): with the symmetric contact the crowns'
+    contact of 37 and the third molar below its crest lay in bone and read 0.0 mm; a pair whose walk towards the roots
+    meets no bone had no value and no word (v0 too).  Both are not assessed, and so is the papilla's verdict; so is a
+    walk that runs through a root before any bone (review of stage 6, M4: 13-12 and 22-23 read 14.8 mm through the
+    canine's root once the contact sat at its lower edge); every measured pair stays above 0 and short of the walk's
+    end.  Since the recheck of stage 6 (N1) a pair's crowns are the teeth above their CEJ, and crowns a measured gap
+    apart have no contact: the impacted 38's crown and 37's are 3.4 mm apart (2.6 mm before, when a crown was the tooth
+    above its crest, and the walk from that place started in bone), so 37-38 has no contact (no_contact); a contact in
+    bone has its own map (test_audit_17_11_places.py)."""
+    inter = {tuple(p["pair"]): p for p in to_json(analysis)["pairs"]["interdental"]}
+    for pair, why in (((37, 38), "no_contact"), ((13, 12), "walk_in_root"), ((22, 23), "walk_in_root")):
+        p = inter[pair]
+        assert p["contact_to_crest_mm"] is None and p["not_assessed"]["contact_to_crest_mm"] == [why], (pair, p)
+        assert p["papilla_risk"] is None and "papilla_risk" in p["verdicts"], pair       # its record kept (M3)
+        assert p["not_assessed"]["papilla_risk"] == ["dependency:contact_to_crest_mm"], pair
+    measured = [p["contact_to_crest_mm"] for p in inter.values() if p.get("contact_to_crest_mm") is not None]
+    walk = load_params()["interdental_crest_search"]
+    assert len(measured) >= 15 and min(measured) > 0, measured
+    assert max(measured) < walk["walk_mm"] - walk["walk_step_mm"], measured
+
+
 def test_the_raw_thickness_profile_stays_internal(analysis):
     """BT (C1): the raw thickness profile (0.0 = no bone on the ray) only feeds the dehiscence rule.  The output
     carries no list of raw numbers per side - each thickness it reports went through the resolution check."""
@@ -958,10 +1015,10 @@ def test_tad_distance_is_as_measured(analysis):
     import numpy as np
     from scipy.spatial import cKDTree
 
-    from dentalct.analysis.structures import TAD_SLAB_MM
     from dentalct.geometry import unit
 
     case = analysis["_case"]
+    slab = case.P["structure_sampling"]["tad_slab_half_mm"]
     site = next(s for s in analysis["structures"]["tad_sites"] if s["inter_radicular_mm"].get("4") is not None)
     a, b = site["pair"]
     idd = next(p for p in analysis["pairs"]["interdental"] if p["pair"] == [a, b])
@@ -969,7 +1026,7 @@ def test_tad_distance_is_as_measured(analysis):
     axis = unit(np.array(ta["axis"]) + np.array(tb["axis"]))
     q = np.array(idd["contact_point"]) - axis * float(idd["contact_to_crest_mm"]) - axis * 4.0
     Pa, Pb = case.tooth_points(a), case.tooth_points(b)
-    sa, sb = Pa[np.abs((Pa - q) @ axis) <= TAD_SLAB_MM], Pb[np.abs((Pb - q) @ axis) <= TAD_SLAB_MM]
+    sa, sb = Pa[np.abs((Pa - q) @ axis) <= slab], Pb[np.abs((Pb - q) @ axis) <= slab]
     raw = float(cKDTree(sb).query(sa)[0].min())
     assert site["inter_radicular_mm"]["4"] == pytest.approx(round(raw, 1), abs=1e-9)
     for s in analysis["structures"]["tad_sites"]:                   # level reasons only under not_assessed
@@ -1032,12 +1089,14 @@ def test_a_tooth_deep_below_the_plane_gets_no_bone(analysis):
 
 
 def test_a_borrowed_occlusal_plane_limits_the_tooth(phantom):
-    """S7: a jaw with too few teeth borrows the opposing plane; its frame-dependent values are limited."""
+    """S7: a jaw with too few teeth borrows the opposing plane; its frame-dependent values are limited.  Two lower
+    teeth whose crowns touch (31-32: the crowns of 41 and 31 are 0.8 mm apart on the phantom, no contact - the recheck
+    of stage 6, N1)."""
     from dentalct.analysis import analyze_case
 
     arr = sitk.GetArrayFromImage(phantom.labels).copy()
     for f in L.PERMANENT_FDI:
-        if L.jaw_of(f) == "lower" and f not in (31, 41):
+        if L.jaw_of(f) == "lower" and f not in (31, 32):
             arr[arr == f] = 0
     arr[arr == L.PHARYNX] = 0
     lbl = sitk.GetImageFromArray(arr)
@@ -1048,9 +1107,9 @@ def test_a_borrowed_occlusal_plane_limits_the_tooth(phantom):
     t = r["teeth"][31]
     assert t["frame_borrowed"] and t["limited"]["angulation_deg"] == why
     # recheck R3: values of the pair computed with that plane are limited as well
-    idd = next(d for d in r["pairs"]["interdental"] if d["pair"] == [41, 31])
+    idd = next(d for d in r["pairs"]["interdental"] if set(d["pair"]) == {31, 32})
     assert idd["contact_to_crest_mm"] is not None and idd["limited"]["contact_to_crest_mm"] == why
-    par = next(p for p in r["pairs"]["parallelism"] if p["pair"] == [41, 31])
+    par = next(p for p in r["pairs"]["parallelism"] if set(p["pair"]) == {31, 32})
     assert par["limited"]["md_angle_difference_deg"] == why
     # m9: a jaw with too few teeth lists no missing teeth and says why; no pharynx - the airway is not assessed
     assert r["inventory"]["not_assessed"] == {"missing_lower": ["dependency:teeth_lower"]}

@@ -1,0 +1,11 @@
+same    dental-ct/blocked/analysis.json
+same    dental-ct/blocked/planner.json
+DIFFERS dental-ct/clinical/analysis.json 32 leaves; by key: {'inter_radicular_mm': 13, 'inter_radicular_mm.4': 4, 'inter_radicular_mm.6': 3, 'inter_radicular_mm.8': 3, 'inter_radicular_mm.2': 3, 'suitability': 3, 'contact_to_crest_mm': 2, 'suspicion': 1} ; top: {'structures': 30, 'pairs': 2}
+same    dental-ct/clinical/fusion.json
+same    dental-ct/clinical/planner.json
+same    dental-ct/clinical/planner_scan_frame.json
+DIFFERS dental-ct/research/analysis.json 32 leaves; by key: {'inter_radicular_mm': 13, 'inter_radicular_mm.4': 4, 'inter_radicular_mm.6': 3, 'inter_radicular_mm.8': 3, 'inter_radicular_mm.2': 3, 'suitability': 3, 'contact_to_crest_mm': 2, 'suspicion': 1} ; top: {'structures': 30, 'pairs': 2}
+same    dental-ct/research/fusion.json
+same    dental-ct/research/planner.json
+same    dental-ct/research/planner_scan_frame.json
+DIFFERS dental-ct/small_field/analysis.json 10 leaves; by key: {'inter_radicular_mm': 3, 'inter_radicular_mm.4': 2, 'inter_radicular_mm.6': 1, 'inter_radicular_mm.8': 1, 'suspicion': 1, 'suitability': 1, 'inter_radicular_mm.2': 1} ; top: {'structures': 10}

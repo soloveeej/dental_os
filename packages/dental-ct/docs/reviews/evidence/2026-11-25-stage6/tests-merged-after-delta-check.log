@@ -1,0 +1,13 @@
+tests/test_nnunet_smoke.py rc=0 3s maxrss_mb=332 :: 2 passed, 1 deselected in 2.79s
+tests/test_audit_17_11_places.py rc=0 45s maxrss_mb=3382 :: 21 passed in 44.43s
+tests/test_numbers_registered.py rc=0 2s maxrss_mb=206 :: 8 passed in 1.94s
+tests/test_schemas.py rc=0 6s maxrss_mb=49 :: 2 passed in 5.63s
+tests/test_traceability.py rc=0 1s maxrss_mb=54 :: 2 passed in 0.32s
+tests/test_data_transfer_texts.py rc=0 7s maxrss_mb=53 :: 237 passed, 2 skipped in 7.12s
+tests/test_v0_fixes.py rc=0 296s maxrss_mb=3456 :: 111 passed in 295.15s (0:04:55)
+tests/test_analysis.py rc=0 100s maxrss_mb=3373 :: 9 passed in 99.29s (0:01:39)
+tests/test_metamorphic.py rc=0 110s maxrss_mb=3373 :: 14 passed in 109.36s (0:01:49)
+tests/test_audit_17_11_outputs.py rc=0 86s maxrss_mb=3745 :: 21 passed in 85.39s (0:01:25)
+tests/test_report.py rc=0 40s maxrss_mb=3373 :: 1 passed in 39.49s
+tests/test_audit_17_11.py rc=0 496s maxrss_mb=4578 :: 32 passed in 495.58s (0:08:15)
+DONE 2026-11-26T04:16:00Z

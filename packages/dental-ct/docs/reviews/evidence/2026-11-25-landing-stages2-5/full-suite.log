@@ -1,0 +1,27 @@
+tests/test_age_rules.py rc=0 295s maxrss_mb=1179 :: 80 passed in 135.54s (0:02:15)
+tests/test_age_rules_11_11.py rc=0 349s maxrss_mb=1200 :: 32 passed in 185.64s (0:03:05)
+tests/test_age_rules_12_11.py rc=0 141s maxrss_mb=1176 :: 7 passed in 139.78s (0:02:19)
+tests/test_analysis.py rc=0 89s maxrss_mb=3371 :: 9 passed in 88.54s (0:01:28)
+tests/test_anchor.py rc=0 17s maxrss_mb=445 :: 21 passed in 16.69s
+tests/test_anonymize.py rc=0 35s maxrss_mb=3404 :: 61 passed in 34.04s
+tests/test_audit_17_11.py rc=0 411s maxrss_mb=4532 :: 32 passed in 410.03s (0:06:50)
+tests/test_audit_17_11_outputs.py rc=0 82s maxrss_mb=3623 :: 8 passed in 81.55s (0:01:21)
+tests/test_data_transfer_texts.py rc=0 7s maxrss_mb=55 :: 237 passed, 2 skipped in 6.49s
+tests/test_datasets.py rc=0 24s maxrss_mb=432 :: 16 passed in 23.74s
+tests/test_deface.py rc=0 33s maxrss_mb=1140 :: 43 passed in 32.92s
+tests/test_dentition.py rc=0 223s maxrss_mb=1395 :: 41 passed in 222.08s (0:03:42)
+tests/test_fetch.py rc=0 17s maxrss_mb=100 :: 30 passed in 16.04s
+tests/test_fusion.py rc=0 63s maxrss_mb=3374 :: 3 passed in 62.85s (0:01:02)
+tests/test_labels.py rc=0 1s maxrss_mb=46 :: 31 passed in 0.05s
+tests/test_nnunet_axes.py rc=0 0s maxrss_mb=45 :: 13 passed in 0.06s
+tests/test_nnunet_smoke.py rc=5 0s maxrss_mb=45 :: 1 deselected in 0.02s
+tests/test_orientation.py rc=0 59s maxrss_mb=1141 :: 25 passed in 57.66s
+tests/test_pod_script.py rc=0 15s maxrss_mb=54 :: 66 passed in 15.42s
+tests/test_postprocess.py rc=0 55s maxrss_mb=3372 :: 5 passed in 53.76s
+tests/test_predict_slabs.py rc=5 0s maxrss_mb=44 :: 1 skipped in 0.01s
+tests/test_preprocess.py rc=0 19s maxrss_mb=3404 :: 3 passed in 18.64s
+tests/test_report.py rc=0 42s maxrss_mb=3373 :: 1 passed in 35.25s
+tests/test_runpod_script.py rc=0 5s maxrss_mb=45 :: 4 passed in 0.40s
+tests/test_schemas.py rc=0 6s maxrss_mb=49 :: 2 passed in 6.14s
+tests/test_v0_fixes.py rc=0 258s maxrss_mb=3457 :: 109 passed in 257.15s (0:04:17)
+DONE 2026-11-25T03:54:41Z

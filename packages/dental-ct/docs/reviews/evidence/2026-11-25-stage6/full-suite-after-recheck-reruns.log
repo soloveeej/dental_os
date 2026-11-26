@@ -1,0 +1,5 @@
+tests/test_v0_fixes.py rc=0 292s maxrss_mb=3455 :: 111 passed in 290.01s (0:04:50)
+tests/test_audit_17_11_places.py rc=0 232s maxrss_mb=3381 :: 14 passed in 40.76s
+tests/test_nnunet_axes.py rc=0 104s maxrss_mb=45 :: 14 passed, 1 skipped in 0.07s
+tests/test_audit_17_11_verdicts.py rc=0 96s maxrss_mb=149 :: 7 passed in 2.46s
+DONE 2026-11-26T01:04:52Z

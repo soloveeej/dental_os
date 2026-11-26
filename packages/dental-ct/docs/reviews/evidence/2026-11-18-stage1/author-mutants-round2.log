@@ -1,0 +1,58 @@
+C01: default=killed node=killed | UID_TAGS loses Referenced SOP Instance UID
+C02: default=survived node=killed | UIDs replaced only at the top level
+C03: default=survived node=killed | nested Patient Name/ID kept
+C04: default=survived node=killed | private tags kept
+C05: default=survived node=killed | leak scan off
+C06: default=survived node=killed | leak scan skips LO and SH
+C07: default=survived node=killed | leak scan no longer looks for the ID
+C08: default=killed node=killed | Patient Identity Removed = YES again
+C09: default=killed node=killed | Recognizable Visual Features not written
+C10: default=survived node=killed | RVF written, then deleted
+C11: default=killed node=killed | method text without 'partial'
+C12: default=killed node=killed | Study Date no longer removed
+C13: default=killed node=killed | Other Patient IDs Sequence kept
+C14: default=killed node=killed | Institution Address kept
+C15: default=killed node=killed | Station Name kept
+C16: default=killed node=killed | Series Description kept
+C17: default=survived node=killed | top-level person names kept
+C18: default=survived node=killed | top-level Patient Name not replaced
+C19: default=survived node=killed | meta SOP Instance UID keeps the original
+C20: default=survived node=killed | every new UID the same
+C21: default=survived node=killed | UIDs not consistent across files
+C22: default=survived node=killed | REMOVE only at the top level
+C23: default=killed node=killed | comment: removes all dates
+C24: default=killed node=killed | comment: every UID
+C25: default=survived node=killed | source AE title kept in the meta
+P01: default=killed node=killed | auto-fill from the folder (old text)
+P02: default=killed node=killed | auto-fill, other spacing
+P03: default=survived node=killed | Patient IDs never kept
+P04: default=killed node=killed | IDs read from the wrong tag
+P05: default=killed node=killed | the ID/folder refusal commented out
+P06: default=survived node=killed | validate ignores codeOk
+P07: default=killed node=killed | L-1 note removed
+P08: default=killed node=killed | L-1 note inside an HTML comment
+P09: default=killed node=killed | 'stays in the clinic' note inside a comment
+P10: default=killed node=killed | label suggests the card number
+P11: default=killed node=killed | save message: until you attach it to the chat
+P12: default=killed node=killed | done message: verb-destination-object
+P13: default=survived node=killed | self-check of the archive off
+P14: default=killed node=killed | overclaim: any text field
+P15: default=killed node=killed | date-range overclaim
+P16: default=killed node=killed | overclaim: прибирає всі дати
+P17: default=survived node=killed | burned-in series selected
+P18: default=killed node=killed | notes hidden by CSS
+P19: default=killed node=killed | overclaim: all UIDs
+P20: default=killed node=killed | page claims PIR = YES
+T01: default=killed node=killed | refusal reverted
+T02: default=killed node=killed | refusal paraphrased
+T03: default=killed node=killed | S2 with another verb
+T04: default=killed node=killed | decision log: для пересилання файлів
+T05: default=killed node=killed | predict docstring reverted
+T06: default=killed node=killed | predict docstring paraphrased
+T07: default=killed node=killed | fine-tuning on clinic data on RunPod
+T08: default=killed node=killed | NIfTI leave the clinic
+T09: default=killed node=killed | recheck serious 2 back
+T10: default=killed node=killed | if-clause with a colon in a docstring
+T11: default=killed node=killed | if-clause comment in code
+T12: default=killed node=killed | the allowed-flow words next to a pod destination
+summary: 57 killed of 57 | default 39 | not applied 0

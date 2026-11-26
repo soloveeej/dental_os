@@ -51,9 +51,8 @@ from ..params import Params, load_params
 
 STRUCT26 = np.ones((3, 3, 3), dtype=bool)
 POSITIONS = 8          # numeric: FDI positions in a quadrant (anatomy, not a threshold)
-GERM_POSITIONS = 7     # numeric: positions 1-7; a third molar below the plane is common in adults
 TYPES_BLOCKED = ("primary", "mixed", "unknown")
-PARAMETERS = ("dentition_adult_age_years", "dentition_germ_depth_mm", "dentition_object_min_mm3")
+PARAMETERS = ("dentition_adult_age_years", "dentition_germ_depth_mm", "dentition_object_min_mm3", "tooth_scope")
 MIXED_SIGNS = ("primary_classes", "germs", "extra_objects")
 
 
@@ -81,6 +80,7 @@ def signs(labels: sitk.Image, params: Params | None = None) -> dict:
     frames = build_frames(geo, P)
     min_vox = P["dentition_object_min_mm3"] / case.voxel_mm3
     depth = P["dentition_germ_depth_mm"]
+    germ_to = int(P["tooth_scope"]["germ_to_position"])      # a third molar below the plane is common in adults
     objects = []
     unnumbered_objects: dict[str, int] = {}
     for v in unnumbered:                                  # tooth objects without a number (90 upper, 91 lower)
@@ -100,7 +100,7 @@ def signs(labels: sitk.Image, params: Params | None = None) -> dict:
             if fr is not None:
                 tip = float(fr.height(case.to_world(np.argwhere(lab == ci + 1) + off)).max())
             objects.append({"segment": segment_of(f), "jaw": L.jaw_of(f), "deciduous": f in L.DECIDUOUS_FDI,
-                            "germ": f in L.PERMANENT_FDI and L.position(f) <= GERM_POSITIONS
+                            "germ": f in L.PERMANENT_FDI and L.position(f) <= germ_to
                             and tip is not None and tip < -depth})
     per_segment: dict[str, int] = {}
     for o in objects:

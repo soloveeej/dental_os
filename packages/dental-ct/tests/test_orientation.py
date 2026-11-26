@@ -68,6 +68,11 @@ def test_a_one_jaw_volume_is_judged_up_down_by_its_grey_values(ph, jaw, axis):
     assert d["status"] == "unconfirmed" and "anatomy_not_enough:si" in d["problems"]
     d = OQ.assess(lab, study_kind="phantom", trust_phantom_id=True, image=img)
     assert (d["status"] == "consistent") is (axis is None)
+    # up-down contradicted by the enamel vote, whose numbers are pending: the reason names them; contradicted on
+    # another axis (up-down agreeing), or judged without the vote, it does not (review of stage 6, M3 - mutant O1)
+    vote = "param_pending:orientation_enamel_vote"
+    assert (vote in d.get("reasons", [])) is (axis == "si"), d
+    assert vote not in OQ.assess(lab, study_kind="phantom", trust_phantom_id=True).get("reasons", [])
 
 
 def test_left_right_needs_a_verified_profile_or_the_doctor(ph):
@@ -365,7 +370,8 @@ def test_unconfirmed_orientation_leaves_no_number_and_no_side(tmp_path, monkeypa
     assert not (tmp_path / "out3" / "ABCDEFGH_cbct_orientation.json").exists()
     # C5: `dentalct meshes` checks the map's orientation as predict does: predict's confirmed map gives STL ...
     assert cli.main(["meshes", "--labels", str(out2 / "ABCDEFGH_cbct_labels.nii.gz"), "--out", str(tmp_path / "m2")]) == 0
-    assert (tmp_path / "m2" / "ABCDEFGH_cbct_canal_left.stl").is_file()
+    assert (tmp_path / "m2" / "ABCDEFGH_cbct_tooth_47.stl").is_file()
+    assert not list((tmp_path / "m2").glob("*canal*"))              # no canal surface, ever (R-SEG-13, audit P1-08)
     # ... an FDI map of the same study whose volume nobody confirmed gives none, nor does a raw file name
     (tmp_path / "loose").mkdir()
     write_image(ph.labels, tmp_path / "loose" / "ABCDEFGH_cbct_labels.nii.gz")
@@ -443,7 +449,7 @@ def test_a_contradiction_found_after_the_confirmation_needs_the_doctor_again(tmp
 
     _fake_model(ph, monkeypatch)
 
-    def upside_down(img, model, roi=True, log=print):
+    def upside_down(img, model, roi=True, log=print, P=None):
         info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": "ab" * 32,
                 "device": "cpu", "input": image_info(img), "warnings": []}
         return predict.SegResult(flip_header(ph.hu, "si"), flip_header(ph.labels, "si"), info)

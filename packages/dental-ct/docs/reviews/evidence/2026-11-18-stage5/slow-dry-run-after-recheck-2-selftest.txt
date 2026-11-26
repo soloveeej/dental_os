@@ -1,0 +1,140 @@
+# The inner self-test of the slow dry run after recheck 2 of stage 5 (selftest.txt of the run folder); one date value of a
+# test fixture quoted in a warning is replaced by <date> (the repository keeps no dates in logs).
+........................................................................ [  8%]
+........................................................................ [ 16%]
+........................................................................ [ 24%]
+........................................................................ [ 32%]
+........................................................................ [ 40%]
+........................................................................ [ 48%]
+..........................................................ss............ [ 56%]
+........................................................................ [ 64%]
+........................................................................ [ 72%]
+........................................................................ [ 80%]
+........................................................................ [ 89%]
+........................................................................ [ 97%]
+.........................                                                [100%]
+=============================== warnings summary ===============================
+tests/test_age_rules.py: 11 warnings
+tests/test_age_rules_11_11.py: 5 warnings
+tests/test_age_rules_12_11.py: 1 warning
+tests/test_anchor.py: 2 warnings
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '34'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py::test_the_anonymiser_writes_the_status_of_the_new_rules
+tests/test_age_rules_12_11.py::test_a_device_profile_can_take_no_patient_age_without_a_birth_date_as_an_age
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR DA: '12.03.1985'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py::test_the_anonymiser_writes_the_status_of_the_new_rules
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR DA: '<date>'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py::test_the_anonymiser_writes_the_status_of_the_new_rules
+tests/test_age_rules.py::test_a_device_profile_with_a_passed_check_reads_a_number_without_a_unit_as_years
+tests/test_age_rules.py::test_ct_volume_v2_is_refused_until_migrated_by_the_new_rules[True]
+tests/test_age_rules.py::test_ct_volume_v2_is_refused_until_migrated_by_the_new_rules[False]
+tests/test_age_rules_11_11.py::test_migrate_withdraws_predict_s_numbers_where_the_export_now_gives_a_minor_s_age
+tests/test_age_rules_11_11.py::test_recheck_n1_a_minor_s_age_read_by_a_device_rule_stays_a_minor_s_when_the_rule_ends
+tests/test_age_rules_12_11.py::test_a_device_profile_can_take_no_patient_age_without_a_birth_date_as_an_age
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '15'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py::test_age_units_counts_per_device_adults_and_minors_apart_and_prints_no_patient_data
+tests/test_age_rules.py::test_age_units_takes_the_acquisition_date_and_names_children_without_a_patient_id
+tests/test_age_rules_11_11.py::test_age_units_writes_the_record_of_a_device_and_counts_birthdays_since_the_study
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '46'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py::test_age_units_counts_per_device_adults_and_minors_apart_and_prints_no_patient_data
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '554'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py::test_age_units_counts_per_device_adults_and_minors_apart_and_prints_no_patient_data
+tests/test_age_rules.py::test_age_units_judges_under_the_configuration_given
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '24'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py: 3 warnings
+tests/test_age_rules_11_11.py: 4 warnings
+tests/test_age_rules_12_11.py: 4 warnings
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '2'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py::test_age_units_counts_per_device_adults_and_minors_apart_and_prints_no_patient_data
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '12'.
+    warn_and_log(msg)
+
+tests/test_age_rules.py: 48 warnings
+  /usr/local/lib/python3.13/site-packages/skimage/measure/_marching_cubes_lewiner.py:237: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+  As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+    ar.shape = shape
+
+tests/test_age_rules.py: 34 warnings
+tests/test_age_rules_11_11.py: 34 warnings
+tests/test_age_rules_12_11.py: 155 warnings
+tests/test_analysis.py: 3 warnings
+tests/test_audit_17_11.py: 790 warnings
+tests/test_audit_17_11_outputs.py: 164 warnings
+tests/test_dentition.py: 716 warnings
+tests/test_fusion.py: 159 warnings
+tests/test_orientation.py: 86 warnings
+  /usr/local/lib/python3.13/site-packages/skimage/measure/_marching_cubes_lewiner.py:213: DeprecationWarning: Setting the shape on a NumPy array has been deprecated in NumPy 2.5.
+  As an alternative, you can create a new view using np.reshape (with copy=False if needed).
+    faces.shape = -1, 3
+
+tests/test_age_rules.py::test_ct_volume_v2_is_refused_until_migrated_by_the_new_rules[True]
+tests/test_age_rules.py::test_ct_volume_v2_is_refused_until_migrated_by_the_new_rules[False]
+tests/test_anchor.py::test_an_unreadable_header_age_is_recorded_as_such
+tests/test_anchor.py::test_earlier_formats_are_refused_until_migrated
+tests/test_anchor.py::test_without_the_export_the_status_is_only_what_a_record_says
+tests/test_anchor.py::test_migrate_refuses_what_it_cannot_vouch_for
+tests/test_anchor.py::test_migrate_appends_the_anchor_under_the_tables_own_header
+tests/test_anchor.py::test_migrate_reads_again_only_the_files_it_anonymised
+tests/test_anchor.py::test_migrate_stops_when_another_run_sets_an_anchor_meanwhile
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: 'abc'.
+    warn_and_log(msg)
+
+tests/test_age_rules_11_11.py::test_age_units_writes_the_record_of_a_device_and_counts_birthdays_since_the_study
+tests/test_age_rules_11_11.py::test_a_record_that_passes_turns_the_rule_on_and_a_larger_minimum_ends_it
+tests/test_age_rules_11_11.py::test_review_s5_an_age_read_by_a_device_rule_ends_with_its_record
+tests/test_age_rules_11_11.py::test_recheck_n1_a_minor_s_age_read_by_a_device_rule_stays_a_minor_s_when_the_rule_ends
+tests/test_age_rules_12_11.py::test_age_units_counts_the_studies_with_a_unit_apart_and_they_stop_the_rule
+tests/test_age_rules_12_11.py::test_a_device_profile_can_take_no_patient_age_without_a_birth_date_as_an_age
+tests/test_age_rules_12_11.py::test_the_profile_s_flag_holds_for_a_study_read_before_and_migrate_reads_the_export_by_it
+tests/test_age_rules_12_11.py::test_the_compared_fields_are_the_ones_predict_analyze_and_meshes_read
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '3'.
+    warn_and_log(msg)
+
+tests/test_age_rules_11_11.py::test_age_units_writes_the_record_of_a_device_and_counts_birthdays_since_the_study
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '10'.
+    warn_and_log(msg)
+
+tests/test_age_rules_11_11.py::test_age_units_writes_the_record_of_a_device_and_counts_birthdays_since_the_study
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '26'.
+    warn_and_log(msg)
+
+tests/test_age_rules_11_11.py::test_review_s4_migrate_judges_a_folder_under_its_own_configuration_too
+tests/test_age_rules_11_11.py::test_recheck_n5_n7_migrate_names_a_folder_judged_without_its_configuration_and_a_folder_it_could_not_read
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR DA: '<date>'.
+    warn_and_log(msg)
+
+tests/test_age_rules_11_11.py::test_recheck_n11_g09_s4b_s5cd_m1b_m8b
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR DA: '<date>'.
+    warn_and_log(msg)
+
+tests/test_age_rules_12_11.py::test_age_units_counts_the_studies_with_a_unit_apart_and_they_stop_the_rule
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '1.5Y'.
+    warn_and_log(msg)
+
+tests/test_anchor.py::test_earlier_formats_are_refused_until_migrated
+tests/test_anchor.py::test_without_the_export_the_status_is_only_what_a_record_says
+tests/test_anchor.py::test_migrate_refuses_what_it_cannot_vouch_for
+tests/test_anchor.py::test_migrate_appends_the_anchor_under_the_tables_own_header
+tests/test_anchor.py::test_migrate_reads_again_only_the_files_it_anonymised
+tests/test_anchor.py::test_migrate_stops_when_another_run_sets_an_anchor_meanwhile
+  /usr/local/lib/python3.13/site-packages/pydicom/valuerep.py:440: UserWarning: Invalid value for VR AS: '15 years'.
+    warn_and_log(msg)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+887 passed, 2 skipped, 1 deselected, 2265 warnings in 1860.03s (0:31:00)

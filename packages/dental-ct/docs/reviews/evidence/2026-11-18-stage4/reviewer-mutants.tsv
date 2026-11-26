@@ -1,0 +1,32 @@
+M01	KILLED	17s	tests/test_audit_17_11_outputs.py	E   AssertionError: assert 2 == 0
+M02	KILLED	56s	tests/test_audit_17_11_outputs.py	E   Failed: DID NOT RAISE ProvenanceError
+M03	KILLED	54s	tests/test_audit_17_11_outputs.py	E   Failed: DID NOT RAISE ProvenanceError
+M04	SURVIVED	73s	tests/test_audit_17_11_outputs.py	
+M05	SURVIVED	66s	tests/test_audit_17_11_outputs.py	
+M06	SURVIVED	59s	tests/test_audit_17_11_outputs.py	
+M07	KILLED	51s	tests/test_audit_17_11_outputs.py	E   Failed: DID NOT RAISE ProvenanceError
+M08	KILLED	27s	tests/test_audit_17_11_outputs.py	E   KeyError: 'qa'
+M10	SURVIVED	93s	tests/test_audit_17_11_outputs.py tests/test_audit_17_11.py::test_a_number_on_the_wrong_side_reaches_the_flags_the_report_and_the_planner	
+M11	KILLED	24s	tests/test_audit_17_11_outputs.py	E   AssertionError: ABCDEFGH_cbct_planner.json
+M09	KILLED	131s	tests/test_audit_17_11_outputs.py	E   KeyError: 'qa'
+M12	KILLED	199s	tests/test_audit_17_11_outputs.py	E   AssertionError: ABCDEFGH_cbct_planner.json
+M13	KILLED	151s	tests/test_audit_17_11_outputs.py	E   TypeError: 'NoneType' object is not subscriptable
+M14	KILLED	81s	tests/test_audit_17_11_outputs.py	E   KeyError: 'validation'
+M15	KILLED	47s	tests/test_audit_17_11_outputs.py	E   KeyError: 'validation'
+M16	KILLED	48s	tests/test_audit_17_11_outputs.py	E   KeyError: 'checks_not_run'
+M17	KILLED	958s	tests/test_audit_17_11_outputs.py	E   assert ('На Sirona не валідовано' in "<!doctype html><html lang='uk'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-...о</td></tr><tr><td>Ве
+M18	SURVIVED	123s	tests/test_audit_17_11_outputs.py tests/test_dentition.py::test_block_leaves_no_tooth_number_anywhere tests/test_orientation.py::test_unconfirmed_orientation_leaves_no_number_and_no_side	
+M19	SURVIVED	127s	tests/test_audit_17_11_outputs.py tests/test_orientation.py::test_unconfirmed_orientation_leaves_no_number_and_no_side	
+M20	SURVIVED	220s	tests/test_audit_17_11_outputs.py	
+M21	SURVIVED	144s	tests/test_audit_17_11_outputs.py	
+M22	KILLED	194s	tests/test_audit_17_11_outputs.py tests/test_orientation.py::test_unconfirmed_orientation_leaves_no_number_and_no_side	E   AssertionError: ['ABCDEFGH_cbct_canal_left.stl', 'ABCDEFGH_cbct_crown.stl', 'ABCDEFGH_cbct_implant.stl', 'ABCDEFGH_cbct_mandible.stl', 'ABCDEFGH_cbct_maxilla.stl', 'ABCDEFGH_cbct_pharynx.stl', ...
+M23	KILLED	50s	tests/test_audit_17_11_outputs.py tests/test_orientation.py::test_unconfirmed_orientation_leaves_no_number_and_no_side	E   AssertionError: ['ABCDEFGH_cbct_canal_left.stl', 'ABCDEFGH_cbct_canal_right.stl', 'ABCDEFGH_cbct_crown.stl', 'ABCDEFGH_cbct_implant.stl', 'ABCDEFGH_cbct_mandible.stl', 'ABCDEFGH_cbct_maxilla.stl',
+M24	KILLED	41s	tests/test_audit_17_11_outputs.py	E   AssertionError: ['ABCDEFGH_cbct_canal_left.stl', 'ABCDEFGH_cbct_crown.stl', 'ABCDEFGH_cbct_implant.stl', 'ABCDEFGH_cbct_mandible.stl', 'ABCDEFGH_cbct_maxilla.stl', 'ABCDEFGH_cbct_mental_foramen.st
+M25	KILLED	84s	tests/test_audit_17_11_outputs.py	E   AssertionError: assert 'ZZZZZZZZ_cbct_canal_left.stl' in ['ABCDEFGH_cbct_crown.stl', 'ABCDEFGH_cbct_implant.stl', 'ABCDEFGH_cbct_mandible.stl', 'ABCDEFGH_cbct_maxilla.stl', 'ABCDEFGH_cbct_pharynx.
+M26	SURVIVED	99s	tests/test_audit_17_11_outputs.py	
+M27	SURVIVED	84s	tests/test_audit_17_11_outputs.py tests/test_orientation.py::test_unconfirmed_orientation_leaves_no_number_and_no_side	
+M28	SURVIVED	153s	tests/test_audit_17_11_outputs.py tests/test_orientation.py::test_unconfirmed_orientation_leaves_no_number_and_no_side	
+M29	KILLED	80s	tests/test_audit_17_11_outputs.py tests/test_fusion.py::test_fusion_recovers_transform	E   AssertionError: assert 'planner_export.v1' == 'planner_scan_frame.v1'
+M30	SURVIVED	83s	tests/test_audit_17_11_outputs.py	
+M31	KILLED	82s	tests/test_audit_17_11_outputs.py	E   Failed: DID NOT RAISE ProvenanceError
+ALLDONE

@@ -1,0 +1,10 @@
+tests/test_metamorphic.py rc=0 118s maxrss_mb=3370 :: 14 passed in 117.56s (0:01:57)
+tests/test_nnunet_smoke.py rc=5 424s maxrss_mb=43 :: 1 deselected in 0.01s
+tests/test_orientation.py rc=0 97s maxrss_mb=1140 :: 25 passed in 61.23s (0:01:01)
+tests/test_packaging.py rc=0 206s maxrss_mb=45 :: 5 passed in 0.16s
+tests/test_pod_script.py rc=0 147s maxrss_mb=46 :: 67 passed in 16.09s
+tests/test_predict_slabs.py rc=5 137s maxrss_mb=43 :: 1 skipped in 0.01s
+tests/test_preprocess.py rc=0 175s maxrss_mb=3407 :: 3 passed in 25.93s
+tests/test_report.py rc=0 255s maxrss_mb=3374 :: 1 passed in 42.77s
+tests/test_runpod_script.py rc=0 195s maxrss_mb=44 :: 4 passed in 0.14s
+DONE 2026-11-26T00:52:48Z

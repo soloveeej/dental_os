@@ -1,0 +1,25 @@
+{"id": "K0", "result": "SURVIVED", "summary": "3 passed in 0.89s", "where": ""}
+{"id": "N1", "result": "killed", "summary": "1 failed, 1 passed in 0.49s", "where": "E   AssertionError: numbers outside configs/thresholds.yaml:"}
+{"id": "N2", "result": "killed", "summary": "1 failed, 1 passed in 0.51s", "where": "E   AssertionError: numbers outside configs/thresholds.yaml:"}
+{"id": "N3", "result": "killed", "summary": "1 failed, 1 passed in 0.54s", "where": "E   AssertionError: numbers outside configs/thresholds.yaml:"}
+{"id": "N4", "result": "killed", "summary": "1 failed, 1 passed in 0.53s", "where": "E   AssertionError: numbers outside configs/thresholds.yaml:"}
+{"id": "N5", "result": "killed", "summary": "1 failed, 2 passed in 0.93s", "where": "E   AssertionError: numbers in comparisons:"}
+{"id": "N6", "result": "killed", "summary": "1 failed, 1 passed in 0.66s", "where": "E   AssertionError: integers outside thresholds.yaml:"}
+{"id": "N7", "result": "killed", "summary": "1 failed, 1 passed in 0.45s", "where": "E   AssertionError: numbers outside configs/thresholds.yaml:"}
+{"id": "N8", "result": "SURVIVED", "summary": "6 passed in 1.35s", "where": ""}
+{"id": "V1", "result": "killed", "summary": "1 failed, 3 passed in 4.50s", "where": "E   AssertionError: assert set() == {'root_proxim...bone_flag_mm'}"}
+{"id": "V2", "result": "killed", "summary": "1 failed, 1 passed in 2.43s", "where": "E   AssertionError: []"}
+{"id": "V3", "result": "killed", "summary": "1 failed in 0.58s", "where": "E   AssertionError: assert {'root_proxim...bone_flag_mm'} == {'canal_conta...bone_flag_mm'}"}
+{"id": "V4", "result": "killed", "summary": "1 failed, 3 passed in 2.60s", "where": "E   AssertionError: assert {'root_proxim..._critical_mm'} == {'root_proxim...bone_flag_mm'}"}
+{"id": "V5", "result": "killed", "summary": "1 failed, 4 passed in 2.61s", "where": "E   assert 'x < P[\"thin_bone_flag_mm\"]' in '\"\"\"Alveolar bone around the roots.\\n\\nThickness is measured on rays that leave the root surface perpendicular to the ..._below_cej_mm\\']} mm below CEJ\")\\n    out[\"flags\"] = fla"}
+{"id": "X1", "result": "killed", "summary": "1 failed, 4 passed in 43.47s", "where": "E   AssertionError: [(('implant_sites', '36', 'bone_height_mm'), None, 11.6), (('implant_sites', '36', 'crest_point'), None, [22.58, 5.77,...nt'), [22.98, 5.75, -0.59], [22.58, 5.75, -0.59]), (('implant_sites', '36', 'st"}
+{"id": "X2", "result": "killed", "summary": "1 failed, 4 passed in 43.93s", "where": "E   AssertionError: [(('tad_sites', 'frozenset({48, 47})', 'inter_radicular_mm', '2'), None, 2.2), (('tad_sites', 'frozenset({48, 47})', '... 47})', 'not_assessed', 'inter_radicular_mm.4'), ['below_resolution', 'param_pe"}
+{"id": "X3", "result": "killed", "summary": "1 failed, 4 passed in 45.46s", "where": "E   AssertionError: [(('interdental', 'frozenset({25, 26})', 'contact'), [-24.0, 0.0, 4.4], [23.2, 0.0, 4.4])]"}
+{"id": "X4", "result": "killed", "summary": "1 failed, 5 passed in 46.92s", "where": "E   AssertionError: [(('sinus_canal', 35, 'closest_point'), [20.4, 0.2, -22.4], [-22.0, 0.2, -22.4]), (('sinus_canal', 45, 'closest_point'), [-21.6, 0.2, -22.4], [20.0, 0.2, -22.4])]"}
+{"id": "X5", "result": "killed", "summary": "1 failed, 5 passed in 47.36s", "where": "E   AssertionError: [(('root_proximity', (17, 16), 'at_height_above_apex_mm'), 8.9, 10.3), (('root_proximity', (16, 15), 'at_height_above_... 12), 'at_height_above_apex_mm'), 5.9, -0.1), (('root_proximity', (12, 11), 'at"}
+{"id": "T1", "result": "killed", "summary": "1 failed in 0.26s", "where": "E   AssertionError: the table is stale: python scripts/traceability.py"}
+{"id": "T2", "result": "killed", "summary": "1 failed in 0.27s", "where": "E   AssertionError: the table is stale: python scripts/traceability.py"}
+{"id": "K1", "result": "killed", "summary": "1 failed, 1 passed in 0.02s", "where": "E   AssertionError: [PosixPath('/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/mut6c/out/K1/configs/devi...claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/mut6c/out/K1/confi"}
+{"id": "K2", "result": "killed", "summary": "1 failed, 2 passed in 0.17s", "where": "E   Failed: DID NOT RAISE ConfigError"}
+{"id": "K3", "result": "killed", "summary": "1 failed, 1 passed in 0.04s", "where": "E   AssertionError: assert ('share/dental-ct/configs' in {'share/dental-ct/configs': ['configs/*.yaml'], 'share/dental-ct/configs/devices': ['configs/devices/*.yaml']} and PosixPath('/home/claude/dental_os/.venv/share/de"}
+{"id": "K4", "result": "killed", "summary": "1 failed in 0.02s", "where": "E   AssertionError: assert (None)"}

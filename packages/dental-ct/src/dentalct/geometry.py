@@ -1,4 +1,8 @@
-"""Small geometry helpers shared by post-processing, analysis and fusion (all in LPS millimetres)."""
+"""Small geometry helpers shared by post-processing, analysis and fusion (all in LPS millimetres).
+
+No number of its own decides a result: the plane's refit (``plane_fit_refit``) and the arch curve's sampling
+(``arch_curve_sampling``) are passed in from ``configs/thresholds.yaml`` (dental-ct audit of 17.11.2026, P1-11); the
+typical crown widths of the arch-order numbering are the registry's ``typical_md_width_mm`` (P3-05: no copy here)."""
 
 from __future__ import annotations
 
@@ -7,12 +11,6 @@ import SimpleITK as sitk
 from scipy import ndimage
 
 from .io import zyx_to_world
-
-# Typical mesio-distal crown widths (mm) by FDI position 1..8, used for arch-order numbering
-TYPICAL_MD = {"upper": {1: 8.6, 2: 6.6, 3: 7.6, 4: 7.0, 5: 6.6, 6: 10.2, 7: 9.2, 8: 8.6},
-              "lower": {1: 5.4, 2: 5.9, 3: 6.9, 4: 7.0, 5: 7.1, 6: 11.0, 7: 10.4, 8: 10.0}}
-# Typical whole-tooth volumes (mm3), rough, for sanity checks and numbering cues
-TYPICAL_VOLUME = {1: 450, 2: 350, 3: 500, 4: 450, 5: 420, 6: 900, 7: 800, 8: 700}
 
 
 def unit(v) -> np.ndarray:
@@ -37,23 +35,24 @@ def bbox_slices(mask: np.ndarray, pad: int = 0):
     return tuple(slice(max(0, s.start - pad), min(n, s.stop + pad)) for s, n in zip(sl[0], mask.shape))
 
 
-def fit_plane(points: np.ndarray, iters: int = 5, trim: float = 2.0):
-    """Least-squares plane, re-fitted after dropping points further than ``trim`` mm.
+def fit_plane(points: np.ndarray, *, iters: int, trim: float, keep_percentile: float):
+    """Least-squares plane, re-fitted at most ``iters`` times keeping the points within ``trim`` mm or the
+    ``keep_percentile`` percentile of the distances, whichever is larger (``plane_fit_refit`` and the caller's trim).
     Returns (point on plane, unit normal)."""
-    P = np.asarray(points, dtype=float)
-    keep = np.ones(len(P), dtype=bool)
-    c, n = P.mean(0), np.array([0, 0, 1.0])
+    X = np.asarray(points, dtype=float)
+    keep = np.ones(len(X), dtype=bool)
+    c, n = X.mean(0), np.array([0, 0, 1.0])  # numeric: unit vector
     for _ in range(iters):
-        if keep.sum() < 3:
+        if keep.sum() < 3:  # numeric: a plane needs three points
             break
-        c = P[keep].mean(0)
-        _, _, vt = np.linalg.svd(P[keep] - c, full_matrices=False)
+        c = X[keep].mean(0)
+        _, _, vt = np.linalg.svd(X[keep] - c, full_matrices=False)
         n = vt[-1]
-        d = np.abs((P - c) @ n)
-        new = d <= max(trim, np.percentile(d, 60))
-        if new.sum() >= 3 and (new == keep).all():
+        d = np.abs((X - c) @ n)
+        new = d <= max(trim, np.percentile(d, keep_percentile))
+        if new.sum() >= 3 and (new == keep).all():  # numeric: a plane needs three points
             break
-        keep = new if new.sum() >= 3 else keep
+        keep = new if new.sum() >= 3 else keep  # numeric: a plane needs three points
     return c, unit(n)
 
 
@@ -76,11 +75,13 @@ def orthonormal_frame(normal, forward_hint):
 
 
 class Arch:
-    """Parabola y' = a x'^2 + b x' + c in a 2-D frame of the occlusal plane, with arc length."""
+    """Parabola y' = a x'^2 + b x' + c in a 2-D frame of the occlusal plane, with arc length.  The curve is sampled
+    over ``sampling`` (``arch_curve_sampling``: at least ``min_half_span_mm`` either side of its vertex, or
+    ``span_factor`` times the points' spread, in ``samples`` points)."""
 
-    def __init__(self, xy: np.ndarray, weights=None):
+    def __init__(self, xy: np.ndarray, weights=None, *, sampling: dict):
         xy = np.asarray(xy, dtype=float)
-        if len(xy) < 3:
+        if len(xy) < 3:  # numeric: a parabola needs three points
             raise ValueError("need at least 3 points for an arch")
         w = None if weights is None else np.sqrt(np.asarray(weights, dtype=float))
         A = np.c_[xy[:, 0] ** 2, xy[:, 0], np.ones(len(xy))]
@@ -89,9 +90,10 @@ class Arch:
         else:
             coef, *_ = np.linalg.lstsq(A, xy[:, 1], rcond=None)
         self.a, self.b, self.c = coef
-        self.x0 = -self.b / (2 * self.a) if abs(self.a) > 1e-9 else float(np.mean(xy[:, 0]))
-        span = max(60.0, np.ptp(xy[:, 0]) * 1.5)
-        self.xs = np.linspace(self.x0 - span, self.x0 + span, 6001)
+        self.x0 = (-self.b / (2 * self.a)  # numeric: the parabola's vertex (definition)
+                   if abs(self.a) > 1e-9 else float(np.mean(xy[:, 0])))
+        span = max(float(sampling["min_half_span_mm"]), np.ptp(xy[:, 0]) * float(sampling["span_factor"]))
+        self.xs = np.linspace(self.x0 - span, self.x0 + span, int(sampling["samples"]))
         self.ys = self.a * self.xs ** 2 + self.b * self.xs + self.c
         seg = np.hypot(np.diff(self.xs), np.diff(self.ys))
         s = np.concatenate([[0], np.cumsum(seg)])
@@ -111,7 +113,7 @@ class Arch:
 
     def tangent(self, s: float) -> np.ndarray:
         x = np.interp(s, self.s, self.xs)
-        return unit([1.0, 2 * self.a * x + self.b])
+        return unit([1.0, 2 * self.a * x + self.b])  # numeric: the tangent of the parabola
 
     def point(self, s: float) -> np.ndarray:
         x = np.interp(s, self.s, self.xs)

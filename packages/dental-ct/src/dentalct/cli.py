@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -252,14 +253,18 @@ def cmd_phantom(a):
 def cmd_phantom_dataset(a):
     from .synthetic import write_toothfairy2_like
 
-    version = 3 if a.like == "toothfairy3" else 2
+    version = 3 if a.like == "toothfairy3" else 2  # numeric: the ToothFairy dataset's version (a name)
     p = write_toothfairy2_like(a.out, n=a.n, spacing=a.spacing, version=version)
     _log(f"synthetic ToothFairy{version}-like dataset: {p}")
     return 0
 
 
 def cmd_import(a):
-    from .datasets import build_dataset, make_splits, read_clinic_labels, read_nnunet_dataset
+    import shutil
+
+    from .datasets import (LicenceError, build_dataset, file_sha256, make_splits, read_clinic_labels,
+                           read_nnunet_dataset)
+    from .testlist import TestListError, read_test_list
 
     if a.schema is None:                    # ToothFairy3 keeps its 77 classes unless asked otherwise
         a.schema = "v2-tf3" if a.source == "toothfairy3" else "v1"
@@ -273,12 +278,39 @@ def cmd_import(a):
         raise SystemExit(f"unknown source {a.source}")
     if a.limit:
         cases = cases[: a.limit]
-    res = build_dataset(cases, a.raw, a.purpose, dataset_id=a.dataset_id, schema_name=a.schema,
-                        workers=a.workers, ignore_value=a.ignore_value, fix_flips=a.fix_flips,
-                        target_spacing=a.spacing)
-    test = Path(a.test_list).read_text().split() if a.test_list else None
-    sp = make_splits(res["folder"], n_val=a.n_val, val_full_fov=a.n_val_full, test_ids=test)
-    _log(f"splits: train {len(sp['train'])}, val {len(sp['val'])}, test {len(sp['test'])}")
+    # the test list is read before the conversion (hours on a real set), with the pod script's own reader: a list with
+    # no ID in it (empty, blank, a byte-order mark alone) is refused, never taken for "no list" (review of stage 5 of
+    # the audit, recheck R2)
+    test = None
+    if a.test_list:
+        try:
+            test = read_test_list(a.test_list)
+        except (OSError, TestListError) as exc:
+            raise SystemExit(f"error: --test-list: {exc}") from None
+        if not test:
+            raise SystemExit("error: --test-list: the file holds no case ID (empty, blank or a byte-order mark "
+                             "alone) - a test list names at least one case; without one, leave --test-list out")
+    try:
+        res = build_dataset(cases, a.raw, a.purpose, dataset_id=a.dataset_id, schema_name=a.schema,
+                            workers=a.workers, ignore_value=a.ignore_value, fix_flips=a.fix_flips,
+                            **({"target_spacing": a.spacing} if a.spacing is not None else {}))
+    except LicenceError as exc:            # a product dataset its sources or their records do not allow
+        raise SystemExit(f"error: {exc}") from None
+    try:
+        sp = make_splits(res["folder"], n_val=a.n_val, val_full_fov=a.n_val_full, test_ids=test,
+                         test_list_sha256=file_sha256(a.test_list) if a.test_list else None, log=_log)
+    except ValueError as exc:              # a sealed test list the dataset does not hold whole
+        raise SystemExit(f"error: {exc}") from None
+    # the list this split applied, byte for byte, next to splits.json: the pod archives this copy (review of stage 5)
+    applied = Path(res["folder"]) / "test_list.txt"
+    if a.test_list:
+        shutil.copyfile(a.test_list, applied)
+    else:
+        applied.unlink(missing_ok=True)
+    _log(f"splits: train {len(sp['train'])}, val {len(sp['val'])}, test {len(sp['test'])}"
+         + (f" (test list sha256 {sp['test_list_sha256']})" if sp["test_list_sha256"] else " (no test list)")
+         + (f"; copies of test cases left out of training: {len(sp['excluded_duplicates_of_test'])}"
+            if sp["excluded_duplicates_of_test"] else ""))
     print(json.dumps({"folder": res["folder"], "ok": res["ok"], "failed": res["failed"]}))
     return 0 if res["ok"] else 1
 
@@ -303,21 +335,24 @@ def cmd_export_model(a):
 
     meta = json.loads(Path(a.meta).read_text()) if a.meta else None
     p = export_model(a.results, a.out, folds=a.folds, fp16=not a.fp32, extra_meta=meta)
-    _log(f"model exported: {p} ({p.stat().st_size / 1e6:.0f} MB)")
+    _log(f"model exported: {p} ({p.stat().st_size / 1e6:.0f} MB)")  # numeric: bytes -> MB
     return 0
 
 
 def _load_model(a):
     from .nnunet.model import load_model
+    from .params import load_params
 
+    P = load_params(getattr(a, "config", None))
+    step = a.step if a.step is not None else float(P["prediction_tiles"]["step_fraction"])
     return load_model(a.model, device=a.device, folds=a.folds, use_mirroring=a.tta,
-                      tile_step_size=a.step, allow_pickle=a.allow_pickle, threads=a.threads)
+                      tile_step_size=step, allow_pickle=a.allow_pickle, threads=a.threads)
 
 
-def _gated_meshes(labels, out_dir, stem, dentition, orientation) -> dict | None:
+def _gated_meshes(labels, out_dir, stem, dentition, orientation, config=None) -> dict | None:
     """STL per structure (a tooth's mesh names it) - only when neither rule 3.6 nor the orientation stops the
     numbering, and without the teeth of a quadrant whose numbers are not assessed (an adult with a sign).
-    ``labels``: the label map or its path."""
+    ``labels``: the label map or its path; ``config``: the configuration folder (the surfaces' smoothing and size)."""
     import numpy as np
     import SimpleITK as sitk
 
@@ -340,7 +375,9 @@ def _gated_meshes(labels, out_dir, stem, dentition, orientation) -> dict | None:
                                                             if L.is_tooth(v)}
         values = [v for v in present if not (L.is_tooth(tooth(v)) and DQ.segment_of(tooth(v)) in withheld)]
         _log(f"[meshes] no meshes of the teeth whose numbers are not assessed ({', '.join(sorted(withheld))})")
-    return export_meshes(img, out_dir, stem, values=values)
+    from .params import load_params
+
+    return export_meshes(img, out_dir, stem, values=values, log=_log, P=load_params(config))
 
 
 def _refuse_dicom(path) -> None:
@@ -349,8 +386,10 @@ def _refuse_dicom(path) -> None:
     from .anonymize import _looks_like_dicom
 
     p = Path(path)
-    files = [x for x in p.rglob("*") if x.is_file()][:50] if p.is_dir() else [p]
-    if any(_looks_like_dicom(x) or x.suffix.lower() == ".dcm" for x in files):
+    # every file of a folder until the first DICOM one (the review of stage 6 of the audit of 17.11.2026, S3: the first
+    # 50 decided, and a DICOM export behind them went on)
+    files = (x for x in p.rglob("*") if x.is_file()) if p.is_dir() else iter([p])
+    if any(x.suffix.lower() == ".dcm" or _looks_like_dicom(x) for x in files):
         raise SystemExit("error: a DICOM export - anonymise it first (dentalct anonymize): the volume then comes "
                          "with its sidecar (age at the study, device) that the checks need")
 
@@ -384,7 +423,8 @@ def cmd_predict(a):
             continue
         if a.meshes:
             qa = r["info"].get("qa") or {}
-            _gated_meshes(r["labels"], out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"))
+            _gated_meshes(r["labels"], out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"),
+                          a.config)
         _log(f"{sid.study_id}: {len(r['info']['teeth'])} teeth -> {out}")
     return 0
 
@@ -401,6 +441,209 @@ def _seg_path_next_to(paths, sid) -> Path | None:
             if info.get("study_id") in (None, sid.study_id):
                 return p
     return None
+
+
+def _scan_side_doubtful(h: dict) -> bool:
+    """A jaw's scan may be mirrored (dental-ct's check, or dental-seg's own flag) or its side is not determined: what
+    the report calls doubtful (report.py), so the journal of a confirmed change says the same (recheck N3)."""
+    return bool(h.get("possibly_mirrored")) or h.get("state") != "given_fits_better"
+
+
+# what an analysis records of a confirmed renumbering (its journal holds who confirmed it as well); ``earlier``: the
+# renumberings the renumbered map had been through before it, newest first (second recheck of stages 2-3, S-1)
+RENUMBERING_KEYS = ("changes", "role", "event_id", "labels_sha256", "labels_scan_numbering_sha256",
+                    "intraoral_scans", "jaws_with_doubtful_scan_side", "earlier", "journal", "known_by")
+
+
+def _public_renumbering(doc: dict) -> dict:
+    """A journal's record for the outputs: never who confirmed a change - in the chain of earlier ones neither."""
+    out = {k: doc[k] for k in RENUMBERING_KEYS if k in doc}
+    if isinstance(out.get("earlier"), list):
+        out["earlier"] = [{k: e[k] for k in RENUMBERING_KEYS if k in e and k != "earlier"}
+                          for e in out["earlier"] if isinstance(e, dict)]
+    return out
+
+
+def _chain_events(doc: dict | None) -> set:
+    """The events of a journal: its own and every earlier one it holds."""
+    doc = doc if isinstance(doc, dict) else {}
+    earlier = doc.get("earlier") if isinstance(doc.get("earlier"), list) else []
+    return {doc.get("event_id"), *(e.get("event_id") for e in earlier if isinstance(e, dict))} - {None}
+
+
+def _first_pass(line: str) -> str:
+    """A console line of the renumbering's first fusion pass, on the map's own numbers and without the analysis (no
+    tooth is known to lie below the occlusal plane yet): said as such - the outputs are the final pass's (second
+    recheck of stages 2-3, m-2)."""
+    return line.replace("[fusion]", "[fusion, first pass on the map's own numbers]", 1)
+
+
+def _fusion_event(path) -> str | None:
+    """The renumbering event a fusion file names in its provenance (None: none, or the file does not read)."""
+    from .io import read_json
+
+    try:
+        doc = read_json(path)
+    except (ValueError, OSError, RecursionError):
+        return None
+    ren = ((doc.get("provenance") or {}).get("inputs") or {}).get("renumbering") if isinstance(doc, dict) else None
+    return ren.get("event_id") if isinstance(ren, dict) else None
+
+
+def _remove_fusion_of_other_events(out: Path, stem: str, keep: str | None) -> tuple[list[str], set]:
+    """The study's fusion files in ``out/fusion`` written with a renumbering other than ``keep`` (the event this
+    analysis carries): they go, every one of the study's there - its STL are named by that renumbering's numbers
+    (review of stages 2-3, recheck N2).  Returns the names removed and the events they named."""
+    from . import doctor_age as DA
+
+    files = [f for f in DA.analysis_files(out, stem) if f.parent.name == "fusion" and f.parent.parent == out]
+    events = {_fusion_event(f) for f in files if f.suffix == ".json"} - {None}
+    if not events or events == {keep}:
+        return [], set()
+    for f in files:
+        f.unlink()
+    return [f.name for f in files], events
+
+
+def _journal(out: Path, stem: str) -> dict:
+    from .io import read_json
+
+    journal = out / f"{stem}_renumbering.json"
+    try:
+        doc = read_json(journal) if journal.is_file() else {}
+    except (ValueError, OSError, RecursionError):
+        doc = {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def _analysed_renumbering(out: Path, stem: str, labels_path, digests: set, seg_info: dict | None,
+                          seg_dir: Path | None = None) -> dict | None:
+    """Whether the map analysed now is a renumbered map, and what tells it (recheck N2; second recheck S-1, m-1, m-4;
+    third recheck m-A; fourth recheck m-E): ``{"how": "journal", "doc": ..., "folder": ...}`` - a journal is its own:
+    the one in ``out``, beside the map analysed (a renumbered map of another folder) or in predict's folder (a copy of
+    the map made there), when the map is that folder's renumbered map or its digest is the journal's - or the map is an
+    intermediate one of that journal's chain (a copy taken between two renumberings: its digest is an earlier entry's),
+    and then ``doc`` is the chain up to it and ``later`` the event whose journal holds it; ``{"how": "name"}`` - it is
+    such a folder's renumbered map, its journal gone; ``{"how": "predict_record"}`` - predict's record names its digest
+    (a copy elsewhere, its journal nowhere here); None - it is not.  The two without a journal carry predict's event
+    when its record names this map's digest."""
+    analysed = Path(labels_path).resolve()
+    is_file = False
+    folders = (out.resolve(), analysed.parent) + ((Path(seg_dir).resolve(),) if seg_dir is not None else ())
+    for folder in dict.fromkeys(folders):
+        ren_map = folder / f"{stem}_labels_scan_numbering.nii.gz"
+        here = ren_map.is_file() and ren_map.resolve() == analysed
+        is_file = is_file or here
+        doc = _journal(folder, stem)
+        if doc.get("event_id") and (here or doc.get("labels_scan_numbering_sha256") in digests):
+            return {"how": "journal", "doc": doc, "folder": folder}
+    for folder in dict.fromkeys(folders):             # an intermediate map of a chain (fourth recheck, m-E)
+        doc = _journal(folder, stem)
+        earlier = [e for e in doc.get("earlier") or [] if isinstance(e, dict)] if doc.get("event_id") else []
+        for i, e in enumerate(earlier):
+            if e.get("event_id") and e.get("labels_scan_numbering_sha256") in digests:
+                older = earlier[i + 1:]
+                return {"how": "journal", "doc": {**{k: v for k, v in e.items() if k != "earlier"},
+                                                  **({"earlier": older} if older else {})},
+                        "folder": folder, "later": doc["event_id"]}
+    mark = seg_info or {}
+    by_mark = mark.get("superseded_by_sha256") in digests and mark.get("superseded_by_event")
+    if is_file or by_mark:
+        return {"how": "name" if is_file else "predict_record",
+                "event_id": mark["superseded_by_event"] if by_mark else None}
+    return None
+
+
+def _other_renumbering_here(out: Path, stem: str, labels_path, found: dict | None) -> str | None:
+    """When the map analysed now is a renumbered map, ``out`` must not hold another renumbering of the study - its
+    journal or its renumbered map, of another event: that one would be replaced or left beside an analysis of other
+    numbers without a word (third recheck of stages 2-3, m-B).  Returns its event (or "unknown"), None when there is
+    none.  A map that is no renumbering removes such files instead (recheck N2)."""
+    if not found:
+        return None
+    doc = _journal(out, stem)
+    ren_map = out / f"{stem}_labels_scan_numbering.nii.gz"
+    own = found["doc"].get("event_id") if found["how"] == "journal" else None
+    if doc.get("event_id") and doc["event_id"] != own:
+        return doc["event_id"]
+    if ren_map.is_file() and ren_map.resolve() != Path(labels_path).resolve() and not (
+            own and doc.get("event_id") == own):
+        return doc.get("event_id") or "unknown"
+    return None
+
+
+def _earlier_renumbering(out: Path, stem: str, labels_path, digests: set, analysed_sha: str, seg_path,
+                         seg_info: dict | None, blocked: bool) -> tuple[dict | None, list[str]]:
+    """A renumbering from the scan an earlier run confirmed (review of stages 2-3, recheck N2; second recheck S-1, m-1,
+    m-4).  The map analysed now is that renumbered map - its file in ``out``, its digest in the journal or in predict's
+    record: the journal stays, and its record (never who confirmed it) is returned for the analysis' provenance; with
+    its journal gone, what tells that the map is renumbered is recorded instead (``journal: not_found``) - never "not
+    renumbered".  A blocked analysis records none of it (its outputs carry no number), and says so.  Any other map:
+    whatever was made from a renumbering in ``out`` goes - the renumbered map (never the map analysed now), its
+    journal, the study's fusion files that name a renumbering, the study's meshes in ``out/meshes`` (they may carry its
+    numbers) - and predict's record no longer says that this map supersedes it.  Returns ``(record or None, lines for
+    the console)``."""
+    from .predict import remove_meshes, unmark_superseded
+
+    found = _analysed_renumbering(out, stem, labels_path, digests, seg_info,
+                                  Path(seg_path).parent if seg_path is not None else None)
+    if found and found["how"] == "journal":
+        doc = found["doc"]
+        record = _public_renumbering(doc)
+        if doc.get("labels_scan_numbering_sha256") not in digests:
+            record["labels_changed_since"] = True     # edited after the renumbering: the journal is its history
+        head = f"[analyze] this label map is the scan's renumbering confirmed earlier (event {doc['event_id']})"
+        if blocked:
+            return record, [head + ": the analysis is blocked (rule 3.6 or the orientation) and records no "
+                            "renumbering - the study's numbered outputs in this folder go, its journal among them"]
+        lines = [head + (f": a map between two renumberings - the journal of the later one (event {found['later']}) "
+                         "holds it, and the analysis records the renumbering" if found.get("later") else
+                         ": its journal stays and the analysis records the renumbering")
+                 + (" and the earlier ones it holds" if doc.get("earlier") else "")
+                 + (" - the map was changed since" if record.get("labels_changed_since") else "")]
+        gone, _ = _remove_fusion_of_other_events(out, stem, doc["event_id"])
+        if gone:
+            lines.append(f"[analyze] {len(gone)} fusion files of another renumbering removed")
+        return record, lines
+    lines: list[str] = []
+    record = None
+    if found:
+        record = {"journal": "not_found", "known_by": found["how"], "labels_scan_numbering_sha256": analysed_sha}
+        if found["event_id"]:
+            record["event_id"] = found["event_id"]
+        lines.append("[analyze] this label map is the scan's renumbering of an earlier run ("
+                     + ("its name in this folder" if found["how"] == "name" else "predict's record names it")
+                     + "), but its journal (<ID>_renumbering.json) is not here - removed with a blocked analysis, "
+                     + "or the map was moved: "
+                     + ("the analysis is blocked and records no renumbering" if blocked else
+                        "the analysis records that it is renumbered, without its changes and without who confirmed "
+                        "them"))
+        if found["how"] == "name":
+            return record, lines
+    doc = _journal(out, stem)
+    analysed = Path(labels_path).resolve()
+    ren_map, journal = out / f"{stem}_labels_scan_numbering.nii.gz", out / f"{stem}_renumbering.json"
+    removed_map = None
+    removed = False
+    for f in (ren_map, journal):
+        if f.is_file() and f.resolve() != analysed:
+            f.unlink()
+            removed = True
+            removed_map = f if f == ren_map else removed_map
+            lines.append(f"[analyze] {f.name.replace(stem, '<ID>')} of an earlier run removed: this analysis keeps "
+                         "the numbers of the map it analyses")
+    gone, events = _remove_fusion_of_other_events(out, stem, (record or {}).get("event_id"))
+    if gone:
+        removed = True
+        lines.append(f"[analyze] {len(gone)} fusion files made with that renumbering removed")
+    if removed and remove_meshes(out, stem):
+        lines.append("[analyze] the study's meshes in meshes/ may carry the numbers of that renumbering: removed - "
+                     "write them again with `dentalct meshes`")
+    if removed and unmark_superseded(seg_path, (events | _chain_events(doc)) - {(record or {}).get("event_id")},
+                                     removed_map):
+        lines.append("[analyze] predict's record no longer names the removed renumbered map: `dentalct meshes` takes "
+                     "predict's map again")
+    return record, lines
 
 
 def _seg_info_next_to(paths, sid) -> dict | None:
@@ -461,21 +704,41 @@ def _native_voxel(image_path, seg_info, explicit):
     return None
 
 
+def _renumbering_arg(text) -> dict[int, int]:
+    """``16:17,26:27`` -> ``{16: 17, 26: 27}`` - the changes of CBCT numbers a doctor confirmed."""
+    out: dict[int, int] = {}
+    for part in [p for p in re.split(r"[,\s]+", str(text or "").strip()) if p]:
+        m = re.fullmatch(r"([1-8][1-8]):([1-8][1-8])", part)
+        if not m:
+            raise SystemExit(f"error: --confirm-renumbering takes CBCT:scan pairs of FDI numbers (16:17,26:27), not "
+                             f"{part!r}")
+        old, new = int(m.group(1)), int(m.group(2))
+        if old in out and out[old] != new:
+            raise SystemExit(f"error: --confirm-renumbering names {old} twice")
+        out[old] = new
+    if not out:
+        raise SystemExit("error: --confirm-renumbering names no change")
+    return out
+
+
 def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_info=None, mode="clinical",
-             config=None, native_voxel_mm=None):
+             config=None, native_voxel_mm=None, confirm=None, by=None, role="doctor"):
     """Analyse one study; returns ``(result, fusion, labels)`` - the label map the analysis used (renumbered from
-    the scan when that was asked for and nothing blocked)."""
+    the scan only by the changes a doctor confirmed - ``confirm`` ``{CBCT: scan}``, ``by`` - and only when nothing
+    blocked: R-FUS-01, R-REV-04; dental-ct audit of 17.11.2026, P1-01)."""
     import tempfile
+    import uuid
 
     import SimpleITK as sitk
 
     from . import doctor_age as DA
+    from . import labels as L
     from . import provenance as PV
     from . import volmeta
     from .age_units import effective_sidecar
     from .analysis import analyze_case
     from .analysis.pipeline import is_blocked, planner_export, to_json
-    from .fusion import fuse, renumber_from_scan
+    from .fusion import RenumberingError, fuse, problem_text, renumber_from_scan
     from .io import read_image, write_image, write_json
     from .params import load_params
     from .predict import check_config_of
@@ -490,9 +753,8 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     seg_info = seg_info or _seg_info_next_to([image_path, labels_path], sid)
     check_config_of(seg_info, P, config)          # predict's blocks were decided by its configuration (C6)
     _check_source([image_path, labels_path], sid, "analyze", seg_info)
-    out.mkdir(parents=True, exist_ok=True)        # after the refusals: a refused run leaves no folder behind
     # LPS + HU-like grey scale (no-op for volumes written by `predict`)
-    prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True)
+    prep = prepare_volume(sitk.ReadImage(str(image_path), sitk.sitkFloat32), standardize=True, P=P)
     image = prep.image
     raw_labels = sitk.ReadImage(str(labels_path))
     labels = prepare_labels(raw_labels, image)
@@ -560,36 +822,135 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
         _log("[analyze] the orientation is not confirmed (" + ", ".join(ori.get("problems") or []) + "): no tooth "
              "numbers and no sides in the outputs until a doctor confirms it (dentalct confirm-orientation)")
     renumbered = False
+    renumbering = None
     fusion = None
     if (DQ.blocked(dent) or OQ.unconfirmed(ori)) and scans:
         _log("[analyze] rule 3.6 or an unconfirmed orientation: no numbering from the scan and no fusion (R-FUS-06)")
         scans = []
-    if scans and renumber:
-        # first pass only to get the numbering from the scan: into a folder that does not stay, its lines held
-        # back, and the renumbered map checked again before anything with its numbers is written (C7)
+    raw_sha = PV.image_digest(raw_labels)
+    seg_json = _seg_path_next_to([image_path, labels_path], sid) if seg_info is not None else None
+    seg_dir = seg_json.parent if seg_json is not None else None          # predict's folder
+    found = _analysed_renumbering(out, stem, labels_path, {labels_sha, raw_sha}, seg_info, seg_dir)
+    other = _other_renumbering_here(out, stem, labels_path, found)
+    if other and other == (found or {}).get("later"):
+        raise SystemExit(f"error: this folder holds a later renumbering of this map (event {other}, "
+                         "<ID>_renumbering.json): an analysis of this map here would lie beside it with other numbers "
+                         "- analyse the later renumbered map, or this one into a folder of its own (fourth recheck of "
+                         "stages 2-3, m-E)")
+    if other:
+        raise SystemExit(f"error: this folder holds another renumbering of the study (event {other}, "
+                         "<ID>_renumbering.json): it would be replaced or left beside an analysis of other numbers - "
+                         "analyse this renumbered map into its own folder or into one without a renumbering")
+    if scans and confirm and found and found["how"] != "journal":
+        raise SystemExit("error: this map is the scan's renumbering of an earlier run, but its journal is not here "
+                         "(removed with a blocked analysis, or the map was moved): a further confirmed renumbering "
+                         "would leave the earlier one unrecorded - confirm every change on predict's map (R-REV-04)")
+    # after the refusals of a renumbered map (m-A, m-B, m-E): they leave no folder behind; a confirmed renumbering
+    # refused after its first pass (one that would merge two teeth, say) leaves this folder, empty (fifth recheck)
+    out.mkdir(parents=True, exist_ok=True)
+    if scans and confirm:
+        # the changes a doctor confirmed (R-FUS-01, R-REV-04): a first pass gets the scan's proposal now, into a
+        # folder that does not stay, its lines held back; only confirmed changes the scan still proposes are applied,
+        # none that merges two teeth or moves a CBCT number that holds two teeth (audit P1-01), and the renumbered map
+        # is checked again before anything with its numbers is written (C7)
         held: list[str] = []
         with tempfile.TemporaryDirectory(prefix="dentalct_renumber_") as tmp:
             fusion0 = fuse(labels, scans, Path(tmp), stem, analysis=None, per_tooth=False, log=held.append,
                            params=P, dentition=dent, orientation=ori)
-        new_labels, changes = renumber_from_scan(labels, fusion0)
-        if changes:
-            dent2 = DQ.assess(new_labels, age, P, age_source=age_source, age_status=age_status)
-            ori2 = check_orientation(new_labels)
-            if DQ.blocked(dent2) or OQ.unconfirmed(ori2):
-                _log("[fusion] with the numbering from the scan, rule 3.6 or the orientation check blocks the "
-                     "study: no renumbered label map, no fusion; the analysis is blocked")
-                scans = []
-                dent, ori = dent2, ori2           # the block of the scan's numbering; the analysed map stays (m-4)
-            else:
-                for line in held:
-                    _log(line)
-                _log(f"[fusion] CBCT teeth renumbered from the scan: {changes}")
-                write_image(new_labels, out / f"{stem}_labels_scan_numbering.nii.gz")
-                renumbered = True
-                labels, dent, ori = new_labels, dent2, ori2
+        try:
+            new_labels, changes = renumber_from_scan(labels, fusion0, confirm)
+        except RenumberingError as exc:
+            for line in held:
+                _log(_first_pass(line))
+            raise SystemExit(f"error: the confirmed renumbering is not applied - {exc}; the CBCT numbers stay "
+                             "(R-FUS-01)") from None
+        dent2 = DQ.assess(new_labels, age, P, age_source=age_source, age_status=age_status)
+        ori2 = check_orientation(new_labels)
+        if DQ.blocked(dent2) or OQ.unconfirmed(ori2):
+            _log("[fusion] with the numbering from the scan, rule 3.6 or the orientation check blocks the "
+                 "study: no renumbered label map, no fusion; the analysis is blocked")
+            scans = []
+            dent, ori = dent2, ori2           # the block of the scan's numbering; the analysed map stays (m-4)
         else:
             for line in held:
-                _log(line)
+                _log(_first_pass(line))
+            # the map renumbered now may be a renumbered map itself: its journal's renumberings stay in the new journal
+            # as the earlier ones, with who confirmed them - none is replaced without a trace (second recheck of
+            # stages 2-3, S-1); without that journal, what tells that it is renumbered is recorded instead
+            if found:                              # a journal's own map: a map without it was refused above
+                prior = found["doc"]
+                chain = [{k: prior[k] for k in (*RENUMBERING_KEYS, "confirmed_by", "software") if k in prior
+                          and k != "earlier"}, *[e for e in prior.get("earlier") or [] if isinstance(e, dict)]]
+            else:
+                chain = []
+            # who confirmed it: in the journal only, never on the console (third recheck of stages 2-3, m-D)
+            _log("[fusion] CBCT teeth renumbered from the scan, as the doctor confirmed (who: in "
+                 "<ID>_renumbering.json): " + ", ".join(f"{o} -> {n}" for o, n in changes)
+                 + (" - on a map renumbered before (event " + str(chain[0].get("event_id") or "unknown") + "): the "
+                    "journal keeps that renumbering as an earlier one" if chain else ""))
+            # a jaw whose scan may be mirrored, or whose side the check cannot tell: the change is the doctor's, and
+            # the record says it was made there (review of stages 2-3 of the audit, S3)
+            # dental-ct's mirror check, or dental-seg's own flag on that jaw's scan (recheck N3): as the report says
+            doubtful = sorted({L.jaw_of(int(o)) for o, _ in changes} & {
+                j for j in ("upper", "lower")
+                if _scan_side_doubtful((fusion0.get(j) or {}).get("handedness") or {})
+                and "transform_scan_to_cbct" in (fusion0.get(j) or {})})
+            if doubtful:
+                _log("[fusion] the confirmed change is in a jaw whose scan may be mirrored or whose side is not "
+                     f"determined ({', '.join(doubtful)}): recorded with the change")
+            renumbering = {"changes": changes, "role": role, "event_id": uuid.uuid4().hex,
+                           "labels_sha256": PV.image_digest(labels),
+                           "labels_scan_numbering_sha256": PV.image_digest(new_labels),
+                           "intraoral_scans": [e["files_sha256"] for e in fusion0.get("scan_inputs") or []],
+                           "jaws_with_doubtful_scan_side": doubtful}
+            # the journal first, then the map (review of stages 2-3, minor 5): no applied change goes unrecorded. Who
+            # confirmed it is in the journal only - the outputs name the role and the event (minor 4)
+            write_json(out / f"{stem}_renumbering.json",
+                       {"schema_version": "ct_renumbering.v1", "study_id": sid.study_id, **renumbering,
+                        **({"earlier": chain} if chain else {}),
+                        "confirmed_by": by, "software": {"name": "dental-ct", "version": PV.software_version()}})
+            if chain:
+                renumbering["earlier"] = _public_renumbering({"earlier": chain})["earlier"]
+            write_image(new_labels, out / f"{stem}_labels_scan_numbering.nii.gz")
+            renumbered = True
+            labels, dent, ori = new_labels, dent2, ori2
+    carried = None
+    if renumbered:
+        from .predict import remove_meshes
+
+        gone, _ = _remove_fusion_of_other_events(out, stem, renumbering["event_id"])
+        if gone:
+            _log(f"[analyze] {len(gone)} fusion files of an earlier renumbering removed")
+        # the study's meshes carry the numbers before this renumbering - predict's, or an earlier renumbered map's
+        # written as the console advised: they go from meshes/ in this folder, the analysed map's and predict's (third
+        # recheck S-A); written anywhere else they stay, and the console says so (fourth recheck m-F); `dentalct
+        # meshes` on the renumbered map writes them again
+        removed = sum(remove_meshes(d, stem) for d in dict.fromkeys(
+            d.resolve() for d in (out, Path(labels_path).parent, *((seg_dir,) if seg_dir else ()))))
+        _log("[analyze] the study's meshes have the numbers before this renumbering: "
+             + ("removed from meshes/ in this folder, in the analysed map's and in predict's; " if removed else "")
+             + "meshes written anywhere else keep those numbers - write them again from the renumbered map with "
+               "`dentalct meshes`")
+    else:
+        # a renumbering of an earlier run in this folder: the map analysed now is it - its journal stays and the
+        # analysis records it; or it is not - whatever was made from it goes, never the label map analysed now
+        # (review of stages 2-3, minor 5; recheck N2)
+        carried, lines = _earlier_renumbering(out, stem, labels_path, {labels_sha, raw_sha}, labels_sha,
+                                              _seg_path_next_to([image_path, labels_path], sid), seg_info,
+                                              DQ.blocked(dent) or OQ.unconfirmed(ori))
+        for line in lines:
+            _log(line)
+        if own_map and not carried:
+            mark = _seg_info_next_to([image_path, labels_path], sid) or {}
+            sup = mark.get("superseded_by")
+            if sup:
+                # predict's map, superseded by a renumbering made elsewhere (recheck N8); a mark an earlier version
+                # wrote names no event and no folder (second recheck, m-3)
+                _log(f"[analyze] predict's record says this map was superseded by the scan's renumbering "
+                     f"({sup.replace(stem, '<ID>')}): this analysis has the numbers before it - analyse the renumbered "
+                     "map, or confirm the renumbering again"
+                     + ("" if mark.get("superseded_by_event") else
+                        " (the record is of an earlier version and does not say in which folder that map is)"))
     # predict's own files keep no number the analysis takes away (S-1): a block decided only now (the scan's
     # numbering, an age predict did not have) withdraws them; a renumbering supersedes predict's map
     late = not (DQ.blocked(seg_dent) or OQ.unconfirmed(seg_ori)) and (DQ.blocked(dent) or OQ.unconfirmed(ori))
@@ -611,14 +972,29 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     elif own_map and renumbered:
         from .predict import mark_superseded
 
-        mark_superseded(labels_path, f"{stem}_labels_scan_numbering.nii.gz")
+        # predict's meshes went with the renumbering above (review of stages 2-3, minor 6)
+        mark_superseded(labels_path, f"{stem}_labels_scan_numbering.nii.gz", renumbering["event_id"],
+                        renumbering["labels_scan_numbering_sha256"])
+    elif renumbered and seg_path is not None and \
+            (seg_info or {}).get("superseded_by_event") in _chain_events({"earlier": renumbering.get("earlier")}):
+        from .predict import mark_superseded
+
+        # a renumbered map renumbered again: predict's record names the latest renumbering, which holds the earlier
+        # ones (second recheck of stages 2-3, S-1)
+        mark_superseded(seg_path.with_name(f"{stem}_labels.nii.gz"), f"{stem}_labels_scan_numbering.nii.gz",
+                        renumbering["event_id"], renumbering["labels_scan_numbering_sha256"])
     result = analyze_case(image, labels, sid, log=_log, params=P, mode=mode, config_dir=config,
                           native_voxel_mm=native, patient=patient, dentition=dent, orientation=ori)
     prov = result["provenance"]
     prov["labels_source"] = labels_source
     prov["model"] = model if labels_source in ("model", "edited_after_model") else None
     prov["inputs"].update(files_sha)
-    prov["inputs"]["labels_renumbered_from_scan"] = renumbered
+    prov["inputs"]["labels_renumbered_from_scan"] = renumbered or carried is not None
+    if renumbering:
+        prov["inputs"]["renumbering"] = renumbering
+    elif carried and not is_blocked(result):
+        # the renumbering the analysed map carries, from its journal (recheck N2); a blocked analysis keeps no number
+        prov["inputs"]["renumbering"] = {**carried, "confirmed_in": "earlier_run"}
     if is_blocked(result):
         # an earlier numbered analysis of the study in this folder leaves no number behind (rule 3.6): its renumbered
         # map, fusion files and meshes go before the blocked one is written - never the label map analysed now
@@ -637,6 +1013,14 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     if scans:
         fusion = fuse(labels, scans, out / "fusion", stem, analysis=result, log=_log, params=P,
                       export_planner=planner_ok)
+        prop = fusion.get("numbering_proposal") or {}
+        if prop.get("changes"):
+            pairs = ", ".join(f"{o} -> {n}" for o, n in prop["changes"])
+            _log(f"[fusion] the scan numbers CBCT teeth otherwise ({pairs}); the CBCT numbers stay (R-FUS-01) - "
+                 + ("the scan's change cannot be applied: " + "; ".join(problem_text(q) for q in prop["problems"])
+                    if prop["problems"] else
+                    "a doctor who checked the scan applies it: --confirm-renumbering "
+                    + ",".join(f"{o}:{n}" for o, n in prop["changes"]) + " --by <ID>"))
     write_json(out / f"{stem}_analysis.json", to_json(result))
     if planner_ok:
         write_json(out / f"{stem}_planner.json", to_json(planner))
@@ -650,9 +1034,23 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
 
 def cmd_analyze(a):
     sid = _study(a.study_id, a.image, a.labels)
+    confirm, by = _confirmed_renumbering(a)
     _analyze(a.image, a.labels, a.out, sid, a.scan, a.renumber_from_scan, not a.no_figures, mode=a.mode,
-             config=a.config, native_voxel_mm=a.native_voxel_mm)
+             config=a.config, native_voxel_mm=a.native_voxel_mm, confirm=confirm, by=by, role=a.role)
     return 0
+
+
+def _confirmed_renumbering(a):
+    """``(changes, doctor)`` from ``--confirm-renumbering`` and ``--by``; refused without a scan or a doctor."""
+    if a.confirm_renumbering is None:
+        if a.by:
+            raise SystemExit("error: --by names the doctor who confirms a renumbering (--confirm-renumbering)")
+        return None, None
+    if not a.scan:
+        raise SystemExit("error: --confirm-renumbering needs the scan whose numbers it confirms (--scan)")
+    if not (a.by or "").strip():
+        raise SystemExit("error: --confirm-renumbering needs --by: the doctor who checked the scan's numbers")
+    return _renumbering_arg(a.confirm_renumbering), a.by.strip()
 
 
 def cmd_run(a):
@@ -662,6 +1060,7 @@ def cmd_run(a):
 
     _refuse_dicom(a.input)
     sid = _study(a.study_id, a.input)
+    confirm, by = _confirmed_renumbering(a)
     load_params(a.config)                       # a configuration that does not load stops before the model
     model = _load_model(a)
     out = Path(a.out)
@@ -669,13 +1068,13 @@ def cmd_run(a):
                          config=a.config)
     result, _, labels = _analyze(r["image"], r["labels"], out, sid, a.scan, a.renumber_from_scan,
                                  not a.no_figures, seg_info=r["info"], mode=a.mode, config=a.config,
-                                 native_voxel_mm=a.native_voxel_mm)
+                                 native_voxel_mm=a.native_voxel_mm, confirm=confirm, by=by, role=a.role)
     if a.meshes and is_blocked(result):
         _log("[run] rule 3.6 or an unconfirmed orientation: no meshes (a mesh per tooth names it)")
     elif a.meshes:
         # the meshes follow the analysis: its checks, and its numbering (renumbered from the scan, if it was)
         qa = result.get("qa") or {}
-        _gated_meshes(labels, out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"))
+        _gated_meshes(labels, out / "meshes", sid.file_stem, qa.get("dentition"), qa.get("orientation"), a.config)
     return 0
 
 
@@ -899,8 +1298,9 @@ def cmd_deface(a):
     write_image(img, vol)
     write_image(labels, lab)
     write_json(out / f"{sid.file_stem}.json", seal(doc, vol, lab))
+    kept = 100 * rep["kept_fraction"]  # numeric: a percent (unit)
     _log(f"{sid.study_id}: defaced ({rep['changed_voxels']} voxels outside the segmented structures cleared, "
-         f"{100 * rep['kept_fraction']:.1f} % kept) -> {out}. The method awaits validation V-07: until then no "
+         f"{kept:.1f} % kept) -> {out}. The method awaits validation V-07: until then no "
          "clinic volume leaves (dentalct phi-audit says why)")
     return 0
 
@@ -959,8 +1359,10 @@ def cmd_meshes(a):
     P = load_params(a.config)
     labels = sitk.ReadImage(a.labels)
     present = {int(v) for v in np.unique(sitk.GetArrayViewFromImage(labels))}
-    if present & {*L.UNNUMBERED_TEETH, L.CANAL_UNSIDED}:
-        _log("error: a mask without tooth numbers or sides (rule 3.6 or an unconfirmed orientation): no meshes")
+    if present & set(L.UNNUMBERED_TEETH):
+        # a canal without a side is no sign of a block any more (a numbered map whose midline was not found keeps it,
+        # P3-02), and no canal gets a surface (R-SEG-13): the checks below decide for this map
+        _log("error: a mask without tooth numbers (rule 3.6 or an unconfirmed orientation): no meshes")
         return 2
     paths = [p for p in (a.labels, a.image) if p]
     seg_info = _seg_info_next_to(paths, sid)
@@ -983,7 +1385,10 @@ def cmd_meshes(a):
                                                       clinic=sid.kind == "clinic")
     own_map = bool(seg_info) and seg_inputs.get("labels_sha256") == lab_sha
     if own_map and seg_info.get("superseded_by"):
-        _log(f"error: the scan's numbering replaced this map's numbers: take {seg_info['superseded_by']}")
+        _log(f"error: the scan's numbering replaced this map's numbers: take {seg_info['superseded_by']}"
+             + ("" if seg_info.get("superseded_by_event") else
+                " (predict's record is of an earlier version and names no folder: if that map is gone, confirm the "
+                "renumbering again or run predict again)"))
         return 2
     qa = (seg_info or {}).get("qa") or {}
     same_age = DQ.same_age(qa.get("dentition"), age, age_status)
@@ -1012,7 +1417,7 @@ def cmd_meshes(a):
         _log("error: the orientation of this label map is not confirmed (dentalct confirm-orientation on its "
              "volume, then predict): no meshes")
         return 2
-    files = _gated_meshes(labels, a.out, sid.file_stem, dent, ori) or {}
+    files = _gated_meshes(labels, a.out, sid.file_stem, dent, ori, a.config) or {}
     _log(f"{len(files)} meshes written to {a.out}")
     return 0
 
@@ -1076,14 +1481,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", required=True, help="folder for the archive")
     s.add_argument("--name", help="archive file name (default: as the portal names it)")
     s.add_argument("--url", help="the download link from the portal's e-mail, or the archive's address")
-    s.add_argument("--connections", type=int, default=4)
+    s.add_argument("--connections", type=int, default=4)  # numeric: parallel downloads
     s.add_argument("--debug-dir", help="save the pages seen (secrets masked) when no archive is found")
     s.set_defaults(func=cmd_fetch_ditto)
 
     s = sub.add_parser("phantom", help="synthetic CBCT + labels (+ DICOM, + scan crowns) for dry runs")
     s.add_argument("out")
     s.add_argument("--name", default="demo", help="files are named phantom-<name>_cbct... (study phantom:<name>_cbct)")
-    s.add_argument("--spacing", type=float, default=0.4)
+    s.add_argument("--spacing", type=float, default=0.4)  # numeric: a synthetic phantom's voxel
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--dicom", action="store_true")
     s.add_argument("--scan", action="store_true")
@@ -1091,8 +1496,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("phantom-dataset", help="ToothFairy-like dataset of phantoms (pipeline dry runs)")
     s.add_argument("out")
-    s.add_argument("--n", type=int, default=4)
-    s.add_argument("--spacing", type=float, default=1.0)
+    s.add_argument("--n", type=int, default=4)  # numeric: how many phantoms
+    s.add_argument("--spacing", type=float, default=1.0)  # numeric: a synthetic phantom's voxel
     s.add_argument("--like", choices=["toothfairy2", "toothfairy3"], default="toothfairy2")
     s.set_defaults(func=cmd_phantom_dataset)
 
@@ -1105,13 +1510,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dataset-id", type=int)
     s.add_argument("--schema", default=None, choices=["v1", "v2-tf3"],
                    help="label schema (default: v2-tf3 for toothfairy3, v1 otherwise)")
-    s.add_argument("--workers", type=int, default=4)
-    s.add_argument("--spacing", type=float, default=0.3)
+    s.add_argument("--workers", type=int, default=4)  # numeric: processes
+    s.add_argument("--spacing", type=float, default=None,
+                   help="grid of the training set, mm (default: training_grid of configs/thresholds.yaml)")
     s.add_argument("--ignore-value", type=int, help="label value meaning 'not annotated'")
     s.add_argument("--fix-flips", action="store_true", help="flip volumes whose anatomy contradicts the header")
-    s.add_argument("--n-val", type=int, default=20)
-    s.add_argument("--n-val-full", type=int, default=6, help="validation cases with full field of view")
-    s.add_argument("--test-list", help="file with case IDs held out for testing")
+    s.add_argument("--n-val", type=int, default=None, help="validation cases (default: training_split)")
+    s.add_argument("--n-val-full", type=int, default=None,
+                   help="validation cases with full field of view (default: training_split)")
+    s.add_argument("--test-list", help="file with the case IDs held out for testing (S-INT): they leave imagesTr "
+                                       "for imagesTs, and every one of them must be in the dataset")
     s.add_argument("--limit", type=int)
     s.set_defaults(func=cmd_import)
 
@@ -1136,7 +1544,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--device", default="cpu")
         s.add_argument("--folds", nargs="+")
         s.add_argument("--tta", action="store_true", help="mirroring test-time augmentation (slower)")
-        s.add_argument("--step", type=float, default=0.5, help="sliding-window step (fraction of patch)")
+        s.add_argument("--step", type=float, default=None,
+                       help="sliding-window step, a fraction of the patch (default: prediction_tiles)")
         s.add_argument("--threads", type=int)
         s.add_argument("--allow-pickle", action="store_true",
                        help="open a checkpoint with full pickle (only files from a trusted source)")
@@ -1168,7 +1577,13 @@ def build_parser() -> argparse.ArgumentParser:
     def analysis_args(s):
         s.add_argument("--scan", nargs="+", help="aligner-seg prediction folder(s) of the same patient")
         s.add_argument("--renumber-from-scan", action="store_true",
-                       help="take FDI numbers from the scan where they disagree with the CBCT")
+                       help="kept for older commands: the scan's proposal for the CBCT numbers is always reported; "
+                            "they change only by --confirm-renumbering (R-FUS-01)")
+        s.add_argument("--confirm-renumbering", metavar="CBCT:SCAN[,...]",
+                       help="the changes of CBCT tooth numbers a doctor checked on the scan (16:17,26:27): applied "
+                            "when the scan still proposes them and none merges two teeth; with --by")
+        s.add_argument("--by", help="the doctor who confirms --confirm-renumbering (their ID in the clinic)")
+        s.add_argument("--role", default="doctor", choices=["doctor"])
         s.add_argument("--no-figures", action="store_true")
 
     s = sub.add_parser("analyze", help="measurements, fusion and report for a segmented CBCT")
@@ -1250,7 +1665,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_evaluate)
 
     s = sub.add_parser("meshes", help="STL per structure from a label map (not under rule 3.6 or an unconfirmed "
-                       "orientation)")
+                       "orientation); canals get no surface - no file, and none inside a bone's (R-SEG-13)")
     s.add_argument("--labels", required=True, help="predict's <ID>_labels.nii.gz (its segmentation.json next to "
                                                    "it), or a corrected map")
     s.add_argument("--image", help="the volume of the map (predict's <ID>_image.nii.gz, a phantom's _cbct): its "
@@ -1268,6 +1683,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    from .fusion import ScanInputError
     from .params import ConfigError
     from .provenance import ProvenanceError
 
@@ -1282,6 +1698,11 @@ def main(argv=None) -> int:
     except ConfigError as exc:
         _log(f"error: {exc}")
         _log("hint: run `dentalct check-config` (and see the header of configs/thresholds.yaml)")
+        return 2
+    except ScanInputError as exc:
+        _log(f"error: {exc}")
+        _log("hint: the fusion takes dental-seg scans that are not deferred and are in millimetres (dental-ct audit "
+             "17.11.2026, P1-02)")
         return 2
 
 

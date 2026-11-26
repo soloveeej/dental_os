@@ -1,0 +1,15 @@
+ffaddb5
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________________ test_runpod_pipeline_smoke __________________________
+tests/test_nnunet_smoke.py:91: in test_runpod_pipeline_smoke
+    assert not out["unsided"] and why and "orientation" not in why[0], why
+E   AssertionError: ['[predict] the dentition is mixed and the orientation is not confirmed - the mask is written without tooth numbers and sides']
+E   assert (not True)
+----------------------------- Captured stdout call -----------------------------
+perform_everything_on_device=True is only supported for cuda devices! Setting this to False
+=========================== short test summary info ============================
+FAILED tests/test_nnunet_smoke.py::test_runpod_pipeline_smoke - AssertionErro...
+1 failed in 2001.75s (0:33:21)
+rc=1 2078s
+/dev/vda        252G   35G  7.1G  84% /

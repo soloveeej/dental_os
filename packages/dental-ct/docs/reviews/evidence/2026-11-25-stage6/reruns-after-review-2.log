@@ -1,0 +1,5 @@
+tests/test_audit_17_11_outputs.py rc=0 92s maxrss_mb=3643 :: 11 passed in 91.99s (0:01:31)
+tests/test_numbers_registered.py rc=0 3s maxrss_mb=203 :: 6 passed in 2.05s
+DONE 2026-11-25T18:57:27Z
+tests/test_postprocess.py rc=0 65s maxrss_mb=3374 :: 6 passed in 64.02s (0:01:04)
+DONE 2026-11-25T18:58:35Z

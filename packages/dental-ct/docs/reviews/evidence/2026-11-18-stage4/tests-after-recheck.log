@@ -1,0 +1,7 @@
+tests/test_audit_17_11_outputs.py rc=0 2529s maxrss_mb=3743 :: 21 passed in 92.70s (0:01:32)
+DONE 2026-11-25T15:03:55Z
+tests/test_dentition.py rc=0 890s maxrss_mb=1394 :: 41 passed in 242.69s (0:04:02)
+tests/test_orientation.py rc=0 181s maxrss_mb=1140 :: 25 passed in 62.50s (0:01:02)
+tests/test_age_rules_11_11.py rc=0 632s maxrss_mb=1198 :: 32 passed in 198.25s (0:03:18)
+tests/test_fusion.py rc=0 297s maxrss_mb=3372 :: 3 passed in 75.80s (0:01:15)
+DONE 2026-11-25T15:43:32Z

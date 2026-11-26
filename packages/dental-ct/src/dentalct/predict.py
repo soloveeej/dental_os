@@ -22,7 +22,7 @@ import SimpleITK as sitk
 from . import labels as L
 from . import volmeta
 from .io import array_to_image, image_info, read_image, write_image, write_json
-from .preprocess import prepare_volume, resample
+from .preprocess import default_reference, prepare_volume, resample
 
 
 @dataclass
@@ -53,8 +53,13 @@ def _normalise(arr: np.ndarray, model) -> np.ndarray:
     return a
 
 
-def head_bbox(arr: np.ndarray, spacing_zyx, threshold: float = -400.0, margin_mm: float = 4.0):
-    """Bounding box of non-air voxels (soft tissue and denser) with a margin."""
+def head_bbox(arr: np.ndarray, spacing_zyx, P=None):
+    """Bounding box of non-air voxels (soft tissue and denser) with a margin (``prediction_crop``)."""
+    from .params import load_params
+
+    P = P or load_params()
+    crop = P["prediction_crop"]
+    threshold, margin_mm = float(crop["threshold_hu"]), float(crop["margin_mm"])
     m = arr > threshold
     if not m.any():
         return tuple(slice(0, s) for s in arr.shape)
@@ -71,28 +76,39 @@ def _free_memory_gb() -> float | None:
         with open("/proc/meminfo") as fh:
             for line in fh:
                 if line.startswith("MemAvailable:"):
-                    return int(line.split()[1]) / 1e6
+                    return int(line.split()[1]) / 1e6  # numeric: kB -> GB
     except OSError:
         pass
     return None
 
 
-def logits_budget_voxels(n_classes: int, gb: float | None = None) -> int:
-    """Voxels whose float16 logits fit in the budget: DENTALCT_MAX_LOGITS_GB, else 40 % of the
-    free memory (2 GB when unknown)."""
+def logits_budget_voxels(n_classes: int, gb: float | None = None, P=None) -> int:
+    """Voxels whose float16 logits fit in the budget: DENTALCT_MAX_LOGITS_GB, else ``prediction_memory``'s share of
+    the free memory (its fixed budget when the free memory is unknown)."""
     if gb is None:
+        from .params import load_params
+
+        P = P or load_params()
+        mem = P["prediction_memory"]
         env = os.environ.get("DENTALCT_MAX_LOGITS_GB")
         free = _free_memory_gb()
-        gb = float(env) if env else (0.4 * free if free else 2.0)
-    return max(1, int(gb * 1e9 / (2 * max(int(n_classes), 1))))
+        gb = float(env) if env else (float(mem["free_memory_fraction"]) * free if free
+                                     else float(mem["unknown_memory_gb"]))
+    return max(1, int(gb * 1e9 / (2 * max(int(n_classes), 1))))  # numeric: bytes of a float16 logit per GB
 
 
 def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int,
-                  log=print) -> np.ndarray:
+                  log=print, P=None) -> np.ndarray:
     """Class index per voxel of ``data`` (1, Z, Y, X).  ``predict_logits(part) -> (C, z, y, x)``.
-    Too large for the budget: overlapping slabs along the first axis (a quarter patch of context
-    on each side, kept parts never overlap), each reduced to indices before the next one."""
+    Too large for the budget: overlapping slabs along the first axis (``prediction_slabs``: a patch over
+    ``context_patch_divisor`` of context on each side, kept parts never overlap, at least a patch over
+    ``min_core_patch_divisor`` per slab), each reduced to indices before the next one."""
     import torch
+
+    from .params import load_params
+
+    P = P or load_params()
+    slabs = P["prediction_slabs"]
 
     def run(part):
         with torch.no_grad():
@@ -102,11 +118,13 @@ def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int
         return idx
 
     Z = data.shape[1]
-    plane = int(np.prod(data.shape[2:]))
+    plane = int(np.prod(data.shape[2:]))  # numeric: the axes after the first two (definition)
     if Z * plane <= max_voxels:
         return run(data)
-    margin = max(1, patch0 // 4)
-    core = max(max_voxels // plane - 2 * margin, max(1, patch0 // 2))   # beyond the budget only if it must
+    margin = max(1, patch0 // int(slabs["context_patch_divisor"]))
+    # beyond the budget only if it must
+    context = 2 * margin  # numeric: the context on both sides of a slab
+    core = max(max_voxels // plane - context, max(1, patch0 // int(slabs["min_core_patch_divisor"])))
     starts = list(range(0, Z, core))
     log(f"[predict] {len(starts)} slabs of {core} slices (+{margin} context) to stay within memory")
     out = np.zeros(data.shape[1:], dtype=np.uint8)
@@ -118,23 +136,27 @@ def predict_index(predict_logits, data: np.ndarray, patch0: int, max_voxels: int
     return out
 
 
-def segment(img: sitk.Image, model, roi: bool = True, log=print) -> SegResult:
+def segment(img: sitk.Image, model, roi: bool = True, log=print, P=None) -> SegResult:
     import torch
+
+    from .params import load_params
+
+    P = P or load_params()
 
     t0 = time.time()
     info: dict = {"model": Path(str(model.source)).name, "model_kind": model.kind, "folds": model.folds,
                   "model_sha256": getattr(model, "weights_sha256", None),
                   "device": getattr(model, "device", None), "input": image_info(img), "warnings": []}
-    air = (model.intensity_reference or {}).get("air", -1000.0) or -1000.0
-    prep = prepare_volume(img, reference=model.intensity_reference, standardize=True)
+    air = (model.intensity_reference or {}).get("air") or default_reference(P)["air"]   # the registry's, no copy
+    prep = prepare_volume(img, reference=model.intensity_reference, standardize=True, P=P)
     info["preprocess"] = prep.info
     info["warnings"] += prep.info.get("warnings", [])
     image = prep.image
     sp_xyz = tuple(model.spacing_zyx[::-1])
-    if not np.allclose(image.GetSpacing(), sp_xyz, rtol=0.01):
+    if not np.allclose(image.GetSpacing(), sp_xyz, rtol=float(P["training_grid"]["inference_rtol"])):
         image = resample(image, sp_xyz, default_value=air)
     arr = sitk.GetArrayFromImage(image)
-    box = head_bbox(arr, model.spacing_zyx) if roi else tuple(slice(0, s) for s in arr.shape)
+    box = head_bbox(arr, model.spacing_zyx, P) if roi else tuple(slice(0, s) for s in arr.shape)
     sub = _normalise(arr[box], model)
     tf = model.transpose_forward
     data = np.ascontiguousarray(sub.transpose(tf))[None]
@@ -147,9 +169,9 @@ def segment(img: sitk.Image, model, roi: bool = True, log=print) -> SegResult:
     try:
         patch0 = int(model.predictor.configuration_manager.patch_size[0])
     except AttributeError:
-        patch0 = 128
+        patch0 = int(P["prediction_slabs"]["patch_fallback_voxels"])
     idx = predict_index(lambda part: model.predictor.predict_logits_from_preprocessed_data(
-        torch.from_numpy(part)), data, patch0, logits_budget_voxels(n_classes), log=log)
+        torch.from_numpy(part)), data, patch0, logits_budget_voxels(n_classes, P=P), log=log, P=P)
     inv = np.argsort(tf)
     idx = idx.transpose(inv)
     full = np.zeros(arr.shape, dtype=np.uint8)
@@ -205,7 +227,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         # its age would be dropped: a study ID that is not the volume's own stops here (S-3)
         raise ValueError("the anonymiser's sidecar next to the input belongs to another study than "
                          f"{sid.study_id}: run the volume under its own study ID")
-    res = segment(img, model, roi=roi, log=log)
+    res = segment(img, model, roi=roi, log=log, P=P)
     lbl = res.labels
     held: list[str] = []                          # lines that name teeth or sides: shown once nothing blocks
 
@@ -213,7 +235,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
         held.append(" ".join(str(x) for x in a))
 
     if postprocess:
-        lbl, rep = postprocess_labels(lbl, res.image, log=hold)
+        lbl, rep = postprocess_labels(lbl, res.image, log=hold, P=P)
         res.info["postprocess"] = rep
     age_doc = DA.read_record(input_path)
     doctor = age_doc["age"] if age_doc is not None and DA.holds_for(age_doc, input_sha, sid.study_id) else None
@@ -268,7 +290,7 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
                             and DQ.segment_of(int(v) - L.PULP_OFFSET) not in withheld]
         if withheld:
             res.info["numbering_not_assessed"] = sorted(withheld)       # quadrants in words (qa.dentition)
-    res.info["qa"] = {"dentition": dent, "orientation": ori}
+    res.info["qa"] = {"dentition": dent, "orientation": ori, "checks_not_run": list(PV.QA_NOT_RUN)}
     res.info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered" if blocked else "fdi"
     write_image(res.image, out / f"{case_id}_image.nii.gz")
     write_image(lbl, out / f"{case_id}_labels.nii.gz")
@@ -286,7 +308,8 @@ def run_segmentation(input_path, model, out_dir, case_id: str | None = None, roi
                    "labels_sha256": PV.image_digest(lbl)},
         "configs": config_digests(P, config)}
     doc = {"schema_version": PV.SCHEMA["segmentation"], "study_id": sid.study_id,
-           "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, **res.info}
+           "patient_pseudo_id": sid.patient_pseudo_id, "case_id": sid.case_id, "validation": dict(PV.VALIDATION),
+           **res.info}
     write_json(out / f"{case_id}_segmentation.json", doc)
     if meta is not None:
         write_json(volmeta.sidecar_path(out / f"{case_id}_image.nii.gz"), meta)
@@ -356,9 +379,15 @@ def withdraw_numbers(labels_path, dentition: dict | None, orientation: dict, log
         if not labels_path.is_file():
             info["labels_not_found_at_withdrawal"] = True     # nothing to rewrite there: predict's own files only
     if dentition is not None:
-        info["qa"] = {"dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
+        # the rest of the record's qa stays - the checks not run included (review of stage 4 of the audit, M1)
+        info["qa"] = {**(info.get("qa") or {}),
+                      "dentition": DQ.without_sides(dentition) if unsided else dentition, "orientation": orientation}
+    info.setdefault("qa", {}).setdefault("checks_not_run", list(PV.QA_NOT_RUN))
+    info.setdefault("validation", dict(PV.VALIDATION))          # a record of an earlier version gains the state
     info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered"
     info.pop("superseded_by", None)             # a withdrawn map supersedes nothing, and is superseded by nothing
+    info.pop("superseded_by_event", None)
+    info.pop("superseded_by_sha256", None)
     info["numbers_withdrawn"] = {"analyze": "the analysis blocked what predict's checks had cleared",
                                  "migrate": "the age the migration wrote (unverified, unreadable or a minor's) "
                                             "blocked what predict's checks had cleared"}.get(
@@ -401,7 +430,8 @@ def _unnumbered_record(old: dict, unsided: bool) -> tuple[list[int], dict]:
     """``present`` and ``volumes_mm3`` of predict's own map as its unnumbered variant gives them, from predict's
     record - for a map edited after predict (the doctor's, kept) or not there under predict's name (review m8)."""
     lut = L.UNSIDED_LUT if unsided else L.UNNUMBERED_LUT
-    values = [v for v in (old.get("present") or []) if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 256]
+    values = [v for v in (old.get("present") or [])
+              if isinstance(v, int) and not isinstance(v, bool) and 0 < v < 256]  # numeric: a uint8 map's values
     present = sorted({int(lut[v]) for v in values} - {0})
     by_name = {L.label_name(v): v for v in range(1, 256)}
     volumes: dict = {}
@@ -440,9 +470,11 @@ def _numbered_record(seg_path) -> bool:
     return isinstance(doc, dict) and (doc.get("mask_variant") == "fdi" or doc.get("labels_edited_after_predict") is True)
 
 
-def mark_superseded(labels_path, by: str) -> bool:
-    """The scan's numbering replaced the numbers of predict's map: its segmentation.json says so, and
-    ``dentalct meshes`` takes the renumbered map instead."""
+def mark_superseded(labels_path, by: str, event_id: str | None = None, sha256: str | None = None) -> bool:
+    """The scan's numbering replaced the numbers of predict's map: its segmentation.json says so - the renumbered
+    map's name, the event of the renumbering (the latest, when a renumbered map was renumbered again) and the
+    renumbered map's digest, by which an analysis knows that map wherever it lies (second recheck of stages 2-3, S-1,
+    m-4) - and ``dentalct meshes`` takes the renumbered map instead."""
     from .ids import strip_volume_name
     from .io import read_json, strip_volume_ext
 
@@ -452,6 +484,42 @@ def mark_superseded(labels_path, by: str) -> bool:
         return False
     info = read_json(seg_path)
     info["superseded_by"] = by
+    for key, value in (("superseded_by_event", event_id), ("superseded_by_sha256", sha256)):
+        if value:
+            info[key] = value
+        else:
+            info.pop(key, None)
+    write_json(seg_path, info)
+    return True
+
+
+def unmark_superseded(seg_path, events: set, removed_map: Path | None) -> bool:
+    """A renumbering's map was removed (an analysis that keeps other numbers - review of stages 2-3, recheck N2):
+    predict's record no longer points to it, so that ``dentalct meshes`` takes predict's map again.  The mark goes
+    when it names one of those renumbering ``events`` (the removed journal's, every earlier one it holds, those its
+    fusion files named), or - a mark an earlier version wrote, without its event or its folder - when it names that
+    map in predict's own folder: a map of that name removed elsewhere may be another renumbering's (second recheck of
+    stages 2-3, m-3)."""
+    from .io import read_json
+
+    if seg_path is None or not Path(seg_path).is_file():
+        return False
+    seg_path = Path(seg_path)
+    try:
+        info = read_json(seg_path)
+    except (ValueError, OSError, RecursionError):
+        return False
+    if not isinstance(info, dict) or not info.get("superseded_by"):
+        return False
+    marked = info.get("superseded_by_event")
+    if marked:
+        if marked not in events:
+            return False
+    elif removed_map is None or info["superseded_by"] != removed_map.name or \
+            removed_map.parent.resolve() != seg_path.parent.resolve():
+        return False
+    for key in ("superseded_by", "superseded_by_event", "superseded_by_sha256"):
+        info.pop(key, None)
     write_json(seg_path, info)
     return True
 
@@ -486,9 +554,13 @@ def _unnumbered_image(lbl: sitk.Image, unsided: bool = False) -> sitk.Image:
 
 def _without_numbers(info: dict) -> dict:
     """The record of ``segment`` and post-processing under rule 3.6: every field that names a tooth goes (the
-    classes found, the per-tooth details of post-processing); the canal split stays."""
+    classes found, the per-tooth details of post-processing); the canal split stays, and so does the reason a pending
+    cut-off gives for canal it removed - it names no tooth (recheck of stage 6, N5)."""
     out = {k: v for k, v in info.items() if k not in ("present", "postprocess", "teeth", "pulp", "volumes_mm3")}
     if "postprocess" in info:
-        out["postprocess"] = {"canal": (info["postprocess"] or {}).get("canal"),
-                              "per_tooth_details": "withheld under rule 3.6 (they name teeth)"}
+        pp = info["postprocess"] or {}
+        out["postprocess"] = {"canal": pp.get("canal"), "per_tooth_details": "withheld under rule 3.6 (they name teeth)"}
+        pending = (pp.get("components") or {}).get("params_pending")
+        if pending:
+            out["postprocess"]["components"] = {"params_pending": list(pending)}
     return out

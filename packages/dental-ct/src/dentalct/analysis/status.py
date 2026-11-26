@@ -95,7 +95,7 @@ def set_verdict(obj: dict, key: str, P: Params, names: tuple | list, value) -> b
 
 
 def distance(obj: dict, key: str, value_mm: float | None, res: Resolution, contact: bool = False,
-             nd: int = 2) -> float | None:
+             nd: int = 2) -> float | None:  # numeric: decimals
     """A smallest distance or thickness: the value (rounded to ``nd`` decimals as in v0), or not determined
     below the resolution limit.  For a distance to a structure (``contact=True``) below the limit the entry
     also gets ``suspicion: possible_contact`` - never a measured contact."""
@@ -148,8 +148,9 @@ def _collect(result: dict, field: str) -> list[dict]:
     for path, node, where in _located(result):
         if path and path[-1] in (NA, LIM, "verdicts"):
             continue
+        head = ".".join(str(p) for p in path[:2])  # numeric: the first two parts of a path name the place (format)
         for key, reasons in (node.get(field) or {}).items():
-            out.append({"path": ".".join(str(p) for p in path), "where": where or ".".join(str(p) for p in path[:2]),
+            out.append({"path": ".".join(str(p) for p in path), "where": where or head,
                         "key": key, "reasons": list(reasons)})
     return out
 

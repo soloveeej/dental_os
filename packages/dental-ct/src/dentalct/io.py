@@ -70,20 +70,25 @@ def find_dicom_series(folder: str | os.PathLike, recursive: bool = True) -> list
     return found
 
 
-def _is_volume_series(s: DicomSeries) -> bool:
-    """3D volumes: many slices, or one multi-frame file.  Skips scouts, panoramas, reports."""
+def _is_volume_series(s: DicomSeries, P=None) -> bool:
+    """3D volumes: many slices, or one multi-frame file (``dicom_volume_series``).  Skips scouts, panoramas,
+    reports."""
+    from .params import load_params
+
+    P = P or load_params()
+    n = int(P["dicom_volume_series"]["min_slices_or_frames"])
     hdr = s.first_header
     if hdr is None:
-        return s.n_files > 20
+        return s.n_files > n
     frames = int(getattr(hdr, "NumberOfFrames", 1) or 1)
     modality = str(getattr(hdr, "Modality", "")).upper()
     if modality in ("SR", "PR", "KO", "DOC", "OT") and frames <= 1:
         return False
-    return s.n_files >= 20 or frames >= 20
+    return s.n_files >= n or frames >= n
 
 
-def pick_volume_series(series: list[DicomSeries]) -> DicomSeries:
-    vols = [s for s in series if _is_volume_series(s)]
+def pick_volume_series(series: list[DicomSeries], P=None) -> DicomSeries:
+    vols = [s for s in series if _is_volume_series(s, P)]
     if not vols:
         raise ValueError("no 3D volume series found (only single images, scouts or reports)")
     def size(s):
@@ -102,7 +107,7 @@ def read_dicom_volume(series: DicomSeries) -> sitk.Image:
         reader.MetaDataDictionaryArrayUpdateOff()
         reader.LoadPrivateTagsOff()
         img = reader.Execute()
-    if img.GetDimension() != 3:
+    if img.GetDimension() != 3:  # numeric: three dimensions
         raise ValueError(f"expected a 3D volume, got {img.GetDimension()}D")
     return img
 
@@ -219,8 +224,8 @@ def index_to_world_matrix(img: sitk.Image) -> np.ndarray:
     D = np.array(img.GetDirection(), dtype=float).reshape(3, 3)
     S = np.diag(img.GetSpacing())
     M = np.eye(4)
-    M[:3, :3] = D @ S
-    M[:3, 3] = img.GetOrigin()
+    M[:3, :3] = D @ S  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
+    M[:3, 3] = img.GetOrigin()  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
     return M
 
 
@@ -229,13 +234,13 @@ def zyx_to_world(img: sitk.Image, zyx: np.ndarray) -> np.ndarray:
     zyx = np.asarray(zyx, dtype=float).reshape(-1, 3)
     ijk = zyx[:, ::-1]
     M = index_to_world_matrix(img)
-    return ijk @ M[:3, :3].T + M[:3, 3]
+    return ijk @ M[:3, :3].T + M[:3, 3]  # numeric: the 3x3 block and the translation of a 4x4 transform (definition)
 
 
 def world_to_zyx(img: sitk.Image, pts: np.ndarray) -> np.ndarray:
     pts = np.asarray(pts, dtype=float).reshape(-1, 3)
     M = index_to_world_matrix(img)
-    ijk = (pts - M[:3, 3]) @ np.linalg.inv(M[:3, :3]).T
+    ijk = (pts - M[:3, 3]) @ np.linalg.inv(M[:3, :3]).T  # numeric: 4x4 transform
     return ijk[:, ::-1]
 
 
@@ -258,11 +263,11 @@ def save_stl(path, V: np.ndarray, F: np.ndarray, header: str = "dentalct SPACE=L
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     norm = np.linalg.norm(n, axis=1, keepdims=True)
     n = np.divide(n, norm, out=np.zeros_like(n), where=norm > 0)
-    rec = np.zeros(len(F), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("attr", "<u2")])
+    rec = np.zeros(len(F), dtype=[("n", "<f4", 3), ("v", "<f4", (3, 3)), ("attr", "<u2")])  # numeric: STL format
     rec["n"] = n
     rec["v"] = tri
     with open(p, "wb") as fh:
-        fh.write(header.encode("ascii", "ignore")[:80].ljust(80, b" "))
+        fh.write(header.encode("ascii", "ignore")[:80].ljust(80, b" "))  # numeric: an STL header is 80 bytes (format)
         fh.write(np.uint32(len(F)).tobytes())
         fh.write(rec.tobytes())
 
@@ -275,12 +280,12 @@ def load_mesh(path):
     return np.asarray(m.vertices, dtype=float), np.asarray(m.faces, dtype=np.int64)
 
 
-def json_text(obj, indent: int = 2) -> str:
+def json_text(obj, indent: int = 2) -> str:  # numeric: JSON indentation
     """The text ``write_json`` writes."""
     return json.dumps(obj, indent=indent, ensure_ascii=False, default=_json_default)
 
 
-def write_json(path, obj, indent: int = 2) -> None:
+def write_json(path, obj, indent: int = 2) -> None:  # numeric: JSON indentation
     """Write JSON atomically: a failure half-way leaves the previous file (or none), never a cut-off one."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)

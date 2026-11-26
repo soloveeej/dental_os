@@ -1,0 +1,2 @@
+# system python3 (torch, nnU-Net; its pytest11 entry points: anyio, platformdirs), PYTEST_DISABLE_PLUGIN_AUTOLOAD=1, -o addopts= -m 'not slow': tests/test_labels.py tests/test_schemas.py tests/test_pod_script.py
+102 passed in 33.22s

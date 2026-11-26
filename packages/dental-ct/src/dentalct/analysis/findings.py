@@ -19,10 +19,8 @@ from .context import Case
 from .status import POSSIBLE_CONTACT, distance, set_limited, set_na
 
 STRUCT26 = np.ones((3, 3, 3), dtype=bool)
-# numerical discretisation (not clinical parameters)
-RING_ITER = 2                   # voxels of the ring around a restoration that finds the tooth under it
-CORE_EROSION = 2                # voxels peeled off a tooth before looking for a root filling
-BOX_PAD_MM = 1.0
+# the ring around a restoration, the core of a root, the boxes' pad: restoration_detection in configs/thresholds.yaml
+# (dental-ct audit of 17.11.2026, P1-11)
 
 
 def flag(code: str, text: str, severity: str = "note", fdi: int | None = None, **data) -> dict:
@@ -37,12 +35,14 @@ def flag(code: str, text: str, severity: str = "note", fdi: int | None = None, *
 def restorations(case: Case, teeth: dict[int, dict]) -> dict:
     """Crowns, bridges and implants, each assigned to the tooth (or site) it sits on."""
     rule = case.P["restoration_rule"]
+    P = case.P
+    det = P["restoration_detection"]
     out = {"crowns": [], "bridges": [], "implants": []}
     lbl = case.lbl
     for v, key in ((L.CROWN, "crowns"), (L.BRIDGE, "bridges"), (L.IMPLANT, "implants")):
         if v not in case.present:
             continue
-        box = case.bbox(v, pad_mm=BOX_PAD_MM)
+        box = case.bbox(v, pad_mm=det["box_pad_mm"])
         sub = lbl[box]
         lab, n = ndimage.label(sub == v, structure=STRUCT26)
         off = np.array([s.start for s in box])
@@ -51,7 +51,7 @@ def restorations(case: Case, teeth: dict[int, dict]) -> dict:
             vol = float(comp.sum() * case.voxel_mm3)
             if vol < rule["min_mm3"]:
                 continue
-            ring = ndimage.binary_dilation(comp, STRUCT26, iterations=RING_ITER) & ~comp
+            ring = ndimage.binary_dilation(comp, STRUCT26, iterations=det["ring_iterations"]) & ~comp
             neigh = sub[ring]
             teeth_n = neigh[np.isin(neigh, L.PERMANENT_FDI + L.DECIDUOUS_FDI)]
             counts = np.bincount(teeth_n, minlength=1) if teeth_n.size else np.zeros(1)
@@ -72,7 +72,7 @@ def restorations(case: Case, teeth: dict[int, dict]) -> dict:
                 h = (pts - c0) @ ax
                 item["length_mm"] = round(float(h.max() - h.min()), 1)
                 area = len(pts) * case.voxel_mm3 / max(item["length_mm"], 1e-3)
-                item["diameter_mm"] = round(float(2 * np.sqrt(area / np.pi)), 1)
+                item["diameter_mm"] = round(float(2 * np.sqrt(area / np.pi)), 1)  # numeric: a diameter from an area
             out[key].append(item)
     return out
 
@@ -107,9 +107,10 @@ def root_filling(case: Case, t: dict) -> dict | None:
     rule = case.P["root_filling_rule"]
     thr = max(case.grey.get("tooth_p95", rule["grey_min"]) + rule["grey_above_tooth_p95"], rule["grey_min"])
     fdi = t["fdi"]
-    box = case.bbox(fdi, pad_mm=0.5)  # numeric
+    box = case.bbox(fdi, pad_mm=0.5)  # numeric: a margin - the box holds the whole tooth for any pad from 0 on
     m = case.lbl[box] == fdi
-    core = ndimage.binary_erosion(m, iterations=CORE_EROSION)
+    P = case.P
+    core = ndimage.binary_erosion(m, iterations=P["restoration_detection"]["core_erosion_voxels"])
     if not core.any():
         return None
     hu = case.hu[box]
@@ -157,7 +158,7 @@ def pulp_info(case: Case, t: dict, research: bool = False) -> dict:
     if research:
         out["detected"] = found
     if found and t.get("apex") is not None and t.get("axis") is not None:
-        box = case.bbox(fdi, pad_mm=0.5)  # numeric
+        box = case.bbox(fdi, pad_mm=0.5)  # numeric: a margin - the tooth's box holds its pulp for any pad from 0 on
         if box is not None:
             m = case.raw_lbl[box] == L.PULP_OFFSET + fdi
             if m.any():
@@ -175,7 +176,7 @@ def periapical_lucency(case: Case, t: dict) -> dict | None:
     apex = np.array(t["apex"])
     g = case.grey
     soft = g.get("soft", 0.0)
-    pad = r_out[1] + 1.0  # numeric
+    pad = r_out[1] + 1.0  # numeric: a margin - the box holds the shell for any margin from 0 on
     zyx = case.to_index(apex[None])[0]
     rad = np.ceil(pad / case.spacing_zyx).astype(int)
     lo = np.maximum(np.floor(zyx).astype(int) - rad, 0)
@@ -193,7 +194,7 @@ def periapical_lucency(case: Case, t: dict) -> dict | None:
         return None
     inner = (d <= r_in) & ~np.isin(lab, L.PERMANENT_FDI + L.DECIDUOUS_FDI)
     shell = (d >= r_out[0]) & (d <= r_out[1]) & np.isin(lab, L.JAWBONES)
-    if inner.sum() < 10 or shell.sum() < 30:  # numeric: fewest voxels
+    if inner.sum() < rule["min_inner_voxels"] or shell.sum() < rule["min_shell_voxels"]:
         return None
     hin, hb = float(np.mean(hu[inner])), float(np.median(hu[shell]))
     if hb - soft < rule["min_bone_soft_grey"]:
@@ -265,6 +266,38 @@ def collect_flags(result: dict) -> list[dict]:
         flags.append(flag("black_triangle", "Ризик «чорного трикутника»: "
                           + ", ".join(f"{p['pair'][0]}/{p['pair'][1]} ({uk(p['contact_to_crest_mm'])} мм)"
                                       for p in high), "note", pairs=[p["pair"] for p in high]))
+    checks = (result.get("qa") or {}).get("numbering_checks") or []
+    if checks:
+        from ..postprocess import numbering_check_text
+
+        flags.append(flag("numbering_check", "Перевірка нумерації: " + "; ".join(numbering_check_text(c, "uk")
+                                                                               for c in checks)
+                          + " — номери може бути переплутано або зображення віддзеркалено; перевірити (ці зуби — "
+                          "«обмежено»)", "attention", checks=checks))
+    # a structure the segmentation did not find: the distances of its side's teeth are not assessed (P1-05, H01) -
+    # one flag per structure and side, so that no relation in the report reads as "no proximity"
+    missing: dict[str, list[int]] = {}
+    sc = result.get("structures", {}).get("sinus_canal", {})
+    er = result.get("structures", {}).get("eruption", {})
+    for f, r in [*sc.items(), *((f, e["canal"]) for f, e in er.items() if e.get("canal"))]:
+        for why in (r.get("not_assessed") or {}).get("relation", []):
+            if why.startswith("not_found:"):
+                missing.setdefault(why.split(":", 1)[1], []).append(int(f))
+    sites: dict[str, list[int]] = {}       # implant sites too (review of stages 2-3 of the audit, S5)
+    for e in result.get("structures", {}).get("implant_sites") or []:
+        for key in ("crest_to_canal_mm", "crest_to_sinus_floor_mm"):
+            for why in (e.get("not_assessed") or {}).get(key, []):
+                if why.startswith("not_found:"):
+                    sites.setdefault(why.split(":", 1)[1], []).append(int(e["fdi"]))
+    names = {"canal_right": "канал нижньої щелепи справа", "canal_left": "канал нижньої щелепи зліва",
+             "sinus_right": "пазуху справа", "sinus_left": "пазуху зліва"}
+    for what in sorted(set(missing) | set(sites)):
+        fdis, at = sorted(set(missing.get(what, []))), sorted(set(sites.get(what, [])))
+        parts = (["коренів " + ", ".join(str(x) for x in fdis)] if fdis else []) + \
+            (["ділянок імплантації " + ", ".join(str(x) for x in at)] if at else [])
+        flags.append(flag("structure_not_found", f"{names.get(what, what)} не знайдено в сегментації — відстань "
+                          + " і ".join(parts) + " до неї не оцінено; перевірити на зрізах",
+                          "attention", structure=what, teeth=fdis, sites=at))
     for f, r in result.get("structures", {}).get("sinus_canal", {}).items():
         what = "пазухою" if r["structure"] == "sinus" else "каналом нижньощелепного нерва"
         if r.get("suspicion") == POSSIBLE_CONTACT:
@@ -299,7 +332,7 @@ def collect_flags(result: dict) -> list[dict]:
     if aw and aw.get("small_mcsa"):
         flags.append(flag("airway", f"Найменша площа перерізу глотки {aw['min_area_mm2']:.0f} мм² "
                           "(залежить від положення голови й фази дихання)", "note"))
-    order = {"attention": 0, "note": 1, "experimental": 2}
+    order = {"attention": 0, "note": 1, "experimental": 2}  # numeric: the severities' order
     flags.sort(key=lambda x: (order.get(x["severity"], 3), x.get("fdi", 0)))
     return flags
 

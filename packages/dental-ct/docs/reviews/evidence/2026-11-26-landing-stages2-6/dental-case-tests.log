@@ -1,0 +1,15 @@
+packages/dental-case/tests/test_adapters.py rc=0 1s :: 72 passed in 0.66s
+packages/dental-case/tests/test_build.py rc=0 2s :: 18 passed in 0.93s
+packages/dental-case/tests/test_capabilities.py rc=0 0s :: 22 passed in 0.49s
+packages/dental-case/tests/test_case.py rc=0 1s :: 21 passed in 0.55s
+packages/dental-case/tests/test_combinations.py rc=0 375s :: 2 passed in 374.60s (0:06:14)
+packages/dental-case/tests/test_declare.py rc=0 2s :: 21 passed in 1.11s
+packages/dental-case/tests/test_intake.py rc=0 1s :: 28 passed in 1.29s
+packages/dental-case/tests/test_orchestrate.py rc=0 71s :: 37 passed in 69.89s (0:01:09)
+packages/dental-case/tests/test_package.py rc=0 0s :: 5 passed in 0.14s
+packages/dental-case/tests/test_page.py rc=0 2s :: 6 passed in 1.60s
+packages/dental-case/tests/test_privacy.py rc=0 1s :: 4 passed in 0.95s
+packages/dental-case/tests/test_profiles.py rc=0 1s :: 9 passed in 0.59s
+packages/dental-case/tests/test_roles.py rc=0 1s :: 5 passed in 0.84s
+packages/dental-case/tests/test_vocab_schema.py rc=0 1s :: 2 passed in 0.01s
+DONE 2026-11-26T04:28:38Z

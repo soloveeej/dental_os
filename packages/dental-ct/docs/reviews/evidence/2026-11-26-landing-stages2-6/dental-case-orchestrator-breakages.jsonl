@@ -1,0 +1,3 @@
+{"id": "O0 control", "result": "not caught", "summary": "2 passed in 38.41s"}
+{"id": "O1 a text orientation read as a record again", "result": "caught", "summary": "1 failed in 0.12s"}
+{"id": "O2 the planner files' qa taken for the verdict", "result": "caught", "summary": "1 failed in 0.09s"}

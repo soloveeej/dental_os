@@ -1,0 +1,32 @@
+tests/test_age_rules.py rc=0 2086s maxrss_mb=1149 :: 80 passed in 145.00s (0:02:25)
+tests/test_age_rules_11_11.py rc=0 206s maxrss_mb=1206 :: 32 passed in 205.28s (0:03:25)
+tests/test_age_rules_12_11.py rc=0 2179s maxrss_mb=1175 :: 7 passed in 150.99s (0:02:30)
+tests/test_analysis.py rc=0 2123s maxrss_mb=3367 :: 9 passed in 117.46s (0:01:57)
+tests/test_anchor.py rc=0 19s maxrss_mb=444 :: 21 passed in 18.25s
+tests/test_anonymize.py rc=0 36s maxrss_mb=3404 :: 61 passed in 35.49s
+tests/test_audit_17_11.py rc=0 1989s maxrss_mb=4515 :: 32 passed in 504.96s (0:08:24)
+tests/test_audit_17_11_outputs.py rc=0 2227s maxrss_mb=3740 :: 11 passed in 108.30s (0:01:48)
+tests/test_audit_17_11_verdicts.py rc=0 3s maxrss_mb=149 :: 6 passed in 3.09s
+tests/test_data_transfer_texts.py rc=0 7s maxrss_mb=54 :: 237 passed, 2 skipped in 6.77s
+tests/test_datasets.py rc=0 27s maxrss_mb=433 :: 16 passed in 25.94s
+tests/test_deface.py rc=0 35s maxrss_mb=1140 :: 43 passed in 34.35s
+tests/test_dentition.py rc=0 230s maxrss_mb=1395 :: 41 passed in 229.99s (0:03:49)
+tests/test_fetch.py rc=0 17s maxrss_mb=98 :: 30 passed in 16.43s
+tests/test_fusion.py rc=0 75s maxrss_mb=3373 :: 3 passed in 73.82s (0:01:13)
+tests/test_labels.py rc=0 0s maxrss_mb=44 :: 31 passed in 0.08s
+tests/test_metamorphic.py rc=0 69s maxrss_mb=3373 :: 6 passed in 68.70s (0:01:08)
+tests/test_nnunet_axes.py rc=0 1s maxrss_mb=45 :: 13 passed in 0.07s
+tests/test_nnunet_smoke.py rc=5 0s maxrss_mb=44 :: 1 deselected in 0.01s
+tests/test_numbers_registered.py rc=0 2s maxrss_mb=164 :: 3 passed in 1.04s
+tests/test_orientation.py rc=0 61s maxrss_mb=1140 :: 25 passed in 60.59s (0:01:00)
+tests/test_packaging.py rc=0 0s maxrss_mb=45 :: 3 passed in 0.10s
+tests/test_pod_script.py rc=0 16s maxrss_mb=46 :: 66 passed in 15.48s
+tests/test_postprocess.py rc=0 76s maxrss_mb=3374 :: 5 passed in 74.85s (0:01:14)
+tests/test_predict_slabs.py rc=5 0s maxrss_mb=44 :: 1 skipped in 0.01s
+tests/test_preprocess.py rc=0 27s maxrss_mb=3406 :: 3 passed in 26.73s
+tests/test_report.py rc=0 45s maxrss_mb=3374 :: 1 passed in 43.71s
+tests/test_runpod_script.py rc=0 0s maxrss_mb=44 :: 4 passed in 0.12s
+tests/test_schemas.py rc=0 7s maxrss_mb=49 :: 2 passed in 6.52s
+tests/test_traceability.py rc=0 1s maxrss_mb=54 :: 1 passed in 0.27s
+tests/test_v0_fixes.py rc=0 306s maxrss_mb=3455 :: 111 passed in 305.42s (0:05:05)
+DONE 2026-11-25T08:55:48Z

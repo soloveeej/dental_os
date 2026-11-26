@@ -1,0 +1,14 @@
+tests/test_audit_17_11_recheck.py rc=1 646s maxrss_mb=3391 :: 1 failed, 10 passed in 297.81s (0:04:57)
+tests/test_audit_17_11.py rc=1 2819s maxrss_mb=4592 :: 1 failed, 31 passed in 511.47s (0:08:31)
+tests/test_audit_17_11_recheck.py rc=0 2864s maxrss_mb=3761 :: 11 passed in 359.28s (0:05:59)
+DONE 2026-11-25T15:09:55Z
+tests/test_fusion.py rc=0 619s maxrss_mb=3372 :: 3 passed in 91.24s (0:01:31)
+tests/test_audit_17_11.py rc=0 1067s maxrss_mb=4595 :: 32 passed in 540.90s (0:09:00)
+DONE 2026-11-25T15:20:57Z
+tests/test_report.py rc=0 901s maxrss_mb=3375 :: 1 passed in 50.90s
+tests/test_dentition.py rc=0 500s maxrss_mb=1349 :: 41 passed in 233.54s (0:03:53)
+tests/test_age_rules.py rc=0 419s maxrss_mb=1178 :: 80 passed in 152.05s (0:02:32)
+tests/test_age_rules_12_11.py rc=0 266s maxrss_mb=1181 :: 7 passed in 158.96s (0:02:38)
+tests/test_orientation.py rc=0 280s maxrss_mb=1140 :: 25 passed in 66.20s (0:01:06)
+tests/test_labels.py rc=0 100s maxrss_mb=45 :: 31 passed in 0.04s
+DONE 2026-11-25T15:53:01Z

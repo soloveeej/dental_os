@@ -1,0 +1,6 @@
+{"id": "K0", "result": "SURVIVED", "summary": "2 passed in 2.09s"}
+{"id": "Z0", "result": "killed", "summary": "1 failed, 1 passed in 0.94s"}
+{"id": "Z1", "result": "killed", "summary": "1 failed, 1 passed in 0.88s"}
+{"id": "Z2", "result": "killed", "summary": "1 failed, 1 passed in 0.82s"}
+{"id": "Z3", "result": "killed", "summary": "1 failed in 0.84s"}
+{"id": "Z4", "result": "killed", "summary": "1 failed in 0.86s"}

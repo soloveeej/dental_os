@@ -50,7 +50,10 @@ BLOCKING_AGE_STATUSES = ("unreadable", "unverified")
 # not a sidecar's status (never written into one): a clinic study whose anonymiser's sidecar is not next to it -
 # nothing shows whether its header had an age, so it blocks as unverified does (recheck N2)
 NO_SIDECAR = "no_sidecar"
-ADULT_YEARS = 18                       # PS3.15 option as R-ANON-01 states it: months below 18 years
+# the AS form of R-ANON-01 (the PS3.15 option it states): an age in months below 18 years - a format of the
+# requirement, not the dentition rule's adult age, which is dentition_adult_age_years of configs/thresholds.yaml (the
+# warnings about a minor's age read that one: dental-ct audit of 17.11.2026, P3-05)
+ADULT_YEARS = 18
 AGE = re.compile(r"^(\d{3})([DWMY])$")
 # what exports write besides the AS form: 17Y, 17 Y, 0017Y, 15 years, 17yrs, 1.5Y, 17
 LOOSE_AGE = re.compile(r"^(\d{1,4}(?:[.,]\d+)?)\s*(Y|YRS?|YEARS?|M|MOS?|MONTHS?|W|WKS?|WEEKS?|D|DAYS?)?\.?$")
@@ -170,7 +173,7 @@ def age_string(birth_date: str, study_date: str) -> str:
     years = s.year - b.year - ((s.month, s.day) < (b.month, b.day))
     if years >= ADULT_YEARS:
         return f"{years:03d}Y"
-    months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)
+    months = (s.year - b.year) * 12 + (s.month - b.month) - (s.day < b.day)  # numeric: months per year (unit)
     return f"{months:03d}M"
 
 
@@ -181,13 +184,15 @@ def _loose(text) -> tuple[float, str] | None:
 
 
 def header_age(text, unitless_years: bool = False, max_years: float | None = None,
-               adult_years: float = ADULT_YEARS) -> tuple[str, list[str], str]:
+               adult_years: float | None = None) -> tuple[str, list[str], str]:
     """The header's PatientAge as an AS string, read leniently (m5): ``17Y``, ``17 Y``, ``0017Y``, ``15 years``,
     ``17yrs`` -> ``017Y``; a fraction of a year under 18 in months (``1.5Y`` -> ``018M``).  Returns ``(age,
     warnings, state)``, state ``absent`` (no PatientAge), ``ok``, ``unreadable`` (text that reads as no age, or an age
     over ``max_years``) or, for a number without a unit (the user's decision of 08.11.2026): ``unitless_minor`` under
     ``adult_years`` - a minor's age whatever its unit, kept in whole years - and ``unitless`` from it on (34 may be
     months: unreadable); ``unitless_years`` (a device profile verified for it) reads it as years (``device_rule``)."""
+    if adult_years is None:                         # the dentition rule's adult age (configs/thresholds.yaml)
+        adult_years = age_limits()[1]
     if not str(text or "").strip():
         return "", [], "absent"
     lo = _loose(text)
@@ -202,8 +207,8 @@ def header_age(text, unitless_years: bool = False, max_years: float | None = Non
         age, warnings, state = header_age(f"{lo[0]:g}Y", max_years=max_years, adult_years=adult_years)
         return age, ([AGE_DEVICE_RULE] if state == "ok" else warnings), ("device_rule" if state == "ok" else state)
     if unit == "Y" and n < ADULT_YEARS and not n.is_integer():
-        unit, n = "M", n * 12                       # below 18 the months are what the profile keeps
-    if int(n) > 999:
+        unit, n = "M", n * 12                       # below 18 the months are what the profile keeps  # numeric: unit
+    if int(n) > 999:  # numeric: the AS form has three digits
         return "", [AGE_UNREADABLE], "unreadable"
     age = f"{int(n):03d}{unit}"
     if max_years is not None and age_years(age) > max_years:
@@ -214,7 +219,7 @@ def header_age(text, unitless_years: bool = False, max_years: float | None = Non
 def _unitless_sides(n: float, adult: float, max_years: float) -> set[bool]:
     """Which sides of the adult age (True = a minor) a number without a unit may stand for: ``n`` years and ``n``
     months, each if it is plausible; both sides when neither is (then nothing contradicts the dates)."""
-    sides = {r < adult for r in (n, n / 12) if r <= max_years}
+    sides = {r < adult for r in (n, n / 12) if r <= max_years}  # numeric: months per year (unit)
     return sides or {True, False}
 
 
@@ -232,7 +237,7 @@ def age_years(age: str | None) -> float | None:
     if not m:
         return None
     n, unit = int(m.group(1)), m.group(2)
-    return {"Y": float(n), "M": n / 12.0, "W": n * 7 / 365.25, "D": n / 365.25}[unit]
+    return {"Y": float(n), "M": n / 12.0, "W": n * 7 / 365.25, "D": n / 365.25}[unit]  # numeric: units of time
 
 
 def sex_code(sex: str) -> str:
@@ -291,7 +296,7 @@ def characteristics(hdr, study_date: str, params=None, unitless_years: bool = Fa
         return out("", None, "unreadable", warnings + [AGE_NEEDS_BIRTH_DATE])
     if h_state in ("ok", "device_rule", "unitless_minor"):
         warnings += h_warn
-        if h_age.endswith("Y") and age_years(h_age) < ADULT_YEARS:
+        if h_age.endswith("Y") and age_years(h_age) < adult:
             warnings.append(MINOR_IN_YEARS)
         source = "header_patient_age_device_rule" if h_state == "device_rule" else "header_patient_age"
         return out(h_age, source, "known", warnings)

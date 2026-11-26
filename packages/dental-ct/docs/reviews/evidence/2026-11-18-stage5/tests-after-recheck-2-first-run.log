@@ -1,0 +1,23 @@
+............................................................F........... [ 80%]
+F.................                                                       [100%]
+=================================== FAILURES ===================================
+____________ test_a_self_test_without_a_summary_line_stops_the_run _____________
+tests/test_pod_script.py:452: in test_a_self_test_without_a_summary_line_stops_the_run
+    assert "selftest.txt" in z.namelist() and "run.log" in z.namelist()
+E   AssertionError: assert ('selftest.txt' in ['selftest.txt'] and 'run.log' in ['selftest.txt'])
+E    +  where ['selftest.txt'] = namelist()
+E    +    where namelist = <zipfile.ZipFile filename='/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/tmp_s5fix/test_a_self_test_without_a_sum0/ws/results_ct_tf3_personal_20261125_1215_FAILED.zip' mode='r'>.namelist
+E    +  and   ['selftest.txt'] = namelist()
+E    +    where namelist = <zipfile.ZipFile filename='/tmp/claude-0/-home-claude/9e9987f4-7a20-5d1d-90aa-4f5c9e5b3b01/scratchpad/audit/tmp_s5fix/test_a_self_test_without_a_sum0/ws/results_ct_tf3_personal_20261125_1215_FAILED.zip' mode='r'>.namelist
+____ test_the_dry_run_s_last_checks_on_a_numbered_and_a_blocked_map[False] _____
+tests/test_nnunet_smoke.py:171: in test_the_dry_run_s_last_checks_on_a_numbered_and_a_blocked_map
+    check_prediction(out, tmp_path / "pred")
+tests/test_nnunet_smoke.py:82: in check_prediction
+    assert "136 pulp_36" in ctbl and L.numbered_values(mask), (table, mask)
+E   AssertionError: ([0, 1, 2, 3, 4, 5, ...], [0, 1, 2, 3, 4, 5, ...])
+E   assert ('136 pulp_36' in '# 3D Slicer colour table for dentalct FDI-coded label maps\n0 background 0 0 0 0\n1 mandible 241 214 145 255\n2 maxil...0 95 255\n143 pulp_43 215 50 95 255\n144 pulp_44 215 50 95 255\n145 pulp_45 215 50 95 255\n147 pulp_47 215 50 95 255\n')
+=========================== short test summary info ============================
+FAILED tests/test_pod_script.py::test_a_self_test_without_a_summary_line_stops_the_run
+FAILED tests/test_nnunet_smoke.py::test_the_dry_run_s_last_checks_on_a_numbered_and_a_blocked_map[False]
+2 failed, 88 passed, 1 deselected in 52.24s
+rc=1 1188s

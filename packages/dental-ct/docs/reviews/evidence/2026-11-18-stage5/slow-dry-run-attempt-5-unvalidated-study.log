@@ -1,0 +1,16 @@
+dfc7ed2
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________________ test_runpod_pipeline_smoke __________________________
+tests/test_nnunet_smoke.py:92: in test_runpod_pipeline_smoke
+    assert "(its record)" in str(ori["lr"]["trusted_because"]), ori
+E   AssertionError: {'anatomy': {'lr': True, 'si': True, 'ap': True}, 'lr': {'source': None, 'trusted_because': None, 'device_profile': None}, 'problems': ['lr_no_device_profile'], 'status': 'unconfirmed', ...}
+E   assert '(its record)' in 'None'
+E    +  where 'None' = str(None)
+----------------------------- Captured stdout call -----------------------------
+perform_everything_on_device=True is only supported for cuda devices! Setting this to False
+=========================== short test summary info ============================
+FAILED tests/test_nnunet_smoke.py::test_runpod_pipeline_smoke - AssertionErro...
+1 failed in 2041.77s (0:34:01)
+rc=1 2078s
+/dev/vda        252G   23G   20G  55% /

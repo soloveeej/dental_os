@@ -24,6 +24,40 @@ def test_islands_and_tooth_pieces(phantom):
     assert out[2, 2, 2] == 0
     assert (out == 21).sum() >= (sitk.GetArrayFromImage(phantom.labels) == 21).sum() - 5
     assert any(m[0] == 11 and m[1] == 21 for m in rep["tooth_pieces_moved"])
+    assert "params_pending" not in rep                     # no canal removed here
+
+
+def test_a_canal_island_removed_by_a_pending_cut_off_is_recorded(phantom, approved_params):
+    """Review of stage 6, M3: the canals' island cut-off is protective and pending - canal it removed says so in the
+    record; approved, nothing to say."""
+    lbl = sitk.GetArrayFromImage(phantom.labels).copy()
+    sp = np.array(phantom.labels.GetSpacing())[::-1]
+    lbl[2:3, 2:3, 2:4] = L.CANAL_LEFT                      # a stray speck of the left canal, far from the canal
+    out, rep = clean_components(lbl, sp)
+    assert out[2, 2, 2] == 0 and rep["removed_mm3"].get(L.label_name(L.CANAL_LEFT))
+    assert rep["params_pending"] == ["param_pending:postprocess_canal_island_min_mm3"]
+    out, rep = clean_components(lbl, sp, approved_params)
+    assert out[2, 2, 2] == 0 and "params_pending" not in rep
+
+
+def test_the_record_without_numbers_keeps_the_pending_reason_of_canal_removed():
+    """Recheck of stage 6, N5(c): under rule 3.6 the record of post-processing loses every field that names a tooth;
+    the reason a pending cut-off gives for canal it removed names none, and stays."""
+    import json
+
+    from dentalct.predict import _without_numbers
+
+    why = ["param_pending:postprocess_canal_island_min_mm3"]
+    info = {"present": [11, 21], "volumes_mm3": {"tooth_11": 500.0},
+            "postprocess": {"canal": {"canal_unsided": False},
+                            "components": {"removed_mm3": {"canal_left": 5.4}, "tooth_pieces_moved": [[11, 21, 3.0]],
+                                           "tooth_pieces_removed": 2, "params_pending": why}}}
+    out = _without_numbers(info)
+    assert out["postprocess"] == {"canal": {"canal_unsided": False}, "components": {"params_pending": why},
+                                  "per_tooth_details": "withheld under rule 3.6 (they name teeth)"}
+    assert not {"present", "volumes_mm3"} & set(out) and "11" not in json.dumps(out)
+    info["postprocess"]["components"].pop("params_pending")
+    assert "components" not in _without_numbers(info)["postprocess"]
 
 
 def test_unnumbered_teeth_are_split_and_numbered(phantom):

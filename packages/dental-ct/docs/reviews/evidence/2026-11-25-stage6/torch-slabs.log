@@ -1,0 +1,8 @@
+== wt_land 6b9ac7b
+dentalct from ['/home/claude/wt_land/packages/dental-ct/src/dentalct', '/home/claude/dental_os/packages/dental-ct/src/dentalct'] | torch 2.15.0+cu132
+.                                                                        [100%]
+1 passed in 0.76s
+== wt_s6 12d4a7b
+dentalct from ['/home/claude/wt_s6/packages/dental-ct/src/dentalct'] | torch 2.15.0+cu132
+..                                                                       [100%]
+2 passed in 0.99s

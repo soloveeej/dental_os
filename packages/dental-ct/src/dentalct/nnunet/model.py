@@ -54,7 +54,7 @@ def weights_digest(files) -> str:
     for f in sorted(Path(x) for x in files):
         h.update(f.name.encode())
         with open(f, "rb") as fh:
-            for chunk in iter(lambda: fh.read(1 << 20), b""):
+            for chunk in iter(lambda: fh.read(1 << 20), b""):  # numeric: read buffer
                 h.update(chunk)
     return h.hexdigest()
 
@@ -122,7 +122,7 @@ def safe_torch_load(path, allow_pickle: bool = False):
         if not allow_pickle:
             raise ModelError(
                 f"{Path(path).name}: cannot be opened in safe mode ({type(exc).__name__}: "
-                f"{str(exc)[:200]}). If this file comes from a source you trust, pass "
+                f"{str(exc)[:200]}). If this file comes from a source you trust, pass "  # numeric: format
                 "--allow-pickle") from exc
         return torch.load(path, map_location="cpu", weights_only=False)
 
@@ -145,14 +145,20 @@ def _label_lut(dataset_json: dict) -> tuple[np.ndarray, str]:
     kind = "dentalsegmentator" if ("skull" in names and "teeth" in names) else "nnunet"
     # dataset.json values are the network's output indices (consecutive)
     for idx, val in mapping.items():
-        if 0 <= idx < 256:
+        if 0 <= idx < 256:  # numeric: the label values of a uint8 map
             lut[idx] = 0 if val is None else val
     return lut, kind
 
 
 def load_model(path, device: str = "cpu", folds=None, checkpoint: str = "checkpoint_final.pth",
-               tile_step_size: float = 0.5, use_mirroring: bool = False,
+               tile_step_size: float | None = None, use_mirroring: bool = False,
                allow_pickle: bool = False, threads: int | None = None) -> LoadedModel:
+    """``tile_step_size``: the sliding window's step as a fraction of the patch (default ``prediction_tiles``)."""
+    if tile_step_size is None:
+        from ..params import load_params
+
+        P = load_params()
+        tile_step_size = float(P["prediction_tiles"]["step_fraction"])
     import torch
     from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
     from nnunetv2.utilities.get_network_from_plans import get_network_from_plans
@@ -196,7 +202,7 @@ def load_model(path, device: str = "cpu", folds=None, checkpoint: str = "checkpo
             mirror_axes = ck.get("inference_allowed_mirroring_axes", mirror_axes)
             used_folds.append(fd.name.replace("fold_", ""))
         parts = d.name.split("__")
-        configuration = parts[2] if len(parts) == 3 else meta.get("configuration", "3d_fullres")
+        configuration = parts[2] if len(parts) == 3 else meta.get("configuration", "3d_fullres")  # numeric: 3 parts
     if not params:
         raise ModelError(f"{d}: no weights found for folds {folds}")
 
@@ -240,6 +246,13 @@ def load_model(path, device: str = "cpu", folds=None, checkpoint: str = "checkpo
 # Export
 # ----------------------------------------------------------------------------------------------
 
+def training_record(state: dict) -> dict:
+    """What model.json keeps of a fold's ``dentalct_state.json`` (P1-11): the first session's settings, the planned
+    epochs and each resumed session's settings where they changed (review of stage 6, M3; its recheck, N4)."""
+    return {**(state.get("settings") or {}), "planned_epochs": state.get("planned_epochs"),
+            **({"settings_on_resume": state["settings_on_resume"]} if state.get("settings_on_resume") else {})}
+
+
 def export_model(results_dir, out_zip, folds=None, fp16: bool = True, extra_meta: dict | None = None,
                  checkpoint: str = "checkpoint_final.pth") -> Path:
     """A trained nnU-Net folder (our own pod run) -> a compact zip with plain-tensor weights."""
@@ -254,9 +267,9 @@ def export_model(results_dir, out_zip, folds=None, fp16: bool = True, extra_meta
         shutil.copy(d / "plans.json", stage / "plans.json")
         shutil.copy(d / "dataset.json", stage / "dataset.json")
         parts = d.name.split("__")
-        meta = {"configuration": parts[2] if len(parts) == 3 else "3d_fullres",
-                "trainer": parts[0] if len(parts) == 3 else "",
-                "plans": parts[1] if len(parts) == 3 else "",
+        meta = {"configuration": parts[2] if len(parts) == 3 else "3d_fullres",  # numeric: a name's 3 parts
+                "trainer": parts[0] if len(parts) == 3 else "",  # numeric: a name's 3 parts
+                "plans": parts[1] if len(parts) == 3 else "",  # numeric: a name's 3 parts
                 "exported": time.strftime("%Y-%m-%d %H:%M"), "fp16": fp16, "folds": []}
         meta.update(extra_meta or {})
         for fd in sorted(d.glob("fold_*")):
@@ -282,6 +295,10 @@ def export_model(results_dir, out_zip, folds=None, fp16: bool = True, extra_meta
                        stage / f"weights_fold_{f}.pth")
             meta["folds"].append(f)
             meta.setdefault("epochs", {})[f] = int(ck.get("current_epoch", 0))
+            # the trainer's own numbers, as the run wrote them (dental-ct audit of 17.11.2026, P1-11)
+            state = fd / "dentalct_state.json"
+            if state.is_file():
+                meta.setdefault("training", {})[f] = training_record(json.loads(state.read_text(encoding="utf-8")))
         if not meta["folds"]:
             raise ModelError(f"{d}: no {checkpoint} in any fold")
         (stage / "model.json").write_text(json.dumps(meta, indent=2))
