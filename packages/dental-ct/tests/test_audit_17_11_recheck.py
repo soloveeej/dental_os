@@ -937,3 +937,58 @@ def test_a_refused_analysis_leaves_no_new_folder(tmp_path, monkeypatch, permanen
                   str(p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz"), "--out", str(fresh), "--no-figures",
                   "--scan", str(tmp_path / "scans"), "--confirm-renumbering", "12:13,13:12", "--by", "DOCTORX"])
     assert not fresh.exists()
+
+
+def test_each_intermediate_map_of_a_three_step_chain_carries_the_chain_up_to_it(tmp_path, monkeypatch, permanent,
+                                                                                 capsys):
+    """Fifth recheck, mutants ME1, ME2, MF2: three renumberings in p (12:13,13:12, 22:23,23:22, 32:33,33:32), a copy of
+    the map after the first and one after the second.  The first copy is the first renumbering, matched with the older
+    of the journal's earlier entries; the second is the second renumbering with the first as its earlier one.  The
+    first renumbering, with no meshes anywhere, says that meshes written elsewhere keep the old numbers - and claims no
+    removal."""
+    from dentalct import cli
+
+    table = {12: 13, 13: 12, 22: 23, 23: 22, 32: 33, 33: 32}
+
+    class Ph:
+        hu, labels = permanent.hu, _relabel(permanent.labels, lambda a: np.vectorize(
+            lambda v: table.get(int(v), int(v)), otypes=[a.dtype])(a))
+
+    _fake_model(Ph, monkeypatch)
+    (tmp_path / "in").mkdir()
+    inp = _write_input(permanent, tmp_path / "in", "040Y")
+    write_ios_crowns(ios_crowns(permanent), tmp_path / "scans", "ABCDEFGH")
+    p = tmp_path / "p"
+    assert cli.main(["predict", str(inp), "--model", "x", "--out", str(p), "--no-postprocess"]) == 0
+    image = p / "ABCDEFGH_cbct_image.nii.gz"
+    ren, journal = p / "ABCDEFGH_cbct_labels_scan_numbering.nii.gz", p / "ABCDEFGH_cbct_renumbering.json"
+    base = ["analyze", "--image", str(image), "--out", str(p), "--no-figures", "--scan", str(tmp_path / "scans")]
+    events, copies = [], []
+    for k, (change, by) in enumerate((("12:13,13:12", "DOCTORONE"), ("22:23,23:22", "DOCTORTWO"),
+                                      ("32:33,33:32", "DOCTORTHREE"))):
+        capsys.readouterr()
+        assert cli.main(base + ["--labels", str(ren if k else p / "ABCDEFGH_cbct_labels.nii.gz"),
+                                "--confirm-renumbering", change, "--by", by]) == 0
+        console = capsys.readouterr().out
+        if k == 0:                                           # no meshes yet: nothing removed, and none claimed (MF2)
+            assert "removed from meshes/" not in console and "meshes written anywhere else keep" in console
+        events.append(json.loads(journal.read_text(encoding="utf-8"))["event_id"])
+        if k < 2:
+            copies.append(tmp_path / f"copy{k + 1}")
+            copies[-1].mkdir()
+            shutil.copy(ren, copies[-1] / "ABCDEFGH_cbct_labels.nii.gz")
+    assert [e["event_id"] for e in json.loads(journal.read_text(encoding="utf-8"))["earlier"]] == events[1::-1]
+    records = []
+    for c in copies:
+        assert cli.main(["analyze", "--image", str(image), "--labels", str(c / "ABCDEFGH_cbct_labels.nii.gz"), "--out",
+                         str(c), "--no-figures"]) == 0
+        inputs = _analysis(c)["provenance"]["inputs"]
+        assert inputs["labels_renumbered_from_scan"] is True, c.name
+        records.append(inputs["renumbering"])
+    first, second = records
+    # ME1: the first copy matches the older of the journal's earlier entries
+    assert first["event_id"] == events[0] and first["changes"] == [[12, 13], [13, 12]] and "earlier" not in first
+    # ME2: the second copy's record is the chain up to it - the first renumbering its earlier one
+    assert second["event_id"] == events[1] and second["changes"] == [[22, 23], [23, 22]]
+    assert [e["event_id"] for e in second["earlier"]] == [events[0]]
+    assert "DOCTORONE" not in json.dumps(records) and "DOCTORTWO" not in json.dumps(records)

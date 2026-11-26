@@ -795,8 +795,9 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
     other = _other_renumbering_here(out, stem, labels_path, found)
     if other and other == (found or {}).get("later"):
         raise SystemExit(f"error: this folder holds a later renumbering of this map (event {other}, "
-                         "<ID>_renumbering.json): its renumbered map and journal would go - analyse the later "
-                         "renumbered map, or this one into a folder of its own (fourth recheck of stages 2-3, m-E)")
+                         "<ID>_renumbering.json): an analysis of this map here would lie beside it with other numbers "
+                         "- analyse the later renumbered map, or this one into a folder of its own (fourth recheck of "
+                         "stages 2-3, m-E)")
     if other:
         raise SystemExit(f"error: this folder holds another renumbering of the study (event {other}, "
                          "<ID>_renumbering.json): it would be replaced or left beside an analysis of other numbers - "
@@ -805,7 +806,9 @@ def _analyze(image_path, labels_path, out, sid, scans, renumber, figures, seg_in
         raise SystemExit("error: this map is the scan's renumbering of an earlier run, but its journal is not here "
                          "(removed with a blocked analysis, or the map was moved): a further confirmed renumbering "
                          "would leave the earlier one unrecorded - confirm every change on predict's map (R-REV-04)")
-    out.mkdir(parents=True, exist_ok=True)        # after the refusals: a refused run leaves no folder behind
+    # after the refusals of a renumbered map (m-A, m-B, m-E): they leave no folder behind; a confirmed renumbering
+    # refused after its first pass (one that would merge two teeth, say) leaves this folder, empty (fifth recheck)
+    out.mkdir(parents=True, exist_ok=True)
     if scans and confirm:
         # the changes a doctor confirmed (R-FUS-01, R-REV-04): a first pass gets the scan's proposal now, into a
         # folder that does not stay, its lines held back; only confirmed changes the scan still proposes are applied,
