@@ -361,7 +361,7 @@ def _convert_case(job: tuple) -> dict:
         n_fg = int(((fdi > 0) & (fdi < 255)).sum())  # numeric: 255 is the ignore value of the map
         if n_fg < min_fg_voxels:
             raise ValueError(f"almost empty label map ({n_fg} voxels)")
-        idx = schema.to_index(fdi, ignore_value=255 if ignore_value is not None else None)
+        idx = schema.to_index(fdi, ignore_value=255 if ignore_value is not None else None)  # numeric: ignore label
         out_arr = np.round(sitk.GetArrayFromImage(prep.image)).astype(np.int16)
         out_img = sitk.GetImageFromArray(out_arr)
         out_img.CopyInformation(prep.image)

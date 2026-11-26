@@ -347,6 +347,20 @@ def test_no_unregistered_numbers_in_the_analysis_code():
     assert not found, "numbers outside thresholds.yaml:\n" + "\n".join(sorted(set(found)))
 
 
+def _alternatives(node):
+    """The node, or each branch of a conditional expression and each operand of ``and`` / ``or``: a number behind
+    them stands for the value all the same (the second recheck of stage 6, N-d; the author's mutant Nd2 after it - an
+    integer threshold behind a conditional expression in a comparison of the analysis went unseen)."""
+    if isinstance(node, ast.IfExp):
+        yield from _alternatives(node.body)
+        yield from _alternatives(node.orelse)
+    elif isinstance(node, ast.BoolOp):
+        for v in node.values:
+            yield from _alternatives(v)
+    else:
+        yield node
+
+
 def test_no_unregistered_integer_argument_in_the_analysis_code():
     """An integer default or keyword argument other than 0 and +-1 (iterations of an erosion, of the ICP, points
     sampled) comes from thresholds.yaml unless its line says why it is none (dental-ct audit of 17.11.2026, P1-11)."""
@@ -359,10 +373,11 @@ def test_no_unregistered_integer_argument_in_the_analysis_code():
         src, tree = _source(f)
         for fn in ast.walk(tree):
             if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-                found += [f"{f.name}:{d.lineno} default {d.value}" for d in
-                          [*fn.args.defaults, *[d for d in fn.args.kw_defaults if d is not None]] if counts(d, src)]
-        found += [f"{f.name}:{k.value.lineno} {k.arg}={k.value.value}" for k in ast.walk(tree)
-                  if isinstance(k, ast.keyword) and counts(k.value, src)]
+                found += [f"{f.name}:{a.lineno} default {a.value}" for d in
+                          [*fn.args.defaults, *[d for d in fn.args.kw_defaults if d is not None]]
+                          for a in _alternatives(d) if counts(a, src)]
+        found += [f"{f.name}:{a.lineno} {k.arg}={a.value}" for k in ast.walk(tree) if isinstance(k, ast.keyword)
+                  for a in _alternatives(k.value) if counts(a, src)]
     assert not found, "integers outside thresholds.yaml:\n" + "\n".join(sorted(set(found)))
 
 
@@ -375,7 +390,7 @@ def test_no_number_in_a_comparison():
         for node in ast.walk(tree):
             if not isinstance(node, ast.Compare):
                 continue
-            for part in [node.left, *node.comparators]:
+            for part in [a for p in [node.left, *node.comparators] for a in _alternatives(p)]:
                 c = part.operand if isinstance(part, ast.UnaryOp) else part
                 if isinstance(c, ast.Constant) and isinstance(c.value, (int, float)) and not isinstance(c.value, bool) \
                         and abs(c.value) > 1e-3 and not MARK.search(src[c.lineno - 1]):

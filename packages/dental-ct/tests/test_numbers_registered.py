@@ -13,9 +13,10 @@ Since the review of stage 6 (S3) and its recheck (N2), over every module but the
 an integer other than 0 and +-1 inside a function says why on its line as a slice's bound or step, as an operand of
 arithmetic - 2 aside only as a divisor (a half) or an exponent (a square); an FDI code (``q * 10 + p``), a unit factor
 and a divisor alike say why -, given to a name (``k = 3``; the author's mutant S3b) or held in a collection: a dict's
-value, a list's, a tuple's or a set's element, a subscript's index aside (``{..., L.MANDIBLE: 300}``; the recheck's
-R2).  So does a number in a class's body (a trainer's epochs); 100 and 1000 are no tolerance either (a percent or a
-unit factor says so).
+key or value, a list's, a tuple's or a set's element, a subscript's index aside (``{..., L.MANDIBLE: 300}``; the
+recheck's R2).  A conditional expression's branches are read where it stands (``(2 if vox else 0) * vox``; the second
+recheck's S3o2).  So does a number in a class's body (a trainer's epochs); 100 and 1000 are no tolerance either (a
+percent or a unit factor says so).
 Not read: positional arguments of calls, a subscript's index and a returned number.  The recheck's pass and the
 author's over them found decimals, shapes, axes, formats, label and FDI codes, exit codes and the definitions of
 statistics (a median, a 95th percentile); the one scope among them - the implant sites' ``range(1, 8)`` - is now
@@ -132,8 +133,8 @@ def _module_findings(rel: str, text: str) -> list[str]:
     for node in ast.walk(tree):                                     # numbers compared with
         if not isinstance(node, ast.Compare):
             continue
-        for part in [node.left, *node.comparators]:
-            c = part.operand if isinstance(part, ast.UnaryOp) else part
+        for c in [a for part in [node.left, *node.comparators] for a in _alternatives(part)]:
+            c = c.operand if isinstance(c, ast.UnaryOp) else c
             if isinstance(c, ast.Constant) and isinstance(c.value, (int, float)) and not isinstance(c.value, bool) \
                     and abs(c.value) > 1e-3 and abs(c.value) != 1 and c.lineno not in drawing \
                     and not MARK.search(src[c.lineno - 1]):
@@ -141,11 +142,10 @@ def _module_findings(rel: str, text: str) -> list[str]:
     for fn in ast.walk(tree):                                       # integer defaults
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             for d in [*fn.args.defaults, *[d for d in fn.args.kw_defaults if d is not None]]:
-                if _counts(d, drawing, src):
-                    found.append(f"{rel}:{d.lineno} default {_int(d)[1]!r}")
+                found += [f"{rel}:{line} default {value!r}" for line, value in _flagged(d, drawing, src)]
     for k in ast.walk(tree):                                        # integer keyword arguments
-        if isinstance(k, ast.keyword) and k.arg not in FORMATS and _counts(k.value, drawing, src):
-            found.append(f"{rel}:{k.value.lineno} {k.arg}={_int(k.value)[1]!r}")
+        if isinstance(k, ast.keyword) and k.arg not in FORMATS:
+            found += [f"{rel}:{line} {k.arg}={value!r}" for line, value in _flagged(k.value, drawing, src)]
     return found
 
 
@@ -170,6 +170,31 @@ def _int(node) -> tuple[int, int] | None:
     return None
 
 
+def _alternatives(node):
+    """The node, or each branch of a conditional expression (second recheck of stage 6, N-d) and each operand of
+    ``and`` / ``or`` (``k or 5``: the number stands in for the other operand all the same; the author's mutants after
+    that recheck)."""
+    if isinstance(node, ast.IfExp):
+        yield from _alternatives(node.body)
+        yield from _alternatives(node.orelse)
+    elif isinstance(node, ast.BoolOp):
+        for v in node.values:
+            yield from _alternatives(v)
+    else:
+        yield node
+
+
+def _flagged(node, drawing: set[int], src: list[str]) -> list[tuple[int, int]]:
+    """The integer literals ``node`` stands for - itself, or a conditional expression's branches - other than 0 and
+    +-1, their sign read, on lines that neither draw nor say why: ``(line, value)`` each."""
+    out = []
+    for alt in _alternatives(node):
+        c = _int(alt)
+        if c is not None and abs(c[1]) > 1 and c[0] not in drawing and not MARK.search(src[c[0] - 1]):
+            out.append(c)
+    return out
+
+
 def _integer_findings(rel: str, text: str) -> list[str]:
     """One module's unmarked integers inside functions - in slices, arithmetic, assignments and collections - and the
     numbers of its classes' bodies, under the rules since the review of stage 6 above."""
@@ -182,12 +207,13 @@ def _integer_findings(rel: str, text: str) -> list[str]:
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             continue
         for n in ast.walk(fn):
-            if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and n.value is not None \
-                    and _counts(n.value, drawing, src):                     # given to a name (k = 3)
-                found.append(f"{rel}:{n.value.lineno} assigned {_int(n.value)[1]!r}")
-            items = n.values if isinstance(n, ast.Dict) else \
+            if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)) and n.value is not None:
+                found += [f"{rel}:{line} assigned {value!r}"                   # given to a name (k = 3)
+                          for line, value in _flagged(n.value, drawing, src)]
+            items = [k for k in n.keys if k is not None] + n.values if isinstance(n, ast.Dict) else \
                 n.elts if isinstance(n, (ast.List, ast.Tuple, ast.Set)) and id(n) not in indices else []
-            found += [f"{rel}:{v.lineno} in a collection {_int(v)[1]!r}" for v in items if _counts(v, drawing, src)]
+            found += [f"{rel}:{line} in a collection {value!r}" for v in items
+                      for line, value in _flagged(v, drawing, src)]
     for n in ast.walk(tree):
         if isinstance(n, ast.Slice):
             found += [f"{rel}:{c.lineno} slice {c.value!r}" for part in (n.lower, n.upper, n.step) if part is not None
@@ -195,9 +221,8 @@ def _integer_findings(rel: str, text: str) -> list[str]:
         elif isinstance(n, ast.BinOp):
             for side in (n.left, n.right):
                 # 2 is a half as a divisor, a square as an exponent; anywhere else it says why (recheck, S3o1)
-                if _counts(side, drawing, src) and not (side is n.right and isinstance(n.op, (ast.Div, ast.Pow))
-                                                        and _int(side)[1] == 2):
-                    found.append(f"{rel}:{side.lineno} arithmetic {_int(side)[1]!r}")
+                found += [f"{rel}:{line} arithmetic {value!r}" for line, value in _flagged(side, drawing, src)
+                          if not (side is n.right and isinstance(n.op, (ast.Div, ast.Pow)) and value == 2)]
         elif isinstance(n, ast.ClassDef):
             allowed = CONSTANTS.get(rel, {})
             for b in n.body:                                # 0 and +-1: an identity's defaults (scale 1, offset 0)
@@ -225,8 +250,10 @@ def test_no_unmarked_integer_in_slices_arithmetic_or_class_bodies():
 
 def test_the_rules_see_what_slipped_past_them_in_the_recheck_of_stage_6():
     """Recheck of stage 6, N2(b): a number in a collection inside a function (its mutant R2), a 2 that is no half or
-    square (S3o1: ``2 * vox``) and a negative integer as a keyword argument or a default went unseen.  The rules read
-    them now; a half, a square, a subscript's index and a marked line stay unread."""
+    square (S3o1: ``2 * vox``) and a negative integer as a keyword argument or a default went unseen; its second
+    recheck, N-d: so did a conditional expression's branches (S3o2: ``(2 if vox else 0) * vox``) and a dict's keys,
+    and - the author's mutants after it - the operands of ``and`` / ``or``.  The rules read them now; a half, a square,
+    a subscript's index and a marked line stay unread."""
     code = """
 def f(P, vox, x, k=-3):
     cut = {**island_cutoffs(P), L.MANDIBLE: 300}
@@ -236,12 +263,21 @@ def f(P, vox, x, k=-3):
     shift = x - 2
     y = sample(x, cval=-1000)
     keep = [11, 21]
+    guarded = (2 if vox else 0) * vox
+    table = {300: x, 1: x}
+    m = 3 if x else 1
+    if x > (4 if vox else 1):
+        pass
+    if len(x) < (k or 5):
+        pass
+    j = vox or 6
     half, square, column, item = x / 2, x ** 2, x[:, 2], x[2]
     return {"a": 2}, (3, 3), 3 * x  # numeric: a marked line says why
 """
     found = sorted(x.removeprefix("probe.py:") for x in _integer_findings("probe.py", code)
                    + _module_findings("probe.py", code))
-    assert found == ["2 default -3", "3 in a collection 300", "4 arithmetic 2", "5 assigned 2", "6 arithmetic 2",
+    assert found == ["10 arithmetic 2", "11 in a collection 300", "12 assigned 3", "13 compared with 4",
+                     "15 compared with 5", "17 assigned 6", "2 default -3", "3 in a collection 300", "4 arithmetic 2", "5 assigned 2", "6 arithmetic 2",
                      "7 arithmetic 2", "8 cval=-1000", "9 in a collection 11", "9 in a collection 21"]
 
 

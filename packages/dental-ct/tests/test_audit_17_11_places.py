@@ -16,7 +16,7 @@ import SimpleITK as sitk
 from dentalct import labels as L
 from dentalct.analysis.bone import interdental
 from dentalct.analysis.context import Case
-from dentalct.analysis.structures import relation_to
+from dentalct.analysis.structures import relation_to, tad_sites
 from dentalct.analysis.teeth import lowest_place, root_proximity
 from dentalct.params import load_params
 
@@ -47,11 +47,12 @@ class _LowerFrame:
         return float(p[0] - self.mid), 0.0
 
 
-def _pair(contacts: list[int], prong: int = 3, between: bool = False, root_at: int | None = None):
+def _pair(contacts: list[int], prong: int = 3, between: bool = False, root_at: int | None = None, params=None,
+          native="image"):
     """(z, y, x) map: mandible below z = 20; tooth 44 (crown x 5..14) and tooth 45 (crown x 18..27) whose prongs
     reach x = 15..17, next to 44's crown, at the heights ``contacts``; ``between``: no prongs, a retained 85 fills
     x = 15..17 between the two crowns instead; ``root_at``: a piece of another tooth (85) three voxels high at that
-    height under the contact, in the gum between the two."""
+    height under the contact, in the gum between the two; ``native``: the scan's own voxel (None: unknown)."""
     lbl = np.zeros((70, 30, 34), np.uint8)
     lbl[:20] = L.MANDIBLE
     lbl[12:20, 10:20, 7:13] = 44
@@ -64,7 +65,7 @@ def _pair(contacts: list[int], prong: int = 3, between: bool = False, root_at: i
         lbl[root_at:root_at + 3, 10:20, 15:18] = 85
     for z0 in contacts:
         lbl[z0:z0 + prong, 10:20, 15:18] = 45
-    return Case(_image(_hu(lbl)), _image(lbl), "probe", params=load_params())
+    return Case(_image(_hu(lbl)), _image(lbl), "probe", params=params or load_params(), native_voxel_mm=native)
 
 
 def _tooth(fdi):
@@ -114,6 +115,92 @@ def test_crowns_that_do_not_touch_have_no_contact_to_crest():
     assert r["contact_to_crest_mm"] is None and r["not_assessed"]["contact_to_crest_mm"] == ["no_contact"], r
     assert r["papilla_risk"] is None and r["not_assessed"]["papilla_risk"] == ["dependency:contact_to_crest_mm"]
     assert "papilla_risk" in r["verdicts"]
+
+
+def test_a_gap_at_the_resolution_limit_is_no_contact():
+    """The second recheck of stage 6, R-b (its mutant N1L): 45's prong one empty voxel short of 44 - 1 mm between the
+    voxel centres, the limit of this map (2 voxels of 0.5 mm) - is a gap seen at this resolution, no contact; one
+    voxel closer, the crowns touch (the tests above)."""
+    lbl = np.zeros((70, 30, 34), np.uint8)
+    lbl[:20] = L.MANDIBLE
+    lbl[12:20, 10:20, 7:13] = 44
+    lbl[20:60, 10:20, 5:15] = 44
+    lbl[12:20, 10:20, 20:26] = 45
+    lbl[20:60, 10:20, 18:28] = 45
+    lbl[21:24, 10:20, 16:18] = 45
+    case = Case(_image(_hu(lbl)), _image(lbl), "probe", params=load_params())
+    assert case.res.limit_mm == pytest.approx(2 * SP)
+    r = interdental(case, _tooth(44), _tooth(45), _LowerFrame())
+    assert r["contact_gap_mm"] == pytest.approx(2 * SP) and r["not_assessed"]["contact_to_crest_mm"] == ["no_contact"]
+
+
+def test_a_pair_a_gap_apart_keeps_its_crest_for_the_tad_site():
+    """The second recheck of stage 6, R-a: a TAD site needs the interdental crest, not a contact - 44 and 45 2 mm apart
+    have no contact (no contact-to-crest, no papilla), yet the crest under the place where they come closest gives the
+    site its depths: 4 mm between the roots 2 mm below the crest."""
+    case = _pair([])
+    t44, t45 = _tooth(44), _tooth(45)
+    r = interdental(case, t44, t45, _LowerFrame())
+    assert r["contact_to_crest_mm"] is None and r["_place_to_crest_mm"] is not None, r
+    (site,) = tad_sites(case, {44: t44, 45: t45}, [(44, 45)], {"44-45": r})
+    assert site["inter_radicular_mm"]["2"] == pytest.approx(4.0), site
+
+
+def test_a_tad_site_without_its_pair_s_interdental_record_says_so():
+    """The second recheck of stage 6, N-e: a TAD pair whose interdental record is missing (its crowns had no surface
+    above their CEJ and crest) was left out without a word; now its levels and suitability are not assessed, with the
+    dependency."""
+    case = _pair([21])
+    (site,) = tad_sites(case, {44: _tooth(44), 45: _tooth(45)}, [(44, 45)], {})
+    assert all(v is None for v in site["inter_radicular_mm"].values()) and site["inter_radicular_mm"], site
+    assert site["not_assessed"]["suitability"] == ["dependency:contact_to_crest_mm"] and "suitability" in site["verdicts"]
+
+
+def test_crowns_cut_at_an_estimated_cej_are_limited():
+    """The second recheck of stage 6, N-c: where a pair's crowns are cut is its teeth's CEJ; an estimated CEJ (a
+    fallback) makes the pair's gap and its distance to the crest limited (cej_not_found), never values as sure as
+    the others."""
+    def estimated(fdi):
+        return {**_tooth(fdi), "_cej_t": (20 - 12) * SP, "_cej_estimated": True}
+    r = interdental(_pair([21]), estimated(44), _tooth(45), _LowerFrame())
+    assert r["contact_to_crest_mm"] == pytest.approx(0.75, abs=0.1) and \
+        r["limited"]["contact_to_crest_mm"] == ["cej_not_found"], r
+    gap = interdental(_pair([]), estimated(44), _tooth(45), _LowerFrame())
+    assert gap["limited"]["contact_gap_mm"] == ["cej_not_found"] and "contact_to_crest_mm" not in gap["limited"], gap
+
+
+def test_what_is_read_from_crowns_cut_at_an_estimated_cej_is_limited_too(approved_params):
+    """The second recheck of stage 6, N-c, followed: the papilla risk read from the distance to the crest of crowns cut
+    at an estimated CEJ, and the TAD site whose depths start at that crest, are limited (cej_not_found) as that
+    distance is - the dependents of a borrowed plane are limited alike; with both CEJs found, none is.  The site is
+    judged at 2 mm here: this map's roots end above the 4 mm level."""
+    def estimated(fdi):
+        return {**_tooth(fdi), "_cej_t": (20 - 12) * SP, "_cej_estimated": True}
+    case = _pair([21], params=approved_params.with_changes("tad_suitability_levels_mm", value=[2.0]))
+    for t44 in (estimated(44), _tooth(44)):
+        t45, marked = _tooth(45), bool(t44.get("_cej_estimated"))
+        r = interdental(case, t44, t45, _LowerFrame())
+        assert r["papilla_risk"] is not None, r
+        assert (r.get("limited") or {}).get("papilla_risk") == (["cej_not_found"] if marked else None), r
+        (site,) = tad_sites(case, {44: t44, 45: t45}, [(44, 45)], {"44-45": r})
+        assert site["inter_radicular_mm"]["2"] == pytest.approx(4.0) and site["suitability"] is not None, site
+        lim = site.get("limited") or {}
+        want = ["cej_not_found"] if marked else None
+        assert lim.get("inter_radicular_mm") == want and lim.get("suitability") == want, site
+
+
+def test_a_tad_depth_with_the_scan_s_own_voxel_unknown_is_limited():
+    """Found while fixing the second recheck of stage 6: the distances between the roots of a TAD site lost the mark
+    every other distance gets when the scan's own voxel is unknown (dependency:native_voxel) - their record was a
+    scratch one; now each measured level keeps it, and a scan whose voxel is known gives none."""
+    for native, want in ((None, ["dependency:native_voxel"]), ("image", None)):
+        case = _pair([21], native=native)
+        t44, t45 = _tooth(44), _tooth(45)
+        r = interdental(case, t44, t45, _LowerFrame())
+        (site,) = tad_sites(case, {44: t44, 45: t45}, [(44, 45)], {"44-45": r})
+        measured = [k for k, v in site["inter_radicular_mm"].items() if v is not None]
+        assert measured, site
+        assert all((site.get("limited") or {}).get(f"inter_radicular_mm.{k}") == want for k in measured), site
 
 
 def test_the_contact_lies_on_the_crowns_above_their_cej():
@@ -232,13 +319,19 @@ def test_two_roots_closest_place_is_the_apical_end_of_their_closest_parts():
 
 
 def test_tad_depths_need_the_crest(analysis):
-    """Review of stage 6, B1: the TAD levels are depths below the interdental crest - a pair whose contact-to-crest is
-    not determined (37-38 on the test phantom: the contact lies in bone) gets no inter-radicular distance at any level
-    and no suitability, each with the dependency, never distances below the contact point itself."""
+    """Review of stage 6, B1: the TAD levels are depths below the interdental crest - a pair without a crest found
+    (13-12 and 22-23 on the test phantom: the walk runs through the canine's root) gets no inter-radicular distance at
+    any level and no suitability, each with the dependency, never distances below the contact point itself.  A pair
+    a gap apart has no contact, yet its crest under the place where the crowns come closest gives its depths (the
+    second recheck of stage 6, R-a: 14-13 and 23-24, 0.89 mm apart)."""
     idd = {tuple(p["pair"]): p for p in analysis["pairs"]["interdental"]}
     tad = {tuple(p["pair"]): p for p in analysis["structures"]["tad_sites"]}
-    without = [k for k, v in idd.items() if v.get("contact_to_crest_mm") is None and k in tad]
-    assert (37, 38) in without
+    without = [k for k, v in idd.items() if v.get("contact_to_crest_mm") is None
+               and v.get("_place_to_crest_mm") is None and k in tad]
+    assert {(13, 12), (22, 23)} <= set(without), without
+    for k in ((14, 13), (23, 24)):
+        assert idd[k]["not_assessed"]["contact_to_crest_mm"] == ["no_contact"] and idd[k]["_place_to_crest_mm"]
+        assert any(v is not None for v in tad[k]["inter_radicular_mm"].values()), tad[k]
     for k in without:
         t = tad[k]
         assert t["inter_radicular_mm"] and all(v is None for v in t["inter_radicular_mm"].values()), t

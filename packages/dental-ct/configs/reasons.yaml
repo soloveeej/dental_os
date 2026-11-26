@@ -102,8 +102,8 @@ reasons:
     en: not determined (another tooth lies between the crowns)
   no_contact:
     requirement: R-PER-03
-    uk: не оцінено (коронки не торкаються — проміжок виміряно)
-    en: not assessed (the crowns do not touch - their gap is measured)
+    uk: не оцінено (між коронками за цієї роздільності видно проміжок — точки контакту немає)
+    en: not assessed (a gap between the crowns is seen at this resolution - no contact point)
   no_scan:
     requirement: R-FUS-01, R-LMK-05
     uk: не оцінено (немає внутрішньоротового скану)

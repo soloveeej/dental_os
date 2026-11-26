@@ -417,7 +417,7 @@ def _in_unit(unit: str, b: dt.date | None, d: dt.date | None) -> int | None:
     if b is None or d is None or d < b:
         return None
     if unit in ("D", "W"):
-        return (d - b).days // (7 if unit == "W" else 1)
+        return (d - b).days // (7 if unit == "W" else 1)  # numeric: days in a week (unit)
     months = (d.year - b.year) * 12 + (d.month - b.month) - (d.day < b.day)  # numeric: months per year (unit)
     return months if unit == "M" else months // 12  # numeric: months per year (unit)
 

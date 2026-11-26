@@ -1219,9 +1219,10 @@ parameters:
       when they are enough for it (min_teeth_plane), else through all its teeth; implant sites are sought for missing
       teeth up to implant_site_to_position, between the present teeth up to it; the dentition check (QA10,
       protective) counts a tooth object deep under the plane as a germ up to germ_to_position (a third molar below
-      the plane is common in adults) - a change there changes a protective check, so it needs the phase-4
-      validation. Scopes of the code, v0's (review of stage 6 of the audit of 17.11.2026, S3, and its recheck, N2);
-      which teeth a measure covers is the doctor's to confirm.
+      the plane is common in adults) - a change of germ_to_position, or of occlusal_plane_to_position (the plane
+      QA10 measures against), changes a protective check, so it needs the phase-4 validation. Scopes of the code,
+      v0's (review of stage 6 of the audit of 17.11.2026, S3, and its rechecks, N2 and the second's nit); which teeth
+      a measure covers is the doctor's to confirm.
   numbering_order_scope:
     value: {from_position: 4, to_position: 7}
     start_value: {from_position: 4, to_position: 7}

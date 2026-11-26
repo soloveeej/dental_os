@@ -310,10 +310,13 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     and on either side of the patient (dental-ct audit of 17.11.2026, P2-03 - v0 took tooth ``a``'s crown against all
     of ``b`` and the first closest voxel in the array's order; the review of its stage 6, S1).  A contact point inside
     another tooth (a retained one between the two) is no contact of this pair: its gap and everything from it are not
-    assessed.  A gap that is measured - above the resolution limit - is no contact either: the crowns do not touch, and
-    the contact-to-crest distance (Tarnow's, for teeth in contact) and the papilla risk are not assessed
-    (``no_contact``; the recheck of stage 6, N1: 41-31 on the phantom, 0.8 mm apart, read 0.3 mm from the lowest of
-    their tied places, on the roots)."""
+    assessed.  A gap that is measured - not below the resolution limit - is no contact either: a gap is seen at this
+    resolution, and the contact-to-crest distance (Tarnow's, for teeth in contact) and the papilla risk are not
+    assessed (``no_contact``; the recheck of stage 6, N1: 41-31 on the phantom, 0.8 mm apart, read 0.3 mm from the
+    lowest of their tied places, on the roots); the crest under the place where such crowns come closest is the
+    pair's all the same, kept for the TAD sites (``_place_to_crest_mm``, internal; the second recheck, R-a).  With
+    either tooth's CEJ estimated, where the crowns are cut is an estimate: the gap and the distance to the crest are
+    limited (``cej_not_found``; the second recheck, N-c), and so is the papilla risk read from that distance."""
     P = case.P
     fa, fb = a["fdi"], b["fdi"]
     walk = P["interdental_crest_search"]
@@ -351,14 +354,6 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
         set_na(res, "papilla_risk", "dependency:contact_to_crest_mm")
         return res
     gap = distance(res, "contact_gap_mm", gap_mm, case.res)
-    if gap is not None:
-        # the crowns do not touch at this resolution: no contact point - neither a distance from it to the crest nor
-        # the papilla's risk (the recheck of stage 6, N1)
-        res["space_mm"] = round(gap, 1)
-        set_na(res, "contact_to_crest_mm", "no_contact")
-        set_verdict(res, "papilla_risk", P, ("black_triangle_risk_mm", "black_triangle_high_mm"), None)
-        set_na(res, "papilla_risk", "dependency:contact_to_crest_mm")
-        return res
     # the walk leaves the crowns and runs through the gum to the septum; one that never leaves a tooth before the bone,
     # or enters one again, runs along a root (the teeth tilted against the occlusal normal), and the bone it meets
     # there is no crest of this pair (review of stage 6, M4: 14.8 mm for 13-12 on the phantom, inside the canine).
@@ -367,12 +362,31 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
     first = hit[0] if len(hit) else len(r)
     left = np.flatnonzero(~in_tooth[:first])          # the walk's places out of every tooth before the bone
     through_root = not len(left) or bool(in_tooth[left[0]:first].any())
-    if len(hit) and hit[0] > 0 and not through_root:
-        res["contact_to_crest_mm"] = round(float(r[hit[0]]), 1)
+    crest_mm = round(float(r[hit[0]]), 1) if len(hit) and hit[0] > 0 and not through_root else None
+    estimated = bool(a.get("_cej_estimated") or b.get("_cej_estimated"))
+    if gap is not None:
+        # a gap seen at this resolution: no contact point - neither a distance from it to the crest nor the papilla's
+        # risk (the recheck of stage 6, N1); the crest under the place where the crowns come closest stays the
+        # pair's, for the TAD sites (its second recheck, R-a)
+        res["space_mm"] = round(gap, 1)
+        set_na(res, "contact_to_crest_mm", "no_contact")
+        set_verdict(res, "papilla_risk", P, ("black_triangle_risk_mm", "black_triangle_high_mm"), None)
+        set_na(res, "papilla_risk", "dependency:contact_to_crest_mm")
+        if crest_mm is not None:
+            res["_place_to_crest_mm"] = crest_mm
+        if estimated:
+            set_limited(res, "contact_gap_mm", "cej_not_found")
+        return res
+    if crest_mm is not None:
+        res["contact_to_crest_mm"] = crest_mm
+        if estimated:                       # the crowns cut at an estimated CEJ (second recheck, N-c)
+            set_limited(res, "contact_to_crest_mm", "cej_not_found")
         dist = res["contact_to_crest_mm"]
         risk = "low" if dist <= P["black_triangle_risk_mm"] else \
             "high" if dist >= P["black_triangle_high_mm"] else "moderate"
         set_verdict(res, "papilla_risk", P, ("black_triangle_risk_mm", "black_triangle_high_mm"), risk)
+        if estimated and res["papilla_risk"] is not None:   # from that distance: limited alike
+            set_limited(res, "papilla_risk", "cej_not_found")
     else:
         # the contact lies in bone (no crest below it), the walk runs through a root, or no bone within walk_mm
         # towards the roots: not assessed, never 0 mm nor silence (the full run of stage 6 of the audit of 17.11.2026:

@@ -253,7 +253,7 @@ def cmd_phantom(a):
 def cmd_phantom_dataset(a):
     from .synthetic import write_toothfairy2_like
 
-    version = 3 if a.like == "toothfairy3" else 2
+    version = 3 if a.like == "toothfairy3" else 2  # numeric: the ToothFairy dataset's version (a name)
     p = write_toothfairy2_like(a.out, n=a.n, spacing=a.spacing, version=version)
     _log(f"synthetic ToothFairy{version}-like dataset: {p}")
     return 0

@@ -389,12 +389,16 @@ def tad_sites(case: Case, teeth: dict[int, dict], pairs: list[tuple[int, int]], 
             continue
         ta, tb = teeth[a], teeth[b]
         idd = interdental.get(f"{a}-{b}") or {}
-        if "contact_point" not in idd:
-            continue
         res = {"pair": [a, b], "inter_radicular_mm": {}}
-        if idd.get("contact_to_crest_mm") is None:
+        # the crest: under the contact, or - crowns a gap apart (no contact, recheck of stage 6, N1) - under the place
+        # where they come closest (its second recheck, R-a)
+        crest_mm = idd.get("contact_to_crest_mm")
+        if crest_mm is None:
+            crest_mm = idd.get("_place_to_crest_mm")
+        if crest_mm is None or "contact_point" not in idd:
             # the levels are depths below the crest: with no crest found under the contact there are none - never
-            # depths below the contact point instead (review of stage 6 of the audit of 17.11.2026, B1)
+            # depths below the contact point instead (review of stage 6 of the audit of 17.11.2026, B1); a pair
+            # without its interdental record says so too, never a silent gap (its second recheck, N-e)
             for d in P["tad_levels_mm"]:
                 res["inter_radicular_mm"][f"{d:.0f}"] = None
                 add_na_reasons(res, f"inter_radicular_mm.{d:.0f}", "dependency:contact_to_crest_mm")
@@ -404,7 +408,7 @@ def tad_sites(case: Case, teeth: dict[int, dict], pairs: list[tuple[int, int]], 
             out.append(res)
             continue
         axis = unit(np.array(ta["axis"]) + np.array(tb["axis"]))
-        start = np.array(idd["contact_point"]) - axis * float(idd["contact_to_crest_mm"])
+        start = np.array(idd["contact_point"]) - axis * float(crest_mm)
         Pa, Pb = case.tooth_points(a), case.tooth_points(b)
         for d in P["tad_levels_mm"]:
             key = f"{d:.0f}"
@@ -422,6 +426,10 @@ def tad_sites(case: Case, teeth: dict[int, dict], pairs: list[tuple[int, int]], 
             if "v" in (level.get("not_assessed") or {}):
                 add_na_reasons(res, f"inter_radicular_mm.{key}", *level["not_assessed"]["v"])
                 res["inter_radicular_mm"][key] = None
+            if "v" in (level.get("limited") or {}):
+                # the native voxel unknown: limited, as every other distance is (it was lost with ``level`` - found
+                # while fixing the second recheck of stage 6)
+                set_limited(res, f"inter_radicular_mm.{key}", *level["limited"]["v"])
             if level.get("suspicion"):
                 res["suspicion"] = level["suspicion"]
         judged = [f"{x:.0f}" for x in P["tad_suitability_levels_mm"]]
@@ -436,6 +444,13 @@ def tad_sites(case: Case, teeth: dict[int, dict], pairs: list[tuple[int, int]], 
                 else "not suitable"
             set_verdict(res, "suitability", P, ("tad_min_space_mm", "tad_borderline_mm", "tad_suitability_levels_mm"),
                         verdict)
+        if ta.get("_cej_estimated") or tb.get("_cej_estimated"):
+            # the crest was found from crowns cut at an estimated CEJ: the depths and the verdict are limited, as the
+            # pair's distance to the crest is (the second recheck of stage 6, N-c)
+            if any(v is not None for v in res["inter_radicular_mm"].values()):
+                set_limited(res, "inter_radicular_mm", "cej_not_found")
+            if res.get("suitability") is not None:
+                set_limited(res, "suitability", "cej_not_found")
         out.append(res)
     return out
 
