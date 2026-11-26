@@ -144,7 +144,7 @@ def _fake_model(monkeypatch, ph, labels: sitk.Image):
         kind = "dentalct"
         index_to_value = np.array((0,) + L.SCHEMA_V2_TF3.values, dtype=np.uint8)
 
-    def fake_segment(img, model, roi=True, log=print):
+    def fake_segment(img, model, roi=True, log=print, P=None):
         info = {"model": "model_ct.zip", "model_kind": "dentalct", "folds": ["0"], "model_sha256": "ab" * 32,
                 "device": "cpu", "input": image_info(img), "warnings": [],
                 "present": [int(v) for v in np.unique(sitk.GetArrayFromImage(labels)) if v]}

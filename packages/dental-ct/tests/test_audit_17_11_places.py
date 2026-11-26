@@ -146,6 +146,37 @@ def test_a_pair_a_gap_apart_keeps_its_crest_for_the_tad_site():
     assert site["inter_radicular_mm"]["2"] == pytest.approx(4.0), site
 
 
+def test_the_crest_kept_for_a_tad_site_needs_a_walk_clear_of_other_teeth():
+    """The delta check of stage 6, its mutant RA3: for crowns a gap apart - here 45's prong one empty voxel short of 44
+    at z 36..38, a gap at the limit - the crest kept for the TAD site is found by the contact's walk with its guard: a
+    piece of another tooth under the place (z 25..27) gives no crest, and the site's depths are not assessed; without
+    the piece the crest is 8.25 mm below the place."""
+    def gap_pair(piece: bool) -> Case:
+        lbl = np.zeros((70, 30, 34), np.uint8)
+        lbl[:20] = L.MANDIBLE
+        lbl[12:20, 10:20, 7:13] = 44
+        lbl[20:60, 10:20, 5:15] = 44
+        lbl[12:20, 10:20, 20:26] = 45
+        lbl[20:60, 10:20, 18:28] = 45
+        lbl[36:39, 10:20, 16:18] = 45
+        if piece:
+            lbl[25:28, 10:20, 15:18] = 85
+        return Case(_image(_hu(lbl)), _image(lbl), "probe", params=load_params())
+
+    for piece in (True, False):
+        case = gap_pair(piece)
+        t44, t45 = _tooth(44), _tooth(45)
+        r = interdental(case, t44, t45, _LowerFrame())
+        assert r["contact_point"][2] == pytest.approx(36 * SP, abs=0.01), r
+        assert r["not_assessed"]["contact_to_crest_mm"] == ["no_contact"], r
+        (site,) = tad_sites(case, {44: t44, 45: t45}, [(44, 45)], {"44-45": r})
+        if piece:
+            assert r.get("_place_to_crest_mm") is None, r
+            assert all(v is None for v in site["inter_radicular_mm"].values()), site
+        else:
+            assert r["_place_to_crest_mm"] == pytest.approx(8.25, abs=0.1), r
+
+
 def test_a_tad_site_without_its_pair_s_interdental_record_says_so():
     """The second recheck of stage 6, N-e: a TAD pair whose interdental record is missing (its crowns had no surface
     above their CEJ and crest) was left out without a word; now its levels and suitability are not assessed, with the
@@ -166,7 +197,8 @@ def test_crowns_cut_at_an_estimated_cej_are_limited():
     assert r["contact_to_crest_mm"] == pytest.approx(0.75, abs=0.1) and \
         r["limited"]["contact_to_crest_mm"] == ["cej_not_found"], r
     gap = interdental(_pair([]), estimated(44), _tooth(45), _LowerFrame())
-    assert gap["limited"]["contact_gap_mm"] == ["cej_not_found"] and "contact_to_crest_mm" not in gap["limited"], gap
+    assert gap["limited"]["contact_gap_mm"] == gap["limited"]["space_mm"] == ["cej_not_found"], gap
+    assert "contact_to_crest_mm" not in gap["limited"], gap
 
 
 def test_what_is_read_from_crowns_cut_at_an_estimated_cej_is_limited_too(approved_params):

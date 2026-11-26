@@ -376,6 +376,7 @@ def interdental(case: Case, a: dict, b: dict, fr: JawFrame) -> dict | None:
             res["_place_to_crest_mm"] = crest_mm
         if estimated:
             set_limited(res, "contact_gap_mm", "cej_not_found")
+            set_limited(res, "space_mm", "cej_not_found")          # the same gap, rounded (its delta check)
         return res
     if crest_mm is not None:
         res["contact_to_crest_mm"] = crest_mm
