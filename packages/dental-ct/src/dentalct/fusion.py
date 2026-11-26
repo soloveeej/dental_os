@@ -227,10 +227,12 @@ SEG_MIRROR_FLAGS = ("possibly_mirrored", "chirality_conflict")    # dental-seg's
 SEG_JAWS = ("upper", "lower")
 # a document's schema, producer and version as dental-seg writes them (dentalseg/document.py: "dental-seg/2.0",
 # {"tool": "dental-seg", "version": "0.2.0.dev0"}) - any other string is left out, never shown: a code-like string
-# may be a card number or a name (recheck of stages 2-3, N5)
-SEG_SCHEMA = re.compile(r"^dental-seg/\d{1,3}\.\d{1,3}$")
+# may be a card number or a name (recheck of stages 2-3, N5).  The schemas dental-seg has, by name; a version only as
+# dental-seg's 0.x ones are written - "14.03.92" or "1.2.24" read as dates, and a 0 is no day (second recheck, m-5):
+# a later major version is left out until this list knows it
+SEG_SCHEMAS = ("dental-seg/2.0",)
 SEG_PRODUCERS = ("dental-seg",)
-SEG_VERSION = re.compile(r"^\d{1,3}\.\d{1,3}(\.\d{1,3})?([-.]?(a|b|rc|dev|post|test)\d{0,3})?$")
+SEG_VERSION = re.compile(r"^0\.\d{1,3}\.\d{1,3}([-.]?(a|b|rc|dev|post|test)\d{0,3})?$")
 
 
 class ScanInputError(ValueError):
@@ -303,8 +305,7 @@ def scan_document(doc_path) -> tuple[dict, list[str], list[str]]:
     tool, version = producer.get("tool"), producer.get("version")
     known = {"tool": tool if tool in SEG_PRODUCERS else None,
              "version": version if isinstance(version, str) and SEG_VERSION.match(version) else None}
-    info.update(schema=doc.get("schema") if isinstance(doc.get("schema"), str) and SEG_SCHEMA.match(doc["schema"])
-                else None, status=status, tags=tags,
+    info.update(schema=doc.get("schema") if doc.get("schema") in SEG_SCHEMAS else None, status=status, tags=tags,
                 producer={k: v for k, v in known.items() if v is not None} or None,
                 units_detected=units if units in SEG_UNITS or units is None else "other",
                 scale_to_mm=scale if scale_ok else "other",
@@ -358,7 +359,7 @@ def scan_input(path) -> tuple[dict, list[str]]:
                     break
     for d in docs:
         info, prob, warn = scan_document(d)
-        if info.get("jaw") is None and len(crown_jaws.get(d, ())) == 1:
+        if info.get("jaw") is None and len(crown_jaws.get(d, ())) == 1:  # numeric: the crowns name one jaw
             info["jaw"] = next(iter(crown_jaws[d]))
         entry["documents"].append(info)
         problems += prob
@@ -569,10 +570,11 @@ def handedness(scan_j: dict, cbct_j: dict[int, CbctTooth], T: np.ndarray, P: Par
     orientation fit better, mirrored or not.  Then the check cannot tell: ``undetermined``, the teeth named
     (``tooth_sets``).  Teeth the analysis finds deep below the occlusal plane (maybe unerupted: no crown in a scan)
     are left out of the sets.  One exception: a scan that holds exactly the CBCT's teeth mirrored - what a mirrored
-    export of a mouth looks like - stays ``mirrored_copy_fits_better``.  A mirrored scan whose tooth set equals the
-    CBCT's because the scan and the CBCT each lack a tooth the other has, on opposite sides, looks exactly like a
-    true scan of an unchanged mouth: no rule on the sets separates them (hazards H04, H35).  ``given_fits_better``
-    says there is no sign of mirroring, never that the side was verified."""
+    export of a mouth looks like - stays ``mirrored_copy_fits_better``.  Not told apart (hazards H04, H35; second and
+    third recheck of stages 2-3, m-6, m-C): every tooth that both the CBCT and the scan as taken hold has its partner
+    in the scan - mirrored, such a scan lacks no CBCT tooth whose partner it holds, so the sets say nothing - and the
+    mirrored scan's gap lies where the CBCT's does (no 14 on the CBCT, no 24 in the scan): it fits as given.
+    ``given_fits_better`` says there is no sign of mirroring, never that the side was verified."""
     tree = cKDTree(np.vstack([t.V for t in cbct_j.values()]))
     given = _crown_fits(scan_j, tree, T)
     out: dict = {"checked": True, "state": "undetermined", "possibly_mirrored": False,
