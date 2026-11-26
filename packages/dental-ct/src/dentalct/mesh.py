@@ -35,26 +35,43 @@ CANALS_IN = {L.MANDIBLE: (L.CANAL_LEFT, L.CANAL_RIGHT, L.CANAL_UNSIDED, L.INCISI
              L.MAXILLA: (L.NASOPALATINE_CANAL,)}
 
 
+def _grown(sl, pad, shape) -> tuple:
+    """A box of ``ndimage.find_objects`` widened by ``pad`` voxels per axis, within the array."""
+    return tuple(slice(max(0, s.start - p), min(n, s.stop + p)) for s, p, n in zip(sl, pad, shape))
+
+
 def bone_with_canals(arr: np.ndarray, bone: int, spacing_zyx) -> np.ndarray:
     """The bone's mask with the canal voxels it encloses (``CANALS_IN``): a closing of the bone by a ball one voxel
-    wider than the canal's own largest half-width fills the canal where bone surrounds it - tunnel and foramina - and
-    nowhere else (no other region changes: only canal voxels are added; a canal outside the bone adds no bump).  The
-    radius is the canal's, measured, not a number of ours."""
+    wider than the canal's own largest half-width fills the canal where bone surrounds it - the tunnel, and a foramen
+    up to a shallow dimple where the canal opens to the surface (at most R - sqrt(R^2 - r^2) deep: about half a
+    millimetre on the phantom) - and nowhere else (no other region changes: only canal voxels are added; a canal
+    outside the bone adds no bump).  The radius is the canal's, measured, not a number of ours.
+
+    Computed in boxes, with the whole volume's result (review of stage 4, recheck F1: over the whole volume it took
+    4-5 times the memory of meshing the bone): the half-width over the canal voxels' box one voxel wider (every voxel
+    of that rim is no canal, so the nearest one outside the canal is found inside it); the closing per canal class
+    over its box widened by 2R (at a canal voxel the closing depends only on bone within 2R of it)."""
     m = arr == bone
-    c = np.isin(arr, CANALS_IN.get(bone, ()))
+    classes = CANALS_IN.get(bone, ())
+    c = np.isin(arr, classes)
     if not m.any() or not c.any():
         return m
     sp = np.asarray(spacing_zyx, dtype=float)
-    R = float(ndimage.distance_transform_edt(c, sampling=sp).max()) + float(sp.max())
-    sl = ndimage.find_objects((m | c).astype(np.uint8))[0]
-    # the crop holds the closing's reach and two voxels beyond it: a wider crop closes alike
-    pad = [int(np.ceil(R / s)) + 2 for s in sp]  # numeric: a margin
-    box = tuple(slice(max(0, s.start - p), min(n, s.stop + p)) for s, p, n in zip(sl, pad, arr.shape))
-    mb = m[box]
-    dilated = ndimage.distance_transform_edt(~mb, sampling=sp) <= R
-    closed = ndimage.distance_transform_edt(dilated, sampling=sp) > R
+    box = _grown(ndimage.find_objects(c.astype(np.uint8))[0], (1, 1, 1), arr.shape)
+    R = float(ndimage.distance_transform_edt(c[box], sampling=sp).max()) + float(sp.max())
+    # each canal class's box widened by 2R - the closing at its voxels reads bone within 2R - and two voxels more: a
+    # wider box closes alike
+    pad = [int(np.ceil(2 * R / s)) + 2 for s in sp]  # numeric: a margin
+    objs = ndimage.find_objects(np.where(c, arr, 0))                 # one box per canal class present
     out = m.copy()
-    out[box] |= c[box] & closed
+    for v in classes:
+        if v > len(objs) or objs[v - 1] is None:
+            continue
+        b = _grown(objs[v - 1], pad, arr.shape)
+        dilated = ndimage.distance_transform_edt(~m[b], sampling=sp) <= R
+        # no voxel of the box farther than R from the bone: none within R of the canal either - closed everywhere
+        closed = ndimage.distance_transform_edt(dilated, sampling=sp) > R if not dilated.all() else dilated
+        out[b] |= (arr[b] == v) & closed
     return out
 
 

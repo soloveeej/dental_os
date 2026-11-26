@@ -126,7 +126,8 @@ def require(doc: dict, what: str) -> None:
     wrong = [k for k, v in VALIDATION.items() if k in val and (type(val[k]) is not type(v) or val[k] != v)]
     missing += [f"validation.{k}" for k in VALIDATION if k not in val] + [f"validation.{k} (v0: {VALIDATION[k]})"
                                                                          for k in wrong]
-    missing += [f"validation.{k} (not of v0)" for k in sorted(set(val) - set(VALIDATION))]
+    # a key of any type (a library call's dict, not JSON's) is named, never a TypeError (recheck of stage 4, F6)
+    missing += [f"validation.{k} (not of v0)" for k in sorted(set(val) - set(VALIDATION), key=repr)]
     prov = doc.get("provenance") or {}
     for k in ("software", "mode", "inputs", "configs", "parameters"):
         if not prov.get(k):

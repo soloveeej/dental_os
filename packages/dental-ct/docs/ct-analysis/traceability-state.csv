@@ -131,7 +131,7 @@ BT-99,breakage,,Значущість без діагнозу,,,none
 H01,hazard,,Пропуск або зміщення нижньощелепного каналу,,src/dentalct/analysis/findings.py; src/dentalct/analysis/structures.py; src/dentalct/mesh.py,code
 H02,hazard,,Пропуск ментального отвору чи передньої петлі,,,none
 H03,hazard,,"Хибний номер зуба, зокрема в тимчасовому і змінному прикусі",,,none
-H04,hazard,,"Дзеркальне ліво-право, зокрема при експорті",,,none
+H04,hazard,,"Дзеркальне ліво-право, зокрема при експорті",tests/test_audit_17_11_recheck.py::test_the_mirror_check_when_the_scan_and_the_cbct_hold_different_teeth,src/dentalct/fusion.py,test
 H05,hazard,,"Помилка масштабу: крок вокселя, RescaleSlope, анізотропія",,,none
 H06,hazard,,Змішування пацієнтів або досліджень,,,none
 H07,hazard,,Вимір із попереднього знімка в поточному звіті,,,none
@@ -162,7 +162,7 @@ H31,hazard,,Вихід режиму `research` використано кліні
 H32,hazard,,"Хибне трактування позначок, інтервалів, статусів чи мови звіту",,,none
 H33,hazard,,Використання поза призначенням,,src/dentalct/mesh.py,code
 H34,hazard,,Стимул до необґрунтованого опромінення,,,none
-H35,hazard,,Хибне злиття скану IOS і КПКТ,,,none
+H35,hazard,,Хибне злиття скану IOS і КПКТ,tests/test_audit_17_11_recheck.py::test_the_mirror_check_when_the_scan_and_the_cbct_hold_different_teeth,src/dentalct/fusion.py,test
 H36,hazard,,Оцінка якості моделі не відповідає реальній роботі,,,none
 R-AIR-01,requirement,v1,Об'єм із явним порогом,,src/dentalct/analysis/structures.py,code
 R-AIR-02,requirement,v1,Найменший переріз,,,none
@@ -301,7 +301,7 @@ R-REP-11,requirement,v1,Текст про опромінення,,,none
 R-REV-01,requirement,v1,Статуси перевірки,,,none
 R-REV-02,requirement,v1,Правки з перерахунком,,,none
 R-REV-03,requirement,v1,Журнал дій,,src/dentalct/qa/orientation.py,code
-R-REV-04,requirement,v1,Підтвердження зміни номера зуба,tests/test_audit_17_11.py::<module>; tests/test_fusion.py::test_numbering_from_scan,src/dentalct/cli.py; src/dentalct/fusion.py; src/dentalct/report.py,test
+R-REV-04,requirement,v1,Підтвердження зміни номера зуба,tests/test_audit_17_11.py::<module>; tests/test_audit_17_11_recheck.py::test_the_renumbered_map_analysed_again_keeps_its_journal_and_records_it; tests/test_fusion.py::test_numbering_from_scan,src/dentalct/cli.py; src/dentalct/fusion.py; src/dentalct/report.py,test
 R-REV-05,requirement,v1,Переглядач,,,none
 R-REV-06,requirement,v1,Час перевірки — метрика,,,none
 R-REV-07,requirement,v2,Попередження про розбіжність із попереднім знімком,,,none

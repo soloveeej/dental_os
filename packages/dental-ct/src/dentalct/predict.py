@@ -386,6 +386,8 @@ def withdraw_numbers(labels_path, dentition: dict | None, orientation: dict, log
     info.setdefault("validation", dict(PV.VALIDATION))          # a record of an earlier version gains the state
     info["mask_variant"] = "unnumbered_unsided" if unsided else "unnumbered"
     info.pop("superseded_by", None)             # a withdrawn map supersedes nothing, and is superseded by nothing
+    info.pop("superseded_by_event", None)
+    info.pop("superseded_by_sha256", None)
     info["numbers_withdrawn"] = {"analyze": "the analysis blocked what predict's checks had cleared",
                                  "migrate": "the age the migration wrote (unverified, unreadable or a minor's) "
                                             "blocked what predict's checks had cleared"}.get(
@@ -468,9 +470,11 @@ def _numbered_record(seg_path) -> bool:
     return isinstance(doc, dict) and (doc.get("mask_variant") == "fdi" or doc.get("labels_edited_after_predict") is True)
 
 
-def mark_superseded(labels_path, by: str) -> bool:
-    """The scan's numbering replaced the numbers of predict's map: its segmentation.json says so, and
-    ``dentalct meshes`` takes the renumbered map instead."""
+def mark_superseded(labels_path, by: str, event_id: str | None = None, sha256: str | None = None) -> bool:
+    """The scan's numbering replaced the numbers of predict's map: its segmentation.json says so - the renumbered
+    map's name, the event of the renumbering (the latest, when a renumbered map was renumbered again) and the
+    renumbered map's digest, by which an analysis knows that map wherever it lies (second recheck of stages 2-3, S-1,
+    m-4) - and ``dentalct meshes`` takes the renumbered map instead."""
     from .ids import strip_volume_name
     from .io import read_json, strip_volume_ext
 
@@ -480,6 +484,42 @@ def mark_superseded(labels_path, by: str) -> bool:
         return False
     info = read_json(seg_path)
     info["superseded_by"] = by
+    for key, value in (("superseded_by_event", event_id), ("superseded_by_sha256", sha256)):
+        if value:
+            info[key] = value
+        else:
+            info.pop(key, None)
+    write_json(seg_path, info)
+    return True
+
+
+def unmark_superseded(seg_path, events: set, removed_map: Path | None) -> bool:
+    """A renumbering's map was removed (an analysis that keeps other numbers - review of stages 2-3, recheck N2):
+    predict's record no longer points to it, so that ``dentalct meshes`` takes predict's map again.  The mark goes
+    when it names one of those renumbering ``events`` (the removed journal's, every earlier one it holds, those its
+    fusion files named), or - a mark an earlier version wrote, without its event or its folder - when it names that
+    map in predict's own folder: a map of that name removed elsewhere may be another renumbering's (second recheck of
+    stages 2-3, m-3)."""
+    from .io import read_json
+
+    if seg_path is None or not Path(seg_path).is_file():
+        return False
+    seg_path = Path(seg_path)
+    try:
+        info = read_json(seg_path)
+    except (ValueError, OSError, RecursionError):
+        return False
+    if not isinstance(info, dict) or not info.get("superseded_by"):
+        return False
+    marked = info.get("superseded_by_event")
+    if marked:
+        if marked not in events:
+            return False
+    elif removed_map is None or info["superseded_by"] != removed_map.name or \
+            removed_map.parent.resolve() != seg_path.parent.resolve():
+        return False
+    for key in ("superseded_by", "superseded_by_event", "superseded_by_sha256"):
+        info.pop(key, None)
     write_json(seg_path, info)
     return True
 
