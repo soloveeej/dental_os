@@ -46,56 +46,56 @@
   {
    "module": "dental-ct",
    "file": "dental-ct/research/analysis.json",
-   "sha256": "e3e70f137904c7cc1fce2bd62f4dcbee041fb634817ef3dfda5ad395336848b3",
+   "sha256": "73bad40dfffffe740084e80e685942075c1eb43d9e6ade2d070099375173a405",
    "how": "dentalct phantom --scan; dentalct analyze --scan --mode research",
    "variant": "mode research, orientation trusted by the phantom record"
   },
   {
    "module": "dental-ct",
    "file": "dental-ct/research/planner.json",
-   "sha256": "d64c5a3f347d38e788239325e5e869b6b82aae2e3fab7dc300f1803c8ba3f657",
+   "sha256": "e9571c2770f9aa23890375578fd1be1baada2f75b97a22becca3e5cd477e7422",
    "how": "dentalct phantom --scan; dentalct analyze --scan --mode research",
    "variant": "mode research, orientation trusted by the phantom record"
   },
   {
    "module": "dental-ct",
    "file": "dental-ct/research/fusion.json",
-   "sha256": "1e6c387da5a3eed5f47ff7f19fd50078b29ee7cf16d1f0477f8e43662a306460",
+   "sha256": "cd91fc0534b9ceb3dacc7dd2381613a122d1dbd714923eded3d6383e6be24f06",
    "how": "dentalct phantom --scan; dentalct analyze --scan --mode research",
    "variant": "mode research, orientation trusted by the phantom record"
   },
   {
    "module": "dental-ct",
    "file": "dental-ct/research/planner_scan_frame.json",
-   "sha256": "c584bd8718aeffe2a55bf6fba501bc1e36cb1ab236c88deea75b4f58f4003e15",
+   "sha256": "c84fd5b84204ab1b608f3846fb7b1c1f5f0cd73b1b21fcaf9cd3ac2d9e572947",
    "how": "dentalct phantom --scan; dentalct analyze --scan --mode research",
    "variant": "mode research, orientation trusted by the phantom record"
   },
   {
    "module": "dental-ct",
    "file": "dental-ct/clinical/analysis.json",
-   "sha256": "73eb89027cb5e5bebb32e7b086fdba54b2cef667bfca91b4cb2880124062c9d3",
+   "sha256": "24975bd63c899fb4d1abde152e4e49e8a2d56d07920b6dd3effaff9c7eb97f8b",
    "how": "dentalct phantom --scan; dentalct analyze --scan (the module's default mode)",
    "variant": "mode clinical, orientation trusted by the phantom record"
   },
   {
    "module": "dental-ct",
    "file": "dental-ct/blocked/analysis.json",
-   "sha256": "93113d3cdf2f6a0a28dfc09d43d80b2272621125269996b6dc17b50cb2c7472f",
+   "sha256": "76378aa7a34ae48357b0adea52c06b4999dafe2b1cfcab5b41357a600d251f72",
    "how": "dentalct analyze --scan --mode research on the phantom volume without its record",
    "variant": "orientation unconfirmed: no numbers, no sides, no fusion"
   },
   {
    "module": "dental-ct",
    "file": "dental-ct/blocked/planner.json",
-   "sha256": "12f720b37750af2fa12f629cf47cea6821d06bc68b24d8c07a621cdc8ad32032",
+   "sha256": "31a34672321b8f7746ef3a5a104b6f2db21e25f32a7110430b03bb1d1ecc8bfa",
    "how": "dentalct analyze --scan --mode research on the phantom volume without its record",
    "variant": "orientation unconfirmed: no numbers, no sides, no fusion"
   },
   {
    "module": "dental-ct",
    "file": "dental-ct/small_field/analysis.json",
-   "sha256": "d30cca57407e03367acc91a59031b3edf5b2baf79277489075ac707dc5bb166e",
+   "sha256": "783970359b3f7a6c1a19ccff41a47fc83e02f8ca2e3722dc8d9c706e5f400139",
    "how": "dentalct analyze --mode research on the phantom cut to its lower 101 slices, with its record",
    "variant": "small field of view: lower jaw only"
   },

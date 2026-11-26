@@ -389,8 +389,12 @@ def _collect(case_dir: Path, step: dict) -> list[dict]:
 
 def phantom_held(doc: dict) -> bool:
     """dental-ct's own verdict on a phantom study: it found the phantom record holding for these voxels (its
-    orientation check trusted left-right by the record), and it ran the study as a phantom."""
+    orientation check trusted left-right by the record), and it ran the study as a phantom.  Only its analysis says
+    so: the planner files and fusion.json carry the orientation's status alone, a text (their `qa` block, dental-ct's
+    audit of 17.11.2026, stage 4); a document of a format the platform does not know still reaches the adapter."""
     ori = (doc.get("qa") or {}).get("orientation") or {}
+    if not isinstance(ori, dict):
+        return False
     return doc.get("study_kind") == "phantom" and (ori.get("lr") or {}).get("source") == "header" \
         and "lr_phantom_without_record" not in (ori.get("problems") or [])
 

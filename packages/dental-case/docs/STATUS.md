@@ -66,3 +66,11 @@ its step is `blocked: no_registered_model` until the user's registered weights a
 - 2026-11-25: phase 1b gate confirmed, П-8…П-15 accepted (`docs/decisions.md`); glossary 0.3.0 approved
   (commit `case:`).
 - 2026-11-25: phase 2 design (`docs/phase2.md`), proposals П-16…П-18 (commit `case:`).
+- 2026-11-26: dental-ct's audit stages 2-6 changed its outputs; `ct_contract.yaml` 0.2.0 follows them (`validation`,
+  `qa`, the fusion's `scan_inputs`, `numbering_proposal`, `numbering_not_assessed` optional where older files lack
+  them; the scan-frame file's own format `planner_scan_frame.v1`), the adapter knows the new name, the dental-ct
+  fixtures remade by the module (commit `case:` from the dental-ct session, as `tests/test_case_contracts.py` asks).
+  The orchestrator reads dental-ct's phantom verdict from its analysis only (the planner files' and fusion.json's
+  `qa` carry the orientation's status alone; with them every dental-ct step failed with a platform error). Not read
+  yet: the new `validation` and `qa` blocks and the scan-frame file's `not_assessed` (its teeth without a scan crown
+  or with another number) - the platform's to map.

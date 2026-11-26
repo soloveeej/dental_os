@@ -180,6 +180,18 @@ def test_with_another_phantoms_record_dental_ct_runs_but_nothing_enters_the_case
     assert not (case_dir / "runs" / CT).exists()
 
 
+def test_only_dental_ct_s_analysis_gives_its_phantom_verdict():
+    """dental-ct's audit of 17.11.2026, stage 4: its planner files and fusion.json carry a `qa` block whose orientation
+    is a status, not the analysis' record - the phantom verdict is read from the analysis alone (with those outputs
+    every dental-ct step failed with a platform error, the test above)."""
+    held = {"schema_version": "ct_analysis.v0.2", "study_kind": "phantom",
+            "qa": {"orientation": {"lr": {"source": "header"}, "problems": []}}}
+    assert orchestrate.phantom_held(held)
+    for fmt in ("planner_export.v1", "planner_scan_frame.v1", "ct_fusion.v0.2"):
+        assert not orchestrate.phantom_held({"schema_version": fmt, "study_kind": "phantom",
+                                             "qa": {"orientation": "consistent"}})
+
+
 def test_a_run_runs_what_it_can_and_names_why_not_the_rest(ran):
     case_dir, doc = ran
     assert states(case_dir) == {
