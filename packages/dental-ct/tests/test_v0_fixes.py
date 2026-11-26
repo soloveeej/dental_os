@@ -850,9 +850,10 @@ def test_a_contact_in_bone_or_no_crest_below_it_is_not_assessed(analysis):
     meets no bone had no value and no word (v0 too).  Both are not assessed, and so is the papilla's verdict; so is a
     walk that runs through a root before any bone (review of stage 6, M4: 13-12 and 22-23 read 14.8 mm through the
     canine's root once the contact sat at its lower edge); every measured pair stays above 0 and short of the walk's
-    end.  Since the recheck of stage 6 (N1) a pair's crowns are the teeth above their CEJ: the impacted 38's crown and
-    37's are 3.4 mm apart - the teeth come within the resolution limit of each other only below a CEJ - so 37-38 has
-    no contact (no_contact); a contact in bone has its own map (test_audit_17_11_places.py)."""
+    end.  Since the recheck of stage 6 (N1) a pair's crowns are the teeth above their CEJ, and crowns a measured gap
+    apart have no contact: the impacted 38's crown and 37's are 3.4 mm apart (2.6 mm before, when a crown was the tooth
+    above its crest, and the walk from that place started in bone), so 37-38 has no contact (no_contact); a contact in
+    bone has its own map (test_audit_17_11_places.py)."""
     inter = {tuple(p["pair"]): p for p in to_json(analysis)["pairs"]["interdental"]}
     for pair, why in (((37, 38), "no_contact"), ((13, 12), "walk_in_root"), ((22, 23), "walk_in_root")):
         p = inter[pair]
