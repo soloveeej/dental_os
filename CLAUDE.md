@@ -2,10 +2,11 @@
 
 1. **Read first:** this file, `docs/architecture.md`, then the package's own state: `CLAUDE.md` +
    `docs/STATUS.md` in `dental-seg`, `docs/plan.md` + `docs/gates/` in `dental-tmj-mri`, the state
-   section of `README.md` in `dental-ceph` and `dental-ct`. A package's own rules win inside that
+   section of `README.md` in `dental-ceph` and `dental-ct`, `docs/STATUS.md` + `docs/decisions.md` in
+   `dental-case`. A package's own rules win inside that
    package. Resume from files, not from memory; update the package's state file before the session ends.
 2. **Never rename** import names, CLI names or package directories (`alignerseg`, `dentalseg`,
-   `dentalct`, `dentalceph`, `tmjmri`, `photoanalysis`). Never restructure an imported package in the same commit that
+   `dentalct`, `dentalceph`, `tmjmri`, `photoanalysis`, `dentalcase`). Never restructure an imported package in the same commit that
    imports it.
 3. **Dependency direction** is fixed in `docs/architecture.md`; no backwards edge, ever. `dental-ceph`
    and `dental-tmj-mri` never feed `dental-seg`/`dental-ct` code or weights.
@@ -22,12 +23,13 @@
    A check not run is "not run", never "passed"; show commands and outputs.
 7. **Pods:** every GPU run is approved by the user with an hours estimate. Pod scripts run from the
    package directory (`packages/<name>`); pods receive open datasets only.
-8. **Commits:** prefix the scope (`seg:`, `ct:`, `ceph:`, `tmj:`, `photo:`, `root:`); one package per commit
+8. **Commits:** prefix the scope (`seg:`, `ct:`, `ceph:`, `tmj:`, `photo:`, `case:`, `root:`); one package per commit
    unless a contract change touches several; run the affected package's tests before committing.
 9. **Commands:** `uv sync --all-packages`; `uv run pytest tests`;
    `uv run pytest packages/dental-seg/tests -m "not slow"`; `uv run pytest packages/dental-ct/tests`
    (torch-only tests skip unless `uv pip install torch`); `uv run pytest packages/dental-ceph`;
-   `uv run pytest packages/dental-tmj-mri/tests`; `uv run pre-commit install` once per clone.
+   `uv run pytest packages/dental-tmj-mri/tests`; `uv run pytest packages/dental-case/tests` (its slowest test:
+   `-k "not every_combination"` leaves it out); `uv run pre-commit install` once per clone.
    `packages/dental-photo` is outside the workspace (Python ≥ 3.12): `cd packages/dental-photo && uv venv &&
    uv pip install -e ".[dev]"`, then `.venv/bin/python -m pytest`.
 10. **History rewritten once** (dental-seg audit P0-01, the user's decision): `main` was rewritten to remove
