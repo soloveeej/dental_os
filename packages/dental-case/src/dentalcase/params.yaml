@@ -1,0 +1,30 @@
+schema: dental-case/params/0.1
+# Every number a check of the platform needs (docs/phase2.md). None is set: nothing is measured or sourced, and the
+# data that could measure them are the clinic's (brief, rules 4 and 9; docs/decisions.md, 2026-11-30). An unset
+# parameter makes its check "not assessed: parameter not set" - never "passed". A value is set only with its source
+# and the user's approval; tests set their own values inside the tests (status `test`), never in this file.
+params:
+  cycle_closure_mm:
+    status: pending
+    value: null
+    unit: mm
+    source: null
+    used_by: "frames: the closure error of a cycle of transforms (docs/phase2.md, section 1)"
+  scan_cbct_crown_fit_median_mm:
+    status: pending
+    value: null
+    unit: mm
+    source: null
+    used_by: "scan <-> CBCT: dental-ct's crown_fit_median_mm of a jaw at most this for a geometric link (section 5)"
+  scan_cbct_crown_fit_p95_mm:
+    status: pending
+    value: null
+    unit: mm
+    source: null
+    used_by: "scan <-> CBCT: dental-ct's crown_fit_p95_mm of a jaw at most this for a geometric link (section 5)"
+  max_layer_age_days:
+    status: pending
+    value: null
+    unit: days
+    source: null
+    used_by: "time: a layer older than this at the chosen date is flagged (section 8)"

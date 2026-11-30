@@ -10,7 +10,8 @@ fixtures to the modules as they are now:
   * every review status dental-ct's code writes has a display status (dental-ct v0.2 outputs have no schema);
   * the commands dental-case's orchestrator builds use only options the modules have, the dental-ct commands that
     take a mode are the ones it adds `--mode research` to, and the scan names it gives dental-seg are scan ids
-    dental-seg takes.
+    dental-seg takes;
+  * the axis meanings dental-case gives dental-seg's canonical arch frame agree with dental-seg's verified side table.
 A failure here means a module changed a contract: dental-case is updated in its own commit (`case:`), never the
 module from here (brief, section 0, rule 7).
 """
@@ -163,3 +164,19 @@ def test_the_scan_names_the_orchestrator_gives_are_scan_ids_dental_seg_takes():
     for case_id in ("SYNTHPT1", "Q7K2M9XA", "A0000000"):
         for jaw in orchestrate.JAWS.values():
             check_scan_id(orchestrate.seg_scan_name(case_id, jaw))
+
+
+def test_the_platforms_canonical_frame_directions_agree_with_dental_segs_side_table():
+    """dental-case writes the patient's direction of dental-seg's canonical +x per jaw (`conventions.AXES`);
+    dental-seg's own side table (conv-1, verified on Teeth3DS+, CONV-02) gives the FDI quadrant on that side. The
+    FDI quadrants (ISO 3950): 1 the patient's upper right, 2 upper left, 3 lower left, 4 lower right."""
+    from dentalcase import conventions as C
+
+    table = json.loads((ROOT / "packages/dental-seg/src/dentalseg/schemas/side_table.json").read_text(encoding="utf-8"))
+    side_of_quadrant = {1: "right", 2: "left", 3: "left", 4: "right"}
+    assert table["verified"] is True
+    for jaw in ("upper", "lower"):
+        axes = C.AXES[C.seg_canonical(jaw)]
+        assert side_of_quadrant[table[jaw]["+x"]] == axes[0], jaw
+        assert side_of_quadrant[table[jaw]["-x"]] == C.OPPOSITE[axes[0]], jaw
+        assert axes[1] == "anterior" and axes[2] == ("superior" if jaw == "lower" else "inferior"), jaw
