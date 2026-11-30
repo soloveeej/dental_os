@@ -175,3 +175,38 @@ The design of phase 2 (`docs/phase2.md`) is written before its code, for the use
 
 Every number of the phase is a [PARAM] for the user; until set, its check reports "not assessed: parameter not
 set", and no link is `geometric`.
+
+## 2026-11-30 — the user's standing instruction; П-16…П-18 and the open questions answered
+
+Source: the user's message of 30.11.2026 (22:04, Kyiv), verbatim: «далі ( не перепитуй щоразу - доробляй до самого
+кінця. якщо є питання до мене- відповідай як буде найкраще. це для иого власногоо інтересму проект і я його не буду
+коменрційно продавати, тому можеш використовувати будь що. але добре все перевіряй, немає права на помилку , це дуже
+важливо». In short: go on to the end without asking each time; answer the questions to the user as is best; the
+project is for the user's own interest and will not be sold, so any source may be used; check everything, no error
+is allowed.
+
+What it changes:
+
+- **Gates.** The user no longer confirms each gate. A gate closes when its criteria are met, the independent review
+  of a separate agent and its re-check are done and their findings fixed; the gate record names this instruction in
+  place of the user's confirmation. The brief is not edited (its new versions come from the user only).
+- **Questions to the user** are answered here, each with its reason. Two things stay out of reach of "as is best":
+  the brief's rule 9 (no clinic patient's data until the user's separate decision; the instruction speaks of
+  licences, not of patients) and rule 4 (a clinical threshold, norm or dataset fact without a source is an error
+  whoever answers, so the best answer to a number nobody has measured is to leave it unset).
+- **Licences.** Non-commercial sources may be used. Rule 5 of the repository still holds as a record: every model
+  file keeps its dataset manifest and licence, and the `product` profile keeps meaning "what could be sold" - without
+  non-commercial modules or weights. Phase 2 needs no new dataset.
+
+| Question | Answer | Why |
+| --- | --- | --- |
+| П-16 patient frame | accepted as proposed | both volumetric modules work in LPS; a CBCT whose side is confirmed is the only frame of a case that knows the patient's left |
+| П-17 study dates | accepted as proposed | the dates of scans, CBCT and cephalograms live in the anonymisers' files on the clinic computer, and dental-ct's sidecar stops every CBCT of a case (П-10) |
+| П-18 mandible state | accepted as proposed | no module states it, and a file name says nothing reliable about it |
+| [PARAM]s of phase 2 (cycle closure, residual bounds of `geometric`, identity bounds, allowed time gap) | left unset (`pending`, no value) | no validated value exists, and none can be measured without clinic data (rule 9); unset, a check reports "not assessed: parameter not set" and no link is `geometric` on a real case. Tests set their own values inside the tests (status `test`), which the shipped parameter file may not hold |
+| k of n of the phase 2 gate | k = 0: every planted fault of the synthetic set is caught | step 0b, section 8, says every planted substitution, mirroring, stale and undated study is caught |
+| registration error at known points (gate) | the platform's own arithmetic on dental-ct's transform (composition, inverse, the points it carries) must reproduce the module's numbers within the floating-point tolerance 1e-6 mm; dental-ct's own error against its phantom's true transform is reported as the module's measure, not judged by a platform number | the registration is dental-ct's; the platform must not change it, and a bound on the module's accuracy would be a number without a source |
+| WebFetch for primary sources | used when a source must be read | none is needed in phase 2 so far |
+| `CLAUDE.md` naming `dentalcase` and `case:` | yes; `face:`/`viewer:` when those packages exist | the rules list every import name and scope prefix |
+| Р-8: the platform's session changing module code | no: module code stays with the module chats | they are active (dental-ct landed its stages 2-6 on 26.11); the platform works with what the modules write and records requests (ЗК) |
+| Р-4, Р-7, Р-10, Р-13 (consultant; phone, retractors, MetiSmile formats; hardware; product name) | open | facts only the user knows; nothing in phase 2 depends on them |
