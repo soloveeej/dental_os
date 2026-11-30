@@ -61,7 +61,13 @@ def test_the_full_case(doc):
     assert out["roots_bone_canal_sinus_airway"]["assessment"] == "available"
     assert out["face_3d"] == {"output_id": "face_3d", "assessment": "not_assessed", "reason": "no_module",
                               "codes": ["planned=dental-face"]}
-    assert out["roots_bone_merged_with_crowns"]["reason"] == "not_implemented_in_this_version"
+    # phase 2: the fixture's fusion was made with dental-ct's own phantom crowns, no dental-seg document: shown, and
+    # its registrations are short of the geometric level (no document, the mirror not excluded)
+    merged = out["roots_bone_merged_with_crowns"]
+    assert merged["assessment"] == "available" and "approximate_link" in merged["notices"]
+    assert "registration=dental-ct:3:upper:level=approximate" in merged["platform_blocks"]
+    assert "registration=dental-ct:3:lower:side=mirror_not_excluded" in merged["platform_blocks"]
+    assert out["teeth_inventory_across_modalities"]["assessment"] == "available"
     assert out["occlusion_values"]["reason"] == "not_available_in_module_version"
     # the photo module's own contradiction (its midline against the scan) stands unresolved (brief 5.6)
     smile = out["smile_face_frontal"]

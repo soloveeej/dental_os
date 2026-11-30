@@ -22,7 +22,9 @@ from . import vocab
 FILE = "manifest.json"
 REPORT = "intake_report.json"
 STATE = "run_state.json"
-STATE_SCHEMA = "dental-case/run/0.2"         # 0.2: the module's version in every step
+STATE_SCHEMA = "dental-case/run/0.3"         # 0.2: the module's version in every step; 0.3: a step's partner study
+                                              # (dental-ct's fusion with a scan visit) and the files it gave by role
+OLD_STATE_SCHEMAS = ("dental-case/run/0.2",)  # read as 0.3 with no partner and nothing recorded as given
 
 
 class StateError(ValueError):
@@ -31,7 +33,7 @@ class StateError(ValueError):
 
 STATE_KEYS = {"schema", "case_id", "profile", "basis", "steps"}
 STEP_KEYS = {"step", "study_key", "module", "module_version", "state", "reasons", "codes", "commands", "inputs",
-             "stage", "key", "exit_codes", "outputs"}
+             "stage", "key", "exit_codes", "outputs", "partner", "given"}
 _KEY = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 _SHA = re.compile(r"[0-9a-f]{64}")
 
@@ -77,22 +79,38 @@ def read_state(case_dir, case_id: str) -> dict | None:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise StateError("run_state.json does not read as JSON") from None
+    if isinstance(state, dict) and state.get("schema") in OLD_STATE_SCHEMAS and isinstance(state.get("steps"), list):
+        state["schema"] = STATE_SCHEMA
+        for s in state["steps"]:
+            if isinstance(s, dict):
+                s.setdefault("partner", None)
+                s.setdefault("given", [])
     if not isinstance(state, dict) or set(state) != STATE_KEYS or state["schema"] != STATE_SCHEMA \
             or state["case_id"] != case_id or not isinstance(state["steps"], list):
         raise StateError("run_state.json is not a state of this case's orchestrator")
     for s in state["steps"]:
         ok = isinstance(s, dict) and set(s) == STEP_KEYS and isinstance(s["study_key"], str) \
             and _KEY.fullmatch(s["study_key"]) is not None and s["module"] in vocab.MODULE_OF_MODALITY.values() \
-            and s["step"] == f"{s['study_key']}/{s['module']}" and s["state"] in vocab.STEP_STATES \
+            and (s["partner"] is None or (s["module"] == "dental-ct" and isinstance(s["partner"], str)
+                                          and _KEY.fullmatch(s["partner"]) is not None)) \
+            and s["step"] == step_name(s["study_key"], s["module"], s["partner"]) and s["state"] in vocab.STEP_STATES \
             and isinstance(s["reasons"], list) and set(s["reasons"]) <= set(vocab.STEP_REASONS) \
-            and isinstance(s["outputs"], list)
-        own = re.compile(rf"modules/{re.escape(s['study_key'])}/{re.escape(s['module'])}-run-[0-9]{{1,4}}\.json") \
-            if ok else None
+            and isinstance(s["outputs"], list) and isinstance(s["given"], list) and all(
+                isinstance(g, dict) and set(g) == {"role", "sha256"} and g["role"] in vocab.GIVEN_ROLES
+                and isinstance(g["sha256"], str) and _SHA.fullmatch(g["sha256"]) for g in s["given"])
+        own = re.compile(rf"modules/{re.escape(s['study_key'])}/"
+                         + (rf"with-{re.escape(s['partner'])}/" if s["partner"] else "")
+                         + rf"{re.escape(s['module'])}-run-[0-9]{{1,4}}\.json") if ok else None
         if not ok or not all(isinstance(o, dict) and set(o) == {"path", "sha256"} and isinstance(o["path"], str)
                              and own.fullmatch(o["path"]) and isinstance(o["sha256"], str)
                              and _SHA.fullmatch(o["sha256"]) for o in s["outputs"]):
             raise StateError("run_state.json holds a step this orchestrator does not write")
     return state
+
+
+def step_name(study_key: str, module: str, partner: str | None = None) -> str:
+    """A step's name: `<study>/<module>`, and `/with-<scan study>` for dental-ct's fusion with a scan visit."""
+    return f"{study_key}/{module}" + (f"/with-{partner}" if partner else "")
 
 
 def modality_of_role(role: str) -> tuple[str, str | None]:
@@ -142,7 +160,8 @@ def compose(case_dir) -> dict:
         for step in state["steps"]:
             s = studies.get(step["study_key"])
             if s is not None:
-                s["results"] += [{"module": step["module"], "path": o["path"]} for o in step["outputs"]]
+                s["results"] += [{"module": step["module"], "path": o["path"], "given": step["given"]}
+                                 for o in step["outputs"]]
     return {"case_id": rep["case_id"], "synthetic": rep["synthetic"], "studies": list(studies.values()),
             "clinical_input": declare.clinical_input(declare.load(case_dir))}
 

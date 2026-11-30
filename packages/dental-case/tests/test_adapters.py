@@ -245,3 +245,57 @@ def test_the_anonymisers_pseudonyms_pass_whatever_digits_they_hold(tmp_path):
     for value in ("A1234567", "K2024031"):
         r = adapters.read("dental-ceph", _edited(tmp_path, "dental-ceph/adult/ceph.json", lambda d: d.update(case_id=value)))
         assert r.accepted and r.fields["subject"]["pseudonym"] == value
+
+
+# ------------------------------------------------------------------------------------------------ phase 2
+def _edited_doc(module: str, fixture: str, edit) -> adapters.Read:
+    doc = json.loads((MODULE_FIXTURES / fixture).read_text(encoding="utf-8"))
+    edit(doc)
+    return adapters.read_bytes(module, json.dumps(doc).encode())
+
+
+def test_the_observations_the_registration_reads_are_the_modules_own_facts():
+    seg = adapters.read("dental-seg", MODULE_FIXTURES / "dental-seg/scan_lower_ortho.json").fields["observations"]
+    assert seg["jaw"] == "lower" and seg["teeth"] == [31, 41] and seg["mirror_flags"] == []
+    assert seg["orientation_settled"] is True and set(seg["tooth_centroids"]) == {"31", "41"}
+    ana = adapters.read("dental-ct", MODULE_FIXTURES / "dental-ct/research/analysis.json").fields["observations"]
+    assert ana["teeth_below_plane"] == [38] and 38 in ana["teeth"] and ana["occlusal_planes"] == ["lower", "upper"]
+    fus = adapters.read("dental-ct", MODULE_FIXTURES / "dental-ct/research/fusion.json").fields["observations"]
+    assert fus["image_sha256"] == ana["image_sha256"] and fus["labels_sha256"] == ana["labels_sha256"]
+    for module, fixture in (("dental-ceph", "dental-ceph/adult/ceph.json"),
+                            ("dental-tmj-mri", "dental-tmj-mri/tmj_findings.synthetic.json"),
+                            ("dental-photo", "dental-photo/mvp-case-example.json")):
+        assert adapters.read(module, MODULE_FIXTURES / fixture).fields["observations"] in ({}, {"reference_3d": True})
+
+
+@pytest.mark.parametrize("where", ["jaw", "tooth"])
+def test_a_fusion_whose_transform_is_not_rigid_is_refused(where):
+    def edit(doc):
+        if where == "jaw":
+            doc["upper"]["transform_scan_to_cbct"][0][0] *= -1          # a reflection
+        else:
+            t = next(iter(doc["lower"]["teeth"].values()))
+            t["tooth_transform_scan_to_cbct"][1][1] = 2.0               # a scale
+    r = _edited_doc("dental-ct", "dental-ct/research/fusion.json", edit)
+    assert not r.accepted and r.rejection["code"] == "schema_invalid"
+
+
+def test_a_scan_frame_file_whose_transform_is_not_rigid_is_refused():
+    def edit(doc):
+        next(iter(doc["teeth"].values()))["transform_cbct_to_scan"][3] = [0.0, 0.0, 1.0, 1.0]
+    r = _edited_doc("dental-ct", "dental-ct/research/planner_scan_frame.json", edit)
+    assert not r.accepted and r.rejection["code"] == "schema_invalid"
+
+
+def test_a_scan_document_whose_two_frames_are_not_inverses_is_refused():
+    def edit(doc):
+        doc["frames"]["from_canonical"] = [[1.0, 0.0, 0.0, 5.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0],
+                                           [0.0, 0.0, 0.0, 1.0]]
+    r = _edited_doc("dental-seg", "dental-seg/scan_lower_ortho.json", edit)
+    assert not r.accepted and r.rejection["code"] == "schema_invalid"
+
+
+def test_a_tooth_flag_the_platform_does_not_know_is_never_read_as_none():
+    geo = adapters.fusion_geometry(json.loads((MODULE_FIXTURES / "dental-ct/research/fusion.json").read_text()))
+    assert {f for j in geo["jaws"].values() for t in j["teeth"].values() for f in t["flags"]} <= {"crown_fit", "moved"}
+    assert adapters._flag("something new") == "unknown" and adapters._flag("crown fit 0.9 mm > 0.5 mm") == "crown_fit"

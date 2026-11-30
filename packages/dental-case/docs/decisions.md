@@ -210,3 +210,24 @@ What it changes:
 | `CLAUDE.md` naming `dentalcase` and `case:` | yes; `face:`/`viewer:` when those packages exist | the rules list every import name and scope prefix |
 | Р-8: the platform's session changing module code | no: module code stays with the module chats | they are active (dental-ct landed its stages 2-6 on 26.11); the platform works with what the modules write and records requests (ЗК) |
 | Р-4, Р-7, Р-10, Р-13 (consultant; phone, retractors, MetiSmile formats; hardware; product name) | open | facts only the user knows; nothing in phase 2 depends on them |
+
+## 2026-11-30 — phase 2, steps 3 and 4: how the platform takes dental-ct's fusion; ЗК-19
+
+Decided under the user's instruction of 30.11 (above); each is the engineer's, recorded with its reason and
+measured where a fact was needed (`docs/phase2.md`, "Steps 3 and 4 as built").
+
+| No. | Decision | Why |
+| --- | --- | --- |
+| Д-1 | dental-ct reads a scan as a labelled mesh: per jaw the intake's mesh `<scan id>.<ext>` beside its dental-seg document `<scan id>.json` (dental-ct's `load_scan_crowns` on a labelled mesh), not dental-seg's `crowns/` folder | measured 30.11 on the phantom: the same transforms, fits and mirror outcomes as the `crowns/` layout; dental-ct then records the mesh's own sha256 - the hash the intake keeps ("хеш скану записала платформа", brief 5.3) - and a document a person labelled (`dentalseg import-v1 --status labeled`) has no crowns to export |
+| Д-2 | an STL scan is not fused: its step is blocked, `not_implemented_in_this_version`, code `scan_mesh_welded` | dental-seg welds an STL's vertices and numbers the welded ones (`mesh.welded`); dental-ct reads the STL's vertices as written, so the labels would not match. Request ЗК-19 below |
+| Д-3 | the document of a mesh is the one whose `provenance.input_sha256` is the mesh's; one a person labelled (`labeled`, `reviewed`) is taken before the module's own (`auto`, `draft`); two of one kind are ambiguous; the visit is fused with every jaw or not at all | the cryptographic link dental-seg writes, never a name; dental-ct itself counts `labeled` and `reviewed` as reviewed (its `REVIEWED_STATUSES`); a partial fusion would leave a jaw's absence unexplained |
+| Д-4 | the clinician's answer of the intake may name the study of a module's result (a scan's dental-seg document joins the visit of its mesh), for a study of the result's modality only | two files are one study only because the clinician says so (brief 10, hazard 1); before, a result could only be grouped by its own study reference |
+| Д-5 | a fusion run keeps only its fusion and its planner in the scan's frame; its analysis and planner must be the study's own, byte for byte, else the step fails (`run_differs_from_study`) | measured 30.11: dental-ct writes the analysis and the planner byte for byte alike with and without `--scan`; so the registration belongs to the analysis the case shows, and nothing is shown twice |
+| Д-6 | a contradiction across a registration (a tooth one study holds and the other does not, a crown on another CBCT tooth, a side the modules contradict) withholds the link of the two studies (`link`), not their own results | an extraction between two studies says nothing against either study's own result; it does say the two cannot be merged until the clinician names the cause |
+| Д-7 | the capability matrix approved on 25.11 changes in two lines: `platform_phase_now: 2`, and the tooth inventory across modalities is carried by the scans' dental-seg results (with a CBCT's teeth through its registrations) | the matrix said both rows wait for phase 2; their sources had to be named. The rows' words and «Сьогодні» columns are unchanged |
+| Д-8 | the closure error of a cycle is measured at the data's own points (dental-seg's crown centroids of a scan, dental-ct's crown centres of a CBCT) | where the error matters; no number of the platform's own |
+
+ЗК-19 (to the dental-seg and dental-ct chats; not sent — brief rule 7, decision Р-8): an STL scan cannot be fused
+from a document today. Either dental-seg writes `crowns/<scan id>_<FDI>.stl` from any document and its mesh (now
+only `predict --crowns` does, with its own unreviewed labels), or dental-ct reads a welded document through its
+`mesh.vertex_map`.

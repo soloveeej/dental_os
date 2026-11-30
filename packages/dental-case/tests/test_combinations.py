@@ -81,7 +81,12 @@ def check(doc: dict, combo: tuple, v: dict) -> None:
         if row["id"] in NUMBERED and v["clinical"] != "adult":
             # no tooth number without the declarations, none for a child declared mixed
             assert "numbers_withheld" in o["notices"] and o["platform_blocks"], (row["id"], v)
-        assert ("numbers_withheld" in o["notices"]) == bool(o["platform_blocks"])
+        # the platform's blocks: the numbers it withholds (declarations, contradictions), and the registrations of
+        # a merged output short of the geometric level (phase 2), each with its notice
+        withheld = [c for c in o["platform_blocks"] if not c.startswith("registration=")]
+        assert ("numbers_withheld" in o["notices"]) == bool(withheld)
+        assert ("approximate_link" in o["notices"]) == any(c.endswith(":level=approximate")
+                                                           for c in o["platform_blocks"])
     assert capabilities.clinical_view(doc) == []                  # nothing is validated on the clinic's data
     if v["clinical"] == "none":
         assert doc["contradictions"] == []

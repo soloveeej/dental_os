@@ -18,6 +18,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -28,10 +29,12 @@ from typing import Any
 import yaml
 from jsonschema import Draft202012Validator
 
+from . import frames as FR
+
 MODULES = ("dental-seg", "dental-ct", "dental-ceph", "dental-tmj-mri", "dental-photo")
 RESULT_FIELDS = ("kind", "format", "format_version", "module_version", "subject", "synthetic",
                  "source_review_status", "review", "mode", "refusal", "whole_result_blocked", "module_blocks",
-                 "module_contradictions", "contents", "laterality", "module_dates")
+                 "module_contradictions", "contents", "laterality", "module_dates", "observations")
 SEG_DRAFT = "2.0.0-draft.5"      # the module's current draft only: an earlier draft is refused (re-run dental-seg)
 
 
@@ -165,6 +168,54 @@ class _Out:
         return self.fields, self.nulls
 
 
+# ------------------------------------------------------------------------------------------------ geometry
+# What the registration needs of a file (phase 2): its own facts, kept in `observations` (never a null: a fact the
+# module does not give is left out), and, for dental-ct's fusion and planner files, their geometry (`geometry`).
+_SHA = re.compile(r"[0-9a-f]{64}")
+POINT_NAMES = ("crown_tip", "apex", "cej", "center_of_resistance", "crest")     # dental-ct's tooth points
+SCAN_FRAME = "intra-oral scan (as exported), millimetres"          # dental-ct's name of the scan's frame
+SEG_MIRROR_FLAGS = ("possibly_mirrored", "chirality_conflict")    # dental-seg's own signs of a mirrored scan
+
+
+def _sha_or_none(v) -> str | None:
+    return v if isinstance(v, str) and _SHA.fullmatch(v) else None
+
+
+def _tooth(v) -> bool:
+    """An FDI number of a tooth (permanent 11-48, primary 51-85): what dental-seg and dental-ct number teeth by."""
+    return isinstance(v, int) and not isinstance(v, bool) and 1 <= v // 10 <= 8 and 1 <= v % 10 <= 8
+
+
+def _point(v, where: str) -> list[float]:
+    if not (isinstance(v, (list, tuple)) and len(v) == 3 and all(
+            isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in v)):
+        raise Refused("schema_invalid", where)
+    return [float(x) for x in v]
+
+
+def _rigid(m, where: str) -> list[list[float]]:
+    """A module's 4x4 rigid transform as written; anything else refuses the file (a corrupted frame is no frame)."""
+    bad = FR.problems(m)
+    if bad:
+        raise Refused("schema_invalid", code(where, ",".join(bad)))
+    return [[float(x) for x in r] for r in m]
+
+
+def _teeth_keys(table, where: str) -> list[int]:
+    if not isinstance(table, dict):
+        raise Refused("schema_invalid", where)
+    out = []
+    for k in table:
+        try:
+            n = int(k)
+        except (TypeError, ValueError):
+            raise Refused("schema_invalid", where) from None
+        if not _tooth(n) or str(n) != str(k):
+            raise Refused("schema_invalid", where)
+        out.append(n)
+    return sorted(out)
+
+
 # ------------------------------------------------------------------------------------------------ dental-seg
 SEG_SIDE_FLAGS = ("possibly_mirrored", "chirality_conflict", "jaw_label_conflict", "jaw_label_unverified",
                   "orientation_uncertain")
@@ -220,6 +271,25 @@ def _seg(doc: dict) -> _Out:
     o.set("laterality", {"source_status": side + [code("frames.side_table_version", table)], "side_confirmed": None})
     o.nulls["laterality.side_confirmed"] = {"reason": "not_provided_by_module", "codes": ["dental-seg/2.0"]}
     o.set("module_dates", [])           # the scan's day is in the anonymiser's manifest.csv
+    obs = {"jaw": doc["jaw"], "mesh_welded": bool((doc.get("mesh") or {}).get("welded")),
+           "mirror_flags": sorted({f["code"] for f in flags if f["code"] in SEG_MIRROR_FLAGS}),
+           "orientation_settled": orient.get("uncertain") is False and orient.get("cues_agree") is not False}
+    teeth = sorted({t["fdi"] for t in doc["teeth"] if isinstance(t, dict) and _tooth(t.get("fdi"))})
+    obs["teeth"] = teeth
+    obs["tooth_centroids"] = {str(t["fdi"]): [round(x, 3) for x in _point(t["centroid"], "teeth.centroid")]
+                              for t in doc["teeth"] if isinstance(t, dict) and _tooth(t.get("fdi"))
+                              and t.get("centroid") is not None}
+    sha = _sha_or_none((doc.get("provenance") or {}).get("input_sha256"))
+    if sha:
+        obs["input_sha256"] = sha           # the mesh the document labels (dental-seg's own record)
+    fr = doc.get("frames") or {}
+    if fr.get("to_canonical") is not None:
+        to = _rigid(fr["to_canonical"], "frames.to_canonical")
+        back = _rigid(fr.get("from_canonical"), "frames.from_canonical")
+        bad = FR.round_trip_problems(to, back)
+        if bad:
+            raise Refused("schema_invalid", code("frames.from_canonical", ",".join(bad)))
+    o.set("observations", obs)
     return o
 
 
@@ -372,6 +442,29 @@ def _ct(doc: dict) -> _Out:
     else:
         o.set("laterality", None, "not_provided_by_module", fmt)
     o.set("module_dates", [])           # the CBCT's day is in the anonymiser's sidecar and manifest_cbct.csv
+    inputs = prov.get("inputs") or {}
+    obs: dict = {}
+    for name in ("image_sha256", "labels_sha256"):     # the volume and label map the module read (its own record)
+        if _sha_or_none(inputs.get(name)):
+            obs[name] = inputs[name]
+    if fmt == "ct_analysis.v0.2":
+        obs["teeth"] = _teeth_keys(doc["teeth"], "teeth")
+        eruption = ((doc.get("structures") or {}).get("eruption") or {})
+        obs["teeth_below_plane"] = [t for t in _teeth_keys(eruption, "structures.eruption")
+                                    if (eruption.get(str(t)) or {}).get("tip_below_plane_mm") is not None]
+        planes = doc.get("frames") if isinstance(doc.get("frames"), dict) else {}
+        obs["occlusal_planes"] = sorted(j for j in ("upper", "lower") if isinstance(planes.get(j), dict)
+                                        and planes[j].get("origin") is not None)
+        obs["tooth_centroids"] = {str(t): [round(x, 3) for x in _point(doc["teeth"][str(t)]["crown_center"],
+                                                                       "teeth.crown_center")]
+                                  for t in obs["teeth"] if (doc["teeth"][str(t)] or {}).get("crown_center") is not None}
+    elif fmt == "ct_fusion.v0.2":
+        fusion_geometry(doc)            # a transform that is not rigid refuses the file here
+    elif fmt == "planner_scan_frame.v1" or (fmt == "planner_export.v1" and doc.get("coordinate_system") == SCAN_FRAME):
+        scan_frame_geometry(doc)        # likewise
+    elif fmt == "planner_export.v1" and doc.get("teeth") is not None:
+        planner_geometry(doc)           # a point that is not three numbers refuses the file
+    o.set("observations", obs)
     return o
 
 
@@ -421,6 +514,8 @@ def _ceph(doc: dict) -> _Out:
                                            code("orientation.profile_side_check", side_check)],
                          "side_confirmed": side_check == "consistent"})
     o.set("module_dates", [])           # the cephalogram's day is in the anonymiser's manifest_ceph.csv
+    # its reference system of the mid-sagittal plane (tests/test_ceph_reference_3d_contract.py): a named system
+    o.set("observations", {"reference_3d": True} if isinstance(doc.get("reference_3d"), dict) else {})
     return o
 
 
@@ -500,6 +595,7 @@ def _tmj(doc: dict) -> _Out:
     o.set("laterality", {"source_status": [code(f"joints.{s}.laterality_confirmed", c) for s, c in sides],
                          "side_confirmed": bool(sides) and all(c is True for _, c in sides)})
     o.set("module_dates", [])           # the MRI module writes no day from the anchor (request ЗК-09)
+    o.set("observations", {})
     return o
 
 
@@ -558,11 +654,156 @@ def _photo(doc: dict) -> _Out:
         if _whole(i.get("days_from_anchor")):
             dates.append({"where": f"image:{n}", "days_from_anchor": i["days_from_anchor"]})
     o.set("module_dates", dates)
+    o.set("observations", {})
     return o
 
 
 def _whole(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _flag(text) -> str:
+    """dental-ct's flag of a tooth's registration (fusion.fuse_jaw) as a code; a text the platform does not know is
+    `unknown` (the tooth is then not placed: never a guess)."""
+    if isinstance(text, str) and text.startswith("crown fit "):
+        return "crown_fit"
+    if text == "tooth position differs between CBCT and scan":
+        return "moved"
+    return "unknown"
+
+
+def _ints(v, where: str) -> list[int]:
+    if not isinstance(v, list) or not all(_tooth(x) for x in v):
+        raise Refused("schema_invalid", where)
+    return sorted(v)
+
+
+def _scan_entries(entries, where: str) -> list[dict]:
+    if not isinstance(entries, list):
+        raise Refused("schema_invalid", where)
+    out = []
+    for e in entries:
+        files = e.get("files_sha256") if isinstance(e, dict) else None
+        if not isinstance(files, list) or not all(_sha_or_none(x) for x in files):
+            raise Refused("schema_invalid", f"{where}.files_sha256")
+        docs = []
+        for d in e.get("documents") or []:
+            if not isinstance(d, dict) or not _sha_or_none(d.get("sha256")):
+                raise Refused("schema_invalid", f"{where}.documents")
+            docs.append({"sha256": d["sha256"], "jaw": d.get("jaw") if d.get("jaw") in ("upper", "lower") else None,
+                         "status": d.get("status") if d.get("status") in ("auto", "draft", "labeled", "reviewed")
+                         else None, "seg_possibly_mirrored": d.get("seg_possibly_mirrored") is True})
+        warnings = e.get("warnings") or []
+        if not isinstance(warnings, list) or not all(isinstance(w, str) for w in warnings):
+            raise Refused("schema_invalid", f"{where}.warnings")
+        out.append({"files_sha256": sorted(files), "documents": sorted(docs, key=lambda d: d["sha256"]),
+                    "warnings": sorted(set(warnings))})
+    return out
+
+
+def _number_or_none(v, where: str) -> float | None:
+    if v is None:
+        return None
+    if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+        raise Refused("schema_invalid", where)
+    return float(v)
+
+
+def fusion_geometry(doc: dict) -> dict:
+    """What the registration reads of dental-ct's fusion (`ct_fusion.v0.2`, fusion.fuse_jaw): per jaw the transform
+    as written, the teeth both studies hold, the module's numbering disagreements, crown fit and mirror check, per
+    scan tooth its transform, move, fit, flags and the CBCT tooth its crown sits on; the scan inputs it read."""
+    entries = _scan_entries((doc.get("scan_inputs") or []), "scan_inputs")
+    jaws = {}
+    for jaw in ("upper", "lower"):
+        j = doc.get(jaw)
+        if j is None:
+            continue
+        if not isinstance(j, dict):
+            raise Refused("schema_invalid", jaw)
+        error = "error" in j
+        hand = j.get("handedness")
+        if hand is not None and not (isinstance(hand, dict) and hand.get("state") in (
+                "given_fits_better", "mirrored_copy_fits_better", "undetermined")):
+            raise Refused("unknown_status", code(f"{jaw}.handedness.state", (hand or {}).get("state")))
+        cbct = _ints(j.get("cbct_teeth", []), f"{jaw}.cbct_teeth")
+        teeth = {}
+        for k, t in (j.get("teeth") or {}).items() if not error else ():
+            fdi = int(k)
+            if not _tooth(fdi) or not isinstance(t, dict):
+                raise Refused("schema_invalid", f"{jaw}.teeth")
+            tt = t.get("tooth_transform_scan_to_cbct")
+            cbct_tooth = t.get("cbct_tooth")
+            if cbct_tooth is not None and not _tooth(cbct_tooth):
+                raise Refused("schema_invalid", f"{jaw}.teeth.cbct_tooth")
+            teeth[fdi] = {"in_cbct": fdi in cbct,
+                          "transform": None if tt is None else _rigid(tt, f"{jaw}.teeth.tooth_transform_scan_to_cbct"),
+                          "moved_mm": _number_or_none(t.get("moved_mm"), f"{jaw}.teeth.moved_mm"),
+                          "rotated_deg": _number_or_none(t.get("rotated_deg"), f"{jaw}.teeth.rotated_deg"),
+                          "residual_median_mm": _number_or_none(t.get("residual_median_mm"),
+                                                                f"{jaw}.teeth.residual_median_mm"),
+                          "flags": sorted({_flag(x) for x in t.get("flags") or []}), "cbct_tooth": cbct_tooth}
+        dis = []
+        for d in j.get("numbering_disagreements") or []:
+            if not (isinstance(d, dict) and _tooth(d.get("scan")) and _tooth(d.get("cbct"))):
+                raise Refused("schema_invalid", f"{jaw}.numbering_disagreements")
+            dis.append({"scan": d["scan"], "cbct": d["cbct"]})
+        jaws[jaw] = {"error": error,
+                     "transform": None if error else _rigid(j["transform_scan_to_cbct"], f"{jaw}.transform_scan_to_cbct"),
+                     "common_teeth": _ints((j.get("initial") or {}).get("common_teeth", []), f"{jaw}.initial"),
+                     "scan_teeth": _ints(j.get("scan_teeth", []), f"{jaw}.scan_teeth"), "cbct_teeth": cbct,
+                     "numbering_disagreements": sorted(dis, key=lambda d: (d["scan"], d["cbct"])),
+                     "crown_fit_median_mm": None if error else _number_or_none(j.get("crown_fit_median_mm"), jaw),
+                     "crown_fit_p95_mm": None if error else _number_or_none(j.get("crown_fit_p95_mm"), jaw),
+                     "handedness": None if hand is None else {
+                         "state": hand["state"], "possibly_mirrored": hand.get("possibly_mirrored") is True,
+                         "dental_seg_flag": hand.get("dental_seg_flag") is True},
+                     "teeth": teeth}
+    return {"scan_inputs": entries, "scan_inputs_files": sorted(e["files_sha256"] for e in entries), "jaws": jaws}
+
+
+def _tooth_points(t: dict, where: str) -> dict:
+    pts = {name: _point(t[name], f"{where}.{name}") for name in POINT_NAMES if t.get(name) is not None}
+    for i, a in enumerate(t.get("apices") or []):
+        pts[f"apices.{i}"] = _point(a, f"{where}.apices")
+    return pts
+
+
+def scan_frame_geometry(doc: dict) -> dict:
+    """dental-ct's planner file in the scan's frame (`planner_scan_frame.v1`): per tooth its `transform_cbct_to_scan`
+    and its points as written, and the scan inputs of its run (its provenance)."""
+    entries = _scan_entries(((doc.get("provenance") or {}).get("inputs") or {}).get("intraoral_scans") or [],
+                            "provenance.inputs.intraoral_scans")
+    teeth = {}
+    for k in _teeth_keys(doc.get("teeth") or {}, "teeth"):
+        t = doc["teeth"][str(k)]
+        teeth[k] = {"transform_cbct_to_scan": _rigid(t["transform_cbct_to_scan"], "teeth.transform_cbct_to_scan"),
+                    "points": _tooth_points(t, "teeth")}
+    return {"scan_inputs": sorted(e["files_sha256"] for e in entries), "teeth": teeth}
+
+
+def planner_geometry(doc: dict) -> dict:
+    """dental-ct's planner file in the CBCT's frame (`ct_planner_export.v1`, LPS): per tooth its points as written."""
+    return {"teeth": {k: {"points": _tooth_points(doc["teeth"][str(k)], "teeth")}
+                      for k in _teeth_keys(doc.get("teeth") or {}, "teeth")}}
+
+
+def geometry(module: str, raw: bytes) -> dict | None:
+    """The geometry the registration reads of an accepted dental-ct file (fusion, scan-frame or planner), or None."""
+    if module != "dental-ct":
+        return None
+    doc = json.loads(raw.decode("utf-8"))
+    fmt = doc.get("schema_version")
+    cs = doc.get("coordinate_system")
+    if fmt == "ct_fusion.v0.2":
+        return fusion_geometry(doc)
+    if doc.get("teeth") is None:
+        return None
+    if fmt == "planner_scan_frame.v1" or (fmt == "planner_export.v1" and cs == SCAN_FRAME):
+        return scan_frame_geometry(doc)
+    if fmt == "planner_export.v1" and cs == "CBCT, LPS millimetres":
+        return planner_geometry(doc)
+    return None
 
 
 _READERS = {"dental-seg": _seg, "dental-ct": _ct, "dental-ceph": _ceph, "dental-tmj-mri": _tmj,

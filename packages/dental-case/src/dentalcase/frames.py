@@ -114,6 +114,18 @@ def round_trip_error(m, points) -> float:
     return max_distance(compose(inverse(m), m), identity(), points)
 
 
+def round_trip_problems(forward, back) -> list[str]:
+    """Whether a module's own pair of transforms are each other's inverse (`back · forward` the identity): the rotation
+    entries within `TOL`, the translation within `POINT_TOL_MM` - the round trip of a pair as the module wrote it."""
+    P = compose(back, forward)
+    out = []
+    if any(abs(P[i][j] - (1.0 if i == j else 0.0)) > TOL for i in range(3) for j in range(3)):
+        out.append("rotation")
+    if any(abs(P[i][3]) > POINT_TOL_MM for i in range(3)):
+        out.append("translation")
+    return out
+
+
 def worst(levels) -> str:
     """The worst of the levels of a path (an empty path is `semantic`: nothing ties it)."""
     levels = list(levels)

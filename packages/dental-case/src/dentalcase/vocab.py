@@ -8,8 +8,11 @@ from __future__ import annotations
 # 0.2.0 (phase 1b review): the dentition stage is declared per study, as the age is; a 0.1.0 document is not read.
 # 0.3.0 (phase 2): the clinician also declares each study's mandible state and day from the anchor (П-17, П-18);
 # a module's own date is a field of its result, and a date contradiction withholds the study's date.
-SCHEMA = "dental-case/0.3"
-SCHEMA_VERSION = "0.3.0"
+# 0.4.0 (phase 2): one coordinate system - each result's own facts (`observations`) and the files the platform gave
+# the module (`given`); the registrations of dental-ct's fusion, the transforms, the frames, the cycles, the links of
+# every dataset to the avatar and the tooth map (registration.py).
+SCHEMA = "dental-case/0.4"
+SCHEMA_VERSION = "0.4.0"
 
 # The six modalities of brief section 4.1 that a module (or, for the face scan, a planned package) analyses.
 MODALITIES = ("intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan")
@@ -72,10 +75,34 @@ FACE_SCAN_STATES = ("rest", "smile", "retractor", "unknown")
 
 ASSESSMENTS = ("available", "not_assessed")
 SEXES = ("female", "male", "unspecified")
-NOTICES = ("not_validated_notice", "automated_result_notice", "research_mode", "synthetic_data", "numbers_withheld")
-CONTRADICTION_TOPICS = ("dentition_stage", "age", "identity", "laterality", "tooth_presence", "date")
-WITHHOLDS = ("numbers", "result", "date")     # what an unresolved contradiction withholds (date: the study's place
-                                              # in time, never its results)
+NOTICES = ("not_validated_notice", "automated_result_notice", "research_mode", "synthetic_data", "numbers_withheld",
+           "approximate_link", "limits_not_validated")
+CONTRADICTION_TOPICS = ("dentition_stage", "age", "identity", "laterality", "tooth_presence", "date",
+                        "tooth_numbering")
+WITHHOLDS = ("numbers", "result", "date", "link")   # what an unresolved contradiction withholds (date: the study's
+                                                    # place in time, never its results; link: the registration of two
+                                                    # studies, never their own results)
+# The files the orchestrator gave a module for a run, by role (`module_results[].given`; phase 2).
+GIVEN_ROLES = ("cbct", "cbct_labels", "cbct_record", "scan_mesh", "scan_document", "ceph_landmarks")
+
+# Phase 2: one coordinate system (registration.py; docs/phase2.md). Every value has a glossary term.
+LEVELS = ("geometric", "approximate", "semantic")       # frames.LEVELS: from the best to the worst (brief 5.3)
+REGISTRATION_CHECKS = ("common_teeth", "scan_document", "scan_hashes", "mirror_excluded", "cbct_side", "residual",
+                       "identity", "arithmetic")
+CHECK_STATES = ("passed", "failed", "not_assessed")
+SIDE_STATES = ("agrees", "laterality_conflict", "mirror_not_excluded", "laterality_not_cross_checked")
+IDENTITY_STATES = ("consistent", "pair_inconsistent", "not_assessed")
+TOOTH_STATES = ("placed", "not_registered")
+TOOTH_REASONS = ("crown_fit", "crown_on_other_tooth", "not_in_cbct", "module_flag_unknown", "no_tooth_transform")
+TOOTH_MARKS = ("moved",)
+LINK_REASONS = ("semantic_in_v1", "not_implemented_in_this_version", "no_registration", "patient_frame_not_defined",
+                "patient_frame_ambiguous", "side_not_confirmed", "other_cbct_defines_patient_frame",
+                "occlusion_not_verified", "scan_frames_ambiguous")
+LINK_SIDES = ("confirmed", "not_confirmed") + SIDE_STATES
+FRAME_KINDS = ("study", "scan", "canonical_arch", "patient", "named_system")
+FRAME_STATES = ("defined", "not_defined", "ambiguous", "not_available")
+NAMED_SYSTEMS = ("occlusal_plane", "frankfort_horizontal", "natural_head_position", "ceph_reference_3d")
+FRAME_CONVENTIONS = ("lps", "scan_as_exported", "seg_canonical_upper", "seg_canonical_lower")
 # Why the platform did not accept a module's file (the adapters and the profile).
 REJECTION_CODES = ("not_json", "unknown_format", "unknown_version", "schema_invalid", "unexpected_keys",
                    "missing_keys", "unknown_status", "wrong_module", "clinic_study_without_protocol",
@@ -101,6 +128,10 @@ STEP_REASONS = (
     "results_not_accepted",             # the platform accepted none of the module's results (their codes are in the case)
     "phantom_not_confirmed",            # dental-ct did not find the phantom record holding: its results are not taken
     "platform_error",                   # the platform itself failed on this step
+    "dependency_not_done",              # a step it needs first is not done (dental-ct's fusion: the CBCT's analysis,
+                                        # the scan's dental-seg document)
+    "run_differs_from_study",           # a fusion run's analysis is not the study's own (another volume, version or
+                                        # configuration): its registration is not taken
 )
 
 # The glossary term of each shown value: (vocabulary, term id prefix). Tests hold every value to a term.
@@ -110,7 +141,11 @@ GLOSSARY_PREFIX = {
     "DENTITION_STAGES": "stage_", "SEXES": "sex_", "NOTICES": "", "CONTRADICTION_TOPICS": "topic_",
     "ASSESSMENTS": "", "REJECTION_CODES": "rejection_", "PROFILES": "profile_", "WITHHOLDS": "withholds_",
     "STEP_STATES": "step_", "STEP_REASONS": "step_reason_", "INTAKE_REASONS": "intake_reason_",
-    "INTAKE_FATES": "fate_",
+    "INTAKE_FATES": "fate_", "LEVELS": "level_", "REGISTRATION_CHECKS": "check_", "CHECK_STATES": "check_state_",
+    "SIDE_STATES": "side_", "IDENTITY_STATES": "identity_", "TOOTH_STATES": "tooth_state_",
+    "TOOTH_REASONS": "tooth_reason_", "TOOTH_MARKS": "tooth_mark_", "LINK_REASONS": "link_reason_",
+    "LINK_SIDES": "link_side_", "FRAME_KINDS": "frame_kind_", "FRAME_STATES": "frame_state_",
+    "NAMED_SYSTEMS": "system_",
 }
 
 # Kinds of module result the adapters accept (one per accepted format).

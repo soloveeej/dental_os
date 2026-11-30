@@ -28,7 +28,7 @@ from typing import Any, Iterator
 
 from jsonschema import Draft202012Validator
 
-from . import adapters, capabilities, vocab
+from . import adapters, capabilities, params as P, registration, vocab
 
 
 class CaseError(ValueError):
@@ -73,8 +73,9 @@ def iter_nulls(node: Any, pointer: str = "") -> Iterator[str]:
             yield from iter_nulls(v, f"{pointer}/{i}")
 
 
-def problems(doc: Any, derived: bool = True) -> list[str]:
-    """Every rule the document breaks (empty: valid)."""
+def problems(doc: Any, derived: bool = True, params=None) -> list[str]:
+    """Every rule the document breaks (empty: valid). `params`: the parameters its derived parts are checked with
+    (the shipped file unless given)."""
     out = [f"schema: {'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:200]}"
            for e in sorted(_VALIDATOR.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))]
     if out:
@@ -146,8 +147,9 @@ def problems(doc: Any, derived: bool = True) -> list[str]:
     if not doc["synthetic"]:
         out += [f"synthetic result {r['result_id']} in a case that is not synthetic"
                 for r in doc["module_results"] if r["synthetic"] is True]
+    out += registration.structure_problems(doc)
     if derived and not out:
-        out += derived_problems(doc)
+        out += derived_problems(doc, params)
     return out
 
 
@@ -155,25 +157,32 @@ DATA_FILES = (("profiles_sha256", "profiles.yaml"), ("capabilities_sha256", "cap
               ("status_map_sha256", "status_map.yaml"), ("validation_records_sha256", "validation_records.yaml"))
 
 
-def stale(doc: dict) -> list[str]:
-    """The data files (and the glossary) that changed since the document was built. A stale document stays a valid
-    record of what was derived then; its derived parts are not trusted until the case is rebuilt."""
+def stale(doc: dict, params=None) -> list[str]:
+    """The data files (and the glossary, and the parameters) that changed since the document was built. A stale
+    document stays a valid record of what was derived then; its derived parts are not trusted until the case is
+    rebuilt."""
     prov = doc["provenance"]
     out = [name for key, name in DATA_FILES if prov[key] != adapters.data_sha256(name)]
     if prov["glossary_version"] != capabilities.glossary_version():
         out.append("glossary.yaml")
+    if prov["params_sha256"] != (params or P.load()).sha256:
+        out.append("params.yaml")
     return out
 
 
-def derived_problems(doc: dict) -> list[str]:
+def derived_problems(doc: dict, params=None) -> list[str]:
     """The derived parts of a valid, current document against what this package derives from its results now
-    (nothing to compare for a stale one: see `stale`)."""
+    (nothing to compare for a stale one: see `stale`). The registration first: the outputs read its levels."""
     out: list[str] = []
-    if stale(doc):
+    params = params or P.load()
+    if stale(doc, params):
         return out
     validation_of, entries = capabilities.validation_entries(doc["module_results"])
     if doc["validation"] != entries:
         out.append("validation differs from the validation records")
+    out += registration.derived_problems(doc, params)
+    if out:
+        return out
     if doc["contradictions"] != capabilities.contradictions(doc):
         out.append("contradictions differ from what the results and declarations give")
     elif doc["outputs"] != capabilities.assess(doc, validation_of):
@@ -185,13 +194,13 @@ def _modality(doc: dict, study_key: str) -> str | None:
     return next((s["modality"] for s in doc["studies"] if s["study_key"] == study_key), None)
 
 
-def validate(doc: Any, derived: bool = True) -> dict:
-    found = problems(doc, derived)
+def validate(doc: Any, derived: bool = True, params=None) -> dict:
+    found = problems(doc, derived, params)
     if found:
         raise CaseError(found)
     return doc
 
 
-def load(path, derived: bool = True) -> dict:
+def load(path, derived: bool = True, params=None) -> dict:
     """Read and validate a case document (`derived=False` for an earlier version kept as it was)."""
-    return validate(json.loads(Path(path).read_text(encoding="utf-8")), derived)
+    return validate(json.loads(Path(path).read_text(encoding="utf-8")), derived, params)

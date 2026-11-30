@@ -14,13 +14,13 @@ from importlib import resources
 
 import yaml
 
-from . import vocab
+from . import registration, vocab
 
 # the platform's own code names (all other codes are the modules' own, after a result id); each has a glossary
 # term `code_<name>` (tests/test_package.py)
 PLATFORM_CODES = ("missing", "missing_any", "planned", "module", "platform_phase", "no_result", "synthetic",
                   "no_registered_model", "contradiction", "clinical_input.dentition_stage",
-                  "clinical_input.age_at_study", "scan_segmentation")
+                  "clinical_input.age_at_study", "scan_segmentation", "registration")
 
 
 @lru_cache(maxsize=None)
@@ -95,6 +95,17 @@ def _module_years(r: dict, name: str) -> int | None:
         return None
 
 
+def _numbered_with(doc: dict, r: dict) -> list[str]:
+    """The other results that carry the numbering of a CBCT analysis: dental-ct's planner files and fusions of the
+    same study and volume (its rule 3.6 withholds them all with the analysis's numbers, R-FUS-06)."""
+    if r["kind"] != "cbct_analysis":
+        return []
+    return sorted(x["result_id"] for x in doc["module_results"]
+                  if x["accepted"] and x["result_id"] != r["result_id"] and x["study_key"] == r["study_key"]
+                  and x["kind"] in ("cbct_fusion", "cbct_planner_lps", "cbct_planner_scan_frame")
+                  and registration._same_volume(x, r))
+
+
 def contradictions(doc: dict) -> list[dict]:
     """Contradictions between the clinician's declarations and what a module wrote or was run with (brief 5.6).
     None is resolved here. A stage or an age contradiction withholds the whole result: every one is one the module
@@ -108,8 +119,8 @@ def contradictions(doc: dict) -> list[dict]:
     ci = doc["clinical_input"]
 
     def add(topic, r, withholds, *codes):
-        found.append({"topic": topic, "sources": ["clinical_input", r["result_id"]], "codes": list(codes),
-                      "withholds": withholds})
+        found.append({"topic": topic, "sources": ["clinical_input", r["result_id"], *_numbered_with(doc, r)],
+                      "codes": list(codes), "withholds": withholds})
 
     for r in doc["module_results"]:
         if not r["accepted"]:
@@ -160,6 +171,7 @@ def contradictions(doc: dict) -> list[dict]:
                           "codes": [f"clinical_input.days_from_anchor={declared}", *codes], "withholds": "date"})
         elif declared is None and len(module_days) > 1:
             found.append({"topic": "date", "sources": [r["result_id"]], "codes": codes, "withholds": "date"})
+    found += registration.contradictions(doc)       # tooth presence, numbering, side across a registration (phase 2)
     return [{"contradiction_id": f"c{i}", "topic": c["topic"], "sources": c["sources"], "codes": c["codes"],
              "withholds": c["withholds"], "resolved": False} for i, c in enumerate(found, start=1)]
 
@@ -231,6 +243,9 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
         on_result = [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
                      if c["withholds"] == "result" and set(c["sources"]) & ids]
         on_result += [f"{r['result_id']}:{c}" for r in good for c in (r["module_contradictions"] or [])]
+        if "cbct_fusion" in row["kinds"]:       # a contradiction across a registration withholds the merged output
+            on_result += [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
+                          if c["withholds"] == "link" and set(c["sources"]) & ids]
         if on_result:
             out.append(_not(row, "contradiction_unresolved", *on_result))
             continue
@@ -244,6 +259,20 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
                                     if ci["age_at_study"].get(r["study_key"]) is None})
             withheld += [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
                          if c["withholds"] == "numbers" and set(c["sources"]) & ids]
+        limits, levels = [], set()
+        if "cbct_fusion" in row["kinds"]:
+            # the registration of each jaw (phase 2): what keeps it from the geometric level, in the platform's codes
+            for reg in doc["registrations"]:
+                if reg["result_id"] not in ids:
+                    continue
+                levels.add(reg["level"])
+                rid = f"registration={reg['registration_id']}"
+                if reg["level"] != "geometric":
+                    limits.append(f"{rid}:level={reg['level']}")
+                if reg["side"] != "agrees":
+                    limits.append(f"{rid}:side={reg['side']}")
+                if reg["identity"] != "consistent":
+                    limits.append(f"{rid}:identity={reg['identity']}")
         validation = _strictest_validation([validation_of[(r["module"], r["module_version"] or "unknown")]
                                             for r in good])
         mode = "clinical" if all(r["mode"] == "clinical" for r in good) else "research"
@@ -259,10 +288,14 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             notices.append("synthetic_data")
         if withheld:
             notices.append("numbers_withheld")
+        if "approximate" in levels:
+            notices.append("approximate_link")
+        if "geometric" in levels:
+            notices.append("limits_not_validated")      # brief 5.5: the bounds of the residuals are not validated
         out.append({"output_id": row["id"], "assessment": "available",
                     "sources": sorted(ids), "review": review, "validation": validation, "mode": mode,
                     "module_blocks": sorted({f"{r['result_id']}:{b}" for r in good for b in r["module_blocks"]}),
-                    "platform_blocks": withheld, "notices": notices})
+                    "platform_blocks": withheld + limits, "notices": notices})
     return out
 
 

@@ -18,7 +18,10 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   (`docs/phase2.md`); П-16…П-18 accepted and every [PARAM] left unset under the user's standing instruction of 30.11
   (`docs/decisions.md`: gates close on their criteria, the independent review and its re-check). Done: step 1 (rigid
   transforms, the graph, the axis conventions, the parameter file), step 2 (the mandible state and the day of each
-  study declared; case document 0.3.0; the photo's own days compared with the declaration). Next: step 3.
+  study declared; case document 0.3.0; the photo's own days compared with the declaration), steps 3 and 4
+  (`registration.py`, case document 0.4.0, the orchestrator's fusion step per scan visit,
+  `scripts/make_phantom_scans.py` and the tests with the real dental-ct; decisions Д-1…Д-8, request ЗК-19). Next:
+  step 5 (the page), then the gate.
 
 ## What exists
 
@@ -47,11 +50,11 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 2, step 3 of `docs/phase2.md` ("Order of work"): `registration.py` - the frames of a case, edges from
-dental-seg's documents and dental-ct's fusion, their checks and derived levels, identity, side, time and the
-contradictions across modalities; case document 0.4.0. Then the orchestrator's fusion step (4), the page (5), the
-gate (6). Still open with the module chats: ЗК-01…ЗК-18, none sent (ЗК-18: a dental-ct command that checks a
-phantom record without analysing the volume). dental-seg needs model weights to run `predict` (none are in git):
+Phase 2, step 5 of `docs/phase2.md` ("Order of work"): the page shows the frames, the registrations with their
+checks, the links with their levels and sides, the tooth map and the layers on a chosen day, in glossary words
+(glossary 0.4.0 draft). Then the gate (6): the synthetic set, the deliberate breakages, the independent review and
+its re-check. Still open with the module chats: ЗК-01…ЗК-19, none sent (ЗК-18: a dental-ct command that checks a
+phantom record without analysing the volume; ЗК-19: an STL scan's document as dental-ct can read it). dental-seg needs model weights to run `predict` (none are in git):
 its step is `blocked: no_registered_model` until the user's registered weights are there.
 
 ## Session log
@@ -83,4 +86,8 @@ its step is `blocked: no_registered_model` until the user's registered weights a
   landing of 26.11.
 - 2026-11-30: phase 2, step 1 - `frames.py`, `conventions.py`, `params.py` with `params.yaml` (commit `case:` 1bbccde).
 - 2026-11-30: phase 2, step 2 - declarations 0.3 (the mandible state and the day of each study), case document
-  0.3.0, the photo's own days (`module_dates`) and the `date` contradiction; glossary 0.4.0 draft (commit `case:`).
+  0.3.0, the photo's own days (`module_dates`) and the `date` contradiction; glossary 0.4.0 draft (commit `case:`
+  d5150ff).
+- 2026-11-30: phase 2, steps 3 and 4 - the registration (observed, then derived), case document 0.4.0, the
+  orchestrator's fusion step and run state 0.3, the intake's answer for a module result, the capability matrix in
+  phase 2; the tests with the modules' own phantom scans (commit `case:`).

@@ -1,16 +1,37 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "dental-case/case.schema.json",
-  "title": "dental-case: case document 0.3.0",
+  "title": "dental-case: case document 0.4.0",
   "description": "One versioned document per case (brief, section 5.1). Every null has a reason in null_reasons, keyed by its JSON pointer (checked by dentalcase.case, not by this schema). Module outputs are referred to by path and sha256, never copied or rewritten.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "schema_version", "intended_use", "case_id", "case_version", "previous_version_sha256",
-               "synthetic", "studies", "module_results", "clinical_input", "outputs", "contradictions", "frames",
-               "transforms", "review", "validation", "provenance", "null_reasons"],
+  "required": [
+    "schema",
+    "schema_version",
+    "intended_use",
+    "case_id",
+    "case_version",
+    "previous_version_sha256",
+    "synthetic",
+    "studies",
+    "module_results",
+    "clinical_input",
+    "outputs",
+    "contradictions",
+    "frames",
+    "transforms",
+    "registrations",
+    "cycles",
+    "links",
+    "tooth_map",
+    "review",
+    "validation",
+    "provenance",
+    "null_reasons"
+  ],
   "properties": {
-    "schema": {"const": "dental-case/0.3"},
-    "schema_version": {"const": "0.3.0"},
+    "schema": {"const": "dental-case/0.4"},
+    "schema_version": {"const": "0.4.0"},
     "intended_use": {"const": "Research use only - not for clinical decision-making"},
     "case_id": {"$ref": "#/$defs/pseudonym"},
     "case_version": {"type": "integer", "minimum": 1},
@@ -21,8 +42,12 @@
     "clinical_input": {"$ref": "#/$defs/clinical_input"},
     "outputs": {"type": "array", "items": {"$ref": "#/$defs/output"}},
     "contradictions": {"type": "array", "items": {"$ref": "#/$defs/contradiction"}},
-    "frames": {"type": "null", "description": "phase 2"},
-    "transforms": {"type": "null", "description": "phase 2"},
+    "frames": {"type": "array", "items": {"$ref": "#/$defs/frame"}},
+    "transforms": {"type": "array", "items": {"$ref": "#/$defs/transform"}},
+    "registrations": {"type": "array", "items": {"$ref": "#/$defs/registration"}},
+    "cycles": {"type": "array", "items": {"$ref": "#/$defs/cycle"}},
+    "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
+    "tooth_map": {"type": "array", "items": {"$ref": "#/$defs/tooth_map_entry"}},
     "review": {"type": "null", "description": "phase 3"},
     "validation": {"type": "array", "items": {"$ref": "#/$defs/validation"}},
     "provenance": {"$ref": "#/$defs/provenance"},
@@ -33,55 +58,111 @@
     }
   },
   "$defs": {
-    "pseudonym": {"type": "string", "pattern": "^(?=[0-9]{0,7}[A-Z])[A-Z0-9]{8}$",
-                  "description": "8 capitals or digits with at least one capital (the rule of dentalct.ids): eight digits alone would be a card number"},
+    "pseudonym": {
+      "type": "string",
+      "pattern": "^(?=[0-9]{0,7}[A-Z])[A-Z0-9]{8}$",
+      "description": "8 capitals or digits with at least one capital (the rule of dentalct.ids): eight digits alone would be a card number"
+    },
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "code": {"type": "string", "pattern": "^[A-Za-z0-9_.:=/+-]{1,160}$"},
     "study_key": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$"},
     "result_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*:[0-9]{1,4}$"},
-    "relpath": {"type": "string",
-                "pattern": "^(modules/[a-z][a-z0-9_-]{0,63}/dental-(seg|ct|ceph|tmj-mri|photo)(-run)?-[0-9]{1,4}\\.json|attachments/[a-z][a-z0-9_-]{0,63}-[0-9]{1,4}\\.[a-z0-9]{1,8}(\\.[a-z0-9]{1,4})?)$",
-                "description": "relative to the case folder, a name made at intake from the study key, the module and a number (-run-<n>: written by a run of the orchestrator): never the export's own file name (privacy rule 4)"},
+    "relpath": {
+      "type": "string",
+      "pattern": "^(modules/[a-z][a-z0-9_-]{0,63}/(with-[a-z][a-z0-9_-]{0,63}/)?dental-(seg|ct|ceph|tmj-mri|photo)(-run)?-[0-9]{1,4}\\.json|attachments/[a-z][a-z0-9_-]{0,63}-[0-9]{1,4}\\.[a-z0-9]{1,8}(\\.[a-z0-9]{1,4})?)$",
+      "description": "relative to the case folder, a name made at intake from the study key, the module and a number (-run-<n>: written by a run of the orchestrator): never the export's own file name (privacy rule 4); with-<study>/: a run of dental-ct's fusion with that scan study (phase 2)"
+    },
     "modality": {"enum": ["intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan", "attachment"]},
     "null_reason": {
       "type": "object",
       "additionalProperties": false,
       "required": ["reason"],
       "properties": {
-        "reason": {"enum": ["data_missing", "not_available_in_module_version", "no_module", "module_refused",
-                            "module_blocked", "awaiting_clinician", "not_implemented_in_this_version",
-                            "date_not_provided_by_module", "not_provided_by_module", "result_not_accepted",
-                            "contradiction_unresolved", "rejected_by_clinician", "not_applicable"]},
+        "reason": {
+          "enum": [
+            "data_missing",
+            "not_available_in_module_version",
+            "no_module",
+            "module_refused",
+            "module_blocked",
+            "awaiting_clinician",
+            "not_implemented_in_this_version",
+            "date_not_provided_by_module",
+            "not_provided_by_module",
+            "result_not_accepted",
+            "contradiction_unresolved",
+            "rejected_by_clinician",
+            "not_applicable"
+          ]
+        },
         "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}
       }
     },
     "study": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["study_key", "modality", "attachment_kind", "days_from_anchor", "mandible_state",
-                   "face_scan_state", "result_ids", "attachments"],
+      "required": [
+        "study_key",
+        "modality",
+        "attachment_kind",
+        "days_from_anchor",
+        "mandible_state",
+        "face_scan_state",
+        "result_ids",
+        "attachments"
+      ],
       "properties": {
         "study_key": {"$ref": "#/$defs/study_key"},
         "modality": {"$ref": "#/$defs/modality"},
-        "attachment_kind": {"oneOf": [{"enum": ["panoramic", "periapical", "msct", "jaw_tracking", "other"]},
-                                      {"type": "null"}]},
-        "days_from_anchor": {"oneOf": [{"type": "null"}, {"type": "integer", "minimum": -45656, "maximum": 45656}],
-                             "description": "the study's day from the patient's anchor as the clinician declared it (П-17); a module's own day is in its result's module_dates"},
+        "attachment_kind": {"oneOf": [{"enum": ["panoramic", "periapical", "msct", "jaw_tracking", "other"]}, {"type": "null"}]},
+        "days_from_anchor": {
+          "oneOf": [{"type": "null"}, {"type": "integer", "minimum": -45656, "maximum": 45656}],
+          "description": "the study's day from the patient's anchor as the clinician declared it (П-17); a module's own day is in its result's module_dates"
+        },
         "mandible_state": {"enum": ["habitual_occlusion", "rest", "smile", "open_mouth", "unknown"]},
         "face_scan_state": {"oneOf": [{"enum": ["rest", "smile", "retractor", "unknown"]}, {"type": "null"}]},
         "result_ids": {"type": "array", "items": {"$ref": "#/$defs/result_id"}, "uniqueItems": true},
-        "attachments": {"type": "array", "items": {
-          "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
-          "properties": {"path": {"$ref": "#/$defs/relpath"}, "sha256": {"$ref": "#/$defs/sha256"}}}}
+        "attachments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "sha256"],
+            "properties": {"path": {"$ref": "#/$defs/relpath"}, "sha256": {"$ref": "#/$defs/sha256"}}
+          }
+        }
       }
     },
     "module_result": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["result_id", "study_key", "module", "path", "sha256", "accepted", "rejection", "kind", "format",
-                   "format_version", "module_version", "subject", "synthetic", "source_review_status", "review",
-                   "mode", "refusal", "whole_result_blocked", "module_blocks", "module_contradictions", "contents",
-                   "laterality", "module_dates"],
+      "required": [
+        "result_id",
+        "study_key",
+        "module",
+        "path",
+        "sha256",
+        "accepted",
+        "rejection",
+        "kind",
+        "format",
+        "format_version",
+        "module_version",
+        "subject",
+        "synthetic",
+        "source_review_status",
+        "review",
+        "mode",
+        "refusal",
+        "whole_result_blocked",
+        "module_blocks",
+        "module_contradictions",
+        "contents",
+        "laterality",
+        "module_dates",
+        "observations",
+        "given"
+      ],
       "properties": {
         "result_id": {"$ref": "#/$defs/result_id"},
         "study_key": {"$ref": "#/$defs/study_key"},
@@ -89,47 +170,182 @@
         "path": {"$ref": "#/$defs/relpath"},
         "sha256": {"$ref": "#/$defs/sha256"},
         "accepted": {"type": "boolean"},
-        "rejection": {"oneOf": [{"type": "null"}, {
-          "type": "object", "additionalProperties": false, "required": ["code"],
-          "properties": {"code": {"enum": ["not_json", "unknown_format", "unknown_version", "schema_invalid",
-                                           "unexpected_keys", "missing_keys", "unknown_status", "wrong_module",
-                                           "clinic_study_without_protocol", "module_not_in_profile",
-                                           "identifier_suspect", "model_not_in_profile", "renumbered_from_scan"]},
-                         "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}}}]},
-        "kind": {"oneOf": [{"enum": ["scan_segmentation", "cbct_analysis", "cbct_fusion", "cbct_planner_lps",
-                                     "cbct_planner_scan_frame", "ceph_analysis", "tmj_findings", "tmj_flags",
-                                     "photo_analysis"]}, {"type": "null"}]},
+        "rejection": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["code"],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "not_json",
+                    "unknown_format",
+                    "unknown_version",
+                    "schema_invalid",
+                    "unexpected_keys",
+                    "missing_keys",
+                    "unknown_status",
+                    "wrong_module",
+                    "clinic_study_without_protocol",
+                    "module_not_in_profile",
+                    "identifier_suspect",
+                    "model_not_in_profile",
+                    "renumbered_from_scan"
+                  ]
+                },
+                "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}
+              }
+            }
+          ]
+        },
+        "kind": {
+          "oneOf": [
+            {
+              "enum": [
+                "scan_segmentation",
+                "cbct_analysis",
+                "cbct_fusion",
+                "cbct_planner_lps",
+                "cbct_planner_scan_frame",
+                "ceph_analysis",
+                "tmj_findings",
+                "tmj_flags",
+                "photo_analysis"
+              ]
+            },
+            {"type": "null"}
+          ]
+        },
         "format": {"oneOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]},
         "format_version": {"oneOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]},
         "module_version": {"oneOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]},
-        "subject": {"oneOf": [{"type": "null"}, {
-          "type": "object", "additionalProperties": false, "required": ["pseudonym", "study_ref"],
-          "properties": {"pseudonym": {"oneOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]},
-                         "study_ref": {"oneOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]}}}]},
+        "subject": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pseudonym", "study_ref"],
+              "properties": {
+                "pseudonym": {"oneOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]},
+                "study_ref": {"oneOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]}
+              }
+            }
+          ]
+        },
         "synthetic": {"type": ["boolean", "null"]},
         "source_review_status": {"oneOf": [{"$ref": "#/$defs/code"}, {"type": "null"}]},
-        "review": {"oneOf": [{"enum": ["unreviewed", "partially_confirmed", "confirmed", "confirmed_with_changes",
-                                       "rejected"]}, {"type": "null"}]},
+        "review": {
+          "oneOf": [
+            {"enum": ["unreviewed", "partially_confirmed", "confirmed", "confirmed_with_changes", "rejected"]},
+            {"type": "null"}
+          ]
+        },
         "mode": {"oneOf": [{"enum": ["clinical", "research"]}, {"type": "null"}]},
-        "refusal": {"oneOf": [{"type": "null"}, {
-          "type": "object", "additionalProperties": false, "required": ["codes"],
-          "properties": {"codes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/code"}}}}]},
-        "whole_result_blocked": {"type": ["boolean", "null"],
-                                 "description": "the module withholds its whole result (its own rule: adapters.py)"},
+        "refusal": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["codes"],
+              "properties": {"codes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/code"}}}
+            }
+          ]
+        },
+        "whole_result_blocked": {
+          "type": ["boolean", "null"],
+          "description": "the module withholds its whole result (its own rule: adapters.py)"
+        },
         "module_blocks": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}]},
-        "module_contradictions": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
-                                  "description": "the module's own contradictions, unresolved until the clinician decides"},
-        "contents": {"oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
-                     "description": "what the result covers or was run with, as the module's own codes (jaw, joints, photo views, the age a cephalogram was measured with)"},
-        "laterality": {"oneOf": [{"type": "null"}, {
-          "type": "object", "additionalProperties": false, "required": ["source_status", "side_confirmed"],
-          "properties": {"source_status": {"type": "array", "items": {"$ref": "#/$defs/code"}},
-                         "side_confirmed": {"type": ["boolean", "null"]}}}]},
-        "module_dates": {"oneOf": [{"type": "null"}, {"type": "array", "items": {
-          "type": "object", "additionalProperties": false, "required": ["where", "days_from_anchor"],
-          "properties": {"where": {"type": "string", "pattern": "^(timepoint|image:[0-9]{1,3})$"},
-                         "days_from_anchor": {"type": "integer"}}}}],
-                         "description": "the module's own days from the patient's anchor in this result (dental-photo 1.2.0: the visit and each photo); compared with the declaration, never taken over it"}
+        "module_contradictions": {
+          "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
+          "description": "the module's own contradictions, unresolved until the clinician decides"
+        },
+        "contents": {
+          "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
+          "description": "what the result covers or was run with, as the module's own codes (jaw, joints, photo views, the age a cephalogram was measured with)"
+        },
+        "laterality": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["source_status", "side_confirmed"],
+              "properties": {
+                "source_status": {"type": "array", "items": {"$ref": "#/$defs/code"}},
+                "side_confirmed": {"type": ["boolean", "null"]}
+              }
+            }
+          ]
+        },
+        "module_dates": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["where", "days_from_anchor"],
+                "properties": {
+                  "where": {"type": "string", "pattern": "^(timepoint|image:[0-9]{1,3})$"},
+                  "days_from_anchor": {"type": "integer"}
+                }
+              }
+            }
+          ],
+          "description": "the module's own days from the patient's anchor in this result (dental-photo 1.2.0: the visit and each photo); compared with the declaration, never taken over it"
+        },
+        "observations": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "jaw": {"enum": ["upper", "lower"]},
+                "teeth": {"$ref": "#/$defs/fdi_list"},
+                "tooth_centroids": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {"^[1-8][1-8]$": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number"}}}
+                },
+                "input_sha256": {"$ref": "#/$defs/sha256"},
+                "mesh_welded": {"type": "boolean"},
+                "mirror_flags": {"type": "array", "items": {"enum": ["possibly_mirrored", "chirality_conflict"]}},
+                "orientation_settled": {"type": "boolean"},
+                "image_sha256": {"$ref": "#/$defs/sha256"},
+                "labels_sha256": {"$ref": "#/$defs/sha256"},
+                "teeth_below_plane": {"$ref": "#/$defs/fdi_list"},
+                "occlusal_planes": {"type": "array", "items": {"enum": ["upper", "lower"]}},
+                "reference_3d": {"const": true}
+              }
+            }
+          ],
+          "description": "the result's own facts the registration reads (phase 2): never a null inside - a fact the module does not give is left out"
+        },
+        "given": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["role", "sha256"],
+                "properties": {
+                  "role": {"enum": ["cbct", "cbct_labels", "cbct_record", "scan_mesh", "scan_document", "ceph_landmarks"]},
+                  "sha256": {"$ref": "#/$defs/sha256"}
+                }
+              }
+            }
+          ],
+          "description": "the files the orchestrator gave the module for the run that wrote this result (empty: not a run of the platform)"
+        }
       }
     },
     "clinical_input": {
@@ -141,68 +357,151 @@
           "type": "object",
           "description": "the dentition stage at each study, as the clinician declared it: it changes with the years, as the age does (brief 4.6; review of phase 1b)",
           "propertyNames": {"pattern": "^[a-z][a-z0-9_-]{0,63}$"},
-          "additionalProperties": {"oneOf": [{"type": "null"}, {
-            "type": "object", "additionalProperties": false, "required": ["value", "declared_by"],
-            "properties": {"value": {"enum": ["permanent", "mixed", "primary"]},
-                           "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}}}]}
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["value", "declared_by"],
+                "properties": {
+                  "value": {"enum": ["permanent", "mixed", "primary"]},
+                  "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}
+                }
+              }
+            ]
+          }
         },
         "age_at_study": {
           "type": "object",
           "propertyNames": {"pattern": "^[a-z][a-z0-9_-]{0,63}$"},
-          "additionalProperties": {"oneOf": [{"type": "null"}, {
-            "type": "object", "additionalProperties": false, "required": ["value", "unit", "declared_by"],
-            "properties": {"value": {"type": "integer", "minimum": 0, "maximum": 1500},
-                           "unit": {"enum": ["years", "months"]},
-                           "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}}}]}
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["value", "unit", "declared_by"],
+                "properties": {
+                  "value": {"type": "integer", "minimum": 0, "maximum": 1500},
+                  "unit": {"enum": ["years", "months"]},
+                  "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}
+                }
+              }
+            ]
+          }
         },
         "mandible_state": {
           "type": "object",
           "description": "the position of the mandible in each study, as the clinician declared it: a property of the study, not of the patient (brief 5.3; П-18); undeclared, the study's state is unknown",
           "propertyNames": {"pattern": "^[a-z][a-z0-9_-]{0,63}$"},
-          "additionalProperties": {"oneOf": [{"type": "null"}, {
-            "type": "object", "additionalProperties": false, "required": ["value", "declared_by"],
-            "properties": {"value": {"enum": ["habitual_occlusion", "rest", "smile", "open_mouth"]},
-                           "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}}}]}
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["value", "declared_by"],
+                "properties": {
+                  "value": {"enum": ["habitual_occlusion", "rest", "smile", "open_mouth"]},
+                  "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}
+                }
+              }
+            ]
+          }
         },
         "days_from_anchor": {
           "type": "object",
           "description": "each study's day from the patient's anchor, as the clinician declared it (П-17)",
           "propertyNames": {"pattern": "^[a-z][a-z0-9_-]{0,63}$"},
-          "additionalProperties": {"oneOf": [{"type": "null"}, {
-            "type": "object", "additionalProperties": false, "required": ["value", "declared_by"],
-            "properties": {"value": {"type": "integer", "minimum": -45656, "maximum": 45656},
-                           "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}}}]}
+          "additionalProperties": {
+            "oneOf": [
+              {"type": "null"},
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["value", "declared_by"],
+                "properties": {
+                  "value": {"type": "integer", "minimum": -45656, "maximum": 45656},
+                  "declared_by": {"enum": ["clinician", "assistant_confirmed_by_clinician"]}
+                }
+              }
+            ]
+          }
         },
         "sex": {"oneOf": [{"enum": ["female", "male", "unspecified"]}, {"type": "null"}]}
       }
     },
     "output": {
       "oneOf": [
-        {"type": "object", "additionalProperties": false,
-         "required": ["output_id", "assessment", "sources", "review", "validation", "mode", "module_blocks",
-                      "platform_blocks", "notices"],
-         "properties": {
-           "output_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
-           "assessment": {"const": "available"},
-           "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/result_id"}, "uniqueItems": true},
-           "review": {"enum": ["unreviewed", "partially_confirmed", "confirmed", "confirmed_with_changes", "rejected"]},
-           "validation": {"enum": ["not_validated", "validated_public", "validated_clinic"]},
-           "mode": {"enum": ["clinical", "research"]},
-           "module_blocks": {"type": "array", "items": {"$ref": "#/$defs/code"}},
-           "platform_blocks": {"type": "array", "items": {"$ref": "#/$defs/code"},
-                               "description": "why the platform withholds the tooth numbers of this output"},
-           "notices": {"type": "array", "items": {"enum": ["not_validated_notice", "automated_result_notice",
-                                                         "research_mode", "synthetic_data", "numbers_withheld"]},
-                       "uniqueItems": true}}},
-        {"type": "object", "additionalProperties": false,
-         "required": ["output_id", "assessment", "reason", "codes"],
-         "properties": {
-           "output_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
-           "assessment": {"const": "not_assessed"},
-           "reason": {"enum": ["data_missing", "not_available_in_module_version", "no_module", "module_refused",
-                               "module_blocked", "awaiting_clinician", "not_implemented_in_this_version",
-                               "result_not_accepted", "contradiction_unresolved", "rejected_by_clinician"]},
-           "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}}}
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "output_id",
+            "assessment",
+            "sources",
+            "review",
+            "validation",
+            "mode",
+            "module_blocks",
+            "platform_blocks",
+            "notices"
+          ],
+          "properties": {
+            "output_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+            "assessment": {"const": "available"},
+            "sources": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/result_id"}, "uniqueItems": true},
+            "review": {"enum": ["unreviewed", "partially_confirmed", "confirmed", "confirmed_with_changes", "rejected"]},
+            "validation": {"enum": ["not_validated", "validated_public", "validated_clinic"]},
+            "mode": {"enum": ["clinical", "research"]},
+            "module_blocks": {"type": "array", "items": {"$ref": "#/$defs/code"}},
+            "platform_blocks": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/code"},
+              "description": "what the platform withholds or limits of this output: the tooth numbers without the declarations; the registrations short of the geometric level (phase 2)"
+            },
+            "notices": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "not_validated_notice",
+                  "automated_result_notice",
+                  "research_mode",
+                  "synthetic_data",
+                  "numbers_withheld",
+                  "approximate_link",
+                  "limits_not_validated"
+                ]
+              },
+              "uniqueItems": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["output_id", "assessment", "reason", "codes"],
+          "properties": {
+            "output_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+            "assessment": {"const": "not_assessed"},
+            "reason": {
+              "enum": [
+                "data_missing",
+                "not_available_in_module_version",
+                "no_module",
+                "module_refused",
+                "module_blocked",
+                "awaiting_clinician",
+                "not_implemented_in_this_version",
+                "result_not_accepted",
+                "contradiction_unresolved",
+                "rejected_by_clinician"
+              ]
+            },
+            "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}
+          }
+        }
       ]
     },
     "contradiction": {
@@ -211,11 +510,17 @@
       "required": ["contradiction_id", "topic", "sources", "codes", "withholds", "resolved"],
       "properties": {
         "contradiction_id": {"type": "string", "pattern": "^c[0-9]{1,4}$"},
-        "topic": {"enum": ["dentition_stage", "age", "identity", "laterality", "tooth_presence", "date"]},
-        "sources": {"type": "array", "minItems": 1, "items": {"oneOf": [{"$ref": "#/$defs/result_id"},
-                                                                        {"const": "clinical_input"}]}},
+        "topic": {"enum": ["dentition_stage", "age", "identity", "laterality", "tooth_presence", "date", "tooth_numbering"]},
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"oneOf": [{"$ref": "#/$defs/result_id"}, {"const": "clinical_input"}]}
+        },
         "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}},
-        "withholds": {"enum": ["numbers", "result", "date"], "description": "what waits for the clinician: the result's numbers, the whole result, or the study's date (its place in time, never its results)"},
+        "withholds": {
+          "enum": ["numbers", "result", "date", "link"],
+          "description": "what waits for the clinician: the result's numbers, the whole result, or the study's date (its place in time, never its results)"
+        },
         "resolved": {"const": false, "description": "resolution by the clinician comes with the review layer (phase 3)"}
       }
     },
@@ -233,17 +538,392 @@
     "provenance": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["software", "profile", "profiles_sha256", "capabilities_sha256", "status_map_sha256",
-                   "validation_records_sha256", "glossary_version"],
+      "required": [
+        "software",
+        "profile",
+        "profiles_sha256",
+        "capabilities_sha256",
+        "status_map_sha256",
+        "validation_records_sha256",
+        "glossary_version",
+        "params_sha256"
+      ],
       "properties": {
-        "software": {"type": "object", "additionalProperties": false, "required": ["name", "version"],
-                     "properties": {"name": {"const": "dental-case"}, "version": {"$ref": "#/$defs/code"}}},
+        "software": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "version"],
+          "properties": {"name": {"const": "dental-case"}, "version": {"$ref": "#/$defs/code"}}
+        },
         "profile": {"enum": ["personal_research", "product"]},
         "profiles_sha256": {"$ref": "#/$defs/sha256"},
         "capabilities_sha256": {"$ref": "#/$defs/sha256"},
         "status_map_sha256": {"$ref": "#/$defs/sha256"},
         "validation_records_sha256": {"$ref": "#/$defs/sha256"},
-        "glossary_version": {"$ref": "#/$defs/code"}
+        "glossary_version": {"$ref": "#/$defs/code"},
+        "params_sha256": {"$ref": "#/$defs/sha256"}
+      }
+    },
+    "fdi": {"type": "integer", "minimum": 11, "maximum": 88},
+    "fdi_list": {"type": "array", "items": {"$ref": "#/$defs/fdi"}},
+    "sha256_list": {"type": "array", "items": {"$ref": "#/$defs/sha256"}},
+    "matrix": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number"}},
+      "description": "4x4, row-major, column vectors: p_to = M . p_from (dental-seg conventions.md section 1)"
+    },
+    "frame_id": {
+      "type": "string",
+      "pattern": "^((study|scan|canonical|occlusal_plane|ceph_reference_3d):[a-z][a-z0-9_-]{0,63}(:(upper|lower))?|patient|frankfort_horizontal|natural_head_position)$"
+    },
+    "registration_id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*:[0-9]{1,4}:(upper|lower)$"},
+    "transform_id": {"type": "string", "pattern": "^t-[a-z][a-z0-9-]*:[0-9]{1,4}:(upper|lower)$"},
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["check", "state", "codes"],
+      "properties": {
+        "check": {
+          "enum": [
+            "common_teeth",
+            "scan_document",
+            "scan_hashes",
+            "mirror_excluded",
+            "cbct_side",
+            "residual",
+            "identity",
+            "arithmetic"
+          ]
+        },
+        "state": {"enum": ["passed", "failed", "not_assessed"]},
+        "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}
+      }
+    },
+    "registration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "registration_id",
+        "result_id",
+        "jaw",
+        "body",
+        "cbct_study",
+        "scan_study",
+        "pairing",
+        "module_values",
+        "teeth",
+        "transform_id",
+        "checks",
+        "side",
+        "identity",
+        "level"
+      ],
+      "properties": {
+        "registration_id": {"$ref": "#/$defs/registration_id"},
+        "result_id": {"$ref": "#/$defs/result_id"},
+        "jaw": {"enum": ["upper", "lower"]},
+        "body": {"enum": ["cranium", "mandible"]},
+        "cbct_study": {"$ref": "#/$defs/study_key"},
+        "scan_study": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/study_key"}]},
+        "pairing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scan_result", "cbct_result", "scan_frame_result", "lps_planner_result"],
+          "properties": {
+            "scan_result": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/result_id"}]},
+            "cbct_result": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/result_id"}]},
+            "scan_frame_result": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/result_id"}]},
+            "lps_planner_result": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/result_id"}]}
+          }
+        },
+        "module_values": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "registered",
+            "common_teeth",
+            "scan_teeth",
+            "cbct_teeth",
+            "numbering_disagreements",
+            "crown_fit_median_mm",
+            "crown_fit_p95_mm",
+            "handedness",
+            "possibly_mirrored",
+            "dental_seg_flag",
+            "document",
+            "scan_warnings",
+            "scan_files_sha256",
+            "scan_documents_sha256",
+            "given_scan_meshes_sha256",
+            "given_scan_documents_sha256",
+            "arithmetic"
+          ],
+          "properties": {
+            "registered": {"type": "boolean"},
+            "common_teeth": {"$ref": "#/$defs/fdi_list"},
+            "scan_teeth": {"$ref": "#/$defs/fdi_list"},
+            "cbct_teeth": {"$ref": "#/$defs/fdi_list"},
+            "numbering_disagreements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["scan", "cbct"],
+                "properties": {"scan": {"$ref": "#/$defs/fdi"}, "cbct": {"$ref": "#/$defs/fdi"}}
+              }
+            },
+            "crown_fit_median_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]},
+            "crown_fit_p95_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]},
+            "handedness": {
+              "oneOf": [{"type": "null"}, {"enum": ["given_fits_better", "mirrored_copy_fits_better", "undetermined"]}]
+            },
+            "possibly_mirrored": {"type": "boolean"},
+            "dental_seg_flag": {"type": "boolean"},
+            "document": {
+              "oneOf": [
+                {"type": "null"},
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["sha256", "status"],
+                  "properties": {
+                    "sha256": {"$ref": "#/$defs/sha256"},
+                    "status": {"oneOf": [{"type": "null"}, {"enum": ["auto", "draft", "labeled", "reviewed"]}]}
+                  }
+                }
+              ]
+            },
+            "scan_warnings": {"type": "array", "items": {"$ref": "#/$defs/code"}},
+            "scan_files_sha256": {"$ref": "#/$defs/sha256_list"},
+            "scan_documents_sha256": {"$ref": "#/$defs/sha256_list"},
+            "given_scan_meshes_sha256": {"$ref": "#/$defs/sha256_list"},
+            "given_scan_documents_sha256": {"$ref": "#/$defs/sha256_list"},
+            "arithmetic": {
+              "oneOf": [
+                {"type": "null"},
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "teeth_checked",
+                    "worst_point_mm",
+                    "worst_round_trip_rotation",
+                    "worst_round_trip_translation_mm",
+                    "problems"
+                  ],
+                  "properties": {
+                    "teeth_checked": {"type": "integer", "minimum": 0},
+                    "worst_point_mm": {"type": "number"},
+                    "worst_round_trip_rotation": {"type": "number"},
+                    "worst_round_trip_translation_mm": {"type": "number"},
+                    "problems": {"type": "array", "items": {"$ref": "#/$defs/code"}}
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "teeth": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "fdi",
+              "in_cbct",
+              "transform",
+              "moved_mm",
+              "rotated_deg",
+              "residual_median_mm",
+              "flags",
+              "cbct_tooth",
+              "state",
+              "reasons",
+              "marks",
+              "level"
+            ],
+            "properties": {
+              "fdi": {"$ref": "#/$defs/fdi"},
+              "in_cbct": {"type": "boolean"},
+              "transform": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/matrix"}]},
+              "moved_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]},
+              "rotated_deg": {"oneOf": [{"type": "null"}, {"type": "number"}]},
+              "residual_median_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]},
+              "flags": {"type": "array", "items": {"enum": ["crown_fit", "moved", "unknown"]}},
+              "cbct_tooth": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/fdi"}]},
+              "state": {"enum": ["placed", "not_registered"]},
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "enum": ["crown_fit", "crown_on_other_tooth", "not_in_cbct", "module_flag_unknown", "no_tooth_transform"]
+                }
+              },
+              "marks": {"type": "array", "items": {"enum": ["moved"]}},
+              "level": {"enum": ["geometric", "approximate", "semantic"]}
+            }
+          }
+        },
+        "transform_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/transform_id"}]},
+        "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+        "side": {"enum": ["agrees", "laterality_conflict", "mirror_not_excluded", "laterality_not_cross_checked"]},
+        "identity": {"enum": ["consistent", "pair_inconsistent", "not_assessed"]},
+        "level": {"enum": ["geometric", "approximate"]}
+      },
+      "description": "dental-ct's fusion of one jaw and what the platform found around it (observed), with its checks, outcomes and level (derived: registration.derive)"
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "transform_id",
+        "from",
+        "to",
+        "body",
+        "matrix",
+        "units",
+        "scale",
+        "method",
+        "source",
+        "registration_id",
+        "inputs_sha256",
+        "residual",
+        "level"
+      ],
+      "properties": {
+        "transform_id": {"$ref": "#/$defs/transform_id"},
+        "from": {"$ref": "#/$defs/frame_id"},
+        "to": {"$ref": "#/$defs/frame_id"},
+        "body": {"enum": ["cranium", "mandible"]},
+        "matrix": {"$ref": "#/$defs/matrix"},
+        "units": {"const": "mm"},
+        "scale": {"const": 1.0},
+        "method": {"enum": ["dental-ct_fusion"]},
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result_id", "pointer"],
+          "properties": {
+            "result_id": {"$ref": "#/$defs/result_id"},
+            "pointer": {"type": "string", "pattern": "^/(upper|lower)/transform_scan_to_cbct$"}
+          }
+        },
+        "registration_id": {"$ref": "#/$defs/registration_id"},
+        "inputs_sha256": {"$ref": "#/$defs/sha256_list"},
+        "residual": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "median_mm", "p95_mm"],
+          "properties": {
+            "kind": {"const": "crown_fit"},
+            "median_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]},
+            "p95_mm": {"oneOf": [{"type": "null"}, {"type": "number"}]}
+          }
+        },
+        "level": {"enum": ["geometric", "approximate"]}
+      },
+      "description": "a rigid edge of the graph: the module's matrix as written (observed); its level derived"
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frame_id", "kind", "state", "defined_by"],
+      "properties": {
+        "frame_id": {"$ref": "#/$defs/frame_id"},
+        "kind": {"enum": ["study", "scan", "canonical_arch", "patient", "named_system"]},
+        "state": {"enum": ["defined", "not_defined", "ambiguous", "not_available"]},
+        "defined_by": {"type": "array", "items": {"oneOf": [{"$ref": "#/$defs/result_id"}, {"$ref": "#/$defs/frame_id"}]}},
+        "study_key": {"$ref": "#/$defs/study_key"},
+        "jaw": {"enum": ["upper", "lower"]},
+        "convention": {"enum": ["lps", "scan_as_exported", "seg_canonical_upper", "seg_canonical_lower"]},
+        "units": {"const": "mm"},
+        "system": {"enum": ["occlusal_plane", "frankfort_horizontal", "natural_head_position", "ceph_reference_3d"]},
+        "dimensions": {"enum": [2, 3]}
+      },
+      "description": "a frame of the register (derived); a key a kind does not have is absent"
+    },
+    "cycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body", "from", "to", "transforms", "points", "state", "codes"],
+      "properties": {
+        "body": {"enum": ["cranium", "mandible"]},
+        "from": {"$ref": "#/$defs/frame_id"},
+        "to": {"$ref": "#/$defs/frame_id"},
+        "transforms": {"type": "array", "items": {"$ref": "#/$defs/transform_id"}},
+        "points": {"type": "integer", "minimum": 0},
+        "state": {"enum": ["passed", "failed", "not_assessed"]},
+        "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}
+      }
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["link_id", "study_key", "level", "path", "side", "reasons"],
+      "properties": {
+        "link_id": {
+          "type": "string",
+          "pattern": "^((study|occlusion):[a-z][a-z0-9_-]{0,63}|scan:[a-z][a-z0-9_-]{0,63}:(upper|lower))$"
+        },
+        "study_key": {"$ref": "#/$defs/study_key"},
+        "jaw": {"enum": ["upper", "lower"]},
+        "level": {"enum": ["geometric", "approximate", "semantic"]},
+        "path": {"type": "array", "items": {"$ref": "#/$defs/transform_id"}},
+        "side": {
+          "enum": [
+            "confirmed",
+            "not_confirmed",
+            "agrees",
+            "laterality_conflict",
+            "mirror_not_excluded",
+            "laterality_not_cross_checked"
+          ]
+        },
+        "placed_as_in": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["study_key", "mandible_state"],
+          "properties": {
+            "study_key": {"$ref": "#/$defs/study_key"},
+            "mandible_state": {"enum": ["habitual_occlusion", "rest", "smile", "open_mouth", "unknown"]}
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "semantic_in_v1",
+              "not_implemented_in_this_version",
+              "no_registration",
+              "patient_frame_not_defined",
+              "patient_frame_ambiguous",
+              "side_not_confirmed",
+              "other_cbct_defines_patient_frame",
+              "occlusion_not_verified",
+              "scan_frames_ambiguous"
+            ]
+          }
+        }
+      },
+      "description": "the link of a dataset to the avatar (derived; brief 5.3)"
+    },
+    "tooth_map_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fdi", "held_by", "registrations"],
+      "properties": {
+        "fdi": {"$ref": "#/$defs/fdi"},
+        "held_by": {"type": "array", "items": {"$ref": "#/$defs/result_id"}},
+        "registrations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["registration_id", "state"],
+            "properties": {"registration_id": {"$ref": "#/$defs/registration_id"}, "state": {"enum": ["placed", "not_registered"]}}
+          }
+        }
       }
     }
   }

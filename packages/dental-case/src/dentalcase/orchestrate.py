@@ -54,7 +54,7 @@ LOCK = "run.lock"
 TOOLS = {"dental-ct": "dentalct", "dental-ceph": "dentalceph", "dental-seg": "dentalseg"}
 # the options each command of the platform uses: the guard lets nothing else through (review of phase 1b)
 OPTIONS = {("dentalct", "confirm-age"): {"--by", "--age", "--study-id"},
-           ("dentalct", "analyze"): {"--image", "--labels", "--study-id", "--out", "--no-figures", "--mode"},
+           ("dentalct", "analyze"): {"--image", "--labels", "--study-id", "--out", "--no-figures", "--mode", "--scan"},
            ("dentalceph", "measure"): {"--out"},
            ("dentalseg", "predict"): {"--out", "--dentition", "--checkpoint"}}
 MODE_SUBCOMMANDS = ("analyze", "run")       # the dental-ct commands that take --mode (a contract test reads them)
@@ -141,7 +141,7 @@ def _guard(argv: list[str], step: dict, case_dir: Path) -> None:
         if modes != ["research"]:
             raise RunError("a dental-ct command that takes a mode runs with --mode research only (PLT-RUN-02)")
     sid = _value(argv, "--study-id") or ""
-    record = case_dir / "runs" / step["study_key"] / "dental-ct" / "in" / f"{CT_STEM}_phantom.json"
+    record = _work(case_dir, step) / "in" / f"{CT_STEM}_phantom.json"
     if not sid.startswith("phantom:") or not record.is_file():
         raise RunError("dental-ct runs only on a phantom study with its record in phase 1b (PLT-RUN-03)")
 
@@ -151,15 +151,22 @@ def _sha(data: bytes) -> str:
 
 
 def _record(key: str, module: str, state: str, reasons=(), codes=(), *, inputs=(), commands=(), stage=None,
-            version=None) -> dict:
-    return {"step": f"{key}/{module}", "study_key": key, "module": module, "module_version": version,
-            "state": state, "reasons": list(reasons), "codes": list(codes), "commands": [list(c) for c in commands],
-            "inputs": list(inputs), "stage": dict(stage or {}), "key": None, "exit_codes": [], "outputs": []}
+            version=None, partner=None, given=()) -> dict:
+    return {"step": manifest.step_name(key, module, partner), "study_key": key, "module": module,
+            "module_version": version, "state": state, "reasons": list(reasons), "codes": list(codes),
+            "commands": [list(c) for c in commands], "inputs": list(inputs), "stage": dict(stage or {}), "key": None,
+            "exit_codes": [], "outputs": [], "partner": partner,
+            "given": sorted(given, key=lambda g: (g["role"], g["sha256"]))}
+
+
+def _given(files, roles=None) -> list[dict]:
+    """The files a step gives its module, by the role each plays for it (`module_results[].given`)."""
+    return [{"role": (roles or {}).get(e["role"], e["role"]), "sha256": e["sha256"]} for e in files]
 
 
 def _key(step: dict) -> str:
     """What makes a step's result: the module and its version, its commands, its inputs and how they are laid out."""
-    data = {k: step[k] for k in ("module", "module_version", "commands", "inputs", "stage")}
+    data = {k: step[k] for k in ("module", "module_version", "commands", "inputs", "stage", "partner")}
     return _sha(json.dumps(data, sort_keys=True).encode("utf-8"))
 
 
@@ -232,7 +239,8 @@ def _plan_ct(key, files, inputs, decl, env, ctx) -> dict:
                 ct_command("analyze", "--image", vol, "--labels", lab, "--study-id", sid, "--out", f"{w}/out",
                            "--no-figures")]
     return _record(key, "dental-ct", "queued", inputs=inputs, commands=commands, version=version,
-                   stage={vol: vols[0]["path"], lab: labels[0]["path"], rec: records[0]["path"]})
+                   stage={vol: vols[0]["path"], lab: labels[0]["path"], rec: records[0]["path"]},
+                   given=_given([vols[0], labels[0], records[0]]))
 
 
 def _plan_seg(key, files, inputs, decl, env, ctx) -> dict:
@@ -254,7 +262,8 @@ def _plan_seg(key, files, inputs, decl, env, ctx) -> dict:
              for e in files}
     commands = [[TOOLS["dental-seg"], "predict", f"{w}/in", "--out", f"{w}/out",
                  "--dentition", decl["dentition_stage"][key]["value"], "--checkpoint", MODEL + model[1]]]
-    return _record(key, "dental-seg", "queued", inputs=inputs, commands=commands, stage=stage, version=version)
+    return _record(key, "dental-seg", "queued", inputs=inputs, commands=commands, stage=stage, version=version,
+                   given=_given(files, {r: "scan_mesh" for r in JAWS}))
 
 
 def _plan_ceph(key, files, inputs, decl, env, ctx) -> dict:
@@ -269,10 +278,121 @@ def _plan_ceph(key, files, inputs, decl, env, ctx) -> dict:
     w = f"runs/{key}/dental-ceph"
     lm = f"{w}/in/landmarks.json"
     return _record(key, "dental-ceph", "queued", inputs=inputs, stage={lm: landmarks[0]["path"]}, version=version,
-                   commands=[[TOOLS["dental-ceph"], "measure", lm, "--out", f"{w}/out"]])
+                   commands=[[TOOLS["dental-ceph"], "measure", lm, "--out", f"{w}/out"]], given=_given(landmarks))
 
 
 PLANNERS = {"dental-ct": _plan_ct, "dental-seg": _plan_seg, "dental-ceph": _plan_ceph}
+FUSION_KEEP = ("ct_fusion.v0.2", "planner_scan_frame.v1")     # what a fusion run adds to the study's results
+REVIEWED = ("labeled", "reviewed")                             # dental-seg: human labels
+
+
+def _scan_documents(case_dir: Path, rep: dict, key: str, seg_step: dict | None) -> list[tuple[dict, adapters.Read]]:
+    """The dental-seg documents of a scan study: those that came with the intake and those its dental-seg step
+    wrote, with how the platform reads each."""
+    files = [{"path": e["path"], "sha256": e["sha256"]} for e in rep["files"]
+             if e.get("fate") == "module_result" and e.get("module") == "dental-seg" and e.get("study_key") == key]
+    if seg_step is not None and seg_step["state"] == "done":
+        files += seg_step["outputs"]
+    out = []
+    for f in files:
+        path = case_dir / f["path"]
+        if path.is_file() and _sha(path.read_bytes()) == f["sha256"]:
+            out.append((f, adapters.read("dental-seg", path)))
+    return out
+
+
+def plan_fusions(case_dir, steps: list[dict], env: Environment | None = None,
+                 profile: str = "personal_research") -> list[dict]:
+    """The second tier (phase 2; docs/phase2.md, section 5): dental-ct's fusion of each CBCT study with each scan
+    visit, once its own analysis is done. dental-ct reads a scan as a labelled mesh: each jaw's mesh, as the intake
+    took it, beside the dental-seg document of that very mesh (its `provenance.input_sha256`), `<scan id>.<ext>` and
+    `<scan id>.json` - the files and their sha256 the platform records, and dental-ct records what it read. A document
+    a person labelled (`labeled`, `reviewed`) is taken before the module's own (`auto`, `draft`); two of one kind for
+    one mesh are ambiguous. dental-seg welds an STL's vertices and its labels then number the welded ones, which
+    dental-ct does not read (`scan_mesh_welded`). The fusion runs with every jaw of the visit or not at all; never
+    with `--renumber-from-scan`."""
+    case_dir = Path(case_dir)
+    env = env or default_environment()
+    rep = manifest.report(case_dir)
+    decl = declare.load(case_dir)
+    spec = build.profiles()["profiles"][profile]
+    by_name = {s["step"]: s for s in steps}
+    inputs_of: dict[str, list[dict]] = {}
+    for e in rep["files"]:
+        if e["fate"] == "input":
+            inputs_of.setdefault(e["study_key"], []).append(e)
+    scans = [k for k, fs in inputs_of.items() if vocab.ROLE_MODALITY[fs[0]["role"]] == "intraoral_scan"]
+    visits = {k: i for i, k in enumerate(scans, start=1)}
+    cts = sorted(k for k, fs in inputs_of.items() if vocab.ROLE_MODALITY[fs[0]["role"]] == "cbct")
+    out = []
+    for ct in cts:
+        if "dental-ct" not in spec["modules"]:
+            continue
+        plain = by_name.get(f"{ct}/dental-ct")
+        for sk in sorted(scans):
+            version = env.versions.get("dental-ct")
+            ct_files = [e for e in inputs_of[ct] if e["role"] in ("cbct", "cbct_labels", "cbct_record")]
+            if plain is None or plain["state"] != "done":
+                out.append(_record(ct, "dental-ct", "blocked", ["dependency_not_done"],
+                                   [f"step={ct}/dental-ct:{plain['state'] if plain else 'none'}"], version=version,
+                                   partner=sk, inputs=[{"path": e["path"], "sha256": e["sha256"]} for e in ct_files]))
+                continue
+            meshes = {JAWS[e["role"]]: e for e in inputs_of[sk] if e["role"] in JAWS}
+            docs = _scan_documents(case_dir, rep, sk, by_name.get(f"{sk}/dental-seg"))
+            staged, codes, ambiguous, welded = {}, [], False, False
+            for jaw, mesh in sorted(meshes.items()):
+                mine = [(f, r) for f, r in docs if r.accepted and not r.fields["whole_result_blocked"]
+                        and r.fields["observations"].get("jaw") == jaw
+                        and r.fields["observations"].get("input_sha256") == mesh["sha256"]]
+                reviewed = [(f, r) for f, r in mine if r.fields["source_review_status"] in REVIEWED]
+                pick = reviewed or mine
+                if not pick:
+                    codes.append(f"scan_document.{jaw}=0")
+                elif len({f["sha256"] for f, _ in pick}) > 1:
+                    codes.append(f"scan_document.{jaw}={len(pick)}")
+                    ambiguous = True
+                elif pick[0][1].fields["observations"].get("mesh_welded"):
+                    codes.append(f"scan_mesh_welded.{jaw}=true")
+                    welded = True
+                else:
+                    staged[jaw] = (mesh, pick[0][0])
+            seg = by_name.get(f"{sk}/dental-seg")
+            if codes or not meshes:
+                reason = "inputs_ambiguous" if ambiguous else "not_implemented_in_this_version" if welded else \
+                    "dependency_not_done"
+                if reason == "dependency_not_done" and seg is not None:
+                    codes.append(f"step={sk}/dental-seg:{seg['state']}")
+                out.append(_record(ct, "dental-ct", "blocked", [reason], codes or ["scan_mesh=0"], version=version,
+                                   partner=sk, inputs=[{"path": e["path"], "sha256": e["sha256"]} for e in ct_files]))
+                continue
+            w = f"runs/{ct}/dental-ct-with-{sk}"
+            vol_e = next(e for e in ct_files if e["role"] == "cbct")
+            lab_e = next(e for e in ct_files if e["role"] == "cbct_labels")
+            rec_e = next(e for e in ct_files if e["role"] == "cbct_record")
+            vol = f"{w}/in/{CT_STEM}{VOLUME_EXT[vol_e['type']]}"
+            lab = f"{w}/in/{CT_STEM}_labels{VOLUME_EXT[lab_e['type']]}"
+            stage = {vol: vol_e["path"], lab: lab_e["path"], f"{w}/in/{CT_STEM}_phantom.json": rec_e["path"]}
+            inputs = [{"path": e["path"], "sha256": e["sha256"]} for e in (vol_e, lab_e, rec_e)]
+            given = _given([vol_e, lab_e, rec_e])
+            rep_id = rep["case_id"]
+            for jaw, (mesh, doc_file) in sorted(staged.items()):
+                name = seg_scan_name(rep_id, jaw, visits[sk])
+                stage[f"{w}/in/scan/{name}.{mesh['path'].rsplit('.', 1)[1]}"] = mesh["path"]
+                stage[f"{w}/in/scan/{name}.json"] = doc_file["path"]
+                inputs += [{"path": mesh["path"], "sha256": mesh["sha256"]}, dict(doc_file)]
+                given += [{"role": "scan_mesh", "sha256": mesh["sha256"]},
+                          {"role": "scan_document", "sha256": doc_file["sha256"]}]
+            age = decl["age_at_study"][ct]
+            sid = f"phantom:{ct}"
+            commands = [ct_command("confirm-age", vol, "--by", age["by"], "--age", declare.age_argument(age),
+                                   "--study-id", sid),
+                        ct_command("analyze", "--image", vol, "--labels", lab, "--study-id", sid, "--scan",
+                                   f"{w}/in/scan", "--out", f"{w}/out", "--no-figures")]
+            step = _record(ct, "dental-ct", "queued", inputs=inputs, commands=commands, stage=stage, version=version,
+                           partner=sk, given=given)
+            step["key"] = _key(step)
+            out.append(step)
+    return out
 
 
 def plan(case_dir, env: Environment | None = None, profile: str = "personal_research") -> list[dict]:
@@ -342,7 +462,9 @@ def _keep_log(work: Path, n: int, text: str) -> None:
 
 
 def _work(case_dir: Path, step: dict) -> Path:
-    return case_dir / "runs" / step["study_key"] / step["module"]
+    """A step's work folder; dental-ct's fusion with a scan visit has its own beside the study's analysis."""
+    return case_dir / "runs" / step["study_key"] / (step["module"] + (f"-with-{step['partner']}" if step["partner"]
+                                                                       else ""))
 
 
 def _retire(case_dir: Path, step: dict) -> None:
@@ -369,19 +491,31 @@ def _settled(step: dict) -> bool:
         "failed", ["results_not_accepted"]) or (step["state"] == "blocked" and "phantom_record_not_held" in step["codes"])
 
 
-def _collect(case_dir: Path, step: dict) -> list[dict]:
-    """The module's own JSON results of the step (known by content), stored under the orchestrator's names."""
+def _run_docs(case_dir: Path, step: dict) -> list[tuple[Path, bytes, dict]]:
+    """The module's own JSON results in the step's out folder (known by content), in the order of their names."""
     out_dir = _work(case_dir, step) / "out"
-    outputs = []
+    docs = []
     for path in sorted(out_dir.rglob("*.json")) if out_dir.is_dir() else []:
         raw = path.read_bytes()
         try:
             doc = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             continue
-        if intake.module_input_role(doc) or intake._module_of(doc) != step["module"]:
+        if not isinstance(doc, dict) or intake.module_input_role(doc) or intake._module_of(doc) != step["module"]:
             continue            # a record the module keeps beside its input is not a result
-        rel = f"modules/{step['study_key']}/{step['module']}-run-{len(outputs) + 1}.json"
+        docs.append((path, raw, doc))
+    return docs
+
+
+def _collect(case_dir: Path, step: dict) -> list[dict]:
+    """The module's own JSON results of the step, stored under the orchestrator's names; of a fusion run, only what
+    it adds to the study: the fusion and the planner file in the scan's frame (its analysis is the study's own)."""
+    outputs = []
+    for path, raw, doc in _run_docs(case_dir, step):
+        if step["partner"] and doc.get("schema_version") not in FUSION_KEEP:
+            continue
+        rel = f"modules/{step['study_key']}/" + (f"with-{step['partner']}/" if step["partner"] else "") + \
+            f"{step['module']}-run-{len(outputs) + 1}.json"
         build._atomic_write(case_dir / rel, raw)
         outputs.append({"path": rel, "sha256": _sha(raw)})
     return outputs
@@ -399,7 +533,7 @@ def phantom_held(doc: dict) -> bool:
         and "lr_phantom_without_record" not in (ori.get("problems") or [])
 
 
-def _execute(case_dir: Path, step: dict, env: Environment) -> None:
+def _execute(case_dir: Path, step: dict, env: Environment, steps: list[dict] | None = None) -> None:
     work = _work(case_dir, step)
     if work.exists():
         shutil.rmtree(work)
@@ -427,14 +561,25 @@ def _execute(case_dir: Path, step: dict, env: Environment) -> None:
     if not step["outputs"]:
         step.update(state="failed", reasons=["no_module_output"])
         return
-    _judge(case_dir, step)
+    _judge(case_dir, step, steps)
 
 
-def _judge(case_dir: Path, step: dict) -> None:
+def _judge(case_dir: Path, step: dict, steps: list[dict] | None = None) -> None:
     """The state of a step that wrote results, from its results as the platform reads them now (also for a step
-    kept from an earlier run: a newer platform may read them otherwise)."""
+    kept from an earlier run: a newer platform may read them otherwise). A fusion run's analysis and planner must be
+    the study's own, byte for byte (dental-ct writes them alike with and without a scan): else its registration may
+    belong to another analysis than the case shows."""
+    if step["partner"]:
+        plain = next((s for s in steps or [] if s["step"] == f"{step['study_key']}/dental-ct"), None)
+        own = {o["sha256"] for o in (plain or {}).get("outputs") or []}
+        rest = [_sha(raw) for _, raw, doc in _run_docs(case_dir, step) if doc.get("schema_version") not in FUSION_KEEP]
+        if plain is None or plain["state"] != "done" or not rest or any(h not in own for h in rest):
+            _retire(case_dir, step)
+            step.update(state="failed", reasons=["run_differs_from_study"], codes=[f"step={step['study_key']}/dental-ct"],
+                        outputs=[])
+            return
     docs = [json.loads((case_dir / o["path"]).read_text(encoding="utf-8")) for o in step["outputs"]]
-    if step["module"] == "dental-ct" and not any(phantom_held(d) for d in docs if "qa" in d):
+    if step["module"] == "dental-ct" and not step["partner"] and not any(phantom_held(d) for d in docs if "qa" in d):
         # dental-ct did not find the phantom record holding for these voxels: the study may be the clinic's
         _retire(case_dir, step)
         step.update(state="blocked", reasons=["phantom_not_confirmed"], codes=["phantom_record_not_held"],
@@ -485,32 +630,50 @@ def _run(case_dir: Path, rep: dict, env: Environment, profile: str) -> dict:
     except manifest.StateError as exc:
         raise RunError(f"{exc}: nothing is run or deleted (move it aside to start the case's run anew)") from None
     prev = {s["step"]: s for s in old["steps"]}
-    steps = plan(case_dir, env, profile)
-    for name in set(prev) - {s["step"] for s in steps}:
-        _retire(case_dir, prev[name])
-    for i, s in enumerate(steps):
-        p = prev.get(s["step"])
-        if p is None:
-            continue
-        if s["state"] == "queued" and _settled(p) and p["key"] == s["key"] and _holds(case_dir, p["inputs"]) \
-                and _holds(case_dir, p["outputs"]):
-            steps[i] = p            # nothing changed: the step does not run again
-            if p["outputs"]:
-                _judge(case_dir, p)     # its results as this platform reads them
-        else:
-            _retire(case_dir, p)
-    state = {"schema": SCHEMA, "case_id": rep["case_id"], "profile": profile, "basis": basis, "steps": steps}
+    state = {"schema": SCHEMA, "case_id": rep["case_id"], "profile": profile, "basis": basis, "steps": []}
+    # the first tier (each study's own module), then dental-ct's fusion of each CBCT with each scan visit, which
+    # needs the first tier's results; a step of the earlier state that is no longer planned leaves the case
+    first = _keep(case_dir, plan(case_dir, env, profile), prev, [])
+    state["steps"] = first
     _write_state(case_dir, state)
+    _execute_all(case_dir, state, first, env)
+    second = _keep(case_dir, plan_fusions(case_dir, first, env, profile), prev, first)
+    for name in set(prev) - {s["step"] for s in first + second}:
+        _retire(case_dir, prev[name])
+    state["steps"] = first + second
+    _write_state(case_dir, state)
+    _execute_all(case_dir, state, second, env, first)
+    return manifest.refresh(case_dir, profile)
+
+
+def _keep(case_dir: Path, steps: list[dict], prev: dict, others: list[dict]) -> list[dict]:
+    """Each planned step that is unchanged since the earlier run (its key, its inputs and its outputs hold) is the
+    earlier step, its results read again; every other earlier step of the same name leaves the case."""
+    out = []
+    for s in steps:
+        p = prev.get(s["step"])
+        if p is not None and s["state"] == "queued" and _settled(p) and p["key"] == s["key"] \
+                and _holds(case_dir, p["inputs"]) and _holds(case_dir, p["outputs"]):
+            if p["outputs"]:
+                _judge(case_dir, p, others + out)     # its results as this platform reads them
+            out.append(p)
+        else:
+            if p is not None:
+                _retire(case_dir, p)
+            out.append(s)
+    return out
+
+
+def _execute_all(case_dir: Path, state: dict, steps: list[dict], env: Environment, others=()) -> None:
     for s in steps:
         if s["state"] != "queued":
             continue
         s["state"] = "running"
         _write_state(case_dir, state)
         try:
-            _execute(case_dir, s, env)
+            _execute(case_dir, s, env, list(others) + steps)
         except Exception as exc:    # noqa: BLE001 - one step's failure never stops the others (PLT-RUN-01)
             for o in s["outputs"]:
                 (case_dir / o["path"]).unlink(missing_ok=True)
             s.update(state="failed", reasons=["platform_error"], codes=[f"error={type(exc).__name__}"], outputs=[])
         _write_state(case_dir, state)
-    return manifest.refresh(case_dir, profile)

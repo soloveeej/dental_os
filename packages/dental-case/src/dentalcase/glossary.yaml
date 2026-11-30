@@ -201,3 +201,67 @@ terms:
   - {id: intake_reason_type_unknown, uk: "тип файла не розпізнано", en: "file type not recognised", meaning: "Why a file is in quarantine", src: approved}
   - {id: intake_reason_private_table, uk: "таблиця ідентифікаторів клініки: лише на комп'ютері клініки, не в кейсі", en: "a table of the clinic's identifiers: on the clinic computer only, not in the case", meaning: "Why a file is not taken (CLAUDE.md rule 4)", src: approved}
   - {id: intake_reason_identifier_suspect, uk: "може містити ідентифікатор (дату чи довге число)", en: "may hold an identifier (a date or a long number)", meaning: "Why a text file is not taken", src: approved}
+  - {id: approximate_link, uk: "наближено — не для вимірів", en: "approximate — not for measurements", meaning: "Mark of an output whose registration is short of the geometric level (brief 5.3)", src: proposed}
+  - {id: limits_not_validated, uk: "межі не валідовано", en: "limits not validated", meaning: "Mark of a geometric registration: the bounds of its residuals are not validated on real pairs (brief 5.5)", src: proposed}
+  - {id: withholds_link, uk: "суміщення двох досліджень", en: "the registration of the two studies", meaning: "What an unresolved contradiction withholds: the link of two studies, never their own results", src: proposed}
+  - {id: topic_tooth_numbering, uk: "номер зуба", en: "tooth number", meaning: "Topic of a contradiction: a crown of the scan sits on another tooth of the CBCT", src: proposed}
+  - {id: step_reason_dependency_not_done, uk: "не готовий крок, від якого залежить", en: "a step it depends on is not done", meaning: "Why a step is blocked: dental-ct's fusion waits for the CBCT's analysis and the scan's dental-seg document", src: proposed}
+  - {id: step_reason_run_differs_from_study, uk: "аналіз цього запуску не збігається з аналізом дослідження", en: "the analysis of this run is not the study's own", meaning: "Why a fusion step failed: its registration is not taken", src: proposed}
+  - {id: code_registration, uk: "суміщення", en: "registration", meaning: "A code of the platform: a registration of dental-ct's fusion, by its id", src: proposed}
+  - {id: level_geometric, uk: "геометричний", en: "geometric", meaning: "Link level: a checked transform with its residual within approved bounds; drawn in place (brief 5.3)", src: proposed}
+  - {id: level_approximate, uk: "наближений", en: "approximate", meaning: "Link level: a partial registration; drawn only when the clinician turns the layer on, half-transparent (brief 5.3)", src: proposed}
+  - {id: level_semantic, uk: "смисловий", en: "semantic", meaning: "Link level: tied to an entity (a tooth, a joint, a jaw) without geometry (brief 5.3)", src: proposed}
+  - {id: check_common_teeth, uk: "щонайменше три спільні зуби", en: "at least three teeth in common", meaning: "A check of a scan-CBCT registration (docs/phase2.md, section 5)", src: proposed}
+  - {id: check_scan_document, uk: "документ скану переглянуто людиною", en: "the scan's document reviewed by a person", meaning: "A check of a scan-CBCT registration: dental-seg's status labeled or reviewed", src: proposed}
+  - {id: check_scan_hashes, uk: "модуль прочитав саме ті файли скану, які дала платформа", en: "the module read exactly the scan files the platform gave", meaning: "A check of a scan-CBCT registration (brief 5.3)", src: proposed}
+  - {id: check_mirror_excluded, uk: "дзеркальну копію виключено", en: "mirrored copy excluded", meaning: "A check of a scan-CBCT registration (brief 5.4)", src: proposed}
+  - {id: check_cbct_side, uk: "бік КПКТ підтверджено її модулем", en: "the CBCT's side confirmed by its module", meaning: "A check of a scan-CBCT registration", src: proposed}
+  - {id: check_residual, uk: "посадка коронок у межах", en: "crown fit within bounds", meaning: "A check of a scan-CBCT registration: dental-ct's crown fit against the parameters", src: proposed}
+  - {id: check_identity, uk: "та сама людина й ті самі зуби", en: "the same person and the same teeth", meaning: "A check of a scan-CBCT registration (docs/phase2.md, section 6)", src: proposed}
+  - {id: check_arithmetic, uk: "обчислення платформи збігаються з числами модуля", en: "the platform's arithmetic agrees with the module's numbers", meaning: "A check of a scan-CBCT registration: round trips and points within the modules' rounding", src: proposed}
+  - {id: check_state_passed, uk: "пройдено", en: "passed", meaning: "State of a check", src: proposed}
+  - {id: check_state_failed, uk: "не пройдено", en: "failed", meaning: "State of a check", src: proposed}
+  - {id: check_state_not_assessed, uk: "не оцінено", en: "not assessed", meaning: "State of a check: what it needs is missing, or its parameter is not set", src: proposed}
+  - {id: side_agrees, uk: "бік узгоджено", en: "side agrees", meaning: "Side outcome of a registration: a confirmed arbiter and the mirrored copy excluded", src: proposed}
+  - {id: side_laterality_conflict, uk: "суперечність боку", en: "laterality conflict", meaning: "Side outcome of a registration: blocks the merging (brief 5.4)", src: proposed}
+  - {id: side_mirror_not_excluded, uk: "дзеркальну копію не виключено", en: "mirror not excluded", meaning: "Side outcome of a registration: the merging waits for the clinician (brief 5.4)", src: proposed}
+  - {id: side_laterality_not_cross_checked, uk: "бік не перевірено перехресно", en: "side not cross-checked", meaning: "Side outcome of a registration: no arbiter whose side its own module confirms (brief 5.4)", src: proposed}
+  - {id: identity_consistent, uk: "пара узгоджена", en: "pair consistent", meaning: "Identity outcome of a registration", src: proposed}
+  - {id: identity_pair_inconsistent, uk: "пара неузгоджена", en: "pair inconsistent", meaning: "Identity outcome of a registration: another patient, a partial or mirrored file, or a change of anatomy; the clinician names the cause", src: proposed}
+  - {id: identity_not_assessed, uk: "ідентичність не оцінено", en: "identity not assessed", meaning: "Identity outcome of a registration: the CBCT's analysis is not in the case", src: proposed}
+  - {id: tooth_state_placed, uk: "на своєму місці", en: "in place", meaning: "State of a tooth in a registration: drawn with its own transform", src: proposed}
+  - {id: tooth_state_not_registered, uk: "не суміщено", en: "not registered", meaning: "State of a tooth in a registration: not drawn in place (brief 5.3)", src: proposed}
+  - {id: tooth_reason_crown_fit, uk: "посадка коронки поза межею модуля", en: "crown fit beyond the module's bound", meaning: "Why a tooth is not registered: dental-ct flags its crown fit", src: proposed}
+  - {id: tooth_reason_crown_on_other_tooth, uk: "коронка сидить на іншому зубі КПКТ", en: "the crown sits on another CBCT tooth", meaning: "Why a tooth is not registered", src: proposed}
+  - {id: tooth_reason_not_in_cbct, uk: "цього зуба немає на КПКТ", en: "the CBCT does not hold this tooth", meaning: "Why a tooth is not registered", src: proposed}
+  - {id: tooth_reason_module_flag_unknown, uk: "позначка модуля, якої платформа не знає", en: "a flag of the module the platform does not know", meaning: "Why a tooth is not registered: never a guess", src: proposed}
+  - {id: tooth_reason_no_tooth_transform, uk: "модуль не дав перетворення зуба", en: "the module gave no transform of the tooth", meaning: "Why a tooth is not registered", src: proposed}
+  - {id: tooth_mark_moved, uk: "зуб зрушив між дослідженнями", en: "the tooth moved between the studies", meaning: "Mark of a placed tooth: dental-ct's own move, drawn with its own transform", src: proposed}
+  - {id: link_reason_semantic_in_v1, uk: "у v1 лише смисловий зв'язок", en: "a semantic link only in v1", meaning: "Why a dataset is not placed in 3D (brief 5.3)", src: proposed}
+  - {id: link_reason_not_implemented_in_this_version, uk: "у цій версії не реалізовано", en: "not implemented in this version", meaning: "Why a dataset is not placed in 3D: a later phase", src: proposed}
+  - {id: link_reason_no_registration, uk: "немає суміщення з КПКТ системи пацієнта", en: "no registration with the CBCT of the patient frame", meaning: "Why a scan is not placed in 3D", src: proposed}
+  - {id: link_reason_patient_frame_not_defined, uk: "систему пацієнта не визначено", en: "patient frame not defined", meaning: "Why a dataset is not placed: no CBCT whose side dental-ct confirms (П-16)", src: proposed}
+  - {id: link_reason_patient_frame_ambiguous, uk: "система пацієнта неоднозначна", en: "patient frame ambiguous", meaning: "Why a dataset is not placed: two or more CBCTs could define it (П-16)", src: proposed}
+  - {id: link_reason_side_not_confirmed, uk: "сторону не підтверджено", en: "side not confirmed", meaning: "Why a CBCT is not the patient frame: its module does not confirm its side (brief 5.4)", src: proposed}
+  - {id: link_reason_other_cbct_defines_patient_frame, uk: "систему пацієнта задає інша КПКТ", en: "another CBCT defines the patient frame", meaning: "Why a CBCT is not placed: no registration between CBCTs in v1", src: proposed}
+  - {id: link_reason_occlusion_not_verified, uk: "оклюзію не перевірено", en: "occlusion not verified", meaning: "The upper and lower scans of a visit: a semantic pair in v1 (brief 5.3)", src: proposed}
+  - {id: link_reason_scan_frames_ambiguous, uk: "документи щелепи належать різним файлам", en: "the jaw's documents belong to different files", meaning: "Why a scan is not placed: its frame is ambiguous", src: proposed}
+  - {id: link_side_confirmed, uk: "сторону підтверджено", en: "side confirmed", meaning: "Side of a dataset's link", src: proposed}
+  - {id: link_side_not_confirmed, uk: "сторону не підтверджено", en: "side not confirmed", meaning: "Side of a dataset's link (brief 5.4)", src: proposed}
+  - {id: link_side_agrees, uk: "бік узгоджено", en: "side agrees", meaning: "Side of a dataset's link", src: proposed}
+  - {id: link_side_laterality_conflict, uk: "суперечність боку", en: "laterality conflict", meaning: "Side of a dataset's link", src: proposed}
+  - {id: link_side_mirror_not_excluded, uk: "дзеркальну копію не виключено", en: "mirror not excluded", meaning: "Side of a dataset's link", src: proposed}
+  - {id: link_side_laterality_not_cross_checked, uk: "бік не перевірено перехресно", en: "side not cross-checked", meaning: "Side of a dataset's link", src: proposed}
+  - {id: frame_kind_study, uk: "система дослідження", en: "frame of a study", meaning: "Kind of frame (docs/phase2.md, section 1)", src: proposed}
+  - {id: frame_kind_scan, uk: "система скану, як експортовано", en: "frame of a scan, as exported", meaning: "Kind of frame", src: proposed}
+  - {id: frame_kind_canonical_arch, uk: "канонічна система дуги dental-seg", en: "dental-seg's canonical arch frame", meaning: "Kind of frame: its sides by dental-seg's side table, not confirmed on clinic scans (G-59)", src: proposed}
+  - {id: frame_kind_patient, uk: "система пацієнта", en: "patient frame", meaning: "Kind of frame: LPS axes, the frame of the one CBCT whose side dental-ct confirms (П-16)", src: proposed}
+  - {id: frame_kind_named_system, uk: "названа система", en: "named system", meaning: "Kind of frame: a system a measurement names (brief 5.3)", src: proposed}
+  - {id: frame_state_defined, uk: "визначено", en: "defined", meaning: "State of a frame", src: proposed}
+  - {id: frame_state_not_defined, uk: "не визначено", en: "not defined", meaning: "State of a frame", src: proposed}
+  - {id: frame_state_ambiguous, uk: "неоднозначно", en: "ambiguous", meaning: "State of a frame: no rule picks one", src: proposed}
+  - {id: frame_state_not_available, uk: "жоден модуль не дає її в 3D", en: "no module gives it in 3D", meaning: "State of a named system", src: proposed}
+  - {id: system_occlusal_plane, uk: "оклюзійна площина", en: "occlusal plane", meaning: "Named system: dental-ct gives one per jaw in a CBCT", src: proposed}
+  - {id: system_frankfort_horizontal, uk: "франкфуртська горизонталь", en: "Frankfort horizontal", meaning: "Named system", src: proposed}
+  - {id: system_natural_head_position, uk: "природне положення голови", en: "natural head position", meaning: "Named system", src: proposed}
+  - {id: system_ceph_reference_3d, uk: "опорна система ТРГ (серединна сагітальна площина)", en: "the cephalogram's reference system (mid-sagittal plane)", meaning: "Named system: dental-ceph's reference_3d, two dimensions", src: proposed}

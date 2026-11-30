@@ -14,7 +14,7 @@
 version: 0.1.0
 status: approved
 approved: {by: user, date: 2026-11-25, record: docs/decisions.md}
-platform_phase_now: 1
+platform_phase_now: 2        # phase 2 (one coordinate system): from 2026-11-30 (docs/decisions.md)
 outputs:
   - id: crowns_gingiva_numbering
     requires: [intraoral_scan]
@@ -61,6 +61,8 @@ outputs:
   - id: teeth_inventory_across_modalities
     requires: [intraoral_scan]
     improves: [cbct, photo]
+    kinds: [scan_segmentation]   # the tooth map (registration.tooth_map): the scans' teeth, with a CBCT's through its
+                                 # registrations; dental-photo gives no teeth in 3D yet
     needs_clinical: [dentition_stage, age]
     platform_phase: 2            # the tooth correspondence object (brief 5.2)
   - id: occlusion_values

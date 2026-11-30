@@ -236,6 +236,50 @@ unset; k = 0. The source that wins per quantity (section 9) is the user's, as ea
 - dental-seg weights (the user's registered model): until then the scans' side of the fusion is synthetic.
 - ЗК-09 (MRI dates) stays open: MRI dates are `null`.
 
+## Steps 3 and 4 as built (30.11.2026)
+
+The decisions Д-1…Д-8 and request ЗК-19 are in `decisions.md`; what follows is how the code holds them.
+
+**The fusion step** (`orchestrate.plan_fusions`, a second tier after each study's own module). For each CBCT study
+whose own dental-ct step is done and each scan visit with meshes: per jaw the intake's mesh and the dental-seg
+document of that mesh (`provenance.input_sha256`), labelled before automatic, staged as `scan/<scan id>.<ext>` and
+`scan/<scan id>.json` beside the phantom volume, its labels and its record; `confirm-age`, then `analyze --image
+--labels --study-id phantom:<study> --scan --out --no-figures --mode research` (the guard lets `--scan` through and
+nothing that renumbers). The run's fusion and scan-frame planner are kept as `modules/<cbct>/with-<scan>/
+dental-ct-run-<n>.json`; its analysis and planner must equal the study's own byte for byte. Every step records the
+files it gave by role (`given`); the run state is `dental-case/run/0.3` (a 0.2 state is read with no partner and
+nothing given). A visit without a document, an ambiguous or a welded one: the step is blocked with the codes.
+
+**Observed, then derived** (case document 0.4.0). Each module result keeps its own facts (`observations`: a scan's
+jaw, teeth, crown centroids, the mesh it labels, its mirror flags and whether its orientation settled; a CBCT
+analysis's teeth, the teeth below the occlusal plane, its occlusal planes and crown centres; the volume and labels
+every dental-ct file read) and the files given to its run (`given`). The builder then reads dental-ct's fusion,
+scan-frame and planner files (`adapters.fusion_geometry`, `scan_frame_geometry`, `planner_geometry`; a transform
+that is not rigid refuses the file) and makes a **registration** per fusion and jaw: the module's values, the
+results it pairs with - found by content only (the analysis and planner of the same volume, labels and version;
+the scan-frame file of the same scan inputs; the dental-seg result whose sha256 dental-ct recorded for the jaw) -
+the platform's arithmetic on the module's numbers, and the scan teeth with their transforms. A registration with a
+transform and a scan in the case gives an **edge** (`transforms`). Derived from them, and derived again by the
+parser (`registration.derive`; a document whose derived parts differ is refused): each registration's eight checks,
+its identity and side outcomes and its level; each tooth's state; the cycles; the frames with the patient frame; the
+link of every dataset; the tooth map; the contradictions. The parameters' sha256 is in the provenance: a document
+built with other parameters is stale.
+
+**The checks of a jaw** (section 5), each `passed`, `failed` or `not_assessed` with its codes: `common_teeth` (at
+least three, dental-ct's own minimum); `scan_document` (the jaw's document `labeled` or `reviewed`, not deferred);
+`scan_hashes` (the scan files and documents dental-ct read are exactly those the platform gave; not assessed for a
+fusion the platform did not run); `mirror_excluded` (`given_fits_better`, no mirror flag of dental-seg or dental-ct,
+dental-seg's orientation settled; `mirrored_copy_fits_better` or a flag is a `laterality_conflict`); `cbct_side`
+(dental-ct confirms the CBCT's side); `residual` (both crown fits within their parameters); `identity` (section 6;
+with the bound set, a crown fit above it is a cause too); `arithmetic` (every tooth of the scan-frame file: the
+module's two transforms compose to the identity within `TOL` and `POINT_TOL_MM`, and the inverse of the fusion's
+transform carries each CBCT point onto the scan-frame point within `POINT_TOL_MM`; measured 30.11: 0.0008 mm at
+worst). `geometric` when all eight passed; a tooth is never above its jaw.
+
+**Time** is a function of the document, not a stored part: `registration.layers_on(doc, day, params)` gives per layer
+the latest dated study on or before the day, its age and the age check; undated studies, and those whose date a
+contradiction withholds, are listed apart.
+
 ## Order of work
 
 1. `conventions.py`, `frames.py`, `params.py` with `params.yaml`: records, composition, inverse, round trip,

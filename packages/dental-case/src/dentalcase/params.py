@@ -6,6 +6,8 @@ shipped file may not hold one. Nothing here holds a number of its own.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +28,7 @@ class ParamsError(ValueError):
 class Params:
     values: dict          # name -> (status, value)
     origin: str           # "file" or "test"
+    file_sha256: str | None = None      # the bytes of the file read (origin "file")
 
     def value(self, name: str) -> float | None:
         """The value of an approved (or, in a test, a test) parameter; None while it is pending."""
@@ -33,6 +36,16 @@ class Params:
             raise ParamsError(f"no parameter {name!r}")
         status, value = self.values[name]
         return value if status in ("approved", "test") else None
+
+    @property
+    def sha256(self) -> str:
+        """What a case document records of the parameters it was built with: the shipped file's sha256, or for test
+        values the sha256 of their canonical JSON (such a document is stale for the shipped parameters)."""
+        if self.origin == "file":
+            return self.file_sha256
+        data = json.dumps({"origin": self.origin, "values": {k: list(v) for k, v in sorted(self.values.items())}},
+                          sort_keys=True).encode("utf-8")
+        return hashlib.sha256(data).hexdigest()
 
     @staticmethod
     def unset_reason(name: str) -> str:
@@ -72,9 +85,10 @@ def _problems(doc) -> list[str]:
 
 
 def load(path=None) -> Params:
-    doc = yaml.safe_load(Path(path or FILE).read_text(encoding="utf-8"))
+    raw = Path(path or FILE).read_bytes()
+    doc = yaml.safe_load(raw.decode("utf-8"))
     bad = _problems(doc)
     if bad:
         raise ParamsError("; ".join(bad))
     return Params({k: (p["status"], None if p["status"] == "pending" else float(p["value"]))
-                   for k, p in doc["params"].items()}, "file")
+                   for k, p in doc["params"].items()}, "file", hashlib.sha256(raw).hexdigest())

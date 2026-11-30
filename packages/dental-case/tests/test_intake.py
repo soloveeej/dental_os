@@ -344,3 +344,28 @@ def test_a_modules_result_of_a_clinic_study_marks_the_case(tmp_path):
     assert e["fate"] == "module_result" and e["marks"] == ["clinic_result"]
     from dentalcase import manifest
     assert manifest.clinic_marks(report) == ["clinic_result"]
+
+
+def test_the_clinicians_answer_names_the_study_of_a_modules_result(tmp_path):
+    """Phase 2 (decision Д-4): a scan's dental-seg document joins the visit of its mesh because the clinician says
+    so; answered into a study of another modality it stays where its own reference groups it."""
+    inbox, case_dir = tmp_path / "inbox", tmp_path / "case"
+    seg = (MODULE_FIXTURES / "dental-seg/scan_lower_ortho.json").read_bytes()
+    other = (MODULE_FIXTURES / "dental-seg/scan_upper_mixed.json").read_bytes()
+    stl = b"\x00" * 80 + __import__("struct").pack("<I", 1) + b"\x00" * 50
+    inbox.mkdir()
+    (inbox / "a.json").write_bytes(seg)
+    (inbox / "b.json").write_bytes(other)
+    (inbox / "lower.stl").write_bytes(stl)
+    (inbox / "vol.nii").write_bytes(b"\x5c\x01" + b"\x00" * 342 + b"n+1\x00" + b"\x00" * 8)
+    h = lambda b: hashlib.sha256(b).hexdigest()  # noqa: E731
+    answers = {h(seg): {"study": "scan-a"}, h(stl): {"role": "intraoral_scan_lower", "study": "scan-a"},
+               h(other): {"study": "cbct-x"},
+               h((inbox / "vol.nii").read_bytes()): {"role": "cbct", "study": "cbct-x"}}
+    report = intake.intake(inbox, case_dir, {"case_id": "SYNTHPT1", "synthetic": True, "answers": answers},
+                           CLINICIAN)
+    by = {e["sha256"]: e for e in report["files"]}
+    assert by[h(seg)]["study_key"] == "scan-a" and by[h(seg)]["answered_by"] == "clinician"
+    assert by[h(stl)]["study_key"] == "scan-a"
+    assert by[h(other)]["study_key"] not in ("cbct-x", "scan-a") and "answered_by" not in by[h(other)]
+    assert {"sha256": h(other), "reason": "study_of_another_modality"} in report["answers_not_applied"]

@@ -198,7 +198,9 @@ def test_a_run_runs_what_it_can_and_names_why_not_the_rest(ran):
         f"{CT}/dental-ct": ("done", []),
         "ceph-1/dental-ceph": ("done", []),
         "photo-1/dental-photo": ("blocked", ["not_implemented_in_this_version"]),
-        "scan-1/dental-seg": ("blocked", ["no_registered_model"])}
+        "scan-1/dental-seg": ("blocked", ["no_registered_model"]),
+        # phase 2: dental-ct's fusion with the scan visit waits for the scan's dental-seg document
+        f"{CT}/dental-ct/with-scan-1": ("blocked", ["dependency_not_done"])}
     run_results = [r for r in doc["module_results"] if "-run-" in r["path"]]
     assert {r["module"] for r in run_results} == {"dental-ct", "dental-ceph"}
     assert all(r["accepted"] for r in run_results)
@@ -362,7 +364,7 @@ def test_a_study_that_may_be_the_clinics_is_blocked_before_any_command(tmp_path,
 
 
 def test_the_guard_refuses_a_ct_command_out_of_research_mode_or_off_a_phantom(tmp_path):
-    step = {"module": "dental-ct", "study_key": "s"}
+    step = {"module": "dental-ct", "study_key": "s", "partner": None}
     record = tmp_path / "runs/s/dental-ct/in" / f"{orchestrate.CT_STEM}_phantom.json"
     record.parent.mkdir(parents=True)
     record.write_bytes(RECORD)

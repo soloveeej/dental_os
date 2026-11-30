@@ -337,12 +337,28 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
             if (read.rejection or {}).get("code") == "clinic_study_without_protocol":
                 marks.append("clinic_result")       # a module's result of a clinic study: a sign of clinic data
             group = (module, ref.get("study_ref") or ref.get("pseudonym") or digest)
-            if group not in groups:
-                groups[group] = study_for(MODALITY_OF_MODULE[module], None)
-            key = groups[group]
-            studies.setdefault(key, (MODALITY_OF_MODULE[module], None))
-            e.update(fate="module_result", role=MODALITY_OF_MODULE[module], module=module, study_key=key,
+            modality = MODALITY_OF_MODULE[module]
+            answer = answers.get(digest) or {}
+            asked = answer.get("study")
+            # the clinician may name the study of a module's result (phase 2: a scan's dental-seg document joins the
+            # visit of its mesh); the answer holds only for a study of the result's modality, also as other answers
+            # name it
+            if asked and answer.get("role") in (None, modality) and asked not in contested \
+                    and named.get(asked, {(modality, None)}) == {(modality, None)} \
+                    and studies.get(asked, (modality, None))[0] == modality:
+                key = asked
+                taken.add(key)
+                used.add(digest)
+                groups.setdefault(group, key)
+            else:
+                if group not in groups:
+                    groups[group] = study_for(modality, None)
+                key = groups[group]
+            studies.setdefault(key, (modality, None))
+            e.update(fate="module_result", role=modality, module=module, study_key=key,
                      path=f"modules/{key}/{module}-{next_n('mod:' + key + module)}.json")
+            if key == asked:
+                e["answered_by"] = answered_by
         else:
             place(e, kind, raw)
         if marks:
@@ -361,6 +377,9 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
         e = held.get(digest)
         if e is None:
             not_applied.append({"sha256": digest, "reason": "no_such_file"})
+        elif e["fate"] == "module_result" and answer.get("study") not in (None, e["study_key"]):
+            # a module's result answered into a study of another modality, or of another kind of answer
+            not_applied.append({"sha256": digest, "reason": "study_of_another_modality"})
         elif answer.get("role") != e["role"] or answer.get("study") not in (None, e["study_key"]):
             not_applied.append({"sha256": digest, "reason": "already_settled"})
     inputs: dict[str, list] = {}

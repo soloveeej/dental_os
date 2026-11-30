@@ -25,10 +25,10 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, adapters, capabilities, case, locks, vocab
+from . import __version__, adapters, capabilities, case, locks, params as P, registration, vocab
 
-MODULE_PATH = re.compile(r"modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo))"
-                         r"(?:-run)?-[0-9]{1,4}\.json")
+MODULE_PATH = re.compile(r"modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?:with-(?P<partner>[a-z][a-z0-9_-]{0,63})/)?"
+                         r"(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo))(?:-run)?-[0-9]{1,4}\.json")
 ATTACHMENT_PATH = re.compile(r"attachments/(?P<study>[a-z][a-z0-9_-]{0,63})-[0-9]{1,4}\.[a-z0-9]{1,8}"
                              r"(\.[a-z0-9]{1,4})?")         # both matched whole (fullmatch)
 MANIFEST_KEYS = {"case_id", "synthetic", "studies", "clinical_input"}
@@ -70,9 +70,16 @@ def _check_manifest(m: dict, profile: str) -> None:
             if r["module"] != vocab.MODULE_OF_MODALITY.get(s["modality"]):
                 raise ManifestError(f"study {key}: {r['module']} does not analyse {s['modality']}")
             g = MODULE_PATH.fullmatch(r["path"])
-            if not g or g["study"] != key or g["module"] != r["module"]:
+            if not g or g["study"] != key or g["module"] != r["module"] or \
+                    (g["partner"] is not None and (r["module"] != "dental-ct" or "-run-" not in r["path"])):
                 raise ManifestError(f"study {key}: a module file is named modules/{key}/{r['module']}-<n>.json "
-                                    "by the intake (or -run-<n>.json by the orchestrator)")
+                                    "by the intake (or -run-<n>.json, with-<scan study>/dental-ct-run-<n>.json for "
+                                    "dental-ct's fusion, by the orchestrator)")
+            given = r.get("given", [])
+            if set(r) - {"module", "path", "given"} or not isinstance(given, list) or not all(
+                    isinstance(x, dict) and set(x) == {"role", "sha256"} and x["role"] in vocab.GIVEN_ROLES
+                    and isinstance(x["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"]) for x in given):
+                raise ManifestError(f"study {key}: a result names its module, its path and the files given to it")
         for p in s.get("attachments", []):
             g = ATTACHMENT_PATH.fullmatch(p)
             if not g or g["study"] != key:
@@ -100,13 +107,16 @@ def _profile_refusal(read: adapters.Read, profile: str) -> dict | None:
     return None
 
 
-def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
+def build(manifest: dict, case_dir, profile: str = "personal_research", params=None) -> dict:
     """The case document (version 1) for `manifest`, read from `case_dir`. Raises ManifestError for a manifest
-    the builder cannot take and CaseError if the result is not a valid case document (a bug of the builder)."""
+    the builder cannot take and CaseError if the result is not a valid case document (a bug of the builder).
+    `params`: the parameters of the checks (`params.load()`, the shipped file, unless a test gives its own)."""
     _check_manifest(manifest, profile)
+    params = params or P.load()
     case_dir = Path(case_dir)
     nulls: dict[str, dict] = {}
     studies, results = [], []
+    geometry: dict[str, dict] = {}
     counters: dict[str, int] = {}
     for s in manifest["studies"]:
         key = s["study_key"]
@@ -116,13 +126,18 @@ def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
             module = spec["module"]
             counters[module] = counters.get(module, 0) + 1
             rid = f"{module}:{counters[module]}"
-            read = adapters.read(module, case_dir / spec["path"])
+            raw = (case_dir / spec["path"]).read_bytes()
+            read = adapters.read_bytes(module, raw)
             refusal = _profile_refusal(read, profile)
             if refusal:
                 read = adapters.Read(module, read.sha256, False, rejection=refusal)
             i = len(results)
             rec = {"result_id": rid, "study_key": key, "module": module, "path": spec["path"], "sha256": read.sha256,
                    "accepted": read.accepted, "rejection": read.rejection}
+            if read.accepted:
+                g = adapters.geometry(module, raw)
+                if g is not None:
+                    geometry[rid] = g
             if read.accepted:
                 rec.update(read.fields)
                 for name, why in read.nulls.items():
@@ -133,6 +148,7 @@ def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
                     rec[name] = None
                     nulls[f"/module_results/{i}/{name}"] = {"reason": "result_not_accepted",
                                                             "codes": [read.rejection["code"]]}
+            rec["given"] = sorted((dict(x) for x in spec.get("given", [])), key=lambda x: (x["role"], x["sha256"]))
             results.append(rec)
             ids.append(rid)
         attachments = [{"path": p, "sha256": hashlib.sha256((case_dir / p).read_bytes()).hexdigest()}
@@ -187,7 +203,8 @@ def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
         "synthetic": bool(manifest["synthetic"]),
         "studies": studies, "module_results": results, "clinical_input": clinical_input,
         "outputs": [], "contradictions": [],
-        "frames": None, "transforms": None, "review": None,
+        "frames": [], "transforms": [], "registrations": [], "cycles": [], "links": [], "tooth_map": [],
+        "review": None,
         "validation": validation,
         "provenance": {"software": {"name": "dental-case", "version": __version__},
                        "profile": profile,
@@ -195,17 +212,23 @@ def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
                        "capabilities_sha256": adapters.data_sha256("capabilities.yaml"),
                        "status_map_sha256": adapters.data_sha256("status_map.yaml"),
                        "validation_records_sha256": adapters.data_sha256("validation_records.yaml"),
-                       "glossary_version": capabilities.glossary_version()},
+                       "glossary_version": capabilities.glossary_version(),
+                       "params_sha256": params.sha256},
         "null_reasons": {},
     }
     nulls["/previous_version_sha256"] = {"reason": "not_applicable"}
-    nulls["/frames"] = {"reason": "not_implemented_in_this_version", "codes": ["platform_phase=2"]}
-    nulls["/transforms"] = {"reason": "not_implemented_in_this_version", "codes": ["platform_phase=2"]}
     nulls["/review"] = {"reason": "not_implemented_in_this_version", "codes": ["platform_phase=3"]}
+    regs, edges, reg_nulls, edge_nulls = registration.observe(results, geometry)
+    doc["registrations"], doc["transforms"] = regs, edges
+    for i, n in enumerate(reg_nulls):
+        nulls.update({f"/registrations/{i}/{k}": v for k, v in n.items()})
+    for i, n in enumerate(edge_nulls):
+        nulls.update({f"/transforms/{i}/{k}": v for k, v in n.items()})
+    registration.apply(doc, params)
     doc["contradictions"] = capabilities.contradictions(doc)
     doc["outputs"] = capabilities.assess(doc, validation_of)
     doc["null_reasons"] = dict(sorted(nulls.items()))
-    return case.validate(doc, derived=False)           # its derived parts were derived just above
+    return case.validate(doc, derived=False, params=params)    # its derived parts were derived just above
 
 
 def _content(doc: dict) -> dict:
@@ -278,21 +301,23 @@ def changed_inputs(case_dir, doc: dict) -> list[str]:
     return changed
 
 
-def verify(case_dir) -> list[str]:
+def verify(case_dir, params=None) -> list[str]:
     """Rebuild the case from its manifest and files: [] when the stored current version is exactly that case
     (an edited result, output or declaration in case.json shows here), else what differs; `stale: <file>` for
     each data file that changed since it was built (rebuild it), and `stale: manifest.json` when the folder's
-    sources (intake report, declarations, run state) now say something else than the stored manifest."""
+    sources (intake report, declarations, run state) now say something else than the stored manifest. `params`:
+    the parameters the case was built with (the shipped file unless a test gives its own)."""
     from . import manifest as mf
 
     case_dir = Path(case_dir)
-    stored = case.load(case_dir / "case.json")
-    old = case.stale(stored)
+    params = params or P.load()
+    stored = case.load(case_dir / "case.json", params=params)
+    old = case.stale(stored, params)
     if old:
         return [f"stale: {name}" for name in old]
     manifest = json.loads((case_dir / "manifest.json").read_text(encoding="utf-8"))
     if mf.report(case_dir) is not None and mf.compose(case_dir) != manifest:
         return ["stale: manifest.json"]
-    fresh = build(manifest, case_dir, profile=stored["provenance"]["profile"])
+    fresh = build(manifest, case_dir, profile=stored["provenance"]["profile"], params=params)
     a, b = _content(stored), _content(fresh)
     return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
