@@ -12,6 +12,8 @@ import copy
 import hashlib
 import json
 import math
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from dentalcase import (build, capabilities, case, declare, frames as FR, intake, manifest, orchestrate,
-                        params as P, registration, roles)
+                        page, params as P, registration, roles, synthetic)
 
 from conftest import PACKAGE
 
@@ -34,11 +36,17 @@ TIGHT = P.Params.for_test(scan_cbct_crown_fit_median_mm=0.05, scan_cbct_crown_fi
                           max_layer_age_days=30)
 
 
+# DENTAL_CASE_PHASE2_CACHE (the deliberate breakages, scripts/breakages_phase2.py): a folder that keeps the made
+# scans and the fused case between runs; the case is copied and built again by the code under test, never trusted
+CACHE = os.environ.get("DENTAL_CASE_PHASE2_CACHE")
+
+
 @pytest.fixture(scope="session")
 def scans(tmp_path_factory) -> Path:
-    out = tmp_path_factory.mktemp("phantom_scans")
-    subprocess.run([sys.executable, str(PACKAGE / "scripts" / "make_phantom_scans.py"), str(out)], check=True,
-                   capture_output=True)
+    out = Path(CACHE) / "scans" if CACHE else tmp_path_factory.mktemp("phantom_scans")
+    if not (out / "made.json").is_file():
+        subprocess.run([sys.executable, str(PACKAGE / "scripts" / "make_phantom_scans.py"), str(out)], check=True,
+                       capture_output=True)
     return out
 
 
@@ -77,9 +85,24 @@ def take_in(scans: Path, root: Path, variants=VARIANTS, ct_files=("vol", "lab", 
 @pytest.fixture(scope="session")
 def fused(scans, tmp_path_factory):
     """One case: the CBCT and the four scan visits, run by the orchestrator with the real dental-ct."""
-    case_dir = take_in(scans, tmp_path_factory.mktemp("fused"))
+    root = tmp_path_factory.mktemp("fused")
+    kept = Path(CACHE) / "fused" if CACHE else None
+    if kept is not None and (kept / "case").is_dir():
+        shutil.copytree(kept / "case", root / "case", symlinks=True)
+        case_dir = root / "case"
+        doc = manifest.refresh(case_dir)              # the case built again by the code under test
+        return case_dir, doc
+    case_dir = take_in(scans, root)
     doc = orchestrate.run(case_dir, CLINICIAN)
+    if kept is not None:
+        shutil.copytree(case_dir, kept / "case", symlinks=True)
     return case_dir, doc
+
+
+def copy_of(fused, tmp_path: Path) -> Path:
+    """A copy of the fused case, for a test that changes it."""
+    shutil.copytree(fused[0], tmp_path / "case", symlinks=True)
+    return tmp_path / "case"
 
 
 def rebuild(case_dir: Path, params=TEST) -> dict:
@@ -153,6 +176,8 @@ def test_the_right_scan_is_geometric_in_its_lower_jaw_and_waits_in_its_symmetric
     assert merged["assessment"] == "not_assessed"      # the mirrored and the other scans' contradictions withhold it
     placed = [t for t in lower["teeth"] if t["state"] == "placed"]
     assert placed and all(t["level"] == "geometric" for t in placed)
+    # a tooth is never above its jaw: the upper jaw's placed teeth are approximate
+    assert {t["level"] for t in upper["teeth"] if t["state"] == "placed"} == {"approximate"}
 
 
 def test_a_scan_of_another_anatomy_is_pair_inconsistent_with_a_contradiction_per_tooth(fused):
@@ -183,6 +208,11 @@ def test_a_mirrored_scan_with_mirrored_numbering_is_never_geometric(fused):
                for c in doc["contradictions"])
     assert upper["side"] == "mirror_not_excluded"
     assert lower["level"] == upper["level"] == "approximate"
+    # the mirrored numbers the CBCT does not hold are «не суміщено», never drawn
+    teeth = {t["fdi"]: t for t in lower["teeth"]}
+    for f in (34, 35):
+        assert teeth[f]["state"] == "not_registered" and teeth[f]["reasons"] == ["not_in_cbct"]
+        assert teeth[f]["level"] == "semantic"
 
 
 def test_a_scan_document_no_person_reviewed_keeps_its_links_approximate(fused):
@@ -217,18 +247,22 @@ def test_occlusal_values_stay_not_assessed_and_the_jaws_are_placed_as_in_the_cbc
                for x in doc["links"] if x["link_id"].startswith("occlusion:"))
 
 
-def test_the_layers_on_a_day_take_the_latest_dated_study_and_leave_out_the_undated(scans, tmp_path):
-    days = {CT: 0, STUDY["right"]: 100}                  # the other visit undated
-    case_dir = take_in(scans, tmp_path, variants=("right", "other"), days=days)
-    doc = orchestrate.run(case_dir, CLINICIAN)
+def test_the_layers_on_a_day_take_the_latest_dated_study_and_leave_out_the_undated(fused):
+    """`layers_on` reads the studies' days (the declarations, step 2): here set on a copy of the document."""
+    doc = copy.deepcopy(fused[1])
+    for st in doc["studies"]:          # the right visit at day 100, the CBCT at day 0, every other visit undated
+        st["days_from_anchor"] = {STUDY["right"]: 100, CT: 0}.get(st["study_key"])
+    others = sorted(STUDY[v] for v in VARIANTS if v != "right")
     layers = {x["layer"]: x for x in registration.layers_on(doc, 120, TEST)}
     assert layers["crowns_upper"]["study_key"] == STUDY["right"] and layers["crowns_upper"]["age_days"] == 20
-    assert layers["crowns_upper"]["age_check"] == "passed" and layers["crowns_upper"]["undated"] == [STUDY["other"]]
+    assert layers["crowns_upper"]["age_check"] == "passed" and layers["crowns_upper"]["undated"] == others
     assert layers["cbct"]["age_days"] == 120 and layers["cbct"]["age_check"] == "failed"     # older than the test bound
     unset = {x["layer"]: x for x in registration.layers_on(doc, 120, P.load())}
     assert unset["cbct"]["age_check"] == "not_assessed" and unset["cbct"]["codes"] == ["param_not_set:max_layer_age_days"]
     early = {x["layer"]: x for x in registration.layers_on(doc, 50, TEST)}
-    assert early["crowns_upper"]["study_key"] is None                # nothing dated on or before day 50
+    # on day 50 no visit is dated on or before it: the undated ones are not taken in its place
+    assert early["crowns_upper"]["study_key"] is None and early["crowns_upper"]["undated"] == others
+    assert early["cbct"]["study_key"] == CT
 
 
 def test_a_study_whose_date_a_contradiction_withholds_takes_no_part_in_the_choice(fused):
@@ -442,12 +476,13 @@ def test_the_frames_of_the_case_and_its_patient_frame(fused):
 
 
 # ------------------------------------------------------------------------------------------------ the fusion step
-def test_without_a_dental_seg_document_the_fusion_waits(scans, tmp_path):
+def test_without_a_dental_seg_document_the_fusion_waits(fused, scans, tmp_path):
     made = json.loads((scans / "made.json").read_text(encoding="utf-8"))
-    case_dir = take_in(scans, tmp_path, variants=())
+    case_dir = copy_of(fused, tmp_path)
     inbox = tmp_path / "more"
     sid = made["variants"]["right"]["scan_ids"]["upper"]
     raw = (scans / "scans/right" / f"{sid}.ply").read_bytes()
+    raw = raw + b"\n"                                  # another file: the same mesh would be a duplicate
     (inbox / "u.ply").parent.mkdir(parents=True)
     (inbox / "u.ply").write_bytes(raw)
     intake.intake(inbox, case_dir, {"case_id": "SYNTHPT1", "synthetic": True, "answers": {
@@ -474,25 +509,48 @@ def _more_documents(scans: Path, case_dir: Path, *statuses: str) -> None:
     intake.intake(inbox, case_dir, {"case_id": "SYNTHPT1", "synthetic": True, "answers": answers}, CLINICIAN)
 
 
-def test_a_document_a_person_labelled_is_taken_before_the_modules_own(scans, tmp_path):
-    case_dir = take_in(scans, tmp_path, variants=("right",))
-    labelled = {r["sha256"] for r in build.case.load(case_dir / "case.json")["module_results"]
-                if r["kind"] == "scan_segmentation"}
+def _right_step(case_dir: Path) -> dict:
+    return next(s for s in orchestrate.load_state(case_dir)["steps"] if s["partner"] == STUDY["right"])
+
+
+def test_a_document_a_person_labelled_is_taken_before_the_modules_own(fused, scans, tmp_path):
+    case_dir = copy_of(fused, tmp_path)
+    labelled = set(_right_step(case_dir)["given"][i]["sha256"] for i, g in enumerate(_right_step(case_dir)["given"])
+                   if g["role"] == "scan_document")
     _more_documents(scans, case_dir, "auto")
-    assert [s["state"] for s in orchestrate.plan_fusions(case_dir, orchestrate.plan(case_dir))] == ["blocked"]
-    orchestrate.run(case_dir, CLINICIAN)
-    step = next(s for s in orchestrate.load_state(case_dir)["steps"] if s["partner"] == STUDY["right"])
-    assert step["state"] == "done"
-    assert {g["sha256"] for g in step["given"] if g["role"] == "scan_document"} == labelled
+    first = [s for s in orchestrate.load_state(case_dir)["steps"] if not s["partner"]]
+    planned = next(s for s in orchestrate.plan_fusions(case_dir, first) if s["partner"] == STUDY["right"])
+    assert {g["sha256"] for g in planned["given"] if g["role"] == "scan_document"} == labelled
+    calls = []
+    env = orchestrate.default_environment()
+    env.runner = lambda argv, cwd, timeout: calls.append(argv) or (1, "")
+    orchestrate.run(case_dir, CLINICIAN, env)
+    assert calls == [] and _right_step(case_dir)["state"] == "done"      # the same documents: nothing runs again
 
 
-def test_two_documents_a_person_made_of_one_mesh_are_ambiguous(scans, tmp_path):
-    case_dir = take_in(scans, tmp_path, variants=("right",))
+def test_two_documents_a_person_made_of_one_mesh_are_ambiguous(fused, scans, tmp_path):
+    case_dir = copy_of(fused, tmp_path)
+    kept = _right_step(case_dir)["outputs"]
     _more_documents(scans, case_dir, "reviewed")
     orchestrate.run(case_dir, CLINICIAN)
-    step = next(s for s in orchestrate.load_state(case_dir)["steps"] if s["partner"] == STUDY["right"])
+    step = _right_step(case_dir)
     assert (step["state"], step["reasons"]) == ("blocked", ["inputs_ambiguous"])
     assert step["codes"] == ["scan_document.lower=2", "scan_document.upper=2"]
+    assert not any((case_dir / o["path"]).exists() for o in kept)       # its earlier results left the case
+    doc = build.case.load(case_dir / "case.json")
+    assert not any(r["scan_study"] == STUDY["right"] for r in doc["registrations"])
+
+
+def test_the_fusion_waits_for_the_studys_own_analysis(fused):
+    case_dir, _ = fused
+    first = [dict(s, state="failed") if s["step"] == f"{CT}/dental-ct" else s
+             for s in orchestrate.load_state(case_dir)["steps"] if not s["partner"]]
+    planned = orchestrate.plan_fusions(case_dir, first)
+    assert len(planned) == len(VARIANTS)
+    for s in planned:
+        assert (s["state"], s["reasons"], s["codes"]) == ("blocked", ["dependency_not_done"],
+                                                         [f"step={CT}/dental-ct:failed"])
+        assert s["commands"] == [] and s["stage"] == {}
 
 
 def test_the_guard_lets_the_scan_through_but_never_a_renumbering(tmp_path):
@@ -508,11 +566,10 @@ def test_the_guard_lets_the_scan_through_but_never_a_renumbering(tmp_path):
             orchestrate._guard(bad, step, tmp_path)
 
 
-def test_a_fusion_run_whose_analysis_is_not_the_studys_is_not_taken(scans, tmp_path):
-    case_dir = take_in(scans, tmp_path, variants=("right",))
-    orchestrate.run(case_dir, CLINICIAN)
+def test_a_fusion_run_whose_analysis_is_not_the_studys_is_not_taken(fused, tmp_path):
+    case_dir = copy_of(fused, tmp_path)
     steps = orchestrate.load_state(case_dir)["steps"]
-    fusion = next(s for s in steps if s["partner"])
+    fusion = next(s for s in steps if s["partner"] == STUDY["right"])
     plain = next(s for s in steps if s["step"] == f"{CT}/dental-ct")
     assert fusion["state"] == "done"
     other = dict(copy.deepcopy(plain), outputs=[dict(o, sha256="0" * 64) for o in plain["outputs"]])
@@ -520,3 +577,127 @@ def test_a_fusion_run_whose_analysis_is_not_the_studys_is_not_taken(scans, tmp_p
     orchestrate._judge(case_dir, judged, [other])
     assert (judged["state"], judged["reasons"], judged["outputs"]) == ("failed", ["run_differs_from_study"], [])
     assert not (case_dir / "runs" / CT / f"dental-ct-with-{STUDY['right']}").exists()
+    same = copy.deepcopy(fusion)
+    orchestrate._judge(copy_of(fused, tmp_path / "again"), same, [plain])
+    assert same["state"] == "done"
+
+
+def test_a_scan_frame_point_off_by_more_than_the_rounding_fails_the_arithmetic(fused, tmp_path):
+    case_dir = copy_of(fused, tmp_path)
+    doc = rebuild(case_dir)
+    reg = reg_of(doc, "right", "lower")
+    sf = next(r for r in doc["module_results"] if r["result_id"] == reg["pairing"]["scan_frame_result"])
+    data = json.loads((case_dir / sf["path"]).read_text(encoding="utf-8"))
+    tooth = next(k for k in data["teeth"] if int(k) // 10 in (3, 4))
+    data["teeth"][tooth]["crown_tip"][0] += 0.05                       # five times the module's own rounding
+    (case_dir / sf["path"]).write_text(json.dumps(data), encoding="utf-8")
+    again = rebuild(case_dir)
+    bad = reg_of(again, "right", "lower")
+    assert "points" in bad["module_values"]["arithmetic"]["problems"]
+    assert checks(bad)["arithmetic"] == "failed" and bad["level"] == "approximate"
+
+
+# ------------------------------------------------------------------------------------------------ the page
+def test_the_page_shows_the_registrations_links_tooth_map_and_layers_in_glossary_words(fused):
+    case_dir, doc = fused
+    uk = page.render(doc, lang="uk", actor=CLINICIAN, case_dir=case_dir)
+    for words in ("Системи координат", "Суміщення сканів із КПКТ", "Зв'язок даних з аватаром",
+                  "Відповідність зубів між модальностями", "Шари на обрану дату", "наближено — не для вимірів",
+                  "дзеркальну копію не виключено", "суперечність боку", "не суміщено", "оклюзію не перевірено",
+                  "пара неузгоджена", "не оцінено", "щелепи стоять, як у дослідженні"):
+        assert html_text(uk).count(words) >= 1, words
+    geo = rebuild(case_dir)
+    en = page.render(geo, lang="en", actor=CLINICIAN, day=0, params=TEST)
+    assert "limits not validated" in en and "geometric" in en
+    assert "http" not in en.replace("http-equiv", "")
+
+
+def html_text(h: str) -> str:
+    import html as H
+    return H.unescape(h)
+
+
+# ------------------------------------------------------------------------------------------------ more planted faults
+def test_a_fusion_the_platform_did_not_run_and_without_a_scan_document_is_never_geometric(tmp_path):
+    """dental-ct's own phantom crowns fused with no dental-seg document (the module fixture) brought by the intake:
+    no document, no hash of the platform's, no scan in the case to place."""
+    doc = synthetic.make_case(tmp_path, ("intraoral_scan", "cbct"))
+    regs = {r["jaw"]: r for r in doc["registrations"]}
+    for r in regs.values():
+        c = {x["check"]: x for x in r["checks"]}
+        assert (c["scan_document"]["state"], c["scan_document"]["codes"]) == ("failed", ["no_document"])
+        assert (c["scan_hashes"]["state"], c["scan_hashes"]["codes"]) == ("not_assessed", ["not_run_by_platform"])
+        assert r["scan_study"] is None and r["transform_id"] is None and r["level"] == "approximate"
+    assert doc["transforms"] == []
+    assert all(x["level"] == "semantic" and x["reasons"] == ["no_registration"]
+               for x in doc["links"] if x["link_id"].startswith("scan:"))
+
+
+def test_a_cbcts_age_contradiction_withholds_its_fusion_with_its_analysis(tmp_path):
+    """A child declared below dental-ct's adult age: dental-ct's rule 3.6 withholds every numbered file of the study,
+    the fusion as its analysis."""
+    doc = synthetic.make_case(tmp_path, ("intraoral_scan", "cbct"), clinical="child")
+    fusion = next(r for r in doc["module_results"] if r["kind"] == "cbct_fusion")["result_id"]
+    assert any(c["topic"] == "age" and fusion in c["sources"] for c in doc["contradictions"])
+    merged = next(o for o in doc["outputs"] if o["output_id"] == "roots_bone_merged_with_crowns")
+    assert merged["reason"] == "contradiction_unresolved"
+
+
+def test_the_structure_of_a_registration_is_held_by_the_parser(fused):
+    case_dir, _ = fused
+    doc = rebuild(case_dir)
+    for edit in (lambda d: d["transforms"][0].update(body="cranium" if d["transforms"][0]["body"] == "mandible"
+                                                     else "mandible"),
+                 lambda d: d["transforms"][0].update(to="study:cbct-z"),
+                 lambda d: d["transforms"][0]["matrix"][0].__setitem__(0, -d["transforms"][0]["matrix"][0][0]),
+                 lambda d: d["registrations"][0].update(result_id=d["registrations"][0]["pairing"]["cbct_result"]),
+                 lambda d: d["registrations"][0]["pairing"].update(scan_result=d["registrations"][0]["result_id"]),
+                 lambda d: d["registrations"].append(copy.deepcopy(d["registrations"][0]))):
+        d = copy.deepcopy(doc)
+        edit(d)
+        assert case.problems(d, params=TEST) != []
+
+
+def test_a_document_built_with_other_parameters_is_stale_not_wrong(fused):
+    case_dir, _ = fused
+    doc = rebuild(case_dir)                   # the test parameters
+    assert case.stale(doc) == ["params.yaml"] and case.problems(doc) == []
+    assert case.stale(doc, TEST) == [] and case.problems(doc, params=TEST) == []
+
+
+def test_a_document_of_another_mesh_never_reaches_the_fusion(fused, scans, tmp_path):
+    """The other visit's upper document answered into the right visit: it labels another mesh, so the right visit's
+    fusion keeps its own documents and nothing runs again."""
+    made = json.loads((scans / "made.json").read_text(encoding="utf-8"))
+    case_dir = copy_of(fused, tmp_path)
+    before = _right_step(case_dir)["given"]
+    sid = made["variants"]["other"]["scan_ids"]["upper"]
+    raw = (scans / "scans/other" / f"{sid}.json").read_bytes()
+    raw = json.dumps(dict(json.loads(raw), scan_id=made["variants"]["right"]["scan_ids"]["upper"])).encode()
+    (tmp_path / "in2").mkdir()
+    (tmp_path / "in2" / "u.json").write_bytes(raw)
+    intake.intake(tmp_path / "in2", case_dir, {"case_id": "SYNTHPT1", "synthetic": True, "answers": {
+        hashlib.sha256(raw).hexdigest(): {"study": STUDY["right"]}}}, CLINICIAN)
+    calls = []
+    env = orchestrate.default_environment()
+    env.runner = lambda argv, cwd, timeout: calls.append(argv) or (1, "")
+    orchestrate.run(case_dir, CLINICIAN, env)
+    assert calls == [] and _right_step(case_dir)["state"] == "done" and _right_step(case_dir)["given"] == before
+
+
+def test_a_welded_document_blocks_its_visit(fused, tmp_path):
+    """An STL's document numbers its welded vertices, which dental-ct does not read (Д-2): the visit waits."""
+    case_dir = copy_of(fused, tmp_path)
+    rep = json.loads((case_dir / "intake_report.json").read_text(encoding="utf-8"))
+    entry = next(e for e in rep["files"] if e.get("module") == "dental-seg" and e.get("study_key") == STUDY["right"])
+    doc = json.loads((case_dir / entry["path"]).read_text(encoding="utf-8"))
+    doc["mesh"]["welded"] = True
+    raw = json.dumps(doc).encode()
+    (case_dir / entry["path"]).write_bytes(raw)
+    entry["sha256"] = hashlib.sha256(raw).hexdigest()         # as if the intake had taken this document
+    (case_dir / "intake_report.json").write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
+    first = [s for s in orchestrate.load_state(case_dir)["steps"] if not s["partner"]]
+    planned = next(s for s in orchestrate.plan_fusions(case_dir, first) if s["partner"] == STUDY["right"])
+    jaw = doc["jaw"]
+    assert (planned["state"], planned["reasons"]) == ("blocked", ["not_implemented_in_this_version"])
+    assert f"scan_mesh_welded.{jaw}=true" in planned["codes"]

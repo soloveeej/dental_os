@@ -265,3 +265,15 @@ terms:
   - {id: system_frankfort_horizontal, uk: "франкфуртська горизонталь", en: "Frankfort horizontal", meaning: "Named system", src: proposed}
   - {id: system_natural_head_position, uk: "природне положення голови", en: "natural head position", meaning: "Named system", src: proposed}
   - {id: system_ceph_reference_3d, uk: "опорна система ТРГ (серединна сагітальна площина)", en: "the cephalogram's reference system (mid-sagittal plane)", meaning: "Named system: dental-ceph's reference_3d, two dimensions", src: proposed}
+  - {id: page_frames, uk: "Системи координат", en: "Coordinate frames", meaning: "Heading of the page", src: proposed}
+  - {id: page_registrations, uk: "Суміщення сканів із КПКТ", en: "Registrations of scans with CBCT", meaning: "Heading of the page", src: proposed}
+  - {id: page_links, uk: "Зв'язок даних з аватаром", en: "Links of the data to the avatar", meaning: "Heading of the page", src: proposed}
+  - {id: page_tooth_map, uk: "Відповідність зубів між модальностями", en: "Tooth correspondence across modalities", meaning: "Heading of the page (brief 5.2)", src: proposed}
+  - {id: page_layers, uk: "Шари на обрану дату", en: "Layers on the chosen day", meaning: "Heading of the page (brief 5.7)", src: proposed}
+  - {id: page_layers_day, uk: "день від опорної дати", en: "day from the anchor", meaning: "Label of the chosen day", src: proposed}
+  - {id: page_layer_age, uk: "вік шару, днів", en: "age of the layer, days", meaning: "Label of a layer's age", src: proposed}
+  - {id: page_undated, uk: "дата невідома", en: "date unknown", meaning: "Studies without a date (or whose date is withheld): outside the choice of layers", src: proposed}
+  - {id: page_no_dated_study, uk: "немає датованого дослідження", en: "no dated study", meaning: "A layer or a case without a dated study", src: proposed}
+  - {id: page_placed_as_in, uk: "щелепи стоять, як у дослідженні", en: "the jaws stand as in the study", meaning: "The placement of the scans in a CBCT's frame names that study's mandible state (brief 5.3)", src: proposed}
+  - {id: layer_crowns_upper, uk: "коронки верхньої щелепи", en: "crowns of the upper jaw", meaning: "Layer of the avatar", src: proposed}
+  - {id: layer_crowns_lower, uk: "коронки нижньої щелепи", en: "crowns of the lower jaw", meaning: "Layer of the avatar", src: proposed}

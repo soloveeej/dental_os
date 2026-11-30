@@ -5,8 +5,12 @@ there are): the studies, the module results with their review and whether the pl
 with its reason or its notices, the contradictions, the steps of the processing with their states and reasons, the
 intake's questions, duplicates and quarantine. A state of processing that is older than the latest intake or
 declaration says so. An attachment's quality was not checked, and the page says that rather than nothing (brief
-4.2). Every word comes from the glossary (Ukrainian, or English); module and platform codes are shown as codes. No
-external URL, script, style sheet or font: the page opens without network. The 3D viewer comes with phase 3.
+4.2). Phase 2: the frames of the case, each registration of a scan with a CBCT with its checks, outcomes and level,
+the teeth «не суміщено» with their reasons, the link of every dataset to the avatar, the tooth map, and the layers
+on a chosen day with their ages («дата невідома» apart). An approximate level carries «наближено — не для вимірів», a
+geometric one «межі не валідовано», an unconfirmed side «сторону не підтверджено» (brief 5.3-5.5). Every word comes
+from the glossary (Ukrainian, or English); module and platform codes are shown as codes. No external URL, script,
+style sheet or font: the page opens without network. The 3D viewer comes with phase 3.
 """
 from __future__ import annotations
 
@@ -16,7 +20,7 @@ from importlib import resources
 
 import yaml
 
-from . import roles
+from . import params as P, registration, roles
 
 STYLE = ("body{font-family:system-ui,sans-serif;margin:1.5rem;max-width:72rem}table{border-collapse:collapse;"
          "width:100%;margin:.5rem 0 1.5rem}td,th{border:1px solid #bbb;padding:.25rem .4rem;text-align:left;"
@@ -47,8 +51,68 @@ def _table(head: list[str], rows: list[list[str]], lang: str) -> str:
     return f"<table><tr>{th}</tr>{body}</table>"
 
 
+def _level(level: str, t) -> str:
+    """A link level in words, with the mark it carries (brief 5.3, 5.5)."""
+    mark = {"approximate": "approximate_link", "geometric": "limits_not_validated"}.get(level)
+    return t("level_" + level) + (f" · {t(mark)}" if mark else "")
+
+
+def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
+    head = [t("page_col_what"), t("page_col_state"), t("page_col_detail")]
+    parts = [f"<h2>{t('page_frames')}</h2>", _table(head, [
+        [f"<code>{html.escape(f['frame_id'])}</code> {t('frame_kind_' + f['kind'])}"
+         + (f" · {t('system_' + f['system'])}" if f.get("system") else ""),
+         t("frame_state_" + f["state"]), _codes(f["defined_by"])] for f in doc["frames"]], lang)]
+    rows = []
+    for r in doc["registrations"]:
+        checks = "<br>".join(f"{t('check_' + c['check'])}: {t('check_state_' + c['state'])} {_codes(c['codes'])}"
+                             for c in r["checks"])
+        apart = [f"<code>{x['fdi']}</code> {t('tooth_state_not_registered')}: "
+                 + ", ".join(t("tooth_reason_" + why) for why in x["reasons"]) for x in r["teeth"]
+                 if x["state"] == "not_registered"]
+        moved = [f"<code>{x['fdi']}</code> {t('tooth_mark_moved')}" for x in r["teeth"] if "moved" in x["marks"]]
+        rows.append([f"<code>{html.escape(r['registration_id'])}</code> "
+                     + (f"<code>{html.escape(r['scan_study'])}</code> → " if r["scan_study"] else "")
+                     + f"<code>{html.escape(r['cbct_study'])}</code>",
+                     _level(r["level"], t) + " · " + t("side_" + r["side"]) + " · " + t("identity_" + r["identity"]),
+                     checks + ("<br>" + "<br>".join(apart + moved) if apart or moved else "")])
+    parts += [f"<h2>{t('page_registrations')}</h2>", _table(head, rows, lang)]
+    rows = []
+    for x in doc["links"]:
+        detail = " · ".join(t("link_reason_" + why) for why in x["reasons"])
+        if x.get("placed_as_in"):
+            p = x["placed_as_in"]
+            detail += (" · " if detail else "") + f"{t('page_placed_as_in')} <code>{html.escape(p['study_key'])}" \
+                f"</code>: {t('mandible_' + p['mandible_state'])}"
+        rows.append([f"<code>{html.escape(x['link_id'])}</code>",
+                     _level(x["level"], t) + " · " + t("link_side_" + x["side"]), detail + " " + _codes(x["path"])])
+    parts += [f"<h2>{t('page_links')}</h2>", _table(head, rows, lang)]
+    parts += [f"<h2>{t('page_tooth_map')}</h2>", _table(head, [
+        [f"<code>{x['fdi']}</code>", _codes(x["held_by"]),
+         " ".join(f"<code>{html.escape(g['registration_id'])}</code> {t('tooth_state_' + g['state'])}"
+                  for g in x["registrations"])] for x in doc["tooth_map"]], lang)]
+    days = [s["days_from_anchor"] for s in doc["studies"] if s["days_from_anchor"] is not None]
+    if day is None and days:
+        day = max(days)
+    parts.append(f"<h2>{t('page_layers')}</h2>")
+    if day is None:
+        parts.append(f"<p>{t('page_no_dated_study')}</p>")
+        return parts
+    parts.append(f"<p>{t('page_layers_day')}: <code>{int(day)}</code></p>")
+    rows = []
+    for x in registration.layers_on(doc, int(day), params):
+        name = t("layer_" + x["layer"]) if x["layer"].startswith("crowns_") else t(x["layer"])
+        state = (f"<code>{html.escape(x['study_key'])}</code> · {t('page_layer_age')}: <code>{x['age_days']}</code>"
+                 if x["study_key"] else t("page_no_dated_study")) + " · " + t("check_state_" + x["age_check"])
+        undated = (t("page_undated") + ": " + _codes(x["undated"])) if x["undated"] else ""
+        rows.append([name, state, undated + " " + _codes(x["codes"])])
+    parts.append(_table(head, rows, lang))
+    return parts
+
+
 def render(doc: dict, intake_report: dict | None = None, lang: str = "uk", run_state: dict | None = None,
-           basis: str | None = None, *, actor: roles.Actor, case_dir=None) -> str:
+           basis: str | None = None, *, actor: roles.Actor, case_dir=None, day: int | None = None,
+           params=None) -> str:
     """The page, for an actor who may view the case (the patient sees `roles.patient_view` instead). `basis`: the
     case folder's current `manifest.basis`; a run state from another basis is marked, and a case document that
     still holds that run's results is refused (it is older than its folder: `manifest.refresh` makes it again).
@@ -105,6 +169,7 @@ def render(doc: dict, intake_report: dict | None = None, lang: str = "uk", run_s
     parts.append(f"<h2>{t('page_contradictions')}</h2>")
     parts.append(_table(head, [[t("topic_" + c["topic"]), t("withholds_" + c["withholds"]),
                                         _codes(c["sources"] + c["codes"])] for c in doc["contradictions"]], lang))
+    parts += _phase2(doc, t, lang, day, params or P.load())
     if run_state is not None:
         parts.append(f"<h2>{t('page_steps')}</h2>")
         if outdated:
