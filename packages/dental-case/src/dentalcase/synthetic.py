@@ -5,9 +5,10 @@
 intake does, writes the intake manifest and builds the case document. Nothing in a module output is edited.
 
 Phase 1a covers every combination of modalities with the sub-variant rows of the approved matrix (step 0b,
-section 6): one jaw or both; with or without a bite registration (read here as the mandible state of the scans:
-habitual occlusion, or unknown); the clinician's declarations (none, an adult, a child, the dentition stage
-without an age); the dental-ct run (research mode, the module's default clinical mode, blocked by an
+section 6): one jaw or both; with or without a bite registration (read here as the mandible state of the scans,
+declared by the clinician as habitual occlusion, or not declared: unknown); the clinician's declarations (none; an
+adult or a child, with every study's day from the anchor at day 0; the dentition stage without an age or a day);
+the dental-ct run (research mode, the module's default clinical mode, blocked by an
 unconfirmed orientation, a small field of view of one jaw); the cephalogram with or without an age; all photos,
 only intraoral or only extraoral ones, or none (the photo module's failed result); the face-scan states; and a
 damaged file at intake.
@@ -46,10 +47,10 @@ PHOTOS = {"full": "dental-photo/mvp-case-example.json", "intraoral_only": "denta
 CLINICAL = {
     "none": None,
     # 29, female: the photo module's own example patient; the cephalogram fixture is measured at 29 too
-    "adult": {"stage": "permanent", "age_years": 29, "sex": "female"},
-    "child": {"stage": "mixed", "age_years": 10, "sex": "unspecified"},
-    # the dentition stage declared, no age: the numbers stay withheld
-    "stage_only": {"stage": "permanent", "age_years": None, "sex": "female"},
+    "adult": {"stage": "permanent", "age_years": 29, "sex": "female", "day": 0},
+    "child": {"stage": "mixed", "age_years": 10, "sex": "unspecified", "day": 0},
+    # the dentition stage declared, no age and no day: the numbers stay withheld, the studies undated
+    "stage_only": {"stage": "permanent", "age_years": None, "sex": "female", "day": None},
 }
 VARIANTS = {"jaws": ("both", "upper", "lower"), "bite": (True, False), "clinical": tuple(CLINICAL),
             "damaged": (False, True),
@@ -83,8 +84,7 @@ def manifest(modalities, *, jaws: str = "both", bite: bool = True, clinical: str
     if "intraoral_scan" in modalities:
         for f in (CHILD_SCANS if child else SCANS)[jaws]:
             jaw = "upper" if "upper" in f else "lower"
-            add(f"scan-{jaw}", "intraoral_scan", "dental-seg", [f],
-                mandible_state="habitual_occlusion" if (bite and jaws == "both") else "unknown")
+            add(f"scan-{jaw}", "intraoral_scan", "dental-seg", [f])
     if "cbct" in modalities:
         names = CT[ct] + (CT_WITH_SCAN if ("intraoral_scan" in modalities and ct == "research") else [])
         add("cbct", "cbct", "dental-ct", [f"dental-ct/{n}" for n in names])
@@ -112,7 +112,14 @@ def manifest(modalities, *, jaws: str = "both", bite: bool = True, clinical: str
             for s in studies if s["modality"] != "attachment"}
         stages = {s["study_key"]: {"value": spec["stage"], "declared_by": "clinician"}
                   for s in studies if s["modality"] != "attachment"}
-        clinical_input = {"dentition_stage": stages, "age_at_study": ages, "sex": spec["sex"]}
+        days = {} if spec["day"] is None else {
+            s["study_key"]: {"value": spec["day"], "declared_by": "clinician"}
+            for s in studies if s["modality"] != "attachment"}
+        # the scans of both jaws in the bite: their mandible state is habitual occlusion (brief 5.3, П-18)
+        mandible = {s["study_key"]: {"value": "habitual_occlusion", "declared_by": "clinician"}
+                    for s in studies if s["modality"] == "intraoral_scan" and bite and jaws == "both"}
+        clinical_input = {"dentition_stage": stages, "age_at_study": ages, "mandible_state": mandible,
+                          "days_from_anchor": days, "sex": spec["sex"]}
     if damaged and any(s["results"] for s in studies):
         # an intake fault, not a module output: the first module file of the case is not readable JSON
         first = next(s["results"][0]["path"] for s in studies if s["results"])

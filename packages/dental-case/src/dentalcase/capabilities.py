@@ -97,10 +97,13 @@ def _module_years(r: dict, name: str) -> int | None:
 
 def contradictions(doc: dict) -> list[dict]:
     """Contradictions between the clinician's declarations and what a module wrote or was run with (brief 5.6).
-    None is resolved here. Each withholds the whole result: every one found in phase 1a is one the module itself
-    would have answered with a refusal or a block had it read the declaration (dental-seg G-55 refuses a declared
-    mixed dentition; dental-ct blocks every tooth, plane and side below its adult age, rule 3.6), or one about the
-    age a module chose its norms by. Only a missing declaration withholds just the numbers (assess)."""
+    None is resolved here. A stage or an age contradiction withholds the whole result: every one is one the module
+    itself would have answered with a refusal or a block had it read the declaration (dental-seg G-55 refuses a
+    declared mixed dentition; dental-ct blocks every tooth, plane and side below its adult age, rule 3.6), or one
+    about the age a module chose its norms by. Only a missing declaration withholds just the numbers (assess). A date
+    contradiction - the module's own day from the anchor against the clinician's declaration of the study's day, or
+    the module's days of one study against each other - withholds the study's date only (П-17): its results do not
+    depend on it, its place in time does."""
     found: list[dict] = []
     ci = doc["clinical_input"]
 
@@ -145,6 +148,18 @@ def contradictions(doc: dict) -> list[dict]:
             if stage is not None and used_stage not in (None, "unknown") and used_stage != stage:
                 add("dentition_stage", r, "result", f"clinical_input.dentition_stage={stage}",
                     f"{stage_name}={used_stage}")
+    days = ci.get("days_from_anchor") or {}
+    for r in doc["module_results"]:
+        if not r["accepted"] or not r["module_dates"]:
+            continue
+        declared = (days.get(r["study_key"]) or {}).get("value")
+        module_days = sorted({d["days_from_anchor"] for d in r["module_dates"]})
+        codes = [f"module_dates.{d['where']}={d['days_from_anchor']}" for d in r["module_dates"]]
+        if declared is not None and module_days != [declared]:
+            found.append({"topic": "date", "sources": ["clinical_input", r["result_id"]],
+                          "codes": [f"clinical_input.days_from_anchor={declared}", *codes], "withholds": "date"})
+        elif declared is None and len(module_days) > 1:
+            found.append({"topic": "date", "sources": [r["result_id"]], "codes": codes, "withholds": "date"})
     return [{"contradiction_id": f"c{i}", "topic": c["topic"], "sources": c["sources"], "codes": c["codes"],
              "withholds": c["withholds"], "resolved": False} for i, c in enumerate(found, start=1)]
 

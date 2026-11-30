@@ -61,8 +61,39 @@ def test_the_case_holds_the_declarations_per_study_without_who_declared_them(cas
         "dentition_stage": {CT: {"value": "mixed", "declared_by": "clinician"},
                             "ceph-1": {"value": "permanent", "declared_by": "clinician"}},
         "age_at_study": {CT: {"value": 10, "unit": "years", "declared_by": "clinician"}, "ceph-1": None},
+        "mandible_state": {CT: None, "ceph-1": None}, "days_from_anchor": {CT: None, "ceph-1": None},
         "sex": "male"}
     assert CLINICIAN.id not in json.dumps(doc) and build.verify(case_dir) == []
+
+
+def test_the_mandible_state_and_the_day_of_each_study_are_declared_and_reach_the_case(case_dir):
+    """П-17, П-18: the clinician declares each study's mandible state and day from the anchor; the study shows them,
+    the case says who declared them, and an undeclared study stays unknown and undated."""
+    declare.declare(case_dir, CLINICIAN, mandible_state={CT: "open_mouth"}, days_from_anchor={CT: -40})
+    doc = build.case.load(case_dir / "case.json")
+    study = {s["study_key"]: s for s in doc["studies"]}
+    assert (study[CT]["mandible_state"], study[CT]["days_from_anchor"]) == ("open_mouth", -40)
+    assert (study["ceph-1"]["mandible_state"], study["ceph-1"]["days_from_anchor"]) == ("unknown", None)
+    assert doc["clinical_input"]["mandible_state"][CT] == {"value": "open_mouth", "declared_by": "clinician"}
+    assert doc["clinical_input"]["days_from_anchor"][CT] == {"value": -40, "declared_by": "clinician"}
+    assert CLINICIAN.id not in json.dumps(doc) and build.verify(case_dir) == []
+    declare.declare(case_dir, CLINICIAN, days_from_anchor={CT: 3})           # declared again: replaced
+    assert {s["study_key"]: s["days_from_anchor"] for s in build.case.load(case_dir / "case.json")["studies"]}[CT] == 3
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"mandible_state": {CT: "unknown"}},          # not declared is unknown: nobody declares it
+    {"mandible_state": {CT: "bite"}},
+    {"days_from_anchor": {CT: 1.5}},
+    {"days_from_anchor": {CT: True}},
+    {"days_from_anchor": {CT: "12"}},
+    {"days_from_anchor": {CT: 45657}},
+    {"days_from_anchor": {CT: -45657}},
+])
+def test_a_mandible_state_or_a_day_out_of_the_lists_is_refused(case_dir, kwargs):
+    with pytest.raises(declare.DeclarationError):
+        declare.declare(case_dir, CLINICIAN, **kwargs)
+    assert declare.load(case_dir) == declare.empty()
 
 
 @pytest.mark.parametrize("edit", [

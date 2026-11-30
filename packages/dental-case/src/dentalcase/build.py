@@ -32,8 +32,8 @@ MODULE_PATH = re.compile(r"modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?P<module>d
 ATTACHMENT_PATH = re.compile(r"attachments/(?P<study>[a-z][a-z0-9_-]{0,63})-[0-9]{1,4}\.[a-z0-9]{1,8}"
                              r"(\.[a-z0-9]{1,4})?")         # both matched whole (fullmatch)
 MANIFEST_KEYS = {"case_id", "synthetic", "studies", "clinical_input"}
-STUDY_KEYS = {"study_key", "modality", "attachment_kind", "mandible_state", "face_scan_state", "results",
-              "attachments"}
+STUDY_KEYS = {"study_key", "modality", "attachment_kind", "face_scan_state", "results", "attachments"}
+PER_STUDY = ("dentition_stage", "age_at_study", "mandible_state", "days_from_anchor")   # declared per study
 LOCK = "case.lock"
 WRITE_WAIT = 30.0          # seconds a write of the case waits for another one (a write takes far less)
 
@@ -140,25 +140,17 @@ def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
         modality = s["modality"]
         studies.append({"study_key": key, "modality": modality,
                         "attachment_kind": s.get("attachment_kind") if modality == "attachment" else None,
-                        "days_from_anchor": None,
-                        "mandible_state": s.get("mandible_state", "unknown"),
+                        "days_from_anchor": None, "mandible_state": "unknown",
                         "face_scan_state": s.get("face_scan_state", "unknown") if modality == "face_scan" else None,
                         "result_ids": ids, "attachments": attachments})
         if modality != "attachment":
             nulls[f"/studies/{i_study}/attachment_kind"] = {"reason": "not_applicable"}
         if modality != "face_scan":
             nulls[f"/studies/{i_study}/face_scan_state"] = {"reason": "not_applicable"}
-        if modality in ("tmj_mri", "photo"):
-            # brief 4.4: these modules write no days_from_anchor today (tmj P2-06, photo P2-01)
-            nulls[f"/studies/{i_study}/days_from_anchor"] = {
-                "reason": "date_not_provided_by_module", "codes": ["tmj_P2-06" if modality == "tmj_mri" else "photo_P2-01"]}
-        else:
-            nulls[f"/studies/{i_study}/days_from_anchor"] = {"reason": "not_implemented_in_this_version",
-                                                             "codes": ["platform_phase=2"]}
     clinical = manifest.get("clinical_input") or {}
     keys = {s["study_key"] for s in studies if s["modality"] != "attachment"}
     per_study = {}
-    for name in ("dentition_stage", "age_at_study"):        # both are declared per study (brief 4.6)
+    for name in PER_STUDY:        # declared per study (brief 4.4, 4.6, 5.3)
         declared = dict(clinical.get(name) or {})
         for k in declared:
             if k not in keys:
@@ -170,8 +162,21 @@ def build(manifest: dict, case_dir, profile: str = "personal_research") -> dict:
             per_study[name][s["study_key"]] = declared.get(s["study_key"])
             if per_study[name][s["study_key"]] is None:
                 nulls[f"/clinical_input/{name}/{s['study_key']}"] = {"reason": "awaiting_clinician"}
-    clinical_input = {"dentition_stage": per_study["dentition_stage"], "age_at_study": per_study["age_at_study"],
-                      "sex": clinical.get("sex")}
+    for i_study, s in enumerate(studies):
+        # the study's date and mandible state are the clinician's declarations (П-17, П-18): a module's own date is a
+        # field of its result, compared with the declaration (capabilities.contradictions), never taken over it
+        if s["modality"] == "attachment":      # an attachment's date is not declared in this version
+            nulls[f"/studies/{i_study}/days_from_anchor"] = {"reason": "not_implemented_in_this_version",
+                                                             "codes": ["attachment_dates"]}
+            continue
+        day = per_study["days_from_anchor"][s["study_key"]]
+        state = per_study["mandible_state"][s["study_key"]]
+        s["days_from_anchor"] = None if day is None else day["value"]
+        s["mandible_state"] = "unknown" if state is None else state["value"]
+        if day is None:
+            nulls[f"/studies/{i_study}/days_from_anchor"] = {"reason": "awaiting_clinician"}
+    clinical_input = {name: per_study[name] for name in PER_STUDY}
+    clinical_input["sex"] = clinical.get("sex")
     if clinical_input["sex"] is None:
         nulls["/clinical_input/sex"] = {"reason": "awaiting_clinician"}
     validation_of, validation = capabilities.validation_entries(results)

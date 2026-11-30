@@ -14,8 +14,11 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   manifest (`manifest.py`), the orchestrator (`orchestrate.py`), the locks (`locks.py`); the independent review
   (12 findings, 1 critical), its fixes, the re-check (10 new minor findings) and their fixes, among them case
   document 0.2.0 (the dentition stage per study).
-- **Phase 2** (one coordinate system; the brief, section 12): design written 25.11 (`docs/phase2.md`), before any
-  code; waiting for the user's reading, proposals П-16…П-18 (`docs/decisions.md`) and the [PARAM]s.
+- **Phase 2** (one coordinate system; the brief, section 12): design written 25.11 and revised 30.11
+  (`docs/phase2.md`); П-16…П-18 accepted and every [PARAM] left unset under the user's standing instruction of 30.11
+  (`docs/decisions.md`: gates close on their criteria, the independent review and its re-check). Done: step 1 (rigid
+  transforms, the graph, the axis conventions, the parameter file), step 2 (the mandible state and the day of each
+  study declared; case document 0.3.0; the photo's own days compared with the declaration). Next: step 3.
 
 ## What exists
 
@@ -44,10 +47,10 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 2 (the brief, section 12): the register of coordinate systems and the graph of transforms; scan ↔ CBCT
-through dental-ct's fusion; two bodies and the states of the mandible; identity, side and time checks; the
-contradiction model; link levels; validation state; deliberate breakages. Design: `docs/phase2.md`; the user's
-answers to П-16…П-18 first, then its order of work (section "Order of work"). Still open with the module chats: ЗК-01…ЗК-18, none sent (ЗК-18: a dental-ct command that checks a
+Phase 2, step 3 of `docs/phase2.md` ("Order of work"): `registration.py` - the frames of a case, edges from
+dental-seg's documents and dental-ct's fusion, their checks and derived levels, identity, side, time and the
+contradictions across modalities; case document 0.4.0. Then the orchestrator's fusion step (4), the page (5), the
+gate (6). Still open with the module chats: ЗК-01…ЗК-18, none sent (ЗК-18: a dental-ct command that checks a
 phantom record without analysing the volume). dental-seg needs model weights to run `predict` (none are in git):
 its step is `blocked: no_registered_model` until the user's registered weights are there.
 
@@ -74,3 +77,10 @@ its step is `blocked: no_registered_model` until the user's registered weights a
   `qa` carry the orientation's status alone; with them every dental-ct step failed with a platform error). Not read
   yet: the new `validation` and `qa` blocks and the scan-frame file's `not_assessed` (its teeth without a scan crown
   or with another number) - the platform's to map.
+- 2026-11-30: the user's standing instruction (finish to the end without asking; answer the open questions as is
+  best; check everything): recorded with the answers to П-16…П-18 (`docs/decisions.md`, commit `case:` c5758fe);
+  the root `CLAUDE.md` names dental-case (commit `root:` 03b2d6d); the phase 2 design revised after dental-ct's
+  landing of 26.11.
+- 2026-11-30: phase 2, step 1 - `frames.py`, `conventions.py`, `params.py` with `params.yaml` (commit `case:` 1bbccde).
+- 2026-11-30: phase 2, step 2 - declarations 0.3 (the mandible state and the day of each study), case document
+  0.3.0, the photo's own days (`module_dates`) and the `date` contradiction; glossary 0.4.0 draft (commit `case:`).

@@ -31,7 +31,7 @@ from jsonschema import Draft202012Validator
 MODULES = ("dental-seg", "dental-ct", "dental-ceph", "dental-tmj-mri", "dental-photo")
 RESULT_FIELDS = ("kind", "format", "format_version", "module_version", "subject", "synthetic",
                  "source_review_status", "review", "mode", "refusal", "whole_result_blocked", "module_blocks",
-                 "module_contradictions", "contents", "laterality")
+                 "module_contradictions", "contents", "laterality", "module_dates")
 SEG_DRAFT = "2.0.0-draft.5"      # the module's current draft only: an earlier draft is refused (re-run dental-seg)
 
 
@@ -219,6 +219,7 @@ def _seg(doc: dict) -> _Out:
     table = (doc.get("frames") or {}).get("side_table_version")
     o.set("laterality", {"source_status": side + [code("frames.side_table_version", table)], "side_confirmed": None})
     o.nulls["laterality.side_confirmed"] = {"reason": "not_provided_by_module", "codes": ["dental-seg/2.0"]}
+    o.set("module_dates", [])           # the scan's day is in the anonymiser's manifest.csv
     return o
 
 
@@ -370,6 +371,7 @@ def _ct(doc: dict) -> _Out:
                              "side_confirmed": status in trusted})
     else:
         o.set("laterality", None, "not_provided_by_module", fmt)
+    o.set("module_dates", [])           # the CBCT's day is in the anonymiser's sidecar and manifest_cbct.csv
     return o
 
 
@@ -418,6 +420,7 @@ def _ceph(doc: dict) -> _Out:
     o.set("laterality", {"source_status": [code("orientation.profile_in_file", orient.get("profile_in_file")),
                                            code("orientation.profile_side_check", side_check)],
                          "side_confirmed": side_check == "consistent"})
+    o.set("module_dates", [])           # the cephalogram's day is in the anonymiser's manifest_ceph.csv
     return o
 
 
@@ -496,6 +499,7 @@ def _tmj(doc: dict) -> _Out:
     o.set("contents", sorted(set(contents + [code("joints", s) for s, _ in sides])))
     o.set("laterality", {"source_status": [code(f"joints.{s}.laterality_confirmed", c) for s, c in sides],
                          "side_confirmed": bool(sides) and all(c is True for _, c in sides)})
+    o.set("module_dates", [])           # the MRI module writes no day from the anchor (request ЗК-09)
     return o
 
 
@@ -544,7 +548,21 @@ def _photo(doc: dict) -> _Out:
     o.set("laterality", {"source_status": parity,
                          "side_confirmed": bool(parity) and all(not p.endswith("=undetermined") and not
                                                                 p.endswith("=null") for p in parity)})
+    # the visit's day and each photo's day from the patient's anchor (result 1.2.0, photo audit P2-01): the module's
+    # own dates, compared with the clinician's declaration of the study's day (П-17); never a photo's own date
+    dates = []
+    day = (doc.get("timepoint") or {}).get("days_from_anchor")
+    if _whole(day):
+        dates.append({"where": "timepoint", "days_from_anchor": day})
+    for n, i in enumerate(doc.get("images", []), start=1):
+        if _whole(i.get("days_from_anchor")):
+            dates.append({"where": f"image:{n}", "days_from_anchor": i["days_from_anchor"]})
+    o.set("module_dates", dates)
     return o
+
+
+def _whole(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
 
 
 _READERS = {"dental-seg": _seg, "dental-ct": _ct, "dental-ceph": _ceph, "dental-tmj-mri": _tmj,

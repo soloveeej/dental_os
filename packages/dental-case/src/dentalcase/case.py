@@ -98,6 +98,17 @@ def problems(doc: Any, derived: bool = True) -> list[str]:
             out.append(f"study {s['study_key']}: an attachment has a kind and no module results")
         if s["modality"] != "attachment" and s["attachment_kind"] is not None:
             out.append(f"study {s['study_key']}: only an attachment has an attachment kind")
+    ci = doc["clinical_input"]
+    for s in doc["studies"]:
+        # a study's day and mandible state are the clinician's declarations (П-17, П-18), nothing else
+        key = s["study_key"]
+        day = None if s["modality"] == "attachment" else (ci["days_from_anchor"].get(key) or {}).get("value")
+        state = "unknown" if s["modality"] == "attachment" else \
+            (ci["mandible_state"].get(key) or {}).get("value") or "unknown"
+        if s["days_from_anchor"] != day:
+            out.append(f"study {key}: its day from the anchor is not the declared one")
+        if s["mandible_state"] != state:
+            out.append(f"study {key}: its mandible state is not the declared one")
     listed = {rid for s in doc["studies"] for rid in s["result_ids"]}
     out += [f"result {i} is in no study" for i in sorted(set(by_id) - listed)]
     for r in doc["module_results"]:

@@ -5,9 +5,11 @@ A value outside these sets is an error, never a guess. Every term the interface 
 """
 from __future__ import annotations
 
-# 0.2.0 (phase 1b review): the dentition stage is declared per study, as the age is; a 0.1.0 document is not read
-SCHEMA = "dental-case/0.2"
-SCHEMA_VERSION = "0.2.0"
+# 0.2.0 (phase 1b review): the dentition stage is declared per study, as the age is; a 0.1.0 document is not read.
+# 0.3.0 (phase 2): the clinician also declares each study's mandible state and day from the anchor (П-17, П-18);
+# a module's own date is a field of its result, and a date contradiction withholds the study's date.
+SCHEMA = "dental-case/0.3"
+SCHEMA_VERSION = "0.3.0"
 
 # The six modalities of brief section 4.1 that a module (or, for the face scan, a planned package) analyses.
 MODALITIES = ("intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan")
@@ -58,6 +60,12 @@ VALIDATION_STATES = ("not_validated", "validated_public", "validated_clinic")
 MODES = ("clinical", "research")
 
 MANDIBLE_STATES = ("habitual_occlusion", "rest", "smile", "open_mouth", "unknown")
+# what a clinician declares; a study nobody declared is `unknown` (П-18)
+DECLARABLE_MANDIBLE_STATES = tuple(s for s in MANDIBLE_STATES if s != "unknown")
+# a day from the anchor (days_from_anchor, docs/architecture.md: negative for an older study found later) is whole
+# and within the span of the oldest age a declaration takes (1500 months, in days): a bound of the type, not a
+# clinical number
+DAYS_FROM_ANCHOR_SPAN = 45656
 DENTITION_STAGES = ("permanent", "mixed", "primary")
 DECLARED_BY = ("clinician", "assistant_confirmed_by_clinician")
 FACE_SCAN_STATES = ("rest", "smile", "retractor", "unknown")
@@ -66,7 +74,8 @@ ASSESSMENTS = ("available", "not_assessed")
 SEXES = ("female", "male", "unspecified")
 NOTICES = ("not_validated_notice", "automated_result_notice", "research_mode", "synthetic_data", "numbers_withheld")
 CONTRADICTION_TOPICS = ("dentition_stage", "age", "identity", "laterality", "tooth_presence", "date")
-WITHHOLDS = ("numbers", "result")             # what an unresolved contradiction withholds
+WITHHOLDS = ("numbers", "result", "date")     # what an unresolved contradiction withholds (date: the study's place
+                                              # in time, never its results)
 # Why the platform did not accept a module's file (the adapters and the profile).
 REJECTION_CODES = ("not_json", "unknown_format", "unknown_version", "schema_invalid", "unexpected_keys",
                    "missing_keys", "unknown_status", "wrong_module", "clinic_study_without_protocol",

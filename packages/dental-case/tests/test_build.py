@@ -101,12 +101,67 @@ def test_a_refused_file_is_kept_with_its_hash_and_reason(tmp_path):
     assert smile["reason"] == "result_not_accepted"
 
 
-def test_the_dates_of_mri_and_photos_are_null_with_their_reason(tmp_path):
-    d = _make(tmp_path, ("tmj_mri", "photo", "cbct"))
-    reasons = {s["modality"]: d["null_reasons"][f"/studies/{i}/days_from_anchor"] for i, s in enumerate(d["studies"])}
-    assert reasons["tmj_mri"] == {"reason": "date_not_provided_by_module", "codes": ["tmj_P2-06"]}
-    assert reasons["photo"] == {"reason": "date_not_provided_by_module", "codes": ["photo_P2-01"]}
-    assert reasons["cbct"]["reason"] == "not_implemented_in_this_version"
+def test_a_studys_day_is_the_clinicians_declaration_and_undeclared_it_waits(tmp_path):
+    """П-17: every study's day from the anchor is the clinician's declaration - MRI included, whose module writes
+    none (ЗК-09); undeclared, the study has no date and waits for the clinician."""
+    d = _make(tmp_path / "a", ("tmj_mri", "photo", "cbct"))          # an adult: every study declared at day 0
+    assert {s["modality"]: s["days_from_anchor"] for s in d["studies"]} == {"tmj_mri": 0, "photo": 0, "cbct": 0}
+    assert not [k for k in d["null_reasons"] if k.endswith("/days_from_anchor")]
+    u = _make(tmp_path / "b", ("tmj_mri", "photo", "cbct"), clinical="stage_only")
+    for i, s in enumerate(u["studies"]):
+        assert s["days_from_anchor"] is None
+        assert u["null_reasons"][f"/studies/{i}/days_from_anchor"] == {"reason": "awaiting_clinician"}
+        assert u["null_reasons"][f"/clinical_input/days_from_anchor/{s['study_key']}"] == {
+            "reason": "awaiting_clinician"}
+
+
+def test_the_photo_modules_own_day_is_kept_and_compared_with_the_declaration(tmp_path):
+    """dental-photo 1.2.0 counts the visit's and each photo's day from the anchor: kept as the module's own dates; a
+    declaration of another day is a date contradiction, which withholds the study's date and nothing of its results."""
+    d = _make(tmp_path, ("photo",))
+    r = d["module_results"][0]
+    assert r["module_dates"][0] == {"where": "timepoint", "days_from_anchor": 0}
+    assert {x["days_from_anchor"] for x in r["module_dates"]} == {0} and len(r["module_dates"]) > 1
+    assert not [c for c in d["contradictions"] if c["topic"] == "date"]
+    m = json.loads((tmp_path / "manifest.json").read_text())
+    m["clinical_input"]["days_from_anchor"]["photo"]["value"] = 30
+    d2 = build.build(m, tmp_path)
+    [c] = [c for c in d2["contradictions"] if c["topic"] == "date"]
+    assert (c["withholds"], c["sources"]) == ("date", ["clinical_input", r["result_id"]])
+    assert c["codes"][:2] == ["clinical_input.days_from_anchor=30", "module_dates.timepoint=0"]
+    assert d2["outputs"] == d["outputs"]                    # nothing of the result waits for it
+
+
+def test_the_photo_modules_own_days_that_differ_are_a_contradiction_of_their_own(tmp_path):
+    m = synthetic.lay_out(tmp_path, ("photo",), clinical="stage_only")     # no day declared
+    p = tmp_path / m["studies"][0]["results"][0]["path"]
+    doc = json.loads(p.read_text())
+    doc["images"][0]["days_from_anchor"] = 7
+    p.write_text(json.dumps(doc))
+    d = build.build(m, tmp_path)
+    [c] = [c for c in d["contradictions"] if c["topic"] == "date"]
+    assert (c["sources"], c["withholds"]) == ([d["module_results"][0]["result_id"]], "date")
+    assert "module_dates.image:1=7" in c["codes"]
+
+
+def test_the_mandible_state_is_the_declaration_and_unknown_without_one(tmp_path):
+    """П-18: the position of the mandible is a property of the study, declared by the clinician."""
+    d = _make(tmp_path / "a", ("intraoral_scan",))       # both jaws in the bite, an adult
+    assert {s["study_key"]: s["mandible_state"] for s in d["studies"]} == {
+        "scan-upper": "habitual_occlusion", "scan-lower": "habitual_occlusion"}
+    n = _make(tmp_path / "b", ("intraoral_scan",), bite=False)
+    assert {s["mandible_state"] for s in n["studies"]} == {"unknown"}
+    assert n["clinical_input"]["mandible_state"] == {"scan-upper": None, "scan-lower": None}
+
+
+def test_a_studys_day_or_mandible_state_other_than_declared_is_refused(tmp_path):
+    d = _make(tmp_path, ("intraoral_scan", "cbct"))
+    edited = json.loads(json.dumps(d))
+    edited["studies"][0]["days_from_anchor"] = 5
+    edited["studies"][1]["mandible_state"] = "open_mouth"
+    found = case.problems(edited)
+    assert any("day from the anchor is not the declared one" in f for f in found)
+    assert any("mandible state is not the declared one" in f for f in found)
 
 
 def test_every_study_without_a_declared_age_has_a_null_with_its_reason(tmp_path):

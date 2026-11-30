@@ -41,8 +41,11 @@ crowns moved by a known rigid transform; the gate's real-module tests hold the s
 - another phantom seed makes the same anatomy (the same transform and fit to 0.01 mm): a "substitution" by seed is no
   substitution; a scan lacking 15 and 44 registers with the same fit on the teeth they share.
 
-Two things in the platform itself are out of date: the builder writes `date_not_provided_by_module` for every photo
-(true before dental-photo 0.3.0), and nothing sets a study's mandible state, so every intake case has `unknown`.
+Two things in the platform itself were out of date: the builder wrote `date_not_provided_by_module` for every photo
+(true before dental-photo 0.3.0), and nothing set a study's mandible state, so every intake case had `unknown`.
+Step 2 (30.11) fixed both: a study's day and mandible state are the clinician's declarations, an undeclared day is
+`null` with `awaiting_clinician`, an attachment's day `null` with `not_implemented_in_this_version`, and the photo's
+own days are kept in its result (`module_dates`) and compared with the declaration (section 8).
 
 ## 1. Frames and transforms (`frames.py`) — PLT-REG-01
 
@@ -237,9 +240,10 @@ unset; k = 0. The source that wins per quantity (section 9) is the user's, as ea
 
 1. `conventions.py`, `frames.py`, `params.py` with `params.yaml`: records, composition, inverse, round trip,
    closure, the parameter file — pure geometry on synthetic frames.
-2. `declare.py`: mandible state and date per study; the builder's dates and mandible states; the photo's own date.
+2. `declare.py`: mandible state and date per study; the builder's dates and mandible states; the photo's own date;
+   the case document 0.3.0 (done 30.11).
 3. `registration.py`: frames, edges from dental-seg documents and dental-ct's fusion, checks and levels, identity,
-   side, time, contradictions; the case document 0.3.0 and its parser.
+   side, time, contradictions; the case document 0.4.0 and its parser.
 4. The orchestrator: `dentalseg predict --crowns`, the fusion step per scan visit; `scripts/make_phantom_scans.py`
    and the real-module tests of section 11.
 5. The page and glossary 0.4.0.
