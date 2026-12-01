@@ -29,8 +29,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   crown fit assessed the identity is not either; a registration's numbers withheld everywhere; «жоден зуб не
   суміщено»), the check of those fixes (01.12: no critical or major, 7 minor findings and 4 nits, 5 of its 12
   mutations caught) and its fixes (decisions Д-34…Д-40), and its re-check (01.12: no critical or major, 2 minor
-  problems, 1 minor gap of the tests, 4 nits) and their fixes (decisions Д-41…Д-44; 187 breakages). Next: the final
-  runs and the gate record.
+  problems, 1 minor gap of the tests, 4 nits) and their fixes (decisions Д-41…Д-44), and a targeted re-check of
+  those (01.12: no critical or major, a nit and a gap of the tests) and its fixes (decision Д-45; 190 breakages).
+  Next: glossary 0.4.0 approved, the final runs on a copy of the final commit, and the gate record.
 
 ## What exists
 
@@ -122,3 +123,5 @@ between runs (the deliberate breakages need it).
   a toothless jaw's level in the merge's notices; the inventory alone reads the tooth map (matrix 0.3.0); the side
   contradiction needs no analysis of the CBCT; a registration with no tooth is nothing of the tooth map; 4 new
   breakages (commit `case:`).
+- 2026-12-01: phase 2, the targeted re-check of Д-41…Д-44 (a nit, a gap of the tests) and its fixes (Д-45: the side
+  contradiction of a registered jaw; tests and 3 breakages for the paths no test held) (commit `case:`).

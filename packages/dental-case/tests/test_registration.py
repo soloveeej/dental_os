@@ -1861,6 +1861,13 @@ def test_a_jaw_dental_ct_could_not_register_is_a_cause_when_its_fusion_is_withhe
     inv = _output(d, "teeth_inventory_across_modalities")
     assert r["teeth"] == [] and not any(r["registration_id"] in c for c in inv["platform_blocks"])
     assert "numbers_withheld" not in inv["notices"]
+    for variant, found in (("lower_only", 0), ("right", 1)):     # the targeted re-check's finding 1 (Д-43, Д-45)
+        x = copy.deepcopy(again)        # dental-seg's own sign on the scan: a contradiction only of a registered pair
+        g = reg_of(x, variant, "lower")
+        next(m for m in x["module_results"] if m["result_id"] == g["pairing"]["scan_result"])["observations"][
+            "mirror_flags"] = ["possibly_mirrored"]
+        assert len([c for c in capabilities.contradictions(x) if c["topic"] == "laterality"
+                    and f"registration={g['registration_id']}" in c["codes"]]) == found, variant
 
 
 def test_the_page_shows_no_number_of_a_registration_a_contradiction_withholds(fused):
@@ -2125,3 +2132,38 @@ def test_a_registration_whose_jaw_another_places_says_so(fused):
         for c in cells("dental-ct:94:lower"))
     assert cells(best["registration_id"]) and not any(
         page.term("page_not_placed", "uk") in c for c in cells(best["registration_id"]))
+
+
+
+def test_a_toothless_geometric_jaw_counts_for_the_merges_notices(fov):
+    """The targeted re-check's M1 (Д-41): the merge shown through a jaw placed approximate with its teeth (its scan's
+    document nobody reviewed), beside a jaw placed geometric with none - «межі не валідовано» comes from the latter."""
+    case_dir, _ = fov
+    d = rebuild(case_dir, LOOSE)
+    for t in reg_of(d, "moved", "lower")["teeth"]:
+        t["flags"] = ["crown_fit"]
+    right = reg_of(d, "right", "lower")
+    right["module_values"]["document"] = dict(right["module_values"]["document"], status="auto")
+    registration.apply(d, LOOSE)
+    assert link(d, f"scan:{STUDY['right']}:lower")["level"] == "approximate"
+    assert link(d, f"scan:{STUDY['moved']}:lower")["level"] == "geometric"
+    m = _output(d, "roots_bone_merged_with_crowns")
+    rid = reg_of(d, "moved", "lower")["registration_id"]
+    assert m["assessment"] == "available" and f"registration={rid}:teeth_placed=0" in m["platform_blocks"]
+    assert {"approximate_link", "limits_not_validated"} <= set(m["notices"])
+
+
+def test_the_inventory_lists_a_registration_whose_teeth_are_all_not_registered(fused):
+    """The targeted re-check's M2 (Д-44): a registration that holds teeth, every one «не суміщено», is in the tooth map,
+    and so in the inventory's codes while its jaw is not placed; only one that holds no tooth is nothing of the map."""
+    case_dir, _ = fused
+    d = rebuild(case_dir, P.load())
+    r = reg_of(d, "right", "lower")
+    for t in r["teeth"]:
+        t["flags"] = ["crown_fit"]
+    d["contradictions"] = []
+    registration.apply(d, P.load())
+    assert r["teeth"] and all(t["state"] == "not_registered" for t in r["teeth"])
+    assert any(g["registration_id"] == r["registration_id"] for x in d["tooth_map"] for g in x["registrations"])
+    inv = _output(d, "teeth_inventory_across_modalities")
+    assert f"registration={r['registration_id']}:link=awaiting_clinician" in inv["platform_blocks"]

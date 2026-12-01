@@ -936,9 +936,10 @@ def contradictions(doc: dict, held: frozenset | set) -> list[dict]:
     registration resting on a result its module withholds whole, or that a contradiction of the clinician's
     declarations found just before withholds (`held`), or of a study whose stage and age the clinician has not
     declared, compares no number. A side contradiction rests on the modules' verdicts on the side - dental-ct's mirror
-    check, the modules' mirror flags - never on a number: it is found whenever dental-seg's result of the scan and
-    dental-ct's fusion are in the case, the analysis among its sources when it is too, whatever withholds the numbers
-    (hazard PLT-H02; Д-35)."""
+    check, the modules' mirror flags - never on a number: it is found for every jaw dental-ct registered whenever
+    dental-seg's result of the scan and dental-ct's fusion are in the case, the analysis among its sources when it is
+    too, whatever withholds the numbers (hazard PLT-H02; Д-35, Д-43, Д-45). A jaw dental-ct could not register has no
+    verdict of it on the side: dental-seg's own sign on such a scan is no contradiction of two modules."""
     res = _results(doc)
     days = {s["study_key"]: s["days_from_anchor"] for s in doc["studies"]}
     found = []

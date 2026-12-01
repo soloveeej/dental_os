@@ -359,3 +359,21 @@ one is «не суміщено»), and the code `withheld_by_module` says that n
 signal still raises a side contradiction, which only withholds more (nit 5). The paths no test held (a reason other
 than the module's withholding of the fusion for a jaw that did not register; two codes of one tooth; a jaw placed
 through another registration, in the inventory and on the page) are tests and breakages now (187 breakages).
+
+## 2026-12-01 — phase 2: the targeted re-check of Д-41…Д-44
+
+The same agent re-checked those fixes (commit `4172a3e`) against `bd21b0d` on a fresh copy: the fast suite 438 passed,
+every combination passed, the repository tests 80 passed and 2 skipped (not applicable to a copy); the 4 breakages of
+that round, the 2 whose texts moved and 3 others - all caught; its 8 earlier mutations all caught now, 1 of 4 new ones
+caught. Over the 15 059 synthetic cases and the three cases with the real dental-ct the only difference is the one
+Д-44 intends; the side contradiction without the CBCT's analysis adds no contradiction, withheld output or refusal
+anywhere. It found every item fixed, no critical or major problem, a nit and a gap of the tests:
+
+| No. | Decision | Why |
+| --- | --- | --- |
+| Д-45 | The side contradiction of Д-43 is found for every jaw dental-ct registered: a jaw dental-ct could not register has no verdict of it on the side, and dental-seg's own sign on such a scan is no contradiction of two modules - as the code has always held; the words of Д-43, of the design and of the code now say so (finding 1) | the words left the condition out, and no test held it |
+
+The two paths no test held - a toothless jaw placed at the geometric level counts for the merge's notices
+(«межі не валідовано», Д-41); a registration whose teeth are all «не суміщено» still holds teeth, so the inventory names
+it while its jaw is not placed (Д-44) - and the condition of Д-45 are tests and breakages now (190 breakages). The
+review closes here: its last rounds found no critical or major problem, and what they found is fixed and held.
