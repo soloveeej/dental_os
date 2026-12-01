@@ -554,6 +554,9 @@ M = [
  ("page: a result's mode not shown", 'apps/patient-viewer/web/viewer.js',
   '      : r.mode === "clinical" ? tag(t("mode_clinical_in_file"), "warn") : tag(t("mode_not_given")));',
   '      : null);', BROWSER),
+ ("page: a clinical mode in a module's file shown as no mode", 'apps/patient-viewer/web/viewer.js',
+  '      : r.mode === "clinical" ? tag(t("mode_clinical_in_file"), "warn") : tag(t("mode_not_given")));',
+  '      : tag(t("mode_not_given")));', BROWSER),
  # the words, the scene and the intake (the review of 01.12)
  ("words: the MRI's red flags not assessed left out", "adapters.py",
   '        if doc["red_flags_assessed"] is not True:          # the review of 01.12, finding 16', '        if False:', ADP),
