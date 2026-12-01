@@ -19,11 +19,18 @@ closes only after that check. Synthetic data and open datasets only (brief, rule
 
 | Module | 3D | 2D, as the module writes it | Its caveats, in its words | What it waits for, per case, and its tool |
 | --- | --- | --- | --- | --- |
-| dental-seg | the scan's mesh (the case's own file) | none | none in words: statuses and flags (`meta.status`, `quality.flags`, mirror flags) | labels reviewed by a person (`meta.status` `labeled` / `reviewed`): the module has no review tool - a status is "who made the labels, never guessed" (`dentalseg import-v1 --status`, `cli.py:1457`) |
-| dental-ct | `dentalct meshes --labels --image --out --study-id`: one binary STL per structure, header `dentalct <name> SPACE=LPS`, in the volume's LPS frame, mm (`mesh.py:150`, `io.py:256`); gated by rule 3.6 and the orientation (`cli.py:352`); no canal, incisive canal, lingual canal, mental foramen or nasopalatine canal surface (`NO_SURFACE`, R-SEG-13). On the phase 2 phantom (0.7 mm grid): 32 files, 12 MB, 6 s - maxilla, mandible, sinuses, pharynx, a crown, an implant, 25 teeth | `<stem>_report.html`: no script, no external resource, one inline SVG (the odontogram); no section figure - `analyze` calls the report without the volume (`cli.py:1029`), the figures need it (`report.py:591`) (ЗК-21) | the report's sections `not-assessed` «Не оцінено», `limited` «Обмежено», `disabled` «Вимкнені перевірки (пороги не затверджено)» (`report.py:751-766`); on the phantom 2.9 k, 0.2 k and 1.1 k characters of text | the orientation of a volume whose device profile is not verified: `dentalct confirm-orientation`; the age: `dentalct confirm-age` (the platform runs it from the declared age); the review and signature of the report: no tool (R-REV-09, R-REV-12); thresholds: the user's, per installation |
-| dental-ceph | none (`reference_3d` is a frame of the mid-sagittal plane) | the image is the module's input, not its output; no report (deferred by the module) | statuses and flags (codes) | the landmarks and the uncertain ones confirmed, and the profile side (`image.profile`, which the annotator will not save without): `dentalceph annotator`, then `dentalceph measure` (`cli.py:1004`, `landmarks.schema.json`) |
-| dental-tmj-mri | none (no joint geometry) | `report.uk.html`, `report.en.html` with the key images inline (data URIs) and a strict CSP; `images/<sha256 of the pixels>.png` (ADR-0023) | in the findings: `disclaimer`, `out_of_scope_notice`, `laterality_notice` (uk, en; constants of its schema) | each joint's side and a decision on each item: `tmjmri review-page`, then `tmjmri review-apply` (`report/review.py`) |
-| dental-photo | none | the photos (its input), SVG overlays | codes (`warnings[].message_key`, `needs_review`) | the view type and parity of a photo: `PATCH /v1/images/{image_id}`; the result's review: `POST /v1/analyses/{analysis_id}/review` (`api/openapi.yaml`) |
+| dental-seg | the scan's mesh (the case's own file) | none | the `reason` of each quality flag (en; read again, Д-63); statuses and flags (`meta.status`, `quality.flags`, mirror flags) | labels reviewed by a person (`meta.status` `labeled` / `reviewed`): the module has no review tool - a status is "who made the labels, never guessed" (`dentalseg import-v1 --status`, `cli.py:1457`) |
+| dental-ct | `dentalct meshes --labels --image --out --study-id`: one binary STL per structure, header `dentalct <name> SPACE=LPS`, in the volume's LPS frame, mm (`mesh.py:150`, `io.py:256`); gated by rule 3.6 and the orientation (`cli.py:352`); no canal, incisive canal, lingual canal, mental foramen or nasopalatine canal surface (`NO_SURFACE`, R-SEG-13). On the phase 2 phantom (0.7 mm grid): 32 files, 12 MB, 6 s - maxilla, mandible, sinuses, pharynx, a crown, an implant, 25 teeth | `<stem>_report.html`: no script, no external resource, one inline SVG (the odontogram); no section figure - `analyze` calls the report without the volume (`cli.py:1029`), the figures need it (`report.py:591`) (ЗК-21) | `research_use_only` in every file in research mode and the scan-frame file's `note` (en; read again, Д-63); the report's sections `not-assessed` «Не оцінено», `limited` «Обмежено», `disabled` «Вимкнені перевірки (пороги не затверджено)» (`report.py:751-766`); on the phantom 2.9 k, 0.2 k and 1.1 k characters of text | the orientation of a volume whose device profile is not verified: `dentalct confirm-orientation`; the age: `dentalct confirm-age` (the platform runs it from the declared age); the review and signature of the report: no tool (R-REV-09, R-REV-12); thresholds: the user's, per installation |
+| dental-ceph | none (`reference_3d` is a frame of the mid-sagittal plane) | the image is the module's input, not its output; no report (deferred by the module) | `disclaimer_uk`, `messages_uk`, the `note_uk` of each interpretation rule it switched off and of its planner limits (uk; read again, Д-63); statuses and flags (codes) | the landmarks and the uncertain ones confirmed, and the profile side (`image.profile`, which the annotator will not save without): `dentalceph annotator`, then `dentalceph measure` (`cli.py:1004`, `landmarks.schema.json`) |
+| dental-tmj-mri | none (no joint geometry) | `report.uk.html`, `report.en.html` with the key images inline (data URIs) and a strict CSP; `images/<sha256 of the pixels>.png` (ADR-0023) | `intended_use` in both files (en; read again, Д-63); in the findings: `disclaimer`, `out_of_scope_notice`, `laterality_notice` (uk, en; constants of its schema) | each joint's side and a decision on each item: `tmjmri review-page`, then `tmjmri review-apply` (`report/review.py`) |
+| dental-photo | none | the photos (its input), SVG overlays | the `text` of each warning, contradiction and reason for review, in the language of its `summary` (read again, Д-63); codes (`warnings[].message_key`, `needs_review`) | the view type and parity of a photo: `PATCH /v1/images/{image_id}`; the result's review: `POST /v1/analyses/{analysis_id}/review` (`api/openapi.yaml`) |
+
+Read again when the viewer was done (01.12, decisions Д-63…Д-65): the first reading took only the words the brief
+names as examples and missed those above marked "read again". The quality of the input (PLT-ING-04, brief 4.2):
+dental-seg checks the scan by its own rules (`quality`: the scan's confidence, repairs, flags), dental-photo each photo
+(`images[].quality`: grade, issues); dental-tmj-mri's study status comes from the series headers only
+(`ingest/inventory.py`); dental-ct's analysis says it ran no image quality check (`qa.status` `not_run`,
+`qa.checks_not_run` with `image_quality`); dental-ceph has no quality rule (its checks are the landmarks' geometry).
 
 The hash chains: dental-photo's audit log (`audit/log.py`) - per entry `prev` and its own `hash` (SHA-256 of the entry
 without it), a head file with the count and the last hash (an HMAC under the store's key), a time `ts`; dental-tmj-mri's
@@ -41,7 +48,7 @@ time `at`.
   licence and both sha256. It reads only what the server serves and computes nothing a clinician reads as a
   measurement. The root `CLAUDE.md` names `viewer:` once the app exists.
 
-## 2. The case document 0.5.0
+## 2. The case document 0.5.0 (0.6.0: `quality_check`, Д-64, Д-65)
 
 - `views` (Д-47): `{view_id, study_key, result_id, role, path, sha256, structure, frame_id}` - role `report` (a module's
   HTML report) or `surface` (a binary STL, `structure` a dental-ct structure name, `frame_id` the CBCT study's frame).
@@ -57,6 +64,8 @@ time `at`.
   not waiting for it).
 - Identity and side of a pair gain `confirmed_by_clinician`; a result's rejection gains `rejected_by_clinician`
   (Д-56); a view the builder does not take is listed with its problem (Д-58).
+- 0.6.0: `quality_check` per result - how the module checked its input's quality (`own_rules`, `headers_only`,
+  `not_checked`, `not_applicable`; Д-64). A stored 0.5 version is an earlier schema (Д-59, Д-65).
 
 ## 3. Layers in 3D — PLT-VIEW-01, PLT-H03 (Д-46, Д-54)
 
@@ -75,8 +84,10 @@ time `at`.
 
 - The module's report as it is (a sandboxed frame, no script): dental-ct's, of the study and of each fusion.
 - On every screen with a module's data: its validation state («не валідовано — не для клінічних рішень»), its mode,
-  its review status, its codes verbatim (`module_blocks`, with the glossary's words where it has them), its notices; the
-  modules with no quality rules of their own named (PLT-ING-04).
+  its review status, its codes verbatim (`module_blocks`, with the glossary's words where it has them), its notices
+  (every result's words about itself, Д-63); how the module checked its input's quality - «якість не перевірялась»
+  where it has no rules, «якість перевірено лише за заголовками» for the MRI (PLT-ING-04, Д-64); a file for display
+  not taken, with its problem (Д-58, Д-65).
 - A finding opens its evidence before the system's conclusion.
 
 ## 5. The confirmation queue — PLT-REV-01, PLT-H14 (Д-49)
@@ -98,7 +109,10 @@ inconsistent (`pair_cause`, Д-57). Per-installation decisions apart. The count 
   date, no long number, no hash-like string), at most 200 characters.
 - Each decision records the actor (role, pseudonymous id), the basis (the sha256 of the results it is about), the case
   version it was made on, the answer and the note; the last decision on a subject wins; one per request.
-- The journal is hash-chained, with a head; `verify` finds an edited, removed or cut-off entry.
+- The journal is hash-chained, with a head; `verify` finds an edited, removed or cut-off entry. It holds no secret key
+  (dental-photo signs its head with an HMAC under its store's key; a key here needs the clinic's key store, an open
+  question): it does not stop one who rewrites the whole journal, its head and every case version consistently. A
+  failure between an entry and its head leaves the journal refused (fail closed) until a person checks that entry.
 
 ## 7. Glossary
 

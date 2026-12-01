@@ -70,6 +70,17 @@ def test_the_phase_2_vocabularies_equal_the_schema_enums():
     assert _enum(given["role"]) == list(vocab.GIVEN_ROLES)
 
 
+def test_the_phase_3_vocabularies_equal_the_schema_enums():
+    view = D["view"]["properties"]
+    assert _enum(view["role"]) == list(vocab.VIEW_ROLES)
+    assert _enum(view["problem"]) == list(vocab.VIEW_PROBLEMS)
+    decision = D["decision"]["properties"]
+    assert _enum(decision["kind"]) == list(vocab.DECISION_KINDS)
+    assert _enum(decision["answer"]) == [a for a in vocab.DECISION_ANSWERS if a != "revoked"]   # a withdrawal is
+    assert _enum(decision["state"]) == list(vocab.DECISION_STATES)                            # in the journal only
+    assert _enum(D["module_result"]["properties"]["quality_check"]) == list(vocab.QUALITY_CHECKS)
+
+
 def test_the_schema_refuses_unknown_fields_everywhere():
     """PLT-CASE-01: every object of the schema is closed."""
     open_objects = []

@@ -3,11 +3,14 @@ PLT-H10, PLT-H14): the local server of the viewer on the fused phantom case - wh
 files it gives, how a decision reaches the journal, and the access log."""
 from __future__ import annotations
 
+import hashlib
 import http.client
 import inspect
 import json
+import pathlib
 import shutil
 import threading
+import time
 from urllib.parse import quote
 
 import pytest
@@ -151,6 +154,40 @@ def test_a_file_changed_on_disk_is_never_served(running):
     surface = next(v for v in doc["views"] if v["role"] == "surface")
     (case_dir / surface["path"]).write_bytes(b"changed")
     assert call(server, "GET", f"/api/views/{surface['view_id']}", CLIN)[0] == 409
+
+
+def test_the_bytes_served_are_the_bytes_whose_hash_was_checked(running, monkeypatch):
+    """A file changed between its check and its sending is never served: the server reads it once (the review of
+    01.12: it read a view twice)."""
+    server, case_dir = running
+    doc = case.load(case_dir / "case.json")
+    surface = next(v for v in doc["views"] if v["role"] == "surface")
+    report = next(v for v in doc["views"] if v["role"] == "report")
+    real = pathlib.Path.read_bytes
+    reads: dict = {}
+
+    def read_bytes(self):
+        if self.name in (pathlib.Path(surface["path"]).name, pathlib.Path(report["path"]).name):
+            reads[self.name] = reads.get(self.name, 0) + 1
+            if reads[self.name] > 1:
+                return b"changed after the check"
+        return real(self)
+    monkeypatch.setattr(pathlib.Path, "read_bytes", read_bytes)
+    status, _, body = call(server, "GET", f"/api/views/{surface['view_id']}", CLIN)
+    assert status == 200 and hashlib.sha256(body).hexdigest() == surface["sha256"]
+    url = js(call(server, "POST", f"/api/views/{report['view_id']}/ticket", CLIN, body={}))["url"]
+    reads.clear()
+    status, _, body = call(server, "GET", url)
+    assert status == 200 and hashlib.sha256(body).hexdigest() == report["sha256"]
+
+
+def test_a_ticket_ends_after_its_time(running, monkeypatch):
+    server, case_dir = running
+    report = next(v for v in case.load(case_dir / "case.json")["views"] if v["role"] == "report")
+    url = js(call(server, "POST", f"/api/views/{report['view_id']}/ticket", CLIN, body={}))["url"]
+    later = time.monotonic() + serve.TICKET_SECONDS + 1
+    monkeypatch.setattr(serve.time, "monotonic", lambda: later)
+    assert call(server, "GET", url)[0] == 404
 
 
 def test_an_invalid_case_is_not_shown(running):

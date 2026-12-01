@@ -332,12 +332,12 @@ def _handler(server: CaseServer):
             m = re.fullmatch(r"/api/views/(v[0-9]{1,5})", path)
             if method == "GET" and m:
                 roles.require(actor, "view_case")
-                v = self._view(m.group(1), "surface")
-                return 200, ((server.case_dir / v["path"]).read_bytes(), "model/stl"), v["view_id"]
+                v, raw = self._view(m.group(1), "surface")
+                return 200, (raw, "model/stl"), v["view_id"]
             m = re.fullmatch(r"/api/views/(v[0-9]{1,5})/ticket", path)
             if method == "POST" and m:
                 roles.require(actor, "view_case")
-                v = self._view(m.group(1), "report")
+                v, _ = self._view(m.group(1), "report")
                 ticket = secrets.token_urlsafe(24)
                 with server._lock:
                     server.tickets[ticket] = (v["view_id"], actor.id, time.monotonic() + TICKET_SECONDS)
@@ -371,14 +371,15 @@ def _handler(server: CaseServer):
                 return 200, {"journal": review.problems(server.case_dir), "access": server.log.problems()}, "logs"
             raise Refusal(404, "not_found")
 
-        def _view(self, view_id: str, role: str) -> dict:
+        def _view(self, view_id: str, role: str) -> tuple[dict, bytes]:
+            """The view and its bytes, read once: the bytes served are the bytes whose sha256 was checked."""
             v = next((v for v in server.doc()["views"] if v["view_id"] == view_id), None)
             if v is None or v["role"] != role or not v["accepted"]:
                 raise Refusal(404, "view_not_found")
             raw = (server.case_dir / v["path"]).read_bytes()
             if hashlib.sha256(raw).hexdigest() != v["sha256"]:
                 raise Refusal(409, "view_changed")          # the file is not what the case named: never served
-            return v
+            return v, raw
 
         # ------------------------------------------------------------------------------------ a report's ticket
         def _ticket(self, method: str, path: str):
@@ -392,13 +393,13 @@ def _handler(server: CaseServer):
             view_id, actor_id, _ = found
             actor = next(a for a in server.tokens.values() if a.id == actor_id)
             try:
-                v = self._view(view_id, "report")
+                v, raw = self._view(view_id, "report")
             except Refusal as r:
                 server.log.record(actor, "GET /views", r.code, "refused")
                 self._json(r.status, {"error": r.code})
                 return
             server.log.record(actor, "GET /views", view_id, "allowed")
-            self._send(200, (server.case_dir / v["path"]).read_bytes(), "text/html; charset=utf-8",
+            self._send(200, raw, "text/html; charset=utf-8",
                        {"Content-Security-Policy": REPORT_CSP, "X-Frame-Options": "SAMEORIGIN"})
 
     return Handler

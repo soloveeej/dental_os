@@ -323,9 +323,10 @@ def write(case_dir, doc: dict) -> dict:
         return _write(case_dir, doc)
 
 
-# the case document's earlier schemas whose versions a write keeps as they are (a case made with phase 2's code is
-# made again with this one: its last version stays, unread, under versions/)
-EARLIER_SCHEMAS = ("dental-case/0.4",)
+# the case document's earlier schemas whose versions a write keeps as they are (a case made with phase 2's code, or
+# with the first code of phase 3 - 0.5, before `quality_check` - is made again with this one: its last version
+# stays, unread, under versions/; Д-59, Д-64)
+EARLIER_SCHEMAS = ("dental-case/0.4", "dental-case/0.5")
 
 
 def _stored(current: Path) -> dict:

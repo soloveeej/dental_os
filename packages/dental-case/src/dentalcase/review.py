@@ -29,6 +29,13 @@ file (`review/journal.head.json`: the count and the last hash). Every case versi
 built with (`review.journal_head`), so a journal edited after a version was stored no longer holds that version's
 head. It holds no calendar date or time (privacy rule 4; Д-51): its order is the sequence number. One writer at a time
 (the case's lock).
+
+What the chain shows and what it does not: an entry edited, removed, added outside the layer or cut off the end, and a
+journal that no longer holds a stored case version's head. It holds no secret key (dental-photo signs its head with an
+HMAC under its store's key; a key here needs the clinic's key store, an open question): one who rewrites the whole
+journal, its head and every case version consistently is not stopped by it. A failure between an entry and its head
+(a power cut) leaves the journal one entry ahead of its head: it is then refused like an edit - fail closed - until a
+person checks that entry (`dentalcase verify-logs`).
 """
 from __future__ import annotations
 

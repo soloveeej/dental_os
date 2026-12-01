@@ -2,7 +2,8 @@
 object, and how it ended - append-only and hash-chained after dental-photo's audit log (`audit/log.py`): each entry
 holds the hash of the one before (`prev`) and its own (`hash`, SHA-256 of its canonical JSON without it); a head file
 keeps the count and the last hash, so an entry cut off the end shows too. No calendar date or time (privacy rule 4):
-the order is the sequence number. Identifiers only: never a file's content, a note's text or a token.
+the order is the sequence number. Identifiers only: never a file's content, a note's text or a token. Like the review
+journal (`review.py`), it has no secret key: it shows an edited, removed or cut-off entry, not a whole log rewritten.
 """
 from __future__ import annotations
 

@@ -56,19 +56,22 @@ def test_the_report_sections_of_dental_ct_go_with_its_result_in_its_own_words(fu
     assert "report#not-assessed" in notices and "report#disabled" in notices
     assert notices["report#not-assessed"]["uk"][0] == "Не оцінено"
     assert notices["report#disabled"]["uk"][0].startswith("Вимкнені перевірки")
-    assert all(n["en"] == [] for n in notices.values())                    # dental-ct writes its report in Ukrainian
+    assert all(n["en"] == [] for k, n in notices.items() if k.startswith("report#"))   # its report is in Ukrainian
+    assert notices["result:research_use_only"]["en"] == ["Research use only"]             # its result's words (Д-63)
     report = next(v for v in doc["views"] if v["result_id"] == analysis["result_id"] and v["role"] == "report")
-    assert analysis["module_notices"] == views.report_sections((case_dir / report["path"]).read_bytes())
+    sections = [n for n in analysis["module_notices"] if n["source"].startswith("report#")]
+    assert sections == views.report_sections((case_dir / report["path"]).read_bytes())
 
 
-def test_the_mri_findings_carry_their_three_notices(full_case):
+def test_the_mri_findings_carry_their_three_notices_and_both_files_their_intended_use(full_case):
     tmj = next(r for r in full_case["module_results"] if r["accepted"] and r["kind"] == "tmj_findings")
-    assert [n["source"] for n in tmj["module_notices"]] == ["result:disclaimer", "result:out_of_scope_notice",
-                                                           "result:laterality_notice"]
-    out_of_scope = tmj["module_notices"][1]
+    assert [n["source"] for n in tmj["module_notices"]] == ["result:intended_use", "result:disclaimer",
+                                                           "result:out_of_scope_notice", "result:laterality_notice"]
+    out_of_scope = tmj["module_notices"][2]
     assert out_of_scope["uk"][0].startswith("Поза межами оцінки модуля") and out_of_scope["en"][0]
     flags = next(r for r in full_case["module_results"] if r["accepted"] and r["kind"] == "tmj_flags")
-    assert flags["module_notices"] == []
+    assert flags["module_notices"] == [{"source": "result:intended_use", "uk": [],
+                                        "en": ["Research use only — not for clinical decision-making"]}]
 
 
 @pytest.mark.parametrize("raw, structure, problem", [
@@ -116,8 +119,8 @@ def test_a_view_changed_after_the_run_is_listed_never_shown_and_the_step_runs_ag
     by_path = {v["path"]: v for v in again["views"]}
     assert (by_path[report["path"]]["accepted"], by_path[report["path"]]["problem"]) == (False, "active_content")
     assert (by_path[tooth["path"]]["accepted"], by_path[tooth["path"]]["problem"]) == (False, "header")
-    # the module's words come only from a report the platform takes
-    assert _analysis(again)["module_notices"] == []
+    # the report's words come only from a report the platform takes; the result's own stay (Д-63)
+    assert [n["source"] for n in _analysis(again)["module_notices"]] == ["result:research_use_only"]
     # the orchestrator finds its kept views changed: the step runs again
     step = next(s for s in orchestrate.load_state(case_dir)["steps"] if s["step"] == f"{CT}/dental-ct")
     assert not orchestrate._holds(case_dir, orchestrate._view_files(step))

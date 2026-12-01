@@ -31,8 +31,8 @@
     "null_reasons"
   ],
   "properties": {
-    "schema": {"const": "dental-case/0.5"},
-    "schema_version": {"const": "0.5.0"},
+    "schema": {"const": "dental-case/0.6"},
+    "schema_version": {"const": "0.6.0"},
     "intended_use": {"const": "Research use only - not for clinical decision-making"},
     "case_id": {"$ref": "#/$defs/pseudonym"},
     "case_version": {"type": "integer", "minimum": 1},
@@ -245,7 +245,8 @@
         "module_dates",
         "observations",
         "given",
-        "module_notices"
+        "module_notices",
+        "quality_check"
       ],
       "properties": {
         "result_id": {"$ref": "#/$defs/result_id"},
@@ -352,7 +353,11 @@
         },
         "module_notices": {
           "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/module_notice"}}],
-          "description": "the module's own words its result or its report carries (decision Д-48), verbatim"
+          "description": "the module's own words about its result as a whole that its result or its report carries (decisions Д-48, Д-63), verbatim"
+        },
+        "quality_check": {
+          "oneOf": [{"type": "null"}, {"enum": ["own_rules", "headers_only", "not_checked", "not_applicable"]}],
+          "description": "how the module checked its input's quality (decision Д-64, brief 4.2): its own rules, the headers only, not at all, or not applicable (a file derived from another result)"
         },
         "contents": {
           "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],

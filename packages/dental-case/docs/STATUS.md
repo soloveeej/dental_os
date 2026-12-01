@@ -30,8 +30,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   (`confirmations.py`); the platform's review layer with its hash-chained journal (`review.py`) and its effects on the
   pairs and results; the scene of the 3D view (`scene.py`); the server `dentalcase serve` (`serve.py`, `cli.py`) with
   the access log (`access_log.py`); step 6: the viewer page `apps/patient-viewer` (three.js bundled, tested in a
-  headless Chrome). Found after it (01.12): section 0 of `docs/phase3.md` missed module words that the results carry
-  (see "Next step") - being fixed before the review. Its gate needs a formative check with the user at the workstation.
+  headless Chrome). Found after it and fixed (01.12, Д-63…Д-65): section 0 of `docs/phase3.md` had missed module words
+  the results carry and the on-screen part of PLT-ING-04; case document 0.6.0 (`quality_check`). Its gate needs a
+  formative check with the user at the workstation.
 
 ## What exists
 
@@ -63,6 +64,8 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   acceptable; the MetiSmile export formats the clinic uses. Р-10: Mac model and year, memory, acceptable time per
   case. Р-13: whether «Цифровий пацієнт» is the final product name.
 - Approval to read primary sources with WebFetch (literature of step 0b was checked from abstracts only).
+- A secret key for the heads of the review journal and the access log (dental-photo signs its head with an HMAC under
+  its store's key): where the clinic keeps keys. Until then the chains show an edit or a cut, not a whole rewrite.
 - The numbers [PARAM] of phase 2 (`src/dentalcase/params.yaml`): none is set (no source, brief rule 4); until the
   clinician's confirmations of phase 3 or a set bound, nothing is merged.
 - Contract change requests to the modules: ЗК-01…ЗК-21 (`docs/phase0/step0a-report.md`, section 3;
@@ -70,16 +73,12 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 3, step 7 of `docs/phase3.md` ("Order of work"), after a correction found when the viewer was done (01.12):
-section 0 read the modules' caveats too narrowly - the results carry more of the modules' own words than Д-48 takes:
-dental-ct's `ruo_notice` (analysis), dental-ceph's `disclaimer_uk` and `messages_uk`, dental-tmj-mri's `intended_use`
-(and the codes of `study.limitations`, which the adapter does not carry), dental-photo's `warnings[].text`,
-`contradictions[].text` and `needs_review.reasons[].text`; and the page does not yet name the modules with no quality
-rules of their own (the on-screen part of PLT-ING-04). Fix them (a decision after Д-62, tests, the facts table
-corrected), then `scripts/breakages_phase3.py`, glossary 0.5.0, the independent review by a separate agent and its
-re-checks, the final runs, and the formative check with the user. The phase as a whole («the avatar and the
-clinician's review», the brief, section 12; its gate criteria in `docs/gates/README.md`):
-a local `dentalcase serve` on 127.0.0.1, the layers in 3D (three.js vendored, no network), linked 2D views, the
+Phase 3, step 7 of `docs/phase3.md` ("Order of work"): `scripts/breakages_phase3.py` (a breakage for each control of
+the phase: the views, the modules' words and quality checks, the queue, the review layer, the scene, the server, the
+access log, the page), run with the breakages of 1a, 1b and 2 in a copy; glossary 0.5.0; the independent review by a
+separate agent and its re-checks; the final runs; and the formative check with the user. The phase as a whole («the
+avatar and the clinician's review», the brief, section 12; its gate criteria in `docs/gates/README.md`): a local
+`dentalcase serve` on 127.0.0.1, the layers in 3D (three.js vendored, no network), linked 2D views, the
 evidence, the confirmation queue - among its items the identity and the side of each pair, without which phase 2
 merges nothing - a review layer with a hash-chained log, the glossary uk/en. Still open with the module chats:
 ЗК-01…ЗК-21, none sent (ЗК-18: a dental-ct command that checks a phantom record without analysing the volume; ЗК-19:
@@ -156,6 +155,8 @@ working tree, and the copy's tests would then import code no breakage touched.
 - 2026-12-01: phase 3 design (`docs/phase3.md`), before any code (commit `case:`).
 - 2026-12-01: phase 3 steps 2-5 - case 0.5.0 (views, module notices, review), the queue, the review layer, the scene,
   the server and its access log, `dentalcase` CLI; tests (commit `case:`).
+- 2026-12-01: phase 3, the modules' words and quality checks read again (Д-63…Д-65): case document 0.6.0, the
+  adapters, the viewer's caveats panel; the server sends the bytes it checked (commits `case:`, `viewer:`).
 - 2026-12-01: phase 3 step 6 - the viewer `apps/patient-viewer` (commit `viewer:`) and the root rules naming it
   (commit `root:`); the demo case script; the runs before the commits: the package suite 559 passed (every
   combination with it), the viewer's tests 10 passed (its two browser tests in headless Chrome), the repository tests

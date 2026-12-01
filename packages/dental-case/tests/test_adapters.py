@@ -399,3 +399,118 @@ def test_the_analysis_says_in_which_jaws_dental_ct_does_not_assess_the_missing_t
     raw["inventory"] = None
     obs = adapters.read_bytes("dental-ct", json.dumps(raw).encode()).fields["observations"]
     assert obs["missing_not_assessed"] == {"upper": ["inventory=null"], "lower": ["inventory=null"]}
+
+
+# ------------------------------------------------------------------------------------------------ phase 3
+def _raw(fixture: str) -> dict:
+    return json.loads((MODULE_FIXTURES / fixture).read_text(encoding="utf-8"))
+
+
+def _notices(r: adapters.Read) -> dict:
+    return {n["source"]: n for n in r.fields["module_notices"]}
+
+
+def test_each_modules_words_about_its_result_travel_with_it_verbatim_in_its_language():
+    """Д-63: what each module says of its result as a whole, in its own words and the language it wrote them in."""
+    ceph = _raw("dental-ceph/adult/ceph.json")
+    n = _notices(adapters.read("dental-ceph", MODULE_FIXTURES / "dental-ceph/adult/ceph.json"))
+    assert n["result:disclaimer_uk"] == {"source": "result:disclaimer_uk", "uk": [ceph["disclaimer_uk"]], "en": []}
+    assert n["result:messages_uk"] == {"source": "result:messages_uk", "uk": ceph["messages_uk"], "en": []}
+    off = {k: r for k, r in ceph["interpretation"]["rules"].items() if not r["enabled"]}
+    assert off and n["result:interpretation"]["uk"] == [f"{k}: {r['note_uk']}" for k, r in off.items()]
+    assert n["result:planner_limits"]["uk"] == [ceph["planner_limits"]["note_uk"]]
+    assert set(n) == {"result:disclaimer_uk", "result:messages_uk", "result:interpretation", "result:planner_limits"}
+
+    tmj = _raw("dental-tmj-mri/tmj_findings.synthetic.json")
+    n = _notices(adapters.read("dental-tmj-mri", MODULE_FIXTURES / "dental-tmj-mri/tmj_findings.synthetic.json"))
+    assert n["result:intended_use"] == {"source": "result:intended_use", "uk": [], "en": [tmj["intended_use"]]}
+    for k in ("disclaimer", "out_of_scope_notice", "laterality_notice"):
+        assert n[f"result:{k}"] == {"source": f"result:{k}", "uk": [tmj[k]["uk"]], "en": [tmj[k]["en"]]}
+    assert set(n) == {"result:intended_use", "result:disclaimer", "result:out_of_scope_notice",
+                      "result:laterality_notice"}                  # its report text and findings stay out
+    n = _notices(adapters.read("dental-tmj-mri", MODULE_FIXTURES / "dental-tmj-mri/tmj_flags.synthetic.json"))
+    assert set(n) == {"result:intended_use"}
+
+    photo = _raw("dental-photo/mvp-case-example.json")
+    n = _notices(adapters.read("dental-photo", MODULE_FIXTURES / "dental-photo/mvp-case-example.json"))
+    assert photo["summary"]["language"] == "uk"
+    assert n["result:warnings"] == {"source": "result:warnings", "uk": [w["text"] for w in photo["warnings"]], "en": []}
+    assert n["result:contradictions"]["uk"] == [c["text"] for c in photo["contradictions"]]
+    assert n["result:needs_review"]["uk"] == [r["text"] for r in photo["needs_review"]["reasons"]]
+    assert set(n) == {"result:warnings", "result:contradictions", "result:needs_review"}   # no summary, no values
+
+    for fixture, kind_notes in (("research/analysis.json", []), ("research/fusion.json", []), ("research/planner.json", []),
+                                ("research/planner_scan_frame.json", ["note"])):
+        doc = _raw(f"dental-ct/{fixture}")
+        n = _notices(adapters.read("dental-ct", MODULE_FIXTURES / f"dental-ct/{fixture}"))
+        assert n.pop("result:research_use_only") == {"source": "result:research_use_only", "uk": [],
+                                                      "en": ["Research use only"]}
+        assert {k: v["en"] for k, v in n.items()} == {f"result:{k}": [doc[k]] for k in kind_notes}   # no flag's text
+    assert _notices(adapters.read("dental-ct", MODULE_FIXTURES / "dental-ct/clinical/analysis.json")) == {}
+
+    seg = _raw("dental-seg/scan_lower_ortho.json")
+    n = _notices(adapters.read("dental-seg", MODULE_FIXTURES / "dental-seg/scan_lower_ortho.json"))
+    assert n == {"result:quality": {"source": "result:quality", "uk": [],
+                                    "en": [f"{f['code']}: {f['reason']}" for f in seg["quality"]["flags"]]}}
+
+
+def test_a_modules_line_with_a_date_or_a_long_number_is_redacted_and_a_long_line_cut():
+    def edit(d):
+        d["messages_uk"] = ["знімок від 2091-03-04", "картка 1234567", "  ", "довгий " * 400, "звичайний рядок "]
+        d["interpretation"]["rules"]["incisors"]["note_uk"] = 7         # its schema leaves the rules open
+    n = _notices(_edited_doc("dental-ceph", "dental-ceph/adult/ceph.json", edit))
+    lines = n["result:messages_uk"]["uk"]
+    assert lines[:2] == ["redacted", "redacted"] and lines[3] == "звичайний рядок"
+    assert len(lines) == 4 and len(lines[2]) == adapters.NOTICE_LINE_MAX and lines[2].endswith("…")
+    assert "2091" not in json.dumps(n) and "1234567" not in json.dumps(n)
+    assert not any(line.startswith("incisors:") for line in n["result:interpretation"]["uk"])
+    assert adapters.notice_lines([None, 7, ["x"], "", " a "]) == ["a"]
+
+
+def test_photo_words_without_their_language_stay_out_and_their_codes_stay():
+    r = _edited_doc("dental-photo", "dental-photo/mvp-case-example.json", lambda d: d.pop("summary"))
+    assert r.accepted and r.fields["module_notices"] == []
+    assert "warnings=PROTOCOL_INCOMPLETE" in r.fields["module_blocks"]
+    assert "contradictions.medium=SCAN_POSSIBLY_MIRRORED" in r.fields["module_contradictions"]
+
+
+def test_each_result_says_how_its_module_checked_the_quality_of_its_input():
+    """Д-64, brief 4.2: by its own rules, from the headers only, not at all («якість не перевірялась»), or as in the
+    analysis a derived file comes from."""
+    q = lambda m, f: adapters.read(m, MODULE_FIXTURES / f).fields["quality_check"]
+    assert q("dental-seg", "dental-seg/scan_lower_ortho.json") == "own_rules"
+    assert q("dental-photo", "dental-photo/mvp-case-example.json") == "own_rules"
+    assert q("dental-tmj-mri", "dental-tmj-mri/tmj_findings.synthetic.json") == "headers_only"
+    assert q("dental-tmj-mri", "dental-tmj-mri/tmj_flags.synthetic.json") == "not_applicable"
+    assert q("dental-ceph", "dental-ceph/adult/ceph.json") == "not_checked"
+    for f in ("research/analysis.json", "clinical/analysis.json", "blocked/analysis.json", "small_field/analysis.json"):
+        assert q("dental-ct", f"dental-ct/{f}") == "not_checked", f        # dental-ct 0.2.0.dev11 runs no quality check
+    for f in ("research/fusion.json", "research/planner.json", "research/planner_scan_frame.json", "blocked/planner.json"):
+        assert q("dental-ct", f"dental-ct/{f}") == "not_applicable", f
+
+    def ran(d):
+        d["qa"]["status"] = "ok"
+        d["qa"]["checks_not_run"] = [c for c in d["qa"]["checks_not_run"] if c != "image_quality"]
+    assert _edited_doc("dental-ct", "dental-ct/research/analysis.json", ran).fields["quality_check"] == "own_rules"
+
+    def limited(d):
+        d["qa"]["status"] = "limited"
+    assert _edited_doc("dental-ct", "dental-ct/research/analysis.json", limited).fields["quality_check"] == "not_checked"
+
+
+def test_the_mri_studys_limitations_and_each_photos_quality_reach_the_result_as_codes():
+    def lim(d):
+        d["study"]["limitations"] = ["side_inferred", "field_strength_unvalidated"]
+    r = _edited_doc("dental-tmj-mri", "dental-tmj-mri/tmj_findings.synthetic.json", lim)
+    assert {"study.limitations=side_inferred", "study.limitations=field_strength_unvalidated"} <= set(r.fields["module_blocks"])
+
+    def poor(d):
+        q = d["images"][0]["quality"]
+        q["grade"] = "poor"
+        q["issues"] = [{"code": "BLUR", "severity": "major", "confidence": 0.9, "affects": ["midline"]}]
+    r = _edited_doc("dental-photo", "dental-photo/mvp-case-example.json", poor)
+    v = _raw("dental-photo/mvp-case-example.json")["images"][0]["view_type"]
+    assert r.accepted, r.rejection
+    assert {f"images.{v}.quality.grade=poor", f"images.{v}.quality.major=BLUR"} <= set(r.fields["module_blocks"])
+    good = adapters.read("dental-photo", MODULE_FIXTURES / "dental-photo/mvp-case-example.json").fields["module_blocks"]
+    assert not [b for b in good if ".quality." in b]                     # a good photo with no issue adds none

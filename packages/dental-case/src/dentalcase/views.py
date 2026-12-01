@@ -15,13 +15,17 @@ A view is a module's own file, shown as it is and used in no calculation:
 `report_sections(html)` cuts the sections of dental-ct's report that hold its caveats - «Не оцінено» (`not-assessed`),
 «Обмежено» (`limited`), «Вимкнені перевірки» (`disabled`; `dentalct.report`, lines 751-766 at 0.2.0.dev11) - as lines
 of text: each heading, paragraph and list item a line, each table row a line of its cells joined by " · ". They go with
-the result as `module_notices` (`report#<id>`): the module's own words on every screen with its data.
+the result as `module_notices` (`report#<id>`): the module's own words on every screen with its data, each line
+screened as every module's words are (`adapters.notice_lines`: a line with a date or a run of five digits is
+`redacted`).
 """
 from __future__ import annotations
 
 import re
 import struct
 from html.parser import HTMLParser
+
+from . import adapters
 
 REPORT_SECTIONS = ("not-assessed", "limited", "disabled")
 # dental-ct's structure names that get a surface (dentalct.labels.STRUCTURES, mesh.NO_SURFACE): a tooth or a pulp by its
@@ -124,4 +128,5 @@ def report_sections(raw: bytes) -> list[dict]:
     p = _Sections(REPORT_SECTIONS)
     p.feed(raw.decode("utf-8"))
     p.close()
-    return [{"source": f"report#{i}", "uk": p.out[i], "en": []} for i in REPORT_SECTIONS if p.out[i]]
+    return [{"source": f"report#{i}", "uk": adapters.notice_lines(p.out[i]), "en": []} for i in REPORT_SECTIONS
+            if adapters.notice_lines(p.out[i])]

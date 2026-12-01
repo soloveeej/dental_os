@@ -172,6 +172,9 @@ terms:
   - {id: whole_result_withheld, uk: "модуль не віддав увесь результат", en: "the module withheld its whole result", meaning: "Status of a module result", src: approved}
   - {id: accepted, uk: "прийнято платформою", en: "accepted by the platform", meaning: "Status of a module file the platform accepted (its format and version are known); says nothing of a clinician's reading", src: approved}
   - {id: quality_not_checked, uk: "якість не перевірялась", en: "quality not checked", meaning: "Data without a module's quality rules (brief 4.2: never «в нормі»)", src: approved}
+  - {id: quality_own_rules, uk: "якість перевірено правилами модуля", en: "quality checked by the module's own rules", meaning: "How a module checked its input's quality (Д-64): dental-seg's scan checks, dental-photo's checks of each photo", src: proposed}
+  - {id: quality_headers_only, uk: "якість перевірено лише за заголовками", en: "quality checked from the headers only", meaning: "How a module checked its input's quality (Д-64, brief 4.2): dental-tmj-mri's study status comes from the series headers; the images themselves are not checked", src: proposed}
+  - {id: quality_not_applicable, uk: "якість — як в аналізу, з якого цей файл", en: "quality as in the analysis this file comes from", meaning: "How a module checked its input's quality (Д-64): a file derived from another result", src: proposed}
   - {id: page_steps, uk: "Кроки обробки", en: "Processing steps", meaning: "Section of the page: the orchestrator's steps", src: approved}
   - {id: page_run_outdated, uk: "Обробка була до останнього прийому файлів чи заяви лікаря: її результатів у кейсі немає, доки обробку не запущено знову", en: "The processing ran before the latest intake or declaration: its results are not in the case until it runs again", meaning: "Notice of a run state from other inputs", src: approved}
   - {id: step_queued, uk: "у черзі", en: "queued", meaning: "State of a step (the brief's own word)", src: approved}
@@ -304,6 +307,12 @@ terms:
   - {id: link_side_confirmed_by_clinician, uk: "бік підтвердив лікар", en: "side confirmed by the clinician", meaning: "Side of a dataset's link (Д-50)", src: proposed}
   - {id: view_report, uk: "звіт модуля", en: "the module's report", meaning: "A file for display: the module's own report, shown as it is (Д-47)", src: proposed}
   - {id: view_surface, uk: "поверхня", en: "surface", meaning: "A file for display: a surface dental-ct wrote of one structure, used in no calculation (Д-47)", src: proposed}
+  - {id: view_problem_structure, uk: "поверхня структури, для якої модуль поверхонь не дає", en: "a surface of a structure the module gives no surface of", meaning: "Why a file for display is not taken (Д-58): a canal above all (R-SEG-13)", src: proposed}
+  - {id: view_problem_header, uk: "заголовок файла не той, що пише dental-ct", en: "the file's header is not the one dental-ct writes", meaning: "Why a file for display is not taken (Д-58)", src: proposed}
+  - {id: view_problem_size, uk: "розмір файла не відповідає кількості трикутників", en: "the file's size does not match its triangle count", meaning: "Why a file for display is not taken (Д-58)", src: proposed}
+  - {id: view_problem_not_text, uk: "звіт не є текстом", en: "the report is not text", meaning: "Why a file for display is not taken (Д-58)", src: proposed}
+  - {id: view_problem_not_html, uk: "звіт не є сторінкою HTML", en: "the report is not an HTML page", meaning: "Why a file for display is not taken (Д-58)", src: proposed}
+  - {id: view_problem_active_content, uk: "звіт має активний вміст (скрипт, фрейм, зовнішній ресурс)", en: "the report has active content (a script, a frame, an outside resource)", meaning: "Why a file for display is not taken (Д-58)", src: proposed}
   - {id: decision_pair_identity, uk: "чи це один пацієнт", en: "whether it is one patient", meaning: "Kind of decision of the review layer: the identity of a scan's jaw and a CBCT (brief 4.3)", src: proposed}
   - {id: decision_pair_side, uk: "чи збігається бік", en: "whether the side agrees", meaning: "Kind of decision of the review layer: the side of a scan's jaw and a CBCT (brief 5.4)", src: proposed}
   - {id: decision_result_use, uk: "чи використовувати результат", en: "whether the result is used", meaning: "Kind of decision of the review layer: a module result taken or not (brief 5.6: the clinician decides which source is wrong)", src: proposed}

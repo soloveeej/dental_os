@@ -52,6 +52,51 @@ def test_a_stored_version_is_never_overwritten(tmp_path):
     assert kept.read_text() == "{}"
 
 
+def _earlier(doc: dict, schema: str, version: str) -> dict:
+    """A stored version as an earlier schema wrote it: without the fields that came after it."""
+    old = json.loads(json.dumps(doc))
+    old.update(schema=schema, schema_version=version)
+    for r in old["module_results"]:
+        r.pop("quality_check", None)                    # 0.6.0 (Д-64)
+        if schema == "dental-case/0.4":
+            r.pop("module_notices", None)               # 0.5.0 (Д-48)
+    if schema == "dental-case/0.4":
+        old.pop("views", None)
+        old.pop("review", None)
+    return old
+
+
+@pytest.mark.parametrize("schema, version", [("dental-case/0.4", "0.4.0"), ("dental-case/0.5", "0.5.0")])
+def test_a_stored_version_of_an_earlier_schema_is_kept_as_it_is_and_named(tmp_path, schema, version):
+    """Д-59, Д-64: a case made with an earlier code is made again with this one; its last version stays, unread but
+    for its case and version number, under versions/, and the new version names it."""
+    first = _make(tmp_path)
+    old = _earlier(first, schema, version)
+    (tmp_path / "case.json").write_bytes(case.canonical_bytes(old))
+    m = json.loads((tmp_path / "manifest.json").read_text())
+    second = build.write(tmp_path, build.build(m, tmp_path))
+    digest = case.case_sha256(old)
+    assert second["case_version"] == old["case_version"] + 1 and second["previous_version_sha256"] == digest
+    assert second["schema"] == "dental-case/0.6" and second["schema_version"] == "0.6.0"
+    kept = tmp_path / "versions" / f"{digest}.json"
+    assert hashlib.sha256(kept.read_bytes()).hexdigest() == digest and json.loads(kept.read_text()) == old
+    assert case.load(tmp_path / "case.json")["case_version"] == second["case_version"]
+
+
+def test_a_stored_version_this_code_cannot_read_is_refused_never_overwritten(tmp_path):
+    first = _make(tmp_path)
+    m = json.loads((tmp_path / "manifest.json").read_text())
+    unknown = dict(first, schema="dental-case/0.3")                        # an older schema than the kept ones
+    broken = _earlier(first, "dental-case/0.6", "0.6.0")                   # this schema, a field missing
+    nameless = dict(_earlier(first, "dental-case/0.5", "0.5.0"), case_version=None)
+    for bad in (unknown, broken, nameless):
+        (tmp_path / "case.json").write_bytes(case.canonical_bytes(bad))
+        with pytest.raises(case.CaseError):
+            build.write(tmp_path, build.build(m, tmp_path))
+        assert json.loads((tmp_path / "case.json").read_text()) == bad
+        assert not (tmp_path / "versions").exists()
+
+
 def test_another_case_in_the_folder_is_refused(tmp_path):
     _make(tmp_path)
     m = json.loads((tmp_path / "manifest.json").read_text())

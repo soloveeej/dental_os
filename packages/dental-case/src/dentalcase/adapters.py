@@ -9,9 +9,16 @@ carried as the module's own codes, verbatim (`field=value`). The only translatio
 (`whole_result_blocked`): dental-ct's own fail-safe `is_blocked()` (analysis/pipeline.py), dental-seg's deferred
 labelling, dental-ceph's contradicted profile side, dental-tmj-mri's non-diagnostic study.
 
+The module's own words about its result as a whole travel with it verbatim as `module_notices` (decisions Д-48,
+Д-63): its disclaimer or intended use, what it did not assess or limited, the rules it switched off, its warnings and
+the reasons it asks for a review - never its findings, measurements, norms or method descriptions. `quality_check`
+says how the module checked its input's quality (Д-64, brief 4.2): by its own rules, from the headers only, not at all
+(«якість не перевірялась»), or not applicable (a file derived from another result).
+
 Privacy (repository rule 4): an identifier a module writes reaches the case document only if it has the form of a
 pseudonym (no date, no run of five digits, no space or non-ASCII letter); otherwise the file is refused
-(`identifier_suspect`) and the value is not repeated. Every code is screened the same way.
+(`identifier_suspect`) and the value is not repeated. Every code is screened the same way, and so is every line of
+the module's words: a line with a date or a run of five digits is `redacted`.
 """
 from __future__ import annotations
 
@@ -34,7 +41,8 @@ from . import frames as FR
 MODULES = ("dental-seg", "dental-ct", "dental-ceph", "dental-tmj-mri", "dental-photo")
 RESULT_FIELDS = ("kind", "format", "format_version", "module_version", "subject", "synthetic",
                  "source_review_status", "review", "mode", "refusal", "whole_result_blocked", "module_blocks",
-                 "module_contradictions", "contents", "laterality", "module_dates", "observations", "module_notices")
+                 "module_contradictions", "contents", "laterality", "module_dates", "observations", "module_notices",
+                 "quality_check")
 TMJ_NOTICES = ("disclaimer", "out_of_scope_notice", "laterality_notice")   # dental-tmj-mri's own words (Д-48)
 SEG_DRAFT = "2.0.0-draft.5"      # the module's current draft only: an earlier draft is refused (re-run dental-seg)
 
@@ -99,6 +107,31 @@ def suspect(text: str) -> bool:
     """A calendar date or a run of five or more digits (a card number), outside a UUID or a sha256."""
     t = _HASHLIKE.sub("h", text)
     return bool(_DATE.search(t) or _DIGITS.search(t))
+
+
+NOTICE_LINE_MAX = 2000          # the case schema's bound of a notice line
+
+
+def notice_lines(texts) -> list[str]:
+    """A module's sentences as the lines of a notice: each a non-empty string, kept as written but for its outer
+    spaces; a line with a date or a run of five digits is `redacted` (as a code's value is); a longer line is cut."""
+    out = []
+    for t in texts:
+        if not isinstance(t, str) or not t.strip():
+            continue
+        t = t.strip()
+        if suspect(t):
+            t = "redacted"
+        elif len(t) > NOTICE_LINE_MAX:
+            t = t[:NOTICE_LINE_MAX - 1] + "…"
+        out.append(t)
+    return out
+
+
+def _notice(source: str, uk=(), en=()) -> list[dict]:
+    """One notice of the result's field `source` (Д-63), or none when it holds no line."""
+    uk, en = notice_lines(uk), notice_lines(en)
+    return [{"source": f"result:{source}", "uk": uk, "en": en}] if uk or en else []
 
 
 def _ascii(text: str) -> str:
@@ -296,7 +329,11 @@ def _seg(doc: dict) -> _Out:
         if bad:
             raise Refused("schema_invalid", code("frames.from_canonical", ",".join(bad)))
     o.set("observations", obs)
-    o.set("module_notices", [])          # its result carries no sentence of its own (Д-48)
+    # its words (Д-63): the reason of each quality flag, after the flag's code (dentalseg: English)
+    o.set("module_notices", _notice("quality", en=[f"{f['code']}: {f['reason']}" for f in flags
+                                                   if isinstance(f.get("reason"), str) and f["reason"].strip()]))
+    # its own rules on the scan (Д-64): `quality` - the scan's confidence, the bad-scan definition, repairs, flags
+    o.set("quality_check", "own_rules")
     return o
 
 
@@ -492,7 +529,18 @@ def _ct(doc: dict) -> _Out:
     elif fmt == "planner_export.v1" and doc.get("teeth") is not None:
         planner_geometry(doc)           # a point that is not three numbers refuses the file
     o.set("observations", obs)
-    o.set("module_notices", [])          # the sections of its report come with the report (build.py, Д-48)
+    # its words (Д-63): the research-use notice it writes in research mode (provenance.py: RUO) and the scan-frame
+    # file's note; the sections of its report come with the report (build.py, Д-48)
+    o.set("module_notices", _notice("research_use_only", en=[doc.get("research_use_only")])
+          + (_notice("note", en=[doc.get("note")]) if spec["kind"] == "cbct_planner_scan_frame" else []))
+    # its quality checks (Д-64): the analysis says which it did not run (`qa.status`, `qa.checks_not_run`; at
+    # 0.2.0.dev11 none, image quality among them - brief 4.2); a fusion or planner file is derived from an analysis
+    if fmt == "ct_analysis.v0.2":
+        qa = doc["qa"]
+        not_run = qa.get("status") == "not_run" or "image_quality" in (qa.get("checks_not_run") or [])
+        o.set("quality_check", "not_checked" if not_run else "own_rules")
+    else:
+        o.set("quality_check", "not_applicable")
     return o
 
 
@@ -544,7 +592,18 @@ def _ceph(doc: dict) -> _Out:
     o.set("module_dates", [])           # the cephalogram's day is in the anonymiser's manifest_ceph.csv
     # its reference system of the mid-sagittal plane (tests/test_ceph_reference_3d_contract.py): a named system
     o.set("observations", {"reference_3d": True} if isinstance(doc.get("reference_3d"), dict) else {})
-    o.set("module_notices", [])          # its result carries no sentence of its own (Д-48)
+    # its words (Д-63; Ukrainian only): its disclaimer, its messages on this measurement (scale, aspect, partial
+    # analysis, what is hidden), each interpretation rule it switched off (measure._interpretation) and the note on
+    # its planner limits (measure._planner_limits)
+    rules = (doc.get("interpretation") or {}).get("rules") or {}
+    off = [f"{name}: {r['note_uk']}" for name, r in rules.items()
+           if isinstance(r, dict) and isinstance(r.get("note_uk"), str) and r["note_uk"].strip()]
+    o.set("module_notices", _notice("disclaimer_uk", uk=[doc["disclaimer_uk"]])
+          + _notice("messages_uk", uk=doc["messages_uk"]) + _notice("interpretation", uk=off)
+          + _notice("planner_limits", uk=[(doc.get("planner_limits") or {}).get("note_uk")]))
+    # no quality rule of its own (Д-64): at 0.11.0.dev30 its checks are the landmarks' geometry (gnathion, gonion,
+    # line directions, the profile side), its `image` block the image's size, acquisition and metadata
+    o.set("quality_check", "not_checked")
     return o
 
 
@@ -582,6 +641,7 @@ def _tmj(doc: dict) -> _Out:
             blocks.append(code("study.quality.status", q))
             blocks += [code("study.quality.reasons", r) for r in (st.get("quality") or {}).get("reasons", [])]
         blocks += [code("study.ood_flags", f) for f in st.get("ood_flags") or []]
+        blocks += [code("study.limitations", r) for r in st.get("limitations") or []]     # its section 4.14
         if st.get("pediatric_mode") != "no":
             blocks.append(code("study.pediatric_mode", st.get("pediatric_mode")))
         if doc["red_flags_assessed"] is not True:
@@ -625,9 +685,15 @@ def _tmj(doc: dict) -> _Out:
                          "side_confirmed": bool(sides) and all(c is True for _, c in sides)})
     o.set("module_dates", [])           # the MRI module writes no day from the anchor (request ЗК-09)
     o.set("observations", {})
-    # its own words (Д-48): the findings carry them (constants of its schema), the flags carry none
-    o.set("module_notices", [{"source": f"result:{k}", "uk": [doc[k]["uk"]], "en": [doc[k]["en"]]}
-                             for k in TMJ_NOTICES] if kind == "tmj_findings" else [])
+    # its own words (Д-48, Д-63): the intended use (English, both documents), and the findings' three notices
+    # (constants of its schema, uk and en)
+    notices = _notice("intended_use", en=[doc.get("intended_use")])
+    if kind == "tmj_findings":
+        notices += [n for k in TMJ_NOTICES for n in _notice(k, uk=[doc[k]["uk"]], en=[doc[k]["en"]])]
+    o.set("module_notices", notices)
+    # its quality (Д-64, brief 4.2): the study's status from the series headers (tmjmri ingest/inventory.py,
+    # _study_summary: the series each joint needs); the flags are derived from the findings
+    o.set("quality_check", "headers_only" if kind == "tmj_findings" else "not_applicable")
     return o
 
 
@@ -656,6 +722,10 @@ def _photo(doc: dict) -> _Out:
     views = []
     for i in doc.get("images", []):
         v = i.get("view_type")
+        q = i.get("quality") or {}
+        if q.get("grade") not in (None, "good"):
+            blocks.append(code(f"images.{v}.quality.grade", q.get("grade")))
+        blocks += [code(f"images.{v}.quality.{x.get('severity')}", x.get("code")) for x in q.get("issues") or []]
         if i.get("status") != "analyzed":
             blocks.append(code(f"images.{v}.status", i.get("status")))
         elif i.get("view_source") != "doctor":
@@ -687,7 +757,19 @@ def _photo(doc: dict) -> _Out:
             dates.append({"where": f"image:{n}", "days_from_anchor": i["days_from_anchor"]})
     o.set("module_dates", dates)
     o.set("observations", {})
-    o.set("module_notices", [])          # its result carries no sentence of its own (Д-48)
+    # its words (Д-63): its warnings, its contradictions and the reasons it asks for a review, in the language it
+    # wrote them (`summary.language`, pipeline/run.py); without a summary the language is not known and the words
+    # stay out (their codes are in module_blocks and module_contradictions)
+    lang = (doc.get("summary") or {}).get("language")
+    notices = []
+    if lang in ("uk", "en"):
+        for source, texts in (("warnings", [w.get("text") for w in doc.get("warnings", [])]),
+                              ("contradictions", [c.get("text") for c in doc.get("contradictions", [])]),
+                              ("needs_review", [r.get("text") for r in (doc.get("needs_review") or {}).get("reasons", [])])):
+            notices += _notice(source, **{lang: texts})
+    o.set("module_notices", notices)
+    # its own quality rules on each photo (Д-64): `images[].quality` (analyzers/qc, config/qc_rules.yaml)
+    o.set("quality_check", "own_rules")
     return o
 
 

@@ -14,8 +14,8 @@ from __future__ import annotations
 # 0.5.0 (phase 3): the files for display (`views`: dental-ct's reports and surfaces, Д-47), the modules' own words with
 # their results (`module_notices`, Д-48), the clinician's decisions of the platform's review layer (`review`, Д-50): a
 # pair's identity and side may be `confirmed_by_clinician`, a result `rejected_by_clinician`.
-SCHEMA = "dental-case/0.5"
-SCHEMA_VERSION = "0.5.0"
+SCHEMA = "dental-case/0.6"
+SCHEMA_VERSION = "0.6.0"
 
 # The six modalities of brief section 4.1 that a module (or, for the face scan, a planned package) analyses.
 MODALITIES = ("intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan")
@@ -121,10 +121,13 @@ PROFILES = ("personal_research", "product")
 
 # Phase 3: the files for display (decision Д-47) and the platform's review layer (review.py; Д-50).
 VIEW_ROLES = ("report", "surface")
+VIEW_PROBLEMS = ("structure", "header", "size", "not_text", "not_html", "active_content")    # views.py (Д-58)
 DECISION_KINDS = ("pair_identity", "pair_side", "result_use")
 DECISION_ANSWERS = ("same_patient", "another_patient", "mirrored_file", "anatomy_changed", "side_agrees",
                     "side_disagrees", "not_used", "revoked")
 DECISION_STATES = ("applied", "stale", "not_applicable")
+# How a module checked its input's quality (decision Д-64, brief 4.2; adapters.py).
+QUALITY_CHECKS = ("own_rules", "headers_only", "not_checked", "not_applicable")
 
 # The orchestrator (phase 1b; brief, section 9). The first six states are the brief's own list («у черзі,
 # виконується, готово, чекає лікаря, відмова модуля, збій»); `blocked` is a step the platform does not run by a rule
@@ -164,7 +167,8 @@ GLOSSARY_PREFIX = {
     "TOOTH_REASONS": "tooth_reason_", "TOOTH_MARKS": "tooth_mark_", "LINK_REASONS": "link_reason_",
     "LINK_SIDES": "link_side_", "FRAME_KINDS": "frame_kind_", "FRAME_STATES": "frame_state_",
     "NAMED_SYSTEMS": "system_", "VIEW_ROLES": "view_", "DECISION_KINDS": "decision_",
-    "DECISION_ANSWERS": "answer_", "DECISION_STATES": "decision_state_",
+    "DECISION_ANSWERS": "answer_", "DECISION_STATES": "decision_state_", "QUALITY_CHECKS": "quality_",
+    "VIEW_PROBLEMS": "view_problem_",
 }
 
 # Kinds of module result the adapters accept (one per accepted format).
