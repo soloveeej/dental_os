@@ -13,7 +13,7 @@ import {
 // answer_<answer>, decision_<kind>, decision_state_<state>, review_<display status>, validation_<state>,
 // rejection_<code>, level_<level>, link_reason_<reason>, identity_<state>, side_<state>, link_side_<state>,
 // mark_<mark>, check_<check>, check_state_<state>, tooth_state_<state>, topic_<topic>, withholds_<what>,
-// scene_<code>, error_<code>, view_<role>.
+// scene_<code>, error_<code>, view_<role>, view_problem_<problem>, quality_<how the module checked its input>.
 const LAYER_STYLE = {
   teeth: { color: 0xf1ead8, opacity: 1.0, metalness: 0.0, roughness: 0.55 },
   bone: { color: 0xd8d2c4, opacity: 0.5, metalness: 0.0, roughness: 0.8 },
@@ -213,18 +213,34 @@ function resultTags(r) {
     if (v && v.state === "not_validated") out.push(tag(t("not_validated_notice"), "warn"));
     if (r.mode === "research") out.push(tag(t("research_mode"), "warn"));
     if (r.whole_result_blocked) out.push(tag(t("module_blocked"), "stop"));
+    // how the module checked its input's quality (brief 4.2, Д-64): never «в нормі»
+    if (r.quality_check && r.quality_check !== "not_applicable") {
+      out.push(tag(t("quality_" + r.quality_check), r.quality_check === "own_rules" ? "" : "warn"));
+    }
   }
   return out;
 }
 
-function notices(r) {
+// The module's words in the page's language where it wrote them in it, else in the language it wrote them in. A notice
+// already on the screen for the same study (a fusion's report holds its analysis's sections) is not repeated.
+function notices(r, shown) {
   const out = [];
   for (const n of r.module_notices || []) {
-    const lines = n[state.lang] && n[state.lang].length ? n[state.lang] : n.uk;
+    const lines = n[state.lang] && n[state.lang].length ? n[state.lang] : (n.uk.length ? n.uk : n.en);
+    const key = JSON.stringify([r.study_key, n.source, lines]);
+    if (shown && shown.has(key)) continue;
+    if (shown) shown.add(key);
     out.push(el("div", { class: "notice" }, el("span", { class: "muted" }, code(n.source), " "),
       lines.map((l) => el("div", { text: l }))));
   }
   return out;
+}
+
+// A file for display the platform did not take is named with its problem (Д-58): no file disappears silently.
+function viewsNotTaken(resultId) {
+  return state.doc.views.filter((v) => v.result_id === resultId && !v.accepted)
+    .map((v) => el("div", {}, tag(t("view_" + v.role), "stop"), v.structure ? tag(v.structure) : null,
+      tag(t("view_problem_" + v.problem), "stop")));
 }
 
 function reportButtons(resultId) {
@@ -240,10 +256,12 @@ function renderCaveats() {
   box.replaceChildren();
   const sc = state.scene;
   const drawn = sc.result_id ? state.doc.module_results.find((x) => x.result_id === sc.result_id) : null;
+  const shown = new Set();
   if (drawn) {
     box.append(el("h3", {}, `${drawn.module} ${drawn.module_version || ""} · ${drawn.study_key}`),
       el("div", {}, resultTags(drawn)), el("div", { class: "notice", text: t("automated_result_notice") }),
-      el("div", {}, notices(drawn)), el("div", {}, reportButtons(drawn.result_id)),
+      el("div", {}, notices(drawn, shown)), el("div", {}, reportButtons(drawn.result_id)),
+      el("div", {}, viewsNotTaken(drawn.result_id)),
       el("h3", { text: t("viewer_codes") }),
       el("div", { class: "codes" }, (drawn.module_blocks || []).map((c) => el("div", {}, code(c)))));
   } else {
@@ -251,11 +269,11 @@ function renderCaveats() {
   }
   for (const r of state.doc.module_results) {
     if (!r.accepted || (drawn && r.result_id === drawn.result_id)) continue;
-    const own = !["cbct_fusion", "cbct_planner_lps", "cbct_planner_scan_frame"].includes(r.kind);
     box.append(el("div", { class: "item", "data-result": r.result_id },
       el("header", {}, el("strong", { text: `${r.module} ${r.module_version || ""}` }), tag(r.study_key),
         r.kind ? tag(r.kind) : null),
-      el("div", {}, resultTags(r)), own ? el("div", {}, notices(r)) : null, el("div", {}, reportButtons(r.result_id))));
+      el("div", {}, resultTags(r)), el("div", {}, notices(r, shown)), el("div", {}, reportButtons(r.result_id)),
+      el("div", {}, viewsNotTaken(r.result_id))));
   }
 }
 
@@ -407,7 +425,8 @@ function renderResults() {
   for (const r of state.doc.module_results) {
     pane.append(el("div", { class: "item" }, el("header", {}, el("strong", { text: `${r.result_id} · ${r.module}` }),
       tag(r.study_key), r.kind ? tag(r.kind) : null), el("div", {}, resultTags(r)), notices(r),
-    el("div", { class: "codes" }, (r.module_blocks || []).map((c) => code(c + " "))), reportButtons(r.result_id)));
+    el("div", { class: "codes" }, (r.module_blocks || []).map((c) => code(c + " "))), reportButtons(r.result_id),
+    viewsNotTaken(r.result_id)));
   }
 }
 

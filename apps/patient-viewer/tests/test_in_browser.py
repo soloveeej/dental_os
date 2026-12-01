@@ -42,6 +42,17 @@ def _word(term: str) -> str:
     return next(t["uk"] for t in capabilities.glossary()["terms"] if t["id"] == term)
 
 
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _all_words_shown(doc: dict, caveats: str) -> list[str]:
+    """The lines of every accepted result's own words (Д-48, Д-63) that are not on the screen: none may be."""
+    shown = _flat(caveats)
+    return [line for r in doc["module_results"] if r["accepted"] for n in r["module_notices"]
+            for line in (n["uk"] or n["en"]) if _flat(line) not in shown]
+
+
 def _check(url: str, out: Path, *flags: str) -> dict:
     args = [PY, str(CHECK), url, str(out), *flags] + (["--chrome", CHROME] if CHROME else [])
     r = subprocess.run(args, capture_output=True, text=True, timeout=900)
@@ -99,6 +110,14 @@ def test_the_viewer_draws_the_scene_shows_the_caveats_and_takes_one_decision(dem
     outside = next(n for n in mri["module_notices"] if n["source"] == "result:out_of_scope_notice")
     assert outside["uk"][0] in report["caveats"]
     assert _word("not_validated_notice") in report["caveats"]
+    # every module's words about its result on the screen (Д-63): dental-ct's research use, dental-ceph's disclaimer
+    # and messages, the MRI's intended use, a scan's quality flags; and how each module checked its input (Д-64)
+    kinds = {r["kind"] for r in doc["module_results"] if r["accepted"]}
+    assert {"cbct_analysis", "ceph_analysis", "tmj_findings", "scan_segmentation"} <= kinds
+    assert _all_words_shown(doc, report["caveats"]) == []
+    assert "Research use only" in report["caveats"]
+    for how in ("quality_not_checked", "quality_headers_only", "quality_own_rules"):
+        assert _word(how) in report["caveats"], how
     assert _word("mark_canal_on_slices_only") in report["marks"]
     for n in sc["not_drawn"]:
         assert n["study_key"] in report["not_drawn"]
@@ -128,4 +147,6 @@ def test_without_3d_data_the_page_shows_the_schema(tmp_path):
         served.close()
     assert report["schema_caption"] == _word("viewer_schema")
     assert "Поза межами оцінки модуля" in report["caveats"]        # the MRI's own words, on the screen
+    assert _all_words_shown(case.load(case_dir / "case.json"), report["caveats"]) == []
+    assert _word("quality_headers_only") in report["caveats"] and _word("quality_own_rules") in report["caveats"]
     assert report["drawn"] == 0 and report["canvas_hidden"] is True and report["errors"] == []

@@ -97,7 +97,7 @@ def test_every_word_of_the_page_is_in_the_glossary():
         "mark_": ("canal_on_slices_only", "tmj") + vocab.REGISTRATION_MARKS,
         "scene_": ("not_the_layer_of_the_day", "no_dated_study_on_or_before_the_day", "studies_on_the_same_day",
                    "no_cbct_layer", "no_analysis_to_draw", "no_surface_written"),
-        "view_": vocab.VIEW_ROLES,
+        "view_": vocab.VIEW_ROLES, "view_problem_": vocab.VIEW_PROBLEMS, "quality_": vocab.QUALITY_CHECKS,
     }
     missing = [p + v for p, values in families.items() for v in values if p + v not in terms]
     assert missing == []
