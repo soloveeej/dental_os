@@ -14,24 +14,15 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   manifest (`manifest.py`), the orchestrator (`orchestrate.py`), the locks (`locks.py`); the independent review
   (12 findings, 1 critical), its fixes, the re-check (10 new minor findings) and their fixes, among them case
   document 0.2.0 (the dentition stage per study).
-- **Phase 2** (one coordinate system; the brief, section 12): design written 25.11 and revised 30.11
-  (`docs/phase2.md`); П-16…П-18 accepted and every [PARAM] left unset under the user's standing instruction of 30.11
-  (`docs/decisions.md`: gates close on their criteria, the independent review and its re-check). Done: step 1 (rigid
-  transforms, the graph, the axis conventions, the parameter file), step 2 (the mandible state and the day of each
-  study declared; case document 0.3.0; the photo's own days compared with the declaration), steps 3 and 4
-  (`registration.py`, case document 0.4.0, the orchestrator's fusion step per scan visit,
-  `scripts/make_phantom_scans.py` and the tests with the real dental-ct; decisions Д-1…Д-8, request ЗК-19), step 5
-  (the page), the independent review (01.12, 30.11 in UTC: 4 critical, 8 major, 12 minor findings, 21 of 25
-  mutations surviving) and its fixes (decisions Д-9…Д-20; every mutation a breakage now), the re-check of the fixes
-  (01.12: 4 major and 8 minor new findings) and the variants of the brief's section 11 not yet planted (a small field
-  of view, a tooth moved between the studies), all fixed (decisions Д-21…Д-30; 157 breakages), the second re-check
-  (01.12: 1 major and 6 minor findings, 2 of its 9 mutations caught) and its fixes (decisions Д-31…Д-33: without its
-  crown fit assessed the identity is not either; a registration's numbers withheld everywhere; «жоден зуб не
-  суміщено»), the check of those fixes (01.12: no critical or major, 7 minor findings and 4 nits, 5 of its 12
-  mutations caught) and its fixes (decisions Д-34…Д-40), and its re-check (01.12: no critical or major, 2 minor
-  problems, 1 minor gap of the tests, 4 nits) and their fixes (decisions Д-41…Д-44), and a targeted re-check of
-  those (01.12: no critical or major, a nit and a gap of the tests) and its fixes (decision Д-45; 190 breakages).
-  Next: glossary 0.4.0 approved, the final runs on a copy of the final commit, and the gate record.
+- **Phase 2** (one coordinate system; the brief, section 12): closed 01.12.2026 under the user's standing
+  instruction of 30.11 (`docs/decisions.md`: a gate closes on its criteria, the independent review and its
+  re-checks) — `docs/gates/phase-2.md`; design and "as built" in `docs/phase2.md`; decisions Д-1…Д-45. Done: rigid
+  transforms, the graph, the axis conventions and the parameter file (every bound unset); the mandible state and the
+  day of each study declared; the registration of dental-ct's fusions (case document 0.4.0; the orchestrator's
+  fusion step per scan visit; the tests with the real dental-ct on its own phantoms); the page; the independent
+  review (4 critical, 8 major, 12 minor findings) and five rounds of re-checks by separate agents, the last two with
+  no critical or major finding, everything fixed and held by a test and a breakage (190 of phase 2); glossary 0.4.0
+  approved (276 terms). With the shipped parameters nothing is merged: every pair waits for the clinician (Д-31).
 
 ## What exists
 
@@ -46,8 +37,12 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   age per study), the orchestrator (dental-ct `confirm-age` and `analyze --mode research` on phantom studies only,
   dental-ceph `measure`, dental-seg `predict --dentition` with a registered model; explicit states; idempotent;
   every CBCT of a case with a sign of a clinic study stopped), the page with the steps and their states.
+- Phase 2: `frames.py`, `conventions.py`, `params.py` with `params.yaml`, `registration.py` (observations, checks,
+  side, identity, levels, links, the tooth map, the registrations' contradictions, the layers on a day), the
+  orchestrator's fusion step, the page's part for them; `scripts/make_phantom_scans.py` (dental-ct's own phantoms and
+  scans of them with dental-seg's own documents).
 - `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
-- Tests: see the latest gate record (`docs/gates/phase-1b.md`, "Commands and results").
+- Tests: see the latest gate record (`docs/gates/phase-2.md`, "Commands and results").
 
 ## Open questions (all for the user)
 
@@ -55,19 +50,24 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   acceptable; the MetiSmile export formats the clinic uses. Р-10: Mac model and year, memory, acceptable time per
   case. Р-13: whether «Цифровий пацієнт» is the final product name.
 - Approval to read primary sources with WebFetch (literature of step 0b was checked from abstracts only).
-- Contract change requests to the modules: ЗК-01…ЗК-17 (`docs/phase0/step0a-report.md`, section 3;
-  `docs/decisions.md` for ЗК-17). None is sent yet: they go to the modules' own chats (Р-8).
+- The numbers [PARAM] of phase 2 (`src/dentalcase/params.yaml`): none is set (no source, brief rule 4); until the
+  clinician's confirmations of phase 3 or a set bound, nothing is merged.
+- Contract change requests to the modules: ЗК-01…ЗК-20 (`docs/phase0/step0a-report.md`, section 3;
+  `docs/decisions.md` for ЗК-17…ЗК-20). None is sent yet: they go to the modules' own chats (Р-8).
 
 ## Next step
 
-Phase 2, the gate (6 of `docs/phase2.md`, "Order of work"): the final runs on a copy of the final commit, then
-`docs/gates/phase-2.md` (the criteria, the planted faults, the measured numbers, the
-breakages "N of N", the review and the re-check), glossary 0.4.0 approved under the instruction of 30.11. Still open
-with the module chats: ЗК-01…ЗК-19, none sent (ЗК-18: a dental-ct command that checks a phantom record without
-analysing the volume; ЗК-19: an STL scan's document as dental-ct can read it). dental-seg needs model weights to run
-`predict` (none are in git): its step is `blocked: no_registered_model` until the user's registered weights are
-there. The phase 2 tests run the real dental-ct: `DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases
-between runs (the deliberate breakages need it).
+Phase 3, «the avatar and the clinician's review» (the brief, section 12; its gate criteria in `docs/gates/README.md`):
+a local `dentalcase serve` on 127.0.0.1, the layers in 3D (three.js vendored, no network), linked 2D views, the
+evidence, the confirmation queue - among its items the identity and the side of each pair, without which phase 2
+merges nothing - a review layer with a hash-chained log, the glossary uk/en. Still open with the module chats:
+ЗК-01…ЗК-20, none sent (ЗК-18: a dental-ct command that checks a phantom record without analysing the volume; ЗК-19:
+an STL scan's document as dental-ct can read it; ЗК-20: tell a tooth missing from one out of a partial field of
+view). dental-seg needs model weights to run `predict` (none are in git): its step is `blocked: no_registered_model`
+until the user's registered weights are there. The phase 2 tests run the real dental-ct:
+`DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases between runs (the deliberate breakages need it;
+a folder made by another `make_phantom_scans.py` is refused). Run the breakages in a copy of the tree, never in the
+working tree, and stop them only with Ctrl-C (SIGINT).
 
 ## Session log
 
@@ -125,3 +125,8 @@ between runs (the deliberate breakages need it).
   breakages (commit `case:`).
 - 2026-12-01: phase 2, the targeted re-check of Д-41…Д-44 (a nit, a gap of the tests) and its fixes (Д-45: the side
   contradiction of a registered jaw; tests and 3 breakages for the paths no test held) (commit `case:`).
+- 2026-12-01: phase 2 gate: glossary 0.4.0 approved (commit `case:` 463217d); the final run on it found one breakage
+  no test held any more, a test added (commit `case:` 54501b7); every run again on that commit, in fresh copies: the
+  package suite 442 passed (every combination with it), the repository tests 80 passed and 2 skipped in the copy and
+  82 passed in the working tree, the breakages of phase 2 190 of 190, of 1a 12 of 12, of 1b 51 of 51; the gate record
+  `docs/gates/phase-2.md` (commit `case:`). Phase 2 closed.

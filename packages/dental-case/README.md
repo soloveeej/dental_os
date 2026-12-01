@@ -11,8 +11,9 @@ The platform brings the outputs of the analysis modules of this repository — `
 `dental-ceph`, `dental-tmj-mri`, `dental-photo` and, later, the face scan package `dental-face` — into one
 versioned JSON document per case. The document refers to each module output by its file and sha256, never
 rewrites it, and says for every output the platform can show either where it comes from or why it is not
-assessed. Later phases add one coordinate system, the 3D avatar, the review queue, specialty lenses and the
-target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12).
+assessed. Phase 2 placed the case in one coordinate system (`docs/phase2.md`: dental-ct's fusions of the scans with
+the CBCT, their checks, the links and their levels, the tooth map); later phases add the 3D avatar, the review
+queue, specialty lenses and the target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12).
 
 ## Where things are
 
@@ -93,7 +94,7 @@ uv run python packages/dental-case/scripts/make_module_fixtures.py      # remake
 python3 packages/dental-case/scripts/make_inherited_hazards.py .         # remake docs/hazards-inherited.csv
 python3 -I packages/dental-case/scripts/breakages_phase1a.py .           # deliberate breakages, all must be caught
 python3 -I packages/dental-case/scripts/breakages_phase1b.py .           # the same for phase 1b (~40 minutes)
-python3 -I packages/dental-case/scripts/breakages_phase2.py .            # the same for phase 2 (~1.5 hours)
+python3 -I packages/dental-case/scripts/breakages_phase2.py .            # the same for phase 2 (~1.5 hours; in a copy)
 ```
 
 The fixture script runs the modules' own commands; its `dental-photo` part needs that package's environment
