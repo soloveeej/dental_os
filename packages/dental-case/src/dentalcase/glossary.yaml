@@ -150,6 +150,7 @@ terms:
   - {id: code_clinical_input_age_at_study, uk: "вік від лікаря", en: "age from the clinician", meaning: "Platform code", src: approved}
   - {id: code_scan_segmentation, uk: "сегментація скану", en: "scan segmentation", meaning: "Platform code", src: approved}
   - {id: rejection_renumbered_from_scan, uk: "номери КПКТ узято зі скану", en: "the CBCT numbers were taken from the scan", meaning: "Why a dental-ct file was not accepted: --renumber-from-scan stays off (brief 5.3)", src: approved}
+  - {id: rejection_run_failed, uk: "запуск, що записав файл, не вдався", en: "the run that wrote the file failed", meaning: "Why a module file was not accepted: the orchestrator found its run failed (a fusion run whose other file was refused); kept in sight, not taken", src: proposed}
   # --- proposed 2026-11-25 (phase 1b): the page and the intake report
   - {id: page_case, uk: "Кейс", en: "Case", meaning: "Heading of the page", src: approved}
   - {id: page_studies, uk: "Дослідження", en: "Studies", meaning: "Section of the page", src: approved}
@@ -217,7 +218,7 @@ terms:
   - {id: check_mirror_excluded, uk: "дзеркальна копія сідає гірше за скан", en: "the mirrored copy fits worse than the scan", meaning: "A check of a scan-CBCT registration: dental-ct's mirror check, with no sign of mirroring from dental-seg or dental-ct (brief 5.4); never a verified side", src: proposed}
   - {id: check_cbct_side, uk: "бік КПКТ підтверджено її модулем", en: "the CBCT's side confirmed by its module", meaning: "A check of a scan-CBCT registration", src: proposed}
   - {id: check_residual, uk: "посадка коронок у межах", en: "crown fit within bounds", meaning: "A check of a scan-CBCT registration: dental-ct's crown fit against the parameters", src: proposed}
-  - {id: check_identity, uk: "розбіжностей між зубами двох досліджень не знайдено", en: "no difference between the teeth of the two studies found", meaning: "A check of a scan-CBCT registration (docs/phase2.md, section 6): the teeth each study holds and dental-ct's numbering, the numbers dental-ct withholds apart", src: proposed}
+  - {id: check_identity, uk: "розбіжностей між зубами двох досліджень не знайдено", en: "no difference between the teeth of the two studies found", meaning: "A check of a scan-CBCT registration (docs/phase2.md, section 6): the teeth each study holds and dental-ct's numbering, the numbers dental-ct withholds and the teeth it cannot see apart", src: proposed}
   - {id: check_arithmetic, uk: "обчислення платформи збігаються з числами модуля", en: "the platform's arithmetic agrees with the module's numbers", meaning: "A check of a scan-CBCT registration: round trips and points within the modules' rounding", src: proposed}
   - {id: check_time, uk: "час між дослідженнями в межах", en: "the time between the studies within bounds", meaning: "A check of a scan-CBCT registration: both studies dated, no date withheld, their gap within scan_cbct_max_gap_days (section 8)", src: proposed}
   - {id: check_state_passed, uk: "пройдено", en: "passed", meaning: "State of a check", src: proposed}
@@ -226,9 +227,9 @@ terms:
   - {id: side_agrees, uk: "ознак дзеркалення не знайдено", en: "no sign of mirroring found", meaning: "Side outcome of a registration: the CBCT's side confirmed by its module and dental-ct's mirrored copy fitting worse than the scan; no verified side", src: proposed}
   - {id: side_laterality_conflict, uk: "суперечність боку", en: "laterality conflict", meaning: "Side outcome of a registration: blocks the merging (brief 5.4)", src: proposed}
   - {id: side_laterality_not_cross_checked, uk: "бік не перевірено перехресно", en: "side not cross-checked", meaning: "Side outcome of a registration: no arbiter whose side its own module confirms, or a mirror check that cannot tell; the merging waits for the clinician (brief 5.4)", src: proposed}
-  - {id: identity_consistent, uk: "пара узгоджена", en: "pair consistent", meaning: "Identity outcome of a registration", src: proposed}
+  - {id: identity_consistent, uk: "розбіжностей у зубах не знайдено", en: "no difference in the teeth found", meaning: "Identity outcome of a registration: the teeth both studies hold and dental-ct's numbering of them agree, the numbers dental-ct withholds and the teeth it cannot see apart; no proof of one patient", src: proposed}
   - {id: identity_pair_inconsistent, uk: "пара неузгоджена", en: "pair inconsistent", meaning: "Identity outcome of a registration: another patient, a partial or mirrored file, or a change of anatomy; the clinician names the cause", src: proposed}
-  - {id: identity_not_assessed, uk: "ідентичність не оцінено", en: "identity not assessed", meaning: "Identity outcome of a registration: what the comparison needs is not in the case, or a CBCT tooth below the occlusal plane is missing from the scan; for the clinician", src: proposed}
+  - {id: identity_not_assessed, uk: "ідентичність не оцінено", en: "identity not assessed", meaning: "Identity outcome of a registration: what the comparison needs is not in the case, a CBCT tooth below the occlusal plane is missing from the scan, or dental-ct does not assess the jaw's missing teeth (out of its field of view, too few teeth); for the clinician", src: proposed}
   - {id: tooth_state_placed, uk: "на своєму місці", en: "in place", meaning: "State of a tooth in a registration: drawn with its own transform", src: proposed}
   - {id: tooth_state_not_registered, uk: "не суміщено", en: "not registered", meaning: "State of a tooth in a registration: not drawn in place (brief 5.3)", src: proposed}
   - {id: tooth_reason_crown_fit, uk: "посадка коронки поза межею модуля", en: "crown fit beyond the module's bound", meaning: "Why a tooth is not registered: dental-ct flags its crown fit", src: proposed}
@@ -286,6 +287,9 @@ terms:
   - {id: page_placed_as_in, uk: "щелепи стоять, як у дослідженні", en: "the jaws stand as in the study", meaning: "The placement of the scans in a CBCT's frame names that study's mandible state (brief 5.3)", src: proposed}
   - {id: page_moved_mm, uk: "зсув, мм", en: "shift, mm", meaning: "dental-ct's move of a tooth between the studies, at its crown centre", src: proposed}
   - {id: page_rotated_deg, uk: "поворот, °", en: "turn, °", meaning: "dental-ct's turn of a tooth between the studies", src: proposed}
+  - {id: page_crown_fit, uk: "залишок посадки коронок, мм", en: "crown fit residual, mm", meaning: "dental-ct's fit of the scan's crowns on the CBCT's teeth after the jaw's registration (brief 5.3)", src: proposed}
+  - {id: page_median, uk: "медіана", en: "median", meaning: "The middle value of a set of numbers", src: proposed}
+  - {id: page_tooth_residuals, uk: "залишки по зубах, мм", en: "residuals per tooth, mm", meaning: "dental-ct's crown fit of each tooth after the jaw's registration, its median (brief 5.3: the residuals per tooth are seen by the clinician)", src: proposed}
   - {id: page_tied, uk: "кілька досліджень одного дня — жодне не обрано", en: "several studies of one day — none chosen", meaning: "A layer whose latest studies share a day (section 8)", src: proposed}
   - {id: layer_crowns_upper, uk: "коронки верхньої щелепи", en: "crowns of the upper jaw", meaning: "Layer of the avatar", src: proposed}
   - {id: layer_crowns_lower, uk: "коронки нижньої щелепи", en: "crowns of the lower jaw", meaning: "Layer of the avatar", src: proposed}

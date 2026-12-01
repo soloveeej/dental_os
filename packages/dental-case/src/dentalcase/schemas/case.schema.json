@@ -192,7 +192,8 @@
                     "module_not_in_profile",
                     "identifier_suspect",
                     "model_not_in_profile",
-                    "renumbered_from_scan"
+                    "renumbered_from_scan",
+                    "run_failed"
                   ]
                 },
                 "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}
@@ -324,6 +325,15 @@
                 "labels_sha256": {"$ref": "#/$defs/sha256"},
                 "teeth_below_plane": {"$ref": "#/$defs/fdi_list"},
                 "numbering_withheld": {"$ref": "#/$defs/fdi_list"},
+                "missing_not_assessed": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "upper": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/code"}},
+                    "lower": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/code"}}
+                  },
+                  "description": "the jaws whose missing teeth dental-ct does not assess, with its reasons (its inventory)"
+                },
                 "jaws": {"type": "array", "items": {"enum": ["upper", "lower"]}, "uniqueItems": true},
                 "occlusal_planes": {"type": "array", "items": {"enum": ["upper", "lower"]}},
                 "reference_3d": {"const": true}
@@ -659,6 +669,7 @@
             "handedness",
             "possibly_mirrored",
             "dental_seg_flag",
+            "seg_possibly_mirrored",
             "document",
             "scan_warnings",
             "scan_files_sha256",
@@ -693,6 +704,7 @@
             },
             "possibly_mirrored": {"type": "boolean"},
             "dental_seg_flag": {"type": "boolean"},
+            "seg_possibly_mirrored": {"type": "boolean", "description": "dental-seg's own sign of a mirrored scan on this jaw, as dental-ct attributes it"},
             "document": {
               "oneOf": [
                 {"type": "null"},

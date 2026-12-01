@@ -311,7 +311,8 @@ def plan_fusions(case_dir, steps: list[dict], env: Environment | None = None,
     one mesh are ambiguous, and so are two meshes of one jaw in one visit (no rule picks one). dental-ct reads a mesh
     by its own reader and dental-seg's labels by vertex: only a PLY is read alike by both - dental-seg welds an STL's
     vertices (`scan_mesh_welded`), and an OBJ's reader may split a vertex by its texture coordinates
-    (`scan_mesh_format`). The fusion runs with every jaw of the visit or not at all; never with
+    (`scan_mesh_format`). The fusion waits for the clinician's stage and age at the scan visit, as at the CBCT
+    (П-11: the scan's numbers rest on them). It runs with every jaw of the visit or not at all; never with
     `--renumber-from-scan`."""
     case_dir = Path(case_dir)
     env = env or default_environment()
@@ -375,6 +376,12 @@ def plan_fusions(case_dir, steps: list[dict], env: Environment | None = None,
                     codes.append(f"step={sk}/dental-seg:{seg['state']}")
                 out.append(_record(ct, "dental-ct", "blocked", [reason], codes or ["scan_mesh=0"], version=version,
                                    partner=sk, inputs=[{"path": e["path"], "sha256": e["sha256"]} for e in ct_files]))
+                continue
+            waiting = _missing(decl, sk)      # the scan's numbers rest on its visit's stage and age too (П-11)
+            if waiting:
+                out.append(_record(ct, "dental-ct", "awaiting_clinician", ["awaiting_clinician"], waiting,
+                                   version=version, partner=sk,
+                                   inputs=[{"path": e["path"], "sha256": e["sha256"]} for e in ct_files]))
                 continue
             w = f"runs/{ct}/dental-ct-with-{sk}"
             vol_e = next(e for e in ct_files if e["role"] == "cbct")

@@ -76,9 +76,10 @@ def _check_manifest(m: dict, profile: str) -> None:
                                     "by the intake (or -run-<n>.json, with-<scan study>/dental-ct-run-<n>.json for "
                                     "dental-ct's fusion, by the orchestrator)")
             given = r.get("given", [])
-            if set(r) - {"module", "path", "given"} or not isinstance(given, list) or not all(
+            if set(r) - {"module", "path", "given", "run_failed"} or not isinstance(given, list) or not all(
                     isinstance(x, dict) and set(x) == {"role", "sha256"} and x["role"] in vocab.GIVEN_ROLES
-                    and isinstance(x["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"]) for x in given):
+                    and isinstance(x["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"]) for x in given) \
+                    or r.get("run_failed", True) is not True:
                 raise ManifestError(f"study {key}: a result names its module, its path and the files given to it")
         for p in s.get("attachments", []):
             g = ATTACHMENT_PATH.fullmatch(p)
@@ -129,6 +130,10 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
             raw = (case_dir / spec["path"]).read_bytes()
             read = adapters.read_bytes(module, raw)
             refusal = _profile_refusal(read, profile)
+            if read.accepted and spec.get("run_failed") and not refusal:
+                # a file of a run the orchestrator found failed (a fusion run whose other file was refused): kept
+                # in sight, never taken - its pair is not in the case (the re-check of 01.12, finding 3)
+                refusal = {"code": "run_failed", "codes": ["run_state=failed"]}
             if refusal:
                 read = adapters.Read(module, read.sha256, False, rejection=refusal)
             i = len(results)
@@ -224,9 +229,8 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
         nulls.update({f"/registrations/{i}/{k}": v for k, v in n.items()})
     for i, n in enumerate(edge_nulls):
         nulls.update({f"/transforms/{i}/{k}": v for k, v in n.items()})
-    registration.apply(doc, params)
-    doc["contradictions"] = capabilities.contradictions(doc)
-    registration.apply_links(doc, params)       # a contradiction stops the link of what it names
+    doc["contradictions"] = capabilities.contradictions(doc)     # from what was observed, nothing derived
+    registration.apply(doc, params)     # then everything derived: a contradiction stops, withholds what it names
     doc["outputs"] = capabilities.assess(doc, validation_of)
     doc["null_reasons"] = dict(sorted(nulls.items()))
     return case.validate(doc, derived=False, params=params)    # its derived parts were derived just above

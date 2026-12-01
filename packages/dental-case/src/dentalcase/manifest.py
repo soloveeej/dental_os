@@ -58,7 +58,8 @@ RUN_DECLARATIONS = ("dentition_stage", "age_at_study")    # what the steps wait 
 
 
 def basis(case_dir) -> str:
-    """sha256 of what a run starts from: every input with its study, role and sha256, the clinic marks of the case,
+    """sha256 of what a run starts from: every input with its study, role and sha256, every module file the intake
+    took (a fusion step reads the dental-seg documents of its scan visit among them), the clinic marks of the case,
     and the declarations the steps read (the dentition stage and the age at each study). A study's day, its mandible
     state or the sex change no module's run: the case is made again from them (`refresh`), its runs stay."""
     from . import declare
@@ -67,8 +68,10 @@ def basis(case_dir) -> str:
     rep = report(case_dir) or {"files": []}
     inputs = sorted((e["study_key"], e["role"], e["type"], e["path"], e["sha256"]) for e in rep["files"]
                     if e.get("fate") == "input")
+    results = sorted((e["study_key"], e.get("module"), e["path"], e["sha256"]) for e in rep["files"]
+                     if e.get("fate") == "module_result")
     decl = declare.load(case_dir)
-    data = json.dumps({"inputs": inputs, "marks": clinic_marks(rep),
+    data = json.dumps({"inputs": inputs, "results": results, "marks": clinic_marks(rep),
                        "declarations": {k: decl[k] for k in RUN_DECLARATIONS}}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
@@ -164,8 +167,9 @@ def compose(case_dir) -> dict:
     if state is not None and state["basis"] == basis(case_dir):
         for step in state["steps"]:
             s = studies.get(step["study_key"])
-            if s is not None:
-                s["results"] += [{"module": step["module"], "path": o["path"], "given": step["given"]}
+            if s is not None:      # a failed run's files stay in sight, marked: the builder takes none of them
+                s["results"] += [{"module": step["module"], "path": o["path"], "given": step["given"],
+                                  **({"run_failed": True} if step["state"] == "failed" else {})}
                                  for o in step["outputs"]]
     return {"case_id": rep["case_id"], "synthetic": rep["synthetic"], "studies": list(studies.values()),
             "clinical_input": declare.clinical_input(declare.load(case_dir))}

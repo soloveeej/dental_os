@@ -9,12 +9,12 @@ What is observed and what is derived:
   inputs, the dental-seg result whose sha256 dental-ct recorded for the jaw - the files the platform gave the module,
   and the platform's own arithmetic on dental-ct's numbers. A registration whose jaw registered and whose scan is in
   the case gives an **edge** (`transforms`): the module's matrix as written.
-- `derive()` (the builder and the parser) gives everything else from the document, the declarations and the
-  parameters: each tooth's state, the checks of every registration, its identity and side outcomes, its marks and
-  its level; the cycles of the graph; the frames of the case with the patient frame; the link of every dataset to
-  the avatar (after the case's contradictions: `apply_links`); the tooth map; and the contradictions they bring
-  (`contradictions`). The parser derives them again and refuses a document whose derived parts differ: a level is
-  never an input.
+- `contradictions()` reads only what was observed (the builder finds them before anything is derived).
+- `derive()` (the builder and the parser) gives everything else from the document, the declarations, its
+  contradictions and the parameters: each tooth's state, the checks of every registration, its identity and side
+  outcomes, its marks and its level; the cycles of the graph; the frames of the case with the patient frame; the link
+  of every dataset to the avatar; and the tooth map. The parser derives them again and refuses a document whose
+  derived parts differ: a level is never an input.
 
 Nothing here corrects a module: a side, a number or a fit is the module's, and the platform only says whether the
 checks of its links hold. Every number a check needs is a parameter (`params.yaml`); unset, its check is
@@ -119,7 +119,11 @@ def observe(results: list[dict], geometry: dict) -> tuple[list[dict], list[dict]
             continue
         same = lambda k: [r for r in kind(k) if r["study_key"] == f["study_key"] and _same_volume(r, f)]  # noqa
         analysis, why_a = _one(same("cbct_analysis"))
-        lps, why_l = _one(same("cbct_planner_lps"))
+        # an LPS planner file with no points (dental-ct's `status: not_assessable` export) is no planner to check by
+        lps_all = same("cbct_planner_lps")
+        lps, why_l = _one([r for r in lps_all if r["result_id"] in geometry])
+        if lps is None and why_l == "candidates=0" and lps_all:
+            why_l = "planner_without_points"
         frames_ = [r for r in same("cbct_planner_scan_frame")
                    if geometry.get(r["result_id"], {}).get("scan_inputs") == g["scan_inputs_files"]]
         scan_frame, why_s = _one(frames_)
@@ -160,6 +164,13 @@ def observe(results: list[dict], geometry: dict) -> tuple[list[dict], list[dict]
                   "dental_seg_flag": bool((j["handedness"] or {}).get("dental_seg_flag")),
                   "document": None if document is None else {"sha256": document["sha256"],
                                                              "status": document["status"]},
+                  # dental-seg's own sign of a mirrored scan on this jaw, as dental-ct attributes it (its
+                  # _seg_flags_jaw): a document of the jaw flagged it, or a flagged one that names no jaw; a warning
+                  # of the scan path no document carries is attributed to no jaw in particular - so to every jaw
+                  "seg_possibly_mirrored": bool(entry) and (
+                      any(d["seg_possibly_mirrored"] and d["jaw"] in (jaw, None) for d in entry["documents"])
+                      or ("seg_possibly_mirrored" in entry["warnings"]
+                          and not any(d["seg_possibly_mirrored"] for d in entry["documents"]))),
                   "scan_warnings": sorted(entry["warnings"]) if entry else [],
                   "scan_files_sha256": sorted(entry["files_sha256"]) if entry else [],
                   "scan_documents_sha256": sorted(d["sha256"] for d in entry["documents"]) if entry else [],
@@ -245,6 +256,21 @@ def withheld_numbers(doc: dict, reg: dict) -> set:
     return out
 
 
+def undeclared(doc: dict, keys) -> list[str]:
+    """The declarations a study's numbers rest on and the clinician has not made (the dentition stage and the age
+    at the study, П-6, П-11), as codes: without them no number of the study is compared, placed or listed."""
+    ci = doc["clinical_input"]
+    return [f"clinical_input.{name}.{k}=null" for k in keys if k is not None
+            for name in ("dentition_stage", "age_at_study") if ci[name].get(k) is None]
+
+
+def withheld_results(doc: dict) -> set:
+    """The results an unresolved contradiction withholds whole or by their numbers (brief 5.6): nothing of them
+    places, arbitrates or lists a number."""
+    return {s for c in doc["contradictions"] if not c["resolved"] and c["withholds"] in ("result", "numbers")
+            for s in c["sources"]}
+
+
 def tooth_reasons(doc: dict, reg: dict) -> list[tuple[list, list, bool]]:
     """Per scan tooth (observations only): why it is not registered, its marks, and whether it is capped below its
     jaw's level. «Не суміщено»: a tooth the CBCT does not hold, one without its own transform, a crown on another CBCT
@@ -288,26 +314,42 @@ def identity(doc: dict, reg: dict) -> tuple[list[str] | None, list[str]]:
     not register; a crown sits on another CBCT tooth; a scan tooth the CBCT does not hold; a CBCT tooth the scan does
     not hold. Teeth whose numbers dental-ct withholds are compared by nobody. A CBCT tooth the scan does not hold
     while dental-ct finds it below the occlusal plane may be unerupted - or an erupted tooth below dental-ct's pending
-    depth (`below_plane_skip_mm`): it is no cause and no consistency either, a code for the clinician. causes is
-    None, with the codes, when what the comparison needs is not in the case."""
+    depth (`below_plane_skip_mm`): it is no cause and no consistency either, a code for the clinician. So is a scan
+    tooth the CBCT does not hold in a jaw whose missing teeth dental-ct does not assess - out of its field of view, or
+    too few teeth to tell missing from out of view (its inventory) - and a jaw dental-ct could not register there is
+    not compared at all (decision Д-21). causes is None, with the codes, when what the comparison needs is not in the
+    case: the clinician's stage and age at both studies (without them their numbers are compared by nobody), the
+    analysis and its records, and at least one tooth number left to compare."""
     mv = reg["module_values"]
-    if not mv["registered"]:
-        return ["jaw_not_registered"], []
+    missing = undeclared(doc, (reg["scan_study"], reg["cbct_study"]))
+    if missing:
+        return None, missing
     a = _analysis(doc, reg)
+    obs = (a["observations"] or {}) if a is not None else {}
+    unseen = [f"cbct_inventory_not_assessed:{c}" for c in (obs.get("missing_not_assessed") or {}).get(reg["jaw"], [])]
+    if not mv["registered"]:
+        return (None, ["jaw_not_registered", *unseen]) if unseen else (["jaw_not_registered"], [])
     if a is None:
         return None, ["cbct_result=null"]
-    obs = a["observations"] or {}
-    missing = [f"observation_missing:{k}" for k in ("teeth_below_plane", "numbering_withheld") if k not in obs]
+    missing = [f"observation_missing:{k}" for k in ("teeth_below_plane", "numbering_withheld", "missing_not_assessed")
+               if k not in obs]
     if missing:
         return None, missing
     withheld = withheld_numbers(doc, reg)
     causes = [f"numbering:scan={d['scan']}:cbct={d['cbct']}" for d in mv["numbering_disagreements"]
               if d["scan"] not in withheld and d["cbct"] not in withheld]
     scan, cbct = set(mv["scan_teeth"]) - withheld, set(mv["cbct_teeth"]) - withheld
+    if not scan and not cbct:           # every number of the jaw withheld: nothing is compared, nothing agrees
+        return None, ["teeth_compared=0"]
     below = set(obs.get("teeth_below_plane", []))
-    causes += [f"scan_tooth_not_in_cbct:{t}" for t in sorted(scan - cbct)]
+    absent = sorted(scan - cbct)
+    if not unseen:
+        causes += [f"scan_tooth_not_in_cbct:{t}" for t in absent]
     causes += [f"cbct_tooth_not_in_scan:{t}" for t in sorted(cbct - scan - below)]
-    return causes, [f"cbct_tooth_below_plane_not_in_scan:{t}" for t in sorted((cbct - scan) & below)]
+    codes = [f"cbct_tooth_below_plane_not_in_scan:{t}" for t in sorted((cbct - scan) & below)]
+    if unseen and absent:
+        codes += unseen + [f"scan_tooth_not_assessed_in_cbct:{t}" for t in absent]
+    return causes, codes
 
 
 def _date_withheld(doc: dict) -> set:
@@ -322,11 +364,16 @@ def registration_checks(doc: dict, reg: dict, params, placeable: list[int]) -> l
     platform's arithmetic (the gate). `placeable`: the scan teeth no reason keeps from their place."""
     mv, res = reg["module_values"], _results(doc)
     out = []
-    n = len(mv["common_teeth"])
+    # the teeth dental-ct registered the jaw by, short of those whose numbers it withholds (a jaw resting on numbers
+    # nobody assesses is no geometric merge)
+    withheld = withheld_numbers(doc, reg)
+    n = sum(t not in withheld for t in mv["common_teeth"])
+    held = [f"common_teeth_withheld={len(mv['common_teeth']) - n}"] if n < len(mv["common_teeth"]) else []
     if not mv["registered"]:
-        out.append(_check("common_teeth", "failed", "registered=false", f"common_teeth={n}"))
+        out.append(_check("common_teeth", "failed", "registered=false", f"common_teeth={n}", *held))
     else:
-        out.append(_check("common_teeth", "passed" if n >= MIN_COMMON_TEETH else "failed", f"common_teeth={n}"))
+        out.append(_check("common_teeth", "passed" if n >= MIN_COMMON_TEETH else "failed", f"common_teeth={n}",
+                          *held))
     seg = res.get(reg["pairing"]["scan_result"]) if reg["pairing"]["scan_result"] else None
     obs = (seg["observations"] or {}) if seg else {}
     doc_entry = mv["document"]
@@ -359,7 +406,7 @@ def registration_checks(doc: dict, reg: dict, params, placeable: list[int]) -> l
     if not mv["registered"]:
         out.append(_check("mirror_excluded", "not_assessed", "registered=false"))
     elif mv["handedness"] == "mirrored_copy_fits_better" or mv["dental_seg_flag"] or mv["possibly_mirrored"] \
-            or seg_flags or "seg_possibly_mirrored" in mv["scan_warnings"]:
+            or seg_flags or mv["seg_possibly_mirrored"]:
         out.append(_check("mirror_excluded", "failed", "laterality_conflict", f"handedness={mv['handedness']}",
                           *(f"dental_seg:{c}" for c in seg_flags or []),
                           *(["dental_seg_flag"] if mv["dental_seg_flag"] else [])))
@@ -451,10 +498,13 @@ def side_state(checks: list[dict]) -> tuple[str, list[str]]:
 
 
 def patient_frame(doc: dict) -> tuple[str, list[str]]:
-    """П-16: the patient frame is the frame of the one CBCT whose side dental-ct confirms (LPS); with none it is
-    not defined, with two or more no rule picks one."""
+    """П-16: the patient frame is the frame of the one CBCT whose side dental-ct confirms (LPS) - in an analysis
+    neither its module nor an unresolved contradiction withholds; with none it is not defined, with two or more no
+    rule picks one."""
+    held = withheld_results(doc)
     cands = sorted({r["study_key"] for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis"
-                    and not r["whole_result_blocked"] and (r["laterality"] or {}).get("side_confirmed") is True})
+                    and not r["whole_result_blocked"] and r["result_id"] not in held
+                    and (r["laterality"] or {}).get("side_confirmed") is True})
     if len(cands) == 1:
         return "defined", [f"study:{cands[0]}"]
     return ("not_defined" if not cands else "ambiguous"), [f"study:{k}" for k in cands]
@@ -596,8 +646,8 @@ DERIVED_TOOTH = ("state", "reasons", "marks", "level")         # and of each of 
 
 
 def apply(doc: dict, params) -> dict:
-    """Write the derived parts of the registration into `doc` (the builder; the links again by `apply_links` once
-    the case's contradictions are in the document)."""
+    """Write the derived parts of the registration into `doc` (the builder, once the case's contradictions are in
+    the document: they stop links, withhold numbers and dates)."""
     d = derive(doc, params)
     for reg, dr in zip(doc["registrations"], d["registrations"]):
         reg.update({k: dr[k] for k in DERIVED})
@@ -607,12 +657,6 @@ def apply(doc: dict, params) -> dict:
         t["level"] = d["transform_levels"][t["transform_id"]]
     for k in ("cycles", "frames", "links", "tooth_map"):
         doc[k] = d[k]
-    return doc
-
-
-def apply_links(doc: dict, params) -> dict:
-    """The links of `doc` derived again with the contradictions it now holds (the builder, after them)."""
-    doc["links"] = derive(doc, params)["links"]
     return doc
 
 
@@ -695,16 +739,28 @@ def structure_problems(doc: dict) -> list[str]:
 
 def _stopped_by_contradiction(doc: dict, reg: dict) -> bool:
     """An unresolved contradiction stops the pair's link: one that withholds a result the pair rests on - the
-    fusion, the scan's document, the CBCT's analysis - or its numbers, and one that withholds the link of this very
-    fusion (either jaw of its scan visit: the visit's files are one record). A date is the time check's."""
+    fusion, the scan's document, the CBCT's analysis - or its numbers, and one that withholds the link of the two
+    studies, found through this very fusion (either jaw of its scan visit: the visit's files are one record) or
+    through any other fusion of the same scan visit and CBCT (Д-6: the link of the two studies). A date is the time
+    check's."""
     own = {reg["result_id"], reg["pairing"]["scan_result"], reg["pairing"]["cbct_result"]} - {None}
+    pairs = {r["registration_id"]: (r["scan_study"], r["cbct_study"]) for r in doc["registrations"]}
+    pair = (reg["scan_study"], reg["cbct_study"])
     for c in doc["contradictions"]:
         if c["resolved"] or c["withholds"] not in STOPS_LINK:
             continue
-        if (c["withholds"] == "link" and reg["result_id"] in c["sources"]) or \
-                (c["withholds"] != "link" and set(c["sources"]) & own):
+        if c["withholds"] != "link":
+            if set(c["sources"]) & own:
+                return True
+            continue
+        named = {pairs.get(x.split("=", 1)[1]) for x in c["codes"] if x.startswith("registration=")}
+        if reg["result_id"] in c["sources"] or (pair[0] is not None and pair in named):
             return True
     return False
+
+
+IDENTITY_WORST = ("pair_inconsistent", "not_assessed", "consistent")
+SIDE_WORST = ("laterality_conflict", "laterality_not_cross_checked", "agrees")
 
 
 def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:
@@ -714,23 +770,31 @@ def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:
     (`pair_inconsistent`, `laterality_conflict`), one an unresolved contradiction withholds, or one that waits for
     the clinician (the side not cross-checked, the identity not assessed) is not merged: a semantic link, no path. A
     second CBCT, a photo, a cephalogram, an MRI are semantic in v1; the two jaws of one scan visit are a semantic pair
-    «оклюзію не перевірено» (no edge between the scans: section 3)."""
+    «оклюзію не перевірено» (no edge between the scans: section 3). Every registration of the jaw with the patient
+    frame's CBCT (two fusions of one pair are one pair) is weighed: the link is stopped when any of them is, and it
+    names the worst identity and side among them; it is placed through the best edge."""
     state, by = patient_frame(doc)
     patient = by[0] if state == "defined" else None
     studies = {s["study_key"]: s for s in doc["studies"]}
     regs = {r["registration_id"]: r for r in doc["registrations"]}
     frames_ = {f["frame_id"]: f for f in frame_register(doc)}
+    held = withheld_results(doc)
     out = []
     for s in doc["studies"]:
         key, m = s["study_key"], s["modality"]
         if m == "cbct":
             here = f"study:{key}"
+            analyses = [r for r in doc["module_results"] if r["accepted"] and r["study_key"] == key
+                        and r["kind"] == "cbct_analysis" and not r["whole_result_blocked"]]
             if here == patient:
                 out.append({"link_id": here, "study_key": key, "level": "geometric", "path": [], "side": "confirmed",
                             "reasons": []})
             elif frames_[here]["state"] != "defined":
                 out.append({"link_id": here, "study_key": key, "level": "semantic", "path": [],
                             "side": "not_confirmed", "reasons": ["no_result"]})
+            elif analyses and all(r["result_id"] in held for r in analyses):
+                out.append({"link_id": here, "study_key": key, "level": "semantic", "path": [],
+                            "side": "not_confirmed", "reasons": ["contradiction_unresolved"]})
             else:
                 confirmed = here in by
                 reasons = ["side_not_confirmed"] if not confirmed else \
@@ -753,15 +817,20 @@ def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:
                                 "side": "not_confirmed", "reasons": [reason]})
                     continue
                 best = min(cands, key=lambda t: (FR.LEVELS.index(levels[t["transform_id"]]), t["transform_id"]))
-                reg, d = regs[best["registration_id"]], by_reg[best["registration_id"]]
+                reg = regs[best["registration_id"]]
                 ct_key = reg["cbct_study"]
-                link = {"link_id": here, "study_key": key, "jaw": jaw, "side": d["side"], "identity": d["identity"],
+                pair = [(r, by_reg[r["registration_id"]]) for r in doc["registrations"]   # with an edge or not
+                        if r["scan_study"] == key and r["jaw"] == jaw and f"study:{r['cbct_study']}" == patient]
+                side = min((d["side"] for _, d in pair), key=SIDE_WORST.index)
+                ident = min((d["identity"] for _, d in pair), key=IDENTITY_WORST.index)
+                link = {"link_id": here, "study_key": key, "jaw": jaw, "side": side, "identity": ident,
                         "placed_as_in": {"study_key": ct_key, "mandible_state": studies[ct_key]["mandible_state"]}}
-                stopped = [r for r, hit in (("pair_inconsistent", d["identity"] == "pair_inconsistent"),
-                                            ("laterality_conflict", d["side"] == "laterality_conflict"),
-                                            ("contradiction_unresolved", _stopped_by_contradiction(doc, reg)),
-                                            ("awaiting_clinician", d["side"] == "laterality_not_cross_checked"
-                                             or d["identity"] == "not_assessed")) if hit]
+                stopped = [r for r, hit in (("pair_inconsistent", ident == "pair_inconsistent"),
+                                            ("laterality_conflict", side == "laterality_conflict"),
+                                            ("contradiction_unresolved",
+                                             any(_stopped_by_contradiction(doc, g) for g, _ in pair)),
+                                            ("awaiting_clinician", side == "laterality_not_cross_checked"
+                                             or ident == "not_assessed")) if hit]
                 if stopped:
                     link.update(level="semantic", path=[], reasons=stopped)
                 else:
@@ -783,10 +852,14 @@ def tooth_map(doc: dict, by_reg: dict) -> list[dict]:
     """The tooth correspondence across modalities (brief 5.2): per number, the results that hold the tooth (a scan's
     dental-seg document, a CBCT's dental-ct analysis) and, per registration that has it, its state. A result its
     module withholds whole holds no number here, nor does an analysis for a number it withholds or limits (or when
-    it says not which). A difference is a contradiction (`contradictions`), never a renumbering."""
+    it says not which), nor a result an unresolved contradiction withholds, nor one of a study the clinician has not
+    declared the stage and the age of (П-6); a registration resting on such a result or study lists none. A
+    difference is a contradiction (`contradictions`), never a renumbering."""
+    blocked = withheld_results(doc)
     held: dict = {}
     for r in doc["module_results"]:
-        if not r["accepted"] or r["whole_result_blocked"]:
+        if not r["accepted"] or r["whole_result_blocked"] or r["result_id"] in blocked \
+                or undeclared(doc, (r["study_key"],)):
             continue
         obs = r["observations"] or {}
         teeth = set(obs.get("teeth", []))
@@ -796,6 +869,9 @@ def tooth_map(doc: dict, by_reg: dict) -> list[dict]:
             held.setdefault(t, set()).add(r["result_id"])
     regs: dict = {}
     for reg in doc["registrations"]:
+        rests = {reg["result_id"], reg["pairing"]["scan_result"], reg["pairing"]["cbct_result"]}
+        if rests & blocked or undeclared(doc, (reg["scan_study"], reg["cbct_study"])):
+            continue
         for t, d in zip(reg["teeth"], by_reg[reg["registration_id"]]["teeth"]):
             regs.setdefault(t["fdi"], []).append({"registration_id": reg["registration_id"], "state": d["state"]})
     return [{"fdi": f, "held_by": sorted(held.get(f, ())), "registrations": sorted(
@@ -832,7 +908,7 @@ def contradictions(doc: dict) -> list[dict]:
         mv = reg["module_values"]
         seg_flags = (res[p["scan_result"]]["observations"] or {}).get("mirror_flags") or []
         if mv["handedness"] == "mirrored_copy_fits_better" or mv["dental_seg_flag"] or mv["possibly_mirrored"] \
-                or seg_flags or "seg_possibly_mirrored" in mv["scan_warnings"]:
+                or seg_flags or mv["seg_possibly_mirrored"]:
             found.append(("laterality", sources, [f"handedness={mv['handedness']}",
                                                   *(f"dental_seg:{c}" for c in seg_flags),
                                                   *(["dental_seg_flag"] if mv["dental_seg_flag"] else []), *dates]))

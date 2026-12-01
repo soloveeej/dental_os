@@ -382,3 +382,20 @@ def test_the_analysis_says_which_numbers_dental_ct_withholds_and_which_teeth_are
     raw["teeth"][b]["limited"] = {"numbering": ["tooth_out_of_place"]}
     obs = adapters.read_bytes("dental-ct", json.dumps(raw).encode()).fields["observations"]
     assert obs["numbering_withheld"] == sorted([int(a), int(b)])
+
+
+def test_the_analysis_says_in_which_jaws_dental_ct_does_not_assess_the_missing_teeth():
+    """Д-21: dental-ct's inventory names a jaw out of its field of view, or one with too few teeth to tell missing from
+    out of view; a tooth its analysis lacks there is no absence. Without an inventory neither jaw is assessed."""
+    full = adapters.read("dental-ct", MODULE_FIXTURES / "dental-ct/research/analysis.json").fields["observations"]
+    assert full["missing_not_assessed"] == {}
+    small = adapters.read("dental-ct", MODULE_FIXTURES / "dental-ct/small_field/analysis.json").fields["observations"]
+    assert small["missing_not_assessed"] == {"upper": ["missing_upper=out_of_fov"]}
+    raw = _ct_raw("analysis.json")
+    raw["inventory"]["not_assessed"] = {"missing_lower": ["dependency:teeth_lower"], "missing_upper": []}
+    obs = adapters.read_bytes("dental-ct", json.dumps(raw).encode()).fields["observations"]
+    assert obs["missing_not_assessed"] == {"upper": ["missing_upper=null"],
+                                           "lower": ["missing_lower=dependency:teeth_lower"]}
+    raw["inventory"] = None
+    obs = adapters.read_bytes("dental-ct", json.dumps(raw).encode()).fields["observations"]
+    assert obs["missing_not_assessed"] == {"upper": ["inventory=null"], "lower": ["inventory=null"]}

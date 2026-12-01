@@ -36,11 +36,13 @@ def problems_of(d: dict) -> list[str]:
 
 
 def rebuild_outputs(d: dict) -> dict:
-    """Recompute contradictions and outputs of an edited document (as the builder does)."""
-    from dentalcase import capabilities
+    """Recompute the contradictions, the derived parts of the registration and the outputs of an edited document, in
+    the builder's order."""
+    from dentalcase import capabilities, params, registration
 
     validation_of = {(v["module"], v["module_version"]): v["state"] for v in d["validation"]}
     d["contradictions"] = capabilities.contradictions(d)
+    registration.apply(d, params.load())
     d["outputs"] = capabilities.assess(d, validation_of)
     return d
 

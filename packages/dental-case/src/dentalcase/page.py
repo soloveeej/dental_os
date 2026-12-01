@@ -88,12 +88,18 @@ def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
                  if x["state"] == "not_registered"]
         marked = [_tooth_marks(x, t) + f" · {t('level_' + x['level'])}" for x in r["teeth"]
                   if x["state"] == "placed" and x["marks"]]
+        mv = r["module_values"]
+        fit = [f"{t('page_crown_fit')}: {t('page_median')} <code>{mv['crown_fit_median_mm']}</code> · p95 "
+               f"<code>{mv['crown_fit_p95_mm']}</code>"] if mv["crown_fit_median_mm"] is not None else []
+        per_tooth = [f"<code>{x['fdi']}</code> {x['residual_median_mm']}" for x in r["teeth"]
+                     if x["residual_median_mm"] is not None]
+        fit += [f"{t('page_tooth_residuals')}: " + " · ".join(per_tooth)] if per_tooth else []
         rows.append([f"<code>{html.escape(r['registration_id'])}</code> "
                      + (f"<code>{html.escape(r['scan_study'])}</code> → " if r["scan_study"] else "")
                      + f"<code>{html.escape(r['cbct_study'])}</code>",
                      _level(r["level"], t) + " · " + t("side_" + r["side"])
                      + "".join(" · " + t("mark_" + m) for m in r["marks"]) + " · " + t("identity_" + r["identity"]),
-                     checks + ("<br>" + "<br>".join(apart + marked) if apart or marked else "")])
+                     checks + ("<br>" + "<br>".join(fit + apart + marked) if fit or apart or marked else "")])
     parts += [f"<h2>{t('page_registrations')}</h2>", _table(head, rows, lang)]
     rows = []
     for x in doc["links"]:
@@ -139,18 +145,24 @@ def render(doc: dict, intake_report: dict | None = None, lang: str = "uk", run_s
     """The page, for an actor who may view the case (the patient sees `roles.patient_view` instead). `basis`: the
     case folder's current `manifest.basis`; a run state from another basis is marked, and a case document that
     still holds that run's results is refused (it is older than its folder: `manifest.refresh` makes it again).
-    With `case_dir`, a case document its folder does not stand behind (`build.verify`) is refused too."""
+    A document its parser refuses (`case.problems`: an edited level, link or output) is refused; with `case_dir`, so
+    is one its folder does not stand behind (`build.verify`)."""
     roles.require(actor, "view_case")
     from . import case
 
-    old = case.stale(doc, params or P.load())
+    params = params or P.load()
+    old = case.stale(doc, params)
     if old:
         raise ValueError("the case document was derived with other " + ", ".join(old)
                          + ": make it again (manifest.refresh) before showing it")
+    broken = case.problems(doc, params=params)      # an edited document is shown by nobody
+    if broken:
+        raise ValueError("the case document breaks the rules of its parser (" + "; ".join(broken[:3])
+                         + "): make it again (manifest.refresh) before showing it")
     if case_dir is not None:
         from . import build
 
-        problems = build.verify(case_dir)
+        problems = build.verify(case_dir, params=params)
         if problems:
             raise ValueError("the stored case is not what its folder says (" + ", ".join(problems)
                              + "): make it again (manifest.refresh) before showing it")

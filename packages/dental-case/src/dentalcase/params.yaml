@@ -15,13 +15,16 @@ params:
     value: null
     unit: mm
     source: null
-    used_by: "scan <-> CBCT: dental-ct's crown_fit_median_mm of a jaw at most this for a geometric link (section 5)"
+    used_by: "scan <-> CBCT: dental-ct's crown_fit_median_mm of a jaw (the median of its teeth's residual medians) at
+      most this for a geometric link (section 5)"
   scan_cbct_crown_fit_p95_mm:
     status: pending
     value: null
     unit: mm
     source: null
-    used_by: "scan <-> CBCT: dental-ct's crown_fit_p95_mm of a jaw at most this for a geometric link (section 5)"
+    used_by: "scan <-> CBCT: dental-ct's crown_fit_p95_mm of a jaw (the 95th percentile of its teeth's residual p95s,
+      which one crown moved between the studies sets) at most this for a geometric link; above it, a cause of the
+      identity too (sections 5, 6)"
   scan_cbct_max_gap_days:
     status: pending
     value: null

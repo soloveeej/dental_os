@@ -251,12 +251,15 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             continue
         withheld = []
         if row.get("needs_clinical"):
+            keys = {r["study_key"] for r in good}
+            if "cbct_fusion" in row["kinds"]:      # a merge rests on the scan visits of its registrations too
+                keys |= {g["scan_study"] for g in doc["registrations"] if g["result_id"] in ids and g["scan_study"]}
             if "dentition_stage" in row["needs_clinical"]:
-                withheld += sorted({f"clinical_input.dentition_stage.{r['study_key']}=null" for r in good
-                                    if ci["dentition_stage"].get(r["study_key"]) is None})
+                withheld += sorted(f"clinical_input.dentition_stage.{k}=null" for k in keys
+                                   if ci["dentition_stage"].get(k) is None)
             if "age" in row["needs_clinical"]:
-                withheld += sorted({f"clinical_input.age_at_study.{r['study_key']}=null" for r in good
-                                    if ci["age_at_study"].get(r["study_key"]) is None})
+                withheld += sorted(f"clinical_input.age_at_study.{k}=null" for k in keys
+                                   if ci["age_at_study"].get(k) is None)
             withheld += [f"contradiction={c['contradiction_id']}" for c in doc["contradictions"]
                          if c["withholds"] == "numbers" and set(c["sources"]) & ids]
         limits, levels = [], set()
@@ -298,7 +301,8 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
     """(codes, levels of the placed jaws, why nothing is shown or None) of the registrations of the fusions `ids`. A
     placed jaw short of the geometric level is `level=`; a geometric jaw with teeth capped below it (dental-ct limits
     their registration, or finds their position different) `teeth_approximate=`; teeth «не суміщено»
-    `teeth_not_registered=`; a jaw not placed `link=` with its link's reasons. Nothing placed: the merge is not shown
+    `teeth_not_registered=`; a jaw placed with none of its teeth `teeth_placed=0`, as one not placed; a jaw not placed
+    `link=` with its link's reasons. Nothing placed: the merge is not shown
     - `contradiction_unresolved` when a contradiction stops a link, `awaiting_clinician` when a link waits for the
     clinician or the modules contradict the pair, else `data_missing` (no transform, no patient frame: the codes
     say which)."""
@@ -317,6 +321,9 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
                 why = own["reasons"] if not own["path"] else ["placed_by_another_registration"]
                 stopped |= set(own["reasons"])
             codes += [f"{rid}:link={w}" for w in why]
+            continue
+        if not any(t["state"] == "placed" for t in reg["teeth"]):     # a jaw placed with none of its teeth
+            codes.append(f"{rid}:teeth_placed=0")
             continue
         levels.add(link["level"])
         if link["level"] != "geometric":

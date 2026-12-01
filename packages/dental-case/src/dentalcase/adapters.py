@@ -464,6 +464,18 @@ def _ct(doc: dict) -> _Out:
         eruption = ((doc.get("structures") or {}).get("eruption") or {})
         obs["teeth_below_plane"] = [t for t in _teeth_keys(eruption, "structures.eruption")
                                     if (eruption.get(str(t)) or {}).get("tip_below_plane_mm") is not None]
+        # the jaws whose missing teeth dental-ct does not assess - out of its field of view, or too few teeth to tell
+        # missing from out of view (its inventory): there a tooth the analysis lacks is no absence. No inventory
+        # (dental-ct writes none for a result it blocks): neither jaw is assessed (decision Р-14)
+        inventory = doc.get("inventory")
+        if isinstance(inventory, dict):
+            table = inventory.get("not_assessed") or {}
+            obs["missing_not_assessed"] = {
+                j: [code(f"missing_{j}", r) for r in (table[f"missing_{j}"] if isinstance(table[f"missing_{j}"], list)
+                                                       else [table[f"missing_{j}"]]) or [None]]
+                for j in ("upper", "lower") if f"missing_{j}" in table}
+        else:
+            obs["missing_not_assessed"] = {j: [code("inventory", None)] for j in ("upper", "lower")}
         planes = doc.get("frames") if isinstance(doc.get("frames"), dict) else {}
         obs["occlusal_planes"] = sorted(j for j in ("upper", "lower") if isinstance(planes.get(j), dict)
                                         and planes[j].get("origin") is not None)

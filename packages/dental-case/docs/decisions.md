@@ -234,7 +234,7 @@ only `predict --crowns` does, with its own unreviewed labels), or dental-ct read
 
 ## 2026-12-01 — phase 2: the independent review of steps 3-5 and its fixes
 
-The review (30.11, a separate agent with no part in the code) found four critical, eight major and twelve minor
+The review (a separate agent with no part in the code; it ran on 01.12 from 00:35 to about 01:30 Kyiv time, which is 30.11 in UTC - the date the fixes' commit gives) found four critical, eight major and twelve minor
 points, and 21 of its 25 code mutations survived the tests. Each is fixed below, decided under the user's
 instruction of 30.11; every mutation is a breakage of `scripts/breakages_phase2.py` now. Facts were measured where a
 decision needed one (01.12.2026, dental-ct 0.2.0.dev11 on its own phantom at 0.7 mm).
@@ -259,3 +259,32 @@ right scan holds every CBCT tooth; dental-ct's impacted 38 and a germ beyond 44 
 visit; the main case has a visit of one jaw (`lower_only`). The case document 0.4.0 grew before the gate (the
 registration's marks, the fusion's withheld quadrants, a tooth's limits, a link's identity, the new observations): no
 0.4.0 document exists outside the test caches, so the version stays.
+
+## 2026-12-01 — phase 2: the re-check of the fixes, its findings and what dental-ct does not assess
+
+The re-check (the same separate agent, on a copy of commit `f3df94e`; it ran every suite: 401 + 1 + 80 passed, 2
+skipped as not applicable to a copy; 17 of the 124 breakages, all caught, and 10 mutations of its own, 3 caught)
+found C2, C3, M5-M8, M10, M11 and most minor points fixed; C1, C4, M9, M12 and two minor points partly; and 4 major
+and 8 minor new findings. Planting the brief's variants of section 11 that phase 2 had not planted (a small field of
+view, a tooth moved between the studies) found one more (Д-21). Each is decided below under the user's instruction of
+30.11 and held by a test and a breakage of `scripts/breakages_phase2.py`.
+
+| No. | Decision | Why |
+| --- | --- | --- |
+| Д-21 | What dental-ct does not assess is no difference: in a jaw whose missing teeth its inventory does not assess (`inventory.not_assessed.missing_<jaw>`: out of its field of view, or too few teeth to tell missing from out of view), a scan tooth the CBCT lacks is no cause and no consistency (`scan_tooth_not_assessed_in_cbct:<FDI>`), and a jaw dental-ct could not register there is not compared: the identity is `not_assessed`, for the clinician | a CBCT of a small field of view made every pair `pair_inconsistent` with a «tooth presence» contradiction per tooth out of view - a claim dental-ct does not make. Measured on dental-ct's phantom cut to the lower jaw (01.12.2026): its inventory writes `missing_upper: out_of_fov`, its fusion writes the upper jaw «no teeth of this jaw in the scan or in the CBCT». Where dental-ct does assess a jaw, it lists a tooth out of a partial field of view as missing (findings.inventory, at 4 teeth or more by its pending `inventory_min_teeth_jaw`); the platform shows that as dental-ct says it |
+| Д-22 | Test data: a third case - the main phantom in a volume that holds the lower jaw alone, with the right visit and a visit of the lower jaw whose 43 and 33 are moved 0.8 and 2.0 mm along each tooth's own buccal direction (test data, `MOVED`); the tests' cache refuses scans made by another `make_phantom_scans.py` (its sha256 in `made.json`) | the brief's section 11 asks for these variants and phase 2 had not planted them. Measured: dental-ct gives 0.80 and 2.03 mm (0.04 and 0.06 mm for the same teeth unmoved), flags both, and its vote finds no CBCT tooth under the 2-mm crown; its p95 crown fit of the jaw (the 95th percentile of the teeth's p95s, so set by the one moved crown) is 1.579 mm against 0.449 unmoved - with a bound below it the pair is `pair_inconsistent` (`crown_fit_above_bound`), which the parameter's description now says |
+| Д-23 | The builder finds the contradictions first - from what was observed - and then derives everything with them in the document (`apply_links` is gone) | the frames, the tooth map and the time check read the contradictions too; derived before them, the stored parts would differ from what the parser derives |
+| Д-24 | Nothing left to compare is no agreement: when dental-ct withholds every number of a jaw the identity is `not_assessed` (`teeth_compared=0`); the common-teeth check counts only the numbers it does not withhold; a jaw placed with none of its teeth makes no merge (`teeth_placed=0`) (re-check 1, C4) | the check said «розбіжностей… не знайдено» of nothing, and the jaw rested only on numbers nobody assesses |
+| Д-25 | The scan's numbers rest on its visit's stage and age as the CBCT's on its own (П-6, П-11): the fusion step waits for them (`awaiting_clinician`); without them a registration compares nothing (`clinical_input.<name>.<study>=null`) and waits; the tooth map lists no number of such a study, and the merge names the missing declaration (re-check 2) | the fusion ran, the tooth map showed 25 numbers and the merge was available while phase 1 withheld the same numbers on the same page |
+| Д-26 | A failed run's files stay in the case, refused: a file the platform would accept is refused `run_failed` (a new rejection code) and makes no registration (re-check 3) | a fusion run whose scan-frame file was refused failed, yet its fusion entered the case and placed the jaw |
+| Д-27 | Two fusions of one scan visit and CBCT are one pair (the intake can bring a second): a link contradiction found through either stops both, and a jaw's link weighs every registration of the pair - stopped when any is, naming the worst identity and side - and is placed through the best edge (re-check 4, C1) | a contradiction through the brought fusion left the jaw placed through the other one |
+| Д-28 | dental-seg's own mirror sign is the jaw's whose document carries it, as dental-ct attributes it (its `_seg_flags_jaw`); a warning of the scan path no document carries goes to every jaw (re-check 5) | the platform gives dental-ct both jaws in one scan path: one jaw's flag gave the other `laterality_conflict` and a contradiction no module states |
+| Д-29 | An analysis an unresolved contradiction withholds (its result or its numbers) defines no patient frame - its CBCT is `contradiction_unresolved` - and holds no number of the tooth map; nor does a result its module withholds whole (re-check 6, gaps 3-4) | an age contradiction left the CBCT the patient frame, «геометричний · сторону підтверджено», with its 27 numbers in the tooth map |
+| Д-30 | A planner file of dental-ct with no points (`status: not_assessable`) pairs with no registration (`planner_without_points`) (re-check 7); what a run starts from holds every module file the intake took (re-check 8); the page refuses a document its parser refuses and shows each registration's crown fit and each tooth's residual (re-check 9, 10; brief 5.3); the identity outcome `consistent` reads «розбіжностей у зубах не знайдено» (re-check 11) | the builder crashed on a valid file; a later document left the runs standing while the plan blocked them; an edited link was shown; the residuals per tooth the brief asks for were not; «пара узгоджена» claimed more than a comparison of tooth sets |
+
+Request ЗК-20 to dental-ct's chat (not sent, Р-8): tell a tooth out of a partial field of view from a missing one by
+the volume's extent - its inventory lists such a tooth as missing in a jaw it assesses (four teeth or more in view).
+
+The re-check's seven surviving mutations are tests now (re-check 12). Requirement PLT-VAL-01 (the validation state),
+implemented in phase 1a and tied to geometry in phase 2 (`limits_not_validated`), had no test named and read
+«planned»: its tests are named and a missing one added (a validated state without its decision-log record refused).

@@ -21,9 +21,11 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   study declared; case document 0.3.0; the photo's own days compared with the declaration), steps 3 and 4
   (`registration.py`, case document 0.4.0, the orchestrator's fusion step per scan visit,
   `scripts/make_phantom_scans.py` and the tests with the real dental-ct; decisions Д-1…Д-8, request ЗК-19), step 5
-  (the page), the independent review (30.11: 4 critical, 8 major, 12 minor findings, 21 of 25 mutations surviving)
-  and its fixes (01.12: decisions Д-9…Д-20; every mutation a breakage now). Next: the re-check of the fixes, then the
-  gate record.
+  (the page), the independent review (01.12, 30.11 in UTC: 4 critical, 8 major, 12 minor findings, 21 of 25
+  mutations surviving) and its fixes (decisions Д-9…Д-20; every mutation a breakage now), the re-check of the fixes
+  (01.12: 4 major and 8 minor new findings) and the variants of the brief's section 11 not yet planted (a small field
+  of view, a tooth moved between the studies), all fixed (decisions Д-21…Д-30; 157 breakages). Next: a second
+  re-check of these fixes by a separate agent, then the gate record.
 
 ## What exists
 

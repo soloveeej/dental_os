@@ -176,6 +176,12 @@ position between two studies needs a registration.
   too.
 - Teeth that changed between studies are not fitted: the tooth's own edge carries dental-ct's move, the bone stays at
   the CBCT's date, and the root–bone relation carries the CBCT's date (brief 4.4).
+- What dental-ct does not assess is no difference (decision Д-21): in a jaw whose missing teeth its inventory does
+  not assess (`inventory.not_assessed.missing_<jaw>`: out of its field of view, or too few teeth to tell missing from
+  out of view), a scan tooth the CBCT lacks is no cause and no consistency (`scan_tooth_not_assessed_in_cbct:<FDI>`),
+  and a jaw dental-ct could not register there is not compared at all: the identity is `not_assessed`, for the
+  clinician. Where dental-ct does assess the jaw it lists a tooth out of a partial field of view as missing; the
+  platform shows that as dental-ct says it (a cause, a contradiction).
 
 ## 7. Side — PLT-LAT-01…04, PLT-H02
 
@@ -230,8 +236,10 @@ geometric registration «межі не валідовано» and the output car
 dental-ct's own phantom (its `PhantomConfig`: `missing` teeth make the asymmetry the mirror check reads) and its
 crowns moved by a known transform, joined into one PLY per jaw, each with the dental-seg document dental-seg's own
 `import-v1` writes from the phantom's labels (`scripts/make_phantom_scans.py`); the orchestrator runs the real
-dental-ct. Two cases: the main one (its CBCT fully erupted; five scan visits) and the germ case (dental-ct's
-impacted 38 and a germ beyond the root of 44; one visit). Planted faults:
+dental-ct. Three cases: the main one (its CBCT fully erupted; five scan visits), the germ case (dental-ct's
+impacted 38 and a germ beyond the root of 44; one visit) and the field-of-view case (the main phantom in a volume
+that holds the lower jaw alone; the right visit and a visit of the lower jaw with 43 moved 0.8 mm and 33 moved 2.0 mm
+along their buccal direction). Planted faults:
 
 | Fault | Caught as |
 | --- | --- |
@@ -242,6 +250,8 @@ impacted 38 and a germ beyond the root of 44; one visit). Planted faults:
 | a visit of one jaw | one registration, `geometric` with the test parameters |
 | a quadrant whose numbers dental-ct withholds (germ case) | its teeth «не суміщено» (`numbering_withheld`), out of the identity and of the tooth map's CBCT holders |
 | an impacted tooth of the CBCT the scan does not hold (germ case) | identity `not_assessed`, the jaw not merged (awaiting the clinician) |
+| a CBCT whose field of view holds one jaw (field-of-view case) | the other jaw not registered and not compared (dental-ct: out of its field of view), not placed; the jaw in view merged |
+| a tooth moved between the studies (field-of-view case) | dental-ct flags both moved crowns; the one on its CBCT tooth drawn with its own transform, `approximate`; the one on no CBCT tooth «не суміщено»; with a p95 bound below the jaw's, `pair_inconsistent` |
 | a document of the other jaw, two meshes of one jaw, an OBJ mesh, a refused fusion file | not paired / blocked `inputs_ambiguous` / blocked `scan_mesh_format` / the step failed |
 | a CBCT whose side dental-ct does not confirm | `laterality_not_cross_checked`, «сторону не підтверджено» |
 | a study older than the allowed gap (test bound) | its layer's age above the bound |
@@ -304,11 +314,11 @@ module's values, the results it pairs with - found by content only - the platfor
 numbers, and the scan teeth with dental-ct's transforms, flags and limits. A registration with a transform and a scan
 in the case gives an **edge**. Derived from them, and derived again by the parser (a document whose derived parts
 differ is refused, as is one whose pairing names another volume, labels or module version, or whose registrations
-are not its fusion's jaws): each registration's nine checks, its identity and side outcomes, its marks and its level
-(never above its transform's after the cycles); each tooth's state, reasons, marks and level; the cycles; the frames
-with the patient frame; the tooth map; the contradictions; then the link of every dataset, with the contradictions
-(`registration.apply_links`). The parameters' sha256 is in the provenance: a document built with other parameters is
-stale, and the page refuses a stale document.
+are not its fusion's jaws), after the contradictions, which read only what was observed: each registration's nine
+checks, its identity and side outcomes, its marks and its level (never above its transform's after the cycles); each
+tooth's state, reasons, marks and level; the cycles; the frames with the patient frame; the tooth map; the link of
+every dataset. The parameters' sha256 is in the provenance: a document built with other parameters is stale, and the
+page refuses a stale document, and one its parser refuses.
 
 **The checks of a jaw** (section 5), each `passed`, `failed` or `not_assessed` with its codes: `common_teeth`,
 `scan_document`, `scan_hashes`, `mirror_excluded`, `cbct_side`, `residual`, `identity`, `time`, `arithmetic`.
@@ -326,6 +336,19 @@ tooth map, is withheld by a contradiction across a registration as the merge is.
 **Time** is a check of each pair (`time`) and a function of the document for the layers
 (`registration.layers_on(doc, day, params)`).
 
+**After the re-check (01.12, decisions Д-21…Д-30).** The builder finds the contradictions first, from what was
+observed, then derives everything with them. A registration compares nothing - its identity `not_assessed` - without
+the clinician's stage and age at both studies, when dental-ct withholds every number of the jaw (`teeth_compared=0`),
+and for a scan tooth the CBCT lacks in a jaw whose missing teeth dental-ct does not assess (out of its field of view);
+the common-teeth check counts only the numbers dental-ct does not withhold. The fusion step waits for the scan
+visit's stage and age. A failed run's files stay in the case refused (`run_failed`). Two fusions of one pair are one
+pair: a contradiction through either stops the jaw, and its link weighs every registration of the pair. dental-seg's
+mirror sign is the jaw's whose document carries it. An analysis an unresolved contradiction withholds defines no
+patient frame and holds no number of the tooth map, nor does a result its module withholds whole, nor a study without
+its declarations. A planner file without points pairs with nothing. What a run starts from holds the intake's module
+files. The page refuses a document its parser refuses, and shows each registration's crown fit and each tooth's
+residual.
+
 ## Order of work
 
 1. `conventions.py`, `frames.py`, `params.py` with `params.yaml`: records, composition, inverse, round trip,
@@ -337,5 +360,5 @@ tooth map, is withheld by a contradiction across a registration as the merge is.
 4. The orchestrator: the fusion step per scan visit (the labelled-mesh layout, Д-1); `scripts/make_phantom_scans.py`
    and the real-module tests of section 11 (done 30.11).
 5. The page and glossary 0.4.0 (done 30.11).
-6. The gate: the synthetic set, the breakages, the independent review (30.11) and its fixes (01.12), the re-check,
-   the record.
+6. The gate: the synthetic set, the breakages, the independent review (01.12, 30.11 in UTC) and its fixes, the
+   re-check and its fixes (01.12), the record.

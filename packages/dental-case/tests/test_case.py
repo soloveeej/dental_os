@@ -104,6 +104,19 @@ def test_the_validation_list_covers_the_accepted_module_versions(doc):
     assert "validation does not list exactly the module versions of the accepted results" in problems_of(doc)
 
 
+def test_a_validated_state_names_its_record_and_comes_only_from_the_validation_records(doc):
+    """PLT-VAL-01 (brief 5.5): the shipped records are empty, so every module version is `not_validated`. A state
+    written into the document without its decision-log record is refused; with a record the validation records do
+    not hold, it is a state nobody derived."""
+    assert doc["validation"] and {v["state"] for v in doc["validation"]} == {"not_validated"}
+    v = doc["validation"][0]
+    v["state"] = "validated_clinic"
+    assert f"validation of {v['module']} {v['module_version']}: validated_clinic without a record" in problems_of(doc)
+    v["record"] = "decisions.md"
+    found = problems_of(doc)
+    assert "validation differs from the validation records" in found and not any("without a record" in p for p in found)
+
+
 def test_a_later_version_names_its_previous_one(doc):
     doc["case_version"] = 5
     assert "only version 1 names no previous version" in problems_of(doc)
