@@ -2,7 +2,10 @@
 
 - the intake report (`intake_report.json`): the studies, the module results that came in the inbox, the attachments;
 - the orchestrator's state (`run_state.json`): the module results its steps wrote;
-- the declarations (`declarations.json`): the clinical input.
+- the declarations (`declarations.json`): the clinical input;
+- the review journal (`review/journal.jsonl`): the clinician's decisions in force (phase 3, review.py) - a journal that
+  is not intact, or no longer holds the head the current case was built with, stops the manifest (`JournalError`):
+  the case is never made again without the decisions the clinician took.
 
 `manifest.json` is derived from them and never edited by hand. `refresh()` makes the manifest and the case again
 after every change of a source (an intake, a declaration, a run), so that the stored case is never older than its
@@ -24,9 +27,11 @@ from . import vocab
 FILE = "manifest.json"
 REPORT = "intake_report.json"
 STATE = "run_state.json"
-STATE_SCHEMA = "dental-case/run/0.3"         # 0.2: the module's version in every step; 0.3: a step's partner study
-                                              # (dental-ct's fusion with a scan visit) and the files it gave by role
-OLD_STATE_SCHEMAS = ("dental-case/run/0.2",)  # read as 0.3 with no partner and nothing recorded as given
+STATE_SCHEMA = "dental-case/run/0.4"         # 0.2: the module's version in every step; 0.3: a step's partner study
+                                              # (dental-ct's fusion with a scan visit) and the files it gave by role;
+                                              # 0.4: an output's files for display (views, phase 3)
+OLD_STATE_SCHEMAS = ("dental-case/run/0.2", "dental-case/run/0.3")   # read as 0.4: no partner and nothing given
+                                                                      # (0.2), no views
 
 
 class StateError(ValueError):
@@ -90,7 +95,7 @@ def read_state(case_dir, case_id: str) -> dict | None:
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise StateError("run_state.json does not read as JSON") from None
     if isinstance(state, dict) and state.get("schema") in OLD_STATE_SCHEMAS and isinstance(state.get("steps"), list):
-        state["schema"] = STATE_SCHEMA
+        state["schema"] = STATE_SCHEMA      # no output of an earlier state has views
         for s in state["steps"]:
             if isinstance(s, dict):
                 s.setdefault("partner", None)
@@ -111,11 +116,30 @@ def read_state(case_dir, case_id: str) -> dict | None:
         own = re.compile(rf"modules/{re.escape(s['study_key'])}/"
                          + (rf"with-{re.escape(s['partner'])}/" if s["partner"] else "")
                          + rf"{re.escape(s['module'])}-run-[0-9]{{1,4}}\.json") if ok else None
-        if not ok or not all(isinstance(o, dict) and set(o) == {"path", "sha256"} and isinstance(o["path"], str)
-                             and own.fullmatch(o["path"]) and isinstance(o["sha256"], str)
-                             and _SHA.fullmatch(o["sha256"]) for o in s["outputs"]):
+        if not ok or not all(isinstance(o, dict) and set(o) in ({"path", "sha256"}, {"path", "sha256", "views"})
+                             and isinstance(o["path"], str) and own.fullmatch(o["path"])
+                             and isinstance(o["sha256"], str) and _SHA.fullmatch(o["sha256"])
+                             and _views_ok(s, o) for o in s["outputs"]):
             raise StateError("run_state.json holds a step this orchestrator does not write")
     return state
+
+
+def _views_ok(step: dict, out: dict) -> bool:
+    """An output's views are named after it (`views/<study>/[with-<partner>/]dental-ct-run-<n>-…`), of a dental-ct
+    step, each once."""
+    from .build import VIEW_PATH
+
+    vs = out.get("views", [])
+    if not vs:
+        return "views" not in out or vs == []
+    n = re.search(r"-run-([0-9]{1,4})\.json$", out["path"]).group(1)
+    paths = [v.get("path") for v in vs if isinstance(v, dict)]
+    return step["module"] == "dental-ct" and isinstance(vs, list) and len(set(paths)) == len(vs) and all(
+        isinstance(v, dict) and set(v) == {"role", "path", "structure", "sha256"} and v["role"] in vocab.VIEW_ROLES
+        and isinstance(v["path"], str) and (g := VIEW_PATH.fullmatch(v["path"])) is not None
+        and g["study"] == step["study_key"] and g["partner"] == step["partner"] and g["n"] == n
+        and (v["role"] == "report") == (g["structure"] is None) and v["structure"] == g["structure"]
+        and isinstance(v["sha256"], str) and _SHA.fullmatch(v["sha256"]) is not None for v in vs)
 
 
 def step_name(study_key: str, module: str, partner: str | None = None) -> str:
@@ -171,10 +195,27 @@ def compose(case_dir) -> dict:
             s = studies.get(step["study_key"])
             if s is not None:      # a failed run's files stay in sight, marked: the builder takes none of them
                 s["results"] += [{"module": step["module"], "path": o["path"], "given": step["given"],
+                                  **({"views": [{k: v[k] for k in ("role", "path", "structure")} for v in o["views"]]}
+                                     if o.get("views") else {}),
                                   **({"run_failed": True} if step["state"] == "failed" else {})}
                                  for o in step["outputs"]]
     return {"case_id": rep["case_id"], "synthetic": rep["synthetic"], "studies": list(studies.values()),
-            "clinical_input": declare.clinical_input(declare.load(case_dir))}
+            "clinical_input": declare.clinical_input(declare.load(case_dir)), "review": _review(case_dir)}
+
+
+def _review(case_dir: Path) -> dict:
+    """The decisions in force of an intact journal that still holds the head the current case was built with."""
+    from . import review
+
+    stored = case_dir / "case.json"
+    head = None
+    if stored.is_file():
+        old = json.loads(stored.read_text(encoding="utf-8"))
+        head = (old.get("review") or {}).get("journal_head") if isinstance(old, dict) else None
+    found = review.problems(case_dir, heads=[head] if head else [])
+    if found:
+        raise review.JournalError(found)
+    return review.for_case(review.read(case_dir))
 
 
 def write(case_dir) -> dict:

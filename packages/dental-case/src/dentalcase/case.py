@@ -28,7 +28,7 @@ from typing import Any, Iterator
 
 from jsonschema import Draft202012Validator
 
-from . import adapters, capabilities, params as P, registration, vocab
+from . import adapters, capabilities, params as P, registration, review, vocab
 
 
 class CaseError(ValueError):
@@ -148,6 +148,8 @@ def problems(doc: Any, derived: bool = True, params=None) -> list[str]:
         out += [f"synthetic result {r['result_id']} in a case that is not synthetic"
                 for r in doc["module_results"] if r["synthetic"] is True]
     out += registration.structure_problems(doc)
+    out += _view_problems(doc, by_id)
+    out += _review_problems(doc)
     if derived and not out:
         out += derived_problems(doc, params)
     return out
@@ -187,6 +189,67 @@ def derived_problems(doc: dict, params=None) -> list[str]:
         out.append("contradictions differ from what the results and declarations give")
     elif doc["outputs"] != capabilities.assess(doc, validation_of):
         out.append("outputs differ from what the results give")
+    return out
+
+
+def _view_problems(doc: dict, by_id: dict) -> list[str]:
+    """The files for display (Д-47): numbered in order; each of an accepted result of its own study, named after that
+    result; a surface in its CBCT study's own frame, a report with neither structure nor frame."""
+    from .build import VIEW_PATH
+
+    out = []
+    for n, v in enumerate(doc["views"], 1):
+        r = by_id.get(v["result_id"])
+        g = VIEW_PATH.fullmatch(v["path"])
+        if v["view_id"] != f"v{n}":
+            out.append(f"view {v['view_id']}: the views are numbered v1, v2, … in order")
+        if r is None or not r["accepted"] or r["module"] != "dental-ct" or r["study_key"] != v["study_key"]:
+            out.append(f"view {v['view_id']}: not of an accepted dental-ct result of its study")
+            continue
+        if not g or g["study"] != v["study_key"] or not r["path"].endswith(f"-run-{g['n']}.json") \
+                or (g["partner"] is not None) != ("/with-" in r["path"]) \
+                or (g["partner"] is not None and f"/with-{g['partner']}/" not in r["path"]):
+            out.append(f"view {v['view_id']}: not named after its result")
+        if v["role"] == "surface" and (v["structure"] is None or v["structure"] != (g["structure"] if g else None)
+                                       or v["frame_id"] != f"study:{v['study_key']}"):
+            out.append(f"view {v['view_id']}: a surface names its structure and its CBCT study's frame")
+        if v["role"] == "report" and (v["structure"] is not None or v["frame_id"] is not None):
+            out.append(f"view {v['view_id']}: a report has no structure and no frame")
+        if v["accepted"] != (v["problem"] is None) or (v["problem"] is not None and v["problem"] not in (
+                ("not_text", "not_html", "active_content") if v["role"] == "report" else ("structure", "header",
+                                                                                         "size"))):
+            out.append(f"view {v['view_id']}: shown exactly when it has no problem of its kind")
+    return out
+
+
+def _review_problems(doc: dict) -> list[str]:
+    """The review slot (Д-50): decisions numbered by the journal, one per subject, each a decision the layer takes;
+    a result refused as `rejected_by_clinician` exactly when a decision in force says it is not used, and names it."""
+    out = []
+    rv = doc["review"]
+    seen, subjects = set(), set()
+    for d in rv["decisions"]:
+        out += [f"decision {d['decision_id']}: {p}" for p in review.case_entry_problems(
+            {k: v for k, v in d.items() if k != "state"})]
+        key = review.subject_key(d["kind"], d["subject"]) if not review.case_entry_problems(
+            {k: v for k, v in d.items() if k != "state"}) else None
+        if d["decision_id"] in seen or (key is not None and key in subjects):
+            out.append(f"decision {d['decision_id']}: one decision per subject and per id")
+        seen.add(d["decision_id"])
+        subjects.add(key)
+    if rv["journal_head"] is None and rv["decisions"]:
+        out.append("decisions without the journal's head")
+    if rv["journal_head"] is not None and any(int(d["decision_id"][1:]) > rv["journal_head"]["count"]
+                                             for d in rv["decisions"]):
+        out.append("a decision after the journal's head")
+    not_used = review.withdrawn(rv)
+    for r in doc["module_results"]:
+        rej = r["rejection"] or {}
+        if rej.get("code") == "rejected_by_clinician":
+            if r["sha256"] not in not_used or rej.get("codes") != [f"decision={not_used[r['sha256']]}"]:
+                out.append(f"result {r['result_id']}: refused as rejected by the clinician without that decision")
+        elif r["accepted"] and r["sha256"] in not_used:
+            out.append(f"result {r['result_id']}: the clinician decided it is not used, and it is accepted")
     return out
 
 

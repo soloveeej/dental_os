@@ -405,16 +405,16 @@ def test_a_second_run_runs_nothing_and_a_changed_step_runs_again(tmp_path):
     case_dir = take_in(tmp_path, everything())
     fake = FakeModules()
     first = orchestrate.run(case_dir, CLINICIAN, fake_env(fake))
-    assert fake.subcommands() == ["confirm-age", "analyze", "measure"]
+    assert fake.subcommands() == ["confirm-age", "analyze", "meshes", "measure"]
     state = (case_dir / "run_state.json").read_bytes()
     again = orchestrate.run(case_dir, CLINICIAN, fake_env(fake))
-    assert fake.subcommands() == ["confirm-age", "analyze", "measure"]           # nothing ran
+    assert fake.subcommands() == ["confirm-age", "analyze", "meshes", "measure"]           # nothing ran
     assert (case_dir / "run_state.json").read_bytes() == state and again == first
     declare.declare(case_dir, CLINICIAN, age_at_study={CT: (30, "years")})
     assert not [r for s in manifest.compose(case_dir)["studies"] for r in s["results"] if "-run-" in r["path"]]
     orchestrate.run(case_dir, CLINICIAN, fake_env(fake))
-    assert fake.subcommands()[3:] == ["confirm-age", "analyze"]                   # only the step the age changes
-    assert orchestrate._value(fake.calls[3], "--age") == "30Y"
+    assert fake.subcommands()[4:] == ["confirm-age", "analyze", "meshes"]         # only the step the age changes
+    assert orchestrate._value(fake.calls[4], "--age") == "30Y"
 
 
 def test_a_kept_step_is_read_again_by_the_platform_as_it_is_now(tmp_path, monkeypatch):
@@ -472,7 +472,8 @@ def test_an_interrupted_step_runs_again(tmp_path):
     state["steps"][0]["state"] = "running"
     (case_dir / "run_state.json").write_text(json.dumps(state), encoding="utf-8")
     orchestrate.run(case_dir, CLINICIAN, fake_env(fake))
-    assert fake.subcommands() == ["confirm-age", "analyze"] * 2 and states(case_dir)[f"{CT}/dental-ct"][0] == "done"
+    assert fake.subcommands() == ["confirm-age", "analyze", "meshes"] * 2 \
+        and states(case_dir)[f"{CT}/dental-ct"][0] == "done"
 
 
 def test_the_results_of_a_step_that_no_longer_holds_leave_the_case_and_the_folder(tmp_path):

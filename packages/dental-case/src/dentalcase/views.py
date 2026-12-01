@@ -1,0 +1,127 @@
+"""Files for display: what the platform keeps of a module's run to show it, and the module's words it carries
+(phase 3; decisions Д-47, Д-48; brief 5.7).
+
+A view is a module's own file, shown as it is and used in no calculation:
+
+- `report` - dental-ct's HTML report of a study (`<stem>_report.html`), of its analysis or of a fusion run. It is
+  served in a sandboxed frame with a content security policy that loads nothing; the platform takes only a report with
+  no script, frame, object, embedded resource or external stylesheet.
+- `surface` - a binary STL of one structure that dental-ct's own `meshes` command wrote (header
+  `dentalct <structure> SPACE=LPS`, the volume's LPS frame in mm; `dentalct.mesh.export_meshes`). Only the structures
+  dental-ct gives a surface: the teeth and their pulps, the jaws, the sinuses, the pharynx, the restorations. A canal,
+  the mental foramen or a canal's continuation never (R-SEG-13; dental-ct's `NO_SURFACE`): such a file is not taken
+  even if one appeared.
+
+`report_sections(html)` cuts the sections of dental-ct's report that hold its caveats - «Не оцінено» (`not-assessed`),
+«Обмежено» (`limited`), «Вимкнені перевірки» (`disabled`; `dentalct.report`, lines 751-766 at 0.2.0.dev11) - as lines
+of text: each heading, paragraph and list item a line, each table row a line of its cells joined by " · ". They go with
+the result as `module_notices` (`report#<id>`): the module's own words on every screen with its data.
+"""
+from __future__ import annotations
+
+import re
+import struct
+from html.parser import HTMLParser
+
+REPORT_SECTIONS = ("not-assessed", "limited", "disabled")
+# dental-ct's structure names that get a surface (dentalct.labels.STRUCTURES, mesh.NO_SURFACE): a tooth or a pulp by its
+# FDI number (permanent 11-48, primary 51-85), the jaws, the sinuses, the pharynx, the restorations
+_TEETH = r"(?:[1-4][1-8]|[5-8][1-5])"
+SURFACE_STRUCTURES = re.compile(rf"(?:tooth|pulp)_{_TEETH}|mandible|maxilla|sinus_left|sinus_right|pharynx|bridge"
+                                r"|crown|implant")
+NO_SURFACE = ("canal_left", "canal_right", "canal", "incisive_canal_left", "incisive_canal_right", "lingual_canal",
+              "mental_foramen", "nasopalatine_canal")
+_FORBIDDEN = re.compile(rb"<\s*(script|iframe|frame|object|embed|link|base|meta\s+http-equiv\s*=\s*['\"]?refresh)\b"
+                        rb"|@import|javascript:", re.I)
+MAX_LINE = 2000
+
+
+def structure_of(raw: bytes) -> str | None:
+    """The structure the header of a surface file names (`dentalct <structure> SPACE=LPS`), or None. The file's name
+    is not read: a study key may hold an underscore, so `<stem>_<structure>.stl` cannot be split."""
+    m = re.fullmatch(rb"dentalct ([a-z][a-z0-9_]{0,40}) SPACE=LPS", raw[:80].rstrip(b" "))
+    return m.group(1).decode("ascii") if m else None
+
+
+def surface_problem(raw: bytes, structure: str) -> str | None:
+    """Why `raw` is not a surface dental-ct wrote of `structure` (None when it is): `structure` (a name that gets no
+    surface, a canal above all), `header`, `size`."""
+    if not SURFACE_STRUCTURES.fullmatch(structure) or structure in NO_SURFACE:
+        return "structure"
+    if len(raw) < 84 or raw[:80].rstrip(b" ") != f"dentalct {structure} SPACE=LPS".encode("ascii"):
+        return "header"
+    n = struct.unpack("<I", raw[80:84])[0]
+    if n < 1 or len(raw) != 84 + 50 * n:
+        return "size"
+    return None
+
+
+def report_problem(raw: bytes) -> str | None:
+    """Why `raw` is not a report the platform shows (None when it is): `not_text`, `not_html`, `active_content` (a
+    script, a frame, an object, an embedded or external resource)."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return "not_text"
+    if not re.match(r"\s*<!doctype html|\s*<html", text, re.I):
+        return "not_html"
+    if _FORBIDDEN.search(raw):
+        return "active_content"
+    return None
+
+
+class _Sections(HTMLParser):
+    """The lines of the sections whose heading has one of `ids`, each to the next h2 or h3."""
+
+    BREAK = {"p", "li", "h1", "h2", "h3", "h4", "tr", "br", "div", "caption", "small", "figcaption", "summary"}
+
+    def __init__(self, ids):
+        super().__init__(convert_charrefs=True)
+        self.ids, self.out, self.current = set(ids), {i: [] for i in ids}, None
+        self.line, self.cells = [], []
+
+    def _flush(self):
+        if self.current is None:
+            self.line, self.cells = [], []
+            return
+        if self.cells:
+            self.cells.append(" ".join("".join(self.line).split()))
+            text = " · ".join(c for c in self.cells if c)
+        else:
+            text = " ".join("".join(self.line).split())
+        if text:
+            self.out[self.current].append(text[:MAX_LINE])
+        self.line, self.cells = [], []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("h2", "h3"):
+            self._flush()
+            ident = dict(attrs).get("id")
+            self.current = ident if ident in self.ids else None
+        elif tag in ("td", "th"):
+            if self.line or self.cells:
+                self.cells.append(" ".join("".join(self.line).split()))
+                self.line = []
+        elif tag in self.BREAK:
+            self._flush()
+
+    def handle_endtag(self, tag):
+        if tag in self.BREAK:
+            self._flush()
+
+    def handle_data(self, data):
+        if self.current is not None:
+            self.line.append(data)
+
+    def close(self):
+        super().close()
+        self._flush()
+
+
+def report_sections(raw: bytes) -> list[dict]:
+    """dental-ct's caveat sections of a report, as `module_notices` (Д-48): one per section the report holds, in the
+    order of REPORT_SECTIONS; the report is in Ukrainian only (`en` empty)."""
+    p = _Sections(REPORT_SECTIONS)
+    p.feed(raw.decode("utf-8"))
+    p.close()
+    return [{"source": f"report#{i}", "uk": p.out[i], "en": []} for i in REPORT_SECTIONS if p.out[i]]

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from dentalcase import build, case, synthetic
+from phantom_cases import fov, fused, germ, scans  # noqa: F401 - the phase 2 phantom cases, made once per session
 
 DATA = Path(__file__).parent / "data"
 MODULE_FIXTURES = DATA / "modules"

@@ -11,8 +11,11 @@ from __future__ import annotations
 # 0.4.0 (phase 2): one coordinate system - each result's own facts (`observations`) and the files the platform gave
 # the module (`given`); the registrations of dental-ct's fusion, the transforms, the frames, the cycles, the links of
 # every dataset to the avatar and the tooth map (registration.py).
-SCHEMA = "dental-case/0.4"
-SCHEMA_VERSION = "0.4.0"
+# 0.5.0 (phase 3): the files for display (`views`: dental-ct's reports and surfaces, Д-47), the modules' own words with
+# their results (`module_notices`, Д-48), the clinician's decisions of the platform's review layer (`review`, Д-50): a
+# pair's identity and side may be `confirmed_by_clinician`, a result `rejected_by_clinician`.
+SCHEMA = "dental-case/0.5"
+SCHEMA_VERSION = "0.5.0"
 
 # The six modalities of brief section 4.1 that a module (or, for the face scan, a planned package) analyses.
 MODALITIES = ("intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan")
@@ -93,9 +96,9 @@ REGISTRATION_CHECKS = ("common_teeth", "scan_document", "scan_hashes", "mirror_e
 CHECK_STATES = ("passed", "failed", "not_assessed")
 # brief 5.4: a contradiction of the sides blocks; no asymmetric feature both studies show (or no arbiter whose side its
 # own module confirms) is `laterality_not_cross_checked`; `mirror_not_excluded` is a mark of the pair beside it
-SIDE_STATES = ("agrees", "laterality_conflict", "laterality_not_cross_checked")
+SIDE_STATES = ("agrees", "laterality_conflict", "laterality_not_cross_checked", "confirmed_by_clinician")
 REGISTRATION_MARKS = ("mirror_not_excluded",)
-IDENTITY_STATES = ("consistent", "pair_inconsistent", "not_assessed")
+IDENTITY_STATES = ("consistent", "pair_inconsistent", "not_assessed", "confirmed_by_clinician")
 TOOTH_STATES = ("placed", "not_registered")
 TOOTH_REASONS = ("crown_fit", "crown_on_other_tooth", "crown_on_no_tooth", "not_in_cbct", "module_flag_unknown",
                  "no_tooth_transform", "numbering_withheld")
@@ -113,8 +116,15 @@ FRAME_CONVENTIONS = ("lps", "scan_as_exported", "seg_canonical_upper", "seg_cano
 REJECTION_CODES = ("not_json", "unknown_format", "unknown_version", "schema_invalid", "unexpected_keys",
                    "missing_keys", "unknown_status", "wrong_module", "clinic_study_without_protocol",
                    "module_not_in_profile", "identifier_suspect", "model_not_in_profile", "renumbered_from_scan",
-                   "run_failed")
+                   "run_failed", "rejected_by_clinician")
 PROFILES = ("personal_research", "product")
+
+# Phase 3: the files for display (decision Д-47) and the platform's review layer (review.py; Д-50).
+VIEW_ROLES = ("report", "surface")
+DECISION_KINDS = ("pair_identity", "pair_side", "result_use")
+DECISION_ANSWERS = ("same_patient", "another_patient", "mirrored_file", "anatomy_changed", "side_agrees",
+                    "side_disagrees", "not_used", "revoked")
+DECISION_STATES = ("applied", "stale", "not_applicable")
 
 # The orchestrator (phase 1b; brief, section 9). The first six states are the brief's own list («у черзі,
 # виконується, готово, чекає лікаря, відмова модуля, збій»); `blocked` is a step the platform does not run by a rule
@@ -153,7 +163,8 @@ GLOSSARY_PREFIX = {
     "TOOTH_STATES": "tooth_state_",
     "TOOTH_REASONS": "tooth_reason_", "TOOTH_MARKS": "tooth_mark_", "LINK_REASONS": "link_reason_",
     "LINK_SIDES": "link_side_", "FRAME_KINDS": "frame_kind_", "FRAME_STATES": "frame_state_",
-    "NAMED_SYSTEMS": "system_",
+    "NAMED_SYSTEMS": "system_", "VIEW_ROLES": "view_", "DECISION_KINDS": "decision_",
+    "DECISION_ANSWERS": "answer_", "DECISION_STATES": "decision_state_",
 }
 
 # Kinds of module result the adapters accept (one per accepted format).

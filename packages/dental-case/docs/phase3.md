@@ -55,7 +55,8 @@ time `at`.
 - `review` (Д-50): the decisions of the journal that the case reads - per subject the last one - each with its state:
   `applied`, `stale` (the results it was made on changed), `not_applicable` (what it answers is not asked: the pair is
   not waiting for it).
-- Identity and side of a pair gain `confirmed_by_clinician`; a result's rejection gains `withdrawn_by_clinician`.
+- Identity and side of a pair gain `confirmed_by_clinician`; a result's rejection gains `rejected_by_clinician`
+  (Д-56); a view the builder does not take is listed with its problem (Д-58).
 
 ## 3. Layers in 3D — PLT-VIEW-01, PLT-H03 (Д-46, Д-54)
 
@@ -85,12 +86,13 @@ unconfirmed orientation, a report not signed; dental-ceph landmarks not confirme
 dental-tmj-mri a review pending, a joint's side not confirmed; dental-photo a review pending, a view the model or the
 assistant named, a parity not determined - each with the module's tool. The platform's own: a declaration missing
 (stage, age, date, mandible state), a pair waiting for the clinician (identity not assessed, side not cross-checked), an
-unresolved contradiction (withdraw a source, or correct the declaration). Per-installation decisions apart. The count is
-shown.
+unresolved contradiction (not use a source, or correct the declaration), the cause of a pair the platform found
+inconsistent (`pair_cause`, Д-57). Per-installation decisions apart. The count is shown.
 
 ## 6. The review layer — PLT-REV-02, PLT-H14 (Д-50, Д-51)
 
-- Subjects: a pair (`scan_study`, `jaw`, `cbct_study`), a result (its sha256). Answers: identity - `same_patient`,
+- Subjects: a pair (`scan_study`, `jaw`, `cbct_study`), a result (its sha256). Answers (Д-57: only those the case
+  waits for): identity - `same_patient`,
   `another_patient`, `mirrored_file`, `anatomy_changed`; side - `side_agrees`, `side_disagrees`; result - `not_used`;
   every subject - `revoked`. A note for every answer but the two confirmations, screened like a module's text (no
   date, no long number, no hash-like string), at most 200 characters.

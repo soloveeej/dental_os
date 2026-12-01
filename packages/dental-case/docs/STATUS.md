@@ -23,10 +23,15 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   review (4 critical, 8 major, 12 minor findings) and five rounds of re-checks by separate agents, the last two with
   no critical or major finding, everything fixed and held by a test and a breakage (190 of phase 2); glossary 0.4.0
   approved (276 terms). With the shipped parameters nothing is merged: every pair waits for the clinician (Д-31).
-- **Phase 3** (the avatar and the clinician's review; the brief, section 12): design written 01.12 (`docs/phase3.md`:
-  what the modules give for display, the architecture of decision Р-16, layers, 2D views and evidence, the
-  confirmation queue, the platform's review layer, tests, the order of work); no code yet. Its gate needs a formative
-  check with the user at the workstation.
+- **Phase 3** (the avatar and the clinician's review; the brief, section 12): design 01.12 (`docs/phase3.md`, decisions
+  Д-46…Д-62). Done 01.12 (steps 1-5 of its order of work): the facts of what the modules give for display; case
+  document 0.5.0 - the files for display (`views`: dental-ct's reports and the surfaces of its own `meshes`, a new
+  command of the study step), the modules' own words (`module_notices`), the review slot; the confirmation queue
+  (`confirmations.py`); the platform's review layer with its hash-chained journal (`review.py`) and its effects on the
+  pairs and results; the scene of the 3D view (`scene.py`); the server `dentalcase serve` (`serve.py`, `cli.py`) with
+  the access log (`access_log.py`); step 6: the viewer page `apps/patient-viewer` (three.js bundled, tested in a
+  headless Chrome). Found after it (01.12): section 0 of `docs/phase3.md` missed module words that the results carry
+  (see "Next step") - being fixed before the review. Its gate needs a formative check with the user at the workstation.
 
 ## What exists
 
@@ -45,6 +50,10 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   side, identity, levels, links, the tooth map, the registrations' contradictions, the layers on a day), the
   orchestrator's fusion step, the page's part for them; `scripts/make_phantom_scans.py` (dental-ct's own phantoms and
   scans of them with dental-seg's own documents).
+- Phase 3 (so far): `views.py`, `review.py`, `confirmations.py`, `scene.py`, `access_log.py`, `serve.py`, `cli.py`
+  (`dentalcase serve`, `dentalcase verify-logs`); glossary 0.5.0 draft (its new terms `proposed`);
+  `scripts/make_demo_case.py` (a synthetic case the modules made, to open in the viewer); the viewer
+  `apps/patient-viewer` (its own README).
 - `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
 - Tests: see the latest gate record (`docs/gates/phase-2.md`, "Commands and results").
 
@@ -56,24 +65,32 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 - Approval to read primary sources with WebFetch (literature of step 0b was checked from abstracts only).
 - The numbers [PARAM] of phase 2 (`src/dentalcase/params.yaml`): none is set (no source, brief rule 4); until the
   clinician's confirmations of phase 3 or a set bound, nothing is merged.
-- Contract change requests to the modules: ЗК-01…ЗК-20 (`docs/phase0/step0a-report.md`, section 3;
-  `docs/decisions.md` for ЗК-17…ЗК-20). None is sent yet: they go to the modules' own chats (Р-8).
+- Contract change requests to the modules: ЗК-01…ЗК-21 (`docs/phase0/step0a-report.md`, section 3;
+  `docs/decisions.md` for ЗК-17…ЗК-21). None is sent yet: they go to the modules' own chats (Р-8).
 
 ## Next step
 
-Phase 3, step 1 of `docs/phase3.md` ("Order of work"): the facts of what each module writes for display on its
-phantoms and examples, and the formats of the photo and MRI hash chains. The phase as a whole («the avatar and the
+Phase 3, step 7 of `docs/phase3.md` ("Order of work"), after a correction found when the viewer was done (01.12):
+section 0 read the modules' caveats too narrowly - the results carry more of the modules' own words than Д-48 takes:
+dental-ct's `ruo_notice` (analysis), dental-ceph's `disclaimer_uk` and `messages_uk`, dental-tmj-mri's `intended_use`
+(and the codes of `study.limitations`, which the adapter does not carry), dental-photo's `warnings[].text`,
+`contradictions[].text` and `needs_review.reasons[].text`; and the page does not yet name the modules with no quality
+rules of their own (the on-screen part of PLT-ING-04). Fix them (a decision after Д-62, tests, the facts table
+corrected), then `scripts/breakages_phase3.py`, glossary 0.5.0, the independent review by a separate agent and its
+re-checks, the final runs, and the formative check with the user. The phase as a whole («the avatar and the
 clinician's review», the brief, section 12; its gate criteria in `docs/gates/README.md`):
 a local `dentalcase serve` on 127.0.0.1, the layers in 3D (three.js vendored, no network), linked 2D views, the
 evidence, the confirmation queue - among its items the identity and the side of each pair, without which phase 2
 merges nothing - a review layer with a hash-chained log, the glossary uk/en. Still open with the module chats:
-ЗК-01…ЗК-20, none sent (ЗК-18: a dental-ct command that checks a phantom record without analysing the volume; ЗК-19:
+ЗК-01…ЗК-21, none sent (ЗК-18: a dental-ct command that checks a phantom record without analysing the volume; ЗК-19:
 an STL scan's document as dental-ct can read it; ЗК-20: tell a tooth missing from one out of a partial field of
 view). dental-seg needs model weights to run `predict` (none are in git): its step is `blocked: no_registered_model`
 until the user's registered weights are there. The phase 2 tests run the real dental-ct:
 `DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases between runs (the deliberate breakages need it;
 a folder made by another `make_phantom_scans.py` is refused). Run the breakages in a copy of the tree, never in the
-working tree, and stop them only with Ctrl-C (SIGINT).
+working tree, and stop them only with Ctrl-C (SIGINT). The copy needs its own environment (`uv sync --all-packages` in
+it) or `PYTHONPATH=<copy>/packages/dental-case/src`: the working tree's environment installs `dentalcase` from the
+working tree, and the copy's tests would then import code no breakage touched.
 
 ## Session log
 
@@ -137,3 +154,10 @@ working tree, and stop them only with Ctrl-C (SIGINT).
   82 passed in the working tree, the breakages of phase 2 190 of 190, of 1a 12 of 12, of 1b 51 of 51; the gate record
   `docs/gates/phase-2.md` (commit `case:`). Phase 2 closed.
 - 2026-12-01: phase 3 design (`docs/phase3.md`), before any code (commit `case:`).
+- 2026-12-01: phase 3 steps 2-5 - case 0.5.0 (views, module notices, review), the queue, the review layer, the scene,
+  the server and its access log, `dentalcase` CLI; tests (commit `case:`).
+- 2026-12-01: phase 3 step 6 - the viewer `apps/patient-viewer` (commit `viewer:`) and the root rules naming it
+  (commit `root:`); the demo case script; the runs before the commits: the package suite 559 passed (every
+  combination with it), the viewer's tests 10 passed (its two browser tests in headless Chrome), the repository tests
+  82 passed; the texts of the breakages of 1a, 1b and 2 checked (one text of 1b moved with the orchestrator's code and
+  was updated).

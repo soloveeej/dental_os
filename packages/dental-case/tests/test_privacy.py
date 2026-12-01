@@ -29,9 +29,13 @@ def test_a_case_document_holds_no_path_outside_the_case_and_no_real_date(full_ca
 
 def test_the_package_writes_no_logs_and_prints_nothing():
     """The builder returns documents and raises errors with codes; nothing is printed or logged (a log is where
-    identifiers leak: dental-ct audit P3-12)."""
+    identifiers leak: dental-ct audit P3-12). The command line alone prints (phase 3): the server's address, the
+    actors' links and the logs' problems and heads - never a case's content, path or folder name
+    (test_serve.py, test_the_command_line_prints_no_case_data)."""
     offenders = []
     for p in sorted((PACKAGE / "src").rglob("*.py")):
+        if p.name == "cli.py":
+            continue
         tree = ast.parse(p.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print":

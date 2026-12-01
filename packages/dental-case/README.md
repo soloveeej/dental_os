@@ -52,12 +52,19 @@ queue, specialty lenses and the target state (`docs/brief/patient-avatar-prompt-
 | Roles and permissions in the data model and the API (phase 1b) | `roles.py` |
 | A page of the case without network (phase 1b) | `page.py` |
 | Module-output fixtures, made by the modules (how: `tests/data/modules/fixtures.json`) | `scripts/make_module_fixtures.py` |
+| Files for display: what the builder takes of dental-ct's reports and surfaces, the report's caveat sections (phase 3) | `views.py` |
+| The confirmation queue: what the case waits for from the clinician, and with which tool (phase 3) | `confirmations.py` |
+| The platform's review layer: the clinician's decisions, the hash-chained journal (phase 3) | `review.py` |
+| What the 3D view draws and lists (phase 3) | `scene.py` |
+| The viewer's local server on 127.0.0.1 and its access log; the command line (phase 3) | `serve.py`, `access_log.py`, `cli.py` |
 
 A case folder holds the module files under names the intake gives them (`modules/<study>/<module>-<n>.json`,
 `inputs/<study>/…`, `attachments/<study>-<n>.<ext>`) and the orchestrator gives what its runs wrote
 (`modules/<study>/<module>-run-<n>.json`, the work under `runs/`), the intake report, `declarations.json`,
 `run_state.json`, the derived `manifest.json` and `case.json`; earlier versions stay in `versions/<sha256>.json`;
-`run.lock` and `case.lock` are the empty files of the locks. `intake_private_mapping.csv` (original names) never
+`run.lock` and `case.lock` are the empty files of the locks. Phase 3 adds `views/<study>/…` (dental-ct's reports and
+surfaces, named after their result), `review/journal.jsonl` with its head (the clinician's decisions) and
+`access/log.jsonl` with its head (the server's requests). `intake_private_mapping.csv` (original names) never
 leaves the clinic computer. After every intake, declaration and run the manifest and the case are made again.
 
 ```python

@@ -418,3 +418,19 @@ Request ЗК-21 to dental-ct's chat (not sent - brief rule 7, decision Р-8): `a
 figures (`report.tooth_section_png`) only when the report gets the volume, and `_analyze` never passes it, so no section
 image of any tooth reaches the report; the platform's 2D view of a CBCT (brief 5.7, «зрізи КПКТ») waits for the module to
 write them, or a slice export of its own.
+
+## 2026-12-01 — phase 3, steps 2-5: what the building settled
+
+| No. | Decision | Why |
+| --- | --- | --- |
+| Д-56 | A result the clinician decides is not used is refused with `rejected_by_clinician` (the glossary's «відхилено лікарем», not a new word as Д-50 first wrote), and the capability rows leave it out: it neither counts nor stops a row | Otherwise the clinician's decision would leave a row «не оцінено: результат не прийнято» for good (found on the fused case: the merge stayed blocked after the visits of another anatomy were not used) |
+| Д-57 | The layer refuses an answer the case does not wait for (`not_asked`: a confirmation where the platform's own value does not wait for one; not used for a result the platform does not take); one found in the journal is `not_applicable`. A pair the platform found inconsistent asks the clinician for its cause (`pair_cause`), never for a confirmation; a pair stopped by its inconsistency or by a side conflict asks for neither its identity nor its side | Brief 4.3 (the clinician names the cause) and 5.8 (needless requests teach to accept without looking): a request is made only where its answer can change the case |
+| Д-58 | A file for display the builder does not take - a surface whose header is not dental-ct's or names a structure without a surface, a report with active content - is listed with its problem, never drawn or served. The orchestrator names a surface by the structure its header names (a study key may hold an underscore, so a file name cannot be split); two files naming one structure are taken neither. dental-ct's `meshes` ending with an error (its own gate) fails no step: the analysis stands without surfaces | No file disappears silently (PLT-H11); the module's gate stays the module's |
+| Д-59 | A stored case version of the earlier schema (0.4) is kept as it is under `versions/` when the case is made again with this code; only its case id and version number are read | A case made with phase 2's code is made again, not refused |
+| Д-60 | The server: no host option; the token travels in the address's fragment (`#token=`), which a browser never sends; a report opens through a one-time ticket (120 s) in a sandboxed frame under its own content security policy; one request per connection; the case is served only valid and current (not stale); a decision needs the evidence of that subject served to that person for that case version; after each decision the case is made again; an evidence fetch and every request are in the access log | Д-52, brief 5.8 |
+| Д-61 | The scene without a chosen day draws the patient frame's CBCT whatever its date (its day shown); with a day, only if it is that day's CBCT layer; the tooth numbers only where the stage and age at the CBCT are declared; without a drawn surface it is the schema | Д-46, Д-54; П-6 |
+| Д-62 | The confirmation queue counts every declaration the case marks as awaited (`awaiting_clinician` in the clinical input), not only the two the module runs wait for | The case document already says what it awaits; the queue says the same |
+
+The phase 2 phantom cases of the tests (`fused`, `germ`, `fov`) moved to `tests/phantom_cases.py` and are registered once
+in `conftest.py`, so that the tests of phase 3 share them; a case kept in `DENTAL_CASE_PHASE2_CACHE` is made anew when
+the orchestrator's code changed (`made_by.json`), since its runs then differ (the study step's `meshes`).

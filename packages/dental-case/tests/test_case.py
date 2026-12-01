@@ -29,8 +29,8 @@ def test_an_unknown_field_is_an_error(doc, where):
 
 
 def test_a_null_without_a_reason_is_an_error(doc):
-    doc["null_reasons"].pop("/review")
-    assert "null without a reason: /review" in problems_of(doc)
+    doc["null_reasons"].pop("/previous_version_sha256")
+    assert "null without a reason: /previous_version_sha256" in problems_of(doc)
 
 
 def test_a_reason_for_a_value_that_is_not_null_is_an_error(doc):
@@ -72,7 +72,7 @@ def test_a_clinical_case_holds_no_synthetic_result(doc):
 
 def test_validate_raises_with_every_problem(doc):
     doc["extra"] = 1
-    doc["null_reasons"].pop("/review")
+    doc["null_reasons"].pop("/previous_version_sha256")
     with pytest.raises(case.CaseError) as e:
         case.validate(doc)
     assert len(e.value.problems) >= 1

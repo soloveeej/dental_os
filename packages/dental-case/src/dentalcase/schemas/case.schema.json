@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "dental-case/case.schema.json",
-  "title": "dental-case: case document 0.4.0",
+  "title": "dental-case: case document 0.5.0",
   "description": "One versioned document per case (brief, section 5.1). Every null has a reason in null_reasons, keyed by its JSON pointer (checked by dentalcase.case, not by this schema). Module outputs are referred to by path and sha256, never copied or rewritten.",
   "type": "object",
   "additionalProperties": false,
@@ -24,14 +24,15 @@
     "cycles",
     "links",
     "tooth_map",
+    "views",
     "review",
     "validation",
     "provenance",
     "null_reasons"
   ],
   "properties": {
-    "schema": {"const": "dental-case/0.4"},
-    "schema_version": {"const": "0.4.0"},
+    "schema": {"const": "dental-case/0.5"},
+    "schema_version": {"const": "0.5.0"},
     "intended_use": {"const": "Research use only - not for clinical decision-making"},
     "case_id": {"$ref": "#/$defs/pseudonym"},
     "case_version": {"type": "integer", "minimum": 1},
@@ -48,7 +49,8 @@
     "cycles": {"type": "array", "items": {"$ref": "#/$defs/cycle"}},
     "links": {"type": "array", "items": {"$ref": "#/$defs/link"}},
     "tooth_map": {"type": "array", "items": {"$ref": "#/$defs/tooth_map_entry"}},
-    "review": {"type": "null", "description": "phase 3"},
+    "views": {"type": "array", "items": {"$ref": "#/$defs/view"}},
+    "review": {"$ref": "#/$defs/review"},
     "validation": {"type": "array", "items": {"$ref": "#/$defs/validation"}},
     "provenance": {"$ref": "#/$defs/provenance"},
     "null_reasons": {
@@ -71,6 +73,86 @@
       "type": "string",
       "pattern": "^(modules/[a-z][a-z0-9_-]{0,63}/(with-[a-z][a-z0-9_-]{0,63}/)?dental-(seg|ct|ceph|tmj-mri|photo)(-run)?-[0-9]{1,4}\\.json|attachments/[a-z][a-z0-9_-]{0,63}-[0-9]{1,4}\\.[a-z0-9]{1,8}(\\.[a-z0-9]{1,4})?)$",
       "description": "relative to the case folder, a name made at intake from the study key, the module and a number (-run-<n>: written by a run of the orchestrator): never the export's own file name (privacy rule 4); with-<study>/: a run of dental-ct's fusion with that scan study (phase 2)"
+    },
+    "view_path": {
+      "type": "string",
+      "pattern": "^views/[a-z][a-z0-9_-]{0,63}/(with-[a-z][a-z0-9_-]{0,63}/)?dental-ct-run-[0-9]{1,4}-(report\\.html|surface-[a-z][a-z0-9_]{0,40}\\.stl)$",
+      "description": "a file for display the orchestrator kept from a run of dental-ct, named by the study, the result it belongs to and its role (decision Д-47)"
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["view_id", "study_key", "result_id", "role", "path", "sha256", "structure", "frame_id", "accepted",
+                   "problem"],
+      "properties": {
+        "view_id": {"type": "string", "pattern": "^v[0-9]{1,5}$"},
+        "accepted": {"type": "boolean"},
+        "problem": {"oneOf": [{"type": "null"},
+                              {"enum": ["structure", "header", "size", "not_text", "not_html", "active_content"]}],
+                    "description": "why the platform does not show the file (views.py): never drawn, never served"},
+        "study_key": {"$ref": "#/$defs/study_key"},
+        "result_id": {"$ref": "#/$defs/result_id"},
+        "role": {"enum": ["report", "surface"]},
+        "path": {"$ref": "#/$defs/view_path"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "structure": {"oneOf": [{"type": "null"}, {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$"}],
+                      "description": "a surface's structure, dental-ct's own name of it (`tooth_36`, `mandible`)"},
+        "frame_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/frame_id"}],
+                     "description": "the frame of a surface's coordinates: the CBCT study's own (LPS, mm)"}
+      },
+      "description": "a module file for display, used in no calculation (brief 5.7)"
+    },
+    "module_notice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "uk", "en"],
+      "properties": {
+        "source": {"type": "string", "pattern": "^(result:[a-z_]{1,40}|report#[a-z-]{1,40})$",
+                   "description": "where the words are: a field of the result, or a section of the module's report"},
+        "uk": {"type": "array", "items": {"type": "string", "maxLength": 2000}},
+        "en": {"type": "array", "items": {"type": "string", "maxLength": 2000}}
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision_id", "kind", "subject", "basis", "answer", "note", "by", "state"],
+      "properties": {
+        "decision_id": {"type": "string", "pattern": "^d[0-9]{1,6}$"},
+        "kind": {"enum": ["pair_identity", "pair_side", "result_use"]},
+        "subject": {
+          "oneOf": [
+            {"type": "object", "additionalProperties": false, "required": ["scan_study", "jaw", "cbct_study"],
+             "properties": {"scan_study": {"$ref": "#/$defs/study_key"}, "jaw": {"enum": ["upper", "lower"]},
+                            "cbct_study": {"$ref": "#/$defs/study_key"}}},
+            {"type": "object", "additionalProperties": false, "required": ["result_sha256"],
+             "properties": {"result_sha256": {"$ref": "#/$defs/sha256"}}}
+          ]
+        },
+        "basis": {"$ref": "#/$defs/sha256_list"},
+        "answer": {"enum": ["same_patient", "another_patient", "mirrored_file", "anatomy_changed", "side_agrees",
+                            "side_disagrees", "not_used"]},
+        "note": {"oneOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 200}]},
+        "by": {"const": "clinician"},
+        "state": {"enum": ["applied", "stale", "not_applicable"]}
+      },
+      "description": "a decision of the platform's review layer in force (decision Д-50); the person's id stays in the journal"
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decisions", "journal_head"],
+      "properties": {
+        "decisions": {"type": "array", "items": {"$ref": "#/$defs/decision"}},
+        "journal_head": {
+          "oneOf": [
+            {"type": "null"},
+            {"type": "object", "additionalProperties": false, "required": ["count", "hash"],
+             "properties": {"count": {"type": "integer", "minimum": 1}, "hash": {"$ref": "#/$defs/sha256"}}}
+          ],
+          "description": "the review journal's head this version was built with (decision Д-51)"
+        }
+      }
     },
     "modality": {"enum": ["intraoral_scan", "cbct", "ceph", "tmj_mri", "photo", "face_scan", "attachment"]},
     "null_reason": {
@@ -162,7 +244,8 @@
         "laterality",
         "module_dates",
         "observations",
-        "given"
+        "given",
+        "module_notices"
       ],
       "properties": {
         "result_id": {"$ref": "#/$defs/result_id"},
@@ -194,7 +277,8 @@
                     "identifier_suspect",
                     "model_not_in_profile",
                     "renumbered_from_scan",
-                    "run_failed"
+                    "run_failed",
+                    "rejected_by_clinician"
                   ]
                 },
                 "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}
@@ -265,6 +349,10 @@
         "module_contradictions": {
           "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
           "description": "the module's own contradictions, unresolved until the clinician decides"
+        },
+        "module_notices": {
+          "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/module_notice"}}],
+          "description": "the module's own words its result or its report carries (decision Д-48), verbatim"
         },
         "contents": {
           "oneOf": [{"type": "null"}, {"type": "array", "items": {"$ref": "#/$defs/code"}}],
@@ -800,9 +888,9 @@
         },
         "transform_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/transform_id"}]},
         "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
-        "side": {"enum": ["agrees", "laterality_conflict", "laterality_not_cross_checked"]},
+        "side": {"enum": ["agrees", "laterality_conflict", "laterality_not_cross_checked", "confirmed_by_clinician"]},
         "marks": {"type": "array", "items": {"enum": ["mirror_not_excluded"]}},
-        "identity": {"enum": ["consistent", "pair_inconsistent", "not_assessed"]},
+        "identity": {"enum": ["consistent", "pair_inconsistent", "not_assessed", "confirmed_by_clinician"]},
         "level": {"enum": ["geometric", "approximate"]}
       },
       "description": "dental-ct's fusion of one jaw and what the platform found around it (observed), with its checks, outcomes and level (derived: registration.derive)"
@@ -910,10 +998,11 @@
             "not_confirmed",
             "agrees",
             "laterality_conflict",
-            "laterality_not_cross_checked"
+            "laterality_not_cross_checked",
+            "confirmed_by_clinician"
           ]
         },
-        "identity": {"enum": ["consistent", "pair_inconsistent", "not_assessed"]},
+        "identity": {"enum": ["consistent", "pair_inconsistent", "not_assessed", "confirmed_by_clinician"]},
         "placed_as_in": {
           "type": "object",
           "additionalProperties": false,

@@ -34,7 +34,8 @@ from . import frames as FR
 MODULES = ("dental-seg", "dental-ct", "dental-ceph", "dental-tmj-mri", "dental-photo")
 RESULT_FIELDS = ("kind", "format", "format_version", "module_version", "subject", "synthetic",
                  "source_review_status", "review", "mode", "refusal", "whole_result_blocked", "module_blocks",
-                 "module_contradictions", "contents", "laterality", "module_dates", "observations")
+                 "module_contradictions", "contents", "laterality", "module_dates", "observations", "module_notices")
+TMJ_NOTICES = ("disclaimer", "out_of_scope_notice", "laterality_notice")   # dental-tmj-mri's own words (Д-48)
 SEG_DRAFT = "2.0.0-draft.5"      # the module's current draft only: an earlier draft is refused (re-run dental-seg)
 
 
@@ -295,6 +296,7 @@ def _seg(doc: dict) -> _Out:
         if bad:
             raise Refused("schema_invalid", code("frames.from_canonical", ",".join(bad)))
     o.set("observations", obs)
+    o.set("module_notices", [])          # its result carries no sentence of its own (Д-48)
     return o
 
 
@@ -490,6 +492,7 @@ def _ct(doc: dict) -> _Out:
     elif fmt == "planner_export.v1" and doc.get("teeth") is not None:
         planner_geometry(doc)           # a point that is not three numbers refuses the file
     o.set("observations", obs)
+    o.set("module_notices", [])          # the sections of its report come with the report (build.py, Д-48)
     return o
 
 
@@ -541,6 +544,7 @@ def _ceph(doc: dict) -> _Out:
     o.set("module_dates", [])           # the cephalogram's day is in the anonymiser's manifest_ceph.csv
     # its reference system of the mid-sagittal plane (tests/test_ceph_reference_3d_contract.py): a named system
     o.set("observations", {"reference_3d": True} if isinstance(doc.get("reference_3d"), dict) else {})
+    o.set("module_notices", [])          # its result carries no sentence of its own (Д-48)
     return o
 
 
@@ -621,6 +625,9 @@ def _tmj(doc: dict) -> _Out:
                          "side_confirmed": bool(sides) and all(c is True for _, c in sides)})
     o.set("module_dates", [])           # the MRI module writes no day from the anchor (request ЗК-09)
     o.set("observations", {})
+    # its own words (Д-48): the findings carry them (constants of its schema), the flags carry none
+    o.set("module_notices", [{"source": f"result:{k}", "uk": [doc[k]["uk"]], "en": [doc[k]["en"]]}
+                             for k in TMJ_NOTICES] if kind == "tmj_findings" else [])
     return o
 
 
@@ -680,6 +687,7 @@ def _photo(doc: dict) -> _Out:
             dates.append({"where": f"image:{n}", "days_from_anchor": i["days_from_anchor"]})
     o.set("module_dates", dates)
     o.set("observations", {})
+    o.set("module_notices", [])          # its result carries no sentence of its own (Д-48)
     return o
 
 

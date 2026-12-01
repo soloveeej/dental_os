@@ -26,6 +26,7 @@ from __future__ import annotations
 import math
 
 from . import frames as FR
+from . import review as REV
 from . import vocab
 
 BODY = {"upper": "cranium", "lower": "mandible"}     # brief 5.3: the maxilla moves with the cranium
@@ -659,20 +660,26 @@ def cycles(doc: dict, params) -> list[dict]:
 
 def derive(doc: dict, params) -> dict:
     """Every derived part of the registration of `doc`: {"registrations": [their derived fields],
-    "transform_levels": {transform id: level}, "cycles", "frames", "links", "tooth_map"}. In order: the teeth's
-    reasons (observations only), the checks, each registration's own level; the cycles and the transforms' levels;
-    each registration's level, never above its transform's; its teeth's levels, never above their jaw's; the links,
-    with the contradictions the document holds."""
-    regs = []
+    "transform_levels": {transform id: level}, "cycles", "frames", "links", "tooth_map", "platform"}. In order: the
+    teeth's reasons (observations only), the checks, each registration's own level; the identity and side the checks
+    give (`platform`: {registration id: (identity, side)}), then as the clinician's decisions on the pair leave them
+    (review.decided: a confirmation where the platform's value waits for it, a cause or a disagreement always stops; the
+    checks and the level stay the platform's, so a confirmation never makes a link geometric); the cycles and the
+    transforms' levels; each registration's level, never above its transform's; its teeth's levels, never above their
+    jaw's; the links, with the contradictions the document holds."""
+    decisions = REV.pair_decisions(doc) if doc.get("review") else {}
+    regs, platform = [], {}
     for reg in doc["registrations"]:
         tr = tooth_reasons(doc, reg)
         placeable = [t["fdi"] for t, (why, _, _) in zip(reg["teeth"], tr) if not why]
         checks = registration_checks(doc, reg, params, placeable)
         side, marks = side_state(checks)
         ident = next(c for c in checks if c["check"] == "identity")
-        regs.append({"checks": checks, "side": side, "marks": marks, "tooth_reasons": tr,
-                     "identity": {"passed": "consistent", "failed": "pair_inconsistent"}.get(ident["state"],
-                                                                                            "not_assessed"),
+        identity = {"passed": "consistent", "failed": "pair_inconsistent"}.get(ident["state"], "not_assessed")
+        platform[reg["registration_id"]] = (identity, side)
+        identity, side = REV.decided(decisions.get((reg["scan_study"], reg["jaw"], reg["cbct_study"]), {}),
+                                     identity, side)
+        regs.append({"checks": checks, "side": side, "marks": marks, "tooth_reasons": tr, "identity": identity,
                      "level": "geometric" if all(c["state"] == "passed" for c in checks) else "approximate"})
     by_reg = {r["registration_id"]: d for r, d in zip(doc["registrations"], regs)}
     cyc = cycles(doc, params)
@@ -688,7 +695,7 @@ def derive(doc: dict, params) -> dict:
                        "level": "semantic" if why else ("approximate" if capped else d["level"])}
                       for why, marks, capped in d.pop("tooth_reasons")]
     return {"registrations": regs, "transform_levels": levels, "cycles": cyc, "frames": frame_register(doc),
-            "links": links(doc, levels, by_reg), "tooth_map": tooth_map(doc, by_reg)}
+            "links": links(doc, levels, by_reg), "tooth_map": tooth_map(doc, by_reg), "platform": platform}
 
 
 DERIVED = ("checks", "side", "marks", "identity", "level")      # the derived fields of a registration
@@ -707,6 +714,9 @@ def apply(doc: dict, params) -> dict:
         t["level"] = d["transform_levels"][t["transform_id"]]
     for k in ("cycles", "frames", "links", "tooth_map"):
         doc[k] = d[k]
+    if doc.get("review"):
+        for dec, state in zip(doc["review"]["decisions"], REV.states(doc, d["platform"])):
+            dec["state"] = state
     return doc
 
 
@@ -728,6 +738,10 @@ def derived_problems(doc: dict, params) -> list[str]:
     for k in ("cycles", "frames", "links", "tooth_map"):
         if doc[k] != d[k]:
             out.append(f"{k} differ from what the registrations and results give")
+    if doc.get("review"):
+        for dec, state in zip(doc["review"]["decisions"], REV.states(doc, d["platform"])):
+            if dec["state"] != state:
+                out.append(f"decision {dec['decision_id']}: its state is not the derived one")
     return out
 
 
@@ -809,8 +823,9 @@ def _stopped_by_contradiction(doc: dict, reg: dict) -> bool:
     return False
 
 
-IDENTITY_WORST = ("pair_inconsistent", "not_assessed", "consistent")
-SIDE_WORST = ("laterality_conflict", "laterality_not_cross_checked", "agrees")
+# the worst first; the clinician's confirmation sits below what the platform's own checks would find (Д-50)
+IDENTITY_WORST = ("pair_inconsistent", "not_assessed", "confirmed_by_clinician", "consistent")
+SIDE_WORST = ("laterality_conflict", "laterality_not_cross_checked", "confirmed_by_clinician", "agrees")
 
 
 def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:

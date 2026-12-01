@@ -25,13 +25,16 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, adapters, capabilities, case, locks, params as P, registration, vocab
+from . import __version__, adapters, capabilities, case, locks, params as P, registration, review, views, vocab
 
 MODULE_PATH = re.compile(r"modules/(?P<study>[a-z][a-z0-9_-]{0,63})/(?:with-(?P<partner>[a-z][a-z0-9_-]{0,63})/)?"
                          r"(?P<module>dental-(?:seg|ct|ceph|tmj-mri|photo))(?:-run)?-[0-9]{1,4}\.json")
 ATTACHMENT_PATH = re.compile(r"attachments/(?P<study>[a-z][a-z0-9_-]{0,63})-[0-9]{1,4}\.[a-z0-9]{1,8}"
                              r"(\.[a-z0-9]{1,4})?")         # both matched whole (fullmatch)
-MANIFEST_KEYS = {"case_id", "synthetic", "studies", "clinical_input"}
+VIEW_PATH = re.compile(r"views/(?P<study>[a-z][a-z0-9_-]{0,63})/(?:with-(?P<partner>[a-z][a-z0-9_-]{0,63})/)?"
+                       r"dental-ct-run-(?P<n>[0-9]{1,4})-(?:report\.html|surface-(?P<structure>[a-z][a-z0-9_]{0,40})"
+                       r"\.stl)")                    # matched whole (fullmatch); the schema's view_path
+MANIFEST_KEYS = {"case_id", "synthetic", "studies", "clinical_input", "review"}
 STUDY_KEYS = {"study_key", "modality", "attachment_kind", "face_scan_state", "results", "attachments"}
 PER_STUDY = ("dentition_stage", "age_at_study", "mandible_state", "days_from_anchor")   # declared per study
 LOCK = "case.lock"
@@ -75,8 +78,9 @@ def _check_manifest(m: dict, profile: str) -> None:
                 raise ManifestError(f"study {key}: a module file is named modules/{key}/{r['module']}-<n>.json "
                                     "by the intake (or -run-<n>.json, with-<scan study>/dental-ct-run-<n>.json for "
                                     "dental-ct's fusion, by the orchestrator)")
+            _check_views(key, g, r)
             given = r.get("given", [])
-            if set(r) - {"module", "path", "given", "run_failed"} or not isinstance(given, list) or not all(
+            if set(r) - {"module", "path", "given", "run_failed", "views"} or not isinstance(given, list) or not all(
                     isinstance(x, dict) and set(x) == {"role", "sha256"} and x["role"] in vocab.GIVEN_ROLES
                     and isinstance(x["sha256"], str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"]) for x in given) \
                     or r.get("run_failed", True) is not True:
@@ -85,6 +89,27 @@ def _check_manifest(m: dict, profile: str) -> None:
             g = ATTACHMENT_PATH.fullmatch(p)
             if not g or g["study"] != key:
                 raise ManifestError(f"study {key}: an attachment is named attachments/{key}-<n>.<ext> by the intake")
+    rv = m.get("review", {"decisions": [], "journal_head": None})
+    if not isinstance(rv, dict) or set(rv) != {"decisions", "journal_head"} or not isinstance(rv["decisions"], list) \
+            or any(review.case_entry_problems(d) for d in rv["decisions"]):
+        raise ManifestError("the review names the decisions in force of the review journal and its head")
+
+
+def _check_views(key: str, g, r: dict) -> None:
+    """The views of a result (Д-47): only of a dental-ct run of the orchestrator, each named for that very result."""
+    vs = r.get("views", [])
+    if not vs:
+        return
+    if not isinstance(vs, list) or r["module"] != "dental-ct" or "-run-" not in r["path"]:
+        raise ManifestError(f"study {key}: only the orchestrator's runs of dental-ct keep files for display")
+    n = re.search(r"-run-([0-9]{1,4})\.json$", r["path"]).group(1)
+    for v in vs:
+        h = VIEW_PATH.fullmatch(v.get("path", "")) if isinstance(v, dict) else None
+        if not h or set(v) != {"role", "path", "structure"} or h["study"] != key or h["partner"] != g["partner"] \
+                or h["n"] != n or v["role"] not in vocab.VIEW_ROLES \
+                or (v["role"] == "report") != (h["structure"] is None) or v["structure"] != h["structure"]:
+            raise ManifestError(f"study {key}: a file for display is named views/{key}/[with-<study>/]dental-ct-run-"
+                                "<n>-report.html or -surface-<structure>.stl after its result")
 
 
 def _profile_refusal(read: adapters.Read, profile: str) -> dict | None:
@@ -115,8 +140,10 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
     _check_manifest(manifest, profile)
     params = params or P.load()
     case_dir = Path(case_dir)
+    rv = manifest.get("review", {"decisions": [], "journal_head": None})
+    not_used = review.withdrawn(rv)        # {sha256: decision id}: results the clinician decided are not used (Д-50)
     nulls: dict[str, dict] = {}
-    studies, results = [], []
+    studies, results, shown = [], [], []
     geometry: dict[str, dict] = {}
     counters: dict[str, int] = {}
     for s in manifest["studies"]:
@@ -134,6 +161,8 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
                 # a file of a run the orchestrator found failed (a fusion run whose other file was refused): kept
                 # in sight, never taken - its pair is not in the case (the re-check of 01.12, finding 3)
                 refusal = {"code": "run_failed", "codes": ["run_state=failed"]}
+            if read.accepted and not refusal and read.sha256 in not_used:
+                refusal = {"code": "rejected_by_clinician", "codes": [f"decision={not_used[read.sha256]}"]}
             if refusal:
                 read = adapters.Read(module, read.sha256, False, rejection=refusal)
             i = len(results)
@@ -149,10 +178,29 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
                     nulls[f"/module_results/{i}/" + name.replace(".", "/")] = why
                 nulls[f"/module_results/{i}/rejection"] = {"reason": "not_applicable"}
             else:
+                why = "rejected_by_clinician" if read.rejection["code"] == "rejected_by_clinician" \
+                    else "result_not_accepted"
                 for name in adapters.RESULT_FIELDS:
                     rec[name] = None
-                    nulls[f"/module_results/{i}/{name}"] = {"reason": "result_not_accepted",
-                                                            "codes": [read.rejection["code"]]}
+                    nulls[f"/module_results/{i}/{name}"] = {"reason": why, "codes": [read.rejection["code"]]}
+            for v in spec.get("views", []) if read.accepted else []:
+                # a file for display (Д-47): shown only as dental-ct writes it; one that is not is listed, never shown
+                raw_v = (case_dir / v["path"]).read_bytes()
+                problem = views.report_problem(raw_v) if v["role"] == "report" else \
+                    views.surface_problem(raw_v, v["structure"])
+                if v["role"] == "report" and not problem and read.fields["kind"] in ("cbct_analysis", "cbct_fusion"):
+                    rec["module_notices"] = rec["module_notices"] + views.report_sections(raw_v)
+                j = len(shown)
+                shown.append({"view_id": f"v{j + 1}", "study_key": key, "result_id": rid,
+                              "role": v["role"], "path": v["path"], "sha256": hashlib.sha256(raw_v).hexdigest(),
+                              "structure": v["structure"],
+                              "frame_id": f"study:{key}" if v["role"] == "surface" else None,
+                              "accepted": problem is None, "problem": problem})
+                if v["role"] == "report":
+                    nulls[f"/views/{j}/structure"] = {"reason": "not_applicable"}
+                    nulls[f"/views/{j}/frame_id"] = {"reason": "not_applicable"}
+                if problem is None:
+                    nulls[f"/views/{j}/problem"] = {"reason": "not_applicable"}
             rec["given"] = sorted((dict(x) for x in spec.get("given", [])), key=lambda x: (x["role"], x["sha256"]))
             results.append(rec)
             ids.append(rid)
@@ -209,7 +257,9 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
         "studies": studies, "module_results": results, "clinical_input": clinical_input,
         "outputs": [], "contradictions": [],
         "frames": [], "transforms": [], "registrations": [], "cycles": [], "links": [], "tooth_map": [],
-        "review": None,
+        "views": shown,
+        "review": {"decisions": [dict(d, state="not_applicable") for d in rv["decisions"]],   # registration.apply
+                   "journal_head": rv["journal_head"]},                                    # derives each state
         "validation": validation,
         "provenance": {"software": {"name": "dental-case", "version": __version__},
                        "profile": profile,
@@ -222,7 +272,11 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
         "null_reasons": {},
     }
     nulls["/previous_version_sha256"] = {"reason": "not_applicable"}
-    nulls["/review"] = {"reason": "not_implemented_in_this_version", "codes": ["platform_phase=3"]}
+    if rv["journal_head"] is None:
+        nulls["/review/journal_head"] = {"reason": "not_applicable"}
+    for i, d in enumerate(rv["decisions"]):
+        if d["note"] is None:
+            nulls[f"/review/decisions/{i}/note"] = {"reason": "not_applicable"}
     regs, edges, reg_nulls, edge_nulls = registration.observe(results, geometry)
     doc["registrations"], doc["transforms"] = regs, edges
     for i, n in enumerate(reg_nulls):
@@ -269,10 +323,27 @@ def write(case_dir, doc: dict) -> dict:
         return _write(case_dir, doc)
 
 
+# the case document's earlier schemas whose versions a write keeps as they are (a case made with phase 2's code is
+# made again with this one: its last version stays, unread, under versions/)
+EARLIER_SCHEMAS = ("dental-case/0.4",)
+
+
+def _stored(current: Path) -> dict:
+    """The stored current version: one of this schema, validated as it was derived (`derived=False`), or one of an
+    earlier schema, of which only its case and its version number are read."""
+    raw = json.loads(current.read_text(encoding="utf-8"))
+    if isinstance(raw, dict) and raw.get("schema") in EARLIER_SCHEMAS:
+        n = raw.get("case_version")
+        if not isinstance(raw.get("case_id"), str) or not isinstance(n, int) or isinstance(n, bool) or n < 1:
+            raise case.CaseError(["a stored version of an earlier schema without its case and version number"])
+        return raw
+    return case.load(current, derived=False)
+
+
 def _write(case_dir: Path, doc: dict) -> dict:
     current = case_dir / "case.json"
     if current.exists():
-        old = case.load(current, derived=False)
+        old = _stored(current)
         if old["case_id"] != doc["case_id"]:
             raise case.CaseError(["the folder holds another case"])
         if _content(old) == _content(doc):
@@ -298,6 +369,7 @@ def changed_inputs(case_dir, doc: dict) -> list[str]:
     case_dir = Path(case_dir)
     recorded = [(r["path"], r["sha256"]) for r in doc["module_results"]]
     recorded += [(a["path"], a["sha256"]) for s in doc["studies"] for a in s["attachments"]]
+    recorded += [(v["path"], v["sha256"]) for v in doc["views"]]
     changed = []
     for path, digest in recorded:
         f = case_dir / path

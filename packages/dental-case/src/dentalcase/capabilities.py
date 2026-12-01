@@ -29,9 +29,14 @@ def matrix() -> dict:
 
 
 @lru_cache(maxsize=None)
+def glossary() -> dict:
+    """The glossary as the package ships it (every word the platform shows, uk and en)."""
+    return yaml.safe_load(resources.files("dentalcase").joinpath("glossary.yaml").read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=None)
 def glossary_version() -> str:
-    text = resources.files("dentalcase").joinpath("glossary.yaml").read_text(encoding="utf-8")
-    return str(yaml.safe_load(text)["version"])
+    return str(glossary()["version"])
 
 
 @lru_cache(maxsize=None)
@@ -212,7 +217,9 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             out.append(_not(row, "not_implemented_in_this_version", f"platform_phase={row['platform_phase']}"))
             continue
         modalities = {vocab.MODALITY_OF_KIND[k] for k in row["kinds"]}
-        mine = [r for r in doc["module_results"] if studies[r["study_key"]]["modality"] in modalities]
+        # a result the clinician decided is not used is no data of the case (Д-50): it neither counts nor stops a row
+        mine = [r for r in doc["module_results"] if studies[r["study_key"]]["modality"] in modalities
+                and (r["rejection"] or {}).get("code") != "rejected_by_clinician"]
         refused_files = [f"{r['result_id']}:{r['rejection']['code']}" for r in mine if not r["accepted"]]
         if refused_files:
             out.append(_not(row, "result_not_accepted", *refused_files))

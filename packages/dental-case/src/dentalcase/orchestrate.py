@@ -30,6 +30,11 @@ ends - it is the run's progress - and a step it shows `running` (a run that was 
   (`manifest.basis`).
 - Phase 1b runs synthetic cases only (brief, rule 9). The module's messages are kept beside its outputs with the
   paths of the machine replaced, and only when the privacy screen then finds no date and no long number in them.
+- Phase 3 (decision Д-47): a dental-ct study step ends with dental-ct's own `meshes` command, which writes a surface
+  per structure through the module's own gate (rule 3.6, an unconfirmed orientation: it then ends with an error and
+  writes none - the step's results stand, without surfaces); the step keeps its report and its surfaces as the views
+  of its analysis, a fusion step its report as the view of its fusion (`views/<study>/...`, named after the result;
+  a surface by the structure its header names, `views.structure_of`). The builder checks each (views.py).
 """
 from __future__ import annotations
 
@@ -46,7 +51,7 @@ from typing import Callable
 
 import yaml
 
-from . import adapters, build, declare, intake, locks, manifest, roles, vocab
+from . import adapters, build, declare, intake, locks, manifest, roles, views, vocab
 
 SCHEMA = manifest.STATE_SCHEMA
 STATE = manifest.STATE
@@ -55,6 +60,7 @@ TOOLS = {"dental-ct": "dentalct", "dental-ceph": "dentalceph", "dental-seg": "de
 # the options each command of the platform uses: the guard lets nothing else through (review of phase 1b)
 OPTIONS = {("dentalct", "confirm-age"): {"--by", "--age", "--study-id"},
            ("dentalct", "analyze"): {"--image", "--labels", "--study-id", "--out", "--no-figures", "--mode", "--scan"},
+           ("dentalct", "meshes"): {"--labels", "--image", "--out", "--study-id"},
            ("dentalceph", "measure"): {"--out"},
            ("dentalseg", "predict"): {"--out", "--dentition", "--checkpoint"}}
 MODE_SUBCOMMANDS = ("analyze", "run")       # the dental-ct commands that take --mode (a contract test reads them)
@@ -237,7 +243,8 @@ def _plan_ct(key, files, inputs, decl, env, ctx) -> dict:
     age = decl["age_at_study"][key]
     commands = [ct_command("confirm-age", vol, "--by", age["by"], "--age", declare.age_argument(age), "--study-id", sid),
                 ct_command("analyze", "--image", vol, "--labels", lab, "--study-id", sid, "--out", f"{w}/out",
-                           "--no-figures")]
+                           "--no-figures"),
+                ct_command(SURFACES, "--labels", lab, "--image", vol, "--out", f"{w}/surfaces", "--study-id", sid)]
     return _record(key, "dental-ct", "queued", inputs=inputs, commands=commands, version=version,
                    stage={vol: vols[0]["path"], lab: labels[0]["path"], rec: records[0]["path"]},
                    given=_given([vols[0], labels[0], records[0]]))
@@ -283,6 +290,7 @@ def _plan_ceph(key, files, inputs, decl, env, ctx) -> dict:
 
 PLANNERS = {"dental-ct": _plan_ct, "dental-seg": _plan_seg, "dental-ceph": _plan_ceph}
 FUSION_KEEP = ("ct_fusion.v0.2", "planner_scan_frame.v1")     # what a fusion run adds to the study's results
+SURFACES = "meshes"         # dental-ct's command of the surfaces: its error writes none and fails no step (Д-47)
 REVIEWED = ("labeled", "reviewed")                             # dental-seg: human labels
 
 
@@ -485,9 +493,13 @@ def _work(case_dir: Path, step: dict) -> Path:
                                                                        else ""))
 
 
+def _view_files(step: dict) -> list[dict]:
+    return [v for o in step.get("outputs") or [] for v in o.get("views", [])]
+
+
 def _retire(case_dir: Path, step: dict) -> None:
-    """A step that no longer holds leaves the case: its results and its work folder."""
-    for o in step.get("outputs") or []:
+    """A step that no longer holds leaves the case: its results, their views and its work folder."""
+    for o in (step.get("outputs") or []) + _view_files(step):
         path = case_dir / o["path"]
         if path.is_file():
             path.unlink()
@@ -527,16 +539,48 @@ def _run_docs(case_dir: Path, step: dict) -> list[tuple[Path, bytes, dict]]:
 
 def _collect(case_dir: Path, step: dict) -> list[dict]:
     """The module's own JSON results of the step, stored under the orchestrator's names; of a fusion run, only what
-    it adds to the study: the fusion and the planner file in the scan's frame (its analysis is the study's own)."""
+    it adds to the study: the fusion and the planner file in the scan's frame (its analysis is the study's own). The
+    views go with the analysis of a study step and with the fusion of a fusion step (Д-47)."""
     outputs = []
     for path, raw, doc in _run_docs(case_dir, step):
         if step["partner"] and doc.get("schema_version") not in FUSION_KEEP:
             continue
-        rel = f"modules/{step['study_key']}/" + (f"with-{step['partner']}/" if step["partner"] else "") + \
-            f"{step['module']}-run-{len(outputs) + 1}.json"
+        folder = f"{step['study_key']}/" + (f"with-{step['partner']}/" if step["partner"] else "")
+        rel = f"modules/{folder}{step['module']}-run-{len(outputs) + 1}.json"
         build._atomic_write(case_dir / rel, raw)
-        outputs.append({"path": rel, "sha256": _sha(raw)})
+        out = {"path": rel, "sha256": _sha(raw)}
+        if step["module"] == "dental-ct" and doc.get("schema_version") == ("ct_fusion.v0.2" if step["partner"]
+                                                                           else "ct_analysis.v0.2"):
+            vs = _collect_views(case_dir, step, f"views/{folder}dental-ct-run-{len(outputs) + 1}")
+            if vs:
+                out["views"] = vs
+        outputs.append(out)
     return outputs
+
+
+def _collect_views(case_dir: Path, step: dict, prefix: str) -> list[dict]:
+    """The step's report (one `*_report.html` in its out folder) and, of a study step, the surfaces dental-ct's own
+    `meshes` wrote, each named by the structure its header names; a file whose header names none is no surface of
+    dental-ct, and two files naming one structure are taken neither (none is guessed)."""
+    work = _work(case_dir, step)
+    found = []
+    reports = sorted((work / "out").glob("*_report.html")) if (work / "out").is_dir() else []
+    if len(reports) == 1:
+        found.append(("report", None, reports[0].read_bytes()))
+    if not step["partner"] and (work / "surfaces").is_dir():
+        by: dict = {}
+        for f in sorted((work / "surfaces").glob("*.stl")):
+            raw = f.read_bytes()
+            name = views.structure_of(raw)
+            if name is not None:
+                by.setdefault(name, []).append(raw)
+        found += [("surface", name, raws[0]) for name, raws in sorted(by.items()) if len(raws) == 1]
+    out = []
+    for role, name, raw in found:
+        rel = f"{prefix}-report.html" if role == "report" else f"{prefix}-surface-{name}.stl"
+        build._atomic_write(case_dir / rel, raw)
+        out.append({"role": role, "path": rel, "structure": name, "sha256": _sha(raw)})
+    return out
 
 
 def phantom_held(doc: dict) -> bool:
@@ -572,6 +616,8 @@ def _execute(case_dir: Path, step: dict, env: Environment, steps: list[dict] | N
         step["exit_codes"].append(code)
         work.mkdir(parents=True, exist_ok=True)
         _keep_log(work, n, text)
+        if code != 0 and argv[:2] == [TOOLS["dental-ct"], SURFACES]:
+            continue        # dental-ct's gate wrote no surface: the analysis stands without them (Д-47)
         if code != 0:
             step.update(state="failed", reasons=["module_exit_nonzero"], codes=[f"exit={code}", f"command={n}"])
             return
@@ -676,7 +722,8 @@ def _keep(case_dir: Path, steps: list[dict], prev: dict, others: list[dict]) -> 
     for s in steps:
         p = prev.get(s["step"])
         if p is not None and s["state"] == "queued" and _settled(p) and p["key"] == s["key"] \
-                and _holds(case_dir, p["inputs"]) and _holds(case_dir, p["outputs"]):
+                and _holds(case_dir, p["inputs"]) and _holds(case_dir, p["outputs"]) \
+                and _holds(case_dir, _view_files(p)):
             if p["outputs"]:
                 _judge(case_dir, p, others + out)     # its results as this platform reads them
             out.append(p)
@@ -696,7 +743,7 @@ def _execute_all(case_dir: Path, state: dict, steps: list[dict], env: Environmen
         try:
             _execute(case_dir, s, env, list(others) + steps)
         except Exception as exc:    # noqa: BLE001 - one step's failure never stops the others (PLT-RUN-01)
-            for o in s["outputs"]:
+            for o in s["outputs"] + _view_files(s):
                 (case_dir / o["path"]).unlink(missing_ok=True)
             s.update(state="failed", reasons=["platform_error"], codes=[f"error={type(exc).__name__}"], outputs=[])
         _write_state(case_dir, state)
