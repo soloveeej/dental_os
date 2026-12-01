@@ -33,9 +33,9 @@ def test_the_glossary_is_well_formed_and_its_approved_part_is_whole():
         assert g["approved"]["version"] == g["version"]
     else:
         assert g["status"] == "draft" and len(approved) < len(g["terms"]), "a draft holds proposed terms"
-    # 0.1.0 (35 terms), 0.2.0 (95 more) and 0.3.0 (50 more) were approved on 2026-11-25 (docs/decisions.md):
-    # none may disappear
-    assert len(approved) >= 180
+    # 0.1.0 (35 terms), 0.2.0 (95 more) and 0.3.0 (50 more) were approved on 2026-11-25, 0.4.0 (96 more) on
+    # 2026-12-01 under the user's standing instruction of 2026-11-30 (docs/decisions.md): none may disappear
+    assert len(approved) >= 276
 
 
 def test_every_value_the_platform_shows_has_a_glossary_term():

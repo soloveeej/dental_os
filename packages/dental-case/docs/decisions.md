@@ -377,3 +377,11 @@ The two paths no test held - a toothless jaw placed at the geometric level count
 («межі не валідовано», Д-41); a registration whose teeth are all «не суміщено» still holds teeth, so the inventory names
 it while its jaw is not placed (Д-44) - and the condition of Д-45 are tests and breakages now (190 breakages). The
 review closes here: its last rounds found no critical or major problem, and what they found is fixed and held.
+
+## 2026-12-01 — phase 2: glossary 0.4.0 approved
+
+The 96 terms proposed with phase 2 are approved with the phase 2 gate under the user's standing instruction of
+2026-11-30 (the gate closes on its criteria, the independent review and its re-checks): glossary 0.4.0, 276 terms,
+status `approved` (`src/dentalcase/glossary.yaml`). The words were chosen to say what the modules say and no more (the
+reviews changed several of them: «розбіжностей у зубах не знайдено», «ознак дзеркалення не знайдено», «суміщено»);
+the user may change any word, and a changed word makes a new glossary version.
