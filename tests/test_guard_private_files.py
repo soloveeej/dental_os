@@ -165,3 +165,53 @@ def test_only_the_generated_tmj_example_images_pass_outside_fixtures_and_figures
         f"clinic/packages/dental-tmj-mri/examples/images/{name}",
     ):
         assert guard.check(path, read_header=False) is not None, path
+
+
+# ---------------------------------------- a face scan's surface (dental-case brief, section 10; PLT-SEC-03, PLT-H10)
+def _face_surface(vertices=((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)), triangles=((0, 1, 2),)) -> bytes:
+    """A file in dental-face's own surface format, written here by hand (the guard reads no module)."""
+    import struct
+    head = (f"ply\nformat binary_little_endian 1.0\nelement vertex {len(vertices)}\nproperty double x\n"
+            f"property double y\nproperty double z\nelement face {len(triangles)}\n"
+            f"property list uchar int vertex_indices\nend_header\n").encode("ascii")
+    body = b"".join(struct.pack("<3d", *v) for v in vertices) + b"".join(struct.pack("<B3i", 3, *t) for t in triangles)
+    return head + body
+
+
+def test_a_face_surface_is_refused_wherever_it_lies_and_whatever_its_name(tmp_path, capsys):
+    """A face is a biometric identifier that is never de-identified: no file in dental-face's surface format enters
+    git - not as a fixture under tests/data/, not under another name - but the synthetic head's listed ones."""
+    raw = _face_surface()
+    for name in ("face.ply", "packages/dental-face/tests/data/face.ply", "tests/data/anything.bin", "notes.md",
+                 "docs/img/figure.png"):
+        f = tmp_path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(raw)
+        reason = guard.check(str(f))
+        assert reason and "a face scan's surface" in reason, name
+    assert guard.main([str(tmp_path / "tests/data/anything.bin")]) == 1
+    assert "BLOCKED" in capsys.readouterr().err
+    # another PLY (a tooth scan's fixture, an ASCII file) is a mesh like any other: the name rules decide
+    other = tmp_path / "tests" / "data" / "scan.ply"
+    other.write_bytes(b"ply\nformat ascii 1.0\nelement vertex 0\nend_header\n")
+    assert guard.check(str(other)) is None
+
+
+def test_the_synthetic_heads_surfaces_are_the_only_face_surfaces_let_through(tmp_path):
+    index = guard.ROOT / guard.FACE_FIXTURE_INDEX
+    listed = [e for e in __import__("json").loads(index.read_text(encoding="utf-8"))["files"]
+              if e["module"] == "dental-face" and e["file"].endswith(".ply")]
+    assert len(listed) == 3 and guard.synthetic_face_surfaces() == {e["sha256"] for e in listed}
+    for e in listed:
+        f = index.parent / e["file"]
+        assert guard.check(str(f)) is None, e["file"]
+        # one byte changed: no longer the listed file
+        raw = bytearray(f.read_bytes())
+        raw[-1] ^= 1
+        changed = tmp_path / "tests" / "data" / "face.ply"
+        changed.parent.mkdir(parents=True, exist_ok=True)
+        changed.write_bytes(bytes(raw))
+        assert guard.check(str(changed))
+    # without the index nothing is let through
+    assert guard.synthetic_face_surfaces(tmp_path) == set()
+    assert guard.check_face_surface(str(index.parent / listed[0]["file"]), root=tmp_path)

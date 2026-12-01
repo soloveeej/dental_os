@@ -8,6 +8,12 @@ Used as a pre-commit hook (``.pre-commit-config.yaml``) and callable by hand:
 Blocked:
   * meshes, volumes, DICOM, archives and model weights - except small synthetic
     fixtures under a package's ``tests/data/``;
+  * a face scan's surface - a file in dental-face's own surface format, known by its header
+    whatever its name and wherever it lies - except the synthetic head's surfaces, by their
+    sha256 as ``packages/dental-case/tests/data/modules/fixtures.json`` lists them (a parametric
+    surface, not a person's face; ``tests/test_face_surfaces.py`` makes the head again and
+    compares). A face is a biometric identifier that is never de-identified
+    (dental-case brief, section 10; PLT-SEC-03);
   * raster images (PNG, JPEG, TIFF, BMP: X-ray exports and photos) - except
     fixtures under ``tests/data/`` and figures under ``docs/img/``; one recorded exception
     (the user's decision of 17.11.2026): the synthetic key images of the dental-tmj-mri examples,
@@ -26,7 +32,9 @@ Blocked:
     prefix and a year 2090-2099, which no real export carries (``demo_20900101000000_UpperJaw.stl``).
     The report names the file, the kind and the line numbers - never the text itself.
 
-Not caught: a surname or a card number alone, a date alone, names in other layouts. The rules
+Not caught: a surname or a card number alone, a date alone, names in other layouts; a face scan
+in another format than dental-face's own (a scanner's raw OBJ, STL or PLY: a mesh like any other -
+refused outside ``tests/data/``, and not told from a synthetic fixture inside it). The rules
 look at the files as they are; git history is not rewritten here.
 
 Exit status 1 with one line per offending file; 0 when everything is allowed.
@@ -34,6 +42,8 @@ Exit status 1 with one line per offending file; 0 when everything is allowed.
 from __future__ import annotations
 
 import fnmatch
+import hashlib
+import json
 import re
 import sys
 from pathlib import Path, PurePosixPath
@@ -67,6 +77,38 @@ CONTENT_RULES = (  # (what it is, pattern, a synthetic year lets it pass and web
 )
 _WEB_LINK = re.compile(r"https?://\S+")     # an EUR-Lex link holds /<number>/<date>/: a law, not a card
 CONTENT_MAX_BYTES = 10_000_000
+# dental-face's own surface file (its meshio.OWN_HEADER; tests/test_face_surfaces.py holds the two together)
+FACE_SURFACE_HEADER = re.compile(rb"ply\nformat binary_little_endian 1\.0\nelement vertex [1-9][0-9]{0,9}\n"
+                                 rb"property double x\nproperty double y\nproperty double z\n"
+                                 rb"element face [1-9][0-9]{0,9}\nproperty list uchar int vertex_indices\nend_header\n")
+ROOT = Path(__file__).resolve().parents[1]
+FACE_FIXTURE_INDEX = "packages/dental-case/tests/data/modules/fixtures.json"
+
+
+def synthetic_face_surfaces(root: Path = ROOT) -> set[str]:
+    """The sha256 of every surface of the synthetic head the fixtures index lists (none when it cannot be read)."""
+    try:
+        files = json.loads((root / FACE_FIXTURE_INDEX).read_text(encoding="utf-8"))["files"]
+        return {e["sha256"] for e in files if e["module"] == "dental-face" and e["file"].endswith(".ply")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
+def check_face_surface(path_str: str, root: Path = ROOT) -> str | None:
+    """A reason when the file *path_str* is a face scan's surface that is not one of the synthetic head's."""
+    try:
+        with open(path_str, "rb") as fh:
+            if not FACE_SURFACE_HEADER.match(fh.read(512)):
+                return None
+            fh.seek(0)
+            digest = hashlib.sha256(fh.read()).hexdigest()
+    except OSError:
+        return None
+    if digest in synthetic_face_surfaces(root):
+        return None
+    return (f"{PurePosixPath(path_str.replace(chr(92), '/'))}: a face scan's surface (dental-face's own file) - a "
+            f"face is a biometric identifier and never enters git; only the synthetic head's surfaces listed in "
+            f"{FACE_FIXTURE_INDEX} are fixtures")
 
 
 def content_findings(text: str) -> list[tuple[int, str]]:
@@ -133,6 +175,10 @@ def check(path_str: str, read_header=True, read_contents=True) -> str | None:
     for part in path.parts[:-1]:
         if part.lower() in BLOCKED_DIRS:
             return f"{path}: {part}/ holds copies not yet checked for burned-in text - never in git"
+    if read_contents:
+        face = check_face_surface(path_str)
+        if face:
+            return face
     hit = suffixes(path)
     if hit and not is_fixture(path):
         return f"{path}: {sorted(hit)[0]} files (data, meshes, volumes, archives, weights) stay outside git"

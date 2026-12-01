@@ -14,7 +14,9 @@
    reports, previews, docs, commit messages or model metadata. `ids.csv`, `*_private.csv`,
    `*mapping*.csv` never leave the clinic Mac. Clinical data, datasets and weights stay outside git
    (`.gitignore`, `scripts/guard_private_files.py`); test fixtures are synthetic — scan names with a word prefix
-   and years 2090–2099, the guard reads contents (`docs/architecture.md`). Two recorded exceptions: the
+   and years 2090–2099, the guard reads contents (`docs/architecture.md`). No person's face scan enters git: the only
+   face surfaces are dental-face's synthetic head's, listed by sha256 (the guard refuses any other;
+   `tests/test_face_surfaces.py`). Two recorded exceptions: the
    dental-seg jaw model and its fixture, and the generated key images of the synthetic dental-tmj-mri
    examples (`docs/architecture.md`, Data and weights).
 5. **Licences:** every training run writes its dataset manifest into the model metadata; non-commercial

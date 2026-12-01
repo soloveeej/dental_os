@@ -1,4 +1,4 @@
-"""Contracts between dental-case and the five modules it reads (platform requirements PLT-ADP-01…03).
+"""Contracts between dental-case and the six modules it reads (platform requirements PLT-ADP-01…03).
 
 dental-case never imports a module; it reads their output files. These repository tests hold its copies and
 fixtures to the modules as they are now:
@@ -11,7 +11,12 @@ fixtures to the modules as they are now:
   * the commands dental-case's orchestrator builds use only options the modules have, the dental-ct commands that
     take a mode are the ones it adds `--mode research` to, and the scan names it gives dental-seg are scan ids
     dental-seg takes;
-  * the axis meanings dental-case gives dental-seg's canonical arch frame agree with dental-seg's verified side table.
+  * the axis meanings dental-case gives dental-seg's canonical arch frame agree with dental-seg's verified side table;
+  * dental-face (phase 4): its two result schemas are copied byte for byte; what its own commands write now - the
+    scan results with their surfaces, a registration with the teeth and one between two states - is accepted, each
+    surface is one the platform takes, and each number the platform reads of a fit is the one the file holds; the
+    orchestrator runs no dental-face command (a registration needs pairs picked by a person), and the commands the
+    queue names are dental-face's own.
 A failure here means a module changed a contract: dental-case is updated in its own commit (`case:`), never the
 module from here (brief, section 0, rule 7).
 """
@@ -37,6 +42,9 @@ ORIGINALS = {
     "dental-tmj-mri/tmj_findings.schema.json": "packages/dental-tmj-mri/src/tmjmri/schemas/tmj_findings.schema.json",
     "dental-tmj-mri/tmj_flags.schema.json": "packages/dental-tmj-mri/src/tmjmri/schemas/tmj_flags.schema.json",
     "dental-photo/photo-analysis-result.schema.json": "packages/dental-photo/schemas/photo-analysis-result.schema.json",
+    "dental-face/face_scan.v1.schema.json": "packages/dental-face/src/dentalface/schemas/face_scan.v1.schema.json",
+    "dental-face/face_registration.v1.schema.json":
+        "packages/dental-face/src/dentalface/schemas/face_registration.v1.schema.json",
 }
 EXAMPLES = {
     "dental-seg": sorted((ROOT / "packages/dental-seg/tests/data/schema/valid").glob("*.json")),
@@ -116,6 +124,9 @@ def test_what_the_modules_write_now_is_accepted_as_before(regenerated):
                                              committed[f]["how"].startswith("copy of")}
     assert expected <= names, expected - names
     for m in made:
+        if m["file"].endswith(".ply"):          # a face scan's surface: a file for display, read with its result
+            _surface_as_before(out, m, committed)
+            continue
         r = adapters().read(m["module"], out / m["file"])
         assert r.accepted, (m["file"], r.rejection)
         if m["file"] in committed:
@@ -125,6 +136,77 @@ def test_what_the_modules_write_now_is_accepted_as_before(regenerated):
             a = json.loads((out / m["file"]).read_text())
             b = json.loads((CASE / "tests/data/modules" / m["file"]).read_text())
             assert sorted(a) == sorted(b), m["file"]
+
+
+def _surface_as_before(out: Path, m: dict, committed: dict) -> None:
+    """A surface dental-face writes now: one the platform takes, with the counts and the sha256 its result names."""
+    from dentalcase import views
+
+    raw = (out / m["file"]).read_bytes()
+    result = json.loads((out / m["file"]).with_name("face_scan.json").read_text(encoding="utf-8"))
+    assert views.face_counts(raw) == (result["surface"]["vertices"], result["surface"]["triangles"]), m["file"]
+    assert views.face_surface_problem(raw, result["surface"]["vertices"], result["surface"]["triangles"]) is None
+    read = adapters().read("dental-face", (out / m["file"]).with_name("face_scan.json"))
+    assert read.accepted and read.fields["observations"]["surface_sha256"] == m["sha256"] == result["surface"]["sha256"]
+    assert m["file"] in committed, m["file"]
+
+
+def test_what_dental_face_registers_now_is_read_with_its_own_numbers(tmp_path):
+    """dental-face's commands as they are now - the head, a registration with the teeth, one between two states -
+    and what the platform reads of them: the kind, the two inputs by their sha256, the transform as it stands in the
+    file, the scale apart, the residual, the mirror verdict. (The head's teeth are dental-face's own synthetic arch:
+    no other module's data is needed for this contract.)"""
+    from dentalcase import frames
+
+    bin_dir = Path(sys.executable).parent
+    head = tmp_path / "head"
+
+    def run(*args):
+        subprocess.run([str(bin_dir / "dentalface"), *map(str, args)], check=True, capture_output=True)
+
+    run("phantom", head, "--case-id", "SYNTHPT1")           # at its own density: a coarse head has no forehead region
+    run("register-teeth", head / "retractor", "--scan", head / "teeth_upper.ply", "--pairs", head / "pairs_teeth.json",
+        "--out", head / "teeth")
+    run("register-states", head / "rest", head / "retractor", "--region", head / "region.json", "--pairs",
+        head / "pairs_rest.json", "--out", head / "states")
+    A = adapters()
+    for name, kind, method in (("teeth/face_registration_teeth.json", "face_to_scan", "retracted_face_scan_teeth"),
+                               ("states/face_registration_states.json", "face_to_face", "stable_region")):
+        path = head / name
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        read = A.read("dental-face", path)
+        assert read.accepted, (name, read.rejection)
+        assert (read.fields["kind"], read.fields["format"], read.fields["format_version"]) == (
+            "face_registration", "dental-face/face_registration", doc["format"])
+        obs = read.fields["observations"]
+        assert obs["registration_kind"] == kind and obs["registered"] is True
+        geometry = A.face_geometry(doc)
+        assert geometry["matrix"] == doc["transform_moving_to_fixed"] and frames.is_rigid(geometry["matrix"])
+        assert (geometry["kind"], geometry["method"]) == (kind, method)
+        # the scale stands apart from the matrix; between two states dental-face fits no scale
+        assert geometry["scale"] == doc["scale_moving_to_fixed"] and doc["scale_estimated"] is (kind == "face_to_scan")
+        assert kind == "face_to_scan" or geometry["scale"] == 1.0
+        assert geometry["fit"]["residual_median"] == doc["fit"]["residual_median"]
+        assert geometry["mirror"]["verdict"] == doc["mirror"]["verdict"]
+        assert geometry["moving_surface_sha256"] == json.loads(
+            (head / doc["moving"]["state"] / "face_scan.json").read_text(encoding="utf-8"))["surface"]["sha256"]
+
+
+def test_the_orchestrator_runs_no_dental_face_command_and_the_queue_names_its_own():
+    """A registration of a face scan needs pairs of points a person picked: the platform never starts one. What the
+    queue and the intake tell the clinician to run are commands dental-face has."""
+    from dentalcase import confirmations, orchestrate
+
+    assert not [key for key in orchestrate.OPTIONS if key[0] == "dentalface"]
+    named = sorted(text for kind, text in confirmations.MODULE_TOOLS.values() if text.startswith("dentalface "))
+    assert named == ["dentalface register-states", "dentalface register-teeth"]
+    glossary = yaml.safe_load((CASE / "src/dentalcase/glossary.yaml").read_text(encoding="utf-8"))
+    words = next(t for t in glossary["terms"] if t["id"] == "intake_reason_face_scan_not_imported")
+    assert "dentalface import" in words["uk"] and "dentalface import" in words["en"]
+    for command in named + ["dentalface import"]:
+        tool, sub = command.split()
+        r = subprocess.run([str(Path(sys.executable).parent / tool), sub, "--help"], capture_output=True, text=True)
+        assert r.returncode == 0 and sub in r.stdout, command
 
 
 def test_the_dental_seg_refusal_of_a_declared_mixed_dentition_reaches_the_case(regenerated, tmp_path):

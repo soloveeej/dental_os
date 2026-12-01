@@ -196,8 +196,19 @@ module's original.
   display; `dentalcase serve` serves the case on 127.0.0.1 to `apps/patient-viewer`, lists what the case waits for
   with each module's own tool (the confirmation queue), and takes the clinician's decisions of the platform's level -
   a pair's identity and side, whether a result is used - one at a time, after their evidence, into a hash-chained
-  journal; a module's own confirmation stays the module's tool's (`packages/dental-case/docs/phase3.md`). Its
-  decisions and requirements: `packages/dental-case/docs/`.
+  journal; a module's own confirmation stays the module's tool's (`packages/dental-case/docs/phase3.md`). From
+  phase 4 (01.12.2026) it reads dental-face's two results - an imported face scan (`face_scan.v1`) with the surface
+  that result names by sha256 (taken only as dental-face's own surface file, read whole), and a registration
+  (`face_registration.v1`) with the upper jaw's scan or with another face scan - and runs no dental-face command: an
+  import and a registration need the person (the state, the picked pairs, the region), and the queue names the
+  module's commands. The same test holds the copies of dental-face's two result schemas, the header of its surface
+  file in every place that reads it (the platform, the viewer, the guard), what its commands write now, and the
+  commands the queue names. The platform reads the module's rigid matrix as written and its scale as a number
+  apart, never assumes millimetres (a face scan's scale is verified only by a calibration declared at import or by
+  the teeth within the platform's tolerance - unset in the shipped parameters), concludes nothing on who a person
+  is from a face, and places a face scan only through the upper jaw of a scan that is itself placed
+  (`packages/dental-case/docs/phase4.md`). `dentalcase serve` gives a face scan's surface to the clinician and the
+  assistant only. Its decisions and requirements: `packages/dental-case/docs/`.
 
 ## Data and weights
 
@@ -226,6 +237,15 @@ dental-tmj-mri examples stay in git as `packages/dental-tmj-mri/examples/images/
 (≈ 22 KB each, stamped SYNTHETIC): the package generates them from its synthetic study, and its test
 `test_the_committed_examples_are_the_generated_ones` compares the committed files with the generated ones. The guard
 and `.gitignore` let through only a PNG with such a name in that folder.
+
+A face scan (platform phase 4; the platform's decisions Д-97, Д-110). A face is a biometric identifier that is never
+de-identified: no person's face scan enters git. The fixtures of the face scan are surfaces of dental-face's
+synthetic head - a parametric surface, not a person's face - under
+`packages/dental-case/tests/data/modules/dental-face/` (three files, 38-126 KB), listed with their sha256 in
+`packages/dental-case/tests/data/modules/fixtures.json`. The guard refuses any other file in dental-face's surface
+format, whatever its name and wherever it lies; `tests/test_face_surfaces.py` makes the head again with
+`dentalface phantom` and compares every one. A face scan in a scanner's raw format (STL, OBJ, another PLY) is a mesh
+like any other to the guard - refused outside `tests/data/` - so none is ever put there.
 
 Any other model, image or dataset-derived file stays outside git.
 
