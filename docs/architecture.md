@@ -182,8 +182,12 @@ module's original.
   fusion once per scan visit, `analyze ... --scan <folder>` (never `--renumber-from-scan`), the folder holding each
   jaw's one mesh beside the dental-seg document of that mesh (`<scan id>.<ext>`, `<scan id>.json`: dental-ct reads the
   per-vertex labels of a labelled mesh; only a PLY is fused, the one format both modules read vertex for vertex
-  alike - dental-seg welds an STL, and a reader may split an OBJ's vertex by its texture coordinates), and keeps the
-  run's fusion and scan-frame planner; it reads dental-ct's transforms as written and derives the levels of its links
+  alike - dental-seg welds an STL, and a reader may split an OBJ's vertex by its texture coordinates), once the
+  clinician has declared the dentition stage and the age at both studies, and keeps the run's fusion and scan-frame
+  planner (a run one of whose files the platform refuses has failed: its files stay in the case, refused); it reads
+  dental-ct's transforms as written and derives the levels of its links, comparing no number dental-ct withholds and
+  no tooth out of what dental-ct's inventory assesses, and taking no pair for one patient while its crown fit is not
+  assessed - with the shipped parameters, which set no bound, every pair waits for the clinician
   (`packages/dental-case/docs/phase2.md`). Its decisions and requirements: `packages/dental-case/docs/`.
 
 ## Data and weights
