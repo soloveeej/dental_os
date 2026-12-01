@@ -24,6 +24,9 @@ A refusal ends with status 2 and one line, `refused: <code>` — never a path of
 - **Geometry only.** Nothing but vertices and triangles is read from a scan file: a texture, a material, a colour, a
   normal, a comment, an object name, an STL header reach no output. An output names its input by sha256 and type.
 - **One file, one declared state**, without a default. `retractor` is the state with teeth to register by.
+- **Ids are pseudonyms.** `--case-id` is the repository's pseudonym (8 capitals or digits, a letter among them);
+  `--study-id` and the id of who declares a calibration are lowercase keys that hold no five digits in a row and no
+  calendar date (`face-2090-12-01` is refused: the platform would refuse a file that names a date).
 - **The scale is never assumed.** `face_scan.json` says `scale.status: unverified` unless the person declares the
   scanner's passport calibration at import. `register-teeth` fits a similarity and reports the factor that takes the
   file's units to the scan's millimetres; whether that confirms millimetres is the platform's decision by its own

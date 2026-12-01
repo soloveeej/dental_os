@@ -29,6 +29,17 @@ DOCUMENT_FILE = "face_scan.json"
 PSEUDONYM = re.compile(r"(?=[0-9]{0,7}[A-Z])[A-Z0-9]{8}")
 STUDY_ID = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 ACTOR = re.compile(r"([a-z][a-z_]{0,31}):([a-z][a-z0-9_-]{0,31})")
+# What an id never holds (the repository's privacy rule: no dates, no card numbers): five digits in a row, or a
+# calendar date written with separators - year first or day first. dental-case screens what it reads the same way
+# (its `adapters.suspect`): an id it would refuse is refused here, at the import.
+_DATE_LIKE = re.compile(r"[0-9]{5}"
+                        r"|(?<![0-9])(?:19|20)[0-9]{2}[-_]?(?:0[1-9]|1[0-2])[-_]?(?:0[1-9]|[12][0-9]|3[01])(?![0-9])"
+                        r"|(?<![0-9])(?:0?[1-9]|[12][0-9]|3[01])[-_](?:0?[1-9]|1[0-2])[-_](?:19|20)[0-9]{2}(?![0-9])")
+
+
+def identifier_like(text: str) -> bool:
+    """Whether an id holds a run of five digits or a calendar date."""
+    return _DATE_LIKE.search(text) is not None
 NOT_ASSESSED = (("hair_or_beard", "no_method"), ("glasses", "no_method"), ("eyes_closed", "no_method"),
                 ("motion", "no_method"), ("texture_seams", "texture_not_read"))
 ADVICE = {
@@ -88,11 +99,11 @@ def check(name: str, doc: dict) -> dict:
 
 
 def actor(text: str | None) -> dict | None:
-    """`role:id` as a record; the id is a pseudonymous one (no five digits in a row), never a name."""
+    """`role:id` as a record; the id is a pseudonymous one (no five digits in a row, no date), never a name."""
     if text is None:
         return None
     m = ACTOR.fullmatch(text)
-    if m is None or re.search(r"[0-9]{5}", m.group(2)):
+    if m is None or identifier_like(m.group(2)):
         raise ImportRefused("declared_by", "role:id, the id a pseudonymous one")
     return {"role": m.group(1), "id": m.group(2)}
 
@@ -121,8 +132,8 @@ def import_scan(raw: bytes, *, state: str, source: str, case_id: str, study_id: 
         raise ImportRefused("source", "one of " + ", ".join(SOURCES))
     if not isinstance(case_id, str) or PSEUDONYM.fullmatch(case_id) is None:
         raise ImportRefused("case_id", "a pseudonym: 8 capitals or digits, at least one a letter")
-    if not isinstance(study_id, str) or STUDY_ID.fullmatch(study_id) is None or re.search(r"[0-9]{5}", study_id):
-        raise ImportRefused("study_id", "lowercase letters, digits, '-' and '_'; no five digits in a row")
+    if not isinstance(study_id, str) or STUDY_ID.fullmatch(study_id) is None or identifier_like(study_id):
+        raise ImportRefused("study_id", "lowercase letters, digits, '-' and '_'; no five digits in a row, no date")
     declared = actor(calibration_declared_by)
     try:
         V, F, kind = meshio.read(raw, int(params.max_vertices), int(params.max_triangles))

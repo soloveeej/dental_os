@@ -41,12 +41,22 @@ def test_the_scale_is_unverified_unless_the_calibration_is_declared():
     ({"state": "unknown"}, "state"), ({"state": None}, "state"), ({"source": "scanner"}, "source"),
     ({"case_id": "ivan"}, "case_id"), ({"case_id": "12345678"}, "case_id"), ({"study_id": "Face 1"}, "study_id"),
     ({"study_id": "face-20261201"}, "study_id"),
+    # a date with separators - year first or day first - is no study id either (dental-case would refuse the file)
+    ({"study_id": "face-2090-12-01"}, "study_id"), ({"study_id": "face_2090_12_01"}, "study_id"),
+    ({"study_id": "face-01-12-2090"}, "study_id"), ({"study_id": "visit-1-12-2090"}, "study_id"),
+    ({"calibration_declared_by": "clinician:dr-2090-12-01"}, "declared_by"),
     ({"calibration_declared_by": "Dr Demo"}, "declared_by"), ({"calibration_declared_by": "clinician:a12345"}, "declared_by"),
 ])
 def test_what_a_declaration_may_not_be(change, code):
     with pytest.raises(scan.ImportRefused) as e:
         scan.import_scan(raw_patch(), **{**OK, **change})
     assert e.value.code == code
+
+
+@pytest.mark.parametrize("study_id", ["face-1", "face-rest", "visit-2-rest", "face-2090", "t-12-1", "face-1234"])
+def test_an_ordinary_study_id_is_taken(study_id):
+    doc, _ = scan.import_scan(raw_patch(), **{**OK, "study_id": study_id})
+    assert doc["study_id"] == study_id
 
 
 def test_a_file_that_is_no_surface_is_refused_with_the_readers_code():
