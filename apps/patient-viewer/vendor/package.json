@@ -1,0 +1,11 @@
+{
+  "name": "patient-viewer-vendor",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Pinned sources of the viewer's bundled three.js (MIT); node_modules never enters git",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  }
+}

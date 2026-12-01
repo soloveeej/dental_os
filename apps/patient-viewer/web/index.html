@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>dental_os</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="viewer.js"></script>
+</head>
+<body>
+<header id="top">
+  <div id="banner" class="banner"></div>
+  <div class="bar">
+    <strong id="title"></strong>
+    <span id="case-line" class="muted"></span>
+    <span class="grow"></span>
+    <span id="who" class="muted"></span>
+    <button id="lang" type="button"></button>
+  </div>
+</header>
+<main id="main">
+  <section id="left" class="panel">
+    <h2 id="h-date"></h2>
+    <select id="day"></select>
+    <h2 id="h-lens"></h2>
+    <select id="lens" disabled></select>
+    <h2 id="h-layers"></h2>
+    <div id="layers"></div>
+    <h2 id="h-section"></h2>
+    <div id="section">
+      <select id="section-axis"></select>
+      <input id="section-pos" type="range" min="0" max="1000" value="500" disabled>
+    </div>
+    <h2 id="h-marks"></h2>
+    <ul id="marks" class="list"></ul>
+    <h2 id="h-not-drawn"></h2>
+    <ul id="not-drawn" class="list"></ul>
+  </section>
+  <section id="center">
+    <div id="stage">
+      <canvas id="canvas"></canvas>
+      <div id="schema" hidden></div>
+      <div id="side-right" class="side-label" hidden></div>
+      <div id="side-left" class="side-label" hidden></div>
+      <div id="picked" class="picked" hidden></div>
+      <div id="status" class="status"></div>
+    </div>
+  </section>
+  <section id="right" class="panel">
+    <h2 id="h-caveats"></h2>
+    <div id="caveats"></div>
+  </section>
+</main>
+<section id="bottom">
+  <nav id="tabs">
+    <button type="button" data-tab="queue" id="tab-queue"></button>
+    <button type="button" data-tab="results" id="tab-results"></button>
+    <button type="button" data-tab="decisions" id="tab-decisions"></button>
+    <span class="grow"></span>
+    <span id="notice" class="message" role="status"></span>
+  </nav>
+  <div id="pane-queue" class="pane"></div>
+  <div id="pane-results" class="pane" hidden></div>
+  <div id="pane-decisions" class="pane" hidden></div>
+</section>
+<dialog id="report-dialog">
+  <div class="bar"><strong id="report-title"></strong><span class="grow"></span><button id="report-close" type="button"></button></div>
+  <iframe id="report-frame" sandbox title="report"></iframe>
+</dialog>
+</body>
+</html>

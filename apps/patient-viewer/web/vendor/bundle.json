@@ -1,0 +1,31 @@
+{
+ "bundle": "three-subset.min.js",
+ "bundle_sha256": "3e2cbb75f398224de8a44cca1df58a367b33350b63859e6bfa626deafcbcc8b6",
+ "bundle_bytes": 567350,
+ "licence": {
+  "file": "THREE-LICENSE.txt",
+  "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+  "spdx": "MIT"
+ },
+ "entry_sha256": "ee045d585368d64fef85bf50efd032f5a20430bea019823cfe2d9f8e721051da",
+ "lock_sha256": "647539079b6f346f6da65ec248f2f4f7a6ffb270750753ed08be67b13113a01d",
+ "esbuild_args": [
+  "--bundle",
+  "--minify",
+  "--format=esm",
+  "--legal-comments=inline",
+  "--target=es2020"
+ ],
+ "packages": {
+  "three": {
+   "version": "0.187.0",
+   "integrity": "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA==",
+   "license": "MIT"
+  },
+  "esbuild": {
+   "version": "0.28.2",
+   "integrity": "sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==",
+   "license": "MIT"
+  }
+ }
+}
