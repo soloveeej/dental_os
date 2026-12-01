@@ -21,7 +21,7 @@ section 0):
 
 | module | waits for | from | tool |
 | --- | --- | --- | --- |
-| dental-seg | the labels reviewed by a person | `meta.status` auto / draft | none: the status says who made the labels (`dentalseg import-v1 --status`) |
+| dental-seg | the labels reviewed by a clinician | `meta.status` auto / draft / labeled (`docs/conventions.md` §7: `labeled` is a technician's, `reviewed` a clinician's) | its labeler (`tools/labeler.html`, status «перевірено лікарем»), then `dentalseg import-v1`; the new document comes in by the intake |
 | dental-ct | the orientation of a volume | `qa.orientation.status` unconfirmed | `dentalct confirm-orientation` |
 | dental-ct | the review and signature of its report | `review.status` auto_unreviewed | none (R-REV-09, R-REV-12) |
 | dental-ceph | the landmarks confirmed | `review.status` not confirmed | `dentalceph annotator`, then `dentalceph measure` |
@@ -29,17 +29,23 @@ section 0):
 | dental-tmj-mri | a decision on each item | `review.status` pending | `tmjmri review-page`, then `tmjmri review-apply` |
 | dental-tmj-mri | each joint's side | `joints[].laterality_confirmed` not true | `tmjmri review-page`, then `tmjmri review-apply` |
 | dental-photo | the review of the result | `doctor_review.status` pending / in_review | `POST /v1/analyses/{analysis_id}/review` |
-| dental-photo | a view the model or the assistant named | `images[].view_source` | `PATCH /v1/images/{image_id}` |
-| dental-photo | a parity not determined | `images[].parity` | `PATCH /v1/images/{image_id}` |
+| dental-photo | a view the model or the assistant named | `images[].view_source` | `POST /v1/analyses/{analysis_id}/review` (an override: once an analysis exists, `PATCH /v1/images/{image_id}` answers 409 `USE_REVIEW`, `api/openapi.yaml`) |
+| dental-photo | a parity not determined | `images[].parity` | `POST /v1/analyses/{analysis_id}/review` (the same) |
+
+Not asked (decision Д-68): dental-ct's proposal to renumber CBCT teeth by a scan (`numbering_proposal.changes`, its
+`--confirm-renumbering`, R-FUS-01). The brief keeps renumbering by a scan off (5.3) and makes a difference of numbers a
+contradiction (5.2, 5.6): the case's `tooth_numbering` contradiction is the item, and an analysis renumbered from a
+scan is refused (`adapters.py`). The proposal's changes are in the fusion's codes.
 """
 from __future__ import annotations
 
+import json
 import re
 
-from . import registration
+from . import registration, review
 
 MODULE_TOOLS = {
-    "seg_labels_not_reviewed": ("none", "no_review_tool"),
+    "seg_labels_not_reviewed": ("tools", "dental-seg tools/labeler.html; dentalseg import-v1"),
     "ct_orientation_unconfirmed": ("command", "dentalct confirm-orientation"),
     "ct_report_not_signed": ("none", "no_signing_tool"),
     "ceph_landmarks_not_confirmed": ("command", "dentalceph annotator; dentalceph measure"),
@@ -47,10 +53,10 @@ MODULE_TOOLS = {
     "mri_review_pending": ("command", "tmjmri review-page; tmjmri review-apply"),
     "mri_joint_side": ("command", "tmjmri review-page; tmjmri review-apply"),
     "photo_review_pending": ("api", "POST /v1/analyses/{analysis_id}/review"),
-    "photo_view_unconfirmed": ("api", "PATCH /v1/images/{image_id}"),
-    "photo_parity_undetermined": ("api", "PATCH /v1/images/{image_id}"),
+    "photo_view_unconfirmed": ("api", "POST /v1/analyses/{analysis_id}/review"),
+    "photo_parity_undetermined": ("api", "POST /v1/analyses/{analysis_id}/review"),
 }
-PLATFORM_WHAT = ("declaration_missing", "pair_identity", "pair_cause", "pair_side", "contradiction")
+PLATFORM_WHAT = ("declaration_missing", "pair_identity", "pair_cause", "pair_side", "decision_stale", "contradiction")
 WHAT = tuple(MODULE_TOOLS) + PLATFORM_WHAT
 INSTALLATION_WHAT = ("ct_thresholds_not_approved",)
 _VIEW_SOURCE = re.compile(r"images\.(?P<view>[A-Za-z0-9_.:-]+)\.view_source=(?P<source>[a-z_]+)")
@@ -77,7 +83,7 @@ def _module_items(r: dict, views_of: dict) -> list[dict]:
                          detail=detail, tool=MODULE_TOOLS[what], evidence=ev))
 
     kind = r["kind"]
-    if kind == "scan_segmentation" and status in ("auto", "draft"):
+    if kind == "scan_segmentation" and status in ("auto", "draft", "labeled"):
         add("seg_labels_not_reviewed", [f"meta.status={status}"])
     elif kind == "cbct_analysis":
         unconfirmed = [b for b in blocks if b == "qa.orientation.status=unconfirmed"]
@@ -129,43 +135,63 @@ def items(doc: dict) -> list[dict]:
         if m and why["reason"] == "awaiting_clinician":
             out.append(_item("platform", "declaration_missing", study_key=m["study"], detail=m["name"],
                              codes=[f"clinical_input.{m['name']}" + (f".{m['study']}" if m["study"] else "") + "=null"]))
-    # a pair whose link waits for the clinician: its identity not assessed, its side not cross-checked - asked only
-    # where a decision can lift the wait (not on a pair stopped by its inconsistency or a side conflict); a pair the
-    # platform found inconsistent asks for its cause (brief 4.3: the clinician names it, the platform never does)
+    # every pair the platform found inconsistent asks for its cause, wherever its link is (a jaw dental-ct could not
+    # register too: brief 4.3, the clinician names the cause, the platform never does); a pair whose link waits for
+    # the clinician - its identity not assessed, its side not cross-checked - is asked for a confirmation only on its
+    # placed link, and only where a decision can lift the wait (not on a pair stopped by its inconsistency or a side
+    # conflict: Д-57)
     applied = {(d["kind"], tuple(sorted(d["subject"].items()))) for d in doc["review"]["decisions"]
                if d["state"] == "applied"}
-    for link in doc["links"]:
-        if not link["link_id"].startswith("scan:") or "placed_as_in" not in link:
-            continue
-        cbct = link["placed_as_in"]["study_key"]
-        regs = [g for g in doc["registrations"] if g["scan_study"] == link["study_key"] and g["jaw"] == link["jaw"]
-                and g["cbct_study"] == cbct]
-        if not regs:
-            continue
-        subject = {"scan_study": link["study_key"], "jaw": link["jaw"], "cbct_study": cbct}
+    links = {x["link_id"]: x for x in doc["links"]}
+    pairs: dict = {}
+    for g in doc["registrations"]:
+        pairs.setdefault((g["scan_study"], g["jaw"], g["cbct_study"]), []).append(g)
+    for (scan, jaw, cbct), regs in pairs.items():
+        subject = {"scan_study": scan, "jaw": jaw, "cbct_study": cbct}
         ev = [g["result_id"] for g in regs] + [k for g in regs for k in g["pairing"].values() if k]
         ev += [v for g in regs for v in views_of.get(g["result_id"], [])]
         ev += [v for g in regs if g["pairing"]["cbct_result"] for v in views_of.get(g["pairing"]["cbct_result"], [])]
-        detail = f"{link['jaw']}:{cbct}"
+        detail = f"{jaw}:{cbct}"
         identity_checks = [ch for g in regs for ch in g["checks"] if ch["check"] == "identity"]
         if any(ch["state"] == "failed" for ch in identity_checks) and \
                 ("pair_identity", tuple(sorted(subject.items()))) not in applied:
-            out.append(_item("platform", "pair_cause", study_key=link["study_key"], detail=detail,
+            out.append(_item("platform", "pair_cause", study_key=scan, detail=detail,
                              codes=sorted({c for ch in identity_checks if ch["state"] == "failed" for c in ch["codes"]}),
                              decision={"kind": "pair_identity", "subject": subject}, evidence=ev))
+        link = links.get(f"scan:{scan}:{jaw}")
+        if link is None or (link.get("placed_as_in") or {}).get("study_key") != cbct:
+            continue
         stops = set(link["reasons"])
         if "awaiting_clinician" not in stops or stops & {"pair_inconsistent", "laterality_conflict"}:
             continue
         if any(g["identity"] == "not_assessed" for g in regs):
             codes = sorted({c for ch in identity_checks for c in ch["codes"]})
-            out.append(_item("platform", "pair_identity", study_key=link["study_key"], detail=detail, codes=codes,
+            out.append(_item("platform", "pair_identity", study_key=scan, detail=detail, codes=codes,
                              decision={"kind": "pair_identity", "subject": subject}, evidence=ev))
         if any(g["side"] == "laterality_not_cross_checked" for g in regs):
             codes = sorted({c for g in regs for c in registration.side_state(g["checks"])[1]}
                            | {c for g in regs for ch in g["checks"] if ch["check"] in ("cbct_side", "mirror_excluded")
                               and ch["state"] != "passed" for c in ch["codes"]})
-            out.append(_item("platform", "pair_side", study_key=link["study_key"], detail=detail, codes=codes,
+            out.append(_item("platform", "pair_side", study_key=scan, detail=detail, codes=codes,
                              decision={"kind": "pair_side", "subject": subject}, evidence=ev))
+    # a stop whose results changed still stops (Д-69): the clinician looks again - revokes it or decides anew; a
+    # cause the queue asks anew already is not asked twice
+    asked_cause = {json.dumps(i["decision"]["subject"], sort_keys=True) for i in out if i["what"] == "pair_cause"}
+    for d in doc["review"]["decisions"]:
+        if d["state"] != "stale" or d["answer"] not in review.STOPS:
+            continue
+        s_ = d["subject"]
+        if d["kind"] == "pair_identity" and json.dumps(s_, sort_keys=True) in asked_cause:
+            continue
+        regs = pairs.get((s_["scan_study"], s_["jaw"], s_["cbct_study"]), [])
+        ev = [g["result_id"] for g in regs] + [k for g in regs for k in g["pairing"].values() if k]
+        item = _item("platform", "decision_stale", study_key=s_["scan_study"],
+                     detail=f"{s_['jaw']}:{s_['cbct_study']}:{d['kind']}",      # a pair may hold both kinds' stops
+                     codes=[f"decision={d['decision_id']}", f"answer={d['answer']}"],
+                     decision={"kind": d["kind"], "subject": s_}, evidence=ev)
+        # the answers the layer takes on it now: revoke it, or decide anew what the case asks (review.asked)
+        item["answers"] = [a for a in review.KINDS[d["kind"]] if a == "revoked" or review.asked(doc, d["kind"], s_, a)]
+        out.append(item)
     res = {r["result_id"]: r for r in doc["module_results"]}
     for c in doc["contradictions"]:
         if c["resolved"]:

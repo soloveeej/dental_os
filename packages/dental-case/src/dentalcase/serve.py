@@ -9,9 +9,13 @@ PLT-REV-01, PLT-REV-02, PLT-H10, PLT-H14).
 - The viewer's page and scripts (`--viewer`) are read into memory at start and served without a token: they hold no
   patient data. Everything of the case needs a token and the role's right (`roles.py`); every API request goes into
   the access log (`access_log.py`).
-- A module file is served only by a view id the case document names, and only one the platform takes: a surface to
-  the page's script; a report through a one-time ticket, so that it opens in a sandboxed frame under its own content
-  security policy (no script, nothing loaded but its inline images and styles).
+- A module file is served only by a view id and the sha256 the case document names for it (a page shown before the
+  case changed never gets another file under an old id: the review of 01.12), and only one the platform takes: a
+  surface to the page's script; a report through a one-time ticket bound to that sha256, so that it opens in a
+  sandboxed frame under its own content security policy (no script, nothing loaded but its inline images and styles).
+- Every request goes into the access log by the name of its route, never the address it asked for (a path may hold
+  anything); HEAD is answered on the page's files only; a request body is JSON of a stated length up to `MAX_BODY`;
+  a connection that sends nothing for `TIMEOUT` seconds is closed.
 - The case document is served only when it is valid and current (not stale): the page shows nothing derived with
   other data files.
 - The clinician's decisions (`review.py`): one per request (a list is refused), only by a clinician, only on the case
@@ -35,6 +39,14 @@ from . import access_log, capabilities, case, confirmations, manifest, params as
 HOST = "127.0.0.1"
 TICKET_SECONDS = 120
 MAX_BODY = 4096
+TIMEOUT = 30                                # seconds a handler waits for a client
+ROUTES = (("GET", re.compile(r"/api/session"), "GET /api/session"), ("GET", re.compile(r"/api/case"), "GET /api/case"),
+          ("GET", re.compile(r"/api/queue"), "GET /api/queue"), ("GET", re.compile(r"/api/scene"), "GET /api/scene"),
+          ("GET", re.compile(r"/api/evidence"), "GET /api/evidence"),
+          ("GET", re.compile(r"/api/views/v[0-9]{1,5}/[0-9a-f]{64}"), "GET /api/views/<view>/<sha256>"),
+          ("POST", re.compile(r"/api/views/v[0-9]{1,5}/[0-9a-f]{64}/ticket"), "POST /api/views/<view>/<sha256>/ticket"),
+          ("POST", re.compile(r"/api/decisions"), "POST /api/decisions"), ("GET", re.compile(r"/api/logs"), "GET /api/logs"),
+          ("GET", re.compile(r"/api/glossary"), "GET /api/glossary"))
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                 ".css": "text/css; charset=utf-8", ".txt": "text/plain; charset=utf-8",
                 ".svg": "image/svg+xml", ".png": "image/png"}
@@ -99,8 +111,9 @@ class CaseServer:
         self._serving = threading.Event()
         self._cache: tuple = (None, None)
         if manifest.report(self.case_dir) is not None:
-            manifest.refresh(self.case_dir)          # the stored case is never older than its sources (PLT-H04)
-        self.httpd = ThreadingHTTPServer((HOST, port), _handler(self))
+            manifest.refresh(self.case_dir, params=self.params)   # never older than its sources (PLT-H04)
+        self.httpd = _Http((HOST, port), _handler(self))
+        self.httpd.case_server = self
         self.httpd.daemon_threads = True
         self.port = self.httpd.server_address[1]
 
@@ -149,7 +162,8 @@ class CaseServer:
         else:
             regs = review.pair_registrations(doc, subject)
             ids = sorted({r["result_id"] for r in regs} | {v for r in regs for v in r["pairing"].values() if v})
-            # a registration whose numbers are withheld (Д-32) shows its teeth as counts, never by number
+            # a registration whose numbers are withheld (Д-32) shows its teeth as counts, never by number - nor
+            # dental-ct's lists of tooth numbers among its values (the re-check of 01.12)
             shown = []
             for r in regs:
                 held = registration.numbers_withheld(doc, r)
@@ -157,7 +171,10 @@ class CaseServer:
                     counts: dict = {}
                     for t in r["teeth"]:
                         counts[t["state"]] = counts.get(t["state"], 0) + 1
-                    r = {**{k: v for k, v in r.items() if k != "teeth"}, "teeth": [], "teeth_counts": counts}
+                    values = {k: v for k, v in (r.get("module_values") or {}).items()
+                              if not (isinstance(v, list) and _holds_a_number(v))}
+                    r = {**{k: v for k, v in r.items() if k not in ("teeth", "module_values")}, "teeth": [],
+                         "teeth_counts": counts, "module_values": values}
                 shown.append({**r, "numbers_withheld": held})
             regs = shown
         reports = [v["view_id"] for v in doc["views"] if v["result_id"] in ids and v["role"] == "report"
@@ -173,14 +190,59 @@ class CaseServer:
                                   if review.subject_key(d["kind"], d["subject"]) == key), None)}
 
 
+def _holds_a_number(v) -> bool:
+    """Whether a value holds a number anywhere (a list of tooth numbers, of pairs of them)."""
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return True
+    if isinstance(v, list):
+        return any(_holds_a_number(x) for x in v)
+    return isinstance(v, dict) and any(_holds_a_number(x) for x in v.values())
+
+
+class _Http(ThreadingHTTPServer):
+    """The standard library's server, but an exception that escapes a handler is recorded in the access log by its
+    type only and printed nowhere (its traceback would name the case's paths: the re-check of 01.12)."""
+    case_server: "CaseServer"
+
+    def handle_error(self, request, client_address):
+        import sys
+
+        exc = sys.exc_info()[1]
+        try:
+            self.case_server.log.record(None, "<connection>", type(exc).__name__ if exc else "-", "error")
+        except Exception:                   # noqa: BLE001 - the log's own failure is not printed either
+            pass
+
+
+def route_name(method: str, path: str) -> str:
+    """The name the access log keeps of a request: its route, or `<other>` - never the path a client sent."""
+    for m, pattern, name in ROUTES:
+        if m == method and pattern.fullmatch(path):
+            return name
+    if path.startswith("/views/"):
+        return f"{method} /views/<ticket>"
+    return f"{method} {'/api/<other>' if path.startswith('/api/') else '<other>'}"
+
+
 def _handler(server: CaseServer):
     class Handler(BaseHTTPRequestHandler):
         server_version = "dentalcase"
         sys_version = ""
         protocol_version = "HTTP/1.1"
+        timeout = TIMEOUT                       # a client that stalls holds a handler no longer than this
 
         def log_message(self, *args):          # nothing to stderr: the access log is the record (no time, no address)
             pass
+
+        def send_error(self, code, message=None, explain=None):
+            """The standard library's own answers (a malformed request line, an unknown method, a request line too
+            long) go into the access log too, by method only."""
+            method = self.command if self.command in ("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS") \
+                else "OTHER"
+            server.log.record(None, f"{method} <other>", f"http_{int(code)}", "refused")
+            super().send_error(code, message, explain)
 
         # ------------------------------------------------------------------------------------ plumbing
         def _send(self, status: int, body: bytes, ctype: str, extra=None):
@@ -215,14 +277,21 @@ def _handler(server: CaseServer):
             return None
 
         def _body(self):
-            n = int(self.headers.get("Content-Length") or 0)
+            raw = self.headers.get("Content-Length") or "0"
+            if not re.fullmatch(r"[0-9]{1,9}", raw):      # a negative or other length would read to the stream's end
+                raise Refusal(400, "bad_length")
+            n = int(raw)
             if n > MAX_BODY:
                 raise Refusal(413, "body_too_large")
             if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
                 raise Refusal(415, "json_only")
             try:
-                return json.loads(self.rfile.read(n).decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
+                data = self.rfile.read(n)
+            except TimeoutError:                          # a body shorter than its stated length: the client stalled
+                raise Refusal(408, "request_timeout") from None
+            try:
+                return json.loads(data.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):   # nested past what the parser takes
                 raise Refusal(400, "not_json") from None
 
         # ------------------------------------------------------------------------------------ methods
@@ -230,22 +299,42 @@ def _handler(server: CaseServer):
             self._route("GET")
 
         def do_HEAD(self):
-            self._route("GET")
+            path = urlsplit(self.path).path
+            if path.startswith(("/api/", "/views/")):    # a HEAD would count as the evidence shown, or use a ticket
+                self._other()
+            else:
+                self._route("GET")
 
         def do_POST(self):
             self._route("POST")
 
         def _other(self):
+            server.log.record(self._actor(), route_name(self.command, urlsplit(self.path).path), "method",
+                              "refused")
             self._json(405, {"error": "method_not_allowed"})
 
         do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _other
 
         def _route(self, method: str):
+            """Every request answered and in the access log: an exception of the server's own is answered 500 and
+            logged by its type (never a trace, never the client left without an answer)."""
+            path = urlsplit(self.path).path
+            try:
+                self._routed(method, path)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True               # the client left: nobody to answer
+            except Exception as exc:                       # noqa: BLE001 - logged and answered, never printed
+                server.log.record(None, route_name(self.command, path), type(exc).__name__, "error")
+                try:
+                    self._json(500, {"error": "server_error"})
+                except OSError:
+                    self.close_connection = True
+
+        def _routed(self, method: str, path: str):
             if not self._host_ok():
-                server.log.record(None, "request", "host_or_origin", "refused")
+                server.log.record(None, route_name(self.command, path), "host_or_origin", "refused")
                 self._json(403, {"error": "host_or_origin"})
                 return
-            path = urlsplit(self.path).path
             if path == "/api/glossary" and method == "GET":         # the page's words: no patient data, no token
                 server.log.record(self._actor(), "GET /api/glossary", "glossary", "allowed")
                 self._json(200, server.glossary)
@@ -254,15 +343,17 @@ def _handler(server: CaseServer):
             elif path.startswith("/views/"):
                 self._ticket(method, path)
             elif method == "GET" and path in server.static:
+                server.log.record(self._actor(), f"{self.command} {path}", "page", "allowed")   # a file the viewer holds
                 body, ctype = server.static[path]
                 self._send(200, body, ctype, {"Content-Security-Policy": PAGE_CSP})
             else:
+                server.log.record(self._actor(), route_name(self.command, path), "-", "not_found")
                 self._json(404, {"error": "not_found"})
 
         # ------------------------------------------------------------------------------------ the API
         def _api(self, method: str, path: str):
             actor = self._actor()
-            action = f"{method} {path}"
+            action = route_name(method, path)
             if actor is None:
                 server.log.record(None, action, "-", "denied")
                 self._json(401, {"error": "token"})
@@ -280,6 +371,10 @@ def _handler(server: CaseServer):
             except review.DecisionRefused as r:
                 server.log.record(actor, action, r.code, "refused")
                 self._json(409, {"error": r.code})
+                return
+            except review.JournalError:                     # the journal changed outside the layer: nothing is decided
+                server.log.record(actor, action, "journal_not_intact", "refused")
+                self._json(409, {"error": "journal_not_intact"})
                 return
             except Exception as exc:     # noqa: BLE001 - logged and answered, never a trace to the client
                 server.log.record(actor, action, type(exc).__name__, "error")
@@ -320,27 +415,29 @@ def _handler(server: CaseServer):
                 kind = (q.get("kind") or [""])[0]
                 try:
                     subject = json.loads((q.get("subject") or [""])[0])
-                except json.JSONDecodeError:
+                except (json.JSONDecodeError, RecursionError):
                     raise Refusal(400, "subject") from None
-                if kind not in review.KINDS or not review._subject_ok(kind, subject) or \
-                        not review.basis(doc, kind, subject):
+                if kind not in review.KINDS or not review._subject_ok(kind, subject):
                     raise Refusal(404, "subject_not_in_case")
                 key = review.subject_key(kind, subject)
+                in_force = any(review.subject_key(d["kind"], d["subject"]) == key for d in doc["review"]["decisions"])
+                if not review.basis(doc, kind, subject) and not in_force:   # a decision whose results left: revocable
+                    raise Refusal(404, "subject_not_in_case")
                 with server._lock:
                     server.evidence.add((actor.id, key, case.case_sha256(doc)))
                 return 200, server.evidence_of(doc, kind, subject), key
-            m = re.fullmatch(r"/api/views/(v[0-9]{1,5})", path)
+            m = re.fullmatch(r"/api/views/(v[0-9]{1,5})/([0-9a-f]{64})", path)
             if method == "GET" and m:
                 roles.require(actor, "view_case")
-                v, raw = self._view(m.group(1), "surface")
+                v, raw = self._view(m.group(1), "surface", m.group(2))
                 return 200, (raw, "model/stl"), v["view_id"]
-            m = re.fullmatch(r"/api/views/(v[0-9]{1,5})/ticket", path)
+            m = re.fullmatch(r"/api/views/(v[0-9]{1,5})/([0-9a-f]{64})/ticket", path)
             if method == "POST" and m:
                 roles.require(actor, "view_case")
-                v, _ = self._view(m.group(1), "report")
+                v, _ = self._view(m.group(1), "report", m.group(2))
                 ticket = secrets.token_urlsafe(24)
                 with server._lock:
-                    server.tickets[ticket] = (v["view_id"], actor.id, time.monotonic() + TICKET_SECONDS)
+                    server.tickets[ticket] = (v["view_id"], v["sha256"], actor.id, time.monotonic() + TICKET_SECONDS)
                 return 200, {"url": f"/views/{ticket}"}, v["view_id"]
             if method == "POST" and path == "/api/decisions":
                 roles.require(actor, "review_finding")
@@ -353,7 +450,7 @@ def _handler(server: CaseServer):
                 if body.get("case_sha256") != case.case_sha256(doc):
                     raise Refusal(409, "case_changed")
                 kind, subject = body.get("kind"), body.get("subject")
-                if kind not in review.KINDS or not review._subject_ok(kind, subject):
+                if not isinstance(kind, str) or kind not in review.KINDS or not review._subject_ok(kind, subject):
                     raise Refusal(400, "unknown_subject")
                 key = review.subject_key(kind, subject)
                 with server._lock:
@@ -363,18 +460,22 @@ def _handler(server: CaseServer):
                 if manifest.report(server.case_dir) is None:
                     raise Refusal(409, "case_without_intake")      # the case could not be made again
                 entry = review.decide(server.case_dir, doc, actor, kind, subject, body.get("answer"), body.get("note"))
-                after = manifest.refresh(server.case_dir)
+                after = manifest.refresh(server.case_dir, params=server.params)
                 return 200, {"decision_id": f"d{entry['seq']}", "case_sha256": case.case_sha256(after)}, \
                     f"{key}:d{entry['seq']}"
             if method == "GET" and path == "/api/logs":
                 roles.require(actor, "read_logs")
-                return 200, {"journal": review.problems(server.case_dir), "access": server.log.problems()}, "logs"
+                return 200, {"journal": review.problems(server.case_dir, heads=review.stored_heads(server.case_dir)),
+                             "access": server.log.problems()}, "logs"
             raise Refusal(404, "not_found")
 
-        def _view(self, view_id: str, role: str) -> tuple[dict, bytes]:
-            """The view and its bytes, read once: the bytes served are the bytes whose sha256 was checked."""
+        def _view(self, view_id: str, role: str, sha256: str) -> tuple[dict, bytes]:
+            """The view and its bytes, read once: the bytes served are the bytes whose sha256 was checked, and that
+            sha256 is the one the page asked for (a view id names another file once the case changed)."""
             v = next((v for v in server.doc()["views"] if v["view_id"] == view_id), None)
-            if v is None or v["role"] != role or not v["accepted"]:
+            if v is None or v["sha256"] != sha256:
+                raise Refusal(409, "case_changed")          # the page's view is not the case's now: show it again
+            if v["role"] != role or not v["accepted"]:
                 raise Refusal(404, "view_not_found")
             raw = (server.case_dir / v["path"]).read_bytes()
             if hashlib.sha256(raw).hexdigest() != v["sha256"]:
@@ -386,19 +487,19 @@ def _handler(server: CaseServer):
             m = re.fullmatch(r"/views/([A-Za-z0-9_-]{20,64})", path)
             with server._lock:
                 found = server.tickets.pop(m.group(1), None) if m and method == "GET" else None
-            if found is None or found[2] < time.monotonic():
-                server.log.record(None, "GET /views", "ticket", "denied")
+            if found is None or found[3] < time.monotonic():
+                server.log.record(None, route_name(method, path), "ticket", "denied")
                 self._json(404, {"error": "not_found"})
                 return
-            view_id, actor_id, _ = found
+            view_id, sha256, actor_id, _ = found
             actor = next(a for a in server.tokens.values() if a.id == actor_id)
             try:
-                v, raw = self._view(view_id, "report")
+                v, raw = self._view(view_id, "report", sha256)
             except Refusal as r:
-                server.log.record(actor, "GET /views", r.code, "refused")
+                server.log.record(actor, route_name(method, path), r.code, "refused")
                 self._json(r.status, {"error": r.code})
                 return
-            server.log.record(actor, "GET /views", view_id, "allowed")
+            server.log.record(actor, route_name(method, path), view_id, "allowed")
             self._send(200, raw, "text/html; charset=utf-8",
                        {"Content-Security-Policy": REPORT_CSP, "X-Frame-Options": "SAMEORIGIN"})
 

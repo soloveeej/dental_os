@@ -8,7 +8,8 @@ lists and computes nothing of its own.
   With the shipped parameters no other dataset is geometric (Д-31), and a dataset with an approximate link is not
   drawn in this phase (Д-46): every other study is listed with its link's level and reasons.
 - Tooth numbers are shown only where the clinician's stage and age at the CBCT are declared (the numbers rest on them,
-  П-6, П-11); otherwise the teeth are one layer without numbers.
+  П-6, П-11), and never a number dental-ct itself withholds or limits (its analysis's `numbering_withheld`: a tooth on
+  the wrong side of the midline or out of the arch's order, the review of 01.12): otherwise the tooth has no number.
 - The canal has no surface (R-SEG-13): it is listed «лише на зрізах», and the module writes no slice (ЗК-21). The TMJ
   is a mark on the mandible's entry with its 2D views, not a layer.
 - Without a patient frame there is no avatar: the schema, «схема, не модель пацієнта» (Д-54).
@@ -63,14 +64,16 @@ def scene(doc: dict, day: int | None, params) -> dict:
                          and r["result_id"] not in held), None)
     if analysis is not None:
         numbers = not registration.undeclared(doc, (drawn_key,))
+        held_numbers = set((analysis["observations"] or {}).get("numbering_withheld", []))
         for v in doc["views"]:
             if v["result_id"] != analysis["result_id"] or v["role"] != "surface" or not v["accepted"]:
                 continue
             g = group_of(v["structure"])
             if g is None:
                 continue
-            layers[g].append({"view_id": v["view_id"], "structure": v["structure"],
-                              "fdi": _fdi(v["structure"]) if numbers else None})
+            fdi = _fdi(v["structure"]) if numbers else None
+            layers[g].append({"view_id": v["view_id"], "sha256": v["sha256"], "structure": v["structure"],
+                              "fdi": None if fdi in held_numbers else fdi})
     drawn = any(layers.values())
     not_drawn = []
     for s in doc["studies"]:

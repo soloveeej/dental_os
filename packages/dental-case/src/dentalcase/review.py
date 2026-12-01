@@ -20,15 +20,19 @@ decide its level (with the shipped parameters approximate). The platform never m
 is the module's own tool (brief 5.8).
 
 Each decision is bound to its basis - the sha256 of the results it is about. When they change, the decision is
-`stale`: shown, never applied. The last decision on a subject wins. Every answer but the two confirmations carries a
-note, screened like a module's text (no date, no long number, no hash-like string), at most `NOTE_MAX` characters.
+`stale` and shown so: a stale confirmation is never applied (the pair waits again), a stale stop - a cause named, a side
+that disagrees - still stops until the clinician revokes it or decides again, and the queue asks for it (decision
+Д-69; Р-14: a false merge is worse than a needless refusal). The last decision on a subject wins. Every answer but the
+two confirmations carries a note of at most `NOTE_MAX` characters on one line, with nothing that looks like a date,
+a phone or card number or a hash (`note_suspect`).
 
 The journal `review/journal.jsonl` is append-only and hash-chained after dental-photo's audit log: each entry holds the
 hash of the one before (`prev`) and its own (`hash`, SHA-256 of the entry's canonical JSON without it), with a head
 file (`review/journal.head.json`: the count and the last hash). Every case version names the journal's head it was
 built with (`review.journal_head`), so a journal edited after a version was stored no longer holds that version's
-head. It holds no calendar date or time (privacy rule 4; Д-51): its order is the sequence number. One writer at a time
-(the case's lock).
+head. Every stored case version names the head it was built with, and the journal must still hold each of them
+(`stored_heads`). It holds no calendar date or time (privacy rule 4; Д-51): its order is the sequence number. One
+writer at a time (the case's lock).
 
 What the chain shows and what it does not: an entry edited, removed, added outside the layer or cut off the end, and a
 journal that no longer holds a stored case version's head. It holds no secret key (dental-photo signs its head with an
@@ -60,6 +64,7 @@ KINDS = {
 }
 CONFIRMING = ("same_patient", "side_agrees")             # no note needed
 CAUSES = ("another_patient", "mirrored_file", "anatomy_changed")
+STOPS = CAUSES + ("side_disagrees",)                    # the answers that stop a pair, stale or not (Д-69)
 STATES = ("applied", "stale", "not_applicable")
 ENTRY_KEYS = {"schema", "seq", "prev", "actor", "kind", "subject", "basis", "answer", "note", "case_sha256", "hash"}
 _SHA = re.compile(r"[0-9a-f]{64}")
@@ -144,16 +149,110 @@ def case_entry_problems(d) -> list[str]:
     return out
 
 
+# What a note may not hold (privacy rule 4): a date in any common form, a phone or card number, a hash or a UUID. A
+# person's free text is screened more than a module's code is (`adapters.suspect`); what cannot be told from a tooth
+# list or a measurement is refused, and the clinician writes it another way (the page says so: «без дат і номерів»).
+#
+# A month named is part of a date: a note names none - Ukrainian, Russian and English months as whole words and their
+# abbreviations with a period (a word that only begins like one, «травма», "margin", "decay", is not one); "may",
+# «май» and "march", which also mean other things, only beside a day or an ordinal.
+_MONTH_WORDS = re.compile(
+    r"\b(?:січ(?:ень|ня|ні)|лют(?:ий|ого|ому|ім)|берез(?:ень|ня|ні)|квіт(?:ень|ня|ні)|трав(?:ень|ня|ні)"
+    r"|черв(?:ень|ня|ні)|лип(?:ень|ня|ні)|серп(?:ень|ня|ні)|верес(?:ень|ня|ні)|жовт(?:ень|ня|ні)"
+    r"|листопад(?:а|і|ом)?|груд(?:ень|ня|ні)"
+    r"|january|february|april|june|july|august|september|october|november|december"
+    r"|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec"
+    r"|январ[ьяе]|феврал[ьяе]|марта?|марте|апрел[ьяе]|мая|мае|июн[ьяе]|июл[ьяе]|августа?|августе"
+    r"|сентябр[ьяе]|октябр[ьяе]|ноябр[ьяе]|декабр[ьяе])\b"
+    r"|(?<!\w)(?:січ|лют|бер|берез|квіт|трав|черв|лип|серп|вер|верес|жовт|лист|листоп|груд"
+    r"|янв|фев|февр|мар|апр|июн|июл|авг|сен|сент|окт|ноя|нояб|дек)\.",
+    re.I)
+_AMBIGUOUS_MONTH = (r"(?:may|май|march)")
+_MONTH_BESIDE_A_DAY = re.compile(
+    rf"(?<!\d)\d{{1,2}}\s*(?:-?\s*(?:го|ого|е|ге|ше|тє|й)|st|nd|rd|th)?\s*(?:of\s+)?{_AMBIGUOUS_MONTH}\b"
+    rf"|\b{_AMBIGUOUS_MONTH}\.?\s*\d{{1,2}}(?:st|nd|rd|th)?(?!\d)"
+    r"|\b(?:(?:twenty|thirty)[\s-]?)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh"
+    r"|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth|thirtieth)"
+    rf"\s+of\s+{_AMBIGUOUS_MONTH}\b",                    # "the first of May"; "the second may differ" is no date
+    re.I)
+_DAY, _MON = r"(?:0?[1-9]|[12]\d|3[01])", r"(?:0?[1-9]|1[0-2])"
+_DATE_DIGITS = re.compile(
+    rf"(?<![\d.,]){_DAY}\s*[./-]\s*{_MON}\s*[./-]\s*(?:\d{{4}}|\d{{2}})(?![\d.,]?\d)"          # 1.12.26, 01/12/2026
+    rf"|(?<!\d)(?:19|20)\d\d\s*[./-]\s*{_MON}(?:\s*[./-]\s*{_DAY})?(?!\d)"                   # 2026-12(-01), 2026/12
+    rf"|(?<![\d.,]){_MON}\s*[./-]\s*(?:19|20)\d\d(?!\d)")                                  # 12.2026, 12/2026
+_DAY_MONTH = re.compile(                                                                  # 01.12, 1/12 - no year
+    rf"(?<![\d.,/]){_DAY}\s*[./]\s*{_MON}(?![\d.,/]?\d)"
+    r"(?!\s*(?:мм|mm|см|cm|мкм|µm|um|°|%|град|deg)(?!\w))", re.I)
+_ROMAN_MONTH = re.compile(                                                                # 1.XII.2026, 1 XII 2026
+    rf"(?<![\w.]){_DAY}\s*[./-]\s*(?:XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I)(?![A-Za-z])"
+    rf"|(?<![\w.]){_DAY}\s+(?:XII|XI|IX|X|VIII|VII|VI|IV|V|III|II|I)\s+(?:\d{{4}}|\d{{2}})(?!\d)")
+_HEXLIKE = re.compile(r"[0-9a-f]{8}(?:-?[0-9a-f]{4}){3}-?[0-9a-f]{12}|(?<![0-9a-z])[0-9a-f]{8,}(?![0-9a-z])", re.I)
+_DIGIT_RUN = re.compile(r"\d(?:[\s()+/-]*\d){6,}|\d{2,}(?:\.\d{2,}){2,}")     # 7+ digits however grouped: a phone, a card
+_NUMBER = re.compile(r"\d+")
+_FDI = re.compile(r"[1-4][1-8]|[5-8][1-5]")            # a tooth's FDI number: permanent 11-48, primary 51-85
+
+
+def _teeth(text: str) -> list[int] | None:
+    """The numbers of `text` when every one of them is a tooth's FDI number (a list of teeth), else None."""
+    numbers = _NUMBER.findall(text)
+    return [int(n) for n in numbers] if numbers and all(_FDI.fullmatch(n) for n in numbers) else None
+
+
+def _spaced_date(note: str) -> bool:
+    """A day, a month and a year written with spaces only («1 12 26»): refused unless the three are teeth in order
+    (a list «11 12 13» is told from a date by nothing else)."""
+    nums = [(m.start(), m.end(), m.group()) for m in _NUMBER.finditer(note)]
+    for a, b, c in zip(nums, nums[1:], nums[2:]):
+        if not (note[a[1]:b[0]].isspace() and note[b[1]:c[0]].isspace()):
+            continue
+        if a[0] > 0 and note[a[0] - 1] in ".,":
+            continue                                       # the decimal part of a number
+        if c[1] < len(note) and note[c[1]] in ".,":
+            continue
+        if not (re.fullmatch(_DAY, a[2]) and re.fullmatch(_MON, b[2]) and len(c[2]) in (2, 4)):
+            continue
+        teeth = _teeth(" ".join((a[2], b[2], c[2])))
+        if teeth is None or not teeth[0] < teeth[1] < teeth[2]:
+            return True
+    return False
+
+
+def note_suspect(note: str) -> bool:
+    """Whether a note holds something like a date (in digits, words, ordinals or Roman numerals, with or without its
+    year), a phone or card number, a hash or a UUID (decision Д-76, the re-check of 01.12). Tooth lists («11 12 13
+    14», «11-13, 21-23», «1.6 і 2.6») and measurements with their unit («0.25-0.30 мм», «1.12 мм») pass."""
+    if adapters.suspect(note) or _HEXLIKE.search(note) or _MONTH_WORDS.search(note) or \
+            _MONTH_BESIDE_A_DAY.search(note) or _DATE_DIGITS.search(note) or _ROMAN_MONTH.search(note) or \
+            _spaced_date(note):
+        return True
+    for m in _DAY_MONTH.finditer(note):
+        if not re.fullmatch(r"[1-8]\.[1-8]", m.group()):     # «1.6»: a tooth written with a dot, not a date
+            return True
+    return any(_teeth(m.group()) is None for m in _DIGIT_RUN.finditer(note))
+
+
+def key_suspect(key: str) -> bool:
+    """A study key an answer names (`intake.py`): screened as a note, its `-` and `_` read as spaces, with at most one
+    run of digits, of at most three (the platform's own keys are a name and a number: `scan-2`, `cbct-1`)."""
+    runs = _NUMBER.findall(key)
+    return note_suspect(re.sub(r"[-_]", " ", key)) or len(runs) > 1 or any(len(r) > 3 for r in runs)
+
+
 def note_problem(answer: str, note) -> str | None:
-    """Why a note is not taken (None when it is): every answer but a confirmation needs one; it is short text with
-    nothing that looks like a date, a long number or a hash (a patient identifier must not reach the journal)."""
+    """Why a note is not taken (None when it is): every answer but a confirmation needs one; it is short text on one
+    line with nothing that looks like a date, a phone or card number or a hash (a patient identifier must not reach the
+    journal)."""
     if note is None:
         return None if answer in CONFIRMING else "note_required"
     if not isinstance(note, str) or not note.strip():
         return None if answer in CONFIRMING else "note_required"
     if len(note) > NOTE_MAX or "\n" in note or "\r" in note:
         return "note_too_long"
-    if adapters.suspect(note):
+    try:
+        note.encode("utf-8")
+    except UnicodeEncodeError:                 # a lone surrogate (an emoji cut in half): not text the journal can keep
+        return "note_not_text"
+    if note_suspect(note):
         return "note_identifier_suspect"
     return None
 
@@ -245,16 +344,37 @@ def problems(case_dir, heads=()) -> list[str]:
     for h in heads:
         if h is None:
             continue
-        c = h.get("count")
-        if not isinstance(c, int) or c < 0 or c > len(entries) or \
-                ((entries[c - 1].get("hash") if c else GENESIS) != h.get("hash")):
+        c = h.get("count") if isinstance(h, dict) else None
+        held = isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= len(entries) and \
+            (GENESIS if c == 0 else (entries[c - 1].get("hash") if isinstance(entries[c - 1], dict) else None)) == \
+            h.get("hash")
+        if not held:
             out.append(f"the journal no longer holds the head a stored case version was built with (entry {c})")
     return out
 
 
-def read(case_dir) -> list[dict]:
-    """The journal's entries, checked (`JournalError` when it is not intact)."""
-    found = problems(case_dir)
+def stored_heads(case_dir) -> list[dict]:
+    """The journal heads every stored case version names (the current one and those under `versions/`; a version of
+    an earlier schema without a review names none): the journal must still hold each of them."""
+    case_dir = Path(case_dir)
+    out = []
+    for p in [case_dir / "case.json"] + sorted((case_dir / "versions").glob("*.json")):
+        if not p.is_file():
+            continue
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+            continue                       # the builder and the parser say what is wrong with such a file
+        head = (doc.get("review") or {}).get("journal_head") if isinstance(doc, dict) else None
+        if isinstance(head, dict) and head not in out:
+            out.append(head)
+    return out
+
+
+def read(case_dir, heads=()) -> list[dict]:
+    """The journal's entries, checked (`JournalError` when it is not intact, or when it no longer holds one of
+    `heads`)."""
+    found = problems(case_dir, heads=heads)
     if found:
         raise JournalError(found)
     return _read_lines(Path(case_dir))
@@ -303,7 +423,7 @@ def decide(case_dir, doc: dict, actor: roles.Actor, kind: str, subject: dict, an
         current = C.load(case_dir / "case.json", derived=False)
         if C.case_sha256(current) != C.case_sha256(doc):
             raise DecisionRefused("case_changed", "the case changed since it was shown: show it again")
-        entries = read(case_dir)
+        entries = read(case_dir, heads=stored_heads(case_dir))      # nothing appended to a journal cut back (Д-77)
         if current["review"]["journal_head"] != head_of(entries):
             raise DecisionRefused("case_not_rebuilt", "the case was not made again after the last decision")
         base = basis(doc, kind, subject)
@@ -328,19 +448,26 @@ def decide(case_dir, doc: dict, actor: roles.Actor, kind: str, subject: dict, an
 
 def asked(doc: dict, kind: str, subject: dict, answer: str) -> bool:
     """Whether the case waits for `answer` on the subject: a confirmation only where the platform's own value waits
-    for the clinician (the identity not assessed, the side not cross-checked, by the registration's own checks); not
-    used only for a result the platform takes. A cause, a disagreement and a revocation are always taken."""
+    for the clinician (the identity not assessed, the side not cross-checked, by the registration's own checks) and
+    the pair is not stopped - by those checks, or by the clinician's stop of the other kind; not used only for a
+    result the platform takes. A cause, a disagreement and a revocation are always taken."""
     from . import registration as R
 
     if kind == "result_use":
         return answer != "not_used" or any(r["sha256"] == subject["result_sha256"] and r["accepted"]
                                            for r in doc["module_results"])
     regs = pair_registrations(doc, subject)
+    idents = [next(c for c in r["checks"] if c["check"] == "identity")["state"] for r in regs]
+    sides = [R.side_state(r["checks"])[0] for r in regs]
+    # Д-57: a pair stopped asks for neither - by the platform's own checks, or by the clinician's stop of the other kind
+    # in force (a cause named stops its side, a side that disagrees its identity: the re-check of 01.12)
+    pair = pair_decisions(doc).get((subject["scan_study"], subject["jaw"], subject["cbct_study"]), {})
+    stopped = "failed" in idents or "laterality_conflict" in sides or \
+        any(d["answer"] in STOPS for k, d in pair.items() if k != kind)
     if answer == "same_patient":
-        return any(next(c for c in r["checks"] if c["check"] == "identity")["state"] not in ("passed", "failed")
-                   for r in regs)
+        return not stopped and any(s not in ("passed", "failed") for s in idents)
     if answer == "side_agrees":
-        return any(R.side_state(r["checks"])[0] == "laterality_not_cross_checked" for r in regs)
+        return not stopped and "laterality_not_cross_checked" in sides
     return True
 
 
@@ -372,12 +499,13 @@ def withdrawn(review: dict) -> dict:
 
 
 def pair_decisions(doc: dict) -> dict:
-    """{(scan_study, jaw, cbct_study): {kind: decision}} of the pair decisions whose basis still holds."""
+    """{(scan_study, jaw, cbct_study): {kind: decision}} of the pair decisions in force: those whose basis still
+    holds, and every stop whatever its basis (a stale cause or disagreement stops until it is revoked: Д-69)."""
     out: dict = {}
     for d in doc["review"]["decisions"]:
         if d["kind"] == "result_use":
             continue
-        if basis(doc, d["kind"], d["subject"]) != d["basis"]:
+        if basis(doc, d["kind"], d["subject"]) != d["basis"] and d["answer"] not in STOPS:
             continue
         s = d["subject"]
         out.setdefault((s["scan_study"], s["jaw"], s["cbct_study"]), {})[d["kind"]] = d

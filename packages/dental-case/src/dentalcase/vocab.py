@@ -106,7 +106,8 @@ TOOTH_MARKS = ("moved", "limited_by_module")
 LINK_REASONS = ("semantic_in_v1", "not_implemented_in_this_version", "no_registration", "patient_frame_not_defined",
                 "patient_frame_ambiguous", "side_not_confirmed", "other_cbct_defines_patient_frame",
                 "occlusion_not_verified", "scan_frames_ambiguous", "pair_inconsistent", "laterality_conflict",
-                "awaiting_clinician", "contradiction_unresolved", "no_result")
+                "awaiting_clinician", "contradiction_unresolved", "no_result", "whole_result_withheld",
+                "no_analysis")
 LINK_SIDES = ("confirmed", "not_confirmed") + SIDE_STATES
 FRAME_KINDS = ("study", "scan", "canonical_arch", "patient", "named_system")
 FRAME_STATES = ("defined", "not_defined", "ambiguous", "not_available", "not_settled")

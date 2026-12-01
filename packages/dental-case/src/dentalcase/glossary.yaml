@@ -174,7 +174,7 @@ terms:
   - {id: quality_not_checked, uk: "якість не перевірялась", en: "quality not checked", meaning: "Data without a module's quality rules (brief 4.2: never «в нормі»)", src: approved}
   - {id: quality_own_rules, uk: "якість перевірено правилами модуля", en: "quality checked by the module's own rules", meaning: "How a module checked its input's quality (Д-64): dental-seg's scan checks, dental-photo's checks of each photo", src: proposed}
   - {id: quality_headers_only, uk: "якість перевірено лише за заголовками", en: "quality checked from the headers only", meaning: "How a module checked its input's quality (Д-64, brief 4.2): dental-tmj-mri's study status comes from the series headers; the images themselves are not checked", src: proposed}
-  - {id: quality_not_applicable, uk: "якість — як в аналізу, з якого цей файл", en: "quality as in the analysis this file comes from", meaning: "How a module checked its input's quality (Д-64): a file derived from another result", src: proposed}
+  - {id: quality_not_applicable, uk: "якість — як в аналізі, з якого цей файл", en: "quality as in the analysis this file comes from", meaning: "How a module checked its input's quality (Д-64): a file derived from another result", src: proposed}
   - {id: page_steps, uk: "Кроки обробки", en: "Processing steps", meaning: "Section of the page: the orchestrator's steps", src: approved}
   - {id: page_run_outdated, uk: "Обробка була до останнього прийому файлів чи заяви лікаря: її результатів у кейсі немає, доки обробку не запущено знову", en: "The processing ran before the latest intake or declaration: its results are not in the case until it runs again", meaning: "Notice of a run state from other inputs", src: approved}
   - {id: step_queued, uk: "у черзі", en: "queued", meaning: "State of a step (the brief's own word)", src: approved}
@@ -263,6 +263,8 @@ terms:
   - {id: link_reason_awaiting_clinician, uk: "чекає на рішення лікаря", en: "awaiting the clinician", meaning: "Why a scan is not placed: its side is not cross-checked or its identity not assessed", src: approved}
   - {id: link_reason_contradiction_unresolved, uk: "нерозв'язана суперечність", en: "unresolved contradiction", meaning: "Why a scan is not placed: a contradiction withholds a result its pair rests on, or the pair's link (brief 5.6)", src: approved}
   - {id: link_reason_no_result, uk: "немає прийнятого результату модуля", en: "no accepted result of the module", meaning: "Why a CBCT is not placed: none of its results was accepted", src: approved}
+  - {id: link_reason_whole_result_withheld, uk: "модуль не віддав увесь результат", en: "the module withheld its whole result", meaning: "Why a CBCT is not placed: its module withheld its analysis whole by its own rule (Д-66; the words of the approved term whole_result_withheld)", src: proposed}
+  - {id: link_reason_no_analysis, uk: "немає прийнятого аналізу КПКТ", en: "no accepted analysis of the CBCT", meaning: "Why a CBCT is not placed: a file of its run was taken, its analysis was not (Д-66)", src: proposed}
   - {id: link_side_confirmed, uk: "сторону підтверджено", en: "side confirmed", meaning: "Side of a dataset's link", src: approved}
   - {id: link_side_not_confirmed, uk: "сторону не підтверджено", en: "side not confirmed", meaning: "Side of a dataset's link (brief 5.4)", src: approved}
   - {id: link_side_agrees, uk: "ознак дзеркалення не знайдено", en: "no sign of mirroring found", meaning: "Side of a dataset's link", src: approved}
@@ -325,9 +327,9 @@ terms:
   - {id: answer_not_used, uk: "не використовувати", en: "not used", meaning: "Answer of a decision: the result is taken by nothing in the case", src: proposed}
   - {id: answer_revoked, uk: "рішення скасовано", en: "decision revoked", meaning: "Answer of a decision: the subject's earlier decision no longer holds", src: proposed}
   - {id: decision_state_applied, uk: "застосовано", en: "applied", meaning: "State of a decision: it changes what the case shows", src: proposed}
-  - {id: decision_state_stale, uk: "застаріло: дані змінилися", en: "stale: the data changed", meaning: "State of a decision: the results it was made on changed; shown, never applied", src: proposed}
+  - {id: decision_state_stale, uk: "застаріло: дані змінилися", en: "stale: the data changed", meaning: "State of a decision: the results it was made on changed; a confirmation is no longer applied, a stop still stops (Д-69)", src: proposed}
   - {id: decision_state_not_applicable, uk: "не застосовано: кейс цього не чекає", en: "not applied: the case does not wait for it", meaning: "State of a decision: what it answers is not asked here", src: proposed}
-  - {id: queue_seg_labels_not_reviewed, uk: "розмітку зубів не переглянула людина", en: "the tooth labels not reviewed by a person", meaning: "Queue item of dental-seg: its document's status is auto or draft", src: proposed}
+  - {id: queue_seg_labels_not_reviewed, uk: "розмітку зубів не перевірив лікар", en: "the tooth labels not checked by a clinician", meaning: "Queue item of dental-seg: its document's status is auto, draft or labeled (a technician's labels; reviewed is a clinician's: its conventions, section 7)", src: proposed}
   - {id: queue_ct_orientation_unconfirmed, uk: "орієнтацію знімка не підтверджено", en: "the orientation of the volume not confirmed", meaning: "Queue item of dental-ct: its orientation check is unconfirmed (R-QA-04)", src: proposed}
   - {id: queue_ct_report_not_signed, uk: "звіт КПКТ не переглянуто й не підписано", en: "the CBCT report not reviewed and signed", meaning: "Queue item of dental-ct: review status auto_unreviewed; the module allows a signature only after every shown value is checked and the whole volume viewed (R-REV-09, R-REV-12)", src: proposed}
   - {id: queue_ceph_landmarks_not_confirmed, uk: "точки ТРГ не підтверджено", en: "the cephalometric landmarks not confirmed", meaning: "Queue item of dental-ceph: its review status is not confirmed", src: proposed}
@@ -341,9 +343,9 @@ terms:
   - {id: queue_pair_identity, uk: "чи це один пацієнт: скан і КПКТ", en: "whether the scan and the CBCT are one patient", meaning: "Queue item of the platform: the identity of the pair is not assessed and its merge waits for the clinician", src: proposed}
   - {id: queue_pair_cause, uk: "причина неузгодженості пари", en: "the cause of the inconsistent pair", meaning: "Queue item of the platform: the platform found the pair inconsistent; the clinician names the cause (brief 4.3)", src: proposed}
   - {id: queue_pair_side, uk: "чи збігається бік: скан і КПКТ", en: "whether the side of the scan and the CBCT agrees", meaning: "Queue item of the platform: the side of the pair is not cross-checked and its merge waits for the clinician (brief 5.4)", src: proposed}
+  - {id: queue_decision_stale, uk: "рішення застаріло: дані змінилися — перегляньте", en: "a decision gone stale: the data changed — look again", meaning: "A stop of the clinician's (a cause named, a side that disagrees) whose results changed: it still stops until revoked or decided anew (Д-69)", src: proposed}
   - {id: queue_contradiction, uk: "суперечність між даними", en: "a contradiction between the data", meaning: "Queue item of the platform: an unresolved contradiction; the clinician decides which source is not used, or corrects a declaration (brief 5.6)", src: proposed}
   - {id: queue_ct_thresholds_not_approved, uk: "пороги перевірок КПКТ не затверджено", en: "the thresholds of the CBCT checks not approved", meaning: "Per installation, the user's decision (dental-ct's configs/thresholds.yaml): not a request of the case", src: proposed}
-  - {id: tool_no_review_tool, uk: "у модулі немає інструмента перегляду", en: "the module has no review tool", meaning: "The module's status says who made the labels; no tool of the module marks them reviewed", src: proposed}
   - {id: tool_no_signing_tool, uk: "у модулі немає інструмента підпису", en: "the module has no signing tool", meaning: "dental-ct R-REV-09, R-REV-12: no tool yet", src: proposed}
   - {id: tool_user_decision, uk: "рішення користувача", en: "the user's decision", meaning: "Per installation, not per case", src: proposed}
   - {id: viewer_title, uk: "Переглядач кейсу", en: "Case viewer", meaning: "Title of the viewer page", src: proposed}
@@ -375,6 +377,15 @@ terms:
   - {id: viewer_tool_api, uk: "API модуля", en: "the module's API", meaning: "Kind of tool", src: proposed}
   - {id: viewer_tool_platform, uk: "шар перегляду платформи", en: "the platform's review layer", meaning: "Kind of tool", src: proposed}
   - {id: viewer_tool_none, uk: "у модулі немає інструмента", en: "the module has no tool", meaning: "Kind of tool", src: proposed}
+  - {id: viewer_tool_tools, uk: "інструменти модуля", en: "the module's tools", meaning: "Kind of tool: a page and a command of the module (dental-seg's labeler and import-v1)", src: proposed}
+  - {id: viewer_owner_installation, uk: "користувач — на все встановлення", en: "the user — for the whole installation", meaning: "Owner of a queue item: the user's decision per installation, not a request of the case", src: proposed}
+  - {id: viewer_col_tooth, uk: "зуб (FDI)", en: "tooth (FDI)", meaning: "Column: a tooth's FDI number as dental-ct gives it", src: proposed}
+  - {id: viewer_case_version, uk: "версія", en: "version", meaning: "The case document's version, beside the case's pseudonym", src: proposed}
+  - {id: viewer_reload, uk: "показати кейс знову", en: "show the case again", meaning: "Button: the case as the server holds it now (another decision may have made it again)", src: proposed}
+  - {id: viewer_case_reloaded, uk: "кейс показано знову — таким, яким він є зараз", en: "the case shown again — as it is now", meaning: "After a refusal that means the case changed since it was shown", src: proposed}
+  - {id: viewer_scene_failed, uk: "3D-сцену не показано: не всі поверхні отримано", en: "3D scene not shown: not every surface was received", meaning: "No partial scene: a surface missing would read as a structure absent (the review of 01.12)", src: proposed}
+  - {id: mode_clinical_in_file, uk: "режим у файлі модуля — clinical; сам нічого не дозволяє", en: "the module's file says mode clinical; this allows nothing by itself", meaning: "Brief 5.5: the mode in a module's file allows nothing by itself; the stricter of the mode and the validation state decides", src: proposed}
+  - {id: mode_not_given, uk: "модуль не пише режиму", en: "the module states no mode", meaning: "A module result without a mode (brief 5.5)", src: proposed}
   - {id: viewer_declare_elsewhere, uk: "Заяву лікаря вносять командою платформи declare, не в цьому переглядачі", en: "The clinician's declaration is made with the platform's declare, not in this viewer", meaning: "A declaration missing: where it is made in phase 3", src: proposed}
   - {id: viewer_correct_declaration, uk: "Якщо помилка в заяві лікаря — виправте заяву (declare)", en: "If the clinician's declaration is wrong, correct it (declare)", meaning: "A contradiction one of whose sources is the clinician's declaration", src: proposed}
   - {id: viewer_show_evidence, uk: "показати докази", en: "show the evidence", meaning: "Button: the evidence of a subject, before any answer (brief 5.8)", src: proposed}
@@ -389,6 +400,7 @@ terms:
   - {id: viewer_results, uk: "Результати модулів", en: "Module results", meaning: "Tab: every module result with its statuses, codes and words", src: proposed}
   - {id: viewer_decisions, uk: "Рішення лікаря в кейсі", en: "The clinician's decisions in the case", meaning: "Tab: the decisions in force and their states", src: proposed}
   - {id: viewer_revoke, uk: "скасувати рішення", en: "revoke the decision", meaning: "Button: a revocation, with its note", src: proposed}
+  - {id: viewer_stale_still_stops, uk: "досі зупиняє пару — перегляньте", en: "still stops the pair — look again", meaning: "Beside a stale stop of the clinician's (a cause named, a side that disagrees): it stops until revoked or decided anew (Д-69)", src: proposed}
   - {id: viewer_close, uk: "закрити", en: "close", meaning: "Button", src: proposed}
   - {id: viewer_loading, uk: "завантаження…", en: "loading…", meaning: "Status", src: proposed}
   - {id: viewer_no_token, uk: "Відкрийте посилання з кодом доступу, яке надрукувала команда dentalcase serve", en: "Open the link with the access code that dentalcase serve printed", meaning: "Without a token", src: proposed}
@@ -396,6 +408,8 @@ terms:
   - {id: viewer_side_left, uk: "Л — лівий бік пацієнта", en: "L — the patient's left", meaning: "Mark on the 3D view of a CBCT whose side dental-ct confirms (brief 5.4)", src: proposed}
   - {id: structure_tooth, uk: "зуб", en: "tooth", meaning: "A tooth's surface, with its FDI number", src: proposed}
   - {id: structure_tooth_no_number, uk: "зуб (номер не показано)", en: "tooth (number not shown)", meaning: "A tooth whose number is withheld", src: proposed}
+  - {id: structure_pulp, uk: "пульпа зуба", en: "pulp of the tooth", meaning: "A pulp's surface, with its tooth's FDI number", src: proposed}
+  - {id: structure_pulp_no_number, uk: "пульпа зуба (номер не показано)", en: "pulp of a tooth (number not shown)", meaning: "A pulp whose tooth's number is withheld or not shown", src: proposed}
   - {id: structure_maxilla, uk: "верхня щелепа", en: "maxilla", meaning: "dental-ct's structure", src: proposed}
   - {id: structure_mandible, uk: "нижня щелепа", en: "mandible", meaning: "dental-ct's structure", src: proposed}
   - {id: structure_sinus_left, uk: "ліва верхньощелепна пазуха", en: "left maxillary sinus", meaning: "dental-ct's structure", src: proposed}
@@ -430,6 +444,9 @@ terms:
   - {id: error_case_without_intake, uk: "кейс без звіту прийому не можна зробити знову", en: "a case without an intake report cannot be made again", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_note_required, uk: "потрібна примітка з причиною", en: "a note with the reason is needed", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_note_too_long, uk: "примітка задовга або з кількох рядків", en: "the note is too long or has several lines", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
+  - {id: error_note_not_text, uk: "у примітці є знак, що не є текстом", en: "the note holds a character that is not text", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
+  - {id: error_request_timeout, uk: "запит не надійшов повністю вчасно", en: "the request did not arrive whole in time", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
+  - {id: error_journal_not_intact, uk: "журнал рішень змінено поза шаром перегляду — рішення не записано", en: "the decisions journal was changed outside the review layer — nothing recorded", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_note_identifier_suspect, uk: "у примітці щось схоже на дату, довге число чи ідентифікатор", en: "the note holds something like a date, a long number or an identifier", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_not_asked, uk: "кейс не чекає цієї відповіді тут", en: "the case does not wait for this answer here", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_already_decided, uk: "таке рішення вже чинне", en: "that decision is already in force", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
@@ -444,6 +461,7 @@ terms:
   - {id: error_not_found, uk: "не знайдено", en: "not found", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_json_only, uk: "сервер приймає лише JSON", en: "the server takes JSON only", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_body_too_large, uk: "запит завеликий", en: "the request is too large", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
+  - {id: error_bad_length, uk: "довжину запиту вказано невірно", en: "the request's length is not valid", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_not_json, uk: "запит не є JSON", en: "the request is not JSON", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_day, uk: "день — ціле число", en: "the day is a whole number", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}
   - {id: error_subject, uk: "предмет рішення не прочитано", en: "the subject of the decision could not be read", meaning: "Why the server or the review layer refused (shown on the page)", src: proposed}

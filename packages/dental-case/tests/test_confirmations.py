@@ -44,6 +44,15 @@ def held(doc: dict) -> list[str]:
             if b.endswith(".view_source=model") or b.endswith(".view_source=assistant"):
                 if not [i for i in mine if i["what"] == "photo_view_unconfirmed" and b in i["codes"]]:
                     missing.append(f"{r['result_id']}: {b}")
+    # every pair the platform found inconsistent, wherever its link is, asks for its cause (brief 4.3)
+    applied = {(d["kind"], json.dumps(d["subject"], sort_keys=True)) for d in doc["review"]["decisions"]
+               if d["state"] == "applied"}
+    for g in doc["registrations"]:
+        subject = {"scan_study": g["scan_study"], "jaw": g["jaw"], "cbct_study": g["cbct_study"]}
+        failed = any(c["check"] == "identity" and c["state"] == "failed" for c in g["checks"])
+        if failed and ("pair_identity", json.dumps(subject, sort_keys=True)) not in applied and not [
+                i for i in items if i["what"] == "pair_cause" and i["decision"]["subject"] == subject]:
+            missing.append(f"{g['registration_id']}: cause")
     for pointer, why in doc["null_reasons"].items():
         if pointer.startswith("/clinical_input/") and why["reason"] == "awaiting_clinician":
             code = "clinical_input." + ".".join(pointer.split("/")[2:]) + "=null"
@@ -65,6 +74,14 @@ def test_the_full_case_asks_what_each_module_waits_for_with_its_own_tool(full_ca
     assert tools["mri_joint_side"] == {"kind": "command", "text": "tmjmri review-page; tmjmri review-apply"}
     assert tools["ct_report_not_signed"] == {"kind": "none", "text": "no_signing_tool"}
     assert tools["photo_review_pending"] == {"kind": "api", "text": "POST /v1/analyses/{analysis_id}/review"}
+    # a photo's view and parity once its analysis exists: the review, never PATCH (it answers 409 USE_REVIEW)
+    assert tools["photo_parity_undetermined"] == tools["photo_review_pending"]
+    assert {k: v for k, v in confirmations.MODULE_TOOLS.items() if k.startswith("photo_")} == {
+        k: ("api", "POST /v1/analyses/{analysis_id}/review") for k in
+        ("photo_review_pending", "photo_view_unconfirmed", "photo_parity_undetermined")}
+    # dental-seg's own review: its labeler sets «перевірено лікарем», its import-v1 writes the document
+    assert tools["seg_labels_not_reviewed"] == {"kind": "tools",
+                                                "text": "dental-seg tools/labeler.html; dentalseg import-v1"}
     # one MRI study is one review: its flags file asks nothing of its own
     flags = next(r for r in full_case["module_results"] if r["kind"] == "tmj_flags")
     assert not _by(items, result_id=flags["result_id"])
@@ -84,6 +101,11 @@ def test_the_full_case_asks_what_each_module_waits_for_with_its_own_tool(full_ca
 def test_every_variant_of_the_synthetic_patient_has_every_wait_in_its_queue(tmp_path, modalities, variant):
     doc = synthetic.make_case(tmp_path, modalities, **variant)
     assert held(doc) == []
+    every = confirmations.items(doc) + confirmations.installation_items(doc)
+    assert len({i["item_id"] for i in every}) == len(every)              # one id per item (the page keys on it)
+    for i in every:                                                      # each with its module's own tool
+        if i["what"] in confirmations.MODULE_TOOLS:
+            assert (i["tool"]["kind"], i["tool"]["text"]) == confirmations.MODULE_TOOLS[i["what"]]
 
 
 def test_an_orientation_a_view_and_a_profile_side_the_modules_wait_for_are_items(full_case):
@@ -139,6 +161,34 @@ def test_the_fused_case_asks_for_its_pairs_causes_and_contradictions(fused_copy)
             assert review.basis(doc, i["decision"]["kind"], i["decision"]["subject"])    # a subject of the case
     ident = _by(items, "pair_identity")[0]
     assert ident["evidence"] and ident["tool"] == {"kind": "platform", "text": "review"}
+
+
+def test_a_jaw_dental_ct_could_not_register_asks_for_its_cause(fused_copy):
+    """The review of 01.12 (finding 1): a jaw dental-ct could not register while the CBCT covers it makes the pair
+    inconsistent (jaw_not_registered); its link has no transform, yet the clinician is asked for the cause, and the
+    link names the inconsistency beside the missing registration."""
+    case_dir, doc = fused_copy
+    reg = next(g for g in doc["registrations"] if g["scan_study"] == STUDY["right"] and g["jaw"] == "lower")
+    fusion = next(r for r in doc["module_results"] if r["result_id"] == reg["result_id"])
+    path = case_dir / fusion["path"]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["lower"] = {**{k: data["lower"][k] for k in ("jaw", "scan_teeth", "cbct_teeth", "initial")},
+                     "error": "registration failed (planted)"}           # dental-ct's own shape for a failed jaw
+    path.write_text(json.dumps(data), encoding="utf-8")
+    doc = manifest.refresh(case_dir)
+    reg = next(g for g in doc["registrations"] if g["scan_study"] == STUDY["right"] and g["jaw"] == "lower")
+    assert reg["identity"] == "pair_inconsistent" and reg["module_values"]["registered"] is False
+    link = next(x for x in doc["links"] if x["link_id"] == f"scan:{STUDY['right']}:lower")
+    assert link["reasons"] == ["no_registration", "pair_inconsistent"] and link["identity"] == "pair_inconsistent"
+    subject = {"scan_study": STUDY["right"], "jaw": "lower", "cbct_study": CT}
+    cause = [i for i in confirmations.items(doc) if i["what"] == "pair_cause" and i["decision"]["subject"] == subject]
+    assert len(cause) == 1 and "jaw_not_registered" in cause[0]["codes"]
+    assert not [i for i in confirmations.items(doc) if i["what"] in ("pair_identity", "pair_side")
+                and i["decision"]["subject"] == subject]
+    assert held(doc) == []
+    review.decide(case_dir, doc, CLINICIAN, "pair_identity", subject, "another_patient", "another arch")
+    doc = manifest.refresh(case_dir)
+    assert not [i for i in confirmations.items(doc) if i["what"] == "pair_cause" and i["decision"]["subject"] == subject]
 
 
 def test_an_item_leaves_the_queue_once_the_clinician_has_decided(fused_copy):

@@ -1034,7 +1034,9 @@
               "laterality_conflict",
               "awaiting_clinician",
               "contradiction_unresolved",
-              "no_result"
+              "no_result",
+              "whole_result_withheld",
+              "no_analysis"
             ]
           }
         }

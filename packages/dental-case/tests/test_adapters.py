@@ -402,6 +402,29 @@ def test_the_analysis_says_in_which_jaws_dental_ct_does_not_assess_the_missing_t
 
 
 # ------------------------------------------------------------------------------------------------ phase 3
+def test_dental_cts_own_word_on_its_validation_and_its_renumbering_proposal_are_its_codes():
+    """The review of 01.12 (findings 4 and 5): what dental-ct says of its own validation (each statement that is not a
+    plain yes) and its proposal to renumber the CBCT's teeth by a scan - not asked (Д-68) - travel as its codes."""
+    blocks = adapters.read("dental-ct", MODULE_FIXTURES / "dental-ct/research/analysis.json").fields["module_blocks"]
+    assert {"validation.state=not_validated", "validation.for_clinical_decisions=false",
+            "validation.validated_on_sirona=false", "validation.uncertainty_intervals=false",
+            "validation.volume_review_recorded=false"} <= set(blocks)
+
+    def proposal(changes, problems):
+        return lambda d: d.update(numbering_proposal={"changes": changes, "problems": problems})
+    r = _edited_doc("dental-ct", "dental-ct/research/fusion.json",
+                    proposal([[13, 23], [14, 24]], [{"kind": "merge", "teeth": [13, 23], "to": 23}]))
+    assert r.accepted
+    codes = [b for b in r.fields["module_blocks"] if b.startswith("numbering_proposal.")]
+    assert codes == ["numbering_proposal.changes=13:23", "numbering_proposal.changes=14:24",
+                     "numbering_proposal.problems=merge"]
+    r = _edited_doc("dental-ct", "dental-ct/research/fusion.json", proposal([], []))
+    assert r.accepted and not [b for b in r.fields["module_blocks"] if b.startswith("numbering_proposal.")]
+    for bad in ([[13, 99]], [[13]], [["13", "23"]]):
+        r = _edited_doc("dental-ct", "dental-ct/research/fusion.json", proposal(bad, []))
+        assert not r.accepted and r.rejection["code"] == "schema_invalid", bad
+
+
 def _raw(fixture: str) -> dict:
     return json.loads((MODULE_FIXTURES / fixture).read_text(encoding="utf-8"))
 
@@ -426,8 +449,13 @@ def test_each_modules_words_about_its_result_travel_with_it_verbatim_in_its_lang
     assert n["result:intended_use"] == {"source": "result:intended_use", "uk": [], "en": [tmj["intended_use"]]}
     for k in ("disclaimer", "out_of_scope_notice", "laterality_notice"):
         assert n[f"result:{k}"] == {"source": f"result:{k}", "uk": [tmj[k]["uk"]], "en": [tmj[k]["en"]]}
+    # red flags it does not screen for (`red_flags_assessed` false in every file of 0.12.0): its report's own words
+    assert tmj["red_flags_assessed"] is False
+    assert n["result:red_flags_assessed"] == {"source": "result:red_flags_assessed",
+                                              "uk": [adapters.TMJ_RED_FLAGS_NOT_ASSESSED["uk"]],
+                                              "en": [adapters.TMJ_RED_FLAGS_NOT_ASSESSED["en"]]}
     assert set(n) == {"result:intended_use", "result:disclaimer", "result:out_of_scope_notice",
-                      "result:laterality_notice"}                  # its report text and findings stay out
+                      "result:laterality_notice", "result:red_flags_assessed"}   # its report text and findings stay out
     n = _notices(adapters.read("dental-tmj-mri", MODULE_FIXTURES / "dental-tmj-mri/tmj_flags.synthetic.json"))
     assert set(n) == {"result:intended_use"}
 

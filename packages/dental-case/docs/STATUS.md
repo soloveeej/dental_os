@@ -31,8 +31,21 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   pairs and results; the scene of the 3D view (`scene.py`); the server `dentalcase serve` (`serve.py`, `cli.py`) with
   the access log (`access_log.py`); step 6: the viewer page `apps/patient-viewer` (three.js bundled, tested in a
   headless Chrome). Found after it and fixed (01.12, Д-63…Д-65): section 0 of `docs/phase3.md` had missed module words
-  the results carry and the on-screen part of PLT-ING-04; case document 0.6.0 (`quality_check`). Its gate needs a
-  formative check with the user at the workstation.
+  the results carry and the on-screen part of PLT-ING-04; case document 0.6.0 (`quality_check`). The scene's own
+  tests (`test_scene.py`; Д-66: a CBCT's link names its module's withholding); `scripts/breakages_phase3.py`, 133
+  breakages - its first run caught 113, the 20 others were controls no test held, each has its test now (Д-67). The
+  independent review by a separate agent (19 findings) and its fixes (Д-68…Д-80): the queue's tools as the modules'
+  own documents name them, every inconsistent pair asked its cause, a stale stop still stopping and asked again;
+  dental-ct's report banners and disclaimers, its word on its validation and its renumbering proposal as codes (not
+  asked); the MRI's red flags not assessed in its own words; the server serving views by their sha256, HEAD on the
+  page only, strict bodies, a timeout, an access log of routes for every request; notes and study keys screened;
+  the journal holding every stored version's head; the viewer showing the case again after a refusal that says it
+  changed, drawing all of a scene or none, every result's mode, the evidence apart from the platform's outcome; 40
+  new breakages (173). The re-check of those fixes by a separate agent (1 major, 12 minor findings, 5 nits) and its
+  fixes (Д-81…Д-86): the note screen for every common date form, without refusing tooth lists; study keys screened as
+  notes; every request answered and logged, a journal cut back refusing decisions; the scene of the day chosen; the
+  evidence split into the modules' values and the platform's checks; a stale stop per kind with its answers; 32 new
+  breakages (205). Its gate needs a formative check with the user at the workstation.
 
 ## What exists
 
@@ -73,10 +86,10 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 3, step 7 of `docs/phase3.md` ("Order of work"): `scripts/breakages_phase3.py` (a breakage for each control of
-the phase: the views, the modules' words and quality checks, the queue, the review layer, the scene, the server, the
-access log, the page), run with the breakages of 1a, 1b and 2 in a copy; glossary 0.5.0; the independent review by a
-separate agent and its re-checks; the final runs; and the formative check with the user. The phase as a whole («the
+Phase 3, step 7 of `docs/phase3.md` ("Order of work"): the final runs in a fresh copy of the commit (the package
+suite, the viewer, the repository tests, the breakages of 1a, 1b, 2 and 3); the gate record `docs/gates/phase-3.md`;
+glossary 0.5.0 approved with the gate; and the formative check with the user at the workstation, which the gate
+waits for. The phase as a whole («the
 avatar and the clinician's review», the brief, section 12; its gate criteria in `docs/gates/README.md`): a local
 `dentalcase serve` on 127.0.0.1, the layers in 3D (three.js vendored, no network), linked 2D views, the
 evidence, the confirmation queue - among its items the identity and the side of each pair, without which phase 2
@@ -157,8 +170,15 @@ working tree, and the copy's tests would then import code no breakage touched.
   the server and its access log, `dentalcase` CLI; tests (commit `case:`).
 - 2026-12-01: phase 3, the modules' words and quality checks read again (Д-63…Д-65): case document 0.6.0, the
   adapters, the viewer's caveats panel; the server sends the bytes it checked (commits `case:`, `viewer:`).
+- 2026-12-01: phase 3, the scene's tests (Д-66), `scripts/breakages_phase3.py` and the tests of the 20 controls its first
+  run found unheld (Д-67); the browser test holds the patient's sides on the screen (commits `case:`, `viewer:`).
 - 2026-12-01: phase 3 step 6 - the viewer `apps/patient-viewer` (commit `viewer:`) and the root rules naming it
   (commit `root:`); the demo case script; the runs before the commits: the package suite 559 passed (every
   combination with it), the viewer's tests 10 passed (its two browser tests in headless Chrome), the repository tests
   82 passed; the texts of the breakages of 1a, 1b and 2 checked (one text of 1b moved with the orchestrator's code and
   was updated).
+- 2026-12-01: phase 3, the independent review (19 findings) and its fixes, Д-68…Д-80: the queue, the review layer,
+  the modules' words, the scene, the server and its access log, the viewer; the tests of every fix (the package
+  suite 600 passed, the viewer's tests 13 passed - five in headless Chrome); 40 new breakages (173).
+- 2026-12-01: phase 3, the re-check of the fixes (1 major, 12 minor findings, 5 nits) and its fixes, Д-81…Д-86; the
+  first full run of the 173 breakages and the tests of the two it did not catch; 32 new breakages (205).

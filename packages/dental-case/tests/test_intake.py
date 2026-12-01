@@ -241,6 +241,22 @@ def test_a_modules_own_input_is_known_by_its_content_before_its_outputs():
     assert intake.file_type((MODULE_FIXTURES / "dental-ct/research/analysis.json").read_bytes()) == "module_output"
 
 
+@pytest.mark.parametrize("key", ["cbct-2091-03-04", "cbct-20910304", "scan-12345", "cbct-04_03_2091",
+                                 # the re-check of 01.12: a short date, a month and year, a month's name
+                                 "scan-01-12-26", "cbct-03-04", "scan-12-2026", "scan-2026-12", "cbct-1dec2026",
+                                 "cbct-dec-1", "scan-1234"])
+def test_a_study_key_like_a_date_or_a_card_number_is_refused(tmp_path, key):
+    """A study key reaches the journal, the access log and the page (the review of 01.12): it is screened as a
+    module's code is."""
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    (inbox / "demo_cbct.nii").write_bytes(_nifti())
+    vol = hashlib.sha256(_nifti()).hexdigest()
+    with pytest.raises(intake.IntakeError):
+        _run(inbox, tmp_path / "a", answers={vol: {"role": "cbct", "study": key}})
+    assert not (tmp_path / "a").exists() or not any((tmp_path / "a").iterdir())
+
+
 def test_a_part_of_a_study_joins_only_the_study_the_answer_names(tmp_path):
     inbox = tmp_path / "inbox"
     inbox.mkdir()

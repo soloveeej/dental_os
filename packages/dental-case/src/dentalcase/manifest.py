@@ -204,15 +204,11 @@ def compose(case_dir) -> dict:
 
 
 def _review(case_dir: Path) -> dict:
-    """The decisions in force of an intact journal that still holds the head the current case was built with."""
+    """The decisions in force of an intact journal that still holds the head every stored case version was built
+    with (the current one and those under versions/)."""
     from . import review
 
-    stored = case_dir / "case.json"
-    head = None
-    if stored.is_file():
-        old = json.loads(stored.read_text(encoding="utf-8"))
-        head = (old.get("review") or {}).get("journal_head") if isinstance(old, dict) else None
-    found = review.problems(case_dir, heads=[head] if head else [])
+    found = review.problems(case_dir, heads=review.stored_heads(case_dir))
     if found:
         raise review.JournalError(found)
     return review.for_case(review.read(case_dir))
@@ -227,9 +223,9 @@ def write(case_dir) -> dict:
     return m
 
 
-def refresh(case_dir, profile: str | None = None) -> dict:
+def refresh(case_dir, profile: str | None = None, params=None) -> dict:
     """Make the manifest and the case again from the folder's sources; returns the stored case. The profile is the
-    stored case's, or `personal_research` for a new case."""
+    stored case's, or `personal_research` for a new case; the parameters the shipped ones unless given."""
     from . import build
 
     case_dir = Path(case_dir)
@@ -238,4 +234,4 @@ def refresh(case_dir, profile: str | None = None) -> dict:
         profile = json.loads(stored.read_text(encoding="utf-8"))["provenance"]["profile"] if stored.is_file() \
             else "personal_research"
     m = write(case_dir)
-    return build.write(case_dir, build.build(m, case_dir, profile=profile))
+    return build.write(case_dir, build.build(m, case_dir, profile=profile, params=params))

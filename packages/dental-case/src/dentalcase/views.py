@@ -12,12 +12,16 @@ A view is a module's own file, shown as it is and used in no calculation:
   the mental foramen or a canal's continuation never (R-SEG-13; dental-ct's `NO_SURFACE`): such a file is not taken
   even if one appeared.
 
-`report_sections(html)` cuts the sections of dental-ct's report that hold its caveats - «Не оцінено» (`not-assessed`),
-«Обмежено» (`limited`), «Вимкнені перевірки» (`disabled`; `dentalct.report`, lines 751-766 at 0.2.0.dev11) - as lines
-of text: each heading, paragraph and list item a line, each table row a line of its cells joined by " · ". They go with
-the result as `module_notices` (`report#<id>`): the module's own words on every screen with its data, each line
-screened as every module's words are (`adapters.notice_lines`: a line with a date or a run of five digits is
-`redacted`).
+`report_sections(html)` takes the parts of dental-ct's report that hold its caveats (`dentalct.report` at
+0.2.0.dev11): its banners (`class='banner'`: research use only, the first version without uncertainty intervals, the
+numbering blocked by rule 3.6), its disclaimers (`class='disc'`: a decision-support tool, its quality checks not run,
+not validated on Sirona - the report does not replace reading every slice), its warnings (`class='warn'`: a scan that
+may be mirrored, a side not determined), and the sections «Не оцінено» (`not-assessed`), «Обмежено» (`limited`) and
+«Вимкнені перевірки» (`disabled`) - as lines of text: each heading, paragraph and list item a line, each table row a
+line of its cells joined by " · ". They go with the result as `module_notices` (`report#banners`,
+`report#disclaimers`, `report#warnings`, `report#<section id>`): the module's own words on every screen with its data
+(decisions Д-48, Д-63, Д-70), each line screened as every module's words are (`adapters.notice_lines`: a line with a
+date or a run of five digits is `redacted`).
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ from html.parser import HTMLParser
 from . import adapters
 
 REPORT_SECTIONS = ("not-assessed", "limited", "disabled")
+REPORT_BLOCKS = {"banner": "banners", "disc": "disclaimers", "warn": "warnings"}   # its caveat blocks by their class
 # dental-ct's structure names that get a surface (dentalct.labels.STRUCTURES, mesh.NO_SURFACE): a tooth or a pulp by its
 # FDI number (permanent 11-48, primary 51-85), the jaws, the sinuses, the pharynx, the restorations
 _TEETH = r"(?:[1-4][1-8]|[5-8][1-5])"
@@ -35,8 +40,10 @@ SURFACE_STRUCTURES = re.compile(rf"(?:tooth|pulp)_{_TEETH}|mandible|maxilla|sinu
                                 r"|crown|implant")
 NO_SURFACE = ("canal_left", "canal_right", "canal", "incisive_canal_left", "incisive_canal_right", "lingual_canal",
               "mental_foramen", "nasopalatine_canal")
-_FORBIDDEN = re.compile(rb"<\s*(script|iframe|frame|object|embed|link|base|meta\s+http-equiv\s*=\s*['\"]?refresh)\b"
-                        rb"|@import|javascript:", re.I)
+_FORBIDDEN = re.compile(rb"<\s*(script|iframe|frame|object|embed|link|base|form|meta\s+http-equiv\s*=\s*['\"]?refresh)\b"
+                        rb"|@import|javascript:|\bon[a-z]+\s*=|url\(\s*['\"]?\s*(?:(?!data:)[a-z][a-z0-9+.-]*:|//)"
+                        rb"|\b(?:src|href|action|formaction|poster|background|srcset)\s*=\s*['\"]?\s*(?!data:)(?:[a-z][a-z0-9+.-]*:|//)",
+                        re.I)
 MAX_LINE = 2000
 
 
@@ -122,11 +129,56 @@ class _Sections(HTMLParser):
         self._flush()
 
 
+class _Blocks(HTMLParser):
+    """The lines of the elements whose class is one of `classes` (dental-ct's banners, disclaimers and warnings), in
+    the order of the report: each element a line, a `<br>` inside it a new one."""
+
+    def __init__(self, classes):
+        super().__init__(convert_charrefs=True)
+        self.classes, self.out = set(classes), {c: [] for c in classes}
+        self.current, self.tag, self.depth, self.line = None, None, 0, []
+
+    def _flush(self):
+        text = " ".join("".join(self.line).split())
+        if self.current is not None and text:
+            self.out[self.current].append(text[:MAX_LINE])
+        self.line = []
+
+    def handle_starttag(self, tag, attrs):
+        if self.current is None:
+            found = [c for c in (dict(attrs).get("class") or "").split() if c in self.classes]
+            if found:
+                self.current, self.tag, self.depth = found[0], tag, 1
+            return
+        if tag == self.tag:
+            self.depth += 1
+        elif tag == "br":
+            self._flush()
+
+    def handle_endtag(self, tag):
+        if self.current is not None and tag == self.tag:
+            self.depth -= 1
+            if self.depth == 0:
+                self._flush()
+                self.current = None
+
+    def handle_data(self, data):
+        if self.current is not None:
+            self.line.append(data)
+
+
 def report_sections(raw: bytes) -> list[dict]:
-    """dental-ct's caveat sections of a report, as `module_notices` (Д-48): one per section the report holds, in the
-    order of REPORT_SECTIONS; the report is in Ukrainian only (`en` empty)."""
+    """dental-ct's caveats of a report, as `module_notices` (Д-48, Д-70): its banners, disclaimers and warnings, then one
+    notice per caveat section the report holds, in the order of REPORT_SECTIONS; the report is in Ukrainian only
+    (`en` empty)."""
+    text = raw.decode("utf-8")
+    b = _Blocks(REPORT_BLOCKS)
+    b.feed(text)
+    b.close()
     p = _Sections(REPORT_SECTIONS)
-    p.feed(raw.decode("utf-8"))
+    p.feed(text)
     p.close()
-    return [{"source": f"report#{i}", "uk": adapters.notice_lines(p.out[i]), "en": []} for i in REPORT_SECTIONS
-            if adapters.notice_lines(p.out[i])]
+    found = [(f"report#{REPORT_BLOCKS[c]}", b.out[c]) for c in REPORT_BLOCKS] + \
+        [(f"report#{i}", p.out[i]) for i in REPORT_SECTIONS]
+    return [{"source": source, "uk": adapters.notice_lines(lines), "en": []} for source, lines in found
+            if adapters.notice_lines(lines)]

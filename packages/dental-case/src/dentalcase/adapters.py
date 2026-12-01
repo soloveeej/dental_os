@@ -44,6 +44,10 @@ RESULT_FIELDS = ("kind", "format", "format_version", "module_version", "subject"
                  "module_contradictions", "contents", "laterality", "module_dates", "observations", "module_notices",
                  "quality_check")
 TMJ_NOTICES = ("disclaimer", "out_of_scope_notice", "laterality_notice")   # dental-tmj-mri's own words (Д-48)
+# dental-tmj-mri's own words when it did not assess the red flags: its report's fixed notice (its report glossary,
+# `ui.red_flags_not_assessed`; held to the module's file by the repository test tests/test_case_contracts.py)
+TMJ_RED_FLAGS_NOT_ASSESSED = {"uk": "Червоні прапорці не оцінювалися: версія 1 модуля їх не скринінгує.",
+                              "en": "Red flags were not assessed: version 1 of the module does not screen for them."}
 SEG_DRAFT = "2.0.0-draft.5"      # the module's current draft only: an earlier draft is refused (re-run dental-seg)
 
 
@@ -469,6 +473,17 @@ def _ct(doc: dict) -> _Out:
         # the quadrants whose numbers dental-ct withholds (an adult with a sign, rule 3.6): their teeth are not
         # registered by number (its scan-frame file leaves them out)
         blocks += [code("numbering_not_assessed", seg) for seg in _segments(doc.get("numbering_not_assessed"))]
+        # its proposal to renumber the CBCT's teeth by the scan, which waits for a doctor's --confirm-renumbering
+        # (R-FUS-01): carried as its codes; the platform does not ask for it (Д-68: a difference of numbers is the
+        # case's contradiction, brief 5.2, 5.3)
+        prop = doc.get("numbering_proposal")
+        if isinstance(prop, dict):
+            for change in prop.get("changes") or []:
+                if not (isinstance(change, list) and len(change) == 2 and all(_tooth(x) for x in change)):
+                    raise Refused("schema_invalid", "numbering_proposal.changes")
+                blocks.append(code("numbering_proposal.changes", f"{change[0]}:{change[1]}"))
+            blocks += [code("numbering_proposal.problems", q.get("kind") if isinstance(q, dict) else q)
+                       for q in prop.get("problems") or []]            # dental-ct's own kinds: merge, other_jaw, …
         o.set("whole_result_blocked", not jaws or all(code(f"{j}.error", "present") in blocks for j in jaws))
     elif doc.get("status") == "not_assessable":
         o.set("whole_result_blocked", True)
@@ -476,6 +491,11 @@ def _ct(doc: dict) -> _Out:
         blocks += [code("reasons", r) for r in doc.get("reasons", [])]
     else:
         o.set("whole_result_blocked", False)
+    # what the module says of its own validation (every file of 0.2.0; the platform keeps its own state, brief 5.5):
+    # each statement that is not a plain yes, as its code
+    val = doc.get("validation")
+    if isinstance(val, dict):
+        blocks += [code(f"validation.{k}", v) for k, v in sorted(val.items()) if v is not True]
     o.set("module_blocks", sorted(set(blocks)))
     o.set("module_contradictions", None, "not_provided_by_module", fmt)
     contents.append(code("provenance.labels_source", prov.get("labels_source")))
@@ -690,6 +710,9 @@ def _tmj(doc: dict) -> _Out:
     notices = _notice("intended_use", en=[doc.get("intended_use")])
     if kind == "tmj_findings":
         notices += [n for k in TMJ_NOTICES for n in _notice(k, uk=[doc[k]["uk"]], en=[doc[k]["en"]])]
+        if doc["red_flags_assessed"] is not True:          # the review of 01.12, finding 16
+            notices += _notice("red_flags_assessed", uk=[TMJ_RED_FLAGS_NOT_ASSESSED["uk"]],
+                               en=[TMJ_RED_FLAGS_NOT_ASSESSED["en"]])
     o.set("module_notices", notices)
     # its quality (Д-64, brief 4.2): the study's status from the series headers (tmjmri ingest/inventory.py,
     # _study_summary: the series each joint needs); the flags are derived from the findings

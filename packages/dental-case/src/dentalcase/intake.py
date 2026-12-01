@@ -35,7 +35,7 @@ import re
 import struct
 from pathlib import Path
 
-from . import adapters, build, manifest, roles, vocab
+from . import adapters, build, manifest, review, roles, vocab
 
 SCHEMA = "dental-case/intake/0.2"      # 0.2: batches, marks, answered_by (phase 1b review)
 EXT = {"dicom": "dcm", "nifti": "nii", "nifti_gz": "nii.gz", "stl": "stl", "ply": "ply", "obj": "obj",
@@ -197,7 +197,7 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
     for a in answers.values():
         if not isinstance(a, dict) or (a.get("study") is not None and not _study_key_ok(a["study"])):
             raise IntakeError("an answer is {'role': ..., 'study': ...}; a study key is lowercase letters, digits, "
-                              "'-' and '_' (at most 64)")
+                              "'-' and '_' (at most 64), one number of at most three digits, nothing like a date")
     inbox, case_dir = Path(inbox).resolve(), Path(case_dir).resolve()
     if inbox == case_dir or inbox in case_dir.parents or case_dir in inbox.parents:
         raise IntakeError("the inbox and the case folder lie apart: neither inside the other")
@@ -413,4 +413,8 @@ def intake(inbox, case_dir, request: dict, actor: roles.Actor, confirmed_by: rol
 
 
 def _study_key_ok(key) -> bool:
-    return isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", key) is not None
+    """A study key an answer names: a short name of lowercase letters, digits, `_` and `-` that looks like no date or
+    identifier - screened as a clinician's note is, with one run of at most three digits (`review.key_suspect`): a
+    study key reaches the journal, the access log and the page (the review and its re-check of 01.12)."""
+    return isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", key) is not None \
+        and not review.key_suspect(key)

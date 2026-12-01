@@ -9,9 +9,10 @@ import shutil
 
 import pytest
 
-from dentalcase import build, capabilities, case, manifest, review, roles
+from dentalcase import (build, capabilities, case, confirmations, manifest, params as P, registration, review,
+                        roles, scene)
 
-from phantom_cases import CLINICIAN, CT, STUDY
+from phantom_cases import CLINICIAN, CT, STUDY, TEST, rebuild
 
 ASSISTANT = roles.Actor("assistant", "asst-01")
 RIGHT_LOWER = {"scan_study": STUDY["right"], "jaw": "lower", "cbct_study": CT}
@@ -97,18 +98,83 @@ def test_the_journal_finds_an_edited_removed_or_cut_off_entry(case_copy):
     path.write_text(lines[0] + "\n", encoding="utf-8")                          # the end cut off
     assert any("head" in p for p in review.problems(case_dir))
 
-    # rewritten whole, with its head: the chain holds, but not the head the stored case was built with
-    entry = json.loads(lines[0])
-    entry.update(answer="anatomy_changed", note="rewritten")
-    entry["hash"] = review._hash(entry)
-    path.write_text(json.dumps(entry) + "\n", encoding="utf-8")
-    (case_dir / review.HEAD).write_text(json.dumps({"count": 1, "hash": entry["hash"]}), encoding="utf-8")
-    assert review.problems(case_dir) == []
+    # the second entry chained to another one, its own hash made again: only the chain shows it
+    second = json.loads(lines[1])
+    second["prev"] = "f" * 64
+    second["hash"] = review._hash(second)
+    path.write_text(lines[0] + "\n" + json.dumps(second) + "\n", encoding="utf-8")
+    head = (case_dir / review.HEAD).read_bytes()
+    (case_dir / review.HEAD).write_text(json.dumps({"count": 2, "hash": second["hash"]}), encoding="utf-8")
+    assert [p for p in review.problems(case_dir)] == ["entry 2: chain broken"]
+    (case_dir / review.HEAD).write_bytes(head)
+
+    path.write_bytes(good)                                                      # the head file removed
+    (case_dir / review.HEAD).unlink()
+    assert review.problems(case_dir) == ["the head is missing: the end of the journal cannot be checked"]
+    (case_dir / review.HEAD).write_bytes(head)
+
+    def rewritten(edit):
+        """The journal written again whole by someone who knows the format: each entry edited, chained and hashed
+        again, its head made to match - only a stored case version's head can show it."""
+        prev, out = review.GENESIS, []
+        for line in lines:
+            e = json.loads(line)
+            edit(e)
+            e["prev"] = prev
+            e["hash"] = prev = review._hash(e)
+            out.append(json.dumps(e))
+        path.write_text("\n".join(out) + "\n", encoding="utf-8")
+        (case_dir / review.HEAD).write_text(json.dumps({"count": len(out), "hash": prev}), encoding="utf-8")
+
+    # rewritten whole, with its head, as many entries as before: the chain holds, but not the head the stored case
+    # was built with
     stored = json.loads((case_dir / "case.json").read_text(encoding="utf-8"))["review"]["journal_head"]
-    assert review.problems(case_dir, heads=[stored])
+    assert stored["count"] == len(lines) == 2
+    rewritten(lambda e: e.update(note="rewritten") if e["answer"] not in review.CONFIRMING else None)
+    rewritten(lambda e: e.update(answer="anatomy_changed", note="rewritten") if e["seq"] == 1 else None)
+    assert review.problems(case_dir) == []
+    assert review.problems(case_dir, heads=[stored]) == [
+        "the journal no longer holds the head a stored case version was built with (entry 2)"]
     with pytest.raises(review.JournalError):
         manifest.compose(case_dir)
+    # an entry of someone who may not decide, hashed and chained again: its actor is not a clinician's
+    rewritten(lambda e: e.update(actor={"role": "assistant", "id": "asst-01"}) if e["seq"] == 2 else None)
+    assert review.problems(case_dir) == ["entry 2: actor"]
+    rewritten(lambda e: e.update(actor={"role": "clinician", "id": "dr demo 1"}) if e["seq"] == 2 else None)
+    assert review.problems(case_dir) == ["entry 2: actor"]
     path.write_bytes(good)
+    (case_dir / review.HEAD).write_bytes(head)
+    assert review.problems(case_dir, heads=[stored]) == []
+
+
+def test_every_stored_case_version_holds_its_head_in_the_journal(case_copy):
+    """The review of 01.12 (finding 12): the journal cut back and its head rewritten, the case of an earlier
+    decision put back as current - the versions under versions/ still name the later heads, and nothing is read."""
+    from dentalcase import cli
+
+    case_dir, doc = case_copy
+    doc = decide(case_dir, doc, "pair_identity", RIGHT_LOWER, "same_patient")
+    second = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_agrees")
+    decide(case_dir, second, "pair_side", RIGHT_UPPER, "revoked", "looked again")
+    lines = (case_dir / review.JOURNAL).read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3 and review.problems(case_dir, heads=review.stored_heads(case_dir)) == []
+    first = json.loads(lines[0])
+    (case_dir / review.JOURNAL).write_text(lines[0] + "\n", encoding="utf-8")
+    (case_dir / review.HEAD).write_text(json.dumps({"count": 1, "hash": first["hash"]}), encoding="utf-8")
+    (case_dir / "case.json").write_bytes(case.canonical_bytes(doc))       # the version of the first decision
+    assert review.problems(case_dir, heads=[doc["review"]["journal_head"]]) == []     # the current one alone holds
+    assert review.problems(case_dir, heads=review.stored_heads(case_dir))
+    with pytest.raises(review.JournalError):
+        manifest.compose(case_dir)
+    assert cli.main(["verify-logs", str(case_dir)]) == 1
+    # the layer appends nothing to it: it reads every stored version's head first (the re-check of 01.12)
+    with pytest.raises(review.JournalError):
+        review.decide(case_dir, doc, CLINICIAN, "pair_side", RIGHT_UPPER, "side_agrees")
+    assert len((case_dir / review.JOURNAL).read_text(encoding="utf-8").splitlines()) == 1
+    # a line that is no object where a stored head points: reported, never a crash
+    (case_dir / review.JOURNAL).write_text("[1, 2]\n", encoding="utf-8")
+    found = review.problems(case_dir, heads=[{"count": 1, "hash": first["hash"]}, {"count": True, "hash": None}])
+    assert sum("no longer holds" in p for p in found) == 2
 
 
 def test_the_last_decision_on_a_subject_holds_and_a_revocation_takes_it_back(case_copy):
@@ -249,7 +315,10 @@ def test_a_result_the_clinician_does_not_use_is_refused_and_its_contradictions_g
     assert not [c for c in doc["contradictions"] if refused["result_id"] in c["sources"]]
     assert regs_of(doc, OTHER_LOWER) == []                   # nothing rests on it any more
     assert doc["review"]["decisions"][0]["state"] == "applied"
-    assert [v for v in doc["views"] if v["result_id"] == refused["result_id"]] == []
+    # its report stays open, so that the decision can be looked at again (Д-71); nothing of it is drawn
+    kept = [v for v in doc["views"] if v["result_id"] == refused["result_id"]]
+    assert kept and {v["role"] for v in kept} == {"report"} and all(v["accepted"] for v in kept)
+    assert refused["result_id"] not in json.dumps(scene.scene(doc, None, P.load()))
     assert case.problems(doc) == [] and build.verify(case_dir) == []
     # taken back: the result and its contradictions return
     doc = decide(case_dir, doc, "result_use", {"result_sha256": fusion["sha256"]}, "revoked", "the right visit")
@@ -261,12 +330,146 @@ def test_a_result_the_clinician_does_not_use_is_refused_and_its_contradictions_g
 def test_a_decision_whose_results_changed_is_stale_shown_and_never_applied(case_copy):
     case_dir, doc = case_copy
     doc = decide(case_dir, doc, "pair_identity", RIGHT_LOWER, "same_patient")
+    assert {r["identity"] for r in regs_of(doc, RIGHT_LOWER)} == {"confirmed_by_clinician"}
+    # the same decision found bound to other bytes than the pair's results now: stale, and the pair waits again
+    changed = json.loads(json.dumps(doc))
+    changed["review"]["decisions"][0]["basis"] = ["0" * 64]
+    registration.apply(changed, P.load())
+    assert changed["review"]["decisions"][0]["state"] == "stale"
+    assert {r["identity"] for r in regs_of(changed, RIGHT_LOWER)} == {"not_assessed"}
+    assert "awaiting_clinician" in link_of(changed, RIGHT_LOWER)["reasons"]
     fusion = fusion_of(doc, RIGHT_LOWER)
     doc = decide(case_dir, doc, "result_use", {"result_sha256": fusion["sha256"]}, "not_used", "run it again")
     states = {d["kind"]: d["state"] for d in doc["review"]["decisions"]}
     assert states == {"pair_identity": "stale", "result_use": "applied"}
     # the pair has no registration now; were the fusion back with other bytes, the old decision would still be stale
     assert regs_of(doc, RIGHT_LOWER) == []
+
+
+def test_a_pair_stopped_by_its_inconsistency_or_a_side_conflict_is_asked_neither(case_copy):
+    """Д-57 (the review of 01.12): neither a confirmation of the identity nor of the side is waited for on a pair the
+    platform's own checks stop - an inconsistency or a side conflict; a cause and a disagreement always are."""
+    _, doc = case_copy
+    assert review.asked(doc, "pair_identity", RIGHT_UPPER, "same_patient")
+    assert review.asked(doc, "pair_side", RIGHT_UPPER, "side_agrees")
+    conflict = json.loads(json.dumps(doc))
+    for g in review.pair_registrations(conflict, RIGHT_UPPER):         # the mirror check finds the sides contradict
+        mirror = next(c for c in g["checks"] if c["check"] == "mirror_excluded")
+        mirror.update(state="failed", codes=["laterality_conflict"])
+    assert not review.asked(conflict, "pair_identity", RIGHT_UPPER, "same_patient")
+    assert not review.asked(conflict, "pair_side", RIGHT_UPPER, "side_agrees")
+    inconsistent = json.loads(json.dumps(doc))
+    for g in review.pair_registrations(inconsistent, RIGHT_UPPER):
+        next(c for c in g["checks"] if c["check"] == "identity").update(state="failed", codes=["planted"])
+    assert not review.asked(inconsistent, "pair_identity", RIGHT_UPPER, "same_patient")
+    assert not review.asked(inconsistent, "pair_side", RIGHT_UPPER, "side_agrees")
+    for d in (conflict, inconsistent):
+        assert review.asked(d, "pair_identity", RIGHT_UPPER, "another_patient")
+        assert review.asked(d, "pair_side", RIGHT_UPPER, "side_disagrees")
+
+
+def test_a_confirmation_is_asked_only_where_the_platform_did_not_assess_the_identity(case_copy):
+    """Д-57: «той самий пацієнт» is asked only where the identity is not assessed. With bounds the right visit's lower
+    jaw meets (test values only), the platform assessed its identity itself: nothing to confirm there."""
+    case_dir, doc = case_copy
+    assessed = rebuild(case_dir, TEST)
+    states = {next(c for c in g["checks"] if c["check"] == "identity")["state"] for g in regs_of(assessed, RIGHT_LOWER)}
+    assert states == {"passed"}
+    assert review.asked(assessed, "pair_identity", RIGHT_LOWER, "same_patient") is False
+    assert review.asked(doc, "pair_identity", RIGHT_LOWER, "same_patient") is True     # shipped parameters: it waits
+
+
+def test_a_note_holds_no_date_number_or_hash_in_any_form():
+    """The review of 01.12 (finding 11): a note is a person's free text, screened more than a module's code."""
+    for note in ("01.12.26", "1 грудня 2026", "2026/12", "Dec 1, 2026", "+380 67 123 45 67", "12.2026", "з 1 грудня",
+                 "a" * 3 + "3e2cbb75f398224de8a44cca1df58a367b33350b63859e6bfa626deafcbcc8b6",
+                 "123e4567-e89b-12d3-a456-426614174000", "4111 1111 1111 1111", "2091-03-04", "12345", "грудень 2026",
+                 "21 травня", "травень 2091", "3 may", "Dec. 1", "лист. 5", "12 марта", "on Sept 3",
+                 # the re-check of 01.12: ordinals, a month alone, days without a year, Roman months, phones
+                 "1-го грудня", "21-го травня", "першого грудня", "1st December", "3rd of May", "the first of May",
+                 "01.12", "1.12", "on 1/12", "1.XII.2026", "1 XII 2026", "1 дек.", "1 12 26", "31 12 26", "у грудні",
+                 "067-123-45-67", "(067) 123-45-67", "067.123.45.67", "0671234567", "в мае", "2091-12"):
+        assert review.note_problem("another_patient", note) == "note_identifier_suspect", note
+    # a word that only begins like a month is not one: a clinician's reason is not refused for it
+    for note in ("another arch", "зуб 36 інший", "зуби 11, 12, 13", "16-26 зміщені", "зміщення 0.5 мм", "x",
+                 "травма 21 зуба", "margin 2 mm", "decay 36", "separate 2 scans", "серпоподібний 3", "may differ",
+                 "36 decay", "2 margins", "11 травматичний",
+                 # tooth lists, measurements with their unit, a tooth written with a dot, Roman classes
+                 "11 12 13 14 зміщені", "16 26 36 46 інші", "11-13 21-23 інші", "margin 0.25-0.30 mm", "1.12 мм",
+                 "1.6 і 2.6 зміщені", "клас II за Енглем", "36 II клас", "both may differ", "the second may be mirrored",
+                 "11, 12, 13, 14, 2.5 мм"):
+        assert review.note_problem("another_patient", note) is None, note
+    assert review.note_problem("another_patient", "інша дуга \ud83d") == "note_not_text"        # an emoji cut in half
+
+
+def test_a_stop_whose_results_changed_still_stops_and_is_asked_again(case_copy):
+    """Д-69 (the review of 01.12, finding 13): a cause named or a side that disagrees, made stale by new results,
+    still stops the pair (Р-14: a false merge is worse than a needless refusal) and the queue asks to look again."""
+    case_dir, doc = case_copy
+    doc = decide(case_dir, doc, "pair_identity", RIGHT_LOWER, "another_patient", "another arch")
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_disagrees", "the export is mirrored")
+    assert {r["identity"] for r in regs_of(doc, RIGHT_LOWER)} == {"pair_inconsistent"}
+    assert {r["side"] for r in regs_of(doc, RIGHT_UPPER)} == {"laterality_conflict"}
+    assert not [i for i in confirmations.items(doc) if i["what"] == "decision_stale"]
+    changed = json.loads(json.dumps(doc))
+    for d in changed["review"]["decisions"]:
+        d["basis"] = ["0" * 64]                    # bound to other bytes than the pairs' results now
+    registration.apply(changed, P.load())
+    assert [d["state"] for d in changed["review"]["decisions"]] == ["stale", "stale"]
+    assert {r["identity"] for r in regs_of(changed, RIGHT_LOWER)} == {"pair_inconsistent"}
+    assert {r["side"] for r in regs_of(changed, RIGHT_UPPER)} == {"laterality_conflict"}
+    assert link_of(changed, RIGHT_LOWER)["level"] == "semantic"
+    stale = [i for i in confirmations.items(changed) if i["what"] == "decision_stale"]
+    assert sorted((i["decision"]["kind"], i["detail"]) for i in stale) == [
+        ("pair_identity", f"lower:{CT}:pair_identity"), ("pair_side", f"upper:{CT}:pair_side")]
+    # the answers the layer takes on each now (the re-check of 01.12): revoke it, or decide anew what is asked
+    answers = {i["decision"]["kind"]: i["answers"] for i in stale}
+    assert answers == {"pair_identity": ["same_patient", "another_patient", "mirrored_file", "anatomy_changed", "revoked"],
+                       "pair_side": ["side_agrees", "side_disagrees", "revoked"]}
+    assert case.problems(changed) == []
+
+
+def test_a_pair_the_clinician_stopped_asks_no_confirmation_of_the_other_kind(case_copy):
+    """The re-check of 01.12: a stop of one kind in force - a cause named, a side that disagrees - stops the pair, so
+    the other kind's confirmation is not asked (Д-57); the same kind may be decided anew. Both kinds' stops gone stale
+    on one pair are two items of the queue, each with its own id and the answers the layer takes."""
+    case_dir, doc = case_copy
+    assert review.asked(doc, "pair_identity", RIGHT_UPPER, "same_patient")
+    doc = decide(case_dir, doc, "pair_side", RIGHT_UPPER, "side_disagrees", "the export is mirrored")
+    assert not review.asked(doc, "pair_identity", RIGHT_UPPER, "same_patient")
+    with pytest.raises(review.DecisionRefused) as e:
+        review.decide(case_dir, doc, CLINICIAN, "pair_identity", RIGHT_UPPER, "same_patient")
+    assert e.value.code == "not_asked"
+    assert review.asked(doc, "pair_side", RIGHT_UPPER, "side_agrees")              # its own kind: decided anew
+    doc = decide(case_dir, doc, "pair_identity", RIGHT_UPPER, "another_patient", "another arch")
+    assert not review.asked(doc, "pair_side", RIGHT_UPPER, "side_agrees")
+    changed = json.loads(json.dumps(doc))
+    for d in changed["review"]["decisions"]:
+        d["basis"] = ["0" * 64]
+    registration.apply(changed, P.load())
+    stale = [i for i in confirmations.items(changed) if i["what"] == "decision_stale"]
+    assert len(stale) == 2 and len({i["item_id"] for i in stale}) == 2
+    assert {i["decision"]["kind"]: i["answers"] for i in stale} == {
+        "pair_identity": ["another_patient", "mirrored_file", "anatomy_changed", "revoked"],
+        "pair_side": ["side_disagrees", "revoked"]}
+    items = confirmations.items(changed)
+    assert len({i["item_id"] for i in items}) == len(items)
+
+
+def test_a_stale_cause_the_queue_asks_anew_is_asked_once(case_copy):
+    """A cause named on a pair the platform itself found inconsistent, gone stale: the queue asks for its cause again
+    (pair_cause) - once, not also as a stale decision."""
+    case_dir, doc = case_copy
+    assert [i["what"] for i in confirmations.items(doc) if (i["decision"] or {}).get("subject") == OTHER_LOWER] == \
+        ["pair_cause"]
+    doc = decide(case_dir, doc, "pair_identity", OTHER_LOWER, "another_patient", "another arch")
+    assert [i["what"] for i in confirmations.items(doc) if (i["decision"] or {}).get("subject") == OTHER_LOWER] == []
+    changed = json.loads(json.dumps(doc))
+    changed["review"]["decisions"][0]["basis"] = ["0" * 64]
+    registration.apply(changed, P.load())
+    assert changed["review"]["decisions"][0]["state"] == "stale"
+    assert [i["what"] for i in confirmations.items(changed)
+            if (i["decision"] or {}).get("subject") == OTHER_LOWER] == ["pair_cause"]
 
 
 def test_a_confirmation_written_where_the_case_does_not_wait_for_it_is_not_applied(case_copy):
@@ -281,9 +484,19 @@ def test_a_confirmation_written_where_the_case_does_not_wait_for_it_is_not_appli
     entry["hash"] = review._hash(entry)
     assert entries == []
     review._append(case_dir, entry)
+    # a side agreed on a pair whose side the modules contradict (the mirrored scan's lower jaw)
+    mirrored = {"scan_study": STUDY["mirrored"], "jaw": "lower", "cbct_study": CT}
+    assert [r["side"] for r in regs_of(doc, mirrored)] == ["laterality_conflict"]
+    side = {"schema": review.SCHEMA, "seq": 2, "prev": entry["hash"],
+            "actor": {"role": "clinician", "id": CLINICIAN.id}, "kind": "pair_side", "subject": mirrored,
+            "basis": review.basis(doc, "pair_side", mirrored), "answer": "side_agrees", "note": None,
+            "case_sha256": case.case_sha256(doc)}
+    side["hash"] = review._hash(side)
+    review._append(case_dir, side)
     doc = manifest.refresh(case_dir)
-    assert doc["review"]["decisions"][0]["state"] == "not_applicable"
+    assert [d["state"] for d in doc["review"]["decisions"]] == ["not_applicable", "not_applicable"]
     assert [r["identity"] for r in regs_of(doc, OTHER_LOWER)] == ["pair_inconsistent"]
+    assert [r["side"] for r in regs_of(doc, mirrored)] == ["laterality_conflict"]
 
 
 def test_the_parser_finds_a_decision_or_its_effect_edited_into_the_document(case_copy):
@@ -296,13 +509,23 @@ def test_the_parser_finds_a_decision_or_its_effect_edited_into_the_document(case
         edit(d)
         return case.problems(d)
 
+    def says(edit, words: str) -> bool:
+        return any(words in p for p in found(edit))
+
     assert found(lambda d: d["review"]["decisions"][0].update(state="not_applicable"))
     assert found(lambda d: d["review"]["decisions"][0].update(answer="another_patient", note="x"))
-    assert found(lambda d: d["review"]["decisions"].append(dict(d["review"]["decisions"][0], decision_id="d2")))
-    assert found(lambda d: d["review"].update(journal_head=None))            # decisions without the journal's head
+    assert says(lambda d: d["review"]["decisions"].append(dict(d["review"]["decisions"][0], decision_id="d2")),
+                "one decision per subject and per id")
+    assert says(lambda d: d["review"].update(journal_head=None), "decisions without the journal's head")
+    assert says(lambda d: d["review"]["decisions"][0].update(decision_id="d9"), "a decision after the journal's head")
     i = doc["module_results"].index(fusion)
-    assert found(lambda d: d["module_results"][i].update(rejection={"code": "rejected_by_clinician",
-                                                                     "codes": ["decision=d1"]}))
+    assert says(lambda d: d["module_results"][i].update(accepted=False, rejection={"code": "rejected_by_clinician",
+                                                                                   "codes": ["decision=d1"]}),
+                "refused as rejected by the clinician without that decision")
+    not_used = {"decision_id": "d1", "kind": "result_use", "subject": {"result_sha256": fusion["sha256"]},
+                "basis": [fusion["sha256"]], "answer": "not_used", "note": "another visit", "by": "clinician",
+                "state": "applied"}
+    assert says(lambda d: d["review"].update(decisions=[not_used]), "not used, and it is accepted")
     assert found(lambda d: next(r for r in d["registrations"] if r["scan_study"] == STUDY["right"]
                                 and r["jaw"] == "lower").update(identity="consistent"))
     assert case.problems(doc) == []

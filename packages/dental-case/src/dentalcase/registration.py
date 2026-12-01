@@ -860,6 +860,13 @@ def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:
             elif analyses and all(r["result_id"] in held for r in analyses):
                 out.append({"link_id": here, "study_key": key, "level": "semantic", "path": [],
                             "side": "not_confirmed", "reasons": ["contradiction_unresolved"]})
+            elif not analyses:
+                # no analysis the platform may use: its module withheld it whole (its own rule), or none was taken
+                # (only a fusion or a planner file of the study is) - never its side (Д-66)
+                blocked = any(r["accepted"] and r["study_key"] == key and r["kind"] == "cbct_analysis"
+                              for r in doc["module_results"])
+                out.append({"link_id": here, "study_key": key, "level": "semantic", "path": [],
+                            "side": "not_confirmed", "reasons": ["whole_result_withheld" if blocked else "no_analysis"]})
             else:
                 confirmed = here in by
                 reasons = ["side_not_confirmed"] if not confirmed else \
@@ -878,8 +885,18 @@ def links(doc: dict, levels: dict, by_reg: dict) -> list[dict]:
                 if patient is None or not cands:
                     reason = {"not_defined": "patient_frame_not_defined", "ambiguous": "patient_frame_ambiguous"} \
                         .get(state, "no_registration")
-                    out.append({"link_id": here, "study_key": key, "jaw": jaw, "level": "semantic", "path": [],
-                                "side": "not_confirmed", "reasons": [reason]})
+                    link = {"link_id": here, "study_key": key, "jaw": jaw, "level": "semantic", "path": [],
+                            "side": "not_confirmed", "reasons": [reason]}
+                    # a pair with the patient frame's CBCT whose jaw dental-ct did not register: its identity said
+                    # (a jaw the CBCT covers and dental-ct could not register is an inconsistency: the review of
+                    # 01.12, finding 1)
+                    pair = [by_reg[r["registration_id"]] for r in doc["registrations"] if patient is not None
+                            and r["scan_study"] == key and r["jaw"] == jaw and f"study:{r['cbct_study']}" == patient]
+                    if pair:
+                        link["identity"] = min((d["identity"] for d in pair), key=IDENTITY_WORST.index)
+                        if link["identity"] == "pair_inconsistent":
+                            link["reasons"].append("pair_inconsistent")
+                    out.append(link)
                     continue
                 best = min(cands, key=lambda t: (FR.LEVELS.index(levels[t["transform_id"]]), t["transform_id"]))
                 reg = regs[best["registration_id"]]

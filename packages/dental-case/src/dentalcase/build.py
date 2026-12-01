@@ -183,12 +183,16 @@ def build(manifest: dict, case_dir, profile: str = "personal_research", params=N
                 for name in adapters.RESULT_FIELDS:
                     rec[name] = None
                     nulls[f"/module_results/{i}/{name}"] = {"reason": why, "codes": [read.rejection["code"]]}
-            for v in spec.get("views", []) if read.accepted else []:
+            # the files for display of a taken result, and of one the clinician decided not to use (its report stays
+            # open to reconsider: the review of 01.12, finding 14); of a result refused otherwise, none
+            withdrawn = not read.accepted and read.rejection["code"] == "rejected_by_clinician"
+            for v in spec.get("views", []) if read.accepted or withdrawn else []:
                 # a file for display (Д-47): shown only as dental-ct writes it; one that is not is listed, never shown
                 raw_v = (case_dir / v["path"]).read_bytes()
                 problem = views.report_problem(raw_v) if v["role"] == "report" else \
                     views.surface_problem(raw_v, v["structure"])
-                if v["role"] == "report" and not problem and read.fields["kind"] in ("cbct_analysis", "cbct_fusion"):
+                if v["role"] == "report" and not problem and read.accepted and \
+                        read.fields["kind"] in ("cbct_analysis", "cbct_fusion"):
                     rec["module_notices"] = rec["module_notices"] + views.report_sections(raw_v)
                 j = len(shown)
                 shown.append({"view_id": f"v{j + 1}", "study_key": key, "result_id": rid,

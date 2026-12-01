@@ -193,8 +193,9 @@ def derived_problems(doc: dict, params=None) -> list[str]:
 
 
 def _view_problems(doc: dict, by_id: dict) -> list[str]:
-    """The files for display (Д-47): numbered in order; each of an accepted result of its own study, named after that
-    result; a surface in its CBCT study's own frame, a report with neither structure nor frame."""
+    """The files for display (Д-47): numbered in order; each of a result of its own study that is accepted or that the
+    clinician decided not to use (Д-71), named after that result; a surface in its CBCT study's own frame, a report
+    with neither structure nor frame."""
     from .build import VIEW_PATH
 
     out = []
@@ -203,8 +204,9 @@ def _view_problems(doc: dict, by_id: dict) -> list[str]:
         g = VIEW_PATH.fullmatch(v["path"])
         if v["view_id"] != f"v{n}":
             out.append(f"view {v['view_id']}: the views are numbered v1, v2, … in order")
-        if r is None or not r["accepted"] or r["module"] != "dental-ct" or r["study_key"] != v["study_key"]:
-            out.append(f"view {v['view_id']}: not of an accepted dental-ct result of its study")
+        taken = r is not None and (r["accepted"] or (r["rejection"] or {}).get("code") == "rejected_by_clinician")
+        if not taken or r["module"] != "dental-ct" or r["study_key"] != v["study_key"]:
+            out.append(f"view {v['view_id']}: not of a dental-ct result of its study that is taken or withdrawn")
             continue
         if not g or g["study"] != v["study_key"] or not r["path"].endswith(f"-run-{g['n']}.json") \
                 or (g["partner"] is not None) != ("/with-" in r["path"]) \

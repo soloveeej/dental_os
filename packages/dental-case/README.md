@@ -12,8 +12,11 @@ The platform brings the outputs of the analysis modules of this repository — `
 versioned JSON document per case. The document refers to each module output by its file and sha256, never
 rewrites it, and says for every output the platform can show either where it comes from or why it is not
 assessed. Phase 2 placed the case in one coordinate system (`docs/phase2.md`: dental-ct's fusions of the scans with
-the CBCT, their checks, the links and their levels, the tooth map); later phases add the 3D avatar, the review
-queue, specialty lenses and the target state (`docs/brief/patient-avatar-prompt-v1.0.md`, sections 5–7 and 12).
+the CBCT, their checks, the links and their levels, the tooth map). Phase 3 (`docs/phase3.md`) adds what the viewer
+shows - the 3D scene of the reference CBCT, the modules' own words and how each checked its input, the confirmation
+queue - and the clinician's decisions of the platform's level, served by `dentalcase serve` to the viewer
+`apps/patient-viewer`; later phases add specialty lenses and the target state (`docs/brief/patient-avatar-prompt-v1.0.md`,
+sections 5–7 and 12).
 
 ## Where things are
 
@@ -102,7 +105,13 @@ python3 packages/dental-case/scripts/make_inherited_hazards.py .         # remak
 python3 -I packages/dental-case/scripts/breakages_phase1a.py .           # deliberate breakages, all must be caught
 python3 -I packages/dental-case/scripts/breakages_phase1b.py .           # the same for phase 1b (~40 minutes)
 python3 -I packages/dental-case/scripts/breakages_phase2.py .            # the same for phase 2 (~1.5 hours; in a copy)
+python3 -I packages/dental-case/scripts/breakages_phase3.py .            # the same for phase 3 (~1.5 hours; in a copy)
+uv run python packages/dental-case/scripts/make_demo_case.py /tmp/demo   # a synthetic case to open in the viewer
+uv run dentalcase serve /tmp/demo/case --viewer apps/patient-viewer/web --actor clinician:dr-demo
+uv run dentalcase verify-logs /tmp/demo/case                             # the review journal and the access log
 ```
+
+Every breakage script runs in a copy of the tree (docs/STATUS.md says how), never in the working tree.
 
 The fixture script runs the modules' own commands; its `dental-photo` part needs that package's environment
 (`cd packages/dental-photo && uv venv && uv pip install -e ".[dev]"`).

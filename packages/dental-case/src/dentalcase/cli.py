@@ -30,11 +30,7 @@ def _serve(a) -> int:
 
 def _verify_logs(a) -> int:
     case_dir = Path(a.case_dir)
-    stored = case_dir / "case.json"
-    head = None
-    if stored.is_file():
-        head = (json.loads(stored.read_text(encoding="utf-8")).get("review") or {}).get("journal_head")
-    journal = review.problems(case_dir, heads=[head] if head else [])
+    journal = review.problems(case_dir, heads=review.stored_heads(case_dir))   # every stored version's head
     access = access_log.AccessLog(case_dir).problems()
     entries = review._read_lines(case_dir) if not journal else []
     print(json.dumps({"journal": {"problems": journal, "head": review.head_of(entries)},
