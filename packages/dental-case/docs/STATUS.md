@@ -45,7 +45,12 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   fixes (Д-81…Д-86): the note screen for every common date form, without refusing tooth lists; study keys screened as
   notes; every request answered and logged, a journal cut back refusing decisions; the scene of the day chosen; the
   evidence split into the modules' values and the platform's checks; a stale stop per kind with its answers; 32 new
-  breakages (205). Its gate needs a formative check with the user at the workstation.
+  breakages (205). The checks before the gate added the viewer's test with dental-ct's output in clinical mode and its
+  breakage (206). The final runs, in fresh copies of `5cf941b` and `66350d9`: the package suite 625 passed (every
+  combination with it), the viewer's tests 16 passed (8 in headless Chrome), the repository tests 81 passed and 2
+  skipped in the copy and 83 passed in the working tree, the breakages of phase 3 206 of 206, of phase 2 190 of 190, of
+  1a 12 of 12, of 1b 51 of 51. Gate record `docs/gates/phase-3.md`: built and checked, **open until the formative check
+  with the user at the workstation**; glossary 0.5.0 stays a draft until then.
 
 ## What exists
 
@@ -64,12 +69,12 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   side, identity, levels, links, the tooth map, the registrations' contradictions, the layers on a day), the
   orchestrator's fusion step, the page's part for them; `scripts/make_phantom_scans.py` (dental-ct's own phantoms and
   scans of them with dental-seg's own documents).
-- Phase 3 (so far): `views.py`, `review.py`, `confirmations.py`, `scene.py`, `access_log.py`, `serve.py`, `cli.py`
+- Phase 3: `views.py`, `review.py`, `confirmations.py`, `scene.py`, `access_log.py`, `serve.py`, `cli.py`
   (`dentalcase serve`, `dentalcase verify-logs`); glossary 0.5.0 draft (its new terms `proposed`);
   `scripts/make_demo_case.py` (a synthetic case the modules made, to open in the viewer); the viewer
   `apps/patient-viewer` (its own README).
 - `docs/hazards-inherited.csv`: the 111 hazards of the module registers with the platform's control for each.
-- Tests: see the latest gate record (`docs/gates/phase-2.md`, "Commands and results").
+- Tests: see the latest gate record (`docs/gates/phase-3.md`, "Commands and results").
 
 ## Open questions (all for the user)
 
@@ -86,23 +91,24 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 3, step 7 of `docs/phase3.md` ("Order of work"): the final runs in a fresh copy of the commit (the package
-suite, the viewer, the repository tests, the breakages of 1a, 1b, 2 and 3); the gate record `docs/gates/phase-3.md`;
-glossary 0.5.0 approved with the gate; and the formative check with the user at the workstation, which the gate
-waits for. The phase as a whole («the
-avatar and the clinician's review», the brief, section 12; its gate criteria in `docs/gates/README.md`): a local
-`dentalcase serve` on 127.0.0.1, the layers in 3D (three.js vendored, no network), linked 2D views, the
-evidence, the confirmation queue - among its items the identity and the side of each pair, without which phase 2
-merges nothing - a review layer with a hash-chained log, the glossary uk/en. Still open with the module chats:
-ЗК-01…ЗК-21, none sent (ЗК-18: a dental-ct command that checks a phantom record without analysing the volume; ЗК-19:
-an STL scan's document as dental-ct can read it; ЗК-20: tell a tooth missing from one out of a partial field of
-view). dental-seg needs model weights to run `predict` (none are in git): its step is `blocked: no_registered_model`
-until the user's registered weights are there. The phase 2 tests run the real dental-ct:
-`DENTAL_CASE_PHASE2_CACHE=<folder>` keeps the made scans and cases between runs (the deliberate breakages need it;
-a folder made by another `make_phantom_scans.py` is refused). Run the breakages in a copy of the tree, never in the
-working tree, and stop them only with Ctrl-C (SIGINT). The copy needs its own environment (`uv sync --all-packages` in
-it) or `PYTHONPATH=<copy>/packages/dental-case/src`: the working tree's environment installs `dentalcase` from the
-working tree, and the copy's tests would then import code no breakage touched.
+The formative check of phase 3 with the user at the workstation: how to run it is in `docs/gates/phase-3.md` ("The
+formative check": the demo case, `dentalcase serve`, seven tasks thought aloud, the questions after them). Each of its
+findings becomes a decision and a fix, held by a test and a breakage; then the gate closes and glossary 0.5.0 is
+approved. Then phase 4, «Скан обличчя» (the brief, section 12: a new package, the scale check, quality control, the
+chosen technique of registration, data protection; the user may change the order of phases 4-6): it needs the facts of
+Р-7 (the phone model; whether a face scan with lip retractors is acceptable; the MetiSmile export formats the clinic
+uses), and a face stays on the clinic's computer (the brief, section 10) - synthetic data only until the user decides.
+Still open with the module chats: ЗК-01…ЗК-21, none sent (ЗК-18: a dental-ct command that checks a phantom record
+without analysing the volume; ЗК-19: an STL scan's document as dental-ct can read it; ЗК-20: tell a tooth missing from
+one out of a partial field of view; ЗК-21: dental-ct's section images from `analyze`, or a slice export, for the CBCT's
+2D view). dental-seg needs model weights to run `predict` (none are in git): its step is `blocked: no_registered_model`
+until the user's registered weights are there. The tests run the real dental-ct: `DENTAL_CASE_PHASE2_CACHE=<folder>`
+keeps the made scans and cases between runs (the deliberate breakages need it; a folder made by another
+`make_phantom_scans.py` is refused); the viewer's browser tests need Playwright and Chrome (system `python3`). Run the
+breakages in a copy of the tree, never in the working tree, and stop them only with Ctrl-C (SIGINT). The copy needs its
+own environment (`uv sync --all-packages` in it) or `PYTHONPATH=<copy>/packages/dental-case/src`: the working tree's
+environment installs `dentalcase` from the working tree, and the copy's tests would then import code no breakage
+touched.
 
 ## Session log
 
@@ -182,3 +188,7 @@ working tree, and the copy's tests would then import code no breakage touched.
   suite 600 passed, the viewer's tests 13 passed - five in headless Chrome); 40 new breakages (173).
 - 2026-12-01: phase 3, the re-check of the fixes (1 major, 12 minor findings, 5 nits) and its fixes, Д-81…Д-86; the
   first full run of the 173 breakages and the tests of the two it did not catch; 32 new breakages (205).
+- 2026-12-01: phase 3, the checks before the gate: the viewer's test with dental-ct's output in clinical mode and its
+  breakage (commits `viewer:` edc0c36, `case:` 796401d); the phase in `docs/architecture.md` (commit `root:` 66350d9);
+  the final runs in fresh copies (above, "Phase"); the gate record `docs/gates/phase-3.md` - open until the formative
+  check with the user (commit `case:`).

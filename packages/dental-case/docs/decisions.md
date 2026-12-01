@@ -534,3 +534,15 @@ fixed and held by a test and a breakage (205 now):
 
 A report is refused also when it loads from `url(//host)` (the content security policy blocked it already; Д-58); the
 report screen's every pattern is now held by a test and a breakage.
+
+## 2026-12-01 — phase 3: the final runs and the checks before the gate
+
+The final runs on the code of the phase (`5cf941b`, in fresh copies) caught every breakage: 205 of 205 of phase 3, 190
+of 190 of phase 2, 12 of 12 of phase 1a, 51 of 51 of phase 1b (the package suite 625 passed, every combination with it;
+the viewer's tests 15 passed; the repository's 81 passed and 2 skipped in the copy). The checks before the gate (brief,
+section 13) found one gap: the viewer had no test with an output of dental-ct in clinical mode, which the brief asks for
+(«є тест із виходом `dental-ct` у режимі `clinical`»; the platform's tests held it for the capability rows,
+`test_capabilities.py`). A browser test now shows such an output as its file says it, «режим у файлі модуля — clinical;
+сам нічого не дозволяє», beside «не валідовано — не для клінічних рішень», and holds a breakage the earlier browser
+tests let through (206; commits `edc0c36`, `796401d`). No new decision. The gate (`docs/gates/phase-3.md`) waits for the
+formative check with the user at the workstation; glossary 0.5.0 stays a draft until then.
