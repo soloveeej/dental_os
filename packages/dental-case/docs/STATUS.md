@@ -23,6 +23,10 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   review (4 critical, 8 major, 12 minor findings) and five rounds of re-checks by separate agents, the last two with
   no critical or major finding, everything fixed and held by a test and a breakage (190 of phase 2); glossary 0.4.0
   approved (276 terms). With the shipped parameters nothing is merged: every pair waits for the clinician (Д-31).
+- **Phase 3** (the avatar and the clinician's review; the brief, section 12): design written 01.12 (`docs/phase3.md`:
+  what the modules give for display, the architecture of decision Р-16, layers, 2D views and evidence, the
+  confirmation queue, the platform's review layer, tests, the order of work); no code yet. Its gate needs a formative
+  check with the user at the workstation.
 
 ## What exists
 
@@ -57,7 +61,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 3, «the avatar and the clinician's review» (the brief, section 12; its gate criteria in `docs/gates/README.md`):
+Phase 3, step 1 of `docs/phase3.md` ("Order of work"): the facts of what each module writes for display on its
+phantoms and examples, and the formats of the photo and MRI hash chains. The phase as a whole («the avatar and the
+clinician's review», the brief, section 12; its gate criteria in `docs/gates/README.md`):
 a local `dentalcase serve` on 127.0.0.1, the layers in 3D (three.js vendored, no network), linked 2D views, the
 evidence, the confirmation queue - among its items the identity and the side of each pair, without which phase 2
 merges nothing - a review layer with a hash-chained log, the glossary uk/en. Still open with the module chats:
@@ -130,3 +136,4 @@ working tree, and stop them only with Ctrl-C (SIGINT).
   package suite 442 passed (every combination with it), the repository tests 80 passed and 2 skipped in the copy and
   82 passed in the working tree, the breakages of phase 2 190 of 190, of 1a 12 of 12, of 1b 51 of 51; the gate record
   `docs/gates/phase-2.md` (commit `case:`). Phase 2 closed.
+- 2026-12-01: phase 3 design (`docs/phase3.md`), before any code (commit `case:`).
