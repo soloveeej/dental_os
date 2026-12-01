@@ -18,7 +18,8 @@ are changed in one place together with every consumer.
 | `packages/dental-photo` | `photoanalysis` / `photoanalysis` | Intraoral/extraoral photo analysis, MVP stage 1 (project name `photo-analysis`; spec and state in the project doc `claude/photo-analysis.md`) | `photo-analysis-mvp-v0.1.0.zip` (30.10.2026), snapshot (no history existed), imported 17.11.2026; outside the uv workspace (Environments) |
 | `packages/dental-case` | `dentalcase` / — | Digital patient platform (working name «Цифровий пацієнт»), research use only: one case document over the outputs of the modules — intake, read-only adapters, coordinate frames and transforms, identity / side / time checks, contradictions, validation state, orchestrator, review queue, API. Reads module outputs as files, imports no module code. State in `packages/dental-case/docs/STATUS.md` | new, 25.11.2026 (the user's decision of that day, step 0b of the platform brief) |
 | `packages/dental-face` | — | **Planned** (platform phase 4). 3D face scan: intake, scale check, quality control, states, landmarks, registration to the teeth; local only, research only (dental-ct R-FUS-07, R-ANON-02) | — |
-| `apps/` | — | **Planned.** Web tools: the labeler (today `packages/dental-seg/tools/labeler.html`), the planner UI, the patient viewer `apps/patient-viewer` (platform phase 3: avatar, lenses, target state; reads the case document and the planner's outputs) | — |
+| `apps/patient-viewer` | — / — | The viewer of a case (platform phase 3, research use only): a static page and a bundled three.js (MIT) that `dentalcase serve` serves on 127.0.0.1 - the 3D scene of the reference CBCT, the modules' caveats, the confirmation queue, the clinician's decisions; later the lenses and the target state. Reads only what the server gives (the case document, its files by sha256); computes no measurement. `apps/patient-viewer/README.md` | new, 01.12.2026 |
+| `apps/` (rest) | — | **Planned.** Web tools: the labeler (today `packages/dental-seg/tools/labeler.html`), the planner UI | — |
 
 Import names and CLI names are kept exactly as the modules were written: renaming them would break
 tests, pod scripts and documentation for no gain. Each package keeps its own `README.md`, `docs/`,
@@ -49,6 +50,8 @@ non-commercial ones included; nothing of theirs may flow into `dental-seg`/`dent
 
 The platform (added 25.11.2026): `dental-case` stands above `dental-plan` — it reads the modules' outputs and
 gives the planner its input; the patient viewer stands below it — it shows the case and the planner's outputs.
+`dentalcase serve` serves the viewer's page from the folder it is given at start (`--viewer`): no code or path of
+the viewer is in `dental-case`, whose tests serve a stand-in page; the viewer's tests use `dentalcase`.
 No package is on both sides of `dental-plan`. `dental-face` is a leaf like `dental-ceph` and `dental-tmj-mri`: the
 face is kept in its own package so that a build profile can leave it out. The modules know nothing of the
 platform; `dental-case` uses a module's schema only through a copy that a repository test compares with the
@@ -234,14 +237,16 @@ Whether it joins the workspace (the repository moves to 3.12, or the package is 
 
 Tests: `uv run pytest tests` (repository guards), `uv run pytest packages/dental-seg/tests -m "not slow"`,
 `uv run pytest packages/dental-ct/tests` (synthetic phantoms, ≈57 min of test time on two cores), `uv run pytest packages/dental-case/tests`, `uv run pytest packages/dental-ceph`
-(≈1 min), `uv run pytest packages/dental-tmj-mri/tests` (≈2 min; without the `dcm2niix` binary the tests that convert DICOM skip — `uv pip install dcm2niix` runs them), `packages/dental-photo` in its own environment (above; ≈1 min). Each package keeps its own pytest
+(≈1 min), `uv run pytest packages/dental-tmj-mri/tests` (≈2 min; without the `dcm2niix` binary the tests that convert DICOM skip — `uv pip install dcm2niix` runs them), `packages/dental-photo` in its own environment (above; ≈1 min), `uv run pytest apps/patient-viewer/tests` (≈1 min; the browser tests need Playwright and Chrome, else they skip). Each package keeps its own pytest
 options. Without torch the torch-only tests of dental-seg and dental-ct skip (5.11.2026); to run them
 too, `uv pip install torch` (CPU is enough). Nine dental-seg tests also need `packages/dental-seg/models/*.pt`
 (gitignored; copies listed in `models/registry.yaml`).
 
 ## Licences
 
-The repository is for the owner's personal, non-commercial use. The per-model licence bookkeeping of
+The repository is for the owner's personal, non-commercial use. Third-party code in git: three.js 0.187.0 (MIT),
+bundled in `apps/patient-viewer/web/vendor/` with its licence beside it and its sources pinned in
+`apps/patient-viewer/vendor/package-lock.json`. The per-model licence bookkeeping of
 `dental-seg` and `dental-ct` (`model_meta.licence_note`, `docs/licenses.md`/`docs/licences.md`,
 product vs research weights) is kept anyway: it costs nothing and keeps the option of commercial use
 of those two modules open.

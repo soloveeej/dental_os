@@ -23,13 +23,14 @@
    A check not run is "not run", never "passed"; show commands and outputs.
 7. **Pods:** every GPU run is approved by the user with an hours estimate. Pod scripts run from the
    package directory (`packages/<name>`); pods receive open datasets only.
-8. **Commits:** prefix the scope (`seg:`, `ct:`, `ceph:`, `tmj:`, `photo:`, `case:`, `root:`); one package per commit
+8. **Commits:** prefix the scope (`seg:`, `ct:`, `ceph:`, `tmj:`, `photo:`, `case:`, `viewer:`, `root:`); one package per commit
    unless a contract change touches several; run the affected package's tests before committing.
 9. **Commands:** `uv sync --all-packages`; `uv run pytest tests`;
    `uv run pytest packages/dental-seg/tests -m "not slow"`; `uv run pytest packages/dental-ct/tests`
    (torch-only tests skip unless `uv pip install torch`); `uv run pytest packages/dental-ceph`;
    `uv run pytest packages/dental-tmj-mri/tests`; `uv run pytest packages/dental-case/tests` (its slowest test:
-   `-k "not every_combination"` leaves it out); `uv run pre-commit install` once per clone.
+   `-k "not every_combination"` leaves it out); `uv run pytest apps/patient-viewer/tests` (the page; its browser tests
+   skip without Playwright and Chrome); `uv run pre-commit install` once per clone.
    `packages/dental-photo` is outside the workspace (Python ≥ 3.12): `cd packages/dental-photo && uv venv &&
    uv pip install -e ".[dev]"`, then `.venv/bin/python -m pytest`.
 10. **History rewritten once** (dental-seg audit P0-01, the user's decision): `main` was rewritten to remove
