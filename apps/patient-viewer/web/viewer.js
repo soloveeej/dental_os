@@ -27,12 +27,16 @@ const ANSWERS = {
   pair_side: ["side_agrees", "side_disagrees"],
   result_use: ["not_used"],
 };
+// a refusal that means the case changed since the page showed it: the page shows the case again, once per refusal
+// (a file changed on disk, `view_changed`, is not one: showing the case again would refuse the same way)
+const RELOAD_ON = ["case_changed", "case_not_rebuilt"];
 const CONFIRMING = ["same_patient", "side_agrees"];
+const STOPS = ["another_patient", "mirrored_file", "anatomy_changed", "side_disagrees"];   // review.STOPS (Д-69)
 const NOTE_MAX = 200;
 
 const state = {
   token: null, lang: "uk", terms: {}, session: null, doc: null, queue: null, scene: null, day: "", tab: "queue",
-  open: {},
+  open: {}, reloading: false, reloads: 0, sceneAsked: 0,
 };
 const $ = (id) => document.getElementById(id);
 
@@ -89,7 +93,16 @@ async function boot() {
     history.replaceState(null, "", location.pathname);     // the token leaves the address bar
   }
   $("lang").addEventListener("click", () => { state.lang = state.lang === "uk" ? "en" : "uk"; renderAll(); });
-  $("day").addEventListener("change", async () => { state.day = $("day").value; await loadScene(); });
+  $("reload").addEventListener("click", () => reload());
+  $("day").addEventListener("change", async () => {
+    state.day = $("day").value;
+    try {
+      await loadScene();
+    } catch (e) {
+      setStatus(errorText(e), true);
+      if (RELOAD_ON.includes(e.code)) await reload(errorText(e));
+    }
+  });
   $("report-close").addEventListener("click", () => { $("report-frame").src = "about:blank"; $("report-dialog").close(); });
   for (const b of document.querySelectorAll("#tabs button")) {
     b.addEventListener("click", () => { state.tab = b.dataset.tab; renderTabs(); });
@@ -120,13 +133,34 @@ async function loadAll() {
   await loadScene();
 }
 
+// The case as the server holds it now (another person's decision made it again): the token stays in memory, so the
+// page needs no new link.
+async function reload(why) {
+  if (state.reloading) return;            // a refusal while showing the case again never starts another round
+  state.reloading = true;
+  try {
+    await loadAll();
+    if (why) notice(`${why} · ${t("viewer_case_reloaded")}`, true);   // why the page was shown again
+    document.body.dataset.reloads = String(++state.reloads);           // the browser test reads it
+  } catch (e) {
+    setStatus(errorText(e), true);
+  } finally {
+    state.reloading = false;
+  }
+}
+
+// The scene of the latest choice only: an answer that comes after a newer one was asked for is dropped (a slow answer
+// for another day never replaces the day chosen: the re-check of 01.12).
 async function loadScene() {
+  const asked = ++state.sceneAsked;
+  const day = state.day;
   setStatus(t("viewer_loading"));
-  state.scene = await api("/api/scene" + (state.day !== "" ? `?day=${encodeURIComponent(state.day)}` : ""));
-  renderLeft();
+  const sc = await api("/api/scene" + (day !== "" ? `?day=${encodeURIComponent(day)}` : ""));
+  if (asked !== state.sceneAsked) return;
+  state.scene = sc;
+  document.body.dataset.sceneDay = day;          // the browser test reads which choice the scene is of
   renderCaveats();
-  await drawScene();
-  setStatus("");
+  if (await drawScene()) setStatus("");      // the left panel with it; a scene not drawn keeps its reason
 }
 
 // ------------------------------------------------------------------------------------------------ rendering
@@ -137,11 +171,12 @@ function renderAll() {
   $("lang").textContent = state.lang === "uk" ? "EN" : "UK";
   $("banner").textContent = t("viewer_banner") + (state.doc && state.doc.synthetic ? " · " + t("synthetic_data") : "");
   if (state.doc) {
-    $("case-line").textContent = `${state.doc.case_id} · v${state.doc.case_version}`;
+    $("case-line").textContent = `${state.doc.case_id} · ${t("viewer_case_version")} ${state.doc.case_version}`;
   }
   if (state.session) {
     $("who").textContent = `${state.session.actor.role}:${state.session.actor.id}`;
   }
+  $("reload").textContent = t("viewer_reload");
   for (const [id, term] of [["h-date", "viewer_date"], ["h-lens", "viewer_lens"], ["h-layers", "viewer_layers_3d"],
     ["h-section", "viewer_section"], ["h-marks", "viewer_marks"], ["h-not-drawn", "viewer_not_drawn"],
     ["h-caveats", "viewer_caveats"], ["tab-results", "viewer_results"], ["tab-decisions", "viewer_decisions"],
@@ -175,14 +210,14 @@ function renderLeft() {
   const sc = state.scene;
   const layers = $("layers");
   layers.replaceChildren();
-  if (sc.state === "patient_frame") {
+  if (sc.state === "patient_frame" && !view.failed) {
     if (!sc.numbers_shown) layers.append(el("div", { class: "tag warn", text: t("numbers_withheld") }));
     if (sc.days_from_anchor === null) layers.append(el("div", { class: "muted", text: t("page_undated") }));
     else if (sc.age_days !== null) layers.append(el("div", { class: "muted", text: `${t("page_layer_age")}: ${sc.age_days}` }));
     for (const layer of sc.layers) {
-      const style = LAYER_STYLE[layer.layer];
-      const box = el("input", { type: "checkbox", checked: true, "aria-label": t("layer_" + layer.layer) });
-      const range = el("input", { type: "range", min: 0, max: 100, value: Math.round(style.opacity * 100),
+      const st = layerState(layer.layer);          // the controls show the layer as it is drawn
+      const box = el("input", { type: "checkbox", checked: st.visible, "aria-label": t("layer_" + layer.layer) });
+      const range = el("input", { type: "range", min: 0, max: 100, value: Math.round(st.opacity * 100),
         "aria-label": t("viewer_opacity") });
       box.addEventListener("change", () => setLayer(layer.layer, box.checked, range.value / 100));
       range.addEventListener("input", () => setLayer(layer.layer, box.checked, range.value / 100));
@@ -211,7 +246,9 @@ function resultTags(r) {
     out.push(tag(t("review_" + r.review), r.review === "confirmed" ? "ok" : "warn"));
     if (v) out.push(tag(t("validation_" + v.state), v.state === "not_validated" ? "warn" : "ok"));
     if (v && v.state === "not_validated") out.push(tag(t("not_validated_notice"), "warn"));
-    if (r.mode === "research") out.push(tag(t("research_mode"), "warn"));
+    // the module's mode as its file says it (brief 5.5): research, clinical (which allows nothing by itself), or none
+    out.push(r.mode === "research" ? tag(t("research_mode"), "warn")
+      : r.mode === "clinical" ? tag(t("mode_clinical_in_file"), "warn") : tag(t("mode_not_given")));
     if (r.whole_result_blocked) out.push(tag(t("module_blocked"), "stop"));
     // how the module checked its input's quality (brief 4.2, Д-64): never «в нормі»
     if (r.quality_check && r.quality_check !== "not_applicable") {
@@ -236,10 +273,17 @@ function notices(r, shown) {
   return out;
 }
 
+// The glossary's word for a dental-ct structure; a tooth or a pulp outside the scene without its number (a file not
+// taken may hold a number dental-ct withholds or one not shown: Д-61, Д-75).
+function structureWord(structure) {
+  const m = /^(tooth|pulp)_\d+$/.exec(structure);
+  return m ? t(`structure_${m[1]}_no_number`) : t("structure_" + structure);
+}
+
 // A file for display the platform did not take is named with its problem (Д-58): no file disappears silently.
 function viewsNotTaken(resultId) {
   return state.doc.views.filter((v) => v.result_id === resultId && !v.accepted)
-    .map((v) => el("div", {}, tag(t("view_" + v.role), "stop"), v.structure ? tag(v.structure) : null,
+    .map((v) => el("div", {}, tag(t("view_" + v.role), "stop"), v.structure ? tag(structureWord(v.structure)) : null,
       tag(t("view_problem_" + v.problem), "stop")));
 }
 
@@ -301,12 +345,14 @@ function renderQueue() {
 function renderItem(item) {
   const box = el("div", { class: "item", "data-item": item.item_id });
   box.append(el("header", {}, el("strong", { text: t("queue_" + item.what) }),
-    tag(item.owner === "platform" ? t("viewer_platform") : item.owner), item.study_key ? tag(item.study_key) : null,
+    tag(item.owner === "platform" ? t("viewer_platform") : item.owner === "installation" ? t("viewer_owner_installation")
+      : item.owner), item.study_key ? tag(item.study_key) : null,
     item.detail ? tag(item.detail) : null));
   if (item.codes.length) box.append(el("div", { class: "codes" }, item.codes.map((c) => code(c + " "))));
   const kind = item.tool.kind;
   box.append(el("div", {}, `${t("viewer_tool")}: `, tag(t("viewer_tool_" + kind)),
-    kind === "command" || kind === "api" ? code(item.tool.text) : kind === "none" ? t("tool_" + item.tool.text) : null));
+    ["command", "api", "tools"].includes(kind) ? code(item.tool.text) : kind === "none" ? t("tool_" + item.tool.text)
+      : null));
   if (item.what === "declaration_missing") box.append(el("div", { class: "muted", text: t("viewer_declare_elsewhere") }));
   if (item.decision && state.session.may_decide) {
     if (item.decision.kind === "result_use") {
@@ -318,14 +364,17 @@ function renderItem(item) {
       if (item.decision.declaration) box.append(el("div", { class: "muted", text: t("viewer_correct_declaration") }));
     } else {
       box.append(el("button", { type: "button", text: t("viewer_show_evidence"),
-        onclick: () => openEvidence(box, item.decision.kind, item.decision.subject, item.what) }));
+        onclick: () => openEvidence(box, item.decision.kind, item.decision.subject, item.what, item.answers) }));
     }
   }
   return box;
 }
 
-// The evidence comes first, then the platform's own outcome, then the answers (brief 5.8).
-async function openEvidence(box, kind, subject, what) {
+// The evidence comes first, then the platform's own outcome, then the answers (brief 5.8). The evidence is what the
+// modules gave: their results with their statuses and reports, dental-ct's own values of each fusion and its numbers
+// of each tooth; the outcome is the platform's: each check with its state and what it found, each registration's
+// level, identity and side, each tooth's state, the links, the contradictions, a decision in force.
+async function openEvidence(box, kind, subject, what, answers) {
   box.querySelectorAll(".evidence").forEach((e) => e.remove());
   const holder = el("div", { class: "evidence", text: t("viewer_loading") });
   box.append(holder);
@@ -334,6 +383,7 @@ async function openEvidence(box, kind, subject, what) {
     ev = await api(`/api/evidence?kind=${encodeURIComponent(kind)}&subject=${encodeURIComponent(JSON.stringify(subject))}`);
   } catch (e) {
     holder.replaceChildren(el("div", { class: "message stop", text: errorText(e) }));
+    if (RELOAD_ON.includes(e.code)) await reload(errorText(e));
     return;
   }
   holder.replaceChildren(el("h3", { text: t("viewer_evidence") }));
@@ -341,41 +391,52 @@ async function openEvidence(box, kind, subject, what) {
     holder.append(el("div", {}, el("strong", { text: `${r.result_id} · ${r.module} · ${r.study_key}` }), " ",
       resultTags(r), reportButtons(r.result_id)));
   }
-  for (const g of ev.registrations) holder.append(renderRegistration(g));
-  for (const c of ev.contradictions) {
-    holder.append(el("div", {}, tag(t("topic_" + c.topic), "stop"), tag(t("withholds_" + c.withholds)),
-      el("span", { class: "codes" }, c.codes.map((x) => code(x + " ")))));
-  }
+  for (const g of ev.registrations) holder.append(registrationEvidence(g));
   holder.append(el("h3", { text: t("viewer_platform_outcome") }));
+  for (const g of ev.registrations) holder.append(registrationOutcome(g));
   for (const x of ev.links) {
     holder.append(el("div", {}, tag(t("level_" + x.level)), x.reasons.map((r) => tag(t("link_reason_" + r), "warn")),
       "identity" in x ? tag(t("identity_" + x.identity)) : null, tag(t("link_side_" + x.side))));
   }
+  for (const c of ev.contradictions) {
+    holder.append(el("div", {}, tag(t("topic_" + c.topic), "stop"), tag(t("withholds_" + c.withholds)),
+      el("span", { class: "codes" }, c.codes.map((x) => code(x + " ")))));
+  }
   if (ev.decision) holder.append(el("div", {}, `${t("viewer_decision_in_force")}: `, tag(t("answer_" + ev.decision.answer)),
     tag(t("decision_state_" + ev.decision.state))));
-  holder.append(answerForm(kind, subject, what, ev));
+  holder.append(answerForm(kind, subject, what, ev, answers));
 }
 
-function renderRegistration(g) {
-  const out = el("div", {}, el("strong", { text: `${g.registration_id} · ${t("level_" + g.level)}` }), " ",
-    tag(t("identity_" + g.identity)), tag(t("side_" + g.side)), g.marks.map((m) => tag(t("mark_" + m), "warn")));
-  const table = el("table", { class: "small" }, el("tr", {}, el("th", { text: t("page_col_what") }),
-    el("th", { text: t("page_col_state") }), el("th", { text: t("page_col_detail") })));
-  for (const c of g.checks) {
-    table.append(el("tr", {}, el("td", { text: t("check_" + c.check) }), el("td", { text: t("check_state_" + c.state) }),
-      el("td", {}, c.codes.map((x) => code(x + " ")))));
+// What a registration rests on - dental-ct's own values of the fusion (as its codes: the crown fit, the handedness,
+// the teeth it paired; a list of tooth numbers only where the numbers are not withheld) and its numbers of each tooth.
+// The platform's own reading of them is its outcome, below.
+function registrationEvidence(g) {
+  const out = el("div", {}, el("strong", { text: g.registration_id }));
+  const withheld = Boolean(g.numbers_withheld && g.numbers_withheld.length);
+  const values = [];
+  const holdsNumber = (x) => typeof x === "number" || (Array.isArray(x) && x.some(holdsNumber))
+    || (x !== null && typeof x === "object" && Object.values(x).some(holdsNumber));
+  const text = (x) => (Array.isArray(x) ? x.map(text).join(":") : x !== null && typeof x === "object"
+    ? Object.entries(x).map(([a, b]) => `${a}:${text(b)}`).join("/") : String(x));
+  for (const [k, v] of Object.entries(g.module_values || {})) {
+    if (k === "arithmetic" || /sha256$/.test(k)) continue;            // the platform's own check; the files' hashes
+    if (k === "document" && v && typeof v === "object") { values.push(`document.status=${v.status}`); continue; }
+    if (Array.isArray(v)) {
+      if (withheld && holdsNumber(v)) continue;                       // tooth numbers nobody may use (Д-32)
+      values.push(`${k}=${v.length ? v.map(text).join(",") : "—"}`);
+    } else if (v === null || typeof v !== "object") {
+      values.push(`${k}=${v}`);
+    }
   }
-  out.append(table);
-  if (g.numbers_withheld && g.numbers_withheld.length) {
+  out.append(el("div", {}, `${t("viewer_codes")}: `, el("span", { class: "codes" }, values.map((x) => code(x + " ")))));
+  if (withheld) {
     out.append(el("div", { class: "tag warn", text: t("numbers_withheld") }),
       el("div", { class: "codes" }, g.numbers_withheld.map((x) => code(x + " "))));
-    out.append(el("div", { class: "muted" }, Object.entries(g.teeth_counts).map(([s, n]) => `${t("tooth_state_" + s)}: ${n} `)));
   } else if (g.teeth && g.teeth.length) {
-    const teeth = el("table", { class: "small" }, el("tr", {}, el("th", { text: "FDI" }),
-      el("th", { text: t("page_col_state") }), el("th", { text: t("page_tooth_residuals") }),
-      el("th", { text: t("page_moved_mm") })));
+    const teeth = el("table", { class: "small" }, el("tr", {}, el("th", { text: t("viewer_col_tooth") }),
+      el("th", { text: t("page_tooth_residuals") }), el("th", { text: t("page_moved_mm") })));
     for (const x of g.teeth) {
-      teeth.append(el("tr", {}, el("td", { text: String(x.fdi) }), el("td", { text: t("tooth_state_" + x.state) }),
+      teeth.append(el("tr", {}, el("td", { text: String(x.fdi) }),
         el("td", { text: x.residual_median_mm === null ? "—" : String(x.residual_median_mm) }),
         el("td", { text: x.moved_mm === null ? "—" : String(x.moved_mm) })));
     }
@@ -384,9 +445,30 @@ function renderRegistration(g) {
   return out;
 }
 
-function answerForm(kind, subject, what, ev) {
+// The platform's outcome of a registration: its level, identity, side and marks; each check with its state and what it
+// found (its codes); its teeth's states (counted where the numbers are withheld).
+function registrationOutcome(g) {
+  const out = el("div", {}, el("strong", { text: `${g.registration_id} · ${t("level_" + g.level)}` }), " ",
+    tag(t("identity_" + g.identity)), tag(t("side_" + g.side)), g.marks.map((m) => tag(t("mark_" + m), "warn")));
+  const table = el("table", { class: "small" }, el("tr", {}, el("th", { text: t("page_col_what") }),
+    el("th", { text: t("page_col_state") }), el("th", { text: t("page_col_detail") })));
+  for (const c of g.checks) {
+    table.append(el("tr", {}, el("td", { text: t("check_" + c.check) }),
+      el("td", {}, tag(t("check_state_" + c.state), c.state === "passed" ? "ok" : c.state === "failed" ? "stop" : "warn")),
+      el("td", {}, c.codes.map((x) => code(x + " ")))));
+  }
+  out.append(table);
+  const counts = {};
+  if (g.teeth_counts) Object.assign(counts, g.teeth_counts);
+  else for (const x of g.teeth || []) counts[x.state] = (counts[x.state] || 0) + 1;
+  out.append(el("div", { class: "muted" }, Object.entries(counts).map(([st, n]) => `${t("tooth_state_" + st)}: ${n} `)));
+  return out;
+}
+
+function answerForm(kind, subject, what, ev, given) {
   const form = el("form", { class: "answers" });
-  const answers = what === "revoke" ? ["revoked"] : ANSWERS[what] || ANSWERS[kind];
+  // the answers the case asks: a stale stop's are the queue's (revoke it, or what the layer takes anew)
+  const answers = what === "revoke" ? ["revoked"] : given || ANSWERS[what] || ANSWERS[kind];
   const name = "a" + Math.random().toString(36).slice(2);
   answers.forEach((a, i) => form.append(el("label", {}, el("input", { type: "radio", name, value: a, checked: i === 0 && answers.length === 1 }),
     " ", t("answer_" + a))));
@@ -408,12 +490,13 @@ function answerForm(kind, subject, what, ev) {
       msg.textContent = `${t("viewer_refused")}: ${errorText(e)}`;
       notice(msg.textContent, true);
       form.querySelector("button").disabled = false;
+      if (RELOAD_ON.includes(e.code)) await reload(msg.textContent);
       return;
     }
     msg.className = "message ok";
     msg.textContent = `${t("viewer_recorded")} (${out.decision_id})`;
     notice(msg.textContent, false);           // stays when the queue is drawn again below
-    await loadAll();
+    await reload();
   });
   return form;
 }
@@ -446,7 +529,8 @@ function renderDecisions() {
   for (const d of ds) {
     const box = el("div", { class: "item" }, el("header", {}, el("strong", { text: `${d.decision_id} · ${t("decision_" + d.kind)}` }),
       tag(subjectText(d)), tag(t("answer_" + d.answer), CONFIRMING.includes(d.answer) ? "ok" : "stop"),
-      tag(t("decision_state_" + d.state), d.state === "applied" ? "ok" : "warn")),
+      tag(t("decision_state_" + d.state), d.state === "applied" ? "ok" : "warn"),
+      d.state === "stale" && STOPS.includes(d.answer) ? tag(t("viewer_stale_still_stops"), "stop") : null),
       d.note ? el("div", { class: "notice", text: d.note }) : null);
     if (state.session.may_decide) {
       box.append(el("button", { type: "button", text: t("viewer_revoke"), onclick: () => openEvidence(box, d.kind, d.subject, "revoke") }));
@@ -457,18 +541,19 @@ function renderDecisions() {
 
 async function openReport(view) {
   try {
-    const out = await post(`/api/views/${view.view_id}/ticket`, {});
+    const out = await post(`/api/views/${view.view_id}/${view.sha256}/ticket`, {});
     $("report-title").textContent = `${t("view_report")} · ${view.result_id}`;
     $("report-frame").src = out.url;
     $("report-dialog").showModal();
   } catch (e) {
     setStatus(errorText(e), true);
+    if (RELOAD_ON.includes(e.code)) await reload(errorText(e));
   }
 }
 
 // ------------------------------------------------------------------------------------------------ the 3D view
 const view = { renderer: null, scene: null, camera: null, controls: null, groups: {}, materials: {}, meshes: [],
-  box: null, plane: new Plane(new Vector3(-1, 0, 0), 0), drawn: null };
+  box: null, plane: new Plane(new Vector3(-1, 0, 0), 0), drawn: null, failed: false, gen: 0, layers: {} };
 
 function initThree() {
   const canvas = $("canvas");
@@ -524,39 +609,80 @@ function clearScene() {
   view.box = null;
 }
 
+// The scene's surfaces, all of them or none: every file is fetched before anything is drawn, so a surface missing
+// never reads as a structure absent (the review of 01.12); a newer drawing (another day, the case shown again) takes
+// over from an older one still waiting. Returns whether the scene stands as the server's scene lists it.
 async function drawScene() {
   const sc = state.scene;
-  renderSchema();
   if (!view.renderer) initThree();
-  const key = JSON.stringify([sc.result_id, sc.layers.map((l) => l.surfaces.map((s) => s.view_id))]);
-  if (view.drawn === key) return;
+  const key = JSON.stringify([sc.result_id, sc.layers.map((l) => l.surfaces.map((s) => [s.view_id, s.sha256]))]);
+  if (view.drawn === key && !view.failed) { renderSchema(); renderLeft(); return true; }
+  const gen = ++view.gen;
   clearScene();
-  view.drawn = key;
-  if (sc.state !== "patient_frame") return;
+  view.drawn = null;
+  view.failed = false;
+  renderSchema();
+  renderLeft();
+  document.body.dataset.drawn = "0";
+  delete document.body.dataset.sides;
+  if (sc.state !== "patient_frame") { view.drawn = key; return true; }
   const loader = new STLLoader();
-  const jobs = [];
-  for (const layer of sc.layers) {
-    const group = new Group();
-    group.name = layer.layer;
-    view.groups[layer.layer] = group;
-    view.scene.add(group);
-    for (const s of layer.surfaces) {
-      jobs.push(api(`/api/views/${s.view_id}`).then((buf) => {
-        const geometry = loader.parse(buf);
-        geometry.computeVertexNormals();
-        const mesh = new Mesh(geometry, view.materials[layer.layer]);
-        mesh.userData = { structure: s.structure, fdi: s.fdi, layer: layer.layer, view_id: s.view_id };
-        group.add(mesh);
-        view.meshes.push(mesh);
-      }));
+  try {
+    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>
+      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf })))));
+    if (gen !== view.gen) return false;
+    for (const layer of sc.layers) {
+      const group = new Group();
+      group.name = layer.layer;
+      view.groups[layer.layer] = group;
+      view.scene.add(group);
+      applyLayer(layer.layer);
     }
+    for (const { layer, s, buf } of fetched) {
+      const geometry = loader.parse(buf);
+      geometry.computeVertexNormals();
+      const mesh = new Mesh(geometry, view.materials[layer]);
+      mesh.userData = { structure: s.structure, fdi: s.fdi, layer, view_id: s.view_id };
+      view.groups[layer].add(mesh);
+      view.meshes.push(mesh);
+    }
+  } catch (e) {
+    if (gen !== view.gen) return false;
+    clearScene();
+    renderSchema(true);
+    renderLeft();
+    setStatus(`${t("viewer_scene_failed")}: ${errorText(e)}`, true);
+    if (RELOAD_ON.includes(e.code)) await reload(errorText(e));
+    return false;
   }
-  await Promise.all(jobs);
+  view.drawn = key;
+  view.scene.updateMatrixWorld(true);      // the box and the sides measured as the scene is drawn, groups and all
   view.box = new Box3();
   for (const m of view.meshes) view.box.expandByObject(m);
   fitCamera();
   applySection();
   document.body.dataset.drawn = String(view.meshes.length);       // the browser test reads it
+  document.body.dataset.sides = JSON.stringify(sidesOnScreen());   // and where each side's structures stand
+  return true;
+}
+
+// Where the patient's own right and left structures stand on the screen (the mean x of their centres, -1 … 1):
+// dental-ct names them (the right sinus, the teeth of quadrants 1 and 4, 5 and 8). Seen from the front, the right
+// stands left of the left (brief 5.4: never mirrored).
+function sidesOnScreen() {
+  view.scene.updateMatrixWorld(true);      // the camera where fitCamera put it, every group's transform applied
+  const out = { right: [], left: [] };
+  for (const m of view.meshes) {
+    const u = m.userData;
+    const quadrant = /^(?:tooth|pulp)_([1-8])[0-9]$/.exec(u.structure);
+    const side = u.structure === "sinus_right" || (quadrant && "1458".includes(quadrant[1])) ? "right"
+      : u.structure === "sinus_left" || (quadrant && "2367".includes(quadrant[1])) ? "left" : null;
+    if (!side) continue;
+    const c = new Box3().setFromObject(m).getCenter(new Vector3()).project(view.camera);
+    out[side].push(c.x);
+  }
+  const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  return { right: mean(out.right), left: mean(out.left) };
 }
 
 function fitCamera() {
@@ -571,12 +697,26 @@ function fitCamera() {
   view.controls.update();
 }
 
+// The clinician's choice for each layer (shown or not, its opacity): kept across drawings and languages; the groups and
+// materials follow it.
+function layerState(name) {
+  if (!view.layers[name]) view.layers[name] = { visible: true, opacity: LAYER_STYLE[name].opacity };
+  return view.layers[name];
+}
+
 function setLayer(name, visible, opacity) {
-  if (view.groups[name]) view.groups[name].visible = visible;
+  Object.assign(layerState(name), { visible, opacity });
+  applyLayer(name);
+}
+
+function applyLayer(name) {
+  const st = layerState(name);
+  if (view.groups[name]) view.groups[name].visible = st.visible;
   const m = view.materials[name];
-  m.opacity = opacity;
-  m.transparent = opacity < 1;
-  m.depthWrite = opacity >= 1;
+  if (!m) return;
+  m.opacity = st.opacity;
+  m.transparent = st.opacity < 1;
+  m.depthWrite = st.opacity >= 1;
   m.needsUpdate = true;
 }
 
@@ -625,7 +765,8 @@ function pick(e) {
   const box = $("picked");
   if (!hit) { box.hidden = true; return; }
   const u = hit.object.userData;
-  const name = u.layer === "teeth" ? (u.fdi !== null ? `${t("structure_tooth")} ${u.fdi}` : t("structure_tooth_no_number"))
+  const kind = /^pulp_/.test(u.structure) ? "pulp" : "tooth";
+  const name = u.layer === "teeth" ? (u.fdi !== null ? `${t("structure_" + kind)} ${u.fdi}` : t(`structure_${kind}_no_number`))
     : t("structure_" + u.structure);
   box.replaceChildren(el("strong", { text: name }), " ", tag(t("layer_" + u.layer)),
     el("div", { class: "muted", text: `${state.scene.study_key} · ${state.scene.result_id}` }),
@@ -635,9 +776,10 @@ function pick(e) {
 }
 
 // Without 3D data of the patient there is no avatar: a drawing of two arches, not of this patient (brief 5.7).
-function renderSchema() {
+function renderSchema(failed = false) {
   const holder = $("schema");
-  const schema = !state.scene || state.scene.state !== "patient_frame";
+  if (failed) view.failed = true;
+  const schema = view.failed || !state.scene || state.scene.state !== "patient_frame";
   holder.hidden = !schema;
   $("canvas").hidden = schema;
   if (!schema) return;

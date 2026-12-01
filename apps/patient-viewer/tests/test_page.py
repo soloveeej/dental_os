@@ -40,7 +40,7 @@ def test_the_page_holds_no_inline_script_or_style_and_loads_its_own_files_only()
     html = (WEB / "index.html").read_text(encoding="utf-8")
     scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.S)
     assert scripts == [(' type="module" src="viewer.js"', "")]
-    assert not re.search(r"\sstyle\s*=|\son[a-z]+\s*=", html, re.I)
+    assert not re.search(r"\sstyle\s*=|\son[a-z]+\s*=|<style\b", html, re.I)
     assert re.findall(r'(?:href|src)="([^"]+)"', html) == ["data:,", "style.css", "viewer.js"]
     assert re.search(r"<iframe[^>]*\bsandbox\b", html)                   # a module's report runs no script
     imports = re.findall(r'^import\b.*?from\s+"([^"]+)"', JS, re.M | re.S)
@@ -89,8 +89,9 @@ def test_every_word_of_the_page_is_in_the_glossary():
         "layer_": scene.LAYERS,
         "structure_": ("maxilla", "mandible", "sinus_left", "sinus_right", "pharynx", "crown", "bridge", "implant"),
         "queue_": confirmations.WHAT + confirmations.INSTALLATION_WHAT,
-        "tool_": ("no_review_tool", "no_signing_tool", "user_decision"),
-        "viewer_tool_": ("command", "api", "platform", "none"),
+        "tool_": tuple(sorted({text for kind, text in confirmations.MODULE_TOOLS.values() if kind == "none"}
+                              | {"user_decision"})),
+        "viewer_tool_": tuple(sorted({kind for kind, _ in confirmations.MODULE_TOOLS.values()} | {"platform", "none"})),
         "viewer_axis_": ("lr", "ap", "si"),
         "answer_": vocab.DECISION_ANSWERS, "decision_": vocab.DECISION_KINDS,
         "decision_state_": vocab.DECISION_STATES,
@@ -105,9 +106,12 @@ def test_every_word_of_the_page_is_in_the_glossary():
 
 def test_every_refusal_the_page_may_show_has_its_words():
     src = Path(review.__file__).parent
-    codes = set(re.findall(r'Refusal\(\d+, "([a-z_]+)"\)', (src / "serve.py").read_text(encoding="utf-8")))
-    codes |= set(re.findall(r'DecisionRefused\("([a-z_]+)"', (src / "review.py").read_text(encoding="utf-8")))
-    codes |= {"token", "role", "host_or_origin", "server_error", "not_found"}
+    serve_src, review_src = ((src / f).read_text(encoding="utf-8") for f in ("serve.py", "review.py"))
+    codes = set(re.findall(r'Refusal\(\d+, "([a-z_]+)"\)', serve_src))
+    codes |= set(re.findall(r'\{"error": "([a-z_]+)"\}', serve_src)) - {"method_not_allowed"}   # the page sends none
+    codes |= set(re.findall(r'DecisionRefused\("([a-z_]+)"', review_src))
+    codes |= set(re.findall(r'return "(note_[a-z_]+)"', review_src))           # a note refused, by its code
+    assert {"note_not_text", "journal_not_intact", "request_timeout", "token", "server_error"} <= codes
     assert len(codes) > 20
     assert sorted(c for c in codes if f"error_{c}" not in _terms()) == []
 
@@ -121,3 +125,5 @@ def test_the_answers_the_page_offers_are_the_review_layers():
     assert offered["result_use"] == ["not_used"]
     assert re.search(r'CONFIRMING = \["same_patient", "side_agrees"\]', JS) and review.CONFIRMING == (
         "same_patient", "side_agrees")
+    stops = re.search(r"^const STOPS = \[([^\]]*)\]", JS, re.M)
+    assert stops and tuple(re.findall(r'"([a-z_]+)"', stops.group(1))) == review.STOPS

@@ -1,8 +1,11 @@
 """The viewer in a headless browser (PLT-VIEW-01…03, PLT-REV-01, PLT-REV-02; gate 3): on the demo case the modules
 made (`packages/dental-case/scripts/make_demo_case.py`) served by `dentalcase serve`, the page draws the surfaces the
 server's scene lists and nothing else, every request goes to the server, the caveats of the drawn CBCT are on the
-screen in the module's own words, the evidence comes before the answers, a decision reaches the journal, the module's
-report opens without a script; on a case without 3D data the page shows the schema.
+screen in the module's own words, the patient's right structures stand on the screen's left, the page speaks both
+languages, the evidence comes before the answers, a decision reaches the journal - and one refused because another
+clinician changed the case first is given again after the page shows the case anew -, the module's report opens
+without a script; a surface the platform did not take is named on the screen and never drawn; on a case without 3D data
+the page shows the schema.
 
 Skipped where no Python with Playwright or no Chrome is found (`VIEWER_BROWSER_PYTHON`, `VIEWER_CHROME`); the made
 scans of `DENTAL_CASE_PHASE2_CACHE` are reused when present (the demo case is made anew each time)."""
@@ -14,11 +17,13 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
-from dentalcase import capabilities, case, review, roles, scene, serve, synthetic
+from dentalcase import capabilities, case, confirmations, review, roles, scene, serve, synthetic
 
 APP = Path(__file__).resolve().parents[1]
 REPO = APP.parents[1]
@@ -38,8 +43,8 @@ CHROME = os.environ.get("VIEWER_CHROME") or ("/usr/bin/google-chrome" if Path("/
 pytestmark = pytest.mark.skipif(PY is None, reason="no Python with Playwright (VIEWER_BROWSER_PYTHON)")
 
 
-def _word(term: str) -> str:
-    return next(t["uk"] for t in capabilities.glossary()["terms"] if t["id"] == term)
+def _word(term: str, lang: str = "uk") -> str:
+    return next(t[lang] for t in capabilities.glossary()["terms"] if t["id"] == term)
 
 
 def _flat(text: str) -> str:
@@ -63,11 +68,12 @@ def _check(url: str, out: Path, *flags: str) -> dict:
 
 
 class Served:
-    def __init__(self, case_dir: Path, actor: roles.Actor):
-        self.server = serve.CaseServer(case_dir, APP / "web", [actor])
+    def __init__(self, case_dir: Path, *actors: roles.Actor):
+        self.server = serve.CaseServer(case_dir, APP / "web", list(actors))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
-        self.url = self.server.urls()[0][1]
+        self.urls = [u for _, u in self.server.urls()]
+        self.url = self.urls[0]
 
     def close(self):
         self.server.shutdown()
@@ -84,25 +90,31 @@ def demo(tmp_path_factory) -> Path:
     return out / "case"
 
 
+def _surfaces_asked(report: dict) -> set:
+    """The (view id, sha256) of every surface the page asked for."""
+    return {tuple(u.split("/api/views/", 1)[1].split("/")[:2]) for u in report["requests"]
+            if "/api/views/" in u and not u.endswith("/ticket")}
+
+
 def test_the_viewer_draws_the_scene_shows_the_caveats_and_takes_one_decision(demo, tmp_path):
-    clinician = roles.Actor("clinician", "dr-demo")
-    served = Served(demo, clinician)
+    clinician, other = roles.Actor("clinician", "dr-demo"), roles.Actor("clinician", "dr-other")
+    served = Served(demo, clinician, other)
     try:
         doc = case.load(demo / "case.json")
         sc = scene.scene(doc, None, served.server.params)
-        report = _check(served.url, tmp_path / "shots", "--decide")
+        report = _check(served.url, tmp_path / "shots", "--decide", "--other", served.urls[1])
     finally:
         served.close()
     port = served.server.port
     # every request to the server it came from, and the token gone from the address bar
     assert {u.split("/")[2] for u in report["requests"]} == {f"127.0.0.1:{port}"}
     assert "#token=" not in report["address_after_start"] and report["errors"] == []
+    assert report["failed"] == [[409, "POST", "/api/decisions"]]            # the answer another decision overtook
     # the surfaces the scene lists - the patient frame's CBCT only - and nothing else
     assert sc["state"] == "patient_frame"
     assert report["drawn"] == sum(len(layer["surfaces"]) for layer in sc["layers"]) > 0
-    surfaces = [u for u in report["requests"] if "/api/views/" in u and not u.endswith("/ticket")]
-    drawn_ids = {s["view_id"] for layer in sc["layers"] for s in layer["surfaces"]}
-    assert {u.rsplit("/", 1)[1] for u in surfaces} == drawn_ids
+    # each by its view id and the sha256 the case names for it (a page shown before the case changed gets no other file)
+    assert _surfaces_asked(report) == {(s["view_id"], s["sha256"]) for layer in sc["layers"] for s in layer["surfaces"]}
     # the caveats of the drawn CBCT in the module's words; the marks; every study not drawn listed
     assert "Не оцінено" in report["caveats"] and "Вимкнені перевірки" in report["caveats"]
     # and every other module's own words: the MRI's notice of what lies outside its analysis
@@ -122,19 +134,184 @@ def test_the_viewer_draws_the_scene_shows_the_caveats_and_takes_one_decision(dem
     for n in sc["not_drawn"]:
         assert n["study_key"] in report["not_drawn"]
     assert report["side_labels"] == [_word("viewer_side_right"), _word("viewer_side_left")]
+    right_x, left_x = report["side_label_x"]
+    assert right_x < left_x                     # seen from the front: the patient's right on the screen's left
+    # and so the structures dental-ct names right and left (a sinus, the teeth of quadrants 1, 4 and 2, 3), not only
+    # the labels: the surfaces are drawn as dental-ct wrote them, never mirrored (brief 5.4)
+    assert report["sides"]["right"] is not None and report["sides"]["left"] is not None
+    assert report["sides"]["right"] < report["sides"]["left"]
     assert _word("viewer_banner") in report["banner"]
+    # the page in English and back
+    assert report["lang_en"] == "en" and _word("viewer_banner", "en") in report["banner_en"]
+    assert report["side_labels_en"] == [_word("viewer_side_right", "en"), _word("viewer_side_left", "en")]
+    assert report["banner_back"] == report["banner"]
+    # the case shown again by its button: the token kept, the same scene drawn
+    assert report["reloads_by_button"] == 1 and report["drawn_after_reload"] == report["drawn"]
+    # every result's mode as its file says it (Д-80): dental-ct's research mode, dental-ceph's none
+    assert _word("research_mode") in report["caveats"] and _word("mode_not_given") in report["caveats"]
     # the evidence first, then the platform's outcome, then the answers; one decision in the journal
     heads = report["evidence_heads"]
     assert heads[:2] == [_word("viewer_evidence"), _word("viewer_platform_outcome")]
     a, b, c = report["evidence_order"]
     assert 0 <= a < b < c
+    # the modules' evidence apart from the platform's outcome (the re-check of 01.12): dental-ct's own values under
+    # «Докази», each check with its state under «Висновок платформи»
+    evidence, outcome = report["evidence_parts"]
+    assert "crown_fit_median_mm=" in evidence and _word("check_state_passed") not in evidence
+    assert _word("check_state_passed") in outcome and _word("check_common_teeth") in outcome
+    # another clinician decided first: the page's answer was refused, the page showed the case again and said why,
+    # and the answer given again was recorded
+    assert report["other_decision"]["evidence"] == 200 and report["other_decision"]["status"] == 200
+    assert report["other_decision"]["item"] != report["decision_item"]
+    assert report["reloads_after_refusal"] == 1 and "stop" in report["refused_class"]
+    assert _word("viewer_refused") in report["refused_message"]
+    assert _word("error_case_changed") in report["refused_message"]
+    assert _word("viewer_case_reloaded") in report["refused_message"]
+    assert report["reloads_after_decision"] == 2
     assert report["decision_message"].startswith(_word("viewer_recorded"))
     entries = review.read(demo)
-    assert len(entries) == 1 and entries[0]["actor"] == {"role": "clinician", "id": "dr-demo"}
+    assert [e["actor"]["id"] for e in entries] == ["dr-other", "dr-demo"]
     assert report["decision_item"].startswith("platform:pair_identity:")
-    assert _word("answer_" + entries[0]["answer"]) in report["decisions_pane"]
+    assert report["decision_item"].split(":")[2:5] == [entries[1]["subject"][k] for k in ("scan_study", "jaw",
+                                                                                          "cbct_study")]
+    assert _word("answer_" + entries[1]["answer"]) in report["decisions_pane"]
     # the module's report opens as it is, without a script
     assert report["report_h1"].startswith("Аналіз КПКТ") and report["report_scripts"] == 0
+
+
+def test_a_surface_the_platform_did_not_take_is_named_and_never_drawn(demo, tmp_path):
+    """A surface file cut short (Д-58): the builder does not take it; the page lists it with its problem under the
+    CBCT's caveats, draws every other surface, and never asks for it."""
+    case_dir = tmp_path / "case"
+    shutil.copytree(demo, case_dir)
+    doc = case.load(case_dir / "case.json")
+    cut = next(v for v in doc["views"] if v["accepted"] and v["role"] == "surface"
+               and v["structure"].startswith("tooth_"))
+    raw = (case_dir / cut["path"]).read_bytes()
+    (case_dir / cut["path"]).write_bytes(raw[:-1])
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))       # the server makes the case again first
+    try:
+        doc = case.load(case_dir / "case.json")
+        sc = scene.scene(doc, None, served.server.params)
+        report = _check(served.url, tmp_path / "shots")
+    finally:
+        served.close()
+    gone = next(v for v in doc["views"] if v["path"] == cut["path"])
+    assert gone["accepted"] is False and gone["problem"] == "size"
+    listed = {(s["view_id"], s["sha256"]) for layer in sc["layers"] for s in layer["surfaces"]}
+    assert (gone["view_id"], gone["sha256"]) not in listed and len(listed) > 0
+    assert report["drawn"] == len(listed) and _surfaces_asked(report) == listed
+    assert all(gone["view_id"] not in u.split("/") for u in report["requests"])
+    # named by the glossary's word, never by its tooth's number (a number may be withheld: Д-61, Д-75)
+    assert _word("view_problem_size") in report["caveats"] and _word("structure_tooth_no_number") in report["caveats"]
+    assert cut["structure"] not in report["caveats"]
+    assert report["errors"] == [] and report["failed"] == []
+
+
+def _scene_asked(report: dict) -> int:
+    return sum(1 for u in report["requests"] if urlsplit(u).path == "/api/scene")
+
+
+def test_a_surface_changed_on_disk_leaves_no_partial_scene(demo, tmp_path):
+    """A surface file changed after the case was made: the server refuses it (`view_changed`); the page draws none of
+    the scene - a surface missing would read as a structure absent - shows the schema and says why, and does not ask
+    again (showing the case again would be refused the same way)."""
+    case_dir = tmp_path / "case"
+    shutil.copytree(demo, case_dir)
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))      # the case is made, then the file changes
+    try:
+        doc = case.load(case_dir / "case.json")
+        cut = next(v for v in doc["views"] if v["accepted"] and v["role"] == "surface")
+        (case_dir / cut["path"]).write_bytes((case_dir / cut["path"]).read_bytes()[:-50])
+        report = _check(served.url, tmp_path / "shots", "--failed")
+    finally:
+        served.close()
+    assert report["drawn"] == 0 and report["canvas_hidden"] is True
+    assert report["schema_caption"] == _word("viewer_schema") and _word("viewer_schema") in report["layers"]
+    assert _word("viewer_scene_failed") in report["status"] and _word("error_view_changed") in report["status"]
+    assert report["reloads"] == 0 and _scene_asked(report) == 1
+    assert [f for f in report["failed"] if f != [409, "GET", f"/api/views/{cut['view_id']}/{cut['sha256']}"]] == []
+    assert report["errors"] == []
+
+
+def test_a_surface_the_server_keeps_refusing_as_changed_is_shown_again_once_never_in_a_loop(demo, tmp_path,
+                                                                                            monkeypatch):
+    """A refusal that means the case changed (`case_changed`) shows the case again - once: when the case shown again is
+    refused the same way, the page stays with the schema and the reason, and asks no more."""
+    case_dir = tmp_path / "case"
+    shutil.copytree(demo, case_dir)
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))
+    doc = case.load(case_dir / "case.json")
+    target = next(v for v in doc["views"] if v["accepted"] and v["role"] == "surface")
+    handler = served.server.httpd.RequestHandlerClass
+    real = handler._view
+
+    def refusing(self, view_id, role, sha256):
+        if view_id == target["view_id"]:
+            raise serve.Refusal(409, "case_changed")
+        return real(self, view_id, role, sha256)
+    monkeypatch.setattr(handler, "_view", refusing)
+    try:
+        report = _check(served.url, tmp_path / "shots", "--failed")
+    finally:
+        served.close()
+    assert report["drawn"] == 0 and report["canvas_hidden"] is True
+    assert _word("viewer_scene_failed") in report["status"] and _word("error_case_changed") in report["status"]
+    assert report["reloads"] == 1 and _scene_asked(report) == 2
+    assert _word("viewer_case_reloaded") in report["notice"]
+    assert report["errors"] == []
+
+
+def test_a_late_answer_for_another_day_never_replaces_the_day_chosen(demo, tmp_path, monkeypatch):
+    """The re-check of 01.12: a day chosen and at once no day; the server answers the day late - the scene shown is of
+    the choice the selector shows (no date), the late answer dropped."""
+    served = Served(demo, roles.Actor("clinician", "dr-demo"))
+    real = scene.scene
+
+    def late(doc, day, params):
+        if day is not None:
+            time.sleep(3)
+        return real(doc, day, params)
+    monkeypatch.setattr(serve.scene, "scene", late)
+    try:
+        report = _check(served.url, tmp_path / "shots", "--days")
+    finally:
+        served.close()
+    assert report["chosen_day"] not in (None, "")
+    assert f"/api/scene?day={report['chosen_day']}" in {u.split(str(served.server.port), 1)[1] for u in report["requests"]}
+    assert report["day_value"] == "" and report["scene_day"] == "" and report["drawn_after"] > 0
+    assert report["errors"] == [] and report["failed"] == []
+
+
+def test_a_stop_gone_stale_offers_the_answers_the_layer_takes_and_says_it_still_stops(demo, tmp_path):
+    """Д-69 and the re-check of 01.12: a side that disagrees, its results changed since - the queue asks to look again
+    with the answers the review layer takes on it now; the decisions tab says it still stops the pair."""
+    case_dir = tmp_path / "case"
+    shutil.copytree(demo, case_dir)
+    doc = case.load(case_dir / "case.json")
+    subject = next(i["decision"]["subject"] for i in confirmations.items(doc) if i["what"] == "pair_side")
+    entries = review.read(case_dir)
+    entry = {"schema": review.SCHEMA, "seq": len(entries) + 1,
+             "prev": entries[-1]["hash"] if entries else review.GENESIS,
+             "actor": {"role": "clinician", "id": "dr-demo"}, "kind": "pair_side", "subject": subject,
+             "basis": ["0" * 64], "answer": "side_disagrees", "note": "the export is mirrored",
+             "case_sha256": case.case_sha256(doc)}            # bound to other bytes than the pair's results now
+    entry["hash"] = review._hash(entry)
+    review._append(case_dir, entry)
+    served = Served(case_dir, roles.Actor("clinician", "dr-demo"))      # the case made again with it
+    try:
+        made = case.load(case_dir / "case.json")
+        item = next(i for i in confirmations.items(made) if i["what"] == "decision_stale")
+        report = _check(served.url, tmp_path / "shots", "--stale")
+    finally:
+        served.close()
+    assert next(d for d in made["review"]["decisions"] if d["kind"] == "pair_side" and d["subject"] == subject)[
+        "state"] == "stale"
+    assert report["stale_item"] == item["item_id"] and report["stale_answers"] == item["answers"]
+    assert "revoked" in item["answers"] and "side_disagrees" in item["answers"]
+    assert _word("viewer_stale_still_stops") in report["decisions_pane"]
+    assert _word("decision_state_stale") in report["decisions_pane"]
+    assert report["errors"] == [] and report["failed"] == []
 
 
 def test_without_3d_data_the_page_shows_the_schema(tmp_path):
@@ -149,4 +326,4 @@ def test_without_3d_data_the_page_shows_the_schema(tmp_path):
     assert "Поза межами оцінки модуля" in report["caveats"]        # the MRI's own words, on the screen
     assert _all_words_shown(case.load(case_dir / "case.json"), report["caveats"]) == []
     assert _word("quality_headers_only") in report["caveats"] and _word("quality_own_rules") in report["caveats"]
-    assert report["drawn"] == 0 and report["canvas_hidden"] is True and report["errors"] == []
+    assert report["drawn"] == 0 and report["canvas_hidden"] is True and report["errors"] == [] and report["failed"] == []
