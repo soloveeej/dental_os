@@ -1,9 +1,8 @@
 # Phase 3 — the avatar and the clinician's review
 
-Design and order of work, written before any code of the phase (2026-12-01), under the user's standing instruction of
-2026-11-30 (`decisions.md`: answer the open questions as is best, record the answer, check everything). Each choice
-below marked **[decide]** is taken at the step that needs it and recorded as a decision (Д-46…) with its reason; a fact
-marked **[check]** is read from the module's code or output before anything rests on it.
+Design and order of work, written before any code of the phase (2026-12-01) and revised the same day after the facts
+of section 0 were read from the modules' code and outputs; the choices are decisions Д-46…Д-55 (`decisions.md`), taken
+under the user's standing instruction of 2026-11-30.
 
 Requirements: PLT-VIEW-01…03, PLT-REV-01, PLT-REV-02, and the on-screen part of PLT-ING-04 (`requirements.csv`).
 Hazards: PLT-H03 (a wrong registration shown as accurate), H05 (an unvalidated finding shown as a fact), H06 (a missing
@@ -13,107 +12,115 @@ fatigue).
 Gate (step 0b, section 8; `docs/gates/README.md`): every layer in 3D is a reference data set or geometric; the
 modules' caveats on every screen; the confirmation queue holds every confirmation the modules wait for; a formative
 check with the user at the workstation. The last one needs the user: the instruction of 30.11 replaces the user's
-confirmation of a gate, not a check made with the user, so the phase can be built and checked to that point, and the
-gate closes only after that check. Synthetic data and open datasets only (brief, rule 9).
+confirmation of a gate, not a check made with the user, so the phase is built and checked to that point, and the gate
+closes only after that check. Synthetic data and open datasets only (brief, rule 9).
 
-## 0. What the modules give for display
+## 0. What the modules give for display (read 01.12 on `main` @ `aaacdcf`)
 
-From step 0a (`docs/phase0/step0a-report.md`, section 1) and the code on `main` @ `b076246`; what the platform will
-rest on is read again from the code and from the modules' own outputs on their phantoms and examples at step 1.
+| Module | 3D | 2D, as the module writes it | Its caveats, in its words | What it waits for, per case, and its tool |
+| --- | --- | --- | --- | --- |
+| dental-seg | the scan's mesh (the case's own file) | none | none in words: statuses and flags (`meta.status`, `quality.flags`, mirror flags) | labels reviewed by a person (`meta.status` `labeled` / `reviewed`): the module has no review tool - a status is "who made the labels, never guessed" (`dentalseg import-v1 --status`, `cli.py:1457`) |
+| dental-ct | `dentalct meshes --labels --image --out --study-id`: one binary STL per structure, header `dentalct <name> SPACE=LPS`, in the volume's LPS frame, mm (`mesh.py:150`, `io.py:256`); gated by rule 3.6 and the orientation (`cli.py:352`); no canal, incisive canal, lingual canal, mental foramen or nasopalatine canal surface (`NO_SURFACE`, R-SEG-13). On the phase 2 phantom (0.7 mm grid): 32 files, 12 MB, 6 s - maxilla, mandible, sinuses, pharynx, a crown, an implant, 25 teeth | `<stem>_report.html`: no script, no external resource, one inline SVG (the odontogram); no section figure - `analyze` calls the report without the volume (`cli.py:1029`), the figures need it (`report.py:591`) (ЗК-21) | the report's sections `not-assessed` «Не оцінено», `limited` «Обмежено», `disabled` «Вимкнені перевірки (пороги не затверджено)» (`report.py:751-766`); on the phantom 2.9 k, 0.2 k and 1.1 k characters of text | the orientation of a volume whose device profile is not verified: `dentalct confirm-orientation`; the age: `dentalct confirm-age` (the platform runs it from the declared age); the review and signature of the report: no tool (R-REV-09, R-REV-12); thresholds: the user's, per installation |
+| dental-ceph | none (`reference_3d` is a frame of the mid-sagittal plane) | the image is the module's input, not its output; no report (deferred by the module) | statuses and flags (codes) | the landmarks and the uncertain ones confirmed, and the profile side (`image.profile`, which the annotator will not save without): `dentalceph annotator`, then `dentalceph measure` (`cli.py:1004`, `landmarks.schema.json`) |
+| dental-tmj-mri | none (no joint geometry) | `report.uk.html`, `report.en.html` with the key images inline (data URIs) and a strict CSP; `images/<sha256 of the pixels>.png` (ADR-0023) | in the findings: `disclaimer`, `out_of_scope_notice`, `laterality_notice` (uk, en; constants of its schema) | each joint's side and a decision on each item: `tmjmri review-page`, then `tmjmri review-apply` (`report/review.py`) |
+| dental-photo | none | the photos (its input), SVG overlays | codes (`warnings[].message_key`, `needs_review`) | the view type and parity of a photo: `PATCH /v1/images/{image_id}`; the result's review: `POST /v1/analyses/{analysis_id}/review` (`api/openapi.yaml`) |
 
-| Module | 3D | 2D, as the module writes it | Its caveats | What it waits for from the clinician | Its own tool |
-| --- | --- | --- | --- | --- | --- |
-| dental-seg | the scan's mesh per jaw (PLY with per-vertex labels, the case's own file) | none | quality flags, `null` with reasons, mirror flags | the jaw, the dentition stage, the units when not found, the review of its labels (`reviewed`), the side check on clinic scans (G-59) | `dentalseg predict --dentition`; how a person marks a document reviewed: **[check]** |
-| dental-ct | surfaces with `--meshes` / `meshes` (STL; the canal never as a surface, R-SEG-13, Л-6) **[check]** what it writes on its phantom | `_report.html` with a section image per tooth (PNG) and the odontogram (SVG), only without `--no-figures` - the orchestrator passes `--no-figures` today | `not_assessed`, `limited`, `verdicts.disabled`, its report's «Не оцінено» and «Вимкнені перевірки» | the orientation of a scan whose device profile is not verified, the age, the approval of thresholds, the review and signature of the report (no tool: R-REV-09, R-REV-12) | `dentalct confirm-orientation`, `dentalct confirm-age` |
-| dental-ceph | none (`reference_3d` is a frame of the mid-sagittal plane) | the de-identified image and its landmarks file; no report (deferred by the module) | each measurement's status, `hidden_*`, the scale's status, the profile side check | the redaction of burnt-in text, the profile side, the landmarks and the uncertain ones confirmed | `dentalceph redact`, `dentalceph annotator` |
-| dental-tmj-mri | none (no joint geometry) | `report.uk.html`, `report.en.html`, `review.<lang>.html`, key images `images/<sha256>.png` | `not_implemented` / `not_assessable`, the study's quality status, «Бік визначено за заголовками зображень», what lies outside the analysis | each joint's side, a decision on each item | `tmjmri review-page`, `tmjmri review-apply`, `tmjmri review-verify` |
-| dental-photo | none | the photos, SVG overlays, the uk/en summary | warnings, contradictions, `needs_review` | the view type, the parity, landmarks and masks, the approval of the result | its API (`photoanalysis serve`, `api/openapi.yaml`) |
+The hash chains: dental-photo's audit log (`audit/log.py`) - per entry `prev` and its own `hash` (SHA-256 of the entry
+without it), a head file with the count and the last hash (an HMAC under the store's key), a time `ts`; dental-tmj-mri's
+review log (`report/review.py`) - per entry `seq` and `prev_sha256` (the SHA-256 of the previous line), events with a
+time `at`.
 
-## 1. Architecture (decision Р-16, approved 2026-11-25)
+## 1. Architecture (decision Р-16, approved 2026-11-25; Д-52, Д-53)
 
-- **The viewer** is `apps/patient-viewer` (prefix `viewer:`): the page, its scripts and styles, and three.js (MIT)
-  bundled with a pinned version and sha256 - no CDN, no web fonts, no telemetry (PLT-VIEW-03). It reads only what the
-  server serves; it computes nothing a clinician reads as a measurement. The root `CLAUDE.md` names `viewer:` once the
-  app exists (decision of 30.11).
-- **The server** is `dentalcase serve` in `dental-case`: HTTP on 127.0.0.1 only; an API that reads the case document
-  and serves the module files it names, by sha256 and only those; the roles of `roles.py`; an access log with a hash
-  chain after the photo module's model; the review layer writes only through it. **[decide]** the standard library's
-  `http.server` (no new dependency) against FastAPI (the photo module's, outside the workspace).
-- **three.js in the repository.** Measured 01.12: `three` 0.187.0 on the npm registry (MIT, the package's sha256
-  `ff540832…0728`): `build/three.module.js` (659 KB) imports `build/three.core.js` (1.47 MB), and the package ships no
-  minified build; the repository's large-file hook stops a file above 1024 KB. **[decide]** a single minified bundle of
-  the parts the viewer uses, made by a pinned bundler from the pinned package with both hashes recorded, or an earlier
-  release that ships a minified module (to measure), or an exception in the hook for that one file.
+- **The server** is `dentalcase serve <case> --viewer <folder> --actor <role>:<id> …` in `dental-case`, on the Python
+  standard library: 127.0.0.1 only; a random token per actor, made at start, printed once, held in memory; the token in
+  the `Authorization` header; the Host header checked; no CORS; a strict content security policy; module files served
+  only by a sha256 the case document names; every request in the access log; the review layer written only through it.
+- **The viewer** is `apps/patient-viewer` (prefix `viewer:`): a static page - HTML, CSS, JavaScript modules - and
+  three.js 0.187.0 (MIT) bundled with a pinned esbuild into one minified file of the parts the page uses, with its
+  licence and both sha256. It reads only what the server serves and computes nothing a clinician reads as a
+  measurement. The root `CLAUDE.md` names `viewer:` once the app exists.
 
-## 2. Layers in 3D — PLT-VIEW-01, PLT-H03
+## 2. The case document 0.5.0
 
-- Only a reference data set (the patient frame's CBCT and what its own module derives from it) or a link at the
-  geometric level is drawn in place. A link at the approximate level is not drawn in 3D: it is listed with
-  «наближено — не для вимірів» and its data are shown in 2D; a semantic link is listed with its reasons.
-- With the shipped parameters no scan is merged (decision Д-31): the scene holds the CBCT's own surfaces (when its
-  side is confirmed by its module) and lists each scan with the reason it is not drawn. Without any 3D data of the
-  patient: the schema, «схема, не модель пацієнта» (brief 5.7).
-- Transparency, sections, the choice of a date (`registration.layers_on`), the lens switch (empty until phase 5).
-- A simplified mesh for display takes part in no calculation. A clinician's ruler (a measurement of its own kind) is
-  not in this phase **[decide]**.
+- `views` (Д-47): `{view_id, study_key, result_id, role, path, sha256, structure, frame_id}` - role `report` (a module's
+  HTML report) or `surface` (a binary STL, `structure` a dental-ct structure name, `frame_id` the CBCT study's frame).
+  From the orchestrator's dental-ct runs: the study step keeps its report and the surfaces of a new command of the step,
+  `dentalct meshes`; a fusion step keeps its report. Stored under names the orchestrator makes
+  (`views/<study>/[with-<partner>/]dental-ct-run-<n>-report.html`, `…-surface-<structure>.stl`). The builder checks each
+  file: its sha256, a binary STL whose header dental-ct wrote and whose triangle count matches its size, a report with
+  no `<script`.
+- `module_notices` per result (Д-48): the module's own sentences - dental-tmj-mri's three notices (uk, en); dental-ct's
+  three report sections cut by their ids, as lines (a table row's cells joined).
+- `review` (Д-50): the decisions of the journal that the case reads - per subject the last one - each with its state:
+  `applied`, `stale` (the results it was made on changed), `not_applicable` (what it answers is not asked: the pair is
+  not waiting for it).
+- Identity and side of a pair gain `confirmed_by_clinician`; a result's rejection gains `withdrawn_by_clinician`.
 
-## 3. 2D views and evidence — PLT-VIEW-02, PLT-H06, PLT-H13
+## 3. Layers in 3D — PLT-VIEW-01, PLT-H03 (Д-46, Д-54)
 
-- The modules' own images and reports, as they are: dental-ct's report (its figures need the orchestrator to run
-  without `--no-figures`: a change of the step's command and key, with its tests **[decide]**), the MRI reports and key
-  images, the photos and their overlays, the cephalogram's image with its landmarks listed (the module draws no
-  overlay; the platform draws none of its own **[decide]**).
-- A finding opens its evidence (the module's file, the figure or the page in it) before the system's conclusion.
-- Every screen with a module's data carries that module's caveats: its «not assessed» list, its disabled checks, the
-  bounds of its analysis, the validation mark, the modules that have no quality rules of their own (PLT-ING-04).
+- Drawn: the surfaces of the CBCT whose link is the patient frame's, from its accepted analysis that neither its module
+  nor a contradiction withholds whole, on the chosen date (`registration.layers_on`). Tooth numbers are shown only where
+  they are not withheld (Д-32): otherwise the teeth are one layer without numbers.
+- Grouped as the brief names them: teeth, bone (maxilla, mandible), sinuses, airway (pharynx), restorations (crown,
+  bridge, implant). The canal has no surface: it is listed «лише на зрізах; зрізів модуль не дає» (ЗК-21). The TMJ is a
+  mark on the mandible's entry, not a layer.
+- Not drawn: everything else, each listed with its reason - a scan (approximate or semantic), another CBCT, a photo, a
+  cephalogram, an MRI.
+- Transparency per layer, one section plane, the date, the lens switch (empty until phase 5). Without a patient frame:
+  the schema «схема, не модель пацієнта».
 
-## 4. The confirmation queue — PLT-REV-01, PLT-H14
+## 4. 2D views and caveats — PLT-VIEW-02, PLT-H05, H06, H13
 
-- One list, built from the case document, of everything the modules wait for from the clinician: per item the
-  module, the study, what, why (the module's own status), the evidence, and the module's own command that does it. The
-  platform writes no module file: the module's command does, and the orchestrator reads its result as it reads any
-  run (a kept step is read again as it is now). Whether the platform starts a module's confirmation command for the
-  clinician, or shows it to be run: **[decide]** per module, with the module's own rules (dental-ct: `confirm-age` is
-  already run from the declared age).
-- The platform's own items: pairs that wait for the clinician (identity not assessed, side not cross-checked),
-  contradictions (the clinician names the cause).
-- The number of requests per case is counted and shown (PLT-H14).
+- The module's report as it is (a sandboxed frame, no script): dental-ct's, of the study and of each fusion.
+- On every screen with a module's data: its validation state («не валідовано — не для клінічних рішень»), its mode,
+  its review status, its codes verbatim (`module_blocks`, with the glossary's words where it has them), its notices; the
+  modules with no quality rules of their own named (PLT-ING-04).
+- A finding opens its evidence before the system's conclusion.
 
-## 5. The platform's review layer — PLT-REV-02, PLT-H14
+## 5. The confirmation queue — PLT-REV-01, PLT-H14 (Д-49)
 
-- Decisions of the platform's level: whether a pair is one patient, the side of a pair, the cause of a contradiction.
-  With the bounds unset, a confirmed identity does not make a link geometric: it stays approximate, so it is still not
-  drawn in 3D (section 2).
-- Each decision records the actor (a pseudonym and a role), what it was made on (the hash of the derived state it
-  answers), the evidence shown, the answer, and a reason for every rejection; one item at a time, no accept-all;
-  written atomically, with its history and a hash-chained log (as dental-photo and dental-tmj-mri: their formats read
-  at step 1).
-- The builder reads the decisions as declarations: one made on a state that no longer holds is stale - shown, never
-  applied.
+`queue.items(doc)`: from each accepted result, by its own fields - dental-seg labels not reviewed; dental-ct an
+unconfirmed orientation, a report not signed; dental-ceph landmarks not confirmed, a profile side not consistent;
+dental-tmj-mri a review pending, a joint's side not confirmed; dental-photo a review pending, a view the model or the
+assistant named, a parity not determined - each with the module's tool. The platform's own: a declaration missing
+(stage, age, date, mandible state), a pair waiting for the clinician (identity not assessed, side not cross-checked), an
+unresolved contradiction (withdraw a source, or correct the declaration). Per-installation decisions apart. The count is
+shown.
 
-## 6. Glossary
+## 6. The review layer — PLT-REV-02, PLT-H14 (Д-50, Д-51)
 
-Every word of the viewer and the server from the glossary, uk/en; the new terms proposed (glossary 0.5.0, draft).
+- Subjects: a pair (`scan_study`, `jaw`, `cbct_study`), a result (its sha256). Answers: identity - `same_patient`,
+  `another_patient`, `mirrored_file`, `anatomy_changed`; side - `side_agrees`, `side_disagrees`; result - `not_used`;
+  every subject - `revoked`. A note for every answer but the two confirmations, screened like a module's text (no
+  date, no long number, no hash-like string), at most 200 characters.
+- Each decision records the actor (role, pseudonymous id), the basis (the sha256 of the results it is about), the case
+  version it was made on, the answer and the note; the last decision on a subject wins; one per request.
+- The journal is hash-chained, with a head; `verify` finds an edited, removed or cut-off entry.
 
-## 7. Tests and deliberate breakages
+## 7. Glossary
 
-- The server: binds 127.0.0.1 only; a role without the right is refused; only files the case names are served, by
-  sha256, never a path out of the case; the access log's chain verifies and a broken one is found.
-- The page: no external URL, script, style or font (a test over the bundle and the page); what is drawn in 3D comes
-  from the server's list, and the server's list is tested (what the page receives), since a browser does not run in
-  the tests **[check]** whether a headless browser can be installed here.
-- The queue: every item each module waits for, from its own outputs; the review layer: no accept-all, stale decisions,
-  the chain.
-- A breakage for each control (`scripts/breakages_phase3.py`), as in phase 2.
+Every word of the server and the viewer from the glossary, uk/en; the new terms proposed (glossary 0.5.0).
 
-## 8. Order of work
+## 8. Tests and deliberate breakages
 
-1. Facts: what each module writes on its phantoms and examples - surfaces, figures, images, reports, review files -
-   with sources; the formats of the photo and MRI hash chains.
-2. The confirmation queue from the case document, and its tests.
-3. The review layer: storage, the hash chain, decisions as declarations; the identity and side decisions feed the
-   registration's `awaiting_clinician`.
-4. The server and its API: roles, the access log, the files by sha256.
-5. The viewer page: layers, 2D views, evidence, the queue, the review; three.js bundled.
-6. Glossary 0.5.0; docs; the independent review by a separate agent and its re-checks; the final runs; the formative
+- Case 0.5.0: views, notices, review in the parser and the builder; every earlier test passing.
+- Queue: an item for every waiting status of each module's own examples and of the synthetic variants.
+- Review: the journal's chain, head, stale and not-applicable decisions, each effect, no bulk.
+- Server: 127.0.0.1 only; a request without a token, with another's token, from another Host refused; a role without
+  the right refused; only named files, never a path; the access log's chain.
+- Page: no external URL in the page or the bundle; in a headless browser (where installed) every request goes to the
+  server, the CBCT's surfaces are drawn, the caveats and the queue are on screen.
+- A breakage for each control (`scripts/breakages_phase3.py`).
+
+## 9. Order of work
+
+1. Facts (section 0). Done 01.12.
+2. Case 0.5.0: views (the orchestrator's `meshes` command and the collection of reports and surfaces), module
+   notices, the review slot; the builder's checks.
+3. The confirmation queue.
+4. The review layer and its effects.
+5. The server and its API.
+6. The viewer page; three.js bundled.
+7. Glossary 0.5.0; docs; the independent review by a separate agent and its re-checks; the final runs; the formative
    check with the user (the gate).
