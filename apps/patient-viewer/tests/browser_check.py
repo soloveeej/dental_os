@@ -1,7 +1,7 @@
 """Drive the viewer in a headless browser and report what it did, as JSON (used by test_in_browser.py).
 
     python3 browser_check.py URL OUT_DIR [--chrome PATH] [--decide [--other URL]] [--schema] [--failed] [--days]
-                             [--stale]
+                             [--stale] [--faces] [--face-refused]
 
 Needs Playwright for Python and a Chrome or Chromium; it imports nothing of dental_os (the server runs in the test's
 own process). It records every request the page makes and every console error; waits for the 3D view; reads the
@@ -13,7 +13,12 @@ page would send it), so the page's first answer is refused, the page shows the c
 again; opens the module's report in its frame; with `--schema` only waits for the schema of a case without 3D data;
 with `--failed`, for the schema a scene not drawn leaves (a surface the server refuses), then watches a while longer;
 with `--days`, chooses a day and at once no day, and reports which choice the scene shown is of; with `--stale`, opens
-the evidence of the first stop gone stale and reports the answers its form offers and the decisions tab.
+the evidence of the first stop gone stale and reports the answers its form offers and the decisions tab; with
+`--faces` (phase 4), reports the approximate layers and the scans offered alone as the page first shows them, turns
+the first approximate layer on (its caption, the section, the requests made), shows a face scan alone (its caption,
+no side label, the section) and comes back to the avatar (the approximate layer off again); with `--face-refused`,
+turns the first approximate layer on where the surface received is not one the page reads, and reports what the page
+says and that the layer stays off.
 """
 from __future__ import annotations
 
@@ -66,6 +71,108 @@ def _decide_elsewhere(page, url: str, not_item: str) -> dict:
     return {"item": item["item_id"], "evidence": ev.status, "status": r.status}
 
 
+def _attr(page, name: str, want=None, timeout: float = 120.0):
+    """The body's data attribute `name`, once it is `want` (or as it is after the wait)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        v = page.get_attribute("body", name)
+        if want is None or v == want:
+            return v
+        time.sleep(0.25)
+    return page.get_attribute("body", name)
+
+
+def _section(page) -> dict:
+    return {"disabled": page.evaluate("document.getElementById('section-axis').disabled"),
+            "value": page.input_value("#section-axis"),
+            "note": page.inner_text("#section-note") if page.evaluate(
+                "!document.getElementById('section-note').hidden") else ""}
+
+
+def _caption(page) -> str:
+    return "" if page.evaluate("document.getElementById('caption').hidden") else page.inner_text("#caption")
+
+
+def _faces(page, report: dict, out: Path, refused: bool) -> None:
+    """The face scans on the page (phase 4): what is offered, an approximate layer turned on, a scan alone."""
+    views_asked = lambda: [u for u in report["requests"] if "/api/views/" in u]     # noqa: E731
+    report["approx_text"] = page.inner_text("#approx")
+    report["approx_boxes"] = page.locator("#approx input[type=checkbox]").evaluate_all(
+        "(xs) => xs.map((x) => [x.dataset.approx, x.checked])")
+    report["alone_options"] = page.locator("#alone option").evaluate_all("(xs) => xs.map((x) => x.value)")
+    report["before"] = {"approx": json.loads(_attr(page, "data-approx") or "[]"), "caption": _caption(page),
+                        "section": _section(page), "views_asked": len(views_asked()),
+                        "not_drawn": page.inner_text("#not-drawn"), "layers": page.inner_text("#layers")}
+    report["alone_disabled"] = page.evaluate("document.getElementById('alone').disabled")
+    if not report["approx_boxes"]:                            # nothing offered (a role that is shown no face)
+        page.screenshot(path=str(out / "no_face.png"))
+        return
+    page.select_option("#section-axis", "lr")                 # a section chosen before the layer is turned on
+    report["section_chosen"] = _section(page)
+    first = report["approx_boxes"][0][0]
+    page.locator(f'#approx input[data-approx="{first}"]').check()
+    if refused:
+        deadline = time.time() + 60
+        while time.time() < deadline and not page.inner_text("#status").strip():
+            time.sleep(0.25)
+        time.sleep(1)
+        report["status"] = page.inner_text("#status")
+        report["after"] = {"approx": json.loads(_attr(page, "data-approx") or "[]"), "caption": _caption(page),
+                           "section": _section(page), "drawn": int(page.get_attribute("body", "data-drawn") or -1),
+                           "boxes": page.locator("#approx input[type=checkbox]").evaluate_all(
+                               "(xs) => xs.map((x) => [x.dataset.approx, x.checked])")}
+        page.screenshot(path=str(out / "face_refused.png"))
+        return
+    _attr(page, "data-approx", json.dumps([first]))
+    time.sleep(1)
+    report["on"] = {"approx": json.loads(_attr(page, "data-approx") or "[]"), "caption": _caption(page),
+                    "section": _section(page), "views_asked": views_asked()[report["before"]["views_asked"]:],
+                    "drawn": int(page.get_attribute("body", "data-drawn") or -1),
+                    "side_labels_hidden": page.evaluate(
+                        "document.getElementById('side-right').hidden || document.getElementById('side-left').hidden"),
+                    "approx_text": page.inner_text("#approx")}
+    page.screenshot(path=str(out / "approximate.png"))
+    # the page in English: the captions are the glossary's
+    page.click("#lang")
+    report["on_en"] = {"caption": _caption(page), "section": _section(page)}
+    page.click("#lang")
+    # turned off again by hand: the caption goes, the section comes back (with no plane chosen)
+    page.locator(f'#approx input[data-approx="{first}"]').uncheck()
+    _attr(page, "data-approx", "[]")
+    report["off"] = {"approx": json.loads(_attr(page, "data-approx") or "[]"), "caption": _caption(page),
+                     "section": _section(page), "views_asked": len(views_asked())}
+    page.locator(f'#approx input[data-approx="{first}"]').check()
+    _attr(page, "data-approx", json.dumps([first]))
+    report["on_again"] = {"views_asked": len(views_asked())}        # the surface is asked for once
+    # one face scan alone, in its own frame
+    alone = next(v for v in report["alone_options"] if v)
+    before = len(views_asked())
+    page.select_option("#alone", alone)
+    _attr(page, "data-alone", alone)
+    _drawn(page, 1)
+    time.sleep(1)
+    report["alone"] = {"key": alone, "data_alone": _attr(page, "data-alone"), "caption": _caption(page),
+                       "drawn": int(page.get_attribute("body", "data-drawn") or -1),
+                       "sides": page.get_attribute("body", "data-sides"),
+                       "side_labels_hidden": page.evaluate(
+                           "document.getElementById('side-right').hidden && document.getElementById('side-left').hidden"),
+                       "section": _section(page), "approx": json.loads(_attr(page, "data-approx") or "[]"),
+                       "approx_text": page.inner_text("#approx"), "layers": page.inner_text("#layers"),
+                       "views_asked": views_asked()[before:],
+                       "canvas_hidden": page.evaluate("document.getElementById('canvas').hidden")}
+    page.screenshot(path=str(out / "alone.png"))
+    # back to the avatar: drawn anew, the approximate layer off again
+    page.select_option("#alone", "")
+    _attr(page, "data-alone", "")
+    report["back"] = {"drawn": _drawn(page, 2), "approx": json.loads(_attr(page, "data-approx") or "[]"),
+                      "caption": _caption(page), "section": _section(page),
+                      "boxes": page.locator("#approx input[type=checkbox]").evaluate_all(
+                          "(xs) => xs.map((x) => [x.dataset.approx, x.checked])"),
+                      "side_labels_hidden": page.evaluate(
+                          "document.getElementById('side-right').hidden || document.getElementById('side-left').hidden")}
+    page.screenshot(path=str(out / "back.png"))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("url")
@@ -77,6 +184,8 @@ def main(argv=None) -> int:
     ap.add_argument("--failed", action="store_true")
     ap.add_argument("--days", action="store_true")
     ap.add_argument("--stale", action="store_true")
+    ap.add_argument("--faces", action="store_true")
+    ap.add_argument("--face-refused", action="store_true")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -125,6 +234,11 @@ def main(argv=None) -> int:
             return 0
         report["drawn"] = _drawn(page, 1)
         time.sleep(1)
+        if a.faces or a.face_refused:
+            _faces(page, report, out, refused=a.face_refused)
+            browser.close()
+            print(json.dumps(report))
+            return 0
         if a.stale:
             item = page.locator('.item[data-item^="platform:decision_stale:"]').first
             report["stale_item"] = item.get_attribute("data-item")

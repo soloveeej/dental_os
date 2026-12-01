@@ -5,7 +5,10 @@ screen in the module's own words, the patient's right structures stand on the sc
 languages, the evidence comes before the answers, a decision reaches the journal - and one refused because another
 clinician changed the case first is given again after the page shows the case anew -, the module's report opens
 without a script; a surface the platform did not take is named on the screen and never drawn; on a case without 3D data
-the page shows the schema.
+the page shows the schema. Phase 4 (brief 5.3, 8; decisions Д-99, Д-102): a face scan with an approximate link is drawn
+only when the clinician turns its layer on - with «наближено — не для вимірів» and «масштаб не перевірено» on the
+screen and the section off -, any face scan can be looked at alone, in its own frame, where no side is marked; a
+surface the page cannot read leaves its layer off; a role that is shown no face is offered none.
 
 Skipped where no Python with Playwright or no Chrome is found (`VIEWER_BROWSER_PYTHON`, `VIEWER_CHROME`); the made
 scans of `DENTAL_CASE_PHASE2_CACHE` are reused when present (the demo case is made anew each time)."""
@@ -23,7 +26,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from dentalcase import capabilities, case, confirmations, review, roles, scene, serve, synthetic
+from dentalcase import capabilities, case, confirmations, manifest, review, roles, scene, serve, synthetic, views
 
 APP = Path(__file__).resolve().parents[1]
 REPO = APP.parents[1]
@@ -246,10 +249,10 @@ def test_a_surface_the_server_keeps_refusing_as_changed_is_shown_again_once_neve
     handler = served.server.httpd.RequestHandlerClass
     real = handler._view
 
-    def refusing(self, view_id, role, sha256):
+    def refusing(self, view_id, role, sha256, actor=None):
         if view_id == target["view_id"]:
             raise serve.Refusal(409, "case_changed")
-        return real(self, view_id, role, sha256)
+        return real(self, view_id, role, sha256, actor)
     monkeypatch.setattr(handler, "_view", refusing)
     try:
         report = _check(served.url, tmp_path / "shots", "--failed")
@@ -268,10 +271,10 @@ def test_a_late_answer_for_another_day_never_replaces_the_day_chosen(demo, tmp_p
     served = Served(demo, roles.Actor("clinician", "dr-demo"))
     real = scene.scene
 
-    def late(doc, day, params):
+    def late(doc, day, params, faces=True):
         if day is not None:
             time.sleep(3)
-        return real(doc, day, params)
+        return real(doc, day, params, faces)
     monkeypatch.setattr(serve.scene, "scene", late)
     try:
         report = _check(served.url, tmp_path / "shots", "--days")
@@ -347,3 +350,148 @@ def test_without_3d_data_the_page_shows_the_schema(tmp_path):
     assert _word("quality_headers_only") in report["caveats"] and _word("quality_own_rules") in report["caveats"]
     assert report["drawn"] == 0 and report["canvas_hidden"] is True and report["errors"] == [] and report["failed"] == []
     assert report["side_labels_hidden"] is True
+
+
+# ------------------------------------------------------------------------------------------------ phase 4: the face
+def _place_the_face(case_dir: Path, clinician: roles.Actor) -> dict:
+    """The clinician's answers that place the retractor scan (with the shipped parameters nothing of it is verified):
+    the right visit's upper jaw - one patient, the side agrees - and then the face's own pair with that scan; each
+    through the review layer, the case made again after each (as the server does)."""
+    doc = case.load(case_dir / "case.json")
+    retractor = next(x["study_key"] for x in doc["studies"] if x["face_scan_state"] == "retractor")
+
+    def wanted(i):
+        if i["what"] in ("pair_identity", "pair_side"):
+            return i["study_key"] == "scan-right" and i["detail"].startswith("upper")
+        return i["what"] in ("face_pair_identity", "face_pair_side") and i["study_key"] == retractor
+
+    for _ in range(8):
+        item = next((i for i in confirmations.items(doc) if i["decision"] and wanted(i)), None)
+        if item is None:
+            break
+        answer = "same_patient" if item["what"].endswith("identity") else "side_agrees"
+        review.decide(case_dir, doc, clinician, item["decision"]["kind"], item["decision"]["subject"], answer, None)
+        doc = manifest.refresh(case_dir)
+    return doc
+
+
+@pytest.fixture(scope="module")
+def placed(demo, tmp_path_factory) -> Path:
+    """The demo case with the retractor face scan placed by the clinician's answers."""
+    case_dir = tmp_path_factory.mktemp("placed") / "case"
+    shutil.copytree(demo, case_dir)
+    _place_the_face(case_dir, roles.Actor("clinician", "dr-demo"))
+    return case_dir
+
+
+def _face_view(doc: dict, key: str) -> dict:
+    return next(v for v in doc["views"] if v["structure"] == views.FACE_STRUCTURE and v["study_key"] == key)
+
+
+def test_an_approximate_face_layer_is_drawn_only_when_turned_on_and_a_scan_can_be_seen_alone(placed, tmp_path):
+    served = Served(placed, roles.Actor("clinician", "dr-demo"))
+    try:
+        doc = case.load(placed / "case.json")
+        sc = scene.scene(doc, None, served.server.params)
+        report = _check(served.url, tmp_path / "shots", "--faces")
+    finally:
+        served.close()
+    # with the shipped parameters and the clinician's answers: one face scan placed, approximately, its scale unverified
+    [p] = sc["placed"]
+    key = p["study_key"]
+    assert (p["level"], p["scale"], p["face_scan_state"]) == ("approximate", "unverified", "retractor")
+    cbct = {(x["view_id"], x["sha256"]) for layer in sc["layers"] for x in layer["surfaces"]}
+    assert report["drawn"] == len(cbct) > 0
+    # offered, and off: nothing of a face is asked for, no caption, the section as usual
+    assert report["approx_boxes"] == [[key, False]]
+    assert report["alone_options"] == [""] + [a["study_key"] for a in sc["alone"]] and len(sc["alone"]) == 3
+    before = report["before"]
+    assert before["approx"] == [] and before["caption"] == ""
+    assert before["section"] == {"disabled": False, "value": "off", "note": ""}
+    for word in ("level_approximate", "face_scale_unverified", "face_state_retractor",
+                 "approximate_not_for_measurement"):
+        assert _word(word) in report["approx_text"], word
+    assert key in before["not_drawn"] and _word("scene_shown_on_request") in before["not_drawn"]
+    assert report["section_chosen"]["value"] == "lr"
+    # turned on: its surface asked for once, by its view id and sha256; the caption on the screen; the section off
+    on = report["on"]
+    face = _face_view(doc, key)
+    assert [u.split("/api/views/", 1)[1] for u in on["views_asked"]] == [f"{face['view_id']}/{face['sha256']}"]
+    assert on["approx"] == [key]
+    assert on["caption"] == f"{_word('approximate_not_for_measurement')} · {_word('scale_unverified')}"
+    assert on["section"] == {"disabled": True, "value": "off", "note": _word("viewer_section_off_approximate")}
+    assert on["drawn"] == len(cbct) and on["side_labels_hidden"] is False     # the avatar stays, with its sides
+    assert report["on_en"]["caption"] == (f"{_word('approximate_not_for_measurement', 'en')} · "
+                                          f"{_word('scale_unverified', 'en')}")
+    assert report["on_en"]["section"]["note"] == _word("viewer_section_off_approximate", "en")
+    # turned off by hand: the caption goes and the section is offered again, with no plane chosen for the clinician
+    assert report["off"]["approx"] == [] and report["off"]["caption"] == ""
+    assert report["off"]["section"] == {"disabled": False, "value": "off", "note": ""}
+    assert report["on_again"]["views_asked"] == report["off"]["views_asked"]       # the surface was asked for once
+    # one face scan alone: its own frame, no side marked, no section, no approximate layer offered
+    alone = report["alone"]
+    lone = _face_view(doc, alone["key"])
+    assert alone["key"] == sc["alone"][0]["study_key"] and alone["data_alone"] == alone["key"]
+    assert [u.split("/api/views/", 1)[1] for u in alone["views_asked"]] == [f"{lone['view_id']}/{lone['sha256']}"]
+    assert alone["caption"] == f"{_word('viewer_alone_caption')} · {_word('scale_unverified')}"
+    assert alone["drawn"] == 1 and alone["canvas_hidden"] is False
+    assert alone["sides"] is None and alone["side_labels_hidden"] is True
+    assert alone["section"] == {"disabled": True, "value": "off", "note": _word("viewer_section_off_alone")}
+    assert alone["approx"] == [] and alone["approx_text"].strip() == _word("page_none")
+    assert _word("viewer_alone_caption") in alone["layers"]
+    # back to the avatar: drawn anew, the approximate layer off again (nothing of the choice is kept)
+    back = report["back"]
+    assert back["drawn"] == len(cbct) and back["approx"] == [] and back["caption"] == ""
+    assert back["boxes"] == [[key, False]] and back["side_labels_hidden"] is False
+    assert back["section"] == {"disabled": False, "value": "off", "note": ""}
+    # every request to the server it came from; nothing failed
+    assert {u.split("/")[2] for u in report["requests"]} == {f"127.0.0.1:{served.server.port}"}
+    assert report["errors"] == [] and report["failed"] == []
+
+
+def test_a_face_surface_the_page_cannot_read_leaves_its_layer_off_and_says_why(placed, tmp_path, monkeypatch):
+    """The page reads exactly dental-face's own surface file. Bytes that are not one (here: the server made to give
+    another file under the view's name - the platform itself checks the whole file before it names it a view) are
+    not drawn: the layer stays off, the page says why, the avatar stays as it was."""
+    served = Served(placed, roles.Actor("clinician", "dr-demo"))
+    handler = served.server.httpd.RequestHandlerClass
+    real = handler._view
+
+    def another_file(self, view_id, role, sha256, actor=None):
+        v, raw = real(self, view_id, role, sha256, actor)
+        if v["structure"] == views.FACE_STRUCTURE:
+            raw = raw[:-1]                                   # one byte short of what its header says
+        return v, raw
+    monkeypatch.setattr(handler, "_view", another_file)
+    try:
+        doc = case.load(placed / "case.json")
+        sc = scene.scene(doc, None, served.server.params)
+        report = _check(served.url, tmp_path / "shots", "--face-refused")
+    finally:
+        served.close()
+    key = sc["placed"][0]["study_key"]
+    assert _word("viewer_layer_failed") in report["status"] and _word("error_surface_not_read") in report["status"]
+    after = report["after"]
+    assert after["approx"] == [] and after["caption"] == "" and after["boxes"] == [[key, False]]
+    assert after["section"] == {"disabled": False, "value": "lr", "note": ""}        # as the clinician left it
+    assert after["drawn"] == report["drawn"] > 0
+    assert report["errors"] == [] and report["failed"] == []
+
+
+def test_a_role_that_is_shown_no_face_is_offered_none(placed, tmp_path):
+    """An auditor reads the case and its logs; a face - a biometric identifier - is shown to the clinician and the
+    assistant only (decision Д-102): the page offers no face scan, says why, and asks the server for none."""
+    served = Served(placed, roles.Actor("auditor", "aud-demo"))
+    try:
+        doc = case.load(placed / "case.json")
+        report = _check(served.url, tmp_path / "shots", "--faces")
+    finally:
+        served.close()
+    faces = {v["view_id"] for v in doc["views"] if v["structure"] == views.FACE_STRUCTURE}
+    assert len(faces) == 3
+    assert report["approx_boxes"] == [] and report["approx_text"].strip() == _word("page_none")
+    assert report["alone_options"] == [""] and report["alone_disabled"] is True
+    assert _word("scene_face_not_shown_to_this_role") in report["before"]["not_drawn"]
+    assert not [u for u in report["requests"] if "/api/views/" in u and u.split("/api/views/", 1)[1].split("/")[0]
+                in faces]
+    assert report["drawn"] > 0 and report["errors"] == [] and report["failed"] == []

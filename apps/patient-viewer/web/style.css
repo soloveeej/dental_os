@@ -35,6 +35,9 @@ select, input, textarea { font: inherit; }
 #schema svg { width: 70%; max-width: 520px; height: auto; }
 .schema-caption { margin-top: 10px; font-weight: 600; color: var(--warn); background: var(--warn-bg);
   padding: 4px 10px; border-radius: 4px; }
+.caption { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); font-weight: 700;
+  color: var(--warn); background: var(--warn-bg); border: 1px solid #f0d3a6; border-radius: 4px; padding: 4px 12px;
+  pointer-events: none; }
 .side-label { position: absolute; transform: translate(-50%, -50%); background: rgba(255, 255, 255, .85);
   border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-weight: 700; pointer-events: none; }
 .picked { position: absolute; left: 12px; bottom: 12px; background: #fff; border: 1px solid var(--line);

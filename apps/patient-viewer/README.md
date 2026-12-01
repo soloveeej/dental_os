@@ -1,7 +1,7 @@
 # apps/patient-viewer — the viewer of a dental_os case
 
-**Research use only — not for clinical decision-making.** Platform phase 3 (`packages/dental-case/docs/phase3.md`,
-decisions Д-46…Д-80). Commit prefix `viewer:`.
+**Research use only — not for clinical decision-making.** Platform phases 3 and 4
+(`packages/dental-case/docs/phase3.md`, `docs/phase4.md`; decisions Д-46…Д-86, Д-99…Д-103). Commit prefix `viewer:`.
 
 A static page - HTML, CSS, one JavaScript module and three.js - that `dentalcase serve` (in `packages/dental-case`)
 serves on 127.0.0.1. The page shows what the server gives and computes nothing a clinician reads as a measurement:
@@ -12,6 +12,14 @@ serves on 127.0.0.1. The page shows what the server gives and computes nothing a
   the patient's right on the screen's left, marked; transparency per layer, one section plane; every other study
   listed as not drawn, with its link's level and reasons; without them, a schema labelled «схема, не модель
   пацієнта» (brief 5.7);
+- the face scans (phase 4; brief 5.3, 8): one whose link is approximate is drawn only when the clinician turns its
+  layer on - semi-transparent, with «наближено — не для вимірів» on the screen and the section off while it is on,
+  off again with every new drawing, nothing of the choice kept; any face scan can be looked at alone, in its own
+  frame («власна система скану — не суміщено»: no side marked, no section); «масштаб не перевірено» or «масштаб не
+  збігається із зубами» stands on the screen with either while it is so. The page reads exactly the surface file
+  dental-face writes and no other format; a file it cannot read is not drawn, and the page says why. A face is
+  shown to the clinician and the assistant only: for another role the server gives no face surface and the page
+  offers none (decision Д-102);
 - the modules' caveats in their own words on the screen with their data: dental-ct's report banners, disclaimers and
   warnings, «Не оцінено», «Обмежено» and «Вимкнені перевірки», every module's words about its result, how it checked
   its input's quality, every result's review status, validation state and mode as its file says it (a mode
@@ -62,6 +70,7 @@ from data, the pinned bundle, every word in the glossary). `test_in_browser.py` 
 demo case (the scene, the caveats, the sides on the screen, both languages, a decision another clinician's overtook
 and the answer given again, the report), on copies of it (a surface the builder did not take; a surface changed on
 disk; one the server keeps refusing as changed: no partial scene, no loop; a late answer for another day; a stop
-gone stale) and on a case without 3D data; it is skipped where no Python with Playwright is found
+gone stale; the face scan placed by the clinician's answers: its approximate layer off, on and off again, a scan
+alone, a surface the page cannot read, a role that is shown no face) and on a case without 3D data; it is skipped where no Python with Playwright is found
 (`VIEWER_BROWSER_PYTHON`) or no Chrome (`VIEWER_CHROME`; default `/usr/bin/google-chrome`, else Playwright's own).
 `DENTAL_CASE_PHASE2_CACHE` lends it the made scans of dental-case's tests.

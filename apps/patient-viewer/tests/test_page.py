@@ -8,7 +8,7 @@ import json
 import re
 from pathlib import Path
 
-from dentalcase import capabilities, confirmations, review, scene, vocab
+from dentalcase import capabilities, confirmations, review, scene, views, vocab
 
 APP = Path(__file__).resolve().parents[1]
 WEB = APP / "web"
@@ -86,8 +86,9 @@ def test_every_word_of_the_page_is_in_the_glossary():
     literal = set(re.findall(r'\bt\("([a-z0-9_]+)"\)', JS)) | set(re.findall(r'\["(?:h|tab|report)-[a-z-]+", "([a-z0-9_]+)"\]', JS))
     assert literal and sorted(x for x in literal if x not in terms) == []
     families = {
-        "layer_": scene.LAYERS,
-        "structure_": ("maxilla", "mandible", "sinus_left", "sinus_right", "pharynx", "crown", "bridge", "implant"),
+        "layer_": scene.LAYERS + ("face",),
+        "structure_": ("maxilla", "mandible", "sinus_left", "sinus_right", "pharynx", "crown", "bridge", "implant",
+                       views.FACE_STRUCTURE),
         "queue_": confirmations.WHAT + confirmations.INSTALLATION_WHAT,
         "tool_": tuple(sorted({text for kind, text in confirmations.MODULE_TOOLS.values() if kind == "none"}
                               | {"user_decision"})),
@@ -97,11 +98,26 @@ def test_every_word_of_the_page_is_in_the_glossary():
         "decision_state_": vocab.DECISION_STATES,
         "mark_": ("canal_on_slices_only", "tmj") + vocab.REGISTRATION_MARKS,
         "scene_": ("not_the_layer_of_the_day", "no_dated_study_on_or_before_the_day", "studies_on_the_same_day",
-                   "no_cbct_layer", "no_analysis_to_draw", "no_surface_written"),
+                   "no_cbct_layer", "no_analysis_to_draw", "no_surface_written", "shown_on_request",
+                   "face_not_shown_to_this_role"),
         "view_": vocab.VIEW_ROLES, "view_problem_": vocab.VIEW_PROBLEMS, "quality_": vocab.QUALITY_CHECKS,
+        # phase 4: a face scan's state, scale and pairs; the checks of its registrations among the others
+        "face_state_": vocab.FACE_SCAN_STATES, "face_scale_": vocab.FACE_SCALE_STATES,
+        "face_pair_": vocab.FACE_PAIR_KINDS, "check_": vocab.REGISTRATION_CHECKS,
+        "link_reason_": vocab.LINK_REASONS, "level_": vocab.LEVELS,
     }
     missing = [p + v for p, values in families.items() for v in values if p + v not in terms]
     assert missing == []
+
+
+def test_every_code_the_scene_gives_for_a_study_not_drawn_has_its_words():
+    """The codes `scene.scene` writes for a study it does not draw are list literals of its source: each one is a word
+    of the page (`scene_<code>`). The day's own codes come from `registration.layers_on` and are held above."""
+    src = Path(scene.__file__).read_text(encoding="utf-8")
+    codes = set(re.findall(r'(?<![A-Za-z0-9_\])])\["([a-z_]+)"\]', src))          # a list of one code, not a subscript
+    assert codes == {"shown_on_request", "face_not_shown_to_this_role", "not_the_layer_of_the_day",
+                     "no_surface_written", "no_analysis_to_draw", "no_cbct_layer"}
+    assert sorted(c for c in codes if f"scene_{c}" not in _terms()) == []
 
 
 def test_every_refusal_the_page_may_show_has_its_words():
@@ -113,7 +129,10 @@ def test_every_refusal_the_page_may_show_has_its_words():
     codes |= set(re.findall(r'return "(note_[a-z_]+)"', review_src))           # a note refused, by its code
     assert {"note_not_text", "journal_not_intact", "request_timeout", "token", "server_error"} <= codes
     assert len(codes) > 20
-    assert sorted(c for c in codes if f"error_{c}" not in _terms()) == []
+    # and the page's own refusals: a surface it could not read
+    own = set(re.findall(r'new Error\("([a-z_]+)"\)', JS))
+    assert own == {"surface_not_read"}
+    assert sorted(c for c in codes | own if f"error_{c}" not in _terms()) == []
 
 
 def test_the_answers_the_page_offers_are_the_review_layers():
@@ -123,7 +142,44 @@ def test_the_answers_the_page_offers_are_the_review_layers():
     assert offered["pair_cause"] == list(review.CAUSES)
     assert offered["pair_side"] == [a for a in review.KINDS["pair_side"] if a != "revoked"]
     assert offered["result_use"] == ["not_used"]
+    # a face scan's pair is asked by the same three kinds of decision, with the same answers (phase 4)
+    face = dict(re.findall(r"^\s+(face_pair_identity|face_pair_cause|face_pair_side): \[([^\]]*)\]", JS, re.M))
+    assert {k: re.findall(r'"([a-z_]+)"', v) for k, v in face.items()} == {
+        "face_pair_identity": offered["pair_identity"], "face_pair_cause": offered["pair_cause"],
+        "face_pair_side": offered["pair_side"]}
+    assert {"face_pair_identity", "face_pair_cause", "face_pair_side"} <= set(confirmations.PLATFORM_WHAT)
     assert re.search(r'CONFIRMING = \["same_patient", "side_agrees"\]', JS) and review.CONFIRMING == (
         "same_patient", "side_agrees")
     stops = re.search(r"^const STOPS = \[([^\]]*)\]", JS, re.M)
     assert stops and tuple(re.findall(r'"([a-z_]+)"', stops.group(1))) == review.STOPS
+
+
+def test_the_page_reads_exactly_dental_faces_surface_and_no_other_format():
+    """The header the page takes of a face scan's surface is the one the platform takes (`views.FACE_HEADER`), which
+    the repository's test holds to dental-face's own writer: no other PLY, no OBJ, no STL is parsed as a face."""
+    m = re.search(r'const FACE_HEADER = new RegExp\(((?:\s*\+?\s*"[^"\n]*")+)\);', JS)
+    assert m
+    parts = re.findall(r'"([^"\n]*)"', m.group(1))
+    js_pattern = "".join(parts).replace("\\\\", "\\")          # the JS string literal's escapes undone
+    assert js_pattern == "^" + views.FACE_HEADER.pattern.decode("ascii")
+    # every byte is checked as the platform checks it: the size, each face a triangle, each index in range, finite
+    for needed in ("buf.byteLength !== start + 24 * n + 13 * k", "data.getUint8(at) !== 3", "v < 0 || v >= n",
+                   "Number.isFinite(positions[i])"):
+        assert needed in JS, needed
+
+
+def test_an_approximate_layer_is_off_by_default_half_transparent_and_without_a_section():
+    """Brief 5.3: an approximate layer is drawn only when turned on, semi-transparent, with its caption, and the
+    section is off while it is on; nothing of the choice is kept (the page stores nothing: its own test). What the
+    code says of it; the browser test shows it."""
+    assert re.search(r"const APPROXIMATE_OPACITY = 0\.[1-9][0-9]*;", JS)
+    opacity = float(re.search(r"const APPROXIMATE_OPACITY = (0\.[0-9]+);", JS).group(1))
+    assert 0 < opacity < 1
+    assert "faceMesh(buf, p.matrix, APPROXIMATE_OPACITY)" in JS
+    assert "view.approx = {};" in JS                       # every new drawing starts with them off
+    blocked = re.search(r"const blocked = ([^;]+);", JS).group(1)
+    assert "state.alone" in blocked and "approximateOn().length > 0" in blocked
+    assert 'if (blocked) select.value = "off";' in JS and "select.disabled = blocked;" in JS
+    # the captions are the glossary's approved words
+    for term in ("approximate_not_for_measurement", "scale_unverified", "viewer_alone_caption"):
+        assert f't("{term}")' in JS and term in _terms()

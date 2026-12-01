@@ -29,10 +29,15 @@
     <select id="lens" disabled></select>
     <h2 id="h-layers"></h2>
     <div id="layers"></div>
+    <h2 id="h-approx"></h2>
+    <div id="approx"></div>
+    <h2 id="h-alone"></h2>
+    <select id="alone"></select>
     <h2 id="h-section"></h2>
     <div id="section">
       <select id="section-axis"></select>
       <input id="section-pos" type="range" min="0" max="1000" value="500" disabled>
+      <div id="section-note" class="muted" hidden></div>
     </div>
     <h2 id="h-marks"></h2>
     <ul id="marks" class="list"></ul>
@@ -43,6 +48,7 @@
     <div id="stage">
       <canvas id="canvas"></canvas>
       <div id="schema" hidden></div>
+      <div id="caption" class="caption" role="status" hidden></div>
       <div id="side-right" class="side-label" hidden></div>
       <div id="side-left" class="side-label" hidden></div>
       <div id="picked" class="picked" hidden></div>

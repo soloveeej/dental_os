@@ -1,13 +1,13 @@
 {
  "bundle": "three-subset.min.js",
- "bundle_sha256": "3e2cbb75f398224de8a44cca1df58a367b33350b63859e6bfa626deafcbcc8b6",
- "bundle_bytes": 567350,
+ "bundle_sha256": "105d37e865393dac58e2a0aaacccfda562ec694ddb7b3db7c0d3aead817e3eb5",
+ "bundle_bytes": 567393,
  "licence": {
   "file": "THREE-LICENSE.txt",
   "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
   "spdx": "MIT"
  },
- "entry_sha256": "ee045d585368d64fef85bf50efd032f5a20430bea019823cfe2d9f8e721051da",
+ "entry_sha256": "5ceae2840d2993ecbc088e27af7dfb1eddb3756b90af4f856541ae38ea165c1a",
  "lock_sha256": "647539079b6f346f6da65ec248f2f4f7a6ffb270750753ed08be67b13113a01d",
  "esbuild_args": [
   "--bundle",

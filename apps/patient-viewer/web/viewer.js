@@ -2,10 +2,14 @@
 // gives and computes nothing a clinician reads as a measurement: the 3D scene draws exactly the surfaces the server's
 // scene lists; every word comes from the platform's glossary; every value of the case is put on the page as text
 // (textContent), never as markup. No network but the server it came from.
+// Phase 4 (decision Д-99; brief 5.3, 8): a face scan the avatar places is drawn with the similarity the server gives;
+// one whose link is approximate only when the clinician turns it on - semi-transparent, with «наближено — не для
+// вимірів» on the screen and the section off while it is on, and nothing of the choice kept; any face scan can be
+// looked at alone, in its own frame, where no side is marked.
 import {
-  AmbientLight, Box3, Color, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshStandardMaterial,
-  OrbitControls, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, STLLoader, Scene, Vector2, Vector3,
-  WebGLRenderer,
+  AmbientLight, Box3, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight,
+  Mesh, MeshStandardMaterial, OrbitControls, PerspectiveCamera, Plane, Raycaster, SRGBColorSpace, STLLoader, Scene,
+  Vector2, Vector3, WebGLRenderer,
 } from "./vendor/three-subset.min.js";
 
 // Glossary ids built from a prefix and a value (the viewer's test holds every family to the glossary):
@@ -13,19 +17,25 @@ import {
 // answer_<answer>, decision_<kind>, decision_state_<state>, review_<display status>, validation_<state>,
 // rejection_<code>, level_<level>, link_reason_<reason>, identity_<state>, side_<state>, link_side_<state>,
 // mark_<mark>, check_<check>, check_state_<state>, tooth_state_<state>, topic_<topic>, withholds_<what>,
-// scene_<code>, error_<code>, view_<role>, view_problem_<problem>, quality_<how the module checked its input>.
+// scene_<code>, error_<code>, view_<role>, view_problem_<problem>, quality_<how the module checked its input>,
+// face_state_<state>, face_scale_<state>, face_pair_<kind>.
 const LAYER_STYLE = {
   teeth: { color: 0xf1ead8, opacity: 1.0, metalness: 0.0, roughness: 0.55 },
   bone: { color: 0xd8d2c4, opacity: 0.5, metalness: 0.0, roughness: 0.8 },
   sinuses: { color: 0x7fa7d6, opacity: 0.45, metalness: 0.0, roughness: 0.7 },
   airway: { color: 0x8fd3d0, opacity: 0.35, metalness: 0.0, roughness: 0.7 },
   restorations: { color: 0xc9b26b, opacity: 1.0, metalness: 0.4, roughness: 0.4 },
+  face: { color: 0xd9c7b8, opacity: 0.55, metalness: 0.0, roughness: 0.9 },
 };
+const APPROXIMATE_OPACITY = 0.4;          // an approximate layer is always semi-transparent (brief 5.3): no control
 const ANSWERS = {
   pair_identity: ["same_patient", "another_patient", "mirrored_file", "anatomy_changed"],
   pair_cause: ["another_patient", "mirrored_file", "anatomy_changed"],
   pair_side: ["side_agrees", "side_disagrees"],
   result_use: ["not_used"],
+  face_pair_identity: ["same_patient", "another_patient", "mirrored_file", "anatomy_changed"],
+  face_pair_cause: ["another_patient", "mirrored_file", "anatomy_changed"],
+  face_pair_side: ["side_agrees", "side_disagrees"],
 };
 // a refusal that means the case changed since the page showed it: the page shows the case again, once per refusal
 // (a file changed on disk, `view_changed`, is not one: showing the case again would refuse the same way)
@@ -36,7 +46,7 @@ const NOTE_MAX = 200;
 
 const state = {
   token: null, lang: "uk", terms: {}, session: null, doc: null, queue: null, scene: null, day: "", tab: "queue",
-  open: {}, reloading: false, reloads: 0, sceneAsked: 0,
+  open: {}, reloading: false, reloads: 0, sceneAsked: 0, alone: "",
 };
 const $ = (id) => document.getElementById(id);
 
@@ -103,6 +113,7 @@ async function boot() {
       if (RELOAD_ON.includes(e.code)) await reload(errorText(e));
     }
   });
+  $("alone").addEventListener("change", () => showAlone($("alone").value));
   $("report-close").addEventListener("click", () => { $("report-frame").src = "about:blank"; $("report-dialog").close(); });
   for (const b of document.querySelectorAll("#tabs button")) {
     b.addEventListener("click", () => { state.tab = b.dataset.tab; renderTabs(); });
@@ -178,6 +189,7 @@ function renderAll() {
   }
   $("reload").textContent = t("viewer_reload");
   for (const [id, term] of [["h-date", "viewer_date"], ["h-lens", "viewer_lens"], ["h-layers", "viewer_layers_3d"],
+    ["h-approx", "viewer_approximate_layers"], ["h-alone", "viewer_alone"],
     ["h-section", "viewer_section"], ["h-marks", "viewer_marks"], ["h-not-drawn", "viewer_not_drawn"],
     ["h-caveats", "viewer_caveats"], ["tab-results", "viewer_results"], ["tab-decisions", "viewer_decisions"],
     ["report-close", "viewer_close"]]) {
@@ -192,7 +204,7 @@ function renderAll() {
   axis.replaceChildren(...["off", "lr", "ap", "si"].map((a) => el("option", { value: a,
     text: t(a === "off" ? "viewer_section_off" : "viewer_axis_" + a) })));
   axis.value = current;
-  if (state.scene) { renderLeft(); renderCaveats(); renderSchema(); }
+  if (state.scene) { renderLeft(); renderCaveats(); renderSchema(); applySection(); applyCaption(); }
   renderTabs();
 }
 
@@ -206,11 +218,22 @@ function renderDays() {
   sel.value = state.day;
 }
 
+// A face scan's words: its study, its state and its scale (brief 8: «масштаб не перевірено» unless a reference
+// confirms millimetres).
+function faceWords(p) {
+  return [el("span", { text: `${t("layer_face")} · ${p.study_key}` }), " ", tag(t("face_state_" + p.face_scan_state)),
+    tag(t("face_scale_" + p.scale), p.scale === "verified" ? "ok" : "warn")];
+}
+
 function renderLeft() {
   const sc = state.scene;
   const layers = $("layers");
   layers.replaceChildren();
-  if (sc.state === "patient_frame" && !view.failed) {
+  renderApproximate();
+  renderAlone();
+  if (state.alone) {
+    layers.append(el("div", { class: "muted", text: t("viewer_alone_caption") }));
+  } else if (sc.state === "patient_frame" && !view.failed) {
     if (!sc.numbers_shown) layers.append(el("div", { class: "tag warn", text: t("numbers_withheld") }));
     if (sc.days_from_anchor === null) layers.append(el("div", { class: "muted", text: t("page_undated") }));
     else if (sc.age_days !== null) layers.append(el("div", { class: "muted", text: `${t("page_layer_age")}: ${sc.age_days}` }));
@@ -224,6 +247,13 @@ function renderLeft() {
       layers.append(el("div", { class: "layer" }, box,
         el("span", { text: `${t("layer_" + layer.layer)} (${layer.surfaces.length})` }), range));
     }
+    // a face scan whose link is geometric is a layer as the others, with its bounds' mark (brief 5.5)
+    for (const p of sc.placed.filter((x) => x.level === "geometric")) {
+      const st = layerState("face");
+      const box = el("input", { type: "checkbox", checked: st.visible, "aria-label": t("layer_face") });
+      box.addEventListener("change", () => setLayer("face", box.checked, st.opacity));
+      layers.append(el("div", {}, box, " ", faceWords(p), tag(t("limits_not_validated"), "warn")));
+    }
   } else {
     layers.append(el("div", { class: "muted", text: t("viewer_schema") }));
   }
@@ -236,6 +266,36 @@ function renderLeft() {
     n.links.map((x) => el("div", {}, tag(t("level_" + x.level), x.level === "semantic" ? "" : "warn"),
       x.reasons.map((r) => tag(t("link_reason_" + r))))))));
   if (!sc.not_drawn.length) nd.append(el("li", { class: "muted", text: t("page_none") }));
+}
+
+// The approximate layers (brief 5.3): each is off until the clinician turns it on, and off again with every new
+// drawing; nothing of the choice is kept.
+function renderApproximate() {
+  const box = $("approx");
+  const sc = state.scene;
+  const offered = !state.alone && !view.failed && sc.state === "patient_frame"
+    ? sc.placed.filter((p) => p.level !== "geometric") : [];
+  box.replaceChildren();
+  if (!offered.length) { box.append(el("div", { class: "muted", text: t("page_none") })); return; }
+  for (const p of offered) {
+    const check = el("input", { type: "checkbox", checked: Boolean(view.approx[p.study_key]),
+      "aria-label": `${t("layer_face")} ${p.study_key}`, "data-approx": p.study_key });
+    check.addEventListener("change", () => toggleApproximate(p, check.checked));
+    box.append(el("div", {}, check, " ", faceWords(p), tag(t("level_" + p.level), "warn"),
+      tag(t("approximate_not_for_measurement"), "warn")));
+  }
+}
+
+function renderAlone() {
+  const sel = $("alone");
+  const opts = [el("option", { value: "", text: t("viewer_alone_off") })];
+  for (const a of state.scene.alone) {
+    opts.push(el("option", { value: a.study_key, text: `${a.study_key} · ${t("face_state_" + a.face_scan_state)}` }));
+  }
+  sel.replaceChildren(...opts);
+  if (state.alone && !state.scene.alone.some((a) => a.study_key === state.alone)) state.alone = "";
+  sel.value = state.alone;
+  sel.disabled = state.scene.alone.length === 0;
 }
 
 function resultTags(r) {
@@ -253,6 +313,12 @@ function resultTags(r) {
     // how the module checked its input's quality (brief 4.2, Д-64): never «в нормі»
     if (r.quality_check && r.quality_check !== "not_applicable") {
       out.push(tag(t("quality_" + r.quality_check), r.quality_check === "own_rules" ? "" : "warn"));
+    }
+    // a face scan's state as its result says it, and its scale as the platform holds it (brief 8)
+    if (r.kind === "face_scan" && r.observations) {
+      out.push(tag(t("face_state_" + r.observations.face_state)));
+      const frame = state.doc.frames.find((f) => f.frame_id === `face:${r.study_key}`);
+      if (frame && frame.scale) out.push(tag(t("face_scale_" + frame.scale), frame.scale === "verified" ? "ok" : "warn"));
     }
   }
   return out;
@@ -391,12 +457,22 @@ async function openEvidence(box, kind, subject, what, answers) {
     holder.append(el("div", {}, el("strong", { text: `${r.result_id} · ${r.module} · ${r.study_key}` }), " ",
       resultTags(r), reportButtons(r.result_id)));
   }
+  // a face scan's pair: each surface can be looked at before deciding, alone, in its own frame
+  for (const id of ev.surfaces || []) {
+    const a = state.scene.alone.find((x) => x.view_id === id);
+    if (a) {
+      holder.append(el("div", {}, el("button", { type: "button", text: `${t("viewer_show_alone")}: ${a.study_key}`,
+        onclick: () => showAlone(a.study_key) })));
+    }
+  }
   for (const g of ev.registrations) holder.append(registrationEvidence(g));
   holder.append(el("h3", { text: t("viewer_platform_outcome") }));
   for (const g of ev.registrations) holder.append(registrationOutcome(g));
   for (const x of ev.links) {
-    holder.append(el("div", {}, tag(t("level_" + x.level)), x.reasons.map((r) => tag(t("link_reason_" + r), "warn")),
-      "identity" in x ? tag(t("identity_" + x.identity)) : null, tag(t("link_side_" + x.side))));
+    holder.append(el("div", {}, code(x.link_id), " ", tag(t("level_" + x.level)),
+      x.reasons.map((r) => tag(t("link_reason_" + r), "warn")),
+      "identity" in x ? tag(t("identity_" + x.identity)) : null, tag(t("link_side_" + x.side)),
+      "scale" in x ? tag(t("face_scale_" + x.scale), x.scale === "verified" ? "ok" : "warn") : null));
   }
   for (const c of ev.contradictions) {
     holder.append(el("div", {}, tag(t("topic_" + c.topic), "stop"), tag(t("withholds_" + c.withholds)),
@@ -410,8 +486,11 @@ async function openEvidence(box, kind, subject, what, answers) {
 // What a registration rests on - dental-ct's own values of the fusion (as its codes: the crown fit, the handedness,
 // the teeth it paired; a list of tooth numbers only where the numbers are not withheld) and its numbers of each tooth.
 // The platform's own reading of them is its outcome, below.
+const registrationId = (g) => g.registration_id || g.face_registration_id;
+
 function registrationEvidence(g) {
-  const out = el("div", {}, el("strong", { text: g.registration_id }));
+  const out = el("div", {}, el("strong", { text: registrationId(g) }),
+    g.kind ? [" ", tag(t("face_pair_" + g.kind))] : null);
   const withheld = Boolean(g.numbers_withheld && g.numbers_withheld.length);
   const values = [];
   const holdsNumber = (x) => typeof x === "number" || (Array.isArray(x) && x.some(holdsNumber))
@@ -426,6 +505,9 @@ function registrationEvidence(g) {
       values.push(`${k}=${v.length ? v.map(text).join(",") : "—"}`);
     } else if (v === null || typeof v !== "object") {
       values.push(`${k}=${v}`);
+    } else if (g.face_registration_id) {
+      // dental-face's own numbers of a fit, its start, its region and its mirror verdict: one level down
+      for (const [a, b] of Object.entries(v)) values.push(`${k}.${a}=${b}`);
     }
   }
   out.append(el("div", {}, `${t("viewer_codes")}: `, el("span", { class: "codes" }, values.map((x) => code(x + " ")))));
@@ -448,7 +530,7 @@ function registrationEvidence(g) {
 // The platform's outcome of a registration: its level, identity, side and marks; each check with its state and what it
 // found (its codes); its teeth's states (counted where the numbers are withheld).
 function registrationOutcome(g) {
-  const out = el("div", {}, el("strong", { text: `${g.registration_id} · ${t("level_" + g.level)}` }), " ",
+  const out = el("div", {}, el("strong", { text: `${registrationId(g)} · ${t("level_" + g.level)}` }), " ",
     tag(t("identity_" + g.identity)), tag(t("side_" + g.side)), g.marks.map((m) => tag(t("mark_" + m), "warn")));
   const table = el("table", { class: "small" }, el("tr", {}, el("th", { text: t("page_col_what") }),
     el("th", { text: t("page_col_state") }), el("th", { text: t("page_col_detail") })));
@@ -458,6 +540,7 @@ function registrationOutcome(g) {
       el("td", {}, c.codes.map((x) => code(x + " ")))));
   }
   out.append(table);
+  if (g.level === "approximate") out.append(el("div", {}, tag(t("approximate_not_for_measurement"), "warn")));
   const counts = {};
   if (g.teeth_counts) Object.assign(counts, g.teeth_counts);
   else for (const x of g.teeth || []) counts[x.state] = (counts[x.state] || 0) + 1;
@@ -518,6 +601,7 @@ function subjectText(d) {
     const r = state.doc.module_results.find((x) => x.sha256 === d.subject.result_sha256);
     return r ? `${r.result_id} · ${r.study_key}` : d.subject.result_sha256.slice(0, 12);
   }
+  if ("face_study" in d.subject) return `${d.subject.face_study} · ${d.subject.with_study}`;
   return `${d.subject.scan_study} · ${d.subject.jaw} · ${d.subject.cbct_study}`;
 }
 
@@ -553,7 +637,65 @@ async function openReport(view) {
 
 // ------------------------------------------------------------------------------------------------ the 3D view
 const view = { renderer: null, scene: null, camera: null, controls: null, groups: {}, materials: {}, meshes: [],
-  box: null, plane: new Plane(new Vector3(-1, 0, 0), 0), drawn: null, failed: false, gen: 0, layers: {} };
+  box: null, plane: new Plane(new Vector3(-1, 0, 0), 0), drawn: null, failed: false, gen: 0, layers: {},
+  faces: {}, approx: {}, aloneMesh: null };
+
+// The surface dental-face writes of a face scan: exactly its header, the vertices as doubles, the triangles as 32-bit
+// indices, exactly the size the header says. Anything else is not drawn (the platform read the whole file before it
+// named it a view; the page reads no other format).
+const FACE_HEADER = new RegExp("^ply\\nformat binary_little_endian 1\\.0\\nelement vertex ([1-9][0-9]{0,9})\\n"
+  + "property double x\\nproperty double y\\nproperty double z\\n"
+  + "element face ([1-9][0-9]{0,9})\\nproperty list uchar int vertex_indices\\nend_header\\n");
+
+function faceGeometry(buf) {
+  const refuse = () => Object.assign(new Error("surface_not_read"), { code: "surface_not_read" });
+  if (!(buf instanceof ArrayBuffer)) throw refuse();
+  let head = "";
+  for (const b of new Uint8Array(buf, 0, Math.min(buf.byteLength, 512))) head += String.fromCharCode(b);
+  const m = FACE_HEADER.exec(head);
+  if (!m) throw refuse();
+  const n = Number(m[1]);
+  const k = Number(m[2]);
+  const start = m[0].length;
+  if (buf.byteLength !== start + 24 * n + 13 * k) throw refuse();
+  const data = new DataView(buf);
+  const positions = new Float32Array(3 * n);
+  for (let i = 0; i < 3 * n; i += 1) {
+    positions[i] = data.getFloat64(start + 8 * i, true);
+    if (!Number.isFinite(positions[i])) throw refuse();
+  }
+  const index = new Uint32Array(3 * k);
+  let at = start + 24 * n;
+  for (let j = 0; j < k; j += 1) {
+    if (data.getUint8(at) !== 3) throw refuse();
+    at += 1;
+    for (let c = 0; c < 3; c += 1) {
+      const v = data.getInt32(at, true);
+      if (v < 0 || v >= n) throw refuse();
+      index[3 * j + c] = v;
+      at += 4;
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(positions, 3));
+  geometry.setIndex(new BufferAttribute(index, 1));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// A face scan's mesh: in place by the similarity the server composed (row-major, the scale in it), or alone in its
+// own frame (no matrix).
+function faceMesh(buf, matrix, opacity) {
+  const style = LAYER_STYLE.face;
+  const material = new MeshStandardMaterial({ color: style.color, metalness: style.metalness, roughness: style.roughness,
+    side: DoubleSide, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+  const mesh = new Mesh(faceGeometry(buf), material);
+  if (matrix) {
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.set(...matrix.flat());
+  }
+  return mesh;
+}
 
 function initThree() {
   const canvas = $("canvas");
@@ -604,8 +746,17 @@ function initThree() {
 function clearScene() {
   for (const g of Object.values(view.groups)) view.scene.remove(g);
   for (const m of view.meshes) m.geometry.dispose();
+  for (const m of [...Object.values(view.faces), view.aloneMesh]) {
+    if (!m) continue;
+    view.scene.remove(m);
+    m.geometry.dispose();
+    m.material.dispose();
+  }
   view.groups = {};
   view.meshes = [];
+  view.faces = {};
+  view.approx = {};                   // every new drawing starts with the approximate layers off
+  view.aloneMesh = null;
   view.box = null;
 }
 
@@ -615,21 +766,30 @@ function clearScene() {
 async function drawScene() {
   const sc = state.scene;
   if (!view.renderer) initThree();
-  const key = JSON.stringify([sc.result_id, sc.layers.map((l) => l.surfaces.map((s) => [s.view_id, s.sha256]))]);
-  if (view.drawn === key && !view.failed) { renderSchema(); renderLeft(); return true; }
+  // a scan shown alone that the case shown now no longer offers (another day's answer, the case made again): back
+  // to the avatar
+  if (state.alone && !sc.alone.some((a) => a.study_key === state.alone)) state.alone = "";
+  if (state.alone) return drawAlone();
+  const key = JSON.stringify([sc.result_id, sc.layers.map((l) => l.surfaces.map((s) => [s.view_id, s.sha256])),
+    sc.placed.map((p) => [p.view_id, p.sha256, p.level, p.matrix])]);
+  if (view.drawn === key && !view.failed) { renderSchema(); renderLeft(); applyCaption(); return true; }
   const gen = ++view.gen;
   clearScene();
   view.drawn = null;
   view.failed = false;
   renderSchema();
   renderLeft();
+  applyCaption();
   document.body.dataset.drawn = "0";
   delete document.body.dataset.sides;
   if (sc.state !== "patient_frame") { view.drawn = key; return true; }
   const loader = new STLLoader();
+  const geometric = sc.placed.filter((p) => p.level === "geometric");
   try {
-    const fetched = await Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>
-      api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf })))));
+    const [fetched, faces] = await Promise.all([
+      Promise.all(sc.layers.flatMap((layer) => layer.surfaces.map((s) =>
+        api(`/api/views/${s.view_id}/${s.sha256}`).then((buf) => ({ layer: layer.layer, s, buf }))))),
+      Promise.all(geometric.map((p) => api(`/api/views/${p.view_id}/${p.sha256}`).then((buf) => ({ p, buf }))))]);
     if (gen !== view.gen) return false;
     for (const layer of sc.layers) {
       const group = new Group();
@@ -646,6 +806,12 @@ async function drawScene() {
       view.groups[layer].add(mesh);
       view.meshes.push(mesh);
     }
+    for (const { p, buf } of faces) {          // a face scan with a geometric link: a layer as the others
+      const mesh = faceMesh(buf, p.matrix, layerState("face").opacity);
+      mesh.visible = layerState("face").visible;
+      view.faces[p.study_key] = mesh;
+      view.scene.add(mesh);
+    }
   } catch (e) {
     if (gen !== view.gen) return false;
     clearScene();
@@ -659,10 +825,108 @@ async function drawScene() {
   view.scene.updateMatrixWorld(true);      // the box and the sides measured as the scene is drawn, groups and all
   view.box = new Box3();
   for (const m of view.meshes) view.box.expandByObject(m);
+  for (const m of Object.values(view.faces)) view.box.expandByObject(m);    // a face drawn in place is a layer too
   fitCamera();
   applySection();
+  applyCaption();
   document.body.dataset.drawn = String(view.meshes.length);       // the browser test reads it
   document.body.dataset.sides = JSON.stringify(sidesOnScreen());   // and where each side's structures stand
+  return true;
+}
+
+// An approximate layer turned on or off (brief 5.3): its surface is fetched when first turned on; while any is on,
+// the caption stands on the screen and the section is off. A surface not received leaves the layer off, with why.
+async function toggleApproximate(p, on) {
+  const gen = view.gen;
+  view.approx[p.study_key] = on;
+  if (on && !view.faces[p.study_key]) {
+    try {
+      const buf = await api(`/api/views/${p.view_id}/${p.sha256}`);
+      if (gen !== view.gen) return;
+      const mesh = faceMesh(buf, p.matrix, APPROXIMATE_OPACITY);
+      view.faces[p.study_key] = mesh;
+      view.scene.add(mesh);
+    } catch (e) {
+      if (gen !== view.gen) return;
+      view.approx[p.study_key] = false;
+      setStatus(`${t("viewer_layer_failed")}: ${errorText(e)}`, true);
+      if (RELOAD_ON.includes(e.code)) { await reload(errorText(e)); return; }
+    }
+  }
+  if (view.faces[p.study_key]) view.faces[p.study_key].visible = Boolean(view.approx[p.study_key]);
+  applySection();
+  applyCaption();
+  renderLeft();
+}
+
+const approximateOn = () => state.scene.placed.filter((p) => p.level !== "geometric" && view.approx[p.study_key]);
+
+// What stands on the screen with the data (brief 5.3, 8): «наближено — не для вимірів» while an approximate layer is
+// on, «власна система скану — не суміщено» for a scan shown alone, «масштаб не перевірено» with either when so.
+function applyCaption() {
+  const node = $("caption");
+  const words = [];
+  let shown = [];
+  if (state.alone) {
+    words.push(t("viewer_alone_caption"));
+    shown = state.scene.alone.filter((a) => a.study_key === state.alone);
+  } else if (state.scene && state.scene.state === "patient_frame" && !view.failed) {
+    shown = approximateOn();
+    if (shown.length) words.push(t("approximate_not_for_measurement"));
+    shown = shown.concat(state.scene.placed.filter((p) => p.level === "geometric" && layerState("face").visible));
+  }
+  // a scale the teeth contradict is said as such; one without a reference, in the glossary's approved words
+  if (shown.some((x) => x.scale === "mismatch")) words.push(t("face_scale_mismatch"));
+  if (shown.some((x) => x.scale === "unverified")) words.push(t("scale_unverified"));
+  node.textContent = words.join(" · ");
+  node.hidden = words.length === 0;
+  document.body.dataset.caption = words.join(" · ");                          // the browser test reads these
+  document.body.dataset.approx = JSON.stringify(state.alone || !state.scene ? [] : approximateOn().map((p) => p.study_key));
+  document.body.dataset.alone = state.alone;
+}
+
+// One face scan by itself, in its own frame: the scanner's axes, so no side is marked, no section, nothing measured.
+async function showAlone(key) {
+  state.alone = state.scene.alone.some((a) => a.study_key === key) ? key : "";
+  view.drawn = null;                       // the scene is drawn anew either way
+  try {
+    if (await drawScene()) setStatus("");
+  } catch (e) {
+    setStatus(errorText(e), true);
+  }
+}
+
+async function drawAlone() {
+  const a = state.scene.alone.find((x) => x.study_key === state.alone);
+  const gen = ++view.gen;
+  clearScene();
+  view.drawn = null;
+  view.failed = false;
+  renderSchema();
+  renderLeft();
+  applyCaption();
+  document.body.dataset.drawn = "0";
+  delete document.body.dataset.sides;
+  try {
+    const buf = await api(`/api/views/${a.view_id}/${a.sha256}`);
+    if (gen !== view.gen) return false;
+    view.aloneMesh = faceMesh(buf, null, 1.0);
+    view.scene.add(view.aloneMesh);
+  } catch (e) {
+    if (gen !== view.gen) return false;
+    clearScene();
+    renderSchema(true);
+    renderLeft();
+    setStatus(`${t("viewer_scene_failed")}: ${errorText(e)}`, true);
+    if (RELOAD_ON.includes(e.code)) await reload(errorText(e));
+    return false;
+  }
+  view.scene.updateMatrixWorld(true);
+  view.box = new Box3().setFromObject(view.aloneMesh);
+  fitCamera();
+  applySection();
+  applyCaption();
+  document.body.dataset.drawn = "1";
   return true;
 }
 
@@ -712,6 +976,13 @@ function setLayer(name, visible, opacity) {
 function applyLayer(name) {
   const st = layerState(name);
   if (view.groups[name]) view.groups[name].visible = st.visible;
+  if (name === "face") {           // the face scans drawn in place by a geometric link: shown or not, together
+    for (const p of state.scene.placed.filter((x) => x.level === "geometric")) {
+      if (view.faces[p.study_key]) view.faces[p.study_key].visible = st.visible;
+    }
+    applyCaption();
+    return;
+  }
   const m = view.materials[name];
   if (!m) return;
   m.opacity = st.opacity;
@@ -721,7 +992,15 @@ function applyLayer(name) {
 }
 
 function applySection() {
-  const axis = $("section-axis").value;
+  // with an approximate layer on, or a scan shown alone, there is no section (brief 5.3): the choice is put back to
+  // «без перерізу» and says why
+  const blocked = Boolean(state.alone) || (state.scene && approximateOn().length > 0);
+  const select = $("section-axis");
+  if (blocked) select.value = "off";
+  select.disabled = blocked;
+  $("section-note").textContent = !blocked ? "" : t(state.alone ? "viewer_section_off_alone" : "viewer_section_off_approximate");
+  $("section-note").hidden = !blocked;
+  const axis = select.value;
   const pos = $("section-pos");
   pos.disabled = axis === "off" || !view.box;
   const planes = axis === "off" || !view.box ? [] : [view.plane];
@@ -734,12 +1013,16 @@ function applySection() {
     view.plane.constant = at;
   }
   for (const m of Object.values(view.materials)) { m.clippingPlanes = planes; m.needsUpdate = true; }
+  // a face scan drawn in place by a geometric link is cut as the other layers are; with an approximate one on, or a
+  // scan alone, there is no plane
+  for (const m of Object.values(view.faces)) { m.material.clippingPlanes = planes; m.material.needsUpdate = true; }
 }
 
 function placeSideLabels() {
   const right = $("side-right");
   const left = $("side-left");
-  const show = state.scene && state.scene.state === "patient_frame" && view.box && !view.box.isEmpty();
+  const show = state.scene && state.scene.state === "patient_frame" && view.box && !view.box.isEmpty()
+    && !state.alone;                     // a scan alone stands in the scanner's own axes: no side is marked
   right.hidden = left.hidden = !show;
   if (!show) return;
   const c = view.box.getCenter(new Vector3());
@@ -779,7 +1062,7 @@ function pick(e) {
 function renderSchema(failed = false) {
   const holder = $("schema");
   if (failed) view.failed = true;
-  const schema = view.failed || !state.scene || state.scene.state !== "patient_frame";
+  const schema = view.failed || !state.scene || (state.scene.state !== "patient_frame" && !state.alone);
   holder.hidden = !schema;
   $("canvas").hidden = schema;
   if (!schema) return;
