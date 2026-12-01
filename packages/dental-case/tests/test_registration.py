@@ -2167,3 +2167,22 @@ def test_the_inventory_lists_a_registration_whose_teeth_are_all_not_registered(f
     assert any(g["registration_id"] == r["registration_id"] for x in d["tooth_map"] for g in x["registrations"])
     inv = _output(d, "teeth_inventory_across_modalities")
     assert f"registration={r['registration_id']}:link=awaiting_clinician" in inv["platform_blocks"]
+
+
+def test_an_analysis_its_module_withholds_arbitrates_no_side(fused):
+    """Found by the final run of the breakages (Д-29): the module withholds the CBCT's analysis whole - its side,
+    confirmed by its own module or not, arbitrates nothing: the registration's side check fails
+    (`analysis_withheld_by_module`) and its side is never `agrees`. Its numbers being withheld too (Д-32), no link
+    showed the difference, and no test held it."""
+    case_dir, _ = fused
+    doc = rebuild(case_dir)
+    reg = reg_of(doc, "right", "lower")
+    assert reg["side"] == "agrees"
+    d = copy.deepcopy(doc)
+    ana = next(r for r in d["module_results"] if r["result_id"] == reg["pairing"]["cbct_result"])
+    assert (ana["laterality"] or {}).get("side_confirmed") is True
+    ana["whole_result_blocked"] = True
+    by, _, _ = _derived(d)
+    got = {c["check"]: c for c in by[reg["registration_id"]]["checks"]}
+    assert (got["cbct_side"]["state"], got["cbct_side"]["codes"]) == ("failed", ["analysis_withheld_by_module"])
+    assert by[reg["registration_id"]]["side"] == "laterality_not_cross_checked"

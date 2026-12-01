@@ -378,6 +378,16 @@ The two paths no test held - a toothless jaw placed at the geometric level count
 it while its jaw is not placed (Д-44) - and the condition of Д-45 are tests and breakages now (190 breakages). The
 review closes here: its last rounds found no critical or major problem, and what they found is fixed and held.
 
+## 2026-12-01 — phase 2: the final run of the breakages found one not caught
+
+The final run of every breakage on the final code (`463217d`, in a fresh copy) caught 189 of the 190 of phase 2, 12 of
+12 of phase 1a and 51 of 51 of phase 1b. The one not caught - «section 5: an analysis its module withholds arbitrates
+the side» - removes the side check's refusal of a CBCT analysis its module withholds whole: no test held it any more,
+since the same withholding now keeps the registration's numbers out (Д-32) and so no link showed the difference. A test
+holds it now (`test_an_analysis_its_module_withholds_arbitrates_no_side`: the side check fails with
+`analysis_withheld_by_module` and the side is `laterality_not_cross_checked`), and every run of the gate is made again
+on the commit that adds it.
+
 ## 2026-12-01 — phase 2: glossary 0.4.0 approved
 
 The 96 terms proposed with phase 2 are approved with the phase 2 gate under the user's standing instruction of
