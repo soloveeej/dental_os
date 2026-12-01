@@ -171,7 +171,9 @@ def contradictions(doc: dict) -> list[dict]:
                           "codes": [f"clinical_input.days_from_anchor={declared}", *codes], "withholds": "date"})
         elif declared is None and len(module_days) > 1:
             found.append({"topic": "date", "sources": [r["result_id"]], "codes": codes, "withholds": "date"})
-    found += registration.contradictions(doc)       # tooth presence, numbering, side across a registration (phase 2)
+    # tooth presence, numbering, side across a registration (phase 2) - none from a result one of these withholds
+    held = {s for c in found if c["withholds"] in ("result", "numbers") for s in c["sources"]}
+    found += registration.contradictions(doc, held)
     return [{"contradiction_id": f"c{i}", "topic": c["topic"], "sources": c["sources"], "codes": c["codes"],
              "withholds": c["withholds"], "resolved": False} for i, c in enumerate(found, start=1)]
 
@@ -301,15 +303,16 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
     """(codes, levels of the placed jaws, why nothing is shown or None) of the registrations of the fusions `ids`. A
     placed jaw short of the geometric level is `level=`; a geometric jaw with teeth capped below it (dental-ct limits
     their registration, or finds their position different) `teeth_approximate=`; teeth «не суміщено»
-    `teeth_not_registered=`; a jaw placed with none of its teeth `teeth_placed=0`, as one not placed; a jaw not placed
-    `link=` with its link's reasons. Nothing placed: the merge is not shown
+    `teeth_not_registered=`; a jaw placed with none of its teeth `teeth_placed=0`, as one not placed (its scan is
+    placed whole, its transform having passed its checks; no root is joined to a crown); a jaw not placed `link=` with
+    its link's reasons. Nothing placed: the merge is not shown
     - `contradiction_unresolved` when a contradiction stops a link, `awaiting_clinician` when a link waits for the
-    clinician or the modules contradict the pair, else `data_missing` (no transform, no patient frame: the codes
-    say which)."""
+    clinician or the modules contradict the pair, `no_tooth_registered` when the jaws placed hold no tooth, else
+    `data_missing` (no transform, no patient frame: the codes say which)."""
     regs = sorted((r for r in doc["registrations"] if r["result_id"] in ids), key=lambda r: r["registration_id"])
     placed = {x["path"][0]: x for x in doc["links"] if x["path"]}
     scan_links = {x["link_id"]: x for x in doc["links"]}
-    codes, levels, stopped = [], set(), set()
+    codes, levels, stopped, toothless = [], set(), set(), False
     for reg in regs:
         rid = f"registration={reg['registration_id']}"
         link = placed.get(reg["transform_id"])
@@ -324,6 +327,7 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
             continue
         if not any(t["state"] == "placed" for t in reg["teeth"]):     # a jaw placed with none of its teeth
             codes.append(f"{rid}:teeth_placed=0")
+            toothless = True
             continue
         levels.add(link["level"])
         if link["level"] != "geometric":
@@ -341,6 +345,8 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
         return codes, levels, "contradiction_unresolved"
     if stopped & {"awaiting_clinician", "pair_inconsistent", "laterality_conflict"}:
         return codes, levels, "awaiting_clinician"
+    if toothless:       # the jaws placed hold no tooth anybody may join to its root: each says why
+        return codes, levels, "no_tooth_registered"
     return codes, levels, "data_missing"
 
 

@@ -83,17 +83,27 @@ def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
     for r in doc["registrations"]:
         checks = "<br>".join(f"{t('check_' + c['check'])}: {t('check_state_' + c['state'])} {_codes(c['codes'])}"
                              for c in r["checks"])
-        apart = [f"<code>{x['fdi']}</code> {t('tooth_state_not_registered')}: "
-                 + ", ".join(t("tooth_reason_" + why) for why in x["reasons"]) for x in r["teeth"]
-                 if x["state"] == "not_registered"]
-        marked = [_tooth_marks(x, t) + f" · {t('level_' + x['level'])}" for x in r["teeth"]
-                  if x["state"] == "placed" and x["marks"]]
         mv = r["module_values"]
-        fit = [f"{t('page_crown_fit')}: {t('page_median')} <code>{mv['crown_fit_median_mm']}</code> · p95 "
-               f"<code>{mv['crown_fit_p95_mm']}</code>"] if mv["crown_fit_median_mm"] is not None else []
-        per_tooth = [f"<code>{x['fdi']}</code> {x['residual_median_mm']}" for x in r["teeth"]
-                     if x["residual_median_mm"] is not None]
-        fit += [f"{t('page_tooth_residuals')}: " + " · ".join(per_tooth)] if per_tooth else []
+        fit = [f"{t('page_crown_fit')}: " + " · ".join(
+            f"{name} <code>{mv[key]}</code>" for key, name in (("crown_fit_median_mm", t("page_median")),
+                                                              ("crown_fit_p95_mm", "p95")) if mv[key] is not None)
+               ] if mv["crown_fit_median_mm"] is not None or mv["crown_fit_p95_mm"] is not None else []
+        held = registration.numbers_withheld(doc, r)
+        if held:    # no number of it is shown (П-6, Д-25, Д-29): how many teeth, and why
+            apart = [f"{t('numbers_withheld')}: {_codes(held)} · {t('tooth_state_not_registered')}: <code>"
+                     f"{sum(x['state'] == 'not_registered' for x in r['teeth'])}</code> · {t('tooth_state_placed')}: "
+                     f"<code>{sum(x['state'] == 'placed' for x in r['teeth'])}</code>"]
+            marked = []
+        else:
+            apart = [f"<code>{x['fdi']}</code> {t('tooth_state_not_registered')}: "
+                     + ", ".join(t("tooth_reason_" + why) for why in x["reasons"]) for x in r["teeth"]
+                     if x["state"] == "not_registered"]
+            marked = [_tooth_marks(x, t) + f" · {t('level_' + x['level'])}" for x in r["teeth"]
+                      if x["state"] == "placed" and x["marks"]]
+            withheld = registration.withheld_numbers(doc, r)        # a number dental-ct withholds: its reason above
+            per_tooth = [f"<code>{x['fdi']}</code> {x['residual_median_mm']}" for x in r["teeth"]
+                         if x["residual_median_mm"] is not None and x["fdi"] not in withheld]
+            fit += [f"{t('page_tooth_residuals')}: " + " · ".join(per_tooth)] if per_tooth else []
         rows.append([f"<code>{html.escape(r['registration_id'])}</code> "
                      + (f"<code>{html.escape(r['scan_study'])}</code> → " if r["scan_study"] else "")
                      + f"<code>{html.escape(r['cbct_study'])}</code>",

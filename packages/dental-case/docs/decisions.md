@@ -288,3 +288,23 @@ the volume's extent - its inventory lists such a tooth as missing in a jaw it as
 The re-check's seven surviving mutations are tests now (re-check 12). Requirement PLT-VAL-01 (the validation state),
 implemented in phase 1a and tied to geometry in phase 2 (`limits_not_validated`), had no test named and read
 «planned»: its tests are named and a missing one added (a validated state without its decision-log record refused).
+
+## 2026-12-01 — phase 2: the second re-check and what it found
+
+A second separate agent re-checked the fixes on a copy of commit `e5482b3`: the package's fast suite 418 passed,
+every combination passed, the repository tests 80 passed and 2 skipped (not applicable to a copy); 39 of the 157
+breakages of phase 2 (all those of the re-check and of Д-21, and six others), 12 of 12 of phase 1a, the 8 of phase 1b
+that touch the changed code - all caught; 9 mutations of its own, 2 caught. It found no false merge, items 1, 3-9 and
+11-12 of the re-check and Д-21…Д-23 fixed, items 2 and 10 partly, and 1 major and 6 minor new findings, each decided
+below under the user's instruction of 30.11:
+
+| No. | Decision | Why |
+| --- | --- | --- |
+| Д-31 | The crown fit is one of the identity's cross-checks (brief 4.3): while it is not assessed - its bounds unset, or no crown fit written - the identity is `not_assessed` (`residual_not_assessed`) and the pair waits for the clinician; a difference found is a cause either way | with the bounds unset the identity read «розбіжностей у зубах не знайдено» on the tooth sets alone, so a pair of another patient with the same teeth would have been placed `approximate`, and the scan with a crown moved 2 mm was. With the shipped parameters no scan is merged now until the clinician confirms the pair (phase 3) or the user sets the bounds (rule 4, decision Р-14) |
+| Д-32 | A registration's numbers are used nowhere - not compared, not counted as common teeth (`not_assessed`), not listed in the tooth map, not shown on the page (how many teeth, and why) - when no scan result of the case pairs with it, nor a CBCT analysis, when the stage or the age is missing at either study, or when a result it rests on is withheld whole by its module or by an unresolved contradiction (`registration.numbers_withheld`); its tooth contradictions are found only from numbers that may be used - from what was observed, so the builder and the parser find the same (Д-23). The page's residuals per tooth leave out the numbers dental-ct withholds, each listed «не суміщено» with its reason (findings 1-4). The notice «номери зубів не показано» (approved with 0.3.0) keeps its approved words; its description in the glossary now names these causes too | the page listed by number the teeth of a registration whose numbers the tooth map withheld; a fusion a contradiction withholds compared its numbers and read «розбіжностей… не знайдено»; one with no scan result of the case read consistent |
+| Д-33 | When the jaws placed hold no tooth anybody may join to its root, the merge is not shown with its own reason, «жоден зуб не суміщено» (`no_tooth_registered`, a new reason for not assessed); each such jaw's scan stays placed whole - its transform passed its checks - and each tooth says why it is not (finding 5) | «бракує даних» said that data were missing, and none were |
+
+The descriptions of what a run starts from now say that a later module file of the intake leaves the case without the
+runs' results until the orchestrator runs again, which keeps every step whose key is unchanged without running it
+(finding 6); the requirement of the synthetic variants says exactly what is planted (finding 7). Every gap its
+mutations showed is a test and a breakage now.

@@ -176,6 +176,8 @@ position between two studies needs a registration.
   too.
 - Teeth that changed between studies are not fitted: the tooth's own edge carries dental-ct's move, the bone stays at
   the CBCT's date, and the root–bone relation carries the CBCT's date (brief 4.4).
+- The crown fit is one of the cross-checks (brief 4.3; decision Д-31): while it is not assessed - its bounds unset -
+  the identity is `not_assessed` (`residual_not_assessed`), and the pair waits for the clinician.
 - What dental-ct does not assess is no difference (decision Д-21): in a jaw whose missing teeth its inventory does
   not assess (`inventory.not_assessed.missing_<jaw>`: out of its field of view, or too few teeth to tell missing from
   out of view), a scan tooth the CBCT lacks is no cause and no consistency (`scan_tooth_not_assessed_in_cbct:<FDI>`),
@@ -299,9 +301,11 @@ dental-ct-run-<n>.json`; its analysis and planner must equal the study's own byt
 must be accepted, else the step fails. Every step records the files it gave by role (`given`); the run state is
 `dental-case/run/0.3`. A visit is blocked, with codes, for a jaw without its document (`dependency_not_done`), two
 documents of a kind or two meshes of one jaw (`inputs_ambiguous`), a welded document or a mesh not a PLY
-(`not_implemented_in_this_version`). What a run starts from (`manifest.basis`) is the inputs, the clinic marks and
-the stage and age at each study: a study's day, its mandible state or the sex declared after a run make the case
-again and keep its runs.
+(`not_implemented_in_this_version`). What a run starts from (`manifest.basis`) is the inputs, every module file the
+intake took (a later dental-seg document changes what a fusion reads), the clinic marks and the stage and age at each
+study: a study's day, its mandible state or the sex declared after a run make the case again and keep its runs; a
+later module file of the intake leaves the case without the runs' results until the orchestrator runs again, which
+keeps every step whose key is unchanged without running it.
 
 **Observed, then derived** (case document 0.4.0). Each module result keeps its own facts (`observations`: a scan's
 jaw, teeth, crown centroids, the mesh it labels, its format and whether it is in millimetres, its mirror flags and
@@ -348,6 +352,13 @@ patient frame and holds no number of the tooth map, nor does a result its module
 its declarations. A planner file without points pairs with nothing. What a run starts from holds the intake's module
 files. The page refuses a document its parser refuses, and shows each registration's crown fit and each tooth's
 residual.
+
+**After the second re-check (01.12, decisions Д-31…Д-33).** The crown fit is one of the identity's cross-checks: while
+it is not assessed the identity is not either, and the pair waits for the clinician - with the shipped parameters no
+scan is merged. A registration's numbers are used nowhere (compared, counted, listed, shown) when no scan result or
+analysis of the case pairs with it, a declaration is missing at either study, or a result it rests on is withheld
+whole or by an unresolved contradiction (`registration.numbers_withheld`); its tooth contradictions come only from
+numbers that may be used. A merge whose placed jaws hold no tooth says «жоден зуб не суміщено».
 
 ## Order of work
 

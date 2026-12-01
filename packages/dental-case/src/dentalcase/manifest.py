@@ -7,8 +7,10 @@
 `manifest.json` is derived from them and never edited by hand. `refresh()` makes the manifest and the case again
 after every change of a source (an intake, a declaration, a run), so that the stored case is never older than its
 sources (hazard PLT-H04). The results of a run count only while what the run started from is unchanged - the inputs
-of the studies, the marks of a clinic study the intake found, and the declarations its steps read (its `basis`):
-after a change they stay out of the case until the orchestrator runs again and finds them still holding.
+of the studies, every module file the intake took (a fusion step reads the dental-seg documents among them), the
+marks of a clinic study the intake found, and the stage and age at each study its steps read (its `basis`): after a
+change they stay out of the case until the orchestrator runs again and finds them still holding (a step whose key is
+unchanged is kept then, without running).
 """
 from __future__ import annotations
 

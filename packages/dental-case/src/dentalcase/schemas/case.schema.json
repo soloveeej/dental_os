@@ -92,7 +92,8 @@
             "result_not_accepted",
             "contradiction_unresolved",
             "rejected_by_clinician",
-            "not_applicable"
+            "not_applicable",
+            "no_tooth_registered"
           ]
         },
         "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}}

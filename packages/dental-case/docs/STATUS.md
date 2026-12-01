@@ -24,8 +24,10 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   (the page), the independent review (01.12, 30.11 in UTC: 4 critical, 8 major, 12 minor findings, 21 of 25
   mutations surviving) and its fixes (decisions Д-9…Д-20; every mutation a breakage now), the re-check of the fixes
   (01.12: 4 major and 8 minor new findings) and the variants of the brief's section 11 not yet planted (a small field
-  of view, a tooth moved between the studies), all fixed (decisions Д-21…Д-30; 157 breakages). Next: a second
-  re-check of these fixes by a separate agent, then the gate record.
+  of view, a tooth moved between the studies), all fixed (decisions Д-21…Д-30; 157 breakages), the second re-check
+  (01.12: 1 major and 6 minor findings, 2 of its 9 mutations caught) and its fixes (decisions Д-31…Д-33: without its
+  crown fit assessed the identity is not either; a registration's numbers withheld everywhere; «жоден зуб не
+  суміщено»; 168 breakages). Next: a check of these fixes by a separate agent, then the gate record.
 
 ## What exists
 
@@ -54,8 +56,8 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 2, the gate (6 of `docs/phase2.md`, "Order of work"): the re-check of the review's fixes by a separate agent,
-its findings fixed, then `docs/gates/phase-2.md` (the criteria, the planted faults, the measured numbers, the
+Phase 2, the gate (6 of `docs/phase2.md`, "Order of work"): the check of the second re-check's fixes by a separate
+agent, its findings fixed, then `docs/gates/phase-2.md` (the criteria, the planted faults, the measured numbers, the
 breakages "N of N", the review and the re-check), glossary 0.4.0 approved under the instruction of 30.11. Still open
 with the module chats: ЗК-01…ЗК-19, none sent (ЗК-18: a dental-ct command that checks a phantom record without
 analysing the volume; ЗК-19: an STL scan's document as dental-ct can read it). dental-seg needs model weights to run
@@ -103,3 +105,8 @@ between runs (the deliberate breakages need it).
   below-plane tooth not assessed; one PLY per jaw; contract 0.3.0; the merge and the tooth inventory read the links;
   a stale case not shown; what a run starts from; the germ case and the visit of one jaw; the breakages remade for
   the new code (commit `case:`).
+- 2026-12-01: phase 2, the re-check of the fixes (4 major, 8 minor findings) and the variants of section 11 not yet
+  planted (a small field of view, a tooth moved between the studies), fixed (Д-21…Д-30; commit `case:` e5482b3).
+- 2026-12-01: phase 2, the second re-check (1 major, 6 minor findings) and its fixes (Д-31…Д-33): the identity waits
+  for its crown fit; a registration's numbers withheld in the comparison, the common teeth, the tooth map, the page
+  and the registrations' contradictions alike; «жоден зуб не суміщено»; 11 new breakages (commit `case:`).

@@ -99,7 +99,9 @@ is refused when read. After a declaration the manifest and the case are made aga
 - The results a step wrote are stored as `modules/<study>/<module>-run-<n>.json`. The results and the work folder
   of a step that no longer holds (blocked now, other inputs, declarations or module version) leave the case and the
   folder. A run counts only while what it started from is unchanged (`manifest.basis`: the inputs of the studies,
-  the clinic marks of the case, the declarations).
+  the clinic marks of the case, the declarations; from phase 2 the stage and the age at each study only, and every
+  module file the intake took): after a change the case holds none of its results until the orchestrator runs again,
+  which keeps every step whose key is unchanged without running it.
 - A failure of one step (an error code, a missing command, no result, results the platform does not accept, an
   exception of the platform) does not stop the others.
 - What runs in phase 1b:

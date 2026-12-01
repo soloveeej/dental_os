@@ -49,6 +49,7 @@ NULL_REASONS = (
     "contradiction_unresolved",         # two sources disagree and nobody has decided
     "rejected_by_clinician",            # the clinician rejected the module's result
     "not_applicable",                   # the field has no meaning here (e.g. no previous version)
+    "no_tooth_registered",              # the jaws placed hold no tooth whose root may be joined (phase 2)
 )
 
 # Display vocabulary of the clinician's review (brief 5.5: proposed by the engineer, approved by the user).

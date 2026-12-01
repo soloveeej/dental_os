@@ -93,6 +93,7 @@ uv run python packages/dental-case/scripts/make_module_fixtures.py      # remake
 python3 packages/dental-case/scripts/make_inherited_hazards.py .         # remake docs/hazards-inherited.csv
 python3 -I packages/dental-case/scripts/breakages_phase1a.py .           # deliberate breakages, all must be caught
 python3 -I packages/dental-case/scripts/breakages_phase1b.py .           # the same for phase 1b (~40 minutes)
+python3 -I packages/dental-case/scripts/breakages_phase2.py .            # the same for phase 2 (~1.5 hours)
 ```
 
 The fixture script runs the modules' own commands; its `dental-photo` part needs that package's environment
