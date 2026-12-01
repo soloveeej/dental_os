@@ -27,7 +27,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   of view, a tooth moved between the studies), all fixed (decisions Д-21…Д-30; 157 breakages), the second re-check
   (01.12: 1 major and 6 minor findings, 2 of its 9 mutations caught) and its fixes (decisions Д-31…Д-33: without its
   crown fit assessed the identity is not either; a registration's numbers withheld everywhere; «жоден зуб не
-  суміщено»; 168 breakages). Next: a check of these fixes by a separate agent, then the gate record.
+  суміщено»), the check of those fixes (01.12: no critical or major, 7 minor findings and 4 nits, 5 of its 12
+  mutations caught) and its fixes (decisions Д-34…Д-40; 183 breakages). Next: a last check of these fixes by a
+  separate agent, then the final runs and the gate record.
 
 ## What exists
 
@@ -56,8 +58,8 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 2, the gate (6 of `docs/phase2.md`, "Order of work"): the check of the second re-check's fixes by a separate
-agent, its findings fixed, then `docs/gates/phase-2.md` (the criteria, the planted faults, the measured numbers, the
+Phase 2, the gate (6 of `docs/phase2.md`, "Order of work"): a last check of the fixes Д-34…Д-40 by a separate agent,
+its findings fixed, then `docs/gates/phase-2.md` (the criteria, the planted faults, the measured numbers, the
 breakages "N of N", the review and the re-check), glossary 0.4.0 approved under the instruction of 30.11. Still open
 with the module chats: ЗК-01…ЗК-19, none sent (ЗК-18: a dental-ct command that checks a phantom record without
 analysing the volume; ЗК-19: an STL scan's document as dental-ct can read it). dental-seg needs model weights to run
@@ -110,3 +112,8 @@ between runs (the deliberate breakages need it).
 - 2026-12-01: phase 2, the second re-check (1 major, 6 minor findings) and its fixes (Д-31…Д-33): the identity waits
   for its crown fit; a registration's numbers withheld in the comparison, the common teeth, the tooth map, the page
   and the registrations' contradictions alike; «жоден зуб не суміщено»; 11 new breakages (commit `case:`).
+- 2026-12-01: phase 2, the check of the second re-check's fixes (7 minor findings, 4 nits) and its fixes (Д-34…Д-40):
+  a withheld registration's checks name no tooth; a side contradiction found whatever withholds the numbers; a jaw
+  dental-ct could not register stays a cause; «суміщено» and «не розміщено в 3D» in the tooth map, the inventory names
+  what the map leaves out; a toothless jaw's level; the intake test's archives deterministic; 15 new breakages (commit
+  `case:`).

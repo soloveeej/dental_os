@@ -176,8 +176,10 @@ position between two studies needs a registration.
   too.
 - Teeth that changed between studies are not fitted: the tooth's own edge carries dental-ct's move, the bone stays at
   the CBCT's date, and the root–bone relation carries the CBCT's date (brief 4.4).
-- The crown fit is one of the cross-checks (brief 4.3; decision Д-31): while it is not assessed - its bounds unset -
-  the identity is `not_assessed` (`residual_not_assessed`), and the pair waits for the clinician.
+- The crown fit is one of the cross-checks (brief 4.3; decision Д-31): while it is not assessed - a bound unset, or
+  no crown fit written - the identity is `not_assessed` (`residual_not_assessed`), and the pair waits for the
+  clinician. That dental-ct could not register the jaw is its own verdict, which uses no number: a cause even when
+  the module withholds the fusion whole for that failure alone (decision Д-36).
 - What dental-ct does not assess is no difference (decision Д-21): in a jaw whose missing teeth its inventory does
   not assess (`inventory.not_assessed.missing_<jaw>`: out of its field of view, or too few teeth to tell missing from
   out of view), a scan tooth the CBCT lacks is no cause and no consistency (`scan_tooth_not_assessed_in_cbct:<FDI>`),
@@ -359,6 +361,17 @@ scan is merged. A registration's numbers are used nowhere (compared, counted, li
 analysis of the case pairs with it, a declaration is missing at either study, or a result it rests on is withheld
 whole or by an unresolved contradiction (`registration.numbers_withheld`); its tooth contradictions come only from
 numbers that may be used. A merge whose placed jaws hold no tooth says «жоден зуб не суміщено».
+
+**After the check of those fixes (01.12, decisions Д-34…Д-40).** The checks of a registration whose numbers are
+withheld name no tooth: the arithmetic's teeth are counted, a jaw that did not register gives no count of common
+teeth. A side contradiction rests on the modules' verdicts on the side, never on a number: it is found whatever
+withholds the numbers; the tooth contradictions still come only from numbers that may be used. A tooth a registration
+carries is «суміщено» - drawn in place only where its jaw's link is placed through that registration: the page's tooth
+map says «не розміщено в 3D» with the link's reasons for the others, and the inventory that reads the tooth map names
+what the map leaves out (a CBCT analysis without its declarations, withheld by a contradiction or by its module; a
+registration whose numbers nobody may use) and every registration it lists whose jaw is not placed. A jaw placed with
+no tooth keeps its level code, and the reasons for a merge with nothing placed have a stated order. A module's blocks
+are shown as the module wrote them, tooth numbers included.
 
 ## Order of work
 

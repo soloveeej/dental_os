@@ -329,8 +329,12 @@ def tooth_reasons(doc: dict, reg: dict) -> list[tuple[list, list, bool]]:
 
 def identity(doc: dict, reg: dict) -> tuple[list[str] | None, list[str]]:
     """(causes, codes) of a registration's identity (derived, with the case's contradictions): none of its numbers is
-    compared while they are withheld (`numbers_withheld`), else the comparison `_compare` makes."""
+    compared while they are withheld (`numbers_withheld`), else the comparison `_compare` makes. That dental-ct could
+    not register the jaw is its own verdict and uses no number: its fusion, which the module withholds whole for that
+    failure alone (every jaw of it failed), does not hide it (Д-36); any other reason to withhold the numbers does."""
     held = numbers_withheld(doc, reg)
+    if not reg["module_values"]["registered"]:
+        held = [c for c in held if c != f"withheld_by_module={reg['result_id']}"]
     if held:
         return None, held
     return _compare(doc, reg)
@@ -397,8 +401,8 @@ def registration_checks(doc: dict, reg: dict, params, placeable: list[int]) -> l
     n = sum(t not in withheld for t in mv["common_teeth"])
     held = [f"common_teeth_withheld={len(mv['common_teeth']) - n}"] if n < len(mv["common_teeth"]) else []
     unused = numbers_withheld(doc, reg)
-    if not mv["registered"]:
-        out.append(_check("common_teeth", "failed", "registered=false", f"common_teeth={n}", *held))
+    if not mv["registered"]:    # dental-ct's verdict; the count rests on the numbers, not given while they are withheld
+        out.append(_check("common_teeth", "failed", "registered=false", *(unused or [f"common_teeth={n}", *held])))
     elif unused:                # the jaw rests on numbers nobody may use yet
         out.append(_check("common_teeth", "not_assessed", *unused))
     else:
@@ -487,12 +491,24 @@ def registration_checks(doc: dict, reg: dict, params, placeable: list[int]) -> l
     if ar is None:
         out.append(_check("arithmetic", "not_assessed", "scan_frame_or_planner=null"))
     else:
-        unchecked = [f"tooth={f}:not_checked" for f in placeable if f not in ar["teeth_checked"]]
-        if ar["problems"] or unchecked or not ar["teeth_checked"]:
-            out.append(_check("arithmetic", "failed", *(ar["problems"] + unchecked or ["teeth_checked=0"])))
+        found = ar["problems"] + [f"tooth={f}:not_checked" for f in placeable if f not in ar["teeth_checked"]]
+        if unused:      # no number of it is shown (Д-32, Д-34): the teeth the arithmetic names, counted
+            found = _counted(found)
+        if found or not ar["teeth_checked"]:
+            out.append(_check("arithmetic", "failed", *(found or ["teeth_checked=0"])))
         else:
             out.append(_check("arithmetic", "passed", f"teeth_checked={len(ar['teeth_checked'])}"))
     return out
+
+
+def _counted(codes: list[str]) -> list[str]:
+    """Codes that name a tooth (`tooth=<number>:...:<what>`) as the count of the teeth per what (`teeth_<what>=<n>`),
+    the others as they are: the checks of a registration whose numbers are withheld name no tooth (Д-34)."""
+    whats: dict = {}
+    for c in codes:
+        if c.startswith("tooth="):
+            whats.setdefault(c.rsplit(":", 1)[1], set()).add(c.split(":", 1)[0])
+    return [c for c in codes if not c.startswith("tooth=")] + [f"teeth_{w}={len(t)}" for w, t in sorted(whats.items())]
 
 
 def _time_check(doc: dict, reg: dict, params) -> dict:
@@ -910,13 +926,16 @@ def tooth_map(doc: dict, by_reg: dict) -> list[dict]:
         regs.get(f, []), key=lambda x: x["registration_id"])} for f in sorted(set(held) | set(regs))]
 
 
-def contradictions(doc: dict, held: frozenset | set = frozenset()) -> list[dict]:
+def contradictions(doc: dict, held: frozenset | set) -> list[dict]:
     """The contradictions of the registrations (brief 5.6; docs/phase2.md, sections 6, 7, 9): every tooth one study
     holds and the other does not (`tooth_presence`), every crown on another CBCT tooth (`tooth_numbering`), every pair
     whose side the modules contradict (`laterality`), with both sources and both dates. Each withholds the link of
     the two studies (`link`), not their own results; the clinician names the cause, the platform never does. Found
-    from what was observed only (Д-23): a registration resting on a result its module withholds whole, or that a
-    contradiction of the clinician's declarations found just before withholds (`held`), compares nothing."""
+    from what was observed only (Д-23). The tooth contradictions come only from numbers that may be used: a
+    registration resting on a result its module withholds whole, or that a contradiction of the clinician's
+    declarations found just before withholds (`held`), or of a study whose stage and age the clinician has not
+    declared, compares no number. A side contradiction rests on the modules' verdicts on the side, never on a number:
+    it is found whatever withholds the numbers (hazard PLT-H02; Д-35)."""
     res = _results(doc)
     days = {s["study_key"]: s["days_from_anchor"] for s in doc["studies"]}
     found = []
@@ -925,13 +944,13 @@ def contradictions(doc: dict, held: frozenset | set = frozenset()) -> list[dict]
         if not (p["scan_result"] and p["cbct_result"]) or not reg["module_values"]["registered"]:
             continue
         sources = sorted({p["scan_result"], p["cbct_result"], reg["result_id"]})
-        if not all(res[s]["accepted"] for s in sources) or set(sources) & set(held) \
-                or any(res[s]["whole_result_blocked"] for s in sources):
+        if not all(res[s]["accepted"] for s in sources):
             continue
+        usable = not set(sources) & set(held) and not any(res[s]["whole_result_blocked"] for s in sources)
         dates = [f"registration={reg['registration_id']}",
                  f"{reg['scan_study']}.days_from_anchor={days.get(reg['scan_study'])}",
                  f"{reg['cbct_study']}.days_from_anchor={days.get(reg['cbct_study'])}"]
-        for cause in _compare(doc, reg)[0] or []:
+        for cause in (_compare(doc, reg)[0] or []) if usable else []:
             if cause.startswith("scan_tooth_not_in_cbct:"):
                 found.append(("tooth_presence", sources, [f"fdi={cause.split(':')[1]}", "held_by=scan", *dates]))
             elif cause.startswith("cbct_tooth_not_in_scan:"):

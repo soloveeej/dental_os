@@ -27,14 +27,16 @@ def _nifti() -> bytes:
 
 
 def samples() -> dict[str, bytes]:
-    """name in the inbox -> bytes; the names are raw-looking on purpose (synthetic year 2090)."""
+    """name in the inbox -> bytes; the names are raw-looking on purpose (synthetic year 2090). The same bytes every
+    time: the archives carry a fixed time (a zip's and a gzip's own stamps are the clock's otherwise, and the test
+    makes the samples twice)."""
     z = io.BytesIO()
     with zipfile.ZipFile(z, "w") as f:
-        f.writestr("a.txt", "synthetic")
+        f.writestr(zipfile.ZipInfo("a.txt", date_time=(2090, 1, 1, 0, 0, 0)), "synthetic")
     return {
         "series/demo_20900101_1.dcm": b"\x00" * 128 + b"DICM" + b"\x02\x00" * 20,
         "demo_cbct.nii": _nifti(),
-        "demo_cbct2.nii.gz": gzip.compress(_nifti() + b"\x00" * 4),
+        "demo_cbct2.nii.gz": gzip.compress(_nifti() + b"\x00" * 4, mtime=0),
         "upper.stl": b"\x00" * 80 + struct.pack("<I", 1) + b"\x00" * 50,
         "lower_ascii.stl": b"solid demo\n facet normal 0 0 1\n  outer loop\n   vertex 0 0 0\n  endloop\n endfacet\nendsolid\n",
         "face.ply": b"ply\nformat ascii 1.0\nelement vertex 0\nend_header\n",

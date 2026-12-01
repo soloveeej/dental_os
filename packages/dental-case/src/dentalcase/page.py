@@ -123,10 +123,23 @@ def _phase2(doc: dict, t, lang: str, day, params) -> list[str]:
                      + (" · " + t("identity_" + x["identity"]) if "identity" in x else ""),
                      detail + " " + _codes(x["path"])])
     parts += [f"<h2>{t('page_links')}</h2>", _table(head, rows, lang)]
+    regs = {r["registration_id"]: r for r in doc["registrations"]}
+    links = {x["link_id"]: x for x in doc["links"]}
+
+    def unplaced(rid: str) -> str:
+        """Why the jaw of a registration the tooth map lists is not placed through it (Д-37): its link's reasons."""
+        r = regs[rid]
+        x = links.get(f"scan:{r['scan_study']}:{r['jaw']}") or {"reasons": [], "path": []}
+        if x["path"] and x["path"][0] == r["transform_id"]:
+            return ""
+        why = " · ".join(t("link_reason_" + w) for w in x["reasons"]) if not x["path"] else \
+            _codes(["placed_by_another_registration"])
+        return f" · {t('page_not_placed')}" + (f": {why}" if why else "")
+
     parts += [f"<h2>{t('page_tooth_map')}</h2>", _table(head, [
         [f"<code>{x['fdi']}</code>", _codes(x["held_by"]),
-         " ".join(f"<code>{html.escape(g['registration_id'])}</code> {t('tooth_state_' + g['state'])}"
-                  for g in x["registrations"])] for x in doc["tooth_map"]], lang)]
+         "<br>".join(f"<code>{html.escape(g['registration_id'])}</code> {t('tooth_state_' + g['state'])}"
+                     + unplaced(g["registration_id"]) for g in x["registrations"])] for x in doc["tooth_map"]], lang)]
     days = [s["days_from_anchor"] for s in doc["studies"] if s["days_from_anchor"] is not None]
     if day is None and days:
         day = max(days)

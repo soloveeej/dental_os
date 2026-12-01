@@ -308,3 +308,30 @@ The descriptions of what a run starts from now say that a later module file of t
 runs' results until the orchestrator runs again, which keeps every step whose key is unchanged without running it
 (finding 6); the requirement of the synthetic variants says exactly what is planted (finding 7). Every gap its
 mutations showed is a test and a breakage now.
+
+## 2026-12-01 — phase 2: the check of the second re-check's fixes
+
+A third separate agent checked the fixes Д-31…Д-33 (commits `32da9ec`, `b939baf`) against `e5482b3`, on copies of
+both: the package's fast suite 425 passed, every combination passed, the repository tests 80 passed and 2 skipped (not
+applicable to a copy), the older commit's fast suite 418 passed; the 11 new breakages and 10 others of phase 2, 12 of
+12 of phase 1a and the 4 of phase 1b that touch the changed files - all caught; 12 mutations of its own, 5 caught (one
+survivor equivalent: nothing derives a contradiction that withholds the numbers alone, and the parser refuses one it
+did not derive). Over the 15 059 synthetic cases of the combination test and the three cases with the real dental-ct,
+every difference from `e5482b3` is one Д-31 or Д-32 intends. It found Д-31 fixed, Д-32 partly, Д-33 fixed in its code,
+no critical or major problem, and 7 minor findings and 4 nits, each decided below under the user's instruction of
+30.11:
+
+| No. | Decision | Why |
+| --- | --- | --- |
+| Д-34 | The checks of a registration whose numbers are withheld name no tooth: the teeth the arithmetic names are counted per kind (`teeth_not_checked=`, `teeth_not_in_fusion=`, `teeth_not_in_planner=`), and a jaw that did not register gives no count of common teeth then (finding 1 and its nit) | the page said «номери зубів не показано» and showed a tooth number in the same row, through the arithmetic's codes |
+| Д-35 | A side contradiction rests on the modules' verdicts on the side - dental-ct's mirror check and the modules' mirror flags - never on a number: it is found whatever withholds the numbers (hazard PLT-H02); the tooth contradictions still come only from numbers that may be used. The registrations' contradictions take what the declarations' contradictions withhold as a required argument (finding 2, a nit) | it was found when only a declaration was missing and dropped when a contradiction or the module withheld a result: a laterality contradiction found at `e5482b3` - and the tooth inventory it withheld - disappeared. A side signal never waits for a number |
+| Д-36 | That dental-ct could not register a jaw is its own verdict and uses no number: a fusion the module withholds whole for that failure alone (every jaw of it failed) does not hide it - the identity stays `pair_inconsistent` (`jaw_not_registered`), as for one jaw that failed beside one that registered; any other reason to withhold the numbers still makes it `not_assessed` (finding 3) | the identity fell to `not_assessed` only when every jaw of the fusion failed |
+| Д-37 | A tooth a registration carries onto the CBCT is «суміщено» (it was «на своєму місці», the brief's words for what is drawn in place): it is drawn in place only where its jaw's link is placed through that registration. The page's tooth map says «не розміщено в 3D» with the link's reasons for the others; the inventory that reads the tooth map lists each registration it shows whose jaw is not placed through it (`registration=<id>:link=<reason>`) and each it leaves out (`registration=<id>:<why>`, with «номери зубів не показано») (finding 4) | with the shipped parameters every pair waits for the clinician (Д-31), and the tooth map still read «на своєму місці» for each of their teeth, the inventory saying nothing |
+| Д-38 | The inventory's declarations are those of every study whose result the tooth map reads, the CBCT analyses' too, and it names an analysis the tooth map leaves out because a contradiction or its module withholds it (`contradiction=`, `withheld_by_module=`) (finding 7, already so at `e5482b3`) | without the CBCT's age the tooth map left the CBCT out and the inventory said nothing |
+| Д-39 | Д-33 said more than the code holds: the scan of a jaw placed with no tooth is placed whole at its link's level - `level=` below geometric beside `teeth_placed=0` - not "its transform having passed its checks". A merge with nothing placed takes the first reason that holds: a contradiction that stops a link (`contradiction_unresolved`); a link that waits for the clinician or a pair the modules contradict (`awaiting_clinician`); jaws placed with no tooth (`no_tooth_registered`); else `data_missing` (finding 5) | a toothless jaw beside a waiting pair gave `awaiting_clinician`, which only a docstring said |
+| Д-40 | A module's blocks are shown as the module wrote them (brief 13, PLT-ADP-04), tooth numbers included - dental-ct's `numbering_disagreements` - even for a registration whose numbers are withheld: a block says what the module refuses, never where a tooth is (a nit) | the two rules meet there; the module's own words win |
+
+Each path the findings and the checker's surviving mutations name is a test and a breakage now (finding 6; 183
+breakages); the design names "no crown fit written" beside "a bound unset" (a nit). Found while running the suites: the
+intake test made its sample archives twice with the clock's time in their headers, so its hashes could differ across
+a second (`test_no_file_disappears` failed in two of four runs that day); the samples now carry a fixed time.

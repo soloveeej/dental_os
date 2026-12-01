@@ -1001,7 +1001,7 @@ def test_a_crown_on_another_cbct_tooth_is_a_numbering_contradiction_of_both_stud
     reg = reg_of(d, "right", "lower")
     reg["module_values"]["numbering_disagreements"] = [{"scan": 31, "cbct": 41}]
     assert registration.identity(d, reg) == (["numbering:scan=31:cbct=41"], [])
-    found = [c for c in registration.contradictions(d) if c["topic"] == "tooth_numbering"]
+    found = [c for c in registration.contradictions(d, frozenset()) if c["topic"] == "tooth_numbering"]
     assert len(found) == 1 and found[0]["withholds"] == "link"
     assert found[0]["sources"] == sorted({reg["pairing"]["scan_result"], reg["pairing"]["cbct_result"],
                                           reg["result_id"]})
@@ -1263,8 +1263,8 @@ def test_a_scan_tooth_the_cbct_lacks_where_dental_ct_does_not_assess_the_missing
         "cbct_inventory_not_assessed:missing_lower=dependency:teeth_lower",
         "scan_tooth_not_assessed_in_cbct:34", "scan_tooth_not_assessed_in_cbct:35"])
     rid = reg["registration_id"]
-    assert not any(f"registration={rid}" in c["codes"] for c in registration.contradictions(d))
-    assert any(f"registration={rid}" in c["codes"] for c in registration.contradictions(doc))
+    assert not any(f"registration={rid}" in c["codes"] for c in registration.contradictions(d, frozenset()))
+    assert any(f"registration={rid}" in c["codes"] for c in registration.contradictions(doc, frozenset()))
     by, links, _ = _derived(d)
     assert by[rid]["identity"] == "not_assessed"
     assert links[f"scan:{STUDY['other']}:lower"]["path"] == []
@@ -1563,7 +1563,7 @@ def test_what_the_re_check_found_no_test_holds(fused):
     d = copy.deepcopy(doc)
     next(r for r in d["module_results"] if r["result_id"] == seg)["observations"]["mirror_flags"] = ["possibly_mirrored"]
     assert any(c["topic"] == "laterality" and f"registration={reg['registration_id']}" in c["codes"]
-               for c in registration.contradictions(d))
+               for c in registration.contradictions(d, frozenset()))
     d = copy.deepcopy(doc)
     next(r for r in d["module_results"] if r["result_id"] == seg)["whole_result_blocked"] = True
     assert not any(seg in x["held_by"] for x in registration.tooth_map(d, _derived(d)[0]))
@@ -1581,9 +1581,9 @@ def test_what_the_re_check_found_no_test_holds(fused):
 
 # --------------------------------------------------------------- the second re-check of 01.12 (findings 1-7)
 def test_no_number_of_a_registration_whose_numbers_are_withheld_is_shown_on_the_page(fused, germ):
-    """Finding 1: without the scan visit's stage, or with a result a contradiction withholds, the page shows how many
-    teeth and why - no number; the residuals per tooth leave out the numbers dental-ct withholds (each is listed
-    «не суміщено» with its reason)."""
+    """Finding 1: without the scan visit's stage the page shows how many teeth and why - no number (a contradiction
+    and the module: the tests of Д-32 and Д-36 below); the residuals per tooth leave out the numbers dental-ct
+    withholds (each is listed «не суміщено» with its reason)."""
     case_dir, _ = fused
     doc = rebuild(case_dir)
     key = STUDY["right"]
@@ -1663,7 +1663,7 @@ def test_the_contradictions_of_a_registration_come_only_from_numbers_that_may_be
     assert capabilities.contradictions(d) == found          # the stored contradictions change nothing of them
     d = copy.deepcopy(doc)                                  # nor are they found without the visit's stage
     d["clinical_input"]["dentition_stage"][STUDY["other"]] = None
-    assert mine(registration.contradictions(d)) == []
+    assert mine(registration.contradictions(d, frozenset())) == []
 
 
 def test_without_its_crown_fit_assessed_the_identity_is_not(fused):
@@ -1729,7 +1729,7 @@ def test_a_flagged_document_that_names_no_jaw_flags_every_jaw_of_its_scan_path(f
 
 def test_the_merge_says_no_tooth_is_registered_when_the_placed_jaws_hold_none(fov):
     """Finding 5: every placed jaw with none of its teeth placed, and no other jaw waiting - the merge is not shown,
-    and says why; each jaw's scan stays placed whole (its transform passed its checks)."""
+    and says why; each jaw's scan stays placed whole at its link's level (here geometric, Д-39)."""
     case_dir, _ = fov
     d = rebuild(case_dir, LOOSE)
     for reg in d["registrations"]:
@@ -1742,3 +1742,264 @@ def test_the_merge_says_no_tooth_is_registered_when_the_placed_jaws_hold_none(fo
     assert sorted(c for c in merged["codes"] if c.endswith(":teeth_placed=0")) == sorted(
         f"registration={r['registration_id']}:teeth_placed=0" for r in d["registrations"] if r["jaw"] == "lower")
     assert all(link(d, f"scan:{STUDY[v]}:lower")["level"] == "geometric" for v in FOV)
+
+
+
+# --------------------------------------------- the check of the second re-check's fixes (findings 1-7, Д-34…Д-40)
+def _validation_of(d: dict) -> dict:
+    return {(v["module"], v["module_version"]): v["state"] for v in d["validation"]}
+
+
+def _output(d: dict, output_id: str) -> dict:
+    return next(o for o in capabilities.assess(d, _validation_of(d)) if o["output_id"] == output_id)
+
+
+def _row(text: str, rid: str) -> str:
+    return text.split(f"<code>{rid}</code>", 1)[1].split("</tr>", 1)[0]
+
+
+def test_the_checks_of_a_registration_whose_numbers_are_withheld_name_no_tooth(fused, tmp_path):
+    """Finding 1 (Д-34): a tooth dental-ct's scan-frame file leaves out - with the scan visit's stage the arithmetic
+    names it; without it the arithmetic counts it, and the page row shows no number."""
+    case_dir = copy_of(fused, tmp_path)
+    doc = rebuild(case_dir)
+    reg = reg_of(doc, "right", "lower")
+    f = next(t["fdi"] for t in reg["teeth"] if not t["reasons"])
+    sf = next(r for r in doc["module_results"] if r["result_id"] == reg["pairing"]["scan_frame_result"])
+    data = json.loads((case_dir / sf["path"]).read_text(encoding="utf-8"))
+    del data["teeth"][str(f)]
+    (case_dir / sf["path"]).write_text(json.dumps(data), encoding="utf-8")
+    doc = rebuild(case_dir)
+    named = next(c for c in reg_of(doc, "right", "lower")["checks"] if c["check"] == "arithmetic")
+    assert named["codes"] == [f"tooth={f}:not_checked"]
+    key = STUDY["right"]
+    d = copy.deepcopy(doc)
+    d["clinical_input"]["dentition_stage"][key] = None
+    d["contradictions"] = capabilities.contradictions(d)
+    registration.apply(d, TEST)
+    d["outputs"] = capabilities.assess(d, _validation_of(d))
+    d["null_reasons"][f"/clinical_input/dentition_stage/{key}"] = {"reason": "awaiting_clinician"}
+    assert case.problems(d, params=TEST) == []
+    r = reg_of(d, "right", "lower")
+    counted = next(c for c in r["checks"] if c["check"] == "arithmetic")
+    assert (counted["state"], counted["codes"]) == ("failed", ["teeth_not_checked=1"])
+    row = _row(page.render(d, actor=CLINICIAN, params=TEST), r["registration_id"])
+    assert page.term("numbers_withheld", "uk") in row and "tooth=" not in row
+    assert not any(f"<code>{t['fdi']}</code>" in row for t in r["teeth"])
+
+
+def test_a_side_contradiction_is_found_whatever_withholds_the_numbers(fused):
+    """Finding 2 (Д-35): the mirrored visit's side contradiction rests on the modules' verdicts on the side, never on a
+    number - found while a declaration contradiction, the module or a missing declaration withholds its numbers; its
+    tooth contradictions are not, nor those of another visit whose result its module withholds whole (gap MU6)."""
+    case_dir, _ = fused
+    doc = rebuild(case_dir)
+    reg = reg_of(doc, "mirrored", "lower")
+    mine = lambda found: sorted({c["topic"] for c in found if f"registration={reg['registration_id']}" in c["codes"]})  # noqa: E731
+    assert mine(doc["contradictions"]) == ["laterality", "tooth_presence"]
+    d = copy.deepcopy(doc)                          # dental-seg numbers a dentition the clinician declares mixed
+    d["clinical_input"]["dentition_stage"][STUDY["mirrored"]] = {"value": "mixed", "declared_by": "clinician"}
+    found = capabilities.contradictions(d)
+    assert any(c["topic"] == "dentition_stage" and reg["pairing"]["scan_result"] in c["sources"] for c in found)
+    assert mine(found) == ["laterality"]
+    d["contradictions"] = found
+    assert capabilities.contradictions(d) == found
+    for result in (reg["pairing"]["cbct_result"], reg["pairing"]["scan_result"]):   # withheld whole by its module
+        d = copy.deepcopy(doc)
+        next(r for r in d["module_results"] if r["result_id"] == result)["whole_result_blocked"] = True
+        assert mine(capabilities.contradictions(d)) == ["laterality"], result
+    d = copy.deepcopy(doc)                          # no age declared at the visit
+    d["clinical_input"]["age_at_study"][STUDY["mirrored"]] = None
+    assert mine(capabilities.contradictions(d)) == ["laterality"]
+    other = reg_of(doc, "other", "lower")
+    assert any(f"registration={other['registration_id']}" in c["codes"] for c in doc["contradictions"])
+    d = copy.deepcopy(doc)
+    next(r for r in d["module_results"] if r["result_id"] == other["pairing"]["scan_result"])["whole_result_blocked"] = True
+    assert not any(f"registration={other['registration_id']}" in c["codes"] for c in capabilities.contradictions(d))
+
+
+def test_a_jaw_dental_ct_could_not_register_is_a_cause_when_its_fusion_is_withheld_whole(fused, tmp_path):
+    """Finding 3 (Д-36): dental-ct writes an error for the only jaw of a visit, and so withholds its fusion whole;
+    that the jaw did not register is its own verdict and uses no number - a cause, as for one jaw of two - while its
+    numbers stay withheld: the common teeth are not counted, the page shows none (gap MU7, the module); without the
+    visit's stage the identity is not assessed."""
+    case_dir = copy_of(fused, tmp_path)
+    doc = rebuild(case_dir)
+    reg = reg_of(doc, "lower_only", "lower")
+    fusion = next(r for r in doc["module_results"] if r["result_id"] == reg["result_id"])
+    path = case_dir / fusion["path"]
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["lower"] = {**{k: data["lower"][k] for k in ("jaw", "scan_teeth", "cbct_teeth", "initial")},
+                     "error": "registration failed (planted)"}           # dental-ct's own shape for a failed jaw
+    path.write_text(json.dumps(data), encoding="utf-8")
+    again = rebuild(case_dir)
+    assert case.problems(again, params=TEST) == []
+    r = reg_of(again, "lower_only", "lower")
+    assert next(x for x in again["module_results"] if x["result_id"] == r["result_id"])["whole_result_blocked"]
+    assert r["module_values"]["registered"] is False and r["identity"] == "pair_inconsistent"
+    got = {c["check"]: c for c in r["checks"]}
+    assert (got["identity"]["state"], got["identity"]["codes"]) == ("failed", ["jaw_not_registered"])
+    assert got["common_teeth"]["codes"] == ["registered=false", f"withheld_by_module={r['result_id']}"]
+    row = _row(page.render(again, actor=CLINICIAN, params=TEST), r["registration_id"])
+    assert page.term("numbers_withheld", "uk") in row and f"<code>withheld_by_module={r['result_id']}</code>" in row
+    assert not any(f"<code>{t['fdi']}</code>" in row for t in r["teeth"])
+    d = copy.deepcopy(again)
+    d["clinical_input"]["dentition_stage"][STUDY["lower_only"]] = None
+    assert registration.identity(d, reg_of(d, "lower_only", "lower")) == (
+        None, [f"clinical_input.dentition_stage.{STUDY['lower_only']}=null"])
+
+
+def test_the_page_shows_no_number_of_a_registration_a_contradiction_withholds(fused):
+    """Gap MU7 (Д-32): a declaration contradiction withholds the scan's result (dental-seg numbers a dentition the
+    clinician declares mixed): the page shows how many teeth and why, and no number."""
+    case_dir, _ = fused
+    m = json.loads((case_dir / "manifest.json").read_text(encoding="utf-8"))
+    m["clinical_input"]["dentition_stage"][STUDY["other"]] = {"value": "mixed", "declared_by": "clinician"}
+    doc = build.build(m, case_dir, params=TEST)
+    assert case.problems(doc, params=TEST) == []
+    reg = reg_of(doc, "other", "lower")
+    held = registration.numbers_withheld(doc, reg)
+    assert held and all(c.startswith("contradiction=") for c in held)
+    row = _row(page.render(doc, actor=CLINICIAN, params=TEST), reg["registration_id"])
+    assert page.term("numbers_withheld", "uk") in row and all(f"<code>{c}</code>" in row for c in held)
+    assert not any(f"<code>{t['fdi']}</code>" in row for t in reg["teeth"]) and "tooth=" not in row
+
+
+def test_the_tooth_map_and_the_inventory_say_which_registrations_are_not_placed(fused):
+    """Finding 4 (Д-37): a tooth a registration carries is «суміщено»; where its jaw's link is not placed through the
+    registration - with the shipped parameters, every pair waits for the clinician (Д-31) - the page's tooth map
+    says «не розміщено в 3D» with the link's reasons, and the inventory lists the registration with them."""
+    case_dir, _ = fused
+    for params in (P.load(), TEST):
+        doc = rebuild(case_dir, params)
+        drawn = {r["registration_id"] for r in doc["registrations"]
+                 if (link(doc, f"scan:{r['scan_study']}:{r['jaw']}")["path"] or [None])[0] == r["transform_id"]}
+        assert (drawn == set()) == (params is not TEST)
+        text = page.render(doc, actor=CLINICIAN, params=params)
+        tm = text.split(page.term("page_tooth_map", "uk"), 1)[1].split("</table>", 1)[0]
+        entries = [(g["registration_id"], g["state"]) for x in doc["tooth_map"] for g in x["registrations"]]
+        assert entries and tm.count(page.term("tooth_state_placed", "uk")) >= sum(s == "placed" for _, s in entries)
+        for rid in {e for e, _ in entries}:
+            r = next(x for x in doc["registrations"] if x["registration_id"] == rid)
+            reasons = link(doc, f"scan:{r['scan_study']}:{r['jaw']}")["reasons"]
+            for cell in tm.split(f"<code>{rid}</code> ")[1:]:
+                mark = cell.split("<br>", 1)[0].split("</td>", 1)[0]
+                assert (page.term("page_not_placed", "uk") in mark) == (rid not in drawn), (rid, mark)
+                assert rid in drawn or all(page.term("link_reason_" + w, "uk") in mark for w in reasons), (rid, mark)
+        d = copy.deepcopy(doc)
+        d["contradictions"] = []        # the inventory without the contradictions of the other and mirrored visits
+        registration.apply(d, params)
+        inv = _output(d, "teeth_inventory_across_modalities")
+        assert inv["assessment"] == "available" and "numbers_withheld" not in inv["notices"]
+        for r in d["registrations"]:
+            if r["pairing"]["scan_result"] not in inv["sources"]:
+                continue
+            x = link(d, f"scan:{r['scan_study']}:{r['jaw']}")
+            mine = [c for c in inv["platform_blocks"] if c.startswith(f"registration={r['registration_id']}:")]
+            if x["path"] and x["path"][0] == r["transform_id"]:
+                assert mine == [], mine
+            elif not x["path"]:
+                assert mine == [f"registration={r['registration_id']}:link={w}" for w in x["reasons"]] != []
+
+
+def test_the_inventory_names_what_the_tooth_map_leaves_out(fused):
+    """Findings 7 and MU2 (Д-38, Д-37): without the CBCT's age, with its analysis withheld whole by its module or by a
+    contradiction, and for a registration with no analysis of the case, the inventory names what the tooth map leaves
+    out, with «номери зубів не показано»."""
+    case_dir, _ = fused
+    doc = rebuild(case_dir)
+    ana = next(r["result_id"] for r in doc["module_results"] if r["kind"] == "cbct_analysis")
+
+    def inventory(edit) -> tuple[dict, dict]:
+        d = copy.deepcopy(doc)
+        d["contradictions"] = []
+        edit(d)
+        registration.apply(d, TEST)
+        return _output(d, "teeth_inventory_across_modalities"), d
+
+    inv, _ = inventory(lambda d: None)
+    assert inv["assessment"] == "available" and "numbers_withheld" not in inv["notices"]
+    assert not any(c.startswith(("clinical_input.", "contradiction=", "withheld_by_module=")) for c in inv["platform_blocks"])
+    inv, d = inventory(lambda d: d["clinical_input"]["age_at_study"].update({CT: None}))
+    code = f"clinical_input.age_at_study.{CT}=null"
+    assert code in inv["platform_blocks"] and "numbers_withheld" in inv["notices"]
+    regs = [r for r in d["registrations"] if r["pairing"]["scan_result"] in inv["sources"]]
+    assert regs and all(f"registration={r['registration_id']}:{code}" in inv["platform_blocks"] for r in regs)
+    assert not any(ana in x["held_by"] or x["registrations"] for x in d["tooth_map"])
+    inv, _ = inventory(lambda d: next(r for r in d["module_results"] if r["result_id"] == ana).update(
+        whole_result_blocked=True))
+    assert f"withheld_by_module={ana}" in inv["platform_blocks"] and "numbers_withheld" in inv["notices"]
+    inv, _ = inventory(lambda d: _contradiction(d, ["clinical_input", ana], "result"))
+    assert inv["assessment"] == "available" and "contradiction=c1" in inv["platform_blocks"]
+    assert "numbers_withheld" in inv["notices"]
+    rid = reg_of(doc, "right", "lower")["registration_id"]
+    inv, d = inventory(lambda d: reg_of(d, "right", "lower")["pairing"].update(cbct_result=None))
+    assert registration.numbers_withheld(d, reg_of(d, "right", "lower")) == ["cbct_result=null"]
+    assert [c for c in inv["platform_blocks"] if ":link=" not in c] == [f"registration={rid}:cbct_result=null"]
+    assert "numbers_withheld" in inv["notices"]
+    assert not any(g["registration_id"] == rid for x in d["tooth_map"] for g in x["registrations"])
+    assert reg_of(d, "right", "lower")["identity"] == "not_assessed"
+
+
+def test_a_merge_with_nothing_placed_takes_the_first_reason_that_holds(fov):
+    """Finding 5 and MU8 (Д-39): one jaw placed with teeth makes the merge, the toothless one listed; a toothless jaw
+    beside a pair that waits for the clinician gives `awaiting_clinician`; jaws placed with no tooth alone give
+    `no_tooth_registered`, each with its level below geometric."""
+    case_dir, _ = fov
+
+    def flag(d: dict, variant: str) -> None:
+        for t in reg_of(d, variant, "lower")["teeth"]:
+            t["flags"] = ["crown_fit"]
+
+    def merge(d: dict, params) -> dict:
+        registration.apply(d, params)
+        return _output(d, "roots_bone_merged_with_crowns")
+
+    d = rebuild(case_dir, LOOSE)
+    flag(d, "moved")
+    m = merge(d, LOOSE)
+    moved = reg_of(d, "moved", "lower")["registration_id"]
+    assert m["assessment"] == "available" and f"registration={moved}:teeth_placed=0" in m["platform_blocks"]
+    d = rebuild(case_dir, LOOSE)
+    flag(d, "right")
+    reg_of(d, "moved", "lower")["module_values"]["handedness"] = "undetermined"     # its side waits for the clinician
+    m = merge(d, LOOSE)
+    assert (m["assessment"], m["reason"]) == ("not_assessed", "awaiting_clinician")
+    assert f"registration={reg_of(d, 'right', 'lower')['registration_id']}:teeth_placed=0" in m["codes"]
+    no_gap = P.Params.for_test(scan_cbct_crown_fit_median_mm=0.5, scan_cbct_crown_fit_p95_mm=3.0,
+                               cycle_closure_mm=0.01, max_layer_age_days=30)      # the time check not assessed
+    d = rebuild(case_dir, no_gap)
+    for v in FOV:
+        flag(d, v)
+    m = merge(d, no_gap)
+    assert (m["assessment"], m["reason"]) == ("not_assessed", "no_tooth_registered")
+    for v in FOV:
+        rid = reg_of(d, v, "lower")["registration_id"]
+        assert link(d, f"scan:{STUDY[v]}:lower")["level"] == "approximate"
+        assert {f"registration={rid}:teeth_placed=0", f"registration={rid}:level=approximate"} <= set(m["codes"])
+
+
+def test_a_crown_fit_assessed_in_part_leaves_the_identity_not_assessed(fused):
+    """Gaps MU4 and MU5 (Д-31): one bound set and the other not, or a crown fit written without its p95 - the residual
+    and the identity are not assessed, and the pair waits for the clinician."""
+    case_dir, _ = fused
+    doc = rebuild(case_dir)
+    rid = reg_of(doc, "right", "lower")["registration_id"]
+    jaw_link = f"scan:{STUDY['right']}:lower"
+    assert _derived(doc)[1][jaw_link]["path"] != []
+    for bound, unset in (("scan_cbct_crown_fit_median_mm", "scan_cbct_crown_fit_p95_mm"),
+                         ("scan_cbct_crown_fit_p95_mm", "scan_cbct_crown_fit_median_mm")):
+        params = P.Params.for_test(**{bound: 3.0}, cycle_closure_mm=0.01, max_layer_age_days=30,
+                                   scan_cbct_max_gap_days=30)
+        by, links, _ = _derived(doc, params)
+        got = {c["check"]: c for c in by[rid]["checks"]}
+        assert (got["residual"]["state"], got["residual"]["codes"]) == ("not_assessed", [f"param_not_set:{unset}"])
+        assert (got["identity"]["state"], got["identity"]["codes"]) == ("not_assessed", ["residual_not_assessed"])
+        assert links[jaw_link]["path"] == []
+    d = copy.deepcopy(doc)
+    reg_of(d, "right", "lower")["module_values"]["crown_fit_p95_mm"] = None
+    by, links, _ = _derived(d)
+    got = {c["check"]: c for c in by[rid]["checks"]}
+    assert (got["residual"]["state"], got["residual"]["codes"]) == ("not_assessed", ["no_crown_fit"])
+    assert (got["identity"]["state"], got["identity"]["codes"]) == ("not_assessed", ["residual_not_assessed"])
+    assert links[jaw_link]["path"] == []
