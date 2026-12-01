@@ -188,9 +188,10 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
     no model for such data yet (only its synthetic results are shown); an unresolved contradiction on the result.
     The tooth numbers of a numbered output are withheld without the clinician's declarations (`platform_blocks`,
     notice `numbers_withheld`; proposal П-6), or with a contradiction that withholds only the numbers (none in
-    phase 1a). The inventory that reads the tooth map names what the map leaves out - a CBCT analysis whose
-    declarations are missing, which a contradiction or its module withholds, a registration whose numbers nobody may
-    use - with the same notice, and each registration it lists whose jaw is not placed through it (Д-37, Д-38)."""
+    phase 1a). The output that reads the tooth map (`reads_tooth_map`: the inventory) names what the map leaves out
+    - a CBCT analysis whose declarations are missing, which a contradiction or its module withholds, a registration
+    of its scans whose numbers nobody may use - with the same notice, and each registration of its scans the map
+    lists whose jaw is not placed through it (Д-37, Д-38)."""
     present = {s["modality"] for s in doc["studies"]}
     studies = {s["study_key"]: s for s in doc["studies"]}
     ci = doc["clinical_input"]
@@ -259,7 +260,7 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             if "cbct_fusion" in row["kinds"]:      # a merge rests on the scan visits of its registrations too
                 keys |= {g["scan_study"] for g in doc["registrations"] if g["result_id"] in ids and g["scan_study"]}
             cts = []
-            if row.get("reads_links"):      # the tooth map holds the CBCT analyses' teeth beside the scans' (Д-38)
+            if row.get("reads_tooth_map"):  # the tooth map holds the CBCT analyses' teeth beside the scans' (Д-38)
                 cts = [r for r in doc["module_results"] if r["accepted"] and r["kind"] == "cbct_analysis"]
                 keys |= {r["study_key"] for r in cts}
             if "dentition_stage" in row["needs_clinical"]:
@@ -277,7 +278,7 @@ def assess(doc: dict, validation_of: dict) -> list[dict]:
             withheld += [f"withheld_by_module={r['result_id']}" for r in cts if r["whole_result_blocked"]]
             withheld = list(dict.fromkeys(withheld))
         limits, levels, regs_withheld = [], set(), False
-        if row.get("reads_links"):
+        if row.get("reads_tooth_map"):
             limits, regs_withheld = _tooth_map_limits(doc, ids)
         if "cbct_fusion" in row["kinds"]:
             # the registration of each jaw (phase 2): the jaws the avatar places, what keeps each from the geometric
@@ -317,11 +318,12 @@ def _tooth_map_limits(doc: dict, ids: set) -> tuple[list[str], bool]:
     """(codes, whether numbers are withheld) of the registrations of the scans `ids` for the tooth map (brief 5.2):
     one whose numbers nobody may use is left out of it - `registration=<id>:<why>`, the codes of
     `registration.numbers_withheld`; one it lists whose jaw's link is not placed through it says why -
-    `registration=<id>:link=<reason>` (with the shipped parameters every pair waits for the clinician, Д-31, Д-37)."""
+    `registration=<id>:link=<reason>` (with the shipped parameters every pair waits for the clinician, Д-31, Д-37).
+    A registration that holds no tooth (a jaw dental-ct could not register) is nothing of the tooth map: none."""
     links = {x["link_id"]: x for x in doc["links"]}
     codes, withheld = [], False
     for reg in sorted(doc["registrations"], key=lambda r: r["registration_id"]):
-        if reg["pairing"]["scan_result"] not in ids:
+        if reg["pairing"]["scan_result"] not in ids or not reg["teeth"]:
             continue
         rid = f"registration={reg['registration_id']}"
         held = registration.numbers_withheld(doc, reg)
@@ -342,15 +344,16 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
     placed jaw short of the geometric level is `level=`; a geometric jaw with teeth capped below it (dental-ct limits
     their registration, or finds their position different) `teeth_approximate=`; teeth «не суміщено»
     `teeth_not_registered=`; a jaw placed with none of its teeth `teeth_placed=0` (with its `level=` below geometric),
-    as one not placed: its scan is placed whole at its link's level, and no root is joined to a crown; a jaw not
-    placed `link=` with its link's reasons. Nothing placed: the merge is not shown, with the first of these reasons
-    that holds (Д-39) - `contradiction_unresolved` when a contradiction stops a link; `awaiting_clinician` when a link
-    waits for the clinician or the modules contradict the pair; `no_tooth_registered` when the jaws placed hold no
-    tooth; else `data_missing` (no transform, no patient frame: the codes say which)."""
+    as one not placed: its scan is placed whole at its link's level, and no root is joined to a crown (with a merge
+    shown through another jaw, its level counts for the notices, Д-41); a jaw not placed `link=` with its link's
+    reasons. Nothing placed: the merge is not shown, with the first of these reasons that holds (Д-39) -
+    `contradiction_unresolved` when a contradiction stops a link; `awaiting_clinician` when a link waits for the
+    clinician or the modules contradict the pair; `no_tooth_registered` when the jaws placed hold no tooth; else
+    `data_missing` (no transform, no patient frame: the codes say which)."""
     regs = sorted((r for r in doc["registrations"] if r["result_id"] in ids), key=lambda r: r["registration_id"])
     placed = {x["path"][0]: x for x in doc["links"] if x["path"]}
     scan_links = {x["link_id"]: x for x in doc["links"]}
-    codes, levels, stopped, toothless = [], set(), set(), False
+    codes, levels, stopped, toothless, toothless_levels = [], set(), set(), False, set()
     for reg in regs:
         rid = f"registration={reg['registration_id']}"
         link = placed.get(reg["transform_id"])
@@ -368,6 +371,7 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
             if link["level"] != "geometric":
                 codes.append(f"{rid}:level={link['level']}")
             toothless = True
+            toothless_levels.add(link["level"])
             continue
         levels.add(link["level"])
         if link["level"] != "geometric":
@@ -380,7 +384,7 @@ def _registration_limits(doc: dict, ids: set) -> tuple[list[str], set, str | Non
         if apart:
             codes.append(f"{rid}:teeth_not_registered={apart}")
     if levels:
-        return codes, levels, None
+        return codes, levels | toothless_levels, None
     if "contradiction_unresolved" in stopped:
         return codes, levels, "contradiction_unresolved"
     if stopped & {"awaiting_clinician", "pair_inconsistent", "laterality_conflict"}:

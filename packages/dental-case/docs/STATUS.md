@@ -28,8 +28,9 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
   (01.12: 1 major and 6 minor findings, 2 of its 9 mutations caught) and its fixes (decisions Д-31…Д-33: without its
   crown fit assessed the identity is not either; a registration's numbers withheld everywhere; «жоден зуб не
   суміщено»), the check of those fixes (01.12: no critical or major, 7 minor findings and 4 nits, 5 of its 12
-  mutations caught) and its fixes (decisions Д-34…Д-40; 183 breakages). Next: a last check of these fixes by a
-  separate agent, then the final runs and the gate record.
+  mutations caught) and its fixes (decisions Д-34…Д-40), and its re-check (01.12: no critical or major, 2 minor
+  problems, 1 minor gap of the tests, 4 nits) and their fixes (decisions Д-41…Д-44; 187 breakages). Next: the final
+  runs and the gate record.
 
 ## What exists
 
@@ -58,8 +59,8 @@ Read this first in a new session, after the repository's `CLAUDE.md` and `docs/a
 
 ## Next step
 
-Phase 2, the gate (6 of `docs/phase2.md`, "Order of work"): a last check of the fixes Д-34…Д-40 by a separate agent,
-its findings fixed, then `docs/gates/phase-2.md` (the criteria, the planted faults, the measured numbers, the
+Phase 2, the gate (6 of `docs/phase2.md`, "Order of work"): the final runs on a copy of the final commit, then
+`docs/gates/phase-2.md` (the criteria, the planted faults, the measured numbers, the
 breakages "N of N", the review and the re-check), glossary 0.4.0 approved under the instruction of 30.11. Still open
 with the module chats: ЗК-01…ЗК-19, none sent (ЗК-18: a dental-ct command that checks a phantom record without
 analysing the volume; ЗК-19: an STL scan's document as dental-ct can read it). dental-seg needs model weights to run
@@ -117,3 +118,7 @@ between runs (the deliberate breakages need it).
   dental-ct could not register stays a cause; «суміщено» and «не розміщено в 3D» in the tooth map, the inventory names
   what the map leaves out; a toothless jaw's level; the intake test's archives deterministic; 15 new breakages (commit
   `case:`).
+- 2026-12-01: phase 2, the re-check of Д-34…Д-40 (2 minor problems, 1 minor gap, 4 nits) and its fixes (Д-41…Д-44):
+  a toothless jaw's level in the merge's notices; the inventory alone reads the tooth map (matrix 0.3.0); the side
+  contradiction needs no analysis of the CBCT; a registration with no tooth is nothing of the tooth map; 4 new
+  breakages (commit `case:`).

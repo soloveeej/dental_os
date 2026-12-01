@@ -335,3 +335,27 @@ Each path the findings and the checker's surviving mutations name is a test and 
 breakages); the design names "no crown fit written" beside "a bound unset" (a nit). Found while running the suites: the
 intake test made its sample archives twice with the clock's time in their headers, so its hashes could differ across
 a second (`test_no_file_disappears` failed in two of four runs that day); the samples now carry a fixed time.
+
+## 2026-12-01 — phase 2: the re-check of Д-34…Д-40
+
+The same agent re-checked the fixes (commit `bd21b0d`) against `32da9ec` on fresh copies: the fast suite 433 passed,
+every combination passed, the repository tests 80 passed and 2 skipped (not applicable to a copy); the 15 breakages of
+that check, the 6 whose texts moved and 6 others of phase 2, 12 of 12 of phase 1a and the 4 of phase 1b that touch the
+changed files - all caught; its earlier 12 mutations, the 6 that had survived among them, caught but the equivalent
+one; 8 new mutations, 3 caught. Over the 15 059 synthetic cases and the three cases with the real dental-ct every
+difference is one Д-37 or Д-38 intends; no valid case crashes or is refused. It found the 7 findings and the 4 nits
+fixed or decided, no critical or major problem, and 2 minor new problems, 1 minor gap of the tests and 4 nits, each
+decided below:
+
+| No. | Decision | Why |
+| --- | --- | --- |
+| Д-41 | A jaw placed with no tooth keeps its level in the notices of a merge shown through another jaw: its `level=` code comes with «наближено»'s notice, as any other jaw's (problem 1) | the code came without the notice; the combination test's rule would have refused such an output, and no synthetic case places a jaw |
+| Д-42 | Д-38 is the inventory's only: the capability matrix names the output that reads the tooth map (`reads_tooth_map`, matrix 0.3.0); the merge names the declarations of its own fusions' studies, as before (problem 2) | both rows read the links, and the merge had begun to name a second CBCT none of its fusions rests on |
+| Д-43 | Д-35's side contradiction is found whenever dental-seg's result of the scan and dental-ct's fusion are in the case: the CBCT's analysis is among its sources when it is in the case, never a condition of it (problem 3) | with the analysis refused, a pair dental-ct finds mirrored gave no side contradiction, and the inventory stayed available |
+| Д-44 | A registration that holds no tooth - a jaw dental-ct could not register - is nothing of the tooth map: the inventory names it not, and gives no notice for it; the inventory names the registrations of its own scans only (nits 4 and 6) | it named a withholding where dental-ct had failed |
+
+The meaning of «суміщено» says what the code holds (dental-ct carries the tooth by its own transform: a tooth without
+one is «не суміщено»), and the code `withheld_by_module` says that none of the result's numbers is used - its side
+signal still raises a side contradiction, which only withholds more (nit 5). The paths no test held (a reason other
+than the module's withholding of the fusion for a jaw that did not register; two codes of one tooth; a jaw placed
+through another registration, in the inventory and on the page) are tests and breakages now (187 breakages).

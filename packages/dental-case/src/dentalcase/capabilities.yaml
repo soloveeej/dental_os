@@ -14,7 +14,9 @@
 # 0.2.0 (phase 2 review, 01.12.2026, under the user's instruction of 30.11.2026): `reads_links` - an output that reads
 # the registrations (the merge, the tooth map) is withheld by a contradiction across a registration; the rows and
 # their words are the approved ones.
-version: 0.2.0
+# 0.3.0 (the check of phase 2's fixes, 01.12.2026): `reads_tooth_map` - the output that reads the tooth map names what
+# the map leaves out (decision Д-38); the rows and their words are the approved ones.
+version: 0.3.0
 status: approved
 approved: {by: user, date: 2026-11-25, record: docs/decisions.md}
 platform_phase_now: 2        # phase 2 (one coordinate system): from 2026-11-30 (docs/decisions.md)
@@ -70,6 +72,7 @@ outputs:
     needs_clinical: [dentition_stage, age]
     platform_phase: 2            # the tooth correspondence object (brief 5.2)
     reads_links: true            # a tooth one study holds and the other does not is a contradiction (brief 5.6)
+    reads_tooth_map: true        # what the map leaves out, and the registrations it lists not placed (Д-37, Д-38)
   - id: occlusion_values
     requires: [intraoral_scan]
     needs_clinical: [dentition_stage, age]

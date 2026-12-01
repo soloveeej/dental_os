@@ -362,16 +362,18 @@ analysis of the case pairs with it, a declaration is missing at either study, or
 whole or by an unresolved contradiction (`registration.numbers_withheld`); its tooth contradictions come only from
 numbers that may be used. A merge whose placed jaws hold no tooth says «жоден зуб не суміщено».
 
-**After the check of those fixes (01.12, decisions Д-34…Д-40).** The checks of a registration whose numbers are
-withheld name no tooth: the arithmetic's teeth are counted, a jaw that did not register gives no count of common
-teeth. A side contradiction rests on the modules' verdicts on the side, never on a number: it is found whatever
-withholds the numbers; the tooth contradictions still come only from numbers that may be used. A tooth a registration
-carries is «суміщено» - drawn in place only where its jaw's link is placed through that registration: the page's tooth
-map says «не розміщено в 3D» with the link's reasons for the others, and the inventory that reads the tooth map names
-what the map leaves out (a CBCT analysis without its declarations, withheld by a contradiction or by its module; a
-registration whose numbers nobody may use) and every registration it lists whose jaw is not placed. A jaw placed with
-no tooth keeps its level code, and the reasons for a merge with nothing placed have a stated order. A module's blocks
-are shown as the module wrote them, tooth numbers included.
+**After the check of those fixes and its re-check (01.12, decisions Д-34…Д-44).** The checks of a registration whose
+numbers are withheld name no tooth: the arithmetic's teeth are counted, a jaw that did not register gives no count of
+common teeth. A side contradiction rests on the modules' verdicts on the side, never on a number: it is found whenever
+dental-seg's result of the scan and dental-ct's fusion are in the case, whatever withholds the numbers; the tooth
+contradictions still come only from numbers that may be used. A tooth a registration carries is «суміщено» - drawn
+in place only where its jaw's link is placed through that registration: the page's tooth map says «не розміщено в 3D»
+with the link's reasons for the others, and the inventory (the output that reads the tooth map, `reads_tooth_map`)
+names what the map leaves out - a CBCT analysis without its declarations, withheld by a contradiction or by its
+module; a registration of its scans whose numbers nobody may use - and each registration of its scans the map lists
+whose jaw is not placed; a registration that holds no tooth is nothing of the map. A jaw placed with no tooth keeps
+its level code, which counts for the notices of a merge shown through another jaw, and the reasons for a merge with
+nothing placed have a stated order. A module's blocks are shown as the module wrote them, tooth numbers included.
 
 ## Order of work
 

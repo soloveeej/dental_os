@@ -266,7 +266,8 @@ def undeclared(doc: dict, keys) -> list[str]:
 
 def withheld_results(doc: dict) -> set:
     """The results an unresolved contradiction withholds whole or by their numbers (brief 5.6): nothing of them
-    places, arbitrates or lists a number."""
+    places, arbitrates or lists a number (a side signal of theirs still raises a side contradiction, which only
+    withholds more: Д-35)."""
     return {s for c in doc["contradictions"] if not c["resolved"] and c["withholds"] in ("result", "numbers")
             for s in c["sources"]}
 
@@ -934,19 +935,22 @@ def contradictions(doc: dict, held: frozenset | set) -> list[dict]:
     from what was observed only (Д-23). The tooth contradictions come only from numbers that may be used: a
     registration resting on a result its module withholds whole, or that a contradiction of the clinician's
     declarations found just before withholds (`held`), or of a study whose stage and age the clinician has not
-    declared, compares no number. A side contradiction rests on the modules' verdicts on the side, never on a number:
-    it is found whatever withholds the numbers (hazard PLT-H02; Д-35)."""
+    declared, compares no number. A side contradiction rests on the modules' verdicts on the side - dental-ct's mirror
+    check, the modules' mirror flags - never on a number: it is found whenever dental-seg's result of the scan and
+    dental-ct's fusion are in the case, the analysis among its sources when it is too, whatever withholds the numbers
+    (hazard PLT-H02; Д-35)."""
     res = _results(doc)
     days = {s["study_key"]: s["days_from_anchor"] for s in doc["studies"]}
     found = []
     for reg in doc["registrations"]:
         p = reg["pairing"]
-        if not (p["scan_result"] and p["cbct_result"]) or not reg["module_values"]["registered"]:
+        if not p["scan_result"] or not reg["module_values"]["registered"]:
             continue
-        sources = sorted({p["scan_result"], p["cbct_result"], reg["result_id"]})
+        sources = sorted({p["scan_result"], reg["result_id"]} | ({p["cbct_result"]} if p["cbct_result"] else set()))
         if not all(res[s]["accepted"] for s in sources):
             continue
-        usable = not set(sources) & set(held) and not any(res[s]["whole_result_blocked"] for s in sources)
+        usable = p["cbct_result"] is not None and not set(sources) & set(held) \
+            and not any(res[s]["whole_result_blocked"] for s in sources)
         dates = [f"registration={reg['registration_id']}",
                  f"{reg['scan_study']}.days_from_anchor={days.get(reg['scan_study'])}",
                  f"{reg['cbct_study']}.days_from_anchor={days.get(reg['cbct_study'])}"]
